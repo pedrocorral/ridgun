@@ -167,6 +167,17 @@ type Known = StaysWord MVar | PlaceInside MVar Int SizeAsked | SumStaysWord MVar
              -- it; where the truth value (the fourth) says so the list has no holder but the one
              -- that opened the range; and how the range ends. No entry asks it: every caller gives
              -- a range it owns, and the verifier of M holds each call to that.
+           | SharesItems MPlace MPlace MAtom RangeEnds
+             -- of a range on offer to the threads (16, R15 and R21; decided 2026-12-26 for the
+             -- build after 1.1.68.187): the handle of the range, the items it is of, the truth
+             -- value that goes with them and how the range ends. Said by a function that holds
+             -- no part of the range: when it returns, no place of it is left to begin.
+           | PartOf MPlace MPlace
+             -- the handle and the items: the range this function owns of those items (its
+             -- `OwnsItems`) is the part it holds of that handle; when it returns, the part is
+             -- done or given back. The verifier refuses it with no `OwnsItems` of the same items.
+             -- Not chosen: one fact with the end of the part as a `Maybe` (two meanings in one
+             -- fact, and three atoms of `OwnsItems` said a second time).
 type RangeEnds = Emptied | Filled MAtom
              -- each item was taken; or each was taken and a value put at its number in that block,
              -- which may be the one the items lie in.

@@ -234,8 +234,7 @@ The lines of a group are the pieces of a range of their number; the elements of 
 pieces of `||map`. The rule is Ridgun of the runtime library (as the protocol of agents is, 06):
 ```ridgun
 fn :: pieces Int Int (Int => ()) => ()
-      pieces lo  hi  piece       =
-        places (free word (may wait piece)) lo hi piece (a b => shared a b piece)
+      pieces lo  hi  piece       =  places (free word (may wait piece)) lo hi piece shared
 
 fn :: shared Int Int (Int => ()) => ()
       shared lo  hi  piece       =
@@ -246,20 +245,21 @@ fn :: shared Int Int (Int => ()) => ()
 fn :: parts Range (Int => ()) => ()
       parts r     piece       =
         | part taken r =>
-          places (asked word r) (part first r) (part end r) piece (a b => rest given back r a)
+          places (asked word r) (part first r) (part end r) piece (a b p => rest given back r a)
           parts r piece
         | otherwise    => ()
 
-fn :: places Word Int Int (Int => ()) (Int Int => ()) => ()
-      places w    a   b   piece       rest            =
+fn :: places Word Int Int (Int => ()) (Int Int (Int => ()) => ()) => ()
+      places w    a   b   piece       rest                        =
         | b - a < 1            => ()
-        | b - a > 1 and told w => rest a b
+        | b - a > 1 and told w => rest a b piece
         | otherwise            =>
           piece a
           places w (a + 1) b piece rest
 ```
 `places` is the one round: it does places while it is not told, and gives what is left to
-`rest`. A thread goes through it twice. First with the word of the runtime that says a
+`rest`, with the piece: a function value that held the piece would bring its list a second
+time, and a list at two places of one call cannot be owned (R21). A thread goes through it twice. First with the word of the runtime that says a
 processor is free: told so with more than one place left, it offers them. The thing offered
 is the range, whole and once: **the places nobody has begun, as two numbers, the first and
 the end**. Then, for each part it takes from the front of that range, with the word of the
@@ -732,7 +732,8 @@ functions: it is a `Loop` where R16 makes one, and it takes turns of several row
 rule gives them. A turn asks nothing; the stretch does.
 A test that an entry of the registry gives is the same at every place of a stretch when the
 entry reads one word that other threads write at any moment, of the record of the thread or of
-the runtime (its row says so, and where the word lies: `Carried` is `NoneInRecord`), and no
+the runtime (its row says so: `Carried` is `ToldAt`, a truth read from the word at the address
+the row is given, one load that no pass moves), and no
 statement of the stretch writes it: no program can rest on the moment such a word is read, so
 one reading stands for the stretch.
 A row carried so is advice, and its contract says it: no is always a right answer (R15: a
@@ -1012,9 +1013,15 @@ statement against it:
   into is written once, after the take of `a` and before the range is given on.
 - **Given on.** A call that is given a range is given exactly one the body owns, and the truth
   value with it, unchanged. A range given to `range offered` (R15) is held by its handle: a
-  row says that `part taken` gives a part of it, which the body then owns; that `rest given
-  back` takes back what that part has left from a place on; and that the function of the range
-  is called with parts of it too. An offer is a site as a call is (R16). Until 2026-12-26 a
+  row says that `part taken` gives a part of it, which the body then owns (`TakesPart`, with
+  `PartBegins` and `PartEnds` for its two ends); that `rest given back` takes back what that
+  part has left from a place on (`GivesBack`); and that the function of the range is called
+  with parts of it too (`OffersRange`), so a function value may hold items only when the two
+  ends of its range are what it is called with. A function says which handle its items are
+  of, and whether it holds a part of it (`SharesItems`, `PartOf`, 03 §7). The walk refuses a
+  second part while one is held, a handle ended while a part is held or before `part taken`
+  said none is left, a handle left when a way ends, and places given back that are not the
+  end of the part or of which one was taken. An offer is a site as a call is (R16). Until 2026-12-26 a
   range was also given on in the two parts cut at `half way lo hi`, deleted with the halves.
 - **Ended.** A body returns only when each range it still owns is empty on that way. The body
   that made the items ends them when the range has come back: the list is let go, and when
