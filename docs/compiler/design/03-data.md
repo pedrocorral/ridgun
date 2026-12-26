@@ -204,18 +204,31 @@ type MBody = Let MVar MRhs MBody
            | Switch MAtom [MCase] (Maybe MBody)     -- on a tag, an Int, a Bool, an emptiness
            | Ret MAtom | TailCall MCallee [MAtom] | Stop MAtom       -- Stop: an internal error
 type MRhs  = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom]
-           | Make Sym [MAtom] | Part Int MAtom      -- build a constructor value, read part k
+           | Make MadeAs [MAtom] | Part Int MAtom   -- build a block of fixed parts, read part k
            | Closure Sym [MAtom] | Apply MAtom [MAtom]
            | Loop MLoop                             -- a fused loop: indices, reads, scalar body, writes
-           | Inc MAtom | Dec MAtom | Reuse Owner MAtom Sym [MAtom]   -- written by stage 8 only
+           | Inc MAtom | Dec MAtom | Reuse Owner MAtom MadeAs [MAtom]   -- written by stage 8 only
            | Unpack Owner MAtom [MVar]                              -- the parts of a value at its last use (16, R4)
            | ItemTaken MAtom MAtom MAtom          -- items, a number, whole: that item with a holder of its own (16, R21)
            | BlockFor MAtom MAtom Int MAtom       -- list, whole, a row, n: the list's block when whole, else the row's new one
            | ItemsEnd MAtom MAtom RangeEnds       -- list, whole, how it ended: the list is let go
+type MadeAs = AsCtor Sym | AsTuple                  -- what a block of fixed parts is made as: a constructor value (a record is one) or a tuple
 type Owner = Sole | Asked                           -- one owner known by the build, or asked at run time (16, R13)
 type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   -- a constructor cannot have a name of one capital letter
 ```
 - Every variable is defined once; every operand is an atom; control is `Switch`, `Join`, `Jump`.
+- `MadeAs` is the one home of what a block of fixed parts is made as; `Make` and `Reuse` both
+  read it, so whatever can be made can be made in a block used again (FR-COMP-047 points 3 and
+  4, for every record, constructor and tuple). `Reuse` takes a block by its size in words, not
+  by the number of its parts: a tuple of three and a constructor value of two are one size.
+  Decided by the design session on 2026-12-26, for the build after 1.1.68.188, on the
+  executor's finding (FINDINGS E965: the block of a tuple was never used again, since `Reuse`
+  could name only a constructor; AC-3 of FR-COMP-047 made two blocks a round). Until then the
+  code had a `Make` for a constructor and a second right side for a tuple. Not chosen: `MadeAs`
+  in `Reuse` alone, with the two right sides for making left as they are (one fact said in two
+  ways, and the next pass that reads "what is this made as" must know both); a symbol for
+  every width of tuple, so that `Make Sym` serves (a name made up for what has none). A list
+  written item by item is not one of them: it lies as a count and its items (R21).
   Liveness, last use, inlining and reachability are each one short pass over this.
 - M has no pattern, no lambda, no nested call. It keeps the types (`MType`: how a value lies)
   because counts and layout need them. A value lies in one of four ways: a word that is never
