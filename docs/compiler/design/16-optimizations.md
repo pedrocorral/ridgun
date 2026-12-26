@@ -279,7 +279,11 @@ always above zero, so the range is offered whatever runs, and its parts are of o
 always. The fact is `does_waits` read over the calls where the function is known; a function
 the compiler did not follow to its body may wait. So any line of a group may wait for any
 other, on any count of processors and on a target of one thread, where the wait runs the work
-offered (core/agents.ll, `rg_queue_wait`). The library rests on these entries of the runtime, and on nothing else (the turns
+offered (core/agents.ll, `rg_queue_wait`). On one thread a wait that runs a place on top of
+itself goes on only when that place has returned: a message that came meanwhile is taken
+later, not lost. Up to 1.1.68.187 the halves gave this to two lines and no more, and to none
+on a target of one thread, where nothing was offered since 1.1.68.165 and the first of two
+such lines stopped with "nothing can ever send" (the executor's reading of 2026-12-26). The library rests on these entries of the runtime, and on nothing else (the turns
 of an agent have one more, `start`: *Work nobody comes back for*, below):
 | Entry | Takes | Gives | Never |
 |---|---|---|---|

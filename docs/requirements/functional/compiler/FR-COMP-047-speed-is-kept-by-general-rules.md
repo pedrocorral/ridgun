@@ -251,7 +251,9 @@ does not change.
   long pieces wait); a length under which a list runs on one processor (point 15: no length
   is too short). The same day, pieces that wait: the installed runtime let the waits of
   parallel pieces overlap and let one of two lines wait for the other, on purpose and with no
-  word of it here; the point now says it, for any number of pieces, and says its price (a
+  word of it here, and not on a target of one thread (wasm32), where such a program stopped
+  (the executor's reading); the point now says it, for any number of pieces and every target,
+  and says its price (a
   piece that may wait pays a fixed cost of its own). Not chosen: leaving it unsaid (the new
   design of R15 would have lost it with no requirement broken); promising it for two lines
   only, as built.
