@@ -1004,7 +1004,10 @@ statement against it:
   inside the round is never the last, and reads no place. Whether the list and its vector have one
   holder is asked once, at the entry (a filled range asks one thing more, that the list is the
   whole of its vector; the two are two facts), and the answer is a truth value that goes along
-  with the range: *whole* when the items are the body's to take. One code serves both answers,
+  with the range: *whole* when the items are the body's to take. What a copy that owns items
+  is given besides, the count of the list and that truth value, are its first parameters, in
+  every copy: a function value has what it holds first and what it is called with after, and
+  the function of an offered range (R15) is called with two numbers. One code serves both answers,
   as an `Unpack` of R4 that asks serves both; the cases differ in a value the code reads.
 - **Taken.** A read that takes item `a` gives a value with a holder of its own: the item's when
   whole, with no count; one more when not, as the owned code counted it before. It is right
@@ -1013,12 +1016,12 @@ statement against it:
   into is written once, after the take of `a` and before the range is given on.
 - **Given on.** A call that is given a range is given exactly one the body owns, and the truth
   value with it, unchanged. A range given to `range offered` (R15) is held by its handle: a
-  row says that `part taken` gives a part of it, which the body then owns (`TakesPart`, with
+  row says that `part taken` gives a part of it, which the body then owns (`GivesPart`, with
   `PartBegins` and `PartEnds` for its two ends); that `rest given back` takes back what that
   part has left from a place on (`GivesBack`); and that the function of the range is called
   with parts of it too (`OffersRange`), so a function value may hold items only when the two
   ends of its range are what it is called with. A function says which handle its items are
-  of, and whether it holds a part of it (`SharesItems`, `PartOf`, 03 §7). The walk refuses a
+  of, and whether it holds a part of it (`SharesItems`, `HoldsPart`, 03 §7). The walk refuses a
   second part while one is held, a handle ended while a part is held or before `part taken`
   said none is left, a handle left when a way ends, and places given back that are not the
   end of the part or of which one was taken. An offer is a site as a call is (R16). Until 2026-12-26 a

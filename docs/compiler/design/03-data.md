@@ -172,7 +172,7 @@ type Known = StaysWord MVar | PlaceInside MVar Int SizeAsked | SumStaysWord MVar
              -- build after 1.1.68.187): the handle of the range, the items it is of, the truth
              -- value that goes with them and how the range ends. Said by a function that holds
              -- no part of the range: when it returns, no place of it is left to begin.
-           | PartOf MPlace MPlace
+           | HoldsPart MPlace MPlace
              -- the handle and the items: the range this function owns of those items (its
              -- `OwnsItems`) is the part it holds of that handle; when it returns, the part is
              -- done or given back. The verifier refuses it with no `OwnsItems` of the same items.
