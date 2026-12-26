@@ -1176,7 +1176,10 @@ fn :: optimise Program => Program
       optimise p       =  p -> open calls -> fuse loops -> reach -> own
 
 fn :: open calls Program => Program
-      open calls p       =  p -> open all -> versions given -> bounded rounds -> wide turns -> open all -> groups read
+      open calls p       =  p -> opened program -> waits answered -> versions given -> bounded rounds -> wide turns -> opened program
+
+fn :: opened program Program => Program
+      opened program q   =  q -> open all -> groups read
 
 fn :: open all Program => Program
       open all p         =  p -> first walks -> (w => w until stable one round by walks lost) -> still reached
@@ -1198,18 +1201,22 @@ fn :: walked Walk Int => Walk                 -- one function
 -- A walk that goes on until stable takes no step that a later turn cannot build on. Rows read as
 -- groups is such a step: a round that reads groups never becomes a `Loop`, and neither does a round
 -- that a function reading groups is opened into, nor a copy made of either. So it is no step of the
--- walk: `groups read` comes once, after the last `open all`, when nothing is opened or copied any
--- more, and no order of the walk decides what becomes a `Loop` (law 4).
+-- walk: `groups read` comes after each `open all`, when that walk opens and copies nothing more,
+-- and no order of the walk decides what becomes a `Loop` (law 4). It comes after the first and not
+-- only at the end because the three steps between stand on the lanes each statement names: `wide
+-- turns` takes several rows by them, `bounded rounds` takes its place facts from them, `versions
+-- given` asks whether a turn is possible. The second takes only what the second `open all` brings.
 -- Decided 2026-12-26 on the executor's finding (FINDINGS E957; its measures on two builds after
 -- 1.1.68.187, neither installed: `||map` along rows by a function of the program took 20 times `map`
 -- on one processor and 11 on eight. First the rows of the round were read as groups before the
 -- function given was opened; then, held back until the function was "whole", the rows of the small
 -- function were read as groups and it was opened into the round after. In 1.1.68.187 the copy for
 -- the form happened to be made last, and the order hid both). Not chosen: a predicate that says when
--- the step is safe inside the walk (`whole`: wrong once, and right only by what the walk does later).
--- Open, asked of the executor the same day: whether a step between the two `open all` reads the
--- groups of a round; if one does, the round keeps the step in the walk for that reason, said here,
--- and copies are made from the body as it was before it.
+-- the step is safe inside the walk (`whole`: wrong twice, and right only by what the walk does
+-- later; it still says what is opened and what is copied for a form, which a later turn builds on);
+-- the step kept in the walk for a round, since a round is never opened (it is copied: a round with
+-- one region in view and a function value not yet known would read its rows as groups, and the copy
+-- for the value would come from that body).
 -- Why a walk and not a line of passes over the whole program (as this block had it until 2026-12-25,
 -- and the code until 1.1.68.176): each pass read every function at each round though one had changed,
 -- so the time was the program times the rounds. The steps and their order for one function are the
@@ -1226,6 +1233,12 @@ fn :: walked Walk Int => Walk                 -- one function
 -- Two limits, said here (law 4). A round that the second `open all` makes is not bounded and takes no
 -- turn; it keeps its tests. A round that could be a `Loop` only once its operations are opened is never
 -- one: it reaches an operation, so its versions stay rounds, bounded and turned where they can be.
+-- A third, since `groups read` stands after the first `open all`: a copy the second makes from a body
+-- that already reads groups can be no `Loop`. The first ends with every known site sent, so such a
+-- copy needs a value or a form that only the versions or the turns bring; none is known and it is
+-- not proved that none can be. So it is counted, not left to be found: the step that makes a copy
+-- counts those made from a body that reads groups, the dump of stage 8 prints the count, and the
+-- cases ask 0 (ordered 2026-12-26).
 
 fn :: own function MFn Modes => MFn
       own function f   m     =  live after f -> (live => place counts f live m) -> take parts -> reuse -> cancel
