@@ -234,12 +234,7 @@ The lines of a group are the pieces of a range of their number; the elements of 
 pieces of `||map`. The rule is Ridgun of the runtime library (as the protocol of agents is, 06):
 ```ridgun
 fn :: pieces Int Int (Int => ()) => ()
-      pieces lo  hi  piece       =
-        | hi - lo < 1                         => ()
-        | hi - lo > 1 and a processor is free => shared lo hi piece
-        | otherwise                           =>
-          piece lo
-          pieces (lo + 1) hi piece
+      pieces lo  hi  piece       =  places (free word) lo hi piece (a b => shared a b piece)
 
 fn :: shared Int Int (Int => ()) => ()
       shared lo  hi  piece       =
@@ -248,48 +243,49 @@ fn :: shared Int Int (Int => ()) => ()
         range ended r
 
 fn :: parts Range (Int => ()) => ()
-      parts r     piece       =  part r (part taken r) piece
-
-fn :: part Range (Int Int) (Int => ()) => ()
-      part r     (a, b)    piece       =
-        | b - a < 1 => ()
-        | otherwise =>
-          places r a b piece
+      parts r     piece       =
+        | part taken r =>
+          places (asked word r) (part first r) (part end r) piece (a b => rest given back r a)
           parts r piece
+        | otherwise    => ()
 
-fn :: places Range Int Int (Int => ()) => ()
-      places r     a   b   piece       =
-        | b - a < 1                 => ()
-        | b - a > 1 and asked for r =>
-          rest given back r (a + 1)
+fn :: places Word Int Int (Int => ()) (Int Int => ()) => ()
+      places w    a   b   piece       rest            =
+        | b - a < 1            => ()
+        | b - a > 1 and told w => rest a b
+        | otherwise            =>
           piece a
-        | otherwise                 =>
-          piece a
-          places r (a + 1) b piece
+          places w (a + 1) b piece rest
 ```
-The thing offered is the range, whole and once: **the places nobody has begun, first and end,
-in one word that changes in one step**. Its thread takes parts from the front, a worker takes
-the upper half of what is left, and neither waits for the other. The library rests on six
-entries of the runtime, and on nothing else (the turns of an agent have one more, `start`:
-*Work nobody comes back for*, below):
+`places` is the one round: it does places while it is not told, and gives what is left to
+`rest`. A thread goes through it twice. First with the word of the runtime that says a
+processor is free: told so with more than one place left, it offers them. The thing offered
+is the range, whole and once: **the places nobody has begun, first and end, in one word that
+changes in one step**. Then, for each part it takes from the front of that range, with the
+word of the range that a worker sets when it asks: told so, it gives back the places of its
+part it has not begun. A worker takes the upper half of what is left, and neither waits for
+the other. The library rests on these entries of the runtime, and on nothing else (the turns
+of an agent have one more, `start`: *Work nobody comes back for*, below):
 | Entry | Takes | Gives | Never |
 |---|---|---|---|
-| `a processor is free` | — | whether fewer threads run than the process has processors: one word read inline. It is advice: no is always a right answer, since a thread told no does its places itself | waits; wakes |
+| `told` | where a word lies | whether that word is not zero: one word read inline. It is advice: no is always a right answer, since a thread told no does its places itself | waits; asks another thread |
+| `free word` | — | where the word of the runtime lies that is not zero while fewer threads run than the process has processors | — |
+| `asked word` | a handle | where the word of that range lies that a worker sets when it finds no place left to take there and the range not ended | — |
 | `range offered` | first, end, a function of two numbers | its handle; the places now lie where a free worker can take the upper half of those nobody has begun and run the function on them. It wakes one worker, and only when one sleeps and a processor is free (*Workers*, below) | runs a place; waits |
-| `part taken` | a handle | first and end of places that are now this thread's alone, taken from the front in the same step a worker takes by; none when none is left. One place the first time, and after a part during which a worker took from the range or asked; else twice as many as the last | gives a place twice, or one a worker took |
-| `asked for` | a handle | whether a worker found no place left to take in this range and asks for some: one word read inline. Advice, as above | asks another thread |
-| `rest given back` | a handle, a place of the part this thread holds | the places from that one to the end of the part lie unbegun again, for a worker or for the next part of this thread | gives back a place begun |
+| `part taken` | a handle | whether places are left; if so a part of them is now this thread's alone, taken from the front in the same step a worker takes by. One place the first time, and after a part during which a worker took from the range or asked; else twice as many as the last. It sets the word of the asking to zero | gives a place twice, or one a worker took |
+| `part first`, `part end` | a handle | the bounds of the part this thread took last: words of the range that only its thread writes | — |
+| `rest given back` | a handle, a place of the part this thread holds | the places from that one to the end of the part lie unbegun again, for a worker or for the next part of this thread; it wakes as `range offered` does | gives back a place begun |
 | `range ended` | a handle | when every place a worker took is done: until then it runs what those workers have offered since they took, and nothing else (*While a piece is waited for*, below) | returns while a place of the range is not done; runs work from outside the range |
 
 A free worker looks at the oldest range of a thread. When it has seen the same range lie there
 for as long as a take costs (the watch of *Workers*), it takes the upper half of the places not
 begun, one place when one is left, in one step on the word, and runs the function of the range
 on them. That function is `pieces` again, so the worker offers its half in its turn while a
-processor is free. Where it finds a range with no place left unbegun and not ended, it sets
-the bit of the word that `asked for` reads. What follows:
+processor is free. Where it finds a range with no place left unbegun and not ended, and has
+watched it as long, it sets the word of the asking. What follows:
 - *Nothing is hidden.* Every place not begun is in view from the first instant, with one offer.
   A thread holds back only its part, and its first part is one place. It holds more only after
-  parts in which nobody came, and gives them back at its next place when a worker asks. So a
+  parts in which nobody came, and gives them back before its next place when a worker asks. So a
   worker waits for one piece at most, whatever the pieces cost and however their cost changes
   along the range; and half of what is left stays in view until the last part.
 - *Nothing is carried from one range to the next.* There is no count to keep in step with what
@@ -301,10 +297,11 @@ the bit of the word that `asked for` reads. What follows:
   is offered: on one processor `||map` is `map` and that word. A range that is offered pays one
   offer and its end, one step on the word for each part (⌈log2 n⌉ + 1 when nobody comes), and
   one word read a piece. Where the work of a piece is known (R18, *A stretch between two
-  askings*) both words are read once a stretch, and a range within one stretch is never
-  offered. A range the compiler cannot weigh is offered whenever a processor is free: that one
+  askings*) the word is read once a stretch, and a range within one stretch is never offered:
+  `told` is not asked, `places` goes to its end, and nothing of the runtime is called (`free
+  word` is an address). A range the compiler cannot weigh is offered whenever a processor is free: that one
   offer is the fixed cost FR-COMP-047 point 15 allows a parallel call. With R7 the piece is
-  called directly in the copies of `pieces` and `places`, as in `map`.
+  called directly in the copy of `places`, as in `map`.
 - *How long a range may be.* The two numbers of the word are counted from the first place of
   the range. A range of more places than the word holds is run as a range of such ranges; no
   length is refused.
@@ -342,6 +339,9 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   for the part a thread holds, and wrong for all that is left;
 - *every place taken by its thread in a step of its own on the word*: a step of that kind
   costs more than a light piece;
+- *two rounds, one before the offer and one for a part* (the first text of this rule, of the
+  same day): the body of the piece stood in both, and each had its copies; the one round is
+  given what to do when told (the executor's note on the size);
 - *the deque of Chase and Lev (2005)*, which this text named until 2026-12-25 and was never
   built (ASSUMPTIONS A183): it gives its owner the newest end and another thread the oldest,
   one function at a time, so it holds halves and not what is left of a range.
@@ -695,8 +695,8 @@ reads and writes is allowed when every read and every write of it in the round i
 the counter: the rows of a turn then do not depend on one another, and a turn reads its `g` rows
 before it writes them (a map along the rows that writes into the tensor itself).
 *A stretch between two askings.* A round may have ways out after its count: `pieces` leaves to
-`shared` when more than one place is left and `a processor is free`, and `places` gives back
-the rest of its part when more than one is left and it is `asked for` (R15). Where each way out has one
+`rest` when more than one place is left and it is `told` (R15: a processor is free, or a
+worker asks). Where each way out has one
 test that is the same at every place of a stretch, that test is asked once, before the stretch:
 the stretch goes when it does not hold; when it holds, the round of one place goes on from
 there and leaves as it does with no stretches. The places of a stretch are then a counted round
