@@ -1176,7 +1176,7 @@ fn :: optimise Program => Program
       optimise p       =  p -> open calls -> fuse loops -> reach -> own
 
 fn :: open calls Program => Program
-      open calls p       =  p -> open all -> versions given -> bounded rounds -> wide turns -> open all
+      open calls p       =  p -> open all -> versions given -> bounded rounds -> wide turns -> open all -> groups read
 
 fn :: open all Program => Program
       open all p         =  p -> first walks -> (w => w until stable one round by walks lost) -> still reached
@@ -1192,19 +1192,24 @@ fn :: walked Walk Int => Walk                 -- one function
 -- opens its calls (`inline`), then the identities and `joins parted` until neither changes the body
 -- (`simplify`), again while a call may still be opened; `copies given` and `forms given` send its known
 -- sites to their copies (`specialise`: R7, R16, R17) and end in `loop given` for the copy. `loop given`
--- takes the first of three that gives: `range as loop` (the function is that `Loop`); `stretched` (the
--- round that asks and the round of a stretch, which is owed a walk and may be a `Loop` in its turn);
--- the rows of a round that is no loop, read as lanes. A round ends when a walk told nobody anything.
--- The third cannot be undone: a round that reads groups never becomes a `Loop`. So it is given only
--- when the function is whole (`whole`: every call in it that may be opened is, and it gives no region
--- of a form it knows to a function not yet copied for that form); until then the function stays owed
--- a walk, and is told when what it waits for is there. No order of the walk decides it (law 4).
--- Decided 2026-12-26 on the executor's finding (FINDINGS E957, its measure on the first build after
--- 1.1.68.187, never installed: `||map` along rows by a function of the program took 20 times `map`
--- on one processor and 11 on eight; the rows were read as groups the first time the round was seen
--- to be no loop, while the function given was still to be opened. In 1.1.68.187 the copy for the
--- form happened to be made last, and the order hid it). Every other step of `open all` that a later
--- walk cannot undo rests on the same predicate, or says at its place why it need not.
+-- takes the first of two that gives: `range as loop` (the function is that `Loop`); `stretched` (the
+-- round that asks and the round of a stretch, which is owed a walk and may be a `Loop` in its turn).
+-- A round ends when a walk told nobody anything.
+-- A walk that goes on until stable takes no step that a later turn cannot build on. Rows read as
+-- groups is such a step: a round that reads groups never becomes a `Loop`, and neither does a round
+-- that a function reading groups is opened into, nor a copy made of either. So it is no step of the
+-- walk: `groups read` comes once, after the last `open all`, when nothing is opened or copied any
+-- more, and no order of the walk decides what becomes a `Loop` (law 4).
+-- Decided 2026-12-26 on the executor's finding (FINDINGS E957; its measures on two builds after
+-- 1.1.68.187, neither installed: `||map` along rows by a function of the program took 20 times `map`
+-- on one processor and 11 on eight. First the rows of the round were read as groups before the
+-- function given was opened; then, held back until the function was "whole", the rows of the small
+-- function were read as groups and it was opened into the round after. In 1.1.68.187 the copy for
+-- the form happened to be made last, and the order hid both). Not chosen: a predicate that says when
+-- the step is safe inside the walk (`whole`: wrong once, and right only by what the walk does later).
+-- Open, asked of the executor the same day: whether a step between the two `open all` reads the
+-- groups of a round; if one does, the round keeps the step in the walk for that reason, said here,
+-- and copies are made from the body as it was before it.
 -- Why a walk and not a line of passes over the whole program (as this block had it until 2026-12-25,
 -- and the code until 1.1.68.176): each pass read every function at each round though one had changed,
 -- so the time was the program times the rounds. The steps and their order for one function are the
