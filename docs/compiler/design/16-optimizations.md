@@ -302,6 +302,19 @@ of an agent have one more, `start`: *Work nobody comes back for*, below):
 | `rest given back` | a handle, a place of the part this thread holds | the places from that one to the end of the part lie unbegun again, for a worker or for the next part of this thread; it wakes as `range offered` does | gives back a place begun |
 | `range ended` | a handle | when every place a worker took is done: until then it runs what those workers have offered since they took, and nothing else (*While a piece is waited for*, below) | returns while a place of the range is not done; runs work from outside the range |
 
+Every handle is ended, and the verifier of M says so of every function, whatever the range is
+of: on each way from a row that offers a range (`OffersRange`) the handle reaches the row that
+ends it (`HasEnded`), once, and nothing the function of the range holds is let go before. It
+is one rule read from the rows; the walk of the items owned (R21) asks it by the same function
+and adds only what is of the items. Until 2026-12-26 the verifier asked it only where items
+were owned, and for any other range it held because `shared` is the one place that offers
+one: a rule kept by where the code stands (law 4). Decided by the design session on the
+executor's question. What it rests on besides: a function value given to a range has no
+holder left with who offers (`Stored`), so who offers cannot let go of what it holds; the
+unit `lender judged` says so, and the plain way of `rg_rc_dec` rests on it (a count read as 1
+is of the only holder, and no value is taken to hold from a place another thread may let go
+at that moment).
+
 A free worker looks at the oldest range of a thread. When it has seen the same range lie there
 for as long as a take costs (the watch of *Workers*), it takes the upper half of the places not
 begun, one place when one is left, and runs the function of the range
