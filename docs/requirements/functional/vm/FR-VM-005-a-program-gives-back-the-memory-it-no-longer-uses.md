@@ -4,7 +4,7 @@ title: A program gives back to the system the memory it no longer uses
 status: approved
 priority: must
 created: 2026-12-21
-updated: 2026-12-25
+updated: 2026-12-26
 depends_on: []
 verified_by: [TS-VM-005]
 related: [ADR-0013, ADR-0022, FR-VM-004, FR-COMP-047]
@@ -34,17 +34,26 @@ resident memory goes down); the addresses may stay the program's.
 2. **Only memory that has not been needed for a while.** Asking the system for memory costs far
    more than taking a free block: about 1.6 microseconds for each page of 4 KiB that is taken
    again, 0.4 s for 1 GB (measured, FINDINGS E613). So memory that a thread uses by turns stays
-   with it, and only what it has stopped using goes back. One chunk of the allocator always stays.
+   with it, and only what it has stopped using goes back. One chunk of the allocator always stays:
+   the run the thread is cutting small blocks from and the free memory beside it are a chunk in
+   all, counted together and never one beside the other.
    "A while" is counted with no clock on the quick way, in two ways (point 3): by the work of the
    thread, and by the time a thread waits with nothing to do.
 3. **When it is given back.** At two moments, and at no other:
    - **At the end of a period of work.** A *period* of a thread ends when it has asked for as
      many bytes as it held when the period began, or when its waits since the period began add
-     up to the grace, whichever comes first. A region that held no live block at any moment
-     of a period goes back at its end. So a loop that makes and drops the same memory at each
-     round gives nothing back and takes no page twice: every region is used in every period. And
-     a thread that has passed a peak and goes on with smaller work gives back, one period later,
-     the regions that work no longer reaches. So does a thread that, after a peak, gets a small
+     up to the grace, whichever comes first. What a period did not need goes back at its end,
+     and that is an amount, not a list of regions: of the free memory of each unit (point 9),
+     the least that was free at any moment of the period. That many bytes of that unit go back,
+     those free the longest first; a stretch larger than what is left to give is cut in halves,
+     and the half a request would take first stays. A cut or a join inside the period changes
+     nothing in the amount. So a loop that makes and drops the same memory at each round gives
+     nothing back and takes no page twice: at some moment of every period none of it is free.
+     So does a loop that uses two sizes by turns, a large block and then as much in small ones:
+     each is counted with its unit, and each was all in use at some moment. And a thread that
+     has passed a peak and goes on with smaller work gives back, one period later, all that the
+     smaller work leaves free at every moment, though it cuts its blocks from the memory of the
+     peak and joins them to it again at each round. So does a thread that, after a peak, gets a small
      piece of work every few milliseconds: its waits add up, the period ends, and what the small
      work does not reach goes back, though no single wait reaches the grace and the bytes it
      asks for would take hours to reach the peak.
@@ -92,9 +101,11 @@ resident memory goes down); the addresses may stay the program's.
    with it:
    - **The age of a stretch** is the last moment one of its bytes was in a block. The two halves
      of a stretch cut keep its age; a stretch joined has the age of its younger half, never the
-     hour of the join. Point 3 reads this age: a stretch that was free for a whole period goes
-     back, whether or not its other half is free. A join so keeps an old half one period more.
-     That is said here so that it is no silent limit.
+     hour of the join. The age says which stretch a request may cut (below) and which bytes go
+     back first; it does not say how many go back: that is the amount of point 3. A join of two
+     units puts the bytes of the smaller with the larger (below), where they are counted from
+     that moment: they may go back one period later than they would have alone. That is said
+     here so that it is no silent limit.
    - **The unit of a stretch** is the size of the largest block that was let go in it. The two
      halves of a stretch cut have its unit, or their own size where that is smaller; a stretch
      joined has the larger unit of its halves.
@@ -169,6 +180,10 @@ resident memory goes down); the addresses may stay the program's.
   list and, a hundred times, drops one in ten of them and makes as many of the same size, when its
   resident memory is read at its highest, then it is at most 4/3 of its live bytes at that
   moment plus one chunk.
+- **AC-18 (two sizes by turns).** Given a loop that sixteen times makes a block of 32 MB and drops
+  it, then makes 32 MB of records of 48 bytes and drops them, when its calls of the system for
+  memory are counted after the second round, then there are none: it asks for no memory and
+  gives none back. Its resident memory is at most the block, the records and one chunk.
 - **AC-8 (same results).** Every group of the gate gives the outputs it gave.
 - **AC-9 (WebAssembly).** The cases run on wasm32 with the outputs of today; no bound on memory is
   asked there.
@@ -180,6 +195,9 @@ resident memory goes down); the addresses may stay the program's.
   only by a thread that holds unused memory above one chunk. Nothing on the quick way reads a
   clock.
 - The heap of a thread stays without a lock (FR-COMP-047 point 15).
+- What the allocator counts as held is what the system counts for the program. Where the system
+  gives memory in pages of 2 MiB, new memory is taken in whole such pages, so that no byte the
+  system counts is unknown to the count (FINDINGS E930).
 - No number in the code without its reason beside it; the numbers here (one chunk, the grace
   of 100 ms, the quarter of point 10) are in one place, each with its measure.
 
@@ -230,10 +248,43 @@ resident memory goes down); the addresses may stay the program's.
   work doubles again and the bound moves only from 4/3 to 8/7). Its measure, from the executor,
   with the stretches: the check of 12 800 sums peaks at 168.8 MB with a quarter and 204.4 with
   a half; of 12 800 names, 86.5 and 102.0. The time is owed and goes here.
+- Why an amount and not the regions left untouched (point 3, 2026-12-26): free halves are joined
+  at once (point 9), so a round that takes one block of 1 MiB cuts it from the stretch of a
+  past peak and joins it again at each turn, and the whole stretch is as young as the round.
+  No region was "free for a whole period", and a quarter of the peak stayed for as long as the
+  round went on (the executor's measure with the runtime alone: 400 blocks of 1 MiB let go,
+  then 6 400 rounds of one; 33 792 KB held at the end, 32 768 of them unused, where 1.1.68.180
+  held 5 120). The least that was free during the period is what the period could have done
+  without, whatever was cut and joined in it; it is one number that the allocator keeps as it
+  takes and frees a stretch. Proposed by the executor; the same program then holds 4 096 KB.
+  Not chosen: the age of a joined stretch as that of its older half (a block just let go and
+  joined to an old half would go back at once, and be asked again at the next round); joining
+  only at the end of a period (as above: blocks of 64 KiB dropped would not serve a block of
+  1 MiB until then); an age kept for each half under a joined stretch (a tree in every
+  stretch, which is the stretch not joined).
+- Why the amount is counted for each unit and not once for the thread (the requirements
+  session's, by reasoning; AC-18 is its measure): one amount is right only where any free
+  byte serves any request. Point 9 says it does not: a request smaller than the unit of a
+  stretch waits before it cuts it, so that a block taken by turns is found whole. A loop that
+  makes a block of 32 MB, drops it, and then makes and drops as much in records has 32 MB free
+  at every moment, the block's or the records'; one amount would give 32 MB back at each
+  period, and the next round would take them again from the system. The unit is the line the
+  allocator itself draws between memory that serves one kind of request and memory that
+  serves another, so need is counted on each side of it. A unit is a power of two, so the
+  amounts are as many as the sizes of stretches, two numbers each. Not chosen: one amount
+  (above); an amount for each size of stretch (a cut or a join would move bytes between
+  them at every block, and the amount would again say nothing).
 - Points 9 and 10 are the requirements session's, by the owner's order that the inner rules of
   speed and memory are decided there (2026-12-20).
 
 ## History
+- 2026-12-26: what goes back at the end of a period is an amount, the least that was free in it,
+  counted for each unit (point 3; the age bullet of point 9); what the chunk is (point 2); new
+  memory in whole pages of the system (Constraints); AC-18. Found by the gate of 1.1.68.186,
+  which failed AC-2, AC-3 and AC-12 as cases (FINDINGS E930 and the row of this fault). The
+  amount is the executor's proposal; that it is counted for each unit is the requirements
+  session's. ASSUMPTIONS A227 stays as decided for the age of a joined stretch; the age no
+  longer says how much goes back.
 - 2026-12-25: points 9 and 10, AC-14 to AC-17 (FINDINGS E891; ASSUMPTIONS A227 decided: the age
   of a joined stretch is that of its younger half). The reasons and what was not chosen are in
   the Rationale.
