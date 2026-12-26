@@ -304,7 +304,10 @@ of an agent have one more, `start`: *Work nobody comes back for*, below):
 
 Every handle is ended, and the verifier of M says so of every function, whatever the range is
 of: on each way from a row that offers a range (`OffersRange`) the handle reaches the row that
-ends it (`HasEnded`), once, and nothing the function of the range holds is let go before. It
+ends it (`HasEnded`), once, and nothing the function of the range holds is let go before. A
+handle stays in view of that rule: it is given only to rows that take a handle and to
+functions, which may use it and neither end nor keep it; it is put in no value and given back
+by no function; and no row reads it after its end. It
 is one rule read from the rows; the walk of the items owned (R21) asks it by the same function
 and adds only what is of the items. Until 2026-12-26 the verifier asked it only where items
 were owned, and for any other range it held because `shared` is the one place that offers
