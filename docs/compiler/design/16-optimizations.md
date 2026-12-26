@@ -993,7 +993,10 @@ the entry written for a copy that takes asks the conditions its range does not s
 is left it asks nothing, its body is the call of the bounded round, and the checked copy, which
 nobody calls then, is not written. The verifier's sentence above reads accordingly: a function
 with a `known` is called only by itself and where every condition of `known` was asked or is
-said. Decided by the design session on 2026-12-26, on the executor's proposal, for the build
+said, and it is named nowhere else: a value made of it says no condition, so it is refused.
+An entry is written again only where the function does nothing but choose: no line of it acts,
+and each of its ends hands its own parameters, as they are, to the round or to the checked
+copy. A function an entry was opened into does more, and stays as it is. Decided by the design session on 2026-12-26, on the executor's proposal, for the build
 after 1.1.68.188 (FINDINGS E952: each part of a range on offer went through the entry of the
 bounded round, ten comparisons a part, five times in a range of eight places, which its range
 already says; the own generator stood at 100.1 and 102.7 ns a call over the bar of 100 on four
