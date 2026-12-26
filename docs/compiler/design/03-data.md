@@ -269,6 +269,26 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   variable of the function; that row alone asks at run time. `MType` says how a value lies and
   whether it counts, never which operation a row is (FINDINGS E619: one row for every counted
   value made each `+`, `==` and `<` on texts and on Reals ask what its operands were).
+- A comparison says whose reals it hangs on. Two values are *the same* when they are one block
+  or the same bits, and *equal* by `==`, where a real that is no number is not equal to itself
+  (FR-COMP-030). For a type that holds no real the two questions have one answer, so `==` asks
+  the first and ends at a block both sides share; for a type that may hold a real every part
+  is read (FINDINGS E873). Inside a function written for any type the answer hangs on what a
+  variable stands for, and stage 7 does not know it. So stage 7 writes
+  `Prim (Compared k vs) [a, b]`: row k between values that hold a real only as the variables
+  `vs` of the function do. The row asked instead where none does is the registry's (`row of
+  same`), and is in no node. Where the types have no variable stage 7 writes the row itself,
+  as before; `Compared` is only the case not yet decided. The first pass of stage 8 settles
+  it in each copy by what the call said of the variables (16, R17, *Whether a type is free of
+  reals*), and the verifier of M refuses one left after it. A variable of which nothing was
+  said may hold a real: every part is read. That is right for every program, and it is the
+  slow answer; it is what a root called from outside gets. Since 2026-12-26 (the design
+  session, on the forms the executor proposed; FINDINGS E940): from 1.1.68.181 stage 7
+  answered for a variable "may hold a real", so `==` in every function of any type read a
+  shared block whole. Not chosen: a callee of two rows (the second row is the registry's to
+  say: a second home); the runtime asking the block whether it holds a real (a list and a
+  tuple do not know, so it walks); a variable always taken for free of reals (E873 again: a
+  wrong answer).
 - A `Real` is the 64 bits of its number wherever the build knows that the type is `Real` (decided
   by the owner on 2026-12-22, for 1.2.0: the owner found it and forced it; the design session
   had proposed to leave it for a later version, and only wrote the detail below). Before, every

@@ -537,6 +537,20 @@ a tensor in the runtime library are). In such a function the kind is a variable 
   03, not the list of what was measured). Built so far: the real and the block (1.1.68.181).
   The word since 1.1.68.184 (FINDINGS E907): the kinds were a clause each in eight functions,
   and are now the rows of one table (`way row`), of which the word is one.
+- *Whether a type is free of reals.* A second fact a site says of a variable, beside how its
+  values lie and apart from it: no value of the type holds a real (`RealFree vs`: where none
+  of the variables `vs` of the caller does; none listed, it is known). Of a type that may hold
+  a real a site says nothing. A function reads it only where it compares values of the
+  variable (`AsCompared`, the row of the table for it), by `==` itself or in what it calls
+  with it; the copy for `RealFree []` asks whether the values are the same, and the function
+  as written reads every part (03 §7, `Compared`). So a function that compares, called for
+  types with no real and for types with one, is two functions; called for one of the two it
+  is one, for the other is not reached. The fact has its own row in the name of a copy, so a
+  copy made for it does not multiply by the ways a value lies, and a function that compares
+  nothing gets no copy for it. Decided on 2026-12-26 by the design session, on the executor's
+  proposal (FINDINGS E940). Not chosen: the fact as a part of `KindLies` (every copy for a
+  way would be two); the copy for the type that holds a real and the function as written
+  asking "the same" (wrong for a root whose variables nobody says).
 - The copy is the copy of R7, made by the same `copy for`: one for each pair (callee, what the call
   fixes), shared by every call. What a call fixes is the known functions (R7), the known kinds,
   the form of a region made in view (R16), and the width of a turn for an operation (R18).
