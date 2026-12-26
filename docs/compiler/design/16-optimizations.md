@@ -543,7 +543,7 @@ a tensor in the runtime library are). In such a function the kind is a variable 
   a real a site says nothing. A function reads it only where it compares values of the
   variable (`AsCompared`, the row of the table for it), by `==` itself or in what it calls
   with it; the copy for `RealFree []` asks whether the values are the same, and the function
-  as written reads every part (03 §7, `Compared`). So a function that compares, called for
+  as written reads every part (03 §7, `RowCompared`). So a function that compares, called for
   types with no real and for types with one, is two functions; called for one of the two it
   is one, for the other is not reached. The fact has its own row in the name of a copy, so a
   copy made for it does not multiply by the ways a value lies, and a function that compares
