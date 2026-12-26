@@ -971,6 +971,23 @@ The verifier of M: a function with a `known` that is not empty is called only by
 the entry that `bounded round` wrote, in the arm where every condition of `known` holds; and each
 of its self calls moves each parameter of `known` by one, as `recursion shape` says. So a step is
 written without its test only where the test was asked before the round.
+An entry asks only what is not said already. A condition of `known` holds where it was asked, or
+where a fact of the function that calls says it: one function answers "is this condition said
+here" from the facts of that function (03, `Known`), and the pass that writes an entry and the
+verifier both read it. A function that owns the items from `a` to `b` of a list (`OwnsItems`, R21)
+says that a place at `a` and at `b` lies among the items, and that both are words: the walk of
+ranges refuses a range owned that does not lie inside the count of its items, at every call. So
+the entry written for a copy that takes asks the conditions its range does not say; where none
+is left it asks nothing, its body is the call of the bounded round, and the checked copy, which
+nobody calls then, is not written. The verifier's sentence above reads accordingly: a function
+with a `known` is called only by itself and where every condition of `known` was asked or is
+said. Decided by the design session on 2026-12-26, on the executor's proposal, for the build
+after 1.1.68.188 (FINDINGS E952: each part of a range on offer went through the entry of the
+bounded round, ten comparisons a part, five times in a range of eight places, which its range
+already says; the own generator stood at 100.1 and 102.7 ns a call over the bar of 100 on four
+and eight processors). Not chosen: the entry left out only when every condition is said, and
+whole otherwise (a clause for the case where all are; the rule is by condition); the checks
+left and paid by each part (work the walk has already done).
 A pass that writes a function from one that has a `known` keeps it, for the parameters that are
 still parameters of what it writes: the entry and the round of R12, a copy for `g` rows, a copy
 of `specialise`. The round of R12 is where the time goes, and the facts hold there: it is called
