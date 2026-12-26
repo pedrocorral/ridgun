@@ -1096,7 +1096,12 @@ arms of a choice agree where they meet.
 - **Which functions.** No shape of a round is read. The pass walks a body with the range it
   owns and the test on each way, by the functions of a held range (learn by a test, take, cut,
   give on, meet), and a function takes when that walk refuses nothing and every function it
-  gives a range to takes too: the greatest such set, by the graph of calls. So the first turn
+  gives a range to takes too: the greatest such set, by the graph of calls. A function the
+  walk refuses is right code that takes nothing, so it is counted and not left unsaid (law
+  4): the dump of stage 8 always prints how many copies the walk refused, by what the fault
+  is over (items, ways, shares, pieces, offers, handles); one refused is judged once. A copy
+  refused over a handle (R15) would be a parallel form of the library that lost its taking,
+  so the cases ask 0 of that group (ordered 2026-12-26). So the first turn
   written in an entry, its round, `pieces`, `places` and the function offered are one rule, and
   `map`, `filter`, `fold` and a round of the user differ in what they do with a place. Where
   the range of a round ends is read the same way, from the tests on each way and from no one
