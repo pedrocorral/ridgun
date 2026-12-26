@@ -429,7 +429,17 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
 - *How many run at once.* A thread runs or waits, whoever started it: the first thread of the
   program is one of them, as a worker is. The runtime counts the threads that run. A thread that
   sleeps in the system (a wait for a reply, a sleep, a read, a socket) is not counted while it
-  sleeps. **A place on offer is taken only while fewer threads run than the process has
+  sleeps. Nor is a thread that looks for work with nothing to do, whoever it is: a worker
+  between two takes, and the thread of a range at `range ended` once it has found nothing to
+  run, are in the one state and counted by the one rule; each is counted again when it has
+  places to run or what it waited for has ended, by the way any thread that waited comes back.
+  (Until 1.1.68.188 was built the thread of a range was counted as running while it looked, up
+  to the 50 µs of *Workers*: the word of the processors free stayed at 0, the worker that had
+  taken the upper half was told nobody would take, and ended it alone. The executor's measure,
+  FINDINGS E960, on a build never installed: `||map` of 65 536 rows by group on two free
+  processors 1.21 times `map`, where 1.1.68.187 had 0.91. Decided 2026-12-26 on its reading.)
+  What a thread does at the end of its range is a state of the thread and lies in its record,
+  not in the range, which may be gone when the last take ends. **A place on offer is taken only while fewer threads run than the process has
   processors**: its thread takes it itself in a part of its own, so a place nobody takes loses
   nothing. So no more threads work on pieces than there are processors free,
   and on one processor `||map` is `map` and one word read for a piece.
