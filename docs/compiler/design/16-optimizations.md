@@ -278,12 +278,17 @@ So `may wait piece` is one fact read twice: for such a piece `free word` gives a
 always above zero, so the range is offered whatever runs, and its parts are of one place,
 always. The fact is `does_waits` read over the calls where the function is known; a function
 the compiler did not follow to its body may wait. So any line of a group may wait for any
-other, on any count of processors and on a target of one thread, where the wait runs the work
-offered (core/agents.ll, `rg_queue_wait`). On one thread a wait that runs a place on top of
-itself goes on only when that place has returned: a message that came meanwhile is taken
-later, not lost. Up to 1.1.68.187 the halves gave this to two lines and no more, and to none
-on a target of one thread, where nothing was offered since 1.1.68.165 and the first of two
-such lines stopped with "nothing can ever send" (the executor's reading of 2026-12-26). The library rests on these entries of the runtime, and on nothing else (the turns
+other, on any count of processors, on a target that has threads. Up to 1.1.68.187 the halves
+gave this to two lines and no more.
+On a target of one thread (wasm32) nothing is offered and `told` answers no for every piece
+(`known answers`): there a parallel form is its sequential form, and a piece that waits for
+what a later piece does waits as it would in `map`. It is a limit of the target, said in
+FR-COMP-047 point 15. Not chosen (the design session ordered it for some hours on 2026-12-26
+and withdrew it on the executor's reading): the range offered there too, with the wait taking
+places of it. On one thread the step of an agent runs inside the send, so what a wait on a
+queue waits for always lies beneath it on the stack and no later piece can bring it; and a
+sleep that took places would lay 100 000 pieces that each sleep once one on top of the other,
+where today they run one after the other and end. The library rests on these entries of the runtime, and on nothing else (the turns
 of an agent have one more, `start`: *Work nobody comes back for*, below):
 | Entry | Takes | Gives | Never |
 |---|---|---|---|

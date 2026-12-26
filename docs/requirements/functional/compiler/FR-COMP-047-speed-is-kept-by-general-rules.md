@@ -102,8 +102,11 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
       once; a call the compiler weighs as less pays nothing. Where a piece may wait, or the
       compiler did not follow its function, each piece pays a small fixed cost too, so that
       nothing is hidden behind a piece that waits. `||` never costs more than that.
-    - Pieces that wait: their waits overlap, on any number of processors. A piece may wait for
-      what another piece of the same parallel form does, and the form ends.
+    - Pieces that wait: on a target that has threads their waits overlap, on any number of
+      processors, and a piece may wait for what another piece of the same parallel form does:
+      the form ends. On a target of one thread (wasm32) a parallel form is its sequential form:
+      nothing overlaps, and a piece that waits for what a later piece does waits as it would in
+      the sequential form. That is a limit of the target and of no rule here.
     - The order of the results, and the result, are those of the sequential form (FR-COMP-001).
     - Memory: the peak memory grows with the number of processors in use, not with the number
       of pieces.
@@ -252,8 +255,10 @@ does not change.
   is too short). The same day, pieces that wait: the installed runtime let the waits of
   parallel pieces overlap and let one of two lines wait for the other, on purpose and with no
   word of it here, and not on a target of one thread (wasm32), where such a program stopped
-  (the executor's reading); the point now says it, for any number of pieces and every target,
-  and says its price (a
+  (the executor's reading); the point now says it, for any number of pieces on a target that
+  has threads, says what a target of one thread does, and says its price (a
   piece that may wait pays a fixed cost of its own). Not chosen: leaving it unsaid (the new
   design of R15 would have lost it with no requirement broken); promising it for two lines
-  only, as built.
+  only, as built; the same on a target of one thread, by running the later pieces inside the
+  wait (no wait on a queue could be ended so, and a sleep that did it would lay the pieces
+  one on top of the other on the stack: a program that ends today would not).
