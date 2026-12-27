@@ -141,8 +141,9 @@ and the parts `llc` wrote. `pe file` and `macho file` are the work of Windows an
 
 ## 5. The combiners, as compiled
 The joins of the three stages were drawn again on 2026-12-27 (the trees above; E1006, E1000).
-Their lines are compiled in `form/stage9to11.ridgun` before the code of those stages is compiled
-(09, K12) and stand here from then.
+Their code has one home, the `compose.ridgun` of each stage (09: the wiring of a built stage is
+not kept a second time in `form/`, whose file is the proof of 2026-12-13 and is older than these
+trees). The trees and the code are held together by the names, compared in the gate.
 
 ## 6. The leaves and their contracts
 | Leaf | Takes | Gives | Never |
