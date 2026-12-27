@@ -492,12 +492,36 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   text said for two days: the system places a thread when it wakes or is started and not
   while it stands ready, so a worker called may stand behind a thread at work for
   milliseconds beside a free processor, and the call it holds back may be of a worker that
-  had a processor to run on. Every case of it seen so far had a second call for one
-  processor as its cause (above). A worker rightly called that lands so is open (E977;
-  1.1.68.188 has 6 runs of 240 that gain nothing, cause not known), and its answer is the
-  step of *not chosen* below that calls one more after a time. The thread
+  had a processor to run on. On two processors every case seen had a second call for one
+  processor as its cause (above); on four and eight a worker rightly called lands so too
+  (E977), and *A look that is away* is the rule for it. The thread
   of a range at its end looks the same way, over the takes of its range alone (*While a piece
   is waited for*).
+  *A look that is away.* **The count of those that look says what the process asked for, not
+  what the system gave, so it is believed for a time and no longer.** One word (`looked`)
+  holds when that count was last raised, written by who raises it: who calls is at a call of
+  the system then, and a worker whose work has ended reads its clock once. A look lasts 50 µs
+  at most, so a count raised more than twice that ago (100 µs) and still not zero is of a
+  thread that is away. Who would call for places then calls one more when a processor is
+  free, by one step from the word it read, and writes the time anew; who starts a turn does
+  the same. The worker that comes goes over the offers once before it asks whether a
+  processor is left, so it takes what lies there; the one that was away finds none left
+  when it is back, and parks. So the rule only ever adds a call: a mistake of it costs one
+  wake, and it holds no call back. The thread that offers asks it at its ranges 1, 2, 4,
+  8, … since the word of the time last changed and at no other: a run of n light ranges
+  reads its clock log n times, and a look that is away is heard of within twice the time it
+  has been away. Who starts a turn asks at each start. A thread is made by it only when no
+  worker is parked, and the worker that came parks, so the threads it makes are no more than
+  the looks that are away at one time and one.
+  Decided by the design session on 2026-12-27, for the build after 1.1.68.188, on the
+  executor's proposal of 2026-12-27, which I refused twice on a claim about the system that
+  was false (a thread that stands ready beside a free processor is run there at once; it is
+  not, the system places a thread when it wakes or is started). What showed it, the
+  executor's table with the bell in place: rows by group gained nothing in 5 runs of 27 on
+  four processors and 3 on eight, where 1.1.68.188 has none; in runs read so, one worker
+  stood ready behind the first thread, counted as looking, with three parked and three
+  processors free. 1.1.68.188 has the rule in another form (a call unanswered for 100 µs is
+  lost), which is why it does not show the case.
   *A worker takes only what has lain for as long as a take costs* (1 µs, the watch): it reads
   one word of the thread that offers when the watch begins and once when it ends, and not
   between, since each read takes the line of that word from the thread that writes it with
@@ -536,12 +560,11 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   of a range taking only from its own takes (Wagner and Calder 1993). Nothing of it is
   measured yet; the measures of 1.1.68.187 and 1.1.68.188 below are of the rules before.
   Not chosen: a turn handed to a worker that looks or sleeps, by a write to its state (a
-  state two threads write; the worker counted as looking went to the turn); a call taken for
-  lost after a time, and another worker called (a clock read by the thread that offers, a
-  state more, and more threads than processors on eight; a worker that comes late costs the
-  time of a parallel form and nothing else. It may be added as a step that only calls one
-  more, never as a reason to call none, if the measures of the build show a case worse than
-  1.1.68.187 for want of it); a look that holds its processor (under a load from outside the
+  state two threads write; the worker counted as looking went to the turn); a call that is a state of the
+  worker called, with its time kept in that worker's record and read as a reason to call
+  nobody while it is young (1.1.68.188's form: a state more, written by two threads, and the
+  standstill of E966 came from it; *A look that is away* keeps the time in one word of the
+  pool and reads it only as a reason to call one more); a look that holds its processor (under a load from outside the
   process it takes the processor of the thread it serves: 458 ns a call against 83, the
   executor's measure); a look taken out of the count while it gives its processor up (the
   word written at each turn of each look, and its line taken from every thread that offers:
