@@ -96,7 +96,16 @@ reference counting placed by liveness, with borrowed parameters and reuse (Ullri
 1. **Which variables count.** From `MType`: a word (Int, Real, Bool, unit, a small scalar) never
    counts; a heap value does (FR-COMP-002 §3).
 2. **How each parameter is taken**: `owned` (the callee must free or pass it on) or `borrowed` (the
-   caller keeps it). (A call that keeps its value runs a copy with the parameter lent: 16, R20.) A fixed point over the components of the call graph: start with every parameter
+   caller keeps it). (A call that keeps its value runs a copy with the parameter lent: 16, R20.) The answer is kept by position for a
+   function's own parameters, since a call gives its arguments by position, and by the parameter's
+   own place for the parameters of its joins (`FnModes = fnm_params: [Bool], fnm_joins: KeyMap Int
+   [(MPlace, Bool)]`). Nothing is found by a number counted over the text of the function: every
+   step that gives a join one more parameter would move it for every join below. A counted
+   parameter of a join with no answer is refused by the verifier of the stage, with function and
+   place; a block that waits is never asked, by its type. (Decided 2026-12-27 for the build after
+   1.1.68.188. Not chosen: one row for the function and its joins in the order of the text, which
+   gave each join the answers of another once `run reused` added the blocks; a type of parameter
+   left out of that row, which is a clause for the one type added late today.) A fixed point over the components of the call graph: start with every parameter
    borrowed; a parameter becomes owned when the body returns it, stores it in a value, captures it,
    passes it to an owned parameter, writes it in place, or when a tail call gives it a variable the
    caller owns (16, R2), or when the body takes it apart and, after its last use, makes a value
