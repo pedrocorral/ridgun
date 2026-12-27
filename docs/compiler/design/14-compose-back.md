@@ -65,9 +65,9 @@ type LoadedAs    = the page, the head, the address and the name by which the sys
 | 2 | `Asm` with `place`, `resolve` (file `asm`) | every pure generator |
 | 2 | `Object` | what stage 10 gives, what the runtime is, what `link` takes |
 
-**Files of types of `back/lir`:** `extents`; `laying`; `lir`; `occupied`; `renaming`; `tracing`.
+**Files of types of `back/lir`:** `extents`; `laying`; `lir`; `renaming`; `tracing`.
 
-**Files of types of `back/gen`:** `arm64`; `asm`; `frames`; `object`; `symbols`; `x86`.
+**Files of types of `back/gen`:** `arm64`; `asm`; `frames`; `object`; `symbols`; `webcode`; `x86`.
 
 **Shared inside `back/lir`:** `ctor facts`.
 
@@ -120,15 +120,17 @@ housed  (asked by stage 10, first for each function)   line: written for L → c
 
 machine code  (the pure generators)      choose on the processor: coded program, with its encoder
 └─ coded program                         line: each function: function code → code held L → program object L
-   └─ function code                      line: housed → native items → items assembled L
+   └─ function code                      line: housed → faults of homes · native items → items assembled L
+      ├─ faults of homes                 line: encoder files L → housing faults L · walk faults L
       └─ native items                    line: frame held L → selected fn L
 native text  (the dump of stage 10)      each function: housed → native items → items shown L
 
 ll modules  (the LLVM generator)         each part of program parts L: part written, handed on before the next is made; then the start, the part of no function with start held L
 └─ part written                          line: each function: function housed → ll module L → module written L
-   └─ function housed                    line: loops taken L → each piece: housed
+   └─ function housed                    line: loops taken → each piece: housed
+      └─ loops taken                     choose on loops stay L: the function alone · loops apart L
 
-web bodies  (wasm)                       line: places given L → each function: housed → wasm32.function code L → start function L
+web bodies  (wasm)                       line: places given L → each function: housed → web function L → start function L
 
 linked file  (a file put together by addresses)   line: objects read → image linked, as executable loading L says → file as elf L
 ├─ objects read                          each object given: given read → gather
@@ -243,12 +245,12 @@ trees). The trees and the code are held together by the names, compared in the g
 | `parsed elf object` (`back/out/relocatable`) | the bytes of a relocatable file | its `Object`; no value, with why, when it does not read | computes an address |
 | `frame held` | a function, the encoder | its frame, with the registers of the encoder | reads a statement twice |
 | `selected fn` | a function with its frame, the target | its instructions, by the `TargetCode`: for a `CallRt`, `put` each operand by the kinds of the entry's row, `call sym`, `take` | knows a target by name |
-| `items assembled` | a function whose slots have homes, its instructions, the encoder | its bytes with the names left to `link`, and what its homes break beside what the assembler could not write | chooses an instruction |
+| `items assembled` | the encoder, a function whose slots have homes, what its homes break as a list of texts, its instructions | its bytes with the names left to `link`, and what its homes break beside what the assembler could not write | chooses an instruction |
 | `items shown` | the same | the instructions as the dump prints them | — |
 | `code held` | the functions as assembled, in order | the section of code with each function at its line | computes an address |
 | `program object` | that section, the pool | the `Object` of the program: two sections, their names, their references | computes an address |
 | `whole told` (`back/gen/llvm`) | the entries, the target, the program of L | what every module of the program is written against: how lanes cross each function, the variants of each, what each symbol is declared as | writes a function |
-| `wasm32.function code` (`back/gen/wasm32`) | the places, the entries, a function whose slots have homes | its body with its type; no value, with why, when it has none | chooses a place |
+| `web function` (`back/gen/wasm32`) | the names of the module, the entries, a function whose slots have homes | its body with its type; no value, with why, when it has none | chooses a place |
 | `start part` (`back/gen/cutting`) | nothing | the number of the part that holds the start: 0 | — |
 | `whose fault` (`back/out/link`) | whose an object is, a fault of it | the fault told: an internal one of the runtime, or one of the tool | reads the bytes |
 | `program parts` | the functions of L | them in parts, callees first, a group that calls itself whole; numbers the parts from 1, the start is 0 | knows how many processors there are |
@@ -259,7 +261,11 @@ trees). The trees and the code are held together by the names, compared in the g
 | `turns broken` (`back/lir/sharing`) | a function, a number for each slot | each place where two slots of one number are alive at once, as a text | repairs one |
 | `faults first` (`back/lir/sharing`) | texts, a function | the function with those said before all it does, so the build stops there; as it was when there are none | finds a fault |
 | `calls saved` | the entries, the registers offered, a function in its homes | what lies in a register a call does not keep saved before that call and put back after it, when it is alive across it | moves a slot; reads `Fault` |
-| `loops taken` (`back/gen/llvm`) | the module as a whole, a function of L | it, and the functions made of its loops; none for a variant, a version, or a target with no versions | gives a slot a home. (It stands before `housed`: the homes number the slots again, so with the loops taken after them the text of stage 10 would change.) |
+| `loops stay` (`back/gen/llvm`) | the module as a whole, a function of L | whether it is written as one function: it is for a variant, a version, a target with no versions, and a function with no loop over the elements of tensors; else each loop that can run as a function of its own is taken out (FR-COMP-031 point 8) | takes a loop out. (It stands before `housed`: the homes number the slots again, so with the loops taken after them the text of stage 10 would change.) |
+| `loops apart` (`back/lir/hoisting`) | a function of L | it, and the functions made of its loops that can run as functions of their own; a loop that returns, or leaves a block around it, keeps its function | gives a slot a home |
+| `housing faults` (`back/lir/occupied`) | the entries, the files of registers offered, a function whose slots have homes | what its homes break, a text each: a slot with no home, a register the target does not offer, a slot read from a register that does not hold it | repairs; reads a span |
+| `walk faults` (`back/lir/homes`) | the entries, a function whose slots have homes | what the pass that gave the homes asks of itself, a text each: that the walk of the spans met as many statements as were weighed | repairs |
+| `encoder files` (`back/gen/encoding`) | an encoder | the files of registers it gives slots | — |
 | `ll module` | the functions of one part in linear form | IR as a value: a slot is an `alloca`, a statement its instructions | writes text |
 | `module written` | a module of IR | its text, the choices the start is to make, and what of it has no form | reads its own text back |
 | `start held` | the module of the start, those choices | the module with them | — |
@@ -277,7 +283,6 @@ trees). The trees and the code are held together by the names, compared in the g
 
 **Operations of types that a join asks** (2026-12-27). Each had a row here while its file held leaves too; the file is one of types now (09 §9), so its contract is its header in the code. What each takes and gives, as the row said it:
 - `operand of` (back/lir/laying): takes an atom of M; gives a slot, a word written in the code, or the address of an entry of the pool.
-- `asked alone` (middle/opt/callgraph): takes the program of M; gives the names of the functions that know something, that one call alone comes to, that call standing in an entry which does nothing else in the program.
 - `pool data` (back/gen/symbols): takes the program of L; gives the data of its pool, each entry its words and its bytes.
 - `x64 encoder` (back/gen/x86): takes nothing; gives the `NativeCode` of that processor.
 - `a64 encoder` (back/gen/arm64): takes nothing; gives the `NativeCode` of that processor.

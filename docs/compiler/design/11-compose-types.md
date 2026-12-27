@@ -174,7 +174,7 @@ Only when no default is left, a `Member` whose type had is still unknown takes t
 **Operations of types that a join asks** (2026-12-27). Each had a row here while its file held leaves too; the file is one of types now (09 §9), so its contract is its header in the code. What each takes and gives, as the row said it:
 - `in set` (front/check/unify): takes the solution, an `In`; gives bound: in the set, or a diagnostic that names the set. Unbound: the set is joined with the sets already on the unknown by their common part; one type left: bound; none: a diagnostic that names both sets; else waits.
 - `bodies read` (front/meaning/core): takes the functions of N; gives those whose bodies are read, by the number of their symbol.
-- `written holder` (front/meaning/spelling): takes the rows, a symbol; gives the function as a diagnostic says what it stands in.
+- `written holder` (front/meaning/spelling): takes the names of the symbols, a symbol; gives the function as a diagnostic says what it stands in.
 - `fresh solve` (front/check/unify): takes the types that make values, the notes, the sites, how names are written; gives the state of a group before its first equation.
 - `asked now` (front/check/unify): takes the state, constraints; gives the state with them posed and woken, each run when its node is the least that has any.
 - `posed` (front/check/unify): takes the state, constraints; gives them, each with the next number, and the state.

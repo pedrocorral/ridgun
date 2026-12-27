@@ -119,7 +119,6 @@ The `||` lines are the language saying what the design says: these do not depend
 | `idle line` | a dropped line, the facts | a diagnostic when nothing in the line acts (FR-COMP-040 point 2) | decides what acts: the facts say |
 | `idem rule`, `arch rule` | a symbol | the diagnostics of that one rule, from its `Attrs` and `Sig` | reads another rule's attribute |
 | `dropped values` | a function of T, the rows, the facts | a diagnostic at each line that is not the last, acts, gives a value and is not a `Discard` (FR-COMP-040 point 3) | decides what acts: the facts say |
-| `catalog of` (`constructors`) | the rows, the signatures | what the matrix knows of the types: the variants of each, their parts, what a member of a union holds, the type of lists, what tells whole the values of a type held as a word or a block | reads a function |
 | `program facts` (`marks`) | the rows, the functions | the facts: for each function what its body does joined with what it calls does, settled over the components of the call graph | says a fault |
 | `naming of`, `local written`, `source shown` (`wording`) | the rows or the texts of the files, a function, a local or a node | how the diagnostics of a function write its symbols, its locals and its holder; a local by the word written where it is bound; a node as it is written in its file | make a diagnostic |
 | `declaration rules` (`declarations`) | the rows, the signatures, the catalog | the faults of every declaration, each rule from its `Attrs` and `Sig` | reads a body |
@@ -139,6 +138,7 @@ The `||` lines are the language saying what the design says: these do not depend
 **Operations of types that a join asks** (2026-12-27). Each had a row here while its file held leaves too; the file is one of types now (09 §9), so its contract is its header in the code. What each takes and gives, as the row said it:
 - `calls of` (front/check/deeds): takes the program; gives the edges of the call graph: a call, a function taken as a value, a closure made.
 - `functions signed` (front/check/typed): takes the signatures, the functions of T; gives those whose signature was read whole: one read in error was said where it is written, and what a check would say of it rests on that reading.
+- `catalog of` (front/check/matrix): takes the rows, the signatures; gives what the matrix knows of the types: the variants of each, their parts, what a member of a union holds, the type of lists, what tells whole the values of a type held as a word or a block.
 
 ## 7. What working this out changed
 **In 05.** The marks are one lattice and one fixed point, not five. The fixed point is not written
