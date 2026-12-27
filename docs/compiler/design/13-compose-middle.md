@@ -131,13 +131,9 @@ optimise                                   line: kinds written L → variants ru
 │     │        └─ AskNothing:              the walk has ended
 │     └─ groups read                       each function: groups in
 │        └─ groups in                      choose on rows taken L: simplify function
-└─ owned program                           line: modes → each function: own function → known owners   (as built its joins still compute, K2: the next to part)
-   ├─ modes                                line: calls of L → components → settle over, with mode step L, by owned count
-   ├─ own function                         line: M.live after → place counts L → take parts L → reuse L → cancel L
-   └─ known owners                         line: owners → each function: unasked L
-      └─ owners                            line: calls of L → components → fresh results → sole parameters
-         ├─ fresh results                  settle over, with fresh step L, by fresh count
-         └─ sole parameters                callers first (common/graph) → settle over, with sole step L, by sole count
+└─ owned program                           line: lists owned L → modes of L, by rooms owned L → each function: reads alone L → calls lent L → program taking L → modes of L, by rooms of L → each function: own function L → known owners L → modes told L (with lists named L)
+
+optimised faults                           each function, joined by flat: m faults of the form (verify m · comparisons left L · real faults L · known callers L · range faults L, said by range fault text L) · m faults of the holders (owned faults L · mode faults L)   (with callers otherwise L, functions quiet L, handles given L, named items L, spares places L, handles named L)
 ```
 
 ## 5. The combiners, as compiled
@@ -197,12 +193,30 @@ encloses the code of what follows it.
 | `locals bound` | what is known, what a way binds | the same with those locals held | writes code |
 | `stop unmatched`, `stop unread` | nothing | the stop when no clause matches; the stop of a test with no value | — |
 | `idem wrapper` | a symbol marked `idem` | the function that looks its arguments up, and calls and stores when they are new (FR-COMP-035) | — |
-| `inline into` | the program, a function | the program with each call of a small function that is not in a cycle replaced by its body, its `Ret` a jump to a join at the call | inlines by name; changes meaning |
-| `join loops`, `guard in place`, `entry and round` | a function (and its recursion shape) | two loops over one space joined; a write in place guarded by `Apart`; a function that calls itself last, as its entry and its round (16, R12; FR-COMP-036, FR-COMP-047 point 14) | reads what another pass printed; reads a way of writing |
-| `roots`, `keep` | the program | the roots by the kind of build; the program with only what was reached | — |
-| `mode step` | a function, the modes so far | its parameters that must be owned: returned, stored, captured, written in place, or given to an owned parameter | loops |
-| `place counts` | a function, its liveness, the modes | `Inc` and `Dec` by rule 4 of 06: the one home of FR-COMP-002 | is helped by any other stage |
-| `reuse`, `cancel` | a function | a `Dec` and a `Make` of one size as a `Reuse`; an `Inc` and a `Dec` with nothing between that can free, removed | — |
+| `kinds written` (`instancing`) | the program | it with a copy of each function for each set of kinds it is called with, and nothing its roots do not reach; the functions in the order written, then the copies as met | changes what a function computes |
+| `variants run`, `versions given`, `waits answered` (`chosen`) | the program, the target | only the variants the target may run (FR-COMP-034 points 4 and 8); each function as its versions for the sets of the target, with the copies a version calls; the answer to each question whether a function may wait (16 R15) | reads the machine that builds |
+| `simplified program`, `simplify function` (`identities`) | the program (and one function) | the values the build knows and those nobody reads taken out, until none is left; the meaning kept | takes a choice: any pass may ask it (§3) |
+| `rows taken` (`identities`) | a function | it with each read of rows of a region a map goes along as the lanes of that row; nothing when it reads none | — |
+| `answered` (`identities`) | a kind of question, a type | whether the question has one answer for every value of the type | — |
+| `has loops`, `fresh loops`, `joined loops`, `once loops`, `laned fn` (`loops`) | a function | whether it repeats; a loop whose one output is a tensor made for it making that tensor itself (16 R16); two loops in a row over one space as one, when each read or write of a tensor the other writes is at the element in hand (FR-COMP-031 points 6, 7, 16); each value of a loop made once; a loop over a group of 1 to 64 elements as operations on lanes (FR-COMP-034 points 10, 11) | joins loops over two spaces; changes the order in which elements are written |
+| `guarded program`, `forms sent back`, `unmet put` (`loops`) | the program | a write at the elements of a tensor made apart and then copied where the loop reads another place of it (16 R6, R10, R13); a copy made for forms whose round is still a round sent back to the function it was made from; a function put under its name when the program has none | — |
+| `bounded rounds` (`bounding`) | the program | it with the looks at the clock and the bounds its rounds share taken out of them | changes how often a bound is asked beyond what the rule of 16 gives |
+| `wide turns`, `turn possible` (`turns`) | the program, the target (a round, a set) | each round of a version as a turn of several rows where the set has the wider forms (16 R18), with the copies its turns call; whether a round takes such a turn | — |
+| `fused program` (`rounds`) | the program | each function that calls itself last as an entry and a round (16 R12) | changes a function that calls itself elsewhere |
+| `rows of names`, `call parts`, `reached numbers`, `reached program` (`callgraph`) | the program, the rows of its functions | the rows of every function; the components of the graph of calls among some rows, those called first; the functions the roots reach, and the program with only those, the order of the rest kept | follows an edge that is not a call, a function taken as a value or a closure made |
+| `slots found`, `sites known`, `sites copied` (`specialising`) | the program, the slots, a function | the slots of some functions added to those of the functions they hand to; whether a function has a known site of a kind; the program with those sites sent to their copies | makes a copy for a value a function already stands in |
+| `range as loop`, `range left` (`ranges`) | the program, a round | the round as a loop, when it has no way out but its count and its last gives a value every round has, or nothing; the function whose round goes on when what the loop asks does not hold | — |
+| `stretched` (`stretches`) | the program, a round | the round asking its ways out once a stretch, with the round of a stretch; or nothing | changes what a way out gives |
+| `lists owned`, `lists named`, `rooms owned`, `program taking` (`taking`) | the program | the parameters each function is to own so that its callers give the list up, by number and by name; those it is to own though it keeps nothing of them; the program with the lists at their last use given up to the functions that go over them (16 R21) | takes a list that has another holder |
+| `modes of`, `rooms of`, `modes told` (`counts`) | the program, which parameters a function writes a new value in the place of | how each parameter of each function is given, lent or owned: returned, stored, captured, written in place, or given to an owned parameter; the program with those modes, by which its code is written and verified | loops outside `settle over` |
+| `reads alone` (`counts`) | the program, the modes, a function | the function with its reads settled, where the modes say what takes a value to change it | counts a holder |
+| `calls lent` (`lending`) | the program, the rooms | each call that keeps a value lending it, loop by loop, callers first | lends a value the call gives up |
+| `own function` (`counts`) | the program, the modes, a function | the function with its holders counted, `Inc` and `Dec` by rule 4 of 06, a `Dec` and a `Make` of one size as a `Reuse`, an `Inc` and a `Dec` with nothing between that can free removed: the one home of FR-COMP-002 | is helped by any other stage |
+| `known owners` (`holders`) | the program, the modes | every value taken to have one holder where the build can know it (16 R13), each function walked once | guesses: where it is not known the count is read |
+| `owned faults`, `mode faults` (`counts`) | the program, the modes, a function | what breaks the balance of the counts in it; every place of a call for which the function called has no mode | repairs; works the modes out again from the code |
+| `callers otherwise`, `known callers` (`callgraph`) | the program (a function) | each function that knows what its entry asked with each caller that says less; for one function, those callers as faults (16 R19) | — |
+| `named items`, `handles given`, `handles named`, `functions quiet`, `spares places` (`owning`) | the program (a name) | the items a function is given; the parameters at which each is given a handle of a range; the functions that do nothing a program can see, nor any they reach; whether a function leaves every place of a block it is given as it was | — |
+| `range faults`, `range fault text` (`owning`) | those facts, a function | every item of a range taken once, none twice, each range ended on every way, no handle outliving its range: what breaks it, and its text with the names of the program | repairs |
 | `functions adopted` | the program, the functions its roots reach | what is known of each before the first round; all of them wait | asks the graph |
 | `round begun` | the walks | a round before its first step: one group of all functions, not asked of the graph yet | works a function |
 | `next asked` | the walk | the walk gone on as far as its own tables carry it, and what it asks then (`WalkAsk`), with all the pass needs | calls a pass; reads a body |
