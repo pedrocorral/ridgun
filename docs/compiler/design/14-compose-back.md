@@ -48,7 +48,8 @@ type WebOffer    = what the runtime's module offers the code of a program: how m
 type WebPlaces   = the number of each function, the operands of each, the data and where it begins   -- back/gen/wasm32
 type WebCode     = the functions of the program, the start last, with their places                    -- back/gen/wasm32
 type RuntimeRead = the sections of the runtime's module, what it offers, where its heap, start and run are   -- back/out/wasm
-type ObjectGiven = ObjectMade Object | ObjectHeld Processor Bytes Whose    -- back/out/link; `Whose`: the compiler's (the runtime) or a tool's (`llc`), which says how a fault of it is told
+type ObjectGiven = ObjectMade Object | ObjectHeld Processor Bytes Whose    -- back/out/link
+type Whose       = OfCompiler | OfTool String String                        -- the runtime, or a tool with its name and the file it wrote: how a fault of the object is told. A fact, not a function in a field
 type LoadedAs    = the page, the head, the address and the name by which the system loads an executable   -- back/out/elf
 ```
 
@@ -234,6 +235,12 @@ trees). The trees and the code are held together by the names, compared in the g
 | `items shown` | the same | the instructions as the dump prints them | — |
 | `code held` | the functions as assembled, in order | the section of code with each function at its line | computes an address |
 | `program object` | that section, the pool | the `Object` of the program: two sections, their names, their references | computes an address |
+| `whole told` (`back/gen/llvm`) | the entries, the target, the program of L | what every module of the program is written against: how lanes cross each function, the variants of each, what each symbol is declared as | writes a function |
+| `pool data` (`back/gen/symbols`) | the program of L | the data of its pool, each entry its words and its bytes | puts it at an address |
+| `x64 encoder` (`back/gen/x86`), `a64 encoder` (`back/gen/arm64`) | nothing | the `NativeCode` of that processor | reads the program |
+| `wasm32.function code` (`back/gen/wasm32`) | the places, the entries, a function whose slots have homes | its body with its type; no value, with why, when it has none | chooses a place |
+| `start part` (`back/gen/cutting`) | nothing | the number of the part that holds the start: 0 | — |
+| `whose fault` (`back/out/link`) | whose an object is, a fault of it | the fault told: an internal one of the runtime, or one of the tool | reads the bytes |
 | `program parts` | the functions of L | them in parts, callees first, a group that calls itself whole; numbers the parts from 1, the start is 0 | knows how many processors there are |
 | `loops taken` (`back/gen/llvm`) | the module as a whole, a function of L | it, and the functions made of its loops; none for a variant, a version, or a target with no versions | gives a slot a home. (It stands before `housed`: the homes number the slots again, so with the loops taken after them the text of stage 10 would change.) |
 | `ll module` | the functions of one part in linear form | IR as a value: a slot is an `alloca`, a statement its instructions | writes text |
