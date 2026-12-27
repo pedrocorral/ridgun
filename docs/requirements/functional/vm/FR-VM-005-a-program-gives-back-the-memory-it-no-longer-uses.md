@@ -4,7 +4,7 @@ title: A program gives back to the system the memory it no longer uses
 status: approved
 priority: must
 created: 2026-12-21
-updated: 2026-12-26
+updated: 2026-12-27
 depends_on: []
 verified_by: [TS-VM-005]
 related: [ADR-0013, ADR-0022, FR-VM-004, FR-COMP-047]
@@ -79,6 +79,13 @@ resident memory goes down); the addresses may stay the program's.
    worked and waited. Small blocks freed for a thread that has ended stay with its record until
    the record serves a new thread; there are as many records as the most threads alive at one
    time. Both are said here so that they are no silent limit.
+   **What the threads alive cost** (the owner, 2026-12-27). Since a thread that waits keeps up to
+   one chunk (point 3), a program keeps unused at most one chunk for each thread it has alive,
+   and its workers live a grace past their last call (design 16, *Workers*). So a program with
+   more agents at work than processors, each called again within that grace, holds more memory
+   than one whose workers end at once, and makes no thread for each turn in exchange. That cost
+   is accepted: it has a bound, the threads alive and a chunk each, and it does not grow with
+   time. AC-19 and AC-20.
 5. **The quick way does not change.** Taking and freeing a block from the lists of a thread makes
    no call of the system and reads no clock. A program whose live memory stays level makes no call
    of the system for memory once it has reached that level, whatever it allocates and frees.
@@ -187,6 +194,13 @@ resident memory goes down); the addresses may stay the program's.
   the third and not the second: in the third round 1 MiB goes back, the half of a page of
   2 MiB of the system that no round needed, a period and a half after the first round. That is
   point 3 at work.)
+- **AC-19 (threads kept).** Given forty agents on sixteen processors that each make texts and are
+  called every 80 ms, when the peak of resident memory is read after each of many rounds, then
+  it does not grow with the rounds, and it is at most the live data and one chunk for each
+  thread alive.
+- **AC-20 (threads that ended).** Given the same agents called further apart than the grace of a
+  worker, when the peak of resident memory is read, then it is at most 163 840 KB: the workers
+  have ended between the calls, and all their unused memory has gone back (point 4).
 - **AC-8 (same results).** Every group of the gate gives the outputs it gave.
 - **AC-9 (WebAssembly).** The cases run on wasm32 with the outputs of today; no bound on memory is
   asked there.
@@ -286,6 +300,17 @@ resident memory goes down); the addresses may stay the program's.
   speed and memory are decided there (2026-12-20).
 
 ## History
+- 2026-12-27: point 4, *what the threads alive cost*; AC-19 and AC-20 (FINDINGS E844). Since
+  1.1.68.189 a worker lives 100 ms past its last call, so that agents that take turns make no
+  thread for each turn; the case of forty agents on sixteen processors then held 185 MB where
+  1.1.68.188 held 125, over its bound of 163 840 KB (the executor's counts). The owner was asked
+  whether a program with more agents at work than processors may hold more memory in exchange
+  for making no thread for each turn, and answered: "Sí, lo acepto". The one case becomes two:
+  threads that ended keep the old bound; threads kept are bound by the rule and must not grow
+  with the rounds. Not chosen: a worker beyond the processors gives back at once all it does not
+  use (written and measured in two forms: 20 % more processor time for agents that take turns);
+  keeping the bound and making the heaps belong to the processors before 1.1.69.0 (large work in
+  the runtime; it is design 17 L9, the list of 1.4.0).
 - 2026-12-26: what goes back at the end of a period is an amount, the least that was free in it,
   counted for each unit (point 3; the age bullet of point 9); what the chunk is (point 2); new
   memory in whole pages of the system (Constraints); AC-18. Found by the gate of 1.1.68.186,

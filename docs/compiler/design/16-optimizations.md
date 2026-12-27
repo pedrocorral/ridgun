@@ -486,7 +486,10 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   processor, cause not found). Not built: a list of spare chunks of the process, since no chunk
   is wholly unused when such a worker parks, and with pieces of 1 MiB as its unit it frees some
   23 MB of the 60 and nothing where agents take turns. What takes the price away is heaps by
-  processor (17, L9).
+  processor (17, L9). The owner accepted the price on 2026-12-27 ("Sí, lo acepto", to the
+  question whether such a program may hold more memory in exchange for making no thread for
+  each turn): FR-VM-005 point 4 says it, and its AC-19 and AC-20 are the two cases that take
+  the place of the one whose bound the grace broke.
   *No work is left on offer with nobody to come.* Who offers writes the offer and then reads
   the word; who stops looking changes the word and then reads the offers; both in the one
   order all threads see. So of two that do it at one moment, one sees the other: the offer is
