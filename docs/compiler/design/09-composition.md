@@ -46,7 +46,7 @@ written, it is looked for here; a problem that is not here and occurs in two pla
 **Level 1**
 | Part | The problem it solves | Used by |
 |---|---|---|
-| `common/compose`: `each`, `flat`, `fold`, `until stable … by`; `Out` with `plain`, `then`, `give`, `gather`, `faults`, `passed along`, `folded along`, `followed along`, `retold`, `told along`, `silent`, `any said`, `clean value`, `parted`; and with plain values `handed along`, `led along` | Joining functions; carrying diagnostics beside a value | Every combiner of every stage |
+| `common/compose`: `each`, `flat`, `fold`, `until stable … by`; `Out` with `plain`, `then`, `judged whole`, `give`, `gather`, `faults`, `passed along`, `folded along`, `followed along`, `retold`, `told along`, `silent`, `any said`, `clean value`, `parted`; and with plain values `handed along`, `led along` | Joining functions; carrying diagnostics beside a value | Every combiner of every stage |
 | The walk family, given the `kids` of a tree (03 §9): `map tree`, `fold tree`, `sites` (every node a selector takes), `hand down` (a value passed from each node to its parts) | Visiting every node of a tree | Every pass over S, N, T and M; every printer and verifier; what is wanted of each node (11); every `Match`, `Par`, lambda (12, 13) |
 | `common/graph`: `components` (Tarjan), their order | Groups and order in a graph that may have cycles | The marks (12); parameter modes and the order of inlining (13); the lines of a `Par` (12); the chunks of LLVM (07); the cycles of imports (`ridgunc lint`) |
 | `settle over … with … by` | The least table over the components of a graph, callees first | The marks, all in one lattice (12); the parameter modes (13) |
@@ -168,6 +168,12 @@ A drawing of the stage is therefore possible, and is part of its design (10 has 
   last state, with what each step said in the order of the items, and no list made (the table of
   symbols of stage 3 is made so; until 2026-12-27 that table carried a list of diagnostics inside
   it, put there by hand in seventeen places, and went on to the back end with it).
+  `x judged whole wrong f` is `then` for a value that may be wrong as a whole: when `wrong` finds
+  its fault, that one fault is said, with the value to go on with, in place of what was said of
+  the parts; else it is `x then f`. The cause is said and not its consequences (a parameter of a
+  lambda that is no name; `Tensor(Int, 2)`, where what the operands say comes from the same
+  fault). It cannot be silent: the type asks for the fault. Not chosen: the fault added to those
+  of the parts, which says one fault two or three times.
   **Where a diagnostic may stand outside an `Out`.** In the state of one pass, and nowhere else:
   the lexer's `Lex`, the layout's `Levels`, the parser's `Cursor` (04) and the solver's `Solve`
   (05) hold what the pass has said so far, because every function of the pass takes and gives
