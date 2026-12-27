@@ -18,13 +18,16 @@ document. Their joining is compiled: `form/stage9to11.ridgun` builds with `ridgu
 > instructions by asking the description of the target. A target is data and an encoder, never a copy
 > of the generator.
 
-> **Write.** A program is one object: sections, symbols, relocations. An address is computed in one
-> place, `link`. A writer knows one file format and nothing else.
+> **Write.** A file is put together one of two ways, and a column of the target's row says which.
+> By addresses: a program is one object (sections, symbols, relocations), an address is computed in
+> one place, `link`, and a writer knows one file format and nothing else. By numbers (wasm): what
+> the program adds is put into the sections of the runtime's module, and a number is given in one
+> place, `places given`.
 
 | What is wanted | Why the rule already covers it |
 |---|---|
 | A new machine | a row of `common/target` with its `TargetCode`; no function of these stages changes |
-| A new file format | one writer; it reads an `Image` and imports no encoder |
+| A new file format put together by addresses | one writer; it reads an `Image` and imports no encoder |
 | A machine with structured control (wasm) and one with jumps | a column of the row says whether `linear` of L is applied first |
 | The frame of a function | found from which variables are live together; nobody counts slots |
 | The size of a jump, the address of a symbol | the length of bytes; a label resolved by the assembler; a relocation applied by `link` |
@@ -67,17 +70,32 @@ to words                                 beside: (line: each: laid function → 
       ├─ Switch: switch words L
       └─ Ret, TailCall, Stop: return words L · tail words L · stop words L
 
-machine code  (the pure generators)      each function: function code → object of L
-└─ function code                         line: L.linear (by the row) → select → assemble → code of L
-   ├─ select                             each statement: statement ins L → flat
-   └─ assemble                           line: each instruction: the target's encode → fold Asm.place → Asm.resolve
+machine code  (the pure generators)      line: each function: function code → code held L → object of L
+└─ function code                         line: housed L → native items → items assembled L
+   └─ native items                       line: frame held L → selected fn L
+native text  (the dump of stage 10)      each function: housed L → native items → items shown L
 
-ll modules  (the LLVM generator)         each function: ll function L → module of L; one printer writes it (the driver runs the tools and reads the result back as an Object)
+ll modules  (the LLVM generator)         each part of program parts L: part written, handed on before the next is made; then start written
+├─ part written                          line: ll module L → module written L
+└─ start written                         line: ll module L → start held L → module written L
 
-write file                               line: link → file bytes
-├─ link                                  line: lay out L → place symbols L → apply relocations L
-└─ file bytes                            choose on the format of the row: elf file L · pe file L · macho file L · wasm module L
+web bodies  (wasm)                       line: places given L → each function: wasm32.function code L → start function L
+
+write file                               choose on the row, how the file is put together: by addresses: linked file · by numbers: web module
+├─ linked file                           line: objects read → link → file bytes
+│  ├─ link                               line: words added L → sections placed L → names placed L → image of L
+│  └─ file bytes                         choose on the format of the row: elf file L · pe file L · macho file L
+└─ web module                            line: additions held L → module bytes L
 ```
+The three generators do not give one type, and the tree says so (2026-12-27, FINDINGS E1000; until
+then it drew one `ll modules` module and wasm as a fourth format of `file bytes`). An encoder gives
+an `Object`. LLVM gives texts, one for each part of the program, each written out before the next
+is made, so one text is held at a time; the driver runs the tools between stage 10 and stage 11.
+wasm gives bodies whose numbers are places in the module of the runtime: `runtime read`, a leaf of
+`back/out`, is asked by the driver before stage 10, what it gives for stage 10 is a type of
+`back/gen`, and `places given` is the first step of `web bodies`; it reads the statements of L
+for the operands and never a body of wasm. No stage is called from inside another. The encoder
+of `machine code` is a field of the target's row: nothing is chosen by the name of a processor.
 
 ## 5. The combiners, as compiled
 ```ridgun
@@ -100,19 +118,11 @@ fn :: rhs words MRhs Int Target => [LStmt]
       rhs words (Count e)  v _ =  count words v e
       rhs words (Loop l)   v t =  loop words l v (loops t)
 
-fn :: function code LFn          Target => Code
-      function code (LFn n p ss) t      =  linear ss -> select t -> assemble t -> code of (LFn n p ss)
-
-fn :: assemble [Ins] Target => Asm
-      assemble is    t      =  is each (encode t) -> fold (a bytes => place a bytes) empty asm -> resolve
-
-fn :: write file [Object] Target => Out [Int]
-      write file objs     t      =  link objs t -> give (image => file bytes image (format t))
-
-fn :: link [Object] Target => Out Image
-      link objs     t      =  lay out objs t -> place symbols -> apply relocations
 ```
-`encode t` is a field of the target's row, called like any function: the target is a value.
+The joins of stages 10 and 11 were drawn again on 2026-12-27 (the trees above). Their lines are
+compiled in `form/stage9to11.ridgun` before the code of those stages is written (09, K12) and
+stand here from then. The encoder is a field of the target's row, called like any function: the
+target is a value.
 
 ## 6. The leaves and their contracts
 | Leaf | Takes | Gives | Never |
@@ -127,13 +137,26 @@ fn :: link [Object] Target => Out Image
 | `functions joined` (`back/lir/together`) | those names, the functions as laid | the functions in their order, each named one standing at the call that comes to it and not on its own | reads the form of a name; changes a function that calls none of them |
 | `read once` | a function of L | each `Fixed` load in a `Repeat`, from a `Ptr` slot the `Repeat` does not set, before the `Repeat` (16, R14) | moves a load whose slot is set inside; asks the target |
 | `pool of` | the functions | the texts and tables, each named by its number | — |
-| `statement ins` | a statement of L, the target | its instructions, by the `TargetCode`: for a `CallRt`, `put` each operand by the kinds of the entry's row, `call sym`, `take` | holds a value in a register across statements; knows a target by name |
-| `code of`, `object of` | assembled functions, the pool | the `Object` of the program | computes an address |
-| `ll function`, `module of` | a function of L in linear form | IR as a value: a slot is an `alloca`, a statement its instructions | writes text; reads its own output back |
-| `lay out` | the objects, the target | the sections in order by kind, aligned | — |
-| `place symbols` | the image | every symbol with its address | — |
-| `apply relocations` | the image | the image with each reference written; a diagnostic that names a symbol nobody defines | guesses an address |
-| `elf file` … `wasm module` | an image | the bytes of that one format | imports an encoder; knows another format |
+| `frame held` | a function, the encoder | its frame, with the registers of the encoder | reads a statement twice |
+| `selected fn` | a function with its frame, the target | its instructions, by the `TargetCode`: for a `CallRt`, `put` each operand by the kinds of the entry's row, `call sym`, `take` | knows a target by name |
+| `items assembled` | a function whose slots have homes, its instructions, the encoder | its bytes with the names left to `link`, and what its homes break beside what the assembler could not write | chooses an instruction |
+| `items shown` | the same | the instructions as the dump prints them | — |
+| `code held` | the functions as assembled, in order | the section of code with each function at its line | computes an address |
+| `object of` | that section, the pool | the `Object` of the program: two sections, their names, their references | computes an address |
+| `program parts` | the functions of L | them in parts, callees first, a group that calls itself whole | knows how many processors there are |
+| `ll module` | the functions of one part in linear form | IR as a value: a slot is an `alloca`, a statement its instructions | writes text |
+| `module written` | a module of IR | its text, the choices the start is to make, and what of it has no form | reads its own text back |
+| `start held` | the module of the start, those choices | the module with them | — |
+| `places given` | what the runtime offers, the program of L | the number of each function, of each slot of the table and of each datum | reads a body of wasm; writes a byte of code |
+| `start function` | the places | the body that starts the program | — |
+| `runtime read` (`back/out`; asked by the driver) | the bytes of the embedded runtime | its sections and what it offers; no value, with why, when it does not read or lacks an export | reads the program |
+| `words added` | the objects | the section of the words that hold addresses, beside them | writes a byte of code |
+| `sections placed` | the objects with that section, the target | each section at its address, in order by kind, aligned | — |
+| `names placed` | the sections as placed | each name at its address; the names given twice or by nobody | guesses an address |
+| `image of` | the sections and the names | the `Image` with each reference written by its `RelKind`; a size error for a value its field cannot hold | cuts a value |
+| `elf file`, `pe file`, `macho file` | an image | the bytes of that one format | imports an encoder; knows another format |
+| `additions held` | the bodies, the places, the runtime | what the program adds to each section; a size error when the table or the memory has no room | changes a section of the runtime |
+| `module bytes` | the runtime with the additions | the bytes of the module | — |
 
 ## 7. What working this out changed
 **In 07.** The pure generators and LLVM share `linear` of L: structure becomes labels once.

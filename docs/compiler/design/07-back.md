@@ -484,7 +484,8 @@ type Holds   = HoldsSigned | HoldsUnsigned | HoldsAny
   of an executable stand apart by the page of the link, which is data of the processor (64 KiB for
   ARM64, so that a system of any page loads the file and the program can say what it lacks).
 - A writer is a function `Image => Bytes` that knows one file format and nothing else: `elf`, `pe`,
-  `macho`, `wasm module`. A writer imports no encoder; an encoder imports no writer. The table of the
+  `macho`. A module of wasm is no image: it has no sections, symbols or addresses that `link`
+  knows, and it is put together by numbers in a line of its own (14 §4). A writer imports no encoder; an encoder imports no writer. The table of the
   program's entry points that the runtime reads is a symbol with data, not an offset `0x80` known to
   four builders.
 - `--so` is the same `Object` with other roots and another writer mode.
