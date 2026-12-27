@@ -497,10 +497,11 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   taken. A word that stands at the end of an unbroken watch says one of two things: its
   thread worked for the watch on a range still open, or the watcher holds the processor of
   that very thread, which does not run meanwhile. In both the places taken are run by a
-  thread that has a processor, so the take is never work lost. (What led to the sentence,
-  the executor's measure of the runtime first written to this rule, with the yield inside
-  the watch: rows by group of 262 144 on two processors ran as their sequential form through
-  a whole run in 12 runs of 27, against 2 for 1.1.68.188 and none for 1.1.68.187.)
+  thread that has a processor, so the take is never work lost. (The executor's unit for it, on two processors with
+  every thread held to one: 1 000 places taken in 1 869 ranges of 200 µs; with the yield
+  inside the watch, 234 in 10 000. This sentence first named that yield as why rows by group
+  on two processors ran as their sequential form through a whole run in 12 runs of 27; with
+  the watch unbroken it was still 8 and 11 of 27, so that was not the cause of those runs.)
   *What is checked.* When no step is under way, the three counts of the word are the numbers
   of threads at work, looking, and looking at the end of a range, and the list of the parked
   holds the workers asleep with nothing to do. Every test of the runtime asks it when its
