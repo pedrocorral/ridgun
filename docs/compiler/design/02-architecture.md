@@ -89,7 +89,12 @@ clock. It gives its result and a list of diagnostics. The driver:
 
 1. runs the stages in order, each with a time (`--timings`) and, on request, its dump (`ridgunc dump
    --stage N`), which is the printer of that stage's type;
-2. gathers the diagnostics, sorts them by file and place, prints them once, and decides the exit code;
+2. gathers the diagnostics, sorts them by file, by place, then by the words of the diagnostic
+   itself (what holds it, its text, its code, the texts of its notes), prints them once, and
+   decides the exit code. The third key is a fact of the saying: two at one place are printed in
+   the same order whatever order the stages made them in, so rewriting a join never changes what
+   a build prints (law 4; FINDINGS E1008, 2026-12-27). Not chosen: to keep the order of the
+   calls and write it down, which would make the order of calls in a stage part of the output;
 3. after a stage that gave errors runs the remaining *checking* stages (to say more errors in one
    build) and none of the stages after 6;
 4. owns the cache and the parallel build (ADR-0015): after stage 8 it cuts M by the components of the
