@@ -364,9 +364,17 @@ each as what it is:
   stage calls it, and of the stages to its right when the type leaves. It calls no leaf and no
   combiner, and each function of it that another file calls takes or gives a type of the file (what
   only the file itself calls is its inside, as in a file of leaves): both are read by the lint.
-  Which files they are is said in the design, where the type is: 03, or the design file of the
-  stage. A file that holds types and the leaves that compute them is two files written as one; the
-  repair is to part them, not to list every reader of the type as shared.
+  Which files they are is said in the design file of the stage, in one sentence that the lint
+  reads, "**Files of types of this stage:**" with the names in backticks and `;` between. A file
+  is in that sentence only when no function of it is a leaf, that is, has a row in the table of
+  contracts of the stage: what a join calls is either an operation of a type (the file is in the
+  sentence and the function has no row) or a leaf (it has a row and its file is not in the
+  sentence). That a file declares a type and calls only files of types is not enough: by that a
+  solver or a pass that keeps its state in a type of its own would be a file of types, and K4
+  would ask nothing of it (2026-12-27, counted on the text: `solve`, `lowering`, `layout`,
+  `owning`, `counts`). A file that holds types and the leaves that compute them is two files
+  written as one; the repair is to part them, the type with what reads it into a file of types,
+  not to list every reader of the type as shared.
 - **A file of leaves.** A function of it that a combiner calls is a leaf: combiners are its only
   callers (K3), one of them (K4). A function no combiner calls is the inside of its file: called
   from that file only, and no rule of this document reads how. A call from one file of leaves into
