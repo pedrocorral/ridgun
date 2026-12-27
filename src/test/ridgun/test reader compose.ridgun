@@ -93,7 +93,7 @@ fn :: geo => String
 fn :: lead => String
       lead =  "fn :: main => ()\n      main =  "
 
-type Program = prog_rows: Rows, prog_scopes: KeyMap Int Scope, prog_templates: Templates, prog_sigs: KeyMap Int Signature, prog_places: KeyMap Int [Int], prog_text: String
+type Program = prog_rows: Rows, prog_lines: KeyMap Int [SItem], prog_scopes: KeyMap Int Scope, prog_templates: Templates, prog_sigs: KeyMap Int Signature, prog_places: KeyMap Int [Int], prog_text: String
 
 fn :: program of String => Program
       program of row =  program from (decls + lead + row + "\n" + geo)
@@ -106,10 +106,11 @@ fn :: program from String => Program
       program from text =
         m = text map put MapEmpty "main.ridgun" text
         loaded = load sources (rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" text
-        r = rows of files (value loaded)
-        sc = scopes of (value loaded) r
-        sd = value (signatures of r (value sc))
-        Program r (value sc) (signed_templates sd) (signed_rows sd) (signed_places sd) text
+        rl = rows of files (value loaded)
+        r = rln_rows rl
+        sc = scopes of (bare files (value loaded)) r
+        sd = value (signatures of rl (value sc))
+        Program r (rln_lines rl) (value sc) (signed_templates sd) (signed_rows sd) (signed_places sd) text
 
 fn :: program decl Rows Int => Maybe Decl
       program decl r k =
@@ -246,7 +247,7 @@ fn :: clause read String String => String
         text = decls + "type Opt = Nope | Has Int\ntype Pt = px: Int, py: Int\n" + sig + "\n      " + row + "\n"
         pg = program from text
         (probe decl (prog_rows pg) 0) ->
-          | Some (k, d) => clause print pg text d (clauses at (prog_rows pg) k (prog_sigs pg) (span_file (decl_span d)) [])
+          | Some (k, d) => clause print pg text d (clauses at (prog_rows pg) (prog_lines pg) k (prog_sigs pg) (span_file (decl_span d)) [])
           | Nothing => "no probe"
 
 fn :: clause print Program String Decl [Clause] => String
@@ -263,7 +264,7 @@ fn :: clause of params Int => String
         text = "fn :: probe " + (str join (ws map (_ => "Int")) " ") + " => Int\n      probe " + (str join ws " ") + " =  0\n"
         pg = program from text
         (probe decl (prog_rows pg) 0) ->
-          | Some (k, d) => pats counted pg d (clauses at (prog_rows pg) k (prog_sigs pg) (span_file (decl_span d)) [])
+          | Some (k, d) => pats counted pg d (clauses at (prog_rows pg) (prog_lines pg) k (prog_sigs pg) (span_file (decl_span d)) [])
           | Nothing => "no probe"
 
 -- A clause whose body is a block of n statements, each binding a word from the one before: the
@@ -274,7 +275,7 @@ fn :: block of statements Int => String
         text = "fn :: probe Int => Int\n      probe p0 =" + (str join (block lines 1 n []) "") + "\n        p{n - 1}\n"
         pg = program from text
         (probe decl (prog_rows pg) 0) ->
-          | Some (k, d) => lets counted pg d (clauses at (prog_rows pg) k (prog_sigs pg) (span_file (decl_span d)) [])
+          | Some (k, d) => lets counted pg d (clauses at (prog_rows pg) (prog_lines pg) k (prog_sigs pg) (span_file (decl_span d)) [])
           | Nothing => "no probe"
 
 fn :: block lines Int Int [String] => [String]
@@ -288,7 +289,7 @@ fn :: text of codes Int => String
         text = "fn :: probe Int => String\n      probe p0 =  \"" + (str join (code pieces 0 n []) "") + "\"\n"
         pg = program from text
         (probe decl (prog_rows pg) 0) ->
-          | Some (k, d) => parts counted pg d (clauses at (prog_rows pg) k (prog_sigs pg) (span_file (decl_span d)) [])
+          | Some (k, d) => parts counted pg d (clauses at (prog_rows pg) (prog_lines pg) k (prog_sigs pg) (span_file (decl_span d)) [])
           | Nothing => "no probe"
 
 fn :: code pieces Int Int [String] => [String]
@@ -554,7 +555,7 @@ fn :: probe functions String => String
       probe functions text =
         pg = program from (decls + "type Opt = Nope | Has Int\n" + text)
         r = prog_rows pg
-        got = read program r (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg) MapEmpty (type templates r (prog_scopes pg))) (function rows r 0 [])
+        got = read program (RowsLined r (prog_lines pg)) (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg) MapEmpty (type templates r (prog_scopes pg))) (function rows r (prog_lines pg) 0 [])
         mine = (value got) filter (f => str starts with (sym spelled (SymNames r AsTemplate) (nfn_sym f)) "probe")
         str join (mine map (f => (unplaced (function text (SymNames r AsTemplate) f) 0 "") + (str join ((verify n r f) map (d => " fault: " + (diag_text d))) ""))) " / "
 
@@ -563,7 +564,7 @@ fn :: probe diags String => String
       probe diags text =
         pg = program from (decls + "type Opt = Nope | Has Int\n" + text)
         r = prog_rows pg
-        got = read program r (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg) MapEmpty (type templates r (prog_scopes pg))) (function rows r 0 [])
+        got = read program (RowsLined r (prog_lines pg)) (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg) MapEmpty (type templates r (prog_scopes pg))) (function rows r (prog_lines pg) 0 [])
         str join (((sayings got) filter (d => (span_file (diag_span d)) == (File 1))) map (d => diag_text d)) " / "
 
 -- The dump without the numbers of rows (`#12`) and the places (`@3-9`), which change with the
@@ -940,12 +941,14 @@ fn :: missing entry String (KeyMap String ()) => KeyMap String ()
 
 fn :: read project String String (KeyMap String ()) => KeyMap String ()
       read project path text done =
-        loaded = value (load sources (disk world) (embedded text) path text)
-        r = rows of files loaded
-        sc = value (scopes of loaded r)
-        sd = value (signatures of r sc)
-        fresh = loaded filter (l => not (loaded_lib l) and not (text map has done (loaded_path l)))
-        fs = read program r sc sd (function rows r 0 [])
+        trees = value (load sources (disk world) (embedded text) path text)
+        files = bare files trees
+        rl = rows of files trees
+        r = rln_rows rl
+        sc = value (scopes of files r)
+        sd = value (signatures of rl sc)
+        fresh = files filter (l => not (loaded_lib l) and not (text map has done (loaded_path l)))
+        fs = read program rl sc sd (function rows r (rln_lines rl) 0 [])
         fresh map (l => read loaded r fs l) -> ()
         fresh fold (acc l => text map put acc (loaded_path l) ()) done
 
@@ -970,9 +973,9 @@ fn :: line of diag String Loaded Diag => String
 -- (`slots of row`), its row and its body.
 type Clause = cl_decl: Decl, cl_template: [Slot], cl_row: SExpr, cl_body: SExpr
 
-fn :: clauses at Rows Int (KeyMap Int Signature) File [Clause] => [Clause]
-      clauses at r k sgs f acc =  (decl at r (Sym k)) ->
-        | Some d and (span_file (decl_span d)) == f => (written lines r k) fold (a it => item clauses d (slots of row d (key map find sgs k)) it a) acc
+fn :: clauses at Rows (KeyMap Int [SItem]) Int (KeyMap Int Signature) File [Clause] => [Clause]
+      clauses at r ls k sgs f acc =  (decl at r (Sym k)) ->
+        | Some d and (span_file (decl_span d)) == f => (key map group ls k) fold (a it => item clauses d (slots of row d (key map find sgs k)) it a) acc
         | otherwise => acc
 
 fn :: item clauses Decl [Slot] SItem [Clause] => [Clause]

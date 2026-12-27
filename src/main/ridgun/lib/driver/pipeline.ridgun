@@ -102,10 +102,10 @@ fn :: stop status [Diag] => Int
 -- its path, whether it is of a library, the files its imports lead to, and its text. A program whose
 -- files gave an error has no key: the error is not in the files, and an executable kept for them would
 -- hide it.
-fn :: kept key Bool (Out Diag [Loaded]) => Maybe String
+fn :: kept key Bool (Out Diag [FileTree]) => Maybe String
       kept key strict got =
         | sayings got != [] => Nothing
-        | otherwise => Some ((mode mark strict) + (str join ((value got) map (l => file key text l)) ""))
+        | otherwise => Some ((mode mark strict) + (str join ((bare files (value got)) map (l => file key text l)) ""))
 
 fn :: file key text Loaded => String
       file key text l =  "-- file {loaded_path l}{lib mark (loaded_lib l)}\n-- imports {str join (flat ((loaded_imports l) map (i => maybe list (imported_to i)))) " "}\n{loaded_text l}\n"
@@ -147,12 +147,12 @@ fn :: exe cache path BuildOptions (Maybe String) RTarget => Maybe String
         | (Some dir, Some key) => exe cache name dir (read file "/proc/self/exe") key (tg_name tg) (list len (missing tools (tg_processor tg) (found tools)) == 0)
         | otherwise => Nothing
 
-fn :: build loaded BuildOptions Bool RTarget String (Out Diag [Loaded]) Int => Int
+fn :: build loaded BuildOptions Bool RTarget String (Out Diag [FileTree]) Int => Int
       build loaded opts strict tg out got t0 =
-        tl = front of loaded got
+        tl = front of loaded got strict
         phase time "stages 1 to 5" t0 timing.now
         t1 = timing.now
-        checked = checked line tl strict
+        checked = checked line tl
         phase time "stage 6" t1 timing.now
         build checked opts tg out tl (value checked) (diags said (front sources tl) ((sayings checked) :: (lacks of tg tl)))
 
@@ -533,8 +533,8 @@ fn :: shared source RTarget String String => Int
         echo "[ridgunc build --so] Error: empty or missing source file: {path}"
         1
       shared source tg path src =
-        tl = front of loaded (load sources (disk world) (embedded text) path src)
-        checked = checked line tl False
+        tl = front line (disk world) path src False
+        checked = checked line tl
         shared refused tg (diags said (front sources tl) ((sayings checked) :: (lacks of tg tl)))
 
 fn :: shared refused RTarget Int => Int
@@ -553,8 +553,8 @@ fn :: rglib text Bool String String String => Int
         echo "[ridgunc build --lib] Error: empty or missing source file: {path}"
         1
       rglib text strict path out src =
-        tl = front line (disk world) path src
-        checked = checked line tl strict
+        tl = front line (disk world) path src strict
+        checked = checked line tl
         rglib checked path out tl (diags said (front sources tl) (sayings checked))
 
 -- A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2,

@@ -14,7 +14,7 @@ Source: `src/main/ridgun/ridgunc/main.ridgun`, brought up to 1.1.68.175 on 2026-
 | `struct <file> [--part prefix]` | The file with its functions in an order of definition, or the measures of a part (FR-TOOL-005). | 1 |
 | `values <file> [-o out]` | The values a file declares, each with its bytes in the file (FR-TOOL-007). | 1 |
 | `dump --stage <n> <file>` | The file read to a stage, by the printer of its type (01 §7). | 1; 2 for a stage without a dump or a file that is not there |
-| `lint --root <dir> <file>...` | What breaks the rules of 01 §9, by rule and place. | 1; 2 for a line that cannot be read |
+| `lint --root <dir> [--design <file>] <file>...` | What breaks the rules of 01 §9 and 09 §9, by rule and place. `--design`: what the design declares, one a line: its knots, for K5, and who may open an outcome, for K9. A line that declares neither is refused. | 1; 2 for a line that cannot be read |
 | `prelude`, `version`, `help` | The prelude as text, the version, the commands. | |
 
 `--strict`, `--quiet` and `--timings` may stand anywhere on the line. A word that is no command is said with status 2.
@@ -122,7 +122,7 @@ A command that cannot do what it is asked says why on one line, `[ridgunc <comma
 | `reading of` | 502 | The entry read from the world and given to the printer; nothing when it is not there. |
 | `show dump` | 507 | The text of a dump, then its diagnostics; status 1 when there is one, 2 when the file is not there. |
 
-## `ridgunc lint --root DIR FILES` (01 §9)
+## `ridgunc lint --root DIR [--design FILE] FILES` (01 §9)
 | Function | Line | What it does |
 |---|---|---|
 | `run cli lint` | 520 | The files read to S (driver/lints), the rules read over them (tools/lint), then what breaks each and the diagnostics of reading, sorted, once; status 1 when there is one. |

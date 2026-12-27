@@ -37,9 +37,9 @@ type Paths = Paths (Maybe Int) (KeyMap String Paths)
 type Modules = mods_names: Paths, mods_words: KeyMap Int [String], mods_count: Int
 
 -- What a node of S is, as far as the rules read it: a row, a word, a mark, a group, a list, a
--- match, a text, a raw text, a name (a constructor or a type), or anything else. One function names
+-- match, a text, a raw text, a number, a tuple, a name (a constructor or a type), or anything else. One function names
 -- every kind of S (`shape of`, 03 §9); each rule reads the shape.
-type Shape = IsRow [SExpr] | IsWord String | IsMark Int | IsParen SExpr | IsList | IsArms [SArm] | IsText [STextPart] | IsRaw String | IsName String | IsOther
+type Shape = IsRow [SExpr] | IsWord String | IsMark Int | IsParen SExpr | IsList | IsArms [SArm] | IsText [STextPart] | IsRaw String | IsNumeral | IsTuple [SExpr] | IsName String | IsOther
 
 -- A function of a file: the place of its signature, its slots, and its clauses (head, body) in
 -- order.
@@ -51,13 +51,21 @@ type Taken = taken_clauses: [(SExpr, SExpr)], taken_rest: [SItem]
 -- The kinds of the trees among the files read: the tree of each kind, and how many each tree has.
 type Kinds = kinds_tree: KeyMap String String, kinds_count: KeyMap String Int
 
--- What breaks the rules in the files: rule after rule, each finding with the name of its rule.
-fn :: rule faults [(Maybe [String], SFile)] => [Diag]
-      rule faults files =  run rules rule table files []
+-- What the design declares and the rules read, so that no list of it is kept in the code: the words of a folder of the
+-- library, and those of the name of a function.
+--   IsKnot   the function is a knot (09 §3): one of the joins of a stage that the functions below it may call again
+--   MayOpen  the function may call one of those that open an outcome (09 §7), named first; with no name of its own, every
+--            function of the folder
+--   NotRead  a line that declares neither
+type Declared = IsKnot [String] [String] | MayOpen String [String] [String] | NotRead String
 
--- The rules, by the names 01 gives them; `L7` is law 7 of STONE.
-fn :: rule table => [(String, ([(Maybe [String], SFile)] => [Finding]))]
-      rule table =  [("S1", folders kept), ("S1", no cycle), ("S2", world kept), ("F3", levels kept), ("F5", names said), ("F6", values read), ("F7", trees walked), ("A3", lists forwards), ("D8", no source), ("L7", all reached)]
+-- What breaks the rules in the files: rule after rule, each finding with the name of its rule.
+fn :: rule faults [(Maybe [String], SFile)] [Declared] => [Diag]
+      rule faults files design =  run rules (rule table design) files []
+
+-- The rules, by the names 01 gives them; `L7` is law 7 of STONE, and those of `K` are of 09 §9.
+fn :: rule table [Declared] => [(String, ([(Maybe [String], SFile)] => [Finding]))]
+      rule table design =  [("S1", folders kept), ("S1", no cycle), ("S2", world kept), ("F3", levels kept), ("F5", names said), ("F6", values read), ("F7", trees walked), ("A3", lists forwards), ("D8", no source), ("L7", all reached), ("K2", joins kept), ("K3", calls kept), ("K5", (files => rings kept design files)), ("K9", (files => outcomes kept design files))]
 
 fn :: run rules [(String, ([(Maybe [String], SFile)] => [Finding]))] [(Maybe [String], SFile)] [Diag] => [Diag]
       run rules [] _ acc =  list reverse acc
@@ -340,7 +348,7 @@ fn :: shape of SExpr => Shape
         | SText parts => IsText parts
         | SName n => IsName n
         | SLit l => literal shape l
-        | STuple _ => IsOther
+        | STuple parts => IsTuple parts
         | SLambda _ _ => IsOther
         | SMask _ => IsOther
         | SIndex _ _ => IsOther
@@ -359,9 +367,9 @@ fn :: shape of SExpr => Shape
 
 fn :: literal shape SLiteral => Shape
       literal shape (LRaw s) =  IsRaw s
-      literal shape (LInt _) =  IsOther
-      literal shape LMinInt =  IsOther
-      literal shape (LReal _) =  IsOther
+      literal shape (LInt _) =  IsNumeral
+      literal shape LMinInt =  IsNumeral
+      literal shape (LReal _) =  IsNumeral
 
 -- The items of a row; none for a node that is not a row.
 fn :: row of SExpr => [SExpr]
@@ -377,6 +385,8 @@ fn :: row items Shape => [SExpr]
       row items (IsText _) =  []
       row items (IsRaw _) =  []
       row items (IsName _) =  []
+      row items IsNumeral =  []
+      row items (IsTuple _) =  []
       row items IsOther =  []
 
 -- The calls of a row: each run of words that starts the row or follows a mark or an operator written
@@ -395,6 +405,8 @@ fn :: row calls [SExpr] Bool (Maybe (Span, [String])) [(Span, [String])] => [(Sp
         | IsText _ => row calls rest False Nothing (call ended hand acc)
         | IsRaw _ => row calls rest False Nothing (call ended hand acc)
         | IsName _ => row calls rest False Nothing (call ended hand acc)
+        | IsNumeral => row calls rest False Nothing (call ended hand acc)
+        | IsTuple _ => row calls rest False Nothing (call ended hand acc)
         | IsOther => row calls rest False Nothing (call ended hand acc)
 
 -- A word where a call may start starts one, and the call in hand ends; any other word joins the
@@ -624,6 +636,8 @@ fn :: word of Shape => Maybe String
       word of (IsText _) =  Nothing
       word of (IsRaw _) =  Nothing
       word of (IsName _) =  Nothing
+      word of IsNumeral =  Nothing
+      word of (IsTuple _) =  Nothing
       word of IsOther =  Nothing
 
 fn :: place at [SExpr] Int => Maybe SExpr
@@ -781,6 +795,8 @@ fn :: constructor of Shape => Maybe String
       constructor of (IsArms _) =  Nothing
       constructor of (IsText _) =  Nothing
       constructor of (IsRaw _) =  Nothing
+      constructor of IsNumeral =  Nothing
+      constructor of (IsTuple _) =  Nothing
       constructor of IsOther =  Nothing
 
 -- The options of a match; none for any other shape.
@@ -794,6 +810,8 @@ fn :: arms of Shape => [SArm]
       arms of (IsText _) =  []
       arms of (IsRaw _) =  []
       arms of (IsName _) =  []
+      arms of IsNumeral =  []
+      arms of (IsTuple _) =  []
       arms of IsOther =  []
 
 -- ── A3: lists are built forwards ────────────────────────────
@@ -874,6 +892,8 @@ fn :: paren of Shape => Maybe SExpr
       paren of (IsText _) =  Nothing
       paren of (IsRaw _) =  Nothing
       paren of (IsName _) =  Nothing
+      paren of IsNumeral =  Nothing
+      paren of (IsTuple _) =  Nothing
       paren of IsOther =  Nothing
 
 -- The mark a node is; none for any other shape.
@@ -887,6 +907,8 @@ fn :: mark of Shape => Maybe Int
       mark of (IsText _) =  Nothing
       mark of (IsRaw _) =  Nothing
       mark of (IsName _) =  Nothing
+      mark of IsNumeral =  Nothing
+      mark of (IsTuple _) =  Nothing
       mark of IsOther =  Nothing
 
 -- ── L7: no function stands that nothing calls ───────────────
@@ -914,10 +936,14 @@ fn :: unreached [Function] (KeyMap String ()) => [Finding]
 -- The names of the functions of the library that are reached, joined as names are joined.
 fn :: reached names [Function] [Function] => KeyMap String ()
       reached names own programs =
-        named = own fold (acc f => name told acc f) MapEmpty
+        named = functions named own
         begun = names called (programs :: (text map group named "")) named
         walks = flat ((tree walks) map ((_, table) => table))
         (closure from (begun :: walks) (k => k) (a b => text before a b) (_ k => k) (k => names called (text map group named k) named)) fold (acc k => text map put acc k ()) (text map put MapEmpty "" ())
+
+-- The table of the names of some functions.
+fn :: functions named [Function] => KeyMap String [Function]
+      functions named funs =  funs fold (acc f => name told acc f) MapEmpty
 
 -- The table of the names: each with its functions, and each beginning of one that is no name with none,
 -- so a search word by word ends at the first word no name goes on with.
@@ -1022,22 +1048,22 @@ fn :: files texting [(Maybe [String], SFile)] [Finding] => [Finding]
 
 fn :: functions texting [Function] [Finding] => [Finding]
       functions texting [] acc =  acc
-      functions texting (f:fs) acc =  functions texting fs (clauses texting (fun_clauses f) acc)
+      functions texting (f:fs) acc =  functions texting fs (clauses texting f (fun_clauses f) acc)
 
-fn :: clauses texting [(SExpr, SExpr)] [Finding] => [Finding]
-      clauses texting [] acc =  acc
-      clauses texting ((_, b):rest) acc =
-        | one list (row of b) => clauses texting rest acc
-        | otherwise => clauses texting rest (fold tree b acc (y => kids y) (seen x => long text seen x))
+fn :: clauses texting Function [(SExpr, SExpr)] [Finding] => [Finding]
+      clauses texting _ [] acc =  acc
+      clauses texting f ((_, b):rest) acc =
+        | one list (row of b) => clauses texting f rest acc
+        | otherwise => clauses texting f rest (fold tree b acc (y => kids y) (seen x => long text f seen x))
 
 fn :: one list [SExpr] => Bool
       one list (x:[]) =  (shape of x) == IsList
       one list _ =  False
 
-fn :: long text [Finding] SExpr => [Finding]
-      long text acc x =
+fn :: long text Function [Finding] SExpr => [Finding]
+      long text f acc x =
         n = text length (shape of x)
-        | n > text bound => [Broken (sx_at x) ("a text of " + (int to str n) + " characters outside a table (01 D8)")] :: acc
+        | n > text bound => [Broken (sx_at x) ((function told f) + " holds a text of " + (int to str n) + " characters outside a table (01 D8)")] :: acc
         | otherwise => acc
 
 -- The characters of a text, its code apart; 0 for a node that is no text.
@@ -1051,9 +1077,408 @@ fn :: text length Shape => Int
       text length IsList =  0
       text length (IsArms _) =  0
       text length (IsName _) =  0
+      text length IsNumeral =  0
+      text length (IsTuple _) =  0
       text length IsOther =  0
 
 fn :: pieces length [STextPart] Int => Int
       pieces length [] n =  n
       pieces length ((SPiece t):rest) n =  pieces length rest (n + (str len t))
       pieces length ((SCode _):rest) n =  pieces length rest n
+
+-- ── K2: a function that joins computes nothing ──────────────
+
+-- What a function of a `compose.ridgun` holds that no join does (09 §5): an operator that computes, a
+-- condition, a number or a text, an option for what is not named; or it calls no function of its
+-- stage, and so joins nothing. `True` and `False` handed on are K10's, a function that calls itself is
+-- K5's, and a lambda is read as the rest of the body is: it holds calls or it holds one of these.
+type Work = OperatorIn String | ConditionIn | ValueIn | RestIn | CallsNoStage
+
+-- What the rule reads a body by: the names of the functions of the files, and the operator of each
+-- mark that is one.
+type WorkTables = wkt_names: KeyMap String [Function], wkt_marks: KeyMap Int Operator
+
+-- The functions of the file of the joins of each stage that do more than join, each with all that
+-- was found in it. What the rule does not hold: a local with the name of a function of the stage is
+-- taken for a call of it, so it says too seldom that a function joins nothing; and where several values
+-- are matched at once, an option that names a constructor of one and takes any value of another
+-- passes, as what is written does not tell which are left.
+fn :: joins kept [(Maybe [String], SFile)] => [Finding]
+      joins kept files =
+        tables = WorkTables (functions named (files functions files)) (mark operators)
+        flat (files map ((place, t) => flat ((maybe list (stage joined place)) map (back => joins judged tables (stage names files back) t))))
+
+-- The folder whose joins a file holds, its words last first: that of a `compose.ridgun`, but
+-- common/, which is no stage and holds the shapes themselves.
+fn :: stage joined (Maybe [String]) => Maybe [String]
+      stage joined Nothing =  Nothing
+      stage joined (Some words) =
+        folder = folder above words
+        | words == (folder :: (joins named)) and folder != ["common"] => Some (list reverse folder)
+        | otherwise => Nothing
+
+-- The name of the file that holds the joins of a stage.
+fn :: joins named => [String]
+      joins named =  ["compose"]
+
+-- The folder a file stands in.
+fn :: folder above [String] => [String]
+      folder above words =  list take words ((list len words) - 1)
+
+-- The names of the functions of a folder, its words last first.
+fn :: stage names [(Maybe [String], SFile)] [String] => KeyMap String [Function]
+      stage names files folder =  functions named (files functions (files filter ((place, _) => stands in place folder)))
+
+-- Whether a file of these words lies in the folder.
+fn :: stands in (Maybe [String]) [String] => Bool
+      stands in Nothing _ =  False
+      stands in (Some words) folder =  (list drop (list reverse words) 1) == folder
+
+-- Each function of a file of joins that computes (09 K2).
+fn :: joins judged WorkTables (KeyMap String [Function]) SFile => [Finding]
+      joins judged tables stage t =  flat ((functions of (sfile_items t) []) map (f => join judged f (works of tables stage f)))
+
+-- One finding for a function, with all it computes; none when it only joins.
+fn :: join judged Function [Work] => [Finding]
+      join judged _ [] =  []
+      join judged f works =  [Broken (fun_at f) ("`" + (name text (name of (fun_slots f) []) []) + "` stands among the joins and computes: " + (str join (works map (w => work text w)) ", ") + " (09 K2)")]
+
+-- What a function computes, as the finding says it.
+fn :: work text Work => String
+      work text (OperatorIn w) =  "the operator `" + w + "`"
+      work text ConditionIn =  "a condition"
+      work text ValueIn =  "a number or a text"
+      work text RestIn =  "an option for what is not named"
+      work text CallsNoStage =  "it calls no function of its stage"
+
+-- All that a function holds and no join does, each once, in the order it is met.
+fn :: works of WorkTables (KeyMap String [Function]) Function => [Work]
+      works of tables stage f =
+        taken = (fun_clauses f) map ((h, _) => patterns matched tables (fun_slots f) h)
+        held = (zipped taken (fun_clauses f)) fold (acc (ps, (_, b)) => (ps :: [b]) fold (got x => fold tree x got (y => parts worked tables y) (seen y => works at tables seen y)) acc) []
+        work met (list every (names called [f] stage) (k => k == function key f)) CallsNoStage (work met (rest among taken) RestIn held)
+
+-- What was met with one more when it holds, each once.
+fn :: work met Bool Work [Work] => [Work]
+      work met True w seen =  put once seen w
+      work met False _ seen =  seen
+
+-- What stands in the places of the holes of a signature; for a head that does not line up with it
+-- (a condition written in the head), every item but the words of names.
+fn :: patterns matched WorkTables [SSlot] SExpr => [SExpr]
+      patterns matched tables slots h =  (lined (head items h) (list len slots)) ->
+        | Some items => (zipped slots items) filter ((s, _) => is hole s) map ((_, x) => x)
+        | Nothing => items unnamed (head items h) (wkt_names tables) []
+
+-- Whether a slot of a template takes a value.
+fn :: is hole SSlot => Bool
+      is hole (SlotType _) =  True
+      is hole (SlotWord _ _) =  False
+      is hole (SlotNumber _ _) =  False
+      is hole (SlotMark _ _) =  False
+
+-- True when one of several heads takes whatever the others do not name: each of its patterns is a
+-- word (`_` and `otherwise` among them). The head of the only clause, or option, names the parts of a
+-- value and leaves nothing out.
+fn :: rest among [[SExpr]] => Bool
+      rest among heads =  (list len heads) > 1 and list any heads (ps => list every ps (p => any value p))
+
+-- Whether a pattern takes every value: names and tuples of names.
+fn :: any value SExpr => Bool
+      any value p =  (shape of p) ->
+        | IsWord _ => True
+        | IsParen y => any value y
+        | IsTuple ps => list every ps (y => any value y)
+        | IsRow ps => (list len ps) == 1 and list every ps (y => any value y)
+        | IsMark _ => False
+        | IsList => False
+        | IsArms _ => False
+        | IsText _ => False
+        | IsRaw _ => False
+        | IsNumeral => False
+        | IsName _ => False
+        | IsOther => False
+
+-- What a node itself holds that no join does. A list of options is met here only when no value
+-- stands before it (`parts worked`): its heads are conditions.
+fn :: works at WorkTables [Work] SExpr => [Work]
+      works at tables seen x =  (shape of x) ->
+        | IsWord w => operator met (operator spelled w) seen
+        | IsMark k => operator met (key map find (wkt_marks tables) k) seen
+        | IsRow items => work met (list any (second of pair (options apart items (wkt_marks tables) [] [])) (opts => rest among (opts map (a => [arm_head a])))) RestIn seen
+        | IsArms _ => put once seen ConditionIn
+        | IsText _ => put once seen ValueIn
+        | IsRaw _ => put once seen ValueIn
+        | IsNumeral => put once seen ValueIn
+        | IsTuple _ => seen
+        | IsParen _ => seen
+        | IsList => seen
+        | IsName _ => seen
+        | IsOther => seen
+
+-- Every operator computes but the pipe, which joins, and those on lists, which put lists together.
+fn :: operator met (Maybe Operator) [Work] => [Work]
+      operator met Nothing seen =  seen
+      operator met (Some o) seen =  (op_join o, op_carried o) ->
+        | (JoinPipe, _) => seen
+        | (_, OnLists _) => seen
+        | otherwise => put once seen (OperatorIn (op_spelling o))
+
+-- The operators written with a mark, each under the number of its mark.
+fn :: mark operators => KeyMap Int Operator
+      mark operators =  (with places mark spellings) fold (acc (k, w) => (maybe list (operator spelled w)) fold (m o => key map put m k o) acc) MapEmpty
+
+-- The nodes under a node that are read: of a list of options the heads and the results, of a row its
+-- items but the words of names, with the options on a value opened.
+fn :: parts worked WorkTables SExpr => [SExpr]
+      parts worked tables x =  (arms of (shape of x), items written x) ->
+        | ([], []) => kids x
+        | ([], items) => opened options (options apart (items unnamed items (wkt_names tables) []) (wkt_marks tables) [] [])
+        | (arms, _) => flat (arms map (a => option parts a))
+
+-- What stands before a choice and the parts of its options.
+fn :: opened options ([SExpr], [[SArm]]) => [SExpr]
+      opened options (left, options) =  left :: (flat ((flat options) map (a => option parts a)))
+
+-- The head of an option and its result. The `or` between two patterns is no operator: each pattern is
+-- named.
+fn :: option parts SArm => [SExpr]
+      option parts a =  (items written (arm_head a)) ->
+        | [] => [arm_head a, arm_body a]
+        | items => (items filter (y => word of (shape of y) != (Some "or"))) :: [arm_body a]
+
+-- The items of a row and the lists of options that stand after a pipe in it, which match its value.
+fn :: options apart [SExpr] (KeyMap Int Operator) [SExpr] [[SArm]] => [SExpr] [[SArm]]
+      options apart [] _ left options =  (list reverse left, list reverse options)
+      options apart (x:rest) marks left options =  (piped mark x marks, options first rest) ->
+        | (True, (a:arms)) => options apart (list drop rest 1) marks left ([[a] :: arms] :: options)
+        | otherwise => options apart rest marks ([x] :: left) options
+
+-- Whether an item is the mark of a pipe.
+fn :: piped mark SExpr (KeyMap Int Operator) => Bool
+      piped mark x marks =  list any (maybe list (mark of (shape of x))) (k => list any (maybe list (key map find marks k)) (o => op_join o == JoinPipe))
+
+-- The options an item list begins with; none when it begins with another thing.
+fn :: options first [SExpr] => [SArm]
+      options first [] =  []
+      options first (y:_) =  arms of (shape of (unwrapped y))
+
+-- The items of a row but the words of the names called in it: in a name, a word is no operator (`line
+-- and column`) and a number no value (`fnv1a 32`). `acc`: the items read, last first.
+fn :: items unnamed [SExpr] (KeyMap String [Function]) [SExpr] => [SExpr]
+      items unnamed [] _ acc =  list reverse acc
+      items unnamed (x:rest) named acc =
+        run = words leading ([x] :: rest) []
+        (longest name run "" named Nothing) ->
+          | Some (_, after) => items unnamed (list drop rest ((list len run) - (list len after) - 1)) named acc
+          | Nothing => items unnamed rest named ([x] :: acc)
+
+-- The words some items begin with, as a name would have them.
+fn :: words leading [SExpr] [String] => [String]
+      words leading [] acc =  list reverse acc
+      words leading (x:rest) acc =  (name word x) ->
+        | Some w => words leading rest ([w] :: acc)
+        | Nothing => list reverse acc
+
+-- ── K3 and K5: the calls among the functions of a stage ─────
+
+-- The names a file can call: those of the functions of the files it imports and of its own. The two rules read
+-- the calls of a function by it (`names called`). A local with the name of a function is taken for a call of it, so
+-- they may say a call that is none, never miss one; another name for the local says what is meant.
+fn :: names seen [(Maybe [String], SFile)] (Maybe [String]) SFile => KeyMap String [Function]
+      names seen files place t =
+        paths = imported paths t
+        functions named (files functions (files filter ((at, _) => at == place or (list any (maybe list at) (words => words among paths words)))))
+
+-- The paths a file imports.
+fn :: imported paths SFile => [[String]]
+      imported paths t =  (imports of (sfile_items t) []) map ((_, path) => path)
+
+-- The name of a function as a finding says it.
+fn :: function told Function => String
+      function told f =  "`" + (name text (name of (fun_slots f) []) []) + "`"
+
+-- K3: a call goes down. A function of a file of leaves that calls a function of the joins of its stage.
+fn :: calls kept [(Maybe [String], SFile)] => [Finding]
+      calls kept files =  flat (files map ((place, t) => flat ((joins beside place) map (above => calls upward files place t above))))
+
+-- The path of the file of the joins of the stage a file of leaves stands in; none for the joins themselves, for
+-- common/, which is no stage, and for a file outside the library.
+fn :: joins beside (Maybe [String]) => [[String]]
+      joins beside Nothing =  []
+      joins beside (Some words) =
+        folder = folder above words
+        | folder == ["common"] or (words == (folder :: (joins named))) => []
+        | otherwise => [folder :: (joins named)]
+
+-- Each call a leaf makes to a join of its stage (09 K3).
+fn :: calls upward [(Maybe [String], SFile)] (Maybe [String]) SFile [String] => [Finding]
+      calls upward files place t above =
+        | words among (imported paths t) above =>
+          tops = functions named (files functions (files filter ((at, _) => at == (Some above))))
+          named = names seen files place t
+          flat ((functions of (sfile_items t) []) map (f => (functions called f named tops) map (g => Broken (fun_at f) ((function told f) + " is a leaf and calls " + (function told g) + ", which stands among the joins (09 K3)"))))
+        | otherwise => []
+
+-- The functions of a table that a function calls, each once: `named` holds the names its file sees.
+fn :: functions called Function (KeyMap String [Function]) (KeyMap String [Function]) => [Function]
+      functions called f named own =  flat (((names called [f] named) fold (acc k => put once acc k) []) map (k => text map group own k))
+
+-- K5: the calls of the joins of a stage are a tree but for the knots: with the calls to the knots taken away, no
+-- function of the file comes back to itself. A ring is said once, with all its functions, at the first.
+fn :: rings kept [Declared] [(Maybe [String], SFile)] => [Finding]
+      rings kept design files =  flat (files map ((place, t) => flat ((maybe list (stage joined place)) map (back => rings judged (knot keys design (list reverse back)) (names seen files place t) t))))
+
+-- The names of the knots of a stage, each joined as a function's is.
+fn :: knot keys [Declared] [String] => [String]
+      knot keys design folder =  design each (d => knot key d folder) -> flat
+
+-- The name of a knot when it is of this folder.
+fn :: knot key Declared [String] => [String]
+      knot key (IsKnot at name) folder =  (at == folder) ->
+        | True => [words said name]
+        | False => []
+      knot key (MayOpen _ _ _) _ =  []
+      knot key (NotRead _) _ =  []
+
+-- The words of a name joined as those of a function are (`function key`).
+fn :: words said [String] => String
+      words said name =  name fold (acc w => joined name acc w) ""
+
+-- What the design declares, as the lines of a text say it, one a line: `knot`, the folder of the stage, the words of the name;
+-- `opens`, the function that opens (its words joined by `_`), the folder, and the words of a name or none. An empty line says nothing.
+fn :: read design String => [Declared]
+      read design text =  ((pieces between text 10) filter (line => line != "")) map (line => declared line (pieces between line 32))
+
+-- A line of what the design declares, read; one of another form is kept as not read.
+fn :: declared line [String] => Declared
+      declared line ws =  (flat (((line forms) filter ((word, _) => [word] == (list take ws 1))) map ((_, made) => maybe list (made (list drop ws 1))))) ->
+        | (d:_) => d
+        | otherwise => NotRead (str join ws " ")
+
+-- The forms of a line of the design: its first word, and what the words after it declare; nothing when they are not of that form.
+fn :: line forms => [(String, ([String] => Maybe Declared))]
+      line forms =  [("knot", (ws => read knot ws)), ("opens", (ws => read opener ws))]
+
+-- A knot: the folder of its stage and the words of its name.
+fn :: read knot [String] => Maybe Declared
+      read knot (folder:w:ws) =  Some (IsKnot (pieces between folder 47) ([w] :: ws))
+      read knot _ =  Nothing
+
+-- What may open an outcome, and where: a function, its folder and, when it is one place of it alone, the name of that.
+fn :: read opener [String] => Maybe Declared
+      read opener (opener:folder:ws) =  Some (MayOpen opener (pieces between folder 47) ws)
+      read opener _ =  Nothing
+
+-- The lines that declare nothing: a rule given one of them would ask too much or too little with no word.
+fn :: lines unread [Declared] => [String]
+      lines unread design =  design each (d => line unread d) -> flat
+
+-- The text of a line that was not read.
+fn :: line unread Declared => [String]
+      line unread (NotRead line) =  [line]
+      line unread (IsKnot _ _) =  []
+      line unread (MayOpen _ _ _) =  []
+
+-- Each ring among the joins that goes through no knot of the design (09 K5).
+fn :: rings judged [String] (KeyMap String [Function]) SFile => [Finding]
+      rings judged knots named t =
+        funs = functions of (sfile_items t) []
+        own = functions named (funs filter (f => not (list contains knots (function key f))))
+        comps = components among funs (f => function place f) (f => functions called f named own)
+        flat ((comps filter (comp => comes back comp named own)) map (comp => ring told (sort by ints comp (comp map (f => function place f)))))
+
+-- Where a function begins in its file, which tells the functions of one file apart.
+fn :: function place Function => Int
+      function place f =  span_from (fun_at f)
+
+-- True for a component that is a ring: of several functions, or of one that calls itself.
+fn :: comes back [Function] (KeyMap String [Function]) (KeyMap String [Function]) => Bool
+      comes back ring named own =  (list len ring) > 1 or (list any ring (f => list any (functions called f named own) (g => (function place g) == (function place f))))
+
+-- One finding for a ring, at its first function in the file.
+fn :: ring told [Function] => [Finding]
+      ring told [] =  []
+      ring told (f:[]) =  [Broken (fun_at f) ((function told f) + " calls itself and is no knot of the design (09 K5)")]
+      ring told (f:fs) =  [Broken (fun_at f) ((str join (([f] :: fs) map (g => function told g)) ", ") + " call one another in a ring that goes through no knot of the design (09 K5)")]
+
+-- ── K9: an outcome is built and opened in one place ─────────
+
+-- The type that carries what was said beside a value, and the path of the file that declares it. That file holds
+-- every function that builds one or takes one apart (09 §7).
+fn :: outcome type => String
+      outcome type =  "Out"
+
+-- The one file that builds outcomes and takes them apart.
+fn :: outcome home => [String]
+      outcome home =  ["common", "compose"]
+
+-- The functions that open one: one gives the value and what was said, apart, the other the value alone when nothing was
+-- said. Who may call each is said by the design.
+fn :: outcome openers => [String]
+      outcome openers =  ["parted", "clean_value"]
+
+-- A function of any other file that names the constructor of the type, in a pattern or to build one, or that reads
+-- a part of it by its name: read alone, the value goes on and what was said is lost with no word. The names of the
+-- parts are those of the declaration. A longer name that begins with one is that name (`value equations`); a
+-- local with the name of a part is taken for a reading of it.
+fn :: outcomes kept [Declared] [(Maybe [String], SFile)] => [Finding]
+      outcomes kept design files =
+        home = files filter ((place, _) => place == (Some (outcome home)))
+        parts = functions named (flat (home map ((_, t) => flat ((sfile_items t) map (i => outcome parts (item_is i))))))
+        opens = functions named (flat (home map ((_, t) => (functions of (sfile_items t) []) filter (f => list contains (outcome openers) (function key f)))))
+        flat (files map ((place, t) => outcomes opened design files place t parts opens))
+
+-- The parts of the type by their names, each as a function that reads it.
+fn :: outcome parts SItemKind => [Function]
+      outcome parts (STypeDecl _ name _ parts) =  (name == (outcome type)) ->
+        | True => flat (parts map (q => part read q))
+        | False => []
+      outcome parts (SSignature _ _ _ _) =  []
+      outcome parts (SClause _ _) =  []
+      outcome parts (SImport _ _) =  []
+      outcome parts (SExport _) =  []
+      outcome parts (SModule _) =  []
+      outcome parts (SItemError _) =  []
+
+-- The function that reads a field; a variant has none.
+fn :: part read SPart => [Function]
+      part read (SField at _ name _ _) =  [Function at [SlotWord at name] []]
+      part read (SVariant _ _ _) =  []
+
+-- Each function of a file that takes an outcome apart or builds one (09 K9).
+fn :: outcomes opened [Declared] [(Maybe [String], SFile)] (Maybe [String]) SFile (KeyMap String [Function]) (KeyMap String [Function]) => [Finding]
+      outcomes opened design files place t parts opens =
+        | words among (imported paths t) (outcome home) =>
+          named = (key map pairs parts) fold (acc (_, reads) => reads fold (got g => name told got g) acc) (names seen files place t)
+          flat ((functions of (sfile_items t) []) map (f => outcome opened f ((outcome named f) :: ((functions called f named parts) map (g => function told g)) :: (opener called design place f named opens))))
+        | otherwise => []
+
+-- The calls of a function that opens an outcome, by one the design does not say may call it.
+fn :: opener called [Declared] (Maybe [String]) Function (KeyMap String [Function]) (KeyMap String [Function]) => [String]
+      opener called design place f named opens =  ((functions called f named opens) filter (g => not (may open design place f g))) map (g => function told g)
+
+-- Whether the design lets the function f of this file call the opener g.
+fn :: may open [Declared] (Maybe [String]) Function Function => Bool
+      may open design place f g =  list any design (d => list any (maybe list place) (words => may open one d words f g))
+
+-- Whether one line of the design lets it.
+fn :: may open one Declared [String] Function Function => Bool
+      may open one (MayOpen opener folder name) words f g =  opener == (function key g) and (list take words (list len folder)) == folder and (name == [] or (words said name) == (function key f))
+      may open one (IsKnot _ _) _ _ _ =  False
+      may open one (NotRead _) _ _ _ =  False
+
+-- One finding for a function, with all the ways it opens an outcome.
+fn :: outcome opened Function [String] => [Finding]
+      outcome opened _ [] =  []
+      outcome opened f ways =  [Broken (fun_at f) ((function told f) + " takes an outcome apart or builds one, by " + (str join ways ", ") + ": only " + (str join (outcome home) "/") + " does (09 K9)")]
+
+-- The constructor of the type, when a head or a body of the function names it.
+fn :: outcome named Function => [String]
+      outcome named f =
+        | list any (fun_clauses f) ((h, b) => outcome under h or outcome under b) => ["`" + (outcome type) + "`"]
+        | otherwise => []
+
+-- Whether the constructor of an outcome is written in an expression.
+fn :: outcome under SExpr => Bool
+      outcome under e =  fold tree e False (y => kids y) (seen y => seen or ((constructor of (shape of y)) == (Some (outcome type))))

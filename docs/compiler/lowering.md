@@ -356,54 +356,53 @@ Stage 7 (design 06, 13): T to M. Every expression to atoms and `Let`s, every cho
 | `variables held` | 3068 | The variables whose values a value of a type holds: a function holds what it captured, and is the same as itself alone. | 1.1.68.165 |
 | `row carried` | 3081 | Row k: the call of the runtime library that carries it and fits the operands (`||map`, `||filter` and their spellings `par map`, `par filter` on a list, 16 R15), else the row as an operation (`row rhs`). |
 | `place told` | 3087 | The place of a call, as the last operand of a function of the library that is told it. | 1.1.68.172 |
-| `source function` | 3096 | A name whose value is a function of the source; a field, a constructor and a row of the registry are none, and the value of one is a function of its own (FINDINGS E327). |
-| `gives fewer` | 3112 | Whether a call gives a declaration fewer operands than its signature takes, so that its value is a function of the rest (FR-COMP-014); a signature whose last parameter takes any number of operands takes fewer as a call. |
-| `declared sigs` | 3119 | The signatures of a declaration: its one, or each of the types a row of the registry is written for. |
-| `record of type` | 3125 | The constructor of a record type and its fields in order (`record layouts`, 3d). |
-| `record fields of ctor` | 3129 | The fields of the record a constructor makes, in order. |
-| `atom for field` | 3140 | The atom given for a field among the given fields, which the atoms follow one for one. |
-| `position of` | 3146 | The position of a symbol in a list from a starting number, if it is there. |
-| `field read` | 3154 | Field fd of a record of type t read from a value: its part in the block of the record's constructor, with that block's number of parts; an `Unlowered` fault for a type that is no record or a field it does not hold. |
-| `field place` | 3161 | The place of a field written in a record of type t: its position among the fields of t's constructor (a record that extends another holds the fields of both), if t holds it; a field t does not hold is `Unlowered` at the write, an internal error at its place. |
-| `update rhs` | 3177 | A record with some fields given: the record made again of the fields given and the parts kept. |
-| `kept or given` | 3185 | Field j of the record made again at node n: the value given for it, or the part j it kept. |
-| `held as` | 3194 | How values of a type are held: a word, for the word types; a tensor with the kind of its elements (`TensorOf`, 16 R17); else a counted value. |
-| `word type` | 3203 | The type of a row of the word table. |
-| `place held as` | 3206 | How the value of a place is held in the unit being lowered. |
-| `lower match` | 3212 | The code after the choice is made once, as a join, when the value goes on to code; the arms jump there with their result and the `mut` locals any arm sets. |
-| `choice code` | 3215 | Lowers a choice by where its value goes: when the code after it follows, that code is a join the arms jump to with their result and the mutable locals they set. |
-| `joined muts` | 3233 | The `mut` locals set in the arms of a choice at node n, as the parameters of the join after it, and as what its code holds them as. | 1.1.68.167 |
-| `joined held` | 3236 | — | 1.1.68.167 |
-| `decided code` | 3242 | The left operand of an operation it may decide alone: it is the value when it is the deciding value, else the right operand is; the code after is a join when the value goes on to code, as for a choice. |
-| `decided arms` | 3260 | The choice on the left operand: its value when it decides, the right operand lowered otherwise. |
-| `set in arms` | 3264 | The `mut` locals the arms of a choice set. |
-| `set local` | 3267 | The local a set node assigns, as a list of zero or one number. |
-| `with values` | 3302 | When one pattern over several values names what it matches, the values are made that tuple first. |
-| `arm joins` | 3309 | Each arm's code is a join whose parameters are the locals its patterns bind; the decision tree jumps to it with the atoms that hold them. |
-| `WayCode` | 3318 | A way to take an arm of a choice, with the atoms of the locals its patterns bind; and those of a choice by the number of their rows (`arm rows`). | 1.1.68.169 |
-| `way codes` | 3320 | — | 1.1.68.169 |
-| `arm taken` | 3325 | The arm row r takes. A number with no row has no arm either: its join is not defined, and the verifier of M refuses the jump, an internal error with its stage and place. | 1.1.68.169 |
-| `arm join` | 3330 | Wraps code in the join of one arm, whose parameters are the locals its patterns bind and whose code is the arm's result. |
-| `tree code` | 3342 | The label of each arm is given (`labels`): the join of arm j of a choice, or the one join after a pattern. |
-| `branched` | 3352 | The code of case i of a test of the decision tree: its path with i added. |
-| `pathed` | 3357 | A label of a join the lowering makes, with the path of the decision tree it is written on: the tree writes the guard of an arm on every path that reaches it, and the same join on another path is another label. |
-| `other emitted` | 3361 | The code of the default branch of a test, when there is one. |
-| `case of` | 3366 | A case reads the parts of the value its head has. A constructor of `Bool` is a truth value of M. |
-| `told test` | 3369 | — |
-| `made of` | 3379 | — |
-| `truth of ctor` | 3387 | The truth value a constructor of `Bool` is; none for any other. | 1.1.68.176 |
-| `is member` | 3392 | — |
-| `parts read` | 3397 | The parts of a value with a head read in order, each lying where it is told: in every value (a head read with no test, a record kept, a tuple) or where the test of its head holds; which can change, by `head changes`. |
-| `part let` | 3404 | Part j: `cs` names whether each of the first parts can change; a part after them cannot. |
-| `change at` | 3409 | The change flag of part j in a list, cannot change when the list is shorter. |
-| `head shape matrix.Head` | 3418 | What the parts of a value with a head are read from: the block of its constructor or its tuple, of as many parts as the head has, a list that is not empty, a tensor of its rank; an empty list, a literal and a value told only among several constructors have no part, a tuple of none. |
+| `gives fewer` | 3095 | Whether a call gives a declaration fewer operands than its signature takes, so that its value is a function of the rest (FR-COMP-014); a signature whose last parameter takes any number of operands takes fewer as a call. |
+| `declared sigs` | 3102 | The signatures of a declaration: its one, or each of the types a row of the registry is written for. |
+| `record of type` | 3108 | The constructor of a record type and its fields in order (`record layouts`, 3d). |
+| `record fields of ctor` | 3112 | The fields of the record a constructor makes, in order. |
+| `atom for field` | 3123 | The atom given for a field among the given fields, which the atoms follow one for one. |
+| `position of` | 3129 | The position of a symbol in a list from a starting number, if it is there. |
+| `field read` | 3137 | Field fd of a record of type t read from a value: its part in the block of the record's constructor, with that block's number of parts; an `Unlowered` fault for a type that is no record or a field it does not hold. |
+| `field place` | 3144 | The place of a field written in a record of type t: its position among the fields of t's constructor (a record that extends another holds the fields of both), if t holds it; a field t does not hold is `Unlowered` at the write, an internal error at its place. |
+| `update rhs` | 3160 | A record with some fields given: the record made again of the fields given and the parts kept. |
+| `kept or given` | 3168 | Field j of the record made again at node n: the value given for it, or the part j it kept. |
+| `held as` | 3177 | How values of a type are held: a word, for the word types; a tensor with the kind of its elements (`TensorOf`, 16 R17); else a counted value. |
+| `word type` | 3186 | The type of a row of the word table. |
+| `place held as` | 3189 | How the value of a place is held in the unit being lowered. |
+| `lower match` | 3195 | The code after the choice is made once, as a join, when the value goes on to code; the arms jump there with their result and the `mut` locals any arm sets. |
+| `choice code` | 3198 | Lowers a choice by where its value goes: when the code after it follows, that code is a join the arms jump to with their result and the mutable locals they set. |
+| `joined muts` | 3216 | The `mut` locals set in the arms of a choice at node n, as the parameters of the join after it, and as what its code holds them as. | 1.1.68.167 |
+| `joined held` | 3219 | — | 1.1.68.167 |
+| `decided code` | 3225 | The left operand of an operation it may decide alone: it is the value when it is the deciding value, else the right operand is; the code after is a join when the value goes on to code, as for a choice. |
+| `decided arms` | 3243 | The choice on the left operand: its value when it decides, the right operand lowered otherwise. |
+| `set in arms` | 3247 | The `mut` locals the arms of a choice set. |
+| `set local` | 3250 | The local a set node assigns, as a list of zero or one number. |
+| `with values` | 3285 | When one pattern over several values names what it matches, the values are made that tuple first. |
+| `arm joins` | 3292 | Each arm's code is a join whose parameters are the locals its patterns bind; the decision tree jumps to it with the atoms that hold them. |
+| `WayCode` | 3301 | A way to take an arm of a choice, with the atoms of the locals its patterns bind; and those of a choice by the number of their rows (`arm rows`). | 1.1.68.169 |
+| `way codes` | 3303 | — | 1.1.68.169 |
+| `arm taken` | 3308 | The arm row r takes. A number with no row has no arm either: its join is not defined, and the verifier of M refuses the jump, an internal error with its stage and place. | 1.1.68.169 |
+| `arm join` | 3313 | Wraps code in the join of one arm, whose parameters are the locals its patterns bind and whose code is the arm's result. |
+| `tree code` | 3325 | The label of each arm is given (`labels`): the join of arm j of a choice, or the one join after a pattern. |
+| `branched` | 3335 | The code of case i of a test of the decision tree: its path with i added. |
+| `pathed` | 3340 | A label of a join the lowering makes, with the path of the decision tree it is written on: the tree writes the guard of an arm on every path that reaches it, and the same join on another path is another label. |
+| `other emitted` | 3344 | The code of the default branch of a test, when there is one. |
+| `case of` | 3349 | A case reads the parts of the value its head has. A constructor of `Bool` is a truth value of M. |
+| `told test` | 3352 | — |
+| `made of` | 3362 | — |
+| `truth of ctor` | 3370 | The truth value a constructor of `Bool` is; none for any other. | 1.1.68.176 |
+| `is member` | 3375 | — |
+| `parts read` | 3380 | The parts of a value with a head read in order, each lying where it is told: in every value (a head read with no test, a record kept, a tuple) or where the test of its head holds; which can change, by `head changes`. |
+| `part let` | 3387 | Part j: `cs` names whether each of the first parts can change; a part after them cannot. |
+| `change at` | 3392 | The change flag of part j in a list, cannot change when the list is shorter. |
+| `head shape matrix.Head` | 3401 | What the parts of a value with a head are read from: the block of its constructor or its tuple, of as many parts as the head has, a list that is not empty, a tensor of its rank; an empty list, a literal and a value told only among several constructors have no part, a tuple of none. |
 | `head shape` | 3106 | What the parts of a value with a head are read from: the block of its constructor or its tuple, of as many parts as the head has, a list that is not empty, a tensor of its rank; an empty list and a literal have no part, a block of none. |
-| `head changes` | 3430 | Which parts of a value with a head can change: those of a record are its fields, a `mut` field can (FR-COMP-037); a part of any other value cannot. A head read with no test reads it as a case does. |
-| `field change` | 3440 | Whether a field may change, as its declaration marks it mutable. |
-| `arm jump` | 3447 | An arm reached: the jump to its join, with the atoms of the locals its patterns bind. A number the choice has no arm for has no join either: the verifier of M refuses the jump, an internal error with its stage and place. |
-| `guarded` | 3458 | An arm with a condition: the condition, read with the locals bound, decides between the arm and the rows below. |
-| `condition asked` | 3468 | — | 1.1.68.169 |
-| `bound local` | 3471 | The environment with a local held by the atom a decision tree gives it. |
+| `head changes` | 3413 | Which parts of a value with a head can change: those of a record are its fields, a `mut` field can (FR-COMP-037); a part of any other value cannot. A head read with no test reads it as a case does. |
+| `field change` | 3423 | Whether a field may change, as its declaration marks it mutable. |
+| `arm jump` | 3430 | An arm reached: the jump to its join, with the atoms of the locals its patterns bind. A number the choice has no arm for has no join either: the verifier of M refuses the jump, an internal error with its stage and place. |
+| `guarded` | 3441 | An arm with a condition: the condition, read with the locals bound, decides between the arm and the rows below. |
+| `condition asked` | 3451 | — | 1.1.68.169 |
+| `bound local` | 3454 | The environment with a local held by the atom a decision tree gives it. |
 
 **A row the runtime library carries.** A row of the registry carried `ByLibrary` names the functions of the prelude that carry it (the agents, 06: the protocol is Ridgun of the runtime library). `call rhs` lowers a call of such a row to a call of the one function that fits: as many operands as it takes, and a first operand of its kind (any value, a value of the named type of the library, a function value). `ask` takes its message as the rest of the operands, one value: the tuple of several (`library tupled`). The checker gave the row its types, so exactly one fits; none or two is an `Unlowered` fault at the call (law 5). Not chosen: a twin row for each function of the library (the name a source writes is one row, law 3); the choice made by the checker (the checker reads types and decides no carrying, 05).
 

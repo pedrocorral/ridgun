@@ -62,18 +62,21 @@ S, the surface tree (03, 04 stage 2): declarations, and bodies as rows of atoms.
 | `name text`, `word text` | surface.ridgun | 189 | The name as the program writes it: its words and numbers, one space between two. | |
 | `kids` | surface.ridgun | 248 | The direct children of a node, in the order they are evaluated: the code of a text, the parts of a group, the parameters of a lambda then its body, the head of each option then its body, the base of an update then each value (03 §9). The sizes of a shape form are its children (1.1.68.101), and after them the value of a filled one (1.1.68.127). |  |
 | `sub places` | surface.ridgun | 291 | The places of a subscript; letters have none. | 1.1.68.98, ASSUMPTIONS A100 |
-| `sub map` | surface.ridgun | 295 | The places of a subscript, each given to a function; letters as they are. | 1.1.68.98, ASSUMPTIONS A100 |
+| `unwrapped` | surface.ridgun | 297 | An item that wraps one item, a block of one line or a row of one item, is that item: the options of `x ->` written on the lines below are a block of one row. |
+| `block one` | surface.ridgun | 303 | — |
+| `row one` | surface.ridgun | 307 | — |
+| `sub map` | surface.ridgun | 311 | The places of a subscript, each given to a function; letters as they are. | 1.1.68.98, ASSUMPTIONS A100 |
 | `text codes` | surface.ridgun | 276 | The code of each piece of a text, in order. |  |
 | `arm kids` | surface.ridgun | 282 | The head of each option, then its body. |  |
 | `field values` | surface.ridgun | 286 | The value of each field set of an update, in order. |  |
-| `map kids` | surface.ridgun | 298 | The node with each child replaced by what the function gives of it; its span and kind kept. |  |
-| `map kind` | surface.ridgun | 301 | `map kids` on the kind of a node: names every kind (03 §9). |  |
-| `map all` | surface.ridgun | 329 | The function given each node of a list, in order. |  |
-| `map text` | surface.ridgun | 333 | The function given the code of each piece of a text. |  |
-| `map arms` | surface.ridgun | 338 | The function given the head and the body of each option. |  |
-| `map fields` | surface.ridgun | 352 | The function given the value of each field set. |  |
-| `setting values` | surface.ridgun | 342 | The value of each setting of a quota that was read, in order. | 1.1.68.103 |
-| `map settings` | surface.ridgun | 347 | The function given the value of each setting; a setting that could not be read as it is. | 1.1.68.103 |
+| `map kids` | surface.ridgun | 314 | The node with each child replaced by what the function gives of it; its span and kind kept. |  |
+| `map kind` | surface.ridgun | 317 | `map kids` on the kind of a node: names every kind (03 §9). |  |
+| `map all` | surface.ridgun | 345 | The function given each node of a list, in order. |  |
+| `map text` | surface.ridgun | 349 | The function given the code of each piece of a text. |  |
+| `map arms` | surface.ridgun | 354 | The function given the head and the body of each option. |  |
+| `map fields` | surface.ridgun | 368 | The function given the value of each field set. |  |
+| `setting values` | surface.ridgun | 358 | The value of each setting of a quota that was read, in order. | 1.1.68.103 |
+| `map settings` | surface.ridgun | 363 | The function given the value of each setting; a setting that could not be read as it is. | 1.1.68.103 |
 
 ## cursor.ridgun (416 lines)
 The state of the parser (04 stage 2): the tokens left, the end of the last token taken, the depth of groups open, the diagnostics, the source, the roles of the marks, the file. The questions read the token in hand; the operations take it, note a fault, or skip to the end of the part in hand.

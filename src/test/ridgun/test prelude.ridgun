@@ -32,12 +32,12 @@ fn :: check Bool String => Int
           echo "FAIL {what}"
           1
 
-fn :: sources of String => Out Diag [Loaded]
+fn :: sources of String => Out Diag [FileTree]
       sources of text =  load sources (disk world) (embedded text) "main.ridgun" text
 
 -- The same files, none of them taken as checked.
-fn :: unchecked (Out Diag [Loaded]) => Out Diag [Loaded]
-      unchecked got =  faults (sayings got) ((value got) map (l => l with loaded_checked = False))
+fn :: unchecked (Out Diag [FileTree]) => Out Diag [FileTree]
+      unchecked got =  faults (sayings got) ((value got) map (ft => FileTree ((ftr_file ft) with loaded_checked = False) (ftr_tree ft)))
 
 fn :: names read ReadN => [String]
       names read rn =  (readn_fns rn) map (f => sym spelled (SymNames (readn_rows rn) AsTemplate) (nfn_sym f))
@@ -47,7 +47,7 @@ fn :: names read ReadN => [String]
 fn :: reaches [String] [String] String => Int
       reaches items body name =
         got = sources of (str join (items :: ["fn :: main => ()", "      main ="] :: (body map (l => "        " + l))) (char from code 10))
-        said = fl_diags (front of loaded got)
+        said = fl_diags (front of loaded got False)
         said map (d => echo "said: {diag_text d}") -> ()
         (check (said == []) "a program that reaches '{name}' is typed") + (check (list contains (names read (value (read n of got))) name) "'{name}' is read")
 
@@ -60,7 +60,7 @@ fn :: left out ReadN String => [Diag]
 fn :: main => ()
       main =
         one = sources of "fn :: main => ()\n      main =  echo 1\n"
-        whole = front of loaded (unchecked one)
+        whole = front of loaded (unchecked one) False
         said = (fl_diags whole) :: (sayings (check program (fl_rows whole) (fl_signed whole) (fl_texts whole) (fl_fns whole)))
         said map (d => echo "said of the prelude at {span_from (diag_span d)}: {diag_text d}") -> ()
         all = list len (fl_fns whole)
@@ -74,7 +74,7 @@ fn :: main => ()
         e7 = reaches ["expand type Maybe A = Unsaid A", "", "fn :: told (Maybe Int) => [Int]", "      told (Some n) =  [n]", "      told Nothing =  []", "      told (Unsaid n) =  list take [n] 1", ""] ["echo (told (Unsaid 1))"] "list take _ _"
         e8 = reaches [] ["echo (list take [1, 2] 1)"] "list take _ _"
         e11 = reaches ["type Pile = piled: [Int]", "", "op :: Pile + Int => Pile", "      a + n =  Pile (list take ([n] :: (piled a)) 2)", ""] ["echo (piled ((Pile [1, 2]) + 3))"] "list take _ _"
-        nobody = fl_diags (front of loaded (sources of "fn :: wrong => Int\n      wrong =  \"a\"\n\nfn :: main => ()\n      main =  echo 1\n"))
+        nobody = fl_diags (front of loaded (sources of "fn :: wrong => Int\n      wrong =  \"a\"\n\nfn :: main => ()\n      main =  echo 1\n") False)
         e9 = check ((list len nobody) == 1) "a function of the program nobody calls that does not type is said once"
         missing = left out (value (read n of (sources of "fn :: main => ()\n      main =  echo (list take [1, 2] 1)\n"))) "list take _ _"
         e10 = check ((missing map (d => diag_text d)) filter (t => str contains t "a function stage 4 did not read") != []) "a call of a function that was not read is refused"

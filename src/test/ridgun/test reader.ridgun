@@ -258,9 +258,10 @@ fn :: program of String => Program
       program of text =
         m = text map put MapEmpty "main.ridgun" text
         loaded = load sources (rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" text
-        r = rows of files (value loaded)
-        sc = scopes of (value loaded) r
-        Program r (value sc) (signed_templates (value (signatures of r (value sc))))
+        rl = rows of files (value loaded)
+        r = rln_rows rl
+        sc = scopes of (bare files (value loaded)) r
+        Program r (value sc) (signed_templates (value (signatures of rl (value sc))))
 
 -- The trie of the section of `main`.
 fn :: program trie Program => Maybe Trie

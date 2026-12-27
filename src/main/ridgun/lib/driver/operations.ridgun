@@ -67,7 +67,7 @@ fn :: item operations DeclaredIn SItem => [String]
 fn :: variants used ReadN => [String]
       variants used rn =
         rows = readn_rows rn
-        ins = (readn_files rn) fold (m l => key map put m (file number (loaded_file l)) (declaring file (loaded_home l) (loaded_key l) (loaded_text l))) MapEmpty
+        ins = (bare files (readn_files rn)) fold (m l => key map put m (file number (loaded_file l)) (declaring file (loaded_home l) (loaded_key l) (loaded_text l))) MapEmpty
         texts once (flat ((readn_fns rn) map (f => calls of entry ins rows f)))
 
 -- The operations a function of the entry names; none for a function of another file.

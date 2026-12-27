@@ -20,7 +20,7 @@ import front.meaning.symbols
 import front.meaning.files
 
 -- What is written of a declaration, for stage 3d and stage 4 to read: for a function of the source,
--- that it is one, its lines being in a table of their own (`rows_lines`); the parameters of a type, and for a
+-- that it is one, its lines being in a table beside the rows (`RowsLined`); the parameters of a type, and for a
 -- built-in type the spelling of its row in the registry, whose parameters 3b reads there once; the
 -- types written
 -- in a constructor or a field (whether `Out A` is one type or two is told at 3d, A16); the fields of
@@ -47,6 +47,21 @@ fn :: written name Written => Maybe String
       written name w =  (written builtin w) ->
         | Some b => Some (bi_name b)
         | Nothing => Nothing
+
+-- Whether a symbol is a function written in a file. A field, a constructor and a row of the registry are none; a symbol with no row
+-- is taken for one, so that what rests on the answer is asked of it and not passed over.
+fn :: source function Rows Sym => Bool
+      source function r s =  (decl at r s) ->
+        | Some d => (decl_kind d) ->
+          | IsFn => (decl_body d) ->
+            | BodySource => True
+            | BodyRow _ => False
+            | BodyMap _ _ => False
+          | IsCtor => False
+          | IsType => False
+          | IsField => False
+          | IsModule => False
+        | Nothing => True
 
 fn :: decl attrs Rows Sym => Attrs
       decl attrs r s =  (decl at r s) ->
@@ -96,24 +111,39 @@ type Last = LastNone | LastSig Sym | LastBroken
 -- (its kind, its module and its template, `declared key`); the types of the registry, by their word; the module in hand and the signature in
 -- hand; the diagnostics; the spellings of the marks, by which an operator is a template; the
 -- sections by number, the section in hand, the last made, and the head of the file in hand; the bundle
--- of each file held by one that records no project for it, by the number of the file; the lines each function is
--- written by, its signatures with their clauses and the clauses at the level of the file, the last written first,
--- by the number of its row. Why the lines are not in the row: they are the trees of the source, and the last to
--- read them is stage 7 at the latest, where the rows are read until the back end is done (`line kept`). And the modules
+-- of each file held by one that records no project for it, by the number of the file; and the modules
 -- the runtime library keeps for itself, the last met first.
-type Rows = rows_decls: KeyMap Int Decl, rows_next: Int, rows_keys: KeyMap String Int, rows_types: KeyMap String Sym, rows_module: Sym, rows_last: Last, rows_diags: [Diag], rows_marks: KeyMap Int String, rows_sections: KeyMap Int Section, rows_section: Int, rows_head: Int, rows_unnamed: KeyMap Int String, rows_lines: SourceLines, rows_library: [Sym]
+type Rows = rows_decls: KeyMap Int Decl, rows_next: Int, rows_keys: KeyMap String Int, rows_types: KeyMap String Sym, rows_module: Sym, rows_last: Last, rows_diags: [Diag], rows_marks: KeyMap Int String, rows_sections: KeyMap Int Section, rows_section: Int, rows_head: Int, rows_unnamed: KeyMap Int String, rows_library: [Sym]
 
--- The lines of the functions, by the number of the row; or that the stages that read them are done with them.
-type SourceLines = LinesOf (KeyMap Int [SItem]) | LinesRead
+-- The rows, and the lines each function is written by, by the number of its row: its signatures with their clauses and the clauses at
+-- the level of the file, the last written first. The lines are parts of the trees of the files, read up to stage 4, and the rows are read
+-- until the back end is done, so the two go apart: what holds the rows holds no tree.
+type RowsLined = rln_rows: Rows, rln_lines: KeyMap Int [SItem]
 
 -- ── The line ──────────────────────────────────────────────────
 
 -- The rows of the built-ins, then the declarations of every file, in the order of the graph.
-fn :: rows of files [Loaded] => Rows
-      rows of files ls =  ls fold (r l => file r l) (builtin rows)
+fn :: rows of files [FileTree] => RowsLined
+      rows of files ts =  ts fold (rl ft => tree declared rl ft) (RowsLined (builtin rows) MapEmpty)
 
-fn :: file Rows Loaded => Rows
-      file r l =  (sfile_items (loaded_tree l)) fold (q i => item q i) (start file (bundle noted r l) l)
+-- The items of a file put in the table, one after another, and their lines beside it.
+fn :: tree declared RowsLined FileTree => RowsLined
+      tree declared (RowsLined r ls) (FileTree l tree) =  (sfile_items tree) fold (rl it => line joined rl it) (RowsLined (start file (bundle noted r l) l tree) ls)
+
+-- An item into the rows, and among the lines of the function it is of.
+fn :: line joined RowsLined SItem => RowsLined
+      line joined (RowsLined r ls) it =
+        made = item r it
+        (line owner made it) ->
+          | Some s => RowsLined made (key map grouped ls (sym number s) it)
+          | Nothing => RowsLined made ls
+
+-- The function an item just put in the rows is a line of: the one in hand, for a signature and for a clause; none for one that joined none.
+fn :: line owner Rows SItem => Maybe Sym
+      line owner r it =  (item_is it, rows_last r) ->
+        | (SSignature _ _ _ _, LastSig s) => Some s
+        | (SClause _ _, LastSig s) => Some s
+        | otherwise => Nothing
 
 fn :: bundle noted Rows Loaded => Rows
       bundle noted r l =  (loaded_unnamed l) ->
@@ -142,7 +172,7 @@ fn :: item Rows SItem => Rows
 -- ── The table ─────────────────────────────────────────────────
 
 fn :: empty rows => Rows
-      empty rows =  Rows MapEmpty 0 MapEmpty MapEmpty (Sym 0) LastNone [] (marks by number (mark spellings) 0 MapEmpty) (key map put MapEmpty 0 (Section (File 0) (Sym 0) False [] [] 0 SeenByLibrary)) 0 0 MapEmpty (LinesOf MapEmpty) []
+      empty rows =  Rows MapEmpty 0 MapEmpty MapEmpty (Sym 0) LastNone [] (marks by number (mark spellings) 0 MapEmpty) (key map put MapEmpty 0 (Section (File 0) (Sym 0) False [] [] 0 SeenByLibrary)) 0 0 MapEmpty []
 
 -- ── Sections ──────────────────────────────────────────────────
 
@@ -288,9 +318,8 @@ fn :: library modules Rows => [Sym]
 -- entry, file 1 (the order of `load sources`), else its stem (A45); its `module ::` lines move the walk to
 -- theirs. A file whose first declaration stands under a module line declares nothing outside one: it
 -- starts in the module of that line, and its stem names no module (ADR-0030 point 2).
-fn :: start file Rows Loaded => Rows
-      start file r l =
-        f = loaded_tree l
+fn :: start file Rows Loaded SFile => Rows
+      start file r l f =
         words = lined start (sfile_items f)
         open section ((start module r f (file module of r (file number (loaded_file l)) (loaded_path l) words) words) with rows_last = LastNone) (loaded_file l) (holder sees (loaded_holder l)) False
 
@@ -368,13 +397,13 @@ fn :: slots of words [String] [Slot] => [Slot]
 -- ── Functions ─────────────────────────────────────────────────
 
 -- A signature: a new row, or the row of its template in this module, which it joins (FR-COMP-005
--- point 3; whether the clauses may be joined is told where their patterns are read, stage 4).
+-- point 3; whether the clauses may be joined is told where their patterns are read, stage 4). One that is refused is in hand for no line after it.
 fn :: signature Rows SItem SigKind [SSlot] [SItem] => Rows
       signature r item kind slots nested =
         (slots template (rows_marks r) slots []) ->
-          | Some _ and (marks among (written words slots 0 0)) => rows said r (error at ErrSyntax (item_at item) "" "a template that holds a sign is that sign alone between its operands (`op :: Vec + Vec`): a sign is never a word of a name, so a template of a sign and words declares nothing (ASSUMPTIONS A116)")
+          | Some _ and (marks among (written words slots 0 0)) => (rows said r (error at ErrSyntax (item_at item) "" "a template that holds a sign is that sign alone between its operands (`op :: Vec + Vec`): a sign is never a word of a name, so a template of a sign and words declares nothing (ASSUMPTIONS A116)")) with rows_last = LastBroken
           | Some words => signature row r item kind nested words (declared key "f" (rows_module r) words)
-          | Nothing => rows said r (ice "declare" (item_at item) "a mark of a signature has no spelling in the table of marks")
+          | Nothing => (rows said r (ice "declare" (item_at item) "a mark of a signature has no spelling in the table of marks")) with rows_last = LastBroken
 
 -- The marks of a template and all its words, marks counted: a mark stands in a template only as its
 -- one word.
@@ -393,33 +422,21 @@ fn :: signature row Rows SItem SigKind [SItem] [Slot] String => Rows
         | Nothing =>
           s = Sym (rows_next r)
           made = add decl (keep key r key) (Decl IsFn words (rows_module r) OwnerNone BodySource (kind attrs kind nested) (item_at item) WrittenFn (rows_section r))
-          (written put made s item) with rows_last = LastSig s
+          made with rows_last = LastSig s
 
 fn :: join signature Rows Sym SItem [SItem] => Rows
       join signature r s item nested =  (decl at r s) ->
-        | Some d => (written put (replace decl r s (d with decl_attrs = attrs joined (decl_attrs d) nested)) s item) with rows_last = LastSig s
+        | Some d => (replace decl r s (d with decl_attrs = attrs joined (decl_attrs d) nested)) with rows_last = LastSig s
         | Nothing => rows said r (ice "declare" (item_at item) "the key of a function names no row")
 
 -- A clause at the level of the file joins the signature before it.
 fn :: join clause Rows SItem => Rows
       join clause r item =  (rows_last r) ->
         | LastSig s => (decl at r s) ->
-          | Some _ => written put r s item
+          | Some _ => r
           | Nothing => rows said r (ice "declare" (item_at item) "the signature in hand names no row")
         | LastBroken => r
         | LastNone => rows said r (error at ErrSyntax (item_at item) "" "a clause stands before any signature: write `fn :: …` above it (04 stage 3b point 3)")
-
--- A line more of the function s.
-fn :: written put Rows Sym SItem => Rows
-      written put r s item =  (rows_lines r) ->
-        | LinesOf ls => r with rows_lines = LinesOf (key map grouped ls (sym number s) item)
-        | LinesRead => rows said r (ice "declare" (item_at item) "a line is written after the stages that read lines are done")
-
--- The lines function k is written by, the last written first; none for a declaration of another kind.
-fn :: written lines Rows Int => [SItem]
-      written lines r k =  (rows_lines r) ->
-        | LinesOf ls => key map group ls k
-        | LinesRead => []
 
 -- The template of a signature: its words, a number of the name as a word, a mark by its spelling, a
 -- hole for each type, of kind `Rest` for a type written `T...`; nothing when a mark is not in the

@@ -91,7 +91,7 @@ fn :: run cli help => ()
         echo "  modules <folder> [-o out]                          The source files of a folder, at any depth, a line each; writes only <out>"
         echo "  format  [-o out] <file.ridgun>...                  Write each file in the layout of the printer, and say what was done to it"
         echo "  dump    --stage <n> <file.ridgun>                  Print the file read to stage n by the printer of its type, then its diagnostics; writes nothing"
-        echo "  lint    --root <dir> <file.ridgun>...               The rules of 01 §9 read over S: what breaks each, by rule and place; writes nothing"
+        echo "  lint    --root <dir> [--design <file>] <file.ridgun>...  The rules of 01 §9 read over S: what breaks each, by rule and place; writes nothing"
         echo "  prelude                                            Print the prelude: helpers every program calls without import"
         echo "  version | -v | --version                           Show compiler version"
         echo "  help    | -h | --help                              Show this help message"
@@ -162,8 +162,8 @@ fn :: run cli check Bool String => ()
 fn :: run cli check text Bool String String => ()
       run cli check text _ input_path "" =  no source text "check" input_path
       run cli check text strict input_path text =
-        tl = front line (disk world) input_path text
-        checked = checked line tl strict
+        tl = front line (disk world) input_path text strict
+        checked = checked line tl
         check said input_path tl (sayings checked) (diags said (front sources tl) (sayings checked))
 
 fn :: check said String FrontLine [Diag] Int => ()
@@ -187,8 +187,8 @@ fn :: run cli steps String => ()
 fn :: run cli steps text String String => ()
       run cli steps text input_path "" =  no source text "steps" input_path
       run cli steps text input_path text =
-        tl = front line (disk world) input_path text
-        checked = checked line tl False
+        tl = front line (disk world) input_path text False
+        checked = checked line tl
         steps said input_path tl (value checked) (diags said (front sources tl) (sayings checked))
 
 fn :: steps said String FrontLine Facts Int => ()
@@ -213,13 +213,13 @@ fn :: struct calls of ReadN => StructCalls
       struct calls of n =
         placed = (readn_fns n) fold (m f => placed fn m (rows_decls (readn_rows n)) (nfn_sym f)) MapEmpty
         c = (readn_fns n) fold (acc f => calls of fn acc placed f) (StructCalls [] MapEmpty MapEmpty MapEmpty)
-        c with calls_order = list reverse (calls_order c), calls_at = (readn_fns n) fold (m f => signatures at m (readn_rows n) (nfn_sym f)) MapEmpty
+        c with calls_order = list reverse (calls_order c), calls_at = (readn_fns n) fold (m f => signatures at m (readn_rows n) (readn_lines n) (nfn_sym f)) MapEmpty
 
 -- Each signature of a function by its place, to the place of the function: its first signature.
-fn :: signatures at (KeyMap Int Int) Rows Sym => KeyMap Int Int
-      signatures at m r s =  (decl at r s) ->
+fn :: signatures at (KeyMap Int Int) Rows (KeyMap Int [SItem]) Sym => KeyMap Int Int
+      signatures at m r ls s =  (decl at r s) ->
         | Some d => (decl_written d) ->
-          | WrittenFn => ((written lines r (sym number s)) filter (it => sig item it)) fold (acc it => key map put acc (place key (item_at it)) (place key (decl_span d))) m
+          | WrittenFn => ((key map group ls (sym number s)) filter (it => sig item it)) fold (acc it => key map put acc (place key (item_at it)) (place key (decl_span d))) m
           | WrittenType _ _ _ => m
           | WrittenParts _ => m
           | WrittenRecord _ => m
@@ -282,8 +282,8 @@ fn :: run cli struct part loaded String String String => ()
 
 fn :: run cli struct part read String (Out Diag ReadN) => ()
       run cli struct part read prefix rn =
-        | sayings rn != [] => struct said 0 (loaded sources (readn_files (value rn))) (rn give (_ => []))
-        | otherwise => run cli struct part of prefix (struct calls of (value rn)) (readn_files (value rn))
+        | sayings rn != [] => struct said 0 (loaded sources (bare files (readn_files (value rn)))) (rn give (_ => []))
+        | otherwise => run cli struct part of prefix (struct calls of (value rn)) (bare files (readn_files (value rn)))
 
 -- `ridgunc struct <file> --part <prefix>`: the measures of a part of the program of the file
 -- (FR-TOOL-005 rule 6, ADR-0026). Writes no file. Exit status 0.
@@ -302,7 +302,7 @@ fn :: run cli struct read String String (Out Diag StructFile) => ()
 
 fn :: struct by n StructFile (Out Diag ReadN) => ()
       struct by n sf rn =
-        | sayings rn != [] => struct said 0 (loaded sources (readn_files (value rn))) (rn give (_ => []))
+        | sayings rn != [] => struct said 0 (loaded sources (bare files (readn_files (value rn)))) (rn give (_ => []))
         | otherwise => say each (struct proposal sf (struct calls of (value rn)))
 
 -- `ridgunc struct <file>`: the text of the file with its functions in an order of definition
@@ -395,7 +395,7 @@ fn :: asked of path OperationsAsked String (Maybe String) => Maybe [String]
 fn :: called of path String String [String] => Maybe [String]
       called of path path src own =
         rn = read by stages (disk world) path src
-        said of file 0 (loaded sources (readn_files (value rn))) (rn give (x => own :: (variants used x)))
+        said of file 0 (loaded sources (bare files (readn_files (value rn)))) (rn give (x => own :: (variants used x)))
 
 -- The operations of a file, or its diagnostics said; its files are numbered from `first`.
 fn :: said of file Int [(String, String)] (Out Diag [String]) => Maybe [String]
@@ -575,8 +575,9 @@ fn :: dispatch cli Bool        [String]        => ()
       dispatch cli _ ("format":words) = run cli format (out apart words [])
       dispatch cli _ ("dump":"--stage":stage:input_path:_) = run cli dump stage input_path
       dispatch cli _ ("dump":_) = refused "dump" "ridgunc dump --stage <n> <file.ridgun>" 2
-      dispatch cli _ ("lint":"--root":root:paths) = run cli lint root paths
-      dispatch cli _ ("lint":_) = refused "lint" "ridgunc lint --root <dir> <file.ridgun>..." 2
+      dispatch cli _ ("lint":"--root":root:"--design":path:paths) = design given root path (read file path) paths
+      dispatch cli _ ("lint":"--root":root:paths) = run cli lint root [] paths
+      dispatch cli _ ("lint":_) = refused "lint" "ridgunc lint --root <dir> [--design <file>] <file.ridgun>..." 2
       dispatch cli strict_mode ("build":words) = run cli build words strict_mode (read build words words (BuildWords Nothing Nothing Nothing Nothing Nothing))
       dispatch cli _           (word:_)        =
         -- a word that is no command: say so and end with status 2
@@ -621,15 +622,25 @@ fn :: show dump (Maybe Dumped) => ()
         | otherwise => ()
       show dump Nothing =  refused "dump" "the file is not there" 2
 
--- ── `ridgunc lint --root DIR FILES` (01 §9) ─────────────────
+-- ── `ridgunc lint --root DIR [--design FILE] FILES` (01 §9) ──
+
+-- What the design declares, as a file gives it (tools/lint). A file that is not there is refused, and so is a line that
+-- declares nothing: with no knots every ring of the joins would be said.
+fn :: design given String String String [String] => ()
+      design given _ path "" _ =  no source text "lint" path
+      design given root path text paths =
+        design = read design text
+        (lines unread design) ->
+          | [] => run cli lint root design paths
+          | (line:_) => refused "lint" "{path}: this line declares nothing of the design: {line}" 1
 
 -- The files read to S (driver/lints), the rules read over them (tools/lint), then what breaks each
 -- and the diagnostics of reading, sorted, once; status 1 when there is one.
-fn :: run cli lint String [String] => ()
-      run cli lint root paths =
+fn :: run cli lint String [Declared] [String] => ()
+      run cli lint root design paths =
         sources = read sources paths []
         got = read for lint root sources 1 [] []
-        found = (sayings got) :: (rule faults (value got))
+        found = (sayings got) :: (rule faults (value got) design)
         say each (report.lines (source table sources 1 MapEmpty) found)
         | found != [] => sys exit 1
         | otherwise => ()

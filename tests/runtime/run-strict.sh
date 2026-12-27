@@ -1,7 +1,7 @@
 #!/bin/sh
 # @tests TS-COMP-008
 # aspect: result, neighbours, errors, targets, context, speed, memory
-# The checks of `--strict` over S (src/main/ridgun/lib/front/check/strict.ridgun), through their
+# The checks of `--strict` over S (src/main/ridgun/lib/front/check/strictness.ridgun), through their
 # unit checks (src/test/ridgun/test strict.ridgun):
 #   result, neighbours, errors: the unit checks (see the head of the unit);
 #   targets:       the same checks built for LLVM and for the x86-64 encoder;

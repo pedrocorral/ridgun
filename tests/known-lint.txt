@@ -1,0 +1,302 @@
+# What the rules of the lint found in the compiler when each was first asked,
+# each known by its row of docs/compiler/FINDINGS.md: a rule or a side, a place, a name. The list of a kind is made when the kind is first asked and only grows shorter (tests/runtime/known.py).
+# asked: D8 F3 K2 K3 K5 K9
+E1003 D8 common: lambda parameter text
+E1003 D8 front/check: why words
+E1003 D8 front/meaning: embedded text
+E992 K2 back/lir: address stores
+E992 K2 back/lir: alone lines
+E992 K2 back/lir: ctor fact
+E992 K2 back/lir: ctor facts
+E992 K2 back/lir: ctor lines
+E992 K2 back/lir: ctor numbered
+E992 K2 back/lir: entry use
+E992 K2 back/lir: hash kept
+E992 K2 back/lir: in blocks
+E992 K2 back/lir: init lines
+E992 K2 back/lir: key text of
+E992 K2 back/lir: laid parts
+E992 K2 back/lir: laid text
+E992 K2 back/lir: link faults
+E992 K2 back/lir: link sym
+E992 K2 back/lir: marks found
+E992 K2 back/lir: met
+E992 K2 back/lir: module key put
+E992 K2 back/lir: number line
+E992 K2 back/lir: numbers of
+E992 K2 back/lir: numbers of values
+E992 K2 back/lir: owned in
+E992 K2 back/lir: pool number
+E992 K2 back/lir: renumbered entry
+E992 K2 back/lir: sym link text
+E992 K2 back/lir: truth word
+E992 K2 back/lir: values ir
+E992 K2 back/lir: written key
+E992 K2 front/check: check program
+E992 K2 front/check: contraction called
+E992 K2 front/check: ctor if named
+E992 K2 front/check: ctor told
+E992 K2 front/check: fn sites
+E992 K2 front/check: follows by type
+E992 K2 front/check: int list
+E992 K2 front/check: kinds of types
+E992 K2 front/check: known of
+E992 K2 front/check: lane row
+E992 K2 front/check: letter put
+E992 K2 front/check: local written
+E992 K2 front/check: made row type
+E992 K2 front/check: maker row
+E992 K2 front/check: meaning equations
+E992 K2 front/check: met note
+E992 K2 front/check: node equations
+E992 K2 front/check: param before
+E992 K2 front/check: param stands
+E992 K2 front/check: params of made
+E992 K2 front/check: params resting
+E992 K2 front/check: places under
+E992 K2 front/check: prim named
+E992 K2 front/check: prim of
+E992 K2 front/check: prim or error
+E992 K2 front/check: round
+E992 K2 front/check: row if written
+E992 K2 front/check: source shown
+E992 K2 front/check: spanned kids
+E992 K2 front/check: type function
+E992 K2 front/check: type of member
+E992 K2 front/check: type told
+E992 K2 front/check: variant of type
+E992 K2 front/check: width lane
+E992 K2 front/check: word at place
+E992 K2 front/meaning: after write
+E992 K2 front/meaning: agent read
+E992 K2 front/meaning: agent state of
+E992 K2 front/meaning: all places
+E992 K2 front/meaning: arrives not
+E992 K2 front/meaning: bind in expression
+E992 K2 front/meaning: called with
+E992 K2 front/meaning: chained
+E992 K2 front/meaning: done there
+E992 K2 front/meaning: dotted lead
+E992 K2 front/meaning: dotted segment
+E992 K2 front/meaning: dotted unread
+E992 K2 front/meaning: element refused
+E992 K2 front/meaning: elements give
+E992 K2 front/meaning: elements given
+E992 K2 front/meaning: fill pattern
+E992 K2 front/meaning: guard arm
+E992 K2 front/meaning: held in
+E992 K2 front/meaning: is bare word
+E992 K2 front/meaning: is given
+E992 K2 front/meaning: lambda node
+E992 K2 front/meaning: left pattern
+E992 K2 front/meaning: let given
+E992 K2 front/meaning: let item
+E992 K2 front/meaning: let items
+E992 K2 front/meaning: let one
+E992 K2 front/meaning: letter given
+E992 K2 front/meaning: local bound
+E992 K2 front/meaning: made of
+E992 K2 front/meaning: made sizes
+E992 K2 front/meaning: masked parts
+E992 K2 front/meaning: masks taken
+E992 K2 front/meaning: module lead
+E992 K2 front/meaning: module segment
+E992 K2 front/meaning: mutable bound
+E992 K2 front/meaning: mutable give
+E992 K2 front/meaning: mutable settled
+E992 K2 front/meaning: name pattern
+E992 K2 front/meaning: names lacking
+E992 K2 front/meaning: names read
+E992 K2 front/meaning: names unseen
+E992 K2 front/meaning: new name
+E992 K2 front/meaning: node by types
+E992 K2 front/meaning: not imported
+E992 K2 front/meaning: operands from
+E992 K2 front/meaning: option pattern
+E992 K2 front/meaning: option read
+E992 K2 front/meaning: par from binds
+E992 K2 front/meaning: par line split
+E992 K2 front/meaning: par of lines
+E992 K2 front/meaning: par result
+E992 K2 front/meaning: par target
+E992 K2 front/meaning: par tuple
+E992 K2 front/meaning: param places
+E992 K2 front/meaning: part alone
+E992 K2 front/meaning: pattern lead
+E992 K2 front/meaning: pattern piped
+E992 K2 front/meaning: pattern run
+E992 K2 front/meaning: place axis
+E992 K2 front/meaning: place write
+E992 K2 front/meaning: read after pipe
+E992 K2 front/meaning: read block
+E992 K2 front/meaning: read call
+E992 K2 front/meaning: read clause
+E992 K2 front/meaning: read expr
+E992 K2 front/meaning: read fill
+E992 K2 front/meaning: read function
+E992 K2 front/meaning: read guards
+E992 K2 front/meaning: read into
+E992 K2 front/meaning: read last
+E992 K2 front/meaning: read lead
+E992 K2 front/meaning: read let
+E992 K2 front/meaning: read options value
+E992 K2 front/meaning: read par
+E992 K2 front/meaning: read pattern
+E992 K2 front/meaning: read program
+E992 K2 front/meaning: read quota
+E992 K2 front/meaning: read rest call
+E992 K2 front/meaning: read run
+E992 K2 front/meaning: read statement
+E992 K2 front/meaning: read sub
+E992 K2 front/meaning: read with
+E992 K2 front/meaning: rest fill
+E992 K2 front/meaning: said by types
+E992 K2 front/meaning: some meaning
+E992 K2 front/meaning: sub pattern
+E992 K2 front/meaning: subject in module
+E992 K2 front/meaning: subject unread
+E992 K2 front/meaning: taken by name
+E992 K2 front/meaning: tensor itself
+E992 K2 front/meaning: text built
+E992 K2 front/meaning: text of part
+E992 K2 front/meaning: then done
+E992 K2 front/meaning: typed suffix
+E992 K2 front/meaning: value by types
+E992 K2 front/meaning: way said
+E992 K2 front/meaning: wild patterns
+E992 K2 front/meaning: word bound
+E992 K2 front/meaning: word node
+E992 K2 front/meaning: word or path
+E992 K2 front/meaning: word said
+E992 K2 front/meaning: written axes
+E992 K2 middle/lower: ctor belongs
+E992 K2 middle/lower: file asked
+E992 K2 middle/lower: is idem
+E992 K2 middle/lower: parts noted
+E992 K2 middle/lower: parts real
+E992 K2 middle/lower: told here
+E992 K2 middle/lower: variant placed
+E992 K2 middle/lower: word row
+E992 K2 middle/lower: words of
+E992 K2 middle/opt: export of row
+E992 K2 middle/opt: has loops
+E992 K2 middle/opt: loop here
+E992 K2 middle/opt: main of
+E992 K2 middle/opt: optimised faults
+E992 K2 middle/opt: worked loops
+E992 K2 middle/opt: written in
+E993 K3 front/read: file values calls read surface
+E995 K5 back/lir: link renamed
+E995 K5 back/lir: mname renamed
+E995 K5 front/check: int list
+E995 K5 front/check: meaning equations
+E995 K5 front/check: meaning held
+E995 K5 front/check: node equations
+E995 K5 front/check: round
+E995 K5 front/meaning: after write
+E995 K5 front/meaning: applied run
+E995 K5 front/meaning: chained
+E995 K5 front/meaning: dotted lead
+E995 K5 front/meaning: dotted segment
+E995 K5 front/meaning: element refused
+E995 K5 front/meaning: element write
+E995 K5 front/meaning: given operands
+E995 K5 front/meaning: head segment
+E995 K5 front/meaning: lead from scope
+E995 K5 front/meaning: local bound
+E995 K5 front/meaning: masked parts
+E995 K5 front/meaning: masks taken
+E995 K5 front/meaning: meaning by types
+E995 K5 front/meaning: module lead
+E995 K5 front/meaning: module segment
+E995 K5 front/meaning: mutable bound
+E995 K5 front/meaning: name filling
+E995 K5 front/meaning: named segment
+E995 K5 front/meaning: names filling
+E995 K5 front/meaning: new name
+E995 K5 front/meaning: node by types
+E995 K5 front/meaning: not imported
+E995 K5 front/meaning: operands from
+E995 K5 front/meaning: par from binds
+E995 K5 front/meaning: par of lines
+E995 K5 front/meaning: par result
+E995 K5 front/meaning: place axis
+E995 K5 front/meaning: read block
+E995 K5 front/meaning: read bound
+E995 K5 front/meaning: read fill
+E995 K5 front/meaning: read last
+E995 K5 front/meaning: read lead
+E995 K5 front/meaning: read let
+E995 K5 front/meaning: read par
+E995 K5 front/meaning: read pieces
+E995 K5 front/meaning: read quota
+E995 K5 front/meaning: read rest call
+E995 K5 front/meaning: read run
+E995 K5 front/meaning: read statement
+E995 K5 front/meaning: rest fill
+E995 K5 front/meaning: segment in scope
+E995 K5 front/meaning: subject in module
+E995 K5 front/meaning: subject in scope
+E995 K5 front/meaning: taken by name
+E995 K5 front/meaning: typed suffix
+E995 K5 front/meaning: unnamed lead
+E995 K5 front/meaning: unseen segment
+E995 K5 front/meaning: wild patterns
+E995 K5 front/meaning: word bound
+E995 K5 front/meaning: word node
+E990 K9 driver: build loaded
+E990 K9 driver: checked line
+E990 K9 driver: checks dump
+E990 K9 driver: front of loaded
+E990 K9 driver: functions dump
+E990 K9 driver: kept key
+E990 K9 driver: past front
+E990 K9 driver: read for lint
+E990 K9 driver: read n of
+E990 K9 driver: rglib text
+E990 K9 driver: rows dump
+E990 K9 driver: scopes dump
+E990 K9 driver: shared source
+E990 K9 driver: signatures dump
+E990 K9 driver: surface dump
+E990 K9 front/check: checked in
+E990 K9 front/meaning: answer kept
+E990 K9 front/meaning: bound joined
+E990 K9 front/meaning: brackets wanted
+E990 K9 front/meaning: called with
+E990 K9 front/meaning: declared modules
+E990 K9 front/meaning: found head
+E990 K9 front/meaning: held in
+E990 K9 front/meaning: load found
+E990 K9 front/meaning: load sources
+E990 K9 front/meaning: loaded from
+E990 K9 front/meaning: member type
+E990 K9 front/meaning: offer one
+E990 K9 front/meaning: other signature
+E990 K9 front/meaning: parameter checked
+E990 K9 front/meaning: read lambda
+E990 K9 front/meaning: read reached
+E990 K9 front/meaning: said here
+E990 K9 front/meaning: scopes of
+E990 K9 front/meaning: settled
+E990 K9 front/meaning: stage said
+E990 K9 front/meaning: texts asked
+E990 K9 front/meaning: word node
+E990 K9 front/meaning: written fn
+E990 K9 front/read: field set
+E990 K9 front/read: file values
+E990 K9 front/read: shape or filled
+E990 K9 front/read: statement read
+E990 K9 front/read: subscript place
+E990 K9 ridgunc: asked of path
+E990 K9 ridgunc: called of path
+E990 K9 ridgunc: formatted at
+E990 K9 ridgunc: run cli check text
+E990 K9 ridgunc: run cli lint
+E990 K9 ridgunc: run cli steps text
+E990 K9 ridgunc: run cli struct part read
+E990 K9 ridgunc: run cli struct read
+E990 K9 ridgunc: said of file
+E990 K9 ridgunc: show dump
+E990 K9 ridgunc: struct by n
+E990 K9 ridgunc: struct said

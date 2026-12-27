@@ -76,9 +76,10 @@ fn :: read in [(String, String)] => Read
       read in pairs =
         m = map of pairs MapEmpty
         loaded = load sources (rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun")
-        r = rows of files (value loaded)
-        s = scopes of (value loaded) r
-        sd = signatures of r (value s)
+        rl = rows of files (value loaded)
+        r = rln_rows rl
+        s = scopes of (bare files (value loaded)) r
+        sd = signatures of rl (value s)
         Read r (value s) (value sd) ((sayings loaded) :: (rows_diags r) :: (sayings s) :: (sayings sd))
 
 fn :: program source String => Read
@@ -324,7 +325,7 @@ fn :: e23 => Int
       e23 =
         rd = read in [("main.ridgun", "fn :: main => ()\n      main =  ()\n")]
         r = read_rows rd
-        none = signed with list r (read_scopes rd) (type templates r (read_scopes rd)) Nothing
+        none = signed with list (RowsLined r MapEmpty) (read_scopes rd) (type templates r (read_scopes rd)) Nothing
         a = check (list len ((sayings none) filter (x => str contains (diag_text x) "no row of the type of lists")) == 1) "built-ins with no row of the type of lists are an internal error, never a list of the module of the built-ins"
         b = check (list type of r != Nothing) "the built-ins have the row of the type of lists"
         a + b

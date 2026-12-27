@@ -27,16 +27,17 @@ fn :: one declared RgWorld String String => ()
 fn :: text declared RgWorld String String String => ()
       text declared w stage path text =
         loaded = value (load sources w (embedded text) path text)
-        r = rows of files loaded
-        ds = (list reverse (rows_diags r)) :: (meaning diags stage loaded r)
+        rl = rows of files loaded
+        r = rln_rows rl
+        ds = (list reverse (rows_diags r)) :: (meaning diags stage (bare files loaded) rl)
         echo "rows {path} {(rows_next r) - (rows_next (builtin rows))} {list len ds}"
         ds map (d => said line path d) -> ()
 
-fn :: meaning diags String [Loaded] Rows => [Diag]
-      meaning diags "3c" loaded r =  sayings (scopes of loaded r)
-      meaning diags "3d" loaded r =
-        s = scopes of loaded r
-        (sayings s) :: (sayings (signatures of r (value s)))
+fn :: meaning diags String [Loaded] RowsLined => [Diag]
+      meaning diags "3c" files rl =  sayings (scopes of files (rln_rows rl))
+      meaning diags "3d" files rl =
+        s = scopes of files (rln_rows rl)
+        (sayings s) :: (sayings (signatures of rl (value s)))
       meaning diags _ _ _ =  []
 
 fn :: said line String Diag => ()

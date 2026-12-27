@@ -3089,23 +3089,6 @@ fn :: place told LEnv Span LibraryCall => [MAtom]
         | lc_told c => [Text (place said (told_sources (le_told env)) at)]
         | otherwise => []
 
--- The type of the first operand of a call: the record whose field a field's name reads.
--- A name whose value is a function of the program: a function of the source. A field, a
--- constructor and a row of the registry are none; the value of one is a function of its own at the
--- node that names it (`reference unit`).
-fn :: source function Rows Sym => Bool
-      source function r s =  (decl at r s) ->
-        | Some d => (decl_kind d) ->
-          | IsFn => (decl_body d) ->
-            | BodySource => True
-            | BodyRow _ => False
-            | BodyMap _ _ => False
-          | IsCtor => False
-          | IsType => False
-          | IsField => False
-          | IsModule => False
-        | Nothing => True
-
 -- Whether a call gives a declaration fewer operands than its signature takes, so that its value is
 -- a function of the rest (FR-COMP-014); a signature whose last parameter takes any number of
 -- operands takes fewer as a call.

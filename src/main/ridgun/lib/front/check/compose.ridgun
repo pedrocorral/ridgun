@@ -34,7 +34,7 @@ import front.check.texts
 import front.check.safety
 import front.check.tensors
 import front.check.processors
-import front.check.strict
+import front.check.strictness
 import front.meaning.files
 import front.meaning.reached
 import front.meaning.spelling
@@ -65,7 +65,7 @@ fn :: contraction called Rows Callee => Bool
 
 -- What typing a function says is said in that function: a type error names it (ADR-0035 point 5).
 fn :: checked in Rows (Out Diag TFn) => Out Diag TFn
-      checked in r o =  faults ((sayings o) map (x => held by "function '{sym spelled (SymNames r AsWords) (tfn_sym (value o))}'" x)) (value o)
+      checked in r o =  faults ((sayings o) map (x => held by (written holder r (tfn_sym (value o))) x)) (value o)
 
 fn :: type function Known SymNames RowsAsked (Callee => Bool) NFn => Out Diag TFn
       type function kn name asked contracts f =
@@ -92,16 +92,14 @@ fn :: check program Rows Signed (KeyMap Int String) [TFn] => Out Diag Facts
         local = (f l => local written texts f l)
         faults ((declaration rules r sd cat name) :: (opaque rules r sd cat name fs) :: (clauseless rules r name fs) :: (tensor faults r said holder local (x => source shown texts x) fs) :: (arch faults r sd name fs) :: (text faults r sd said holder fs) :: (thread faults r sd all name said local fs) :: (fs fold (acc f => acc :: (function faults r cat facts said (naming of r texts f) f)) [])) facts
 
--- The strict rules (12, `strict program`, its own entry): over the files of the program that no
--- library brought, how each writes its signatures and its bodies (S); over their functions, the
--- values their lines drop (T, with the facts of the checks).
-fn :: writing checks Rows (KeyMap Int String) [Loaded] Facts [TFn] => [Diag]
-      writing checks r texts files facts all =
-        said = (t => type as text (Namer (SymNames r AsTemplate) MapEmpty MetaBlank) t)
-        own = files filter (l => not (loaded_lib l))
-        numbers = own fold (m l => key map put m (file number (loaded_file l)) ()) MapEmpty
-        mine = all filter (f => key map has numbers (file number (span_file (tx_at (tfn_body f)))))
-        (own fold (acc l => acc :: (loaded faults (rows_marks r) l)) []) :: (mine fold (acc f => acc :: (dropped values r facts said (naming_fn (naming of r texts f)) f)) [])
+-- The strict rules (12), over the files that no library brought, in two entries, as each reads another data: how the files are
+-- written (S), asked while the trees stand, and what the lines of the functions drop (T, with the facts of the checks).
+fn :: strict program Rows [FileTree] => [Diag]
+      strict program r trees =  flat ((own trees trees) map (ft => strict faults (rows_marks r) ft))
+
+-- What strict mode says of the values dropped in the functions of the project.
+fn :: strict values Rows [Loaded] Facts [TFn] => [Diag]
+      strict values r files facts all =  flat ((own functions files all) map (f => dropped values r facts f))
 
 -- A signature that holds the type of an error: it was said where it was written, and the function
 -- rests on it.
@@ -114,7 +112,7 @@ fn :: function faults Rows Catalog Facts (Type => String) Naming TFn => [Diag]
       function faults r cat facts said nm f =  (match faults f cat nm ((attr_variants (decl attrs r (tfn_sym f))) map (v => variant_at v))) :: (idle lines r facts f (naming_fn nm)) :: (untold lines r facts said f (naming_fn nm))
 
 fn :: naming of Rows (KeyMap Int String) TFn => Naming
-      naming of r texts f =  Naming (SymNames r AsTemplate) (l => local written texts f l) "function '{sym spelled (SymNames r AsWords) (tfn_sym f)}'"
+      naming of r texts f =  Naming (SymNames r AsTemplate) (l => local written texts f l) (written holder r (tfn_sym f))
 
 -- A node as it is written in its file.
 fn :: source shown (KeyMap Int String) TExpr => String

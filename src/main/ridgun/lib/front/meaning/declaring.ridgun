@@ -32,16 +32,16 @@ import front.meaning.results
 -- holds them the last written first: the order of the clauses is the order they are tried).
 type FnRow = fnrow_sym: Int, fnrow_decl: Decl, fnrow_items: [SItem]
 
-fn :: function rows Rows Int [FnRow] => [FnRow]
-      function rows r k acc =
+fn :: function rows Rows (KeyMap Int [SItem]) Int [FnRow] => [FnRow]
+      function rows r ls k acc =
         | k >= (rows_next r) => list reverse acc
-        | otherwise => function rows r (k + 1) (row of function r k acc)
+        | otherwise => function rows r ls (k + 1) (row of function r ls k acc)
 
 -- Row k before those given, when it is of a function of the source.
-fn :: row of function Rows Int [FnRow] => [FnRow]
-      row of function r k acc =  (decl at r (Sym k)) ->
+fn :: row of function Rows (KeyMap Int [SItem]) Int [FnRow] => [FnRow]
+      row of function r ls k acc =  (decl at r (Sym k)) ->
         | Some d => (decl_written d) ->
-          | WrittenFn => [FnRow k d (list reverse (written lines r k))] :: acc
+          | WrittenFn => [FnRow k d (list reverse (key map group ls k))] :: acc
           | otherwise => acc
         | Nothing => acc
 

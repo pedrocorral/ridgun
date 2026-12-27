@@ -292,6 +292,22 @@ fn :: sub places SubWritten => [SExpr]
       sub places (SubLetters _) =  []
       sub places (SubPlaces ps) =  ps
 
+-- An item that wraps one item, a block of one line or a row of one item, is that item: the options
+-- of `x ->` written on the lines below are a block of one row.
+fn :: unwrapped SExpr => SExpr
+      unwrapped e =  (block one e, row one e) ->
+        | (Some x, _) => unwrapped x
+        | (_, Some x) => unwrapped x
+        | otherwise => e
+
+fn :: block one SExpr => Maybe SExpr
+      block one (SExpr _ (SBlock (x:[]))) =  Some x
+      block one _ =  Nothing
+
+fn :: row one SExpr => Maybe SExpr
+      row one (SExpr _ (SRow (x:[]))) =  Some x
+      row one _ =  Nothing
+
 fn :: sub map SubWritten (SExpr => SExpr) => SubWritten
       sub map (SubLetters ls) _ =  SubLetters ls
       sub map (SubPlaces ps) f =  SubPlaces (ps map f)

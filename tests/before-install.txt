@@ -2,7 +2,7 @@
 # (run-NAME.sh) and of tests/editors whose rules that part can break. tests/before-install.sh reads it, and the gate refuses it when
 # a group is in no line. A path takes the groups of every line it starts with. `*` is every change. `after` names the groups that
 # run in the gate alone, after the install: they are long, or ask what no one part answers.
-* ratchets design-form check-aspects
+* ratchets design-form design-names check-aspects
 src/main/ridgun/ lint
 src/main/ridgun/lib/common/ common struct
 src/main/ridgun/lib/common/builtins.ridgun sigs editors declare scope dump

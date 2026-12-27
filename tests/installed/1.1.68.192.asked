@@ -1,0 +1,12 @@
+# What is asked of the bytes of 1.1.68.192 before they are installed: what a row of FINDINGS that this version writes or changes names, its units and its cases.
+units the unit files that differ from the version before
+newcases the cases that differ, and those tests/known-to-fail.txt leaves open
+trial E989
+lint E990 E992 E993 E995
+design-names E996 E998
+strict E989
+declare E1002
+install-record E992: the lists of what is known hold nothing new
+# The groups the table gives for the files of this version and that nobody ran on these bytes. The whole gate runs once, on the last version before 1.1.69.0 (the order of the
+# owner of 2026-12-25), so what is left here is seen there and not before; 1.1.69.0 asks for each.
+left common ratchets design-form check-aspects driver dump cli build-time types checks build-errors growth examples core files scope sigs reader modules lexer layout parser print formatter parse-time live-blocks lowering lowering-size struct until 1.1.69.0: trial: the text of every stage the change reaches, the same to the byte as the version before gives, over the sources of the compiler, the cases and the units

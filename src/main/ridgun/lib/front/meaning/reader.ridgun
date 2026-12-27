@@ -585,22 +585,6 @@ fn :: word after pipe SExpr String Bool Trie => PipeForm
         | takes subject t w => Into
         | otherwise => Bind e
 
--- An item that wraps one item, a block of one line or a row of one item, is that item: the options
--- of `x ->` written on the lines below are a block of one row.
-fn :: unwrapped SExpr => SExpr
-      unwrapped e =  (block one e, row one e) ->
-        | (Some x, _) => unwrapped x
-        | (_, Some x) => unwrapped x
-        | otherwise => e
-
-fn :: block one SExpr => Maybe SExpr
-      block one (SExpr _ (SBlock (x:[]))) =  Some x
-      block one _ =  Nothing
-
-fn :: row one SExpr => Maybe SExpr
-      row one (SExpr _ (SRow (x:[]))) =  Some x
-      row one _ =  Nothing
-
 fn :: arms written SExpr => Maybe [SArm]
       arms written (SExpr _ (SArms arms)) =  Some arms
       arms written _ =  Nothing

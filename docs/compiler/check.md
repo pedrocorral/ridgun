@@ -14,76 +14,77 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `checked in` | 67 | What typing a function says: a type error names the function (`held by`, ADR-0035 point 5). |
 | `type function` | 70 | Types one function: builds the equations from its signature and its body nodes, solves them, and writes the typed function. |
 | `check program` | 84 | What the checks say of the program, and what each function does: the marks first, then each check asks T and the marks, and changes nothing. The texts of the files name a local by the word written where it is bound. A function whose signature was read in error is not checked: its error is said where the signature is, and what a check would say of it rests on that reading. |
-| `writing checks` | 98 | The strict rules (12, `strict program`, its own entry): over the files of the program that no library brought, how each writes its signatures and its bodies (S); over their functions, the values their lines drop (T, with the facts of the checks). |
-| `signature in error` | 108 | A signature that holds the type of an error: it was said where it was written, and the function rests on it. |
-| `function faults` | 113 | The faults of one typed function: its match and variant faults followed by its idle lines. |
-| `naming of` | 116 | The way to write the symbols and locals of one function in messages, with the function named in the context text. |
-| `source shown` | 120 | A node as it is written in its file. |
-| `local written` | 126 | A local by the word written where it is bound. |
-| `word at place` | 131 | — | 1.1.68.172 |
-| `catalog of` | 139 | What the matrix knows of the types: the variants each type declares, the parts of each, what each member of a union holds, the type of lists, and what tells whole the values of a type the registry holds as a word or a block of its own. |
-| `kinds of types` | 143 | — | 1.1.68.176 |
-| `type told` | 146 | — | 1.1.68.176 |
-| `variants by type` | 153 | The constructors of each type, in the order of their rows, each with what its signature says it is: an `expand type` names its type, and the owner stage 3d found is the one that holds. A constructor with no signature was said in stage 3d, and the program is refused. |
-| `variant of type` | 156 | Adds a constructor to the list of the constructors of its type when it is a constructor whose expansion is not refused. |
-| `ctor told` | 162 | A constructor by its parts: a member of a union has one, the value it holds. | 1.1.68.173 |
-| `letters` | 168 | The letters written for the variables of the function's signature, by number, for what is said. |
-| `letter put` | 173 | Adds a letter word to the map under a variable number. |
-| `node equations` | 178 | A name of two meanings waits on the type of its local, and holds the constraints of each meaning until it is known (FR-COMP-031 point 16; ASSUMPTIONS A158). |
-| `meaning held` | 188 | One meaning of a name, held: its constraints, the places of its nodes, what reading it said. |
-| `spanned nodes` | 193 | The nodes whose places are known at once: every node but those of a meaning of a name, whose places are known when that meaning is kept. |
-| `spanned kids` | 197 | The nodes under a node whose places are known at once: none under a meaning of a name. |
-| `meaning equations` | 203 | The constraints of one meaning of a name: the node is it, and what each of its nodes must hold. |
-| `fn sites` | 208 | The places of every node and pattern, of every local, and of every variable of a type written alone in the signature, with their spans and their types. |
-| `own site` | 215 | A place with an unknown of its own and none written for it: it stands where the body does. |
-| `solved` | 226 | The constraints `cs` are all woken at the start, each at its node, so the first time one is met and every other time go by one order (`woken put`): what a value is, and all that follows from it, is known before a use further on is met. Met in a line of their own first, a use told a name its type while the value still waited, and the fault was said at the value. Then those that compare types the first give (`alike`): they are met when the types the first give are known, so what does not fit is said where the two types meet. The types found are the same in any order; only the constraint that says a fault depends on it. |
-| `met last` | 229 | — | 1.1.68.169 |
-| `settle` | 234 | Repeats defaulting and releasing of held types until the solver state stops progressing. |
-| `defaulted` | 237 | Repeats the flow step and the defaulting step until the solver state stops progressing. |
-| `flow` | 240 | Repeats the run step and the release of open choices until the solver state stops progressing. |
-| `run` | 243 | Repeats solver rounds until the state stops progressing. |
-| `round` | 251 | A round (11-compose-types): the constraints woken at the least node are taken and each is run, until none is left. A held constraint waits on its unknowns, so only a binding that can change its verdict runs it again: the work of a function is its constraints and its bindings, never rounds times constraints held. A constraint woken is a fact not yet read, so a round never ends with one. |
-| `known of` | 257 | Collects the built-in types and tables the type stage reads, or reports an internal fault when a built-in is missing. |
-| `lists of` | 263 | The rows of `listed groups`, each with the place of the list that gives the size of its group. |
-| `lanes of` | 267 | The type of each lane of a group, with its bits (`group elements`). |
-| `lane row` | 270 | The type of one lane word, with its bits, when the registry has the type. |
-| `regroups of` | 277 | The rows of `group conversions`, each with the type of the lanes of the group it gives; i is the type of whole numbers, the lane of `u64`. |
-| `regroup rows` | 280 | The rows of the conversion to one width, each with the type of its lanes. |
-| `width lane` | 285 | The type of the lanes of a width: whole numbers for `u64`, else the type of its word. |
-| `pick rows` | 293 | Pairs every symbol written with a word with an index. |
-| `met notes` | 297 | The notes of the registry whose two types are rows of the program (`type notes`). | 1.1.68.172 |
-| `met note` | 300 | — | 1.1.68.172 |
-| `makers of` | 306 | The agent forms of the registry, each with its row and the type of what it makes. |
-| `maker row` | 309 | The agent maker described by a row of the form table, when its declaration and made type exist; text rows give none. |
-| `made type` | 319 | The type symbol of what an agent form makes, by the type the registry writes for it. |
-| `made row type` | 337 | — |
-| `read pair` | 341 | The types named by a pair of runtime types. |
-| `prim of` | 344 | The type constructor with no arguments named by a word, if its row exists. |
-| `prim named` | 350 | A type of the registry with no parameters by the type it writes: a primitive, or a type named. |
-| `prim or error` | 356 | The type held by an optional type, or the error type when there is none. |
-| `members told` | 361 | The members of each union, in the order they are declared (`grouped` puts each before those it has). | 1.1.68.175 |
-| `member of union` | 366 | Adds a member to the group of its owning union when it has an owner. |
-| `union told` | 371 | What is known of the members of one union: the member that holds each type, those that hold a union, and all. | 1.1.68.175 |
-| `type of member` | 377 | The type a member holds, by its number: none for one with no signature. | 1.1.68.175 |
-| `held types` | 384 | Marks the types that are held by some member as a map from symbol number to true. |
-| `follows by type` | 392 | For each type whose values are made of parts, whether each of its parameters follows a member (ADR-0039 rule 4: `Result T ReplyErr` holds where `Result T AppErr` is expected): the types some constructor makes, and the list, whose parts are its items. A parameter that stands in a function type, in a tensor or in a type made of no parts (`Agent`) does not follow, for the member would be given a value of another; nor does one that stands where a parameter that does not follow is given. So each parameter is a node, and what the first ones reach is lost. |
-| `StandsBy` | 401 | What a place in a part rests on: it follows a member when each parameter it is given to does, by the type and the place of each; or it never does. | 1.1.68.176 |
-| `ParamsStood` | 404 | The parameters that never follow; and by the type of a parameter, those that rest on it, each with its place. | 1.1.68.176 |
-| `params counted` | 406 | The number of parameters of the type a constructor makes. | 1.1.68.176 |
-| `parts stood` | 411 | What each parameter of a type rests on in the parts of one constructor. | 1.1.68.176 |
-| `places under` | 416 | The types inside a type, each with what its place rests on. | 1.1.68.176 |
-| `param stands` | 422 | The variable a type is, with what its place rests on. | 1.1.68.176 |
-| `param stood` | 427 | One place of a parameter added to what is known of it. | 1.1.68.176 |
-| `params resting` | 432 | The parameters that rest on one that does not follow. | 1.1.68.176 |
-| `param before` | 435 | The order of two parameters. | 1.1.68.176 |
-| `params of made` | 438 | The number of arguments of a constructed type, and 0 for any other type. |
-| `int list` | 448 | The integers from the first bound up to, not including, the second, appended after an accumulator and in order. |
-| `scope ctors` | 455 | For each kind of quota whose value is made of two constructors, the constructors of those names (ASSUMPTIONS A127). |
-| `scope ctor pair` | 458 | For a scope kind that wraps a pair of types, the kind with the constructors named by the held and the wrapping types; none for other kinds. |
-| `ctors named` | 463 | The constructors whose row name equals a word. |
-| `ctor if named` | 466 | Adds a constructor to the list when its row name equals a word. |
-| `rows written` | 472 | The rows of the registry written for a built-in of that name. |
-| `row if written` | 475 | Adds a symbol to the list when its declaration is written as the row of the given name (`written name`). |
+| `strict program` | 97 | The strict rules (12), over the files that no library brought, in two entries, as each reads another data: how the files are written (S), asked while the trees stand, and what the lines of the functions drop (T, with the facts of the checks). | 1.1.68.165 |
+| `strict values` | 101 | What strict mode says of the values dropped in the functions of the project. | 1.1.68.165 |
+| `signature in error` | 106 | A signature that holds the type of an error: it was said where it was written, and the function rests on it. |
+| `function faults` | 111 | The faults of one typed function: its match and variant faults followed by its idle lines. |
+| `naming of` | 114 | The way to write the symbols and locals of one function in messages, with the function named in the context text. |
+| `source shown` | 118 | A node as it is written in its file. |
+| `local written` | 124 | A local by the word written where it is bound. |
+| `word at place` | 129 | — | 1.1.68.172 |
+| `catalog of` | 137 | What the matrix knows of the types: the variants each type declares, the parts of each, what each member of a union holds, the type of lists, and what tells whole the values of a type the registry holds as a word or a block of its own. |
+| `kinds of types` | 141 | — | 1.1.68.176 |
+| `type told` | 144 | — | 1.1.68.176 |
+| `variants by type` | 151 | The constructors of each type, in the order of their rows, each with what its signature says it is: an `expand type` names its type, and the owner stage 3d found is the one that holds. A constructor with no signature was said in stage 3d, and the program is refused. |
+| `variant of type` | 154 | Adds a constructor to the list of the constructors of its type when it is a constructor whose expansion is not refused. |
+| `ctor told` | 160 | A constructor by its parts: a member of a union has one, the value it holds. | 1.1.68.173 |
+| `letters` | 166 | The letters written for the variables of the function's signature, by number, for what is said. |
+| `letter put` | 171 | Adds a letter word to the map under a variable number. |
+| `node equations` | 176 | A name of two meanings waits on the type of its local, and holds the constraints of each meaning until it is known (FR-COMP-031 point 16; ASSUMPTIONS A158). |
+| `meaning held` | 186 | One meaning of a name, held: its constraints, the places of its nodes, what reading it said. |
+| `spanned nodes` | 191 | The nodes whose places are known at once: every node but those of a meaning of a name, whose places are known when that meaning is kept. |
+| `spanned kids` | 195 | The nodes under a node whose places are known at once: none under a meaning of a name. |
+| `meaning equations` | 201 | The constraints of one meaning of a name: the node is it, and what each of its nodes must hold. |
+| `fn sites` | 206 | The places of every node and pattern, of every local, and of every variable of a type written alone in the signature, with their spans and their types. |
+| `own site` | 213 | A place with an unknown of its own and none written for it: it stands where the body does. |
+| `solved` | 224 | The constraints `cs` are all woken at the start, each at its node, so the first time one is met and every other time go by one order (`woken put`): what a value is, and all that follows from it, is known before a use further on is met. Met in a line of their own first, a use told a name its type while the value still waited, and the fault was said at the value. Then those that compare types the first give (`alike`): they are met when the types the first give are known, so what does not fit is said where the two types meet. The types found are the same in any order; only the constraint that says a fault depends on it. |
+| `met last` | 227 | — | 1.1.68.169 |
+| `settle` | 232 | Repeats defaulting and releasing of held types until the solver state stops progressing. |
+| `defaulted` | 235 | Repeats the flow step and the defaulting step until the solver state stops progressing. |
+| `flow` | 238 | Repeats the run step and the release of open choices until the solver state stops progressing. |
+| `run` | 241 | Repeats solver rounds until the state stops progressing. |
+| `round` | 249 | A round (11-compose-types): the constraints woken at the least node are taken and each is run, until none is left. A held constraint waits on its unknowns, so only a binding that can change its verdict runs it again: the work of a function is its constraints and its bindings, never rounds times constraints held. A constraint woken is a fact not yet read, so a round never ends with one. |
+| `known of` | 255 | Collects the built-in types and tables the type stage reads, or reports an internal fault when a built-in is missing. |
+| `lists of` | 261 | The rows of `listed groups`, each with the place of the list that gives the size of its group. |
+| `lanes of` | 265 | The type of each lane of a group, with its bits (`group elements`). |
+| `lane row` | 268 | The type of one lane word, with its bits, when the registry has the type. |
+| `regroups of` | 275 | The rows of `group conversions`, each with the type of the lanes of the group it gives; i is the type of whole numbers, the lane of `u64`. |
+| `regroup rows` | 278 | The rows of the conversion to one width, each with the type of its lanes. |
+| `width lane` | 283 | The type of the lanes of a width: whole numbers for `u64`, else the type of its word. |
+| `pick rows` | 291 | Pairs every symbol written with a word with an index. |
+| `met notes` | 295 | The notes of the registry whose two types are rows of the program (`type notes`). | 1.1.68.172 |
+| `met note` | 298 | — | 1.1.68.172 |
+| `makers of` | 304 | The agent forms of the registry, each with its row and the type of what it makes. |
+| `maker row` | 307 | The agent maker described by a row of the form table, when its declaration and made type exist; text rows give none. |
+| `made type` | 317 | The type symbol of what an agent form makes, by the type the registry writes for it. |
+| `made row type` | 335 | — |
+| `read pair` | 339 | The types named by a pair of runtime types. |
+| `prim of` | 342 | The type constructor with no arguments named by a word, if its row exists. |
+| `prim named` | 348 | A type of the registry with no parameters by the type it writes: a primitive, or a type named. |
+| `prim or error` | 354 | The type held by an optional type, or the error type when there is none. |
+| `members told` | 359 | The members of each union, in the order they are declared (`grouped` puts each before those it has). | 1.1.68.175 |
+| `member of union` | 364 | Adds a member to the group of its owning union when it has an owner. |
+| `union told` | 369 | What is known of the members of one union: the member that holds each type, those that hold a union, and all. | 1.1.68.175 |
+| `type of member` | 375 | The type a member holds, by its number: none for one with no signature. | 1.1.68.175 |
+| `held types` | 382 | Marks the types that are held by some member as a map from symbol number to true. |
+| `follows by type` | 390 | For each type whose values are made of parts, whether each of its parameters follows a member (ADR-0039 rule 4: `Result T ReplyErr` holds where `Result T AppErr` is expected): the types some constructor makes, and the list, whose parts are its items. A parameter that stands in a function type, in a tensor or in a type made of no parts (`Agent`) does not follow, for the member would be given a value of another; nor does one that stands where a parameter that does not follow is given. So each parameter is a node, and what the first ones reach is lost. |
+| `StandsBy` | 399 | What a place in a part rests on: it follows a member when each parameter it is given to does, by the type and the place of each; or it never does. | 1.1.68.176 |
+| `ParamsStood` | 402 | The parameters that never follow; and by the type of a parameter, those that rest on it, each with its place. | 1.1.68.176 |
+| `params counted` | 404 | The number of parameters of the type a constructor makes. | 1.1.68.176 |
+| `parts stood` | 409 | What each parameter of a type rests on in the parts of one constructor. | 1.1.68.176 |
+| `places under` | 414 | The types inside a type, each with what its place rests on. | 1.1.68.176 |
+| `param stands` | 420 | The variable a type is, with what its place rests on. | 1.1.68.176 |
+| `param stood` | 425 | One place of a parameter added to what is known of it. | 1.1.68.176 |
+| `params resting` | 430 | The parameters that rest on one that does not follow. | 1.1.68.176 |
+| `param before` | 433 | The order of two parameters. | 1.1.68.176 |
+| `params of made` | 436 | The number of arguments of a constructed type, and 0 for any other type. |
+| `int list` | 446 | The integers from the first bound up to, not including, the second, appended after an accumulator and in order. |
+| `scope ctors` | 453 | For each kind of quota whose value is made of two constructors, the constructors of those names (ASSUMPTIONS A127). |
+| `scope ctor pair` | 456 | For a scope kind that wraps a pair of types, the kind with the constructors named by the held and the wrapping types; none for other kinds. |
+| `ctors named` | 461 | The constructors whose row name equals a word. |
+| `ctor if named` | 464 | Adds a constructor to the list when its row name equals a word. |
+| `rows written` | 470 | The rows of the registry written for a built-in of that name. |
+| `row if written` | 473 | Adds a symbol to the list when its declaration is written as the row of the given name (`written name`). |
 
 ## `lib/front/check/cover.ridgun` (304 lines)
 
@@ -864,7 +865,7 @@ Stages 5 and 6 (design 05, 11, 12): N to T. Stage 5 types every function by equa
 | `run size` | 1893 | Binds an unknown size to a size known when the program runs. |
 | `held left` | 1898 | A constraint held to the end: a member still open is the type wanted; an application whose verdict waited on its arguments is decided now; the others were decided where they were held. |
 
-## `lib/front/check/strict.ridgun` (296 lines)
+## `lib/front/check/strictness.ridgun` (296 lines)
 
 | Function or type | Line | What it does |
 |---|---|---|

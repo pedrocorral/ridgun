@@ -26,15 +26,15 @@ import front.read.surface
 import front.meaning.results
 
 -- The rows of the functions with a line in a file not checked yet.
-fn :: functions asked Rows [Loaded] => [FnRow]
-      functions asked r files =
+fn :: functions asked RowsLined [Loaded] => [FnRow]
+      functions asked (RowsLined r ls) files =
         checked = (files filter (l => loaded_checked l)) fold (m l => key map put m (file number (loaded_file l)) ()) MapEmpty
-        (function rows r 0 []) filter (f => list any (fnrow_items f) (i => not (key map has checked (file number (span_file (item_at i))))))
+        (function rows r ls 0 []) filter (f => list any (fnrow_items f) (i => not (key map has checked (file number (span_file (item_at i))))))
 
 -- The rows asked and those they reach, each read once by `read`, in the order of the rows.
-fn :: read reached Rows [FnRow] (FnRow => Out Saying NFn) => [Out Saying NFn]
-      read reached r asked read =
-        by = (function rows r 0 []) fold (m f => key map put m (fnrow_sym f) f) MapEmpty
+fn :: read reached RowsLined [FnRow] (FnRow => Out Saying NFn) => [Out Saying NFn]
+      read reached (RowsLined r ls) asked read =
+        by = (function rows r ls 0 []) fold (m f => key map put m (fnrow_sym f) f) MapEmpty
         first = asked map read
         seen = asked fold (m f => key map put m (fnrow_sym f) ()) MapEmpty
         next = (o => rows named r by (value o))
@@ -62,7 +62,7 @@ fn :: carriers Rows [LibraryCall] => [Int]
 fn :: unread sym Rows (KeyMap Int ()) Sym => Bool
       unread sym r read s =
         | key map has read (sym number s) => False
-        | otherwise => list any ([sym number s] :: (carriers r (library of sym r s))) (k => not (key map has read k) and (row of function r k []) != [])
+        | otherwise => list any ([sym number s] :: (carriers r (library of sym r s))) (k => not (key map has read k) and (source function r (Sym k)))
 
 fn :: lines carried NExpr => [LibraryCall]
       lines carried (NExpr _ _ (NPar _ _)) =  [parallel lines]

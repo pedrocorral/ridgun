@@ -3,6 +3,8 @@
 #   sh tests/may-install.sh <version> <binary> <record> <asked> <known> <changed>
 # <record> is what tests/checked.sh writes. <asked> holds the checks, one a line: its name, then why it is asked. <known> holds the lines that are known to fail,
 # each with the row of docs/compiler/FINDINGS.md that says why: `<row> <check> <regular expression of the line, from its beginning>`.
+# A line `none <list> <regular expression>` of <asked> asks for no check: <list>, a path from the root of the repository, is to hold no line that
+# matches, comments apart. What stands in a list of what is known (tests/runtime/known.py) is work still open, and this is how a version says that it is to be done.
 # <changed> holds the paths of the files the version changes, one a line. Each group tests/before-install.sh gives for them is a check of <asked>, or stands in a line
 # `left <groups> until <version>: <why>` of it: what a table asks and nobody ran is seen before the install, and not by the gate after it (FINDINGS E1014).
 # That version is later than this one, and it pays: a group some version left until <version> (tests/installed) is a check of <asked> there, for a reason that nobody
@@ -43,7 +45,14 @@ done < "$tmp/owed"
 for group in $(sh "$(dirname "$0")/before-install.sh" < "$changed" | sed -n 's/^groups//p'); do
   awk '!/^#/ { print $1 }' "$asked" | grep -qxF -- "$group" || grep -qxF -- "$group" "$tmp/left" || no "the change asks for $group (tests/before-install.txt), which is neither asked nor left with a reason"
 done
-for name in $(awk '!/^#/ && NF && $1 != "left" { print $1 }' "$asked"); do
+sed -n 's/^none *//p' "$asked" > "$tmp/empty"
+while read -r list text; do
+  [ -n "$list" ] && [ -n "$text" ] || { no "a line that asks for none in $asked names no list or no text"; continue; }
+  [ -f "$(dirname "$0")/../$list" ] || { no "there is no $list, which is to hold none of: $text"; continue; }
+  left=$(grep -v '^#' "$(dirname "$0")/../$list" | grep -cE -e "$text")
+  if [ "$left" -eq 0 ]; then echo "held     none in $list: $text" >> "$tmp/said"; else no "$list still holds $left of: $text"; fi
+done < "$tmp/empty"
+for name in $(awk '!/^#/ && NF && $1 != "left" && $1 != "none" { print $1 }' "$asked"); do
   awk -v h="$hash" -v n="$name" '$1 == "check" && $2 == h && $3 == n { last = $4; k = 0; whole = "cut"; next }
     $1 == "ended" && $2 == h && $3 == n { whole = "whole" }
     $1 == "fails" && $2 == h && $3 == n { sub(/^fails [^ ]+ [^ ]+ /, ""); line[++k] = $0 }

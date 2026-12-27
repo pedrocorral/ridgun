@@ -1,6 +1,6 @@
 # docs/compiler/ — what each function of the compiler does
 
-One file for each source file of the compiler and of `stable`, or for the few that make one stage: one row for each function and each type, with what it does and what it costs. The rows were first written by reading every line of the sources on 2026-11-22 and are kept with each change; every function and type of the library had its row on 2026-12-23 (1.1.68.175). A function is a declaration that starts with `fn ::`, `idem ::` or `op ::`; the column "Functions" gives the number the sources of the row held at 1.1.68.175, 8258 in all. Find a function by its name: the line numbers are those of the day the row was written or renewed.
+One file for each source file of the compiler and of `stable`, or for the few that make one stage: one row for each function and each type, with what it does and what it costs. The rows were first written by reading every line of the sources on 2026-11-22 and are kept with each change; every function and type of the library had its row on 2026-12-23 (1.1.68.175). A function is a declaration that starts with `fn ::`, `idem ::` or `op ::`; the column "Functions" gives the number the sources of the row held at 1.1.68.175, 8287 in all. Find a function by its name: the line numbers are those of the day the row was written or renewed.
 
 Read `FINDINGS.md` first when you look for something to fix: it is the list of what looked wrong to the readers.
 
@@ -12,7 +12,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `closing/` | — | — | The reports of the six passes that closed the findings on 2026-11-23: the evidence for the state of an item (see `closing/INDEX.md`) |
 | `lex.md` | `src/main/ridgun/lib/front/read/token.ridgun`, `lexer.ridgun` | 86 | Stage 1a of 04 (08 step 1a): the bytes of one file to its tokens with their spans, in one pass; the token holds no text |
 | `layout.md` | `src/main/ridgun/lib/front/read/layout.ridgun` | 72 | Stage 1b of 04 (08 step 1b): the tokens of one file with `TOpen`, `TNext` and `TClose`, placed by one off-side rule in one pass; no later stage reads a column |
-| `parse.md` | `src/main/ridgun/lib/front/read/surface.ridgun`, `cursor.ridgun`, `parser.ridgun`, `compose.ridgun` | 253 | Stage 2 of 04 (08 steps 1c and 1d): the laid-out tokens of one file to S, by recursive descent on the made tokens; one diagnostic for each fault; `read surface`, the bytes of a file to S |
+| `parse.md` | `src/main/ridgun/lib/front/read/surface.ridgun`, `cursor.ridgun`, `parser.ridgun`, `compose.ridgun` | 256 | Stage 2 of 04 (08 steps 1c and 1d): the laid-out tokens of one file to S, by recursive descent on the made tokens; one diagnostic for each fault; `read surface`, the bytes of a file to S |
 | `print.md` | `src/main/ridgun/lib/front/read/print.ridgun`, `dump.ridgun` | 126 | The printer of stage 2 of 04 (08 step 1e): S back to text, changing spaces and line breaks only, comments back by span; the dump, S without its spans, the form of the comparison run |
 | `compose.md` | `src/main/ridgun/lib/common/compose.ridgun` | 35 | The shapes of joining of 09 §5: `Out`, `plain`, `faults`, `then`, `give`, `gather`, `each`, `flat`, `until stable` |
 | `alternatives.md` | `src/main/ridgun/lib/front/meaning/alternatives.ridgun` | 24 | Alternatives on the parameters of a function are its clauses: the one rule for the lowering, `--strict` and `stable format` (FR-COMP-038 Alternatives 12) |
@@ -31,8 +31,8 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `span.md` | `src/main/ridgun/lib/common/span.ridgun` | 13 | The place of what was written: a file and a range of bytes; line and column from the starts of the lines |
 | `diag.md` | `src/main/ridgun/lib/common/diag.ridgun` | 16 | One diagnostic for every stage (02): kind, code, span, holder, text, notes; `ice`; the printed text of ADR-0035 |
 | `graph.md` | `src/main/ridgun/lib/common/graph.ridgun` | 14 | The components of a graph that may have cycles, callees first (Tarjan, 09 §2), and what a graph reaches from some roots (`closure from`) |
-| `check.md` | `src/main/ridgun/lib/front/check/` (`compose`, `declarations`, `equations`, `unify`, `solve`, `typed`, `marks`, `captures`, `cover`, `matrix`, `safety`, `tensors`, `processors`, `texts`, `strict`) | 1123 | Stages 5 and 6: N to T, every function typed by equations solved callees first; the checks of T and the rules of `--strict` |
-| `lowering.md` | `src/main/ridgun/lib/middle/lower/` (`compose`, `lowering`, `matching`, `mir`, `mprogram`, `reals`) | 779 | Stage 7: T to M, the decision trees of the choices, the verifier and printer of M |
+| `check.md` | `src/main/ridgun/lib/front/check/` (`compose`, `declarations`, `equations`, `unify`, `solve`, `typed`, `marks`, `captures`, `cover`, `matrix`, `safety`, `tensors`, `processors`, `texts`, `strict`) | 1084 | Stages 5 and 6: N to T, every function typed by equations solved callees first; the checks of T and the rules of `--strict` |
+| `lowering.md` | `src/main/ridgun/lib/middle/lower/` (`compose`, `lowering`, `matching`, `mir`, `mprogram`, `reals`) | 778 | Stage 7: T to M, the decision trees of the choices, the verifier and printer of M |
 | `optimiser.md` | `src/main/ridgun/lib/middle/opt/` (`compose`, `callgraph`, `opening`, `specialising`, `chosen`, `identities`, `rounds`, `loops`, `lending`, `holders`, `counts`, `bounding`, `turns`, `parted`, `instancing`, `walks`, `alike`) | 1541 | Stage 8: M to M, calls opened, copies for known functions, identities, rounds, the counts of holders |
 | `symbols.md` | `src/main/ridgun/lib/back/gen/symbols.ridgun` | 10 | Stage 10: the symbol and calling rule of each name of L, and the pool as data, for every generator |
 | `llvm.md` | `src/main/ridgun/lib/back/gen/llvm.ridgun` | 259 | Stage 10 by LLVM: L to the IR as data, one printer |
@@ -47,12 +47,12 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `link.md` | `src/main/ridgun/lib/back/out/link.ridgun` | 37 | Stage 11: objects into one image, every name given its address, every address written |
 | `elf.md` | `src/main/ridgun/lib/back/out/elf.ridgun` | 4 | Stage 11: the ELF64 executable of an image |
 | `wasm.md` | `src/main/ridgun/lib/back/out/wasm.ridgun` | 79 | Stage 11 for wasm32: the program put into the module of the runtime |
-| `stages.md` | `src/main/ridgun/lib/driver/stages.ridgun` | 15 | The line of stages the driver runs, and the results each command reads |
+| `stages.md` | `src/main/ridgun/lib/driver/stages.ridgun` | 16 | The line of stages the driver runs, and the results each command reads |
 | `driver.md` | `src/main/ridgun/lib/driver/` (`pipeline`, `cache`, `jobs`, `settings`, `dumps`, `report`, `lints`) | 167 | The commands that build: the files written, the outside tools, the cache, the dumps |
 | `buildfile.md` | `src/main/ridgun/lib/front/read/buildfile.ridgun` | 11 | The build file read by the parser of the language: entries, dependencies, literals |
 | `prelude.md` | `src/main/ridgun/prelude/prelude.ridgun`, held as `lib/front/meaning/prelude.ridgun` | 179 | The prelude every program has, written in Ridgun and embedded by `prelude/embed.sh` |
-| `files.md` | `src/main/ridgun/lib/front/meaning/files.ridgun` | 147 | Where the file an import names is: the one ordered search of FR-COMP-028 and FR-COMP-029 over the world the driver gives; 04 stage 3a, the graph of files |
-| `declare.md` | `src/main/ridgun/lib/front/meaning/declare.ridgun` | 105 | Stage 3b, the symbols: one row for each declaration, constructor, field and module, the built-ins first; a second type of one name in one module said, a second `fn ::` of one template joined (08 step 2c). |
+| `files.md` | `src/main/ridgun/lib/front/meaning/files.ridgun` | 151 | Where the file an import names is: the one ordered search of FR-COMP-028 and FR-COMP-029 over the world the driver gives; 04 stage 3a, the graph of files |
+| `declare.md` | `src/main/ridgun/lib/front/meaning/declare.ridgun` | 106 | Stage 3b, the symbols: one row for each declaration, constructor, field and module, the built-ins first; a second type of one name in one module said, a second `fn ::` of one template joined (08 step 2c). |
 | `rowsdump.md` | `src/main/ridgun/lib/front/meaning/rowsdump.ridgun` | 19 | The printer of stage 3b: the rows in a short form, one a line, for `ridgunc dump --stage 3b`. |
 | `template.md` | `src/main/ridgun/lib/front/meaning/template.ridgun` | 90 | The trie of templates of stage 3c: one for the program, each template also by its subject form; `readings`, every path from the first item a scope sees. |
 | `scope.md` | `src/main/ridgun/lib/front/meaning/scope.ridgun` | 89 | Stage 3c, the scopes: the outlook of `export` of each module, the tiers of each section, the words of its modules, `declarations of`. |
@@ -60,7 +60,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `sigs.md` | `src/main/ridgun/lib/front/meaning/sigs.ridgun` | 168 | Stage 3d, the signatures: each written type read once in the scope of its section into a `Type`, the `Sig` of every row, and the trie with every template as cut. |
 | `reader-compose.md` | `src/main/ridgun/lib/front/meaning/` (`compose`, `reading`, `lines`, `targets`, `shapes`, `runs`, `paths`, `letters`, `guarding`, `declaring`, `agents`, `reached`) | 360 | Stage 4, the combiners of the reader of names: rows, pipes, runs, segments read left to right, operators joined. |
 | `locals.md` | `src/main/ridgun/lib/front/meaning/locals.ridgun` | 29 | Stage 4, the locals: each word bound known by the place of the word that binds it. |
-| `reader.md` | `src/main/ridgun/lib/front/meaning/reader.ridgun` | 152 | Stage 4, the leaves of the reader of names: a row cut at the marks of its operators and at its pipes, the operators joined by the levels of one table. |
+| `reader.md` | `src/main/ridgun/lib/front/meaning/reader.ridgun` | 149 | Stage 4, the leaves of the reader of names: a row cut at the marks of its operators and at its pipes, the operators joined by the levels of one table. |
 | `sigsdump.md` | `src/main/ridgun/lib/front/meaning/sigsdump.ridgun` | 5 | The printer of stage 3d, for `ridgunc dump --stage 3d`. |
 | `meaning-types.md` | `src/main/ridgun/lib/front/meaning/types.ridgun` | 9 | `Type` and `Sig` (03 §3) |
 | `spelling.md` | `src/main/ridgun/lib/front/meaning/spelling.ridgun` | 18 | The names as text: a symbol by its row and the way it is written (`SymNames`), a type and a signature (`Namer`) |
@@ -70,10 +70,10 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `meaning-dump.md` | `src/main/ridgun/lib/front/meaning/dump.ridgun` | 24 | the dump of N (stage 4) |
 | `formatter.md` | `src/main/ridgun/lib/tools/formatter.ridgun` | 1 | `stable format`, the print of S |
 | `structure.md` | `src/main/ridgun/lib/tools/structure.ridgun` | 87 | `ridgunc struct`: the functions of a file in an order of definition |
-| `lint.md` | `src/main/ridgun/lib/tools/lint.ridgun` | 157 | `ridgunc lint`: the rules of 01 §9 read over S, each a row (S1: the line of the folders and the cycles of modules; S2: what acts on the world outside driver/; F5: names that say no thing; F6: values no clause reads; F7: trees walked; A3: lists built forwards; D8: no program as text) |
+| `lint.md` | `src/main/ridgun/lib/tools/lint.ridgun` | 219 | `ridgunc lint`: the rules of 01 §9 read over S, each a row (S1: the line of the folders and the cycles of modules; S2: what acts on the world outside driver/; F5: names that say no thing; F6: values no clause reads; F7: trees walked; A3: lists built forwards; D8: no program as text) |
 | `timing.md` | `src/main/ridgun/lib/driver/timing.ridgun` | 10 | `--timings`: the clock of each phase, read and printed by the driver |
 | — | `src/main/ridgun/lib/common/version.ridgun` | 1 | The version of the toolchain, which `ridgunc version` and `stable version` say; its one function needs no file |
-| `ridgunc-main.md` | `src/main/ridgun/ridgunc/main.ridgun` | 78 | The commands and flags of `ridgunc` |
+| `ridgunc-main.md` | `src/main/ridgun/ridgunc/main.ridgun` | 79 | The commands and flags of `ridgunc` |
 | `stable.md` | `src/main/ridgun/stable/` but `lineedit` | 47 | The build tool, one module for each job; what it asks of `ridgunc` (FR-TOOL-008) |
 | `lineedit.md` | `src/main/ridgun/stable/lineedit.ridgun` | 47 | The line editor of the `stable>` prompt: raw terminal, keys, history (FR-TOOL-006) |
 

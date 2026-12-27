@@ -74,7 +74,7 @@ fn :: run built [(String, String)] [(String, [String])] (Maybe String) => Out Di
       run built pairs dirs build =
         m = map of pairs MapEmpty
         d = dirs of dirs MapEmpty
-        load sources (rg world (p => text map find m p) (x => list at d x) "/p" "/home/u" build) "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")
+        (load sources (rg world (p => text map find m p) (x => list at d x) "/p" "/home/u" build) "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")) give (ts => bare files ts)
 
 fn :: run [(String, String)] => Out Diag [Loaded]
       run pairs =  run in pairs []
@@ -140,7 +140,7 @@ fn :: project build String => String
 fn :: bundled String [(String, String)] => String
       bundled path pairs =
         m = map of pairs MapEmpty
-        bundle v2 text "-- RIDGUNLIB2\n" path (value (load sources (rg world (p => text map find m p) (_ => []) "/p" "/home/u" Nothing) "-- the prelude\n" path (text at m path)))
+        bundle v2 text "-- RIDGUNLIB2\n" path (bare files (value (load sources (rg world (p => text map find m p) (_ => []) "/p" "/home/u" Nothing) "-- the prelude\n" path (text at m path))))
 
 -- Files known by their project (ADR-0030 point 7): what is wrong, by number.
 fn :: project checks => Int
@@ -227,7 +227,7 @@ fn :: unit checks => ()
         ways = [normal path "/a/./b//../c", normal path "../a/..", normal path "a/../../b", strip module ext ".ridgun", strip module ext "x/y.ridgun", file folder "/x.ridgun", file folder "x.ridgun", file folder "a/b/x.ridgun"]
         ab = same ways ["/a/c", "..", "../b", ".ridgun", "x/y", "", ".", "a/b"] "a path written once, its name without its extension, and its folder"
         disk = map of [("/q/.stable/deps/upper.ridgunlib", "-- RIDGUNLIB2\n-- FILE upper.ridgun\n-- TEXT 13\nimport lower\n\n"), ("/q/.stable/deps/lower.ridgun", "fn :: w => Int\n      w =  1\n"), ("/home/u/.omni/lib/lower.ridgun", "fn :: w => Int\n      w =  2\n")] MapEmpty
-        away = load sources (rg world (p => text map find disk p) (_ => []) "/p" "/home/u" Nothing) "-- the prelude\n" "/q/src/main/app.ridgun" "import upper\n"
+        away = (load sources (rg world (p => text map find disk p) (_ => []) "/p" "/home/u" Nothing) "-- the prelude\n" "/q/src/main/app.ridgun" "import upper\n") give (ts => bare files ts)
         ac = same ((read of away) :: (said away) :: (imports at away 2)) ["0 <prelude>", "1 /q/src/main/app.ridgun", "2 /q/.stable/deps/upper/upper.ridgun", "3 /q/.stable/deps/lower.ridgun", "0 lower -> /q/.stable/deps/lower.ridgun"] "a file of a package of a project, built from another folder, finds the packages of that project and not those of the home folder"
         stands = (cwd => path key (rg world (_ => Nothing) (_ => []) cwd "/home/u" Nothing) "src/kit.ridgun")
         ad = same [stands "/p", stands "/q"] ["/p/src/kit.ridgun", "/q/src/kit.ridgun"] "a path is known from the working folder of the world"

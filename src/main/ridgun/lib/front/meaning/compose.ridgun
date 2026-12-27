@@ -52,15 +52,17 @@ import front.meaning.results
 
 -- Stage 4 (04; 10 §4, `read program`): the functions of the rows asked and of every row they reach
 -- (`read reached`), in the order of the rows.
-fn :: read program Rows (KeyMap Int Scope) Signed [FnRow] => Out Diag [NFn]
-      read program r scopes sd asked =  (list type of r, form syms r) ->
-        | (Some l, Some ts) =>
-          shared = shared by module (signed_templates sd)
-          tries = (key map pairs scopes) fold (acc p => section trie put acc (signed_templates sd) shared p) MapEmpty
-          every = program trie (signed_templates sd) r
-          texts asked (signed_templates sd) (gather (read reached r asked (f => read function r scopes tries every sd l ts f)))
-        | (Nothing, _) => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row of the type of lists"] []
-        | (_, Nothing) => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row a form of the grammar is built of"] []
+fn :: read program RowsLined (KeyMap Int Scope) Signed [FnRow] => Out Diag [NFn]
+      read program rl scopes sd asked =
+        r = rln_rows rl
+        (list type of r, form syms r) ->
+          | (Some l, Some ts) =>
+            shared = shared by module (signed_templates sd)
+            tries = (key map pairs scopes) fold (acc p => section trie put acc (signed_templates sd) shared p) MapEmpty
+            every = program trie (signed_templates sd) r
+            texts asked (signed_templates sd) (gather (read reached rl asked (f => read function r scopes tries every sd l ts f)))
+          | (Nothing, _) => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row of the type of lists"] []
+          | (_, Nothing) => faults [ice "compose" (Span (File 0) 0 0) "the built-ins have no row a form of the grammar is built of"] []
 
 -- One function: its clauses read in the scope of its section against its template, its parameters
 -- at the places of their pieces in its signature, then its locals and nodes numbered.

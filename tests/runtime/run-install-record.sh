@@ -71,6 +71,13 @@ version=1.0; rm "$tmp/installed/0.9.asked"
 printf 'one\ninstall-record\n' > "$tmp/l"; asked 1 "one asked that never ran refuses" "install-record never ran" "$tmp/r" "$tmp/l" "$none"
 echo src/main/ridgun/lib/middle/opt/stretches.ridgun > "$tmp/path"; asked 1 "a change of a pass of stage 8 asks how it grows" "the change asks for growth" "$tmp/r" "$tmp/one" "$none"
 changed=$tmp/page
+# A list of what is known that is to hold none.
+printf '# known\nE893 K2 back/lir: a\nE893 K9 driver: b\n' > tests/none-of.txt; trap 'rm -rf "$tmp" tests/none-of.txt' EXIT
+listed() { printf 'one\n%s\n' "$1" > "$tmp/l"; }
+listed 'none tests/none-of.txt ^E[0-9]+ K2 '; asked 1 "a list that is to hold none and holds one refuses" "tests/none-of.txt still holds 1 of" "$tmp/r" "$tmp/l" "$none"
+listed 'none tests/none-of.txt ^E[0-9]+ K5 '; asked 0 "a list that holds none of them lets through, whatever else it holds" "held     none in tests/none-of.txt" "$tmp/r" "$tmp/l" "$none"
+listed 'none tests/nowhere.txt .'; asked 1 "a list that is not there refuses" "there is no tests/nowhere.txt" "$tmp/r" "$tmp/l" "$none"
+listed 'none tests/none-of.txt'; asked 1 "a line that says no text refuses" "names no list or no text" "$tmp/r" "$tmp/l" "$none"
 echo "# nothing" > "$tmp/no"; asked 1 "a list that asks for no check refuses" "no check is asked for" "$tmp/r" "$tmp/no" "$none"
 # What a check writes down.
 wrote() { sh tests/checked.sh "$tmp/log" "$2" "$tmp/new" sh -c "$3" > "$tmp/out" 2>&1; r=$?; [ "$r" -eq "$1" ] && grep -q "^check $new $2 $1 " "$tmp/log" || { bad "$2: status $r, not $1, or its line is not in the record: $(cat "$tmp/log")"; return 1; }; }

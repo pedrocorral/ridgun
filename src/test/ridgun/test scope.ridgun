@@ -74,9 +74,10 @@ fn :: read in [(String, String)] => Read
       read in pairs =
         m = map of pairs MapEmpty
         loaded = load sources (rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun")
-        r = rows of files (value loaded)
-        s = scopes of (value loaded) r
-        sd = signatures of r (value s)
+        rl = rows of files (value loaded)
+        r = rln_rows rl
+        s = scopes of (bare files (value loaded)) r
+        sd = signatures of rl (value s)
         Read r (value s) (signed_templates (value sd)) ((sayings loaded) :: (rows_diags r) :: (sayings s))
 
 -- The scope of the section a row of a function was declared in.

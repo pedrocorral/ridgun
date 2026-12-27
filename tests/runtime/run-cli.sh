@@ -83,7 +83,10 @@ refuses 1 "no file 'gone.ridgun'" values gone.ridgun
 refuses 2 "stage nine has no dump; the stages that have one: " dump --stage nine main.ridgun
 refuses 2 "the file is not there" dump --stage 2 gone.ridgun
 refuses 2 "ridgunc dump --stage <n> <file.ridgun>" dump main.ridgun
-refuses 2 "ridgunc lint --root <dir> <file.ridgun>..." lint main.ridgun
+refuses 2 "ridgunc lint --root <dir> [--design <file>] <file.ridgun>..." lint main.ridgun
+refuses 1 "empty or missing source file: gone.txt" lint --root . --design gone.txt main.ridgun
+printf 'knot front/read\n' > said.txt
+refuses 1 "said.txt: this line declares nothing of the design: knot front/read" lint --root . --design said.txt main.ridgun
 refuses 2 "give the file to build" build
 refuses 2 "give the file to build" build -o x
 refuses 2 "--lib and --so are two kinds of library" build --lib --so main.ridgun

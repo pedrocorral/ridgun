@@ -51,28 +51,31 @@ fn :: map of [(String, String)] (KeyMap String String) => KeyMap String String
       map of [] acc =  acc
       map of ((p, t):ps) acc =  map of ps (text map put acc p t)
 
--- The rows of the world files of a world of the pairs given, the entry `main.ridgun`.
-fn :: rows in [(String, String)] => Rows
-      rows in pairs =
+-- The rows of the world files of a world of the pairs given, the entry `main.ridgun`, and the lines of its functions.
+fn :: lined in [(String, String)] => RowsLined
+      lined in pairs =
         m = map of pairs MapEmpty
         rows of files (value (load sources (rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")))
 
+fn :: lined of String => RowsLined
+      lined of src =  lined in [("main.ridgun", src)]
+
 fn :: rows of String => Rows
-      rows of src =  rows in [("main.ridgun", src)]
+      rows of src =  rln_rows (lined of src)
 
 -- The rows a program adds after those of the built-ins, one a line.
-fn :: added Rows => [String]
-      added r =  rows text r (rows_next (builtin rows)) []
+fn :: added RowsLined => [String]
+      added (RowsLined r ls) =  rows text r ls (rows_next (builtin rows)) []
 
-fn :: rows text Rows Int [String] => [String]
-      rows text r n acc =
+fn :: rows text Rows (KeyMap Int [SItem]) Int [String] => [String]
+      rows text r ls n acc =
         | n >= (rows_next r) => list reverse acc
         | otherwise => (key map find (rows_decls r) n) ->
-          | Some d => rows text r (n + 1) ([decl line r n d] :: acc)
-          | Nothing => rows text r (n + 1) (["#{n} missing"] :: acc)
+          | Some d => rows text r ls (n + 1) ([decl line r (key map group ls n) d] :: acc)
+          | Nothing => rows text r ls (n + 1) (["#{n} missing"] :: acc)
 
-fn :: decl line Rows Int Decl => String
-      decl line r k d =  (kind word (decl_kind d)) + " " + (slots as text (decl_words d)) + " in " + (module name r (decl_module d)) + (owner text r (decl_owner d)) + (facts text (decl_attrs d)) + (written text (written lines r k) (decl_written d))
+fn :: decl line Rows [SItem] Decl => String
+      decl line r items d =  (kind word (decl_kind d)) + " " + (slots as text (decl_words d)) + " in " + (module name r (decl_module d)) + (owner text r (decl_owner d)) + (facts text (decl_attrs d)) + (written text items (decl_written d))
 
 fn :: kind word SymKind => String
       kind word IsFn =  "fn"
@@ -119,7 +122,7 @@ fn :: find line Rows String Int => String
       find line r t n =
         | n >= (rows_next r) => "none"
         | otherwise => (key map find (rows_decls r) n) ->
-          | Some d and (slots as text (decl_words d)) == t => decl line r n d
+          | Some d and (slots as text (decl_words d)) == t => decl line r [] d
           | otherwise => find line r t (n + 1)
 
 fn :: body of builtin String => String
@@ -153,25 +156,28 @@ fn :: unit checks => ()
         e1 = same [builtin line "", builtin line "Int", builtin line "Some", builtin line "True"] ["module  in ", "type Int in ", "ctor Some in  of Maybe", "ctor True in  of Bool"] "the built-ins: their module is row 0, with no words; a primitive type; a constructor owned by its declared type; True owned by Bool"
         e2 = check ((list len (told texts b)) == 0) "the rows of the registry say nothing: each built-in has its number and its template once"
         e3 = same [builtin line "str len _", body of builtin "str len _"] ["fn str len _ in ", "row"] "a function of the registry: its words, a hole for each operand, its body"
-        e4 = same (added (rows of "fn :: add Int to Int => Int\n      add a to b =  a + b\nop :: Int plus Int => Int\nop :: Int + Int => Int\nfn :: fnv1a 32 String => Int\n")) ["module prelude in prelude", "module main in main", "fn add _ to _ in main (1)", "fn _ plus _ in main (1)", "fn _ + _ in main (1)", "fn fnv1a 32 _ in main (1)"] "the entry is the root module; a function, an operator of words, of a mark, a number of the name"
-        e5 = same (added (rows of "idem :: squares => [Int]\n        squares =  [1]\narch :: twice Int => Int\n        twice a        =  a + a\n        twice a on x64 =  a * 2\n")) ["module prelude in prelude", "module main in main", "fn squares in main idem (1)", "fn twice _ in main arch on x64 (1)"] "idem and arch, with the processor of a clause"
-        e6 = same (added (rows of "type Shape = Circle Int | Dot\nopaque type Cfg = mut host: String, port: Int\n")) ["module prelude in prelude", "module main in main", "type Shape in main", "ctor Circle in main of Shape", "ctor Dot in main of Shape", "type Cfg in main opaque", "field host in main of Cfg mut", "field port in main of Cfg", "ctor Cfg in main of Cfg"] "a type with its variants, a record with its fields and its constructor, mut and opaque"
+        e4 = same (added (lined of "fn :: add Int to Int => Int\n      add a to b =  a + b\nop :: Int plus Int => Int\nop :: Int + Int => Int\nfn :: fnv1a 32 String => Int\n")) ["module prelude in prelude", "module main in main", "fn add _ to _ in main (1)", "fn _ plus _ in main (1)", "fn _ + _ in main (1)", "fn fnv1a 32 _ in main (1)"] "the entry is the root module; a function, an operator of words, of a mark, a number of the name"
+        e5 = same (added (lined of "idem :: squares => [Int]\n        squares =  [1]\narch :: twice Int => Int\n        twice a        =  a + a\n        twice a on x64 =  a * 2\n")) ["module prelude in prelude", "module main in main", "fn squares in main idem (1)", "fn twice _ in main arch on x64 (1)"] "idem and arch, with the processor of a clause"
+        e6 = same (added (lined of "type Shape = Circle Int | Dot\nopaque type Cfg = mut host: String, port: Int\n")) ["module prelude in prelude", "module main in main", "type Shape in main", "ctor Circle in main of Shape", "ctor Dot in main of Shape", "type Cfg in main opaque", "field host in main of Cfg mut", "field port in main of Cfg", "ctor Cfg in main of Cfg"] "a type with its variants, a record with its fields and its constructor, mut and opaque"
         e7 = same (told texts (rows of "type Box = Box Int\ntype Box = Box String\n")) ["the type 'Box' is declared twice in this module (ADR-0031 rule 6) [the first declaration is here @0] @19"] "a type declared twice in one module: at the second, naming the first (E84)"
-        e8 = same (added (rows of "type Box = Box Int\ntype Box = Box String\n")) ["module prelude in prelude", "module main in main", "type Box in main", "ctor Box in main of Box"] "the second declaration of a type makes no row"
-        e9 = same (added (rows of "fn :: name Int => String\n      name 1 =  \"one\"\nfn :: name Int => String\n      name _ =  \"many\"\n")) ["module prelude in prelude", "module main in main", "fn name _ in main (2)"] "a second fn :: of one template in one module joins the first (FR-COMP-005 point 3)"
-        e10 = same (added (rows of "swap A with B => (B, A)\nswap x with y =  (y, x)\nfn :: g => Int\n")) ["module prelude in prelude", "module main in main", "fn swap _ with _ in main (2)", "fn g in main (1)"] "a clause at the level of the file joins the signature before it"
+        e8 = same (added (lined of "type Box = Box Int\ntype Box = Box String\n")) ["module prelude in prelude", "module main in main", "type Box in main", "ctor Box in main of Box"] "the second declaration of a type makes no row"
+        e9 = same (added (lined of "fn :: name Int => String\n      name 1 =  \"one\"\nfn :: name Int => String\n      name _ =  \"many\"\n")) ["module prelude in prelude", "module main in main", "fn name _ in main (2)"] "a second fn :: of one template in one module joins the first (FR-COMP-005 point 3)"
+        e10 = same (added (lined of "swap A with B => (B, A)\nswap x with y =  (y, x)\nfn :: g => Int\n")) ["module prelude in prelude", "module main in main", "fn swap _ with _ in main (2)", "fn g in main (1)"] "a clause at the level of the file joins the signature before it"
         e11 = same (told texts (rows of "f x =  x\nfn :: g => Int\n")) ["a clause stands before any signature: write `fn :: …` above it (04 stage 3b point 3) @0"] "a clause before any signature"
-        e12 = same (added (rows of "type Shape = Dot\nexpand type Shape = Tri Int\ntype Other = Dot | Line\n")) ["module prelude in prelude", "module main in main", "type Shape in main", "ctor Dot in main of Shape", "ctor Tri in main of named Shape", "type Other in main", "ctor Dot in main of Other", "ctor Line in main of Other"] "expand type names its type; two types of one module share a constructor"
-        e18 = same (added (rows of "type Pt = x: Int, y: Int\ntype Qt = x: Int\n")) ["module prelude in prelude", "module main in main", "type Pt in main", "field x in main of Pt", "field y in main of Pt", "ctor Pt in main of Pt", "type Qt in main", "field x in main of Qt", "ctor Qt in main of Qt"] "a field of two records: two rows, no diagnostic; a record is built by its constructor, the word of its type"
+        e12 = same (added (lined of "type Shape = Dot\nexpand type Shape = Tri Int\ntype Other = Dot | Line\n")) ["module prelude in prelude", "module main in main", "type Shape in main", "ctor Dot in main of Shape", "ctor Tri in main of named Shape", "type Other in main", "ctor Dot in main of Other", "ctor Line in main of Other"] "expand type names its type; two types of one module share a constructor"
+        e18 = same (added (lined of "type Pt = x: Int, y: Int\ntype Qt = x: Int\n")) ["module prelude in prelude", "module main in main", "type Pt in main", "field x in main of Pt", "field y in main of Pt", "ctor Pt in main of Pt", "type Qt in main", "field x in main of Qt", "ctor Qt in main of Qt"] "a field of two records: two rows, no diagnostic; a record is built by its constructor, the word of its type"
         e13 = same (told texts (rows of "type Mixed = An Int | b: Int\n")) ["a type declares variants or fields, not both: this part is of the other kind than the first @22"] "a type that mixes variants and fields"
-        e14 = same (added (rows of "module :: store\nfn :: get => Int\ntype Box = Box Int\nmodule :: main\nfn :: get => Int\ntype Box = Box Int\n")) ["module prelude in prelude", "module main in main", "module store in store", "fn get in store (1)", "type Box in store", "ctor Box in store of Box", "fn get in main (1)", "type Box in main", "ctor Box in main of Box"] "module sections: one name in two modules is two rows, a module line met again is its row"
-        e15 = same (added (rows in [("main.ridgun", "import lib/b\nfn :: main => ()\n"), ("lib/b.ridgun", "fn :: b one => Int\n")])) ["module prelude in prelude", "module main in main", "fn main in main (1)", "module b in b", "fn b one in b (1)"] "a file with no module line is the module of its stem (A45), after the entry"
+        e14 = same (added (lined of "module :: store\nfn :: get => Int\ntype Box = Box Int\nmodule :: main\nfn :: get => Int\ntype Box = Box Int\n")) ["module prelude in prelude", "module main in main", "module store in store", "fn get in store (1)", "type Box in store", "ctor Box in store of Box", "fn get in main (1)", "type Box in main", "ctor Box in main of Box"] "module sections: one name in two modules is two rows, a module line met again is its row"
+        e15 = same (added (lined in [("main.ridgun", "import lib/b\nfn :: main => ()\n"), ("lib/b.ridgun", "fn :: b one => Int\n")])) ["module prelude in prelude", "module main in main", "fn main in main (1)", "module b in b", "fn b one in b (1)"] "a file with no module line is the module of its stem (A45), after the entry"
         e16 = same (told texts (rows of "swap A , => B\nswap x =  x\nfn :: g => Int\n")) [] "the clause after a signature that could not be read says nothing more: the parser said its fault"
+        broken = lined of "fn :: one => Int\none =  1\nop :: Int plus + Int => Int\na plus + b =  a\n"
+        e22 = same (added broken) ["module prelude in prelude", "module main in main", "fn one in main (2)"] "a signature that is refused, and the clause after it, are no lines of the function before them"
+        e23 = check ((list len (told texts (rln_rows broken))) == 1) "and what is wrong with it is said once"
         e17 = check ((list len (told texts (rows of (many source 30 []))))  == 0 and ((rows_next (rows of (many source 30 []))) - (rows_next b)) == 92) "30 types with a constructor and 30 functions: 92 rows with the two modules, no diagnostic"
         e19 = same (told texts (rows of "type A = Box Int\ntype Tw = B | Cd Int\n")) ["'A' is one capital letter, a variable of types: a type or a constructor has a name of more letters (docs/lang/spec.md: a single uppercase letter is a type variable; FR-COMP-045) @0", "'B' is one capital letter, a variable of types: a type or a constructor has a name of more letters (docs/lang/spec.md: a single uppercase letter is a type variable; FR-COMP-045) @27"] "a type and a constructor of one capital letter are refused"
-        e20 = same (added (rows of "type A = Box Int\ntype Tw = B | Cd Int\n")) ["module prelude in prelude", "module main in main", "type Tw in main", "ctor Cd in main of Tw"] "a refused type and a refused constructor make no row"
-        e21 = same (added (rows of "type Ab A = Ab A\ntype Bc = X1 | Cd Int\n")) ["module prelude in prelude", "module main in main", "type Ab in main", "ctor Ab in main of Ab", "type Bc in main", "ctor X1 in main of Bc", "ctor Cd in main of Bc"] "names of two characters and a parameter of one letter are not refused"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21)
+        e20 = same (added (lined of "type A = Box Int\ntype Tw = B | Cd Int\n")) ["module prelude in prelude", "module main in main", "type Tw in main", "ctor Cd in main of Tw"] "a refused type and a refused constructor make no row"
+        e21 = same (added (lined of "type Ab A = Ab A\ntype Bc = X1 | Cd Int\n")) ["module prelude in prelude", "module main in main", "type Ab in main", "ctor Ab in main of Ab", "type Bc in main", "ctor X1 in main of Bc", "ctor Cd in main of Bc"] "names of two characters and a parameter of one letter are not refused"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test declare"

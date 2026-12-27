@@ -13,6 +13,7 @@ import common.id
 import common.map
 import common.compose
 import common.diag
+import front.read.surface
 import front.meaning.files
 import front.meaning.prelude
 import front.meaning.declare
@@ -42,62 +43,77 @@ import middle.opt.callgraph
 import middle.opt.compose
 
 -- Stages 1 to 5 of one entry: the files, the rows, the signatures and T, with the diagnostics of
--- 3a to 5 and the faults the verifier of N finds. Every dump from stage 5 on reads it.
-type FrontLine = fl_files: [Loaded], fl_rows: Rows, fl_signed: Signed, fl_fns: [TFn], fl_texts: KeyMap Int String, fl_diags: [Diag]
+-- 3a to 5, the faults the verifier of N finds and, in strict mode, what is wrong in the writing of the files; and whether the
+-- mode is strict, which stage 6 asks too. No tree and no line of a file is here: stage 4 is the last that reads them. Every dump
+-- from stage 5 on reads it.
+type FrontLine = fl_files: [Loaded], fl_rows: Rows, fl_signed: Signed, fl_fns: [TFn], fl_texts: KeyMap Int String, fl_diags: [Diag], fl_strict: Bool
 
-fn :: front line RgWorld String String => FrontLine
-      front line w path src =  front of loaded (load sources w (embedded text) path src)
+fn :: front line RgWorld String String Bool => FrontLine
+      front line w path src strict =  front of loaded (load sources w (embedded text) path src) strict
 
--- What stages 1 to 4 read of a program (04): its files, the prelude first, the table of its
--- symbols, their signatures and the functions of N (`ridgunc struct` reads N, stage 5 goes on from it).
-type ReadN = readn_files: [Loaded], readn_rows: Rows, readn_signed: Signed, readn_fns: [NFn]
+-- What stages 1 to 4 read of a program (04): its files with their trees, the prelude first, the table of its
+-- symbols and the lines of its functions, their signatures and the functions of N (`ridgunc struct` reads N, stage 5 goes on from it).
+type ReadN = readn_files: [FileTree], readn_rows: Rows, readn_lines: KeyMap Int [SItem], readn_signed: Signed, readn_fns: [NFn]
 
 -- Stages 3b to 4 of the files stage 3a loaded, with what each stage said: the one line of them.
-fn :: read n of (Out Diag [Loaded]) => Out Diag ReadN
+fn :: read n of (Out Diag [FileTree]) => Out Diag ReadN
       read n of got =
-        r = rows of files (value got)
-        s = scopes of (value got) r
-        sd = signatures of r (value s)
-        fs = read program r (value s) (value sd) (functions asked r (value got))
-        faults ((sayings got) :: (list reverse (rows_diags r)) :: (sayings s) :: (sayings sd) :: (sayings fs)) (ReadN (value got) r (value sd) (value fs))
+        files = bare files (value got)
+        rl = rows of files (value got)
+        r = rln_rows rl
+        s = scopes of files r
+        sd = signatures of rl (value s)
+        fs = read program rl (value s) (value sd) (functions asked rl files)
+        faults ((sayings got) :: (list reverse (rows_diags r)) :: (sayings s) :: (sayings sd) :: (sayings fs)) (ReadN (value got) r (rln_lines rl) (value sd) (value fs))
 
--- Stage 5 after stages 3b to 4: the faults the verifier of N finds, then T.
-fn :: front of loaded (Out Diag [Loaded]) => FrontLine
-      front of loaded got =
+-- Stage 5 after stages 3b to 4: the faults the verifier of N finds, then T. What the trees are read for comes first, so none stands
+-- while the functions are typed.
+fn :: front of loaded (Out Diag [FileTree]) Bool => FrontLine
+      front of loaded got strict =
         rn = read n of got
-        prog = value rn
-        checked = (readn_fns prog) fold (acc f => acc :: (verify n (readn_rows prog) f)) []
-        ts = type program (readn_rows prog) (readn_signed prog) (readn_fns prog)
-        texts = (readn_files prog) fold (acc l => key map put acc (file number (loaded_file l)) (loaded_text l)) MapEmpty
-        FrontLine (readn_files prog) (readn_rows prog) (readn_signed prog) (value ts) texts ((sayings rn) :: checked :: (sayings ts))
+        base = value rn
+        r = readn_rows base
+        sd = readn_signed base
+        fs = readn_fns base
+        files = bare files (readn_files base)
+        wrong = asked writing strict r (readn_files base)
+        texts = files fold (acc l => key map put acc (file number (loaded_file l)) (loaded_text l)) MapEmpty
+        checked = fs fold (acc f => acc :: (verify n r f)) []
+        ts = type program r sd fs
+        FrontLine files r sd (value ts) texts ((sayings rn) :: wrong :: checked :: (sayings ts)) strict
+
+-- What strict mode says of the writing of the files; nothing is asked in the other mode.
+fn :: asked writing Bool Rows [FileTree] => [Diag]
+      asked writing True r trees =  strict program r trees
+      asked writing False _ _ =  []
 
 fn :: front sources FrontLine => [(String, String)]
       front sources tl =  (fl_files tl) map (l => (loaded_path l, loaded_text l))
 
 -- Stage 6: the facts of the checks, with the diagnostics of every stage so far and, in strict mode,
 -- the rules of strict mode over the files no library brought.
-fn :: checked line FrontLine Bool => Out Diag Facts
-      checked line tl strict =
+fn :: checked line FrontLine => Out Diag Facts
+      checked line tl =
         said = check program (fl_rows tl) (fl_signed tl) (fl_texts tl) (fl_fns tl)
-        faults ((fl_diags tl) :: (sayings said) :: (strict rules strict tl (value said))) (value said)
+        faults ((fl_diags tl) :: (sayings said) :: (asked dropping (fl_strict tl) tl (value said))) (value said)
 
 -- What the target of a build lacks and the program calls (ASSUMPTIONS A148), as errors of stage 6.
 fn :: lacks of RTarget FrontLine => [Diag]
       lacks of tg tl =  lack faults (fl_rows tl) (SymNames (fl_rows tl) AsWords) (f => naming_fn (naming of (fl_rows tl) (fl_texts tl) f)) tg (fl_fns tl)
 
-fn :: strict rules Bool FrontLine Facts => [Diag]
-      strict rules True tl facts =  writing checks (fl_rows tl) (fl_texts tl) (fl_files tl) facts (fl_fns tl)
-      strict rules False _ _ =  []
+-- What strict mode says of the values the lines drop; nothing is asked in the other mode.
+fn :: asked dropping Bool FrontLine Facts => [Diag]
+      asked dropping True tl facts =  strict values (fl_rows tl) (fl_files tl) facts (fl_fns tl)
+      asked dropping False _ _ =  []
 
 -- What the stages after stage 7 read of a program besides its code: the declarations, their signatures,
--- and the path and text of each file, which a diagnostic names. The trees of the files, the lines the functions
--- are written by, which are parts of those trees, and the typed functions are read up to the lowering and by
+-- and the path and text of each file, which a diagnostic names. The typed functions are read up to the lowering and by
 -- nothing after it, so a build keeps this from there on and lets them go before stage 8 works, and no stage pays
 -- for the memory of the ones before it.
 type LineKept = lk_rows: Rows, lk_signed: Signed, lk_sources: [(String, String)]
 
 fn :: line kept FrontLine => LineKept
-      line kept tl =  LineKept ((fl_rows tl) with rows_lines = LinesRead) (fl_signed tl) (front sources tl)
+      line kept tl =  LineKept (fl_rows tl) (fl_signed tl) (front sources tl)
 
 -- Stage 7: M of every function the roots given reach.
 fn :: lowered line FrontLine Facts [MName] => MProgram

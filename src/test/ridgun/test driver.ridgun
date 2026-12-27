@@ -139,16 +139,18 @@ fn :: unit checks => ()
         version = FnLink (VersionOf (OfSym (Sym 3)) [FeatureMask 1 33554432])
         e23 = assert true (is processor link version and is processor link (LoopIn version 0)) "a version of a round, and a loop of it, are processor code: a build for x86_64-linux needs LLVM"
         e24 = assert true ((is processor link (FnLink (RoundOf (OfSym (Sym 3)))) == False) and (is processor link (FnLink (OfSym (Sym 3))) == False)) "a round and a function that is no version are not processor code"
-        parsed = front of loaded (load sources (disk world) (embedded text) "main.ridgun" "fn :: twice Int => Int\n      twice k =  k + k\n\nfn :: main => ()\n      main =  echo (twice 2)\n")
+        parsed = front of loaded (load sources (disk world) (embedded text) "main.ridgun" "fn :: twice Int => Int\n      twice k =  k + k\n\nfn :: main => ()\n      main =  echo (twice 2)\n") False
         left = lk_rows (line kept parsed)
-        e25 = assert true ((lines held (fl_rows parsed)) > 0 and (lines held left) == 0 and (rows_next left) == (rows_next (fl_rows parsed))) "a build lets go the lines its functions are written by once the lowering has read them, and keeps every declaration"
+        e25 = assert true ((rows_next left) == (rows_next (fl_rows parsed))) "what the back end reads of a program holds every declaration"
+        paired = load sources (disk world) (embedded text) "main.ridgun" "fn :: pair Int => (Int, Int)\n      pair k =  (k, k)\n\nfn :: main => ()\n      main =  echo (pair 2)\n"
+        e30 = assert true ((list len (fl_diags (front of loaded paired False))) == 0 and (list len (fl_diags (front of loaded paired True))) == 1) "what strict mode says of the writing of a file goes with what the first stages say, and is asked in no other mode"
         -- the operations of the processor a file declares or uses
         told = value (variants declared ops world "ops.ridgun" ops text)
         e26 = assert true ((told map (l => first word past l)) == ["twice"]) "a file says its operation with a variant, and neither the one with none nor the function"
         e27 = assert true ((ops used "echo (twice t)") == (told map (l => as called l))) "a program that calls the operation gives the line of the file that declares it, but for what is done with it"
         e28 = assert true ((ops used "echo \"twice t\" -- twice t") == [] and (ops used "echo (twice more 2)") == [] and (ops used "echo (plain t)") == []) "a name in a text, in a comment, in a longer name, and an operation with no variant, are no use of it"
         e29 = assert true ((ops used "echo (applied (twice) t) (twice t)") == (told map (l => as called l)) and (ops used "echo (ops.twice t)") == (told map (l => as called l))) "the operation given as a value, or named by its module, is used, and is said once"
-        report ((said of a copy) + e26 + e27 + e28 + e29 + e25 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24)
+        report ((said of a copy) + e30 + e26 + e27 + e28 + e29 + e25 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24)
 
 -- A project of two files: the operations, and a program whose last line is the one given.
 fn :: ops text => String
@@ -176,11 +178,6 @@ fn :: first word past String => String
       first word past l =  (list drop (text parts 9 l) 1) ->
         | (w:_) => w
         | [] => ""
-
-fn :: lines held Rows => Int
-      lines held r =  (rows_lines r) ->
-        | LinesOf ls => list len (key map pairs ls)
-        | LinesRead => 0
 
 -- A file copied: its bytes and its rights arrive; a source that cannot be read, or is not there, and a place that takes no file are each said with the
 -- step and the number, and leave what was at the place and nothing beside it.

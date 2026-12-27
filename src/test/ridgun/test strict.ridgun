@@ -1,6 +1,6 @@
 -- @tests TS-COMP-008
 -- aspect: result, neighbours, errors, targets
--- The checks of `--strict` over S (front/check/strict): each check gives a source and the
+-- The checks of `--strict` over S (front/check/strictness): each check gives a source and the
 -- diagnostics `item signature diags` gives for its items, each as its byte, its holder and the
 -- start of its text.
 --   result:     a word with `_` in a name, each one at its word; a result alone in parentheses; a
@@ -19,7 +19,7 @@ import common.compose
 import common.builtins
 import front.read.compose
 import front.read.surface
-import front.check.strict
+import front.check.strictness
 
 fn :: check Bool String => Int
       check True _ =  0

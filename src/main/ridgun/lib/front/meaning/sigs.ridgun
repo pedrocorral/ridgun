@@ -74,10 +74,11 @@ type SigPart = PartWord String SSlot | PartTypes [SType] (Maybe Int)
 -- The signatures of every row, from the rows, the scope of each section and the templates of the
 -- types; the constructors of the records `expand type` adds fields to; then the templates of the
 -- program, the types first.
-fn :: signatures of Rows (KeyMap Int Scope) => Out Diag Signed
-      signatures of r scopes =
+fn :: signatures of RowsLined (KeyMap Int Scope) => Out Diag Signed
+      signatures of rl scopes =
+        r = rln_rows rl
         own = ctors of own name r
-        (signed with list r scopes (type templates r scopes) (list type of r)) then (sd => records expanded r sd) give (sd => sd with signed_templates = templates made ((signed names r sd (ctor keys r sd 0 MapEmpty) 0 []) :: (alias names r scopes IsCtor (t => key map find own (sym number t)) (x => signed slots r sd x))))
+        (signed with list rl scopes (type templates r scopes) (list type of r)) then (sd => records expanded r sd) give (sd => sd with signed_templates = templates made ((signed names r sd (ctor keys r sd 0 MapEmpty) 0 []) :: (alias names r scopes IsCtor (t => key map find own (sym number t)) (x => signed slots r sd x))))
 
 -- `expand type` adds fields to a record (FR-COMP-005 point 2): its constructor takes a value for each
 -- field of the record, those of its declaration, then those each expansion adds, in the order of the
@@ -147,8 +148,8 @@ fn :: record ctor of Rows Sym Int => Maybe (Int, Decl, [Sym])
 
 -- The rows signed with the type of lists, a row of the built-ins found once; an internal error when
 -- the built-ins have none.
-fn :: signed with list Rows (KeyMap Int Scope) Templates (Maybe Sym) => Out Diag Signed
-      signed with list r scopes tt (Some l) =  sign rows from r scopes tt l 0 (plain (nothing signed tt))
+fn :: signed with list RowsLined (KeyMap Int Scope) Templates (Maybe Sym) => Out Diag Signed
+      signed with list rl scopes tt (Some l) =  sign rows from rl scopes tt l 0 (plain (nothing signed tt))
       signed with list _ _ tt Nothing =  faults [ice "sigs" (Span (File 0) 0 0) "the built-ins have no row of the type of lists"] (nothing signed tt)
 
 fn :: nothing signed Templates => Signed
@@ -207,15 +208,15 @@ fn :: slots of row Decl (Maybe Signature) => [Slot]
       slots of row d Nothing =  decl_words d
 
 
-fn :: sign rows from Rows (KeyMap Int Scope) Templates Sym Int (Out Diag Signed) => Out Diag Signed
-      sign rows from r scopes tt l k acc =
-        | k >= (rows_next r) => acc
-        | otherwise => sign rows from r scopes tt l (k + 1) (sign row r scopes tt l k acc)
+fn :: sign rows from RowsLined (KeyMap Int Scope) Templates Sym Int (Out Diag Signed) => Out Diag Signed
+      sign rows from rl scopes tt l k acc =
+        | k >= (rows_next (rln_rows rl)) => acc
+        | otherwise => sign rows from rl scopes tt l (k + 1) (sign row rl scopes tt l k acc)
 
-fn :: sign row Rows (KeyMap Int Scope) Templates Sym Int (Out Diag Signed) => Out Diag Signed
-      sign row r scopes tt l k acc =  (decl at r (Sym k)) ->
+fn :: sign row RowsLined (KeyMap Int Scope) Templates Sym Int (Out Diag Signed) => Out Diag Signed
+      sign row (RowsLined r ls) scopes tt l k acc =  (decl at r (Sym k)) ->
         | Some d => (key map find scopes (decl_section d)) ->
-          | Some sc => acc then (sd => sign decl (Sight r tt sc l) k d sd)
+          | Some sc => acc then (sd => sign decl (Sight r tt sc l) ls k d sd)
           | Nothing => acc then (sd => faults [ice "sigs" (decl_span d) "a row names a section with no scope"] sd)
         | Nothing => acc
 
@@ -224,13 +225,13 @@ fn :: list type of Rows => Maybe Sym
       list type of r =  type of word r list type word
 
 -- One row, by its kind and what is written of it.
-fn :: sign decl Sight Int Decl Signed => Out Diag Signed
-      sign decl sg k d sd =  (decl_kind d, decl_written d) ->
+fn :: sign decl Sight (KeyMap Int [SItem]) Int Decl Signed => Out Diag Signed
+      sign decl sg ls k d sd =  (decl_kind d, decl_written d) ->
         | (IsType, WrittenAlias ws) => alias signed sg d ws sd
         | (IsCtor, WrittenAlias _) => plain sd
         | (IsModule, _) => plain sd
         | (IsType, _) => type signed k d sd
-        | (IsFn, _) => fn signed sg k d sd
+        | (IsFn, _) => fn signed sg ls k d sd
         | (IsCtor, _) => ctor signed sg k d sd
         | (IsField, _) => field signed sg k d sd
 
@@ -303,9 +304,9 @@ type Belongs = belongs_to: Sym, belongs_type: Typed
 -- its clauses (FR-COMP-005 point 3) and writes the same template and types, else it is said. A
 -- built-in: the type its row of the registry writes, with the template of its row; none when the
 -- registry writes it no type, or several.
-fn :: fn signed Sight Int Decl Signed => Out Diag Signed
-      fn signed sg k d sd =  (decl_written d) ->
-        | WrittenFn => written fn sg k d (list reverse ((written lines (sight_rows sg) k) filter (it => is signature item it))) sd
+fn :: fn signed Sight (KeyMap Int [SItem]) Int Decl Signed => Out Diag Signed
+      fn signed sg ls k d sd =  (decl_written d) ->
+        | WrittenFn => written fn sg k d (list reverse ((key map group ls k) filter (it => is signature item it))) sd
         | WrittenRow row => (bi_types row) ->
           | [] => plain sd
           | (_:_) => plain (registry fn sg k d (bi_types row) sd)

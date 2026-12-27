@@ -27,21 +27,21 @@ import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.spelling
 
-fn :: printed rows Rows => String
-      printed rows r =  str join (list reverse (printed sections r 0 (printed from r 0 []))) (char from code 10)
+fn :: printed rows RowsLined => String
+      printed rows (RowsLined r ls) =  str join (list reverse (printed sections r 0 (printed from r ls 0 []))) (char from code 10)
 
-fn :: printed from Rows Int [String] => [String]
-      printed from r k acc =
+fn :: printed from Rows (KeyMap Int [SItem]) Int [String] => [String]
+      printed from r ls k acc =
         | k >= (rows_next r) => acc
-        | otherwise => printed from r (k + 1) ([printed number r k] :: acc)
+        | otherwise => printed from r ls (k + 1) ([printed number r ls k] :: acc)
 
-fn :: printed number Rows Int => String
-      printed number r k =  (key map find (rows_decls r) k) ->
-        | Some d => printed decl r k d
+fn :: printed number Rows (KeyMap Int [SItem]) Int => String
+      printed number r ls k =  (key map find (rows_decls r) k) ->
+        | Some d => printed decl r ls k d
         | Nothing => "#{k} none"
 
-fn :: printed decl Rows Int Decl => String
-      printed decl r k d =  "#{k} " + (str join [printed kind (decl_kind d), " ", slots as text (decl_words d), " in ", sym spelled (SymNames r AsNumbered) (decl_module d), printed owner r (decl_owner d), printed facts (decl_attrs d), printed body (decl_body d), printed written (written lines r k) (decl_written d), " section {decl_section d}", printed place (decl_span d)] "")
+fn :: printed decl Rows (KeyMap Int [SItem]) Int Decl => String
+      printed decl r ls k d =  "#{k} " + (str join [printed kind (decl_kind d), " ", slots as text (decl_words d), " in ", sym spelled (SymNames r AsNumbered) (decl_module d), printed owner r (decl_owner d), printed facts (decl_attrs d), printed body (decl_body d), printed written (key map group ls k) (decl_written d), " section {decl_section d}", printed place (decl_span d)] "")
 
 fn :: printed kind SymKind => String
       printed kind IsFn =  "fn"

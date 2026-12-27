@@ -2,19 +2,14 @@
 # @tests TS-COMP-060, TS-COMP-047
 # @tests TS-COMP-050
 # aspect: result, errors, neighbours, targets, speed, memory, context
-# `ridgunc lint --root DIR FILES` (01 §9; 08 step 1f): the rules the compiler keeps for its own code,
+# `ridgunc lint --root DIR [--design FILE] FILES` (01 §9; 08 step 1f): the rules the compiler keeps for its own code,
 # read over S (tools/lint), beside its unit checks (src/test/ridgun/test lint.ridgun):
 #   result, neighbours: the unit checks pass (S1: the line of the folders and the cycles of modules;
 #              S2: what acts on the world outside driver/; the place of a file under the root);
 #   targets:   the unit checks on LLVM (x86_64-linux) and on the pure x86-64 encoder (x86_64-elf);
-#   context:   the compiler itself (src/main/ridgun/lib and ridgunc/main.ridgun): no finding in the
-#              files 08 writes (the reader of step 1, the driver's dumps, report and lints, the lint,
-#              common/id, span, diag, graph, compose); in the code before 08 no import against the line
-#              of the folders (02, TS-COMP-050) and nothing that acts on the world outside driver/
-#              (01 S2), and the counts of the rules it still breaks may only go down (the cycles of
-#              FINDINGS E69, the names of F5, the values of F6, the lists of A3, the texts of D8, the levels of F3,
-#              the functions no program reaches of L7): each line is below, and a change
-#              that lowers a count lowers its line;
+#   context:   the compiler itself (src/main/ridgun/lib, ridgunc/main.ridgun and stable): every finding is one that tests/known-lint.txt
+#              holds by the rule, the folder and what it is of, and every line of the list is found; no version of the list is
+#              longer than the one before (tests/runtime/known.py; FINDINGS E76, E990, E992, E993, E995, E1001);
 #   errors:    a tree with an import to the right is refused with the file, line and column, status 1;
 #              a line without `--root` is refused with the form of the command, status 2;
 #   speed:     n lines of items, each with a call that acts, are linted in time that grows as n,
@@ -49,34 +44,19 @@ done
 lib=src/main/ridgun/lib
 # The programs of the library are given with it, so that rule L7 knows what a program reaches. `stable` is held to
 # the same rules.
-timeout 300 "$ridgunc" lint --root "$lib" $(find "$lib" -name '*.ridgun' | sort) src/main/ridgun/ridgunc/main.ridgun src/main/ridgun/stable/*.ridgun > "$tmp/self.txt" 2>&1
-fresh='/lib/front/read/(token|lexer|layout|surface|cursor|parser|print|dump|compose)\.ridgun:|/lib/front/meaning/(types|symbols|core|verify|dump|files|declare|rowsdump|template|scope|scopedump)\.ridgun:|/lib/driver/(dumps|report|lints)\.ridgun:|/lib/tools/lint\.ridgun:|/lib/common/(id|span|diag|graph|compose)\.ridgun:'
-# The findings of a rule that the design itself breaks are held by their count below, over every
-# file, and not here (FINDINGS E76: 09 puts `Out`, which holds a `Diag`, on level 1).
-designed='^breaks rule F3 '
-n=$(grep -E "$fresh" "$tmp/self.txt" | grep -vE "$designed" | grep -c .)
-if [ "$n" -eq 0 ]; then ok "the files 08 writes break no rule"; else bad "the files 08 writes break $n:"; grep -E "$fresh" "$tmp/self.txt" | grep -vE "$designed"; fi
-counted='^breaks rule L7 |import each other \(S1: a cycle\)$|^breaks rule F5 |^breaks rule F6 |^breaks rule A3 |^breaks rule D8 |^breaks rule F3 '
-n=$(grep -vE "$counted" "$tmp/self.txt" | grep -c .)
-if [ "$n" -eq 0 ]; then ok "the compiler keeps the line of the folders and acts on the world in driver/ only"; else bad "the compiler breaks $n rules that are not counted:"; grep -vE "$counted" "$tmp/self.txt"; fi
+# The knots are those the trees of the design mark (09 §3), and who may open an outcome is in 09 §7: both read at each run (tests/runtime/design_names.py).
+python3 -I tests/runtime/design_names.py . --design > "$tmp/design.txt" && [ -s "$tmp/design.txt" ] || bad "nothing was read from the design"
+timeout 300 "$ridgunc" lint --root "$lib" --design "$tmp/design.txt" $(find "$lib" -name '*.ridgun' | sort) src/main/ridgun/ridgunc/main.ridgun src/main/ridgun/stable/*.ridgun > "$tmp/self.txt" 2>&1
+# Whatever a rule finds is held by name (tests/runtime/known.py, tests/known-lint.txt): the rule, the folder and what it is of. A finding that is
+# not known is refused, and so is a line of the list that is found no more; the list of a kind only grows
+# shorter from the version that first asks it.
+got=$(python3 -I tests/runtime/lint_known.py < "$tmp/self.txt" | python3 -I tests/runtime/known.py . tests/known-lint.txt $(python3 -I tests/runtime/lint_known.py --kinds)); rc=$?
+if [ "$rc" -eq 0 ]; then ok "the compiler keeps the rules of 01 §9 and 09 §9: ${got#ok    }"; else bad "the compiler breaks a rule, or the list of what is known is not true:"; echo "$got"; fi
 # context: `stable` is a program that asks the compiler (FR-TOOL-008 AC-4): its modules import one another, the
 # libraries, the parts of level 1 and the paths of the disk, and no stage of the compiler
 own=$(ls src/main/ridgun/stable | sed 's/\.ridgun$//' | tr '\n' '|')
 stages=$(grep -nE '^import ' src/main/ridgun/stable/*.ridgun | grep -vE ":import (${own}strlib|io|clilib|common\.[a-z]+|driver\.paths)\$")
 if [ -z "$stages" ]; then ok "no module of stable imports a stage of the compiler"; else bad "stable imports a stage of the compiler: $stages"; fi
-held() {  # held <name> <highest allowed> <pattern>
-  c=$(grep -cE "$3" "$tmp/self.txt")
-  if [ "$c" -gt "$2" ]; then bad "$1: $c, more than $2"; grep -E "$3" "$tmp/self.txt"
-  elif [ "$c" -lt "$2" ]; then ok "$1: $c (its line is $2: lower the line to $c)"
-  else ok "$1: $c"; fi
-}
-held "cycles of modules (S1, FINDINGS E69)" 0 'import each other \(S1: a cycle\)$'
-held "names that say no thing (F5)" 0 '^breaks rule F5 '
-held "values no clause reads (F6)" 0 '^breaks rule F6 '
-held "lists made longer at their end (A3)" 0 '^breaks rule A3 '
-held "texts of a program outside a table (D8)" 3 '^breaks rule D8 '
-held "functions no program reaches (L7)" 0 '^breaks rule L7 '
-held "parts of level 1 that import the language (F3, FINDINGS E76)" 1 '^breaks rule F3 '
 
 # errors
 mkdir -p "$tmp/e/lib/front/check" "$tmp/e/lib/back/out"
@@ -86,7 +66,7 @@ got=$(cd "$tmp/e" && timeout 20 "$ridgunc" lint --root lib lib/front/check/a.rid
 case $got in 'breaks rule S1 at lib/front/check/a.ridgun:2:1: front/check/a imports back.out.b:'*) said=1 ;; *) said=0 ;; esac
 if [ "$rc" -eq 1 ] && [ "$said" -eq 1 ]; then ok "an import to the right is refused at its line and column, status 1"; else bad "an import to the right: status $rc, got '$got'"; fi
 got=$(timeout 20 "$ridgunc" lint lib/a.ridgun 2>&1); rc=$?
-case $got in *'ridgunc lint --root <dir> <file.ridgun>...'*) said=1 ;; *) said=0 ;; esac
+case $got in *'ridgunc lint --root <dir> [--design <file>] <file.ridgun>...'*) said=1 ;; *) said=0 ;; esac
 if [ "$rc" -eq 2 ] && [ "$said" -eq 1 ]; then ok "a line without --root is refused with the form of the command, status 2"; else bad "no root: status $rc, got '$got'"; fi
 
 # speed and memory: n lines, five to an item, each item with a call that acts.

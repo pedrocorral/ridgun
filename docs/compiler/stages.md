@@ -6,24 +6,25 @@ The line of stages the driver runs (design 02): each stage a function from its t
 
 | Function or type | Line | What it does |
 |---|---|---|
-| type `FrontLine` | 46 | Stages 1 to 5 of one entry: the files, the rows, the signatures and T, with the diagnostics of 3a to 5 and the faults the verifier of N finds. Every dump from stage 5 on reads it. |
-| `front line` | 48 | Loads the sources with the prelude and runs the front stages over them. |
-| type `ReadN` | 53 | What stages 1 to 4 read of a program (04): its files, the prelude first, the table of its symbols, their signatures and the functions of N; `ridgunc struct` reads it, stage 5 goes on from it. |
-| `read n of` | 56 | Stages 3b to 4 of the files stage 3a loaded, with what each stage said: the one line of them (`struct` and the build both read it). |
-| `front of loaded` | 65 | Stage 5 after stages 3b to 4 (`read n of`): the faults the verifier of N finds, then T. |
-| `front sources` | 74 | The path and text of every source file the front line loaded. |
-| `checked line` | 79 | Stage 6: the facts of the checks, with the diagnostics of every stage so far and, in strict mode, the rules of strict mode over the files no library brought. |
-| `lacks of` | 85 | What the target of a build lacks and the program calls (ASSUMPTIONS A148), as errors of stage 6. |
-| `strict rules` | 88 | The faults of the strict checks when strict mode is on, and none otherwise. |
-| `LineKept` | 97 | What the stages after stage 7 read of a program besides its code: the declarations, their signatures, and the path and text of each file, which a diagnostic names. The trees of the files, the lines the functions are written by, which are parts of those trees, and the typed functions are read up to the lowering and by nothing after it, so a build keeps this from there on and lets them go before stage 8 works, and no stage pays for the memory of the ones before it. |
-| `line kept` | 99 | What the front line leaves for the stages after the lowering. |
-| `lowered line` | 103 | Stage 7: M of every function the roots given reach. |
-| `entry lowered` | 107 | Stage 7 from the roots of the entry, those of a build. |
-| `optimised line` | 112 | Stages 7 and 8 from the roots of the entry, for the target. |
-| `file rooted line` | 118 | Stages 7 and 8 from every function of the file, as `ridgunc steps` reads them (FR-COMP-036 point 8, E409). |
-| `laid line` | 124 | Stage 9 of the program stage 8 gave. |
-| type `WordsLine` | 130 | What the back end gets of a program the checks let through: its words, the table of the runtime entries, the function the program starts at (none for a library), and the faults the verifiers of M and L find (each an internal error). |
-| `words line` | 135 | Stages 8 and 9 of the program stage 7 gave: it optimises M, verifies it, lays it out, and gathers the words, the entries of the runtime, the link to `main` and the faults of both. Nothing reads M after the layout. |
-| `main link` | 145 | The link to the main function of the program, if it has one. |
+| type `FrontLine` | 49 | Stages 1 to 5 of one entry: the files, the rows, the signatures and T, with the diagnostics of 3a to 5, the faults the verifier of N finds and, in strict mode, what is wrong in the writing of the files; and whether the mode is strict, which stage 6 asks too. No tree and no line of a file is here: stage 4 is the last that reads them. Every dump from stage 5 on reads it. |
+| `front line` | 51 | Loads the sources with the prelude and runs the front stages over them. |
+| type `ReadN` | 56 | What stages 1 to 4 read of a program (04): its files, the prelude first, the table of its symbols, their signatures and the functions of N; `ridgunc struct` reads it, stage 5 goes on from it. |
+| `read n of` | 59 | Stages 3b to 4 of the files stage 3a loaded, with what each stage said: the one line of them (`struct` and the build both read it). |
+| `front of loaded` | 71 | Stage 5 after stages 3b to 4 (`read n of`): the faults the verifier of N finds, then T. |
+| `asked writing` | 86 | What strict mode says of the writing of the files; nothing is asked in the other mode. |
+| `front sources` | 90 | The path and text of every source file the front line loaded. |
+| `checked line` | 95 | Stage 6: the facts of the checks, with the diagnostics of every stage so far and, in strict mode, the rules of strict mode over the files no library brought. |
+| `lacks of` | 101 | What the target of a build lacks and the program calls (ASSUMPTIONS A148), as errors of stage 6. |
+| `asked dropping` | 105 | What strict mode says of the values the lines drop; nothing is asked in the other mode. |
+| `LineKept` | 113 | What the stages after stage 7 read of a program besides its code: the declarations, their signatures, and the path and text of each file, which a diagnostic names. The typed functions are read up to the lowering and by nothing after it, so a build keeps this from there on and lets them go before stage 8 works, and no stage pays for the memory of the ones before it. |
+| `line kept` | 115 | What the front line leaves for the stages after the lowering. |
+| `lowered line` | 119 | Stage 7: M of every function the roots given reach. |
+| `entry lowered` | 123 | Stage 7 from the roots of the entry, those of a build. |
+| `optimised line` | 128 | Stages 7 and 8 from the roots of the entry, for the target. |
+| `file rooted line` | 134 | Stages 7 and 8 from every function of the file, as `ridgunc steps` reads them (FR-COMP-036 point 8, E409). |
+| `laid line` | 140 | Stage 9 of the program stage 8 gave. |
+| type `WordsLine` | 146 | What the back end gets of a program the checks let through: its words, the table of the runtime entries, the function the program starts at (none for a library), and the faults the verifiers of M and L find (each an internal error). |
+| `words line` | 151 | Stages 8 and 9 of the program stage 7 gave: it optimises M, verifies it, lays it out, and gathers the words, the entries of the runtime, the link to `main` and the faults of both. Nothing reads M after the layout. |
+| `main link` | 161 | The link to the main function of the program, if it has one. |
 
 When you change a function, change its row.

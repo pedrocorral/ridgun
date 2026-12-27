@@ -1,0 +1,17 @@
+check 7d91e1c05e06106f0097a402616e6923f838f10c4918289043e3b5e79d07b948 units 1 210 2026-12-27T19:05:48
+fails 7d91e1c05e06106f0097a402616e6923f838f10c4918289043e3b5e79d07b948 units [FAIL] K9: an outcome built, outside the library: got 'L7@38 `faults` is reached from no program: delete it (STONE law 7) | L7@98 `both` is reached from no program: delete it (STONE law 7) | K9@22 `take` takes an outcome apart or builds one, by `Out`: only common/compose does (09 K9)', want 'K9@22 `take` takes an outcome apart or builds one, by `Out`: only common/compose does (09 K9)'
+fails 7d91e1c05e06106f0097a402616e6923f838f10c4918289043e3b5e79d07b948 units [FAIL] test lint (1 error(s))
+check 7d91e1c05e06106f0097a402616e6923f838f10c4918289043e3b5e79d07b948 newcases 1 6 2026-12-27T19:05:54
+fails 7d91e1c05e06106f0097a402616e6923f838f10c4918289043e3b5e79d07b948 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 1 rc=0: same: True
+fails 7d91e1c05e06106f0097a402616e6923f838f10c4918289043e3b5e79d07b948 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 2 rc=0: same: True
+fails 7d91e1c05e06106f0097a402616e6923f838f10c4918289043e3b5e79d07b948 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 4 rc=0: same: True
+fails 7d91e1c05e06106f0097a402616e6923f838f10c4918289043e3b5e79d07b948 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 level 1 rc=0: same: True
+ended 7d91e1c05e06106f0097a402616e6923f838f10c4918289043e3b5e79d07b948 newcases 4 4
+check 7d91e1c05e06106f0097a402616e6923f838f10c4918289043e3b5e79d07b948 trial 0 670 2026-12-27T19:17:04
+check 7d91e1c05e06106f0097a402616e6923f838f10c4918289043e3b5e79d07b948 lint 0 29 2026-12-27T19:17:33
+check 7d91e1c05e06106f0097a402616e6923f838f10c4918289043e3b5e79d07b948 design-names 0 2 2026-12-27T19:17:35
+check 7d91e1c05e06106f0097a402616e6923f838f10c4918289043e3b5e79d07b948 strict 0 23 2026-12-27T19:17:58
+check 7d91e1c05e06106f0097a402616e6923f838f10c4918289043e3b5e79d07b948 declare 0 103 2026-12-27T19:19:41
+check 7d91e1c05e06106f0097a402616e6923f838f10c4918289043e3b5e79d07b948 install-record 0 3 2026-12-27T19:19:44
+check 7d91e1c05e06106f0097a402616e6923f838f10c4918289043e3b5e79d07b948 units 1 216 2026-12-27T19:23:20
+check 7d91e1c05e06106f0097a402616e6923f838f10c4918289043e3b5e79d07b948 units 0 197 2026-12-27T19:27:42
