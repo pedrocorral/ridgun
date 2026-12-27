@@ -199,6 +199,27 @@ is a fixed point over the components of the call graph that only loses rows (01 
   with one owner, at its last use. A function reached through a closure, and an exported one, have
   none.
 
+*A row of the runtime that holds an operand past the call* (2026-12-27, FINDINGS E1039; E549 for
+the first kind). A variable given to a row has one owner after the call only when the row neither
+keeps it nor gives it back. Two positions say otherwise, and both are data of the row, read by
+`known owners` and by the verifier of the holders alike:
+- *kept*: the row hands the operand to another thread (`RuntimeKeeps`);
+- *given back*: the result of the row may be the operand, or hold it. This one is read from the
+  type of the row and has no word of its own: an operand whose type is the type of the result or
+  a part of it (`[A] Int A => A`, the third; `A : [A] => [A]`, both). It holds for a closed type
+  as for a variable: a row from a text to a text may give its operand back, unless the row says
+  that its result is always made anew, which is then a fact of the row with a unit of the
+  runtime behind it.
+After a call with an operand at such a position the variable is not of one owner, its `Sole` is
+refused by the verifier, and the result of the row is not fresh. A parameter given to such a row
+is owned. The operands of an entry the compiler calls itself have their positions the same way,
+and an operand lent to a row does not keep its variable of one owner past the call. Found by the
+first build of the whole text: a value given to `list nth or` for a list too short is what the
+row gives, with one holder more; the table said the operand was only read, its variable stayed
+`Sole`, and its block was written while the one given back was read. The compiler before the
+rewrite had it too. Not chosen: a word in the row of each such built-in (a list to keep by
+hand, and the next row written forgets it: law 4, the type already says it).
+
 `Apart x y`, with `x` sole and `y` another variable, is true: a `Switch` on it is its arm (R6). The
 verifier of M checks every `Sole` against these sentences. This is law V: the program does not ask
 at run time what the build knew. A fresh result is also said to LLVM (R9).
