@@ -365,7 +365,7 @@ each as what it is:
   combiner, and each function of it that another file calls takes or gives a type of the file (what
   only the file itself calls is its inside, as in a file of leaves): both are read by the lint.
   Which files they are is said in the design file of the stage, in one sentence that the lint
-  reads, "**Files of types of this stage:**" with the names in backticks and `;` between. A file
+  reads, "**Files of types of `FOLDER`:**" with the names in backticks and `;` between. A file
   is in that sentence only when no function of it is a leaf, that is, has a row in the table of
   contracts of the stage: what a join calls is either an operation of a type (the file is in the
   sentence and the function has no row) or a leaf (it has a row and its file is not in the

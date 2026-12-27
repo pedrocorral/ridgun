@@ -62,6 +62,9 @@ type Rows     = the table of symbols being made (what is said while it is made g
 questions "what can start here" (`item start`, `atom start`, `type start`, `body start`), and
 **`many`** (a rule, while the token in hand can start it).
 
+**Files of types of `front/read`:** `token`.
+(Read by the lint, 09 §9. As the text of 2026-12-27 stands; `surface` comes in when its three functions that take and give no type of it are moved.)
+
 ## 4. The trees
 Two knots in the parser, one for each tree it makes: `row` (expressions) and `type`. `L` marks a leaf.
 ```

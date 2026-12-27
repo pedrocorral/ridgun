@@ -70,6 +70,9 @@ dense numbers at the end. No counter is carried.
 **Shared inside the stage:** `classify` and `pick head`. Finding the head of a row is one rule,
 whether the row is an expression or a pattern. Both call it, and it knows neither (09 §6).
 
+**Files of types of `front/meaning`:** `alternatives`; `locals`; `results`; `symbols`; `types`.
+(Read by the lint, 09 §9. As the text of 2026-12-27 stands; a file that holds a type and leaves is parted first and its file of types comes in then.)
+
 ## 4. The tree
 `⟲` marks a knot (09 §3). Leaves are marked `L`; operations of a type by their file.
 ```
