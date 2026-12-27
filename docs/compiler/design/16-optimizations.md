@@ -494,45 +494,46 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   milliseconds beside a free processor, and the call it holds back may be of a worker that
   had a processor to run on. On two processors every case seen had a second call for one
   processor as its cause (above); on four and eight a worker rightly called lands so too
-  (E977), and *A look that is away* is the rule for it. The thread
+  (E977), which is open: *A look that is away*, below. The thread
   of a range at its end looks the same way, over the takes of its range alone (*While a piece
   is waited for*).
-  *A look that is away.* The count of those that look says what the process asked for, not
-  what the system gave: a worker called may stand ready behind another thread for as long
-  as the system likes. **A thread at work knows one thing of the system for certain: the
-  processor it runs on is taken, by itself.** So the worker that looks writes the processor
-  it stands on into one word of the pool (`stands`), at the first turn of its look and
-  whenever it has changed; who raises the count writes "nowhere yet". A thread that would
-  call for places and finds that somebody looks reads that word and its own processor.
-  Where they are one, that worker is not looking: it waits behind this very thread. Then
-  one more is called, when a processor is free and places lie there still, by one step from
-  the word read. The worker that comes goes over the offers once before it asks whether a
-  processor is left, so it takes what lies there; the one that waited finds none left when
-  it runs, and parks. Who starts a turn asks the same. The rule only ever adds a call, and a
-  mistake of it (a word of a worker the system has just moved) costs one wake.
-  **A look that is away on another processor is believed.** Nothing of ours runs there, so
-  a thread of another program does, and no processor is free whatever the word says: a
-  second worker would be sent behind the same program, take places, and run them at half
-  speed while the thread of the range waits for them.
-  The processor a thread runs on is data of the layer of the system, read without a call
-  of it where the system keeps it for the thread (Linux: the word of `rseq`); where a
-  system does not say it, the two words are never one and the rule never fires, which is
-  the runtime without this paragraph.
-  Decided by the design session on 2026-12-27, for the build after 1.1.68.188. It took three
-  wrong sentences of mine to come here, and each was shown wrong by the executor's figures
-  before it was built in: that a look away holds back nothing worth having (the system
-  places a thread when it wakes or is started, not while it stands ready: rows by group
-  gained nothing in 5 runs of 27 on four processors, one worker ready behind the first
-  thread with three parked and three processors free); that the wait at the end of a range
-  was the cause (five forms, 60 runs each: it was not); and that a count older than twice
-  the look, 100 µs, is of a thread away and one more is called for it. Not chosen, that
-  last one, as measured: it closed those cells, and beside another program on two
-  processors rows by group took 1.85 and 1.26 of their sequential form, where 1.1.68.188
-  and the runtime without it take 1.02, and the call of a function nobody weighs went from
-  96 to 101 ns alone. A time cannot tell a worker behind our own thread, beside a free
-  processor, from one behind another program, where there is none; where it stands can.
-  The executor saw that, and proposed the place together with the time; the place alone
-  says it, since a thread that runs on a processor knows that no other does.
+  *A look that is away: open (FINDINGS E977), and no rule is chosen for it.* The count of
+  those that look says what the process asked for, not what the system gave: a worker
+  called may stand ready behind another thread for as long as the system likes, and while it
+  is counted nobody else is called. What that costs is gain, never the bound of the
+  requirement: the parallel form runs as its sequential form meanwhile, which FR-COMP-047
+  point 15 allows. The executor's measure of it on the runtime of the build after
+  1.1.68.188: rows by group gain nothing for their first milliseconds in 2 to 5 runs of 27
+  on four and eight processors, where 1.1.68.188 has none.
+  **Whether a processor is there for one more thread is something the process cannot know;
+  it knows only how many of its own threads it has asked to run.** Every rule tried so far
+  that calls one more worker on a sign that the first is away also calls one where no
+  processor is free, and there the worker called takes places and loses its processor in
+  the middle of one, and the thread of the range waits for that place as long as the other
+  program's turn lasts. Between a parallel form that starts late and one that runs slower
+  than its sequential form, the requirement chooses the first, and so does this text until
+  a rule is found that does not pay with the second.
+  Not chosen, each written here for a day by the design session and shown wrong by the
+  executor's figures before it was built in:
+  - a count older than twice the look (100 µs) is of a thread away, and one more is called:
+    it closed the cells above, and beside another program on two processors rows by group
+    took 1.85 and 1.26 of their sequential form, where 1.1.68.188 and the runtime without it
+    take 1.02; the call of a function nobody weighs went from 96 to 101 ns alone;
+  - the same, only where the worker that looks stands on the processor of the thread that
+    offers: the same harm beside another program (1.83, 1.23), since there our threads
+    share the one processor the other program leaves, and the cells above not closed;
+  - the wait at the end of a range as a spin that ends in a sleep, in place of the yield:
+    no change in 60 runs by turns.
+  And the sentence this text had before them, that a look away holds back nothing worth
+  having: false, the system places a thread when it wakes or is started and not while it
+  stands ready. What 1.1.68.188 does (a call unanswered for 100 µs is lost and another
+  worker called, and a look that holds its processor) closes these cells and pays 190 ns a
+  call beside another program where this runtime pays 83.
+  Next, and nothing is written before it: what the executor reads in the running program
+  beside another program (who holds places while the first thread waits, and where each
+  thread stands), and one form to be measured in a trial copy, his: the look gives its
+  processor up by the shortest sleep and not by a yield, so that each turn of it is a wake
+  and the system places the worker anew. (Written 2026-12-27.)
   *A worker takes only what has lain for as long as a take costs* (1 µs, the watch): it reads
   one word of the thread that offers when the watch begins and once when it ends, and not
   between, since each read takes the line of that word from the thread that writes it with
