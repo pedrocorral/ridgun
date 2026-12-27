@@ -310,7 +310,7 @@ resident memory goes down); the addresses may stay the program's.
   with the rounds. Not chosen: a worker beyond the processors gives back at once all it does not
   use (written and measured in two forms: 20 % more processor time for agents that take turns);
   keeping the bound and making the heaps belong to the processors before 1.1.69.0 (large work in
-  the runtime; it is design 17 L9, the list of 1.4.0).
+  the runtime; it is design 17 L11, the list of 1.4.0).
 - 2026-12-26: what goes back at the end of a period is an amount, the least that was free in it,
   counted for each unit (point 3; the age bullet of point 9); what the chunk is (point 2); new
   memory in whole pages of the system (Constraints); AC-18. Found by the gate of 1.1.68.186,

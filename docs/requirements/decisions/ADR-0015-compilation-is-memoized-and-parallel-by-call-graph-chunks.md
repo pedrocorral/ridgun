@@ -44,3 +44,14 @@ Building the compiler with itself: 164 s before, 53 s now with an empty cache an
 - **Code to change:** `llvm.ridgun` (emit chunks, the build driver with the cache and the parallel run), `main.ridgun` (a `--jobs` option and the cache directory), the segments file.
 - **Risk:** the loss of inlining between chunks can slow hot code. The chunking keeps callers with callees, and the differential and performance suites (`tests/cases/perf`) decide whether the loss matters.
 - **Separate and smaller:** the parser is quadratic in the number of statements of one function (`prepend stmt` copies the list at each statement because a borrowed tuple holds it); it costs 17 s of the self-build front end, not the main cost. TASK-0099 records it.
+
+## Later
+- 2026-12-27. The risk named above, the loss of inlining between chunks, has its first measure
+  (FINDINGS E1029, the executor's): between 1.1.68.189 and 1.1.68.190 the functions added moved
+  the cuts, 161 chunks to 157, and the compiler building itself ran 0.0085 % more instructions;
+  with chunks four times larger it ran fewer than before. No test compares a program cut into
+  chunks with the same program in one: `chunks-equivalent` compares outputs, and the speed cases
+  run the program as cut against a bound. The decision stands. The owner asked what it gives and
+  what it costs, and noted for 1.2.1 that it be made to cost the program nothing; the limit and
+  the ways known are in `docs/compiler/design/17-after-1-2-0.md`, L12 and section 7. Nothing of
+  it is built before 1.2.0.
