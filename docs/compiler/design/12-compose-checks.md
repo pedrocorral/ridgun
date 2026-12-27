@@ -48,25 +48,20 @@ All the marks are one value with one `join`, so there is one loop for them, not 
 ## 4. The tree
 No knot. `L` marks a leaf.
 ```
-check program                          line: marks → program faults → faults (Out Facts)
-├─ marks                               line: calls of L → components → settle over, with mark function L, by settled
-└─ program faults                      beside, joined by flat
-   ├─ cover                            each Match (sites, as match L) → flat
-   │  └─ check match                   line: matrix of L → match faults
-   │     └─ match faults               beside: missing values L · useless arms L
-   ├─ idle lines                       each dropped line (sites, as dropped L): idle line L → flat
-   ├─ safety                           beside, joined by flat
-   │  ├─ each Par (sites, as par L): par conflicts L
-   │  ├─ each crossing (sites, as crossing L): mutable across L
-   │  └─ each function: use after send L
-   └─ declarations                     each symbol → flat
-      └─ declaration faults            beside: idem rule L · arch rule L · opaque rule L · mut rule L · export rule L
+check program                          line: functions signed L → beside, joined by flat: declaration rules L · opaque rules L · clauseless rules L · tensor faults L · arch faults L · text faults L · thread faults L · each function: function faults → faults (Out Facts)   (with catalog of L, program facts L, naming of L, local written L, source shown L)
+└─ function faults                     beside, joined by flat: match faults L · idle lines L · untold lines L
 
-strict program  (its own entry: it reads S)     each file → flat
-└─ strict faults                       beside: one leaf for each rule of how the source is written
+strict program  (its own entry: it reads S)     each file no library brought: strict faults L → flat
 
-strict values  (its own entry: it reads T and the facts)     each function of a file no library brought: dropped values L → flat
+strict values  (its own entry: it reads T and the facts)     each function of own functions L: dropped values L → flat
 ```
+The tree as built (2026-12-27, from the joins of `front/check/compose`): each check is one leaf
+that asks T and the facts and gives what it says. What the tree drew under them until this date
+(`marks`, `cover` with `check match`, `safety` with its three walks, `declarations` with one leaf
+for each rule) is the inside of those leaves' files, and no compose file held those names.
+`check program` still computes as it joins (it makes the two namings and four functions it hands
+on): K2, owed.
+
 The two strict entries are asked by the driver, and only in strict mode: `strict program` while the
 trees of S stand, before stage 4 lets them go, and `strict values` after the marks. No function of
 the stage takes the mode. (Decided 2026-12-27 with FINDINGS E989: one entry that read both S and T
@@ -104,17 +99,27 @@ The `||` lines are the language saying what the design says: these do not depend
 |---|---|---|---|
 | `calls of` | the program | the edges of the call graph: a call, a function taken as a value, a closure made | follows an edge |
 | `mark function` | a function, the table so far | the table with this function's marks: what its own body does (the rows of the built-ins it calls, a write to a `mut` field, a call of a value it was given) joined with the marks of what it calls, each `writes` and `sends` carried from the callee's parameter to the argument given | loops; reads the name of a built-in |
-| `settled` | the table | how many marks are set (the measure that ends the loop) | — |
-| `as match`, `as par`, `as dropped`, `as crossing` | a node | the node as that site, or nothing. A crossing is a call whose row hands a function to a thread | judges the site |
-| `matrix of` | a `Match` | its rows and columns; the type of a column is the type on the node | guesses a type from a pattern |
-| `missing values` | the rows | nothing, or one diagnostic with one value that no row takes, written as a pattern (Maranget, algorithm I). A row with a condition takes nothing | decides what a pattern matches: `specialise` and `default` do |
-| `useless arms` | the rows | a diagnostic at each row that no value reaches after the unconditional rows before it (algorithm U) | the same |
+| `as match`, `as dropped` | a node | the node as that site, or nothing | judges the site |
 | `idle line` | a dropped line, the facts | a diagnostic when nothing in the line acts (FR-COMP-040 point 2) | decides what acts: the facts say |
-| `par conflicts` | a `Par`, the facts | a diagnostic for two lines with no path between them that reach one mutable place, one writing it; a diagnostic that names the locals of a cycle | orders the lines for running (lowering does) |
-| `mutable across` | a crossing, the facts | a diagnostic when the function handed over takes or captured a value of a mutable type (FR-COMP-037, the safety rule) | lists the built-ins that cross: their row says |
-| `use after send` | a function, the facts | a diagnostic at each use of a local after it was sent, pointing at the send; after a `Match`, what any arm sent is sent | — |
-| `idem rule`, `arch rule`, `opaque rule`, `mut rule`, `export rule` | a symbol | the diagnostics of that one rule, from its `Attrs` and `Sig` | reads another rule's attribute |
+| `idem rule`, `arch rule` | a symbol | the diagnostics of that one rule, from its `Attrs` and `Sig` | reads another rule's attribute |
 | `dropped values` | a function of T, the rows, the facts | a diagnostic at each line that is not the last, acts, gives a value and is not a `Discard` (FR-COMP-040 point 3) | decides what acts: the facts say |
+| `functions signed` (`typed`) | the signatures, the functions of T | those whose signature was read whole: one read in error was said where it is written, and what a check would say of it rests on that reading | says a fault |
+| `catalog of` (`constructors`) | the rows, the signatures | what the matrix knows of the types: the variants of each, their parts, what a member of a union holds, the type of lists, what tells whole the values of a type held as a word or a block | reads a function |
+| `program facts` (`marks`) | the rows, the functions | the facts: for each function what its body does joined with what it calls does, settled over the components of the call graph | says a fault |
+| `first of` (`marks`) | a table and a key | the table of a fold that counts | — |
+| `naming of`, `local written`, `source shown` (`wording`) | the rows or the texts of the files, a function, a local or a node | how the diagnostics of a function write its symbols, its locals and its holder; a local by the word written where it is bound; a node as it is written in its file | make a diagnostic |
+| `declaration rules` (`declarations`) | the rows, the signatures, the catalog | the faults of every declaration, each rule from its `Attrs` and `Sig` | reads a body |
+| `opaque rules` (`declarations`) | the same, the functions | a constructor or a field of an opaque type used by a function of another module; an `expand type` of it declared in another module (FR-COMP-025) | — |
+| `clauseless rules` (`declarations`) | the rows, the functions | a function declared with its signature and no clause below it | — |
+| `match faults` (`cover`) | a function, the catalog, the places of its variants | for each `Match`: one diagnostic with one value that no row takes, written as a pattern (Maranget, algorithm I; a row with a condition takes nothing), and one at each row that no value reaches after the unconditional rows before it (algorithm U); the type of a column is the type on the node | decides what a pattern matches: `specialise` and `default` do; guesses a type from a pattern |
+| `idle lines` (`marks`) | the rows, the facts, a function | a diagnostic at each line before the last that gives a value and in which nothing acts (FR-COMP-040 point 2) | decides what acts: the facts say |
+| `untold lines` (`marks`) | the rows, the facts, a function | a diagnostic at each line with no `-> ()` whose value is of a type the registry says a line does not leave with no word (`Result`; FR-COMP-014 point 4) | names the type: the registry says |
+| `tensor faults` (`tensors`) | the rows, the functions, how things are written | what is said of the elements and the shapes of tensors | changes T |
+| `text faults` (`texts`) | the rows, the signatures, the functions | what is said of values a text is asked of and that have none | changes T |
+| `arch faults` (`processors`) | the rows, the signatures, the functions | what is said of the functions written for one processor | reads the target of the build |
+| `thread faults` (`safety`) | the rows, the signatures, every function with its flows settled, the functions to say of | two lines of a `Par` with no path between them that reach one mutable place, one writing it, and the locals of a cycle; a function handed to a thread that takes or captured a value of a mutable type (FR-COMP-037); each use of a local after it was sent, pointing at the send (after a `Match`, what any arm sent is sent) | orders the lines for running (lowering does); lists the built-ins that cross: their row says |
+| `strict faults` (`strictness`) | the marks, a file of S | the strict rules of that file: its signatures, and the bodies of the clauses of each function | parses again; reads tokens or text |
+| `own functions` (`strictness`) | the files loaded, the functions | the functions of the files that no library brought | — |
 | the strict rules | a file of S | the diagnostics of that one rule of writing | parses again; reads tokens or text |
 
 ## 7. What working this out changed

@@ -72,30 +72,24 @@ loops).
 There is **no knot**: the recursion over N is in the general parts (`hand down`, `fold tree`), not in
 a function of the stage. `L` marks a leaf.
 ```
-type program                              each function, gather
-└─ type function                          line: equations → solve → typed
-   ├─ equations                           beside, joined by flat
-   │  ├─ signature equations       L
-   │  ├─ body equations                   line: hand down (sig result L, kid wants L) → each node → flat
-   │  │  └─ node equations                beside, joined by flat
-   │  │     ├─ value equations     L
-   │  │     └─ kind equations      L      one clause for each kind of node
-   │  └─ pattern equations         L      one clause for each kind of pattern
-   ├─ solve                               line: fold step → settle → leftover L
-   │  ├─ step                             choose on the kind of constraint
-   │  │  ├─ Eq: Solve.unify
-   │  │  ├─ In: in set L
-   │  │  ├─ Choose: narrow L
-   │  │  ├─ HasField: field of L
-   │  │  └─ Member: hold L
-   │  └─ settle                           until stable: defaulted → release held L
-   │     └─ defaulted                     until stable: flow → default L
-   │        └─ flow                       until stable: run → release open L
-   │           └─ run                     until stable: round
-   │              └─ round                line: Solve.take woken → fold step
-   └─ typed                               fold tree: typed node L
+type program                              line: known of L → each function: checked in → gather   (with bodies read L and operators typed L, for what a function asks of the rows)
+├─ checked in                             what type function says, retold as held by written holder L
+└─ type function                          line: signature equations L · hand down (sig result L, kid wants L) and each node: node equations L · mutable equations L, joined by flat (with read algebras L, letter reads L) → solved → t written L (with algebra meant L, signature in error L)
+   └─ solved                              line: asked now L (on fresh solve L, with fn sites L, signed letters L) → run → met last → settle → leftover L
+      ├─ run                              until stable by progress L: round L
+      ├─ met last                         line: same name equations L → posed L → fold: constraint met L
+      └─ settle                           until stable by progress L: defaulted → release held L
+         └─ defaulted                     until stable by progress L: flow → default L
+            └─ flow                       until stable by progress L: run → release open L
 ```
-`step` is shared by `solve` and `round`: it serves both and knows neither (09 §6).
+The tree as built (2026-12-27, from the joins of `front/check/compose`). What a constraint does by
+its kind (`Eq`: unify; `In`: `in set`; `Choose`: `narrow`; `HasField`: `field of`; `Member`:
+`hold`) is the inside of `constraint met`, in `solve`, which the first fold and each round both
+ask; what a node states by its kind (`value equations`, `kind equations`, the patterns) is the
+inside of `node equations`; T is written by `t written`, one leaf. Until this date the tree drew
+`equations`, `body equations`, `solve`, `step`, `round` and `typed` as joins, which no compose
+file held. `type program` and `type function` still compute as they join (they bind what they
+hand on and make two records): K2, owed with the rest of that rule.
 
 ## 5. The combiners, as compiled
 ```ridgun
@@ -152,7 +146,6 @@ Only when no default is left, a `Member` whose type had is still unknown takes t
 | `kid wants` | a node, what is wanted of it, the symbols | what is wanted of each part: its `value parts` get the node's own want; an argument of a call with one candidate gets that parameter; the body of a lambda wanted as a function gets `Returned` that result; a condition gets `Bool`; a field's value gets the field's type; every other part is `Free` | looks inside a part; solves |
 | `value equations` | a node and what is wanted of it | a node with value parts: equal to what is wanted, or, when `Free`, each value part equal to it. A node with none, and wanted: `Member` of what is wanted, with `AsResult` when it is `Returned` | knows the kind of a node beyond its `value parts` |
 | `kind equations` | a node, the symbols | the rule of its kind (the table of 05): its unknowns, and what holds between its type and those of its parts | handles what is wanted; tests the name of a function or a built-in |
-| `pattern equations` | the function | for each pattern, the rule of its kind; a constructor pattern is a `Choose` like a call | reads an expression |
 | `in set` | the solution, an `In` | bound: in the set, or a diagnostic that names the set. Unbound: the set is joined with the sets already on the unknown by their common part; one type left: bound; none: a diagnostic that names both sets; else waits | chooses among several types |
 | `narrow` | the solution, a `Choose` | keeps the candidates that fit the arguments and the result (tried, then taken back). One left: writes it for the node, and states `Member` of each argument in its parameter, or `Spread` when one tuple stands for that many parameters. None: a diagnostic with the candidates and the types found. Several: waits | prefers by order of declaration, by tier or by name; applies a default |
 | `field of` | the solution, a `HasField` | record known: the field of that type, or a diagnostic; unknown: waits | guesses a record from the name of the field |
@@ -161,7 +154,27 @@ Only when no default is left, a `Member` whose type had is still unknown takes t
 | `release held` | the solution | every `Member` that waits and whose type had is unknown becomes an equation: nothing asked for less than the type wanted | runs while a default can still apply |
 | `default` | the solution | every unknown whose set holds `Int` becomes `Int` (ADR-0029 point 7) | any other default |
 | `leftover` | the solution | the `Answer`; a diagnostic at the node of each constraint that still waits ("several declarations fit") and of each unknown still free; both become `TError` | binds anything else |
-| `typed node` | a node, its parts already typed, the answer | the node of T: its type, the chosen symbol with its instantiation, and around it the conversions the answer has for this node | decides a conversion; unifies |
+| `known of` (`givens`) | the rows, the signatures | in an `Out`, what stage 5 reads of the table: the types the language names, and the rows that act on them | reads a body |
+| `operators typed` (`givens`) | the rows, the signatures | the rows of each operator, by the symbol it is read by, each with its type as its row signs it | chooses one |
+| `bodies read` (`typed`) | the functions of N | those whose bodies are read, by the number of their symbol | reads a body |
+| `written holder` (`wording`) | the rows, a symbol | the function as a diagnostic says what it stands in | makes a diagnostic |
+| `read algebras` (`equations`) | whether a call is a contraction, what solving said of a name (or nothing yet), a body | what each node does to the axes, by its number | states an equation |
+| `letter reads` (`equations`) | what is known, a body | the reads at letters each value makes, with their letters and types, so the axes read at one letter have one size before anything is solved (FR-COMP-031 point 2) | waits for the solving |
+| `contraction called` (`equations`) | the rows, what is called | whether it is one of `@` | reads the name of a function: the row says |
+| `node equations` (`equations`) | what is known, the algebras, the letter reads, a node and what is wanted of it | the constraints of that node: what is wanted of it and the rule of its kind (05); a name of two meanings holds those of each until its local is known (FR-COMP-031 point 16) | solves; reads another node |
+| `mutable equations` (`equations`) | the nodes | a local that is set has one type, where its values meet | reads a local that is not set |
+| `same name equations` (`equations`) | the nodes | a name that several patterns joined by `or` give has one type (FR-COMP-038) | — |
+| `signed letters` (`equations`) | what is known, a function | the letters written for the variables of its signature, by number, for what is said | — |
+| `fn sites` (`equations`) | what is known, a function | the place of every node, pattern, local and variable of a type written alone in the signature, with span and type | — |
+| `fresh solve` (`unify`) | the types that make values, the notes, the sites, how names are written | the state of a group before its first equation | binds an unknown |
+| `asked now` (`unify`) | the state, constraints | the state with them posed and woken, each run when its node is the least that has any | runs one |
+| `posed` (`unify`) | the state, constraints | them, each with the next number, and the state | wakes one |
+| `constraint met` (`solve`) | what is known, the state, a posed constraint | the state after that constraint, by its kind: bound, narrowed, said, or left to wait | meets a second one; depends on who asks, the first fold or a round |
+| `round` (`solve`) | the state, what is known | the constraints woken at the least node taken and each run, until none is left | defaults; releases a `Member` |
+| `progress` (`unify`) | the state | how much is settled: the unknowns bound, the choices made, the constraints set aside or said (the measure that ends each `until stable`) | — |
+| `algebra meant` (`solve`) | the state, a node | whether the name read there is a product of the algebra of indices, once the solving has said it | decides it |
+| `t written` (`typed`) | the answer, what is asked of the rows, the algebras, the function of N, whether its signature is in error | in an `Out`, the function of T: each node with its type, the symbol chosen with its instantiation, the conversions the answer has for it, and what the verifier finds | decides a conversion; unifies |
+| `signature in error` (`typed`) | the signatures, a symbol | whether its signature holds the type of an error: it was said where it was written | says it again |
 
 ## 7. What working this out changed
 **In 05.** Stating is apart from solving, so the stating is a pure function of N and the symbols.
