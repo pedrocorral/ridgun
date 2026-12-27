@@ -246,6 +246,7 @@ fn :: read call Head [Part] Env => Out NExpr
 |---|---|---|---|
 | `head items` | the row left of `=`; the template of the clause's own symbol | the items that stand in its holes; a diagnostic where a word of the template is not in its place | looks up any other name |
 | `word pattern` | the locals; a word and its place | the locals with it bound, and the pattern; a diagnostic if this pattern already bound it | decides whether a word is a constructor (the kind of S did) |
+| `literal` (`reading`) | a place, a literal of S | the node of N; or a node in error with one fault, for 9223372036854775808 written with no minus before it | converts between number types (stage 5 does) |
 | `literal pattern` | a literal of S | the pattern | converts between number types (stage 5 does) |
 | `cut at marks` | the items of a row; the table of marks | the mark tree, by the levels and sides of the table; a diagnostic for a mark without its operand | reads a word; knows any declared name |
 | `word operator first` (in the reading of a run) | an item, the items after it, the scope | the operator, where the item spells a word operator of the table and no reading from it takes its word (04, "Reading one row", point 1) | takes a word that a reading of a name takes |
