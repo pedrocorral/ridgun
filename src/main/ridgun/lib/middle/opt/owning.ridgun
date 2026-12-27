@@ -951,8 +951,8 @@ fn :: rhs quiet MRhs MType => Bool
         | Call (Declared _) _ => True
         | Inc _ => True
         | Dec _ => True
-        | Prim (RowOp k _) _ => (row range k) != Nothing or row told at k or cannot act r or ((row scalar k) != Nothing and not (row stops k t))
-        | otherwise => cannot act r
+        | Prim (RowOp k _) _ => (row range k) != Nothing or row told at k or merely gives r t
+        | otherwise => merely gives r t
 
 -- What a function is refused for, each thing once, by the faults the walk found in it.
 fn :: walk refuses [RangeFault] => [WalkRefuses]

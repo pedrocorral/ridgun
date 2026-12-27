@@ -1,0 +1,4 @@
+# The lines of a check that are known to fail when a compiler is installed, each with the row of docs/compiler/FINDINGS.md that
+# says why: `<row> <check> <regular expression of the line, from its beginning>`. tests/may-install.sh reads it and says each that
+# failed before anything else. A line goes when its row is closed.
+E893 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes 

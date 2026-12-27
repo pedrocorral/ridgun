@@ -18,8 +18,17 @@ Every expected value comes from the language's own documents, and each case says
 - A toolchain check that needs a shell script writes it to a file in its work folder and runs `bash file.sh`. Never nest a script inside `bash -c '...'`: its `printf '...'` quotes end the outer quotes.
 - Work folders go to `~/.cache/ridgun-compiler-tests/work`. They never go to `/tmp`, which is a tmpfs with limited inodes, and never inside a repository.
 - Builds and runs are capped at 4 GB of address space and a time limit. A case without `max-ms` may run for 30 s; with `max-ms`, for that limit rounded up to whole seconds, and at least 5 s. A run past its time limit is stopped and exits with 124.
-- `tests/run_case.sh` runs each case binary. It reads the binary's CPU time from `times` and its peak resident memory from `VmHWM` in `/proc/<pid>/status`, sampled every 2 ms. Growth in the last 2 ms before the binary exits can go unseen.
+- `tests/run_case.sh` runs each case binary. It reads the binary's CPU time from `times` and its peak resident memory from the kernel when it has ended (`busybox time`).
 - The run ends with the promised behaviours that failed, then the proposals not met. It exits with 1 only if a promised behaviour failed.
+
+## Before a compiler is installed
+An install is of a binary: every check asked for ran on those very bytes, or the compiler is not installed.
+- `sh tests/checked.sh <record> <name> <binary> <command>...` runs one check. It writes the SHA-256 of the binary, the exit status and each line that fails to the record, and ends with the status of the check.
+- `sh tests/may-install.sh <binary> <record> <asked> tests/known-to-fail.txt` reads the record. It refuses when a check asked for never ran on these bytes, did not come to its end, or has a line that fails and is not in `tests/known-to-fail.txt`.
+- `tests/known-to-fail.txt` holds the lines that are known to fail, each with its row of `docs/compiler/FINDINGS.md`. They are said first: the compiler is installed with them open.
+- `sh tests/peaks.sh <installed compiler> <new compiler>` holds the peak of memory of each form of `run-points.sh` against that of the compiler installed: one KB more fails.
+- `sh tests/selfbuild.sh <installed compiler> <new compiler>` holds the instructions, the time and the peak of memory of the compiler that compiles itself, without the time of LLVM, against those of the compiler installed.
+- `tests/installed/` holds the record of each version that was installed, and what was asked of it. That of 1.1.68.188 is refused: its checks had run on an earlier build.
 
 ## A case
 ```ridgun

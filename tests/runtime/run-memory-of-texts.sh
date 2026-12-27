@@ -1,6 +1,6 @@
 #!/bin/sh
 # @seconds 1500
-# @tests TS-VM-004
+# @tests TS-VM-004, TS-COMP-047
 # aspect: memory, targets, result
 # What a text and a small object cost in memory (FR-VM-004 AC-2 to AC-5). Each case of
 # tests/cases/perf that keeps a million texts or small objects is built with the LLVM back

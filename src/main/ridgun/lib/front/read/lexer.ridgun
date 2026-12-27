@@ -12,6 +12,7 @@
 -- @implements FR-COMP-041
 -- @implements FR-COMP-039
 -- @implements FR-COMP-007
+-- @implements FR-COMP-016
 -- ============================================================
 
 module :: lexer

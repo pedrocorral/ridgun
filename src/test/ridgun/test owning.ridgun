@@ -378,7 +378,9 @@ fn :: lists opened judged => Int
         e7 = check (list every made (k => (into HeldWhole k (row 21)) == []) and made != []) "a block found for the values is filled, and is the list after"
         e8 = check (list every made (k => (into HeldOnce k (row 21)) != [] and (into HeldWhole k (Num 3)) != []) and list every (numbers saying PartBegins) (k => (into HeldWhole k (row 21)) != [])) "not of a list not asked whether it is whole, nor for another number of places, nor given by a row that says nothing of its places"
         e9 = check (list every made (k => (entry (counted (asked HeldWhole (read (block k (row 21) (filling (gone Emptied (ends)))))))) != [] and (entry (counted (asked HeldWhole (read (block k (row 21) (all (Num 0) (gone Emptied (ends)))))))) != [])) "a list whose block has the values does not go as an empty one, nor is its range emptied"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9
+        reaching = (high => entry (counted (asked HeldOnce (read (Let (InLocal 27) WordInt (carried row SAdd [row 21, Num 1]) (Let (InLocal 25) WordInt (Call (Declared (OfSym (Sym 1))) [row 23, Num 0, high, row 22]) (gone Emptied (ends))))))))
+        e10 = check ((reaching (row 21)) == [] and (reaching (row 27)) != [] and (reaching (Num 3)) != [] and (reaching (Num (-1))) != []) "its range ends at the count of the list: not one past it, nor at a number written, nor before its first item"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10
 
 -- Eight functions: 1 calls 2, which readies the pages of a block; 3 and 4 call each other; 5 puts a value in a block, and 6 calls it; 7 calls one the
 -- program does not have; 8 gives a number. With 9 and 10, a ring of which one calls 5.

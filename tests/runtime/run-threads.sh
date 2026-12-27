@@ -4,8 +4,8 @@
 # Builds the Linux x86-64 runtime object and the thread tests (threads.ll),
 # links them as an executable and runs it ROUNDS times (default 20) on all processors, on two and on one: a race
 # that shows once in a few runs is found by repetition, and which steps meet hangs on how many threads run at once. The processors the runtime reads must be
-# those the system gives the process. After each part the threads come to rest and each count of threads is that of the
-# threads in the states it names (at_rest.c), on a copy of the runtime whose counts are seen.
+# those the system gives the process. After each part the threads come to rest and each count of threads is the number of the
+# threads it names (at_rest.c), on a copy of the runtime whose words are seen.
 # Run from the repository root: sh tests/runtime/run-threads.sh [rounds]
 set -eu
 command -v cc > /dev/null 2>&1 || { echo "not run  threads: cc is not here"; exit 77; }

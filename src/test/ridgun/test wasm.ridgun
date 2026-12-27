@@ -1,5 +1,6 @@
 -- ============================================================
 -- @tests TS-COMP-026
+-- @tests TS-COMP-052
 -- src/test/ridgun/test wasm.ridgun
 -- The WebAssembly writer from its bytes (FR-COMP-026 AC1, AC2): numbers in LEB128, the code of
 -- functions of L written by hand, and a program put into a module of a runtime written by hand.

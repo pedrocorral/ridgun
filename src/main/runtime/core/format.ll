@@ -596,7 +596,7 @@ out:
 }
 
 ; A tensor of numbers: Tensor(shape=[d1, d2], data=[w1, w2, ...]), the words as the kind of the tensor
-; says (rg_t_kind, FINDINGS A52): Ints, Reals, or the elements of 1, 2 or 4 bytes (B, H, W), each as an Int. The same
+; says (rg_t_kind): Ints, Reals, or the elements of 1, 2 or 4 bytes (B, H, W), each as an Int. The same
 ; text at any depth: alone, in a List, a tuple, a constructor, a text.
 define void @rg_buf_tensor(i64 %b, i64 %v) {
 entry:

@@ -1,56 +1,55 @@
 ---
 id: TS-COMP-047
-title: Speed and memory come from general rules; each rule is measured at two sizes, in time and in peak memory
+title: Speed and memory come from general rules; each rule is measured at sizes that double, in instructions, in blocks and in peak memory
 level: functional
 covers: [FR-COMP-047]
-status: planned
-automated_in: []
+status: automated
+automated_in:
+  - tests/runtime/run-points.sh
+  - tests/runtime/run-growth.sh
+  - tests/runtime/run-lowering-size.sh
+  - tests/runtime/run-instruction-counts.sh
+  - tests/runtime/run-repeated-steps.sh
+  - tests/runtime/run-processors.sh
+  - tests/runtime/run-ranges.sh
+  - tests/runtime/run-rules.sh
+  - tests/peaks.sh
+  - tests/selfbuild.sh
+  - tests/runtime/run-memory-of-texts.sh
+  - tests/runtime/run-lint.sh
+  - tests/runtime/run-design-form.sh
+  - src/test/ridgun/test optimiser.ridgun
+  - src/test/ridgun/test laid words.ridgun
 ---
 # TS-COMP-047 — Speed and memory come from general rules
 
-The cases are written with the pass that gives each rule (`docs/compiler/design/16-optimizations.md`).
-Until then FR-COMP-011 and TS-COMP-011 hold the floor.
+Each guarantee of FR-COMP-047 has a check that runs at sizes that double and bounds how its cost grows. The optimizations themselves are in `docs/compiler/design/16-optimizations.md`. TS-COMP-079 to TS-COMP-081 hold the parts that have a document of their own (the items of a list, among others).
 
 ## Preconditions / fixtures
-- `bin/ridgunc`; run with `./bin/ridgunc run tests/run.ridgun <group>`: each case on every back end
-  of the table of targets, with a limit of time and of memory on the run.
-- A case of growth runs one step `n` times at two sizes and prints both times and both peak
-  memories; the harness bounds their ratios. It bounds no single time.
-
-## Steps / inputs
-One program for each row below. Each names `FR-COMP-047` and has the lines `aspect: speed, memory`.
+- `bin/ridgunc`, `opt`, `llc`, `ld` and python3. The groups of `tests/runtime` run from the root of the repository; the cases of `tests/cases` by `./bin/ridgunc run tests/run.ridgun <group>`, each on every back end.
+- Instructions are counted by the processor (`tests/runtime/counted.py`), the peak by the kernel for the compiler and from the tables of pages for a small program (`tests/runtime/peak.py`: the kernel gives such a one the peak of the process that starts it), and both are judged by one rule (`tests/runtime/growth.sh`): the step from 2n to 4n is under 2.4 times that from n to 2n.
+- Point 13, the peak: `tests/peaks.sh` holds each form of `run-points.sh` against the same form built by the compiler installed, before a version is installed; one KB more fails.
+- Point 11, the compiler building itself: `tests/selfbuild.sh` holds its instructions, time and peak, up to what it hands to LLVM, against those of the compiler installed, before a version is installed.
+- Blocks and counts are seen by a copy of the runtime that counts at the one place a block is made and at the two where a count moves (`run-points.sh`). Why not instructions: a block taken and given back each round grows as the rounds do, and passes any rule of growth.
+- A unit of a rule of stage 8 is asked to fail with its rule left out (`run-rules.sh`): one that holds either way says nothing. The entry of a round and the blocks that wait have it; the other rules not yet.
 
 ## Expected results (map to acceptance criteria)
-| AC | Case to write (`tests/cases/perf/…`) | Sizes | Bound |
-|---|---|---|---|
-| AC-1 | `tail_calls_between_two_functions_with_forty_arguments` | 3 000 000 rounds, each target | the memory bound of `mutual_tail_calls_3m` |
-| AC-2 | `a_text_and_a_list_grow_in_place_at_every_position` (an argument of a call that is not last; inside a constructor argument; bound to a name) | 20 000 and 200 000 steps | cost per step within a factor of two; peak memory linear in the final size |
-| AC-3 | `parts_of_every_type_are_taken_at_the_last_use`; `a_value_rebuilt_from_all_its_parts_is_the_same_block` (a record, a tuple, a constructor value, a list) | 1 000 and 200 000 steps | no block allocated per step after the first; the same block |
-| AC-4 | `a_function_of_the_user_given_a_lambda_that_captures_calls_it_directly` | 10 000 000 rounds | within 10% of the loop written by hand |
-| AC-5 | `a_parameter_read_through_a_name_is_borrowed` | 10 000 000 calls | no count of the list changes; no block left |
-| AC-6 | `ridgunc lint` on the stages after the checker | — | no condition on the text of a function's name |
-| AC-7 | the cases of FR-COMP-011 AC-4 and AC-7 with 12 parameters and 40 locals | as those cases | the same bounds |
-| AC-8 | `a_function_of_many_statements_compiles_in_linear_time`; `a_long_list_literal_compiles_in_linear_time`; the self-build | 2 000 and 8 000 statements; 8 000 and 32 000 elements | time under five times for four times the size; self-build time and peak memory not above the installed compiler's |
-| AC-9 | the gate lists, for each of points 1 to 7 and 14 to 16, a case at two sizes that names this requirement | — | none missing |
-| AC-10 | `tests/cases/perf/a_million_*` and `tests/runtime/run-memory-of-texts.sh` (they exist) | as written | each inside its bound of bytes; nothing left by the cases that make and drop |
-| AC-11 | `a_step_on_tensors_costs_the_same_however_it_is_written` (six ways of writing); `a_wide_expression_and_a_long_step_are_one_loop` (40 tensors of two types; 300 statements) | 1 000 and 100 000 rounds | a round of every way within 1.3 times the fastest; the same peak memory at both sizes; a line of `ridgunc steps` for each |
-| AC-12 | `parallel_lines_and_a_parallel_map_run_in_parallel_at_every_size` (pieces of 100 ms: two `\|\|` lines, `\|\|map` over 2, 4, 64); `a_parallel_map_of_small_pieces_is_not_slower` (4 and 100 000 elements) | as written; at least 4 free processors | 1.5 times one call; 1.1 times `map` plus 1 ms; the results of `map`; memory by processor, not by piece |
-| AC-13 | `every_write_to_a_tensor_is_seen_by_every_holder` (one, two, three dimensions; an element, a row, a column, every element) | — | the second name and the caller read the new values; no block reserved by a write whose elements need only their own place |
-
-What the installed compiler (1.1.68) does with these today, checked on 2026-12-13: two `||` lines of
-`fib 36` take 365 ms against 183 ms for one call, and `||map` over 4 elements takes the time of
-`map` (AC-12); a write of every element with two indexes is not seen by a second name or by the
-caller (AC-13); a step written under alternatives gets no line from `ridgunc steps`, and an
-expression of tensors of two types is refused at 21 (AC-11).
-
-## Ranges of parallel work (point 15; design 16 R15; FINDINGS E951, E952)
-- `tests/runtime/run-ranges.sh` → the ranges of the runtime with no compiler and no program between: every place once at every length, at the last places where two threads meet, in ranges three deep and where places wait for later ones; the last thread to sleep held between its two readings; a value that several places hold and let go at one moment goes once, one of a single holder that had two goes once, when both have let go, apart and with either thread held between the reading of the count and its step while the other lets go; a worker held as it goes to sleep, before and after nobody looks, has a range offered then, 50 rounds each; the thread that ends the last take held as soon as the take is off the list, while the range is ended and its page closed to reading; the word of the processors free above zero while the thread of a range looks at its end, on two processors, and the rest given back by the taker then; a worker called and held before it looks, and another called once the time of an answer has passed; a worker held as it ends, after its last step and before it, while places that wait for each other need one thread more than all the others; two workers held once both have read that one worker is too many, of which one ends; a range offered as a worker goes to sleep, and a worker that ends, with ten seconds to answer a call, on which no wait may hang. The parts R8 to R15 run again, each on a runtime with what it is there for left out, and fail; what a range costs when nobody comes, said.
-- `tests/runtime/run-range-rows.sh` → R1 to R3: what the verifier of held ranges takes for granted of `range offered`, `part taken`, `rest given back` and `range ended`.
-- `tests/runtime/run-processors.sh` → AC-12: light pieces nothing weighs, by the two bars; pieces that cost after light ones; eight pieces that sleep, and `||` lines that wait for a later one, on one processor; how many ranges a `||map` offers when no processor is free; the reads of the word that says somebody is free, as many after `opt` as before.
-- `tests/cases/parallel/lines_that_wait_for_what_a_later_line_sends_all_end.ridgun` → a piece may wait for another of the same form, on a target that has threads.
-- `tests/cases/parallel/on_one_thread_the_pieces_of_a_parallel_map_that_sleep_do_so_one_after_the_other.ridgun` → on a target of one thread the form is the sequential form: no piece begins on top of one that sleeps.
-- `src/test/ridgun/test owning.ridgun`, `offered judged`, `parts judged` and `part held judged` → the walk that proves each place of a range on offer done once.
-- `src/test/ridgun/test owning.ridgun`, `handles judged` and `keepers judged` → a range offered is ended on every way, once, by the function that offered it; its handle is read after that by nothing, and kept in no value.
+| AC | Where | What holds |
+|---|---|---|
+| AC-1 | `run-points.sh`, `turning`; `perf/tail_calls_of_any_number_of_parameters_keep_no_frame` | Two functions of 40 parameters that call each other last: the peak and the blocks are the same at 4 times the rounds; 3 000 000 rounds in 30 MB on each target. |
+| AC-2 | `run-points.sh`, `list_*` and `text_*`; `run-growth.sh`, a list made longer in eight forms | A list and a text grown as an argument that is not last, inside a constructor and bound to a name: the instructions grow as the rounds, the peak as the result. |
+| AC-3 | `run-points.sh`, `parts_taken`, `bag_again`, `pair_again`, `shape_again`; `perf/rebuilt_cons_pattern_is_the_matched_list` for a list | No round makes a block or moves a count: a value made again of all its parts is that value, and one made of others lies in its memory. |
+| AC-4 | `run-points.sh`, `captured` | A lambda that captures two locals, given to a function of the user: at most a tenth over the round written by hand, both back ends. |
+| AC-5 | `run-points.sh`, `read_through` | A list read through a name in a function: no count moves. |
+| AC-6 | `run-lint.sh`; `run-design-form.sh` | No condition on the text of a name after the checker. |
+| AC-7 | `run-points.sh`, `wide` | Two functions of 12 parameters and 40 locals that call each other last, read a field and give the record to a small function: no block, no count, the same peak. |
+| AC-8 | `run-growth.sh`; `run-lowering-size.sh`; the step of the gate where the compiler builds itself | Each stage and the text handed to LLVM grow as the program; what LLVM takes is held to what it was. |
+| AC-9 | this table | Points 1 to 7, 9, 14 and 16: `run-points.sh`; point 15: `run-processors.sh`. |
+| AC-10 | `perf/a_million_*`; `run-memory-of-texts.sh` | Each inside its bound of bytes. |
+| AC-11 | `run-repeated-steps.sh`; `run-points.sh`, `step_*`; `perf/a_step_written_another_way_costs_the_same` | Each way of writing a step is one loop, or `ridgunc steps` says why not; the ways are within three tenths of each other; an expression over 40 tensors of two types and a step of 300 statements too. |
+| AC-12 | `run-processors.sh`; `run-ranges.sh` | The bars of the requirement on 1, 2, 4 and 8 processors. Under a load from outside a guard alone, which is no bar of the requirement. |
+| AC-13 | `run-points.sh`, `elements_seen`, `tables_seen`, `lines_seen`; `tensors/a_write_of_every_element_of_a_matrix_is_seen_by_every_holder` | An element, a row, a column and every element written in a function are seen by a second name, and no round makes a block. |
+| AC-14 | TS-COMP-079 | The items of a list at its last use. |
 
 ## Rounds that go by more than one, and values chosen from two (FINDINGS E648, E649)
 - `tests/cases/tensors/a_round_that_goes_by_three_or_four_gives_what_each_step_gives.ridgun` → points 1 and 2: the way in whole steps, with a part of a step left, and none; `<`, `<=` and `!=`; up and down; a read with a test of its own; a number that leaves the words.

@@ -10,7 +10,7 @@ import common.compose
 import common.extremes
 
 -- ── Sets of names, places of names ──────────────────────────────────
--- One place for each of these (ADR-0018 note of 1.1.51).
+-- One place for each of these (ADR-0018).
 
 -- A set of names is the map of each of its names to nothing, `()`: what it holds is its names.
 fn :: name set has (KeyMap String ()) String => Bool

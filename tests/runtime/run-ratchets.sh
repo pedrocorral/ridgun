@@ -1,5 +1,6 @@
 #!/bin/sh
 # @tests TS-COMP-028
+# @tests TS-COMP-077
 # aspect: context, neighbours
 # The patterns docs/compiler/design/01-rules.md §9 counted down while the old code went. Each is at its
 # goal since 1.1.68.175, so none is allowed any more: a line of the hand-written files of
@@ -35,6 +36,7 @@ none() {  # none <name> <pattern> [<files that are its home>] [code: comments ar
 none "reserved names in texts" '"__[a-zA-Z]' '/lib/back/out/wasm\.ridgun$'
 none "text surgery" 'str starts with|str contains|str slice|str ends with|str char at' '/lib/front/read/(lexer|print)\.ridgun$|/lib/driver/|/lib/common/(names|span)\.ridgun$'
 none "literal tests of a text" '[=!]= "[A-Za-z_|:]' '/lib/front/read/lexer\.ridgun$|/lib/driver/settings\.ridgun$'
+none "texts as patterns from the checker on" '\| [^=]*"[A-Za-z_][^"]*"[^=]* => |     [a-z][^="]*"[A-Za-z_][^"]*"[^="]* =  ' '/lib/(common|driver|front/read|front/meaning)/|/ridgunc/' code
 none "types as text" 'parse type str|rtype to str'
 none "built-in by name at a call site" 'call number "'
 none "number sentinels" '\(0 - [12]\)'
@@ -42,6 +44,9 @@ none "history comments" 'Up to 1\.[0-9]'
 none "a value for a missing key (a map asked with one)" '(key|text|ordered|name|str) map get |ordered get ' '/lib/common/map\.ridgun$' code
 none "a value for a missing place (a list asked with one)" 'list (nth|last) or ' '/lib/common/map\.ridgun$' code
 none "findings and tasks cited in code" 'FINDINGS|RG-[0-9]+|TASK-[0-9]+'
+sources=$files; files=$(find src/main/runtime -name '*.ll' | sort)
+none "findings and tasks cited in the runtime" 'FINDINGS|RG-[0-9]+|TASK-[0-9]+'
+files=$sources
 # A group says a failure whole: what a line cuts off is what nobody can read after the run.
 cuts=$(grep -nE '(bad "|no "|echo "FAIL |echo "fault ).*(head -c ?[0-9]|head -n? ?[0-9]|cut -c ?1-[0-9])' tests/runtime/*.sh tests/editors/*.sh | grep -v '^tests/runtime/run-ratchets\.sh:')
 if [ -z "$cuts" ]; then echo "ok    ratchet a failure cut short: none"

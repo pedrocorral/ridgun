@@ -39,7 +39,7 @@ type Lending = ln_sets: KeyMap Int [KeyMap Int MName], ln_known: KeyMap Int [([(
 
 -- One code being made: its function; the set it is written for, and the one a call inside its loop that
 -- keeps a value goes to; how it holds its values.
-type LendCode = lc_number: Int, lc_set: KeyMap Int MName, lc_kept: KeyMap Int MName, lc_facts: VarFacts, lc_taken: [Bool]
+type LendCode = lc_number: Int, lc_set: KeyMap Int MName, lc_kept: KeyMap Int MName, lc_facts: VarFacts, lc_taken: FnModes
 
 -- The program with each call that keeps a value lending it: first each call of a value its body reads
 -- after is named so, which no mode changes; then, loop by loop, callers first, the codes of its
@@ -48,7 +48,7 @@ type LendCode = lc_number: Int, lc_set: KeyMap Int MName, lc_kept: KeyMap Int MN
 -- more codes than its callers ask for, and one its own calls ask for. (A code for what each call gives,
 -- turn after turn, is one for each step a parameter takes from place to place.) `rooms`: the parameters a function is to own
 -- though it keeps nothing of them.
-fn :: calls lent MProgram (MFn => [Int]) => MProgram
+fn :: calls lent MProgram (MFn => [MPlace]) => MProgram
       calls lent p rooms =
         whole = wholly kept p
         named = program again p ((fns of p) map (f => (alive named p whole f)))
@@ -70,7 +70,7 @@ fn :: calls made MBody => [(MName, [MAtom])]
         | TailCall (Declared m) xs => [(m, xs)]
         | otherwise => []
 
-fn :: lend env MProgram (MFn => [Int]) KeptWhole [[Int]] => LendEnv
+fn :: lend env MProgram (MFn => [MPlace]) KeptWhole [[Int]] => LendEnv
       lend env named rooms whole loops =
         begun = first nodes named
         inside = (with places loops) fold (acc cm => (place item cm) fold (t k => key map put t k (place index cm)) acc) MapEmpty
@@ -91,7 +91,7 @@ fn :: lend flow LendEnv ModeFlow FnNodes => ModeFlow
 
 -- The parameters a function owns when nothing is lent to it.
 fn :: own places LendEnv FnNodes => [Int]
-      own places env fnn =  ((with places (fn modes (le_program env) (le_modes env) (mfn_name (fnn_code fnn)))) filter (jo => place item jo and (place index jo) < (list len (mfn_params (fnn_code fnn))))) map (jo => place index jo)
+      own places env fnn =  ((with places (fnm_params (fn modes (le_program env) (le_modes env) (mfn_name (fnn_code fnn))))) filter (jo => place item jo)) map (jo => place index jo)
 
 fn :: turn flow LendEnv Int VarFacts Nodes ModeFlow (MAtom, Position) => ModeFlow
       turn flow env k vf nd fl (a, pos) =  pos ->
@@ -101,8 +101,8 @@ fn :: turn flow LendEnv Int VarFacts Nodes ModeFlow (MAtom, Position) => ModeFlo
         | otherwise => way flow vf nd fl (a, pos)
 
 fn :: turn given VarFacts Nodes ModeFlow MAtom Int => ModeFlow
-      turn given vf nd fl (Var q) n =  (is counted vf q, found at place (vf_params vf) (root place vf q)) ->
-        | (True, Some i) => edge added fl (held node vf nd i) n
+      turn given vf nd fl (Var q) n =  (is counted vf q, held node nd (root place vf q)) ->
+        | (True, Some i) => edge added fl i n
         | otherwise => seed added fl n
       turn given _ _ fl _ n =  seed added fl n
 
@@ -224,7 +224,7 @@ fn :: code written LendEnv Lending (KeyMap Int MName) (KeyMap Int MName) FnNodes
         f = fnn_code fnn
         vf = var facts f
         spared = (lent params m) fold (acc j => key map put acc j ()) MapEmpty
-        own = (list take (with places (fn modes (le_program env) (le_modes env) (mfn_name f))) (vf_count vf)) map (io => (place item io) and not (key map has spared (place index io)))
+        own = (with places (fnm_params (fn modes (le_program env) (le_modes env) (mfn_name f)))) map (io => (place item io) and not (key map has spared (place index io)))
         cd = LendCode (fnn_number fnn) s inner vf (ways held vf f own)
         asking = (m sites (mfn_body f) (b => calls made b)) fold (acc mx => call asked env cd acc mx) st
         written = f with mfn_name = m, mfn_body = calls mapped (mfn_body f) (g xs => called by env asking cd g xs)
@@ -260,7 +260,7 @@ fn :: places given LendEnv LendCode MName [MAtom] => [Int]
         ((with places xs) filter (jx => (param owned (mp_names (le_program env)) (le_modes env) (code named m) (place index jx)) and ((key map has kept (place index jx)) or (is lent (lc_facts cd) (lc_taken cd) (place item jx))))) map (jx => place index jx)
 
 -- A counted value the function only reads: a parameter of it that is lent, or a value read from one.
-fn :: is lent VarFacts [Bool] MAtom => Bool
+fn :: is lent VarFacts FnModes MAtom => Bool
       is lent vf taken (Var q) =  (is counted vf q) and (holding of vf taken (root place vf q)) == Lent
       is lent _ _ _ =  False
 

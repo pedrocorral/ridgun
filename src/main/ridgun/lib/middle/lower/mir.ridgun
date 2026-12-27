@@ -43,7 +43,8 @@ import front.check.matrix
 -- at label l of a join written as its ways takes for the place q its code reads (`WayPlace l q`: stage 8,
 -- `joins parted`; and place q of a condition asked for the way whose rows below are the join l, in the
 -- lowering, `places of way`): a place of its own, since the join reads q beside it, and of that way alone, since
--- a way may stand inside a way of another join that takes the same q. The value at p crossed from
+-- a way may stand inside a way of another join that takes the same q. The block that waits at the jumps to the join l is given to its
+-- code as parameter j, at the place `MadeOf BlockOf (WayPlace l (InLocal j))` (stage 8, `run reused`). The value at p crossed from
 -- one way a real is held to the other (03 §7), to be as `k` says (`Crossed k at p`: put in a number
 -- block, read into its 64 bits), bound in the code of the join `at`, or in that of no join: the code
 -- of a join and the path that jumps to it may each need it, and neither reads what the other binds.
@@ -405,7 +406,6 @@ type MMake = MadeLiteral [Int] | MadeZeros | MadeFilled | MadeOfList | MadeLanes
 fn :: makes new MRhs => Bool
       makes new r =  r ->
         | Make _ _ => True
-        | MakeTuple _ => True
         | MakeList _ => True
         | Closure _ _ => True
         | Reuse _ _ _ _ => True
@@ -549,6 +549,31 @@ type ListAsk = HeldOnce | HeldWhole
 -- Whether the build knows a value has one holder (`Sole`), or the run must ask (`Asked`) (16, R13).
 type Holders = Sole | Asked
 
+-- What a block of fixed parts is made as: a value of a constructor, or a tuple. It is said here once: a value made, one made in the block of another,
+-- and one rebuilt from all its parts are each read by it.
+type MadeAs = AsCtor Sym | AsTuple
+
+-- What the value is made as that a part is read of by this shape, and of how many parts; none where the shape is of no block of fixed parts, or of one
+-- the build makes for itself (a loop's values).
+fn :: shape built PartShape => Maybe (MadeAs, Int)
+      shape built sh =  sh ->
+        | InCtor s n _ => Some (AsCtor s, n)
+        | InTuple n => Some (AsTuple, n)
+        | InLoop _ => Nothing
+        | InList => Nothing
+        | InTensor => Nothing
+        | EveryItem => Nothing
+
+-- The shape by which a part of a value made so, of n parts, is read where it is known to be one.
+fn :: shape as made MadeAs Int => PartShape
+      shape as made (AsCtor s) n =  InCtor s n AfterTest
+      shape as made AsTuple n =  InTuple n
+
+-- The words of the block of a value made so of n parts: a block is written again for any value of its words, whatever either is made as.
+fn :: size as made MadeAs Int => Int
+      size as made (AsCtor _) n =  ctor words n
+      size as made AsTuple n =  tuple words n
+
 -- The right side of a `Let`. The memory operations are written by stage 8 alone (06, `own`): one
 -- more holder (`Inc`), one less (`Dec`), the block of a value at its last use given to a value made
 -- of the same size (`Reuse`), the parts of a value at its last use taken by their places (`Unpack`,
@@ -583,7 +608,7 @@ type AxisWay = GonePart | GoneWhole | GivenPart | GivenWhole | GivenRows Int Int
 -- The counts are atoms, so the build reads a count it knows (R6). Every range is checked inside its
 -- size where the region is made, once.
 
-type MRhs = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom] | Loop MLoop | Make Sym [MAtom] | MakeTuple [MAtom] | MakeList [MAtom] | PartOf PartShape Int Change MAtom | SetPart Sym Int MAtom MAtom | Closure MName [MAtom] | TensorRead MElem MAtom MAxes | TensorWrite MElem MAtom MAxes MAtom | RegionMade MElem [AxisWay] Bool MAtom [MAtom] | Unlowered String | TensorMade MElem MMake [MAtom] | AtWidth MElem MAtom | Inc MAtom | Dec MAtom | Reuse Holders MAtom Sym [MAtom] | Unpack Holders MAtom PartShape [MPlace] [Int] | ItemTaken MAtom MAtom MAtom | BlockFor MAtom MAtom Int MAtom | ItemsEnd MAtom MAtom RangeEnds | Shape ShapeAsk MAtom | OnLanes LaneOp [MAtom]
+type MRhs = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom] | Loop MLoop | Make MadeAs [MAtom] | MakeList [MAtom] | PartOf PartShape Int Change MAtom | SetPart Sym Int MAtom MAtom | Closure MName [MAtom] | TensorRead MElem MAtom MAxes | TensorWrite MElem MAtom MAxes MAtom | RegionMade MElem [AxisWay] Bool MAtom [MAtom] | Unlowered String | TensorMade MElem MMake [MAtom] | AtWidth MElem MAtom | Inc MAtom | Dec MAtom | Reuse Holders MAtom MadeAs [MAtom] | Unpack Holders MAtom PartShape [MPlace] [Int] | ItemTaken MAtom MAtom MAtom | BlockFor MAtom MAtom Int MAtom | ItemsEnd MAtom MAtom RangeEnds | Shape ShapeAsk MAtom | OnLanes LaneOp [MAtom]
 
 -- What is asked of the shape of a tensor, read where it lies (14 §4, R14): the size of an
 -- axis, of a list too (`AxisAsked`), the count of its elements (each an `Int`), or that it has as many axes as the sizes given
@@ -1382,8 +1407,7 @@ fn :: rhs mapped MRhs Instead => MRhs
         | Call c xs => Call (callee mapped c f) (atoms instead f xs)
         | Prim op xs => Prim op (atoms instead f xs)
         | Loop lp => Loop (loop mapped lp f)
-        | Make s xs => Make s (atoms instead f xs)
-        | MakeTuple xs => MakeTuple (atoms instead f xs)
+        | Make m xs => Make m (atoms instead f xs)
         | MakeList xs => MakeList (atoms instead f xs)
         | PartOf sh k ch a => PartOf sh k ch (atom instead f a)
         | SetPart s k a v => SetPart s k (atom instead f a) (atom instead f v)
@@ -1396,7 +1420,7 @@ fn :: rhs mapped MRhs Instead => MRhs
         | AtWidth el a => AtWidth el (atom instead f a)
         | Inc a => Inc (atom instead f a)
         | Dec a => Dec (atom instead f a)
-        | Reuse h a s xs => Reuse h (atom instead f a) s (atoms instead f xs)
+        | Reuse h a m xs => Reuse h (atom instead f a) m (atoms instead f xs)
         | Unpack h a sh ps ks => Unpack h (atom instead f a) sh (ps fold (acc q => acc :: (place mapped f q)) []) ks
         | ItemTaken x a w => ItemTaken (atom instead f x) (atom instead f a) (atom instead f w)
         | BlockFor x w k n => BlockFor (atom instead f x) (atom instead f w) k (atom instead f n)
@@ -1596,6 +1620,53 @@ fn :: known kept [Known] [(MPlace, MType)] => [Known]
 -- the walk of a held range asks that of every call (middle/opt/owning).
 fn :: entry facts MFn => [Known]
       entry facts f =  (mfn_known f) filter (k => not (owns items k))
+
+-- Whether a function knows what its entry asked: only such a function is called under conditions.
+fn :: knows asked MFn => Bool
+      knows asked f =  (entry facts f) != []
+
+-- Whether a condition holds where these facts do: it is one of them, or one of them says it. No entry asks it then (16 R19).
+fn :: is said [Known] Known => Bool
+      is said ks k =  list any ks (o => o == k or (range says o k))
+
+-- Whether a range of items a function owns says a condition. Its first number and its last lie between 0 and the count of the list, as the walk of
+-- ranges asks of every call (middle/opt/owning), so each of them is a word.
+fn :: range says Known Known => Bool
+      range says (OwnsItems _ lo (SizeIs hi) _ _) (StaysWord q) =  lo == (Var q) or hi == (Var q)
+      range says _ _ =  False
+
+-- A condition a function knows of its parameters, said of what a call gives for them; none where it gives a number written, or nothing.
+fn :: condition handed [(MPlace, MType)] [MAtom] Known => Maybe Known
+      condition handed ps xs k =
+        to = (q => place handed ps xs q)
+        k ->
+          | StaysWord q => (to q) ->
+            | Some a => Some (StaysWord a)
+            | Nothing => Nothing
+          | PlaceInside q c (SizeOf t j) => (to q, to t) ->
+            | (Some a, Some b) => Some (PlaceInside a c (SizeOf b j))
+            | otherwise => Nothing
+          | PlaceInside q c (SizeIs (Var n)) => (to q, to n) ->
+            | (Some a, Some b) => Some (PlaceInside a c (SizeIs (Var b)))
+            | otherwise => Nothing
+          | PlaceInside q c (SizeIs n) => (to q) ->
+            | Some a => Some (PlaceInside a c (SizeIs n))
+            | Nothing => Nothing
+          | SumStaysWord q r => (to q, to r) ->
+            | (Some a, Some b) => Some (SumStaysWord a b)
+            | otherwise => Nothing
+          | TwoBlocks q r => (to q, to r) ->
+            | (Some a, Some b) => Some (TwoBlocks a b)
+            | otherwise => Nothing
+          | OwnsItems _ _ _ _ _ => Nothing
+          | SharesItems _ _ _ _ => Nothing
+          | HoldsPart _ _ => Nothing
+
+-- The place a call gives for a parameter.
+fn :: place handed [(MPlace, MType)] [MAtom] MPlace => Maybe MPlace
+      place handed ps xs q =  ((zipped ps xs) filter (px => (first of pair (first of pair px)) == q)) ->
+        | ((_, Var a):_) => Some a
+        | otherwise => Nothing
 
 -- Whether a fact says that the function owns the items of a list, or shares them.
 fn :: owns items Known => Bool
@@ -1952,8 +2023,8 @@ fn :: rhs text SymNames MRhs => String
         | Prim (ListGrown AtFront t) xs => "list front{reused text [t] 0} [{atoms text name xs}]"
         | Prim (ListGrown AtBack t) xs => "list back{reused text [t] 0} [{atoms text name xs}]"
         | Loop lp => loop text name lp
-        | Make s xs => "make {sym spelled name s} [{atoms text name xs}]"
-        | MakeTuple xs => "tuple [{atoms text name xs}]"
+        | Make (AsCtor s) xs => "make {sym spelled name s} [{atoms text name xs}]"
+        | Make AsTuple xs => "tuple [{atoms text name xs}]"
         | MakeList xs => "list [{atoms text name xs}]"
         | PartOf sh k CannotChange a => "part {k}{shape text sh} {atom text name a}"
         | PartOf sh k MayChange a => "part {k}{shape text sh} mut {atom text name a}"
@@ -1967,7 +2038,8 @@ fn :: rhs text SymNames MRhs => String
         | AtWidth el a => "width {elem text el} {atom text name a}"
         | Inc a => "inc {atom text name a}"
         | Dec a => "dec {atom text name a}"
-        | Reuse h a s xs => "reuse {holders text h} {atom text name a} {sym spelled name s} [{atoms text name xs}]"
+        | Reuse h a (AsCtor s) xs => "reuse {holders text h} {atom text name a} {sym spelled name s} [{atoms text name xs}]"
+        | Reuse h a AsTuple xs => "reuse {holders text h} {atom text name a} tuple [{atoms text name xs}]"
         | Unpack h a sh ps ks => "unpack{shape text sh} {holders text h} {atom text name a} [{str join (ps map (q => mplace text name q)) " "}] parts [{str join (ks map (k => int to str k)) " "}]"
         | ItemTaken x a w => "take {atom text name x} [{atom text name a}] when {atom text name w}"
         | BlockFor x w k n => "block of {atom text name x} when {atom text name w}, else {rhs text name (row called k [n])}"
@@ -2476,7 +2548,6 @@ fn :: rhs atoms MRhs => [MAtom]
         | Prim _ xs => xs
         | Loop lp => loop atoms lp
         | Make _ xs => xs
-        | MakeTuple xs => xs
         | MakeList xs => xs
         | PartOf _ _ _ a => [a]
         | SetPart _ _ a v => [a, v]
@@ -2540,7 +2611,6 @@ fn :: part fault MRhs => [String]
         | Prim (RowCompared k _) xs => part fault (row called k xs)
         | Prim _ _ => []
         | Make _ _ => []
-        | MakeTuple _ => []
         | MakeList _ => []
         | PartOf _ _ _ _ => []
         | SetPart _ _ _ _ => []
@@ -2712,7 +2782,6 @@ fn :: last fault MPlace MRhs MBody => [String]
         | Prim _ _ => []
         | Loop _ => []
         | Make _ _ => []
-        | MakeTuple _ => []
         | MakeList _ => []
         | PartOf _ _ _ _ => []
         | SetPart _ _ _ _ => []

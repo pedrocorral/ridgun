@@ -129,12 +129,9 @@ fn :: known let MProgram InView MPlace MType MRhs MBody => MBody
           | Some (Call c ys) => last call q t c ys (known values p iv rest)
           | Some call => Let q t call (known values p iv rest)
           | Nothing => Let q t r (known values p iv rest)
-        | Make s xs => (rebuilt from iv s xs) ->
+        | Make m xs => (rebuilt from iv m xs) ->
           | Some x => atom placed p iv q t (Var x) rest
-          | Nothing => Let q t r (known values p ((iv with iv_made = put at place (iv_made iv) q r) with iv_ctor = put at place (iv_ctor iv) q s) rest)
-        | MakeTuple xs => (tuple rebuilt iv xs) ->
-          | Some x => atom placed p iv q t (Var x) rest
-          | Nothing => Let q t r (known values p (iv with iv_made = put at place (iv_made iv) q r) rest)
+          | Nothing => Let q t r (known values p (ctor made (iv with iv_made = put at place (iv_made iv) q r) q m) rest)
         | Closure _ _ => Let q t r (known values p (iv with iv_made = put at place (iv_made iv) q r) rest)
         | PartOf _ _ _ _ => Let q t r (known values p iv rest)
         | Call c xs => last call q t c xs (known values p iv rest)
@@ -449,24 +446,18 @@ fn :: part noted InView PartShape MPlace MPlace Int => InView
         | InTensor => iv
         | EveryItem => iv
 
+-- The value made at q is known to be built by its constructor, when it has one.
+fn :: ctor made InView MPlace MadeAs => InView
+      ctor made iv q (AsCtor s) =  iv with iv_ctor = put at place (iv_ctor iv) q s
+      ctor made iv _ AsTuple =  iv
+
 -- Part k of a value built in view by a constructor or as a tuple: the atom it was built with.
 fn :: part in view InView PartShape MPlace Int => Maybe MAtom
       part in view iv sh x k =  (found at place (iv_made iv) x) ->
         | Some r => r ->
-          | Make _ xs => sh ->
-            | InCtor _ _ _ => list at xs k
-            | InTuple _ => Nothing
-            | InLoop _ => Nothing
-            | InList => Nothing
-            | InTensor => Nothing
-            | EveryItem => Nothing
-          | MakeTuple xs => sh ->
-            | InTuple _ => list at xs k
-            | InCtor _ _ _ => Nothing
-            | InLoop _ => Nothing
-            | InList => Nothing
-            | InTensor => Nothing
-            | EveryItem => Nothing
+          | Make m xs => (shape built sh) ->
+            | Some (w, _) and w == m => list at xs k
+            | otherwise => Nothing
           | Use _ => Nothing
           | Call _ _ => Nothing
           | Prim _ _ => Nothing
@@ -517,15 +508,14 @@ fn :: takes all MProgram MName Int => Bool
           | Nothing => False
         | Nothing => False
 
--- A value built by constructor s from parts 0 to n - 1 of one value, in order, all of them, that is
--- known on this path to be built by s: that value. A part that can change was read with a holder of
--- its own, so it is not a part in view and the value is a new one (FR-COMP-037).
-fn :: rebuilt from InView Sym [MAtom] => Maybe MPlace
-      rebuilt from iv s xs =  (xs) ->
+-- A value made from parts 0 to n - 1 of one value, in order, all of them, as that value is made: that value (FR-COMP-047 point 4). What it is made as is
+-- said by the shape its parts were read by, which holds wherever they were read, so nothing else is asked. A part that can change was read with a
+-- holder of its own, so it is not a part in view and the value is a new one (FR-COMP-037).
+fn :: rebuilt from InView MadeAs [MAtom] => Maybe MPlace
+      rebuilt from iv m xs =  (xs) ->
         | ((Var p0):_) => (found at place (iv_part iv) p0) ->
-          | Some (x, InCtor _ n _, 0) and list len xs == n and all parts of iv x xs 0 and (found at place (iv_ctor iv) x) == Some s => Some x
-          | Some _ => Nothing
-          | Nothing => Nothing
+          | Some (x, sh, 0) and (shape built sh) == (Some (m, list len xs)) and all parts of iv x xs 0 => Some x
+          | otherwise => Nothing
         | otherwise => Nothing
 
 fn :: all parts of InView MPlace [MAtom] Int => Bool
@@ -540,15 +530,6 @@ fn :: is part InView MPlace MPlace Int => Bool
       is part iv q x j =  (found at place (iv_part iv) q) ->
         | Some (y, _, i) => y == x and i == j
         | Nothing => False
-
--- A tuple of all the parts of one tuple, in order: that tuple. The shape a part was read from says
--- of how many parts it is.
-fn :: tuple rebuilt InView [MAtom] => Maybe MPlace
-      tuple rebuilt iv xs =  (xs) ->
-        | ((Var p0):_) => (found at place (iv_part iv) p0) ->
-          | Some (x, (InTuple n), 0) and n == list len xs and all parts of iv x xs 0 => Some x
-          | otherwise => Nothing
-        | otherwise => Nothing
 
 -- ── Lists put together (16 R6) ──
 -- A row on lists written with no list made only to be taken apart: two lists whose items are in view
@@ -875,7 +856,6 @@ fn :: cannot act MRhs => Bool
       cannot act r =  r ->
         | Use _ => True
         | Make _ _ => True
-        | MakeTuple _ => True
         | MakeList _ => True
         | PartOf _ _ _ _ => True
         | Closure _ _ => True

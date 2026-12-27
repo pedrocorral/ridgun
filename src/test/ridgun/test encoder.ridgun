@@ -1,5 +1,6 @@
 -- ============================================================
 -- @tests TS-COMP-004
+-- @tests TS-COMP-052
 -- src/test/ridgun/test encoder.ridgun
 -- The x86-64 encoder, the assembler of its labels, the link of objects and the ELF file
 -- (FR-COMP-043), from their bytes.

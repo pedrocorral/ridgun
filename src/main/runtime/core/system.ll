@@ -513,7 +513,7 @@ done:
 }
 
 ; hasenv (key): True when the variable is set, also when its value is empty (`TZ=""`);
-; `sys getenv` gives "" for an empty and for an unset variable alike (1.1.14).
+; `sys getenv` gives "" for an empty and for an unset variable alike.
 define i64 @rg_env_has(i64 %k) {
 entry:
   %v = call i64 @rg_env_lookup(i64 %k)
@@ -552,6 +552,7 @@ done:
 }
 
 ; read file (path): the content, or "" when the file cannot be read.
+; @implements FR-VM-001
 define i64 @rg_read_file_text(i64 %path) {
 entry:
   %pd = call i64 @rg_str_data(i64 %path)

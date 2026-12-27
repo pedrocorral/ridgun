@@ -133,10 +133,10 @@ fn :: rhs number [MName] MRhs => Int
       rhs number own r =  r ->
         | Call c xs => hashed ([1, callee number own c] :: (atoms numbered xs))
         | Closure m xs => hashed ([2, name number own m] :: (atoms numbered xs))
-        | Make s xs => hashed ([3, sym number s] :: (atoms numbered xs))
+        | Make m xs => hashed ([3, made number m] :: (atoms numbered xs))
         | PartOf sh k _ a => hashed [4, shape number sh, k, atom key a]
         | SetPart s k a x => hashed [5, sym number s, k, atom key a, atom key x]
-        | Reuse _ a s xs => hashed ([6, atom key a, sym number s] :: (atoms numbered xs))
+        | Reuse _ a m xs => hashed ([6, atom key a, made number m] :: (atoms numbered xs))
         | Unpack _ a sh qs ks => hashed ([7, atom key a, shape number sh] :: (qs map (q => mplace key q)) :: ks)
         | Prim (RowOp n _) xs => hashed ([8, n] :: (atoms numbered xs))
         | Loop lp => hashed ([9] :: (flat ((loop_steps lp) map (st => step numbered st))) :: (atoms numbered (rhs atoms r)))
@@ -149,6 +149,11 @@ fn :: step numbered LoopStep => [Int]
       step numbered st =  st ->
         | StepOp op _ _ => [(step key st)] :: (maybe list (row carrying op))
         | otherwise => [(step key st)]
+
+-- What a block is made as: its constructor, or a tuple.
+fn :: made number MadeAs => Int
+      made number (AsCtor s) =  hashed [1, sym number s]
+      made number AsTuple =  hashed [2]
 
 -- What a part is read of: its constructor, when it has one.
 fn :: shape number PartShape => Int

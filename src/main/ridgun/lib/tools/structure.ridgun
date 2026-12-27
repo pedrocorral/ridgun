@@ -239,7 +239,7 @@ fn :: struct is signature SItemKind => Bool
 
 -- A `module ::` after a function or after another `module ::`: moving a function across it would
 -- change its module. One `module ::` above every function stays above them all (FR-TOOL-005 rule
--- 2, since 1.1.16: each file of a module in several files starts with it).
+-- 2: each file of a module in several files starts with it).
 fn :: struct module faults [SItem] Bool Bool => [Diag]
       struct module faults [] _ _ =  []
       struct module faults ((SItem at k):rest) seen_fn seen_mod =

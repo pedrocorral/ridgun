@@ -1,0 +1,16 @@
+# What is asked of the bytes of 1.1.68.189 before they are installed. The rule: a check is asked when a row of FINDINGS that this version
+# writes or changes names it; so are its units and its cases; and so is one that the gate does not run, the hundred rounds.
+# What the gate asks for what a version touches is another question, and tests/before-install.txt answers it: every group runs there
+# once, after the install, and nothing is said of a group before it has run.
+units the unit files the change touches, with those beside them
+newcases the cases the change brings, and those tests/known-to-fail.txt leaves open
+optimise E981
+repeated-steps E965
+points E967
+peaks E984, the peaks beside those of the compiler installed (FR-COMP-047 point 13)
+rules E979 E980
+processors E952
+ranges E970 E973 E977 E1005
+rounds E973, a hundred rounds, which the gate does not run
+case-runner E986
+selfbuild E987

@@ -2,6 +2,8 @@
 # @tests TS-COMP-034
 # @tests TS-TOOL-001
 # @tests TS-TOOL-007
+# @tests TS-TOOL-008
+# @tests TS-COMP-053
 # aspect: errors, result, targets, neighbours, speed, context
 # The command line of ridgunc: what it does with a word it does not know, and where its flags
 # may stand.

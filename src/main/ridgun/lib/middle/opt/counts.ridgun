@@ -32,18 +32,21 @@ import middle.opt.callgraph
 -- or the value has no count (a word, a value written in the program).
 type Holding = Owning | Lent | Uncounted
 
--- What is known of the variables of a function before any count: the type of each, the value each
--- is read from (a part that cannot change, the same value under another name), the position of each
--- parameter (those of the function from 0, `vf_count` of them, then those of its joins, `vf_ways` of
--- them, in the order of its text), the variables whose value is written in the program, the block each
--- part read from a block lies in, the parts an `Unpack` gives (each borrows from its value until the
--- `Unpack`, and holds its own after), and the position of the first parameter of each join.
-type VarFacts = vf_types: KeyMap Int [(MPlace, MType)], vf_from: KeyMap Int [(MPlace, MPlace)], vf_params: KeyMap Int [(MPlace, Int)], vf_fixed: Places, vf_block: KeyMap Int [(MPlace, BlockPart)], vf_given: Places, vf_count: Int, vf_ways: Int, vf_joins: KeyMap Int [(Label, Int)]
+-- What is known of the variables of a function before any count: a row for each place, and the parameters of each join in their order.
+type VarFacts = vf_places: KeyMap Int [(MPlace, PlaceFacts)], vf_joins: KeyMap Int [(Label, [MPlace])]
+
+-- What is known of a place, in one row, as a question of its holder asks most of it at once: its type; the value it is read from (a part that cannot change, the
+-- same value under another name); the block it is a part of; the parameter it is; whether its value is written in the program; and whether an `Unpack` gives it (it
+-- borrows from its value until the `Unpack`, and holds its own after).
+type PlaceFacts = plf_type: Maybe MType, plf_from: Maybe MPlace, plf_block: Maybe BlockPart, plf_param: ParamAs, plf_fixed: Bool, plf_given: Bool
+
+-- The parameter a place is: one of the function, by its position; one of a join; or none.
+type ParamAs = FnParam Int | JoinParam | NoParam
 
 -- A part read from a block: the value it was read from, the shape of that block, and its number.
 type BlockPart = BlockPart MPlace PartShape Int
 
-type VarEntry = TypeOf MPlace MType | FromOf MPlace MPlace | FixedOf MPlace | BlockPartOf MPlace BlockPart | GivenOf MPlace | JoinOf Label [MPlace]
+type VarEntry = BoundAs MPlace MType Origin | GivenOf MPlace | JoinOf Label [(MPlace, MType)]
 
 -- Where the value of a right side comes from: read from a variable with no count of its own, an
 -- atom of the program, or a value the operation makes, with one holder. A part that can change is
@@ -83,7 +86,6 @@ fn :: origin of MRhs => Origin
         | Call _ _ => NewValue
         | Prim _ _ => NewValue
         | Make _ _ => NewValue
-        | MakeTuple _ => NewValue
         | MakeList _ => NewValue
         | SetPart _ _ _ _ => NewValue
         | Closure _ _ => NewValue
@@ -106,17 +108,13 @@ fn :: origin of MRhs => Origin
 
 fn :: var facts MFn => VarFacts
       var facts f =
-        start = params known (mfn_params f) 0 (VarFacts MapEmpty MapEmpty MapEmpty (places none) MapEmpty (places none) (list len (mfn_params f)) 0 MapEmpty)
+        start = (with places (mfn_params f)) fold (acc iqt => param known acc (place of held (place item iqt)) (second of pair (place item iqt)) (FnParam (place index iqt))) (VarFacts MapEmpty MapEmpty)
         (m sites (mfn_body f) (x => site entries x)) fold (acc x => entry known acc x) start
-
-fn :: params known [(MPlace, MType)] Int VarFacts => VarFacts
-      params known [] _ vf =  vf
-      params known ((q, t):rest) i vf =  params known rest (i + 1) ((vf with vf_types = put at place (vf_types vf) q t) with vf_params = put at place (vf_params vf) q i)
 
 fn :: site entries MBody => [VarEntry]
       site entries b =  b ->
         | Let q t r _ => (place entries q t r) :: (given entries r)
-        | Join l ps _ _ => [JoinOf l (ps map (pt => place of held pt))] :: (ps map (pt => typed entry pt))
+        | Join l ps _ _ => [JoinOf l ps]
         | Jump _ _ => []
         | Switch _ _ _ => []
         | Ret _ => []
@@ -129,18 +127,7 @@ fn :: site entries MBody => [VarEntry]
 fn :: place entries MPlace MType MRhs => [VarEntry]
       place entries q t r =
         | q == Unread => []
-        | otherwise => [TypeOf q t] :: (origin entries q t (origin of r))
-
--- A counted value read from another is held through it; a word read is a copy, tied to nothing.
-fn :: origin entries MPlace MType Origin => [VarEntry]
-      origin entries q t (ReadFrom v) =
-        | holds count t => [FromOf q v]
-        | otherwise => []
-      origin entries q t (PartFrom (BlockPart v sh j)) =
-        | holds count t => [FromOf q v, BlockPartOf q (BlockPart v sh j)]
-        | otherwise => []
-      origin entries q _ OfProgram =  [FixedOf q]
-      origin entries _ _ NewValue =  []
+        | otherwise => [BoundAs q t (origin of r)]
 
 -- The parts an `Unpack` gives are values of their own after it, each with its holder: `source of`
 -- and `part block of` no longer find the value they were read from; the verifier still finds it, as
@@ -156,7 +143,6 @@ fn :: given entries MRhs => [VarEntry]
         | Call _ _ => []
         | Prim _ _ => []
         | Make _ _ => []
-        | MakeTuple _ => []
         | MakeList _ => []
         | SetPart _ _ _ _ => []
         | Closure _ _ => []
@@ -173,60 +159,141 @@ fn :: given entries MRhs => [VarEntry]
         | Dec _ => []
         | Reuse _ _ _ _ => []
 
-fn :: typed entry (MPlace, MType) => VarEntry
-      typed entry (q, t) =  TypeOf q t
-
 fn :: entry known VarFacts VarEntry => VarFacts
-      entry known vf (TypeOf q t) =  vf with vf_types = put at place (vf_types vf) q t
-      entry known vf (FromOf q v) =  vf with vf_from = put at place (vf_from vf) q v
-      entry known vf (FixedOf q) =  vf with vf_fixed = places add (vf_fixed vf) q
-      entry known vf (BlockPartOf q bp) =  vf with vf_block = put at place (vf_block vf) q bp
-      entry known vf (GivenOf q) =  vf with vf_given = places add (vf_given vf) q
-      entry known vf (JoinOf l qs) =
-        begin = (vf_count vf) + (vf_ways vf)
-        known = (with places qs) fold (acc iq => put at place acc (place item iq) (begin + (place index iq))) (vf_params vf)
-        vf with vf_params = known, vf_ways = (vf_ways vf) + (list len qs), vf_joins = key map grouped (vf_joins vf) (label key l) (l, begin)
+      entry known vf (BoundAs q t o) =  fact told vf q (pf => origin told (pf with plf_type = Some t) t o)
+      entry known vf (GivenOf q) =  fact told vf q (pf => pf with plf_given = True)
+      entry known vf (JoinOf l ps) =
+        told = ps fold (acc qt => param known acc (place of held qt) (second of pair qt) JoinParam) vf
+        told with vf_joins = key map grouped (vf_joins vf) (label key l) (l, (ps map (qt => place of held qt)))
 
--- The position of parameter j of a join.
-fn :: join position VarFacts Label Int => Maybe Int
-      join position vf l j =  ((key map group (vf_joins vf) (label key l)) filter (lp => first of pair lp == l)) ->
-        | ((_, begin):_) => Some (begin + j)
+-- A parameter, of the function or of a join, with its type.
+fn :: param known VarFacts MPlace MType ParamAs => VarFacts
+      param known vf q t p =  fact told vf q (pf => pf with plf_type = Some t, plf_param = p)
+
+-- A counted value read from another is held through it; a word read is a copy, tied to nothing.
+fn :: origin told PlaceFacts MType Origin => PlaceFacts
+      origin told pf t (ReadFrom v) =
+        | holds count t => pf with plf_from = Some v
+        | otherwise => pf
+      origin told pf t (PartFrom (BlockPart v sh j)) =
+        | holds count t => pf with plf_from = Some v, plf_block = Some (BlockPart v sh j)
+        | otherwise => pf
+      origin told pf _ OfProgram =  pf with plf_fixed = True
+      origin told pf _ NewValue =  pf
+
+-- The row of a place changed; a place met for the first time has a row that says nothing.
+fn :: fact told VarFacts MPlace (PlaceFacts => PlaceFacts) => VarFacts
+      fact told vf q change =
+        k = mplace key q
+        here, others = apart at q (key map group (vf_places vf) k)
+        vf with vf_places = key map put (vf_places vf) k ([(q, change here)] :: others)
+
+-- The row of q among those of one key, and the others.
+fn :: apart at MPlace [(MPlace, PlaceFacts)] => PlaceFacts [(MPlace, PlaceFacts)]
+      apart at q rows =  (rows filter (row => place of pair row == q)) ->
+        | ((_, pf):_) => (pf, (rows filter (row => place of pair row != q)))
+        | [] => (PlaceFacts Nothing Nothing Nothing NoParam False False, rows)
+
+-- The row of a place; none for one nothing binds.
+fn :: place facts VarFacts MPlace => Maybe PlaceFacts
+      place facts vf q =  found at place (vf_places vf) q
+
+-- Parameter j of a join, by its place: a jump gives its atom j to it. None where the join has no such parameter, which `verify m` says.
+fn :: join param VarFacts Label Int => Maybe MPlace
+      join param vf l j =  ((key map group (vf_joins vf) (label key l)) filter (lq => first of pair lq == l)) ->
+        | ((_, qs):_) => list at qs j
         | [] => Nothing
+
+-- The parameter a place is; none for one nothing binds.
+fn :: param of place VarFacts MPlace => ParamAs
+      param of place vf q =  (place facts vf q) ->
+        | Some pf => plf_param pf
+        | Nothing => NoParam
+
+-- Whether a place is a parameter, of the function or of a join.
+fn :: is param VarFacts MPlace => Bool
+      is param vf q =  (param of place vf q) != NoParam
+
+-- The position of a parameter of the function; none for a parameter of a join and for any other place.
+fn :: param number VarFacts MPlace => Maybe Int
+      param number vf q =  (param of place vf q) ->
+        | FnParam i => Some i
+        | JoinParam => Nothing
+        | NoParam => Nothing
 
 -- Whether a variable holds a counted value that is not written in the program.
 fn :: is counted VarFacts MPlace => Bool
-      is counted vf q =  (place holds vf q (t => holds count t)) and not (places has (vf_fixed vf) q)
+      is counted vf q =  (place facts vf q) ->
+        | Some pf => counted facts pf
+        | Nothing => False
+
+-- The same of the row of a place, for who has it already.
+fn :: counted facts PlaceFacts => Bool
+      counted facts pf =  not (plf_fixed pf) and (type asked pf (t => holds count t))
 
 -- The one reading of the type of a place: whether it is one that `asks` takes. A place no statement and no
 -- parameter binds has none: `verify m` says it where it is read, an internal error of the stage, so what is
 -- answered here then builds nothing.
 fn :: place holds VarFacts MPlace (MType => Bool) => Bool
-      place holds vf q asks =  (found at place (vf_types vf) q) ->
+      place holds vf q asks =  (place facts vf q) ->
+        | Some pf => type asked pf asks
+        | Nothing => False
+
+-- Whether the type of a row is one that `asks` takes.
+fn :: type asked PlaceFacts (MType => Bool) => Bool
+      type asked pf asks =  (plf_type pf) ->
         | Some t => asks t
         | Nothing => False
 
--- How a variable holds its value, given how the function takes its parameters.
-fn :: holding of VarFacts [Bool] MPlace => Holding
-      holding of vf ownedset q =
-        | not (is counted vf q) => Uncounted
-        | (source of vf q) != Nothing => Lent
-        | otherwise => (found at place (vf_params vf) q) ->
-          | Some i => (mode at ownedset i) ->
-            | True => Owning
-            | False => Lent
-          | Nothing => Owning
+-- How a variable holds its value, given how the function takes its parameters. A value made here has a holder of its own.
+fn :: holding of VarFacts FnModes MPlace => Holding
+      holding of vf md q =  (place facts vf q) ->
+        | Some pf => holding said md q pf
+        | Nothing => Uncounted
+
+-- How the place q holds its value, by its row.
+fn :: holding said FnModes MPlace PlaceFacts => Holding
+      holding said md q pf =
+        | not (counted facts pf) => Uncounted
+        | (source said pf) != Nothing => Lent
+        | param held md q (plf_param pf) => Owning
+        | otherwise => Lent
+
+-- Whether a counted place read from no other is owned: a parameter of the function as its position says, one of a join as its place says; any other is made
+-- here, with a holder of its own. A parameter of a join that nobody decided is an internal error of the stage (`undecided joins`), so what is read here
+-- then builds nothing.
+fn :: param held FnModes MPlace ParamAs => Bool
+      param held md _ (FnParam i) =  mode at (fnm_params md) i
+      param held md q JoinParam =  (found at place (fnm_joins md) q) != (Some False)
+      param held _ _ NoParam =  True
 
 -- The value a variable is read from, and the block a part lies in: none for a part an `Unpack`
 -- gives, which holds its own value after it.
 fn :: source of VarFacts MPlace => Maybe MPlace
-      source of vf q =
-        | places has (vf_given vf) q => Nothing
-        | otherwise => found at place (vf_from vf) q
+      source of vf q =  (place facts vf q) ->
+        | Some pf => source said pf
+        | Nothing => Nothing
+
+-- What a row says its place is read from, unless the place was given a holder of its own.
+fn :: source said PlaceFacts => Maybe MPlace
+      source said pf =
+        | plf_given pf => Nothing
+        | otherwise => plf_from pf
 
 fn :: part block of VarFacts MPlace => Maybe BlockPart
-      part block of vf q =
-        | places has (vf_given vf) q => Nothing
-        | otherwise => found at place (vf_block vf) q
+      part block of vf q =  (place facts vf q) ->
+        | Some pf and not (plf_given pf) => plf_block pf
+        | otherwise => Nothing
+
+-- The value a variable was read from, a part an `Unpack` gives after it among them.
+fn :: origin place VarFacts MPlace => Maybe MPlace
+      origin place vf q =  (place facts vf q) ->
+        | Some pf => plf_from pf
+        | Nothing => Nothing
+
+-- The parameters of the joins of a function.
+fn :: joined places VarFacts => [MPlace]
+      joined places vf =  flat ((key map pairs (vf_joins vf)) map (kr => flat ((second of pair kr) map (lq => second of pair lq))))
 
 -- The variable a variable is read from at the end of its chain: itself when it is read from none.
 fn :: root place VarFacts MPlace => MPlace
@@ -277,7 +344,6 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | Prim (ListGrown _ t) (l:xs) => [(l, operand position [] 0 t)] :: (kept all xs)
         | Prim (ListGrown _ _) [] => []
         | Make _ xs => kept all xs
-        | MakeTuple xs => kept all xs
         | MakeList xs => kept all xs
         | PartOf InList 1 _ a => [(a, GivesRest)]
         | PartOf _ _ _ a => [(a, OnlyRead)]
@@ -399,11 +465,10 @@ fn :: position taken (MAtom, Position) => Position
       position taken (_, pos) =  pos
 
 -- ── How each parameter is taken (06 own step 2; 16 R2) ──
--- By the number of each function, for each of its parameters, then of those of its joins: whether it is
--- owned.
-type Modes = Modes (KeyMap Int [Bool])
+-- By the number of each function.
+type Modes = Modes (KeyMap Int FnModes)
 
-fn :: modes table Modes => KeyMap Int [Bool]
+fn :: modes table Modes => KeyMap Int FnModes
       modes table (Modes ms) =  ms
 
 -- The parameters of g that are not j, where a copy of g that takes the items of j has them.
@@ -438,29 +503,40 @@ fn :: lent params MName => [Int]
 -- R20). The other is asked for (`wanted node`): the code of the join keeps it, a part of it, or could
 -- use its block, which it can do only when the parameters its value is read from are owned, so they
 -- are. For a parameter of the function the two are one node.
--- With the seeds and the edges, the next free node and, by the number of each function with joins, its
--- first node of their parameters and how many they are.
-type ModeFlow = flow_seeds: [Int], flow_edges: KeyMap Int [Int], flow_next: Int, flow_ways: KeyMap Int (Int, Int)
+-- With the seeds and the edges, the next free node and, by the number of each function with joins, the
+-- parameters of these with the node of each that is held.
+type ModeFlow = flow_seeds: [Int], flow_edges: KeyMap Int [Int], flow_next: Int, flow_ways: KeyMap Int [(MPlace, Int)]
 
--- The nodes of a function: the first of its parameters, and the first of those of its joins.
-type Nodes = nd_first: Int, nd_ways: Int
+-- The nodes of the parameters of a function and of its joins, by their places: the held ones, and those asked for.
+type Nodes = nd_held: KeyMap Int [(MPlace, Int)], nd_wanted: KeyMap Int [(MPlace, Int)]
 
-fn :: held node VarFacts Nodes Int => Int
-      held node vf nd i =
-        | i < (vf_count vf) => (nd_first nd) + i
-        | otherwise => (nd_ways nd) + i - (vf_count vf)
+-- The node of a place; none for a place that is no parameter.
+fn :: held node Nodes MPlace => Maybe Int
+      held node nd q =  found at place (nd_held nd) q
 
-fn :: wanted node VarFacts Nodes Int => Int
-      wanted node vf nd i =
-        | i < (vf_count vf) => (nd_first nd) + i
-        | otherwise => (nd_ways nd) + (vf_ways vf) + i - (vf_count vf)
+fn :: wanted node Nodes (Maybe MPlace) => Maybe Int
+      wanted node nd (Some q) =  found at place (nd_wanted nd) q
+      wanted node _ Nothing =  Nothing
 
--- The nodes of a function, those of its joins the next free ones.
+-- The held node of parameter j of a join.
+fn :: join node VarFacts Nodes Label Int => Maybe Int
+      join node vf nd l j =  (join param vf l j) ->
+        | Some q => held node nd q
+        | Nothing => Nothing
+
+-- The nodes of a function: those of its own parameters it has, those of its joins are the next free ones, two for each.
 fn :: nodes begun ModeFlow FnNodes VarFacts => Nodes ModeFlow
       nodes begun fl fnn vf =
-        nd = Nodes (fnn_first fnn) (flow_next fl)
-        | (vf_ways vf) == 0 => (nd, fl)
-        | otherwise => (nd, fl with flow_next = (flow_next fl) + 2 * (vf_ways vf), flow_ways = key map put (flow_ways fl) (fnn_number fnn) (flow_next fl, vf_ways vf))
+        own = nodes put MapEmpty ((with places (mfn_params (fnn_code fnn))) map (ip => (place of held (place item ip), (fnn_first fnn) + (place index ip))))
+        ways = (with places (joined places vf)) map (iq => (place item iq, (flow_next fl) + 2 * (place index iq)))
+        nd = Nodes (nodes put own ways) (nodes put own (ways map ((q, n) => (q, n + 1))))
+        (ways) ->
+          | [] => (nd, fl)
+          | (_:_) => (nd, fl with flow_next = (flow_next fl) + 2 * (list len ways), flow_ways = key map put (flow_ways fl) (fnn_number fnn) ways)
+
+-- The nodes of some places, put among those of others.
+fn :: nodes put (KeyMap Int [(MPlace, Int)]) [(MPlace, Int)] => KeyMap Int [(MPlace, Int)]
+      nodes put table qns =  qns fold (acc qn => put at place acc (first of pair qn) (second of pair qn)) table
 
 fn :: flow begun Int => ModeFlow
       flow begun n =  ModeFlow [] MapEmpty n MapEmpty
@@ -473,7 +549,7 @@ type FnNodes = fnn_number: Int, fnn_code: MFn, fnn_first: Int
 -- name, for a call, which has only the name (`param node`); and the next free node.
 type Started = st_fns: [FnNodes], st_firsts: KeyMap Int [(MName, Int)], st_next: Int
 
-fn :: modes of MProgram (MFn => [Int]) => Modes
+fn :: modes of MProgram (MFn => [MPlace]) => Modes
       modes of p rooms =
         begun = first nodes p
         firsts = st_firsts begun
@@ -513,7 +589,7 @@ fn :: whole flow (KeyMap Int [(MName, Int)]) ModeFlow FnNodes => ModeFlow
       whole flow firsts acc fnn =
         vf = var facts (fnn_code fnn)
         nd, start = nodes begun acc fnn vf
-        (m sites (mfn_body (fnn_code fnn)) (b => site positions b)) fold (fl ap => given flow firsts vf nd fl (direct param vf (position atom ap)) (position taken ap)) start
+        (m sites (mfn_body (fnn_code fnn)) (b => site positions b)) fold (fl ap => given flow firsts vf nd fl (wanted node nd (direct param vf (position atom ap))) (position taken ap)) start
 
 fn :: is kept whole KeptWhole MName Int => Bool
       is kept whole (KeptWhole firsts nodes) m j =  (param node firsts m j) ->
@@ -523,14 +599,11 @@ fn :: is kept whole KeptWhole MName Int => Bool
 fn :: started Started (Int, MFn) => Started
       started (Started fnns firsts next) (k, f) =  Started ([FnNodes k f next] :: fnns) (key map grouped firsts (mname key (mfn_name f)) (mfn_name f, next)) (next + (list len (mfn_params f)))
 
--- The modes of a function: those of its parameters, then those of the parameters of its joins.
-fn :: modes at (KeyMap Int (Int, Int)) (KeyMap Int ()) FnNodes => [Bool]
+-- The modes of a function, by the nodes that are owned.
+fn :: modes at (KeyMap Int [(MPlace, Int)]) (KeyMap Int ()) FnNodes => FnModes
       modes at ways ownedset fnn =
         own = int range (fnn_first fnn) ((fnn_first fnn) + (list len (mfn_params (fnn_code fnn)))) []
-        joined = (key map find ways (fnn_number fnn)) ->
-          | Some (w, n) => int range w (w + n) []
-          | Nothing => []
-        (own :: joined) map (i => key map has ownedset i)
+        FnModes (own map (i => key map has ownedset i)) ((key map group ways (fnn_number fnn)) fold (acc qn => put at place acc (first of pair qn) (key map has ownedset (second of pair qn))) MapEmpty)
 
 -- The functions something else than a call of the program reaches: the roots, and those a body makes a
 -- value of.
@@ -552,39 +625,40 @@ fn :: value names MBody => [MName]
         | TailCall _ _ => []
         | Stop _ => []
 
-fn :: mode flow (MFn => [Int]) (KeyMap Int [(MName, Int)]) (KeyMap Int [MName]) ModeFlow FnNodes => ModeFlow
+fn :: mode flow (MFn => [MPlace]) (KeyMap Int [(MName, Int)]) (KeyMap Int [MName]) ModeFlow FnNodes => ModeFlow
       mode flow rooms firsts byvalue acc fnn =
         f = fnn_code fnn
         vf = var facts f
         nd, start = nodes begun acc fnn vf
         seeds = (name among byvalue (mfn_name f)) ->
-          | True => int range (nd_first nd) ((nd_first nd) + (vf_count vf)) []
-          | False => (rooms f) map (i => wanted node vf nd i)
+          | True => int range (fnn_first fnn) ((fnn_first fnn) + (list len (mfn_params f))) []
+          | False => flat ((rooms f) map (q => maybe list (wanted node nd (Some q))))
         (m sites (mfn_body f) (b => [b])) fold (fl b => site flow firsts vf nd fl b) (start with flow_seeds = seeds :: (flow_seeds start))
 
 fn :: site flow (KeyMap Int [(MName, Int)]) VarFacts Nodes ModeFlow MBody => ModeFlow
       site flow firsts vf nd fl b =  b ->
         | TailCall (Declared _) _ => (end positions b) fold (acc ap => last flow firsts vf nd acc ap) fl
-        | otherwise => (site positions b) fold (acc ap => way flow vf nd (given flow firsts vf nd acc (asked param vf (position atom ap)) (position taken ap)) ap) fl
+        | otherwise => (site positions b) fold (acc ap => way flow vf nd (given flow firsts vf nd acc (wanted node nd (asked param vf (position atom ap))) (position taken ap)) ap) fl
 
 -- A value given to a join: its parameter is held when the function owns the value, or the one it is
 -- read from.
 fn :: way flow VarFacts Nodes ModeFlow (MAtom, Position) => ModeFlow
       way flow vf nd fl (Var q, ToJoin l j) =
         source = root place vf q
-        (join position vf l j, is counted vf source, found at place (vf_params vf) source) ->
-          | (Some t, True, Some i) => edge added fl (held node vf nd i) (held node vf nd t)
-          | (Some t, True, Nothing) => seed added fl (held node vf nd t)
+        (join node vf nd l j, is counted vf source, held node nd source) ->
+          | (Some n, True, Some m) => edge added fl m n
+          | (Some n, True, Nothing) => seed added fl n
           | otherwise => fl
       way flow _ _ fl _ =  fl
 
 -- The modes of the parameters of a function and of its joins, given which of its own it owns.
-fn :: ways held VarFacts MFn [Bool] => [Bool]
+fn :: ways held VarFacts MFn [Bool] => FnModes
       ways held vf f own =
+        lone = FnNodes 0 f 0
+        nd, start = nodes begun (flow begun (list len (mfn_params f))) lone vf
         seeds = ((with places own) filter (io => place item io)) map (io => place index io)
-        fl = (m sites (mfn_body f) (b => site positions b)) fold (acc ap => way flow vf (Nodes 0 (vf_count vf)) acc ap) ((flow begun 0) with flow_seeds = seeds)
-        met = nodes met fl MapEmpty
-        (int range 0 ((vf_count vf) + (vf_ways vf)) []) map (i => key map has met i)
+        fl = (m sites (mfn_body f) (b => site positions b)) fold (acc ap => way flow vf nd acc ap) (start with flow_seeds = seeds)
+        modes at (flow_ways fl) (nodes met fl MapEmpty) lone
 
 -- What one statement does with each atom it is given.
 fn :: site positions MBody => [(MAtom, Position)]
@@ -592,51 +666,51 @@ fn :: site positions MBody => [(MAtom, Position)]
         | Let _ _ r _ => rhs positions r
         | otherwise => end positions b
 
--- What a place asks of the parameter it is given (`asked param`; none when it is given something else). A place that
+-- What a place asks of the parameter it is given, by its node (`asked param`, `wanted node`; none when it is given something else). A place that
 -- keeps it, or takes it to change it, is a seed; a parameter of a function of the program or of a join, an edge from
 -- that parameter to it.
 fn :: given flow (KeyMap Int [(MName, Int)]) VarFacts Nodes ModeFlow (Maybe Int) Position => ModeFlow
       given flow _ _ _ fl Nothing _ =  fl
       given flow firsts vf nd fl (Some i) pos =  pos ->
-        | Kept => seed added fl (wanted node vf nd i)
-        | EntryTakes => seed added fl (wanted node vf nd i)
-        | RuntimeKeeps => seed added fl (wanted node vf nd i)
-        | GivesRest => seed added fl (wanted node vf nd i)
+        | Kept => seed added fl i
+        | EntryTakes => seed added fl i
+        | RuntimeKeeps => seed added fl i
+        | GivesRest => seed added fl i
         | ByMode m j => (param node firsts m j) ->
-          | Some n => edge added fl n (wanted node vf nd i)
+          | Some n => edge added fl n i
           | Nothing => fl
         | ToJoin l j => asked flow vf nd fl l j i
         | LentFirst => fl
         | OnlyRead => fl
 
--- The parameter, of the function or of a join, that a place given `a` asks something of: `a` itself, or the one the
--- counted part `a` is read from (FR-COMP-047 point 7: a parameter the callee keeps a part of is not borrowed). Owned,
+-- What a place given `a` asks something of: `a` itself, or the value the counted part `a` is read from (FR-COMP-047 point 7: a parameter the callee
+-- keeps a part of is not borrowed). Only a parameter, of the function or of a join, has a node (`wanted node`), so nothing is asked of any other. Owned,
 -- the parameter gives its parts up (`Unpack`, 16 R4) and the part moves with its one holder, so a list in a field
 -- of a value has one holder when it grows, in the body or in a function it is given to (FR-COMP-047 points 2
 -- and 3); lent, the part would get one more holder, or be copied at the change itself.
-fn :: asked param VarFacts MAtom => Maybe Int
+fn :: asked param VarFacts MAtom => Maybe MPlace
       asked param vf (Var q) =
-        | is counted vf q => found at place (vf_params vf) (root place vf q)
+        | is counted vf q => Some (root place vf q)
         | otherwise => Nothing
       asked param _ _ =  Nothing
 
--- What the code of a join asks of its parameter j, it asks of the parameter i its value is or is read
--- from.
+-- What the code of a join asks of its parameter j, it asks of the parameter its value is or is read
+-- from, whose node is i.
 fn :: asked flow VarFacts Nodes ModeFlow Label Int Int => ModeFlow
-      asked flow vf nd fl l j i =  (join position vf l j) ->
-        | Some t => edge added fl (wanted node vf nd t) (wanted node vf nd i)
-        | Nothing => seed added fl (wanted node vf nd i)
+      asked flow vf nd fl l j i =  (wanted node nd (join param vf l j)) ->
+        | Some n => edge added fl n i
+        | Nothing => seed added fl i
 
 -- ── A parameter whose block a later value could hold (06 own step 2) ──
--- The parameters a body takes apart by a constructor of n parts (a case on it, a part read of it)
--- and does not read again when, in the same run, it makes a constructor of n parts: owned, the
+-- The parameters a body takes apart as a block of so many words (a case on it, a part read of it)
+-- and does not read again when, later on the path, it makes a value of a block of as many: owned, the
 -- parameter gives that value its block (step 5); lent, the value is a new block at every call while
 -- the caller lets the old one go. The parts read of it later in the run do not count as reads: they
 -- are read first (`reads first`). The places a body reads are given with it, from the end of each path,
 -- those of a join it jumps to among them, so no body is read again for each body around it.
 type Roomy = ry_reads: Ahead, ry_params: [MPlace]
 
-fn :: rooms of MFn => [Int]
+fn :: rooms of MFn => [MPlace]
       rooms of f =
         vf = var facts f
         flat ((ry_params (roomy of vf MapEmpty MapEmpty (mfn_body f))) map (q => maybe list (direct param vf (Var q))))
@@ -647,10 +721,10 @@ fn :: roomy of VarFacts (KeyMap Int Places) (KeyMap Int [(Label, Ahead)]) MBody 
         known = lets fold (acc l => size read vf acc (rl_rhs l)) sizes
         (list reverse lets) fold (acc l => room made known joins acc l) (roomy kids vf known joins last)
 
--- The parameters taken apart so far, by the number of their parts.
+-- The parameters taken apart so far, by the words of their blocks.
 fn :: size read VarFacts (KeyMap Int Places) MRhs => KeyMap Int Places
       size read vf sizes r =  r ->
-        | PartOf (InCtor _ n _) _ _ (Var q) => param sized vf sizes q n
+        | PartOf sh _ _ (Var q) => (maybe list (size asked (shape built sh))) fold (acc n => param sized vf acc q n) sizes
         | otherwise => sizes
 
 fn :: param sized VarFacts (KeyMap Int Places) MPlace Int => KeyMap Int Places
@@ -659,13 +733,13 @@ fn :: param sized VarFacts (KeyMap Int Places) MPlace Int => KeyMap Int Places
         | otherwise => key map grown sizes n (places add (places none) q) (qs => places add qs q)
 
 fn :: case sized VarFacts (KeyMap Int Places) MAtom MTest => KeyMap Int Places
-      case sized vf sizes (Var q) (OnCtor _ n _) =  param sized vf sizes q n
+      case sized vf sizes (Var q) (OnCtor s n _) =  (maybe list (size asked (Some (AsCtor s, n)))) fold (acc k => param sized vf acc q k) sizes
       case sized _ sizes _ _ =  sizes
 
 fn :: room made (KeyMap Int Places) (KeyMap Int [(Label, Ahead)]) Roomy RunLet => Roomy
       room made known joins acc l =
         held = (rl_rhs l) ->
-          | Make _ (x:xs) => (flat ((maybe list (key map find known ((list len xs) + 1))) map (qs => places members qs))) filter (q => not (ahead has joins (ry_reads acc) q))
+          | Make m xs => (flat ((maybe list (size asked (Some (m, list len xs)))) map (n => flat ((maybe list (key map find known n)) map (qs => places members qs))))) filter (q => not (ahead has joins (ry_reads acc) q))
           | otherwise => []
         above = (read source l) ->
           | (_:_) => ry_reads acc
@@ -692,16 +766,16 @@ fn :: roomy kids VarFacts (KeyMap Int Places) (KeyMap Int [(Label, Ahead)]) MBod
 -- itself, the edge back as for any call.
 fn :: last flow (KeyMap Int [(MName, Int)]) VarFacts Nodes ModeFlow (MAtom, Position) => ModeFlow
       last flow firsts vf nd fl (a, pos) =  (a, pos) ->
-        | (Var q, ByMode m j) and is counted vf (root place vf q) => (param node firsts m j, found at place (vf_params vf) (root place vf q)) ->
-          | (Some n, Some i) => edge added (given flow firsts vf nd fl (asked param vf a) pos) (held node vf nd i) n
-          | (Some n, Nothing) => seed added (given flow firsts vf nd fl (asked param vf a) pos) n
+        | (Var q, ByMode m j) and is counted vf (root place vf q) => (param node firsts m j, held node nd (root place vf q)) ->
+          | (Some n, Some i) => edge added (given flow firsts vf nd fl (wanted node nd (asked param vf a)) pos) i n
+          | (Some n, Nothing) => seed added (given flow firsts vf nd fl (wanted node nd (asked param vf a)) pos) n
           | (Nothing, _) => fl
         | otherwise => fl
 
--- The position of a counted parameter, of the function or of a join, given as it is, not a part of it.
-fn :: direct param VarFacts MAtom => Maybe Int
+-- A counted parameter, of the function or of a join, given as it is, not a part of it.
+fn :: direct param VarFacts MAtom => Maybe MPlace
       direct param vf (Var q) =
-        | is counted vf q => found at place (vf_params vf) q
+        | (is counted vf q) and (is param vf q) => Some q
         | otherwise => Nothing
       direct param _ _ =  Nothing
 
@@ -734,11 +808,17 @@ fn :: edge added ModeFlow Int Int => ModeFlow
 -- value: it keeps everything.
 fn :: param owned (KeyMap Int [(MName, Int)]) Modes MName Int => Bool
       param owned names (Modes ms) m j =  (number under names m) ->
-        | Some k => mode at (key map group ms k) j
+        | Some k => mode at (fnm_params (modes numbered ms k)) j
         | Nothing => True
 
--- The one reading of a mode: place j of the modes of a function (`modes of` gives every function of
--- the program a mode for each of its parameters and of those of its joins). A place past them is a call
+-- The modes of function k; those of a function of no parameters where the table has none for it.
+fn :: modes numbered (KeyMap Int FnModes) Int => FnModes
+      modes numbered ms k =  (key map find ms k) ->
+        | Some md => md
+        | Nothing => FnModes [] MapEmpty
+
+-- The one reading of the mode of a parameter of a function: place j of its modes (`modes of` gives every function of
+-- the program a mode for each of its parameters). A place past them is a call
 -- with more arguments than the function takes: `mode faults` says it, an internal error of the stage, so what is read
 -- here then builds nothing.
 fn :: mode at [Bool] Int => Bool
@@ -784,10 +864,10 @@ fn :: mode of place (MAtom, Position) => [(MName, Int)]
       mode of place (_, LentFirst) =  []
       mode of place (_, OnlyRead) =  []
 
-fn :: fn modes MProgram Modes MName => [Bool]
+fn :: fn modes MProgram Modes MName => FnModes
       fn modes p (Modes ms) m =  (number of p m) ->
-        | Some k => key map group ms k
-        | Nothing => []
+        | Some k => modes numbered ms k
+        | Nothing => FnModes [] MapEmpty
 
 -- ── Where a value gets a holder and where it loses one (06 own steps 3 and 4) ──
 -- One walk from the end of each path to its start gives the variables used after each point. A
@@ -797,7 +877,7 @@ fn :: fn modes MProgram Modes MName => [Bool]
 -- its join, so the variables its join uses are used after it; `Join` code holds no loop, so one walk
 -- is exact. The walk keeps the variables that are holders and no other (`owned uses`): nothing is let go
 -- for the rest, and at each choice what one way uses and another does not is asked.
-type CountEnv = ce_program: MProgram, ce_modes: Modes, ce_facts: VarFacts, ce_owned: [Bool], ce_joins: KeyMap Int [(Label, Ahead)], ce_result: MType
+type CountEnv = ce_program: MProgram, ce_modes: Modes, ce_facts: VarFacts, ce_owned: FnModes, ce_joins: KeyMap Int [(Label, Ahead)], ce_result: MType
 
 fn :: counted function MProgram Modes MFn => MFn
       counted function p ms f =
@@ -879,8 +959,8 @@ fn :: keeps value CountEnv Position => Bool
         | Kept => True
         | EntryTakes => True
         | ByMode m j => param owned (mp_names (ce_program env)) (ce_modes env) m j
-        | ToJoin l j => (join position (ce_facts env) l j) ->
-          | Some i => mode at (ce_owned env) i
+        | ToJoin l j => (join param (ce_facts env) l j) ->
+          | Some q => holder kind env q == Owning
           | Nothing => True
         | RuntimeKeeps => False
         | GivesRest => False
@@ -1065,7 +1145,6 @@ fn :: lent row MRhs [MPlace] => MRhs [MPlace]
         | Use _ => (r, incs)
         | Call _ _ => (r, incs)
         | Make _ _ => (r, incs)
-        | MakeTuple _ => (r, incs)
         | MakeList _ => (r, incs)
         | PartOf _ _ _ _ => (r, incs)
         | SetPart _ _ _ _ => (r, incs)
@@ -1238,82 +1317,231 @@ fn :: in block of VarFacts MPlace MPlace => Bool
         | Nothing => False
 
 -- ── The block of a value at its last use given to a value of its size (06 own step 5) ──
--- A value let go whose constructor is known (made here, a case of a choice on it, or taken apart as
--- one) is taken apart, its parts let go by the shape of the constructor, and keeps its
--- block when the operations that follow it, up to the next choice, join or end, make a constructor
--- of that many parts: that value is made in it (`Reuse`). Else it is let go where it was, at its
--- last use (FR-COMP-002 point 2): no block is kept past a point where no value can take it.
-fn :: run reused (KeyMap Int [(MPlace, (Sym, Int))]) MBody => MBody
-      run reused sizes b =  reused (BlocksGiven sizes (makes ahead b MapEmpty) MapEmpty MapEmpty 0) b
+-- A value let go of which it is known what it is made as (made here, a case of a choice on it, or a part read of it) is taken apart, its parts let go by its
+-- shape, and keeps its block when some path from there makes a value whose block has as many words: that value is made in it (`Reuse`), whatever
+-- either is made as. Else it is let go where it was, at its last use (FR-COMP-002 point 2). The block waits along the path. At a choice it goes on
+-- in each way that still makes a value it can hold, and is let go at the start of the others; so no block is kept past a point where no value can take
+-- it; and where more wait than values of their size are still to be made on any path, the last given go on and the others are let go there.
+-- The code of a join gets as parameters the blocks that wait at the jumps to it, as many of each size as the jump with the most has, and a jump with fewer
+-- gives none (`NoValue`, whose word is 0, as that of a value with more holders that gave no block). Why not only up to the next choice: a value
+-- is mostly taken apart before the choice that says what is made of it, or in the ways of it with the new value made after them.
+-- How many blocks wait at a jump is known only when what stands before it is written, and its join is written with the most of all of them: so the body is gone
+-- over once to count them, and once more to write them where any waits.
+-- A block one way of a join gave none for may be none, and no value takes such a one while a sure one is let go: in the list of the blocks of a size that
+-- wait, the last given first, every sure one stands before every other. One given up on the path is sure, and comes to the front; a value made takes
+-- the front, and the back is let go. The code of a join begins with its parameters alone: a jump gives its list by columns from the front, so if the sure
+-- ones stand first in the list of each jump, the columns every jump fills with a sure one are the first; and the parameters wait in the order of their columns.
+fn :: run reused MBody => MBody
+      run reused b =
+        wanted = blocks wanted MapEmpty b
+        start = BlocksGiven MapEmpty (bkw_here wanted) MapEmpty Nothing MapEmpty
+        plain, met = reused start wanted b
+        met ->
+          | MapEmpty => plain
+          | otherwise => first of pair (reused (start with bkg_columns = Some met) wanted b)
 
--- What is known in a run of statements up to the next choice, join or end: the constructor and the
--- parts of each value; how many values of each number of parts the run still makes; the blocks that
--- wait for one of them, by the order they were given, and the orders by the number of parts, the last
--- first; the next order. The values a run makes are counted once and each is taken off as it is
--- passed, so a value let go asks one search and no walk of what follows it.
-type BlocksGiven = bkg_sizes: KeyMap Int [(MPlace, (Sym, Int))], bkg_ahead: KeyMap Int Int, bkg_waiting: KeyMap Int MPlace, bkg_of_size: KeyMap Int [Int], bkg_next: Int
+-- What is known at a point of a path: what each value is made as, and of how many parts; how many values of each size the path with the most still makes from there; the
+-- blocks that wait for one of them, by their size, the last given first, which are never more than that; the blocks the code of each join gets, once
+-- they were counted; and the most that waited at the jumps to each, counted so far.
+type BlocksGiven = bkg_made: KeyMap Int [(MPlace, (MadeAs, Int))], bkg_ahead: KeyMap Int Int, bkg_waiting: KeyMap Int [MPlace], bkg_columns: Maybe (KeyMap Int [(Label, KeyMap Int Int)]), bkg_met: KeyMap Int [(Label, KeyMap Int Int)]
 
--- Whether a block of n parts is wanted: the run makes more values of n parts than blocks wait for.
-fn :: block wanted BlocksGiven Int => Bool
-      block wanted g n =  n > 0 and (key map count (bkg_ahead g) n) > (list len (key map group (bkg_of_size g) n))
+-- How many values of each size are made on the path from a body that makes the most of it, the joins it jumps to among them; and the same of the bodies
+-- inside it: of a join its code and the rest, of a choice its ways. It only says for which blocks waiting is worth it: a body that is given none, or fewer
+-- than wait, lets the others go.
+type BlocksWanted = bkw_here: KeyMap Int Int, bkw_inside: [BlocksWanted]
 
-fn :: block waiting BlocksGiven MPlace Int => BlocksGiven
-      block waiting g x n =  g with bkg_waiting = key map put (bkg_waiting g) (bkg_next g) x, bkg_of_size = key map grouped (bkg_of_size g) n (bkg_next g), bkg_next = (bkg_next g) + 1
+-- `joins`: what is wanted from the code of each join around the body, which a jump to it goes on with.
+fn :: blocks wanted (KeyMap Int [(Label, KeyMap Int Int)]) MBody => BlocksWanted
+      blocks wanted joins b =  b ->
+        | Let _ _ (Make m xs) rest =>
+          later = blocks wanted joins rest
+          later with bkw_here = (maybe list (size asked (Some (m, list len xs)))) fold (acc n => key map counted acc n) (bkw_here later)
+        | Let _ _ _ rest => blocks wanted joins rest
+        | Join l _ code rest =>
+          inside = blocks wanted joins code
+          before = blocks wanted (key map grouped joins (label key l) (l, bkw_here inside)) rest
+          BlocksWanted (bkw_here before) [inside, before]
+        | Switch _ cases other =>
+          ways = ((cases map (c => mcase_body c)) :: (maybe list other)) map (x => blocks wanted joins x)
+          BlocksWanted (ways fold (acc w => sizes joined acc (bkw_here w)) MapEmpty) ways
+        | Jump l _ => BlocksWanted (sizes at joins l) []
+        | Ret _ => BlocksWanted MapEmpty []
+        | TailCall _ _ => BlocksWanted MapEmpty []
+        | Stop _ => BlocksWanted MapEmpty []
 
--- The last block given of n parts, and what waits without it.
-fn :: block handed BlocksGiven Int => Maybe (MPlace, BlocksGiven)
-      block handed g n =  (key map group (bkg_of_size g) n) ->
-        | (i:older) => (key map find (bkg_waiting g) i) ->
-          | Some x => Some (x, (g with bkg_waiting = key map without (bkg_waiting g) i, bkg_of_size = key map row put (bkg_of_size g) n older))
-          | Nothing => Nothing
-        | [] => Nothing
+-- The words of the block of a value made so; none of one with no parts, which has no block of its own.
+fn :: size asked (Maybe (MadeAs, Int)) => Maybe Int
+      size asked made =  made ->
+        | Some (m, n) and n > 0 => Some (size as made m n)
+        | otherwise => Nothing
 
--- A value of constructor s with n parts made at q.
-fn :: value made BlocksGiven MPlace Sym Int => BlocksGiven
-      value made g q s n =  g with bkg_sizes = put at place (bkg_sizes g) q (s, n), bkg_ahead = key map counted by (bkg_ahead g) n (-1)
+-- Of each size the more of two counts.
+fn :: sizes joined (KeyMap Int Int) (KeyMap Int Int) => KeyMap Int Int
+      sizes joined a b =  (key map pairs b) fold (acc kn => key map grown acc (first of pair kn) (second of pair kn) (n => greater of n (second of pair kn))) a
 
-fn :: reused BlocksGiven MBody => MBody
-      reused g b =  b ->
-        | Let Unread _ (Dec (Var x)) rest => (found at place (bkg_sizes g) x) ->
-          | Some (s, n) and block wanted g n => Let (MadeOf BlockOf x) BlockWord (Unpack Asked (Var x) (InCtor s n AfterTest) [] []) (reused (block waiting g (MadeOf BlockOf x) n) rest)
-          | Some _ => Let Unread WordUnit (Dec (Var x)) (reused g rest)
-          | Nothing => Let Unread WordUnit (Dec (Var x)) (reused g rest)
-        | Let Unread _ (Unpack h (Var x) sh ps ks) rest => (size unpacked (bkg_sizes g) x sh) ->
-          | Some n and block wanted g n => Let (MadeOf BlockOf x) BlockWord (Unpack h (Var x) sh ps ks) (reused (block waiting g (MadeOf BlockOf x) n) rest)
-          | Some _ => Let Unread WordUnit (Unpack h (Var x) sh ps ks) (reused g rest)
-          | Nothing => Let Unread WordUnit (Unpack h (Var x) sh ps ks) (reused g rest)
-        | Let q t (Make s xs) rest => (block handed g (list len xs)) ->
-          | Some (x, g1) => Let q t (Reuse Asked (Var x) s xs) (reused (value made g1 q s (list len xs)) rest)
-          | Nothing => Let q t (Make s xs) (reused (value made g q s (list len xs)) rest)
+-- What a table by label says of the join at l; no block where it says nothing.
+fn :: sizes at (KeyMap Int [(Label, KeyMap Int Int)]) Label => KeyMap Int Int
+      sizes at table l =  ((key map group table (label key l)) filter (lk => (first of pair lk) == l)) ->
+        | ((_, k):_) => k
+        | [] => MapEmpty
+
+-- What is wanted in the body numbered k inside one: nothing in one that is not there.
+fn :: wanted inside BlocksWanted Int => BlocksWanted
+      wanted inside w k =  (list at (bkw_inside w) k) ->
+        | Some inside => inside
+        | Nothing => BlocksWanted MapEmpty []
+
+-- The size of the block of a value made so and the shape it is taken apart by, when such a block is wanted: some path from here makes a value of the size.
+fn :: wanted block BlocksGiven (Maybe (MadeAs, Int)) => Maybe (Int, PartShape)
+      wanted block g made =  (size asked made, made) ->
+        | (Some k, Some (m, n)) and (key map count (bkg_ahead g) k) > 0 => Some (k, shape as made m n)
+        | otherwise => Nothing
+
+-- The last block given of a size, and what waits without it.
+fn :: block handed BlocksGiven Int => (Maybe MPlace) BlocksGiven
+      block handed g k =  (key map group (bkg_waiting g) k) ->
+        | (x:older) => (Some x, (g with bkg_waiting = key map row put (bkg_waiting g) k older))
+        | [] => (Nothing, g)
+
+-- The block a value made so is written in, when one waits; and what is known after it, at place q.
+fn :: value made BlocksGiven MPlace MadeAs Int => (Maybe MPlace) BlocksGiven
+      value made g q m n =  (size asked (Some (m, n))) ->
+        | Some k => block handed (made known (g with bkg_ahead = key map counted by (bkg_ahead g) k (-1)) (Var q) (Some (m, n))) k
+        | Nothing => (Nothing, g)
+
+-- What a value is made as where it is known: it is made here, a part of it was read by its shape, or a way of a choice is taken for its constructor. It is
+-- kept only while a block of its size is wanted: fewer are wanted at each point further on a path, so where none is, nothing asks for it again.
+fn :: made known BlocksGiven MAtom (Maybe (MadeAs, Int)) => BlocksGiven
+      made known g (Var x) made =  (wanted block g made, made) ->
+        | (Some _, Some mn) => g with bkg_made = put at place (bkg_made g) x mn
+        | otherwise => g
+      made known g _ _ =  g
+
+-- What a value is made as in the way a test of its constructor takes; any other test says nothing of it.
+fn :: test built (Maybe MTest) => Maybe (MadeAs, Int)
+      test built t =  t ->
+        | Some (OnCtor s n _) => Some (AsCtor s, n)
+        | otherwise => Nothing
+
+-- A body with each block that waits, or is given up in it, taken by a value or let go; and the blocks met at the jumps so far.
+fn :: reused BlocksGiven BlocksWanted MBody => MBody (KeyMap Int [(Label, KeyMap Int Int)])
+      reused g w b =  b ->
+        | Let Unread _ (Dec (Var x)) rest => (wanted block g (found at place (bkg_made g) x)) ->
+          | Some (k, sh) => given up g w x k (Unpack Asked (Var x) sh [] []) rest
+          | Nothing => bound over Unread WordUnit (Dec (Var x)) (reused g w rest)
+        | Let Unread _ (Unpack h (Var x) sh ps ks) rest => (wanted block g (shape built sh)) ->
+          | Some (k, _) => given up g w x k (Unpack h (Var x) sh ps ks) rest
+          | Nothing => bound over Unread WordUnit (Unpack h (Var x) sh ps ks) (reused g w rest)
+        | Let q t (Make m xs) rest =>
+          block, known = value made g q m (list len xs)
+          bound over q t (made in block m xs) (reused known w rest)
+        | Let q t (PartOf sh k c a) rest => bound over q t (PartOf sh k c a) (reused (made known g a (shape built sh)) w rest)
         | Let q t (Loop lp) rest =>
           gone, more = dec run rest []
           outs, spent = blocks renewed lp gone
           (spent) ->
-            | [] => Let q t (Loop lp) (reused g rest)
-            | (_:_) => Let q t (Loop (lp with loop_outs = outs)) (reused g (decs before (list reverse (gone filter (v => not (list contains spent v)))) more))
-        | Let q t r rest => Let q t r (reused g rest)
-        | Join l ps code rest => waiting let go g (Join l ps (run reused (bkg_sizes g) code) (run reused (bkg_sizes g) rest))
-        | Switch a cases fallback => waiting let go g (Switch a (cases map (c => MCase (mcase_test c) (run reused (case known (bkg_sizes g) a (mcase_test c)) (mcase_body c)))) (other kid (x => run reused (bkg_sizes g) x) fallback))
-        | Jump _ _ => waiting let go g b
-        | Ret _ => waiting let go g b
-        | TailCall _ _ => waiting let go g b
-        | Stop _ => b
+            | [] => bound over q t (Loop lp) (reused g w rest)
+            | (_:_) => bound over q t (Loop (lp with loop_outs = outs)) (reused g w (decs before (list reverse (gone filter (v => not (list contains spent v)))) more))
+        | Let q t r rest => bound over q t r (reused g w rest)
+        | Join l ps code rest =>
+          before, met = way reused g (wanted inside w 1) rest
+          columns = join columns g met l
+          params = (with places columns) map (jk => (MadeOf BlockOf (WayPlace l (InLocal ((list len ps) + (place index jk)))), place item jk))
+          inside, all = way reused ((list reverse params) fold (acc qk => block waiting acc (first of pair qk) (second of pair qk)) (g with bkg_waiting = MapEmpty, bkg_met = met)) (wanted inside w 0) code
+          (Join l (ps :: (params map (qk => (first of pair qk, BlockWord)))) inside before, all)
+        | Switch a cases other =>
+          ways, met = (with places cases) fold (acc kc => case reused g w a acc kc) ([], bkg_met g)
+          last, all = other reused (g with bkg_met = met) (wanted inside w (list len cases)) other
+          (Switch a (list reverse ways) last, all)
+        | Jump l xs =>
+          given, less = (join columns g MapEmpty l) fold (acc k => column filled acc k) ([], g)
+          (decs before (blocks left less) (Jump l (xs :: (list reverse given))), sizes met (bkg_met g) l (waiting sizes g))
+        | Ret _ => (b, bkg_met g)
+        | TailCall _ _ => (b, bkg_met g)
+        | Stop _ => (b, bkg_met g)
 
--- The number of parts of a value taken apart: known before, or the parts of the constructor its
--- shape names (a value of a type of one constructor is taken apart with no choice before it).
-fn :: size unpacked (KeyMap Int [(MPlace, (Sym, Int))]) MPlace PartShape => Maybe Int
-      size unpacked sizes x sh =  (found at place sizes x, sh) ->
-        | (Some (_, n), _) => Some n
-        | (Nothing, InCtor _ n _) => Some n
-        | (Nothing, InTuple _) => Nothing
-        | (Nothing, InLoop _) => Nothing
-        | (Nothing, InList) => Nothing
-        | (Nothing, InTensor) => Nothing
-        | (Nothing, EveryItem) => Nothing
+-- A statement before what `reused` gave of the rest.
+fn :: bound over MPlace MType MRhs (MBody, KeyMap Int [(Label, KeyMap Int Int)]) => MBody (KeyMap Int [(Label, KeyMap Int Int)])
+      bound over q t r (rest, met) =  (Let q t r rest, met)
 
-fn :: case known (KeyMap Int [(MPlace, (Sym, Int))]) MAtom MTest => KeyMap Int [(MPlace, (Sym, Int))]
-      case known sizes (Var x) (OnCtor s n _) =  put at place sizes x (s, n)
-      case known sizes _ _ =  sizes
+-- The value made in a block that waited, or in a new one.
+fn :: made in (Maybe MPlace) MadeAs [MAtom] => MRhs
+      made in (Some x) m xs =  Reuse Asked (Var x) m xs
+      made in Nothing m xs =  Make m xs
+
+-- Value x gives up its block, of k words, which waits from there on; one given before it that no value is left for is let go there.
+fn :: given up BlocksGiven BlocksWanted MPlace Int MRhs MBody => MBody (KeyMap Int [(Label, KeyMap Int Int)])
+      given up g w x k unpack rest =
+        kept, past = last given (block waiting g (MadeOf BlockOf x) k)
+        body, met = reused kept w rest
+        (Let (MadeOf BlockOf x) BlockWord unpack (decs before past body), met)
+
+fn :: block waiting BlocksGiven MPlace Int => BlocksGiven
+      block waiting g x k =  g with bkg_waiting = key map grouped (bkg_waiting g) k x
+
+-- A body that begins where w says what is wanted, with the blocks that wait it can use, and the others let go at its start.
+fn :: way reused BlocksGiven BlocksWanted MBody => MBody (KeyMap Int [(Label, KeyMap Int Int)])
+      way reused g w b =
+        kept, past = last given (g with bkg_ahead = bkw_here w)
+        body, met = reused kept w b
+        (decs before past body, met)
+
+-- Of the blocks of each size that wait, as many as values of it are still to be made, the last given; and the others, which nothing is made in.
+fn :: last given BlocksGiven => BlocksGiven [MPlace]
+      last given g =
+        sorted = (key map pairs (bkg_waiting g)) map (kxs => (first of pair kxs, second of pair kxs, key map count (bkg_ahead g) (first of pair kxs)))
+        ((g with bkg_waiting = sorted fold (acc kxn => size kept acc kxn) MapEmpty), flat (sorted map (kxn => size past kxn)))
+
+-- Of the blocks of one size that wait, the first n go on, and the others are let go.
+fn :: size kept (KeyMap Int [MPlace]) (Int, [MPlace], Int) => KeyMap Int [MPlace]
+      size kept acc (k, xs, n) =  key map row put acc k (list take xs n)
+
+-- Those of one size past the first n.
+fn :: size past (Int, [MPlace], Int) => [MPlace]
+      size past (_, xs, n) =  list drop xs n
+
+-- Way k of a choice on a, put before those done: in it a is made as its test says.
+fn :: case reused BlocksGiven BlocksWanted MAtom ([MCase], KeyMap Int [(Label, KeyMap Int Int)]) (Int, MCase) => [MCase] (KeyMap Int [(Label, KeyMap Int Int)])
+      case reused g w a (ways, met) (k, MCase t code) =
+        body, all = way reused (made known (g with bkg_met = met) a (test built (Some t))) (wanted inside w k) code
+        ([MCase t body] :: ways, all)
+
+-- The way for every other value, when the choice has one.
+fn :: other reused BlocksGiven BlocksWanted (Maybe MBody) => (Maybe MBody) (KeyMap Int [(Label, KeyMap Int Int)])
+      other reused g w (Some code) =
+        body, met = way reused g w code
+        (Some body, met)
+      other reused g _ Nothing =  (Nothing, bkg_met g)
+
+-- The sizes of the blocks the join at l gets: as they were counted, or, while they are, as `met` says.
+fn :: join columns BlocksGiven (KeyMap Int [(Label, KeyMap Int Int)]) Label => [Int]
+      join columns g met l =  (bkg_columns g) ->
+        | Some table => size columns (sizes at table l)
+        | Nothing => size columns (sizes at met l)
+
+-- The sizes of some blocks, one for each block, in the order of the sizes.
+fn :: size columns (KeyMap Int Int) => [Int]
+      size columns sizes =  flat ((key map pairs sizes) map (kn => (int range 0 (second of pair kn) []) map (_ => first of pair kn)))
+
+-- What a jump gives for one block its join gets: one that waits, or none.
+fn :: column filled ([MAtom], BlocksGiven) Int => [MAtom] BlocksGiven
+      column filled (given, g) k =  (block handed g k) ->
+        | (Some x, less) => ([Var x] :: given, less)
+        | (Nothing, less) => ([NoValue] :: given, less)
+
+-- Every block that still waits, by size.
+fn :: blocks left BlocksGiven => [MPlace]
+      blocks left g =  flat ((key map pairs (bkg_waiting g)) map (kxs => second of pair kxs))
+
+-- How many blocks of each size wait.
+fn :: waiting sizes BlocksGiven => KeyMap Int Int
+      waiting sizes g =  (key map pairs (bkg_waiting g)) fold (acc kxs => key map put acc (first of pair kxs) (list len (second of pair kxs))) MapEmpty
+
+-- The table with the blocks that wait at one more jump to l: a jump where none waits leaves it as it is.
+fn :: sizes met (KeyMap Int [(Label, KeyMap Int Int)]) Label (KeyMap Int Int) => KeyMap Int [(Label, KeyMap Int Int)]
+      sizes met table l here =  here ->
+        | MapEmpty => table
+        | otherwise => key map put table (label key l) ([(l, sizes joined (sizes at table l) here)] :: ((key map group table (label key l)) filter (lk => (first of pair lk) != l)))
 
 -- ── The block of a tensor at its last use renewed by a loop (FR-COMP-031 point 7) ──
 -- A tensor let go just after a loop that reads it only at the element it is at, and makes a new
@@ -1366,17 +1594,6 @@ fn :: renews Int (Maybe MElem) LoopOut => Bool
 
 fn :: renewed out MPlace LoopOut => LoopOut
       renewed out x (LoopOut _ k v) =  LoopOut (MOut (Renew Asked (Var x)) AtElement Nothing) k v
-
--- How many values of each number of parts the operations make up to the next choice, join or end.
-fn :: makes ahead MBody (KeyMap Int Int) => KeyMap Int Int
-      makes ahead b acc =  b ->
-        | Let _ _ (Make _ xs) rest => makes ahead rest (key map counted acc (list len xs))
-        | Let _ _ _ rest => makes ahead rest acc
-        | otherwise => acc
-
--- The blocks no value took are let go, the last given first.
-fn :: waiting let go BlocksGiven MBody => MBody
-      waiting let go g b =  decs before (list reverse ((key map pairs (bkg_waiting g)) map (kx => second of pair kx))) b
 
 -- ── Parts read first (16 R4) ──
 -- A part of a constructor or a tuple that cannot change is read right after the `Let` that binds
@@ -1679,7 +1896,7 @@ fn :: own function MProgram Modes MFn => MFn
       own function p ms f =
         done = counted function p ms f
         vf = var facts done
-        done with mfn_body = tails written (cancelled (run reused MapEmpty (parts taken vf (mfn_body done))))
+        done with mfn_body = tails written (cancelled (run reused (parts taken vf (mfn_body done))))
 
 -- ── Parts given up at once (16 R4) ──
 -- A value with a holder of its own whose parts the run reads gives every counted part up in one
@@ -1960,7 +2177,7 @@ fn :: parts reading CountEnv Ahead [MAtom] => Ahead
 -- Whether an atom names a value read from another, or one that may be a block that holds others.
 fn :: part or whole VarFacts MAtom => Bool
       part or whole vf x =  x ->
-        | Var q => place holds vf q (t => on heap t) or (found at place (vf_from vf) q) != Nothing
+        | Var q => place holds vf q (t => on heap t) or (origin place vf q) != Nothing
         | otherwise => False
 
 -- A counted part that outlasts its value (`parts lasting`) takes a holder of its own at the read
@@ -2228,7 +2445,73 @@ fn :: owned faults SymNames MProgram Modes MFn => [String]
       owned faults name p ms f =
         env = CountEnv p ms (var facts f) (fn modes p ms (mfn_name f)) MapEmpty (mfn_result f)
         start = ((mfn_params f) map (pt => place of held pt)) fold (acc q => holder born env acc q) (HeldState MapEmpty [] [] MapEmpty)
-        list reverse (held_faults (held walk name env start (mfn_body f)))
+        (list reverse (held_faults (held walk name env start (mfn_body f)))) :: (undecided joins name (ce_owned env) (mfn_body f)) :: (block faults name f)
+
+-- The counted parameters of the joins of a body that nobody decided how to take: a join written after the modes were decided says how it takes them.
+fn :: undecided joins SymNames FnModes MBody => [String]
+      undecided joins name md b =  (m sites b (x => join places x)) filter (q => (found at place (fnm_joins md) q) == Nothing) -> map (q => "nobody decided who holds {mplace text name q}, a parameter of a join")
+
+-- The counted parameters a join has.
+fn :: join places MBody => [MPlace]
+      join places (Join _ ps _ _) =  (ps filter (pt => holds count (second of pair pt))) map (pt => place of held pt)
+      join places _ =  []
+
+-- The verifier of the blocks that wait: on every path each block a value gave up is written by one value or let go, once, and goes past a join only as what
+-- a jump gives it, so none is lost and none is given twice. It reads which places hold a block from their types, once, and nothing of how `run reused` chose.
+type BlocksHeld = bkh_waiting: Places, bkh_faults: [String]
+
+-- What is wrong with the blocks of a function, the first found first.
+fn :: block faults SymNames MFn => [String]
+      block faults name f =
+        found = (block typed (mfn_params f)) :: (m sites (mfn_body f) (b => blocks bound b))
+        (found) ->
+          | [] => []
+          | (_:_) => list reverse (bkh_faults (blocks walked name (found fold (acc q => places add acc q) (places none)) (BlocksHeld (places none) []) (mfn_body f)))
+
+-- The places a statement or a join binds to a block.
+fn :: blocks bound MBody => [MPlace]
+      blocks bound (Let q BlockWord _ _) =  [q]
+      blocks bound (Join _ ps _ _) =  block typed ps
+      blocks bound _ =  []
+
+-- Those of some parameters that hold a block.
+fn :: block typed [(MPlace, MType)] => [MPlace]
+      block typed ps =  (ps filter (pt => (second of pair pt) == BlockWord)) map (pt => place of held pt)
+
+-- One path after another: a choice starts each way with the blocks that waited before it, and the code of a join with those it is given.
+fn :: blocks walked SymNames Places BlocksHeld MBody => BlocksHeld
+      blocks walked name bs h b =  b ->
+        | Let q _ r rest => blocks walked name bs (block held bs (blocks spent name bs h (rhs atoms r)) q) rest
+        | Join _ ps code rest =>
+          before = blocks walked name bs h rest
+          blocks walked name bs (ps fold (acc pt => block held bs acc (place of held pt)) (before with bkh_waiting = places none)) code
+        | Switch _ cases other => ((cases map (c => mcase_body c)) :: (maybe list other)) fold (acc x => blocks walked name bs (acc with bkh_waiting = bkh_waiting h) x) h
+        | Jump _ xs => blocks past name (blocks spent name bs h xs)
+        | Ret a => blocks past name (blocks spent name bs h [a])
+        | TailCall _ xs => blocks past name (blocks spent name bs h xs)
+        | Stop _ => h
+
+-- A place born: a block waits from then on when it holds one.
+fn :: block held Places BlocksHeld MPlace => BlocksHeld
+      block held bs h q =
+        | places has bs q => h with bkh_waiting = places add (bkh_waiting h) q
+        | otherwise => h
+
+-- Who reads a block uses it: a value written in it, a block let go, a jump that gives it.
+fn :: blocks spent SymNames Places BlocksHeld [MAtom] => BlocksHeld
+      blocks spent name bs h xs =  xs fold (acc a => block spent name bs acc a) h
+
+-- A block read is used; one that does not wait there was used before, or came past a join that was not given it.
+fn :: block spent SymNames Places BlocksHeld MAtom => BlocksHeld
+      block spent name bs h (Var x) =
+        | not (places has bs x) => h
+        | places has (bkh_waiting h) x => h with bkh_waiting = places removed (bkh_waiting h) x
+        | otherwise => h with bkh_faults = ["the block {mplace text name x} is used where it does not wait"] :: (bkh_faults h)
+      block spent _ _ h _ =  h
+
+-- A path that ends here with a block that still waits loses it.
+fn :: blocks past SymNames BlocksHeld => BlocksHeld
+      blocks past name h =  h with bkh_faults = ((places members (bkh_waiting h)) map (x => "the block {mplace text name x} is neither used nor let go")) :: (bkh_faults h)
 
 fn :: holders at (KeyMap Int [(MPlace, HeldHere)]) MPlace => HeldHere
       holders at now q =  (found at place now q) ->
@@ -2309,7 +2592,6 @@ fn :: sole checked SymNames CountEnv HeldState MRhs => HeldState
         | Call _ _ => st
         | Prim _ _ => st
         | Make _ _ => st
-        | MakeTuple _ => st
         | MakeList _ => st
         | PartOf _ _ _ _ => st
         | SetPart _ _ _ _ => st
@@ -2376,7 +2658,7 @@ fn :: holder gained HeldState MPlace Int => HeldState
 fn :: is alive CountEnv (KeyMap Int [(MPlace, HeldHere)]) MPlace => Bool
       is alive env now v =
         | (held count now v) > 0 => True
-        | otherwise => (found at place (vf_from (ce_facts env)) v) ->
+        | otherwise => (origin place (ce_facts env) v) ->
           | Some w and holder kind env w == Uncounted => True
           | Some w => is alive env now w
           | Nothing => holder kind env v == Lent
@@ -2394,7 +2676,6 @@ fn :: rhs gains MRhs => [MPlace]
         | Call _ _ => []
         | Prim _ _ => []
         | Make _ _ => []
-        | MakeTuple _ => []
         | MakeList _ => []
         | PartOf _ _ _ _ => []
         | SetPart _ _ _ _ => []

@@ -1,5 +1,5 @@
 #!/bin/sh
-# @tests TS-COMP-056
+# @tests TS-COMP-056, TS-COMP-048
 # aspect: result, errors, neighbours, targets, speed, memory, context
 # Stage 1b of the reading (front/read/layout, 04 and 08 step 1): the tokens of one file with the
 # made tokens of one off-side rule, beside its unit checks (src/test/ridgun/test layout.ridgun):

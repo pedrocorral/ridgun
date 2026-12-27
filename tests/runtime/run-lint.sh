@@ -1,5 +1,5 @@
 #!/bin/sh
-# @tests TS-COMP-060
+# @tests TS-COMP-060, TS-COMP-047
 # @tests TS-COMP-050
 # aspect: result, errors, neighbours, targets, speed, memory, context
 # `ridgunc lint --root DIR FILES` (01 §9; 08 step 1f): the rules the compiler keeps for its own code,

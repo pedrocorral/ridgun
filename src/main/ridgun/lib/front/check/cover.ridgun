@@ -39,11 +39,12 @@ fn :: written for all [Span] (TExpr, MatchKind) => TExpr MatchKind
       written for all variants (TExpr at id ty (TEMatch es arms), OfClauses) =  (TExpr at id ty (TEMatch es (arms filter (a => not (list any variants (v => lies inside (arm span a) v))))), OfClauses)
       written for all _ m =  m
 
--- A node as a match with its kind, or nothing.
+-- A node as a match with its kind, or nothing. The body of a function is the match of its clauses on its parameters (`function of clauses`), of no value when
+-- it has none; so that is asked first, and any other match of no value is a block of guards.
 fn :: as match TFn TExpr => [(TExpr, MatchKind)]
       as match f e =  (tx_is e) ->
-        | TEMatch [] _ => [(e, OfGuards)]
         | TEMatch es _ and (tx_id e) == (tx_id (tfn_body f)) and (es map (x => local of x)) == ((tfn_params f) map (l => Some l)) => [(e, OfClauses)]
+        | TEMatch [] _ => [(e, OfGuards)]
         | TEMatch _ _ => [(e, OfAlternatives)]
         | TELit _ => []
         | TELocal _ => []
@@ -290,6 +291,7 @@ fn :: first named (Maybe Local) (Maybe Local) => Maybe Local
       first named Nothing y =  y
 
 fn :: after some values Naming MatchKind Row => String
+      after some values _ OfClauses (Row [] _ _ _ _) =  "this clause is never reached: the function has no parameters, so the clause before it is always the one that runs; remove it"
       after some values nm OfClauses r =  "the clause with the patterns '{pats text nm OfClauses r}' is never reached: the clauses before it take every value it takes; remove it, or write it before the clause that takes those values"
       after some values nm OfAlternatives r =  "the alternative '{pats text nm OfAlternatives r}' is never reached: the alternatives before it take every value it takes; remove it, or write it before the alternative that takes those values"
       after some values nm OfGuards _ =  "`| otherwise =>` ends the block: a guard or an alternative written after it is never reached"

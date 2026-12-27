@@ -1,0 +1,11 @@
+-- @tests TS-COMP-048
+-- aspect: errors
+-- case: a line that starts with `->` at the column of its block is a new line, with nothing before its pipe; it does not go on with the line above
+-- source: FR-COMP-048 AC-4
+-- expect-build-error: nothing stands before this pipe
+
+fn :: main => ()
+      main =
+        a = [1, 2] map (x => x + 2)
+        -> filter (x => x > 3)
+        echo a

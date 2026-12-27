@@ -69,6 +69,11 @@
 #                        passed or failed by where it stopped (FINDINGS E470). Why not `perf stat`:
 #                        it counts the programs a run starts, or with --no-inherit leaves out its
 #                        threads. One counter for every check.
+#   exact_kb RUN n       the peak resident memory of a program of one thread, in KB, counted from its pages
+#                        (tests/runtime/peak.py): the same number at each run. For a program that takes a
+#                        few MB or less, of which `peak_kb` sees nothing under the 1 500 KB and more of
+#                        the program that starts it (FINDINGS E985); a text beginning with "no-" when
+#                        there is no measure;
 #   peak_kb RUN n        the peak resident memory of `RUN n` and of what it starts, in KB, as the
 #                        kernel gives it when the run ends (`busybox time -v`, from wait4), with
 #                        transparent huge pages off for the run (tests/runtime/nothp.py);
@@ -174,6 +179,11 @@ self_kb() {
 }
 
 growth_tools=${repo:-$PWD}/tests/runtime
+
+exact_kb() {
+  command -v python3 > /dev/null 2>&1 || { echo "no-python3"; return; }
+  (under="timeout 120 python3 -I $growth_tools/peak.py"; "$1" "$2") 2>&1 > /dev/null | sed 's/^\([0-9][0-9]*\) [0-9][0-9]*$/\1/' | tail -1
+}
 
 peak_kb() {
   command -v busybox > /dev/null 2>&1 || { echo "no-busybox"; return; }

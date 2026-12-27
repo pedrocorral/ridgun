@@ -10,6 +10,7 @@
 -- `||` lines and quotas are written with what the knot already has (13 §7): the lines of one group
 -- are lambdas run by one call of the runtime, a quota is enter, its body bound, leave.
 -- @implements FR-COMP-047
+-- @implements FR-COMP-013
 -- ============================================================
 
 module :: lowering
@@ -597,7 +598,7 @@ fn :: back made WordsHeld MPlace MCallee Sig [MAtom] (MRhs => MBody) => MBody
       back made ws q c g hs rest =  (given as ws (sig_result g)) ->
         | AsHeld => rest (Call c hs)
         | AsLanes el n => Let (MadeAt BackLanes q 0) (Lanes el n) (Call c hs) (rest (TensorMade el MadeLanes [Var (MadeAt BackLanes q 0)]))
-        | AsJoined el ns => Let (all parts place q ns) (Lanes el (lanes sum ns)) (Call c hs) (parts picked q el (all parts place q ns) 0 0 ns (rest (MakeTuple ((with places ns) map (jn => Var (MadeAt BackPart q (place index jn)))))))
+        | AsJoined el ns => Let (all parts place q ns) (Lanes el (lanes sum ns)) (Call c hs) (parts picked q el (all parts place q ns) 0 0 ns (rest (Make AsTuple ((with places ns) map (jn => Var (MadeAt BackPart q (place index jn)))))))
 
 -- The groups a call of signature g takes, each read as its lanes at place `Handed q j` before the
 -- call; `call` is given the atoms the call hands.
@@ -948,7 +949,7 @@ fn :: library tupled TExpr [MAtom] LEnv ([MAtom] LEnv => MBody) => MBody
             | Some c and lc_rest c and n > lc_operands c =>
               lead = (lc_operands c) - 1
               at = OfStep (tx_id e) ((list len args) + 2)
-              Let at Counted (MakeTuple (list drop xs lead)) (rest ((list take xs lead) :: [Var at]) env)
+              Let at Counted (Make AsTuple (list drop xs lead)) (rest ((list take xs lead) :: [Var at]) env)
             | plain => rest xs env
           | (Nothing, _) => rest xs env
         | otherwise => rest xs env
@@ -1222,7 +1223,7 @@ fn :: quota left TExpr ScopeKind MCallee MAtom MAtom Goes LEnv => MBody
             | otherwise => unlowered at n "the value of a quota has no constructors named {kept} and {over}" (deliver k (Call exit [a, v]) e env)
 
 fn :: quota choice Int MCallee MAtom MAtom Sym Sym Goes LEnv => MBody
-      quota choice n exit a v c d k env =  Let (OfStep n 1) WordBool (Call exit [a]) (Switch (Var (OfStep n 1)) [MCase (OnBool True) (Let (OfStep n 2) Counted (Make c [v]) (goes with k (Var (OfStep n 2)) env))] (Some (Let (OfStep n 3) Counted (Make d []) (goes with k (Var (OfStep n 3)) env))))
+      quota choice n exit a v c d k env =  Let (OfStep n 1) WordBool (Call exit [a]) (Switch (Var (OfStep n 1)) [MCase (OnBool True) (Let (OfStep n 2) Counted (Make (AsCtor c) [v]) (goes with k (Var (OfStep n 2)) env))] (Some (Let (OfStep n 3) Counted (Make (AsCtor d) []) (goes with k (Var (OfStep n 3)) env))))
 
 -- An atom given where a node goes that is no code to make once: back, or to a join.
 fn :: goes with Goes MAtom LEnv => MBody
@@ -1629,7 +1630,7 @@ fn :: step called WordsHeld Int Bool [Type] Type [MAtom] => MBody
         step = Through (Var (OfStep n 0)) (sig asked ws ps res)
         given = OfStep n (k + 1)
         pair = OfStep n (k + 2)
-        | twice => Let given (held as ws res) (Call step xs) (Let pair Counted (MakeTuple [Var given, Var given]) (Ret (Var pair)))
+        | twice => Let given (held as ws res) (Call step xs) (Let pair Counted (Make AsTuple [Var given, Var given]) (Ret (Var pair)))
         | otherwise => TailCall step xs
 
 -- Whether the function value of s given values of the types ts is s itself with them: s is a function
@@ -1886,7 +1887,7 @@ fn :: rhs of LEnv TExpr [MAtom] => NodeMade
         | TERef _ _ => bare (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id e)) [])
         | TEApply _ _ => bare (Unlowered "an application is lowered with no function")
         | TELambda _ _ => bare (Closure (LambdaIn (tfn_sym (le_fn env)) (tx_id e)) ((taken from around e) map (p => place atom env p)))
-        | TETuple _ => bare (MakeTuple atoms)
+        | TETuple _ => bare (Make AsTuple atoms)
         | TEList _ => bare (MakeList atoms)
         | TEUpdate x fields => bare (update rhs env (tx_id e) x fields atoms)
         | TEFieldOf x fd => (atoms) ->
@@ -3176,7 +3177,7 @@ fn :: field place LEnv Type Sym => Maybe (Sym, Int, Int)
 fn :: update rhs LEnv Int TExpr [TField] [MAtom] => MRhs
       update rhs env n x fields atoms =  (tx_ty x, atoms) ->
         | (TCon t _, (_:given)) => (record of type env t) ->
-          | Some (c, fs) => Make c ((with places fs) map (jf => kept or given fields given n (HeadCtor c (list len fs)) jf))
+          | Some (c, fs) => Make (AsCtor c) ((with places fs) map (jf => kept or given fields given n (HeadCtor c (list len fs)) jf))
           | Nothing => Unlowered "a record is updated whose type is no record"
         | otherwise => Unlowered "an update is lowered of no record"
 
@@ -3300,7 +3301,7 @@ fn :: set local TExpr => [Int]
 -- When one pattern over several values names what it matches, the values are made that tuple first.
 fn :: with values Int [MAtom] [TArm] Goes LEnv => MBody
       with values n atoms arms k env =
-        | (list len atoms) > 1 and list any (arm ways arms) (w => names the values (way_pats w)) => Let (OfValues n) Counted (MakeTuple atoms) (arm joins n atoms arms k env)
+        | (list len atoms) > 1 and list any (arm ways arms) (w => names the values (way_pats w)) => Let (OfValues n) Counted (Make AsTuple atoms) (arm joins n atoms arms k env)
         | otherwise => arm joins n atoms arms k env
 
 -- Each arm's code is a join whose parameters are the locals its patterns bind; the decision tree
@@ -3380,7 +3381,7 @@ fn :: made of LEnv Sym [MAtom] => MRhs
         | (True, (a:[]), _) => Use a
         | (True, _, _) => Unlowered "a member of a union is given {list len atoms} values"
         | (False, _, Some b) => Use (Truth b)
-        | (False, _, Nothing) => Make s atoms
+        | (False, _, Nothing) => Make (AsCtor s) atoms
 
 -- The truth value a constructor of `Bool` is; none for any other.
 fn :: truth of ctor LEnv Sym => Maybe Bool

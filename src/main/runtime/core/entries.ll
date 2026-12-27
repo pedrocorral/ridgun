@@ -750,8 +750,9 @@ oob:
 
 ; The region of tensor t, of r axes, that the axes ax name, written at reg: r first places,
 ; then r counts, then r flags (1: the axis is kept), then r words for the sizes of the axes kept
-; (`rg_tn_kept_dims`), then the r sizes of t. A walk writes over the first and the last of these (`rg_tn_first`). Gives the
-; number of axes kept.
+; (`rg_tn_kept_dims`), then the r sizes of t. A walk writes over the first and the last of these (`rg_tn_first`). They lie in the frame of the
+; function that goes over the region: they are five words an axis, and a write into a tensor reserves no block for them
+; (FR-COMP-047 point 16). Gives the number of axes kept.
 define internal i64 @rg_tn_region(i64 %t, i64 %ax, i64 %reg, i64 %r) {
 entry:
   %lop = alloca i64, align 8
@@ -972,15 +973,15 @@ entry:
   %lg = call i64 @rg_t_lg(i64 %t)
   %src = call i64 @rg_t_data(i64 %t)
   %r1 = add i64 %r, 1
-  %bytes = mul i64 %r1, 40
-  %reg = call i64 @rg_alloc(i64 %bytes)
+  %words = mul i64 %r1, 5
+  %regp = alloca i64, i64 %words, align 8
+  %reg = ptrtoint ptr %regp to i64
   %nk = call i64 @rg_tn_region(i64 %t, i64 %ax, i64 %reg, i64 %r)
   %off = call i64 @rg_tn_first(i64 %reg, i64 %r)
   %one = icmp eq i64 %nk, 0
   br i1 %one, label %elem, label %sub
 elem:
   %ew = call i64 @rg_fuse_get(i64 %src, i64 %off, i64 %lg)
-  call void @rg_free(i64 %reg)
   %ev = call i64 @rg_ek_value(i64 %ek, i64 %ew)
   ret i64 %ev
 sub:
@@ -1004,7 +1005,6 @@ body:
   %q1 = add i64 %q, 1
   br label %loop
 done:
-  call void @rg_free(i64 %reg)
   ret i64 %res
 }
 
@@ -1021,8 +1021,9 @@ entry:
   %lg = call i64 @rg_t_lg(i64 %t)
   %dst = call i64 @rg_t_data(i64 %t)
   %r1 = add i64 %r, 1
-  %bytes = mul i64 %r1, 40
-  %reg = call i64 @rg_alloc(i64 %bytes)
+  %words = mul i64 %r1, 5
+  %regp = alloca i64, i64 %words, align 8
+  %reg = ptrtoint ptr %regp to i64
   %nk = call i64 @rg_tn_region(i64 %t, i64 %ax, i64 %reg, i64 %r)
   %total = call i64 @rg_tn_total(i64 %reg, i64 %r)
   %off = call i64 @rg_tn_first(i64 %reg, i64 %r)
@@ -1081,7 +1082,6 @@ next:
   %p1 = add i64 %p, 1
   br label %floop
 done:
-  call void @rg_free(i64 %reg)
   %u = call i64 @rg_repr_unit()
   ret i64 %u
 }
@@ -2322,6 +2322,7 @@ define i64 @rg_int_to_str(i64 %v) {
 }
 
 ; str to int (s): the Int written in s, 0 when it is none.
+; @implements FR-COMP-016
 define i64 @rg_str_to_int(i64 %s) {
   %n = call i64 @rg_parse_int(i64 %s)
   %r = call i64 @rg_box_int(i64 %n)

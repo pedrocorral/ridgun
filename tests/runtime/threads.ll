@@ -21,7 +21,7 @@
 ;   T5 worker threads are kept and reused: 50 rounds of as many lines as run at once, 8 at most, run together
 ;      (`together`: each a range of one place, rg_range_offered, rg_range_ended), the lines of a round held until all of them run at once;
 ;      every round gives its values and runs each job on a worker of its own, and after the
-;      first round there are no more threads: none is started while a worker is idle
+;      first round there are no more threads: none is started while a worker is parked
 ;   T6 a queue with 4 producers (rg_pra_queue_put) and 4 consumers, two that
 ;      wait (rg_pra_queue_taken) and two that poll (rg_pra_queue_tried): nothing lost,
 ;      nothing twice, FIFO per producer, the live count back at its start
@@ -181,6 +181,49 @@ declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)
 @msg_ok = private constant [4 x i8] c"ok T"
 @msg_fail = private constant [8 x i8] c"FAILED T"
 @msg_all = private constant [11 x i8] c"all passed\0A"
+@why_begin = private constant [7 x i8] c"      \00"
+@why_is = private constant [3 x i8] c": \00"
+@why_and = private constant [3 x i8] c", \00"
+@why_end = private constant [2 x i8] c"\0A\00"
+@why_0 = private constant [37 x i8] c"TD blocks alive after it, and before\00"
+@why_1 = private constant [37 x i8] c"TE blocks alive after it, and before\00"
+@why_2 = private constant [37 x i8] c"T1 blocks alive after it, and before\00"
+@why_3 = private constant [37 x i8] c"T4 blocks alive after it, and before\00"
+@why_4 = private constant [37 x i8] c"T5 blocks alive after it, and before\00"
+@why_5 = private constant [37 x i8] c"T6 blocks alive after it, and before\00"
+@why_6 = private constant [37 x i8] c"T7 blocks alive after it, and before\00"
+@why_7 = private constant [37 x i8] c"T8 blocks alive after it, and before\00"
+@why_8 = private constant [37 x i8] c"TC blocks alive after it, and before\00"
+@why_9 = private constant [53 x i8] c"TE what a round received, and what it sent, as words\00"
+@why_10 = private constant [35 x i8] c"T1 holders the object has, and one\00"
+@why_11 = private constant [48 x i8] c"T2 the total of the adders, and what they added\00"
+@why_12 = private constant [117 x i8] c"T3 the slot of a thread, and the one it was given; it is to be no other thread's, and what the thread says of itself\00"
+@why_13 = private constant [62 x i8] c"T3 what the first thread says it is, and what it is, as words\00"
+@why_14 = private constant [43 x i8] c"T4 blocks whose contents changed, and none\00"
+@why_15 = private constant [54 x i8] c"T5 what a line gave, and what it is to give, as words\00"
+@why_16 = private constant [59 x i8] c"T5 threads there are, and there were after its first round\00"
+@why_17 = private constant [100 x i8] c"T5 a line that ran where another of its round did, or on the first thread: its number, and the slot\00"
+@why_18 = private constant [90 x i8] c"T5 a line that waited 5 s for the others of its round: its number, and the lines that ran\00"
+@why_19 = private constant [32 x i8] c"T6 items out of order, and none\00"
+@why_20 = private constant [24 x i8] c"T6 items taken, and put\00"
+@why_21 = private constant [39 x i8] c"T6 the sum of the items taken, and put\00"
+@why_22 = private constant [61 x i8] c"T6 the sum of the squares of their numbers, and of those put\00"
+@why_23 = private constant [56 x i8] c"T6 something is left in the queue: items taken, and put\00"
+@why_24 = private constant [54 x i8] c"T7 what a line gave, and what it is to give, as words\00"
+@why_25 = private constant [25 x i8] c"T7 lines done, and lines\00"
+@why_26 = private constant [51 x i8] c"T7 lines run by a worker, and whether a worker can\00"
+@why_27 = private constant [75 x i8] c"T7 whether nothing is on offer before a turn is started, and yes, as words\00"
+@why_28 = private constant [37 x i8] c"T7 turns that ran, and turns started\00"
+@why_29 = private constant [76 x i8] c"T7 whether nothing is on offer once the work has settled, and yes, as words\00"
+@why_30 = private constant [57 x i8] c"T7 the slot that ran a job, and that of the first thread\00"
+@why_31 = private constant [84 x i8] c"T7 a line run together within a job did not run: the slot it ran on, and its number\00"
+@why_32 = private constant [100 x i8] c"T8 a place gave another answer: the one asked for (0 late, 1 answered, 2 closed), and the limit, ms\00"
+@why_33 = private constant [47 x i8] c"T8 how long a wait took, ns, and its limit, ms\00"
+@why_34 = private constant [43 x i8] c"TA blocks whose contents changed, and none\00"
+@why_35 = private constant [41 x i8] c"TA rounds that took new memory, and none\00"
+@why_36 = private constant [80 x i8] c"TB threads started one after another, and the span of the first, which none got\00"
+@why_37 = private constant [98 x i8] c"TB a thread that did not start, or did not come to its end: its number, and the span of the first\00"
+@why_38 = private constant [69 x i8] c"T3 a thread of the team did not start: threads there are, and wanted\00"
 @msg_cpus = private constant [11 x i8] c"processors "
 
 ; The processors the process may use, as the PAL reads them from the system, in decimal on a line of
@@ -188,16 +231,21 @@ declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)
 declare i64 @__rg_pal_processors()
 
 define void @say_processors() {
-entry:
-  %buf = alloca [24 x i8], align 8
   %n = call i64 @__rg_pal_processors()
   %w0 = call i64 @__rg_pal_write(i64 1, i64 ptrtoint (ptr @msg_cpus to i64), i64 11)
-  %nlp = getelementptr i8, ptr %buf, i64 23
-  store i8 10, ptr %nlp, align 1
+  call void @number_said(i64 %n)
+  call void @text_said(ptr @why_end)
+  ret void
+}
+
+; Writes a number in decimal.
+define internal void @number_said(i64 %n) {
+entry:
+  %buf = alloca [24 x i8], align 8
   br label %digit
 digit:
   %v = phi i64 [ %n, %entry ], [ %q, %digit ]
-  %i = phi i64 [ 22, %entry ], [ %i1, %digit ]
+  %i = phi i64 [ 23, %entry ], [ %i1, %digit ]
   %q = udiv i64 %v, 10
   %r = urem i64 %v, 10
   %ch = add i64 %r, 48
@@ -212,6 +260,52 @@ out:
   %fa = ptrtoint ptr %from to i64
   %len = sub i64 24, %i
   %w1 = call i64 @__rg_pal_write(i64 1, i64 %fa, i64 %len)
+  ret void
+}
+
+; What a part of the test found that is not as it must be, on a line of its own under no name of a part: a part that fails has said why.
+define internal void @wrong(ptr %text, i64 %a, i64 %b) {
+  call void @text_said(ptr @why_begin)
+  call void @text_said(ptr %text)
+  call void @text_said(ptr @why_is)
+  call void @number_said(i64 %a)
+  call void @text_said(ptr @why_and)
+  call void @number_said(i64 %b)
+  call void @text_said(ptr @why_end)
+  ret void
+}
+
+; Whether something holds; said with two values when it does not.
+define internal i1 @holds(i1 %ok, ptr %text, i64 %a, i64 %b) {
+  br i1 %ok, label %done, label %not
+not:
+  call void @wrong(ptr %text, i64 %a, i64 %b)
+  br label %done
+done:
+  ret i1 %ok
+}
+
+; Whether a number is the one it must be.
+define internal i1 @must(ptr %text, i64 %got, i64 %want) {
+  %same = icmp eq i64 %got, %want
+  %ok = call i1 @holds(i1 %same, ptr %text, i64 %got, i64 %want)
+  ret i1 %ok
+}
+
+; Writes a text that ends with a zero.
+define internal void @text_said(ptr %text) {
+entry:
+  br label %one
+one:
+  %i = phi i64 [ 0, %entry ], [ %i1, %one ]
+  %p = getelementptr i8, ptr %text, i64 %i
+  %c = load i8, ptr %p, align 1
+  %i1 = add i64 %i, 1
+  %end = icmp eq i8 %c, 0
+  br i1 %end, label %out, label %one
+out:
+  %a = ptrtoint ptr %text to i64
+  %w = call i64 @__rg_pal_write(i64 1, i64 %a, i64 %i)
   ret void
 }
 
@@ -517,8 +611,8 @@ define internal i1 @t1() {
   %rc = call i64 @rg_rc(i64 %o)
   %d = call i64 @rg_value_dec(i64 %o)
   %live1 = call i64 @rg_live_total()
-  %b = icmp eq i64 %rc, 1
-  %c = icmp eq i64 %live0, %live1
+  %b = call i1 @must(ptr @why_10, i64 %rc, i64 1)
+  %c = call i1 @must(ptr @why_2, i64 %live1, i64 %live0)
   %bc = and i1 %b, %c
   ret i1 %bc
 }
@@ -549,7 +643,7 @@ define internal i1 @t2() {
   call void @team_run(i64 ptrtoint (ptr @t2_worker to i64), i64 8)
   %tp = call ptr @word(i64 3)
   %t = load i64, ptr %tp, align 8
-  %b = icmp eq i64 %t, 1600000
+  %b = call i1 @must(ptr @why_11, i64 %t, i64 1600000)
   ret i1 %b
 }
 
@@ -594,7 +688,8 @@ body:
   %here = icmp eq i64 %h, %hs
   %g1 = and i1 %notmain, %fresh
   %g2 = and i1 %same, %here
-  %good = and i1 %g1, %g2
+  %is_good = and i1 %g1, %g2
+  %good = call i1 @holds(i1 %is_good, ptr @why_12, i64 %s, i64 %given)
   br i1 %good, label %next, label %bad
 next:
   %i1 = add i64 %i, 1
@@ -603,7 +698,7 @@ bad:
   ret i1 false
 done:
   %mh = call i64 @int(i64 %main)
-  %r = icmp eq i64 %mainh, %mh
+  %r = call i1 @must(ptr @why_13, i64 %mainh, i64 %mh)
   ret i1 %r
 }
 
@@ -769,8 +864,8 @@ define internal i1 @t4() {
   %ep = call ptr @word(i64 3)
   %errors = load i64, ptr %ep, align 8
   %live1 = call i64 @rg_live_total()
-  %a = icmp eq i64 %errors, 0
-  %b = icmp eq i64 %live0, %live1
+  %a = call i1 @must(ptr @why_14, i64 %errors, i64 0)
+  %b = call i1 @must(ptr @why_3, i64 %live1, i64 %live0)
   %r = and i1 %a, %b
   ret i1 %r
 }
@@ -811,6 +906,7 @@ y:
   call void @__rg_pal_yield()
   br label %wait
 timeout:
+  call void @wrong(ptr @why_18, i64 %i, i64 %n)
   %tp = call ptr @word(i64 31)
   %ot = atomicrmw add ptr %tp, i64 1 monotonic
   br label %give
@@ -837,7 +933,10 @@ keep:
 known:
   %kept = load i64, ptr %kp, align 8
   %more = icmp sgt i64 %threads, %kept
-  br i1 %more, label %no, label %loop
+  br i1 %more, label %later, label %loop
+later:
+  call void @wrong(ptr @why_16, i64 %threads, i64 %kept)
+  ret i1 false
 loop:
   %i = phi i64 [ 1, %keep ], [ 1, %known ], [ %i1, %next ]
   %m = icmp slt i64 %i, %lines
@@ -849,7 +948,8 @@ body:
   %worker = icmp ne i64 %s, %main
   %before = sub i64 %i, 1
   %fresh = call i1 @slot_unseen(i64 %s, i64 21, i64 %before)
-  %good = and i1 %fresh, %worker
+  %is_good = and i1 %fresh, %worker
+  %good = call i1 @holds(i1 %is_good, ptr @why_17, i64 %i, i64 %s)
   br i1 %good, label %next, label %no
 next:
   %i1 = add i64 %i, 1
@@ -875,7 +975,7 @@ body:
   %x = add i64 %r8, %i
   %x2 = shl i64 %x, 1
   %want = call i64 @int(i64 %x2)
-  %same = icmp eq i64 %v, %want
+  %same = call i1 @must(ptr @why_15, i64 %v, i64 %want)
   %i1 = add i64 %i, 1
   br i1 %same, label %loop, label %no
 yes:
@@ -916,7 +1016,7 @@ done:
   %late = load i64, ptr %tp, align 8
   %nolate = icmp eq i64 %late, 0
   %live1 = call i64 @rg_live_total()
-  %nolost = icmp eq i64 %live0, %live1
+  %nolost = call i1 @must(ptr @why_4, i64 %live1, i64 %live0)
   %c = and i1 %all, %nolate
   %d = and i1 %c, %nolost
   ret i1 %d
@@ -1034,12 +1134,13 @@ entry:
   %want_sum = add i64 120000000000, 799960000
   ; sum of i^2 for i in 0..19999, four times
   %want_sq = mul i64 4, 2666466670000
-  %b = icmp eq i64 %errors, 0
-  %c = icmp eq i64 %taken, 80000
-  %d = icmp eq i64 %sum, %want_sum
-  %e = icmp eq i64 %sq, %want_sq
-  %f = xor i1 %left, true
-  %g = icmp eq i64 %live0, %live1
+  %b = call i1 @must(ptr @why_19, i64 %errors, i64 0)
+  %c = call i1 @must(ptr @why_20, i64 %taken, i64 80000)
+  %d = call i1 @must(ptr @why_21, i64 %sum, i64 %want_sum)
+  %e = call i1 @must(ptr @why_22, i64 %sq, i64 %want_sq)
+  %is_f = xor i1 %left, true
+  %f = call i1 @holds(i1 %is_f, ptr @why_23, i64 %taken, i64 80000)
+  %g = call i1 @must(ptr @why_5, i64 %live1, i64 %live0)
   %bc = and i1 %b, %c
   %de = and i1 %d, %e
   %fg = and i1 %f, %g
@@ -1110,12 +1211,12 @@ entry:
   %e1 = call i1 @tb_ended(i64 1, i64 %k1)
   %spans = call i64 @rg_unit_spans()
   %last = add i64 %spans, 1
-  br i1 %e1, label %again, label %no
+  br i1 %e1, label %again, label %silent
 again:
   %n = phi i64 [ 2, %entry ], [ %n1, %next ]
   %k2 = call i64 @rg_thread_start(i64 ptrtoint (ptr @tb_line to i64), i64 %n)
   %e2 = call i1 @tb_ended(i64 %n, i64 %k2)
-  br i1 %e2, label %ended, label %no
+  br i1 %e2, label %ended, label %silent
 ended:
   %same = icmp eq i64 %k1, %k2
   br i1 %same, label %yes, label %next
@@ -1126,6 +1227,11 @@ next:
 yes:
   ret i1 true
 no:
+  call void @wrong(ptr @why_36, i64 %last, i64 %k1)
+  ret i1 false
+silent:
+  %at = phi i64 [ 1, %entry ], [ %n, %again ]
+  call void @wrong(ptr @why_37, i64 %at, i64 %k1)
   ret i1 false
 }
 
@@ -1162,7 +1268,7 @@ define internal i1 @tc() {
   call void @team_run(i64 ptrtoint (ptr @tc_worker to i64), i64 8)
   call void @rg_work_settle()
   %live1 = call i64 @rg_live_total()
-  %same = icmp eq i64 %live0, %live1
+  %same = call i1 @must(ptr @why_8, i64 %live1, i64 %live0)
   ret i1 %same
 }
 
@@ -1256,7 +1362,7 @@ define internal i1 @td() {
   call void @td_rounds(i64 ptrtoint (ptr @td_started to i64), i64 20000)
   call void @rg_work_settle()
   %live1 = call i64 @rg_live_total()
-  %same = icmp eq i64 %live0, %live1
+  %same = call i1 @must(ptr @why_0, i64 %live1, i64 %live0)
   ret i1 %same
 }
 
@@ -1329,7 +1435,7 @@ sent:
   %ch = load i64, ptr @te_queue, align 8
   %got = call i64 @rg_pra_queue_taken(i64 %ch)
   call void @te_kept(i64 %hk)
-  %same = icmp eq i64 %got, %iv
+  %same = call i1 @must(ptr @why_9, i64 %got, i64 %iv)
   ret i1 %same
 }
 
@@ -1355,7 +1461,7 @@ done:
   call void @rg_work_settle()
   %dc = call i64 @rg_value_dec(i64 %ch)
   %live1 = call i64 @rg_live_total()
-  %same = icmp eq i64 %live0, %live1
+  %same = call i1 @must(ptr @why_1, i64 %live1, i64 %live0)
   %all = and i1 %ok, %same
   ret i1 %all
 }
@@ -1476,7 +1582,7 @@ clb:
   %r = call i64 @rg_part(i64 %out, i64 %j)
   %j2 = shl i64 %j, 1
   %want = call i64 @int(i64 %j2)
-  %same = icmp eq i64 %r, %want
+  %same = call i1 @must(ptr @why_24, i64 %r, i64 %want)
   %okc2 = and i1 %okc, %same
   %j1 = add i64 %j, 1
   br label %cl
@@ -1485,14 +1591,16 @@ offer:
   %do = call i64 @rg_value_dec(i64 %out)
   %w8 = call ptr @word(i64 8)
   %done = load i64, ptr %w8, align 8
-  %alldone = icmp eq i64 %done, 40
+  %alldone = call i1 @must(ptr @why_25, i64 %done, i64 40)
   %w9 = call ptr @word(i64 9)
   %onw = load i64, ptr %w9, align 8
   %any = icmp sgt i64 %onw, 0
   %can = call i1 @t7_beside_it()
-  %some = icmp eq i1 %any, %can
+  %is_some = icmp eq i1 %any, %can
+  %can_n = zext i1 %can to i64
+  %some = call i1 @holds(i1 %is_some, ptr @why_26, i64 %onw, i64 %can_n)
   %none0 = call i64 @nothing_on_offer()
-  %quiet0 = icmp eq i64 %none0, 6
+  %quiet0 = call i1 @must(ptr @why_27, i64 %none0, i64 6)
   br label %ol
 ol:
   ; 20 turns started; start leaves the function value to its caller
@@ -1510,9 +1618,9 @@ settle:
   call void @rg_work_settle()
   %w10 = call ptr @word(i64 10)
   %offered = load i64, ptr %w10, align 8
-  %allran = icmp eq i64 %offered, 20
+  %allran = call i1 @must(ptr @why_28, i64 %offered, i64 20)
   %none1 = call i64 @nothing_on_offer()
-  %quiet1 = icmp eq i64 %none1, 6
+  %quiet1 = call i1 @must(ptr @why_29, i64 %none1, i64 6)
   ; lines run together from a job on a worker
   %nt = call i64 @rg_tuple_new(i64 2)
   %na = call i64 @rg_parts_at(i64 %nt)
@@ -1529,18 +1637,22 @@ settle:
   %outer = load i64, ptr %w11, align 8
   %mainw = load i64, ptr @main_slot, align 8
   %aside = icmp ne i64 %outer, %mainw
-  %outerw = icmp eq i1 %aside, %can
+  %is_outerw = icmp eq i1 %aside, %can
+  %outerw = call i1 @holds(i1 %is_outerw, ptr @why_30, i64 %outer, i64 %mainw)
   %w12 = call ptr @word(i64 12)
   %i0 = load i64, ptr %w12, align 8
   %w13 = call ptr @word(i64 13)
   %i1 = load i64, ptr %w13, align 8
   %w14 = call ptr @word(i64 14)
   %i2 = load i64, ptr %w14, align 8
-  %s0 = icmp ne i64 %i0, 0
-  %s1 = icmp ne i64 %i1, 0
-  %s2 = icmp ne i64 %i2, 0
+  %is_s0 = icmp ne i64 %i0, 0
+  %s0 = call i1 @holds(i1 %is_s0, ptr @why_31, i64 %i0, i64 0)
+  %is_s1 = icmp ne i64 %i1, 0
+  %s1 = call i1 @holds(i1 %is_s1, ptr @why_31, i64 %i1, i64 1)
+  %is_s2 = icmp ne i64 %i2, 0
+  %s2 = call i1 @holds(i1 %is_s2, ptr @why_31, i64 %i2, i64 2)
   %live1 = call i64 @rg_live_total()
-  %liveok = icmp eq i64 %live0, %live1
+  %liveok = call i1 @must(ptr @why_6, i64 %live1, i64 %live0)
   %a1 = and i1 %okc, %alldone
   %a2 = and i1 %a1, %some
   %a3 = and i1 %a2, %allran
@@ -1615,8 +1727,10 @@ no:
 out:
   %said = phi i1 [ %isok, %ok ], [ %isno, %no ]
   %d = call i64 @rg_value_dec(i64 %r)
-  %b1 = and i1 %said, %long
-  %b2 = and i1 %b1, %short
+  %answer = call i1 @holds(i1 %said, ptr @why_32, i64 %kind, i64 %ms)
+  %within = and i1 %long, %short
+  %time = call i1 @holds(i1 %within, ptr @why_33, i64 %el, i64 %ms)
+  %b2 = and i1 %answer, %time
   ret i1 %b2
 }
 
@@ -1659,7 +1773,7 @@ entry:
   %w8 = call i1 @t8_gives(i64 %p2, i64 1000, i64 2, i64 0, i64 500000000)
   %d2 = call i64 @rg_value_dec(i64 %p2)
   %live1 = call i64 @rg_live_total()
-  %liveok = icmp eq i64 %live0, %live1
+  %liveok = call i1 @must(ptr @why_7, i64 %live1, i64 %live0)
   %a1 = and i1 %w1, %w2
   %a2 = and i1 %a1, %w3
   %a3 = and i1 %a2, %w4
@@ -1749,8 +1863,8 @@ go:
 end:
   %ep = call ptr @word(i64 3)
   %errs = load i64, ptr %ep, align 8
-  %noerr = icmp eq i64 %errs, 0
-  %nomiss = icmp eq i64 %miss, 0
+  %noerr = call i1 @must(ptr @why_34, i64 %errs, i64 0)
+  %nomiss = call i1 @must(ptr @why_35, i64 %miss, i64 0)
   %ok = and i1 %noerr, %nomiss
   ret i1 %ok
 }
@@ -1790,6 +1904,7 @@ entry:
   %team = call i1 @team_start()
   br i1 %team, label %tests, label %noteam
 noteam:
+  call void @wrong(ptr @why_38, i64 0, i64 8)
   call void @report(i1 false, i64 3)
   unreachable
 tests:

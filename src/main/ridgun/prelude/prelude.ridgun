@@ -1,4 +1,4 @@
--- prelude: generic helpers every Ridgun program calls without `import` (FR-COMP-024).
+-- prelude: generic helpers every Ridgun program calls without `import` (FR-COMP-024). @implements FR-COMP-001
 
 fn :: list reverse [A] => [A]
       list reverse xs =  reverse onto xs []

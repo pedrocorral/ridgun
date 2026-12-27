@@ -1,0 +1,12 @@
+-- @tests TS-COMP-046
+-- aspect: errors
+-- case: a function without parameters has one clause: one written after it is never reached, and what is said of it is said of a clause and not of a block of guards
+-- source: FR-COMP-046 point 5; ADR-0044
+-- expect-build-error: in function 'answer': this clause is never reached: the function has no parameters, so the clause before it is always the one that runs; remove it
+
+fn :: answer => Int
+      answer =  41
+      answer =  42
+
+fn :: main => ()
+      main =  echo (answer)

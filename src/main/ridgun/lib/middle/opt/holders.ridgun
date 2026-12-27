@@ -71,7 +71,7 @@ fn :: sole walked SoleEnv FnNodes => SoleSeen
         begin = (with places (mfn_params f)) fold (acc ip => sole param env vf modesrow (fnn_first fnn) acc ip) MapEmpty
         sole walk env ((se_results env) + (fnn_number fnn)) begin (mfn_body f)
 
-fn :: sole param SoleEnv VarFacts [Bool] Int (KeyMap Int [(MPlace, OneHolder)]) (Int, (MPlace, MType)) => KeyMap Int [(MPlace, OneHolder)]
+fn :: sole param SoleEnv VarFacts FnModes Int (KeyMap Int [(MPlace, OneHolder)]) (Int, (MPlace, MType)) => KeyMap Int [(MPlace, OneHolder)]
       sole param env vf modesrow first acc ip =
         q = place of held (place item ip)
         | holding of vf modesrow q == Owning => alone noted env acc q (FromParam (first + (place index ip)))
@@ -160,7 +160,6 @@ fn :: blocks taken MRhs => [MAtom]
         | Call _ _ => []
         | Prim _ _ => []
         | Make _ _ => []
-        | MakeTuple _ => []
         | MakeList _ => []
         | PartOf _ _ _ _ => []
         | SetPart _ _ _ _ => []
@@ -223,7 +222,6 @@ fn :: added holders MRhs => [MAtom]
         | Prim _ _ => []
         | Loop _ => []
         | Make _ _ => []
-        | MakeTuple _ => []
         | MakeList _ => []
         | PartOf _ _ _ _ => []
         | SetPart _ _ _ _ => []
@@ -278,7 +276,6 @@ fn :: sole marked (KeyMap Int [(MPlace, OneHolder)]) MRhs => MRhs
         | Call _ _ => r
         | Prim _ _ => r
         | Make _ _ => r
-        | MakeTuple _ => r
         | MakeList _ => r
         | PartOf _ _ _ _ => r
         | SetPart _ _ _ _ => r

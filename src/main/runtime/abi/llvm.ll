@@ -1,6 +1,6 @@
 ; ============================================================
 ; src/main/runtime/abi/llvm.ll
-; The processor operations of x86-64 (FINDINGS: `cpu instructions` of the registry), linked only
+; The processor operations of x86-64 (the rows `cpu instructions` of the registry), linked only
 ; into the runtime for x86-64. Each entry takes groups of 16 bytes (a packed tensor of 16, 8 or 4
 ; elements, or a numeric tensor of two 64-bit words), borrowed, and gives a new group of the
 ; elements and size of its first operand. core/entries.ll has weak stand-ins of the same entries

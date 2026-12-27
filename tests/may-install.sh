@@ -1,0 +1,52 @@
+#!/bin/sh
+# Whether a compiler may be installed: an install is of a binary, so every check asked for ran on those very bytes (FINDINGS E983).
+#   sh tests/may-install.sh <binary> <record> <asked> [<known>]
+# <record> is what tests/checked.sh writes. <asked> holds the checks, one a line: its name, then why it is asked. <known> holds the lines that are known to fail,
+# each with the row of docs/compiler/FINDINGS.md that says why: `<row> <check> <regular expression of the line, from its beginning>`.
+# Of each check the last run on these bytes counts. It is refused when there is none, when a line of it fails and is not known, when it
+# ended with 1 and says no line that fails, and when it did not come to its end: it ended with anything but 0 or 1, or with 1 and without
+# its last line that says how many lines it ran and how many failed. One that breaks after a known line is seen by that.
+# The known lines that failed are said first: the compiler is installed with them open, and never as if nothing had failed.
+# Exit status 0 when it may be installed, 1 when not.
+set -u
+if [ $# -lt 3 ]; then echo "usage: sh tests/may-install.sh <binary> <record> <asked> [<known>]"; exit 2; fi
+binary=$1; record=$2; asked=$3; known=${4:-/dev/null}; rows=$(dirname "$0")/../docs/compiler/FINDINGS.md
+for f in "$binary" "$record" "$asked"; do [ -s "$f" ] || { echo "REFUSED  there is no $f, or it is empty"; exit 1; }; done
+hash=$(sha256sum "$binary" | cut -c1-64)
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+sed '/^#/d' "$known" > "$tmp/known"
+: > "$tmp/open"; : > "$tmp/said"; refused=0; held=0; short=0
+no() { echo "REFUSED  $1" >> "$tmp/said"; refused=$((refused + 1)); }
+while read -r row check text; do
+  [ -n "$row" ] || continue
+  [ -n "$check" ] && [ -n "$text" ] || no "the known line of $row names no check or no text"
+  grep -q "^| $row |" "$rows" || no "the known line of $row has no row in FINDINGS"
+done < "$tmp/known"
+for name in $(awk '!/^#/ && NF { print $1 }' "$asked"); do
+  awk -v h="$hash" -v n="$name" '$1 == "check" && $2 == h && $3 == n { last = $4; k = 0; whole = "cut"; next }
+    $1 == "ended" && $2 == h && $3 == n { whole = "whole" }
+    $1 == "fails" && $2 == h && $3 == n { sub(/^fails [^ ]+ [^ ]+ /, ""); line[++k] = $0 }
+    END { print last, whole; for (i = 1; i <= k; i++) print line[i] }' "$record" > "$tmp/run"
+  status=$(sed -n '1s/ .*//p' "$tmp/run"); whole=$(sed -n '1s/.* //p' "$tmp/run"); sed 1d "$tmp/run" > "$tmp/fails"
+  if [ -z "$status" ]; then
+    other=$(awk -v n="$name" '$1 == "check" && $3 == n { o = substr($2, 1, 12) } END { print o }' "$record")
+    if [ -n "$other" ]; then no "$name ran on another binary only, $other"; else no "$name never ran"; fi
+    continue
+  fi
+  case $status in 0|1) ;; *) no "$name did not come to its end: it ended with $status"; continue ;; esac
+  if [ "$status" -eq 1 ] && [ ! -s "$tmp/fails" ]; then no "$name ended with 1 and says no line that fails"; continue; fi
+  if [ "$status" -eq 1 ] && [ "$whole" = cut ]; then no "$name did not come to its end: it ended with 1 and does not say how many lines it ran"; fi
+  bad=0
+  while IFS= read -r line; do
+    row=$(while read -r r check text; do [ "$check" = "$name" ] && printf '%s\n' "$line" | grep -qE -e "^($text)" && { echo "$r"; break; }; done < "$tmp/known")
+    if [ -n "$row" ]; then echo "OPEN     $row, $name: $line" >> "$tmp/open"; else no "$name: $line"; bad=1; fi
+  done < "$tmp/fails"
+  if [ ! -s "$tmp/fails" ]; then held=$((held + 1)); echo "held     $name" >> "$tmp/said"; elif [ "$bad" -eq 0 ]; then short=$((short + 1)); fi
+done
+[ $((held + short + refused)) -gt 0 ] || no "no check is asked for"
+cat "$tmp/open" "$tmp/said"
+opened=$(sed 's/^OPEN *\([^,]*\),.*/\1/' "$tmp/open" | sort -u | paste -sd' ' -)
+if [ "$refused" -gt 0 ]; then echo "$binary may not be installed: $refused refused, $(printf '%.12s' "$hash")"; exit 1; fi
+if [ -n "$opened" ]; then echo "$binary may be installed with these open: $opened; $held checks held, $short have a known line that fails, $(printf '%.12s' "$hash")"
+else echo "$binary may be installed: $held checks held, none open, $(printf '%.12s' "$hash")"; fi

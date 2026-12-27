@@ -1,0 +1,12 @@
+-- @tests TS-COMP-048
+-- aspect: errors
+-- case: a line at the column of its block is a new line, whatever the one before it ends with: the operator has no operand after it, and the new line is a value nobody uses; both lines are told
+-- source: FR-COMP-048 AC-4
+-- expect-build-error: an operand is missing at the end of the expression
+-- expect-build-error: a line gives a value that nothing uses
+
+fn :: main => ()
+      main =
+        a = 1 +
+        2
+        echo a

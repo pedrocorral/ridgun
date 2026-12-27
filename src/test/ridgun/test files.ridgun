@@ -21,7 +21,8 @@
 --               hold is read once, by the project they record, whatever folder each lies in; so is
 --               a file reached by a bundle and on the disk of that project; two files of one path in
 --               two projects are two; what a bundle writes is read back as the files it was made of;
---               a bundle that records no project leaves its file known by its place;
+--               a bundle that records no project leaves its file known by its place; a path from the working folder and one
+--               from the root of the disk name one file, and two when the working folder is another;
 --   errors:     a file two bundles hold with two texts, said once with both; an import two packages have, at the import, also when the file of one is empty; a bundle that holds no file; a file
 --               that does not read gives the diagnostics of S;
 --   targets:    tests/runtime/run-files.sh builds these checks for LLVM and for the x86-64 encoder.
@@ -228,7 +229,9 @@ fn :: unit checks => ()
         disk = map of [("/q/.stable/deps/upper.ridgunlib", "-- RIDGUNLIB2\n-- FILE upper.ridgun\n-- TEXT 13\nimport lower\n\n"), ("/q/.stable/deps/lower.ridgun", "fn :: w => Int\n      w =  1\n"), ("/home/u/.omni/lib/lower.ridgun", "fn :: w => Int\n      w =  2\n")] MapEmpty
         away = load sources (rg world (p => text map find disk p) (_ => []) "/p" "/home/u" Nothing) "-- the prelude\n" "/q/src/main/app.ridgun" "import upper\n"
         ac = same ((read of away) :: (said away) :: (imports at away 2)) ["0 <prelude>", "1 /q/src/main/app.ridgun", "2 /q/.stable/deps/upper/upper.ridgun", "3 /q/.stable/deps/lower.ridgun", "0 lower -> /q/.stable/deps/lower.ridgun"] "a file of a package of a project, built from another folder, finds the packages of that project and not those of the home folder"
-        n = z + ab + ac + a + b + c + d + e + f + g + h + i + j + k + l + m + o + q + r + t + u + v + x + y + project checks
+        stands = (cwd => path key (rg world (_ => Nothing) (_ => []) cwd "/home/u" Nothing) "src/kit.ridgun")
+        ad = same [stands "/p", stands "/q"] ["/p/src/kit.ridgun", "/q/src/kit.ridgun"] "a path is known from the working folder of the world"
+        n = z + ab + ac + ad + a + b + c + d + e + f + g + h + i + j + k + l + m + o + q + r + t + u + v + x + y + project checks
         | n == 0 => echo "[PASS] test files"
         | otherwise => echo "[FAIL] test files: {n} check(s)"
 

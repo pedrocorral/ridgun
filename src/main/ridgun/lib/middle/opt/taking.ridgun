@@ -25,6 +25,7 @@ import middle.opt.counts
 import middle.opt.identities
 import middle.opt.rounds
 import middle.opt.turns
+import middle.opt.bounding
 import middle.opt.owning
 
 -- ── What a body does with its lists ──
@@ -143,7 +144,7 @@ fn :: call noted (KeyMap Int (KeyMap Int [GivesOn])) (Int, GivesOn) Int => KeyMa
 
 -- Whether function h knows what its entry asked (16 R19).
 fn :: fn asked before MProgram Int => Bool
-      fn asked before p h =  list any (maybe list (fn at p h)) (f => (entry facts f) != [])
+      fn asked before p h =  list any (maybe list (fn at p h)) (f => knows asked f)
 
 -- The graph with some functions written again, by their numbers, and with those made that the program does not have.
 fn :: functions written TakeGraph [(Int, MFn)] [MFn] => TakeGraph
@@ -416,8 +417,10 @@ fn :: taken copy TakeGraph TakeNode => Maybe MFn
           count = MadeOf ItemCount xs
           sole = MadeOf HolderAsk xs
           params = [(count, WordInt), (sole, WordBool)] :: ((mfn_params f) map (pt => param taken pt xs))
+          owned = items known fl n b
           said = (mfn_known f) filter (k => not (known touches k xs))
-          Some (f with mfn_name = node name (mfn_name f) n, mfn_params = params, mfn_body = items taken (TakeCopy tg fl n xs count sole) [] (mfn_body f), mfn_known = (items known fl n b) :: said)
+          asking = entry again (tg_program tg) (k => not (known touches k xs or (is said owned k))) f
+          Some (f with mfn_name = node name (mfn_name f) n, mfn_params = params, mfn_body = items taken (TakeCopy tg fl n xs count sole) [] (mfn_body asking), mfn_known = owned :: said)
         | otherwise => Nothing
 
 -- What the copy of a node knows of its items: the range it owns, with the handle of which that is a part; or the handle alone, whose parts it takes.
@@ -543,7 +546,7 @@ fn :: edge back TakeGraph (KeyMap Int [Int]) Int Int => KeyMap Int [Int]
 
 -- Whether the function of a node knows what its entry asked.
 fn :: knows entry TakeGraph Int => Bool
-      knows entry tg c =  list any (flat ((maybe list (key map find (tg_nodes tg) c)) map (n => lists of tg n))) (fl => (entry facts (fl_code fl)) != [])
+      knows entry tg c =  list any (flat ((maybe list (key map find (tg_nodes tg) c)) map (n => lists of tg n))) (fl => knows asked (fl_code fl))
 
 -- The new nodes of functions that know what their entry asked, called where no node gives them the range.
 fn :: calls unmet TakeGraph [(Int, TakeNode)] => [Int]
@@ -706,7 +709,7 @@ fn :: fill fn FnLists => [FillFn]
           vf = var facts f
           lent = lent params (mfn_name f)
           _, later = lists later MapEmpty (mfn_body f) MapEmpty
-          parts = (flat ((key map pairs (vf_from vf)) map (kr => (second of pair kr) map (vw => place of pair vw)))) filter (v => is counted vf v)
+          parts = (flat ((key map pairs (vf_places vf)) map (kr => ((second of pair kr) filter (vp => (plf_from (second of pair vp)) != Nothing and (counted facts (second of pair vp)))) map (vp => place of pair vp))))
           [FillFn fl (v => holds itself vf lent v) (parts fold (acc v => listed put acc (root place vf v) v) MapEmpty) later]
 
 -- Whether a statement makes a block whose places hold nothing yet.
@@ -717,7 +720,7 @@ fn :: block begun MBody => [Bool]
 
 -- Whether a place is a value the function holds: it is counted, was read from no other, and is no parameter the name of the function says is lent.
 fn :: holds itself VarFacts [Int] MPlace => Bool
-      holds itself vf lent v =  (is counted vf v) and (root place vf v) == v and not (list any (maybe list (found at place (vf_params vf) v)) (j => list contains lent j))
+      holds itself vf lent v =  (is counted vf v) and (root place vf v) == v and not (list any (maybe list (param number vf v)) (j => list contains lent j))
 
 -- What is read ahead of a body, and with it what is read after each block of it read as a list.
 fn :: lists later (KeyMap Int [(Label, Ahead)]) MBody (KeyMap Int [(MPlace, (MPlace => Bool))]) => Ahead (KeyMap Int [(MPlace, (MPlace => Bool))])

@@ -159,8 +159,8 @@ fn :: rhs wants MProgram CrossView MRhs => [PlaceKind]
         | Prim (RowCompared k _) xs => msig_takes (row ways v k xs)
         | AtWidth el a => [width taken v el a]
         | Prim (RealHeld k) _ => [k]
-        | Make s xs => part kinds p s (list len xs)
-        | Reuse _ _ s xs => [IsValue] :: (part kinds p s (list len xs))
+        | Make m xs => made kinds p m (list len xs)
+        | Reuse _ _ m xs => [IsValue] :: (made kinds p m (list len xs))
         | SetPart s k _ _ => [IsValue, part kind (mp_parts p) s k]
         | TensorWrite el _ axes a => [IsValue] :: ((axes atoms axes) map (_ => IsValue)) :: [written place v el a]
         | TensorMade el MadeFilled (_:sizes) => [element place el] :: (sizes map (_ => IsValue))
@@ -186,6 +186,11 @@ fn :: width taken CrossView MElem MAtom => PlaceKind
       width taken v el a =  (atom way v a) ->
         | Some _ => element place el
         | Nothing => IsValue
+
+-- How each part of a block is held: a constructor says it of each of its parts, and a tuple holds values.
+fn :: made kinds MProgram MadeAs Int => [PlaceKind]
+      made kinds p (AsCtor s) n =  part kinds p s n
+      made kinds _ AsTuple n =  (int range 0 n []) map (_ => IsValue)
 
 fn :: part kinds MProgram Sym Int => [PlaceKind]
       part kinds p s n =  (int range 0 n []) map (j => part kind (mp_parts p) s j)
@@ -343,8 +348,7 @@ fn :: rhs given MRhs [MAtom] => MRhs
           | [] => r
         | Call c _ => Call c xs
         | Prim op _ => Prim op xs
-        | Make s _ => Make s xs
-        | MakeTuple _ => MakeTuple xs
+        | Make m _ => Make m xs
         | MakeList _ => MakeList xs
         | Closure m _ => Closure m xs
         | TensorMade el how _ => TensorMade el how xs

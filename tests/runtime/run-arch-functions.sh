@@ -31,13 +31,13 @@ trap 'rm -rf "$tmp"' EXIT
 failed=0
 # One run of the program $1 for the case $2 on the path $3, compared with what it promises.
 compared() {
-  if [ "$3" = "${3%portable)}" ]; then timeout 120 "$1" > "$tmp/got" 2>&1 || true; else RIDGUN_CPU=2 timeout 120 "$1" > "$tmp/got" 2>&1 || true; fi
+  if [ "$3" = "${3%portable)}" ]; then timeout 120 "$1" > "$tmp/got" 2>&1 && status=0 || status=$?; else RIDGUN_CPU=2 timeout 120 "$1" > "$tmp/got" 2>&1 && status=0 || status=$?; fi
   sh tests/measures.sh "$tmp/got" "$2 $3"
-  if cmp -s "$tmp/want" "$tmp/got"; then
+  if [ "$status" -eq "$ends" ] && cmp -s "$tmp/want" "$tmp/got"; then
     echo "ok    $2 $3"
   else
-    echo "FAIL  $2 $3"
-    diff "$tmp/want" "$tmp/got" | head -20
+    echo "FAIL  $2 $3: status $status, not $ends"
+    diff "$tmp/want" "$tmp/got" || true
     failed=1
   fi
 }
@@ -45,6 +45,7 @@ for src in tests/cases/tensors/arch_*.ridgun; do
   case=$(basename "$src" .ridgun)
   grep -q '^-- expect-output:' "$src" || continue
   awk '/^-- expect-output:/ { on = 1; next } on && /^--   / { print substr($0, 6); next } { on = 0 }' "$src" > "$tmp/want"
+  ends=$(sed -n 's/^-- expect-exit: *//p' "$src"); ends=${ends:-0}
   if timeout 600 "$ridgunc" build "$src" -o "$tmp/llvm" --quiet > "$tmp/build.txt" 2>&1; then
     compared "$tmp/llvm" "$case" "(llvm, processor)"
     compared "$tmp/llvm" "$case" "(llvm, portable)"

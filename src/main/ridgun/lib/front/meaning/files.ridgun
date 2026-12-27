@@ -314,8 +314,7 @@ fn :: find rglib bundle RgWorld String String => Maybe Sought
 
 -- Each place where a module file can be, and right after it the entry file of a module folder
 -- at that place (`<place>/mod`): a module that is a folder is found wherever a module that is
--- one file is found, and at each place the file comes first (FR-COMP-012 AC-8, ADR-0026, since
--- 1.1.17).
+-- one file is found, and at each place the file comes first (FR-COMP-012 AC-8, ADR-0026).
 fn :: with folder entries [String] => [String]
       with folder entries [] =  []
       with folder entries (p:ps) =  [p, p + "/mod"] :: (with folder entries ps)
@@ -432,8 +431,7 @@ fn :: ambiguous import packages RgWorld String String => [String]
 -- (`lib/kit/server/../../kit/base/words.ridgun` is `lib/kit/base/words.ridgun`) and whether it was
 -- found from the working folder (`src/main/ridgun/lib/names.ridgun`, a candidate of
 -- `local rg candidate paths`) or from the folder of the program (`/p/src/test/ridgun/../../main/
--- ridgun/lib/names.ridgun`). Up to the first build of 1.1.40 a relative and an absolute path to one
--- file were two keys, so a file without `module ::` was read twice, the second as `names__2`.
+-- ridgun/lib/names.ridgun`). A relative and an absolute path to one file are one key, so the file is read once.
 fn :: path key RgWorld String => String
       path key w p =
         | (first byte p) == Some 47 => normal path p

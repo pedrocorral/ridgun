@@ -8,18 +8,23 @@ src/main/ridgun/lib/common/ common struct
 src/main/ridgun/lib/common/builtins.ridgun sigs editors declare scope dump
 src/main/ridgun/lib/front/read/ lexer layout parser print formatter strict parse-time
 src/main/ridgun/lib/front/meaning/ core files declare scope sigs reader build-errors modules growth
-src/main/ridgun/prelude/ threads processors block-cost live-blocks memory-of-texts memory-rights
+src/main/ridgun/prelude/ ranges threads processors block-cost live-blocks memory-of-texts memory-rights
 src/main/ridgun/lib/front/check/ types checks strict build-errors growth
 src/main/ridgun/lib/middle/lower/ live-blocks lowering lowering-size growth
-src/main/ridgun/lib/middle/opt/ live-blocks optimise lowering-size growth instruction-counts repeated-steps fuse-levels processors loop-frames range-rows
+src/main/ridgun/lib/middle/opt/ rules points live-blocks optimise lowering-size growth instruction-counts repeated-steps fuse-levels processors loop-frames range-rows
 src/main/ridgun/lib/back/ lir lowering-size growth instruction-counts memory-rights arch-functions arch-wide-turns arch-variants arch-speed loop-frames
 src/main/ridgun/lib/driver/ driver dump cli build-time
 src/main/ridgun/lib/tools/ lint struct formatter
 src/main/ridgun/ridgunc/ cli dump
 src/main/ridgun/stable/ stable stable-history
-src/main/runtime/ cli threads processors block-cost live-blocks memory-of-texts memory-rights hasenv heap texts dump memory-asks range-rows
+src/main/runtime/ cli ranges threads processors block-cost live-blocks memory-of-texts memory-rights hasenv heap texts dump memory-asks range-rows
 editors/ editors
 examples/ examples
 tests/cases/ checks
+tests/checked.sh install-record
+tests/may-install.sh install-record
+tests/installed/ install-record
+tests/known-to-fail.txt install-record
+tests/run_case.sh case-runner
 src/main/ridgun/lib/front/ examples dump
 after units cases-alone cases-as-dependency dependents module-names type-values desugar-scale pattern-forms places

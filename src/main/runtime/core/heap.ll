@@ -265,8 +265,8 @@ define internal i64 @rg_period_over(i64 %s, i64 %n) noinline {
 ; A period of slot s ends and the next begins, with room for a request of n bytes. What others freed is unused memory
 ; like any other, so it is seen before the unused is counted and one chunk of it stays. The rings are emptied: a block waits there
 ; until 64 more of its class are freed, which of a class freed now and then is for ever, and it holds its run, most often one
-; of another thread, which made it. (Up to 64 runs of each class for each thread stayed so, as far as a slot may hold: `||map` of
-; texts over 4 processors went from 45 to 80 MB in 51 200 rounds, FINDINGS E841.)
+; of another thread, which made it. With the rings left full, up to 64 runs of each class stay so for each thread, as far as a slot may hold: `||map` of
+; texts over 4 processors goes from 45 to 80 MB in 51 200 rounds.
 define internal void @rg_period_closes(i64 %s, i64 %n) {
   call void @rg_remote_take(i64 %s)
   call void @rg_rings_flush(i64 %s)
@@ -2138,15 +2138,12 @@ define internal void @rg_free_first(i64 %p, i64 %s) noinline {
 ; closed run of this slot is marked; when no block of the run is live the run is a free region. A
 ; block of a run that was swept, or of the run being cut, goes to the list of its class: the last
 ; lived for a moment and is given again before new memory is cut, at an address of that same run.
-; Why (FINDINGS E215, 1.1.68.145): a block of the run being cut that left the
-; ring was counted by its run and waited for the last block of the run, which
-; a structure that grows keeps live. Each put of a persistent map frees the old
-; path, which the put before made in the run being cut: about 71 blocks of 48
-; bytes at 40 000 keys, more than the ring holds, and the excess was cut anew
-; at each put. A map of n keys took 330 bytes a key at 40 000 and 620 at
-; 320 000; it takes 330 at both now. (When every block that left the ring went to the lists, the
-; rounds of 20 000 records of tests/cases/perf/many_small_records_cost_the_same_in_each_round
-; took four times those of 1 000: in a closed run the blocks are only marked.)
+; Why a block of the run being cut goes to its list and does not wait, marked, for the last block of the run: a structure that
+; grows keeps that one live. Each put of a persistent map frees the old path, which the put before made in the run being cut: about 71
+; blocks of 48 bytes at 40 000 keys, more than the ring holds. Marked only, they are cut anew at each put, and a map of n keys takes
+; 330 bytes a key at 40 000 and 620 at 320 000; from the list it takes 330 at both. Why a block of a closed run is marked and goes to
+; no list: with every block on the lists, the rounds of 20 000 records of
+; tests/cases/perf/many_small_records_cost_the_same_in_each_round take four times those of 1 000.
 define internal void @rg_small_evict(i64 %s, i64 %blk) noinline {
 entry:
   %w0 = call ptr @rg_word(i64 %blk, i64 0)

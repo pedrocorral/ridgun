@@ -8,6 +8,7 @@
 -- reads these to find values no row takes and rows no value reaches; the lowering builds its
 -- decision trees from the same functions, so the two cannot disagree on what a pattern matches.
 -- @implements FR-COMP-046
+-- @implements FR-COMP-017
 -- ============================================================
 
 module :: matrix

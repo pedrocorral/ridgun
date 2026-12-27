@@ -1,5 +1,5 @@
 #!/bin/sh
-# @tests TS-COMP-031, TS-COMP-036
+# @tests TS-COMP-031, TS-COMP-036, TS-COMP-047
 # aspect: result, neighbours, errors, context
 # A function that does one loop on its tensors and calls itself with one less in its counter
 # runs as that loop done that many times (FR-COMP-031 point 6). This checks that the step is
@@ -20,6 +20,8 @@
 #      a round is taken when it pays nothing beyond its work, however its stop is written (16 R12).
 #      For them the build and `ridgunc steps` must agree, and the cases hold their values.
 #   5. each way of writing of FR-COMP-036, alone     -> some for those that must be taken
+#   6. a step whose one expression reads 40 tensors of two element types, and one of 300 statements -> taken, or as many as
+#      `ridgunc steps` says with its reason (FR-COMP-047 AC-11), with the values of the functions as written
 # Run from the repository root:  sh tests/runtime/run-repeated-steps.sh   RIDGUNC=/path
 set -u
 ulimit -v 6000000
@@ -185,6 +187,31 @@ printf 'fn :: pair of Tensor[U32 * n] Tensor[U32 * n] => Tensor[U32 * n] Tensor[
 nw=$(blocks written)
 told_w=$(timeout 120 "$ridgunc" steps written.ridgun 2>&1 | grep '^w1:')
 if [ "$nw" -gt 0 ] && [ "$told_w" = "w1: taken" ]; then echo "ok    repeated steps: a step whose stop gives a call of another function is taken ($nw blocks), and \`ridgunc steps\` says so"; else echo "FAIL  repeated steps: a step whose stop gives a call of another function: $nw blocks, \`ridgunc steps\` says '$told_w'"; [ "$nw" -lt 0 ] && sed 's/^/      /' written.build.log; fail=1; fi
+# FR-COMP-047 AC-11, no number ends it: an expression over 40 tensors, 20 of U8, 19 and the one it makes again of U32, and a step of 300 statements in place
+awk 'BEGIN {
+  printf "fn :: wide"; for (i = 1; i <= 20; i++) printf " Tensor[U8 * n]"; for (i = 1; i <= 20; i++) printf " Tensor[U32 * n]"; printf " Int => Tensor[U32 * n]\n      wide"
+  for (i = 1; i <= 20; i++) printf " b%d", i; for (i = 1; i <= 19; i++) printf " w%d", i; printf " a k =\n        | k <= 0 => a\n        | otherwise =>\n          a1 = a_i"
+  for (i = 1; i <= 20; i++) printf " + (b%d_i as U32)", i; for (i = 1; i <= 19; i++) printf " + w%d_i", i; printf "\n          wide"
+  for (i = 1; i <= 20; i++) printf " b%d", i; for (i = 1; i <= 19; i++) printf " w%d", i; printf " a1 (k - 1)\n\nfn :: main => ()\n      main =\n        b = Tensor[U8 * 5] with 1\n        w = Tensor[U32 * 5] with 2\n        x = wide"
+  for (i = 1; i <= 20; i++) printf " b"; for (i = 1; i <= 19; i++) printf " w"; printf " (Tensor[U32 * 5] with 7) 3\n        echo x_(0) x_(4)\n" }' > wide.ridgun
+awk 'BEGIN {
+  printf "fn :: long Tensor[U32 * n] Tensor[U32 * n] Int => ()\n      long a b k =\n        | k <= 0 => ()\n        | otherwise =>\n"
+  for (i = 1; i <= 150; i++) printf "          a_i = a_i + b_i\n          b_i = b_i xor a_i\n"
+  printf "          long a b (k - 1)\n\nfn :: main => ()\n      main =\n        a = Tensor[U32 * 5] with 3\n        b = Tensor[U32 * 5] with 5\n        long a b 2\n        echo a_(0) b_(4)\n" }' > long.ridgun
+a=3; b=5; i=0; while [ "$i" -lt 300 ]; do a=$(((a + b) & 4294967295)); b=$((b ^ a)); i=$((i + 1)); done
+# three rounds of 20 ones and 19 twos over 7
+for f in wide long; do
+  case $f in wide) want="181 181"; what="an expression that reads 40 tensors of two types" ;; *) want="$a $b"; what="a step of 300 statements" ;; esac
+  n=$(blocks $f)
+  if [ "$n" -lt 0 ]; then echo "FAIL  repeated steps: $what does not build"; sed 's/^/      /' "$f.build.log"; fail=1; continue; fi
+  got=$(timeout 20 "./$f"); said=$(timeout 120 "$ridgunc" steps $f.ridgun 2>&1 | grep "^$f:")
+  [ "$got" = "$want" ] || { echo "FAIL  repeated steps: $what gives '$got', and the function as written '$want'"; fail=1; }
+  case $n,$said in
+    [1-9]*,"$f: taken") echo "ok    repeated steps: $what is one loop, repeated ($n blocks)" ;;
+    0,"$f: not taken: "?*) echo "ok    repeated steps: $what is not taken, and \`ridgunc steps\` says why: $said" ;;
+    *) echo "FAIL  repeated steps: $what has $n blocks and \`ridgunc steps\` says '$said'"; fail=1 ;;
+  esac
+done
 [ -z "$taken" ] || echo "ok    repeated steps: taken, each way of writing alone:$taken"
 [ -z "$left" ] || echo "ok    repeated steps: not taken (the telling below says why):$left"
 

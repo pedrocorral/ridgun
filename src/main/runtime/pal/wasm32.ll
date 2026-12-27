@@ -3,7 +3,7 @@
 ; The PAL for wasm32 (ADR-0008, ADR-0013): every system operation the
 ; runtime needs, as functions of i64 words. System calls are imports of WASI
 ; (wasi_snapshot_preview1), which every wasm host offers: wasmtime, Node,
-; wasm-interp --wasi, and a small shim in the browser (TASK-0089). Memory
+; wasm-interp --wasi, and a small shim in the browser. Memory
 ; comes from memory.grow.
 ; ============================================================
 

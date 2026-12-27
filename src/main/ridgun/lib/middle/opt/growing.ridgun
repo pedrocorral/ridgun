@@ -51,10 +51,10 @@ fn :: change flow (KeyMap Int [(MName, Int)]) ModeFlow FnNodes => ModeFlow
       change flow firsts acc fnn =
         vf = var facts (fnn_code fnn)
         nd, start = nodes begun acc fnn vf
-        (m sites (mfn_body (fnn_code fnn)) (b => flat ((site positions b) map (ap => changing spot ap)))) fold (fl ap => given flow firsts vf nd fl (grown param vf (position atom ap)) (position taken ap)) start
+        (m sites (mfn_body (fnn_code fnn)) (b => flat ((site positions b) map (ap => changing spot ap)))) fold (fl ap => given flow firsts vf nd fl (wanted node nd (grown param vf (position atom ap))) (position taken ap)) start
 
--- The parameter an atom is, or is read from (`asked param`), when a copy of the atom is of the size of it (`may grow`).
-fn :: grown param VarFacts MAtom => Maybe Int
+-- What an atom is, or is read from (`asked param`), when a copy of the atom is of the size of it (`may grow`).
+fn :: grown param VarFacts MAtom => Maybe MPlace
       grown param vf a =
         | atom grows vf a => asked param vf a
         | otherwise => Nothing
@@ -146,11 +146,12 @@ fn :: changes put (KeyMap Int [(MPlace, Ahead)]) [(MPlace, Bool)] Ahead => KeyMa
       changes put changes near held =  near fold (acc vs => put at place acc (first of pair vs) held) changes
 
 -- The value at a place of an operation that changes it, when what is read around it, at the other places of the
--- operation and after it, is not it; and whether the place copies it itself, since the call lends it.
+-- operation and after it, is not it; and whether the place copies it itself, since the call lends it. A parameter of a join is lent only when no
+-- way to the join has a holder to give it: a text the program has written, or a value something else keeps. An operation that changes it has to copy it.
 fn :: changed unread CopyEnv ((MAtom, Position), (Ahead, Ahead)) => [(MPlace, Bool)]
       changed unread env ((Var v, pos), (left, right)) =
         | not ((may grow (cye_facts env) v) and (is changed env pos)) => []
-        | is lent there pos and joined lent (cye_facts env) v => []
+        | is lent there pos and (param of place (cye_facts env) v) == JoinParam => []
         | (read again env left v) or (read again env right v) => []
         | otherwise => [(v, is lent there pos)]
       changed unread _ _ =  []
@@ -160,13 +161,6 @@ fn :: changed unread CopyEnv ((MAtom, Position), (Ahead, Ahead)) => [(MPlace, Bo
 fn :: may grow VarFacts MPlace => Bool
       may grow vf v =  (is counted vf v) and (place holds vf v (t => on heap t))
 
--- A parameter of a join, which is lent only when no way to the join has a holder to give it: a text the program
--- has written, or a value something else keeps. An operation that changes such a value has to copy it.
-fn :: joined lent VarFacts MPlace => Bool
-      joined lent vf v =  (found at place (vf_params vf) v) ->
-        | Some i => i >= vf_count vf
-        | Nothing => False
-
 -- Whether a place changes what it is given: an entry does; a parameter does when an operation below it does.
 fn :: is changed CopyEnv Position => Bool
       is changed env pos =  pos ->
@@ -175,8 +169,8 @@ fn :: is changed CopyEnv Position => Bool
         | ByMode m j => (first node (cye_firsts env) m) ->
           | Some n => key map has (cye_changed env) (n + j)
           | Nothing => False
-        | ToJoin l j => (join position (cye_facts env) l j) ->
-          | Some t => key map has (cye_changed env) (wanted node (cye_facts env) (cye_nodes env) t)
+        | ToJoin l j => (wanted node (cye_nodes env) (join param (cye_facts env) l j)) ->
+          | Some n => key map has (cye_changed env) n
           | Nothing => False
         | Kept => False
         | RuntimeKeeps => False
@@ -204,7 +198,7 @@ fn :: read again CopyEnv Ahead MPlace => Bool
         | otherwise => (part block of vf v, source of vf v) ->
           | (Some (BlockPart r sh j), _) => (ahead has (cye_joins env) after (part place r sh j)) or (read again env after r)
           | (Nothing, Some r) => read again env after r
-          | (Nothing, Nothing) => (found at place (vf_params vf) v) ->
+          | (Nothing, Nothing) => (param number vf v) ->
             | Some i => list contains (lent params (cye_name env)) i
             | Nothing => False
 

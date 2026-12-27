@@ -1,6 +1,6 @@
 #!/bin/sh
 # @seconds 3600
-# @tests TS-COMP-076
+# @tests TS-COMP-076, TS-COMP-047
 # aspect: speed, context
 # Every stage grows as the program, whatever the program is long in (FR-COMP-047 points 11 to 13;
 # FINDINGS E710, E712, E715). Why this group beside the shapes run-types.sh, run-lowering.sh,

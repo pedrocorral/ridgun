@@ -1,5 +1,5 @@
 #!/bin/sh
-# @tests TS-COMP-058
+# @tests TS-COMP-058, TS-COMP-048
 # aspect: result, errors, neighbours, targets, speed, memory, context
 # The printer of 04 stage 2 (front/read/print; 08 step 1e): S back to text, changing spaces and line
 # breaks and nothing else, beside its unit checks (src/test/ridgun/test print.ridgun):

@@ -132,7 +132,7 @@ define i64 @rg_t_new(i64 %rank, i64 %n) {
   ret i64 %t
 }
 
-; ── The kind of the words of a tensor (FINDINGS A52) ──
+; ── The kind of the words of a tensor ──
 ; A tensor keeps what its words are, in the high half of its tag word (the
 ; tag, 5, is the low half): 1 N (64-bit integers), 2 R (Reals, the IEEE-754
 ; bits), 3 B, 4 H, 5 W (U8, U16, U32: elements of 1, 2 and 4 bytes, bytes.ll), the digits of the
@@ -382,6 +382,7 @@ t:
 ; sort_by (list, keys, mode): a new List of clones of the items, in the
 ; order of their keys; stable (bottom-up merge sort of the indices). Both
 ; lists are borrowed.
+; @implements FR-COMP-021
 define i64 @rg_sort_by(i64 %xs, i64 %keys, i64 %mode) {
 entry:
   %xl = call i1 @rg_has_tag(i64 %xs, i64 2)

@@ -54,24 +54,25 @@ declare i64 @rg_records_find(ptr, i64, ptr)
 declare i64 @rg_idle_wait(i64, i64, i64)
 declare i64 @rg_apply2(i64, i64, i64)
 declare i64 @__rg_pal_clock_ns(i64)
-declare void @__rg_pal_spin()
+declare void @__rg_pal_yield()
 declare i64 @__rg_pal_futex_wake(i64, i64)
 declare void @rg_awake_add(i64)
 declare i64 @rg_awake_less()
-declare i64 @rg_processors_left()
+declare i1 @rg_look_goes_on()
+declare i1 @rg_look_takes_places()
 declare void @rg_end_looks()
 declare void @rg_end_runs()
 declare void @rg_end_sleeps()
-declare void @rg_looker_called()
+declare void @rg_worker_called()
 declare void @rg_none_awake(i64)
 declare i1 @rg_none_awake_in(i64)
 declare void @rg_wait_end()
-declare void @rg_looker_wanted()
+declare void @rg_places_called()
 declare i64 @rg_look_ns()
 declare i64 @rg_word_place(ptr)
 
 ; The threads that may have ranges on their lists (threads.ll, "Lists of threads").
-@rg_offering = global [3 x i64] zeroinitializer
+@rg_offering = global [4 x i64] zeroinitializer
 
 ; The bytes of a range: the count of its holders, which lies before the first word of every value, and its words 0 to 104.
 define internal i64 @rg_range_bytes() alwaysinline { ret i64 120 }
@@ -102,14 +103,14 @@ define i64 @rg_record_here() alwaysinline {
 
 ; The lock of the list of the record r: of its ranges, and of the takes of them.
 define internal i64 @rg_ranges_lock(i64 %r) alwaysinline {
-  %a = add i64 %r, 144
+  %a = add i64 %r, 184
   ret i64 %a
 }
 
 ; ── The list of a thread ─────────────────────────────────────
 ; The oldest range of the record r, whose lock is held, is c now, another than before, or none (0). The one order is for the thread of r, which looks next
 ; who sleeps and who looks (`rg_places_shown`). The word at 496 says both to the
-; workers that watch it (agents.ll, `rg_places_awaited`): it is never the same twice, and it is odd while there is one.
+; workers that watch it (agents.ll, `rg_work_awaited`): it is never the same twice, and it is odd while there is one.
 define internal void @rg_oldest_changed(i64 %r, i64 %c) alwaysinline {
   %oa = add i64 %r, 152
   call void @rg_put_seen(i64 %oa, i64 %c)
@@ -227,13 +228,13 @@ entry:
   call void @rg_lock(i64 %lock)
   call void @rg_range_linked(i64 %me, i64 %c)
   call void @rg_unlock(i64 %lock)
-  call void @rg_records_put(ptr @rg_offering, i64 184, i64 %me, i1 false)
+  call void @rg_records_put(ptr @rg_offering, i64 136, i64 %me, i1 false)
   call void @rg_places_shown(i64 %me)
   ret i64 %c
 }
 
-; The thread of the record me has places on offer it had not before: the thread that sleeps until the last of what this one took ends wakes, if one
-; does, and a worker is called when none looks. A thread that looks for places of this one, at the end of its range, takes them, and nobody is called. The caller has written the places in the one order these words are read in: the first range of its list by the word
+; The thread of the record me has places on offer it had not before. A thread at the end of its range that waits for what this one took does them: it
+; looks and finds them, or it sleeps and is rung, and nobody else is called. Where there is none such, a worker is called when none looks. The caller has written the places in the one order these words are read in: the first range of its list by the word
 ; of the oldest, places given back by the first place of their range; and a range put behind others under the lock of the list, which who looks for places takes. So of
 ; two threads that write and then read, this one and one that goes to sleep or looks no more, one at least sees the other.
 define internal void @rg_places_shown(i64 %me) {
@@ -265,10 +266,11 @@ before:
   %outer = call i64 @rg_ld(i64 %oa)
   br label %one
 ring:
+  ; so does a thread that slept: the bell is its call, and it takes back the processor it let go
   call void @rg_bell_rung(i64 %r)
-  br label %call
+  ret void
 call:
-  call void @rg_looker_wanted()
+  call void @rg_places_called()
   ret void
 }
 
@@ -373,7 +375,8 @@ define i64 @rg_rest_given_back(i64 %c, i64 %av) {
 
 ; ── The thread that takes ────────────────────────────────────
 ; Whether some places are the calling thread's from now on, those of the take t: the upper half of what nobody has begun of the oldest range that has
-; any, among those the thread of the record h offered with a number not below `since`. `counted` threads more are awake from the moment
+; any, among those the thread of the record h offered with a number not below `since`. `counted` is 1 for a worker that looks: it is at work from then on, if a
+; processor is free (`rg_look_takes_places`), and else the places go back; and 0 for a thread at the end of its range, which is counted already. `counted` threads more are awake from the moment
 ; they are taken, so no thread that goes to sleep finds the places gone and nobody awake with them. A range with none left is asked for some: its
 ; thread may hold more than it has begun.
 define i1 @rg_places_taken(i64 %h, i64 %since, i64 %counted, i64 %t) {
@@ -410,7 +413,16 @@ cut:
   call void @rg_put_seen(i64 %ea, i64 %at)
   %b1 = call i64 @rg_got_seen(i64 %fa)
   %apart = icmp sle i64 %b1, %at
-  br i1 %apart, label %got, label %back
+  %looks = icmp ne i64 %counted, 0
+  br i1 %apart, label %whose, label %back
+whose:
+  br i1 %looks, label %steps, label %got
+steps:
+  %may = call i1 @rg_look_takes_places()
+  br i1 %may, label %got, label %crowded
+crowded:
+  call void @rg_put_seen(i64 %ea, i64 %e)
+  br label %none
 back:
   ; its thread has come this far meanwhile
   call void @rg_put_seen(i64 %ea, i64 %e)
@@ -589,8 +601,8 @@ no:
 
 ; range ended (r): every place of the range r is done, and r may go (borrowed). Its thread, which has taken places of it until none was left,
 ; waits here for those others took. Until then it does what they have offered since; with none of that on offer it looks, as a worker does
-; (`rg_look_ns`), for as long as a sleep and a wake cost and a processor is left for it, and then sleeps: places done sooner end before it would have slept, and
-; others cost it no more than twice the least. While it looks it runs no more, so the word of the processors free tells those threads that somebody would take.
+; (`rg_look_ns`), for as long as a sleep and a wake cost and a processor is left for it, its processor given at each turn to any thread that waits for one, and then sleeps: places
+; done sooner end before it would have slept, and others cost it no more than twice the least. While it looks it is at work no more, so the word of the pool tells those threads that somebody would take.
 define i64 @rg_range_ended(i64 %c) {
 entry:
   %words = call i64 @rg_take_words()
@@ -642,14 +654,13 @@ time:
   %long = icmp sge i64 %d, %most
   br i1 %long, label %rest, label %room
 room:
-  %free = call i64 @rg_processors_left()
-  %none1 = icmp slt i64 %free, 0
-  br i1 %none1, label %rest, label %spin
-spin:
-  call void @__rg_pal_spin()
+  %on = call i1 @rg_look_goes_on()
+  br i1 %on, label %yield, label %rest
+yield:
+  call void @__rg_pal_yield()
   br label %look
 rest:
-  ; it looks no more; it says that it sleeps, and only then looks the last time
+  ; it looks no more; it says that it sleeps, only then looks the last time, and calls after it
   call void @rg_end_sleeps()
   store atomic i32 0, ptr %bp seq_cst, align 8
   call void @rg_lock(i64 %lock)
@@ -673,6 +684,7 @@ uncount:
   br label %wakes
 down:
   call void @rg_unlock(i64 %lock)
+  call void @rg_worker_called()
   %live = call i64 @rg_awake_less()
   %lone = call i1 @rg_none_awake_in(i64 %live)
   br i1 %lone, label %stuck, label %sleep
@@ -704,7 +716,7 @@ found:
   call void @rg_unlock(i64 %lock)
   br i1 %has, label %others, label %over
 others:
-  call void @rg_looker_called()
+  call void @rg_worker_called()
   br label %run
 over:
   %fa = add i64 %c, 8
@@ -752,7 +764,7 @@ no:
 
 ; Whether any thread has: asked of each on the list of those with ranges, under the lock of that list, which a thread with ranges is always on.
 define i1 @rg_places_on_offer() {
-  %r = call i64 @rg_records_find(ptr @rg_offering, i64 184, ptr @rg_shows_places)
+  %r = call i64 @rg_records_find(ptr @rg_offering, i64 136, ptr @rg_shows_places)
   %some = icmp ne i64 %r, 0
   ret i1 %some
 }

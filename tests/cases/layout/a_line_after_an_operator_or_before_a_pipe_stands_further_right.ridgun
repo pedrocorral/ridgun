@@ -1,0 +1,21 @@
+-- @tests TS-COMP-048
+-- aspect: result, neighbours
+-- case: a line goes on with the one before it when that one ends with an operator, or when the line starts with `->`, and stands further right than its block; the line after it, at the column of the block, is a new one
+-- source: FR-COMP-048 AC-4
+-- expect-output:
+--   3
+--   [3, 4]
+--   [4]
+
+fn :: main => ()
+      main =
+        a = 1 +
+          2
+        b = [1, 2]
+          -> map (x => x + 2)
+        c = [1, 2]
+          -> map (x => x + 2)
+          -> filter (x => x > 3)
+        echo a
+        echo b
+        echo c

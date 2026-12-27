@@ -1,10 +1,11 @@
 ; ============================================================
 ; src/main/runtime/posix/posix.ll
-; The builtins that need a POSIX system (TASK-0096, FR-VM-002, FR-COMP-022):
+; The builtins that need a POSIX system (FR-VM-002, FR-COMP-022):
 ; `sys call`, the process builtins and `execve`. They run on one primitive of
 ; the PAL, `__rg_pal_syscall(nr, a1 .. a6)`, with Linux x86-64 numbers; a PAL
 ; for another system translates the numbers. Targets without a POSIX system
 ; (wasm32) do not link this file: there the weak entries of core/entries.ll stop the run.
+; @implements FR-VM-002
 ; ============================================================
 
 declare i64 @__rg_pal_syscall(i64, i64, i64, i64, i64, i64, i64)

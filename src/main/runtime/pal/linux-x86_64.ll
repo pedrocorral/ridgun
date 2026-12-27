@@ -1,6 +1,6 @@
 ; ============================================================
 ; src/main/runtime/pal/linux-x86_64.ll
-; The PAL for Linux on x86-64 (ADR-0008, ADR-0013, TASK-0096): the same
+; The PAL for Linux on x86-64 (ADR-0008, ADR-0013): the same
 ; contract as pal/wasm32.ll, on raw system calls. Inline assembly appears
 ; only here. Errors are -errno, as the contract says; Linux already gives
 ; them in that form.
@@ -124,7 +124,7 @@ call:
   ret i64 %r
 }
 
-; The raw system call (TASK-0096): the primitive under sys call, the process
+; The raw system call: the primitive under sys call, the process
 ; builtins, execve and the sockets of posix/posix.ll.
 define i64 @__rg_pal_syscall(i64 %nr, i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %f) {
   %r = call i64 @rg_sys(i64 %nr, i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %f)
@@ -402,8 +402,7 @@ define i1 @__rg_pal_has_pages() alwaysinline {
 
 ; sparse (addr, len): a region the runtime touches here and there (a stack):
 ; the system backs it with small pages. With transparent huge pages set to
-; `always`, each word written in a stack slot made 2 MiB resident (FINDINGS
-; A159). madvise(addr, len, MADV_NOHUGEPAGE); its result is not needed.
+; `always`, each word written in a stack slot would make 2 MiB resident. madvise(addr, len, MADV_NOHUGEPAGE); its result is not needed.
 define i64 @__rg_pal_sparse(i64 %addr, i64 %len) {
   %r = call i64 @rg_sys(i64 28, i64 %addr, i64 %len, i64 15, i64 0, i64 0, i64 0)
   ret i64 %r

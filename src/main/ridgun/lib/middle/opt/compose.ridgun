@@ -130,9 +130,11 @@ fn :: owned program MProgram => MProgram
         done with mp_modes = modes table ms, mp_copies = ((mp_copies done) with cpm_owned = lists named p lists)
 
 -- The parameters function f of p is to own though it keeps nothing of them: those whose block a value it makes could have, and the lists it
--- goes over, by the numbers of the functions.
-fn :: rooms owned MProgram (KeyMap Int [Int]) MFn => [Int]
-      rooms owned p lists f =  (rooms of f) :: (flat ((maybe list (number of p (mfn_name f))) map (k => key map group lists k)))
+-- goes over, by the numbers of the functions and of their parameters.
+fn :: rooms owned MProgram (KeyMap Int [Int]) MFn => [MPlace]
+      rooms owned p lists f =
+        js = flat ((maybe list (number of p (mfn_name f))) map (k => key map group lists k))
+        (rooms of f) :: (flat (js map (j => (maybe list (list at (mfn_params f) j)) map (pt => place of held pt))))
 
 -- The names a run of the entry starts from: its `main`, or, for a library, every exported function.
 fn :: entry roots Rows => [MName]

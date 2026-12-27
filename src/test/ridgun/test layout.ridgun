@@ -1,4 +1,4 @@
--- @tests TS-COMP-056
+-- @tests TS-COMP-056, TS-COMP-048
 -- aspect: result, errors, neighbours, targets, speed, memory, context
 -- The layout of 04 stage 1b (front/read/layout): the tokens of a file with `TOpen`, `TNext` and
 -- `TClose` (shown `{`, `;`, `}`; a line break `/`, a comment `#`), by one off-side rule.

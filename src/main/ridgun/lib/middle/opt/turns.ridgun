@@ -736,6 +736,13 @@ fn :: row stops Int MType => Bool
         | (Some b, _, _) => does_stops (bi_does b)
         | (Nothing, _, _) => True
 
+-- Whether a statement that gives a value of type t does nothing else: it cannot act, whatever it reads (`cannot act`), or it is an operation of the
+-- table of scalars giving a word.
+fn :: merely gives MRhs MType => Bool
+      merely gives r t =  r ->
+        | Prim (RowOp k _) _ => cannot act r or ((row scalar k) != Nothing and not (row stops k t))
+        | otherwise => cannot act r
+
 fn :: word given MType => Bool
       word given t =  t ->
         | WordInt => True

@@ -6,14 +6,13 @@ covers: [FR-COMP-028, FR-COMP-029, FR-COMP-024, FR-COMP-047]
 status: automated
 automated_in:
   - src/test/ridgun/test files.ridgun
-  - src/test/ridgun/test files compare.ridgun
   - tests/runtime/run-files.sh
 ---
 # TS-COMP-062 — The graph of files reads each file once, in the order it is reached
 
 Step 2b of `docs/compiler/design/08-migration.md` (TASK-0187) and 04 stage 3a: `files`
 (`front/meaning/files`) over a world the driver gives (`RgWorld`); `closure from` (`common/graph`).
-The build does not read through it yet: the checks give it a world made of a map of paths to texts.
+The build reads every program through it; the checks give it a world made of a map of paths to texts.
 
 ## Preconditions / fixtures
 - `bin/ridgunc`; run `sh tests/runtime/run-files.sh` from the repository root (the gate runs it as the
@@ -43,8 +42,8 @@ The build does not read through it yet: the checks give it a world made of a map
   later candidate of that name (a package that has it); an import that two packages have is
   ambiguous when the file of one is empty; an empty build.ridgun makes a project, so a package it
   does not list is said of an import the packages hide (FINDINGS E90).
-- AC-12: for every source of tests/cases, src/test/ridgun and src/main/ridgun, read from the root of
-  the repository, the graph reads the files the loader of the build reads.
+- AC-12: a path from the working folder and one from the root of the disk name one file; with another working folder,
+  two.
 - AC-14 (ADR-0030 point 7): a bundle records, for each file, its project, its path in it and the
   digest of its text. A file reached by two bundles, or by a bundle and the disk of its project, in
   any order, is read once, and every import of it names it by the path it was first reached by; one
@@ -56,6 +55,5 @@ The build does not read through it yet: the checks give it a world made of a map
   the peak (60 000, 120 000 and 180 000) grow as n (tests/runtime/growth.sh).
 
 ## Not covered
-The search over a real file system (tests/runtime/run-loader-world.sh and tests/cases/modules and
-packages read it through the loader of the build); a bundle on a real file system
-(tests/runtime/run-modules.sh, through the loader of the build).
+The search over a real file system (tests/cases/modules and packages, through the build); a bundle on a real file
+system (tests/runtime/run-modules.sh, through the build).

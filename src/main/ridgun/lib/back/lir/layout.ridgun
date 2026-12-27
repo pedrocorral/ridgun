@@ -814,15 +814,15 @@ fn :: rhs words LayEnv FnSlots (Maybe Int) MType MRhs Int => [LStmt] Int
         | Prim (ListGrown e t) (l:xs) => grown words ly fs n e t l xs dst
         | Prim (ListGrown _ _) [] => ([Fault "items are put on no list"], n)
         | Loop lp => loop words ly fs n lp dst
-        | Make s xs => make words ly fs n s xs dst
-        | MakeTuple xs => block words n (Imm (header word tuple heap tag (list len xs) 0)) [] (tuple words (list len xs)) (tuple part offset 0) (words of atoms ly fs xs) dst
+        | Make (AsCtor s) xs => make words ly fs n s xs dst
+        | Make AsTuple xs => block words n (block head ly AsTuple (list len xs)) (words of atoms ly fs xs) dst
         | MakeList xs => list words ly fs n xs dst
         | PartOf (InLoop _) k ch a => (group part words ly fs n t a k ch dst, n + 1)
         | PartOf sh k ch a => part words n t sh k ch (operand of ly fs a) dst
         | SetPart _ k a v => written words ly fs n k (operand of ly fs a) v dst
         | Closure m [] => (set to dst (Plain (AddrOf (value block ly m))), n)
         | Closure m xs => (number under (ly_params ly) m) ->
-          | Some arity => block words n (Imm (header word closure heap tag (list len xs) (arity - (list len xs)))) [(closure code offset, AddrOf (ClosureLink m))] (closure words (list len xs)) (closure part offset 0) (words of atoms ly fs xs) dst
+          | Some arity => block words n (BlockHead (Imm (header word closure heap tag (list len xs) (arity - (list len xs)))) [(closure code offset, AddrOf (ClosureLink m))] (closure words (list len xs)) (closure part offset 0)) (words of atoms ly fs xs) dst
           | Nothing => ([Fault "a function value of {mname code m}, which the program does not have"], n)
         | Call (Through g sig) xs => through words ly fs n g sig xs dst
         | TensorRead e x axes => element read words ly fs n e t x axes dst
@@ -836,7 +836,7 @@ fn :: rhs words LayEnv FnSlots (Maybe Int) MType MRhs Int => [LStmt] Int
         | Dec (Var (MadeOf BlockOf q)) => (dec words ly fs (Var (MadeOf BlockOf q)), n)
         | Dec a and holds group fs a => (group counted ly fs a OneLess, n)
         | Dec a => count words ly fs n a OneLess
-        | Reuse h x s xs => reuse words ly fs n h x s xs dst
+        | Reuse h x m xs => reuse words ly fs n h x m xs dst
         | Unpack _ x (InLoop _) _ ks => (group given up ly fs x ks dst, n)
         | Unpack h x sh _ ks => unpack words ly fs n h x sh ks dst
         | ItemTaken xs a w => item taken ly fs n t xs a (operand of ly fs w) dst
@@ -950,13 +950,23 @@ fn :: words handed Int [LOperand] => [LStmt]
 fn :: tuple laid Int Int [LOperand] => [LStmt]
       tuple laid b from xs =  [Store (LAddr (FromSlot b) from) (Imm (header word tuple heap tag (list len xs) 0))] :: ((with places xs) map (kx => Store (LAddr (FromSlot b) (from + (tuple part offset (place index kx)))) (place item kx)))
 
--- A block of the words given: taken, its header and the words at fixed places written, then each
--- atom at its place from that of the first.
-fn :: block words Int LOperand [(Int, LOperand)] Int Int [LOperand] (Maybe Int) => [LStmt] Int
-      block words n header fixed size first xs dst =
+-- What a block of fixed parts begins with: its header, the words at fixed places after it, its words in all, and where its part 0 lies.
+type BlockHead = bhd_header: LOperand, bhd_fixed: [(Int, LOperand)], bhd_words: Int, bhd_first: Int
+
+-- That of a value made so, of n parts: the block of a constructor names its form.
+fn :: block head LayEnv MadeAs Int => BlockHead
+      block head ly (AsCtor s) n =  BlockHead (ctor header ly s) [(ctor form offset, AddrOf (form entry ly s))] (size as made (AsCtor s) n) (ctor part offset 0)
+      block head _ AsTuple n =  BlockHead (Imm (header word tuple heap tag n 0)) [] (size as made AsTuple n) (tuple part offset 0)
+
+-- A new block that begins so, with its parts.
+fn :: block words Int BlockHead [LOperand] (Maybe Int) => [LStmt] Int
+      block words n head xs dst =
         b = held slot dst n
-        stores = [Store (LAddr (FromSlot b) 0) header] :: (fixed map (fo => fixed store b fo)) :: ((with places xs) map (kx => Store (LAddr (FromSlot b) (part placed first (place index kx))) (place item kx)))
-        ([CallRt (entry number NewBlock) [Imm size] (Some b)] :: stores, after held dst n)
+        ([CallRt (entry number NewBlock) [Imm (bhd_words head)] (Some b)] :: (block written b head xs), after held dst n)
+
+-- The block in slot b written: its header and the words at fixed places, then each atom at its place from that of the first.
+fn :: block written Int BlockHead [LOperand] => [LStmt]
+      block written b head xs =  [Store (LAddr (FromSlot b) 0) (bhd_header head)] :: ((bhd_fixed head) map (fo => fixed store b fo)) :: ((with places xs) map (kx => Store (LAddr (FromSlot b) (part placed (bhd_first head) (place index kx))) (place item kx)))
 
 -- Where part k of a block lies, from the offset of its part 0: the parts are words side by side.
 fn :: part placed Int Int => Int
@@ -980,7 +990,7 @@ fn :: make words LayEnv FnSlots Int Sym [MAtom] (Maybe Int) => [LStmt] Int
       make words ly fs n s xs dst =  (single word ((ly_ctor ly) s), xs) ->
         | (Some w, _) => (set to dst (Plain (Imm w)), n)
         | (Nothing, []) => (set to dst (Plain (AddrOf (ctor entry ly s))), n)
-        | (Nothing, _) => block words n (ctor header ly s) [(ctor form offset, AddrOf (form entry ly s))] (ctor words (list len xs)) (ctor part offset 0) (words of atoms ly fs xs) dst
+        | (Nothing, _) => block words n (block head ly (AsCtor s) (list len xs)) (words of atoms ly fs xs) dst
 
 -- The word of a constructor held as a word; none for one of a block.
 fn :: single word (Maybe CtorFact) => Maybe Int
@@ -1264,7 +1274,7 @@ fn :: axis same LOperand Int (Int, Maybe Int) => [LStmt]
 fn :: made words LayEnv FnSlots Int MElem MMake [MAtom] (Maybe Int) => [LStmt] Int
       made words ly fs n e m xs dst =  m ->
         | MadeLiteral sizes =>
-          items = block words (n + 2) (Imm (header word tuple heap tag (list len xs) 0)) [] (tuple words (list len xs)) (tuple part offset 0) (words of atoms ly fs xs) (Some (n + 1))
+          items = block words (n + 2) (block head ly AsTuple (list len xs)) (words of atoms ly fs xs) (Some (n + 1))
           ((words handed n (sizes map (z => Imm (int word z)))) :: (first of words items) :: [CallRt (entry number (LiteralTensor e)) [FromSlot n, FromSlot (n + 1)] dst, CallRt (entry number FreeBlock) [FromSlot (n + 1)] Nothing], (second of words items) + 1)
         | MadeZeros => ((words handed n (words of atoms ly fs xs)) :: [CallRt (entry number (ZerosTensor e)) [FromSlot n] dst], n + 1)
         | MadeFilled => ((words handed n (words of atoms ly fs (list drop xs 1))) :: [CallRt (entry number (FilledTensor e)) ((list take (words of atoms ly fs xs) 1) :: [FromSlot n]) dst], n + 1)
@@ -1360,17 +1370,16 @@ fn :: dec words LayEnv FnSlots MAtom => [LStmt]
       dec words ly fs a =  [If (Cond IsNe (operand of ly fs a) (Imm 0)) [CallRt (entry number FreeBlock) [operand of ly fs a] Nothing] []]
 
 -- The block a value gave up written with a value of its size (16 R4, R13), or a new one when it gave
--- none: the parts of the value were taken or let go where it was taken apart, which knows its
--- constructor; then the header, the name and the parts.
-fn :: reuse words LayEnv FnSlots Int Holders MAtom Sym [MAtom] (Maybe Int) => [LStmt] Int
-      reuse words ly fs n h x s xs dst =
+-- none: the parts of the value were taken or let go where it was taken apart, which knows what it was made as.
+fn :: reuse words LayEnv FnSlots Int Holders MAtom MadeAs [MAtom] (Maybe Int) => [LStmt] Int
+      reuse words ly fs n h x m xs dst =
         b = held slot dst n
-        stores = [Store (LAddr (FromSlot b) 0) (ctor header ly s), Store (LAddr (FromSlot b) (ctor form offset)) (AddrOf (form entry ly s))] :: ((with places xs) map (jx => Store (LAddr (FromSlot b) (ctor part offset (place index jx))) (operand of ly fs (place item jx))))
-        ((block taken h x (operand of ly fs x) (list len xs) b) :: stores, (after held dst n) + 1)
+        head = block head ly m (list len xs)
+        ((block taken h x (operand of ly fs x) (bhd_words head) b) :: (block written b head (words of atoms ly fs xs)), (after held dst n) + 1)
 
 fn :: block taken Holders MAtom LOperand Int Int => [LStmt]
       block taken Sole (Var (MadeOf BlockOf _)) v _ b =  [Set b (Plain v)]
-      block taken Asked (Var (MadeOf BlockOf _)) v k b =  [Set b (Plain v), If (Cond IsEq (FromSlot b) (Imm 0)) [CallRt (entry number NewBlock) [Imm (ctor words k)] (Some b)] []]
+      block taken Asked (Var (MadeOf BlockOf _)) v size b =  [Set b (Plain v), If (Cond IsEq (FromSlot b) (Imm 0)) [CallRt (entry number NewBlock) [Imm size] (Some b)] []]
       block taken _ _ _ _ _ =  [Fault "a value is made in the block of one that was not taken apart"]
 
 -- A value at its last use gives up its block, the parts it names taken by their places (16 R4). With
@@ -2845,12 +2854,13 @@ fn :: ctor needs (Maybe CtorFact) Sym Bool => [PoolNeed]
 fn :: rhs needs (KeyMap Int [(MName, Int)]) (Sym => Maybe CtorFact) MRhs => [PoolNeed]
       rhs needs counts ctor r =  r ->
         | Closure m [] => (maybe list (value pooled counts m)) map (item => NeedValue item)
-        | Make s xs => ctor needs (ctor s) s (xs == [])
-        | Reuse _ _ s _ => ctor needs (ctor s) s False
+        | Make (AsCtor s) xs => ctor needs (ctor s) s (xs == [])
+        | Reuse _ _ (AsCtor s) _ => ctor needs (ctor s) s False
+        | Make AsTuple _ => []
+        | Reuse _ _ AsTuple _ => []
         | Use _ => []
         | Call _ _ => []
         | Prim _ _ => []
-        | MakeTuple _ => []
         | MakeList _ => []
         | PartOf _ _ _ _ => []
         | SetPart _ _ _ _ => []

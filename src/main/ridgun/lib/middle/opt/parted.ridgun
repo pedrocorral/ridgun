@@ -85,8 +85,8 @@ fn :: jump given MBody => [(Label, [MAtom])]
       jump given _ =  []
 
 fn :: built value MRhs => Maybe BuiltValue
-      built value (Make s xs) =  Some (BuiltValue (Some (ByConstructor s)) xs)
-      built value (MakeTuple xs) =  Some (BuiltValue Nothing xs)
+      built value (Make (AsCtor s) xs) =  Some (BuiltValue (Some (ByConstructor s)) xs)
+      built value (Make AsTuple xs) =  Some (BuiltValue Nothing xs)
       built value _ =  Nothing
 
 -- ── What the code of each join does with its parameters ──

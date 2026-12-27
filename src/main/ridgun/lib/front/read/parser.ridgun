@@ -11,6 +11,7 @@
 -- parser goes on at the next place the layout made (`recover`). It never invents a value.
 -- @implements FR-COMP-041
 -- @implements FR-COMP-048
+-- @implements FR-COMP-003
 -- ============================================================
 
 module :: parser

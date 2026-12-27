@@ -1,0 +1,47 @@
+-- @tests TS-COMP-047
+-- aspect: result memory
+-- case: a record taken apart lends its block to the one made after three choices, the second of which gives a list that grows and the third a text of the program
+-- source: FR-COMP-047 point 3
+-- expect-output:
+--   (12, 2516)
+--   [2505, 2503, 4996]
+--   1001 28820
+--   0
+
+type Duo = du_left: Int, du_right: Int
+
+fn :: moved Duo Int [Int] => Duo [Int] Int
+      moved d k xs =
+        l = du_left d
+        r = du_right d
+        base = (k % 2) ->
+          | 0 => (l + 1) % 5000
+          | otherwise => (r + 2) % 5000
+        kept = (k % 3) ->
+          | 0 => [base] :: xs
+          | otherwise => xs
+        name = (k % 5) ->
+          | 0 => "a longer name of the program"
+          | otherwise => "short"
+        (Duo base ((l + r) % 5000), kept, str len name)
+
+fn :: rounds Int Duo [Int] Int => Duo [Int] Int
+      rounds k d xs n =
+        | k == 0 => (d, xs, n)
+        | otherwise =>
+          e, ys, m = moved d k xs
+          rounds (k - 1) e ys (n + m)
+
+fn :: shown Int => ()
+      shown many =
+        d, xs, n = rounds many (Duo 1 2) [] 0
+        echo (du_left d, du_right d)
+        echo (list take xs 3)
+        echo (list len xs) n
+
+fn :: main => ()
+      main =
+        before = cmm live blocks
+        shown 3004
+        after = cmm live blocks
+        echo (after - before)

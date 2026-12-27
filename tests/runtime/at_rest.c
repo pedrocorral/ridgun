@@ -1,12 +1,14 @@
-/* tests/runtime/at_rest.c: each count of threads the runtime keeps is that of the threads in the states it names (src/main/runtime/core/agents.ll, "The states of a
-   thread"), read when all threads are at rest. Linked with the tests of the threads and of the ranges, on a runtime whose counts are seen (at_rest.sh). */
+/* tests/runtime/at_rest.c: the three counts of the word of the threads are the numbers of the threads they name, and the list of the parked holds the workers asleep with nothing
+   to do (src/main/runtime/core/agents.ll, "Who runs, who looks and who sleeps"), read when all threads are at rest. Linked with the tests of the threads and of the ranges, on a
+   runtime whose words are seen (at_rest.sh). */
 typedef long I;
-extern volatile I rg_threads, rg_idle, rg_looking, rg_processors_free, rg_live, rg_jobs_active, rg_records;
+extern volatile I rg_threads, rg_pool, rg_live, rg_jobs_active, rg_turns_count, rg_records, rg_parked[4];
 extern I __rg_pal_clock_ns(I), __rg_pal_processors(void);
-/* the words of a record: the next one, whether it is of a worker, its state */
-enum { NEXT = 0, IS_WORKER = 12, STATE = 128, STATES = 7 };
-enum { ENDED, NOTHING_TO_DO, CALLED, STARTED, GIVEN, AT_WORK, LOOKS };
-enum { LOW = 0xffffffff, LIMIT = 3000000000 };
+/* the words of a record: the next one, whether it is of a worker, the word a parked worker sleeps on, its place on the list of the parked */
+enum { NEXT = 0, IS_WORKER = 12, CALLED = 128, PARKED_NEXT = 168 };
+/* the words of a list: its first record, and how many lie on it */
+enum { FIRST = 0, COUNT = 3 };
+enum { LOW = 0xffffffff, THREADS = (1 << 20) - 1, LIMIT = 3000000000 };
 
 static I sys(I n, I a, I b, I c) {
   I r;
@@ -24,19 +26,19 @@ static int same(const char *what, I said, I there, int say) {
   if (say) { put(said == there ? "      " : "  !!  "); put(what); put(": "); num(said); put(", there are "); num(there); put("\n"); }
   return said == there;
 }
-/* `own`: the threads the test started for itself. They run its work and claim no run; they are awake, and in the state they were started in */
+/* `own`: the threads the test started for itself. They run its work and are not counted in the word; they are awake */
 static int counted(I own, int say) {
-  I in[STATES] = {0}, live = rg_live & LOW, free = rg_processors_free, ends = -free & LOW;
-  for (I r = rg_records; r; r = *(volatile I *)(r + NEXT)) if (*(int *)(r + IS_WORKER)) in[*(volatile int *)(r + STATE)]++;
-  int ok = same("workers called, at work or looking, at rest", in[CALLED] + in[AT_WORK] + in[LOOKS], 0, say);
-  ok &= same("workers started or given a turn, at rest, less those of the test", in[STARTED] + in[GIVEN] - own, 0, say);
-  ok &= same("rg_threads", rg_threads, in[NOTHING_TO_DO] + own, say);
-  ok &= same("rg_idle", rg_idle, in[NOTHING_TO_DO], say);
-  ok &= same("rg_looking", rg_looking, in[LOOKS], say);
-  ok &= same("rg_processors_free, processors less threads that run", (free + ends) >> 32, __rg_pal_processors() - 1, say);
-  ok &= same("rg_processors_free, threads that look at the end of a range", ends, 0, say);
-  ok &= same("rg_live", live, 1 + own, say);
-  return ok & same("rg_jobs_active", rg_jobs_active, 0, say);
+  I owed = -rg_pool, parked = 0, called = 0;
+  for (I r = rg_parked[FIRST]; r; r = *(volatile I *)(r + PARKED_NEXT) & -2) { parked++; if (*(volatile int *)(r + CALLED)) called++; }
+  int ok = same("processors free, of the word", -(owed >> 40), __rg_pal_processors() - 1, say);
+  ok &= same("threads that look at the end of a range, of the word", owed >> 20 & THREADS, 0, say);
+  ok &= same("workers that look, of the word", owed & THREADS, 0, say);
+  ok &= same("workers, less those of the test", rg_threads - own, parked, say);
+  ok &= same("how many the list of the parked says it holds", rg_parked[COUNT], parked, say);
+  ok &= same("workers parked and called", called, 0, say);
+  ok &= same("turns in the queue", rg_turns_count, 0, say);
+  ok &= same("threads awake", rg_live & LOW, 1 + own, say);
+  return ok & same("turns that have not ended", rg_jobs_active, 0, say);
 }
 /* how many records of workers there are: a span each, kept for the next thread when its own ends */
 I rg_unit_spans(void) {

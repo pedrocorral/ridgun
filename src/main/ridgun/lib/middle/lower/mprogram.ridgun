@@ -17,10 +17,9 @@ import middle.lower.mir
 -- The functions in their order, by number; the numbers of each key of a name (`mname key`); the
 -- names a run starts from: `main` for a program, the exports for a library; and, for each constructor
 -- with a part whose type is written `Real`, by its symbol, whether each of its parts is one (03 §7).
--- And how each function takes what it is given, by its number (`mp_modes`): for each of its parameters,
--- then for each parameter of its joins in the order of its text, whether it is owned. `own` decides
+-- And how each function takes what it is given, by its number (`mp_modes`). `own` decides
 -- it and writes the holders by it (middle/opt/counts, `modes of`); before that it is empty.
-type MProgram = mp_fns: KeyMap Int MFn, mp_count: Int, mp_names: KeyMap Int [(MName, Int)], mp_roots: [MName], mp_parts: KeyMap Int [Bool], mp_modes: KeyMap Int [Bool], mp_given: GivenFns, mp_copies: CopiesMade
+type MProgram = mp_fns: KeyMap Int MFn, mp_count: Int, mp_names: KeyMap Int [(MName, Int)], mp_roots: [MName], mp_parts: KeyMap Int [Bool], mp_modes: KeyMap Int FnModes, mp_given: GivenFns, mp_copies: CopiesMade
 
 -- The function values the copies of 16 R7 are made for (`mp_given`). Each has a number, and the name of a copy
 -- holds that number: so a name is as long as the parameters given a value, however deep the values lie one in
@@ -62,6 +61,10 @@ fn :: name put among (KeyMap Int [MName]) MName => KeyMap Int [MName]
 -- Whether a set holds a name.
 fn :: name among (KeyMap Int [MName]) MName => Bool
       name among s m =  list contains (key map group s (mname key m)) m
+
+-- How a function takes its parameters: whether each of its own is owned, by position, as a call gives them; and whether each
+-- of those of its joins is, by its place, which it keeps whatever parameters a later step gives a join.
+type FnModes = fnm_params: [Bool], fnm_joins: KeyMap Int [(MPlace, Bool)]
 
 fn :: program of [MFn] [MName] (KeyMap Int [Bool]) => MProgram
       program of fs roots parts =  fs fold (p f => with fn p f) (MProgram MapEmpty 0 MapEmpty roots parts MapEmpty (GivenFns 0 MapEmpty MapEmpty 0 MapEmpty) (CopiesMade 0 0 0 0 0 0 0 0 0 0 [] []))

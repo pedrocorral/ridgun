@@ -256,15 +256,61 @@ fn :: facts once [Fact] => [Fact]
 -- Places from the free site of the round: five for the count, then sixteen for each fact.
 fn :: entry asked MFn Bounds => MFn
       entry asked f bd =
+        entry written f bd (BoundedOf (mfn_name f)) (CheckedOf (mfn_name f))
+
+-- The entry of a round whose bounded and checked copies have these names.
+fn :: entry written MFn Bounds MName MName => MFn
+      entry written f bd known checked =
         s = free site f
         args = (mfn_params f) map (qt => Var (place of held qt))
         fallback = InlinedLabel s (ExitOf 0)
         root = left_place (bd_left bd)
         n = Inlined (s + 1) root
         asks = (order asked root (s + 2) OrderGe (Var n) (Num 0)) :: (few rounds asked bd n root (s + 4)) :: flat ((with places (bd_facts bd)) map (jx => fact asks bd n root (s + 5 + (16 * (first of pair jx))) (second of pair jx)))
-        sure = TailCall (Declared (BoundedOf (mfn_name f))) args
+        sure = TailCall (Declared known) args
         chained = (list reverse asks) fold (acc a => lines body (ask_lines a) (Switch (ask_holds a) [MCase (OnBool True) acc] (Some (Jump fallback [])))) sure
-        f with mfn_body = Join fallback [] (TailCall (Declared (CheckedOf (mfn_name f))) args) (lines body (rows counted (bd_left bd) (Inlined s root) (Inlined (s + 3) root) n) chained)
+        f with mfn_body = Join fallback [] (TailCall (Declared checked) args) (lines body (rows counted (bd_left bd) (Inlined s root) (Inlined (s + 3) root) n) chained)
+
+-- An entry written again for a copy that knows more than it: it asks the conditions of its round for which `asks` holds, those no fact of the copy
+-- says, and with none left it is the call of the round. Any other function, one that does more than choose between the two, and an entry whose round
+-- no longer reads as one with a count, is as it is.
+fn :: entry again MProgram (Known => Bool) MFn => MFn
+      entry again p asks f =  (ends chosen p f) ->
+        | (((m, g):[]), (checked:[])) and (mfn_params f) == (mfn_params g) =>
+          left = (entry facts g) filter (k => asks k)
+          (left, bounds found g) ->
+            | ([], _) => f with mfn_body = TailCall (Declared m) (own params f)
+            | (_, Some bd) and list every left (k => list any (bd_facts bd) (x => (fact_known x) == k)) => entry written f (bd with bd_facts = (bd_facts bd) filter (x => list contains left (fact_known x))) m checked
+            | otherwise => f
+        | otherwise => f
+
+-- What a function that knows nothing and only chooses may choose: the rounds that know what it asks, each with its code, and the functions besides.
+-- It only chooses when no line of it acts and each of its ends hands its own parameters on: what is written in the place of its body rests on that, so
+-- it is asked of the body, and not of who opens what before.
+fn :: ends chosen MProgram MFn => [(MName, MFn)] [MName]
+      ends chosen p f =
+        found = m sites (mfn_body f) (b => end chosen (own params f) b)
+        names = once by (flat (found map (x => maybe list x))) (m => m) (m => mname key m)
+        known = flat (names map (m => ((maybe list (fn named p m)) filter (g => knows asked g)) map (g => (m, g))))
+        | not (knows asked f) and list every found (x => x != Nothing) => (known, names filter (m => not (list any known (mg => (first of pair mg) == m))))
+        | otherwise => ([], [])
+
+-- The parameters of a function, as it would give them on unchanged.
+fn :: own params MFn => [MAtom]
+      own params f =  (mfn_params f) map (qt => Var (first of pair qt))
+
+-- What a place of a body that only chooses ends in: a function given `own`; nothing where it does or ends otherwise; no answer where it goes on.
+fn :: end chosen [MAtom] MBody => [Maybe MName]
+      end chosen own b =  b ->
+        | Let _ t r _ and merely gives r t => []
+        | Let _ _ _ _ => [Nothing]
+        | Join _ _ _ _ => []
+        | Jump _ _ => []
+        | Switch _ _ _ => []
+        | TailCall (Declared m) xs and xs == own => [Some m]
+        | TailCall _ _ => [Nothing]
+        | Ret _ => [Nothing]
+        | Stop _ => [Nothing]
 
 -- The rounds asked few enough that the last value of each number is the one its steps give. A number
 -- goes its pace in each round, and a product of the two past 64 bits may give a last value inside every

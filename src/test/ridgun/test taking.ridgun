@@ -9,6 +9,8 @@
 --   neighbours: the rounds that are right and not taken: with a way out before the last item, by two, going down, from the second item, up to another
 --               number than the count, one that reads the item after its own, of values nothing counts, and of a list read again; one whose way out
 --               comes back to it through a function value held, and beside it one whose way out calls a value that cannot, which takes;
+--   the entry of a round that takes: with nothing asked where its range says all, with the one condition asked that is of another number, and whole for
+--               a list read again;
 --   the places of the parameters of a copy, which stand after the two it is given besides, for one list, for two and under each other layer of a name.
 -- ============================================================
 
@@ -88,6 +90,23 @@ fn :: place in String String Int => Int
         | (str slice t i (i + (str len mark))) == mark => i
         | otherwise => place in t mark (i + 1)
 
+-- The rounds and the entries of a program, after stage 8, whose name ends so: how many comparisons each asks before it goes on.
+fn :: comparisons in String String => [Int]
+      comparisons in ending dump =  ((dump lines dump 0 0 []) filter (l => str contains l (ending + " ("))) map (l => counted in l "prim Int_Int_>=" 0 0 + (counted in l "prim Int_Int_<=" 0 0))
+
+fn :: dump lines String Int Int [String] => [String]
+      dump lines t from at acc =
+        | at >= str len t => list reverse ([str slice t from at] :: acc)
+        | (str slice t at (at + 1)) == (char from code 10) => dump lines t (at + 1) (at + 1) ([str slice t from at] :: acc)
+        | otherwise => dump lines t from (at + 1) acc
+
+-- How often `mark` is in a text, from place i on.
+fn :: counted in String String Int Int => Int
+      counted in t mark i n =
+        at = place in t mark i
+        | at == str len t => n
+        | otherwise => counted in t mark (at + 1) (n + 1)
+
 fn :: main => ()
       main =
         plain = ["fn :: walk [String] Int Int => Int", "      walk xs i acc =", "        | i == list len xs => acc", "        | otherwise => walk xs (i + 1) (acc + (str len (xs[i])))"]
@@ -137,7 +156,18 @@ fn :: main => ()
         some = ["fn :: walk [String] Int Int Int => Int", "      walk xs i n acc =", "        | i >= n => acc", "        | i + 4 < n =>", "          a = going xs i (i + 4) 0", "          walk xs (i + 4) n (acc + a)", "        | otherwise =>", "          a = going xs i n 0", "          walk xs n n (acc + a)", "", "fn :: going [String] Int Int Int => Int", "      going xs i n acc =", "        | i >= n => acc", "        | otherwise => going xs (i + 1) n (acc + (str len (xs[i])))"]
         ended = "        xs = made (3 * n) []" + (char from code 10) + "        echo (walk xs 0 (list len xs) 0)"
         e22 = takes InSome "one that gives on four items at a time and goes on from the end once the rest are given" some ended
-        report ((names judged) + e18 + e19 + e20 + e21 + e22 + e17 + e16 + e15 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14)
+        ranged = ["fn :: walk [String] Int Int Int => Int", "      walk xs i n acc =", "        | i >= n => acc", "        | otherwise => walk xs (i + 1) n (acc + (str len (xs[i])))"]
+        all = value (optimised (program with ranged ended))
+        quiet = comparisons in "walk _ _ _ _/taken 0" all
+        e23 = check (quiet == [0] and not (str contains all "/checked/taken 0")) "the entry of a round whose range says all it needs asks nothing, and no checked copy stands beside it: {quiet}"
+        paced = ["fn :: walk [String] Int Int Int Int => Int", "      walk xs i n k acc =", "        | i >= n => acc", "        | otherwise => walk xs (i + 1) n (k + 3) (acc + k * (str len (xs[i])))"]
+        one = value (optimised (program with paced whole))
+        reads = comparisons in "walk _ _ _ _ _/taken 0" one
+        e24 = check (reads == [6] and str contains one "/checked/taken 0 (") "one that moves another number by three asks how many rounds are left and for that number, and for no end of the range: {reads}"
+        bare = value (optimised (program with ranged ("        xs = made (3 * n) []" + (char from code 10) + "        echo (walk xs 0 (list len xs) 0)" + (char from code 10) + "        echo xs")))
+        asking = comparisons in "walk _ _ _ _/lent 0" bare
+        e25 = check (asking == [8] and not (str contains bare "/taken 0") and str contains bare "/checked/lent 0 (") "one of a list read again has its whole entry: {asking}"
+        report (e23 + e24 + e25 + (names judged) + e18 + e19 + e20 + e21 + e22 + e17 + e16 + e15 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14)
 
 -- What the name of a copy says of its parameters: the count of a list and the truth value of its items come first, once for each list taken.
 fn :: names judged => Int

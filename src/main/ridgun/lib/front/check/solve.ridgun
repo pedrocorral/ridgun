@@ -5,6 +5,7 @@
 -- act yet waits on the unknowns it needs and runs again when one is bound; a `Member` that waits is
 -- held and runs again each round. `hold` is the one home of unions (ADR-0039) and of `Drop`.
 -- @implements FR-COMP-042
+-- @implements FR-COMP-013
 -- @implements FR-COMP-047
 -- ============================================================
 

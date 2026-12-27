@@ -11,6 +11,7 @@
 ; their words, groups, byte I/O. A helper that reads argument slots reads them borrowed: the
 ; slots are a plain array of the entry's operands, nothing in them is let go.
 ; @implements FR-COMP-023
+; @implements FR-COMP-022
 ; ============================================================
 
 declare i64 @rg_data_new(i64)
@@ -247,7 +248,7 @@ wd:
   %rw = call i64 @rg_t_new(i64 1, i64 %total)
   %rwd = call i64 @rg_t_dims(i64 %rw)
   call void @rg_st(i64 %rwd, i64 %total)
-  ; words side by side keep the kind of the first tensor (FINDINGS A52)
+  ; words side by side keep the kind of the first tensor
   %fk = call i64 @rg_t_kind(i64 %f)
   call void @rg_t_set_kind(i64 %rw, i64 %fk)
   br label %fill

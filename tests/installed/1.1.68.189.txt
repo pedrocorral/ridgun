@@ -1,0 +1,84 @@
+check 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks 1 41 2026-12-27T06:23:39
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: bag_handed (linux) 20000: n188 1612 KB (1524 to 1700), n189 1644 KB (1568 to 1708)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: captured (linux) 80000: n188 1596 KB (1532 to 1720), n189 1636 KB (1520 to 1704)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: pair_apart (linux) 20000: n188 1584 KB (1508 to 1720), n189 1588 KB (1508 to 1716)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: pair_handed (linux) 20000: n188 1596 KB (1548 to 1684), n189 1652 KB (1500 to 1704)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: pair_spared (linux) 20000: n188 1636 KB (1552 to 1716), n189 1676 KB (1508 to 1720)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: pair_spared (linux) 80000: n188 1596 KB (1460 to 1716), n189 1608 KB (1504 to 1660)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: read_there (linux) 20000: n188 1580 KB (1504 to 1640), n189 1612 KB (1528 to 1704)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: read_there (linux) 80000: n188 1608 KB (1480 to 1720), n189 1660 KB (1504 to 1716)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: record_apart (linux) 20000: n188 1604 KB (1532 to 1716), n189 1676 KB (1508 to 1720)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: record_spared (linux) 20000: n188 1548 KB (1496 to 1708), n189 1640 KB (1524 to 1716)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: record_spared (linux) 80000: n188 1592 KB (1508 to 1700), n189 1612 KB (1528 to 1720)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: shape_handed (linux) 20000: n188 1584 KB (1520 to 1716), n189 1612 KB (1524 to 1632)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: shape_handed (linux) 80000: n188 1580 KB (1544 to 1700), n189 1604 KB (1540 to 1644)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: step_first (linux) 20000: n188 1588 KB (1496 to 1692), n189 1592 KB (1536 to 1700)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: step_first (linux) 80000: n188 1592 KB (1560 to 1716), n189 1636 KB (1572 to 1660)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: step_last (linux) 20000: n188 1596 KB (1540 to 1688), n189 1616 KB (1484 to 1692)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: step_last (linux) 80000: n188 1560 KB (1508 to 1656), n189 1608 KB (1536 to 1720)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: step_there (linux) 20000: n188 1572 KB (1532 to 1720), n189 1620 KB (1504 to 1700)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: tables_seen (linux) 20000: n188 1592 KB (1500 to 1700), n189 1596 KB (1500 to 1672)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: text_inside (linux) 20000: n188 1568 KB (1500 to 1716), n189 1596 KB (1500 to 1648)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: wide (linux) 20000: n188 1572 KB (1512 to 1704), n189 1584 KB (1492 to 1704)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: alone (elf) 80000: n188 1608 KB (1496 to 1708), n189 1644 KB (1512 to 1660)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: bag_again (elf) 80000: n188 1572 KB (1524 to 1660), n189 1612 KB (1512 to 1696)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: bag_handed (elf) 20000: n188 1624 KB (1572 to 1720), n189 1644 KB (1520 to 1720)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: elements_seen (elf) 20000: n188 1588 KB (1504 to 1720), n189 1592 KB (1480 to 1660)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: elements_seen (elf) 80000: n188 1608 KB (1516 to 1716), n189 1648 KB (1572 to 1696)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: lines_seen (elf) 20000: n188 1592 KB (1540 to 1716), n189 1600 KB (1528 to 1720)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: list_handed (elf) 20000: n188 1572 KB (1532 to 1680), n189 1584 KB (1492 to 1632)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: list_inside (elf) 20000: n188 1544 KB (1500 to 1616), n189 1612 KB (1484 to 1692)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: list_named (elf) 20000: n188 1616 KB (1572 to 1684), n189 1684 KB (1540 to 1712)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: pair_again (elf) 20000: n188 1572 KB (1496 to 1716), n189 1652 KB (1480 to 1744)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: pair_apart (elf) 20000: n188 1576 KB (1508 to 1716), n189 1600 KB (1536 to 1676)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: pair_handed (elf) 20000: n188 1560 KB (1480 to 1720), n189 1572 KB (1548 to 1676)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: pair_spared (elf) 20000: n188 1592 KB (1480 to 1708), n189 1596 KB (1544 to 1708)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: pair_spared (elf) 80000: n188 1580 KB (1568 to 1708), n189 1612 KB (1532 to 1720)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: parts_taken (elf) 20000: n188 1592 KB (1500 to 1720), n189 1620 KB (1528 to 1720)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: parts_taken (elf) 80000: n188 1588 KB (1484 to 1660), n189 1644 KB (1480 to 1676)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: read_there (elf) 20000: n188 1580 KB (1532 to 1688), n189 1648 KB (1500 to 1768)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: read_there (elf) 80000: n188 1584 KB (1500 to 1712), n189 1596 KB (1492 to 1680)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: read_through (elf) 80000: n188 1612 KB (1540 to 1660), n189 1616 KB (1532 to 1676)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: record_apart (elf) 80000: n188 1612 KB (1492 to 1720), n189 1644 KB (1552 to 1768)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: record_spared (elf) 80000: n188 1616 KB (1504 to 1708), n189 1632 KB (1552 to 1716)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: shape_again (elf) 20000: n188 1592 KB (1512 to 1716), n189 1616 KB (1516 to 1712)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: shape_handed (elf) 20000: n188 1596 KB (1568 to 1720), n189 1612 KB (1512 to 1716)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: shape_handed (elf) 80000: n188 1616 KB (1508 to 1696), n189 1636 KB (1504 to 1696)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: step_first (elf) 80000: n188 1592 KB (1560 to 1716), n189 1596 KB (1540 to 1688)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: step_last (elf) 20000: n188 1596 KB (1480 to 1720), n189 1608 KB (1520 to 1684)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: step_last (elf) 80000: n188 1580 KB (1548 to 1660), n189 1660 KB (1544 to 1720)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: step_there (elf) 20000: n188 1628 KB (1480 to 1720), n189 1644 KB (1504 to 1664)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: tables_seen (elf) 20000: n188 1592 KB (1532 to 1660), n189 1612 KB (1492 to 1680)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: text_first (elf) 80000: n188 1592 KB (1532 to 1708), n189 1596 KB (1460 to 1720)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: text_named (elf) 80000: n188 1604 KB (1480 to 1652), n189 1616 KB (1496 to 1716)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: turning (elf) 20000: n188 1580 KB (1500 to 1700), n189 1592 KB (1484 to 1720)
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks FAIL  peaks: wide (elf) 20000: n188 1584 KB (1508 to 1664), n189 1600 KB (1500 to 1716)
+ended 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks 128 54
+check 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks 0 6 2026-12-27T06:28:48
+ended 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks 128 0
+check 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a case-runner 1 5 2026-12-27T06:41:51
+fails 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a case-runner FAIL  case runner: half a second of work is said as '193' ms
+check 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a case-runner 0 5 2026-12-27T06:42:18
+check 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks 0 24 2026-12-27T06:42:42
+ended 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a peaks 128 0
+check 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a units 0 1143 2026-12-27T07:01:45
+check 7720a4f6b4a1a207cf2345ac59e3397984bd5241b32cbba00fa0c3d30aea0c4a selfbuild 143 786 2026-12-27T07:14:51
+check 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 selfbuild 0 2186 2026-12-27T08:41:02
+ended 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 selfbuild 3 0
+check 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 units 0 1136 2026-12-27T08:59:59
+check 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 peaks 0 23 2026-12-27T09:00:22
+ended 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 peaks 128 0
+check 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 case-runner 0 6 2026-12-27T09:00:28
+check 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 ranges 0 75 2026-12-27T09:01:43
+check 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 optimise 0 311 2026-12-27T09:06:54
+check 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 repeated-steps 0 19 2026-12-27T09:07:13
+check 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 rules 0 558 2026-12-27T09:16:31
+check 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 points 0 15 2026-12-27T09:16:46
+check 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 processors 0 51 2026-12-27T09:17:37
+check 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 newcases 1 13 2026-12-27T09:17:50
+fails 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 3 rc=0: same: True
+fails 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 4 rc=0: same: True
+fails 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-elf level 1 rc=0: same: True
+ended 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 newcases 6 3
+check 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 ranges 0 108 2026-12-27T09:49:52
+check 1b72ee13c5ed482ca95c7a478a22297b978aa4590cae2d071efe36a74fe0fc20 rounds 0 2967 2026-12-27T10:39:19

@@ -85,7 +85,7 @@ define i64 @rg_char(i64 %c) {
   ret i64 %s
 }
 
-; The Int of text (the contract of str_to_int, compiler.ridgun RG-113):
+; The Int of text (the contract of `str to int`, FR-COMP-016 point 4):
 ; trim ASCII whitespace (9..13, 32) at both ends, ignore '_', an optional
 ; "0x"/"0X" hex prefix before an optional sign, then digits to the end.
 ; Invalid or out-of-range text gives 0. Accumulates negatively so that

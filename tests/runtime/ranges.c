@@ -9,23 +9,28 @@
       stopped. The two readings are held apart by the hooks run-ranges.sh puts into a copy of the runtime
    R6 what a range costs when nobody comes for it, in ns, at two lengths: said, not judged
    R7 a value each place of a range holds and lets go, two to four of them at one moment: it goes once, with the last of them
-   R8 a worker that has looked its last time and is about to sleep, held there while a range is offered whose first place does not end before another thread
-      has begun the second: once between its last look and the word that says nobody looks, once between that word and the sleep. It comes
+   R8 a worker whose look has ended with nothing, held while work is offered, a range whose first place does not end before another thread has begun the second, or a turn: before
+      it is counted no more among those that look, between that step and its last reading of the offers, and before it sleeps. Somebody comes
    R9 a holder more made just before the first lets go, and the two let go by two threads: one after the other, and with either of them held between the
       reading of the count and its step while the other lets go. The value stands until both have, and goes once
    R10 the thread that ends the last take of a range, held as soon as the take is off the list of the range, while the thread of the range ends it and gives its memory back,
       which nobody may read from then on: the held thread goes on and reads none of it
    R11 two processors: while the thread of a range looks, at its end, for what the taker offers, a processor is free by the word the taker is told by; the taker gives
       back what it has not begun, and the thread of the range does some of it
-   R12 a worker called that does not come, held before it says that it looks: once the time of an answer has passed, the next range offered has another worker
-   R13 the one worker with nothing to do is about to end, held there, or before the step by which it ends, while places that wait for each other need one more than
-      all the others: another thread is started, or that one is called and does not end
-   R14 one worker more than may have nothing to do, and two that have both read that count, held there: one ends and no more
-   R15 a worker that says that it looks is counted among those that look: no thread finds it neither on its way nor looking
-   R16 a worker given a turn just after it said that it looks, held there until it has it: it is counted no more among those that look, so the next range
-      offered has a worker
-   R17 a thread started with a turn says so from its start, so nobody who offers places counts on it
-   and at the end no function is held by any range. After each part the threads come to rest, and each count of threads is that of the threads in the states
+   R12 the other side: the thread that offers, held before its offer is written and between that and its reading of who looks, until the worker that looked has gone. Somebody comes
+   R13 workers past their grace, held before they ask how many are parked: one of them, the first of the list, the second, the one in the middle or the last, goes on and ends, and the
+      list is whole after it; then the others, of which as many stay as there are processors
+   R14 workers called again half a grace after their work: all are there when a grace has passed since the first call. Past the last, as many as there are processors sleep on
+   R15 two processors: a worker about to take places, held until the thread that slept is back and another turn runs: it takes none
+   R16 a worker that took a turn is counted no more among those that look, so the next range offered has a worker
+   R17 two processors: the thread that calls a worker, held before it wakes it, while another thread lets its processor go and reads the offers: it calls no second one
+   R18 more turns than processors, none of which ends before all have begun: each has a thread
+   R19 two processors, and all threads held to one: a worker takes places of the ranges of the thread whose processor it stands on
+   R20 a worker held where it found nothing to take: it is counted as one that looks, so a range offered then calls no other. One held with
+   places set apart for it, and no processor free, while the thread of the range comes to its end: that thread runs them
+   R21 a thread that offers a range, held before it reads who looks until its one place is taken: it calls nobody, since nothing is left to come for
+   R22 two processors: a taker offers a range while the thread it took from sleeps at the end of its own: that thread is rung, and no worker is called beside it
+   and at the end no function is held by any range. After each part the threads come to rest, and each count of threads is the number of the threads
    it names (at_rest.c): a thread left in a count fails the part that left it.
    Run: sh tests/runtime/run-ranges.sh */
 typedef long I;
@@ -36,7 +41,7 @@ extern I rg_repr_part_first_offset(void), rg_repr_part_end_offset(void);
 extern I rg_pra_queue_made(void), rg_pra_queue_put(I, I), rg_pra_queue_taken(I);
 extern I rg_live_total(void);
 extern I rg_start(I);
-extern I rg_unit_rests(I);
+extern I rg_unit_rests(I), rg_record_here(void);
 extern I __rg_pal_clock_ns(I), __rg_pal_processors(void);
 
 enum { NO = 2, YES = 6, FUNCTION = 6, HELD = 1 << 20, MOST = 1 << 16 };
@@ -67,7 +72,18 @@ static void must(int ok, const char *what, I a, I b) {
   put("FAIL  "); put(what); put(": "); num(a); put(" "); num(b); put("\n"); sys(231, 1, 0, 0);
 }
 static I now(void) { return __rg_pal_clock_ns(0); }
+/* work of a given length: it keeps its processor */
 static void spin(I ns) { if (ns) for (I t = now(); now() - t < ns;) __asm__ volatile("pause"); }
+/* A thread held until another has come to a place sleeps on the word that says so. One that turned instead would keep the processor the other may be ready on: on two processors, with a
+   program of another on one of them, the test would then measure itself. Whoever writes such a word wakes who sleeps on it; one the runtime writes wakes nobody, so no sleep is longer than 20 us */
+static void naps(I ns) { if (ns > 0) { I nap[2] = {0, ns}; sys(35, (I)nap, 0, 0); } }
+static int comes(V *what, I at_least, I ns) {
+  I most[2] = {0, 20000};
+  for (I t = now(), is; (is = *what) < at_least; sys4(202, (I)what, 128, (int)is, (I)most)) if (now() - t > ns) return 0;
+  return 1;
+}
+static void wakes(V *what) { sys(202, (I)what, 129, 1 << 30); }
+static void tells(V *what, I is) { __atomic_store_n(what, is, 5); wakes(what); }
 
 /* A function value of the program: its count, its kind with how many values it holds, its code, those values. The code of a program is called by `tailcc`:
    whoever is called takes the place of its arguments off the stack, which is never less than a word. So the code of each is `program_code`, which calls
@@ -189,17 +205,15 @@ static void r4(void) {
 /* ── R5: between the two readings of the last thread to sleep ── */
 enum { IDLE, ASLEEP, BEGUN, READ, AGAIN };
 static V stage, forced, hold; static I inner;
-/* who waits here sleeps meanwhile, so that on one processor the others run */
-static int slept_until(V *what, I at_least, I ns) { I nap[2] = {0, 20000}; for (I t = now(); *what < at_least; sys(35, (I)nap, 0, 0)) if (now() - t > ns) return 0; return 1; }
-static int until(I s, I ns) { return slept_until(&stage, s, ns); }
+static int until(I s, I ns) { return comes(&stage, s, ns); }
 /* before the ranges are read, and after: `run-ranges.sh` calls them from the copy of `rg_none_awake` */
 void unit_before(void) {
   if (!hold) return;
-  if (thread_id() == first_thread_id) { stage = ASLEEP; until(BEGUN, 3000000); }
-  else if (stage == READ) stage = AGAIN;
+  if (thread_id() == first_thread_id) { tells(&stage, ASLEEP); until(BEGUN, 3000000); }
+  else if (stage == READ) tells(&stage, AGAIN);
 }
 void unit_after(void) {
-  if (hold && thread_id() == first_thread_id && stage == BEGUN) { stage = READ; if (until(AGAIN, 3000000)) forced++; }
+  if (hold && thread_id() == first_thread_id && stage == BEGUN) { tells(&stage, READ); if (until(AGAIN, 3000000)) forced++; }
 }
 static void within(I f, I i) {
   (void)f;
@@ -210,7 +224,7 @@ static I run_within(I f, I a, I b) { pieces(OF(a), OF(b), YES, f, within); retur
 static void between(I f, I i) {
   (void)f;
   if (i == 0) { rg_drop(rg_pra_queue_taken(queue)); return; }
-  if (stage == ASLEEP) { stage = BEGUN; until(READ, 3000000); }
+  if (stage == ASLEEP) { tells(&stage, BEGUN); until(READ, 3000000); }
   I g = function(run_within, 0, 0);
   pieces(0, 2, YES, g, within);
   ends(g, "R5 a function still held");
@@ -258,43 +272,51 @@ static void r7(void) {
   put("ok    R7 a value goes once, with the last of the places that hold it\n");
 }
 
-/* ── R8: a range offered as a worker goes to sleep ── */
-enum { NOWHERE, LOOKED, SLEEPS };
+/* ── R8: work offered as a worker goes to sleep ── */
+/* The two kinds of work: a range whose first place waits until another thread has begun the second, and a turn */
+enum { A_RANGE, A_TURN };
+enum { NOWHERE, LOOKED, LEFT, SLEEPS };
 enum { CLOSED, OPEN, CAUGHT, OFFERED };
-static V gap, at_gap, begun_by_other, caught;
+static V gap, at_gap, begun_by_other, caught, left_looks, went_to_sleep;
+static void gone_function(I f, const char *what) { ends(f, what); ((I *)f)[-1] = 1; rg_drop(f); }
 static void held_at(I where) {
   I open = OPEN;
-  if (gap == where && __atomic_compare_exchange_n(&at_gap, &open, CAUGHT, 0, 5, 5)) for (I t = now(); at_gap != OFFERED && now() - t < 100000000;);
+  if (gap == where && __atomic_compare_exchange_n(&at_gap, &open, CAUGHT, 0, 5, 5)) { wakes(&at_gap); comes(&at_gap, OFFERED, 100000000); }
 }
-/* `run-ranges.sh` calls them from the copy of `rg_worker_main`: when a look ended with nothing, and before the sleep */
+/* `run-ranges.sh` calls them from the copy of `rg_worker_main`: when a look ended with nothing, between the step by which the worker is counted no more and its
+   last reading of the offers, and before the sleep */
 void unit_looked(void) { held_at(LOOKED); }
-void unit_sleeps(void) { held_at(SLEEPS); }
+void unit_left(void) { __atomic_add_fetch(&left_looks, 1, 5); wakes(&left_looks); held_at(LEFT); }
+void unit_sleeps(void) { __atomic_add_fetch(&went_to_sleep, 1, 5); wakes(&went_to_sleep); held_at(SLEEPS); }
 static void met(I f, I i) {
-  if (i) { begun_by_other = 1; return; }
-  if (PART(f, 0)) at_gap = OFFERED;
-  for (I t = now(); !begun_by_other;) if (now() - t > 1000000000) must(0, "R8 a range offered as a worker goes to sleep, and nobody came: where, and round", gap, PART(f, 1));
+  if (i) { tells(&begun_by_other, 1); return; }
+  if (PART(f, 0)) tells(&at_gap, OFFERED);
+  must(comes(&begun_by_other, 1, 1000000000), (const char *)PART(f, 1), A_RANGE, gap);
 }
 static I run_met(I f, I a, I b) { pieces(OF(a), OF(b), YES, f, met); return 0; }
-static void meet(I offered, I k) {
-  I f = function(run_met, offered, k);
-  begun_by_other = 0; shared(0, 2, YES, f, met);
-  ends(f, "R8 a function still held");
-  ((I *)f)[-1] = 1; rg_drop(f);
+static I run_begun(I f, I a, I b) { (void)f; (void)a; (void)b; tells(&begun_by_other, 1); return 0; }
+/* work of a kind is offered, `offered` is whether the hold of a worker ends with it, and somebody comes for it */
+static void meet(I kind, I offered, const char *what) {
+  I f = function(kind == A_RANGE ? run_met : run_begun, offered, 0);
+  begun_by_other = 0;
+  if (kind == A_RANGE) { ((I *)f)[3] = INT((I)what); shared(0, 2, YES, f, met); }
+  else { rg_start(f); if (offered) tells(&at_gap, OFFERED); must(comes(&begun_by_other, 1, 1000000000), what, kind, gap); for (I t = now(); ((V *)f)[-1] != HELD && now() - t < 1000000000; naps(20000)); }
+  gone_function(f, "a function still held");
 }
 static void r8(I processors) {
   if (processors < 2) { put("not run  R8: one processor, so no worker is called\n"); return; }
-  for (I where = LOOKED; where <= SLEEPS; where++) {
+  for (I kind = A_RANGE; kind <= A_TURN; kind++) for (I where = LOOKED; where <= SLEEPS; where++) {
     caught = 0;
     for (I k = 0; k < 5000 && caught < 50; k++) {
       gap = where; at_gap = OPEN;
-      meet(0, k);
-      for (I t = now(); at_gap != CAUGHT && now() - t < 2000000;);
-      if (at_gap == CAUGHT) { caught++; meet(1, k); }
+      meet(A_RANGE, 0, "R8 a range offered, and nobody came");
+      comes(&at_gap, CAUGHT, 2000000);
+      if (at_gap == CAUGHT) { caught++; meet(kind, 1, "R8 work offered as a worker goes to sleep, and nobody came: kind, and where it was held"); }
       at_gap = CLOSED; gap = NOWHERE;
     }
     must(caught == 50, "R8 rounds with a worker held as it goes to sleep: where, and how many", where, caught);
   }
-  put("ok    R8 a range offered as a worker goes to sleep has a worker: 50 rounds before nobody looks, 50 after\n");
+  put("ok    R8 a range and a turn offered as a worker goes to sleep have a worker: 50 rounds each before it is counted no more, after it, and before the sleep\n");
 }
 
 /* ── R9: two holders let a value go ── */
@@ -305,22 +327,22 @@ enum { APART, FIRST_HELD, SECOND_HELD };
 static V second, cell, held_thread, stood, other_gone;
 void unit_count_read(I a) {
   if (!held_thread || a != cell || thread_id() != held_thread) return;
-  stood = 1;
-  for (I t = now(); !other_gone;) if (now() - t > 1000000000) must(0, "R9 a thread held between the reading of a count and its step, and the other did not let go", a, 0);
+  tells(&stood, 1);
+  must(comes(&other_gone, 1, 1000000000), "R9 a thread held between the reading of a count and its step, and the other did not let go", a, 0);
 }
 static void two_holders(I f, I i) {
   I way = PART(f, 0);
-  if (i == 0) second = rg_clone(given);
-  for (I t = now(); !second;) if (now() - t > 1000000000) must(0, "R9 a second holder: none made in round", PART(f, 1), way);
+  if (i == 0) tells(&second, rg_clone(given));
+  must(comes(&second, 1, 1000000000), "R9 a second holder: none made in round", PART(f, 1), way);
   I mine = second;
   must(PART(mine, 0) == 77, "R9 a value read by one of its two holders", PART(mine, 0), 77);
   if (way == i + 1) { cell = mine - 8; held_thread = thread_id(); rg_drop(mine); held_thread = 0; must(stood == 1, "R9 the count was not read where a thread is held", way, stood); return; }
-  if (way != APART) for (I t = now(); !stood;) if (now() - t > 1000000000) must(0, "R9 the other holder never read the count: round, and which is held", PART(f, 1), way);
+  if (way != APART) must(comes(&stood, 1, 1000000000), "R9 the other holder never read the count: round, and which is held", PART(f, 1), way);
   if (way == APART && i == 1) {
-    for (I t = now(); !other_gone;) if (now() - t > 1000000000) must(0, "R9 the first holder did not let go in round", PART(f, 1), way);
+    must(comes(&other_gone, 1, 1000000000), "R9 the first holder did not let go in round", PART(f, 1), way);
     must(((I *)mine)[-1] == 1 && PART(mine, 0) == 77, "R9 the holders left of a value with two, once the first let go", ((I *)mine)[-1], 1);
   }
-  rg_drop(mine); other_gone = 1;
+  rg_drop(mine); tells(&other_gone, 1);
 }
 static I run_two(I f, I a, I b) { pieces(OF(a), OF(b), YES, f, two_holders); return 0; }
 static void r9(I processors) {
@@ -339,20 +361,17 @@ static void r9(I processors) {
                      : "ok    R9 a value of one holder that had two stands until both let go: apart, and with either held between the reading of the count and its step\n");
 }
 
-static int comes(V *what, I at_least, I ns) { for (I t = now(); *what < at_least;) if (now() - t > ns) return 0; return 1; }
-static void gone_function(I f, const char *what) { ends(f, what); ((I *)f)[-1] = 1; rg_drop(f); }
-
 /* ── R10: nothing of a range is read once its last take is off its list ── */
 enum { PAGE = 4096, SECOND = 1000000000 };
 enum { FREE_TO_GO, WANTED, OFF_LIST, LET_GO };
 static V last_take, parts_over, memory_gone;
 /* `run-ranges.sh` calls them from the copy of `rg_take_ended`: when the take is off the list, and when the lock is let go */
-void unit_take_off(void) { if (last_take == WANTED && thread_id() != first_thread_id) { last_take = OFF_LIST; comes(&memory_gone, 1, SECOND); } }
-void unit_take_let(void) { if (last_take == OFF_LIST && thread_id() != first_thread_id) last_take = LET_GO; }
+void unit_take_off(void) { if (last_take == WANTED && thread_id() != first_thread_id) { tells(&last_take, OFF_LIST); comes(&memory_gone, 1, SECOND); } }
+void unit_take_let(void) { if (last_take == OFF_LIST && thread_id() != first_thread_id) tells(&last_take, LET_GO); }
 static void a_read(int s) { (void)s; must(0, "R10 the thread that ended the last take read the range after its memory was given back: length of a page", PAGE, 0); }
 static void taken_last(I f, I i) {
   (void)f;
-  if (i) { begun_by_other = 1; comes(&parts_over, 1, SECOND); return; }
+  if (i) { tells(&begun_by_other, 1); comes(&parts_over, 1, SECOND); return; }
   must(comes(&begun_by_other, 1, SECOND), "R10 nobody came for the second place", i, 0);
 }
 static I run_taken_last(I f, I a, I b) { pieces(OF(a), OF(b), YES, f, taken_last); return 0; }
@@ -364,12 +383,12 @@ static void r10(I processors) {
     I f = function(run_taken_last, 0, k);
     begun_by_other = 0; parts_over = 0; memory_gone = 0; last_take = WANTED;
     I r = rg_range_offered(INT(0), INT(2), YES, rg_clone(f));
-    parts(r, f, taken_last); parts_over = 1;
+    parts(r, f, taken_last); tells(&parts_over, 1);
     must(comes(&last_take, OFF_LIST, SECOND), "R10 the last take was not ended in round", k, last_take);
     rg_range_ended(r); rg_drop(r);
     I page = r & -PAGE;
     must(sys(10, page, PAGE, 0) == 0, "R10 a page is not closed: round", k, page);
-    memory_gone = 1;
+    tells(&memory_gone, 1);
     int let = comes(&last_take, LET_GO, SECOND);
     must(sys(10, page, PAGE, 3) == 0, "R10 a page is not opened: round", k, page);
     must(let, "R10 the thread that ended the last take did not go on: round", k, last_take);
@@ -383,17 +402,17 @@ static void r10(I processors) {
 /* ── R11: who looks at the end of its range is no thread that runs ── */
 static V watched, end_looks, word_read, first_did;
 /* `run-ranges.sh` calls it from the copy of `rg_range_ended`, at each turn of the look */
-void unit_end_looks(void) { if (watched && thread_id() == first_thread_id) { end_looks = 1; comes(&word_read, 1, SECOND); } }
+void unit_end_looks(void) { if (watched && thread_id() == first_thread_id) { tells(&end_looks, 1); comes(&word_read, 1, SECOND); } }
 static void given_back(I f, I i) {
   int mine = thread_id() == first_thread_id;
   if (i == 0) must(comes(&begun_by_other, 1, SECOND), "R11 nobody came for the upper half: round", PART(f, 1), 0);
-  if (i >= 4 && mine) first_did = 1;
+  if (i >= 4 && mine) tells(&first_did, 1);
   if (i == 4) {
-    begun_by_other = 1;
+    tells(&begun_by_other, 1);
     must(comes(&end_looks, 1, SECOND), "R11 the thread of the range did not look at its end: round", PART(f, 1), 0);
     I w = rg_free_word(NO);
     must(TOLD(w), "R11 a thread that looks at the end of its range is counted as one that runs: the word of the processors free, and round", *(V *)(w - 1), PART(f, 1));
-    word_read = 1;
+    tells(&word_read, 1);
   }
   if (i == 5 && !mine) must(comes(&first_did, 1, SECOND), "R11 the thread of the range did nothing of what the taker gave back: round", PART(f, 1), 0);
 }
@@ -410,180 +429,372 @@ static void r11(I processors) {
   put("ok    R11 a thread that looks at the end of its range leaves its processor free by the word, and does what the taker gives back: 500 rounds\n");
 }
 
-/* ── R12: a call nobody answers ── */
-static V hold_answer, held_back, all_begun, lets_go, end_goes, wants_said, hold_said, said_held, turn_came;
-/* `run-ranges.sh` calls it from the copy of `rg_worker_main`, before a worker says that it looks. The one held leaves its processor to others */
-void unit_answers(void) {
-  I one = 1, ms[2] = {0, 1000000};
-  if (!hold_answer || !__atomic_compare_exchange_n(&hold_answer, &one, 0, 0, 5, 5)) return;
-  held_back = 1;
-  for (I t = now(); held_back && now() - t < SECOND;) sys(35, (I)ms, 0, 0);
+/* ── R12: who offers writes the offer, and then reads who looks ── */
+/* `run-ranges.sh` calls it from the copies of `rg_range_offered` and `rg_start`: before the offer is written (1), and between that and the reading of the word (2). The thread that
+   offers is held there until the worker that looked is counted no more; before the offer is written, until it has read the offers for the last time as well, so what is written then it
+   has not seen */
+static V holds_offer, seen_to_leave, until_taken, was_taken;
+void unit_offers(I where) {
+  if (holds_offer != where || thread_id() != first_thread_id) return;
+  holds_offer = 0;
+  if (until_taken) { was_taken = comes(&begun_by_other, 1, 2000000) && comes((V *)(rg_free_word(NO) - 1), 1, 2000000); return; }
+  I left = left_looks + 1, sleeps = went_to_sleep + 1;
+  if (comes(&left_looks, left, 2000000) && (where != 1 || comes(&went_to_sleep, sleeps, 2000000))) seen_to_leave++;
 }
-/* `n` places that all wait until the last of them has begun, which lets a worker held as it ends go on when it is told to (R13), and from which on a worker that says
-   that it looks is held when one is wanted (R16): before it the range needs each of them */
+static void r12(I processors) {
+  if (processors < 2) { put("not run  R12: one processor, so no worker is called\n"); return; }
+  for (I kind = A_RANGE; kind <= A_TURN; kind++) for (I where = 1; where <= 2; where++) {
+    seen_to_leave = 0;
+    for (I k = 0; k < 5000 && seen_to_leave < 50; k++) {
+      meet(A_RANGE, 0, "R12 a range offered, and nobody came");
+      holds_offer = where;
+      meet(kind, 0, "R12 work offered while the worker that looked went to sleep, and nobody came: kind, and 0");
+      holds_offer = 0;
+    }
+    must(seen_to_leave == 50, "R12 rounds with a thread held as it offers: where, and how many", where, seen_to_leave);
+  }
+  put("ok    R12 a range and a turn have a worker when the one that looked goes to sleep as they are offered: 50 rounds each before the offer is written, 50 after\n");
+}
+
+/* `n` places that all wait until the last of them has begun, so `n` threads run them */
+static V all_begun;
 static void all_in(I f, I i) {
   I n = PART(f, 1); (void)i;
   if (__atomic_add_fetch(&all_begun, 1, 5) < n) rg_drop(rg_pra_queue_taken(queue));
-  else { if (lets_go) end_goes = 1; if (wants_said) hold_said = 1; for (I k = 1; k < n; k++) rg_pra_queue_put(INT(1), queue); }
+  else for (I k = 1; k < n; k++) rg_pra_queue_put(INT(1), queue);
 }
 static I run_all_in(I f, I a, I b) { pieces(OF(a), OF(b), YES, f, all_in); return 0; }
 static void all_in_once(I n, const char *what) { I g = function(run_all_in, 0, n); all_begun = 0; shared(0, n, YES, g, all_in); gone_function(g, what); }
-static void answered(I f, I i) {
-  if (i) { begun_by_other = 1; return; }
-  must(comes(&begun_by_other, 1, SECOND / 2), "R12 a worker called did not come, and no other was called: round, and still held", PART(f, 1), held_back);
-}
-static I run_answered(I f, I a, I b) { pieces(OF(a), OF(b), YES, f, answered); return 0; }
-static void r12(I processors) {
-  if (processors < 2) { put("not run  R12: one processor, so no worker is called\n"); return; }
-  I caught_calls = 0;
-  for (I k = 0; k < 2000 && caught_calls < 50; k++) {
-    /* two workers and more, by three places of which two sleep until the third has begun; and all of them asleep */
-    I n = function(run_nothing, 0, 0), f = function(run_answered, 0, k);
-    all_in_once(3, "R12 a function still held");
-    spin(300000);
-    held_back = 0; hold_answer = 1;
-    shared(0, 2, NO, n, nothing);
-    if (comes(&held_back, 1, 5000000)) { caught_calls++; spin(200000); begun_by_other = 0; shared(0, 2, YES, f, answered); }
-    hold_answer = 0; held_back = 0;
-    gone_function(n, "R12 a function still held"); gone_function(f, "R12 a function still held");
-  }
-  must(caught_calls == 50, "R12 rounds with a worker held before it answers", caught_calls, 50);
-  put("ok    R12 a call nobody answers holds back no other: 50 rounds with the worker called held\n");
-}
 
-/* ── R13: the one worker with nothing to do is about to end ── */
-enum { NOT_ASKED, AFTER_ITS_STEP, BEFORE_ITS_STEP };
-static V hold_end, end_held;
-/* `run-ranges.sh` calls it from the copy of `rg_worker_main`, before the step by which a worker ends and after it. The one held before it goes on when it is called */
-void unit_ends(I where, volatile int *state) {
-  I one = where, nap[2] = {0, 20000};
-  if (hold_end != where || !__atomic_compare_exchange_n(&hold_end, &one, NOT_ASKED, 0, 5, 5)) return;
-  end_held = 1;
-  for (I t = now(); !end_goes && (where == AFTER_ITS_STEP || *state == 1); sys(35, (I)nap, 0, 0))
-    must(now() - t < SECOND, "R13 a worker that ends kept another from being started: held after its step (1) or before (2), and places begun", where, all_begun);
+/* ── How long a worker stays parked: R13 and R14 ── */
+extern V rg_parked[4];
+extern void rg_lock(I), rg_unlock(I);
+enum { PARKED_NEXT = 168, PARKED_BEFORE = 176, GRACE = 100000000 };
+#define SEEN(r, at) (*(V *)((r) + (at)))
+/* a list is read with its lock: a record that leaves is counted out before the others are joined, and that is one step only for whoever has it */
+#define PARKED_LOCK ((I)&rg_parked[2])
+/* the record at a place of the list of the parked. The list read back is the one read forward */
+static I parked_at(I place) {
+  I before = 0, found = 0, n = 0;
+  rg_lock(PARKED_LOCK);
+  for (I r = rg_parked[0]; r; r = SEEN(r, PARKED_NEXT) & -2) {
+    if (before) must(SEEN(r, PARKED_BEFORE) == before, "R13 a record of the list of the parked names another than the one before it: its place, and the records there are", n, rg_parked[3]);
+    if (n == place) found = r;
+    before = r; n++;
+  }
+  must(n == rg_parked[3] && (!n || rg_parked[1] == before), "R13 records on the list of the parked, and how many it says", n, rg_parked[3]);
+  rg_unlock(PARKED_LOCK);
+  return found;
+}
+/* until no more are parked than there are processors: the others have ended, each past its grace, and as many sleep on with no limit */
+static void only_kept(I processors, const char *what) {
+  for (I t = now(); rg_parked[3] > processors; naps(20000)) must(now() - t < 5000000000, what, rg_parked[3], processors);
+  naps(GRACE + GRACE / 5);
+  must(rg_unit_rests(0) && rg_parked[3] == processors, what, rg_parked[3], processors);
+}
+/* `run-ranges.sh` calls it from the copy of `rg_worker_main`, where a worker has slept for its grace and nobody has called it. It is held there until it is the one chosen, or all go on */
+static V hold_grace, grace_held, chosen;
+void unit_grace(I me) {
+  if (!hold_grace) return;
+  __atomic_add_fetch(&grace_held, 1, 5);
+  for (I t = now(); hold_grace && chosen != me; naps(20000)) must(now() - t < 5000000000, "R13 a worker held at the end of its grace: workers held, and parked", grace_held, rg_parked[3]);
 }
 static void r13(I processors) {
-  for (I where = AFTER_ITS_STEP; where <= BEFORE_ITS_STEP; where++) {
-    I held = 0;
-    for (I k = 0; k < 2000 && held < 25; k++) {
-      /* one worker more than may have nothing to do, so one ends */
-      end_held = 0; end_goes = 0; lets_go = 0; hold_end = where;
-      all_in_once(processors + 2, "R13 a function still held");
-      if (slept_until(&end_held, 1, 20000000)) {
-        /* the place begun last ends the hold: with the held worker, or one started for it */
-        held++; lets_go = 1; all_in_once(processors + 2, "R13 a function still held");
-      }
-      hold_end = NOT_ASKED; end_goes = 1;
-    }
-    must(held == 25, "R13 rounds with a worker held as it ends", held, 25);
+  /* this part begins with more parked than there are processors, whatever ran before it */
+  all_in_once(processors + 5, "R13 a function still held");
+  /* the first of the list, the one behind it, the one in the middle and the last */
+  for (I k = 0; k < 12; k++) {
+    only_kept(processors, "R13 workers parked before the work, and processors");
+    hold_grace = 1; grace_held = 0; chosen = 0;
+    /* more threads than are parked, so all of them are called and each comes to its grace */
+    all_in_once(processors + 5, "R13 a function still held");
+    must(rg_unit_rests(0), "R13 the threads do not come to rest: round", k, 0);
+    I there = rg_parked[3], places[4] = {0, 1, there / 2, there - 1}, r = parked_at(places[k % 4]);
+    must(there >= processors + 4, "R13 workers parked, and those the work had", there, processors + 4);
+    must(comes(&grace_held, there, 5000000000), "R13 workers held at the end of their grace, and parked", grace_held, there);
+    chosen = r;
+    for (I t = now(); rg_parked[3] == there; naps(20000)) must(now() - t < 5000000000, "R13 the worker chosen lies on the list still: its place, and the workers parked", places[k % 4], there);
+    /* reads the list with its lock, so what the worker that leaves does to it is whole when its own record is asked */
+    parked_at(0);
+    must(!SEEN(r, PARKED_NEXT) && rg_parked[3] == there - 1, "R13 workers parked once one has ended, and one less than before", rg_parked[3], there - 1);
+    hold_grace = 0;
+    only_kept(processors, "R13 workers parked once those past their grace have been let go, and processors");
+    parked_at(0);
   }
-  put("ok    R13 a worker about to end keeps no other from being started: 25 rounds held after its last step, 25 before\n");
+  put("ok    R13 a worker past its grace leaves the list from where it lies, and as many stay as there are processors: 12 rounds\n");
 }
 
-/* ── R14: no more workers end than are too many ── */
-extern V rg_threads;
-static V hold_two, read_it; static I threads_at_first;
-/* `run-ranges.sh` calls it from the copy of `rg_worker_main`, after a worker has read how many have nothing to do */
-void unit_counted(I idle, I most) {
-  if (!hold_two || idle <= most) return;
-  if (__atomic_add_fetch(&read_it, 1, 5) <= 2) slept_until(&read_it, 2, 20000000);
-}
+/* ── R14: a worker called within its grace has its whole grace again ── */
 static void r14(I processors) {
-  if (processors < 2) { put("not run  R14: one processor, so no two workers are asleep\n"); return; }
-  I both = 0, nap[2] = {0, 1000000};
-  for (I k = 0; k < 2000 && both < 25; k++) {
-    read_it = 0; hold_two = 1;
-    all_in_once(processors + 2, "R14 a function still held");
-    if (slept_until(&read_it, 2, 30000000)) {
-      both++; sys(35, (I)nap, 0, 0);
-      I left = rg_threads - threads_at_first;
-      must(left >= processors, "R14 more workers ended than were too many: left, and processors", left, processors);
-    }
-    hold_two = 0;
+  I n = processors + 5, seen = 0;
+  for (I k = 0; k < 40 && seen < 5; k++) {
+    all_in_once(n, "R14 a function still held");
+    I first = now(); naps(GRACE / 2);
+    I called = now(); all_in_once(n, "R14 a function still held");
+    I again = now(); naps(first + GRACE + GRACE / 5 - again);
+    I parked = rg_parked[3];
+    /* a round in which the machine kept this thread from its processor for so long says nothing */
+    if (called - first < GRACE * 8 / 10 && now() - called < GRACE * 9 / 10) { seen++; must(parked >= n - 1, "R14 workers parked past the grace of their first work and within that of their last, and those it had", parked, n - 1); }
+    only_kept(processors, "R14 workers that sleep on with no limit, and processors");
   }
-  must(both == 25, "R14 rounds with two workers held after the same count", both, 25);
-  put("ok    R14 no more workers end than are too many: 25 rounds with two that read the same count\n");
+  must(seen == 5, "R14 rounds within the grace, of 40", seen, 5);
+  put("ok    R14 workers called within their grace are kept, the others end when it is past, and as many as there are processors sleep on: 5 rounds\n");
 }
 
-/* ── R15: counted before it says so ── */
-static V has_said;
-/* `run-ranges.sh` calls it from the copy of `rg_worker_main`, after the step by which a worker says that it looks: whether it said so, and how many are counted */
-void unit_says(I says, I counted, volatile int *state) {
-  I one = 1, nap[2] = {0, 20000};
-  if (!says) return;
-  must(counted >= 1, "R15 a worker says that it looks and nobody is counted: counted, and said before", counted, has_said);
-  __atomic_add_fetch(&has_said, 1, 5);
-  if (!hold_said || !__atomic_compare_exchange_n(&hold_said, &one, 0, 0, 5, 5)) return;
-  said_held = 1;
-  for (I t = now(); *state == 6 && now() - t < SECOND;) sys(35, (I)nap, 0, 0);
-  turn_came = *state != 6;
+/* ── R15: places are taken only while a processor is free ── */
+static V holds_claim, claim_held, claim_goes, claim_more, busy, busy_ends;
+/* `run-ranges.sh` calls it from the copy of `rg_places_taken`, where places are set apart for a worker that is not at work yet; `claim_more` is the time it stays there once let go */
+void unit_claims(void) {
+  I one = 1;
+  if (!holds_claim || !__atomic_compare_exchange_n(&holds_claim, &one, 0, 0, 5, 5)) return;
+  tells(&claim_held, 1); comes(&claim_goes, 1, 1000000000); spin(claim_more);
 }
+/* it holds a processor, and wakes the first thread once a worker is about to take */
+static I run_busy(I f, I a, I b) {
+  (void)f; (void)a; (void)b;
+  tells(&busy, 1); comes(&claim_held, 1, 1000000000); rg_pra_queue_put(INT(1), queue); comes(&busy_ends, 1, 1000000000);
+  return 0;
+}
+static void crowded(I f, I i) {
+  if (i) { tells(&begun_by_other, thread_id() != first_thread_id); return; }
+  holds_claim = 1; rg_drop(rg_pra_queue_taken(queue));
+  must(claim_held, "R15 the first thread slept, and no worker came for its places: round", PART(f, 1), 0);
+  tells(&claim_goes, 1); spin(500000);
+  must(!begun_by_other, "R15 a worker took places while no processor was free: round", PART(f, 1), 0);
+}
+static I run_crowded(I f, I a, I b) { pieces(OF(a), OF(b), YES, f, crowded); return 0; }
 static void r15(I processors) {
-  if (processors < 2) { put("not run  R15: one processor, so no worker is called\n"); return; }
-  has_said = 0;
-  for (I k = 0; k < 2000 && has_said < 100; k++) { all_in_once(3, "R15 a function still held"); spin(100000); }
-  must(has_said >= 100, "R15 workers that said that they look", has_said, 100);
-  put("ok    R15 a worker is counted among those that look before it says so: 100 times and more\n");
+  if (processors != 2) { put("not run  R15: not two processors\n"); return; }
+  I t = function(run_busy, 0, 0);
+  for (I k = 0; k < 100; k++) {
+    I f = function(run_crowded, 0, k);
+    busy = 0; busy_ends = 0; claim_held = 0; claim_goes = 0; begun_by_other = 0;
+    rg_start(t); must(comes(&busy, 1, 1000000000), "R15 a turn did not begin: round", k, 0);
+    shared(0, 2, YES, f, crowded);
+    tells(&busy_ends, 1); must(rg_unit_rests(0), "R15 the threads do not come to rest: round", k, 0);
+    gone_function(f, "R15 a function still held");
+  }
+  gone_function(t, "R15 a turn still held");
+  put("ok    R15 a worker takes no places when the thread that slept is back first: 100 rounds\n");
 }
 
-/* ── R16: who said that it looks leaves by the look ── */
-static I run_turn(I f, I a, I b) { (void)f; (void)a; (void)b; return 0; }
-static void turned(I f, I i) {
-  if (i) { begun_by_other = 1; return; }
-  must(comes(&begun_by_other, 1, SECOND / 2), "R16 nobody came for a range offered after a worker was given a turn as it said that it looks: round", PART(f, 1), 0);
-}
-static I run_turned(I f, I a, I b) { pieces(OF(a), OF(b), YES, f, turned); return 0; }
+/* ── R16: who took a turn looks no more ── */
 static void r16(I processors) {
   if (processors < 2) { put("not run  R16: one processor, so no worker is called\n"); return; }
-  I both = 0, t = function(run_turn, 0, 0);
-  for (I k = 0; k < 2000 && both < 25; k++) {
-    said_held = 0; turn_came = 0; wants_said = 1;
-    all_in_once(3, "R16 a function still held");
-    if (comes(&said_held, 1, 5000000)) {
-      /* those before it on the list of the workers are given one too, until it is its turn */
-      for (I n = 0; !turn_came && n < 200; n++) { rg_start(t); spin(20000); }
-      if (slept_until(&turn_came, 1, 20000000)) {
-        I f = function(run_turned, 0, k);
-        both++; must(rg_unit_rests(0), "R16 a worker given a turn as it said that it looks is still counted among those that look: round", k, 0);
-        begun_by_other = 0; shared(0, 2, YES, f, turned); gone_function(f, "R16 a function still held");
-      }
-    }
-    wants_said = 0; hold_said = 0;
+  for (I k = 0; k < 300; k++) {
+    meet(A_TURN, 0, "R16 a turn started, and nobody ran it: kind, and 0"); spin((k % 60) * 1000);
+    meet(A_RANGE, 0, "R16 nobody came for a range offered after a turn: 0, and 0");
   }
-  must(both == 25, "R16 rounds with a worker given a turn as it said that it looks", both, 25);
-  put("ok    R16 a worker given a turn as it says that it looks is counted no more among those that look: 25 rounds\n");
+  put("ok    R16 a worker that took a turn is counted no more among those that look: 300 rounds\n");
 }
 
-/* ── R17: what a thread was started for ── */
-static V started_with, turns_go;
-/* `run-ranges.sh` calls it from the copy of `rg_worker_main`, where a thread started with a turn begins */
-void unit_starts(volatile int *state) {
-  must(*state == 4, "R17 a thread started with a turn says another thing until it begins: its state, and how many did not", *state, started_with);
-  __atomic_add_fetch(&started_with, 1, 5);
+/* ── R17: who calls counts the one it calls first ── */
+static V counts_calls, calls, sleeps_again, lane, comes_seen;
+/* `run-ranges.sh` calls it from the copy of `rg_worker_comes`: a worker was called and has not been woken yet. The first that calls is held there until the first
+   thread has slept once more, which lets a processor go and reads what lies on offer */
+void unit_comes(void) {
+  __atomic_add_fetch(&comes_seen, 1, 5);
+  if (!counts_calls || __atomic_add_fetch(&calls, 1, 5) != 1) return;
+  rg_pra_queue_put(INT(1), lane);
+  if (thread_id() != first_thread_id) { comes(&sleeps_again, 1, 1000000000); spin(200000); }
 }
-static I run_waits(I f, I a, I b) { (void)f; (void)a; (void)b; slept_until(&turns_go, 1, SECOND); return 0; }
-static void r17(void) {
-  I t = function(run_waits, 0, 0);
-  for (I k = 0; k < 20; k++) {
-    I at = started_with; turns_go = 0;
-    /* each worker with nothing to do is given one first, and the turns hold them */
-    for (I n = 0; started_with == at && n < 200; n++) { rg_start(t); slept_until(&started_with, at + 1, 1000000); }
-    must(started_with > at, "R17 no thread was started for a turn: round", k, 0);
-    turns_go = 1; I nap[2] = {0, 2000000}; sys(35, (I)nap, 0, 0);
+static void placed(I f, I i) { (void)f; (void)i; }
+static I run_placed(I f, I a, I b) { pieces(OF(a), OF(b), YES, f, placed); return 0; }
+static V one_called;
+static I run_offers(I f, I a, I b) {
+  I w = rg_free_word(NO), g = function(run_placed, 0, 0); (void)a; (void)b;
+  /* the first thread sleeps: a processor is free */
+  comes((V *)(w - 1), 1, 1000000000);
+  spin(20000);
+  counts_calls = 1; I r = rg_range_offered(INT(0), INT(2), YES, rg_clone(g)); I made = calls; counts_calls = 0;
+  must(made <= 1, "R17 workers called for one range, the second while the first was on its way: how many, and round", made, PART(f, 1));
+  one_called += made;
+  parts(r, g, placed); rg_range_ended(r); rg_drop(r); gone_function(g, "R17 a function still held");
+  rg_pra_queue_put(INT(1), lane); rg_pra_queue_put(INT(1), lane);
+  return 0;
+}
+static void r17(I processors) {
+  if (processors != 2) { put("not run  R17: not two processors\n"); return; }
+  one_called = 0;
+  for (I k = 0; k < 2000 && one_called < 100; k++) {
+    I t = function(run_offers, 0, k);
+    calls = 0; sleeps_again = 0; lane = rg_pra_queue_made();
+    rg_start(t);
+    rg_drop(rg_pra_queue_taken(lane)); tells(&sleeps_again, 1);
+    rg_drop(rg_pra_queue_taken(lane));
+    must(rg_unit_rests(0), "R17 the threads do not come to rest: round", k, 0);
+    rg_drop(lane); gone_function(t, "R17 a turn still held");
   }
-  put("ok    R17 a thread started with a turn says so from its start: 20 rounds\n");
+  must(one_called == 100, "R17 rounds with a worker called", one_called, 100);
+  put("ok    R17 a worker on its way is counted, so of two threads one calls: 100 rounds\n");
+}
+
+/* ── R18: a turn has a thread whatever else runs ── */
+static V turns_begun;
+static I run_together(I f, I a, I b) {
+  (void)a; (void)b;
+  __atomic_add_fetch(&turns_begun, 1, 5); wakes(&turns_begun);
+  must(comes(&turns_begun, PART(f, 1), 3000000000), "R18 turns that run at one time, and how many were started", turns_begun, PART(f, 1));
+  return 0;
+}
+static void r18(I processors) {
+  I n = processors + 3, t = function(run_together, 0, n);
+  for (I k = 0; k < 100; k++) {
+    turns_begun = 0;
+    for (I j = 0; j < n; j++) rg_start(t);
+    must(comes(&turns_begun, n, 3000000000), "R18 turns begun, and how many were started", turns_begun, n);
+    must(rg_unit_rests(0), "R18 the threads do not come to rest: round", k, 0);
+  }
+  gone_function(t, "R18 a turn still held");
+  put("ok    R18 three turns more than processors, none of which ends before all have begun: 100 rounds\n");
+}
+
+/* ── R19: a watch once begun is ended on the processor it began on ── */
+/* All threads on one processor while the word counts two: the worker called stands where the thread stands whose range it watches. Each range ends in a tenth of the time the
+   system gives a thread at once, so a watch that gives the processor up between its two readings finds another range at the second, each time */
+static I pinned[8], pins, one_processor[16], every_processor[16];
+static V taken_beside;
+static void pin(I thread, I *to) { must(sys(203, thread, 128, (I)to) >= 0, "R19 a thread is not set to its processor", thread, 0); }
+static void beside(I f, I i) {
+  I me = thread_id(), k = 0; (void)i;
+  if (me != first_thread_id) {
+    while (k < pins && pinned[k] != me) k++;
+    if (k < pins) __atomic_add_fetch(&taken_beside, 1, 5);
+    else if (k < 8) { pinned[k] = me; pin(me, one_processor); pins++; }
+  }
+  spin(PART(f, 1));
+}
+static I run_beside(I f, I a, I b) { pieces(OF(a), OF(b), NO, f, beside); return 0; }
+static void r19(I processors) {
+  if (processors != 2) { put("not run  R19: not two processors\n"); return; }
+  int here; sys(309, (I)&here, 0, 0); sys(204, 0, 128, (I)every_processor); one_processor[here / 64] = 1L << (here % 64);
+  I f = function(run_beside, 0, 10000), made = 0;
+  pin(0, one_processor);
+  for (; made < 10000 && taken_beside < 1000; made++) shared(0, 20, NO, f, beside);
+  must(taken_beside >= 1000, "R19 places taken by a worker on the processor of the thread that offers, and ranges offered", taken_beside, made);
+  pin(0, every_processor); for (I k = 0; k < pins; k++) { I e = sys(203, pinned[k], 128, (I)every_processor); must(e >= 0 || e == -3, "R19 a thread is not given all processors back", pinned[k], e); }
+  gone_function(f, "R19 a function still held");
+  put("ok    R19 a worker takes of a range though it stands on the processor of its thread: 1000 places of "); num(made); put(" ranges\n");
+}
+
+/* ── R20: who finds nothing to take has looked all the while ── */
+extern V rg_pool;
+static V holds_nothing, nothing_held, nothing_goes, called_beside;
+/* `run-ranges.sh` calls it from the copy of `rg_places_taken`, where nothing was found; `looks` 1 for a worker that looks */
+void unit_nothing(I looks) {
+  I one = 1;
+  if (!looks || !holds_nothing || !__atomic_compare_exchange_n(&holds_nothing, &one, 0, 0, 5, 5)) return;
+  tells(&nothing_held, 1); comes(&nothing_goes, 1, 1000000000);
+}
+/* the one place of its range, which its thread has begun: whoever comes for more finds none. While that worker is held a second range is offered, for which it is there */
+static void barren(I f, I i) {
+  (void)i;
+  nothing_held = 0; nothing_goes = 0; holds_nothing = 1;
+  if (comes(&nothing_held, 1, 20000000)) {
+    must(-rg_pool & 0xfffff, "R20 a worker that found nothing is not counted as one that looks: the word of the threads, and round", rg_pool, PART(f, 1));
+    I was = comes_seen, g = function(run_placed, 0, 0), r = rg_range_offered(INT(0), INT(2), NO, rg_clone(g));
+    must(comes_seen == was, "R20 a worker called while one looks that found nothing: how many, and round", comes_seen - was, PART(f, 1));
+    called_beside++; tells(&nothing_goes, 1); parts(r, g, placed); rg_range_ended(r); rg_drop(r); gone_function(g, "R20 a function still held");
+  }
+  holds_nothing = 0; tells(&nothing_goes, 1);
+}
+static I run_barren(I f, I a, I b) { pieces(OF(a), OF(b), NO, f, barren); return 0; }
+/* the thread of a range comes to its end while its last place is set apart for a worker that no processor is free for: it finds the place again, and nobody else runs it */
+static V last_done;
+static void outlasted(I f, I i) {
+  if (i) { last_done++; tells(&begun_by_other, thread_id() != first_thread_id); return; }
+  holds_claim = 1; rg_drop(rg_pra_queue_taken(queue));
+  must(claim_held, "R20 the first thread slept, and no worker came for its places: round", PART(f, 1), 0);
+  tells(&claim_goes, 1);
+}
+static I run_outlasted(I f, I a, I b) { pieces(OF(a), OF(b), YES, f, outlasted); return 0; }
+static void r20_given_back(I processors) {
+  if (processors != 2) { put("not run  R20, places given back: not two processors\n"); return; }
+  I t = function(run_busy, 0, 0);
+  claim_more = 100000;
+  for (I k = 0; k < 100; k++) {
+    I f = function(run_outlasted, 0, k);
+    busy = 0; busy_ends = 0; claim_held = 0; claim_goes = 0; begun_by_other = 0; last_done = 0;
+    rg_start(t); must(comes(&busy, 1, 1000000000), "R20 a turn did not begin: round", k, 0);
+    shared(0, 2, YES, f, outlasted);
+    must(last_done == 1 && !begun_by_other, "R20 a place set apart and given back while its thread came to the end of its range: times it was run, and round", last_done, k);
+    tells(&busy_ends, 1); must(rg_unit_rests(0), "R20 the threads do not come to rest: round", k, 0);
+    gone_function(f, "R20 a function still held");
+  }
+  claim_more = 0; gone_function(t, "R20 a turn still held");
+  put("ok    R20 a place given back while its thread came to the end of its range is run by that thread: 100 rounds\n");
+}
+static void r20(I processors) {
+  if (processors < 2) { put("not run  R20: one processor, so no worker is called\n"); return; }
+  for (I k = 0; k < 2000 && called_beside < 100; k++) {
+    I f = function(run_barren, 0, k); shared(0, 1, NO, f, barren);
+    must(rg_unit_rests(0), "R20 the threads do not come to rest: round", k, 0); gone_function(f, "R20 a function still held");
+  }
+  must(called_beside == 100, "R20 rounds with a worker held that found nothing", called_beside, 100);
+  put("ok    R20 a worker that finds nothing to take was counted as one that looks: 100 rounds\n");
+}
+
+/* ── R21: nobody is called for places that are gone ── */
+/* The thread that offers is held after its offer is written and before it reads who looks (`unit_offers`, 2), until a worker that looked has taken the one place and waits in it: no
+   worker looks, a processor is free, and there is nothing left to come for */
+static void gone_place(I f, I i) {
+  (void)f; (void)i;
+  if (thread_id() == first_thread_id) { tells(&first_did, 1); return; }
+  tells(&begun_by_other, 1); rg_drop(rg_pra_queue_taken(queue));
+}
+static I run_gone_place(I f, I a, I b) { pieces(OF(a), OF(b), YES, f, gone_place); return 0; }
+static void r21(I processors) {
+  if (processors < 2) { put("not run  R21: one processor, so no worker is called\n"); return; }
+  I seen = 0;
+  for (I k = 0; k < 5000 && seen < 100; k++) {
+    I f = function(run_gone_place, 0, k);
+    meet(A_RANGE, 0, "R21 a range offered, and nobody came");
+    I was = comes_seen;
+    begun_by_other = 0; first_did = 0; was_taken = 0; until_taken = 1; holds_offer = 2;
+    I r = rg_range_offered(INT(0), INT(1), YES, rg_clone(f));
+    until_taken = 0; holds_offer = 0;
+    if (was_taken) { must(comes_seen == was, "R21 workers called for a range whose one place was taken: how many, and round", comes_seen - was, k); seen++; }
+    parts(r, f, gone_place);
+    if (!first_did) rg_pra_queue_put(INT(1), queue);
+    rg_range_ended(r); rg_drop(r);
+    must(rg_unit_rests(0), "R21 the threads do not come to rest: round", k, 0); gone_function(f, "R21 a function still held");
+  }
+  must(seen == 100, "R21 rounds with the place taken before its thread read who looks", seen, 100);
+  put("ok    R21 a range whose places are taken as it is offered calls nobody: 100 rounds\n");
+}
+
+/* ── R22: a thread rung is called ── */
+static V *first_waits_for;
+static void rung_for(I f, I i) {
+  if (thread_id() == first_thread_id) { must(comes(&begun_by_other, 1, SECOND), "R22 nobody came for the second place: round", PART(f, 1), 0); return; }
+  (void)i; tells(&begun_by_other, 1);
+  for (I t = now(); !(*first_waits_for & 1); naps(20000)) must(now() - t < SECOND, "R22 the thread of the range does not sleep at its end: round", PART(f, 1), *first_waits_for);
+  I was = comes_seen, g = function(run_placed, 0, 0), r = rg_range_offered(INT(0), INT(2), NO, rg_clone(g));
+  must(comes_seen == was, "R22 workers called beside a thread that was rung: how many, and round", comes_seen - was, PART(f, 1));
+  parts(r, g, placed); rg_range_ended(r); rg_drop(r); gone_function(g, "R22 a function still held");
+}
+static I run_rung_for(I f, I a, I b) { pieces(OF(a), OF(b), YES, f, rung_for); return 0; }
+static void r22(I processors) {
+  if (processors != 2) { put("not run  R22: not two processors\n"); return; }
+  first_waits_for = (V *)(rg_record_here() + 480);
+  for (I k = 0; k < 100; k++) {
+    I f = function(run_rung_for, 0, k);
+    begun_by_other = 0; shared(0, 2, YES, f, rung_for);
+    must(rg_unit_rests(0), "R22 the threads do not come to rest: round", k, 0); gone_function(f, "R22 a function still held");
+  }
+  put("ok    R22 a thread asleep at the end of its range is rung, and no worker is called beside it: 100 rounds\n");
 }
 
 static void rested(I part) {
   if (rg_unit_rests(0)) return;
-  put("FAIL  R"); num(part); put(" leaves a count of threads that is not that of the threads in the states it names\n"); sys(231, 1, 0, 0);
+  put("FAIL  R"); num(part); put(" leaves a count of threads that is not the number of the threads it names\n"); sys(231, 1, 0, 0);
 }
 /* `ONLY` is the one part asked for, 0 for all */
 #define RUN(part, does) if (ONLY == 0 || ONLY == part) { does; rested(part); }
 
 I rg_program_main(void) {
   I p = __rg_pal_processors();
-  first_thread_id = thread_id(); threads_at_first = rg_threads; queue = rg_pra_queue_made(); inner = rg_pra_queue_made();
+  first_thread_id = thread_id(); queue = rg_pra_queue_made(); inner = rg_pra_queue_made();
   if (ONLY == 0) { r1(); rested(1); r2(p); rested(2); r3(); rested(3); r4(); rested(4); r5(p); rested(5); r7(); rested(7); }
   RUN(8, r8(p))
   RUN(9, r9(p))
@@ -594,7 +805,12 @@ I rg_program_main(void) {
   RUN(14, r14(p))
   RUN(15, r15(p))
   RUN(16, r16(p))
-  RUN(17, r17())
+  RUN(17, r17(p))
+  RUN(18, r18(p))
+  RUN(19, r19(p))
+  RUN(20, r20(p); r20_given_back(p))
+  RUN(21, r21(p))
+  RUN(22, r22(p))
   if (ONLY == 0) { r6(); rested(6); }
   return 0;
 }

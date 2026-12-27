@@ -1,0 +1,49 @@
+# What was checked of 1.1.68.188 when it was installed on 2026-12-26, written on 2026-12-27 from the log of that day: no time was kept.
+# The binary that was installed begins with 69d31fae5ed7; most checks ran on an earlier build, abd2bcbc0741. tests/may-install.sh refuses it
+# (FINDINGS E983), and tests/runtime/run-install-record.sh holds it to that.
+check abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d processors 1 0 -
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d processors FAIL  `||map` of 65536 rows by group on 2 processors (x86_64-linux): 34005 ns, `map` 27732 ns, at most 1.1 times
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d processors FAIL  sleep on 1 processors (x86_64-elf): 'taskset: failed to set pid 2420124's affinity: Invalid argument ', not 'step main '
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d processors FAIL  read on 1 processors (x86_64-elf): 'taskset: failed to set pid 2420139's affinity: Invalid argument ', not 'step main '
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d processors FAIL  call on 1 processors (x86_64-elf): 'taskset: failed to set pid 2420146's affinity: Invalid argument ', not 'step main '
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d processors FAIL  exec on 1 processors (x86_64-elf): 'taskset: failed to set pid 2420152's affinity: Invalid argument ', not 'step main '
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d processors FAIL  poll on 1 processors (x86_64-elf): 'taskset: failed to set pid 2420158's affinity: Invalid argument ', not 'step main '
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d processors FAIL  step on 1 processors (x86_64-elf): 'taskset: failed to set pid 2420169's affinity: Invalid argument ', not 'step main '
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d processors FAIL  four on 1 processors (x86_64-elf): 'taskset: failed to set pid 2420177's affinity: Invalid argument ', not 'step step step step main '
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d processors FAIL  long on 1 processors (x86_64-elf): 'taskset: failed to set pid 2420186's affinity: Invalid argument ', not 'step step main '
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d processors FAIL  the maps on 1 processors (x86_64-elf) gave no times
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d processors FAIL  light pieces nothing weighs (deep), ranges and pieces 200000 8, on 2 processors (x86_64-elf): 34456438 ns, `map` 13111947 ns, at most 1.1 times, 100 ns a call and 0 ns a place
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d processors FAIL  light pieces nothing weighs (deep), ranges and pieces 200000 8, on 4 processors (x86_64-elf): 34645386 ns, `map` 12977242 ns, at most 1.1 times, 100 ns a call and 0 ns a place
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d processors FAIL  light pieces nothing weighs (deep), ranges and pieces 200000 8, on 8 processors (x86_64-elf): 35196661 ns, `map` 13349107 ns, at most 1.1 times, 100 ns a call and 0 ns a place
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d processors FAIL  the pieces that sleep on one processor (x86_64-elf) gave no times
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d processors FAIL  lines that wait for a later one, by reply, on one processor (x86_64-elf): status 1, 1 rounds, taskset: failed to set pid 2421235's affinity: Invalid argument
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d processors FAIL  lines that wait for a later one, by loop, on one processor (x86_64-elf): status 1, 1 rounds, taskset: failed to set pid 2421241's affinity: Invalid argument
+check abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d threads 0 0 -
+check abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d ranges 0 0 -
+check abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d range-rows 0 0 -
+check abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d heap 0 0 -
+check abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d lir 1 0 -
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d lir FAIL  lir: cases with a fault in stage 9:
+check abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d optimise 1 0 -
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d optimise FAIL  optimise: cases with a fault in stage 8:
+check abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d checks 1 0 -
+fails abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d checks FAIL  checks: cases with a diagnostic at stage 6:
+check abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d lint 0 0 -
+check abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d dump 0 0 -
+check abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d examples 0 0 -
+check abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d loop-frames 0 0 -
+check abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d memory-asks 0 0 -
+check abd2bcbc0741ee1817fa9786479d71550ddd78d9de370742684c4a16a03c339d editors 0 0 -
+check 69d31fae5ed796b2663e7e2cb4b602caa952a12b33409e45f31ed51276488a22 threads 0 0 -
+check 69d31fae5ed796b2663e7e2cb4b602caa952a12b33409e45f31ed51276488a22 processors 1 0 -
+fails 69d31fae5ed796b2663e7e2cb4b602caa952a12b33409e45f31ed51276488a22 processors FAIL  light pieces nothing weighs (deep), ranges and pieces 200000 8, on 2 processors (x86_64-elf): 34994638 ns, `map` 13088463 ns, at most 1.1 times, 100 ns a call and 0 ns a place
+fails 69d31fae5ed796b2663e7e2cb4b602caa952a12b33409e45f31ed51276488a22 processors FAIL  light pieces nothing weighs (deep), ranges and pieces 200000 8, on 4 processors (x86_64-elf): 36272622 ns, `map` 14178459 ns, at most 1.1 times, 100 ns a call and 0 ns a place
+fails 69d31fae5ed796b2663e7e2cb4b602caa952a12b33409e45f31ed51276488a22 processors FAIL  light pieces nothing weighs (deep), ranges and pieces 200000 8, on 8 processors (x86_64-elf): 35385871 ns, `map` 13406495 ns, at most 1.1 times, 100 ns a call and 0 ns a place
+check 69d31fae5ed796b2663e7e2cb4b602caa952a12b33409e45f31ed51276488a22 range-rows 0 0 -
+check 69d31fae5ed796b2663e7e2cb4b602caa952a12b33409e45f31ed51276488a22 newcases 1 0 -
+fails 69d31fae5ed796b2663e7e2cb4b602caa952a12b33409e45f31ed51276488a22 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 1 rc=0: same: True
+fails 69d31fae5ed796b2663e7e2cb4b602caa952a12b33409e45f31ed51276488a22 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 2 rc=0: same: True
+fails 69d31fae5ed796b2663e7e2cb4b602caa952a12b33409e45f31ed51276488a22 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 3 rc=0: same: True
+fails 69d31fae5ed796b2663e7e2cb4b602caa952a12b33409e45f31ed51276488a22 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 4 rc=0: same: True
+fails 69d31fae5ed796b2663e7e2cb4b602caa952a12b33409e45f31ed51276488a22 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 level 1 rc=0: same: True
+check 69d31fae5ed796b2663e7e2cb4b602caa952a12b33409e45f31ed51276488a22 units 0 0 -
