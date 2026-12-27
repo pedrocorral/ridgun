@@ -83,11 +83,11 @@ type program                              each function, gather
    │  └─ pattern equations         L      one clause for each kind of pattern
    ├─ solve                               line: fold step → settle → leftover L
    │  ├─ step                             choose on the kind of constraint
-   │  │  ├─ Eq        Solve.unify
-   │  │  ├─ In        in set       L
-   │  │  ├─ Choose    narrow       L
-   │  │  ├─ HasField  field of     L
-   │  │  └─ Member    hold         L
+   │  │  ├─ Eq: Solve.unify
+   │  │  ├─ In: in set L
+   │  │  ├─ Choose: narrow L
+   │  │  ├─ HasField: field of L
+   │  │  └─ Member: hold L
    │  └─ settle                           until stable: defaulted → release held L
    │     └─ defaulted                     until stable: flow → default L
    │        └─ flow                       until stable: run → release open L

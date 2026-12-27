@@ -107,7 +107,7 @@ The `||` lines are the language saying what the design says: these do not depend
 | `par conflicts` | a `Par`, the facts | a diagnostic for two lines with no path between them that reach one mutable place, one writing it; a diagnostic that names the locals of a cycle | orders the lines for running (lowering does) |
 | `mutable across` | a crossing, the facts | a diagnostic when the function handed over takes or captured a value of a mutable type (FR-COMP-037, the safety rule) | lists the built-ins that cross: their row says |
 | `use after send` | a function, the facts | a diagnostic at each use of a local after it was sent, pointing at the send; after a `Match`, what any arm sent is sent | — |
-| `idem rule` … `export rule` | a symbol | the diagnostics of that one rule, from its `Attrs` and `Sig` | reads another rule's attribute |
+| `idem rule`, `arch rule`, `opaque rule`, `mut rule`, `export rule` | a symbol | the diagnostics of that one rule, from its `Attrs` and `Sig` | reads another rule's attribute |
 | the strict rules | a file of S | the diagnostics of that one rule of writing | parses again; reads tokens or text |
 
 ## 7. What working this out changed

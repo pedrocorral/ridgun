@@ -177,6 +177,17 @@ The `never` line is the important one: it says which neighbouring rule this func
 
 A contract is written once, in the table of contracts of the design file of the stage (10 to 15).
 
+**How a tree and a table are written**, so that the check of K6 and K8 reads them and guesses
+nothing. A tree is a fenced block. A line of it is whole (none goes on in the next) and holds, in
+this order: the branch marks; a label that ends in a colon, when the branch is one case of a
+`choose` (`Eq:`, `Ret, TailCall, Stop:`) or one list of an `each` (`each function:`), which is no
+name; the names, one or several between ` · ` or `, `, each with ` L` after it when it is a leaf and
+` ⟲` when it is a knot; then two spaces or more, and the shape. A branch that has a shape and no name
+of its own has two spaces after its label. A name with a dot (`Solve.unify`) stands in another
+module and is compared there. Nothing in the column of the shape is a name of the tree. In a table
+of contracts the first column holds the names of the leaves in backticks, every one written out; a
+name in brackets after it says the module the leaf stands in.
+
 **Who may change it.** A leaf body is anyone's work. A combiner, the contract of a leaf and a row of
 the table of §2 are written first in the design document, by the session whose task is the design,
 and only then in the code, by the session that writes the code: the gate refuses a `compose.ridgun`

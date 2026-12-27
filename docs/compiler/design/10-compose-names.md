@@ -97,8 +97,7 @@ read program                                   each function, gather
    │     │  └─ read statement                  line: statement form L → choose → core.let · core.then do
    │     ├─ read options                       each arm: patterns, condition ⟲, result ⟲ → core.match
    │     ├─ read lambda                        line: read patterns → body ⟲ → core.lambda
-   │     └─ read text, tuple, list, index, sub, with, quota, par
-   │                                           each part ⟲ → the builder of that form
+   │     └─ read text, read tuple, read list, read index, read sub, read with, read quota, read par  each part ⟲ → the builder of that form
    ├─ core.function of clauses
    └─ number locals                     L
 ```

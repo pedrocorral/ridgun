@@ -56,26 +56,24 @@ type Image      = the sections laid out, every symbol with its address
 ## 4. The trees
 No knot: the recursion over M is `fold body`; L is walked as a list by `each`.
 ```
-to words                                 beside: the line below · each function reached as a value: value entry L · pool of L
-│                                        line: each: laid function → functions joined L (asked alone M) → each: frame shared L → read once L
+to words                                 beside: (line: each: laid function → functions joined L (asked alone M) → each: frame shared L → read once L) · each function reached as a value: value entry L · pool of L
 └─ laid function                         line: slots of → node words → again wrapped L
    └─ node words                         choose on the kind of piece of M
-      ├─ Let        rhs words, then the rest
+      ├─ Let:  rhs words, then the rest
       │  └─ rhs words                    choose on the kind of right-hand side
       │     ├─ make words L · part words L · prim words L · call words L · closure words L · count words L
       │     └─ loop words                choose on the row of the target: loop nest L · loop wire L
-      ├─ Join       join block L
-      ├─ Jump       jump words L
-      ├─ Switch     switch words L
-      └─ Ret, TailCall, Stop     return words L · tail words L · stop words L
+      ├─ Join: join block L
+      ├─ Jump: jump words L
+      ├─ Switch: switch words L
+      └─ Ret, TailCall, Stop: return words L · tail words L · stop words L
 
 machine code  (the pure generators)      each function: function code → object of L
 └─ function code                         line: L.linear (by the row) → select → assemble → code of L
    ├─ select                             each statement: statement ins L → flat
    └─ assemble                           line: each instruction: the target's encode → fold Asm.place → Asm.resolve
 
-ll modules  (the LLVM generator)         each function: ll function L → module of L; one printer writes it
-                                         (the driver runs the tools and reads the result back as an Object)
+ll modules  (the LLVM generator)         each function: ll function L → module of L; one printer writes it (the driver runs the tools and reads the result back as an Object)
 
 write file                               line: link → file bytes
 ├─ link                                  line: lay out L → place symbols L → apply relocations L

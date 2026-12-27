@@ -67,8 +67,7 @@ Two knots in the parser, one for each tree it makes: `row` (expressions) and `ty
 ```
 lex                                until stable: take token, by the place → tokens of L
 └─ take token                      choose on class at L (the byte and the mode in hand)
-   └─ word token L · name token L · number token L · mark token L · bracket token L · space L ·
-      new line L · comment token L · open text L · text part L · code open L · code close L · close text L
+   └─ word token L · name token L · number token L · mark token L · bracket token L · space L · new line L · comment token L · open text L · text part L · code open L · code close L · close text L
 
 layout                             line: lines of L → fold line laid → close all L
 └─ line laid                       line: close left L → meet L → fold the tokens of the line: token laid L
@@ -81,8 +80,7 @@ parse file                         many: item
 │  └─ an error item                Cursor.recover
 ├─ body                            choose on Cursor.body start: a block (many: statement) · options (many: arm) · row ⟲
 ├─ row ⟲                           many: atom
-│  └─ atom                         choose on Cursor.atom start: literal L · word L · name L · mark L ·
-│                                  text (many: part; a code part is row ⟲) · group (row ⟲) · list · lambda · mask; then an index
+│  └─ atom                         choose on Cursor.atom start: literal L · word L · name L · mark L · text (many: part; a code part is row ⟲) · group (row ⟲) · list · lambda · mask; then an index
 └─ type ⟲                          choose on Cursor.type start: named with its arguments · list · tuple · function · tensor · rest
 
 declare                            line: files → symbols → declared
@@ -90,7 +88,7 @@ declare                            line: files → symbols → declared
 │  └─ load file                    line: read (given by the driver) → lex → layout → parse file
 ├─ symbols                         line: the items of every file → fold declare item L, from builtin rows L
 └─ declared                        beside the scopes, then: signatures
-   ├─ scope of (each file)         beside: own tier L · direct tier L · exported tier L (closure from) · builtin tier L
+   ├─ each file: scope of         beside: own tier L · direct tier L · exported tier L (closure from) · builtin tier L
    └─ signatures                   each written signature: resolve signature (one type ⟲ · pieces ⟲ · run type: resolve type name L) → gather
 ```
 The leaves of the layout were `line step` and `token step` until 2026-12-22: 01 F5 refuses a name
@@ -142,7 +140,7 @@ constructor of its node. It holds no test: what may start, and where to restart,
 | Leaf | Takes | Gives | Never |
 |---|---|---|---|
 | `class at` | the lexer's state | the class of the byte in hand, in the mode in hand; `End` after the last | reads the next byte |
-| `word token` … `close text` | the state at a byte of their class | the state after the longest token of that class; a number out of range is a diagnostic and a `Bad` token | decides a keyword; looks at the rest of the line; gives 0 for what is wrong |
+| `word token`, `name token`, `number token`, `mark token`, `bracket token`, `space`, `new line`, `comment token`, `open text`, `text part`, `code open`, `code close`, `close text` | the state at a byte of their class | the state after the longest token of that class; a number out of range is a diagnostic and a `Bad` token | decides a keyword; looks at the rest of the line; gives 0 for what is wrong |
 | `mark token` | the state at an operator byte | the longest spelling of the table of marks | holds a list of operators of its own |
 | `lines of` | the tokens | the lines, each with the column of its first token | — |
 | `close left` | the levels, a line | a `Close` for each level the line is left of | — |
@@ -150,10 +148,10 @@ constructor of its node. It holds no test: what may start, and where to restart,
 | `token laid` | the levels, a token | a level opened after a token that asks for a body, or for the first `\|` of a list, at the column of its line; a group pushed; its closer popping what was opened inside | reads a column inside a group |
 | `close all` | the levels | every level closed; the tokens and the diagnostics | — |
 | the `Cursor` questions | the place | which rule can start here | consume a token |
-| the literal, word, name, mark atoms | the place | the node of one token | join two words into a name; apply an operator (stage 4 does) |
+| `literal`, `word`, `name`, `mark` | the place | the node of one token | join two words into a name; apply an operator (stage 4 does) |
 | `imports of` | a file | the files its imports name, each found by the one ordered search (FR-COMP-028, FR-COMP-029); a diagnostic with the places searched | guesses a path |
 | `declare item` | the rows, an item | the rows with its symbols: the declaration, each constructor and field with its owner; a diagnostic at a second declaration of one template in one module (ADR-0031 rule 6), but not for the kinds that may share a name | reads a body; expands one declaration into others |
-| `own tier` … `builtin tier` | a file, the rows | the trie of the templates of that tier (ADR-0031 rule 1) | looks a name up |
+| `own tier`, `direct tier`, `exported tier`, `builtin tier` | a file, the rows | the trie of the templates of that tier (ADR-0031 rule 1) | looks a name up |
 | `resolve type name` | a written name, the scope of its file | the type symbol, by the tiers; a diagnostic and `TError` when none | is repeated anywhere: this is the one place a written type is read |
 
 ## 7. What working this out changed

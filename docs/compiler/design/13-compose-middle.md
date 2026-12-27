@@ -64,17 +64,17 @@ lower program                              beside, joined by flat
 ├─ units                                   beside: each function: unit of function L · every lambda (sites, as lambda L): unit of lambda L
 ├─ each unit: lower unit                   line: lower ⟲ with KRet → function of L
 │  └─ lower ⟲                              choose on class of L
-│     ├─ Atom       deliver L
-│     ├─ Value      in order → rhs of L → deliver L
-│     ├─ Seq        lower ⟲ the first, handed: lower ⟲ the rest
-│     ├─ Bind       lower ⟲ the value, handed: bind local L around lower ⟲ the rest
-│     ├─ Assign     the same, with set local L
-│     └─ Choice     in order (the matched values) → lower match
+│     ├─ Atom: deliver L
+│     ├─ Value:  in order → rhs of L → deliver L
+│     ├─ Seq:  lower ⟲ the first, handed: lower ⟲ the rest
+│     ├─ Bind:  lower ⟲ the value, handed: bind local L around lower ⟲ the rest
+│     ├─ Assign:  the same, with set local L
+│     └─ Choice:  in order (the matched values) → lower match
 │        └─ lower match                    with exit L around: fold the arms (arm join L, lower ⟲ each result) around emit
 │           └─ emit                        choose on the decision (made by decide L)
-│              ├─ Leaf     jump to arm L
-│              ├─ Test     switch of L, over emit of each case
-│              └─ Guard    lower ⟲ the condition, handed: guard switch L
+│              ├─ Leaf: jump to arm L
+│              ├─ Test:  switch of L, over emit of each case
+│              └─ Guard:  lower ⟲ the condition, handed: guard switch L
 └─ each idem symbol: idem wrapper L
 
 optimise                                   line: open calls → fuse loops → reach → own
