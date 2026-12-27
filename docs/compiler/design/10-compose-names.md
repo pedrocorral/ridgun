@@ -69,6 +69,9 @@ dense numbers at the end. No counter is carried.
 | `core` | N | one builder for each node of N: `call`, `apply`, `ref`, `match`, `let`, `then do`, `lambda`, `text`, `function of clauses` … Each takes parts already read and gives a node. A builder decides nothing |
 **Shared inside the stage:** `classify` and `pick head`. Finding the head of a row is one rule,
 whether the row is an expression or a pattern. Both call it, and it knows neither (09 §6).
+A constructor is a head only where it stands before all it takes, in a pattern and in an
+expression alike (FR-COMP-014 point 1; the owner, 2026-12-27). As built on this date the rule
+still reads `(1 Has)` as `(Has 1)`: FINDINGS E1037, after the gate of the row and before 1.1.69.0.
 
 **Files of types of `front/meaning`:** `alternatives`; `locals`; `results`; `symbols`; `types`.
 (Read by the lint, 09 §9. As the text of 2026-12-27 stands; a file that holds a type and leaves is parted first and its file of types comes in then.)

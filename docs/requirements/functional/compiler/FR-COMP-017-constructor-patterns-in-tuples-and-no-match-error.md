@@ -6,7 +6,7 @@ domain: compiler
 status: implemented
 priority: must
 created: 2026-11-07
-updated: 2026-12-13
+updated: 2026-12-27
 depends_on:
   - FR-COMP-005
 verified_by: [TS-COMP-017]
@@ -20,7 +20,8 @@ now in "History" (ADR-0048).
 1. **Constructors inside tuple and cons patterns.** A constructor pattern, with or without
    arguments, matches in any element of a tuple pattern and as the head of a cons pattern:
    `(End _, _)`, `(Ask n, _)`, `(k, Ask n)`, `(Ask a, Ask b)`, `(Ask n : rest)`. Each element is
-   the constructor applied to the sub-patterns written up to the next `,`, `:` or `)`.
+   the constructor applied to the sub-patterns written up to the next `,`, `:` or `)`. The
+   constructor is written first: `(1 Ask)` is no pattern (FR-COMP-014 point 1, 2026-12-27).
 2. **No matching clause.** A program in which a value can reach no clause of a function does not
    build (FR-COMP-046; ADR-0040, decided 2026-12-12). The rule for a call that matches none of a
    function's clauses (every pattern fails, or the guards of the last clause are all false and it

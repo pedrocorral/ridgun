@@ -4,7 +4,7 @@ title: Pipelines (`->`), the first operand written on the left, and lines that a
 status: implemented
 priority: must
 created: 2026-10-27
-updated: 2026-12-25
+updated: 2026-12-27
 depends_on:
   - FR-COMP-001
   - FR-COMP-003
@@ -32,6 +32,13 @@ pipeline (`->`) hands the value on, and a line that acts needs no `_ =`.
      operand on the left: `x f a_2 ... a_N` is `x -> f a_2 ... a_N` and `f x a_2 ... a_N`. A
      function of one operand too (`s low`), and a field: a field is a name of one operand that
      takes the record (`doc title`).
+   - **A constructor stands before its parts** (the owner, 2026-12-27: "(1 Has) no debería
+     estar"). A constructor is none of those three. Where a value is built and where a value is
+     matched, its name is written first and its parts after it: `Has 1`. `1 Has` does not
+     build, as a value (`x = 1 Has`) or as a pattern (`| (1 Has) => 0`), and the diagnostic, at
+     the constructor, says that a constructor stands before its parts. One rule for both, since
+     a pattern is written as the value it takes. What a `->` gives to the name after it is the
+     rule of the pipeline and is not changed by this.
    - **Names read left to right.** The value written before a name that takes it as its first
      operand is that operand, whatever follows the name; the value of a call is such a value.
      - `w low up` is `up (low w)`; `low w up` and `w low up low` read the same way.
@@ -124,8 +131,23 @@ the `_ =` that says nothing.
   that holds a function is bound again by `3 -> f` (an error unless `mut`); `3 + 2 -> zero` with
   `fn :: zero => Int` binds `zero`. With `op :: Int scaled by Int`, `3 -> scaled` does not build
   (not so on 1.1.68).
+- **AC-5**: With `type Probe = Has Int | Lacks`, `x = Has 1` and `| (Has 1) => 0` build as they
+  did; `x = 1 Has` and `| (1 Has) => 0` do not build, each with one diagnostic at `Has` that says
+  a constructor stands before its parts. `s low`, `doc title` and `xs map f` build as they did.
 
 ## History
+- 2026-12-27: point 1, *a constructor stands before its parts*; AC-5. Up to this day one rule
+  found the head of a row, so a pattern `(1 Has)` was read as `(Has 1)` and the program built
+  and gave the right value (FINDINGS E1037; found by the review session). The executor had left
+  it by the design, and the design session had agreed, with `xs map f` as its example. The
+  owner: "(1 Has) no debería estar", and to the design session: "Tu explicación es errónea. Ya
+  lo superamos. Ahora xs map f es un operador no una funcion", and of the same writing as a
+  value: "Tienes un buen motivo para proponer x = 1 Has ?". There is none: nobody writes a part
+  before its constructor, and a writing that says nothing is refused, not read. Not chosen:
+  refused in a pattern and read in a value (the executor's first reading: two rules for one
+  writing). The executor's search over the 406 files of the compiler, its tests and the
+  examples found no number, text or group in parentheses written before a constructor with
+  parts. Not built on this date: after the gate of the row and before 1.1.69.0.
 - 1.1.32 (ADR-0033 point 4): the collection operators take the collection first. Up to 1.1.31
   they took the function first (`map f xs`, `fold f init xs`) and the compiler turned their
   operands around when the collection came first. AC-1 still named `map f xs`; corrected on
