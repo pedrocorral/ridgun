@@ -117,6 +117,13 @@ reference counting placed by liveness, with borrowed parameters and reuse (Ullri
    An owned parameter that every call gives a variable with one owner is `sole` (16, R13).
 3. **Liveness.** One backward fold over the body gives, for each point, the variables used later.
    `Join` bodies are not recursive, so one pass is exact.
+   What the pass knows of a place (its type, the place it was read from, the block it is a part
+   of, whether it is a parameter, whether it is fixed, whether it was given) is **one row for
+   the place, found once** (`PlaceFacts`), and never a table for each fact searched one after the
+   other. (Decided 2026-12-27, FINDINGS E987, the executor's: with seven tables and up to six
+   searches for who holds a place, the compiler took 1.74 % more instructions to build itself
+   than the one installed, which FR-COMP-047 point 11 forbids; with the row, stage 8 took 6.5 %
+   fewer than before, and wrote the same text to the byte.)
 4. **Write the operations.**
    - A counted variable given to an owned position: if it is still live after, `Inc` first (this is
      the copy); if this is its last use, nothing (this is the move).
