@@ -123,7 +123,6 @@ The `||` lines are the language saying what the design says: these do not depend
 | `functions signed` (`typed`) | the signatures, the functions of T | those whose signature was read whole: one read in error was said where it is written, and what a check would say of it rests on that reading | says a fault |
 | `catalog of` (`constructors`) | the rows, the signatures | what the matrix knows of the types: the variants of each, their parts, what a member of a union holds, the type of lists, what tells whole the values of a type held as a word or a block | reads a function |
 | `program facts` (`marks`) | the rows, the functions | the facts: for each function what its body does joined with what it calls does, settled over the components of the call graph | says a fault |
-| `first of` (`marks`) | a table and a key | the table of a fold that counts | — |
 | `naming of`, `local written`, `source shown` (`wording`) | the rows or the texts of the files, a function, a local or a node | how the diagnostics of a function write its symbols, its locals and its holder; a local by the word written where it is bound; a node as it is written in its file | make a diagnostic |
 | `declaration rules` (`declarations`) | the rows, the signatures, the catalog | the faults of every declaration, each rule from its `Attrs` and `Sig` | reads a body |
 | `opaque rules` (`declarations`) | the same, the functions | a constructor or a field of an opaque type used by a function of another module; an `expand type` of it declared in another module (FR-COMP-025) | — |

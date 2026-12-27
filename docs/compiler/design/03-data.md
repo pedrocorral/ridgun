@@ -247,6 +247,22 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   One variable is not erased: the one that stands for the element kind of a tensor. The kind
   decides the code of every read and write, so the type of a tensor in M holds its kind, or that
   variable of the function, until a copy made for the kind puts the kind in its place (16, R17).
+- **A set of places and a table by place are in the order of the places themselves**
+  (2026-12-27, FINDINGS E1032). `Places` is `KeyMap MPlace ()` and a table by place is
+  `KeyMap MPlace V`, both over `place before`, which lies in `mir` beside `MPlace`: first the
+  kind of the place, in the order the type writes its constructors; then its parts from left to
+  right, the first that differs, a number by its value, a text by its bytes, a place inside
+  another by the outer first, a list by its items and the shorter first where it is the start
+  of the other. The heads, the labels and the reasons of a made place are ordered the same
+  way. So two places are equal in the order exactly when they are equal, and the order of two
+  places does not change when a function is added in another file: the numbers of nodes,
+  locals and symbols all move alike. Until this date a set of places was rows by a hash of the
+  place (`mplace key`), two places of one number told apart by a search; the hash held the
+  number of a symbol, so an addition elsewhere changed the order in which a set was walked and
+  with it the order of the `Dec`s of some 360 functions nobody had changed (the executor's
+  count on 1.1.68.190). No key is made of a hash of a place: the facts of stage 8 that were
+  hashed with it are keyed by the same order. Law 5: an order that a hash decides is an order
+  that nothing decided.
 - A place made from another place is one form. Stage 8 makes values that no node of the program
   has: the size of an axis asked before a loop, the lanes a call hands on, a part read again. Each
   takes the place it is made from and why it was made: `MadeOf Whole MPlace` and, where the

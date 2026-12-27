@@ -59,6 +59,13 @@ wrong. Change the data.
   the driver runs.
 
 ## 3. Stages and imports
+  One file is carried, and it is data: the compiler is one file with nothing beside it, so the
+  prelude it reads at each build lies in it. A file the compiler carries is made of its source by
+  a script, stands alone in a module of one function whose head says GENERATED and by which
+  script, and holds nothing else, as the objects of the runtime are carried. Its source stays the
+  one home: a check of the gate makes the file again and compares, so the copy cannot drift.
+  (2026-12-27, FINDINGS E1034. Not chosen: the bytes of the file in a section of the binary, which
+  needs a word of the language that has no requirement.)
 - **S1.** A folder imports `common/` and folders to its left (02). A cycle is refused; so is an
   import of a helper that another folder did not offer as its entry.
 - **S2.** No stage calls `echo`, `sys exit`, `shell exec`, reads or writes a file, reads the clock or

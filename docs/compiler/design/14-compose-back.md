@@ -163,6 +163,10 @@ is also a built-in of the language.) There is one format with a writer, so `link
 choice on the format of the row among them (`file as pe`, `file as macho`). A function is not
 named `link`, `object of` or `elf file`: those begin with the name of a module (ADR-0028).
 
+**What a verifier gives** (2026-12-27, FINDINGS E1018). L holds no `Span`, as M holds none (13):
+`verify l` and `turns broken` give texts that name the function and the place by its number, and
+`l faults` makes of each an internal error at the declaration of the function.
+
 ## 5. The combiners, as compiled
 The joins of the three stages were drawn again on 2026-12-27 (the trees above; E1006, E1000).
 Their code has one home, the `compose.ridgun` of each stage (09: the wiring of a built stage is

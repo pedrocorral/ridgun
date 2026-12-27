@@ -136,6 +136,13 @@ optimise                                   line: kinds written L → variants ru
 optimised faults                           each function, joined by flat: m faults of the form (verify m · comparisons left L · real faults L · known callers L · range faults L, said by range fault text L) · m faults of the holders (owned faults L · mode faults L)   (with callers otherwise L, functions quiet L, handles given L, named items L, spares places L, handles named L)
 ```
 
+**What a verifier gives** (2026-12-27, FINDINGS E1018). `verify n` and `verify t` give a `Diag` at
+the node, since N and T hold a `Span` at each node. M holds none: a place says the number of a
+node, not where it is written. So `verify m` gives texts that name the function and the place by
+its number, and `m faults` makes of each an internal error at the declaration of the function.
+The two shapes follow from what the types hold. Not chosen: spans carried in M to stage 9, for
+internal errors alone.
+
 ## 5. The combiners, as compiled
 ```ridgun
 fn :: optimise Program => Program
@@ -215,7 +222,8 @@ encloses the code of what follows it.
 | `known owners` (`holders`) | the program, the modes | every value taken to have one holder where the build can know it (16 R13), each function walked once | guesses: where it is not known the count is read |
 | `owned faults`, `mode faults` (`counts`) | the program, the modes, a function | what breaks the balance of the counts in it; every place of a call for which the function called has no mode | repairs; works the modes out again from the code |
 | `callers otherwise`, `known callers` (`callgraph`) | the program (a function) | each function that knows what its entry asked with each caller that says less; for one function, those callers as faults (16 R19) | — |
-| `named items`, `handles given`, `handles named`, `functions quiet`, `spares places` (`owning`) | the program (a name) | the items a function is given; the parameters at which each is given a handle of a range; the functions that do nothing a program can see, nor any they reach; whether a function leaves every place of a block it is given as it was | — |
+| `named items`, `handles given`, `handles named`, `functions quiet` (`owning`) | the program (a name) | the items a function is given; the parameters at which each is given a handle of a range; the functions that do nothing a program can see, nor any they reach | — |
+| `spares places` (`callgraph`) | the program, the functions that are quiet, a name | whether that function leaves every place of a block it is given as it was | — |
 | `range faults`, `range fault text` (`owning`) | those facts, a function | every item of a range taken once, none twice, each range ended on every way, no handle outliving its range: what breaks it, and its text with the names of the program | repairs |
 | `calls opened` (`opening`) | the program, what may be opened, a function | the function with each call opened of a function that may be: its body in the place of the call, its `Ret` a jump to a join at the call | opens a call of a function on a cycle; chooses by a name |
 | `functions adopted` | the program, the functions its roots reach | what is known of each before the first round; all of them wait | asks the graph |
