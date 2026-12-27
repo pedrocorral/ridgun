@@ -429,8 +429,14 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   | looking to ended | the worker, under the lock of the list, in place of parking when as many are parked as the process has processors | one less that looks; so the list never holds more than the processors, and nobody is taken out of its middle |
   *Who is called.* A thread calls after it has put work on offer, let a processor go, or
   stopped looking, and after nothing else. For places it calls one worker when none looks
-  and a processor is left; for turns, while fewer look than turns lie in the queue, whatever
-  is left. The caller raises the count of those that look by one step from the word it read,
+  and a processor is left and places lie on offer still, read after the word: who takes
+  sets the places apart before its step on the word, so a word in which nobody looks, with
+  places there after it, means places nobody comes for, and a word read after the last
+  worker that looked took them finds them gone and calls nobody. One function asks it, for
+  who offers and for who stops looking (not chosen, and what was written first: the word
+  alone for who offers, which called a worker, or started a thread, for places taken between
+  the offer and the reading of the word). For turns it calls while fewer look than turns lie
+  in the queue, whatever is left. The caller raises the count of those that look by one step from the word it read,
   and then takes a parked worker, or starts a thread when none is parked. So of all that
   offer at one moment one calls, and what is offered while a worker looks or is on its way
   costs its thread one load. A worker that has taken work and sees more on offer calls the
