@@ -41,6 +41,15 @@ type TargetCode = put, take, call sym, call ptr, jump label, jump if, enter fram
 type Asm        = bytes, labels, fixups, relocs          -- 07
 type Code       = one function assembled: its bytes, its symbol, its relocations
 type Image      = the sections laid out, every symbol with its address
+-- what passes between stage 10, the driver and stage 11 (2026-12-27, E1000), each in the folder of the one that makes it:
+type CodedFn     = a function in bytes: its symbol, the words of its marks before its code            -- back/gen/encoding
+type PartWritten = a module of IR as text, and the choices the start is to make                      -- back/gen/llvm
+type WebOffer    = what the runtime's module offers the code of a program: how many types and functions it has, its named functions, where its table, heap, record and stack are   -- back/gen/wasm32
+type WebPlaces   = the number of each function, the operands of each, the data and where it begins   -- back/gen/wasm32
+type WebCode     = the functions of the program, the start last, with their places                    -- back/gen/wasm32
+type RuntimeRead = the sections of the runtime's module, what it offers, where its heap, start and run are   -- back/out/wasm
+type ObjectGiven = ObjectMade Object | ObjectHeld Processor Bytes Whose    -- back/out/link; `Whose`: the compiler's (the runtime) or a tool's (`llc`), which says how a fault of it is told
+type LoadedAs    = the page, the head, the address and the name by which the system loads an executable   -- back/out/elf
 ```
 
 ## 3. The general parts they rest on
@@ -106,13 +115,15 @@ machine code  (the pure generators)      choose on the processor: coded program,
 native text  (the dump of stage 10)      each function: housed L → native items → items shown L
 
 ll modules  (the LLVM generator)         each part of program parts L: part written, handed on before the next is made; then start written
-├─ part written                          line: each function: housed L → ll module L → module written L
+├─ part written                          line: each function: function housed → ll module L → module written L
+│  └─ function housed                    line: loops taken L → each piece: housed L
 └─ start written                         line: ll module L → start held L → module written L
 
 web bodies  (wasm)                       line: places given L → each function: housed L → wasm32.function code L → start function L
 
-linked file  (a file put together by addresses)   line: objects read → image linked → file as elf L
-├─ objects read                          each object given as bytes: parsed elf object L → gather
+linked file  (a file put together by addresses)   line: objects read → image linked, as executable loading L says → file as elf L
+├─ objects read                          each object given: given read → gather
+│  └─ given read                         choose on how it is given: made, as it is · held in bytes: parsed elf object L, told as whose it is
 └─ image linked                          line: words added L → sections placed L → names placed L → image of L
 
 web module  (a file put together by numbers)      line: additions held L → module bytes L
@@ -223,17 +234,19 @@ trees). The trees and the code are held together by the names, compared in the g
 | `items shown` | the same | the instructions as the dump prints them | — |
 | `code held` | the functions as assembled, in order | the section of code with each function at its line | computes an address |
 | `program object` | that section, the pool | the `Object` of the program: two sections, their names, their references | computes an address |
-| `program parts` | the functions of L | them in parts, callees first, a group that calls itself whole | knows how many processors there are |
+| `program parts` | the functions of L | them in parts, callees first, a group that calls itself whole; numbers the parts from 1, the start is 0 | knows how many processors there are |
+| `loops taken` (`back/gen/llvm`) | the module as a whole, a function of L | it, and the functions made of its loops; none for a variant, a version, or a target with no versions | gives a slot a home. (It stands before `housed`: the homes number the slots again, so with the loops taken after them the text of stage 10 would change.) |
 | `ll module` | the functions of one part in linear form | IR as a value: a slot is an `alloca`, a statement its instructions | writes text |
 | `module written` | a module of IR | its text, the choices the start is to make, and what of it has no form | reads its own text back |
 | `start held` | the module of the start, those choices | the module with them | — |
 | `places given` | what the runtime offers, the program of L | the number of each function, of each slot of the table and of each datum | reads a body of wasm; writes a byte of code |
 | `start function` | the places | the body that starts the program | — |
-| `runtime read` (`back/out`) | the bytes of the embedded runtime, when the driver asks it before stage 10 | its sections and what it offers; no value, with why, when it does not read or lacks an export | reads the program |
+| `runtime read` (`back/out/wasm`) | the bytes of the embedded runtime, when the driver asks it before stage 10 | its sections and what it offers; no value, with why, when it does not read or lacks an export | reads the program |
 | `words added` | the objects | the section of the words that hold addresses, beside them | writes a byte of code |
 | `sections placed` | the objects with that section, the target | each section at its address, in order by kind, aligned | — |
 | `names placed` | the sections as placed | each name at its address; the names given twice or by nobody | guesses an address |
 | `image of` | the sections and the names | the `Image` with each reference written by its `RelKind`; a size error for a value its field cannot hold | cuts a value |
+| `executable loading` (`back/out/elf`) | the processor | the page, the head, the address and the name an executable is loaded by | reads an image |
 | `file as elf` | an image, the processor (the number of the machine, the page) | the bytes of that one format | imports an encoder; knows another format |
 | `additions held` | the bodies, the places, the runtime | what the program adds to each section; a size error when the table or the memory has no room | changes a section of the runtime |
 | `module bytes` | the runtime with the additions | the bytes of the module | — |
