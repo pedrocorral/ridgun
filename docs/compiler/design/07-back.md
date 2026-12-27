@@ -295,7 +295,10 @@ pass is part of 1.2.0, and the requirement keeps one bound for every target.
   the home of an operand and of a result: a value whose home is a register is used where it
   lies, with no load and no store. Nothing else in L changes, and no statement is added but the
   stores and loads beside a call of rule 3.
-- **The pass** `homes : LFn, TargetRegs => LFn` is the last step of stage 9, after `read once`.
+- **The pass** `homes : LFn, TargetRegs => LFn` stands in `back/lir` and is asked by stage 10,
+  first for each function, by every generator with the registers it offers: which generator
+  builds is not known to stage 9, and LLVM and wasm offer none (2026-12-27; this text said "the
+  last step of stage 9, after `read once`").
   It is one walk for what is alive and one for the choice:
   1. `alive` gives, for each slot, the statements between which it holds a value that is read
      later. L is structured, so it is one walk from the end; a `Repeat` is walked until stable

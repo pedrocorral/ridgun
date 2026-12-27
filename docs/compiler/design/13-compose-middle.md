@@ -57,25 +57,54 @@ A point of a body is the variable its `Let` defines. `MVar` and `Label` are plac
 **Shared inside stage 7:** `lower` (the knot), `in order`, `with exit`, `deliver`.
 
 ## 4. The trees
-One knot: `lower`, over the expressions of T. `L` marks a leaf.
+Two knots in stage 7: `lower node`, over the expressions of T, and `tree code`, over the decision (a
+child's code needs the path its parent writes on the way down, so no fold carries it). `L` marks a
+leaf. The rest of the code is handed to each step (`Goes`), for the code of a step encloses what
+follows it. The eight steps of a value stand in the line in their order, which matters. Until
+2026-12-27 the tree drew a value as two steps and the 22 joins of the stage stood in a file of
+leaves (E1007).
 ```
-lower program                              beside, joined by flat
-├─ each function: plain function           map tree: plain form L → T.number nodes
-├─ units                                   beside: each function: unit of function L · every lambda (sites, as lambda L): unit of lambda L
-├─ each unit: lower unit                   line: lower ⟲ with KRet → function of L
-│  └─ lower ⟲                              choose on class of L
-│     ├─ Atom: deliver L
-│     ├─ Value:  in order → rhs of L → deliver L
-│     ├─ Seq:  lower ⟲ the first, handed: lower ⟲ the rest
-│     ├─ Bind:  lower ⟲ the value, handed: bind local L around lower ⟲ the rest
-│     ├─ Assign:  the same, with set local L
-│     └─ Choice:  in order (the matched values) → lower match
-│        └─ lower match                    with exit L around: fold the arms (arm join L, lower ⟲ each result) around emit
-│           └─ emit                        choose on the decision (made by decide L)
-│              ├─ Leaf: jump to arm L
-│              ├─ Test:  switch of L, over emit of each case
-│              └─ Guard:  lower ⟲ the condition, handed: guard switch L
-└─ each idem symbol: idem wrapper L
+lower program                            line: catalog of · record layouts L · words of L · step waits · sources told L → each function: lowered fn → program of L → crossed program L
+└─ lowered fn                            beside, joined by flat: each unit of units of L: lower unit · idem wrapper L · value units L · each function value its nodes make: partial unit L · reference unit L · pack unit L
+   └─ lower unit                         line: unit begun L → unit code → unit made L
+      └─ unit code                       choose on unit form L: lower node ⟲, or taken apart and then lower node ⟲
+
+lower node ⟲                             choose on node class L
+├─ NodeAtom: deliver L
+├─ NodeValue: value lowered
+│  └─ value lowered                      line: parts in order → opened L → packed L → defaulted L → crossed L → waits given L → library tupled L → kept read L → delivered L
+│     └─ parts in order                  each part, handed on: lower node ⟲
+├─ NodeSeq: lower node ⟲ the first, then lower node ⟲ the second
+├─ NodeBind: bound by                    around lower node ⟲ the value; inside it lower node ⟲ the rest
+│  └─ bound by                           choose by left or bound L: the rest, or pattern bound
+│     └─ pattern bound                   choose on the kind of pattern: a name held (set held L), nothing, or taken apart
+│        └─ taken apart                  line: patterns arm L → choice read L → the rest in a join of its own (arm params L, arm entered L) → tree code ⟲
+├─ NodeAssign: set held L                between lower node ⟲ the value and lower node ⟲ the rest
+├─ NodeChoice: lower match               after parts in order of what is chosen on
+│  └─ lower match                        with exit L around with values
+│     └─ with values                     values kept L around arm joins
+│        └─ arm joins                    line: choice read L → tree code ⟲ → fold the arms around it: arm join
+│           └─ arm join                  line: arm params L → arm entered L → lower node ⟲ the result
+├─ NodeDecided: decided code             after lower node ⟲ the left operand
+│  └─ decided code                       with exit L around decided arms
+│     └─ decided arms                    beside: goes with L · lower node ⟲ the right operand
+├─ NodePar: par groups                   over par layers L
+│  └─ par groups                         each layer, handed on: layer lowered; then lower node ⟲ the result
+│     └─ layer lowered                   choose on the layer: one line, bound by around lower node ⟲; several, lines handed L around each of lines given L: line bound
+│        └─ line bound                   line: pattern bound
+├─ NodeScope: quota code                 after lower node ⟲ its setting
+│  └─ quota code                         line: quota entered L → lower node ⟲ the body → quota left L
+└─ NodeUnread: node unread L
+
+tree code ⟲                              choose on the decision
+├─ Leaf: arm jump L
+├─ Guard: guarded
+│  └─ guarded                            choose on guarding L: arm jump L, or condition asked, for one way of several before a join of the rows below (places of way L, first branched L)
+│     └─ condition asked                 line: locals bound L → lower node ⟲ the condition → arm jump L
+├─ Test: case of, other emitted          each case, then the rest (last branched L)
+│  ├─ case of                            line: branched L → told test L → parts read L around tree code ⟲
+│  └─ other emitted                      tree code ⟲ where the choice has a rest
+└─ Expand: parts read L                  around tree code ⟲
 
 optimise                                   line: open calls → fuse loops → reach → own
 ├─ open calls                              until stable: inline → simplify → specialise (16)
@@ -93,25 +122,6 @@ optimise                                   line: open calls → fuse loops → r
 
 ## 5. The combiners, as compiled
 ```ridgun
-fn :: lower unit Piece Env => MFn
-      lower unit u    env =  lower (code u) KRet env -> function of u
-
-fn :: lower TExpr Goes Env => MBody
-      lower e     k env =  (class of e) ->
-        | Atom a          => deliver k (Use a) e
-        | Value parts     => in order parts env (atoms => deliver k (rhs of e atoms env) e)
-        | Seq a b         => lower a (KBind (v => lower b k env)) env
-        | Bind l a b      => lower a (KBind (v => bind local l v (lower b k env))) env
-        | Choice es arms  => in order es env (atoms => lower match e atoms arms k env)
-
-fn :: in order [TExpr] Env ([MAtom] => MBody) => MBody
-      in order []      _   rest               =  rest []
-      in order (p:ps)  env rest               =  lower p (KBind (a => in order ps env (as => rest ([a] :: as)))) env
-
-fn :: lower match TExpr [MAtom] [TExpr] Goes Env => MBody
-      lower match e     atoms   arms    k env =
-        with exit k e (kx => arms fold (inner arm => arm join arm (lower arm kx env) inner) (emit (decide e atoms) env))
-
 fn :: optimise Program => Program
       optimise p       =  p -> open calls -> fuse loops -> reach -> own
 
@@ -129,16 +139,32 @@ encloses the code of what follows it.
 ## 6. The leaves and their contracts
 | Leaf | Takes | Gives | Never |
 |---|---|---|---|
-| `plain form` | a node whose parts are plain | the same value written with `Let`, `Then`, `Call`, `Lambda`, `Match`: a `Par` is, for each group of lines that do not depend on each other, one call of the runtime's "run together" with a lambda for each line; a `Scope` is enter, the body bound, leave, the value; a `Let` that takes apart is a `Match` of one arm | lowers; lets a guess of cost change a value (01 A7) |
-| `as lambda`, `unit of lambda`, `unit of function` | a node; a function | every lambda as a piece whose first parameters are its free locals, named by its place | lowers a body |
-| `class of` | a node | its class, naming every kind of node of T | reads a name; lowers |
-| `rhs of` | a value node, the atoms of its parts | one right-hand side: by the `body` of its symbol a `Call`, a `Prim` or a call of a runtime entry; a `Closure` when fewer arguments are given than its `Sig` wants, for a `Ref` and for a lambda; `Make`, `Part k` from the field's symbol, `Apply`, the form of a tensor by its type, `Loop` for an `Each`, what `Inject` and `Spread` ask | tests the name of a built-in; asks for a type that is not on the node; writes a memory operation |
 | `deliver` | where the value goes, a right-hand side, the node | the `Let` of the node's variable and then: `Ret`, a `Jump`, or the rest. In `KRet` a call is a `TailCall` | exists twice |
-| `bind local`, `set local` | a local, an atom, the rest | the local defined around the rest | — |
-| `with exit` | where the value goes, the node, what to write inside | when the rest is code (`KBind`): a join that holds the rest once, and the inside told to jump there. Else the inside as it is | copies the rest |
-| `decide` | a `Match` with the atoms of its values | the decision tree (Maranget 2008): a row of names only is a `Leaf`, or a `Guard` when it has a condition; else a `Test` on a column the first row tests | lowers; decides what a pattern matches |
-| `jump to arm`, `switch of`, `guard switch`, `arm join` | a part of the decision; an arm | that piece of M | — |
-| `function of` | a body, its piece | the `MFn` with the table of its variables and dense numbers | — |
+| `units of` | a function of T, its variants | itself, each variant for a processor, each lambda and each `\|\|` line that runs with others, as units of code | lowers a body |
+| `unit begun` | what the program knows, a unit | its signature, and its parameters held by their places | lowers a body |
+| `unit form` | a unit | whether its parameters are names, or patterns to take apart | — |
+| `unit made` | the unit begun, its code | the `MFn`: parameters as the machine takes them, lanes read first, tail calls written | — |
+| `node class` | a node, what is known at it | its class, naming every kind of node of T | lowers |
+| `opened`, `packed`, `defaulted`, `crossed`, `waits given`, `library tupled`, `kept read` | a value node, its operands as the one before left them, the rest as code | the code of that one matter, then the rest given the operands: a tuple opened, the rest of a variadic call made a list, a default put in front, what goes to another agent copied, whether an agent's step may wait, the rest of a library call made a tuple, the parts a record keeps read | asks what another of them asks |
+| `left or bound` | a pattern, the rest, how it binds | where the value goes: left where it is made when the pattern takes nothing, else to what binds it | — |
+| `patterns arm` | patterns that take values apart | the one arm they are | — |
+| `choice read` | the values, the arms | the decision tree (Maranget 2008), and for each row the arm it takes and what it binds | lowers |
+| `arm params`, `arm entered` | an arm | the parameters of its join; what its code knows of them | — |
+| `arm jump` | a row reached | the jump to the join of its arm, with the atoms its patterns bind | — |
+| `guarding` | a row | that it asks nothing, or its condition with what it binds, alone or one way of several | lowers the condition |
+| `parts read` | a value, its head, the code inside | each part read, then that code | — |
+| `told test` | a test, its head | the test as the type of the value has it told | — |
+| `par layers` | the `\|\|` lines | them in layers, by what each reads and not by the order written | — |
+| `lines handed`, `lines given` | a layer of several lines | the one call that runs them; each line with the atom of its result | binds a result |
+| `quota entered`, `quota left` | a quota, its setting or its body's value | the call that begins it, around the body; the call that ends it, and the quota's value | lowers the body |
+| `values kept` | the values chosen on, the arms, the choice | the values made one tuple first, where a pattern names them all | — |
+| `with exit` | where the value goes, the node, what is written inside | one way out: code that follows is a join, written once; a place is gone to as it is | copies the rest |
+| `goes with` | where the value goes, an atom | the way there | makes a join |
+| `places of way`, `first branched`, `last branched`, `branched` | a code or a place on the path | the same on the path of its own way, so a label and a place are bound once | — |
+| `partial unit`, `reference unit`, `pack unit` | a node that makes a function value: too few arguments given, a name used as a value, an agent | the function that value runs, when the node is such a one | lowers a body |
+| `delivered` | where the value goes, a node, its atoms | its right-hand side made (`rhs of`) and given on; a function value applied as its type says | — |
+| `value units` | a function of T | the second entry of an operation reached as a value | lowers a body |
+| `crossed program` | the program of M | it with each real crossed between its 64 bits and a block where 03 §7 says | — |
 | `idem wrapper` | a symbol marked `idem` | the function that looks its arguments up, and calls and stores when they are new (FR-COMP-035) | — |
 | `inline into` | the program, a function | the program with each call of a small function that is not in a cycle replaced by its body, its `Ret` a jump to a join at the call | inlines by name; changes meaning |
 | `join loops`, `guard in place`, `entry and round` | a function (and its recursion shape) | two loops over one space joined; a write in place guarded by `Apart`; a function that calls itself last, as its entry and its round (16, R12; FR-COMP-036, FR-COMP-047 point 14) | reads what another pass printed; reads a way of writing |
