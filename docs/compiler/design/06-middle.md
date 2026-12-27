@@ -125,7 +125,20 @@ reference counting placed by liveness, with borrowed parameters and reuse (Ullri
      `Switch`, a variable live before it and dead in one arm gets its `Dec` at the start of that arm.
    - `Ret v`: nothing for `v` (returned without a count, as the requirement says).
 5. **Reuse.** A `Dec x` followed on the same path by a `Make` of the same size becomes `Reuse x …`:
-   the runtime writes in place when `x` is the only owner, else allocates. A write of a `mut` field
+   the runtime writes in place when `x` is the only owner, else allocates. The block of a `Dec`
+   *waits* along its path for that `Make`, through choices and joins: a join takes the blocks that
+   wait as parameters, and a way that has none to give gives `()`, for which `Reuse` makes its
+   block new. **Where more blocks wait at a point than values of their size are still to be made
+   after it, a block that every way to the point gives goes on before one that some way does not
+   give**; among blocks alike in that, the one given last (its memory was read last). The others
+   are let go at that point. So no value takes a block that may be none while a sure one is freed
+   beside it. On every path a block given up is used once or let go once, and the verifier of the
+   pass says so of every function. (Decided 2026-12-27 for the build after 1.1.68.188, FINDINGS
+   E967. Not chosen: the block given first goes on, as it was first written: where one way of a
+   join gave no block, the later value took a block that is `()` on that way and a sure one was
+   freed; the block given last, by the order alone: the same fault with the order turned, a
+   block every way gives let go for one given in one arm only. Which block goes on is asked of
+   what the ways give, and the order decides only between equals.) A write of a `mut` field
    (FR-COMP-037) is the same rule: the write takes its target owned. A tensor is written through (16,
    R5). The parts of a value at its last use are taken (16, R4). A built-in says how it takes each
    parameter in its row (16, R3). A loop that is the last use of a tensor takes its block by the
