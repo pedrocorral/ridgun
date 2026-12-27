@@ -414,7 +414,8 @@ a tail call) and what is said to LLVM about words that cannot change are in `16-
 
 ### One assembler (`back/gen/asm`)
 `Asm = bytes: ByteBuilder, labels: Loci (Maybe Int), fixups: [Fixup], relocs: [Reloc]`.
-`Fixup = at: Int, kind: (Rel8 | Rel32 | Abs64 | Arm26 | Arm19 | …), to: Label, addend: Int`.
+`Fixup = at: Int, kind: RelKind, to: Label, addend: Int`: the distance to the label (`AimAway`,
+`AimStraight`), written into a `Field` by the one function that writes a relocation (stage 11).
 1. Each `Ins` is encoded once; its bytes are appended; a reference to a label not yet placed is a
    `Fixup`; a reference to a symbol of another function or of the runtime is a `Reloc`.
 2. Placing a label records the current length.
@@ -450,7 +451,13 @@ with a name that cannot be guessed, never taken from `/tmp` because they are pre
 type Object  = sections: [Section], symbols: [Symbol], relocs: [Reloc], entry: SymRef
 type Section = name, kind: (Code | ReadOnly | Data | Zero Int), align: Int, bytes: Bytes
 type Symbol  = name: LinkName, section: Int, offset: Int, global: Bool
-type Reloc   = section: Int, offset: Int, kind: RelocKind, to: SymRef, addend: Int
+type Reloc   = section: Int, offset: Int, kind: RelKind, to: SymRef, addend: Int
+type RelKind = rk_way: AimWay, rk_by: AimBy, rk_field: Field
+type AimWay  = AimWhole | AimAway | AimPages | AimInPage
+type AimBy   = AimStraight | AimByWord
+type Field   = fld_bytes: Int, fld_runs: [BitRun], fld_drops: Int, fld_holds: Holds
+type BitRun  = BitRun Int Int
+type Holds   = HoldsSigned | HoldsUnsigned | HoldsAny
 ```
 - Stage 10 gives one `Object` for the program. The runtime is an `Object` as well: the build of the
   compiler turns the relocatable file that `llc` wrote into this form once (sections, symbols,
@@ -458,6 +465,24 @@ type Reloc   = section: Int, offset: Int, kind: RelocKind, to: SymRef, addend: I
 - `link : [Object], Target => Image` lays the sections out by kind, gives every symbol its address
   and applies every relocation. An undefined symbol is a `Diag` that names it. This is the only place
   where an address is computed.
+- **An address written into code or data is three facts, not one name for each shape** (`RelKind`).
+  With S the address of the symbol and the number added, and P the place written at: *what* is
+  written (`AimWhole` S; `AimAway` S − P; `AimPages` the page of S less the page of P; `AimInPage`
+  where in its page S lies; these pages are the 4096 bytes the instructions count in, whatever the
+  pages of the system are); *whether* S is the symbol itself or a word the link makes that holds its
+  address (`AimByWord`); and *into which field*: so many bytes, the runs of bits of them that are
+  written (first bit and how many, the low bits first), how many low bits of the value are dropped,
+  which must be 0, and what the field can hold. **A value a field cannot hold is a diagnostic, never
+  cut.** One function writes a field, for `link` and for the labels of the assembler, which write the
+  same fields. A processor is then rows of this type and no code: the five kinds x86-64 had are five
+  rows, and what ARM64 writes into bits of an instruction is more rows. (Decided 2026-12-27, with
+  ARM64. Not chosen: one constructor for each shape, `Rel8 | Rel32 | Abs64 | Arm26 | Arm19 | …`, as
+  this text had it: each new shape is a clause in the link and another in the assembler, and what
+  two shapes share is written twice.)
+- A program for ARM64 is linked by `link` by both generators: `llc` writes the objects, they are
+  read as the runtime's is, and no tool of the system that knows one processor is asked. The parts
+  of an executable stand apart by the page of the link, which is data of the processor (64 KiB for
+  ARM64, so that a system of any page loads the file and the program can say what it lacks).
 - A writer is a function `Image => Bytes` that knows one file format and nothing else: `elf`, `pe`,
   `macho`, `wasm module`. A writer imports no encoder; an encoder imports no writer. The table of the
   program's entry points that the runtime reads is a symbol with data, not an offset `0x80` known to
