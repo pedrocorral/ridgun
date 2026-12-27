@@ -46,7 +46,7 @@ written, it is looked for here; a problem that is not here and occurs in two pla
 **Level 1**
 | Part | The problem it solves | Used by |
 |---|---|---|
-| `common/compose`: `each`, `flat`, `fold`, `until stable … by`; `Out` with `plain`, `then`, `give`, `gather`, `faults` | Joining functions; carrying diagnostics beside a value | Every combiner of every stage |
+| `common/compose`: `each`, `flat`, `fold`, `until stable … by`; `Out` with `plain`, `then`, `give`, `gather`, `faults`, `parted` | Joining functions; carrying diagnostics beside a value | Every combiner of every stage |
 | The walk family, given the `kids` of a tree (03 §9): `map tree`, `fold tree`, `sites` (every node a selector takes), `hand down` (a value passed from each node to its parts) | Visiting every node of a tree | Every pass over S, N, T and M; every printer and verifier; what is wanted of each node (11); every `Match`, `Par`, lambda (12, 13) |
 | `common/graph`: `components` (Tarjan), their order | Groups and order in a graph that may have cycles | The marks (12); parameter modes and the order of inlining (13); the lines of a `Par` (12); the chunks of LLVM (07); the cycles of imports (`ridgunc lint`) |
 | `settle over … with … by` | The least table over the components of a graph, callees first | The marks, all in one lattice (12); the parameter modes (13) |
@@ -155,7 +155,11 @@ A drawing of the stage is therefore possible, and is part of its design (10 has 
 - **One form for a result that may carry errors:** `Out T = value: T, diags: [Diag]`, with `x then f`
   (give the value of `x` to `f`, keep the diagnostics of both), `gather outs` (a list of `Out` to an
   `Out` of the list), `x give f` (a function that cannot fail, on the value), `plain v` and
-  `faults ds v`. No function takes an `Out` apart by hand, so there is nothing to `finish`, `wrap`
+  `faults ds v`. One function opens an `Out`: `parted`, which gives the value and the diagnostics,
+  never prints and never drops one of them; the driver calls it where it prints, and nothing of a
+  stage does (K9; decided 2026-12-27, FINDINGS E990: the driver read the field in 15 places and the
+  stages in 19, and with one function that opens, the lint can refuse every other read).
+  No function takes an `Out` apart by hand, so there is nothing to `finish`, `wrap`
   or `prepend`.
 
 ## 8. The composition file
