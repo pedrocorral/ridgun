@@ -46,7 +46,7 @@ written, it is looked for here; a problem that is not here and occurs in two pla
 **Level 1**
 | Part | The problem it solves | Used by |
 |---|---|---|
-| `common/compose`: `each`, `flat`, `fold`, `until stable … by`; `Out` with `plain`, `then`, `judged whole`, `give`, `gather`, `faults`, `passed along`, `folded along`, `followed along`, `retold`, `told along`, `silent`, `any said`, `clean value`, `parted`; and with plain values `handed along`, `led along` | Joining functions; carrying diagnostics beside a value | Every combiner of every stage |
+| `common/compose`: `each`, `flat`, `fold`, `until stable … by`; `Out` with `plain`, `no value`, `then`, `judged whole`, `give`, `gather`, `faults`, `passed along`, `folded along`, `followed along`, `retold`, `told along`, `silent`, `any said`, `clean value`, `parted`; and with plain values `handed along`, `led along` | Joining functions; carrying diagnostics beside a value | Every combiner of every stage |
 | The walk family, given the `kids` of a tree (03 §9): `map tree`, `fold tree`, `sites` (every node a selector takes), `hand down` (a value passed from each node to its parts) | Visiting every node of a tree | Every pass over S, N, T and M; every printer and verifier; what is wanted of each node (11); every `Match`, `Par`, lambda (12, 13) |
 | `common/graph`: `components` (Tarjan), their order | Groups and order in a graph that may have cycles | The marks (12); parameter modes and the order of inlining (13); the lines of a `Par` (12); the chunks of LLVM (07); the cycles of imports (`ridgunc lint`) |
 | `settle over … with … by` | The least table over the components of a graph, callees first | The marks, all in one lattice (12); the parameter modes (13) |
@@ -174,6 +174,17 @@ A drawing of the stage is therefore possible, and is part of its design (10 has 
   lambda that is no name; `Tensor(Int, 2)`, where what the operands say comes from the same
   fault). It cannot be silent: the type asks for the fault. Not chosen: the fault added to those
   of the parts, which says one fault two or three times.
+  **A stage that cannot give its value** says so in the `Out` itself: `no value d ds` is an
+  outcome with what was said and nothing else, and the type asks for the first saying, so it
+  cannot be silent. `then` and every part of the family hand it on with what was said and do not
+  run their function; `gather` of items of which one has none has none, with all that was said in
+  order; the driver's opener is the one place that learns there is nothing. The front stages
+  always give a value (a tree with its faults at its nodes), so nothing changes for them; the back
+  stages have none to give when an object does not read or a name is given twice. Decided
+  2026-12-27 (design session). Not chosen: `Out S (Maybe A)` with a second `then` for it (two
+  ways to join, and `Nothing` already means "none written" in other places); an empty value
+  beside the sayings (the next step would work on an image that is none); the fault as a text in
+  a type of its own, of which stage 11 had six.
   **Where a diagnostic may stand outside an `Out`.** In the state of one pass, and nowhere else:
   the lexer's `Lex`, the layout's `Levels`, the parser's `Cursor` (04) and the solver's `Solve`
   (05) hold what the pass has said so far, because every function of the pass takes and gives
