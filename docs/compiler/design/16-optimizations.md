@@ -426,7 +426,7 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   | work to a wait, and back | the thread | one more free, then it calls; one less free when it is back, whatever the word says |
   | work to looking at the end of its range, and back | the thread | one more free and one more at the end of a range, in one step; back the same way |
   | looking at the end of its range to asleep there | the thread | one less at the end of a range; then it reads its takes once more; then it calls |
-  | looking to ended | the worker, under the lock of the list, in place of parking when as many are parked as the process has processors | one less that looks; so the list never holds more than the processors, and nobody is taken out of its middle |
+  | parked to ended | the worker, under the lock of the list, when it has slept for the grace with nobody calling it and more are parked than the process has processors | none; it leaves the list from where it lies |
   *Who is called.* A thread calls after it has put work on offer, let a processor go, or
   stopped looking, and after nothing else. For places it calls one worker when none looks
   and a processor is left and places lie on offer still, read after the word: who takes
@@ -442,6 +442,29 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   costs its thread one load. A worker that has taken work and sees more on offer calls the
   next. The places a take of a range gives back while the thread of that range looks at its
   end call nobody: that thread takes them.
+  *How long a worker stays parked.* A worker that parks always parks. When it has slept for
+  the grace of FR-VM-005 (100 ms: the moment a thread with no work gives its memory back, and
+  the one time it wakes for that) and nobody has called it, it asks once, under the lock of
+  the list: are more parked than the process has processors? Then it leaves the list and
+  ends, and its memory goes back by point 4 of that requirement; else it sleeps on with no
+  limit, as that requirement says. So the workers a program keeps for its ranges are as many
+  as its processors, those it made for turns that ran or waited at one time live 100 ms past
+  their last call, and the threads made are at most the most turns there were at once within
+  a grace, not one for each turn. A worker called before its grace is past is taken off the
+  list by who calls, as any other. One moment and one question for every worker: none is
+  parked "for good" or "for a time" when it parks.
+  Decided by the design session on 2026-12-28, for the build after 1.1.68.188, on the
+  executor's proposal and count. Not chosen, and what this text had for a day: a worker that
+  ends in place of parking when as many are parked as there are processors. That bound is
+  right for ranges, where no more than the processors can work, and wrong for turns, which
+  need a thread for each turn that runs or waits: on one processor two workers took turns
+  about, each found the other parked and ended, and the next call made a thread (the
+  executor's count on the runtime written to that rule: 18 200 threads made for 20 000 turns
+  and 97 000 for 200 000, where 1.1.68.188 made 143 to 5 183 and 300; 330 ms against 45 to
+  145, and 2.3 s against 1.0). Nor: every parked worker ended at its grace (a program that
+  runs a parallel form every second would make its workers again each time); a worker
+  marked when it parks as one that stays or one that goes (two kinds of sleep, and a kind to
+  change when one that stays is called).
   *No work is left on offer with nobody to come.* Who offers writes the offer and then reads
   the word; who stops looking changes the word and then reads the offers; both in the one
   order all threads see. So of two that do it at one moment, one sees the other: the offer is
