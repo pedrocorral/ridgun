@@ -83,6 +83,10 @@ type LlEnd = LlGo String | LlEither CondOp LlVal LlVal String String LlRare | Ll
 -- Which of the two ways of a choice few runs take: the first written, the second, or nothing said.
 type LlRare = RareFirst | RareSecond | RareNone
 
+-- The machine a function is written for: the processor of the target, and whether the function may use its instruction of a
+-- product with no carries.
+type LlMachine = lmc_processor: Maybe Processor, lmc_carryless: Bool
+
 type LlBlock = llb_label: String, llb_body: [LlIns], llb_end: LlEnd
 
 -- A function: its symbol, its rule, its parameters, its slots, the words of its frame block (none:
@@ -807,7 +811,7 @@ fn :: module text LlModule => String
         nl = char from code 10
         q = char from code 34
         head = ["target datalayout = " + q + (llm_layout md) + q, "target triple = " + q + (llm_triple md) + q, "declare void @llvm.trap() cold noreturn nounwind"] :: ([SumOf, DiffOf, ProductOf] map (o => "declare {fit pair} {fit intrinsic o}(i64, i64)")) :: (row declares (llm_processor md)) :: (rare weights)
-        join str tree ((head :: ((llm_declares md) map (d => declare text (llm_widths md) d)) :: ((llm_data md) map (d => data text d)) :: ((llm_chosen md) map (z => slot text z)) :: (fns text (llm_widths md) (list len (rare weights)) (llm_fns md)) :: (llm_intrinsics md)) map (x => x + nl))
+        join str tree ((head :: ((llm_declares md) map (d => declare text (llm_widths md) d)) :: ((llm_data md) map (d => data text d)) :: ((llm_chosen md) map (z => slot text z)) :: (fns text (llm_processor md) (llm_widths md) (list len (rare weights)) (llm_fns md)) :: (llm_intrinsics md)) map (x => x + nl))
 
 -- What a choice says of the way few runs take, each a metadata of the module: the weights LLVM itself gives a way that is
 -- not expected. It moves that way's code after the rest and gives no register of the straight way for it; it
@@ -849,13 +853,26 @@ fn :: operand type CpuInstruction String Int => String
         | otherwise => vt
 
 -- What the rows of the table of scalar operations call: the rotations of each width, the bit by bit
--- product with no carries of the runtime, and on x86-64 the instruction of that product.
+-- product with no carries of the runtime, and what the processor of the target has beside.
 fn :: row declares (Maybe Processor) => [String]
       row declares processor =
         rotations = [8, 16, 32, 64] fold (acc w => acc :: ["declare i{w} @llvm.fshl.i{w}(i{w}, i{w}, i{w})", "declare i{w} @llvm.fshr.i{w}(i{w}, i{w}, i{w})"]) []
         soft = ["declare i64 @rg_clmul_soft(i64, i64, i64) nounwind"]
-        | processor == Some OnX64 => rotations :: soft :: ["declare <2 x i64> @llvm.x86.pclmulqdq(<2 x i64>, <2 x i64>, i8)"]
-        | otherwise => rotations :: soft
+        rotations :: soft :: (processor declares processor)
+
+-- The instruction of a product with no carries of a processor, and what gives the record of a thread where that is no memory.
+fn :: processor declares (Maybe Processor) => [String]
+      processor declares processor =  processor ->
+        | Some OnX64 => ["declare <2 x i64> @llvm.x86.pclmulqdq(<2 x i64>, <2 x i64>, i8)"]
+        | Some OnArm64 => ["declare <16 x i8> @llvm.aarch64.neon.pmull64(i64, i64)", "declare ptr @llvm.thread.pointer()"]
+        | Nothing => []
+
+-- Whether a function told these features of its processor may use the instruction of a product with no carries.
+fn :: carryless there (Maybe Processor) [String] => Bool
+      carryless there processor features =  processor ->
+        | Some OnX64 => list contains features (feat_llvm (need feature NeedPclmul))
+        | Some OnArm64 => list contains features (feat_llvm (need feature NeedArmPmull))
+        | Nothing => False
 
 fn :: conv word LinkConv => String
       conv word c =  c ->
@@ -909,8 +926,8 @@ fn :: const text LinkWord => String
         | WordAt s 0 => "ptrtoint (ptr @{s} to i64)"
         | WordAt s n => "ptrtoint (ptr getelementptr (i8, ptr @{s}, i64 {n}) to i64)"
 
-fn :: fn scoped CallWidths Int (MetItems Int) LlFn => String
-      fn scoped cw origin ks f =
+fn :: fn scoped (Maybe Processor) CallWidths Int (MetItems Int) LlFn => String
+      fn scoped processor cw origin ks f =
         nl = char from code 10
         bits = width of call cw (ByName (llf_name f))
         params = str join ((int range 0 (llf_params f) []) map (i => param text bits (llf_lanes f) i)) ", "
@@ -920,8 +937,8 @@ fn :: fn scoped CallWidths Int (MetItems Int) LlFn => String
         addresses = (key map pairs bases) map (kb => "  %p{first of pair kb} = alloca ptr, align 8" + nl)
         given = (int range 0 (llf_params f) []) map (k => (param given bits (llf_lanes f) k) + (slot address bases "a{k}" k))
         frame = framed text f nl
-        wide = list contains (llf_features f) (feat_llvm (need feature NeedPclmul))
-        blocks = (with places (llf_blocks f)) map (jb => block text wide cw bits (r => reach meta origin ks r) bases jb)
+        mc = LlMachine processor (carryless there processor (llf_features f))
+        blocks = (with places (llf_blocks f)) map (jb => block text mc cw bits (r => reach meta origin ks r) bases jb)
         opening = "define {conv word (llf_conv f)}{crossing type bits (llf_gives f)} @{llf_name f}(" + params + ") nounwind " + (features text (llf_features f)) + (marks text (llf_kinds f)) + (char from code 123) + nl + "entry:" + nl
         join str tree ([opening] :: slots :: addresses :: vectors :: frame :: given :: blocks :: [(char from code 125)] :: (scopes text (llf_name f) origin ks))
 
@@ -935,11 +952,11 @@ fn :: marks text [Int] => String
 
 -- The functions of a module, each with the metadata of its blocks numbered from the first number the
 -- functions before it leave; the first ones are the module's own (`rare weights`).
-fn :: fns text CallWidths Int [LlFn] => [String]
-      fns text _ _ [] =  []
-      fns text cw origin (f:rest) =
+fn :: fns text (Maybe Processor) CallWidths Int [LlFn] => [String]
+      fns text _ _ _ [] =  []
+      fns text processor cw origin (f:rest) =
         ks = fn scopes f
-        [fn scoped cw origin ks f] :: (fns text cw (origin + scopes count ks) rest)
+        [fn scoped processor cw origin ks f] :: (fns text processor cw (origin + scopes count ks) rest)
 
 -- ── The address of the data, once (16 R14) ──
 -- A slot an element is read or written from holds the address of the data of a tensor: beside its
@@ -1269,10 +1286,10 @@ fn :: features text [String] => String
 -- instructions, its end. Instruction j of block b names its temporaries `b.j`, its end `b.e`.
 -- `wide`: the version has the instruction of the product with no carries. Lanes cross a call in the
 -- callee's width (cw), and are given back in the function's own (`own`).
-fn :: block text Bool CallWidths Int (Reach => String) (KeyMap Int ()) (Int, LlBlock) => String
-      block text wide cw own meta bases (b, k) =
+fn :: block text LlMachine CallWidths Int (Reach => String) (KeyMap Int ()) (Int, LlBlock) => String
+      block text mc cw own meta bases (b, k) =
         nl = char from code 10
-        body = (with places (llb_body k)) map (ji => (ins text wide cw meta "{b}.{place index ji}" (place item ji)) + (address kept bases "{b}.{place index ji}" (place item ji)))
+        body = (with places (llb_body k)) map (ji => (ins text mc cw meta "{b}.{place index ji}" (place item ji)) + (address kept bases "{b}.{place index ji}" (place item ji)))
         join str tree ([entered from b (llb_label k), (llb_label k) + ":" + nl] :: body :: [end text cw own bases "{b}.e" (llb_end k)])
 
 fn :: entered from Int String => String
@@ -1305,8 +1322,8 @@ fn :: operand passed text Int String (Int, LlLane) => String
 fn :: slot stored String Int => String
       slot stored v k =  "  store i64 {v}, ptr %s{k}, align 8" + (char from code 10)
 
-fn :: ins text Bool CallWidths (Reach => String) String LlIns => String
-      ins text wide cw meta p i =
+fn :: ins text LlMachine CallWidths (Reach => String) String LlIns => String
+      ins text mc cw meta p i =
         nl = char from code 10
         i ->
           | LlSet k v => (loads of p [v]) + (slot stored (val text p 0 v) k)
@@ -1318,23 +1335,34 @@ fn :: ins text Bool CallWidths (Reach => String) String LlIns => String
           | LlCall res c callee xs g => call text (width of call cw callee) p res c callee xs g
           | LlLoadElem k el a off i r => (loads of p [i]) + (base text p a off) + (element text p el i (val text p 0 i)) + "  %e{p} = load {elem type el}, ptr %h{p}, align {elem align el}" + (meta r) + nl + (widened text el "%e{p}" "%r{p}") + (slot stored "%r{p}" k)
           | LlStoreElem el a off i v r => (loads of p [i, v]) + (base text p a off) + (element text p el i (val text p 0 i)) + (narrowed text el (val text p 1 v) "%n{p}") + "  store {elem type el} %n{p}, ptr %h{p}, align {elem align el}" + (meta r) + nl
-          | LlScalar k o n s a b => (loads of p [a, b]) + (row text wide p o n s (val text p 0 a) (val text p 1 b)) + (slot stored "%r{p}" k)
+          | LlScalar k o n s a b => (loads of p [a, b]) + (row text mc p o n s (val text p 0 a) (val text p 1 b)) + (slot stored "%r{p}" k)
           | LlReal k r a b => (loads of p [a, b]) + (real row text p r (val text p 0 a) (val text p 1 b)) + (slot stored "%r{p}" k)
-          | LlRecord k => "  %q{p} = inttoptr i64 {record self offset} to ptr addrspace(257)" + nl + "  %r{p} = load i64, ptr addrspace(257) %q{p}, align 8" + nl + (slot stored "%r{p}" k)
+          | LlRecord k => (record text (lmc_processor mc) p) + (slot stored "%r{p}" k)
           | LlFrame k _ => "  %fw{p} = ptrtoint ptr %fb{k} to i64" + nl + (slot stored "%fw{p}" k)
-          | LlLanes k ps => (join str tree ((with places ps) map (qp => part written wide "{p}.{place index qp}" (place item qp)))) + (join str tree ((with places ps) map (qp => part stored "{p}.{place index qp}" k (place item qp))))
+          | LlLanes k ps => (join str tree ((with places ps) map (qp => part written mc "{p}.{place index qp}" (place item qp)))) + (join str tree ((with places ps) map (qp => part stored "{p}.{place index qp}" k (place item qp))))
           | LlStoreLanes a off k f g => (loads of p [a]) + (address text p (val text p 0 a) off) + (lanes loaded "%x{p}" k f g) + "  store {vector type g} %x{p}, ptr %g{p}, align {elem align (first of pair g)}" + nl
+
+-- The address of the record of the calling thread. The register of a thread holds it: x86-64 reads memory by that register and not the register
+-- itself, so the record holds its own address; ARM64 reads the register. A target of another processor has no record of LLVM's:
+-- the word stays unmade, and `opt` refuses the module.
+fn :: record text (Maybe Processor) String => String
+      record text processor p =
+        nl = char from code 10
+        processor ->
+          | Some OnX64 => "  %q{p} = inttoptr i64 {record self offset} to ptr addrspace(257)" + nl + "  %r{p} = load i64, ptr addrspace(257) %q{p}, align 8" + nl
+          | Some OnArm64 => "  %q{p} = call ptr @llvm.thread.pointer()" + nl + "  %r{p} = ptrtoint ptr %q{p} to i64" + nl
+          | Nothing => ""
 
 -- ── Operations on lanes (ASSUMPTIONS A186) ──
 -- Each part of an operation (`%r` p for part p): each operand that is lanes loaded from its place in
 -- its slot (`%v` p `.` j), a word as it is; then each part stored at its place in the slot of the
 -- operation, after every part is made, as the slot may be one the operation reads.
-fn :: part written Bool String LlPart => String
-      part written wide p (LlPart f l o xs) =  (lane loads p xs) + (part op text wide p f l o xs)
+fn :: part written LlMachine String LlPart => String
+      part written mc p (LlPart f l o xs) =  (lane loads p xs) + (part op text mc p f l o xs)
 
-fn :: part op text Bool String Int (MElem, Int) PartOp [LlLane] => String
-      part op text wide p f l o xs =  o ->
-        | PartLanes r => lanes text wide p f l r xs
+fn :: part op text LlMachine String Int (MElem, Int) PartOp [LlLane] => String
+      part op text mc p f l o xs =  o ->
+        | PartLanes r => lanes text mc p f l r xs
         | PartCpu c => cpu text p l c xs
 
 fn :: part stored String Int LlPart => String
@@ -1375,8 +1403,8 @@ fn :: lane text String Int LlLane => String
 -- (`looked text`); a pick as a shuffle of the vectors; a conversion of widths as the same bits of
 -- another type; a row of the table at each lane (`each text`); a cut of each lane to the kind; words
 -- given put lane by lane. An instruction is `PartCpu`, never met here.
-fn :: lanes text Bool String Int (MElem, Int) LaneOp [LlLane] => String
-      lanes text wide p f l o xs =
+fn :: lanes text LlMachine String Int (MElem, Int) LaneOp [LlLane] => String
+      lanes text mc p f l o xs =
         nl = char from code 10
         vt = vector type l
         (o, xs) ->
@@ -1384,7 +1412,7 @@ fn :: lanes text Bool String Int (MElem, Int) LaneOp [LlLane] => String
           | (LanesLooked, (a:c:(LaneAt _ _ g):[])) => looked text p l (lane text p 0 a) c g
           | (LanesPicked ps, _) => picked text p l ps xs
           | (LanesAs, ((LaneAt _ _ g):[])) => "  %r{p} = bitcast {vector type g} %v{p}.0 to {vt}" + nl
-          | (LanesEach r, _) => each text wide p l r xs
+          | (LanesEach r, _) => each text mc p l r xs
           | (LanesCut, (x:[])) => cut text p l x
           | (LanesGiven, _) => given text p l xs
           | otherwise => unwritten text (lane op text o)
@@ -1468,8 +1496,8 @@ fn :: each operand String (MElem, Int) (Int, LlLane) => String String
 -- A row of the table of scalar operations at each lane: on the vectors where LLVM has the operation
 -- on them (a shift and a rotation count modulo the width, as `row text` does); else lane by lane,
 -- each lane a word and the row written as `row text` writes it.
-fn :: each text Bool String (MElem, Int) ScalarOp [LlLane] => String
-      each text wide p l r xs =
+fn :: each text LlMachine String (MElem, Int) ScalarOp [LlLane] => String
+      each text mc p l r xs =
         nl = char from code 10
         vt = vector type l
         w = kind width (first of pair l)
@@ -1488,16 +1516,16 @@ fn :: each text Bool String (MElem, Int) ScalarOp [LlLane] => String
           | ((a, b), SShr) => prep + "  %m{p} = and {vt} {b}, {lanes constant l (w - 1)}" + nl + "  %r{p} = lshr {vt} {a}, %m{p}" + nl
           | ((a, b), SRotl) => prep + "  %r{p} = call {vt} @llvm.fshl.{vector suffix l}({vt} {a}, {vt} {a}, {vt} {b})" + nl
           | ((a, b), SRotr) => prep + "  %r{p} = call {vt} @llvm.fshr.{vector suffix l}({vt} {a}, {vt} {a}, {vt} {b})" + nl
-          | ((a, b), SMulHi) => prep + (lanes by row wide p l r a b)
-          | ((a, b), SClMul) => prep + (lanes by row wide p l r a b)
-          | ((a, b), SClMulHi) => prep + (lanes by row wide p l r a b)
-          | ((a, b), SDiv) => prep + (lanes by row wide p l r a b)
-          | ((a, b), SRem) => prep + (lanes by row wide p l r a b)
-          | ((a, b), (SOrder _)) => prep + (lanes by row wide p l r a b)
+          | ((a, b), SMulHi) => prep + (lanes by row mc p l r a b)
+          | ((a, b), SClMul) => prep + (lanes by row mc p l r a b)
+          | ((a, b), SClMulHi) => prep + (lanes by row mc p l r a b)
+          | ((a, b), SDiv) => prep + (lanes by row mc p l r a b)
+          | ((a, b), SRem) => prep + (lanes by row mc p l r a b)
+          | ((a, b), (SOrder _)) => prep + (lanes by row mc p l r a b)
 
 -- A row LLVM has no operation on vectors for, lane by lane, the lanes then built (`lanes built`).
-fn :: lanes by row Bool String (MElem, Int) ScalarOp String String => String
-      lanes by row wide p l r a b =  (join str tree ((int range 0 (second of pair l) []) map (i => lane row text wide p l r a b i))) + (lanes built p l ((int range 0 (second of pair l) []) map (i => "%n{p}x{i}")))
+fn :: lanes by row LlMachine String (MElem, Int) ScalarOp String String => String
+      lanes by row mc p l r a b =  (join str tree ((int range 0 (second of pair l) []) map (i => lane row text mc p l r a b i))) + (lanes built p l ((int range 0 (second of pair l) []) map (i => "%n{p}x{i}")))
 
 -- The two operands of a row (one: itself twice).
 fn :: operand pair [String] => String String
@@ -1507,14 +1535,14 @@ fn :: operand pair [String] => String String
 
 -- Lane i of a row written on words: each operand's lane as a word, the row as `row text` writes it
 -- (its names after p and the lane), its word cut back to the kind.
-fn :: lane row text Bool String (MElem, Int) ScalarOp String String Int => String
-      lane row text wide p l r a b i =
+fn :: lane row text LlMachine String (MElem, Int) ScalarOp String String Int => String
+      lane row text mc p l r a b i =
         nl = char from code 10
         el = first of pair l
         n, s = lane width el
         vt = vector type l
         q = "{p}x{i}"
-        "  %ea{q} = extractelement {vt} {a}, i32 {i}" + nl + (widened text el "%ea{q}" "%wa{q}") + "  %eb{q} = extractelement {vt} {b}, i32 {i}" + nl + (widened text el "%eb{q}" "%wb{q}") + (row text wide q r n s "%wa{q}" "%wb{q}") + (narrowed text el "%r{q}" "%n{q}")
+        "  %ea{q} = extractelement {vt} {a}, i32 {i}" + nl + (widened text el "%ea{q}" "%wa{q}") + "  %eb{q} = extractelement {vt} {b}, i32 {i}" + nl + (widened text el "%eb{q}" "%wb{q}") + (row text mc q r n s "%wa{q}" "%wb{q}") + (narrowed text el "%r{q}" "%n{q}")
 
 -- The bytes of a lane and whether it has a sign: a lane is a whole number, one of a kind that is none
 -- the 64 bits of its word (`elem type`).
@@ -1711,8 +1739,8 @@ fn :: narrowed text MElem String String => String
 -- its word. A shift counts modulo the width; a rotation is a funnel shift, which counts so too;
 -- `mulhi` takes the product at twice the width; `/` and `%` divide by 1 where the divisor is 0 or -1
 -- and choose the result of those after.
-fn :: row text Bool String ScalarOp Int Bool String String => String
-      row text wide p o n s a b =
+fn :: row text LlMachine String ScalarOp Int Bool String String => String
+      row text mc p o n s a b =
         nl = char from code 10
         el = ElemWord n s
         ty = elem type el
@@ -1731,8 +1759,8 @@ fn :: row text Bool String ScalarOp Int Bool String String => String
           | SRotl => ins + "  %w{p} = call {ty} @llvm.fshl.{ty}({ty} %a{p}, {ty} %a{p}, {ty} %b{p})" + nl + (widened text el "%w{p}" "%r{p}")
           | SRotr => ins + "  %w{p} = call {ty} @llvm.fshr.{ty}({ty} %a{p}, {ty} %a{p}, {ty} %b{p})" + nl + (widened text el "%w{p}" "%r{p}")
           | SMulHi => ins + "  %x{p} = zext {ty} %a{p} to i{2 * w}" + nl + "  %y{p} = zext {ty} %b{p} to i{2 * w}" + nl + "  %z{p} = mul i{2 * w} %x{p}, %y{p}" + nl + "  %h{p} = lshr i{2 * w} %z{p}, {w}" + nl + "  %w{p} = trunc i{2 * w} %h{p} to {ty}" + nl + (widened text el "%w{p}" "%r{p}")
-          | SClMul => ins + (carryless text wide p el False) + (widened text el "%w{p}" "%r{p}")
-          | SClMulHi => ins + (carryless text wide p el True) + (widened text el "%w{p}" "%r{p}")
+          | SClMul => ins + (carryless text mc p el False) + (widened text el "%w{p}" "%r{p}")
+          | SClMulHi => ins + (carryless text mc p el True) + (widened text el "%w{p}" "%r{p}")
           | SDiv => (divided text p a b "sdiv" True) + (fit text p el)
           | SRem => (divided text p a b "srem" False) + (fit text p el)
           | SOrder k => "  %c{p} = icmp {order word k} i64 {a}, {b}" + nl + "  %r{p} = zext i1 %c{p} to i64" + nl
@@ -1775,15 +1803,15 @@ fn :: fit text String MElem => String
 -- The product with no carries of `%a` and `%b` into `%w`, of the type of the kind: by the instruction
 -- when the version has it, else bit by bit in the runtime. Below 64 bits the whole product fits in
 -- the low word: the low half is its low bits, the high half the bits past the width.
-fn :: carryless text Bool String MElem Bool => String
-      carryless text wide p el high =
+fn :: carryless text LlMachine String MElem Bool => String
+      carryless text mc p el high =
         nl = char from code 10
         w = kind width el
         ty = elem type el
         ins = "  %ua{p} = " + (kind as word w "%a{p}") + nl + "  %ub{p} = " + (kind as word w "%b{p}") + nl
-        lo = "  %lo{p} = " + (product half wide p False) + nl
-        hi = "  %hi{p} = " + (product half wide p True) + nl
-        vector = product made wide p
+        lo = "  %lo{p} = " + (product half mc p False) + nl
+        hi = "  %hi{p} = " + (product half mc p True) + nl
+        vector = product made mc p
         | w >= 64 and high => ins + vector + hi + "  %w{p} = add i64 %hi{p}, 0" + nl
         | w >= 64 => ins + vector + lo + "  %w{p} = add i64 %lo{p}, 0" + nl
         | high => ins + vector + lo + "  %sh{p} = lshr i64 %lo{p}, {w}" + nl + "  %w{p} = trunc i64 %sh{p} to {ty}" + nl
@@ -1795,17 +1823,20 @@ fn :: kind as word Int String => String
       kind as word w x =  "zext i{w} {x} to i64"
 
 -- The product as two words: by the instruction (one vector), or by nothing before the calls.
-fn :: product made Bool String => String
-      product made True p =
+fn :: product made LlMachine String => String
+      product made mc p =
         nl = char from code 10
-        "  %va{p} = insertelement <2 x i64> zeroinitializer, i64 %ua{p}, i32 0" + nl + "  %vb{p} = insertelement <2 x i64> zeroinitializer, i64 %ub{p}, i32 0" + nl + "  %vp{p} = call <2 x i64> @llvm.x86.pclmulqdq(<2 x i64> %va{p}, <2 x i64> %vb{p}, i8 0)" + nl
-      product made False _ =  ""
+        (lmc_carryless mc, lmc_processor mc) ->
+          | (True, Some OnX64) => "  %va{p} = insertelement <2 x i64> zeroinitializer, i64 %ua{p}, i32 0" + nl + "  %vb{p} = insertelement <2 x i64> zeroinitializer, i64 %ub{p}, i32 0" + nl + "  %vp{p} = call <2 x i64> @llvm.x86.pclmulqdq(<2 x i64> %va{p}, <2 x i64> %vb{p}, i8 0)" + nl
+          | (True, Some OnArm64) => "  %vb{p} = call <16 x i8> @llvm.aarch64.neon.pmull64(i64 %ua{p}, i64 %ub{p})" + nl + "  %vp{p} = bitcast <16 x i8> %vb{p} to <2 x i64>" + nl
+          | (_, _) => ""
 
-fn :: product half Bool String Bool => String
-      product half True p False =  "extractelement <2 x i64> %vp{p}, i32 0"
-      product half True p True =  "extractelement <2 x i64> %vp{p}, i32 1"
-      product half False p False =  "call i64 @rg_clmul_soft(i64 %ua{p}, i64 %ub{p}, i64 0)"
-      product half False p True =  "call i64 @rg_clmul_soft(i64 %ua{p}, i64 %ub{p}, i64 1)"
+fn :: product half LlMachine String Bool => String
+      product half mc p high =  (lmc_carryless mc, high) ->
+        | (True, False) => "extractelement <2 x i64> %vp{p}, i32 0"
+        | (True, True) => "extractelement <2 x i64> %vp{p}, i32 1"
+        | (False, False) => "call i64 @rg_clmul_soft(i64 %ua{p}, i64 %ub{p}, i64 0)"
+        | (False, True) => "call i64 @rg_clmul_soft(i64 %ua{p}, i64 %ub{p}, i64 1)"
 
 -- An operation on Reals: the words as doubles, the operation, the bits of the result; a comparison is
 -- ordered (False when either is not a number), but `!=`, which is True then.

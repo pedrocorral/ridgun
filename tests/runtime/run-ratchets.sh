@@ -5,7 +5,7 @@
 # The patterns docs/compiler/design/01-rules.md §9 counted down while the old code went. Each is at its
 # goal since 1.1.68.175, so none is allowed any more: a line of the hand-written files of
 # src/main/ridgun/lib and src/main/ridgun/ridgunc that holds one fails, outside the files that are its
-# home. Left out: the generated runtimes x86rt and wasmrt, the embedded prelude, lines of 1500
+# home. Left out: the generated runtimes x86rt, arm64rt and wasmrt, the embedded prelude, lines of 1500
 # characters or more.
 #   context:    I/O inside stages (01 S2) is read over S by `ridgunc lint`, which allows none
 #               (tests/runtime/run-lint.sh, TS-COMP-060);
@@ -17,7 +17,7 @@
 # (`--check`). A file left behind builds, and is another runtime than the one the IR says (FINDINGS E798).
 # Run from the repository root:  sh tests/runtime/run-ratchets.sh
 set -u
-files=$(find src/main/ridgun/lib src/main/ridgun/ridgunc -name '*.ridgun' | grep -v '/back/runtime/\(x86rt\|wasmrt\)\.ridgun\|/front/meaning/prelude\.ridgun' | sort)
+files=$(find src/main/ridgun/lib src/main/ridgun/ridgunc -name '*.ridgun' | grep -v '/back/runtime/\(x86rt\|arm64rt\|wasmrt\)\.ridgun\|/front/meaning/prelude\.ridgun' | sort)
 failed=0
 none() {  # none <name> <pattern> [<files that are its home>] [code: comments are not read]
   found=$(for f in $files; do
@@ -57,7 +57,7 @@ bound=$(sed -n 's/^bound=\([0-9][0-9]*\)$/\1/p' tests/gate.sh)
 over=$(find tests -name '*.sh' -exec grep -nHE 'ulimit -v [0-9]' {} + | awk -v bound="$bound" '{ n = $0; sub(/.*ulimit -v /, "", n); if (n + 0 > bound) print }')
 if [ -z "$over" ]; then echo "ok    ratchet more memory than the gate has: none"
 else echo "FAIL  ratchet more memory than the gate has ($bound KB): $(printf '%s\n' "$over" | grep -c .), where none is allowed:"; printf '%s\n' "$over"; failed=1; fi
-for script in src/main/ridgun/prelude/embed.sh src/main/runtime/build-linux-x86_64.sh src/main/runtime/build-wasm32.sh; do
+for script in src/main/ridgun/prelude/embed.sh src/main/runtime/build-linux.sh src/main/runtime/build-wasm32.sh; do
   if said=$(sh "$script" --check 2>&1); then echo "ok    generated: what $script writes is what its source gives"
   else echo "FAIL  generated: $said"; failed=1; fi
 done

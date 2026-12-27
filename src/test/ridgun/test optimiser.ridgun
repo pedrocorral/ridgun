@@ -62,6 +62,7 @@ import middle.opt.rounds
 import middle.opt.loops
 import middle.opt.identities
 import middle.opt.specialising
+import middle.opt.opening
 import middle.opt.walks
 import middle.opt.ranges
 import middle.opt.stretches
@@ -822,6 +823,8 @@ fn :: main => ()
         rooted = program of [ringed 21 22, ringed 22 21, ringed 23 21, alone] [OfSym (Sym 21), OfSym (Sym 23), OfSym (Sym 7)] MapEmpty
         e301 = check ((turning roots rooted [OfSym (Sym 7)]) == [OfSym (Sym 21), OfSym (Sym 7)]) "the report of the functions that call themselves starts from the entry and from those on a cycle, not from one that only calls a cycle (`turning roots`)"
         unmetcopy = ForFunction (UnmetOf plaincopy) 0 0 0
+        valuewithin = ForFunction (OfSym (Sym 1)) 0 0 0
+        e2911 = check ((number to give deeper (OfSym (Sym 1)) 0 0 valuewithin) == Nothing and (number to give deeper (OfSym (Sym 3)) 1 0 valuewithin) == (Some 2)) "a value in whose tree a function lies has no number to be given to it by, and has one for another function"
         e302 = check (is unmet unmetcopy and is unmet (UnmetOf plaincopy) and not (is unmet formcopy)) "the round a loop goes on in, and a copy of it, take no copy for the form of a region; a copy for forms is not one (`is unmet`)"
         e303 = check ((number of (unmet put (unmet put rooted (OfSym (Sym 21))) (OfSym (Sym 21))) (UnmetOf (OfSym (Sym 21)))) == (Some (mp_count rooted))) "the round a loop goes on in is put in the program once (`unmet put`)"
         starts = MFn (OfSym (Sym 2)) [] Counted (Let (InLocal 2) Counted (Closure (OfSym (Sym 4)) []) (TailCall (Declared (OfSym (Sym 3))) [Var (InLocal 2)])) False []
@@ -959,7 +962,7 @@ fn :: main => ()
         kept = put at place MapEmpty stays WordInt
         e911 = check (((words reckoned kept (carried row (SOrder OrderGe) [Var counts, Var stays])) == [stays]) and ((words reckoned kept (carried row SAdd [Var counts, Num 1])) == []) and ((words reckoned kept (Use (Var stays))) == [])) "a number that stays is asked a word where the round reckons with it, and not where it is passed on (words reckoned)"
         e912 = check ((forms removed (ForKinds (ForForms (OfSym (Sym 4)) [(0, [GoneWhole, GivenPart])]) [])) == (Some (ForKinds (OfSym (Sym 4)) [], [(0, [GoneWhole, GivenPart])]))) "a copy for the kinds of a copy for forms says the function without the forms, and the forms (forms removed)"
-        fails = (ranged callers) + e346 + (reals of variables) + (rows of two names) + (blocks that wait) + (values rebuilt) + (ways that lie) + (blocks told apart) + (halves by form) + (rows as loops) + (rows that leave) + (waits told) + (ways read) + (pieces as loops) + (what is whole) + (boxes of ranges) + e912 + e911 + e910 + e909 + e908 + e905 + e906 + e907 + e903 + e904 + e901 + e902 + e356 + e320 + e319 + e318 + e317 + e316 + e315 + e314 + e313 + e312 + e311 + e310 + e309 + e308 + e307 + e306 + e305 + e304 + e303 + e302 + e301 + e300 + e299 + e298 + e297 + e296 + e295 + e294 + e293 + e292 + e291 + e290 + e288 + e287 + e286 + e285 + e289 + e332 + e331 + e351 + e352 + e353 + e354 + e341 + e342 + e343 + e344 + e345 + e284 + e283 + e282 + e281 + e280 + e279 + e278 + e277 + e276 + e275 + e274 + e273 + e272 + e271 + e270 + e269 + e268 + e267 + e266 + e265 + e264 + e263 + e262 + e261 + e260 + e259 + e258 + e257 + e256 + e255 + e254 + e253 + e252 + e251 + e250 + e249 + e248 + e247 + e246 + e245 + e244 + e243 + e242 + e241 + e240 + e239 + e238 + e237 + e236 + e235 + e234 + e233 + e232 + e231 + e230 + e229 + e228 + e227 + e226 + e225 + e224 + e223 + e222 + e221 + e220 + e219 + e218 + e217 + e216 + e215 + e214 + e213 + e212 + e211 + e210 + e209 + e208 + e207 + e206 + e205 + e204 + e203 + e202 + e201 + e195 + e196 + e197 + e198 + e199 + e200 + e194 + e190 + e191 + e192 + e917 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e355 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
+        fails = (rules alone) + (ranged callers) + e346 + (reals of variables) + (rows of two names) + (blocks that wait) + (values rebuilt) + (terms asked) + (functions handed) + (copies for sets) + (entry questions) + (slots by use) + (parts before) + (steps agreed) + (slots followed) + (values crossed) + (state of rounds) + (waits unknown) + (refused rounds) + (facts refused) + (lines refused) + (width of turns) + (values written) + (blocks by origin) + (calls by size) + (work of steps) + (shape of ranges) + (kinds copied) + (turn by rules) + (turn asking) + (turn blocks) + (answers given) + (values folded) + (spaces joined) + (gains made) + (ways that lie) + (blocks told apart) + (halves by form) + (rows as loops) + (rows that leave) + (waits told) + (ways read) + (pieces as loops) + (what is whole) + (boxes of ranges) + e912 + e911 + e910 + e909 + e908 + e905 + e906 + e907 + e903 + e904 + e901 + e902 + e356 + e320 + e319 + e318 + e317 + e316 + e315 + e314 + e313 + e312 + e311 + e310 + e309 + e308 + e307 + e306 + e305 + e304 + e303 + e302 + e2911 + e301 + e300 + e299 + e298 + e297 + e296 + e295 + e294 + e293 + e292 + e291 + e290 + e288 + e287 + e286 + e285 + e289 + e332 + e331 + e351 + e352 + e353 + e354 + e341 + e342 + e343 + e344 + e345 + e284 + e283 + e282 + e281 + e280 + e279 + e278 + e277 + e276 + e275 + e274 + e273 + e272 + e271 + e270 + e269 + e268 + e267 + e266 + e265 + e264 + e263 + e262 + e261 + e260 + e259 + e258 + e257 + e256 + e255 + e254 + e253 + e252 + e251 + e250 + e249 + e248 + e247 + e246 + e245 + e244 + e243 + e242 + e241 + e240 + e239 + e238 + e237 + e236 + e235 + e234 + e233 + e232 + e231 + e230 + e229 + e228 + e227 + e226 + e225 + e224 + e223 + e222 + e221 + e220 + e219 + e218 + e217 + e216 + e215 + e214 + e213 + e212 + e211 + e210 + e209 + e208 + e207 + e206 + e205 + e204 + e203 + e202 + e201 + e195 + e196 + e197 + e198 + e199 + e200 + e194 + e190 + e191 + e192 + e917 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e355 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
         | fails == 0 => echo "[PASS] test optimiser"
         | otherwise => echo "[FAIL] test optimiser: {fails}"
 
@@ -1494,6 +1497,646 @@ fn :: first let go MBody => [MPlace]
       first let go b =  b ->
         | Let Unread _ (Dec (Var x)) rest => [x] :: (first let go rest)
         | otherwise => []
+
+-- What is known of a round that goes from a number (place 0) up to one that stays (place 1), takes this sum or difference in each turn, and carries it on in a state (place 3).
+fn :: known in round ScalarOp MAtom MAtom => [Known]
+      known in round op a b =
+        me = OfSym (Sym 5)
+        turn = Let (InLocal 5) WordInt (carried row op [a, b]) (Let (InLocal 6) WordInt (carried row SMul [Var (InLocal 3), Var (InLocal 5)]) (Let (InLocal 7) WordInt (carried row SAdd [Var (InLocal 0), Num 1]) (TailCall (Declared me) [Var (InLocal 7), Var (InLocal 1), Var (InLocal 2), Var (InLocal 6)])))
+        whole = Let (InLocal 4) WordBool (carried row (SOrder OrderGe) [Var (InLocal 0), Var (InLocal 1)]) (Switch (Var (InLocal 4)) [MCase (OnBool True) (Ret (Var (InLocal 3)))] (Some turn))
+        flat ((maybe list (bounds found (MFn me [(InLocal 0, WordInt), (InLocal 1, WordInt), (InLocal 2, WordInt), (InLocal 3, WordInt)] WordInt whole False []))) map (bd => (bd_facts bd) map (x => fact_known x)))
+
+fn :: terms asked => Int
+      terms asked =
+        sum = SumStaysWord (InLocal 0) (InLocal 2)
+        moves = Var (InLocal 0)
+        stays = Var (InLocal 2)
+        s1 = check (list contains (known in round SAdd moves stays) sum) "the sum of a number that moves and one that stays is asked once, at the entry (16 R19, sum facts)"
+        s2 = check (list contains (known in round SAdd stays moves) sum) "and so with the one that stays first"
+        s3 = check (list contains (known in round SSub moves stays) sum) "their difference, the number that moves first, is asked as their sum is"
+        s4 = check (not (list contains (known in round SSub stays moves) sum)) "the one that stays less the one that moves is not: it may be one past the words"
+        s1 + s2 + s3 + s4
+
+-- Which functions have a copy for each set of features, and for which sets (16 R18). Function 1 is an operation with two variants, function 2 one that calls it.
+fn :: copies for sets => Int
+      copies for sets =
+        one = OfSym (Sym 1)
+        two = OfSym (Sym 2)
+        me = OfSym (Sym 3)
+        ops = [MFn one [] WordUnit (Ret NoValue) True [], MFn (VariantOf (Sym 1) 0 OnX64 1) [] WordUnit (Ret NoValue) True [], MFn (VariantOf (Sym 1) 1 OnArm64 1) [] WordUnit (Ret NoValue) True [], MFn two [] WordUnit (TailCall (Declared one) []) True []]
+        does = (m rest => MFn me [(InLocal 0, WordInt)] WordInt (Let Unread WordUnit (Call (Declared m) []) rest) False [])
+        again = TailCall (Declared me) [Var (InLocal 0)]
+        tries = (f => sets reached (variants run (program of (ops :: [f]) [me] MapEmpty) (linux x86)) (linux x86) (_ => False) f)
+        g1 = check (list contains (tries (does one again)) [] and (list len (tries (does one again))) > 1) "a round that calls an operation of variants has a copy for each set, that of none too"
+        g2 = check ((tries (does two again)) != []) "so has one that reaches it through another operation"
+        g3 = check ((tries (does one (Ret (Num 0)))) == []) "a function that is no round has none"
+        g4 = check ((tries (does one (Let (InLocal 1) WordInt (Call (Declared me) [Var (InLocal 0)]) (Ret (Num 1))))) == []) "nor has one whose call of itself is not its last act"
+        g5 = check ((tries (does me again)) == []) "nor a round that calls no operation of variants"
+        g6 = check ((sets chosen [[FeatureMask 0 1], [FeatureMask 0 3], [FeatureMask 1 1], [FeatureMask 0 1], []] []) == [[FeatureMask 0 1], [FeatureMask 1 1], []]) "a set that asks all that one before it asks is never the first one held, so it is none"
+        g7 = check ((run here (Some OnX64) (VariantOf (Sym 1) 0 OnX64 1)) and (not (run here (Some OnX64) (VariantOf (Sym 1) 1 OnArm64 1))) and (not (run here Nothing (VariantOf (Sym 1) 0 OnX64 1))) and (run here Nothing one)) "a variant runs on its own processor alone, and a function on every one"
+        g1 + g2 + g3 + g4 + g5 + g6 + g7
+
+-- What the question whether a piece may wait is answered (16 R15), where a function that only the run knows is called in the piece.
+fn :: answers given => Int
+      answers given =
+        kept = ["type Work = does: (Int => Int)", "", "fn :: chosen [String] => Work", "      chosen (_:_:_) =  Work (x => x + 1)", "      chosen _ =  Work (x => x + 2)", ""]
+        over = (fs piece => lines (kept :: fs :: ["fn :: main => ()", "      main =", "        w = chosen (cli args)", "        echo ([1, 2, 3] ||map " + piece + ")"]))
+        g1 = shows "8" (over [] "(x => (does w) x)") "free_word [true]" "a function not known, called last, may wait"
+        g2 = shows "8" (over [] "(x => 1 + ((does w) x))") "free_word [true]" "and one called before the last"
+        slept = ["fn :: slept Work Int => Int", "      slept w x =", "        sys sleep ms x -> ()", "        1 + ((does w) x)", ""]
+        g3 = shows "8" (over slept "(x => slept w x)") "asked whether a function not known may wait: 0" "a piece that is known to wait is not one the build cannot tell"
+        tells = (row numbers "told") map (k => MFn (OfSym (Sym 1)) [(InLocal 0, WordInt)] WordBool (Let (InLocal 1) WordBool (Prim (RowOp k [OperandRead]) [Var (InLocal 0)]) (Ret (Var (InLocal 1)))) False [])
+        leaves = (tg => (fns of (waits answered (program of tells [OfSym (Sym 1)] MapEmpty) tg)) map (f => mfn_body f))
+        g4 = check ((leaves (wasi wasm)) == [Ret (Truth False)]) "on a target of one thread nobody waits for work: the answer is no when the program is built"
+        g5 = check ((leaves (linux x86)) == (tells map (f => mfn_body f))) "with threads it is asked"
+        g1 + g2 + g3 + g4 + g5
+
+-- What a number is from one row to the next, which variant a turn opens, and which row a statement names (16 R18).
+fn :: turn by rules => Int
+      turn by rules =
+        q = InLocal 0
+        by = (k n => counter moves q (carried row k [Var q, Num n]))
+        ops = program of [MFn (OfSym (Sym 1)) [] WordUnit (Ret NoValue) True [], MFn (VariantOf (Sym 1) 0 OnX64 4) [] WordUnit (Ret NoValue) True [], MFn (VariantOf (Sym 1) 1 OnX64 1) [] WordUnit (Ret NoValue) True []] [OfSym (Sym 1)] MapEmpty
+        opened = (fs g => (maybe list (wide variant ops fs g (OfSym (Sym 1)))) map (f => mfn_name f))
+        near = put at place MapEmpty q (q, 1)
+        at = (j => Some (RowNamed (Num 0) j (Num 9) Nothing))
+        g1 = check ((by SAdd 3) == (Some (MovesBy RowsUp 3)) and (by SSub 3) == (Some (MovesBy RowsDown 3))) "a number that goes up by a number written goes up, and one it is taken from goes down"
+        g2 = check ((by SAdd 0) == Nothing and (by SAdd (-3)) == Nothing) "one that stands, or goes the other way, is no counter"
+        g3 = check ((by SAdd (word margin)) != Nothing and (by SAdd (word margin + 1)) == Nothing) "nor is one that goes by more than a number beside a word may be from it"
+        g4 = check ((counter moves q (carried row SAdd [Var (InLocal 1), Num 3])) == Nothing) "nor one worked out from another"
+        g5 = check ((opened [FeatureMask 0 1] 4) == [VariantOf (Sym 1) 0 OnX64 4]) "a turn of four rows opens the variant for four"
+        g6 = check ((opened [FeatureMask 0 1] 8) == []) "and one of eight does not"
+        g7 = check ((opened [] 4) == []) "a variant that asks what the set does not hold is not opened"
+        g8 = check (one row named near [at (Var q), at (Var q)]) "the statements of a tensor may all name the row of the counter"
+        g9 = check (not (one row named near [at (Var q), at (Num 5)])) "two rows of it are not one"
+        g10 = check (not (one row named near [at (Num 5), at (Num 5)])) "and a row that stays is that of every row of the turn"
+        g11 = check (((widths halved 8), (widths halved 1)) == ([8, 4, 2], [])) "the rows a turn leaves are taken by turns of half as many, down to two: {widths halved 8} {widths halved 1}"
+        g12 = check ((merely gives (carried row SAdd [Var q, Num 1]) WordInt) and (not (merely gives (carried row SDiv [Var q, Num 1]) AnyValue))) "an operation on numbers that gives a word does nothing else, and one that gives a value of any type may stop"
+        g1 + g2 + g3 + g4 + g5 + g6 + g7 + g8 + g9 + g10 + g11 + g12
+
+-- What the test of a turn asks of a row it reads (16 R18, R19): the number at 0 goes up by one, and the tensor at 1 stays.
+fn :: turn asking => Int
+      turn asking =
+        q = InLocal 0
+        size = KnownShape (AxisSize (OfAxis 0)) (Var (InLocal 1))
+        begun = (ks => known started (MFn (OfSym (Sym 1)) [(q, WordInt), (InLocal 1, TensorOf (ElemWord 32 False))] WordUnit (Ret NoValue) False ks) [MovesBy RowsUp 1, StaysSame])
+        asks = (ks x count => turns.row known (begun ks) x count)
+        says = (ks x count => (list len (tk_guards (first of pair (asks ks x count))), second of pair (asks ks x count)))
+        g1 = check ((says [] (Var q) size) == (1, False)) "a row of the counter is asked once, before the turn"
+        g2 = check ((says [PlaceInside q 0 (SizeOf (InLocal 1) (OfAxis 0))] (Var q) size) == (0, False)) "one the entry of the round found inside is not asked again"
+        g3 = check ((says [] (Var (InLocal 7)) size) == (0, True)) "a row nothing is known of may stop the run"
+        g4 = check ((says [] (Var q) (KnownCount q 0 1)) == (0, True)) "so may one below a count that moves"
+        bytes = (begun []) with tk_types = put at place (tk_types (begun [])) (InLocal 2) (Lanes (ElemWord 1 False) 16)
+        looks = (count => table known bytes count (Var (InLocal 2)))
+        g5 = check ((tk_guards (first of pair (looks size))) == [AtLeast size 256] and not (second of pair (looks size))) "a table looked up by a byte is asked to hold one for each byte"
+        g6 = check (second of pair (looks (KnownCount q 0 1))) "one whose count moves may stop the run"
+        g1 + g2 + g3 + g4 + g5 + g6
+
+-- What is asked of two tensors a turn reads and writes, so that no row reads what another wrote (16 R18): tensors 1 and 2 stay, 3 does not.
+fn :: turn blocks => Int
+      turn blocks =
+        q = InLocal 0
+        a = InLocal 1
+        b = InLocal 2
+        c = InLocal 3
+        row = Some (RowNamed (Num 0) (Var q) (Num 9) Nothing)
+        types = [a, b, c] fold (acc x => put at place acc x (TensorOf (ElemWord 32 False))) MapEmpty
+        plainly = TurnNames (put at place MapEmpty q (q, 1)) types MapEmpty MapEmpty MapEmpty (places added places none [a, b])
+        named = [a, c] fold (acc x => key map grouped acc (atom key (Var x)) (Var x, row)) MapEmpty
+        g1 = check ((told apart plainly (Var a) b) == (Some [TwoBlocks a b]) and (told apart plainly (Var b) a) == (Some [TwoBlocks a b])) "two tensors given to the round that stay are asked to be two, whichever is written"
+        g2 = check ((told apart plainly (Var a) c) == Nothing) "one that does not stay cannot be asked before the turn"
+        g3 = check ((told apart (plainly with tnm_from = put at place MapEmpty a KeptHere) (Var a) c) == (Some [])) "a tensor made here and given to nobody is no other"
+        g4 = check ((told apart (plainly with tnm_rows = named) (Var a) c) == (Some [])) "two named at one row of the counter are asked nothing"
+        g5 = check ((told apart (plainly with tnm_made = put at place MapEmpty c (Use (Var b))) (Var a) c) == (Some [])) "a name for another tensor is asked where that one is"
+        g1 + g2 + g3 + g4 + g5
+
+-- Which rounds go over the numbers of a range (16 R16): the counter is parameter 0, its end parameter 1, and parameter 2 stays.
+fn :: shape of ranges => Int
+      shape of ranges =
+        me = OfSym (Sym 1)
+        c = Var (InLocal 0)
+        e = Var (InLocal 1)
+        v = Var (InLocal 2)
+        params = [(InLocal 0, WordInt), (InLocal 1, WordInt), (InLocal 2, WordInt)]
+        built = (order yes no => MFn me params WordInt (Let (InLocal 3) WordBool (carried row (SOrder order) [c, e]) (Switch (Var (InLocal 3)) [MCase (OnBool True) yes] (Some no))) False [])
+        goes = (r last => Let (InLocal 4) WordInt r (TailCall (Declared me) [Var (InLocal 4), e, last]))
+        up = goes (carried row SAdd [c, Num 1]) v
+        reads = (f => (range shape f) != Nothing)
+        g1 = check (reads (built OrderGe (Ret v) up)) "a round that stops when its counter is at the end or past it goes over a range"
+        g2 = check (reads (built OrderLt up (Ret v))) "so does one that goes on while it is below the end"
+        g3 = check (not (reads (built OrderGe up (Ret v)))) "one that goes on past its end does not"
+        g4 = check (not (reads (built OrderGe (Ret v) (goes (carried row SAdd [c, Num 2]) v)))) "nor one whose counter goes up by two"
+        g5 = check (not (reads (built OrderGe (Ret v) (goes (carried row SAdd [e, Num 1]) v)))) "nor one whose counter comes from another number"
+        g6 = check (not (reads (built OrderGe (Ret v) (goes (carried row SSub [c, Num 1]) v)))) "nor one whose counter goes down"
+        g7 = check (not (reads (built OrderGe (Ret v) (goes (carried row SAdd [c, Num 1]) (Var (InLocal 4)))))) "nor one that changes another of its parameters"
+        g8 = check (not (reads (built OrderGe (Ret v) (Let (InLocal 5) WordInt (Call (Declared me) [c, e, v]) up)))) "nor one that calls itself before its last act"
+        f1 = built OrderGe (Ret v) up
+        f2 = built OrderGe (Ret (Var (InLocal 3))) up
+        gives = (f => (maybe list (range shape f)) map (sh => value left f sh))
+        g9 = check ((gives f1) == [Some v] and (gives f2) == [Nothing]) "what the last round gives is a value every round has"
+        seen = (ways held => RegionSeen (ElemWord 32 False) ways (Var (InLocal 8)) held)
+        four = (InLocal 6, seen [GoneWhole] [Num 0, Num 4])
+        five = (InLocal 7, seen [GoneWhole] [Num 0, Num 5])
+        table = (InLocal 7, seen [GoneWhole, GoneWhole] [Num 0, Num 4, Num 0, Num 5])
+        g10 = check ((axes alike [four, five]) == (Some ([Num 4], [(Num 4, Num 5)]))) "two regions along one axis each are asked to be as many"
+        g11 = check ((axes alike [four, table]) == Nothing) "one along two axes goes along no other of one"
+        boxed = (whole more => flat ((maybe list (range shape f1)) map (sh => flat ((maybe list (range box (names free f1 (InLocal 0)) (sh with rsh_whole = whole) more)) map (bs => rbs_asks bs)))))
+        g12 = check ((boxed (Some (second of pair four)) [four]) == [AskOrder OrderEq c (Num 0)]) "a range over all the places of a region is asked to begin at the first"
+        g13 = check ((boxed Nothing [four, five]) == [AskOrder OrderGe c (Num 0), AskOrder OrderLe e (Num 4), AskOrder OrderEq (Num 4) (Num 5)]) "one over some of them to begin and end at places it has, and the regions to be as many"
+        g1 + g2 + g3 + g4 + g5 + g6 + g7 + g8 + g9 + g10 + g11 + g12 + g13
+
+-- Which kinds a function of every element type gets a copy for (16 R17), by how it reads its variable.
+fn :: kinds copied => Int
+      kinds copied =
+        real = LiesAs (KindIs ElemReal)
+        byte = LiesAs (KindIs (ElemWord 8 False))
+        g1 = check ((copies for AsElement real) and (copies for AsCompared real)) "a real has a copy wherever it is read"
+        g2 = check ((copies for AsElement byte) and (not (copies for AsCompared byte))) "a word has one where it is the element of a tensor, and none where it is compared"
+        g3 = check ((copies for AsCompared (RealFree [])) and (not (copies for AsElement (RealFree [])))) "a value with no real in it has one where it is compared"
+        g1 + g2 + g3
+
+-- Which calls are opened, and which parameters get a copy of their function.
+fn :: calls by size => Int
+      calls by size =
+        small = (n => FnNames [] [] [] n False)
+        g1 = check ((openable row False (small 32)) and not (openable row False (small 33))) "a function is opened where it is called up to the bound, and none above it"
+        g2 = check (not (openable row True (small 1))) "none that may call itself, by whatever way, is opened"
+        g3 = check (not (openable row False ((small 1) with fnn_asks = True))) "nor the entry of a round that asks for what it knows"
+        one = OfSym (Sym 1)
+        ops = program of [MFn one [] WordUnit (Ret NoValue) True [], MFn (VariantOf (Sym 1) 0 OnX64 1) [] WordUnit (Ret NoValue) True []] [one] MapEmpty
+        opens = (set => opens number ops (OpenEnv (key map put MapEmpty 0 ()) set) 0)
+        g4 = check (not (opens Nothing)) "one the run chooses among its variants is called, and not opened"
+        g5 = check ((opens (Some [])) and not (opens (Some [FeatureMask 0 1]))) "in the code of a set that holds none of them it is opened, and in one that holds one it is not"
+        g6 = check ((first slot [AppliedHere, HandedTo one 0]) and not (first slot [AppliedHere, ReadElse])) "a parameter that is applied or handed on alone has copies, and one read any other way has none"
+        g7 = check (not (first slot [])) "nor has one nobody reads"
+        g1 + g2 + g3 + g4 + g5 + g6 + g7
+
+-- How much a step of a stretch is said to do (16 R18), and how many make one.
+fn :: work of steps => Int
+      work of steps =
+        op = OfSym (Sym 1)
+        plain = OfSym (Sym 2)
+        p = program of [MFn op [] WordUnit (Ret NoValue) True [], MFn plain [] WordUnit (Ret NoValue) False []] [op, plain] MapEmpty
+        region = InLocal 1
+        parts = (row numbers "region_read_at") map (k => Prim (RowOp k [OperandRead, OperandRead]) [Var region, Num 0])
+        inview = put at place MapEmpty region (RegionMade (ElemWord 32 False) [GoneWhole] True (Var (InLocal 0)) [Num 0, Num 4])
+        g1 = check ((rhs work p MapEmpty (Call (Declared op) [])) == (Some 1)) "a call of an operation is one step"
+        g2 = check ((rhs work p MapEmpty (Call (Declared plain) [])) == Nothing) "what a call of any other function does is not known"
+        g3 = check ((parts map (r => (rhs work p MapEmpty r) == Nothing)) == [True]) "nor what is read of a region that is not in view"
+        g4 = check ((parts map (r => (rhs work p inview r) != Nothing)) == [True]) "of one in view it is"
+        g5 = check (stretch steps == 16384) "a stretch is of 16 384 steps"
+        g1 + g2 + g3 + g4 + g5
+
+-- What a body of a few statements is once each value known in it stands where it is read (16 R6). Parameter 0 is a pair, 1 a number, 2 a truth value.
+fn :: values written => Int
+      values written =
+        pair = Var (InLocal 0)
+        n = Var (InLocal 1)
+        b = Var (InLocal 2)
+        params = [(InLocal 0, Counted), (InLocal 1, WordInt), (InLocal 2, WordBool)]
+        became = (gives body => mfn_body (simplify function (program of [] [] MapEmpty) (MFn (OfSym (Sym 1)) params gives body False [])))
+        lets = (k held r rest => Let (InLocal k) held r rest)
+        same = (body => (became WordInt body) == body)
+        read = (how => lets 3 Counted (Make AsTuple [n, Num 7]) (lets 4 WordInt (PartOf (InTuple 2) 1 how (Var (InLocal 3))) (Ret (Var (InLocal 4)))))
+        g1 = check ((became WordInt (read CannotChange)) == (Ret (Num 7))) "a part of a value built here is what it was built with"
+        g2 = check ((became WordInt (read MayChange)) != (Ret (Num 7))) "one that may have been written since is read"
+        g3 = check ((became WordInt (lets 3 Counted (MakeList [n, Num 7]) (lets 4 WordInt (PartOf InList 0 CannotChange (Var (InLocal 3))) (Ret (Var (InLocal 4)))))) == (Ret n)) "the first item of a list written here is the item"
+        g4 = check ((became WordInt (Switch (Num 3) [MCase (OnInt 2) (Ret (Num 10)), MCase (OnInt 3) (Ret (Num 11))] (Some (Ret (Num 12))))) == (Ret (Num 11))) "a choice on a number known is the arm of that number"
+        g5 = check ((became WordInt (Switch (Num 4) [MCase (OnInt 2) (Ret (Num 10)), MCase (OnInt 3) (Ret (Num 11))] (Some (Ret (Num 12))))) == (Ret (Num 12))) "or the way beside the arms when it is none of theirs"
+        g6 = check ((became WordBool (Switch b [MCase (OnBool True) (Ret b)] (Some (Ret b)))) == (Switch b [MCase (OnBool True) (Ret (Truth True))] (Some (Ret (Truth False))))) "in the arm of a truth value the value is that one, and past it the other"
+        worked = (kind x y => lets 3 WordInt (carried row kind [x, y]) (Ret (Var (InLocal 3))))
+        g7 = check ((became WordInt (worked SMul (Num 6) (Num 7))) == (Ret (Num 42))) "two numbers written are reckoned when the program is built"
+        g8 = check (same (worked SMul (Num 4000000000000) (Num 4000000000000))) "a product that may leave a word is left to the run"
+        g9 = check (same (worked SAdd (Num 4000000000000000000) (Num 4000000000000000000))) "so is a sum that may"
+        parts = (p1 p2 made => lets 3 WordInt (PartOf (InTuple 2) 0 CannotChange pair) (lets 4 WordInt (PartOf (InTuple 2) 1 CannotChange pair) (lets 5 Counted (Make made [p1, p2]) (Ret (Var (InLocal 5))))))
+        g10 = check ((became Counted (parts (Var (InLocal 3)) (Var (InLocal 4)) AsTuple)) == (Ret pair)) "a pair made of the parts of a pair, in their order, is that pair"
+        g11 = check ((became Counted (parts (Var (InLocal 4)) (Var (InLocal 3)) AsTuple)) != (Ret pair)) "in another order it is another"
+        g111 = check ((became Counted (parts (Var (InLocal 3)) (Var (InLocal 3)) AsTuple)) != (Ret pair)) "and one made of the first part twice is no pair it was read from"
+        g12 = check ((became Counted (parts (Var (InLocal 3)) (Var (InLocal 4)) (AsCtor (Sym 9)))) != (Ret pair)) "and a value of a constructor is no pair"
+        g13 = check ((became WordInt (lets 3 Counted (Make AsTuple [n, n]) (Ret n))) == (Ret n)) "a value nobody reads is not made"
+        g14 = check (same (lets 3 WordInt (Call (Declared (OfSym (Sym 8))) [n]) (Ret n))) "a call that may act stays, read or not"
+        g15 = check ((became WordBool (lets 3 WordBool (Prim Apart [pair, pair]) (Ret (Var (InLocal 3))))) == (Ret (Truth False))) "a tensor is not apart from itself"
+        g1 + g2 + g3 + g4 + g5 + g6 + g7 + g8 + g9 + g10 + g11 + g111 + g12 + g13 + g14 + g15
+
+-- When two places cannot name one block, by where the value of each came from (16 R13).
+fn :: blocks by origin => Int
+      blocks by origin =
+        a = InLocal 1
+        b = InLocal 2
+        apart = (x y => known apart (put at place (put at place MapEmpty a x) b y) a b)
+        g1 = check ((apart KeptHere (CameFrom 9)) and (apart (CameFrom 9) KeptHere)) "a block made here and given to nobody is no other"
+        g2 = check (apart (GivenOn 1) (GivenOn 2)) "two blocks made here are two"
+        g3 = check ((apart (GivenOn 5) (CameFrom 3)) and not (apart (GivenOn 3) (CameFrom 5))) "a block given on may come back from a later call, and from no earlier one"
+        g4 = check ((apart (CameFrom 3) (GivenOn 5)) and not (apart (CameFrom 5) (GivenOn 3))) "whichever is asked first"
+        g5 = check (not (apart (CameFrom 1) (CameFrom 2))) "two that came from elsewhere may be one"
+        g6 = check (not (known apart MapEmpty a b)) "of a place not noted nothing is known"
+        g1 + g2 + g3 + g4 + g5 + g6
+
+-- What the entry asks of one fact of its round, at the lowest and the highest value of its number (16 R19): the right side of each comparison.
+fn :: entry questions => Int
+      entry questions =
+        root = InLocal 0
+        q = InLocal 1
+        lo = Var (InLocal 2)
+        hi = Var (InLocal 3)
+        ends = (k high => condition asks root 0 k lo high)
+        rights = (asks => flat (asks map (a => (ask_lines a) map (l => line_rhs l))))
+        order = (kind a b => carried row (SOrder kind) [a, b])
+        g1 = check ((list len (ends (StaysWord q) lo)) == 2) "a number that stays is asked to be a word once, at its two sides"
+        g2 = check ((list len (ends (StaysWord q) hi)) == 4) "one that moves is asked at its first value and at its last"
+        g3 = check ((rights (ends (PlaceInside q 0 (SizeIs (Num 9))) hi)) == [order OrderGe lo (Num 0), order OrderLt hi (Num 9)]) "a place is asked not to be below zero, and to be inside the size"
+        g4 = check ((list len (ends (SumStaysWord q (InLocal 4)) hi)) == 8) "a sum with a word is asked to be a word at both ends, added and taken away"
+        k = StaysWord q
+        g5 = check ((facts once [Fact k False, Fact k True]) == [Fact k True]) "a fact two statements ask is asked once, as far as the one that goes furthest"
+        g6 = check ((facts once [Fact k False, Fact (StaysWord root) True]) == [Fact k False, Fact (StaysWord root) True]) "one the last round does not ask is asked no further than the round before it"
+        left = RowsLeft RowsUp (Var q) hi 0 q 1
+        quick = (pace => list len (few rounds asked (Bounds (put at place MapEmpty q (MovesBy RowsUp pace)) left []) (InLocal 5) root 0))
+        g7 = check ((quick 8) == 1) "a number that goes faster than the counter asks that the rounds are few enough for it"
+        g8 = check ((quick 1) == 0) "one that goes as fast asks nothing more: the count says it"
+        g1 + g2 + g3 + g4 + g5 + g6 + g7 + g8
+
+-- How a function value is read says whether its parameter is a slot a copy is made for (16 R7).
+fn :: slots by use => Int
+      slots by use =
+        g = Var (InLocal 0)
+        n = Var (InLocal 1)
+        m = OfSym (Sym 8)
+        known = (r => list every (rhs uses r) (u => (use of pair u) != ReadElse))
+        g1 = check (not (first slot [AppliedHere, ReadElse]) and first slot [AppliedHere, HandedTo m 0]) "a parameter read any other way than applied or handed on is no slot"
+        g2 = check (not (first slot [])) "one nobody applies or hands on is no slot"
+        g3 = check ((rhs uses (Closure m [n, g])) == [(InLocal 1, HandedTo m 0), (InLocal 0, HandedTo m 1)]) "what a function value takes is handed to the first parameters of its code"
+        g4 = check ((rhs uses (Call (Declared m) [n, g])) == [(InLocal 1, HandedTo m 0), (InLocal 0, HandedTo m 1)]) "what a call gives is handed to the parameters in their order"
+        g5 = check (not (known (Make AsTuple [g, n])) and not (known (MakeList [g]))) "one put in a value is read otherwise"
+        t = Slots (key map put (key map put MapEmpty 1 [True, True]) 2 [False])
+        g6 = check ((slot open t 1 1) and not (slot open t 2 0) and not (slot open t 2 1)) "a slot nothing is known of is not open"
+        g1 + g2 + g3 + g4 + g5 + g6
+
+-- What every round reads the same is read before the first one (16 R12): only a part that cannot change, of a value that stays.
+fn :: parts before => Int
+      parts before =
+        kept = places added places none [InLocal 0]
+        after = TailCall (Declared (OfSym (Sym 1))) [Var (InLocal 0), Var (InLocal 3)]
+        got = (how at => list len (read once (Let (InLocal 3) WordInt (PartOf (InTuple 2) 0 how (Var at)) after) kept []))
+        g1 = check ((got CannotChange (InLocal 0)) == 1) "a part of a value that stays is read once"
+        g2 = check ((got CannotChange (InLocal 1)) == 0) "one of a value the round replaces is read in each round"
+        g3 = check ((got MayChange (InLocal 0)) == 0) "so is one that may be written between two rounds"
+        g4 = check ((list len (read once (Let (InLocal 3) Counted (PartOf (InTuple 2) 0 CannotChange (Var (InLocal 0))) (Let (InLocal 4) WordInt (PartOf (InTuple 2) 1 CannotChange (Var (InLocal 3))) after)) kept [])) == 2) "a part of a part read once is read once too"
+        g5 = check ((state counted (State, (InLocal 0, Counted))) and not (state counted (State, (InLocal 0, WordInt)))) "a state held on the heap is worth a round of its own, a number is not"
+        g1 + g2 + g3 + g4 + g5
+
+-- The rows of a turn, the rows left for a counter, and the statements a turn can hold (16 R18).
+fn :: width of turns => Int
+      width of turns =
+        q = Var (InLocal 1)
+        n = Var (InLocal 2)
+        t = InLocal 3
+        wide = (tg_versions linux x86) filter (v => (ver_registers v) > 0)
+        full = (v => (ver_registers v) * (ver_register_bytes v))
+        g1 = check ((list len wide) > 0 and list every wide (v => (width fitted 8 v (0, (full v) / 4)) == 4)) "a turn takes as many rows as the values alive have registers for"
+        g2 = check (list every wide (v => (width fitted 2 v (0, (full v) / 4)) == 2)) "and no more than the target has in flight"
+        g3 = check (list every wide (v => (width fitted 8 v (0, 2 * (full v))) == 1)) "one row at least"
+        g4 = check ((left by order RowsUp 2 OrderLt q n t) == (Some (RowsLeft RowsUp q n 0 t 2)) and (left by order RowsUp 2 OrderLe q n t) == (Some (RowsLeft RowsUp q n 1 t 2))) "a counter that goes up to its end stops there, and one that takes the end too goes one further"
+        g5 = check ((left by order RowsUp 1 OrderNe q n t) == (Some (RowsLeft RowsUp q n 0 t 1)) and (left by order RowsUp 2 OrderNe q n t) == Nothing) "one that stops only at its end may pass it, unless it goes by one"
+        g6 = check ((left by order RowsUp 1 OrderGt q n t) == Nothing and (left by order RowsDown 1 OrderLt q n t) == Nothing) "one that goes away from its end is none"
+        none = program of [] [] MapEmpty
+        g7 = check ((line kind none (Call (Declared (OfSym (Sym 8))) [n])) == KeepsOneRow) "a call that may act keeps one row a turn"
+        g8 = check ((line kind none (carried row SXor [n, n])) == ForEachRow) "a value worked out is worked out for each row"
+        g1 + g2 + g3 + g4 + g5 + g6 + g7 + g8
+
+-- Whether the one parameter of the first function of a program is a slot, by the walk of every use (16 R7).
+fn :: slot stays MProgram => Bool
+      slot stays p =
+        rows = (key map pairs (mp_fns p)) fold (acc kf => key map put acc (first of pair kf) (names in p (second of pair kf))) MapEmpty
+        table = (key map pairs (mp_fns p)) fold (acc kf => key map put acc (first of pair kf) (uses in (second of pair kf))) MapEmpty
+        slot open (slots found p rows table (Slots MapEmpty)) 0 0
+
+fn :: slots followed => Int
+      slots followed =
+        f = OfSym (Sym 1)
+        m = OfSym (Sym 2)
+        g = Var (InLocal 0)
+        sig = MSig [IsValue] IsValue
+        does = (name body => MFn name [(InLocal 0, Counted)] Counted body False [])
+        hands = (to => does f (TailCall (Declared to) [g]))
+        applies = (name => does name (TailCall (Through g sig) [Num 1]))
+        holds = (fs => slot stays (program of fs [f] MapEmpty))
+        g1 = check ((holds [applies f]) and (holds [hands m, applies m])) "a parameter that is applied, there or where it is handed to, is a slot"
+        g2 = check (not (holds [hands (OfSym (Sym 7))])) "one handed to a function nothing is known of is none"
+        g3 = check (not (holds [hands m, applies m, applies (VariantOf (Sym 2) 0 OnX64 1)])) "nor one handed to an operation with a variant for a processor, whose code the run chooses"
+        anew = does f (Let (InLocal 4) Counted (Call (Through g sig) [Num 1]) (Let (InLocal 3) Counted (Closure m []) (TailCall (Declared f) [Var (InLocal 3)])))
+        g4 = check (not (holds [anew, applies m])) "nor one the round gives a value made again"
+        g5 = check (((row numbers "may_wait") map (k => rhs uses (Prim (RowOp k [OperandRead]) [g]))) == [[(InLocal 0, AppliedHere)]]) "the question whether a function waits applies it"
+        g1 + g2 + g3 + g4 + g5
+
+-- What is read back out of what it was put in, and which call through a value is the call of its function (16 R6).
+fn :: values crossed => Int
+      values crossed =
+        m = OfSym (Sym 8)
+        n = Var (InLocal 1)
+        el = ElemWord 8 False
+        params = [(InLocal 0, RealWord), (InLocal 1, WordInt), (InLocal 2, Counted), (InLocal 5, Lanes el 16)]
+        became = (p body => mfn_body (simplify function p (MFn (OfSym (Sym 1)) params Counted body False [])))
+        none = program of [] [] MapEmpty
+        lets = (k held r rest => Let (InLocal k) held r rest)
+        calls = (sig => lets 3 Counted (Closure m []) (lets 4 Counted (Call (Through (Var (InLocal 3)) sig) [n]) (Ret (Var (InLocal 4)))))
+        taker = (ps => program of [MFn m ps Counted (Ret (Text "")) False []] [m] MapEmpty)
+        plain = MSig [IsValue] IsValue
+        g1 = check ((became (taker [(InLocal 0, WordInt)]) (calls plain)) != (calls plain)) "a function value given all its function takes is the call of it"
+        g2 = check ((became (taker [(InLocal 0, WordInt), (InLocal 1, WordInt)]) (calls plain)) == (calls plain)) "one given fewer than its function takes stays a function value"
+        g3 = check ((became (taker [(InLocal 0, RealWord)]) (calls (MSig [IsAsked] IsValue))) == (calls (MSig [IsAsked] IsValue))) "so does one asked how it takes a real, of a function that takes it as a real"
+        g4 = check ((became none (lets 3 Counted (Prim (RealHeld IsAsked) [Var (InLocal 0)]) (lets 4 RealWord (Prim (RealRead IsAsked) [Var (InLocal 3)]) (Ret (Var (InLocal 4)))))) == (Ret (Var (InLocal 0)))) "a real taken out of the block it was put in is the real"
+        g5 = check ((became none (lets 3 RealWord (Prim (RealRead IsAsked) [Var (InLocal 2)]) (lets 4 Counted (Prim (RealHeld IsAsked) [Var (InLocal 3)]) (Ret (Var (InLocal 4)))))) == (Ret (Var (InLocal 2)))) "the block of a real read out of a block is that block"
+        g6 = check ((became none (lets 3 Counted (Prim (ListGrown AtBack OperandGiven) [Var (InLocal 2)]) (Ret (Var (InLocal 3))))) == (Ret (Var (InLocal 2)))) "a list joined to one with no item is the list"
+        grouped = (between => lets 3 (TensorOf el) (TensorMade el MadeLanes [Var (InLocal 5)]) (between (lets 4 (Lanes el 16) (OnLanes LanesRead [Var (InLocal 3), Num 0, Num 0, Num 1]) (Ret (Var (InLocal 4))))))
+        g7 = check ((became none (grouped (b => b))) == (Ret (Var (InLocal 5)))) "lanes made into a tensor and read whole are the lanes"
+        shared = grouped (b => Let Unread WordUnit (Call (Declared m) [Var (InLocal 3)]) b)
+        g8 = check ((became none shared) == shared) "lanes of a tensor another function was given since are read"
+        g1 + g2 + g3 + g4 + g5 + g6 + g7 + g8
+
+-- What a round carries, and whether that is worth an entry and a round (16 R12); and which functions are one (06, `one for each code`).
+fn :: state of rounds => Int
+      state of rounds =
+        me = OfSym (Sym 5)
+        params = [(InLocal 0, Counted), (InLocal 1, WordInt)]
+        ended = (a rest => Switch (Var (InLocal 1)) [MCase (OnInt 0) (Ret a)] (Some rest))
+        summing = MFn me params WordInt (Let (InLocal 4) WordInt (PartOf (InTuple 2) 0 CannotChange (Var (InLocal 0))) (ended (Var (InLocal 4)) (Let (InLocal 3) WordInt (carried row SAdd [Var (InLocal 1), Var (InLocal 4)]) (TailCall (Declared me) [Var (InLocal 0), Var (InLocal 3)])))) False []
+        g1 = check ((list len (entry and round summing (recursion shape summing))) == 2) "what every round reads the same is read once, in the entry"
+        growing = MFn me params Counted (ended (Var (InLocal 0)) (Let (InLocal 2) Counted (Prim (ListGrown AtBack OperandGiven) [Var (InLocal 0), Num 1]) (Let (InLocal 3) WordInt (carried row SAdd [Var (InLocal 1), Num 1]) (TailCall (Declared me) [Var (InLocal 2), Var (InLocal 3)])))) False []
+        g2 = check ((recursion shape growing) == [State, Counter]) "a list with one item more is a state, a number one more is a count"
+        stops = (k gives => MFn (OfSym (Sym k)) params gives (Stop "no such value") False [])
+        alone = (gives => same code (program of [stops 1 WordInt, stops 2 gives] [] MapEmpty) 1 0 (stops 1 WordInt))
+        g3 = check ((alone WordInt) and not (alone WordBool)) "two functions of one body are one, and not when they give values of two types"
+        g1 + g2 + g3
+
+-- What nobody knows may wait (16 R15).
+fn :: waits unknown => Int
+      waits unknown =
+        none = program of [] [] MapEmpty
+        g1 = check ((atom waits MapEmpty none MapEmpty (Var (InLocal 0))) == (Some FnUnknown)) "a value of which no function is known may wait"
+        g2 = check ((node waits none (call nodes none) MapEmpty (NodeWidth 1)) == [FnUnknown]) "so may the values of so many arguments, whichever is applied"
+        g1 + g2
+
+-- A round of a counter that goes up to an end, with a way out by a truth value every round has or none, and a call of an operation at each place.
+fn :: counted by hand Bool [(MBody => MBody)] => MFn
+      counted by hand leaves before =
+        me = OfSym (Sym 1)
+        up = Let Unread WordUnit (Call (Declared (OfSym (Sym 3))) []) (Let (InLocal 4) WordInt (carried row SAdd [Var (InLocal 0), Num 1]) (TailCall (Declared me) [Var (InLocal 4), Var (InLocal 1), Var (InLocal 2)]))
+        out = (leaves) ->
+          | True => Switch (Var (InLocal 2)) [MCase (OnBool True) (Ret NoValue)] (Some up)
+          | False => up
+        goes = before fold (acc f1 => f1 acc) out
+        MFn me [(InLocal 0, WordInt), (InLocal 1, WordInt), (InLocal 2, WordBool)] WordUnit (Let (InLocal 3) WordBool (carried row (SOrder OrderGe) [Var (InLocal 0), Var (InLocal 1)]) (Switch (Var (InLocal 3)) [MCase (OnBool True) (Ret NoValue)] (Some goes))) False []
+
+-- A round that reads and writes one place of a region each time; with ways out, each a choice before that, whose other way goes on.
+fn :: filled by hand MName [(MBody => MBody)] => MFn
+      filled by hand m outs =
+        el = ElemWord 4 False
+        acts = ((row numbers "region_read_at") map (k => TurnLine (InLocal 5) WordInt (row called k [Var (InLocal 8), Var (InLocal 0)]))) :: ((row numbers "region_written_at") map (k => TurnLine Unread WordUnit (row called k [Var (InLocal 8), Var (InLocal 0), Var (InLocal 5)]))) :: [TurnLine (InLocal 4) WordInt (carried row SAdd [Var (InLocal 0), Num 1])]
+        goes = lines body acts (TailCall (Declared m) [Var (InLocal 4), Var (InLocal 1), Var (InLocal 2), Var (InLocal 9)])
+        sees = Let (InLocal 8) (RegionOf el) (RegionMade el [GoneWhole] True (Var (InLocal 2)) [Num 0, Var (InLocal 1)]) (outs fold (acc f1 => f1 acc) goes)
+        MFn m [(InLocal 0, WordInt), (InLocal 1, WordInt), (InLocal 2, TensorOf el), (InLocal 9, WordBool)] WordInt (Let (InLocal 3) WordBool (carried row (SOrder OrderGe) [Var (InLocal 0), Var (InLocal 1)]) (Switch (Var (InLocal 3)) [MCase (OnBool True) (Ret (Num 0))] (Some sees))) False []
+
+-- One for a statement that takes the parts out of a value in one step.
+fn :: parts out at MBody => [()]
+      parts out at b =  b ->
+        | Let _ _ (Unpack _ _ _ _ _) _ => [()]
+        | otherwise => []
+
+-- Where one rule alone decides: written by hand, so that no other refuses the same first.
+fn :: rules alone => Int
+      rules alone =
+        me = OfSym (Sym 1)
+        two = OfSym (Sym 2)
+        bare = program of [] [] MapEmpty
+        at0 = Var (InLocal 0)
+        at1 = Var (InLocal 1)
+        -- R12, R16: a call of itself that is not the last act
+        far = MFn me [(InLocal 0, Counted)] WordInt (Let (InLocal 1) WordInt (Call (Declared me) [at0]) (Ret at1)) False []
+        a1 = check ((list len (entry and round far [State])) == 1) "a function that does something after it calls itself is no entry and round"
+        turned = (rest => Let (InLocal 4) WordInt (carried row SAdd [at0, Num 1]) (rest (TailCall (Declared me) [Var (InLocal 4), at1])))
+        walks = (rest => MFn me [(InLocal 0, WordInt), (InLocal 1, WordInt)] WordInt (Let (InLocal 3) WordBool (carried row (SOrder OrderGe) [at0, at1]) (Switch (Var (InLocal 3)) [MCase (OnBool True) (Ret (Num 0))] (Some (turned rest)))) False [])
+        a2 = check ((range shape (walks (b => b))) != Nothing and (range shape (walks (b => Let (InLocal 5) WordInt (Call (Declared me) [Var (InLocal 4), at1]) b))) == Nothing) "a round that calls itself for the next place, and once more as its last act, goes over no range"
+        -- R15: who may wait
+        waits = (b => key map has (functions waiting (program of [MFn me [(InLocal 0, WordInt), (InLocal 1, Counted)] WordInt b False [], MFn two [(InLocal 0, WordInt)] WordInt (Ret at0) False []] [me] MapEmpty)) (node key (NodeFn 0)))
+        a3 = check (waits (Let (InLocal 2) WordInt (Call (Through at1 (MSig [IsValue] IsValue)) [at0]) (Ret (Var (InLocal 2))))) "a function that applies a value it was given may wait"
+        a4 = check (waits (TailCall (Through at1 (MSig [IsValue] IsValue)) [at0])) "so may one that applies it as its last act"
+        offers = (x => (row numbers "range_offered") map (k => Let (InLocal 3) Counted (row called k [Num 0, at0, Truth False, x]) (Ret (Num 0))))
+        a5 = check (((offers at1) map (b => waits b)) == [True]) "and one that has a row run it"
+        a6 = check (((offers (Var (InLocal 2))) map (b => waits (Let (InLocal 2) Counted (Closure two []) b))) == [False]) "one that has a row run a value it made itself waits when that one does"
+        -- R16: what a round does at a place
+        el = ElemWord 4 False
+        lies = put at place MapEmpty (InLocal 8) (RegionSeen el [GoneWhole] (Var (InLocal 2)) [Num 0, at1])
+        hand = counted by hand False []
+        steps = (ls => list len (maybe list (steps read hand (InLocal 0) 1 (PlaceWork [] ls (TailCall (Declared (mfn_name hand)) [])) lies)))
+        reads = (i => (row numbers "region_read_at") map (k => TurnLine (InLocal 5) WordInt (row called k [Var (InLocal 8), i])))
+        writes = (i => (row numbers "region_written_at") map (k => TurnLine Unread WordUnit (row called k [Var (InLocal 8), i, Var (InLocal 5)])))
+        a7 = check ((steps ((reads at0) :: (writes at0))) == 1) "a round that reads and writes a region where its counter says is steps at that place"
+        a8 = check ((steps ((reads at1) :: (writes at0))) == 0) "one that reads it at another number is not"
+        a9 = check ((steps ((reads at0) :: (writes at1))) == 0) "nor one that writes it at another"
+        a10 = check ((steps (reads at0)) == 0) "nor one that writes nothing at all"
+        sums = (t => [TurnLine (InLocal 6) t (carried row SAdd [Var (InLocal 5), Num 1])])
+        a11 = check ((steps ((reads at0) :: (sums WordInt) :: (writes at0))) == 1 and (steps ((reads at0) :: (sums RealWord) :: (writes at0))) == 0) "nor one that works out a value which is no word"
+        looped = (f => (range as loop (program of [f] [] MapEmpty) f) != Nothing)
+        a12 = check ((looped (filled by hand me [])) and not (looped (filled by hand me [(rest => Switch (Var (InLocal 9)) [MCase (OnBool True) (Ret (Num 0))] (Some rest))]))) "a round that writes a place each time is a loop, and one with a way out in its middle is none"
+        a13 = check (not (looped (filled by hand (UnmetOf me) []))) "nor is the round kept for what the loop does not meet"
+        -- R18: the rows of a turn
+        rows = (g tg => Widening bare tg [] g 0 MapEmpty MapEmpty [])
+        a14 = check ((turn width (rows 4 (wasi wasm)) [] [] hand) == 4) "a turn has the rows its operation is written for, whatever the target"
+        acts = [TurnLine Unread WordUnit (Call (Declared (OfSym (Sym 9))) [])]
+        a15 = check ((list len (maybe list (turn rows (rows 2 (linux x86)) acts [True]))) == 0) "a statement that acts is not done for several rows, be it before one that can stop"
+        a16 = check ((lines to last stop [False, True, False]) == 2 and (lines to last stop [False]) == 0) "the statements up to the last that can stop are done row after row"
+        -- R4: the parts of a value at its last use
+        part = (k rest => Let (InLocal (k + 1)) Counted (PartOf (InTuple 2) k CannotChange at0) rest)
+        more = (k rest => Let Unread WordUnit (Inc (Var (InLocal k))) rest)
+        swapped = MFn me [(InLocal 0, Counted)] Counted (part 0 (part 1 (more 1 (more 2 (Let (InLocal 3) Counted (Make AsTuple [Var (InLocal 2), at1]) (Let Unread WordUnit (Dec at0) (Ret (Var (InLocal 3))))))))) False []
+        a17 = check ((list len (m sites (parts taken (var facts swapped) (mfn_body swapped)) (b => parts out at b))) == 1) "the parts of a value let go just after they are read are taken out of it in one step"
+        -- R17: the kinds a name is written with
+        real = LiesAs (KindIs ElemReal)
+        named = (ks => program of [MFn me [] WordInt (Ret (Num 0)) False [], MFn two [] WordInt (TailCall (Declared (ForKinds me ks)) []) False []] [] MapEmpty)
+        coded = (ks => (maybe list (code for kinds (named ks) (KindReads (key map grouped MapEmpty 0 (VarRead 0 AsElement))) two)) map (f => mfn_body f))
+        a18 = check ((coded [(0, real), (1, real)]) == [TailCall (Declared (ForKinds me [(0, real)])) []] and (coded [(1, real)]) == [TailCall (Declared me) []]) "a call goes to the copy for the kinds its function reads, and to the function itself where it reads none of them"
+        -- R7: what is handed on is a slot as long as the one it goes to is
+        handing = (u => slots held (named []) (key map put (key map put MapEmpty 0 (FnUses [[HandedTo two 0]] [])) 1 (FnUses [[u]] [])) (Slots MapEmpty) (Slots (key map put (key map put MapEmpty 0 [True]) 1 [u != ReadElse])))
+        a19 = check ((slot open (handing AppliedHere) 0 0) and not (slot open (handing ReadElse) 0 0)) "a parameter handed to one that is no slot is none, and to one that is only applied is one"
+        a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + a13 + a14 + a15 + a16 + a17 + a18 + a19
+
+-- What is no loop, no step of one, and no round to cut into stretches (16 R10, R16, R18).
+fn :: refused rounds => Int
+      refused rounds =
+        op = MFn (OfSym (Sym 3)) [] WordUnit (Ret NoValue) True []
+        plain = counted by hand False []
+        leaver = counted by hand True []
+        among = (f more => program of ([f, op] :: more) [] MapEmpty)
+        g1 = check ((stretched (among leaver []) leaver) != Nothing) "a round with a way out that is the same at every place is cut into stretches"
+        g2 = check ((stretched (among leaver [leaver with mfn_name = StretchOf (mfn_name leaver)]) leaver) == Nothing) "and once: the round that has its stretch is not cut again"
+        busy = counted by hand True [(b => Let Unread WordUnit (Call (Declared (OfSym (Sym 3))) []) b)]
+        g3 = check ((stretched (among busy []) busy) == Nothing) "nor one that does more than work a value out before it leaves"
+        bodies = (maybe list (stretched (among leaver []) leaver)) map (fg => mfn_body (first of pair fg))
+        zeros = flat (bodies map (b => m sites b (x => zero places (InLocal 0) x)))
+        g4 = check ((list len zeros) == 1 and list every zeros (y => list any bodies (b => list contains (m sites b (x => choices on x)) y))) "the number a stretch begins at is asked not to be below zero"
+        moment = (row numbers "told") map (k => TurnLine (InLocal 1) WordBool (Prim (RowOp k [OperandRead]) [Num 1]))
+        steady = TurnLine (InLocal 1) WordBool (carried row (SOrder OrderGe) [Num 1, Num 2])
+        g5 = check ((moment map (l => says when (places told [l]) (Var (InLocal 1), True))) == [True] and not (says when (places told [steady]) (Var (InLocal 1), True))) "only a question whose answer moves is asked between two stretches"
+        empty = plain with mfn_body = (Let (InLocal 3) WordBool (carried row (SOrder OrderGe) [Var (InLocal 0), Var (InLocal 1)]) (Switch (Var (InLocal 3)) [MCase (OnBool True) (Ret NoValue)] (Some (Let (InLocal 4) WordInt (carried row SAdd [Var (InLocal 0), Num 1]) (TailCall (Declared (mfn_name plain)) [Var (InLocal 4), Var (InLocal 1), Var (InLocal 2)])))))
+        g6 = check ((range as loop (among empty []) empty) == Nothing) "a round that writes nothing is no loop"
+        seen = (xs => region staying (round viewed plain (InLocal 0)) (TurnLine (InLocal 6) (RegionOf ElemReal) (RegionMade ElemReal [GoneWhole] True (Var (InLocal 2)) xs)))
+        g7 = check ((list len (seen [Num 0, Var (InLocal 1)])) == 1 and (list len (seen [Var (InLocal 0), Num 4])) == 0) "a region is one the round goes along only when its form and its numbers stay"
+        g8 = check ((word row SAnd WordBool) and not (word row SNot WordBool)) "a step on truth values is one that gives a truth value"
+        ordered = (el => loop_order (loop ordered (MLoop [Num 4, Num 5] [0, 1] [StepRead (Var (InLocal 0)) el (AtAxes [WholeOf 0])] [LoopOut (MOut Number (AtAxes []) (Some ReduceSum)) el (ArgStep 0)])))
+        g9 = check ((ordered ElemReal) == [0, 1] and (ordered (ElemWord 64 True)) == [1, 0]) "a sum of reals over two indices keeps the order it is written in, a sum of numbers goes the way its reads step"
+        unit = IdemCode (Sym 5)
+        spelt = (m => name for kinds (program of [MFn unit [] WordUnit (Ret NoValue) False []] [] MapEmpty) (KindReads (key map grouped MapEmpty 0 (VarRead 0 AsElement))) (Sym 5) [(0, LiesAs (KindIs ElemReal))] m)
+        g10 = check ((spelt unit) == (ForKinds unit [(0, LiesAs (KindIs ElemReal))]) and (spelt (IdemCode (Sym 6))) == (IdemCode (Sym 6))) "a unit of a function written for a kind is written for that kind, and no other function is"
+        table = OfSym (Sym 7)
+        formed = ForForms table [(0, [GoneWhole])]
+        passed = [(InLocal 1, TensorOf ElemReal), (InLocal 2, WordInt), (InLocal 3, WordInt)]
+        again = (r => MFn formed passed WordUnit (Let (InLocal 4) (RegionOf ElemReal) r (TailCall (Declared formed) (passed map (pt => Var (first of pair pt))))) False [])
+        made = again (RegionMade ElemReal [GoneWhole] True (Var (InLocal 1)) [Var (InLocal 2), Var (InLocal 3)])
+        back = mfn_body (form sent back (program of [made, MFn table [(InLocal 0, RegionOf ElemReal)] WordUnit (Ret NoValue) False []] [] MapEmpty) made)
+        g11 = check ((list len (m sites back (b => loops.self called table b))) == 1 and (list len (m sites back (b => loops.self called formed b))) == 0) "a copy for a form that makes its region anew each round goes back to the function it was made of"
+        g1 + g2 + g3 + g4 + g5 + g6 + g7 + g8 + g9 + g10 + g11
+
+-- The places of the questions whether the counter q is not below zero, and the places choices are made on.
+fn :: zero places MPlace MBody => [MPlace]
+      zero places q b =  b ->
+        | Let y _ r _ and r == (carried row (SOrder OrderGe) [Var q, Num 0]) => [y]
+        | otherwise => []
+
+fn :: choices on MBody => [MPlace]
+      choices on b =  b ->
+        | Switch (Var y) _ _ => [y]
+        | otherwise => []
+
+-- A statement of a turn, an arm of a round and the parts of a value, each where a rule says no (16 R4, R16, R18).
+fn :: lines refused => Int
+      lines refused =
+        none = program of [] [] MapEmpty
+        wide = Widening none (linux x86) [] 4 100 (put at place MapEmpty (InLocal 1) (WordPerRow [Num 0, Num 1, Num 2, Num 3])) MapEmpty []
+        lined = (x => (maybe list (line in turn wide (TurnLine (InLocal 3) WordInt (carried row SAdd [x, Num 1])))) map (w => list len (wd_lines w)))
+        g1 = check ((lined (Var (InLocal 2))) == [1] and (lined (Var (InLocal 1))) == [4]) "a statement of the same values in every row is written once in a turn"
+        still = Scalars [] MapEmpty (RoundView MapEmpty (InLocal 0) (OfSym (Sym 1)) [] 1) [] [] [] MapEmpty []
+        writes = still with sc_writes = [RoundWrite (InLocal 2) (ArgStep 0) []]
+        g2 = check ((arms kept still (Some (still, EndsSelf, []))) != Nothing and (arms kept still (Some (writes, EndsSelf, []))) == Nothing) "an arm that writes what the others do not is no step"
+        v = InLocal 0
+        whole = MFn (OfSym (Sym 1)) [(v, Counted)] Counted (Let (InLocal 5) Counted (PartOf (InTuple 2) 0 CannotChange (Var v)) (Ret (Var (InLocal 5)))) False []
+        parted = (reads => unpack one (var facts whole) reads (put at place MapEmpty v [PartUpped 0 (InLocal 5) (InTuple 2) 0]) (UnpacksMade MapEmpty [] []) v)
+        g3 = check ((upm_kept (parted [Num 1])) == [] and (upm_kept (parted [Var v])) == [v]) "parts are taken out only where nothing read after is the value itself"
+        g1 + g2 + g3
+
+-- Which rounds have a bounded copy, and what their entry asks (16 R19).
+fn :: facts refused => Int
+      facts refused =
+        me = OfSym (Sym 1)
+        f = MFn me [(InLocal 0, WordInt), (InLocal 1, WordInt), (InLocal 2, WordInt)] WordInt (Let (InLocal 3) WordBool (carried row (SOrder OrderGe) [Var (InLocal 0), Var (InLocal 1)]) (Switch (Var (InLocal 3)) [MCase (OnBool True) (Ret (Var (InLocal 2)))] (Some (Let (InLocal 5) WordInt (carried row SAdd [Var (InLocal 0), Var (InLocal 1)]) (Let (InLocal 4) WordInt (carried row SAdd [Var (InLocal 0), Num 1]) (TailCall (Declared me) [Var (InLocal 4), Var (InLocal 1), Var (InLocal 2)])))))) False []
+        named = (g m => round named m g)
+        grown = (g => round bounded (program of [g] [mfn_name g] MapEmpty) g)
+        done = grown f
+        g1 = check ((list len (fns of done)) == 3 and (list len (fns of (grown (named f (StretchOf me))))) == 3 and (list len (fns of (grown (named f (CheckedOf me))))) == 1) "a round has its bounded and its checked copy, and a copy of those two kinds is not bounded again"
+        near = put at place MapEmpty (InLocal 2) (InLocal 2, 0)
+        axes = MAxes (OfTensor Nothing) [AtIndex (Var (InLocal 2)) Nothing]
+        t = InLocal 7
+        reads = (staying => rhs facts near staying MapEmpty (TensorRead ElemReal (Var t) axes))
+        writes = (staying => rhs facts near staying MapEmpty (TensorWrite ElemReal (Var t) axes (Var (InLocal 8))))
+        stays = put at place MapEmpty t (TensorOf ElemReal)
+        g2 = check ((reads stays) == [PlaceInside (InLocal 2) 0 (SizeOf t (OfAxis 0))] and (writes stays) == (reads stays) and (reads MapEmpty) == [] and (writes MapEmpty) == []) "only the size of a tensor that stays is asked, read or written"
+        g3 = check ((sum facts MapEmpty (Some SAdd) (InLocal 0) True (InLocal 1) False) == []) "a sum with a number worked out in the round is not asked"
+        asker = maybe list (fn named done me)
+        g4 = check ((list len (flat (asker map (e => m sites (mfn_body e) (b => count tested b))))) == 1) "the count of the rounds is asked not to be below zero"
+        knowing = (maybe list (number of done (BoundedOf me))) fold (acc k => (maybe list (fn at done k)) fold (p g => body replaced p k (g with mfn_known = [StaysWord (InLocal 2)])) acc) done
+        g5 = check ((asker map (e => (entry again knowing (_ => True) e) == e)) == [True]) "a round that says more than its count bounds is not entered by an entry that does not ask it"
+        knower = ranged by hand
+        beside = knower with mfn_name = OfSym (Sym 4), mfn_body = TailCall (Declared (mfn_name knower)) [Var (InLocal 0), Var (InLocal 4), Var (InLocal 5)]
+        lesser = beside with mfn_known = []
+        third = lesser with mfn_name = OfSym (Sym 7)
+        told = (gs => list len (known callers (callers otherwise (program of ([knower] :: gs) [] MapEmpty)) knower))
+        g6 = check ((told [lesser, beside]) == 0 and (told [lesser, third]) == 1) "a call by one that knows the same goes on in what both know, and one by a function that knows nothing is said"
+        g1 + g2 + g3 + g4 + g5 + g6
+
+-- The questions of an entry whether the number of the rounds left is not below zero: that number is a place the entry works out for the counter.
+fn :: count tested MBody => [Int]
+      count tested b =  b ->
+        | Let _ _ (Prim (RowOp k _) ((Var (Inlined _ (InLocal 3))):(Num 0):[])) _ and (row scalar k) == (Some (SOrder OrderGe)) => [1]
+        | otherwise => []
+
+-- What a number does from round to round, by what each call of the round gives it (16 R19).
+fn :: steps agreed => Int
+      steps agreed =
+        up = Some (MovesBy RowsUp 1)
+        far = Some (MovesBy RowsUp 2)
+        same = Some StaysSame
+        g1 = check ((step of all [up, up]) == up and (step of all [up, far]) == Nothing) "a counter goes by one step on every way"
+        g2 = check ((step within [same, up, up]) == up and (step within [same, same]) == same) "a number some ways move and others leave is one that moves"
+        g3 = check ((step within [up, far]) == Nothing) "one that goes by two steps is none"
+        g4 = check ((step within [up, Nothing]) == Nothing) "nor is one that some way gives anew"
+        staying = put at place MapEmpty (InLocal 1) WordInt
+        g5 = check ((words reckoned staying (carried row SAdd [Var (InLocal 1), Var (InLocal 0)])) == [InLocal 1]) "a number that stays is asked a word where the round reckons with it"
+        g6 = check ((at the number (PlaceInside (InLocal 0) 0 (SizeIs (Num 9)))) and not (at the number (PlaceInside (InLocal 0) 1 (SizeIs (Num 9))))) "a place beside a counter that only some rounds read is not asked at its last value"
+        g1 + g2 + g3 + g4 + g5 + g6
+
+-- These functions, and a main that reads a number n and does this.
+fn :: written main [String] [String] => String
+      written main fs uses =  lines (fs :: ["", "fn :: main => ()", "      main =", "        n = str to int \"4\""] :: uses)
+
+-- Which parameters get a copy of their function for a function given (16 R7), and which functions are opened at a call.
+fn :: functions handed => Int
+      functions handed =
+        twice = ["fn :: twice (Int => Int) Int => Int", "      twice f x =", "        | x > 100 => x", "        | otherwise => twice f (f (f x))"]
+        both = ["type Held = Held (Int => Int) Int", "", "fn :: both (Int => Int) Int => Held", "      both f x =", "        | x > 100 => both f (x - 1)", "        | otherwise => Held f (f x)", "", "fn :: given Held => Int", "      given (Held g y) =  (g y) + y"]
+        pass = ["", "fn :: pass (Int => Int) Int => Held", "      pass f x =", "        | x > 50 => pass f (x - 1)", "        | otherwise => both f x"]
+        over = ["", "fn :: over (Int => Int) Int => Int", "      over f x =", "        | x > 50 => over f (x - 1)", "        | otherwise => twice (y => (f y) + 1) x"]
+        along = ["", "fn :: along (Int => Int) Int => Int", "      along f x =", "        | x > 50 => along f (x - 1)", "        | otherwise => twice f x"]
+        long = ["", "fn :: long Int => Int", "      long x =  " + (str join ((int range 1 40 []) map (k => "(x / {k})")) " + ")]
+        g1 = lacks "8" (written main both ["        echo (given (both (y => y + n) 3))"]) "both _ _/for" "a function that puts what it is given in data gets no copy for it (16 R7)"
+        g2 = lacks "8" (written main (both :: pass) ["        echo (given (pass (y => y + n) 3))"]) "pass _ _/for" "nor one that hands it to such a function"
+        g3 = shows "8" (written main (twice :: over) ["        echo (over (y => y + n) 3)"]) "fn over _ _/for" "one that captures it in a function value that applies it does"
+        g4 = shows "8" (written main (twice :: along) ["        echo (along (y => y + n) 3)"]) "fn along _ _/for" "and one that hands it to a function that applies it"
+        g5 = shows "8" (written main long ["        echo ((long n) + (long (n + 1)))"]) "fn long _" "a function of more than the bound stays a call (calls opened)"
+        g1 + g2 + g3 + g4 + g5
+
+-- What is known when the program is built, and what is left to the run (16 R6).
+fn :: values folded => Int
+      values folded =
+        same = ["fn :: same Int => Int", "      same x =  (x > 2) ->", "        | True => x", "        | False => x"]
+        near = ["fn :: near Int => Int", "      near x =  (x > 2) ->", "        | True => x", "        | False => x + 1"]
+        g1 = lacks "8" (written main same ["        echo (same n)"]) "switch" "a choice whose ways are one code is that code (16 R6)"
+        g2 = shows "8" (written main near ["        echo (near n)"]) "switch" "one of two codes is asked"
+        g3 = shows "8" (written main [] ["        echo (n == n)"]) "echo [true]" "a number is equal to itself"
+        g4 = lacks "8" (written main [] ["        x = (int to real n) / 0.0", "        echo (x == x)"]) "echo [true]" "a real may not be: it is asked"
+        g5 = shows "8" (written main [] ["        echo (2 < 3)"]) "echo [true]" "two numbers written are compared when the program is built"
+        g6 = shows "8" (written main [] ["        echo (4000000000000000000 + 4000000000000000000)"]) "prim Int_Int_+ takes 0 [4000000000000000000 4000000000000000000]" "a sum that may leave a word is not folded"
+        g1 + g2 + g3 + g4 + g5 + g6
+
+-- Which loops one after the other are one (16 R5), and which function that calls itself is an entry and a round.
+fn :: spaces joined => Int
+      spaces joined =
+        a = "        a = Tensor[U32 * 4] with 1"
+        g1 = shows "8" (written main [] [a, "        b = Tensor[U32 * 8] with 2", "        a_i = a_i + 1", "        b_i = b_i * 3", "        echo a_(0) b_(0)"]) "loop sizes [8]" "two loops over other spaces stay two"
+        placed = (ls => written main [] ([a, "        b = Tensor[U32 * 4] with 2", "        p = Tensor[Int * 4] with 1"] :: ls :: ["        echo a_(0) b_(0)"]))
+        g2 = prints count "8" (placed ["        b_i = b_i + a_(p_i)", "        a_i = a_i * 3"]) "loop sizes [4]" 2 "a loop that writes what the one before reads at another place stays apart"
+        g8 = prints count "8" (placed ["        a_(p_i) = b_i + 1", "        b_i = a_i * 3"]) "loop sizes [4]" 2 "a loop that reads what the one before writes at another place stays apart"
+        g9 = prints count "8" (placed ["        b_i = a_i * 3", "        a_(p_i) = b_i + 1"]) "loop sizes [4]" 2 "a loop that writes at another place what the one before reads stays apart"
+        g3 = lacks "8" (written main ["fn :: far Int [Int] => Int", "      far i acc =", "        | i > 0 => 1 + (far (i - 1) ([i] :: acc))", "        | otherwise => list len acc"] ["        echo (far n [])"]) "/round" "a function whose call of itself is not its last act has no round of its own (16 R12)"
+        square = ["        a = Tensor[U32 * 4 * 4] with 1", "        b = Tensor[U32 * 4 * 4] with 2", "        c = Tensor[U32 * 4 * 4] with 3"]
+        turned = (ls => written main [] (square :: ls :: ["        echo a_(1, 2) b_(1, 2) c_(1, 2)"]))
+        g4 = prints count "8" (turned ["        a_ij = b_ij + 1", "        c_ij = a_ji * 3"]) "loop sizes [4 4]" 2 "a loop that reads the other way round what the one before writes stays apart"
+        g5 = prints count "8" (turned ["        c_ij = a_ji * 3", "        a_ij = b_ij + 1"]) "loop sizes [4 4]" 2 "so does one that writes what the one before reads the other way round"
+        g6 = prints count "8" (turned ["        a_ij = b_ij + 1", "        c_ij = a_ij * 3"]) "loop sizes [4 4]" 1 "one that reads it where it was written is joined to it"
+        bumped = ["type Tally = mut total: Int", "", "fn :: up Tally Int => ()", "      up c i =", "        | i > 0 =>", "          c.total = (total c) + i", "          up c (i - 1)", "        | otherwise => ()"]
+        g7 = lacks "8" (written main bumped ["        c = Tally 0", "        up c n", "        echo (total c)"]) "fn up _ _/round" "a field that is written is read in each round, and never once before them (16 R12)"
+        g1 + g2 + g3 + g4 + g5 + g6 + g7 + g8 + g9
+
+-- What gets a round of its own: a function that calls itself last and gains by it.
+fn :: gains made => Int
+      gains made =
+        param = [(InLocal 0, Counted)]
+        again = (kept xs => TailCall (Declared (OfSym (Sym 5))) (kept :: [Var (InLocal 3)] :: xs))
+        round = (params kept made => MFn (OfSym (Sym 5)) (params :: [(InLocal 1, WordInt)]) Counted (Switch (Var (InLocal 1)) [MCase (OnInt 0) (Ret NoValue)] (Some (made (Let (InLocal 3) WordInt (carried row SAdd [Var (InLocal 1), Num 1]) (again kept []))))) False [])
+        grown = round param [Var (InLocal 2)] (b => Let (InLocal 2) Counted (Make AsTuple [Var (InLocal 0), Num 1]) b)
+        counting = round [] [] (b => b)
+        parts = (f => list len (fns of (fused program (program of [f] [] MapEmpty))))
+        o5 = check ((parts grown) == 2) "a function that calls itself last and gives itself a value it makes is an entry and a round (16 R12)"
+        o6 = check ((parts counting) == 1) "one that only counts gains nothing by a round of its own, and stays one function"
+        o5 + o6
 
 -- A value rebuilt from all its parts is that value, whatever it was made as, and a round that takes a record apart and makes the next one makes it, and each
 -- of its parts, in the blocks of the one before (FR-COMP-047 points 3 and 4, AC-3).

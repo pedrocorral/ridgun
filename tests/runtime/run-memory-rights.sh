@@ -59,9 +59,9 @@ cat "$tmp/parts.txt"
 grep -q '^FAIL' "$tmp/parts.txt" && bad=1
 said=$(cat "$tmp"/*.said)
 if [ -z "$said" ]; then ok "linker: the builds print nothing"; else no "linker: a build prints: $(printf '%s\n' "$said")"; fi
-if grep -rn 'no-warn' src/main/ridgun --include=*.ridgun | grep -v x86rt > "$tmp/quiet"; then no "linker: an option silences it: $(cat "$tmp/quiet")"; else ok "linker: no option silences it"; fi
+if grep -rn 'no-warn' src/main/ridgun --include=*.ridgun | grep -v 'x86rt\|arm64rt' > "$tmp/quiet"; then no "linker: an option silences it: $(cat "$tmp/quiet")"; else ok "linker: no option silences it"; fi
 # a byte written where a program may not
-sh src/main/runtime/build-linux-x86_64.sh "$tmp/rt.o" > /dev/null && llc -O2 -filetype=obj tests/runtime/rights.ll -o "$tmp/rights.o" || no "writes: the program is not built"
+sh src/main/runtime/build-linux.sh x86_64 "$tmp/rt.o" > /dev/null && llc -O2 -filetype=obj tests/runtime/rights.ll -o "$tmp/rights.o" || no "writes: the program is not built"
 written() { ld -T tests/runtime/program.lds --defsym="rights_place=$1" "$tmp/rights.o" "$tmp/rt.o" -o "$tmp/rights" && timeout 20 "$tmp/rights" > "$tmp/out" 2>&1; echo $?; }
 for place in rights_constant rg_program_main; do
   status=$(written $place 2>/dev/null)

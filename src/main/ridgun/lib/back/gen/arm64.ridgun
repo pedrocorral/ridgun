@@ -1,0 +1,1068 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/gen/arm64.ridgun
+-- Stage 10 for ARM64 with no tool (FR-COMP-043): the `TargetCode` of ARM64, its instructions and their encoder; what makes an
+-- object of them is back/gen/encoding. Every instruction is one word of four bytes, but a jump on a condition in a function too
+-- long for it, which is two. An operation reads its operands in registers and sets one more, so an operand lost to its
+-- result does not arise here as on x86-64. A slot is used where it lies (back/lir/homes): in a register of the row of
+-- common/target, or in a word of the frame, above `x29`. `x16`, `x17` and `x8`, `d0` and `d1` hold a value inside one
+-- statement only: x16 the first operand, a base or a result on its way, x17 the second, an index or a number of bytes too
+-- large for an instruction, x8 a value stored.
+-- The calling rules (16 R1, R8): the C rule of the system (arguments in x0 to x7, the rest on the stack, which the caller takes back);
+-- for a function of the program that of LLVM's `tailcc`: the same places, and the function takes the area of its stack arguments
+-- back as it returns, a multiple of 16 (`stack area`), so that a call in the last place is a jump with any number of
+-- arguments. A call that stands aside leaves x9 to x15 and what the C rule keeps; those of x0 to x7 a slot lies in are saved
+-- beside it. The address a function returns to is in x30, which every call writes: a function with no frame saves
+-- it beside such a call. The stack is a multiple of 16 at every instruction, which the processor asks for.
+-- @implements FR-COMP-043, FR-COMP-047
+-- ============================================================
+
+module :: arm64
+
+import common.compose
+import common.map
+import common.names
+import common.builtins
+import common.target
+import common.repr
+import common.extremes
+import middle.lower.mir
+import back.lir.lir
+import back.gen.symbols
+import back.gen.object
+import back.gen.asm
+import back.gen.select
+import back.gen.encoding
+
+-- ── Instructions ──
+-- The registers are numbers, x0 to x30; 31 is the stack in an address and in a sum with a number, and a word 0 everywhere else.
+-- A place in memory: at a register and a number of bytes, or at a register and another shifted left.
+type A64At = AtBytes Int Int | AtIndex Int Int Int
+
+-- An operation of two words into a third. `OpAdds` and `OpSubs` set the flags too; `OpMulHigh` gives the high word of a signed product.
+type A64Op = OpAdd | OpAdds | OpSub | OpSubs | OpAnd | OpOr | OpXor | OpLeft | OpRight | OpRightSigned | OpMul | OpMulHigh | OpDiv
+
+-- How a word is shifted: left, right with zeros, right with its sign.
+type ShiftWay = ToLeft | ToRight | ToRightSigned
+
+-- How sixteen bits are put in a register: the others 0, all of them turned with the others 1, the others as they were.
+type HalfWay = AmongZeros | AmongOnes | AmongKept
+
+-- `Three o d a b`: d := a o b. `ThreeShifted o d a b w n`: b shifted first. `WithNumber o d a v`: the second is a number (`is added
+-- number`), of a sum or a difference. `WithMask o d a v f`: a number of ones in a pattern, by the bits f that say it (`mask field`), of `and`, `or`, `xor`.
+-- `ShiftNumber w d a n`. `LessProduct d c a b`: d := c - a * b. `HalfPut w d v s`: sixteen bits at 16 * s. `MoveWord d a`.
+-- `PageName d s a`: the page of the address of s plus a; `InPageName d r s a`: d := r and where it lies there. `LoadBytes d p n g`: the n bytes at
+-- p, with their sign when g; `SaveBytes p r n`. `RealLoad x p`, `RealSave p x`. `SavePair a b r o`, `LoadPair a b r o`: two words at r and
+-- o bytes. `PushPair a b n`: the stack down n bytes, and two words there; `PopPair a b n` the other way. `SetWhen c d`: d := 1 when condition c
+-- holds, else 0. `JumpTo l`, `JumpWhen c l`; `JumpZero is r l`: when r is 0, or is not. `CallSym s`, `CallReg r`, `JumpName s`, `JumpReg r`,
+-- `Return`. Of Reals: `RealThree r x a b`, `RealCompare a b`, `RealMove x y`, `RealOfWord x r` and `WordOfReal r x`, the bits moved.
+-- `RecordTo d`: the record of the calling thread, which the thread pointer holds. `Stop`: the instruction that is none.
+-- `NoHome k`: where an instruction needs slot k, which lies nowhere (`home at`): it has no bytes, and the assembler refuses the function.
+type A64Ins = Three A64Op Int Int Int | ThreeShifted A64Op Int Int Int ShiftWay Int | WithNumber A64Op Int Int Int | WithMask A64Op Int Int Int Int | ShiftNumber ShiftWay Int Int Int | LessProduct Int Int Int Int | HalfPut HalfWay Int Int Int | MoveWord Int Int | PageName Int String Int | InPageName Int Int String Int | LoadBytes Int A64At Int Bool | SaveBytes A64At Int Int | RealLoad Int A64At | RealSave A64At Int | SavePair Int Int Int Int | LoadPair Int Int Int Int | PushPair Int Int Int | PopPair Int Int Int | SetWhen Int Int | JumpTo Int | JumpWhen Int Int | JumpZero Bool Int Int | CallSym String | CallReg Int | JumpName String | JumpReg Int | Return | RealThree RealRow Int Int Int | RealCompare Int Int | RealMove Int Int | RealOfWord Int Int | WordOfReal Int Int | RecordTo Int | Stop | NoHome Int
+
+-- The register of a value on its way to memory.
+fn :: x8 => Int
+      x8 =  8
+
+-- The register of the first operand, of a base, and of the code of a function value.
+fn :: x16 => Int
+      x16 =  16
+
+-- The register of the second operand, of an index, and the spare one of an exchange.
+fn :: x17 => Int
+      x17 =  17
+
+-- The bottom of the frame of a function.
+fn :: x29 => Int
+      x29 =  29
+
+-- Where a call puts the address to return to.
+fn :: x30 => Int
+      x30 =  30
+
+-- The register that reads as 0, and forgets what is put there.
+fn :: zero word => Int
+      zero word =  31
+
+-- The stack, by the same number, as a base or in a sum with a number.
+fn :: stack top => Int
+      stack top =  31
+
+-- The registers of the arguments of a call, in order.
+fn :: passing regs => [Int]
+      passing regs =  [0, 1, 2, 3, 4, 5, 6, 7]
+
+-- ── The encoder ──
+
+-- An operation of three registers with none named, as the manual writes it.
+fn :: op word A64Op => Int
+      op word o =  o ->
+        | OpAdd => 0x8B000000
+        | OpAdds => 0xAB000000
+        | OpSub => 0xCB000000
+        | OpSubs => 0xEB000000
+        | OpAnd => 0x8A000000
+        | OpOr => 0xAA000000
+        | OpXor => 0xCA000000
+        | OpLeft => 0x9AC02000
+        | OpRight => 0x9AC02400
+        | OpRightSigned => 0x9AC02800
+        | OpMul => 0x9B007C00
+        | OpMulHigh => 0x9B407C00
+        | OpDiv => 0x9AC00C00
+
+-- The registers of an operation in their bits: the one it sets, the first and the second it reads.
+fn :: regs put Int Int Int Int => Int
+      regs put w d a b =  w or d or (a shl 5) or (b shl 16)
+
+-- The two bits an instruction says its shift by.
+fn :: shift number ShiftWay => Int
+      shift number w =  w ->
+        | ToLeft => 0
+        | ToRight => 1
+        | ToRightSigned => 2
+
+-- The word of a sum or a difference with a number: that of its registers with the bits that say a number follows.
+fn :: number word A64Op => Int
+      number word o =  (op word o) xor 0x1A000000
+
+-- Whether a sum or a difference holds a number in itself: twelve bits, or twelve bits of units of 4096.
+fn :: is added number Int => Bool
+      is added number v =  v >= 0 and (v < 4096 or (v < 16777216 and (v and 4095) == 0))
+
+fn :: added field Int => Int
+      added field v =
+        | v < 4096 => v shl 10
+        | otherwise => ((v shr 12) shl 10) or (1 shl 22)
+
+-- The thirteen bits that say a number `and`, `or` and `xor` hold in themselves: a run of ones, turned round in an element of 2, 4,
+-- 8, 16, 32 or 64 bits that is repeated over the word. Any other number has none.
+fn :: mask field Int => Maybe Int
+      mask field v =
+        | v == 0 or v == (-1) => Nothing
+        | otherwise =>
+          size = element size v 64
+          e = v and (low ones size)
+          n = ones of e 0
+          turn = (int range 0 size []) filter (r => turned right (low ones n) r size == e)
+          turn ->
+            | (r:_) => Some ((element mark size) or (r shl 6) or (n - 1))
+            | [] => Nothing
+
+-- The least element a word repeats, of `size` bits or fewer.
+fn :: element size Int Int => Int
+      element size v size =
+        half = size / 2
+        | size > 2 and (v and (low ones half)) == ((v shr half) and (low ones half)) => element size v half
+        | otherwise => size
+
+-- How many ones v has, over n.
+fn :: ones of Int Int => Int
+      ones of v n =
+        | v == 0 => n
+        | otherwise => ones of (v and (v - 1)) (n + 1)
+
+-- The lowest `size` bits of v turned right by r.
+fn :: turned right Int Int Int => Int
+      turned right v r size =  ((v shr r) or (v shl (size - r))) and (low ones size)
+
+-- The bits that say the size of the element: one of its own for 64, else ones above the number of ones.
+fn :: element mark Int => Int
+      element mark size =
+        | size == 64 => 4096
+        | otherwise => (0 - 2 * size) and 63
+
+-- A number of ones in a pattern in an operation: the bits of the operation with none named, then the pattern.
+fn :: mask word A64Op => Int
+      mask word o =  (op word o) xor 0x18000000
+
+-- Memory of n bytes read or written, a place of a number of bytes counted in units of n.
+fn :: load word Int Bool => Int
+      load word 1 True =  0x39800000
+      load word 1 False =  0x39400000
+      load word 2 True =  0x79800000
+      load word 2 False =  0x79400000
+      load word 4 True =  0xB9800000
+      load word 4 False =  0xB9400000
+      load word _ _ =  0xF9400000
+
+-- The word that stores 1, 2, 4 or 8 bytes, without its registers and its place.
+fn :: save word Int => Int
+      save word n =  n ->
+        | 1 => 0x39000000
+        | 2 => 0x79000000
+        | 4 => 0xB9000000
+        | otherwise => 0xF9000000
+
+-- Whether a number of bytes counts in units of n in the twelve bits an instruction has for it.
+fn :: is counted off Int Int => Bool
+      is counted off o n =  o >= 0 and o % n == 0 and o / n < 4096
+
+-- An access of n bytes by register r at a place, as `load word` and `save word` give it: a number of bytes in units of n, or one of nine
+-- bits with its sign, or a register.
+fn :: access word Int Int A64At Int => Int
+      access word w r at n =  at ->
+        | AtBytes b o and is counted off o n => w or r or (b shl 5) or ((o / n) shl 10)
+        | AtBytes b o => (w xor 0x01000000) or r or (b shl 5) or ((o and 511) shl 12)
+        | AtIndex b i 0 => (w xor 0x01000000) or 0x00206800 or r or (b shl 5) or (i shl 16)
+        | AtIndex b i _ => (w xor 0x01000000) or 0x00207800 or r or (b shl 5) or (i shl 16)
+
+-- Two words at a register and a number of bytes, in units of 8 in seven bits with their sign.
+fn :: pair word Int Int Int Int Int => Int
+      pair word w a b r o =  w or a or (r shl 5) or (b shl 10) or (((o / 8) and 127) shl 15)
+
+-- The word of an operation on two reals, without its registers.
+fn :: real word RealRow => Int
+      real word r =  r ->
+        | RealAdd => 0x1E602800
+        | RealSub => 0x1E603800
+        | RealMul => 0x1E600800
+        | RealDiv => 0x1E601800
+        | RealOrder _ => 0x1E602000
+
+-- The conditions of ARM64 for the comparisons of L; a condition and its opposite differ in the low bit.
+fn :: cond number CondOp => Int
+      cond number c =  c ->
+        | IsEq => 0
+        | IsNe => 1
+        | IsLt => 11
+        | IsLe => 13
+        | IsGt => 12
+        | IsGe => 10
+        | IsBelow => 3
+
+-- The condition of two operands in the other order.
+fn :: turned number Int => Int
+      turned number cc =  cc ->
+        | 11 => 12
+        | 12 => 11
+        | 13 => 10
+        | 10 => 13
+        | 3 => 8
+        | otherwise => cc
+
+-- The condition of two Reals compared; none holds, but "not equal", when either is not a number.
+fn :: real cond OrderKind => Int
+      real cond k =  k ->
+        | OrderEq => 0
+        | OrderNe => 1
+        | OrderGt => 12
+        | OrderGe => 10
+        | OrderLt => 4
+        | OrderLe => 9
+
+-- An instruction of one word, with no address for the link to write.
+fn :: one word Int => Encoded
+      one word w =  Encoded (little bytes w 4) []
+
+-- An instruction with a field of its own for what it reaches.
+fn :: reaching word Int CodeRef RelKind Int => Encoded
+      reaching word w aim kind add =  Encoded (little bytes w 4) [EncRef 0 aim kind add]
+
+-- A jump on a condition, given its word and that of the opposite. In a function of n items, whose instructions of one word reach no
+-- farther than 4 * n bytes, it reaches its label itself when that is under a megabyte; else the opposite goes over a jump, which
+-- reaches 128.
+fn :: branch word Int Int Int Int => Encoded
+      branch word n w opposite l =
+        | n < 262144 => reaching word w (RefLabel l) (branch away) 0
+        | otherwise => Encoded ((little bytes (opposite or (2 shl 5)) 4) :: (little bytes 0x14000000 4)) [EncRef 4 (RefLabel l) (jump away) 0]
+
+-- An instruction of a function of n items in bytes.
+fn :: encoded word Int A64Ins => Encoded
+      encoded word n i =  i ->
+        | Three o d a b => one word (regs put (op word o) d a b)
+        | ThreeShifted o d a b w s => one word ((regs put (op word o) d a b) or ((shift number w) shl 22) or (s shl 10))
+        | WithNumber o d a v => one word ((number word o) or d or (a shl 5) or (added field v))
+        | WithMask o d a _ f => one word ((mask word o) or d or (a shl 5) or (f shl 10))
+        | ShiftNumber ToLeft d a s => one word (0xD3400000 or d or (a shl 5) or ((63 - s) shl 10) or (((0 - s) and 63) shl 16))
+        | ShiftNumber ToRight d a s => one word (0xD340FC00 or d or (a shl 5) or (s shl 16))
+        | ShiftNumber ToRightSigned d a s => one word (0x9340FC00 or d or (a shl 5) or (s shl 16))
+        | LessProduct d c a b => one word ((regs put 0x9B008000 d a b) or (c shl 10))
+        | HalfPut AmongZeros d v s => one word (0xD2800000 or d or (v shl 5) or (s shl 21))
+        | HalfPut AmongOnes d v s => one word (0x92800000 or d or ((v xor 65535) shl 5) or (s shl 21))
+        | HalfPut AmongKept d v s => one word (0xF2800000 or d or (v shl 5) or (s shl 21))
+        | MoveWord d a => one word (regs put (op word OpOr) d (zero word) a)
+        | PageName d s a => reaching word (0x90000000 or d) (RefName s) (page away AimStraight) a
+        | InPageName d r s a => reaching word (0x91000000 or d or (r shl 5)) (RefName s) (place in page AimStraight 0) a
+        | LoadBytes d p w g => one word (access word (load word w g) d p w)
+        | SaveBytes p r w => one word (access word (save word w) r p w)
+        | RealLoad x p => one word (access word 0xFD400000 x p 8)
+        | RealSave p x => one word (access word 0xFD000000 x p 8)
+        | SavePair a b r o => one word (pair word 0xA9000000 a b r o)
+        | LoadPair a b r o => one word (pair word 0xA9400000 a b r o)
+        | PushPair a b s => one word (pair word 0xA9800000 a b (stack top) (0 - s))
+        | PopPair a b s => one word (pair word 0xA8C00000 a b (stack top) s)
+        | SetWhen c d => one word (0x9A9F07E0 or d or ((c xor 1) shl 12))
+        | JumpTo l => reaching word 0x14000000 (RefLabel l) (jump away) 0
+        | JumpWhen c l => branch word n (0x54000000 or c) (0x54000000 or (c xor 1)) l
+        | JumpZero True r l => branch word n (0xB4000000 or r) (0xB5000000 or r) l
+        | JumpZero False r l => branch word n (0xB5000000 or r) (0xB4000000 or r) l
+        | CallSym s => reaching word 0x94000000 (RefName s) (jump away) 0
+        | CallReg r => one word (0xD63F0000 or (r shl 5))
+        | JumpName s => reaching word 0x14000000 (RefName s) (jump away) 0
+        | JumpReg r => one word (0xD61F0000 or (r shl 5))
+        | Return => one word 0xD65F03C0
+        | RealThree r x a b => one word (regs put (real word r) x a b)
+        | RealCompare a b => one word (regs put 0x1E602000 0 a b)
+        | RealMove x y => one word (0x1E604000 or x or (y shl 5))
+        | RealOfWord x r => one word (0x9E670000 or x or (r shl 5))
+        | WordOfReal r x => one word (0x9E660000 or r or (x shl 5))
+        | RecordTo d => one word (0xD53BD040 or d)
+        | Stop => one word 0
+        | NoHome k => Encoded [] [EncRef 0 (RefLost k) (jump away) 0]
+
+-- ── Numbers and sums ──
+
+-- A number into a register: one instruction for a small one, for a pattern of ones and for sixteen bits among ones, and at most four. The
+-- halves that are what the others already are, 0 or all ones, whichever are more, need none.
+fn :: number put Int Int => [A64Ins]
+      number put r v =
+        halves = [0, 1, 2, 3] map (s => (s, (v shr (16 * s)) and 65535))
+        zeros = list len (halves filter (sh => place item sh == 0))
+        ones = list len (halves filter (sh => place item sh == 65535))
+        (mask field v) ->
+          | Some f and zeros < 3 and ones < 3 => [WithMask OpOr r (zero word) v f]
+          | otherwise and ones > zeros => halves put r AmongOnes (halves filter (sh => place item sh != 65535))
+          | otherwise => halves put r AmongZeros (halves filter (sh => place item sh != 0))
+
+-- The halves that are said, the first among what the others are, the rest beside what is there.
+fn :: halves put Int HalfWay [(Int, Int)] => [A64Ins]
+      halves put r way hs =  (hs, way) ->
+        | ([], AmongOnes) => [HalfPut AmongOnes r 65535 0]
+        | ([], _) => [HalfPut way r 0 0]
+        | ((s, v):rest, _) => [HalfPut way r v s] :: (rest map (sh => HalfPut AmongKept r (place item sh) (place index sh)))
+
+-- d := a + v, for a register a, by way of `spare` when an instruction cannot hold v.
+fn :: number summed Int Int Int Int => [A64Ins]
+      number summed d a v spare =
+        | v == 0 and d == a => []
+        | is added number v => [WithNumber OpAdd d a v]
+        | is added number (0 - v) => [WithNumber OpSub d a (0 - v)]
+        | otherwise => (number put spare v) :: [Three OpAdd d a spare]
+
+-- The stack moved up v bytes, or down when v is below 0, in steps an instruction holds.
+fn :: stack moved Int => [A64Ins]
+      stack moved v =
+        | v == 0 => []
+        | v < 0 => stack stepped OpSub (0 - v)
+        | otherwise => stack stepped OpAdd v
+
+-- The stack moved by v bytes: one instruction for each part a number of 12 bits holds, shifted or not.
+fn :: stack stepped A64Op Int => [A64Ins]
+      stack stepped o v =
+        part = lesser of ((v / 4096) * 4096) 16773120
+        | v == 0 => []
+        | v < 4096 => [WithNumber o (stack top) (stack top) v]
+        | otherwise => [WithNumber o (stack top) (stack top) part] :: (stack stepped o (v - part))
+
+-- ── The places of the frame ──
+-- A frame, from x29 up: the two words that link it, the words of the slots, those the kept registers are saved in, the block; the
+-- stack arguments of the function stand above it.
+
+-- The bytes of the frame, a multiple of 16.
+fn :: frame size Frame => Int
+      frame size fr =  ((16 + 8 * ((fr_slots fr) + (list len (fr_saved fr)) + (fr_words fr)) + 15) / 16) * 16
+
+-- A word of the frame in memory.
+fn :: framed at Frame FrameWord => A64At
+      framed at fr w =  w ->
+        | OwnWord j => AtBytes (x29) (16 + 8 * j)
+        | CameWord j => AtBytes (x29) ((frame size fr) + 8 * j)
+
+-- The bytes from x29 to the block of the frame: its words go up from it.
+fn :: block offset Frame => Int
+      block offset fr =  16 + 8 * ((fr_slots fr) + (list len (fr_saved fr)))
+
+-- The place itself when an access of n bytes holds its number of bytes; else by that number in `spare`.
+fn :: in reach Int A64At Int => [A64Ins] A64At
+      in reach spare at n =  at ->
+        | AtBytes _ o and (is counted off o n or (o >= 0 - 256 and o < 256)) => ([], at)
+        | AtBytes b o => (number put spare o, AtIndex b spare 0)
+        | AtIndex _ _ _ => ([], at)
+
+-- A function that keeps nothing in the frame, goes on after no call that may change the registers and has no argument on the
+-- stack needs no frame.
+fn :: is frameless Frame => Bool
+      is frameless fr =  frame size fr == 16 and not (fr_calls fr) and fr_params fr <= 8 and fr_handed fr <= 8 and fr_conv fr == TailConv
+
+-- ── Operands ──
+
+-- The address of a name, and some bytes, into register r.
+fn :: name into Int LinkName Int => [A64Ins]
+      name into r l off =
+        s = symbol of link l
+        a = (link offset l) + off
+        [PageName r s a, InPageName r r s a]
+
+-- An operand into register r.
+fn :: word into Frame Int LOperand => [A64Ins]
+      word into fr r x =  (lies in fr x) ->
+        | LiesWord a and a == r => []
+        | LiesWord a => [MoveWord r a]
+        | LiesReal y => [WordOfReal r y]
+        | LiesFrame w =>
+          before, p = in reach r (framed at fr w) 8
+          before :: [LoadBytes r p 8 False]
+        | LiesNumber v => number put r v
+        | LiesName l => name into r l 0
+        | LiesNowhere k => [NoHome k]
+
+-- An operand in a register that is one, its own or `spare` once it is put there: for a base, and for a sum with a number, where the register
+-- that reads as 0 is the stack.
+fn :: word held Frame Int LOperand => [A64Ins] Int
+      word held fr spare x =  (lies in fr x) ->
+        | LiesWord a => ([], a)
+        | otherwise => (word into fr spare x, spare)
+
+-- An operand in a register, a 0 in the one that reads as it.
+fn :: word read Frame Int LOperand => [A64Ins] Int
+      word read fr spare x =  (lies in fr x) ->
+        | LiesNumber 0 => ([], (zero word))
+        | otherwise => word held fr spare x
+
+-- The place some bytes past the address an operand holds, for an access of n bytes.
+fn :: address placed Frame LAddr Int => [A64Ins] A64At
+      address placed fr (LAddr b off) n =  (lies in fr b) ->
+        | LiesName l => (name into (x16) l off, AtBytes (x16) 0)
+        | otherwise =>
+          bring, r = word held fr (x16) b
+          before, p = in reach (x17) (AtBytes r off) n
+          (bring :: before, p)
+
+-- The place of the element at index i past an address. An instruction takes a register and an index, or a register and a number, so a number of
+-- bytes beside an index is added first.
+fn :: element placed Frame MElem LAddr LOperand => [A64Ins] A64At
+      element placed fr el (LAddr b off) i =
+        n = element bytes el
+        i ->
+          | Imm v => address placed fr (LAddr b (off + v * n)) n
+          | otherwise =>
+            bring, r = address held fr b off
+            found, at = word read fr (x17) i
+            (bring :: found, AtIndex r at (width rank n))
+
+-- The address some bytes past the one an operand holds, in a register.
+fn :: address held Frame LOperand Int => [A64Ins] Int
+      address held fr b off =  (lies in fr b, off) ->
+        | (LiesName l, _) => (name into (x16) l off, (x16))
+        | (_, 0) => word held fr (x16) b
+        | (_, _) =>
+          bring, r = word held fr (x16) b
+          (bring :: (number summed (x16) r off (x17)), (x16))
+
+-- A Real into register x of Reals.
+fn :: real into Frame Int LOperand => [A64Ins]
+      real into fr x v =  (lies in fr v) ->
+        | LiesReal y and y == x => []
+        | LiesReal y => [RealMove x y]
+        | LiesFrame w =>
+          before, p = in reach (x17) (framed at fr w) 8
+          before :: [RealLoad x p]
+        | otherwise =>
+          before, r = word read fr (x16) v
+          before :: [RealOfWord x r]
+
+fn :: real read Frame Int LOperand => [A64Ins] Int
+      real read fr spare v =  (lies in fr v) ->
+        | LiesReal y => ([], y)
+        | otherwise => (real into fr spare v, spare)
+
+-- ── A slot given its value ──
+
+-- The register a value for slot k is made in: that of its home, else x16.
+fn :: made in Frame Int => Int
+      made in fr k =  (home at fr k) ->
+        | Some (InReg ForWord r) => r
+        | otherwise => (x16)
+
+-- The slot given the word made in register r.
+fn :: home given Frame Int Int => [A64Ins]
+      home given fr k r =  (slot lies fr k) ->
+        | LiesWord d and d == r => []
+        | LiesWord d => [MoveWord d r]
+        | LiesReal x => [RealOfWord x r]
+        | LiesFrame w =>
+          before, p = in reach (x17) (framed at fr w) 8
+          before :: [SaveBytes p r 8]
+        | otherwise => [NoHome k]
+
+-- The slot given the Real in register x of Reals.
+fn :: real given home Frame Int Int => [A64Ins]
+      real given home fr k x =  (slot lies fr k) ->
+        | LiesReal y and y == x => []
+        | LiesReal y => [RealMove y x]
+        | LiesWord d => [WordOfReal d x]
+        | LiesFrame w =>
+          before, p = in reach (x17) (framed at fr w) 8
+          before :: [RealSave p x]
+        | otherwise => [NoHome k]
+
+-- Memory of n bytes given an operand; x8 holds it when it lies in no register.
+fn :: memory given Frame A64At Int LOperand => [A64Ins]
+      memory given fr p n v =  (lies in fr v) ->
+        | LiesReal x and n == 8 => [RealSave p x]
+        | otherwise =>
+          before, r = word read fr (x8) v
+          before :: [SaveBytes p r n]
+
+fn :: set code Frame Int LExpr => [A64Ins]
+      set code fr k e =
+        d = made in fr k
+        e ->
+          | Plain x => plain set fr k x
+          | Op o a b => operation set fr k d o a b
+          | Load _ a =>
+            before, p = address placed fr a 8
+            before :: (loaded fr k d p 8 False)
+          | Compared c a b =>
+            before, cc = words compared fr c a b
+            before :: [SetWhen cc d] :: (home given fr k d)
+          | LoadElem el a i _ =>
+            before, p = element placed fr el a i
+            before :: (loaded fr k d p (element bytes el) (elem signed el))
+          | OnReals r a b => real set fr k d r a b
+          | Scalar _ _ _ _ _ => [Stop]
+          | RecordHere => [RecordTo d] :: (home given fr k d)
+          | KindsOf g w =>
+            before, p = address placed fr (LAddr g (code kinds offset w)) 8
+            before :: (loaded fr k d p 8 False)
+          | FrameBlock _ => (number summed d (x29) (block offset fr) (x17)) :: (home given fr k d)
+          | OnLanes _ _ => [Stop]
+
+-- The slot given the n bytes at a place: a Real straight into its register.
+fn :: loaded Frame Int Int A64At Int Bool => [A64Ins]
+      loaded fr k d p n sg =  (home at fr k) ->
+        | Some (InReg ForReal x) and n == 8 => [RealLoad x p]
+        | otherwise => [LoadBytes d p n sg] :: (home given fr k d)
+
+fn :: plain set Frame Int LOperand => [A64Ins]
+      plain set fr k v =  (slot lies fr k) ->
+        | LiesWord d => word into fr d v
+        | LiesReal x => real into fr x v
+        | LiesFrame w =>
+          before, p = in reach (x17) (framed at fr w) 8
+          before :: (memory given fr p 8 v)
+        | otherwise => [NoHome k]
+
+-- What a word operation is to the machine: one instruction, or a quotient, or what a quotient leaves.
+type WordWay = InOne A64Op | InQuotient | InRest
+
+fn :: word way WordOp => WordWay
+      word way o =  o ->
+        | Add => InOne OpAdd
+        | Sub => InOne OpSub
+        | Mul => InOne OpMul
+        | BitAnd => InOne OpAnd
+        | BitOr => InOne OpOr
+        | BitXor => InOne OpXor
+        | ShiftLeft => InOne OpLeft
+        | ShiftRight => InOne OpRight
+        | ShiftRightSigned => InOne OpRightSigned
+        | Quot => InQuotient
+        | Rem => InRest
+
+-- An operation of two words, made in register d. A number goes second where the operands may change places.
+fn :: operation set Frame Int Int WordOp LOperand LOperand => [A64Ins]
+      operation set fr k d o a b =
+        x, y = operands turned o a b
+        (word way o, y) ->
+          | (InOne w, Imm v) => (number done fr d w x v) :: (home given fr k d)
+          | (InOne w, _) =>
+            bring, p = word read fr (x16) x
+            along, q = word read fr (x17) y
+            bring :: along :: [Three w d p q] :: (home given fr k d)
+          | (InQuotient, _) => (quotient made fr d x y False) :: (home given fr k d)
+          | (InRest, _) => (quotient made fr d x y True) :: (home given fr k d)
+
+-- The operands with a number second, where their order says nothing: only the second may be a number.
+fn :: operands turned WordOp LOperand LOperand => LOperand LOperand
+      operands turned o a b =  (o, a, b) ->
+        | (Add, Imm _, _) => (b, a)
+        | (Mul, Imm _, _) => (b, a)
+        | (BitAnd, Imm _, _) => (b, a)
+        | (BitOr, Imm _, _) => (b, a)
+        | (BitXor, Imm _, _) => (b, a)
+        | otherwise => (a, b)
+
+-- An operation with a number: held by the instruction when it can, else in x17.
+fn :: number done Frame Int A64Op LOperand Int => [A64Ins]
+      number done fr d w x v =  (w, mask field v) ->
+        | (OpAdd, _) =>
+          bring, p = word held fr (x16) x
+          bring :: (number summed d p v (x17))
+        | (OpSub, _) =>
+          bring, p = word held fr (x16) x
+          bring :: (number summed d p (0 - v) (x17))
+        | (OpAnd, Some f) => with mask fr d w x v f
+        | (OpOr, Some f) => with mask fr d w x v f
+        | (OpXor, Some f) => with mask fr d w x v f
+        | (OpLeft, _) => shifted by fr d ToLeft x v
+        | (OpRight, _) => shifted by fr d ToRight x v
+        | (OpRightSigned, _) => shifted by fr d ToRightSigned x v
+        | (_, _) =>
+          bring, p = word read fr (x16) x
+          along, q = word read fr (x17) (Imm v)
+          bring :: along :: [Three w d p q]
+
+-- An operation of bits with a number that is a pattern of ones.
+fn :: with mask Frame Int A64Op LOperand Int Int => [A64Ins]
+      with mask fr d w x v f =
+        bring, p = word read fr (x16) x
+        bring :: [WithMask w d p v f]
+
+-- A shift by a number, taken modulo the width.
+fn :: shifted by Frame Int ShiftWay LOperand Int => [A64Ins]
+      shifted by fr d w x v =
+        bring, p = word read fr (x16) x
+        bring :: [ShiftNumber w d p (v and 63)]
+
+-- A quotient cut toward zero, or what it leaves when `rest`. By 2 to the n, a word below 0 takes 2 to the n less 1 more (its sign, moved down
+-- to n bits) before its low n bits are dropped; the word less that quotient moved back up is the rest. Else the division of the machine.
+fn :: quotient made Frame Int LOperand LOperand Bool => [A64Ins]
+      quotient made fr d a b rest =
+        bring, p = word read fr (x16) a
+        (power written b, rest) ->
+          | (Some n, False) => bring :: (raised to p n) :: [ShiftNumber ToRightSigned d (x17) n]
+          | (Some n, True) => bring :: (raised to p n) :: [ShiftNumber ToRightSigned (x17) (x17) n, ThreeShifted OpSub d p (x17) ToLeft n]
+          | (Nothing, _) =>
+            along, q = word read fr (x17) b
+            divided = (rest) ->
+              | True => [Three OpDiv (x8) p q, LessProduct d p (x8) q]
+              | False => [Three OpDiv d p q]
+            bring :: along :: divided
+
+-- The word p with 2 to the n less 1 added when it is below 0, in x17.
+fn :: raised to Int Int => [A64Ins]
+      raised to p n =  [ShiftNumber ToRightSigned (x17) p 63, ThreeShifted OpAdd (x17) p (x17) ToRight (64 - n)]
+
+-- The place of the one bit of a number that is a power of two.
+fn :: power written LOperand => Maybe Int
+      power written b =  b ->
+        | Imm v => power place v
+        | otherwise => Nothing
+
+-- A sum, a difference or a product into slot k, then the jump on the flag of overflow (condition 6 when it did not fit, 7 when it did), which
+-- the operation sets and no move changes. A product fits when its high word is the sign of its low one.
+fn :: fit code Frame Int FitOp LOperand LOperand Bool Int => [A64Ins]
+      fit code fr k o a b truth l =
+        d = made in fr k
+        x, y = operands turned (fit op o) a b
+        (o, y) ->
+          | (SumOf, Imm v) and is added number v => (flagged with fr d OpAdds x v) :: (home given fr k d) :: [JumpWhen (condition said 7 truth) l]
+          | (SumOf, Imm v) and is added number (0 - v) => (flagged with fr d OpSubs x (0 - v)) :: (home given fr k d) :: [JumpWhen (condition said 7 truth) l]
+          | (DiffOf, Imm v) and is added number v => (flagged with fr d OpSubs x v) :: (home given fr k d) :: [JumpWhen (condition said 7 truth) l]
+          | (DiffOf, Imm v) and is added number (0 - v) => (flagged with fr d OpAdds x (0 - v)) :: (home given fr k d) :: [JumpWhen (condition said 7 truth) l]
+          | (SumOf, _) => (flagged of fr d OpAdds x y) :: (home given fr k d) :: [JumpWhen (condition said 7 truth) l]
+          | (DiffOf, _) => (flagged of fr d OpSubs x y) :: (home given fr k d) :: [JumpWhen (condition said 7 truth) l]
+          | (ProductOf, _) =>
+            bring, p = word read fr (x16) x
+            along, q = word read fr (x17) y
+            bring :: along :: [Three OpMulHigh (x8) p q, Three OpMul d p q, ThreeShifted OpSubs (zero word) (x8) d ToRightSigned 63] :: (home given fr k d) :: [JumpWhen (condition said 0 truth) l]
+
+-- An operation with a number that the instruction holds.
+fn :: flagged with Frame Int A64Op LOperand Int => [A64Ins]
+      flagged with fr d w x v =
+        bring, p = word held fr (x16) x
+        bring :: [WithNumber w d p v]
+
+-- An operation of two operands, each read to a register.
+fn :: flagged of Frame Int A64Op LOperand LOperand => [A64Ins]
+      flagged of fr d w x y =
+        bring, p = word read fr (x16) x
+        along, q = word read fr (x17) y
+        bring :: along :: [Three w d p q]
+
+-- The flags of two words compared, and the condition that says the comparison holds. A number goes second, which turns the condition
+-- round; one below 0 is added with its sign turned, which sets the same flags.
+fn :: words compared Frame CondOp LOperand LOperand => [A64Ins] Int
+      words compared fr c a b =  (a, b) ->
+        | (Imm _, FromSlot _) =>
+          made, cc = words flagged fr c b a
+          (made, turned number cc)
+        | (Imm _, AddrOf _) =>
+          made, cc = words flagged fr c b a
+          (made, turned number cc)
+        | (_, _) => words flagged fr c a b
+
+-- Two words compared: the flags set, and the number of the condition that reads them.
+fn :: words flagged Frame CondOp LOperand LOperand => [A64Ins] Int
+      words flagged fr c a b =  b ->
+        | Imm v and is added number v => (flagged with fr (zero word) OpSubs a v, cond number c)
+        | Imm v and is added number (0 - v) => (flagged with fr (zero word) OpAdds a (0 - v), cond number c)
+        | otherwise => (flagged of fr (zero word) OpSubs a b, cond number c)
+
+-- A jump taken when the comparison is what `truth` says. A word compared with 0, for being it or not, needs no flag.
+fn :: test code Frame LCond Bool Int => [A64Ins]
+      test code fr (Cond c a b) truth l =  (c, b) ->
+        | (IsEq, Imm 0) => zero jump fr a truth l
+        | (IsNe, Imm 0) => zero jump fr a (not truth) l
+        | (_, _) =>
+          before, cc = words compared fr c a b
+          before :: [JumpWhen (condition said cc truth) l]
+
+-- A jump taken when a word is zero, or when it is not.
+fn :: zero jump Frame LOperand Bool Int => [A64Ins]
+      zero jump fr a wanted l =
+        before, r = word read fr (x16) a
+        before :: [JumpZero wanted r l]
+
+-- An operation on Reals, or a comparison of two as a truth.
+fn :: real set Frame Int Int RealRow LOperand LOperand => [A64Ins]
+      real set fr k d r a b =
+        bring, p = real read fr 0 a
+        along, q = real read fr 1 b
+        r ->
+          | RealOrder o => bring :: along :: [RealCompare p q, SetWhen (real cond o) d] :: (home given fr k d)
+          | otherwise =>
+            x = real made in fr k
+            bring :: along :: [RealThree r x p q] :: (real given home fr k x)
+
+-- The register of Reals a Real for slot k is made in: that of its home, else d0.
+fn :: real made in Frame Int => Int
+      real made in fr k =  (slot lies fr k) ->
+        | LiesReal x => x
+        | otherwise => 0
+
+-- ── The calling rules ──
+
+-- The start of a function: its frame, the kept registers it uses saved, then each parameter into the home of its slot: first those that go to
+-- the frame or to a register of Reals, which write no register another comes in, then the others at once (`moves ordered`), then
+-- those that come on the stack and live in a register; one that lives in the frame is there (`slot lies`).
+fn :: entered Frame => [A64Ins]
+      entered fr =
+        comers = zipped (passing regs) (int range 0 (fr_params fr) [])
+        others = comers filter (ri => not (lies in words fr (place item ri)))
+        worded = comers filter (ri => lies in words fr (place item ri))
+        ms = worded map (ri => RegMove (made in fr (place item ri)) (FromReg (place index ri)))
+        lodged = (int range 8 (fr_params fr) []) filter (i => slot lies fr i != LiesFrame (CameWord (i - 8)))
+        stack = lodged fold (acc i => acc :: (came loaded fr i)) []
+        (frame made fr) :: (flat (others map (ri => home given fr (place item ri) (place index ri)))) :: (moves code fr ms) :: stack
+
+-- A stack argument into the register its slot lives in.
+fn :: came loaded Frame Int => [A64Ins]
+      came loaded fr i =
+        before, p = in reach (x17) (framed at fr (CameWord (i - 8))) 8
+        before :: (loaded fr i (made in fr i) p 8 False)
+
+fn :: frame made Frame => [A64Ins]
+      frame made fr =
+        size = frame size fr
+        linked = (size <= 504) ->
+          | True => [PushPair (x29) (x30) size]
+          | False => (stack moved (0 - size)) :: [SavePair (x29) (x30) (stack top) 0]
+        | is frameless fr => []
+        | otherwise => linked :: [WithNumber OpAdd (x29) (stack top) 0] :: (kept moved fr (fr_saved fr) (fr_slots fr) True)
+
+-- The kept registers saved in the words of the frame from word j, or given back: two at a time where an instruction reaches them.
+fn :: kept moved Frame [Int] Int Bool => [A64Ins]
+      kept moved _ [] _ _ =  []
+      kept moved fr (a:rest) j saving =  rest ->
+        | (b:further) and 16 + 8 * j <= 504 => [kept pair a b (16 + 8 * j) saving] :: (kept moved fr further (j + 2) saving)
+        | otherwise =>
+          before, p = in reach (x17) (framed at fr (OwnWord j)) 8
+          before :: [kept one a p saving] :: (kept moved fr rest (j + 1) saving)
+
+-- Two kept registers saved at a byte of the frame, or given back.
+fn :: kept pair Int Int Int Bool => A64Ins
+      kept pair a b at True =  SavePair a b (x29) at
+      kept pair a b at False =  LoadPair a b (x29) at
+
+-- One kept register saved at a place, or given back.
+fn :: kept one Int A64At Bool => A64Ins
+      kept one a p True =  SaveBytes p a 8
+      kept one a p False =  LoadBytes a p 8 False
+
+-- The kept registers given back.
+fn :: kept given back Frame => [A64Ins]
+      kept given back fr =  kept moved fr (fr_saved fr) (fr_slots fr) False
+
+-- The end of a function: the kept registers given back, then the frame.
+fn :: frame closed Frame => [A64Ins]
+      frame closed fr =
+        size = frame size fr
+        | is frameless fr => []
+        | size <= 504 => (kept given back fr) :: [PopPair (x29) (x30) size]
+        | otherwise => (kept given back fr) :: [LoadPair (x29) (x30) (stack top) 0] :: (stack moved size)
+
+-- The moves of operands into registers, none writing one another still reads; x17 opens a ring.
+fn :: moves code Frame [RegMove] => [A64Ins]
+      moves code fr ms =  flat ((moves ordered (x17) ms) map (m => move code fr m))
+
+fn :: move code Frame RegMove => [A64Ins]
+      move code fr (RegMove r from) =  from ->
+        | FromReg a => [MoveWord r a]
+        | FromElse x => word into fr r x
+
+-- The area of m stack arguments: 8 bytes for each, a multiple of 16. LLVM lays `tailcc` out so, and the runtime, built by LLVM, calls the
+-- code of a function value by it.
+fn :: stack area Int => Int
+      stack area m =  ((8 * m + 15) / 16) * 16
+
+-- The bytes of arguments a function takes back as it returns: its stack arguments by the program's own rule, none by the C rule.
+fn :: taken back LinkConv Int => Int
+      taken back c n =  c ->
+        | TailConv => stack area (args stacked 8 n)
+        | CConv => 0
+        | KeepConv => 0
+
+-- The registers saved beside a call that leaves the others: each register an argument may go in, x0 to x7, where a slot lies in one, and the address
+-- to return to where no frame holds it. Any other call is crossed by no slot in a register it may change.
+fn :: registers lent Frame LinkConv => [Int]
+      registers lent fr c =
+        link = (is frameless fr) ->
+          | True => [x30]
+          | False => []
+        c ->
+          | KeepConv => ((passing regs) filter (r => key map has (fr_held fr) r)) :: link
+          | CConv => []
+          | TailConv => []
+
+-- Registers two by two, the last of an odd number with the one that reads as 0.
+fn :: paired [Int] => [(Int, Int)]
+      paired rs =  rs ->
+        | (a:b:rest) => [(a, b)] :: (paired rest)
+        | (a:[]) => [(a, (zero word))]
+        | [] => []
+
+-- A call: the registers lent to it saved, the stack arguments in their area, the others into their registers at once, the code of a
+-- function value into x16, the call; then the area back, when the callee does not take it, the registers lent as they were, the result into
+-- its slot. The result comes in x0, which may be one lent.
+fn :: call code Frame Callee [LOperand] (Maybe Int) => [A64Ins]
+      call code fr c xs r =
+        n = list len xs
+        area = stack area (args stacked 8 n)
+        lent = paired (registers lent fr (callee conv c))
+        ms = ((zipped (passing regs) xs) map (rx => move asked fr (place index rx) (place item rx))) :: (code asked fr c (x16))
+        made = (lent map (ab => PushPair (place index ab) (place item ab) 16)) :: (stack moved (0 - area)) :: (stack given fr (with places (list drop xs 8))) :: (moves code fr ms) :: [code called c] :: (stack moved (area - (taken back (callee conv c) n)))
+        (lent, r) ->
+          | (_, Nothing) => made :: (saved given back lent)
+          | ([], Some k) => made :: (home given fr k 0)
+          | (_, Some k) => made :: [MoveWord (x16) 0] :: (saved given back lent) :: (home given fr k (x16))
+
+-- Registers saved two by two at the top of the stack, given back.
+fn :: saved given back [(Int, Int)] => [A64Ins]
+      saved given back ps =  (list reverse ps) map (ab => PopPair (place index ab) (place item ab) 16)
+
+-- Operands into the words from the top of the stack, each at its place.
+fn :: stack given Frame [(Int, LOperand)] => [A64Ins]
+      stack given fr ixs =  flat (ixs map (ix => stack put fr (8 * (place index ix)) (place item ix)))
+
+-- A word put at a place from the top of the stack.
+fn :: stack put Frame Int LOperand => [A64Ins]
+      stack put fr at x =
+        before, p = in reach (x17) (AtBytes (stack top) at) 8
+        before :: (memory given fr p 8 x)
+
+fn :: code called Callee => A64Ins
+      code called c =  c ->
+        | CallName s _ => CallSym s
+        | CallValue _ => CallReg (x16)
+
+fn :: return code Frame LOperand => [A64Ins]
+      return code fr v =  (word into fr 0 v) :: (frame closed fr) :: (stack moved (taken back (fr_conv fr) (fr_params fr))) :: [Return]
+
+-- A call in the last place. Between two functions of the program's own rule (a function by its name or the code of a function value) it is a jump,
+-- with any number of arguments (`args laid`). A call from or to the C rule in the last place is a call and a return.
+fn :: tail code Frame Callee [LOperand] => [A64Ins]
+      tail code fr c xs =  (fr_conv fr, callee conv c) ->
+        | (TailConv, TailConv) => args laid fr c xs
+        | (_, _) => (call code fr c xs Nothing) :: (frame closed fr) :: (stack moved (taken back (fr_conv fr) (fr_params fr))) :: [Return]
+
+-- The arguments of a call in the last place put where the callee reads them, and the jump. The area of its stack arguments ends where the area this
+-- function was given ends, so it starts `gone` bytes past where that one starts, or before it when it is the larger. An argument that lies in its word is not
+-- moved. Of the others, one whose word is a word this function was given that no operand is read from is written first; one whose
+-- word another operand still lies in, or that lies in the frame itself, is kept below the frame until the frame is given back, and goes to its
+-- word last. `room` is what is kept there, with so much more that no word written last is one still to be read.
+fn :: args laid Frame Callee [LOperand] => [A64Ins]
+      args laid fr c xs =
+        gone = (stack area (args stacked 8 (fr_params fr))) - (stack area (args stacked 8 (list len xs)))
+        goes = (j => j + gone / 8)
+        read = ((callee given c) :: xs) fold (acc x => came read put acc (lies in fr x)) MapEmpty
+        going = (with places (list drop xs 8)) filter (jx => lies in fr (place item jx) != LiesFrame (CameWord (goes (place index jx))))
+        straight = going filter (jx => is free word read (goes (place index jx)))
+        waits = with places (going filter (jx => not (is free word read (goes (place index jx)))))
+        size = frame size fr
+        held = 8 * (list len waits)
+        room = ((greater of held (held - size - gone) + 15) / 16) * 16
+        early = flat (straight map (jx => came given fr (goes (place index jx)) (place item jx)))
+        regs = moves code fr (((zipped (passing regs) xs) map (rx => move asked fr (place index rx) (place item rx))) :: (code asked fr c (x16)))
+        waits ->
+          | [] => early :: regs :: (frame closed fr) :: (stack moved gone) :: [aim of c]
+          | otherwise =>
+            saved = stack given fr (waits map (kx => (place index kx, place item (place item kx))))
+            late = flat (waits map (kx => word carried (8 * (place index kx)) (room + size + 8 * (goes (place index (place item kx))))))
+            (stack moved (0 - room)) :: saved :: early :: regs :: (kept given back fr) :: [LoadPair (x29) (x30) (x29) 0] :: late :: (stack moved (room + size + gone)) :: [aim of c]
+
+-- Whether word j is one of the stack arguments a function was given, and no operand is read from it.
+fn :: is free word (KeyMap Int ()) Int => Bool
+      is free word read j =  j >= 0 and not (key map has read j)
+
+-- A word this function was given on the stack set to an operand.
+fn :: came given Frame Int LOperand => [A64Ins]
+      came given fr j x =
+        before, p = in reach (x17) (framed at fr (CameWord j)) 8
+        before :: (memory given fr p 8 x)
+
+-- A word some bytes from the top of the stack copied to another.
+fn :: word carried Int Int => [A64Ins]
+      word carried from to =
+        bring, p = in reach (x17) (AtBytes (stack top) from) 8
+        along, q = in reach (x8) (AtBytes (stack top) to) 8
+        bring :: [LoadBytes (x17) p 8 False] :: along :: [SaveBytes q (x17) 8]
+
+-- The jump that ends a tail call; the code of a function value is in x16, a register no argument is passed in.
+fn :: aim of Callee => A64Ins
+      aim of c =  c ->
+        | CallName s _ => JumpName s
+        | CallValue _ => JumpReg (x16)
+
+fn :: word stored Frame LAddr LOperand => [A64Ins]
+      word stored fr a v =
+        before, p = address placed fr a 8
+        before :: (memory given fr p 8 v)
+
+fn :: element stored Frame MElem LAddr LOperand LOperand => [A64Ins]
+      element stored fr el a i v =
+        before, p = element placed fr el a i
+        before :: (memory given fr p (element bytes el) v)
+
+-- What the generator asks of this processor, a function for each form of L.
+fn :: machine code => TargetCode A64Ins
+      machine code =  TargetCode (fr k e => set code fr k e) (fr a v => word stored fr a v) (fr el a i v => element stored fr el a i v) (l => [JumpTo l]) (fr c truth l => test code fr c truth l) (fr k o a b truth l => fit code fr k o a b truth l) (fr => entered fr) (fr c xs r => call code fr c xs r) (fr v => return code fr v) (fr c xs => tail code fr c xs) [Stop]
+
+-- The start the runtime calls (C, no operand): it calls the program's `main`, by its symbol, and returns.
+fn :: start code String => [A64Ins]
+      start code s =  [PushPair (x29) (x30) 16, WithNumber OpAdd (x29) (stack top) 0, CallSym s, PopPair (x29) (x30) 16, Return]
+
+-- The encoder of ARM64. The bytes between two functions are 0: four of them are the instruction that is none.
+fn :: a64 encoder => NativeCode A64Ins
+      a64 encoder =  NativeCode OnArm64 (passing regs) (machine code) (n i => encoded word n i) (i => instruction text i) (s => start code s) 0
+
+-- ── The text of an instruction ──
+
+-- The name of an operation in the text of stage 10e.
+fn :: op text A64Op => String
+      op text o =  o ->
+        | OpAdd => "add"
+        | OpAdds => "adds"
+        | OpSub => "sub"
+        | OpSubs => "subs"
+        | OpAnd => "and"
+        | OpOr => "orr"
+        | OpXor => "eor"
+        | OpLeft => "lsl"
+        | OpRight => "lsr"
+        | OpRightSigned => "asr"
+        | OpMul => "mul"
+        | OpMulHigh => "smulh"
+        | OpDiv => "sdiv"
+
+-- The name of a shift there.
+fn :: shift text ShiftWay => String
+      shift text w =  w ->
+        | ToLeft => "lsl"
+        | ToRight => "lsr"
+        | ToRightSigned => "asr"
+
+-- The name of a register there; number 31 is the one that is always zero.
+fn :: reg text Int => String
+      reg text r =
+        | r == 31 => "xzr"
+        | otherwise => "x{r}"
+
+-- A register where 31 is the stack.
+fn :: base text Int => String
+      base text r =
+        | r == 31 => "sp"
+        | otherwise => "x{r}"
+
+fn :: place text A64At => String
+      place text p =  p ->
+        | AtBytes b o => "[{base text b}, #{o}]"
+        | AtIndex b i 0 => "[{base text b}, {reg text i}]"
+        | AtIndex b i s => "[{base text b}, {reg text i}, lsl #{s}]"
+
+fn :: cond text Int => String
+      cond text c =  (list at ["eq", "ne", "hs", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le"] c) ->
+        | Some n => n
+        | Nothing => "condition {c}"
+
+-- The name of an operation on reals there.
+fn :: real text RealRow => String
+      real text r =  r ->
+        | RealAdd => "fadd"
+        | RealSub => "fsub"
+        | RealMul => "fmul"
+        | RealDiv => "fdiv"
+        | RealOrder _ => "fcmp"
+
+fn :: instruction text A64Ins => String
+      instruction text i =  i ->
+        | Three o d a b => "{op text o} {reg text d}, {reg text a}, {reg text b}"
+        | ThreeShifted o d a b w n => "{op text o} {reg text d}, {reg text a}, {reg text b}, {shift text w} #{n}"
+        | WithNumber o d a v => "{op text o} {summed text o d}, {base text a}, #{v}"
+        | WithMask o d a v _ => "{op text o} {reg text d}, {reg text a}, #{v}"
+        | ShiftNumber w d a n => "{shift text w} {reg text d}, {reg text a}, #{n}"
+        | LessProduct d c a b => "msub {reg text d}, {reg text a}, {reg text b}, {reg text c}"
+        | HalfPut AmongOnes d v s => "movn {reg text d}, #{v xor 65535}, lsl #{16 * s}"
+        | HalfPut AmongZeros d v s => "movz {reg text d}, #{v}, lsl #{16 * s}"
+        | HalfPut AmongKept d v s => "movk {reg text d}, #{v}, lsl #{16 * s}"
+        | MoveWord d a => "mov {reg text d}, {reg text a}"
+        | PageName d s a => "adrp {reg text d}, {s} + {a}"
+        | InPageName d r s a => "add {reg text d}, {reg text r}, :lo12:{s} + {a}"
+        | LoadBytes d p n sg => "{load text n sg}{number text d}, {place text p}"
+        | SaveBytes p r n => "{save text n}{number text r}, {place text p}"
+        | RealLoad x p => "ldr d{x}, {place text p}"
+        | RealSave p x => "str d{x}, {place text p}"
+        | SavePair a b r o => "stp {reg text a}, {reg text b}, [{base text r}, #{o}]"
+        | LoadPair a b r o => "ldp {reg text a}, {reg text b}, [{base text r}, #{o}]"
+        | PushPair a b n => "stp {reg text a}, {reg text b}, [sp, #-{n}]!"
+        | PopPair a b n => "ldp {reg text a}, {reg text b}, [sp], #{n}"
+        | SetWhen c d => "cset {reg text d}, {cond text c}"
+        | JumpTo l => "b L{l}"
+        | JumpWhen c l => "b.{cond text c} L{l}"
+        | JumpZero True r l => "cbz {reg text r}, L{l}"
+        | JumpZero False r l => "cbnz {reg text r}, L{l}"
+        | CallSym s => "bl {s}"
+        | CallReg r => "blr {reg text r}"
+        | JumpName s => "b {s}"
+        | JumpReg r => "br {reg text r}"
+        | Return => "ret"
+        | RealThree r x a b => "{real text r} d{x}, d{a}, d{b}"
+        | RealCompare a b => "fcmp d{a}, d{b}"
+        | RealMove x y => "fmov d{x}, d{y}"
+        | RealOfWord x r => "fmov d{x}, {reg text r}"
+        | WordOfReal r x => "fmov {reg text r}, d{x}"
+        | RecordTo d => "mrs {reg text d}, tpidr_el0"
+        | Stop => "udf #0"
+        | NoHome k => "s{k} has no home"
+
+-- A load of n bytes, and the letter of its register: `x` for a word whole, `w` for its low half, which clears the high one.
+fn :: load text Int Bool => String
+      load text 1 True =  "ldrsb x"
+      load text 1 False =  "ldrb w"
+      load text 2 True =  "ldrsh x"
+      load text 2 False =  "ldrh w"
+      load text 4 True =  "ldrsw x"
+      load text 4 False =  "ldr w"
+      load text _ _ =  "ldr x"
+
+-- The name of a store there, with the letter of its register.
+fn :: save text Int => String
+      save text n =  n ->
+        | 1 => "strb w"
+        | 2 => "strh w"
+        | 4 => "str w"
+        | otherwise => "str x"
+
+-- The number of a register after its letter.
+fn :: number text Int => String
+      number text r =
+        | r == 31 => "zr"
+        | otherwise => int to str r
+
+-- The register a sum with a number sets: 31 is the stack, but where the flags are set, which forget the sum there.
+fn :: summed text A64Op Int => String
+      summed text o r =  o ->
+        | OpAdds => reg text r
+        | OpSubs => reg text r
+        | otherwise => base text r

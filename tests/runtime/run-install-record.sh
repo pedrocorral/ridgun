@@ -15,12 +15,13 @@ echo installed > "$tmp/new"; echo earlier > "$tmp/old"
 new=$(sha256sum "$tmp/new" | cut -c1-64); old=$(sha256sum "$tmp/old" | cut -c1-64)
 none=$tmp/none; : > "$none"
 # Two files that ask for few groups: a page, which asks for those of every change, and a test of the table.
-every=$(echo docs/a.md | sh tests/before-install.sh | sed -n 's/^groups//p'); all="left$every: they are not what is asked here"
+every=$(echo docs/a.md | sh tests/before-install.sh | sed -n 's/^groups//p'); all="left$every until 9.0: they are not what is asked here"
+mkdir "$tmp/installed"; INSTALLED=$tmp/installed; export INSTALLED; version=1.0
 echo docs/a.md > "$tmp/page"; changed=$tmp/page
 # asked STATUS WHAT TEXT RECORD ASKED KNOWN: the answer has that status and that text, the groups of every change left
 asked() {
   { cat "$5"; echo "$all"; } > "$tmp/list"
-  out=$(sh tests/may-install.sh "$tmp/new" "$4" "$tmp/list" "$6" "$changed" 2>&1); r=$?
+  out=$(sh tests/may-install.sh "$version" "$tmp/new" "$4" "$tmp/list" "$6" "$changed" 2>&1); r=$?
   if [ "$r" -eq "$1" ] && printf '%s\n' "$out" | grep -qF -- "$3"; then ok "$2"; else bad "$2: status $r, not $1, or no '$3' in: $out"; fi
 }
 # The record of 1.1.68.188, with the bytes of two small files in the place of its two compilers.
@@ -28,7 +29,7 @@ kept=tests/installed/1.1.68.188.txt; list=tests/installed/1.1.68.188.asked
 last=$(sed -n 's/^check \([^ ]*\) units .*/\1/p' "$kept"); first=$(sed -n 's/^check \([^ ]*\) heap .*/\1/p' "$kept")
 sed "s/$last/$new/; s/$first/$old/" "$kept" > "$tmp/was"
 asked 1 "the record of 1.1.68.188 is refused" "may not be installed" "$tmp/was" "$list" tests/known-to-fail.txt
-n=$(sh tests/may-install.sh "$tmp/new" "$tmp/was" "$list" tests/known-to-fail.txt "$tmp/page" | grep -c "ran on another binary only")
+n=$(sh tests/may-install.sh "$version" "$tmp/new" "$tmp/was" "$list" tests/known-to-fail.txt "$tmp/page" | grep -c "ran on another binary only")
 [ "$n" -eq 11 ] && ok "eleven of its checks had run on another build only" || bad "$n of its checks are said to have run on another build only, not 11"
 { for c in $(sed '/^#/d' "$list"); do echo "check $new $c 0 1 -"; done; } > "$tmp/held"
 asked 0 "with every check held on the same bytes it is let through" "none open" "$tmp/held" "$list" "$none"
@@ -43,7 +44,7 @@ run() { cut "$@"; echo "ended $new one $# $(($# - 1))"; }
 run 1 "FAIL that breaks" > "$tmp/r"; asked 1 "a line that fails and no row names refuses" "REFUSED  one: FAIL that breaks" "$tmp/r" "$tmp/one" "$tmp/known"
 run 1 "FAIL this breaks" > "$tmp/r"; asked 0 "a line a row names is let through and said to be open" "installed with these open: E893" "$tmp/r" "$tmp/one" "$tmp/known"
 { cat "$tmp/one"; echo "$all"; } > "$tmp/list"
-[ "$(sh tests/may-install.sh "$tmp/new" "$tmp/r" "$tmp/list" "$tmp/known" "$tmp/page" | head -n 1)" = "OPEN     E893, one: FAIL this breaks" ] && ok "the open lines are said first" || bad "the open lines are not said first"
+[ "$(sh tests/may-install.sh "$version" "$tmp/new" "$tmp/r" "$tmp/list" "$tmp/known" "$tmp/page" | head -n 1)" = "OPEN     E893, one: FAIL this breaks" ] && ok "the open lines are said first" || bad "the open lines are not said first"
 run 1 "FAIL this breaks" "FAIL that breaks" > "$tmp/r"; asked 1 "a known line lets no other through beside it" "REFUSED  one: FAIL that breaks" "$tmp/r" "$tmp/one" "$tmp/known"
 cut 1 "FAIL this breaks" > "$tmp/r"; asked 1 "a run cut off after a known line refuses" "does not say how many lines it ran" "$tmp/r" "$tmp/one" "$tmp/known"
 run 0 "FAIL that breaks" > "$tmp/r"; asked 1 "a line that fails under a status of 0 refuses" "REFUSED  one: FAIL that breaks" "$tmp/r" "$tmp/one" "$tmp/known"
@@ -55,8 +56,18 @@ run 0 > "$tmp/r"; echo "E0 one FAIL this" > "$tmp/k2"; asked 1 "a known line who
 # What the table asks for the files a version changes (FINDINGS E1014).
 run 0 > "$tmp/r"; echo tests/checked.sh > "$tmp/path"; changed=$tmp/path
 asked 1 "a group the table gives for the change, neither asked nor left, refuses" "the change asks for install-record" "$tmp/r" "$tmp/one" "$none"
-printf 'one\nleft install-record: the gate runs it\n' > "$tmp/l"; asked 0 "one left with its reason lets through" "none open" "$tmp/r" "$tmp/l" "$none"
-printf 'one\nleft install-record:\n' > "$tmp/l"; asked 1 "one left with no reason refuses" "names none or says no reason" "$tmp/r" "$tmp/l" "$none"
+printf 'one\nleft install-record until 2.0: the gate runs it\n' > "$tmp/l"; asked 0 "one left with its reason and the version that pays lets through" "none open" "$tmp/r" "$tmp/l" "$none"
+printf 'one\nleft install-record until 2.0:\n' > "$tmp/l"; asked 1 "one left with no reason refuses" "names none, no version that pays or no reason" "$tmp/r" "$tmp/l" "$none"
+printf 'one\nleft install-record: the gate runs it\n' > "$tmp/l"; asked 1 "one left with no version that pays refuses" "names none, no version that pays or no reason" "$tmp/r" "$tmp/l" "$none"
+printf 'one\nleft install-record until 1.0: later\n' > "$tmp/l"; asked 1 "one left until the version that is installed refuses" "what is left until 1.0 is due" "$tmp/r" "$tmp/l" "$none"
+printf 'one\nleft install-record until 0.10: later\n' > "$tmp/l"; asked 1 "one left until a version before it refuses" "what is left until 0.10 is due" "$tmp/r" "$tmp/l" "$none"
+# What an earlier version left is paid by the version it names, and by the first one after it where that one is not there.
+printf 'one\nleft install-record until 2.0: the gate runs it\n' > "$tmp/l"; printf 'one\nleft heap points until 1.0: the gate\n' > "$tmp/installed/0.9.asked"
+asked 1 "a group left until this version and not asked refuses" "points was left until 1.0 and is not asked" "$tmp/r" "$tmp/l" "$none"
+version=1.1; asked 1 "and so does the version after, when that one was not installed" "heap was left until 1.0 and is not asked" "$tmp/r" "$tmp/l" "$none"
+cp "$tmp/l" "$tmp/installed/1.0.asked"; asked 0 "once it was installed nothing is owed" "none open" "$tmp/r" "$tmp/l" "$none"
+rm "$tmp/installed/1.0.asked"; version=0.9.5; asked 0 "before that version it is not due" "none open" "$tmp/r" "$tmp/l" "$none"
+version=1.0; rm "$tmp/installed/0.9.asked"
 printf 'one\ninstall-record\n' > "$tmp/l"; asked 1 "one asked that never ran refuses" "install-record never ran" "$tmp/r" "$tmp/l" "$none"
 echo src/main/ridgun/lib/middle/opt/stretches.ridgun > "$tmp/path"; asked 1 "a change of a pass of stage 8 asks how it grows" "the change asks for growth" "$tmp/r" "$tmp/one" "$none"
 changed=$tmp/page

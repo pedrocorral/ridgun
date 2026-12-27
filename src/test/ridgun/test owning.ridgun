@@ -24,7 +24,10 @@ import front.meaning.declare
 import front.meaning.spelling
 import middle.lower.mir
 import middle.lower.mprogram
+import middle.opt.counts
+import middle.opt.holders
 import middle.opt.owning
+import middle.opt.lending
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -160,7 +163,10 @@ fn :: main => ()
         e28 = check ((readied 5) == [] and (readied 3) != []) "a block is given meanwhile to a function that leaves its places as they were, and to no other"
         holder = (r => fills (taking 12 (row 1) (Let Unread WordUnit r (value put at (row 1) (row 12) (next (rest filled (row 4)))))))
         e29 = check ((holder (Inc (row 4))) == [] and (holder (Dec (row 4))) == [] and (holder (Use (row 4))) != []) "a holder more or less of the block reads none of its places, and the block is no value meanwhile"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + (offered judged) + (parts judged) + (part held judged) + (many left judged) + (numbers asked judged) + (lists opened judged) + (quiet judged) + (two judged))
+        e30 = check (list every waiting (r => (range given r (past 1) (high) (filled)) == Nothing) and list every (flat (waiting map (r => maybe list (range stored r (low))))) (r => (range given r (past 1) (high) (filled)) != Nothing)) "a range is given on once the place taken last has its value, and not before"
+        spent = held LeftNone (filled)
+        e31 = check ((range over spent) and not (range over (spent with hrg_open = Some (low)))) "a range with no item left is over when each place has its value"
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + (offered judged) + (parts judged) + (part held judged) + (many left judged) + (numbers asked judged) + (lists opened judged) + (quiet judged) + (two judged) + (owners by rule) + (modes by rule) + (operands by rule) + (single holders) + (outputs known) + (calls keeping))
 
 -- A function value of number 7, at place 14, that holds xs; the range of the first and the second place offered by it, at place 15; its parts taken by
 -- number 8, and its end.
@@ -288,7 +294,9 @@ fn :: parts judged => Int
         p7 = check ((taker (asks (ends) (begins (stops (does again))))) != []) "and one that takes the answer the other way round"
         p8 = check ((taker (asks (begins (stops (Let Unread WordUnit (Call (Declared (OfSym (Sym 9))) [row 15, Var (items), row 1, row 2, Truth True]) again))) (ends))) != []) "and a part given on with another truth value"
         p9 = check ((taker (Let (InLocal 11) Counted (Use (row 15)) (asks (begins (stops (does again))) (ends)))) != []) "the handle is no value while its range is held"
-        p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9
+        second = asks (begins (stops (does again))) (ends)
+        p10 = check ((taker (Let (InLocal 16) WordBool (ranges row GivesPart [row 15]) second)) != []) "one that asks again before it read whether a part was given is refused, though it does all of the next"
+        p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9 + p10
 
 -- The function that holds a part of a range on offer: it takes its items, and gives back those left when told.
 fn :: part held judged => Int
@@ -307,7 +315,8 @@ fn :: part held judged => Int
         h6 = check ((holder (back (row 1) (Let (InLocal 10) WordBool (ranges row GivesPart [row 15]) (Switch (row 10) [MCase (OnBool True) (ends)] (Some (ends)))))) != []) "one that holds a part does not leave with another"
         h7 = check ((knows [HoldsPart (InLocal 15) (items)] (ends)) != []) "a part of a range said held with no fact of which"
         h8 = check ((knows [owned] (back (row 1) (ends))) != []) "nothing is given back to a range the function was not given"
-        h1 + h2 + h3 + h4 + h5 + h6 + h7 + h8
+        h9 = check ((holder (when left (next (back (row 11) (part given 13 (row 1) (row 11) (ends)))) (ends))) != []) "places given back past one not begun are refused, though that one is done after"
+        h1 + h2 + h3 + h4 + h5 + h6 + h7 + h8 + h9
 
 -- A test that so many items lie before the end says so many are left at least: a part of no more than those may be cut off at its front.
 fn :: many left judged => Int
@@ -328,7 +337,8 @@ fn :: many left judged => Int
         e8 = check ((faults of Emptied (ahead (row 2) (row 5) both whole)) != []) "so is one that asked the test the other way round"
         e9 = check ((faults of Emptied (when left (rest given (row 2) (row 2)) (ends))) != []) "one that goes on from the end while items are left is refused"
         e10 = check ((faults of Emptied (ahead (row 5) (row 2) both (rest given (row 2) (row 2)))) != []) "and one that has not given on what is left before it does"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10
+        e11 = check (((maybe list (range met (held (LeftSome 2) Emptied) five)) map (r => hrg_left r)) == [LeftSome 2]) "the fewer are known whichever way comes first"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11
 
 -- The rule of the numbers an entry asked is of those alone: a round that knows one gives it on as it is, or moved by a number; where the range it owns
 -- begins is judged by the walk of the range (`many left judged`).
@@ -380,7 +390,11 @@ fn :: lists opened judged => Int
         e9 = check (list every made (k => (entry (counted (asked HeldWhole (read (block k (row 21) (filling (gone Emptied (ends)))))))) != [] and (entry (counted (asked HeldWhole (read (block k (row 21) (all (Num 0) (gone Emptied (ends)))))))) != [])) "a list whose block has the values does not go as an empty one, nor is its range emptied"
         reaching = (high => entry (counted (asked HeldOnce (read (Let (InLocal 27) WordInt (carried row SAdd [row 21, Num 1]) (Let (InLocal 25) WordInt (Call (Declared (OfSym (Sym 1))) [row 23, Num 0, high, row 22]) (gone Emptied (ends))))))))
         e10 = check ((reaching (row 21)) == [] and (reaching (row 27)) != [] and (reaching (Num 3)) != [] and (reaching (Num (-1))) != []) "its range ends at the count of the list: not one past it, nor at a number written, nor before its first item"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10
+        beside = (rest => Let (InLocal 22) WordBool (Prim (ListAsked HeldOnce) [row 30]) rest)
+        e11 = check ((entry (counted (beside (read (all (Num 0) (gone Emptied (ends))))))) != []) "a list is not gone over by what another list was asked"
+        other = Let Unread WordUnit (ItemsEnd (row 20) (Truth True) Emptied) (ends)
+        e12 = check ((entry (counted (asked HeldOnce (read (all (Num 0) other))))) != []) "nor let go by another answer than the one its items were taken by"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12
 
 -- Eight functions: 1 calls 2, which readies the pages of a block; 3 and 4 call each other; 5 puts a value in a block, and 6 calls it; 7 calls one the
 -- program does not have; 8 gives a number. With 9 and 10, a ring of which one calls 5.
@@ -427,6 +441,149 @@ fn :: row putting [MAtom] => MRhs
       row putting xs =  ((int range 0 (list len (registry rows)) []) filter (k => row puts k)) ->
         | (k:_) => row called k xs
         | [] => Unlowered "no row puts a value at a place"
+
+-- How function 1 takes its one parameter, when the functions of the program are these.
+fn :: takes its own [MFn] => [Bool]
+      takes its own fs =
+        p = program of fs [] MapEmpty
+        fnm_params (fn modes p (modes of p (g => [])) (OfSym (Sym 1)))
+
+-- What function 1 asks before it uses the block of its parameter again, once the program of these knows its holders.
+fn :: asked by first [MFn] => [Holders]
+      asked by first fs =
+        p = program of fs [] MapEmpty
+        flat ((maybe list (fn named (known owners p (modes of p (g => []))) (OfSym (Sym 1)))) map (f => m sites (mfn_body f) (b => reuses asked b)))
+
+fn :: reuses asked MBody => [Holders]
+      reuses asked b =  b ->
+        | Let _ _ (Reuse h _ _ _) _ => [h]
+        | otherwise => []
+
+-- Function k makes a pair, does what is `between`, and gives it to function 1.
+fn :: pair handed Int (MBody => MBody) => MFn
+      pair handed k between =  MFn (OfSym (Sym k)) [] Counted (Let (InLocal 1) Counted (Make AsTuple [Num 3, Num 4]) (between (TailCall (Declared (OfSym (Sym 1))) [Var (InLocal 1)]))) False []
+
+fn :: owners by rule => Int
+      owners by rule =
+        param = [(InLocal 0, Counted)]
+        reader = MFn (OfSym (Sym 1)) param Counted (Ret NoValue) False []
+        within = (pair handed 2 (b => b)) with mfn_body = Let (InLocal 1) Counted (Make AsTuple [Num 3, Num 4]) (Let (InLocal 2) Counted (Call (Declared (OfSym (Sym 1))) [Var (InLocal 1)]) (Ret (Var (InLocal 2))))
+        o1 = check ((takes its own [reader, pair handed 2 (b => b)]) == [True]) "a parameter a call in the last place gives a value made for it is owned, though its function only reads it: nothing is left after the call to let it go (16 R2)"
+        o2 = check ((takes its own [reader, within]) == [False]) "one given it by a call that comes back is not: who made the value lets it go"
+        taker = MFn (OfSym (Sym 1)) param Counted (Let (InLocal 2) Counted (Reuse mir.Asked (Var (InLocal 0)) AsTuple [Num 1, Num 2]) (Ret (Var (InLocal 2)))) False []
+        twice = pair handed 3 (b => Let Unread WordUnit (Inc (Var (InLocal 1))) b)
+        o3 = check ((asked by first [taker, pair handed 2 (b => b)]) == [Sole]) "a value every call makes for it has one holder, and the run is not asked (16 R13)"
+        o4 = check ((asked by first [taker, pair handed 2 (b => b), twice]) == [mir.Asked]) "with one call that gives a value of two holders the run is asked (16 R13)"
+        o1 + o2 + o3 + o4
+
+-- Which parameter a function owns by what it does with it, itself or through what it calls (16 R2).
+fn :: modes by rule => Int
+      modes by rule =
+        whole = Var (InLocal 0)
+        two = OfSym (Sym 2)
+        taking = (m body => MFn m [(InLocal 0, Counted)] Counted body False [])
+        reads = Let (InLocal 2) WordInt (PartOf (InTuple 2) 0 CannotChange whole) (Ret (Num 1))
+        owns = (body rest => (takes its own ([taking (OfSym (Sym 1)) body] :: rest)) == [True])
+        after = (r => Let (InLocal 5) Counted r (Ret (Num 1)))
+        g1 = check (not (owns reads [])) "a parameter only read is the caller's"
+        g2 = check ((owns (after (Make AsTuple [whole, Num 1])) []) and owns (Ret whole) []) "one put in a value, or given back, is owned"
+        given = after (Call (Declared two) [whole])
+        g3 = check ((owns given [taking two (Ret whole)]) and not (owns given [taking two reads])) "one given to a function is owned where that one owns it"
+        met = (body => Join (ExitOf 1) [(InLocal 6, Counted)] body (Jump (ExitOf 1) [whole]))
+        g4 = check ((owns (met (Ret (Var (InLocal 6)))) []) and not (owns (met (Ret (Num 1))) [])) "one given to a parameter of a join is owned where that one is"
+        g5 = check (owns (after (Call (Through (Var (InLocal 7)) (MSig [IsValue] IsValue)) [whole])) []) "one given to a function that is not known is owned"
+        handing = taking (OfSym (Sym 1)) (TailCall (Declared two) [whole])
+        g6 = check ((takes its own [taking two reads, handing, pair handed 3 (b => b)]) == [True]) "one a call in the last place gives a value made for it is owned by the function that hands it on"
+        below = program of [handing, taking two reads, pair handed 3 (b => b)] [] MapEmpty
+        g7 = check ((fnm_params (fn modes below (modes of below (g => [])) two)) == [True]) "and by the one it hands it to in its own last place"
+        g1 + g2 + g3 + g4 + g5 + g6 + g7
+
+-- What an entry of the runtime does with an operand (16 R3), and the output a loop writes in the block of a tensor read last (16 R5).
+fn :: operands by rule => Int
+      operands by rule =
+        v = InLocal 0
+        g1 = check ((operand position [] 0 OperandGiven) == EntryTakes) "an operand a row takes is given to its entry"
+        g2 = check ((operand position [] 0 OperandStored) == Kept) "one it keeps in a value is kept"
+        g3 = check ((operand position [0] 0 OperandRead) == RuntimeKeeps and (operand position [] 0 OperandRead) == OnlyRead) "one it hands to another thread has a holder there, one it reads has none"
+        g4 = check ((lent take (Var v) OperandGiven [v]) == (OperandLent, []) and (lent take (Var v) OperandGiven []) == (OperandGiven, [])) "one read after the call is lent, and its holder made for the entry: nothing is written in it"
+        wrote = TensorWrite (ElemWord 32 False) (Var v) (MAxes (OfTensor (Some 1)) [AtIndex (Num 0) Nothing]) (Num 1)
+        g5 = check (list contains (rhs positions wrote) (Var v, OnlyRead)) "a write borrows the tensor it writes"
+        out = (kind => LoopOut (MOut Fresh AtElement Nothing) kind (ArgStep 1))
+        g6 = check ((renews 1 (Some ElemReal) (out ElemReal)) and not (renews 1 (Some ElemReal) (out (ElemWord 32 False)))) "the block of a tensor read last is taken by an output of its kind, and by no other"
+        g1 + g2 + g3 + g4 + g5 + g6
+
+-- Which calls lend a value the caller reads after them, and what a function that calls itself keeps lent (16 R20). Function 1 makes a pair and gives it to function 2.
+fn :: calls keeping => Int
+      calls keeping =
+        pair = Var (InLocal 1)
+        two = OfSym (Sym 2)
+        me = OfSym (Sym 1)
+        reads = MFn two [(InLocal 0, Counted)] WordInt (Let (InLocal 2) WordInt (PartOf (InTuple 2) 0 CannotChange (Var (InLocal 0))) (Ret (Var (InLocal 2)))) False []
+        keeps = MFn two [(InLocal 0, Counted)] Counted (Ret (Var (InLocal 0))) False []
+        gives = (given after => MFn me [] Counted (Let (InLocal 1) Counted (Make AsTuple [Num 3, Num 4]) (Let (InLocal 3) Counted (PartOf (InTuple 2) 1 CannotChange pair) (Let (InLocal 4) WordInt (Call (Declared two) [given]) (Ret after)))) False [])
+        prog = (f rest => program of ([f] :: rest) [me] MapEmpty)
+        called = (f rest => (m sites (mfn_body (alive named (prog f rest) (wholly kept (prog f rest)) f)) (b => calls made b)) map (mx => first of pair mx))
+        g1 = check ((called (gives pair pair) [reads]) == [LentOf two [0] 0]) "a value read after the call is lent to it"
+        g2 = check ((called (gives pair (Num 0)) [reads]) == [two]) "one read no more is given"
+        g3 = check ((called (gives pair pair) [keeps]) == [two]) "one the function keeps is not lent: it needs a holder of it"
+        g4 = check ((called (gives pair pair) [reads, MFn (VariantOf (Sym 2) 0 OnX64 1) [(InLocal 0, Counted)] WordInt (Ret (Num 1)) True []]) == [two]) "nothing is lent to an operation with a variant for a processor"
+        g5 = check ((called (gives (Var (InLocal 3)) pair) [reads]) == [LentOf two [0] 0]) "a part is lent while the value it was read from is read after"
+        walks = (next => MFn two [(InLocal 0, Counted), (InLocal 5, WordInt)] WordInt (Let (InLocal 2) WordInt (PartOf (InTuple 2) 0 CannotChange (Var (InLocal 0))) (Let (InLocal 6) Counted (Make AsTuple [Var (InLocal 2), Num 1]) (Let (InLocal 7) WordInt (carried row SAdd [Var (InLocal 5), Num 1]) (TailCall (Declared two) [next, Var (InLocal 7)])))) False [])
+        twice = MFn me [] Counted (Let (InLocal 1) Counted (Make AsTuple [Num 3, Num 4]) (Let (InLocal 8) WordInt (Call (Declared two) [pair, Num 0]) (Let (InLocal 9) WordInt (Call (Declared two) [pair, Num 1]) (Ret pair)))) False []
+        codes = (f => (fns of (calls lent (prog twice [f]) (_ => []))) filter (g => (lent params (mfn_name g)) != []))
+        g6 = check ((list len (codes (walks (Var (InLocal 0))))) == 1) "a round given back what it is lent keeps it lent, in one code for the two calls: {list len (codes (walks (Var (InLocal 0))))}"
+        g7 = check ((codes (walks (Var (InLocal 6)))) == []) "one that gives itself a value of its own is lent nothing: {list len (codes (walks (Var (InLocal 6))))}"
+        g1 + g2 + g3 + g4 + g5 + g6 + g7
+
+-- Function 1 makes a pair, does what is `between`, and uses its block again for another pair.
+fn :: pair again (MBody => MBody) => MFn
+      pair again between =  MFn (OfSym (Sym 1)) [] Counted (Let (InLocal 1) Counted (Make AsTuple [Num 3, Num 4]) (between (block again))) False []
+
+fn :: block again => MBody
+      block again =  Let (InLocal 2) Counted (Reuse mir.Asked (Var (InLocal 1)) AsTuple [Num 1, Num 2]) (Ret (Var (InLocal 2)))
+
+-- Who has one holder, by what is done with a value between where it is made and where its block is used again (16 R13): `Sole` where nothing can hold it but the variable.
+fn :: outputs known => Int
+      outputs known =
+        v = InLocal 0
+        w = InLocal 1
+        one = put at place MapEmpty v MadeHere
+        renewed = (h => LoopOut (MOut (Renew h (Var v)) AtElement Nothing) ElemReal (ArgStep 0))
+        k1 = check ((out marked one (renewed mir.Asked)) == (renewed Sole) and (out marked MapEmpty (renewed mir.Asked)) == (renewed mir.Asked)) "an output renews with no question the block of a tensor of one holder, and asks of any other"
+        written = (gs => LoopOut (MOut (Into (Var v) gs) AtElement Nothing) ElemReal (ArgStep 0))
+        k2 = check ((out marked one (written [Var v, Var w])) == (written [Var v]) and (out marked MapEmpty (written [Var v, Var w])) == (written [Var v, Var w])) "a tensor of one holder written in place is apart from every other, and one of holders not known is asked"
+        f = MFn (OfSym (Sym 1)) [(v, Counted)] WordUnit (Ret NoValue) False []
+        env = SoleEnv (program of [f] [] MapEmpty) (Modes MapEmpty) MapEmpty 1 MapEmpty
+        begun = (owned => sole param env (var facts f) (FnModes [owned] MapEmpty) 0 MapEmpty (0, (v, Counted)))
+        k3 = check ((found at place (begun True) v) == (Some (FromParam 0)) and (found at place (begun False) v) == Nothing) "a parameter only read says nothing of its holders, one the function owns has those of what is given"
+        k1 + k2 + k3
+
+fn :: single holders => Int
+      single holders =
+        pair = Var (InLocal 1)
+        keeper = MFn (OfSym (Sym 2)) [(InLocal 0, Counted)] Counted (Let (InLocal 4) Counted (Make AsTuple [Var (InLocal 0), Num 1]) (Ret (Var (InLocal 4)))) False []
+        giver = MFn (OfSym (Sym 2)) [(InLocal 0, Counted)] Counted (Ret (Var (InLocal 0))) False []
+        maker = (between => MFn (OfSym (Sym 2)) [] Counted (Let (InLocal 4) Counted (Make AsTuple [Num 5, Num 6]) (between (Ret (Var (InLocal 4))))) False [])
+        given = (r => MFn (OfSym (Sym 1)) [] Counted (Let (InLocal 3) Counted (Make AsTuple [Num 3, Num 4]) (Let (InLocal 1) Counted r (block again))) False [])
+        does = (r => asked by first [pair again (b => Let (InLocal 3) Counted r b)])
+        taker = MFn (OfSym (Sym 1)) [(InLocal 1, Counted)] Counted (block again) False []
+        passes = MFn (OfSym (Sym 3)) [(InLocal 5, Counted)] Counted (TailCall (Declared (OfSym (Sym 1))) [Var (InLocal 5)]) False []
+        doubled = MFn (OfSym (Sym 4)) [] Counted (Let (InLocal 6) Counted (Make AsTuple [Num 3, Num 4]) (Let Unread WordUnit (Inc (Var (InLocal 6))) (TailCall (Declared (OfSym (Sym 3))) [Var (InLocal 6)]))) False []
+        valued = MFn (OfSym (Sym 5)) [] Counted (Let (InLocal 7) Counted (Closure (OfSym (Sym 1)) []) (Ret (Var (InLocal 7)))) False []
+        h1 = check ((asked by first [pair again (b => b)]) == [Sole]) "a value nothing else was done with has one holder where its block is used again (16 R13)"
+        h2 = check ((does (Make AsTuple [pair, Num 1])) == [mir.Asked]) "one kept in another value may have two"
+        h3 = check ((does (Call (Entry 0) [pair])) == [mir.Asked]) "one given to an entry of the runtime may have two"
+        h4 = check ((asked by first [pair again (b => Let (InLocal 3) Counted (Call (Declared (OfSym (Sym 2))) [pair]) b), keeper]) == [mir.Asked]) "one given to a function that keeps it may have two"
+        h5 = check ((asked by first [pair again (b => Let Unread WordUnit (Inc pair) b)]) == [mir.Asked]) "one counted up has two"
+        h6 = check ((asked by first [pair again (b => Join (ArmOf 0 0) [] b (Let Unread WordUnit (Inc pair) (Jump (ArmOf 0 0) [])))]) == [mir.Asked]) "at a label nothing is known of what the ways to it did"
+        h7 = check ((asked by first [given (Call (Declared (OfSym (Sym 2))) [Var (InLocal 3)]), giver]) == [mir.Asked]) "a function that gives back what it was given makes no value of one holder"
+        h8 = check ((asked by first [given (Call (Declared (OfSym (Sym 2))) []), maker (b => b)]) == [Sole]) "what a function makes and gives has one holder"
+        h9 = check ((asked by first [given (Call (Declared (OfSym (Sym 2))) []), maker (b => Let Unread WordUnit (Inc (Var (InLocal 4))) b)]) == [mir.Asked]) "and one it keeps a holder of has two"
+        h10 = check ((asked by first [taker, passes, doubled]) == [mir.Asked]) "a parameter handed on has the holders of what was given for it"
+        h11 = check ((asked by first [taker, pair handed 2 (b => b), valued]) == [mir.Asked]) "of a function reached as a value nothing is known of what it is given"
+        handing = list take ((int range 0 (list len (registry rows)) []) filter (k => (row handed k 1) != [])) 1
+        h12 = check ((handing map (k => does (Prim (RowOp k [OperandRead]) [pair]))) == [[mir.Asked]]) "one handed to another thread may have two"
+        h1 + h2 + h3 + h4 + h5 + h6 + h7 + h8 + h9 + h10 + h11 + h12
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test owning"

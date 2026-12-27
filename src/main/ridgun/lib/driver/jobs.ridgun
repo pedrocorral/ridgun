@@ -18,6 +18,7 @@ import back.runtime.entries
 import common.packed
 import back.runtime.x86rt
 import common.target
+import common.builtins
 import driver.paths
 
 -- ── The tools ──
@@ -46,9 +47,17 @@ fn :: is there String => Bool
         | Some _ => True
         | Nothing => False
 
--- The tools of the list that are not on PATH.
-fn :: missing tools Toolchain => [String]
-      missing tools tc =  ([tc_opt tc, tc_llc tc, tc_ld tc] filter (t => tool_file t == Nothing)) map (t => tool_name t)
+-- The tools a build by LLVM for a processor runs: `ld` only for x86-64. What `llc` makes for ARM64 the compiler links itself
+-- (back/out/link): an `ld` for x86-64 links nothing for another processor.
+fn :: tools run (Maybe Processor) Toolchain => [Tool]
+      tools run processor tc =  processor ->
+        | Some OnX64 => [tc_opt tc, tc_llc tc, tc_ld tc]
+        | Some OnArm64 => [tc_opt tc, tc_llc tc]
+        | Nothing => [tc_opt tc, tc_llc tc]
+
+-- Those of them that are not on PATH.
+fn :: missing tools (Maybe Processor) Toolchain => [String]
+      missing tools processor tc =  ((tools run processor tc) filter (t => tool_file t == Nothing)) map (t => tool_name t)
 
 -- The folders of PATH, in order; an empty entry is no folder.
 fn :: path folders String => [String]
@@ -290,8 +299,8 @@ fn :: part head LoadPart => String
 fn :: part sections LoadPart String String => [String]
       part sections p o c =  p ->
         | CodePart => [output section ".text" 16 "*(.text .text.*)" p o c]
-        | ConstantPart => [output section ".rodata" page bytes "*(.rodata .rodata.*)" p o c]
-        | DataPart => [output section ".data" page bytes "*(.data .data.*)" p o c, output section ".bss" 16 "*(.bss .bss.* COMMON)" p o c]
+        | ConstantPart => [output section ".rodata" (page bytes OnX64) "*(.rodata .rodata.*)" p o c]
+        | DataPart => [output section ".data" (page bytes OnX64) "*(.data .data.*)" p o c, output section ".bss" 16 "*(.bss .bss.* COMMON)" p o c]
 
 fn :: output section String Int String LoadPart String String => String
       output section name align inputs p o c =  "  " + name + " : ALIGN({align}) " + o + " " + inputs + " " + c + " :" + (part word p)

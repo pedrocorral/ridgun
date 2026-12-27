@@ -5,7 +5,7 @@ level: functional
 covers: [FR-COMP-047, FR-COMP-043, FR-COMP-026]
 status: automated
 automated_in:
-  - src/main/runtime/build-linux-x86_64.sh
+  - src/main/runtime/build-linux.sh
   - src/test/ridgun/test encoder.ridgun
   - src/test/ridgun/test wasm.ridgun
 ---
@@ -23,7 +23,7 @@ program checks the table again.
 ## Expected results (map to acceptance criteria)
 | AC | Aspect | Check | Expected |
 |---|---|---|---|
-| AC-1 | result | `build-linux-x86_64.sh`: the symbols of the object of the runtime | none undefined but the weak start of the program |
+| AC-1 | result | `build-linux.sh`: the symbols of the object of the runtime, for each processor | none undefined but the weak start of the program |
 | AC-2 | errors | `test encoder`: the link of objects of which none defines a name called | the fault names the name (`no object defines 'g'`) |
 | AC-3 | errors | `test encoder`: the link of objects with no start | the fault names `_start` |
 | AC-4 | errors | `test wasm`: a module of the runtime with no table | the writer refuses it, naming the table |

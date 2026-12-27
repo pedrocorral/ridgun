@@ -53,14 +53,14 @@ fn :: section size ObjSection => Int
 fn :: section key Int Int => String
       section key o k =  "{o} {k}"
 
--- The objects linked at `load`, with `head` bytes for the headers of the file, starting at the
--- name `start`.
-fn :: image linked [Object] Int Int String => Linked
-      image linked inputs load head entry =
+-- The objects linked at `load`, each part on a page of `page` bytes of its own, with `head` bytes for the headers of the
+-- file, starting at the name `start`.
+fn :: image linked Int [Object] Int Int String => Linked
+      image linked page inputs load head entry =
         gots = words of names inputs
         objs = inputs :: [Object [ObjSection DataSec 8 (bytes zero (8 * (list len (key map pairs gots))))] [] []]
         order = (int range 0 4 []) fold (acc r => acc :: (sections of rank objs r)) []
-        placed = sections laid order CodePart (load + head) []
+        placed = sections laid page order CodePart (load + head) []
         at = placed fold (acc p => text map put acc (section key (pl_object p) (pl_section p)) (pl_at p)) MapEmpty
         defs = names of objs at
         doubled = names given twice objs
@@ -78,17 +78,17 @@ fn :: ranked places Int Object Int => [(Int, (Int, ObjSection))]
       ranked places o ob r =  ((with places (obj_sections ob)) filter (ks => kind rank (os_kind (place item ks)) == r)) map (ks => (o, ks))
 
 -- Each section after the one before it; the first of a part, on the next page.
-fn :: sections laid [(Int, (Int, ObjSection))] LoadPart Int [Placed] => [Placed]
-      sections laid [] _ _ acc =  list reverse acc
-      sections laid ((o, (k, s)):rest) part next acc =
+fn :: sections laid Int [(Int, (Int, ObjSection))] LoadPart Int [Placed] => [Placed]
+      sections laid _ [] _ _ acc =  list reverse acc
+      sections laid page ((o, (k, s)):rest) part next acc =
         own = part of kind (os_kind s)
-        here = aligned up (part start own part next) (os_align s)
-        sections laid rest own (here + (section size s)) ([Placed o k s here] :: acc)
+        here = aligned up (part start page own part next) (os_align s)
+        sections laid page rest own (here + (section size s)) ([Placed o k s here] :: acc)
 
-fn :: part start LoadPart LoadPart Int => Int
-      part start own before next =
+fn :: part start Int LoadPart LoadPart Int => Int
+      part start page own before next =
         | own == before => next
-        | otherwise => aligned up next page bytes
+        | otherwise => aligned up next page
 
 -- The address of every name the objects define, how many objects define each, and each name put
 -- in a section its object does not have, said.
@@ -170,39 +170,37 @@ fn :: is zeros ObjSection => Bool
         | ReadOnlySec => False
         | DataSec => False
 
--- An address written: the bytes it puts at an address of the image, or why it does not fit.
-type Patch = PatchAt Int [Int] | PatchFault String
+-- An address written: a value put into a field at an address of the image, or why it does not fit.
+type Patch = PatchAt Int Field Int | PatchFault String
 
 fn :: patch fault Patch => [String]
       patch fault w =  w ->
         | PatchFault s => [s]
-        | PatchAt _ _ => []
+        | PatchAt _ _ _ => []
 
 fn :: objs written [Object] (KeyMap String Int) (KeyMap String Int) GotWords => [Patch]
       objs written objs at table gw =  (with places objs) fold (acc ko => acc :: ((obj_relocs (place item ko)) map (r => reloc written (place index ko) at table gw r))) []
 
--- An address: where it goes (P), what it refers to (S), the number added (A); for `GotPc32`, S is
--- the word that holds the address.
+-- An address: where it goes (P), what it refers to, itself or by the word that holds its address (S), the number added.
 fn :: reloc written Int (KeyMap String Int) (KeyMap String Int) GotWords ObjReloc => Patch
-      reloc written o at table gw r =  (text map find at (section key o (or_section r)), reached address o at table (or_to r), got word place at gw (got key o (or_to r))) ->
-        | (Nothing, _, _) => PatchFault "object {o} has an address in its section {or_section r}, which it does not have"
-        | (_, Nothing, _) => PatchFault "object {o} has an address of a target the image does not have"
-        | (Some base, Some s, word) => address patch (base + (or_offset r)) (s + (or_addend r)) (or_addend r) word (or_kind r)
+      reloc written o at table gw r =  (text map find at (section key o (or_section r)), aimed address o at table gw r) ->
+        | (Nothing, _) => PatchFault "object {o} has an address in its section {or_section r}, which it does not have"
+        | (_, Nothing) => PatchFault "object {o} has an address of a target the image does not have"
+        | (Some base, Some s) => address patch (base + (or_offset r)) (s + (or_addend r)) (or_kind r)
 
--- An address written at p: its value v, or for `GotPc32` the word that holds it.
-fn :: address patch Int Int Int (Maybe Int) RelKind => Patch
-      address patch p v addend word k =  (k, word) ->
-        | (GotPc32, Some w) => fitted patch p (w + addend - p) (0 - 2147483648) 2147483647 "an address of the word of a name"
-        | (GotPc32, Nothing) => PatchFault "an address at {p} reads a word of a name the link did not make"
-        | (Abs64, _) => PatchAt p (little bytes v 8)
-        | (Pc32, _) => fitted patch p (v - p) (0 - 2147483648) 2147483647 "an address from the place after it"
-        | (Abs32, _) => fitted patch p v 0 4294967295 "an address of 32 bits"
-        | (Abs32Signed, _) => fitted patch p v (0 - 2147483648) 2147483647 "a signed address of 32 bits"
+-- The address a reference is written of.
+fn :: aimed address Int (KeyMap String Int) (KeyMap String Int) GotWords ObjReloc => Maybe Int
+      aimed address o at table gw r =  (rk_by (or_kind r)) ->
+        | AimStraight => reached address o at table (or_to r)
+        | AimByWord => got word place at gw (got key o (or_to r))
 
-fn :: fitted patch Int Int Int Int String => Patch
-      fitted patch p v low high what =
-        | v < low or v > high => PatchFault ("{what} at {p} does not fit in 32 bits: {v}")
-        | otherwise => PatchAt p (little bytes v 4)
+-- What the kind of a reference writes at p of the address s.
+fn :: address patch Int Int RelKind => Patch
+      address patch p s k =
+        v = aim value (rk_way k) s p
+        (field fault (rk_field k) v) ->
+          | Some why => PatchFault "an address at {p} {why}: {v}"
+          | Nothing => PatchAt p (rk_field k) v
 
 fn :: reached address Int (KeyMap String Int) (KeyMap String Int) RelTarget => Maybe Int
       reached address o at table t =  t ->
@@ -226,13 +224,13 @@ fn :: sections put Bytes [Placed] Int => ()
 
 fn :: patches put Bytes [Patch] Int => ()
       patches put _ [] _ =  ()
-      patches put all ((PatchAt a bs):rest) load =
-        numbers put all (a - load) bs
+      patches put all ((PatchAt a f v):rest) load =
+        field written all (a - load) f v
         patches put all rest load
       patches put all ((PatchFault _):rest) load =  patches put all rest load
 
 -- ── The words that hold addresses ──
--- Code made to be loaded anywhere reads the address of a name from a word (`GotPc32`). The link
+-- Code made to be loaded anywhere reads the address of a name from a word (`AimByWord`). The link
 -- makes one word for each target, in a section of data of its own after the objects, and writes
 -- the target's address into it.
 type GotWords = gw_index: KeyMap String Int, gw_object: Int
@@ -251,13 +249,10 @@ fn :: words of names [Object] => KeyMap String Int
       words of names objs =  gt_index ((with places objs) fold (acc ko => (obj_relocs (place item ko)) fold (inner r => got target added inner (place index ko) r) acc) (GotTable MapEmpty 0))
 
 fn :: got target added GotTable Int ObjReloc => GotTable
-      got target added acc o r =  (or_kind r) ->
-        | GotPc32 and not (text map has (gt_index acc) (got key o (or_to r))) => GotTable (text map put (gt_index acc) (got key o (or_to r)) (gt_count acc)) ((gt_count acc) + 1)
-        | Pc32 => acc
-        | Abs64 => acc
-        | Abs32 => acc
-        | Abs32Signed => acc
-        | GotPc32 => acc
+      got target added acc o r =
+        k = got key o (or_to r)
+        | is got reloc r and not (text map has (gt_index acc) k) => GotTable (text map put (gt_index acc) k (gt_count acc)) ((gt_count acc) + 1)
+        | otherwise => acc
 
 -- The address of the word of a target, when the link made one for it.
 fn :: got word place (KeyMap String Int) GotWords String => Maybe Int
@@ -271,14 +266,9 @@ fn :: got written [Object] (KeyMap String Int) (KeyMap String Int) GotWords => [
 
 fn :: got patch Int (KeyMap String Int) (KeyMap String Int) GotWords ObjReloc => Patch
       got patch o at table gw r =  (got word place at gw (got key o (or_to r)), reached address o at table (or_to r)) ->
-        | (Some w, Some v) => PatchAt w (little bytes v 8)
+        | (Some w, Some v) => PatchAt w (whole field 8 HoldsAny) v
         | otherwise => PatchFault "object {o} reads through a word an address of a target the image does not have"
 
 fn :: is got reloc ObjReloc => Bool
-      is got reloc r =  (or_kind r) ->
-        | GotPc32 => True
-        | Pc32 => False
-        | Abs64 => False
-        | Abs32 => False
-        | Abs32Signed => False
+      is got reloc r =  rk_by (or_kind r) == AimByWord
 

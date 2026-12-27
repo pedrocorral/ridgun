@@ -1,6 +1,6 @@
 # docs/compiler/ — what each function of the compiler does
 
-One file for each source file of the compiler and of `stable`, or for the few that make one stage: one row for each function and each type, with what it does and what it costs. The rows were first written by reading every line of the sources on 2026-11-22 and are kept with each change; every function and type of the library had its row on 2026-12-23 (1.1.68.175). A function is a declaration that starts with `fn ::`, `idem ::` or `op ::`; the column "Functions" gives the number the sources of the row held at 1.1.68.175, 8100 in all. Find a function by its name: the line numbers are those of the day the row was written or renewed.
+One file for each source file of the compiler and of `stable`, or for the few that make one stage: one row for each function and each type, with what it does and what it costs. The rows were first written by reading every line of the sources on 2026-11-22 and are kept with each change; every function and type of the library had its row on 2026-12-23 (1.1.68.175). A function is a declaration that starts with `fn ::`, `idem ::` or `op ::`; the column "Functions" gives the number the sources of the row held at 1.1.68.175, 8258 in all. Find a function by its name: the line numbers are those of the day the row was written or renewed.
 
 Read `FINDINGS.md` first when you look for something to fix: it is the list of what looked wrong to the readers.
 
@@ -17,7 +17,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `compose.md` | `src/main/ridgun/lib/common/compose.ridgun` | 35 | The shapes of joining of 09 §5: `Out`, `plain`, `faults`, `then`, `give`, `gather`, `each`, `flat`, `until stable` |
 | `alternatives.md` | `src/main/ridgun/lib/front/meaning/alternatives.ridgun` | 24 | Alternatives on the parameters of a function are its clauses: the one rule for the lowering, `--strict` and `stable format` (FR-COMP-038 Alternatives 12) |
 | `builtins.md` | `src/main/ridgun/lib/common/builtins.ridgun` | 245 | The one registry of the built-ins (ADR-0033): the functions with their arity, the types, the constructors, the internal forms and the words of the grammar |
-| `target.md` | `src/main/ridgun/lib/common/target.ridgun` | 34 | The one description of each target: its triple and layout, the generators that build for it, what it lacks and why |
+| `target.md` | `src/main/ridgun/lib/common/target.ridgun` | 37 | The one description of each target: its triple and layout, the generators that build for it, what it lacks and why |
 | `repr.md` | `src/main/ridgun/lib/common/repr.ridgun` | 68 | How a value is laid out in a word and on the heap, and the codes the runtime routines read (ADR-0032): what the lowering and every back end share |
 | `lir.md` | `src/main/ridgun/lib/back/lir/lir.ridgun`, `back/lir/compose.ridgun` | 166 | L, the machine words of 03 §8: its types, printer and verifier, and the combiner of stage 9 |
 | `lir-layout.md` | `src/main/ridgun/lib/back/lir/layout.ridgun`, `extents.ridgun` | 397 | Stage 9, layout: M to L by the one description of values, the pool, the second entries, `read once` |
@@ -35,18 +35,20 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `lowering.md` | `src/main/ridgun/lib/middle/lower/` (`compose`, `lowering`, `matching`, `mir`, `mprogram`, `reals`) | 779 | Stage 7: T to M, the decision trees of the choices, the verifier and printer of M |
 | `optimiser.md` | `src/main/ridgun/lib/middle/opt/` (`compose`, `callgraph`, `opening`, `specialising`, `chosen`, `identities`, `rounds`, `loops`, `lending`, `holders`, `counts`, `bounding`, `turns`, `parted`, `instancing`, `walks`, `alike`) | 1541 | Stage 8: M to M, calls opened, copies for known functions, identities, rounds, the counts of holders |
 | `symbols.md` | `src/main/ridgun/lib/back/gen/symbols.ridgun` | 10 | Stage 10: the symbol and calling rule of each name of L, and the pool as data, for every generator |
-| `llvm.md` | `src/main/ridgun/lib/back/gen/llvm.ridgun` | 256 | Stage 10 by LLVM: L to the IR as data, one printer |
+| `llvm.md` | `src/main/ridgun/lib/back/gen/llvm.ridgun` | 259 | Stage 10 by LLVM: L to the IR as data, one printer |
 | `expansion.md` | `src/main/ridgun/lib/back/lir/expansion.ridgun` | 47 | Stage 9 to 10, the one expansion of the rows of scalar operations into words for a generator that lacks an instruction |
-| `select.md` | `src/main/ridgun/lib/back/gen/select.ridgun` | 32 | Stage 10, the one walk of selection every encoder shares (`TargetCode`) |
-| `x86.md` | `src/main/ridgun/lib/back/gen/x86.ridgun` | 114 | Stage 10 by the encoder: the instructions of x86-64, its `TargetCode`, the object of a program, the printer of stage 10e |
-| `asm.md` | `src/main/ridgun/lib/back/gen/asm.ridgun` | 9 | What every encoder shares: labels placed in one walk, references left to the link |
+| `select.md` | `src/main/ridgun/lib/back/gen/select.ridgun` | 41 | Stage 10, the one walk of selection every encoder shares (`TargetCode`) |
+| `x86.md` | `src/main/ridgun/lib/back/gen/x86.ridgun` | 96 | Stage 10 by the encoder: the instructions of x86-64 and its `TargetCode` (stage 10e prints them) |
+| `arm64.md` | `src/main/ridgun/lib/back/gen/arm64.ridgun` | 120 | Stage 10 by the encoder: the instructions of ARM64 and its `TargetCode` (stage 10a prints them) |
+| `encoding.md` | `src/main/ridgun/lib/back/gen/encoding.ridgun` | 12 | What a processor gives an encoder (`NativeCode`), and the object of a program and its text from that, for every processor |
+| `asm.md` | `src/main/ridgun/lib/back/gen/asm.ridgun` | 10 | What every encoder shares: labels placed in one walk, references left to the link |
 | `wasm32.md` | `src/main/ridgun/lib/back/gen/wasm32.ridgun` | 50 | Stage 10 for wasm32: each function of L one function code, structured control kept |
-| `object.md` | `src/main/ridgun/lib/back/gen/object.ridgun`, `src/main/ridgun/lib/back/out/relocatable.ridgun`, `src/main/ridgun/lib/common/packed.ridgun` | 62 | Stage 10 gives the object its model holds (sections, symbols, relocations); stage 11 reads the ELF object of the runtime into it |
+| `object.md` | `src/main/ridgun/lib/back/gen/object.ridgun`, `src/main/ridgun/lib/back/out/relocatable.ridgun`, `src/main/ridgun/lib/common/packed.ridgun` | 80 | Stage 10 gives the object its model holds (sections, symbols, relocations); stage 11 reads the ELF object of the runtime into it |
 | `link.md` | `src/main/ridgun/lib/back/out/link.ridgun` | 37 | Stage 11: objects into one image, every name given its address, every address written |
 | `elf.md` | `src/main/ridgun/lib/back/out/elf.ridgun` | 4 | Stage 11: the ELF64 executable of an image |
 | `wasm.md` | `src/main/ridgun/lib/back/out/wasm.ridgun` | 79 | Stage 11 for wasm32: the program put into the module of the runtime |
 | `stages.md` | `src/main/ridgun/lib/driver/stages.ridgun` | 15 | The line of stages the driver runs, and the results each command reads |
-| `driver.md` | `src/main/ridgun/lib/driver/` (`pipeline`, `cache`, `jobs`, `settings`, `dumps`, `report`, `lints`) | 157 | The commands that build: the files written, the outside tools, the cache, the dumps |
+| `driver.md` | `src/main/ridgun/lib/driver/` (`pipeline`, `cache`, `jobs`, `settings`, `dumps`, `report`, `lints`) | 167 | The commands that build: the files written, the outside tools, the cache, the dumps |
 | `buildfile.md` | `src/main/ridgun/lib/front/read/buildfile.ridgun` | 11 | The build file read by the parser of the language: entries, dependencies, literals |
 | `prelude.md` | `src/main/ridgun/prelude/prelude.ridgun`, held as `lib/front/meaning/prelude.ridgun` | 179 | The prelude every program has, written in Ridgun and embedded by `prelude/embed.sh` |
 | `files.md` | `src/main/ridgun/lib/front/meaning/files.ridgun` | 147 | Where the file an import names is: the one ordered search of FR-COMP-028 and FR-COMP-029 over the world the driver gives; 04 stage 3a, the graph of files |
@@ -75,7 +77,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `stable.md` | `src/main/ridgun/stable/` but `lineedit` | 47 | The build tool, one module for each job; what it asks of `ridgunc` (FR-TOOL-008) |
 | `lineedit.md` | `src/main/ridgun/stable/lineedit.ridgun` | 47 | The line editor of the `stable>` prompt: raw terminal, keys, history (FR-TOOL-006) |
 
-Not here: the runtime (`src/main/runtime/`, LLVM IR with a comment on each function) and the generated files `x86rt.ridgun` and `wasmrt.ridgun` (the objects of the runtime as data, written by `build-linux-x86_64.sh --module` and `build-wasm32.sh`).
+Not here: the runtime (`src/main/runtime/`, LLVM IR with a comment on each function) and the generated files `x86rt.ridgun`, `arm64rt.ridgun` and `wasmrt.ridgun` (the objects of the runtime as data, written by `build-linux.sh --module` and `build-wasm32.sh`).
 
 How things compile, as opposed to what each function does, is in `docs/etc/`: `lists_and_concatenation.md` (lists and `::`), `cmm_architecture.md` (memory), `fused_elementwise.md` (tensor loops).
 

@@ -1,0 +1,13 @@
+# What is asked of the bytes of 1.1.68.191 before they are installed: what a row of FINDINGS that this version writes or changes names, its units and its cases.
+units the unit files that differ from the version before
+newcases the cases that differ, and those tests/known-to-fail.txt leaves open
+system-numbers E974
+rules E980
+arch-speed E1022: by seven turns
+install-record E1014: what is left says which version pays it
+driver E1014: left by 1.1.68.190 to a gate that did not run on it
+build-time E1014: the same
+peaks E984: with programs of threads
+# The groups the table gives for the files of this version and that nobody ran on these bytes. The whole gate runs once, on the last version before 1.1.69.0 (the order of the
+# owner of 2026-12-25), so what is left here is seen there and not before; 1.1.69.0 asks for each.
+left ratchets design-form check-aspects lint lir lowering-size growth instruction-counts memory-rights arch-functions arch-wide-turns arch-variants loop-frames common struct dump cli points live-blocks optimise repeated-steps fuse-levels processors range-rows ranges threads block-cost memory-of-texts hasenv heap texts memory-asks until 1.1.69.0: what the change does for x86-64 is moves and a type more, which units and the build of the compiler by itself ask

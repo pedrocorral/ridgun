@@ -1,0 +1,109 @@
+check 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 units 1 491 2026-12-27T16:41:41
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 units FAIL  unit arm64 ended with 1
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 units [FAIL] a number that is ones in a pattern is one instruction: [1, 2, 255, 65280, 9223372036854775807, -2, -256, 4294967296]
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 units [FAIL] an area of another size is moved: [sub sp, sp, #32, ldr x8, [x29, #32], str x8, [sp, #0], ldr x8, [x29, #40], str x8, [sp, #8], str x0, [sp, #16], ldp x29, x30, [x29, #0], ldr x17, [sp, #0], str x17, [sp, #48], ldr x17, [sp, #8], str x17, [sp, #56], ldr x17, [sp, #16], str x17, [sp, #64], add sp, sp, #48, b next]
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 units [FAIL] test arm64 (2 error(s))
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 units [FAIL] a round has its bounded and its checked copy, and a copy of those two kinds is not bounded again
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 units [FAIL] the count of the rounds is asked not to be below zero
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 units [FAIL] a call by one that knows the same goes on in what both know, and one by a function that knows nothing is said
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 units [FAIL] a table looked up by a byte is asked to hold one for each byte
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 units [FAIL] a sum that may leave a word is not folded: stage 8 does not print 'prim Int_Int_+ [4000000000000000000 4000000000000000000]'
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 units [FAIL] a loop that writes what the one before reads at another place stays apart: stage 8 prints 'loop sizes [4]' 1 times, not 2
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 units [FAIL] test optimiser: 6
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 units FAIL  unit taking ended with 1
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 units [FAIL] one of reals, which nothing counts: an item is taken: True
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 units [FAIL] test taking: 1
+check 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 newcases 1 5 2026-12-27T16:41:46
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 1 rc=0: same: True
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 2 rc=0: same: True
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 3 rc=0: same: True
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 4 rc=0: same: True
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-elf level 1 rc=0: same: True
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 level 1 rc=0: same: True
+ended 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 newcases 6 6
+check 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 system-numbers 0 1 2026-12-27T16:41:47
+check 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 arch-speed 97 0 2026-12-27T16:43:38
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 arch-speed FAIL  there is a .stable/deps in rt.190 already
+check 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 install-record 97 0 2026-12-27T16:43:38
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 install-record FAIL  there is a .stable/deps in rt.190 already
+check 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 driver 97 0 2026-12-27T16:43:38
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 driver FAIL  there is a .stable/deps in rt.190 already
+check 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 build-time 97 1 2026-12-27T16:43:39
+fails 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 build-time FAIL  there is a .stable/deps in rt.190 already
+check 875ef405d8e6edf1dcf6f65a2e13d9197c41f84ee13b2598598a3b22902b1bc8 peaks 0 107 2026-12-27T16:45:26
+check e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c units 0 451 2026-12-27T17:04:50
+check e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c newcases 1 5 2026-12-27T17:04:55
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 1 rc=0: same: True
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 2 rc=0: same: True
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 3 rc=0: same: True
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 4 rc=0: same: True
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-elf level 1 rc=0: same: True
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 level 1 rc=0: same: True
+ended e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c newcases 6 6
+check e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c system-numbers 0 0 2026-12-27T17:04:55
+check e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules 1 1381 2026-12-27T17:27:56
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "nor one that hands it to such a function" does not fail without: R7: a parameter handed to one that turns out to be no slot is none 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "no function is given a value in whose tree it lies already" does not fail without: R7: a value written within the function copied gives no copy of it 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "in another order it is another" does not fail without: R6: only one of the parts of one value in their order is the value 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "and no item is put on a list of the chain" does not fail without: R6: a list joined once is not made before 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a loop that reads the tensor the loop before writes, at another place, stays apart" does not fail without: R5: a loop that reads at other places what one before writes is not joined to it 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a function whose call of itself is not its last act has no round of its own" does not fail without: R12: only a function whose calls of itself are all last is an entry and a round 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "and one called before the last" does not fail without: R15: a function not known may wait 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a function not known, called last, may wait" does not fail without: R15: a function not known called last may wait 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "pieces of a function held in a record" does not fail without: R15: a row that runs a function not known may wait 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a row takes one function at most: one made where it is given" does not fail without: R15: a row that runs a function made here waits as that one does 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a function that is known is not" does not fail without: R15: the pieces of a function that cannot wait are asked for nothing 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "nor one that calls itself before its last act" does not fail without: R16: only calls of itself in the last place are rounds 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a round that writes nothing is no loop" does not fail without: R16: a round that writes nothing is no loop 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "two regions along one axis each are asked to be as many" does not fail without: R16: the regions of a round are asked to be of one size 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "the round a loop goes on in is put in the program once" does not fail without: R16: the round kept for what a loop does not meet is no loop again 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "the pieces along rows: a stretch is a loop over its rows" does not fail without: R16: a round with a way out in its middle is no loop 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a map of scalar steps is a loop, no call of the walk" does not fail without: R16: a region read at the counter is read at its place 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a map of scalar steps is a loop, no call of the walk" does not fail without: R16: a region written at the counter is written at its place 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a map whose function makes a list stays a call of the walk" does not fail without: R16: what is worked out in a round is a word 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a function for every element type that is not opened" does not fail without: R17: a function of every element type gets a copy for the kind a call gives 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "only a function that compares has a copy for it" does not fail without: R17: a kind is put only where the function reads the variable 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a comparison rests on each variable the type holds" does not fail without: R17: what a function hands on reads as the one called does 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "in each version the operation between is called as its copy for the set" does not fail without: R18: in a copy for a set an operation is the copy for that set 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "the turn opens the variant `by 4` of the operation" does not fail without: R18: the rows of a turn are those `by` says 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "an operation whose body writes a tensor has no copy for g rows" does not fail without: R18: a statement that acts keeps one row a turn 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a test of a row of the turn that ends the round goes on in the round of one row" does not fail without: R18: the statements that can stop run first, row after row 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a second condition that is the same in every row is asked once a stretch" does not fail without: R18: what may be asked once a stretch is asked at its beginning 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a stretch of a table of two axes that begins and ends with a row" does not fail without: R18: a stretch over whole rows begins at the first place of one 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "one within a row: a loop over its places" does not fail without: R18: a stretch is of whole rows where one goes into it 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a call by one that knows the same goes on" does not fail without: R19: a call by one that knows the same goes on in what both know 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "one that gives itself a value of its own is lent nothing" does not fail without: R20: only what is lent goes on lent 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "one given the same list twice" does not fail without: R21: a list is given to one parameter of a round 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "one that ends at either of two numbers" does not fail without: R21: an end is one every way out holds 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "`map` of truth values, which puts" does not fail without: R21: a list whose block takes the values made is taken whatever its items 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "one with a way out before its last item" does not fail without: R21: a copy whose items the verifier refuses is not written 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a number past the first and before the end, or at it, says how many are left" does not fail without: R21: a place equal to one past others says those are there 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a round that fills writes each place, and one that leaves" does not fail without: R21: a range is given on with no place left to write 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "not one cut at a number told nothing of" does not fail without: R21: the first part of a range is given on where it is known to be there 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a round that fills writes each place, and one that leaves" does not fail without: R21: a range is over with every place written 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "where two ways meet the fewer are known" does not fail without: R21: of two ways that meet the fewer items are known 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "nor one that gets a holder after it was asked" does not fail without: R21: a list is asked for its holders just before its items are gone over 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "not one that was not asked, or whose count nobody read" does not fail without: R21: it is let go by the answer its items were taken by 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "and one that asks for another with a part held" does not fail without: R21: a part is asked for when none is held 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "places given back of which one was taken are refused" does not fail without: R21: places are given back from the first not begun 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "so is one ended on one way alone" does not fail without: R21: a range offered is ended on every way 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "and one ended by a function that did not offer it" does not fail without: R21: a range is ended by who offered it 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a handle read once its range has ended is refused" does not fail without: R21: a range is not read after it has ended 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "one put in a value is refused, though its range ends after" does not fail without: R21: a range is not put where it may outlive its end 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a function that has a row run a value it was given is not quiet" does not fail without: R21: a function that waits for nothing calls none that may 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "what its function value holds is not let go while it is on offer" does not fail without: R4: what a function value on offer holds is not let go 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a tree at its last use gives its parts up" does not fail without: R4: the parts of a value of one holder read last are taken with no count 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "a slot a function had not has the functions that name it asked again" does not fail without: R2: a function is walked again when what it names has changed 
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  "none that may call itself, by whatever way, is opened" does not fail without: 06: a function on a ring of calls is not opened does not end in 600 s
+check e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c arch-speed 1 6 2026-12-27T17:42:11
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c arch-speed FAIL  portable: the compiler of main could not be read: fatal: not a git repository (or any of the parent directories): .git
+check e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c install-record 0 3 2026-12-27T17:42:14
+check e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c driver 0 148 2026-12-27T17:44:42
+check e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c arch-speed 0 35 2026-12-27T17:45:17
+check e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c build-time 0 413 2026-12-27T17:52:10
+check e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c units 0 484 2026-12-27T18:00:14
+check e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules 1 419 2026-12-27T18:07:13
+fails e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules FAIL  0 checks of the unit optimiser begin so: and one made of the first part twice is no pair
+check e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c rules 0 403 2026-12-27T18:14:32
+check e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c units 0 480 2026-12-27T18:22:32
+check e3910497ab3d3e1c9396d112d6c00cb5ecbdbb9928f85e307ec806a1db1b456c peaks 0 105 2026-12-27T18:24:17

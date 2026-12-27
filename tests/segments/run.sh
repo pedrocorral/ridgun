@@ -34,7 +34,7 @@ run() {
 
 seg_runtime_build() {
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-  sh src/main/runtime/build-linux-x86_64.sh "$tmp/rt.o" || return 1
+  sh src/main/runtime/build-linux.sh x86_64 "$tmp/rt.o" || return 1
   cp src/main/ridgun/lib/back/runtime/wasmrt.ridgun "$tmp/wasmrt.before"
   sh src/main/runtime/build-wasm32.sh || return 1
   cp "$tmp/wasmrt.before" src/main/ridgun/lib/back/runtime/wasmrt.ridgun

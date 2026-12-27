@@ -15,7 +15,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp -r src/main/runtime "$tmp/runtime"
 counts_seen "$tmp/runtime/core/agents.ll" || { echo "FAIL  a count of threads stands otherwise than this test knows"; exit 1; }
-sh "$tmp/runtime/build-linux-x86_64.sh" "$tmp/rt.o" >/dev/null
+sh "$tmp/runtime/build-linux.sh" x86_64 "$tmp/rt.o" >/dev/null
 at_rest_made "$tmp/at_rest.o"
 llc -O2 -filetype=obj tests/runtime/threads.ll -o "$tmp/threads.o"
 ld -T tests/runtime/program.lds "$tmp/threads.o" "$tmp/at_rest.o" "$tmp/rt.o" -o "$tmp/threads"

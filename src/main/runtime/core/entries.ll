@@ -10,9 +10,10 @@
 ;
 ; The entries do one operation each, by the kinds of their operands; the helpers they share are
 ; the functions of the other files (value, binop, format, tensor, bytes, system, agents, idem).
-; The entries of processes, users and sockets are in posix/posix.ll and those of the processor's
-; instructions of x86-64 in abi/llvm.ll; the functions here of the same names are weak: on a target
-; without them they stop the run with the number of their line.
+; The entries of processes, users and sockets are in posix/posix.ll; the functions here of the same
+; names are weak: on a target without them they stop the run with the number of their line. The
+; instructions of a processor have no entry: the generator that has them writes them in the program,
+; and every other target runs the portable definition of the library.
 ;
 ; The numbers of the description of values (`rg_repr_*`, the constructors of the prelude) come
 ; from core/repr.ll, which the compiler writes.
@@ -3652,8 +3653,7 @@ define i64 @rg_at_width_value(i64 %v) {
 }
 
 ; ── Weak stand-ins ───────────────────────────────────────────
-; The entries a target may lack: processes, users and sockets (posix/posix.ll) and the
-; instructions of a processor (abi/llvm.ll for x86-64; none yet for Arm64). Where the target
+; The entries a target may lack: processes, users and sockets (posix/posix.ll). Where the target
 ; has the entry, its definition replaces the one here; else the run stops with the number of
 ; its line in the table.
 
@@ -3804,91 +3804,6 @@ define weak i64 @rg_net_peer_ip(i64 %op0) {
 
 define weak i64 @rg_net_resolve(i64 %op0) {
   call void @rg_no_builtin(i64 374)
-  unreachable
-}
-
-define weak i64 @rg_cpu_aesenc(i64 %op0, i64 %op1) {
-  call void @rg_no_builtin(i64 441)
-  unreachable
-}
-
-define weak i64 @rg_cpu_aesenclast(i64 %op0, i64 %op1) {
-  call void @rg_no_builtin(i64 442)
-  unreachable
-}
-
-define weak i64 @rg_cpu_aesdec(i64 %op0, i64 %op1) {
-  call void @rg_no_builtin(i64 443)
-  unreachable
-}
-
-define weak i64 @rg_cpu_aesdeclast(i64 %op0, i64 %op1) {
-  call void @rg_no_builtin(i64 444)
-  unreachable
-}
-
-define weak i64 @rg_cpu_aesimc(i64 %op0) {
-  call void @rg_no_builtin(i64 445)
-  unreachable
-}
-
-define weak i64 @rg_cpu_sha256rnds2(i64 %op0, i64 %op1, i64 %op2) {
-  call void @rg_no_builtin(i64 446)
-  unreachable
-}
-
-define weak i64 @rg_cpu_sha256msg1(i64 %op0, i64 %op1) {
-  call void @rg_no_builtin(i64 447)
-  unreachable
-}
-
-define weak i64 @rg_cpu_sha256msg2(i64 %op0, i64 %op1) {
-  call void @rg_no_builtin(i64 448)
-  unreachable
-}
-
-define weak i64 @rg_cpu_pclmulqdq(i64 %op0, i64 %op1, i64 %op2) {
-  call void @rg_no_builtin(i64 449)
-  unreachable
-}
-
-define weak i64 @rg_cpu_aese(i64 %op0, i64 %op1) {
-  call void @rg_no_builtin(i64 450)
-  unreachable
-}
-
-define weak i64 @rg_cpu_aesd(i64 %op0, i64 %op1) {
-  call void @rg_no_builtin(i64 451)
-  unreachable
-}
-
-define weak i64 @rg_cpu_aesmc(i64 %op0) {
-  call void @rg_no_builtin(i64 452)
-  unreachable
-}
-
-define weak i64 @rg_cpu_sha256h(i64 %op0, i64 %op1, i64 %op2) {
-  call void @rg_no_builtin(i64 453)
-  unreachable
-}
-
-define weak i64 @rg_cpu_sha256h2(i64 %op0, i64 %op1, i64 %op2) {
-  call void @rg_no_builtin(i64 454)
-  unreachable
-}
-
-define weak i64 @rg_cpu_sha256su0(i64 %op0, i64 %op1) {
-  call void @rg_no_builtin(i64 455)
-  unreachable
-}
-
-define weak i64 @rg_cpu_sha256su1(i64 %op0, i64 %op1, i64 %op2) {
-  call void @rg_no_builtin(i64 456)
-  unreachable
-}
-
-define weak i64 @rg_cpu_pmull(i64 %op0, i64 %op1) {
-  call void @rg_no_builtin(i64 457)
   unreachable
 }
 

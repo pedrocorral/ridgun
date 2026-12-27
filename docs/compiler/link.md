@@ -13,7 +13,7 @@ Stage 11, the link of the encoder (07): objects into one image at one address. T
 | `kind rank` | 38 | The order of the kinds in the image. |
 | `section size` | 45 | The bytes a section takes in memory, zeros included. |
 | `section key` | 53 | The key of a section of an object in the tables of the link. |
-| `image linked` | 58 | The objects linked at `load`, with `head` bytes for the headers of the file, starting at the name `start`. |
+| `image linked` | 58 | The objects linked at `load`, each part on a page of `page` bytes of its own, with `head` bytes for the headers of the file, starting at the name `start`. |
 | `sections of rank` | 74 | The sections of one kind, each as (object, place), in the order of the objects. |
 | `ranked places` | 77 | — |
 | `sections laid` | 81 | The address of every section in order, each aligned. Linear in the sections. |
@@ -32,24 +32,24 @@ Stage 11, the link of the encoder (07): objects into one image at one address. T
 | `placed end` | 158 | — |
 | `max end` | 161 | The larger of an end so far and the end of a section. |
 | `is zeros` | 166 | Whether a section holds zeros only, which the file does not write. |
-| type `Patch` | 174 | An address written: the bytes it puts at an address of the image, or why it does not fit. |
+| type `Patch` | 174 | An address written: a value put into a field at an address of the image, or why it does not fit. |
 | `patch fault` | 176 | The fault of an address that does not fit, or none. |
 | `objs written` | 181 | The address every relocation of every object writes. |
-| `reloc written` | 186 | An address: where it goes (P), what it refers to (S), the number added (A); for `GotPc32`, S is the word that holds the address. |
-| `address patch` | 193 | An address written at p: its value v, or for `GotPc32` the word that holds it. |
-| `fitted patch` | 202 | The 32 bits of an address that fits between two bounds, or the fault that it does not. |
-| `reached address` | 207 | — |
-| `image bytes` | 214 | The bytes from `next` on: zeros up to each section, then its bytes with the addresses written. |
-| `sections put` | 221 | — |
-| `patches put` | 227 | — |
-| type `GotWords` | 238 | Code made to be loaded anywhere reads the address of a name from a word (`GotPc32`). The link makes one word for each target, in a section of data of its own after the objects, and writes the target's address into it. |
-| `got key` | 241 | The key of a target: a name is one target for every object; a place in a section, one of its own. |
-| type `GotTable` | 248 | Every target read through a word, numbered in the order first met; the table carries how many it has, so a target is numbered in the time of one look. |
-| `words of names` | 250 | — |
-| `got target added` | 253 | — |
-| `got word place` | 263 | The address of the word of a target. |
-| `got written` | 269 | Each word given the address of its target. |
-| `got patch` | 272 | — |
-| `is got reloc` | 277 | Whether a relocation reads an address from a word of the link. |
+| `reloc written` | 185 | An address: where it goes (P), what it refers to, itself or by the word that holds its address (S), the number added. |
+| `aimed address` | 192 | The address a reference is written of. |
+| `address patch` | 198 | What the kind of a reference writes at p of the address s. |
+| `reached address` | 205 | — |
+| `image bytes` | 212 | The bytes from `next` on: zeros up to each section, then its bytes with the addresses written. |
+| `sections put` | 219 | — |
+| `patches put` | 225 | — |
+| type `GotWords` | 236 | Code made to be loaded anywhere reads the address of a name from a word (`AimByWord`). The link makes one word for each target, in a section of data of its own after the objects, and writes the target's address into it. |
+| `got key` | 239 | The key of a target: a name is one target for every object; a place in a section, one of its own. |
+| type `GotTable` | 246 | Every target read through a word, numbered in the order first met; the table carries how many it has, so a target is numbered in the time of one look. |
+| `words of names` | 248 | — |
+| `got target added` | 251 | — |
+| `got word place` | 258 | The address of the word of a target. |
+| `got written` | 264 | Each word given the address of its target. |
+| `got patch` | 267 | — |
+| `is got reloc` | 272 | Whether a relocation reads an address from a word of the link. |
 
 When you change a function, change its row.

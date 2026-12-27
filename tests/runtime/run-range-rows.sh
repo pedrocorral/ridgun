@@ -11,7 +11,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 ulimit -v 6000000
 rt=src/main/runtime
-sh "$rt/build-linux-x86_64.sh" "$tmp/rt.o" >/dev/null
+sh "$rt/build-linux.sh" x86_64 "$tmp/rt.o" >/dev/null
 llc -O2 -filetype=obj tests/runtime/range-rows.ll -o "$tmp/rows.o"
 ld -T tests/runtime/program.lds "$tmp/rows.o" "$tmp/rt.o" -o "$tmp/rows"
 i=1

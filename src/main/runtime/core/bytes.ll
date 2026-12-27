@@ -8,7 +8,7 @@
 ; bytes, packed and zero padded to a whole word.
 ;
 ; The helpers of the byte entries (core/entries.ll): CRC-32, SipHash-1-3, packed tensors and
-; their words, groups, byte I/O. A helper that reads argument slots reads them borrowed: the
+; their words, byte I/O. A helper that reads argument slots reads them borrowed: the
 ; slots are a plain array of the entry's operands, nothing in them is let go.
 ; @implements FR-COMP-023
 ; @implements FR-COMP-022
@@ -873,86 +873,4 @@ lowr:
 full:
   %fr = call i64 @rg_box_int(i64 %h)
   ret i64 %fr
-}
-
-; ── Groups (FR-COMP-034, ADR-0017): the portable definitions ──
-
-; A group is a packed tensor (elements of 1, 2 or 4 bytes) or, with elements of
-; 8 bytes, a numeric tensor of one dimension: its data are the 64-bit words.
-; The two look the same to the runtime, so the code that calls says which
-; (`wide`: 1 for the numeric one); the type checker knows.
-define i64 @rg_g_lg(i64 %g, i64 %wide) {
-entry:
-  %w = icmp ne i64 %wide, 0
-  br i1 %w, label %words, label %packed
-words:
-  ret i64 3
-packed:
-  %lg = call i64 @rg_t_lg(i64 %g)
-  ret i64 %lg
-}
-
-define i64 @rg_g_count(i64 %g, i64 %wide) {
-entry:
-  %w = icmp ne i64 %wide, 0
-  br i1 %w, label %words, label %packed
-words:
-  %n = call i64 @rg_t_len(i64 %g)
-  ret i64 %n
-packed:
-  %k = call i64 @rg_t_len(i64 %g)
-  ret i64 %k
-}
-
-define i64 @rg_g_bytes(i64 %g, i64 %wide) {
-entry:
-  %w = icmp ne i64 %wide, 0
-  br i1 %w, label %words, label %packed
-words:
-  %a = call i64 @rg_t_data(i64 %g)
-  ret i64 %a
-packed:
-  %b = call i64 @rg_u8_bytes(i64 %g)
-  ret i64 %b
-}
-
-; A new group of n elements of 2^lg bytes, all 0.
-define i64 @rg_g_new(i64 %n, i64 %lg) {
-entry:
-  %w = icmp eq i64 %lg, 3
-  br i1 %w, label %words, label %packed
-words:
-  %t = call i64 @rg_t_new(i64 1, i64 %n)
-  %td = call i64 @rg_t_dims(i64 %t)
-  call void @rg_word_set(i64 %td, i64 0, i64 %n)
-  %ta = call i64 @rg_t_data(i64 %t)
-  %tb = shl i64 %n, 3
-  call void @rg_fill(i64 %ta, i8 0, i64 %tb)
-  ret i64 %t
-packed:
-  %dims = alloca i64, align 8
-  store i64 %n, ptr %dims, align 8
-  %dp = ptrtoint ptr %dims to i64
-  %r = call i64 @rg_pk_new(i64 1, i64 %dp, i64 0, i64 %lg)
-  ret i64 %r
-}
-
-; The address of the first byte.
-define i64 @rg_u8_bytes(i64 %t) {
-  %d = call i64 @rg_t_data(i64 %t)
-  %k = call i64 @rg_u8_rank(i64 %t)
-  %w = add i64 %k, 1
-  %o = shl i64 %w, 3
-  %a = add i64 %d, %o
-  ret i64 %a
-}
-
-; A packed tensor holds elements of 1, 2 or 4 bytes (U8, U16, U32): the first
-; data word is rank + (lg << 32), lg the size as a power of two. A Tensor[U8]
-; has lg 0, so its word is its rank.
-define i64 @rg_u8_rank(i64 %t) {
-  %d = call i64 @rg_t_data(i64 %t)
-  %h = call i64 @rg_ld(i64 %d)
-  %k = and i64 %h, 4294967295
-  ret i64 %k
 }

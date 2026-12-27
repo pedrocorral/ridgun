@@ -52,7 +52,7 @@ awk '/^define / { on = $0; sub(/^[^@]*@/, "", on); sub(/\(.*/, "", on) }
 counts_seen "$tmp/runtime/core/agents.ll" || { echo "FAIL  a word of the threads stands otherwise than this test knows"; exit 1; }
 at_rest_made "$tmp/at_rest.o" || { echo "FAIL  at_rest.c is not built"; exit 1; }
 made() {  # made <folder of the runtime> <part of the file, 0 for all> <the program>
-  sh "$1/build-linux-x86_64.sh" "$tmp/rt.o" > "$tmp/log" 2>&1
+  sh "$1/build-linux.sh" x86_64 "$tmp/rt.o" > "$tmp/log" 2>&1
   [ -s "$tmp/rt.o" ] || { echo "FAIL  the runtime is not built"; cat "$tmp/log"; exit 1; }
   cc -O2 -Wall -Werror -DONLY="$2" -ffreestanding -fno-stack-protector -fPIC -mno-sse -c tests/runtime/ranges.c -o "$tmp/ranges.o" || { echo "FAIL  ranges.c is not built"; exit 1; }
   ld -T tests/runtime/program.lds "$tmp/ranges.o" "$tmp/at_rest.o" "$tmp/rt.o" -o "$3" || { echo "FAIL  not linked"; exit 1; }

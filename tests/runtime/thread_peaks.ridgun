@@ -1,0 +1,83 @@
+-- The programs of threads whose peak tests/peaks.sh holds against that of the compiler installed (FR-COMP-047 point 13; FINDINGS E984): `FORM N`, each at two sizes.
+--   texts   forty agents make 10 000 texts each at one time, N rounds
+--   turns   forty agents asked all at once for a short text, N rounds
+--   many    N agents make 2 MB of texts each at one time
+--   ended   N agents given one message each, which end
+--   pieces  N calls of `||map` over eight light elements
+
+fn :: main => ()
+      main =
+        args = cli args
+        n = str to int args[2]
+        echo (run args[1] n)
+
+fn :: run String Int => Int
+      run "texts" n =  rounds ((upto 40 []) map (k => agent made late)) 10000 n 0
+      run "turns" n =  rounds ((upto 40 []) map (k => agent answered)) 1 n 0
+      run "many" n =  rounds ((upto n []) map (k => agent grown late)) 2048 1 0
+      run "ended" n =  given ((upto n []) map (k => agent sink added 0))
+      run "pieces" n =  pieces n (upto 8 []) 0
+      run _ _ =  0
+
+fn :: rounds [Agent Int [String]] Int Int Int => Int
+      rounds _ _ 0 acc =  acc
+      rounds ags k n acc =
+        rs = ags map (a => send k to a)
+        rounds ags k (n - 1) (acc + (rs fold (sum r => sum + (lengths (receive from r))) 0))
+
+fn :: lengths [String] => Int
+      lengths xs =  xs fold (acc s => acc + (str len s)) 0
+
+-- The steps wait, so every agent needs a thread of its own at one moment.
+fn :: made late Int => [String]
+      made late n =
+        xs = texts n []
+        sys sleep ms 40
+        xs
+
+fn :: answered Int => [String]
+      answered k =
+        sys sleep ms 1
+        ["turn {k} of forty, answered in its turn"]
+
+fn :: grown late Int => [String]
+      grown late n =
+        xs = (upto n []) map (k => grown 10 "x")
+        sys sleep ms 40
+        xs
+
+fn :: texts Int [String] => [String]
+      texts n acc =
+        | n <= 0 => acc
+        | otherwise => texts (n - 1) (acc :: ["text {n}"])
+
+fn :: grown Int String => String
+      grown 0 s =  s
+      grown k s =  grown (k - 1) (s + s)
+
+fn :: added Int Int => Int
+      added total x =  total + x
+
+fn :: given [SinkAgent Int Int] => Int
+      given xs =
+        sent xs
+        xs fold (acc a => acc + (agent state a)) 0
+
+fn :: sent [SinkAgent Int Int] => ()
+      sent [] =  ()
+      sent (a:rest) =
+        send 1 to a
+        sent rest
+
+fn :: pieces Int [Int] Int => Int
+      pieces 0 _ acc =  acc
+      pieces n xs acc =  pieces (n - 1) xs (acc + (list len (xs ||map (x => worked 8 x n))))
+
+fn :: worked Int Int Int => Int
+      worked 0 _ acc =  acc
+      worked k x acc =  worked (k - 1) x ((acc * 3 + x) % 1000003)
+
+fn :: upto Int [Int] => [Int]
+      upto n acc =
+        | n <= 0 => acc
+        | otherwise => upto (n - 1) (acc :: [n])

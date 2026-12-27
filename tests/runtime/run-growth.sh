@@ -54,7 +54,7 @@ tmp=$(mktemp -d "$base/growth.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 . "$repo/tests/runtime/growth.sh"
-stages="2 3b 3d 4 5 6 7 8 9 10 10e 10w"
+stages="2 3b 3d 4 5 6 7 8 9 10 10e 10a 10w"
 floor=60000000
 only=""
 if [ "${1:-}" = --stage ]; then

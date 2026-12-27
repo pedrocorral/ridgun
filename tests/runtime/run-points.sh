@@ -382,7 +382,7 @@ awk '{ print }
   /^declare i64 @__rg_pal_write\(/ { known = 1 }
   END { if (!known) print "declare i64 @__rg_pal_write(i64, i64, i64)"; print "@unit_seen = external global [2 x i64]"; exit put != 1 }' src/main/runtime/core/agents.ll > "$tmp/runtime/core/agents.ll" || {
   echo "FAIL  points: a program ends otherwise than this test knows"; exit 1; }
-sh "$tmp/runtime/build-linux-x86_64.sh" "$tmp/counting.o" > "$tmp/log" 2>&1
+sh "$tmp/runtime/build-linux.sh" x86_64 "$tmp/counting.o" > "$tmp/log" 2>&1
 [ -s "$tmp/counting.o" ] || { echo "FAIL  points: the runtime that counts is not built: $(cat "$tmp/log")"; exit 1; }
 mkdir -p "$tmp/tools"; ld=$(command -v ld) || exit 1
 cat > "$tmp/tools/ld" <<END

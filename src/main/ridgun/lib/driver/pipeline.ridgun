@@ -11,6 +11,7 @@ module :: pipeline
 
 import common.map
 import common.compose
+import common.builtins
 import common.diag
 import common.graph
 import common.names
@@ -29,6 +30,8 @@ import back.lir.lir
 import back.gen.symbols
 import back.gen.llvm
 import back.gen.x86
+import back.gen.arm64
+import back.gen.encoding
 import back.gen.object
 import back.out.relocatable
 import back.out.link
@@ -37,6 +40,7 @@ import back.out.wasm
 import back.runtime.wasmrt
 import common.packed
 import back.runtime.x86rt
+import back.runtime.arm64rt
 import middle.lower.mir
 import middle.lower.mprogram
 import back.runtime.entries
@@ -133,14 +137,14 @@ fn :: build source BuildOptions Bool RTarget String String String => Int
         got = load sources (disk world) (embedded text) path src
         phase time "load source and imports" t0 timing.now
         t1 = timing.now
-        cached = exe cache path opts (kept key strict got) (tg_name tg)
+        cached = exe cache path opts (kept key strict got) tg
         | exe cache copy cached out => 0
         | otherwise => exe cache keep cached out (build loaded opts strict tg out got t1)
 
 -- The file of the cache for this build (driver/cache); none when the build keeps none.
-fn :: exe cache path BuildOptions (Maybe String) String => Maybe String
-      exe cache path opts asked name =  (exe_dir opts, asked) ->
-        | (Some dir, Some key) => exe cache name dir (read file "/proc/self/exe") key name (list len (missing tools (found tools)) == 0)
+fn :: exe cache path BuildOptions (Maybe String) RTarget => Maybe String
+      exe cache path opts asked tg =  (exe_dir opts, asked) ->
+        | (Some dir, Some key) => exe cache name dir (read file "/proc/self/exe") key (tg_name tg) (list len (missing tools (tg_processor tg) (found tools)) == 0)
         | otherwise => Nothing
 
 fn :: build loaded BuildOptions Bool RTarget String (Out Diag [Loaded]) Int => Int
@@ -197,10 +201,10 @@ fn :: main params Words LinkName => Int
 -- missing tool is said once, naming the tools (FR-COMP-043 AC-2); a program with processor
 -- operations is not built without LLVM (AC-3).
 fn :: build by first BuildOptions RTarget String WordsLine LinkName Toolchain [Generator] => Int
-      build by first opts tg out wl m tc gens =  (gens, missing tools tc) ->
+      build by first opts tg out wl m tc gens =  (gens, missing tools (tg_processor tg) tc) ->
         | (ByLlvm:_, []) => build with tools opts tg out wl m tc
         | (ByLlvm:rest, absent) => build without tools tg out wl m rest absent
-        | (ByEncoder:_, _) => build by encoder out wl m
+        | ((ByEncoder c):_, _) => build by encoder c out wl m
         | (ByWasm:_, _) => build by wasm out wl m
         | ([], _) =>
           echo ("[ridgunc] internal error: the target '" + (tg_name tg) + "' has no generator. Please report it.")
@@ -209,15 +213,32 @@ fn :: build by first BuildOptions RTarget String WordsLine LinkName Toolchain [G
 fn :: build without tools RTarget String WordsLine LinkName [Generator] [String] => Int
       build without tools tg out wl m rest absent =
         tools = str join absent ", "
-        | not (list contains rest ByEncoder) =>
-          echo ("[ridgunc build] Error: not found on PATH: " + tools + ". The build for " + (tg_name tg) + " runs opt and llc of LLVM and ld.")
-          1
-        | has processor ops (wl_words wl) =>
+        | has processor ops (wl_words wl) and encoder there rest != Nothing =>
           echo ("[ridgunc llvm] Error: not found: " + tools + ". The program has processor operations (`arch ::`), which need LLVM.")
           1
-        | otherwise =>
-          echo ("[ridgunc llvm] Note: not found: " + tools + ". The program is built with the x86-64 encoder of the compiler, without LLVM.")
-          build by encoder out wl m
+        | otherwise => build without llvm tg out wl m tools (encoder there rest)
+
+-- The build of a target whose tools of LLVM are not there, by the encoder of its row when it has one.
+fn :: build without llvm RTarget String WordsLine LinkName String (Maybe Processor) => Int
+      build without llvm tg out wl m tools encoder =  encoder ->
+        | Some c =>
+          echo ("[ridgunc llvm] Note: not found: " + tools + ". The program is built with the " + (encoder name c) + " encoder of the compiler, without LLVM.")
+          build by encoder c out wl m
+        | Nothing =>
+          echo ("[ridgunc build] Error: not found on PATH: " + tools + ". The build for " + (tg_name tg) + " runs the tools of LLVM and what links their objects.")
+          1
+
+-- The processor of the first encoder among the generators of a row.
+fn :: encoder there [Generator] => Maybe Processor
+      encoder there gens =  gens ->
+        | ((ByEncoder c):_) => Some c
+        | (_:rest) => encoder there rest
+        | [] => Nothing
+
+-- The processor as a message says it.
+fn :: encoder name Processor => String
+      encoder name OnX64 =  "x86-64"
+      encoder name OnArm64 =  "ARM64"
 
 -- A program with processor code: a variant of a function for a processor (`arch ::`, FR-COMP-034),
 -- or a version of a round written for a set of features, into which variants are opened (16 R18).
@@ -238,28 +259,55 @@ fn :: is processor link LinkName => Bool
 
 -- ── The build by the encoder (FR-COMP-043) ──
 
-fn :: build by encoder String WordsLine LinkName => Int
-      build by encoder out wl m =  encoded and written out wl m
+fn :: build by encoder Processor String WordsLine LinkName => Int
+      build by encoder c out wl m =  encoded and written c out wl m
 
-fn :: encoded and written String WordsLine LinkName => Int
-      encoded and written out wl m =
+fn :: encoded and written Processor String WordsLine LinkName => Int
+      encoded and written c out wl m =
         t0 = timing.now
-        got = encoded image (wl_entries wl) (wl_words wl) m
+        got = encoded image c (wl_entries wl) (wl_words wl) m
         phase time "encode and link" t0 timing.now
-        image written out got
+        image written c out got
 
--- The object of the program and the object of the runtime, linked where the script of `ld` loads a
--- program, starting where the runtime starts.
-fn :: encoded image Entries Words LinkName => Linked
-      encoded image t ws m =  (native program object t ws m, parsed elf object (rt object bytes)) ->
-        | (ObjectGot p, ObjectGot r) => image linked [p, r] 0x400000 (file head bytes) "_start"
-        | (ObjectFaults fs, _) => LinkFaults (fs map (f => "the code of the program: " + f))
-        | (_, ObjectFaults fs) => LinkFaults fs
+-- The object of the program and that of the runtime, linked where the script of `ld` loads a program, starting where the
+-- runtime starts.
+fn :: encoded image Processor Entries Words LinkName => Linked
+      encoded image c t ws m =  linked objects c [("the code of the program", encoded object c t ws m), (runtime object c)]
 
-fn :: image written String Linked => Int
-      image written out got =  got ->
+-- The object of a program by the encoder of its processor.
+fn :: encoded object Processor Entries Words LinkName => ObjectRead
+      encoded object c t ws m =  c ->
+        | OnX64 => native program object (x64 encoder) t ws m
+        | OnArm64 => native program object (a64 encoder) t ws m
+
+-- The object of the runtime for a processor, with what a fault calls it.
+fn :: runtime object Processor => String ObjectRead
+      runtime object c =  c ->
+        | OnX64 => ("the runtime", parsed elf object c (rt object bytes))
+        | OnArm64 => ("the runtime", parsed elf object c (arm object bytes))
+
+-- Objects, each with its name for a fault, linked: every fault of every one, or the program in memory.
+fn :: linked objects Processor [(String, ObjectRead)] => Linked
+      linked objects c named =  (flat (named map (no => missed in (first of pair no) (second of pair no)))) ->
+        | [] => image linked (page bytes c) (flat (named map (no => read whole (second of pair no)))) 0x400000 (file head bytes) "_start"
+        | fs => LinkFaults fs
+
+-- What was wrong with an object, each fault with what was being read; none of one that was read.
+fn :: missed in String ObjectRead => [String]
+      missed in what got =  got ->
+        | ObjectGot _ => []
+        | ObjectFaults fs => fs map (f => what + ": " + f)
+
+-- The object that was read; none when it was not.
+fn :: read whole ObjectRead => [Object]
+      read whole got =  got ->
+        | ObjectGot o => [o]
+        | ObjectFaults _ => []
+
+fn :: image written Processor String Linked => Int
+      image written c out got =  got ->
         | LinkedImage img =>
-          (said written (write bytes out (bytes alone (executable bytes img)))) ->
+          (said written (write bytes out (bytes alone (executable bytes c img)))) ->
             | 0 => chmod said out (sys chmod out 493)
             | st => st
         | LinkFaults fs =>
@@ -297,7 +345,7 @@ fn :: build in folder BuildOptions RTarget String WordsLine LinkName Toolchain (
         cache = kept in (cache_root opts) "objcache"
         made = program placed (tools mark tc) dir cache tg wl m
         phase time "write the LLVM IR" t0 timing.now
-        status = parts built opts out tc dir made
+        status = parts built opts (tg_processor tg) out tc dir made
         work removed dir
         pruned where kept cache
         status
@@ -306,17 +354,17 @@ fn :: build in folder BuildOptions RTarget String WordsLine LinkName Toolchain (
 -- errors).
 type PartsMade = PartSources [PartSource] | PartFaults [String]
 
-fn :: parts built BuildOptions String Toolchain String PartsMade => Int
-      parts built opts out tc dir (PartSources froms) =
+fn :: parts built BuildOptions (Maybe Processor) String Toolchain String PartsMade => Int
+      parts built opts processor out tc dir (PartSources froms) =
         kept ir (keep_ir_at opts) dir (list len froms)
         t0 = timing.now
         objs = froms ||map (s => part object tc dir s)
         phase time "LLVM: opt and llc" t0 timing.now
         t1 = timing.now
-        status = objects linked tc dir objs out
+        status = objects linked processor tc dir objs out
         phase time "link" t1 timing.now
         status
-      parts built _ _ _ _ (PartFaults fs) =
+      parts built _ _ _ _ _ (PartFaults fs) =
         say each (fs map (f => "[ridgunc] internal error: " + f + ". Please report it with the source that gave it."))
         70
 
@@ -331,12 +379,21 @@ fn :: pruned where kept (Maybe String) => ()
       pruned where kept (Some folder) =  old files pruned folder
       pruned where kept Nothing =  ()
 
-fn :: objects linked Toolchain String [Maybe String] String => Int
-      objects linked tc dir made out =  (all given made) ->
-        | Some objs => linker status (linked tc dir objs out) out
-        | Nothing =>
+-- The objects of the parts linked with the runtime: by `ld` for x86-64, by the compiler for any other processor.
+fn :: objects linked (Maybe Processor) Toolchain String [Maybe String] String => Int
+      objects linked processor tc dir made out =  (all given made, processor) ->
+        | (Some objs, Some OnArm64) => image written OnArm64 out (linked objects OnArm64 ((objs map (o => (o, parsed elf object OnArm64 (file bytes (read bytes o))))) :: [(runtime object OnArm64)]))
+        | (Some objs, Some OnX64) => linker status (linked tc dir objs out) out
+        | (Some _, Nothing) =>
+          echo "[ridgunc] internal error: a target built by LLVM names no processor. Please report it."
+          70
+        | (Nothing, _) =>
           echo "[ridgunc llvm] Error: opt or llc failed on a part of the program"
           1
+
+-- The bytes of a file as an object is read from.
+fn :: file bytes Tensor[U8 * n] => Bytes
+      file bytes (Tensor[U8 * n] held) =  Bytes held 0 n
 
 fn :: linker status Int String => Int
       linker status 0 out =  chmod said out (sys chmod out 493)

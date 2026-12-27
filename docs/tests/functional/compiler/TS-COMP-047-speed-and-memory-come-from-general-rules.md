@@ -13,6 +13,7 @@ automated_in:
   - tests/runtime/run-processors.sh
   - tests/runtime/run-ranges.sh
   - tests/runtime/run-rules.sh
+  - tests/runtime/rules.txt
   - tests/peaks.sh
   - tests/selfbuild.sh
   - tests/runtime/run-memory-of-texts.sh
@@ -31,7 +32,7 @@ Each guarantee of FR-COMP-047 has a check that runs at sizes that double and bou
 - Point 13, the peak: `tests/peaks.sh` holds each form of `run-points.sh` against the same form built by the compiler installed, before a version is installed; one KB more fails.
 - Point 11, the compiler building itself: `tests/selfbuild.sh` holds its instructions, time and peak, up to what it hands to LLVM, against those of the compiler installed, before a version is installed.
 - Blocks and counts are seen by a copy of the runtime that counts at the one place a block is made and at the two where a count moves (`run-points.sh`). Why not instructions: a block taken and given back each round grows as the rounds do, and passes any rule of growth.
-- A unit of a rule of stage 8 is asked to fail with its rule left out (`run-rules.sh`): one that holds either way says nothing. The entry of a round and the blocks that wait have it; the other rules not yet.
+- A unit of a rule of stage 8 is asked to fail with its rule left out (`run-rules.sh`): one that holds either way says nothing. Each rule has it: rules.txt lists them, a rule a sentence, with the way it is left out and the checks that fail then.
 
 ## Expected results (map to acceptance criteria)
 | AC | Where | What holds |

@@ -17,7 +17,7 @@ src/main/ridgun/lib/driver/ driver dump cli build-time
 src/main/ridgun/lib/tools/ lint struct formatter
 src/main/ridgun/ridgunc/ cli dump
 src/main/ridgun/stable/ stable stable-history
-src/main/runtime/ cli ranges threads processors block-cost live-blocks memory-of-texts memory-rights hasenv heap texts dump memory-asks range-rows
+src/main/runtime/ system-numbers cli ranges threads processors block-cost live-blocks memory-of-texts memory-rights hasenv heap texts dump memory-asks range-rows
 editors/ editors
 examples/ examples
 tests/cases/ checks

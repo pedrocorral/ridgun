@@ -16,10 +16,10 @@ import common.map
 import common.compose
 import common.builtins
 
--- What makes the code of a target: LLVM (its tools found on PATH), the x86-64 encoder of the
--- compiler, which needs no tool (FR-COMP-043), or the WebAssembly writer of the compiler, which
+-- What makes the code of a target: LLVM (its tools found on PATH), the encoder of the compiler for a
+-- processor, which needs no tool (FR-COMP-043), or the WebAssembly writer of the compiler, which
 -- needs none either (FR-COMP-026).
-type Generator = ByLlvm | ByEncoder | ByWasm
+type Generator = ByLlvm | ByEncoder Processor | ByWasm
 
 -- Built-ins the system of a target does not have, refused when the program is built: the names of
 -- their entries in the runtime (back/runtime/entries), and why.
@@ -56,7 +56,7 @@ type LanesHeld = InVectors | InWordSlots
 fn :: lanes held Generator => LanesHeld
       lanes held g =  g ->
         | ByLlvm => InVectors
-        | ByEncoder => InWordSlots
+        | ByEncoder _ => InWordSlots
         | ByWasm => InWordSlots
 
 -- What a register holds: a whole word, or the bits of a Real, which its operations read there.
@@ -70,16 +70,25 @@ type RegKind = ForWord | ForReal
 -- after it (back/lir/homes, `calls saved`), so where the call stands aside the straight code pays nothing.
 type RegFile = rf_kind: RegKind, rf_lost: [Int], rf_kept: [Int], rf_scratch: [Int], rf_spared: [Int]
 
--- The encoder of x86-64: rdi, rsi, r8 to r11, and rbx, r12 to r15, which both rules of a call keep;
--- rax, rcx and rdx are its own (a shift takes its count in rcx, a division its dividend in rdx and rax);
--- xmm2 to xmm15, none kept by a call. A call that stands aside leaves every register of words but r11, rax and those its
--- operands go in, which the encoder puts back after it, and may change every register of Reals. A generator whose slots are values of its tools (LLVM), or locals
--- (WebAssembly), offers none.
+-- An encoder offers those of its processor. A generator whose slots are values of its tools (LLVM), or locals (WebAssembly),
+-- offers none.
 fn :: registers offered Generator => [RegFile]
       registers offered g =  g ->
         | ByLlvm => []
-        | ByEncoder => [RegFile ForWord [7, 6, 8, 9, 10, 11] [3, 12, 13, 14, 15] [0, 1, 2] [7, 6, 8, 9, 10], RegFile ForReal [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] [] [0, 1] []]
+        | ByEncoder c => encoder registers c
         | ByWasm => []
+
+-- Of x86-64: rdi, rsi, r8 to r11, and rbx, r12 to r15, which both rules of a call keep;
+-- rax, rcx and rdx are its own (a shift takes its count in rcx, a division its dividend in rdx and rax);
+-- xmm2 to xmm15, none kept by a call. A call that stands aside leaves every register of words but r11, rax and those its
+-- operands go in, which the encoder puts back after it, and may change every register of Reals.
+-- Of ARM64: x0 to x7, x9 to x15, and x19 to x28, which a call keeps; x8, x16 and x17 are its own, x18 the system's, x29 the
+-- frame's, x30 the address a call returns to. A call that stands aside leaves x9 to x15, and the encoder saves the others of
+-- those a slot lies in beside it. Of Reals, d2 to d7 and d16 to d31; d8 to d15, whose low half a call keeps, are not used.
+fn :: encoder registers Processor => [RegFile]
+      encoder registers c =  c ->
+        | OnX64 => [RegFile ForWord [7, 6, 8, 9, 10, 11] [3, 12, 13, 14, 15] [0, 1, 2] [7, 6, 8, 9, 10], RegFile ForReal [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] [] [0, 1] []]
+        | OnArm64 => [RegFile ForWord [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15] [19, 20, 21, 22, 23, 24, 25, 26, 27, 28] [16, 17, 8] [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15], RegFile ForReal [2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] [] [0, 1] []]
 
 -- Whether a generator writes the operations of the table of scalar operations on whole numbers of a
 -- width with instructions of its own (06, loops): LLVM does, on the types of the machine. For the others
@@ -88,7 +97,7 @@ fn :: registers offered Generator => [RegFile]
 fn :: writes widths Generator => Bool
       writes widths g =  g ->
         | ByLlvm => True
-        | ByEncoder => False
+        | ByEncoder _ => False
         | ByWasm => False
 
 -- The x86-64 versions, numbered as the levels of x86-64 (`RIDGUN_CPU` names them so): plain (2),
@@ -145,19 +154,28 @@ fn :: linux x86 layout => String
 
 -- Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there.
 fn :: linux x86 => RTarget
-      linux x86 =  RTarget "x86_64-linux" "x86_64-unknown-linux-gnu" (linux x86 layout) [ByLlvm, ByEncoder] [] (x86 versions) (Some OnX64) 128 (x86 rows in flight) True
+      linux x86 =  RTarget "x86_64-linux" "x86_64-unknown-linux-gnu" (linux x86 layout) [ByLlvm, ByEncoder OnX64] [] (x86 versions) (Some OnX64) 128 (rows in flight) True
 
--- The rows x86-64 keeps in flight (16 R18): rows that do not depend on one another fill the
+-- The rows a processor keeps in flight (16 R18), measured on x86-64: rows that do not depend on one another fill the
 -- processor when as many are under way as the cycles an instruction of groups takes (4 at most) times
 -- how many it runs at once (2). AES-256 in counter mode, rows in flight 1, 2, 4 and 8, three runs
 -- each: 4 096 bytes 2 039-2 124, 1 747-1 906, 1 381-1 395 and 1 271-1 306 ns (OpenSSL 383); 65 536
 -- bytes 33 282-34 088, 28 548-29 093, 21 700-22 326 and 20 184-21 107 ns (OpenSSL 5 911).
-fn :: x86 rows in flight => Int
-      x86 rows in flight =  8
+fn :: rows in flight => Int
+      rows in flight =  8
 
 -- Linux on x86-64 by the encoder alone (`--target x86_64-elf`, FR-COMP-043 AC-4).
 fn :: linux x86 encoder => RTarget
-      linux x86 encoder =  RTarget "x86_64-elf" "x86_64-unknown-linux-gnu" (linux x86 layout) [ByEncoder] [] [] Nothing 128 1 True
+      linux x86 encoder =  RTarget "x86_64-elf" "x86_64-unknown-linux-gnu" (linux x86 layout) [ByEncoder OnX64] [] [] Nothing 128 1 True
+
+-- Linux on ARM64, as Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there. Its loops over elements
+-- have one version: every ARM64 has registers of 128 bits.
+fn :: linux arm64 => RTarget
+      linux arm64 =  RTarget "arm64-linux" "aarch64-unknown-linux-gnu" "e-m:e-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32" [ByLlvm, ByEncoder OnArm64] [] [] (Some OnArm64) 128 (rows in flight) True
+
+-- Linux on ARM64 by the encoder alone, as the row of x86-64 (FR-COMP-043 AC-4).
+fn :: linux arm64 encoder => RTarget
+      linux arm64 encoder =  (linux arm64) with tg_name = "arm64-elf", tg_generators = [ByEncoder OnArm64], tg_processor = Nothing, tg_turn_rows = 1
 
 -- WebAssembly with WASI preview 1 (FR-COMP-026): WASI has no sockets, so `net …` is refused
 -- (point 7, AC5); what else it lacks stops the program when it is called, in the runtime.
@@ -212,7 +230,7 @@ fn :: lack reason Lack => String
 -- Every function starts at a line of the processor's cache, 64 bytes, given as the power of two
 -- that makes it: the same code lies the same way in the lines wherever the function is, so two
 -- functions of the same code cost the same (FR-COMP-047 point 12). Each generator of machine code
--- reads it: `llc` as `-align-all-functions`, the encoder of x86-64 at each function it places.
+-- reads it: `llc` as `-align-all-functions`, the encoders at each function they place.
 fn :: code line bits => Int
       code line bits =  6
 
@@ -238,6 +256,10 @@ fn :: part rights LoadPart => Int
 fn :: stack rights => Int
       stack rights =  6
 
--- The bytes of a page, which rights are given to whole.
-fn :: page bytes => Int
-      page bytes =  4096
+-- How far apart the parts of an executable stand, so that no page of the system holds two of them, which rights are given to
+-- whole: the largest page a system of the processor has. That is 4096 bytes on x86-64; on ARM64 the system is built for pages of
+-- 4, 16 or 64 KiB, and loads no file whose parts stand closer than its own.
+fn :: page bytes Processor => Int
+      page bytes c =  c ->
+        | OnX64 => 4096
+        | OnArm64 => 65536

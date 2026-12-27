@@ -606,10 +606,7 @@ fn :: node numbered TakeGraph MName Int (Maybe Int) => Maybe TakeNode
 
 -- Whether an item is worth the taking: one that is counted, or any that makes room for a value put in its place.
 fn :: item worth (Maybe Int) MType => Bool
-      item worth b t =  t ->
-        | RealWord => False
-        | Lanes _ _ => False
-        | otherwise => b != Nothing or (holds count t)
+      item worth b t =  b != Nothing or (holds count t)
 
 -- What a body ends by a call of, in the graph of calls: a function, or any value of so many arguments. An entry of the runtime is none.
 fn :: ends by MProgram MBody => [CallNode]

@@ -27,8 +27,9 @@ import back.runtime.entries
 
 -- The frame of a function: its parameters, the home of each slot, the words of the frame its slots
 -- take, the registers of words its slots lie in, those of them it keeps for its caller, the words of its block (`FrameBlock` of L), the rule it is called
--- by, whether it calls what may change the registers and goes on after, and the most operands it hands to a call in the last place.
-type Frame = fr_params: Int, fr_homes: [Home], fr_slots: Int, fr_held: KeyMap Int (), fr_saved: [Int], fr_words: Int, fr_conv: LinkConv, fr_calls: Bool, fr_handed: Int
+-- by, whether it calls what may change the registers and goes on after, the most operands it hands to a call in the last place,
+-- and how many arguments come in registers.
+type Frame = fr_params: Int, fr_homes: [Home], fr_slots: Int, fr_held: KeyMap Int (), fr_saved: [Int], fr_words: Int, fr_conv: LinkConv, fr_calls: Bool, fr_handed: Int, fr_passed: Int
 
 -- What a call reaches: a function by its symbol and its rule, or the code at the address a word
 -- holds (the second entry of a function value, by `value conv`).
@@ -62,13 +63,14 @@ fn :: if other label Int => Int
 fn :: if end label Int => Int
       if end label n =  4 * n + 3
 
--- The frame of a function of L, its slots in their homes; `kept` are the registers a call keeps.
-fn :: frame of Entries LFn [Int] => Frame
-      frame of t f kept =
+-- The frame of a function of L, its slots in their homes; `kept` are the registers a call keeps, `passed` how many arguments
+-- its rule passes in registers.
+fn :: frame of Entries LFn [Int] Int => Frame
+      frame of t f kept passed =
         hs = lfn_homes f
         held = hs fold (acc h => word register put acc h) MapEmpty
         saved = kept filter (r => key map has held r)
-        Frame (lfn_params f) hs (list len (hs filter (h => in frame h))) held saved (frame words f) (link conv (lfn_name f)) (l sites (lfn_body f) (s => call site t s) != []) ((l sites (lfn_body f) (s => count handed s)) fold (acc n => greater of acc n) 0)
+        Frame (lfn_params f) hs (list len (hs filter (h => in frame h))) held saved (frame words f) (link conv (lfn_name f)) (l sites (lfn_body f) (s => call site t s) != []) ((l sites (lfn_body f) (s => count handed s)) fold (acc n => greater of acc n) 0) passed
 
 -- The register of words a home is, put with those met so far.
 fn :: word register put (KeyMap Int ()) Home => KeyMap Int ()
@@ -114,6 +116,77 @@ fn :: count handed LStmt => [Int]
 -- the function there, beside what the verifier of the homes says (back/lir/homes).
 fn :: home at Frame Int => Maybe Home
       home at fr k =  list at (fr_homes fr) k
+
+-- ── Where an operand lies ──
+-- A word of the frame of a function: one of its own, by its number, or the word a stack argument came in, by its place among
+-- the stack arguments. Where each lies in memory is the processor's.
+type FrameWord = OwnWord Int | CameWord Int
+
+-- An operand as an instruction finds it: in a register of words, in one of Reals, in a word of the frame, a number, or the
+-- address of a name; a slot that lies nowhere, by its number.
+type Lies = LiesWord Int | LiesReal Int | LiesFrame FrameWord | LiesNumber Int | LiesName LinkName | LiesNowhere Int
+
+fn :: lies in Frame LOperand => Lies
+      lies in fr x =  x ->
+        | FromSlot k => slot lies fr k
+        | Imm v => LiesNumber v
+        | AddrOf l => LiesName l
+
+-- Where slot k lies: a word of the frame is one to the machine, the home of a value or what a call saves in. A parameter
+-- that comes on the stack and has a word of the frame for its home stays in the word it came in, which is the function's own.
+fn :: slot lies Frame Int => Lies
+      slot lies fr k =  (home at fr k) ->
+        | Some (InReg ForWord r) => LiesWord r
+        | Some (InReg ForReal r) => LiesReal r
+        | Some (InFrame _) and k >= fr_passed fr and k < fr_params fr => LiesFrame (CameWord (k - (fr_passed fr)))
+        | Some (InFrame j) => LiesFrame (OwnWord j)
+        | Some (SavedIn j) => LiesFrame (OwnWord j)
+        | Nothing => LiesNowhere k
+
+-- How many of n arguments come on the stack when `passed` of them come in registers.
+fn :: args stacked Int Int => Int
+      args stacked passed n =
+        | n > passed => n - passed
+        | otherwise => 0
+
+-- The words of stack arguments operands are read from, by their places, with that of one more.
+fn :: came read put (KeyMap Int ()) Lies => KeyMap Int ()
+      came read put acc x =  x ->
+        | LiesFrame (CameWord j) => key map put acc j ()
+        | LiesFrame (OwnWord _) => acc
+        | LiesWord _ => acc
+        | LiesReal _ => acc
+        | LiesNumber _ => acc
+        | LiesName _ => acc
+        | LiesNowhere _ => acc
+
+-- Whether slot k has a register of words for its home.
+fn :: lies in words Frame Int => Bool
+      lies in words fr k =  (home at fr k) ->
+        | Some (InReg ForWord _) => True
+        | otherwise => False
+
+-- The operand the code of a function value is read from.
+fn :: callee given Callee => [LOperand]
+      callee given c =  c ->
+        | CallName _ _ => []
+        | CallValue g => [g]
+
+-- The rule a callee is called by: its own, or that of every function value.
+fn :: callee conv Callee => LinkConv
+      callee conv c =  c ->
+        | CallName _ conv => conv
+        | CallValue _ => value conv
+
+-- The code of a function value as one more operand, of register r.
+fn :: code asked Frame Callee Int => [RegMove]
+      code asked fr c r =  (callee given c) map (g => move asked fr r g)
+
+-- The number of a condition that holds when a comparison is what `truth` says: a condition and its opposite differ in the low
+-- bit, on x86-64 and on ARM64.
+fn :: condition said Int Bool => Int
+      condition said cc True =  cc
+      condition said cc False =  cc xor 1
 
 -- The instructions of a function: its start, its statements, then those that stand aside. A path that comes to the end of
 -- the statements, which the verifier of L finds none has, stops there: what is written after is another path's.

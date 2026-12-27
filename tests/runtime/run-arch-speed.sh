@@ -15,7 +15,9 @@
 #   portable (ASSUMPTIONS A186, FINDINGS E501, E502): the same two programs run on their portable
 #            definitions (RIDGUN_CPU=2) take no more time than the same programs built by the
 #            compiler of the branch main (`main:bin/ridgunc`, before the rewrite) take in the same
-#            run, both with the values of OpenSSL; the portable definition of four rounds of SHA
+#            run, both with the values of OpenSSL: seven turns, each program once in each and the
+#            first of a turn the last of the next, and the middle of the seven of each (E1022: by one
+#            run of each it failed at 1.4 % what seven turns show 5 % faster); the portable definition of four rounds of SHA
 #            (`sha rounds`, its rounds opened in it) calls the runtime only to make the two groups
 #            it gives back (a tensor of its size, its shape a block made and freed around it) and
 #            the pair that holds them: none in a round (read from its LLVM code, RIDGUN_KEEP_IR).
@@ -288,12 +290,17 @@ done
 [ "$wrong" = 0 ] || exit 1
 echo "ok    portable: the programs of both compilers give the values of OpenSSL on the portable definitions"
 for p in sha aes; do
-  ours=$(per_rep "$W/$p") || exit 1
-  main=$(per_rep "$W/$p.main") || exit 1
+  : > "$W/$p.turns"; : > "$W/$p.main.turns"
+  for t in 1 2 3 4 5 6 7; do
+    if [ $((t % 2)) -eq 1 ]; then turn="$p $p.main"; else turn="$p.main $p"; fi
+    for b in $turn; do ns=$(per_rep "$W/$b") || exit 1; echo "$ns" >> "$W/$b.turns"; done
+  done
+  ours=$(sort -n "$W/$p.turns" | sed -n 4p); main=$(sort -n "$W/$p.main.turns" | sed -n 4p)
+  said="$p: middle of seven turns $ours ns ($(sort -n "$W/$p.turns" | tr '\n' ' ')), the compiler of main $main ns ($(sort -n "$W/$p.main.turns" | tr '\n' ' '))"
   if [ "$ours" -le "$main" ]; then
-    echo "ok    portable: $p: $ours ns, the compiler of main $main ns"
+    echo "ok    portable: $said"
   else
-    echo "FAIL  portable: $p: $ours ns, the compiler of main $main ns: slower (FINDINGS E502 says where the time goes)"
+    echo "FAIL  portable: $said: slower (FINDINGS E502 says where the time goes)"
     fail=1
   fi
 done

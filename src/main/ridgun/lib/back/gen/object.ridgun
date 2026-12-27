@@ -11,6 +11,7 @@
 module :: object
 
 import common.compose
+import common.builtins
 import common.target
 import common.packed
 
@@ -37,10 +38,112 @@ type ObjSymbol = osym_name: String, osym_section: Int, osym_offset: Int
 -- the same object (a name the object keeps to itself).
 type RelTarget = ToName String | ToSection Int
 
--- How the address is written: 32 bits, from the place after it (`Pc32`); 64 bits; 32 bits that
--- read as a number without sign; 32 bits that read as a signed number; 32 bits from the place after
--- it to a word that holds the address (`GotPc32`: the link makes the word, one for each target).
-type RelKind = Pc32 | Abs64 | Abs32 | Abs32Signed | GotPc32
+-- What is written of an address, S the address with the number added to it and P the place it is written at: S; how far S is
+-- from P; how far the page of S is from the page of P; where in its page S lies. The pages are those the instructions of ARM64
+-- count in, 4096 bytes whatever the pages of the system are.
+type AimWay = AimWhole | AimAway | AimPages | AimInPage
+
+-- What S is the address of: what the reference names, or the word that holds that address, as code made to be loaded anywhere
+-- reads a name (the link makes the word, one for each target).
+type AimBy = AimStraight | AimByWord
+
+-- What the bits of a field are read as: a number with its sign, one without, or a word whole.
+type Holds = HoldsSigned | HoldsUnsigned | HoldsAny
+
+-- Bits of a place that stand one after another: the first, and how many.
+type BitRun = BitRun Int Int
+
+-- Where a value is written: how many bytes are read and written again, the bits of them it goes into, its low bits first, how
+-- many low bits of it are not written, which must be 0, and what the bits hold. Some whole bytes, or bits of an instruction
+-- whose others stay as they are.
+type Field = fld_bytes: Int, fld_runs: [BitRun], fld_drops: Int, fld_holds: Holds
+
+-- How an address is written. A new kind is a row of the three; no function asks which kind it is.
+type RelKind = rk_way: AimWay, rk_by: AimBy, rk_field: Field
+
+-- A field of whole bytes.
+fn :: whole field Int Holds => Field
+      whole field n h =  Field n [BitRun 0 (8 * n)] 0 h
+
+-- An address of eight bytes.
+fn :: address whole => RelKind
+      address whole =  RelKind AimWhole AimStraight (whole field 8 HoldsAny)
+
+-- The four bytes an instruction of x86-64 reaches code or data by: they count from the place after them, which the number
+-- added says.
+fn :: four away => RelKind
+      four away =  RelKind AimAway AimStraight (whole field 4 HoldsSigned)
+
+-- The field of ARM64 of the bits from `at`, `n` of them, that counts words of four bytes, with its sign: a jump.
+fn :: jump field Int Int => Field
+      jump field at n =  Field 4 [BitRun at n] 2 HoldsSigned
+
+-- A jump or a call of ARM64 to code anywhere in a program.
+fn :: jump away => RelKind
+      jump away =  RelKind AimAway AimStraight (jump field 0 26)
+
+-- A jump of ARM64 taken on a condition.
+fn :: branch away => RelKind
+      branch away =  RelKind AimAway AimStraight (jump field 5 19)
+
+-- The page of an address, by an instruction that adds pages to its own (`adrp`).
+fn :: page away AimBy => RelKind
+      page away by =  RelKind AimPages by (Field 4 [BitRun 29 2, BitRun 5 19] 12 HoldsSigned)
+
+-- Where an address lies in its page, in an instruction that counts in units of 2 to the `rank` bytes.
+fn :: place in page AimBy Int => RelKind
+      place in page by rank =  RelKind AimInPage by (Field 4 [BitRun 10 12] rank HoldsUnsigned)
+
+-- The value a way writes of the address s at the place p.
+fn :: aim value AimWay Int Int => Int
+      aim value way s p =  way ->
+        | AimWhole => s
+        | AimAway => s - p
+        | AimPages => (s - (s and 4095)) - (p - (p and 4095))
+        | AimInPage => s and 4095
+
+-- Why a field cannot hold a value, or Nothing when it does.
+fn :: field fault Field Int => Maybe String
+      field fault f v =
+        n = (fld_runs f) fold (acc r => acc + (run bits r)) 0
+        unit = 1 shl (fld_drops f)
+        | (v and (unit - 1)) != 0 => Some "is no multiple of {unit}"
+        | not (is held by (fld_holds f) n (v / unit)) => Some "does not fit in {n} bits"
+        | otherwise => Nothing
+
+-- How many bits a run holds.
+fn :: run bits BitRun => Int
+      run bits (BitRun _ n) =  n
+
+-- Whether n bits hold a number.
+fn :: is held by Holds Int Int => Bool
+      is held by h n v =  h ->
+        | HoldsAny => True
+        | HoldsSigned => v >= 0 - (1 shl (n - 1)) and v < (1 shl (n - 1))
+        | HoldsUnsigned => v >= 0 and v < (1 shl n)
+
+-- A value the field holds written into it at a place of some bytes; the bits beside it stay.
+fn :: field written Bytes Int Field Int => ()
+      field written all at f v =  numbers put all at (little bytes (runs put (fld_runs f) (little at all at (fld_bytes f)) (v shr (fld_drops f))) (fld_bytes f))
+
+-- The word `held` with the low bits of v in its runs, the first run first.
+fn :: runs put [BitRun] Int Int => Int
+      runs put [] held _ =  held
+      runs put ((BitRun at n):rest) held v =
+        m = low ones n
+        runs put rest ((held and ((m shl at) xor (-1))) or ((v and m) shl at)) (v shr n)
+
+-- A word whose low n bits are 1, n from 1 to 64.
+fn :: low ones Int => Int
+      low ones n =
+        | n >= 64 => (-1)
+        | otherwise => (1 shl n) - 1
+
+-- The number of a processor in the header of an ELF file.
+fn :: machine number Processor => Int
+      machine number c =  c ->
+        | OnX64 => 62
+        | OnArm64 => 183
 
 -- A place in a section where an address goes, and the number added to it.
 type ObjReloc = or_section: Int, or_offset: Int, or_kind: RelKind, or_to: RelTarget, or_addend: Int

@@ -86,7 +86,7 @@ fn :: fn named Int => LinkName
 
 -- One function as text, as a module of it alone says it.
 fn :: fn text CallWidths Int LlFn => String
-      fn text cw origin f =  fn scoped cw origin (fn scopes f) f
+      fn text cw origin f =  fn scoped (Some OnX64) cw origin (fn scopes f) f
 
 -- A function of the program of two parameters and four slots.
 fn :: written fn [LStmt] => String

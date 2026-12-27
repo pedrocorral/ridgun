@@ -2735,52 +2735,52 @@ A list at its last use gives its items up to the function that goes over it (16 
 | `node copied` | 595 | The node a copy is of, by its name. |
 | `node numbered` | 602 | The node of the function named g with its list and its block. |
 | `item worth` | 608 | Whether an item is worth the taking: one that is counted, or any that makes room for a value put in its place. |
-| `ends by` | 615 | What a body ends by a call of, in the graph of calls: a function, or any value of so many arguments. An entry of the runtime is none. |
-| `comes back` | 623 | Whether what is called may come back to the function of a node: the two are on one ring of calls. The program makes no value of a number of arguments that is no node, so a call of one runs nothing; a function on no ring is not known, so it may. |
-| `ring numbers` | 631 | For each node of the graph of calls, by its key, the number of the ring it is on. A value applied may be any the program makes of so many arguments, so a call that comes back only through a value held in data is on the ring too. |
-| `entries stood` | 637 | The graph with the functions that ask a list (`fn opening`) for the nodes some call of the functions given gives a list from its first item to its last, where the walk lets them stand; and those of them it did not have, each with the number of its node. |
-| `entry judged` | 646 | The function that asks the list of a node, with the number of the node and what the walk says of it. |
-| `node whole` | 653 | The first of the nodes a call gives a list whole that has a function among those given; none for a function that knows what its entry asked, which nobody calls so, nor for a list the call lends, which is read after it. |
-| `range whole` | 659 | Whether a call gives a node the whole of its list: from number 0 up to the count. |
-| `count given` | 669 | The count of the list a call gives a node, when it was read before. |
-| `fn opening` | 676 | The function of a node for a list gone over from its first item to its last: the list is asked for its holders, once; its items are gone over with the answer; and the list goes. It reads no parameter that says where a range begins or ends: every call of it gives those of the whole list. |
-| `whole given` | 691 | What the code over the items of list xs, parameter l, is given at parameter j, which is q: the items for the list, 0 and the count where its range begins and ends. |
-| `FillFn` | 701 | A function where a block may be filled: its lists; the lists it holds itself, each a value it made or a parameter it owns, and no part of another; the places read from each value, which it keeps alive; and, by the place of each block it reads as a list, which places are read after that. |
-| `fill fn` | 704 | None for a function that makes no block to be filled. |
-| `block begun` | 716 | Whether a statement makes a block whose places hold nothing yet. |
-| `holds itself` | 722 | Whether a place is a value the function holds: it is counted, was read from no other, and is no parameter the name of the function says is lent. |
-| `lists later` | 726 | What is read ahead of a body, and with it what is read after each block of it read as a list. |
-| `way later` | 741 | The same of one way of a choice, put with the ways before it. |
-| `block listed` | 747 | The block a statement reads as a list. |
-| `SiteLines` | 754 | The statements between a block made and the list read of it: those of the block, the call that puts the values among them; those that ask nothing of the block, before the call and after it; the call, with the node it is of; and the list whose items it reads. |
-| `FillSite` | 758 | A block made for as many values as a list has items, on the way to where it is read as the list of them: the block with its type, the row that makes it and the number of its places; the statements up to the one that gives the list, that one, and the body after. |
-| `fill site` | 762 | What a statement that makes a block begins, when the values are put in it by one call given a list of as many items at its last use: the call reads nothing else that lies in the list, and neither the list nor what was read from it is read after. |
-| `lines to list` | 775 | The statements up to the one that reads block q as a list, with that one and the body after it; none when there is no such one before the next choice. |
-| `site lines` | 782 | The statements between, when they are such: one call puts the values, and what else is done to block q only readies its pages. |
-| `lines of block` | 801 | The statements that read block q or what one of them made, and the others. |
-| `line of block` | 807 | One of those statements, among those of the block when it reads it or what one of them made. |
-| `lines around` | 813 | The statements beside a call, those before it and those after it, in their order. |
-| `lines until` | 819 | The statements before a call, the last first. |
-| `put call` | 827 | The call that puts a value at each place of block q: it gives nothing back, and is given with the block one list that has as many items as the block has places, which nothing holds after it (a call that kept it would lend it). |
-| `lists counted` | 837 | The lists a call may have the items of, with the place each is given at. |
-| `list counted` | 841 | A list given at place j, when it has n items and the function keeps no other hold on it. |
-| `readies pages` | 848 | Whether a statement leaves the places of block q as they were: a function that does, a row that says so, or a statement that does not read it. |
-| `lists filled` | 855 | The graph once each such block is that of the list, where the code that fills it stands. |
-| `fills asked` | 862 | The nodes a function asks for: the code that would fill each of its blocks. |
-| `fills written` | 866 | A function with its blocks filled where the code that does it stands, with its number. |
-| `fill written` | 872 | The body with each such block that of its list, when that is held once and is the whole of its vector. |
-| `fill stands` | 878 | Whether the code that fills stands, and the call asks it for the whole of the list. |
-| `fill lines` | 883 | The statements of a site: the list asked for its holders and whether it is whole, its items, the block found, what was done to it with the call given the items, the list let go once every value is put, and the block read as the list. |
-| `line filled` | 895 | A statement done to the block of a site: the call that puts the values is given the items, their count and the answer of the list, and the list goes after it; any other is as it was. |
-| `atom given` | 904 | What the code that goes over the items is given for x: the items for the list. |
-| `lists owned` | 911 | The parameters each function is to own so that its callers give the list up: those whose items it takes, by the numbers of the functions. |
-| `lists named` | 918 | Such lists by the names of the functions. |
-| `program taking` | 923 | The program with the lists at their last use given up to the functions that go over them (16 R21): first into the blocks made for as many values, then those gone over whole by a call. Of its functions and of those written, the ones it reaches stay. |
-| `functions many` | 931 | How many functions the program of a graph has. |
-| `lists each` | 935 | What some functions do with their lists, by their numbers. |
-| `nodes read` | 939 | The nodes of functions that may take a list alone. |
-| `lists opened` | 947 | The graph once each call of functions `ks` that gives a list whole to one that may take its items is given to the function that asks the list; then the same of the functions written for those calls, until there is none: such a function may give another list whole. It ends: a copy has one list fewer to take than the function it is written from, so there are at most as many turns as the most lists one function is given, and one. A turn reads the functions the turn before wrote, with the callers of those that know what their entry asked, and no other. |
-| `functions opened` | 957 | The functions that ask a list, those met this turn, with the copies each of them reaches that the program does not have. What a copy it has reaches was written with it. |
-| `copy unwritten` | 964 | Whether the copy of a node stands and the program does not have it. |
-| `calls opened` | 968 | A function with each such call given to the function that asks the list, with its number; none when it has no such call. |
-| `name opened` | 975 | The name of the function a call is given to. |
+| `ends by` | 612 | What a body ends by a call of, in the graph of calls: a function, or any value of so many arguments. An entry of the runtime is none. |
+| `comes back` | 620 | Whether what is called may come back to the function of a node: the two are on one ring of calls. The program makes no value of a number of arguments that is no node, so a call of one runs nothing; a function on no ring is not known, so it may. |
+| `ring numbers` | 628 | For each node of the graph of calls, by its key, the number of the ring it is on. A value applied may be any the program makes of so many arguments, so a call that comes back only through a value held in data is on the ring too. |
+| `entries stood` | 634 | The graph with the functions that ask a list (`fn opening`) for the nodes some call of the functions given gives a list from its first item to its last, where the walk lets them stand; and those of them it did not have, each with the number of its node. |
+| `entry judged` | 643 | The function that asks the list of a node, with the number of the node and what the walk says of it. |
+| `node whole` | 650 | The first of the nodes a call gives a list whole that has a function among those given; none for a function that knows what its entry asked, which nobody calls so, nor for a list the call lends, which is read after it. |
+| `range whole` | 656 | Whether a call gives a node the whole of its list: from number 0 up to the count. |
+| `count given` | 666 | The count of the list a call gives a node, when it was read before. |
+| `fn opening` | 673 | The function of a node for a list gone over from its first item to its last: the list is asked for its holders, once; its items are gone over with the answer; and the list goes. It reads no parameter that says where a range begins or ends: every call of it gives those of the whole list. |
+| `whole given` | 688 | What the code over the items of list xs, parameter l, is given at parameter j, which is q: the items for the list, 0 and the count where its range begins and ends. |
+| `FillFn` | 698 | A function where a block may be filled: its lists; the lists it holds itself, each a value it made or a parameter it owns, and no part of another; the places read from each value, which it keeps alive; and, by the place of each block it reads as a list, which places are read after that. |
+| `fill fn` | 701 | None for a function that makes no block to be filled. |
+| `block begun` | 713 | Whether a statement makes a block whose places hold nothing yet. |
+| `holds itself` | 719 | Whether a place is a value the function holds: it is counted, was read from no other, and is no parameter the name of the function says is lent. |
+| `lists later` | 723 | What is read ahead of a body, and with it what is read after each block of it read as a list. |
+| `way later` | 738 | The same of one way of a choice, put with the ways before it. |
+| `block listed` | 744 | The block a statement reads as a list. |
+| `SiteLines` | 751 | The statements between a block made and the list read of it: those of the block, the call that puts the values among them; those that ask nothing of the block, before the call and after it; the call, with the node it is of; and the list whose items it reads. |
+| `FillSite` | 755 | A block made for as many values as a list has items, on the way to where it is read as the list of them: the block with its type, the row that makes it and the number of its places; the statements up to the one that gives the list, that one, and the body after. |
+| `fill site` | 759 | What a statement that makes a block begins, when the values are put in it by one call given a list of as many items at its last use: the call reads nothing else that lies in the list, and neither the list nor what was read from it is read after. |
+| `lines to list` | 772 | The statements up to the one that reads block q as a list, with that one and the body after it; none when there is no such one before the next choice. |
+| `site lines` | 779 | The statements between, when they are such: one call puts the values, and what else is done to block q only readies its pages. |
+| `lines of block` | 798 | The statements that read block q or what one of them made, and the others. |
+| `line of block` | 804 | One of those statements, among those of the block when it reads it or what one of them made. |
+| `lines around` | 810 | The statements beside a call, those before it and those after it, in their order. |
+| `lines until` | 816 | The statements before a call, the last first. |
+| `put call` | 824 | The call that puts a value at each place of block q: it gives nothing back, and is given with the block one list that has as many items as the block has places, which nothing holds after it (a call that kept it would lend it). |
+| `lists counted` | 834 | The lists a call may have the items of, with the place each is given at. |
+| `list counted` | 838 | A list given at place j, when it has n items and the function keeps no other hold on it. |
+| `readies pages` | 845 | Whether a statement leaves the places of block q as they were: a function that does, a row that says so, or a statement that does not read it. |
+| `lists filled` | 852 | The graph once each such block is that of the list, where the code that fills it stands. |
+| `fills asked` | 859 | The nodes a function asks for: the code that would fill each of its blocks. |
+| `fills written` | 863 | A function with its blocks filled where the code that does it stands, with its number. |
+| `fill written` | 869 | The body with each such block that of its list, when that is held once and is the whole of its vector. |
+| `fill stands` | 875 | Whether the code that fills stands, and the call asks it for the whole of the list. |
+| `fill lines` | 880 | The statements of a site: the list asked for its holders and whether it is whole, its items, the block found, what was done to it with the call given the items, the list let go once every value is put, and the block read as the list. |
+| `line filled` | 892 | A statement done to the block of a site: the call that puts the values is given the items, their count and the answer of the list, and the list goes after it; any other is as it was. |
+| `atom given` | 901 | What the code that goes over the items is given for x: the items for the list. |
+| `lists owned` | 908 | The parameters each function is to own so that its callers give the list up: those whose items it takes, by the numbers of the functions. |
+| `lists named` | 915 | Such lists by the names of the functions. |
+| `program taking` | 920 | The program with the lists at their last use given up to the functions that go over them (16 R21): first into the blocks made for as many values, then those gone over whole by a call. Of its functions and of those written, the ones it reaches stay. |
+| `functions many` | 928 | How many functions the program of a graph has. |
+| `lists each` | 932 | What some functions do with their lists, by their numbers. |
+| `nodes read` | 936 | The nodes of functions that may take a list alone. |
+| `lists opened` | 944 | The graph once each call of functions `ks` that gives a list whole to one that may take its items is given to the function that asks the list; then the same of the functions written for those calls, until there is none: such a function may give another list whole. It ends: a copy has one list fewer to take than the function it is written from, so there are at most as many turns as the most lists one function is given, and one. A turn reads the functions the turn before wrote, with the callers of those that know what their entry asked, and no other. |
+| `functions opened` | 954 | The functions that ask a list, those met this turn, with the copies each of them reaches that the program does not have. What a copy it has reaches was written with it. |
+| `copy unwritten` | 961 | Whether the copy of a node stands and the program does not have it. |
+| `calls opened` | 965 | A function with each such call given to the function that asks the list, with its number; none when it has no such call. |
+| `name opened` | 972 | The name of the function a call is given to. |

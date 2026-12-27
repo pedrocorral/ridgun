@@ -1,0 +1,150 @@
+-- ============================================================
+-- @tests TS-COMP-082
+-- src/test/ridgun/test arm64.ridgun
+-- The encoder of ARM64 (back/gen/arm64): the word of each instruction, how a number is put in a register, the frame, the calls and the calls in the last
+-- place. The words are those LLVM's assembler makes of the text of each instruction, and not what this encoder gives.
+-- aspect: result, errors, speed, neighbours
+--   result:     every kind of instruction, with the first and the last number each field holds, below 0 where it has a sign; every pattern of ones;
+--   errors:     a slot that lies nowhere has no bytes, and its function is refused;
+--   speed:      a number takes one instruction where one holds it and four at most; an argument that lies where the next call takes it is not moved; a
+--               function that goes on after no call has no frame;
+--   neighbours: a jump on a condition in a function too long for one, which is two instructions; a number that is no pattern beside those that are.
+-- not covered: running the code. No machine here runs it.
+-- ============================================================
+
+import common.id
+import common.map
+import common.compose
+import common.packed
+import common.builtins
+import common.target
+import back.lir.lir
+import back.gen.asm
+import back.gen.object
+import back.gen.select
+import back.gen.symbols
+import back.gen.encoding
+import back.gen.arm64
+import back.runtime.entries
+import middle.lower.mir
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- The bytes of an instruction of a function of 1 item, read as words.
+fn :: words of A64Ins Int => [Int]
+      words of i n =  paired up (enc_bytes (encoded word n i))
+
+fn :: paired up [Int] => [Int]
+      paired up bs =  bs ->
+        | (a:b:c:d:rest) => [a or (b shl 8) or (c shl 16) or (d shl 24)] :: (paired up rest)
+        | [] => []
+        | otherwise => [-1]
+
+-- Each instruction has the word written beside it.
+fn :: encodes String [(A64Ins, Int)] => Int
+      encodes what rows =
+        wrong = (rows filter (iw => (words of (first of pair iw) 1) != [second of pair iw])) map (iw => (instruction text (first of pair iw)) + " is " + (str join ((words of (first of pair iw) 1) map (w => int to str w)) " ") + ", not " + (int to str (second of pair iw)))
+        check (wrong == []) "{what}: {str join wrong "; "}"
+
+fn :: instructions checked => Int
+      instructions checked =
+        e1 = encodes "three registers" [((Three OpAdd 0 1 2), 0x8B020020), ((Three OpAdds 30 29 28), 0xAB1C03BE), ((Three OpSub 15 16 17), 0xCB11020F), ((Three OpSubs 31 0 9), 0xEB09001F), ((Three OpAnd 1 2 3), 0x8A030041), ((Three OpOr 8 31 30), 0xAA1E03E8), ((Three OpXor 9 9 9), 0xCA090129), ((Three OpLeft 3 4 5), 0x9AC52083), ((Three OpRight 6 7 8), 0x9AC824E6), ((Three OpRightSigned 10 11 12), 0x9ACC296A), ((Three OpMul 13 14 15), 0x9B0F7DCD), ((Three OpMulHigh 8 16 17), 0x9B517E08), ((Three OpDiv 19 20 21), 0x9AD50E93)]
+        e2 = encodes "the second one shifted" [((ThreeShifted OpSub 0 1 17 ToLeft 4), 0xCB111020), ((ThreeShifted OpSubs 31 8 3 ToRightSigned 63), 0xEB83FD1F), ((ThreeShifted OpAdd 9 10 11 ToRight 60), 0x8B4BF149)]
+        e3 = encodes "a sum with a number" [((WithNumber OpAdd 0 31 4095), 0x913FFFE0), ((WithNumber OpSub 31 31 4096), 0xD14007FF), ((WithNumber OpSubs 31 7 1), 0xF10004FF), ((WithNumber OpAdds 5 6 16773120), 0xB17FFCC5), ((WithNumber OpAdd 29 31 0), 0x910003FD)]
+        e4 = encodes "a shift by a number" [((ShiftNumber ToLeft 0 1 1), 0xD37FF820), ((ShiftNumber ToLeft 0 1 3), 0xD37DF020), ((ShiftNumber ToLeft 0 1 63), 0xD3410020), ((ShiftNumber ToRight 2 3 1), 0xD341FC62), ((ShiftNumber ToRight 2 3 61), 0xD37DFC62), ((ShiftNumber ToRight 2 3 63), 0xD37FFC62), ((ShiftNumber ToRightSigned 17 17 1), 0x9341FE31), ((ShiftNumber ToRightSigned 17 17 4), 0x9344FE31), ((ShiftNumber ToRightSigned 17 17 63), 0x937FFE31)]
+        e5 = encodes "sixteen bits put, a product taken away, a move" [((HalfPut AmongZeros 3 65535 0), 0xD29FFFE3), ((HalfPut AmongZeros 16 1 3), 0xD2E00030), ((HalfPut AmongKept 9 4660 2), 0xF2C24689), ((HalfPut AmongOnes 0 65535 0), 0x92800000), ((HalfPut AmongOnes 17 65531 1), 0x92A00091), ((LessProduct 0 1 2 3), 0x9B038440), ((MoveWord 28 9), 0xAA0903FC), ((MoveWord 0 31), 0xAA1F03E0)]
+        e6 = encodes "a load" [((LoadBytes 3 (AtBytes 29 4095) 1 False), 0x397FFFA3), ((LoadBytes 3 (AtBytes 0 (-8)) 1 False), 0x385F8003), ((LoadBytes 3 (AtIndex 16 17 0) 1 False), 0x38716A03), ((LoadBytes 3 (AtBytes 29 4095) 1 True), 0x39BFFFA3), ((LoadBytes 3 (AtBytes 0 (-8)) 1 True), 0x389F8003), ((LoadBytes 3 (AtIndex 16 17 0) 1 True), 0x38B16A03), ((LoadBytes 3 (AtBytes 29 8190) 2 False), 0x797FFFA3), ((LoadBytes 3 (AtBytes 0 (-8)) 2 False), 0x785F8003), ((LoadBytes 3 (AtIndex 16 17 1) 2 False), 0x78717A03), ((LoadBytes 3 (AtBytes 29 8190) 2 True), 0x79BFFFA3), ((LoadBytes 3 (AtBytes 0 (-8)) 2 True), 0x789F8003), ((LoadBytes 3 (AtIndex 16 17 1) 2 True), 0x78B17A03), ((LoadBytes 3 (AtBytes 29 16380) 4 False), 0xB97FFFA3), ((LoadBytes 3 (AtBytes 0 (-8)) 4 False), 0xB85F8003)]
+        e7 = encodes "a load" [((LoadBytes 3 (AtIndex 16 17 2) 4 False), 0xB8717A03), ((LoadBytes 3 (AtBytes 29 16380) 4 True), 0xB9BFFFA3), ((LoadBytes 3 (AtBytes 0 (-8)) 4 True), 0xB89F8003), ((LoadBytes 3 (AtIndex 16 17 2) 4 True), 0xB8B17A03), ((LoadBytes 3 (AtBytes 29 32760) 8 False), 0xF97FFFA3), ((LoadBytes 3 (AtBytes 0 (-8)) 8 False), 0xF85F8003), ((LoadBytes 3 (AtIndex 16 17 3) 8 False), 0xF8717A03)]
+        e8 = encodes "a store" [((SaveBytes (AtBytes 31 2) 31 1), 0x39000BFF), ((SaveBytes (AtBytes 9 255) 8 1), 0x3903FD28), ((SaveBytes (AtIndex 1 2 0) 4 1), 0x38226824), ((SaveBytes (AtBytes 31 4) 31 2), 0x79000BFF), ((SaveBytes (AtBytes 9 255) 8 2), 0x780FF128), ((SaveBytes (AtIndex 1 2 1) 4 2), 0x78227824), ((SaveBytes (AtBytes 31 8) 31 4), 0xB9000BFF), ((SaveBytes (AtBytes 9 255) 8 4), 0xB80FF128), ((SaveBytes (AtIndex 1 2 2) 4 4), 0xB8227824), ((SaveBytes (AtBytes 31 16) 31 8), 0xF9000BFF), ((SaveBytes (AtBytes 9 255) 8 8), 0xF80FF128), ((SaveBytes (AtIndex 1 2 3) 4 8), 0xF8227824), ((SaveBytes (AtIndex 1 2 0) 4 8), 0xF8226824)]
+        e9 = encodes "two words" [((SavePair 19 20 29 504), 0xA91FD3B3), ((LoadPair 29 30 31 0), 0xA9407BFD), ((LoadPair 1 2 3 (-512)), 0xA9600861), ((PushPair 29 30 16), 0xA9BF7BFD), ((PushPair 0 31 504), 0xA9A0FFE0), ((PopPair 29 30 504), 0xA8DFFBFD)]
+        e10 = encodes "a condition as a word" [((SetWhen 0 0), 0x9A9F17E0), ((SetWhen 1 0), 0x9A9F07E0), ((SetWhen 2 0), 0x9A9F37E0), ((SetWhen 3 0), 0x9A9F27E0), ((SetWhen 4 0), 0x9A9F57E0), ((SetWhen 5 0), 0x9A9F47E0), ((SetWhen 6 0), 0x9A9F77E0), ((SetWhen 7 0), 0x9A9F67E0), ((SetWhen 8 0), 0x9A9F97E0), ((SetWhen 9 0), 0x9A9F87E0), ((SetWhen 10 0), 0x9A9FB7E0), ((SetWhen 11 0), 0x9A9FA7E0), ((SetWhen 12 0), 0x9A9FD7E0), ((SetWhen 13 0), 0x9A9FC7E0)]
+        e11 = encodes "jumps to a register" [((CallReg 16), 0xD63F0200), ((JumpReg 16), 0xD61F0200), ((Return), 0xD65F03C0)]
+        e12 = encodes "Reals" [((RealThree RealAdd 0 1 2), 0x1E622820), ((RealThree RealSub 31 30 29), 0x1E7D3BDF), ((RealThree RealMul 8 9 10), 0x1E6A0928), ((RealThree RealDiv 3 4 5), 0x1E651883), ((RealCompare 0 31), 0x1E7F2000), ((RealMove 1 31), 0x1E6043E1), ((RealOfWord 0 9), 0x9E670120), ((WordOfReal 9 0), 0x9E660009), ((RealOfWord 7 31), 0x9E6703E7), ((RealLoad 8 (AtBytes 29 32760)), 0xFD7FFFA8), ((RealLoad 8 (AtIndex 1 2 3)), 0xFC627828), ((RealSave (AtBytes 29 (-8)) 31), 0xFC1F83BF)]
+        e13 = encodes "the record of the thread, and the instruction that is none" [((RecordTo 0), 0xD53BD040), ((Stop), 0x00000000)]
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13
+
+fn :: numbers checked => Int
+      numbers checked =
+        masks = [(1, 0xB24003E5), (2, 0xB27F03E5), (255, 0xB2401FE5), (65280, 0xB2781FE5), (9223372036854775807, 0xB240FBE5), ((-2), 0xB27FFBE5), ((-256), 0xB278DFE5), (6148914691236517205, 0xB200F3E5), (3689348814741910323, 0xB200E7E5), (1085102592571150095, 0xB200CFE5), (71777214294589695, 0xB2009FE5), (281470681808895, 0xB2003FE5), (4294967295, 0xB2407FE5), ((-9223372036854775807), 0xB24107E5), (9223372036854775806, 0xB27FF7E5), ((-2170205185142300191), 0xB203CFE5), (4294967296, 0xB26003E5), (4294967294, 0xB27F7BE5)]
+        masked = (v => (maybe list (mask field v)) map (f => WithMask OpOr 5 31 v f))
+        wrong = (masks filter (vw => (flat ((masked (first of pair vw)) map (i => words of i 1))) != [second of pair vw])) map (vw => first of pair vw)
+        longer = (masks filter (vw => (list len (number put 5 (first of pair vw))) != 1)) map (vw => first of pair vw)
+        e0 = check (wrong == []) "the word of a mask says the ones of its number: {wrong}"
+        e1 = check (longer == []) "a number that is ones in a pattern is one instruction: {longer}"
+        none = [0, (-1), 5, 0x1234, 0x5555555555555554, 0x00ff00ff00ff00fe] filter (v => (mask field v) != Nothing)
+        e2 = check (none == []) "a number that is no pattern has none: {none}"
+        e3 = check ((number put 0 0) == [HalfPut AmongZeros 0 0 0] and (number put 0 (-1)) == [HalfPut AmongOnes 0 65535 0]) "0 and -1 are one instruction each"
+        e4 = check ((number put 1 (-5)) == [HalfPut AmongOnes 1 65531 0] and (number put 1 0x120034) == [HalfPut AmongZeros 1 0x34 0, HalfPut AmongKept 1 0x12 1]) "a number among ones is one, and halves of 0 are not put"
+        e5 = check (list len (number put 1 0x123456789abcdef1) == 4) "four are the most"
+        e6 = check ((number summed 1 1 0 17) == [] and (number summed 1 2 (-8) 17) == [WithNumber OpSub 1 2 8] and (number summed 1 2 4097 17) == [HalfPut AmongZeros 17 4097 0, Three OpAdd 1 2 17]) "a sum with a number: none, one, or by way of a register"
+        e7 = check ((stack moved (-4112)) == [WithNumber OpSub 31 31 4096, WithNumber OpSub 31 31 16] and (stack moved 0) == []) "the stack moves in steps an instruction holds"
+        e0 + e1 + e2 + e3 + e4 + e5 + e6 + e7
+
+fn :: jumps checked => Int
+      jumps checked =
+        near = assembled [PlaceLabel 1, Emit arm64.Return, Emit (JumpWhen 1 1), Emit (JumpTo 2), Emit (JumpZero True 3 2), PlaceLabel 2] (i => encoded word 6 i)
+        e1 = check ((asm_faults near) == [] and (paired up (bytes listed (asm_bytes near))) == [0xD65F03C0, 0x54FFFFE1, 0x14000002, 0xB4000023]) "a jump back and three ahead: {paired up (bytes listed (asm_bytes near))}"
+        far = assembled [PlaceLabel 1, Emit arm64.Return, Emit (JumpWhen 1 1), Emit (JumpZero False 3 1)] (i => encoded word 262144 i)
+        e2 = check ((paired up (bytes listed (asm_bytes far))) == [0xD65F03C0, 0x54000040, 0x17FFFFFE, 0xB4000043, 0x17FFFFFC]) "in a function too long the opposite condition goes over a jump: {paired up (bytes listed (asm_bytes far))}"
+        named = assembled [Emit arm64.Return, Emit (CallSym "f"), Emit (PageName 0 "g" 8), Emit (InPageName 0 0 "g" 8)] (i => encoded word 4 i)
+        kinds = [NameRef 4 "f" (jump away) 0, NameRef 8 "g" (page away AimStraight) 8, NameRef 12 "g" (place in page AimStraight 0) 8]
+        e3 = check ((asm_names named) == kinds and (paired up (bytes listed (asm_bytes named))) == [0xD65F03C0, 0x94000000, 0x90000000, 0x91000000]) "a name is left to the link, by its page and its place there"
+        lost = assembled [Emit (NoHome 3), Emit arm64.Return] (i => encoded word 2 i)
+        e4 = check ((asm_faults lost) == ["an instruction reads or sets s3, which has no home"]) "a slot with no home is refused: {asm_faults lost}"
+        e1 + e2 + e3 + e4
+
+-- A function of ten arguments, the first eight in the registers they come in, the others in the words they come in, that calls one of ten in the last place.
+fn :: lasts checked => Int
+      lasts checked =
+        ten = Frame 10 (((int range 0 8 []) map (r => InReg ForWord r)) :: [InFrame 0, InFrame 1]) 2 MapEmpty [] 0 TailConv False 10 8
+        next = CallName "next" TailConv
+        slots = (ks => ks map (k => FromSlot k))
+        kept = [0, 1, 2, 3, 4, 5, 6, 7]
+        e1 = check ((lies in ten (FromSlot 8)) == (LiesFrame (CameWord 0)) and (entered ten) == [PushPair 29 30 32, WithNumber OpAdd 29 31 0]) "an argument that comes on the stack stays in its word, and the start moves none"
+        same = tail code ten next (slots (kept :: [8, 9]))
+        e2 = check (same == [PopPair 29 30 32, JumpName "next"]) "nothing is moved when each argument is there: {same map (i => instruction text i)}"
+        one = tail code ten next (slots (kept :: [0, 9]))
+        e3 = check (one == [SaveBytes (AtBytes 29 32) 0 8, PopPair 29 30 32, JumpName "next"]) "one that changed goes straight to its word: {one map (i => instruction text i)}"
+        turned = tail code ten next (slots (kept :: [9, 8]))
+        e4 = check ((list at turned 0) == (Some (WithNumber OpSub 31 31 16)) and list contains turned (SaveBytes (AtBytes 31 48) 17 8) and list contains turned (SaveBytes (AtBytes 31 56) 17 8)) "two that change places are kept below the frame until both are read: {turned map (i => instruction text i)}"
+        more = tail code ten next (slots (kept :: [8, 9, 0]))
+        e5 = check (list contains more (JumpName "next") and (list at more 0) == (Some (WithNumber OpSub 31 31 32))) "an area of another size is moved: {more map (i => instruction text i)}"
+        areas = [0, 1, 2, 3, 4] map (m => stack area m)
+        e6 = check (areas == [0, 16, 16, 32, 32]) "a function takes back a multiple of 16: {areas}"
+        e1 + e2 + e3 + e4 + e5 + e6
+
+-- An entry that may change the registers, 3, and one that keeps those of who calls it, 4.
+fn :: two calls => Entries
+      two calls =  Entries (key map put (key map put MapEmpty 3 (EntryRow "changes" [HolderLeft] False (Some EntryWord) LeavesChanged)) 4 (EntryRow "keeps" [HolderLeft] False (Some EntryWord) LeavesKept)) 0
+
+-- The instructions of a function of the program of two parameters, in x0 and x1, whose third slot is in x9.
+fn :: written [LStmt] => [String]
+      written body =
+        f = LFn (FnLink (OfSym (Sym 7))) 2 3 MapEmpty MapEmpty body Nothing [] [InReg ForWord 0, InReg ForWord 1, InReg ForWord 9]
+        (native function (a64 encoder) (two calls) f) map (it => code item text (a64 encoder) it)
+
+fn :: functions checked => Int
+      functions checked =
+        s0 = FromSlot 0
+        s1 = FromSlot 1
+        s2 = FromSlot 2
+        summed = written [SetOr 2 SumOf s0 s1 [CallRt 4 [s0] (Some 2)], Return s2]
+        e1 = check (summed == ["    adds x9, x0, x1", "    b.vs L2", "L7:", "    mov x0, x9", "    ret", "L2:", "    stp x0, x1, [sp, #-16]!", "    stp x30, xzr, [sp, #-16]!", "    bl rg_keeps", "    mov x16, x0", "    ldp x30, xzr, [sp], #16", "    ldp x0, x1, [sp], #16", "    mov x9, x16", "    b L7"]) "a sum, its jump and its return, and beside it a call that saves what it is lent: {str join summed "; "}"
+        framed = written [CallRt 3 [s0] (Some 2), Return s2]
+        e2 = check (framed == ["    stp x29, x30, [sp, #-16]!", "    add x29, sp, #0", "    bl rg_changes", "    mov x9, x0", "    mov x0, x9", "    ldp x29, x30, [sp], #16", "    ret"]) "a call that may change the registers makes a frame: {str join framed "; "}"
+        divided = written [Set 2 (Op Rem s0 s1), Return s2]
+        e3 = check (list any divided (l => str contains l "msub x9")) "what is left of a division is a division, a product and a difference: {str join divided "; "}"
+        e1 + e2 + e3
+
+fn :: main => ()
+      main =  report ((instructions checked) + (numbers checked) + (jumps checked) + (lasts checked) + (functions checked))
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test arm64"
+      report n =
+        echo "[FAIL] test arm64 ({n} error(s))"
+        sys exit 1
