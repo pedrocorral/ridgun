@@ -120,7 +120,6 @@ The `||` lines are the language saying what the design says: these do not depend
 | `thread faults` (`safety`) | the rows, the signatures, every function with its flows settled, the functions to say of | two lines of a `Par` with no path between them that reach one mutable place, one writing it, and the locals of a cycle; a function handed to a thread that takes or captured a value of a mutable type (FR-COMP-037); each use of a local after it was sent, pointing at the send (after a `Match`, what any arm sent is sent) | orders the lines for running (lowering does); lists the built-ins that cross: their row says |
 | `strict faults` (`strictness`) | the marks, a file of S | the strict rules of that file: its signatures, and the bodies of the clauses of each function | parses again; reads tokens or text |
 | `own functions` (`strictness`) | the files loaded, the functions | the functions of the files that no library brought | — |
-| the strict rules | a file of S | the diagnostics of that one rule of writing | parses again; reads tokens or text |
 
 ## 7. What working this out changed
 **In 05.** The marks are one lattice and one fixed point, not five. The fixed point is not written

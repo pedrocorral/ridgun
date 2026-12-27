@@ -98,16 +98,15 @@ parse file                         many: item
 │  └─ atom                         choose on Cursor.atom start: literal L · word L · name L · mark L · text (many: part; a code part is row ⟲) · group (row ⟲) · list · lambda · mask; then an index
 └─ type ⟲                          choose on Cursor.type start: named with its arguments · list · tuple · function · tensor · rest
 ```
-**The first joins of stage 4** (their names are of the design of 2026-12-13; the tree as built is owed with the rest of stage 4, 10):
-```
-declare                            line: files → symbols → declared
-├─ files                           line: closure from the entry, imports of L → each load file → gather
-│  └─ load file                    line: read (given by the driver) → lex → layout → parse file
-├─ symbols                         line: the items of every file → folded along declare item L, from builtin rows L
-└─ declared                        beside the scopes, then: signatures
-   ├─ each file: scope of         beside: own tier L · direct tier L · exported tier L (closure from) · builtin tier L
-   └─ signatures                   each written signature: resolve signature (one type ⟲ · pieces ⟲ · run type: resolve type name L) → gather
-```
+**The declaring of stage 4, as built (2026-12-27).** It has no join in a compose file of
+`front/meaning`: the line of the driver (`driver/stages`) asks four leaves of that folder in
+their order, and then `read program` (10): `load sources` (the files, from the entry by their
+imports, each read through `read surface`), `rows of files` (the table of symbols, every item
+folded along from the rows of the built-ins), `scopes of` (for each file its tiers: its own, its
+direct imports, what they export, the built-ins), `signatures of` (each written signature
+resolved in the scope of its file). Until this date this section drew them as seven joins
+(`declare`, `files`, `load file`, `symbols`, `declared`, `scope of`, `signatures`) that no file
+held. What stands inside each is said with its row in §6.
 The leaves of the layout were `line step` and `token step` until 2026-12-22: 01 F5 refuses a name
 whose last word is `step` (FINDINGS E71). `token laid` has two leaves under it, `flat token laid`
 and `mark laid`.
@@ -156,24 +155,30 @@ constructor of its node. It holds no test: what may start, and where to restart,
 ## 6. The leaves and their contracts
 | Leaf | Takes | Gives | Never |
 |---|---|---|---|
-| `class at` | the lexer's state | the class of the byte in hand, in the mode in hand; `End` after the last | reads the next byte |
-| `word token`, `name token`, `number token`, `mark token`, `bracket token`, `space`, `new line`, `comment token`, `open text`, `text part`, `code open`, `code close`, `close text` | the state at a byte of their class | the state after the longest token of that class; a number out of range is a diagnostic and a `Bad` token | decides a keyword; looks at the rest of the line; gives 0 for what is wrong |
-| `mark token` | the state at an operator byte | the longest spelling of the table of marks | holds a list of operators of its own |
-| `lines of` | the tokens | the lines, each with the column of its first token | — |
-| `close left` | the levels, a line | a `Close` for each level the line is left of | — |
-| `meet` | the levels, a line | `Next` when the line stands at the column of the level in hand; for options, only when it starts with `\|`, else the list is closed first (FR-COMP-041 point 4) | opens a level |
-| `token laid` | the levels, a token | a level opened after a token that asks for a body, or for the first `\|` of a list, at the column of its line; a group pushed; its closer popping what was opened inside | reads a column inside a group |
-| `close all` | the levels | every level closed; the tokens and the diagnostics | — |
 | `lex` (`lexer`) | the bytes of a file, its file, the spellings of the table of marks | in an `Out`, its tokens | lays out; reads a file |
 | `lay out` (`layout`) | the bytes, the marks, the tokens | in an `Out`, the tokens with those the columns make (`Open`, `Next`, `Close`) | reads a word |
 | `parse file` (`parser`) | the bytes, the marks, the file, the tokens laid out | in an `Out`, the file as written (S), with an error node where a rule did not read | joins two words into a name; applies an operator |
 | `declared values` (`buildfile`) | the S of a build file | the values it declares | reads a file; says a fault (what stages 1 and 2 said is in the `Out` of `read surface`) |
-| the `Cursor` questions | the place | which rule can start here | consume a token |
-| `literal`, `word`, `name`, `mark` | the place | the node of one token | join two words into a name; apply an operator (stage 4 does) |
-| `imports of` | a file | the files its imports name, each found by the one ordered search (FR-COMP-028, FR-COMP-029); a diagnostic with the places searched | guesses a path |
-| `declare item` | the rows, an item | in an `Out`, the rows with its symbols: the declaration, each constructor and field with its owner; a diagnostic at a second declaration of one template in one module (ADR-0031 rule 6), but not for the kinds that may share a name | reads a body; expands one declaration into others |
-| `own tier`, `direct tier`, `exported tier`, `builtin tier` | a file, the rows | the trie of the templates of that tier (ADR-0031 rule 1) | looks a name up |
-| `resolve type name` | a written name, the scope of its file | the type symbol, by the tiers; a diagnostic and `TError` when none | is repeated anywhere: this is the one place a written type is read |
+| `load sources` (`files`) | what the driver read of the world, the embedded library, the path and the text of the entry | in an `Out`, the files of the program as trees, from the entry by their imports, each found by the one ordered search (FR-COMP-028, FR-COMP-029); a diagnostic with the places searched | guesses a path; reads a file itself: the driver gave what was read |
+| `rows of files` (`declare`) | the files as trees | in an `Out`, the table of symbols with its lines: each declaration, constructor and field with its owner, from the rows of the built-ins; a diagnostic at a second declaration of one template in one module (ADR-0031) | resolves a type; reads a body |
+| `scopes of` (`scope`) | the files loaded, the rows | in an `Out`, for each file its scope: the tries of the templates of its own tier, its direct imports, what they export, the built-ins (ADR-0031 rule 1) | looks a name up |
+| `signatures of` (`sigs`) | the rows with their lines, the scopes | in an `Out`, each written signature resolved: its types by the tiers of its file, a diagnostic and `TError` where a name is none; the one place a written type is read | reads a body |
+
+**Inside the leaves** (their own functions, called from their file only; no rule of 09 reads these):
+- `class at`. Takes: the lexer's state. Gives: the class of the byte in hand, in the mode in hand; `End` after the last. Never: reads the next byte.
+- `word token`, `name token`, `number token`, `mark token`, `bracket token`, `space`, `new line`, `comment token`, `open text`, `text part`, `code open`, `code close`, `close text`. Takes: the state at a byte of their class. Gives: the state after the longest token of that class; a number out of range is a diagnostic and a `Bad` token. Never: decides a keyword; looks at the rest of the line; gives 0 for what is wrong.
+- `mark token`. Takes: the state at an operator byte. Gives: the longest spelling of the table of marks. Never: holds a list of operators of its own.
+- `lines of`. Takes: the tokens. Gives: the lines, each with the column of its first token. Never: —.
+- `close left`. Takes: the levels, a line. Gives: a `Close` for each level the line is left of. Never: —.
+- `meet`. Takes: the levels, a line. Gives: `Next` when the line stands at the column of the level in hand; for options, only when it starts with `\|`, else the list is closed first (FR-COMP-041 point 4). Never: opens a level.
+- `token laid`. Takes: the levels, a token. Gives: a level opened after a token that asks for a body, or for the first `\|` of a list, at the column of its line; a group pushed; its closer popping what was opened inside. Never: reads a column inside a group.
+- `close all`. Takes: the levels. Gives: every level closed; the tokens and the diagnostics. Never: —.
+- the `Cursor` questions. Takes: the place. Gives: which rule can start here. Never: consume a token.
+- `literal`, `word`, `name`, `mark`. Takes: the place. Gives: the node of one token. Never: join two words into a name; apply an operator (stage 4 does).
+- `imports of`. Takes: a file. Gives: the files its imports name, each found by the one ordered search (FR-COMP-028, FR-COMP-029); a diagnostic with the places searched. Never: guesses a path.
+- `declare item`. Takes: the rows, an item. Gives: in an `Out`, the rows with its symbols: the declaration, each constructor and field with its owner; a diagnostic at a second declaration of one template in one module (ADR-0031 rule 6), but not for the kinds that may share a name. Never: reads a body; expands one declaration into others.
+- `own tier`, `direct tier`, `exported tier`, `builtin tier`. Takes: a file, the rows. Gives: the trie of the templates of that tier (ADR-0031 rule 1). Never: looks a name up.
+- `resolve type name`. Takes: a written name, the scope of its file. Gives: the type symbol, by the tiers; a diagnostic and `TError` when none. Never: is repeated anywhere: this is the one place a written type is read.
 
 ## 7. What working this out changed
 **In 04.** The parser is combiners all the way down: its leaves are single tokens, and its tests are

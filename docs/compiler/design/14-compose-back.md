@@ -105,7 +105,7 @@ to words                                 line: lay env L, asked alone, value ent
 laid out                                 line: ctor facts L · runtime entries L → to words
 values ir                                line: ctor facts L → values text L
 laid faults                              each function, each of laid parts L: verify l L → l faults L, joined by flat
-laid text                                line: each function: all framed L → words text L
+laid text                                line: each function: homed, with no register offered → words text L
 names linked                             line: module keys L → pool numbers L → each function: l named L by link renamed L → pool linked L
 link faults                              beside: functions met L · pool met L
 housed  (asked by stage 10, first for each function)   line: written for L → choose on the generator, whether a tool reads its code again: as it is · words settled L → homed
@@ -207,7 +207,6 @@ trees). The trees and the code are held together by the names, compared in the g
 | `verify l` | a function of L, how entries are called | what it breaks, a text each | repairs |
 | `l faults` | those texts, the function | each an internal error at the place of its declaration | — |
 | `words text` | a program of L, the names | its text, an entry a line | — |
-| `all framed` (`back/lir/homes`) | a function of L | it with every slot a word of the frame | — |
 | `module keys` | the rows | the key of each module | — |
 | `pool numbers`, `pool linked` | the pool | the link number of each entry; the pool under those numbers | — |
 | `link renamed`, `l named` | a name of L; a function | the name by its link number; the function with each name given so | — |

@@ -330,12 +330,6 @@ fn :: read call Head [Part] Env => Out NExpr
 | `gives tuple` (`lines`) | `[ParLine] [SExpr]` | Whether the lines give the tuple of their values: none names its value, and nothing is written after them (`Bool`) | — |
 | `named lines` (`lines`) | `gives tuple [ParLine] [SExpr]` | Whether the lines give the tuple of their values: none names its value, and nothing is written after them (`Bool`) | — |
 | `no line after` (`lines`) | `named lines [ParLine]` | The lines that name their value; the others write an element (`[ParLine]`) | — |
-| `no locals` (`locals`) | `` | The locals of a body before any is bound (`=> Locals`) | — |
-| `bind mutable` (`locals`) | `Locals String Int` | The same, for a local bound with `mut` (`Locals`) | — |
-| `block start` (`locals`) | `Locals` | The locals as a block begins: all still seen, none bound in its scope yet (`Locals`) | — |
-| `word reads` (`locals`) | `Locals String` | What a word reads: a local, none, or one of the two by the types (`Choice (Maybe Local)`) | — |
-| `local put` (`locals`) | `Locals String (Choice (Maybe Local))` | The locals with word w reading what c says (`Locals`) | — |
-| `giving` (`locals`) | `Locals String (Choice Giving)` | What a value given to word w does, by what the word reads; `none`: what it does when the word reads no local (`Choice Giving`) | — |
 | `texts asked` (`notfound`) | `Templates (Out Saying A)` | What the reader gives, with a diagnostic made of each error whose text waits, where it stands: what stage 4 gives has none left (`Out Diag A`) | — |
 | `part pieces` (`paths`) | `Part` | The words of a dotted path, where a part of a row is one (`Maybe [String]`) | — |
 | `path of` (`paths`) | `[String] Env` | Where a name written with dots is read: the longest run of its first pieces that names a module (ADR-0028 rules 7 and 9; any module of the program, as ASSUMPTIONS A73), in the trie of that module, else of the scope; then its last piece alone, or a type and a constructor of that type (FR-COMP-045 … (`Maybe Path`) | — |
@@ -392,8 +386,6 @@ fn :: read call Head [Part] Env => Out NExpr
 | `refused` (`refusing`) | `Span Diag` | A part of an expression that does not read: the one fault said, and a node in error at its place (`Out Saying NExpr`) | — |
 | `pattern refused` (`refusing`) | `Span Diag Binding` | The same of a pattern: it binds nothing more (`Out Saying Bound`) | — |
 | `segment refused` (`refusing`) | `Span [Diag]` | The same of the head of a segment: what follows it, whose words it would have read, is read no further (`Out Saying Segment`) | — |
-| `says` (`results`) | `[Diag] A` | A value with diagnostics of the reader, whose texts are written (`Out Saying A`) | — |
-| `stage said` (`results`) | `(Out Diag A)` | What a stage before this one gave, with what it said (`Out Saying A`) | — |
 | `is placeholder` (`runs`) | `SExpr` | Whether e is the word that stands for the value before a pipe (`Bool`) | — |
 | `held part` (`runs`) | `SExpr (Maybe NExpr)` | A part of a row, with the value before the pipe in the place of its word (`Part`) | — |
 | `lead operand` (`runs`) | `Part` | The value of the pipe before, standing before an operator (`Joined NExpr`) | — |
