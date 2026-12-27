@@ -1,0 +1,96 @@
+-- @tests TS-COMP-011
+-- aspect: result, context, neighbours, memory
+-- case: one function given as a value whole, with its first operand and with its first two, in one program, each made before the others once; and the same kept in lists, where nothing is known of the function a call finds, whole before in part of one function and in part before whole of another
+-- source: FINDINGS E1019
+-- expect-output:
+--   whole 123, one 456, two 789
+--   whole 123, one 456, two 789
+--   whole 123, one 456, two 789
+--   texts: ab-c, de-f
+--   [71, 72, 73]
+--   [123, 123]
+--   [456, 556]
+--   [321, 322]
+--   [321, 321]
+
+fn :: joined digits Int Int Int => Int
+      joined digits a b c =  a * 100 + b * 10 + c
+
+fn :: whole called (Int Int Int => Int) Int => Int
+      whole called f n =
+        | n > 100 => whole called f (n - 1)
+        | otherwise => f n 2 3
+
+fn :: one waited (Int Int => Int) Int => Int
+      one waited f n =
+        | n > 100 => one waited f (n - 1)
+        | otherwise => f n 6
+
+fn :: two waited (Int => Int) Int => Int
+      two waited f n =
+        | n > 100 => two waited f (n - 1)
+        | otherwise => f n
+
+fn :: told Int Int Int => ()
+      told a b c =  echo "whole {a}, one {b}, two {c}"
+
+fn :: whole first => ()
+      whole first =
+        f = joined digits
+        g = joined digits 4
+        h = joined digits 7 8
+        told (whole called f 1) (one waited g 5) (two waited h 9)
+
+fn :: one first => ()
+      one first =
+        g = joined digits 4
+        h = joined digits 7 8
+        f = joined digits
+        told (whole called f 1) (one waited g 5) (two waited h 9)
+
+fn :: two first => ()
+      two first =
+        h = joined digits 7 8
+        f = joined digits
+        g = joined digits 4
+        told (whole called f 1) (one waited g 5) (two waited h 9)
+
+-- The same of a value with holders.
+fn :: dashed String String => String
+      dashed a b =  a + "-" + b
+
+fn :: dashed by (String String => String) String Int => String
+      dashed by f t n =
+        | n > 0 => dashed by f t (n - 1)
+        | otherwise => f t "c"
+
+fn :: dashed on (String => String) Int => String
+      dashed on f n =
+        | n > 0 => dashed on f (n - 1)
+        | otherwise => f "f"
+
+-- Of values kept in a list a reader knows only what they wait for.
+fn :: all whole [(Int Int Int => Int)] => [Int]
+      all whole fs =  fs map (f => f 1 2 3)
+
+fn :: all one [(Int Int => Int)] => [Int]
+      all one gs =  gs map (g => g 5 6)
+
+fn :: weighed digits Int Int Int => Int
+      weighed digits a b c =  a + b * 10 + c * 100
+
+fn :: main => ()
+      main =
+        whole first
+        one first
+        two first
+        left = str join ["d", "e"] ""
+        right = str join ["a", "b"] ""
+        echo "texts: {dashed by (dashed) right 3}, {dashed on (dashed left) 3}"
+        echo ([1, 2, 3] map (joined digits 0 7))
+        echo (all whole [joined digits, joined digits])
+        echo (all one [joined digits 4, joined digits 5])
+        waiting = [weighed digits 1, weighed digits 2]
+        complete = [weighed digits, weighed digits]
+        echo (waiting map (g => g 2 3))
+        echo (all whole complete)

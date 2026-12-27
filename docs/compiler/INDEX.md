@@ -1,6 +1,6 @@
 # docs/compiler/ — what each function of the compiler does
 
-One file for each source file of the compiler and of `stable`, or for the few that make one stage: one row for each function and each type, with what it does and what it costs. The rows were first written by reading every line of the sources on 2026-11-22 and are kept with each change; every function and type of the library had its row on 2026-12-23 (1.1.68.175). A function is a declaration that starts with `fn ::`, `idem ::` or `op ::`; the column "Functions" gives the number the sources of the row held at 1.1.68.175, 8099 in all. Find a function by its name: the line numbers are those of the day the row was written or renewed.
+One file for each source file of the compiler and of `stable`, or for the few that make one stage: one row for each function and each type, with what it does and what it costs. The rows were first written by reading every line of the sources on 2026-11-22 and are kept with each change; every function and type of the library had its row on 2026-12-23 (1.1.68.175). A function is a declaration that starts with `fn ::`, `idem ::` or `op ::`; the column "Functions" gives the number the sources of the row held at 1.1.68.175, 8100 in all. Find a function by its name: the line numbers are those of the day the row was written or renewed.
 
 Read `FINDINGS.md` first when you look for something to fix: it is the list of what looked wrong to the readers.
 
@@ -18,7 +18,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `alternatives.md` | `src/main/ridgun/lib/front/meaning/alternatives.ridgun` | 24 | Alternatives on the parameters of a function are its clauses: the one rule for the lowering, `--strict` and `stable format` (FR-COMP-038 Alternatives 12) |
 | `builtins.md` | `src/main/ridgun/lib/common/builtins.ridgun` | 245 | The one registry of the built-ins (ADR-0033): the functions with their arity, the types, the constructors, the internal forms and the words of the grammar |
 | `target.md` | `src/main/ridgun/lib/common/target.ridgun` | 34 | The one description of each target: its triple and layout, the generators that build for it, what it lacks and why |
-| `repr.md` | `src/main/ridgun/lib/common/repr.ridgun` | 67 | How a value is laid out in a word and on the heap, and the codes the runtime routines read (ADR-0032): what the lowering and every back end share |
+| `repr.md` | `src/main/ridgun/lib/common/repr.ridgun` | 68 | How a value is laid out in a word and on the heap, and the codes the runtime routines read (ADR-0032): what the lowering and every back end share |
 | `lir.md` | `src/main/ridgun/lib/back/lir/lir.ridgun`, `back/lir/compose.ridgun` | 166 | L, the machine words of 03 §8: its types, printer and verifier, and the combiner of stage 9 |
 | `lir-layout.md` | `src/main/ridgun/lib/back/lir/layout.ridgun`, `extents.ridgun` | 397 | Stage 9, layout: M to L by the one description of values, the pool, the second entries, `read once` |
 | `homes.md` | `src/main/ridgun/lib/back/lir/homes.ridgun` | 99 | Stage 9, the last pass over a function: the register or the word of the frame each slot lies in |

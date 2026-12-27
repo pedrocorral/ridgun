@@ -2457,33 +2457,34 @@ A row that is no such stretch (the axis given is not the last, its size is only 
 | `round of stretch` | 78 | The round of a stretch: the work of f at each place from its counter to one more parameter, its last. Its others are those of f at `js`. It gives nothing: what f gives, its last round gives. |
 | `region line` | 88 | The statement that makes a region. |
 | `round asking` | 93 | The round that asks: no way out taken by the tests that are the same at every place, a stretch of many; else its ways as they were, and where it leaves by none of them, a stretch of one. |
-| `lines parted` | 117 | Some statements parted in two, each part in their order: those some atoms are worked out by, and the rest. The round that asks has before every stretch what its length and the tests asked always need; the rest is what an advice is worked out by. That stands where the advice is used, so a stretch that ends its range reads no word other threads write (16 R15). |
-| `says when` | 124 | Whether a test asks a row of which no is always a right answer (`ToldAt`, common/builtins): so it may go unasked, as if told no. |
-| `moment read` | 128 | Whether a right side asks such a row. |
-| `tests stayed` | 134 | Body b where each test has the truth value beside it, else label l. |
-| `line copied` | 138 | A statement copied: at a place under the site, what it reads as `under` says. |
-| `StretchPlace` | 144 | What the round that asks works out for its stretches, each at a place of its own: that its counter is 0 or more; the end of a stretch of one place and its run; the share of the steps one place takes, and the most places so; the end of so many, and whether the range goes on after it; the places left where it does not, the fewest of the two; how many places the stretch has, its end and its run; and the run of all that is left. The products and the axes tried take the places after them. |
-| `stretch number` | 147 | One home for the numbers of those places. |
-| `stretch place` | 163 | — |
-| `StretchExit` | 168 | The joins of the round that asks: a stretch of one place; the fewest of the places left and the most of a stretch; the places it has; and, of axis i, the axis after it, and the fewest of its indices. |
-| `stretch exit` | 170 | — |
-| `stretch run` | 179 | The stretch up to `end`, given the parameters of f at `js`, its unit at place `at`, and the round again from there. |
-| `counter moved` | 184 | — |
-| `stretch most` | 191 | The most places of a stretch, those whose work is `stretch steps`, one at least, with the statements that work them out and the next number of a place: a number written where the work at a place is one. |
-| `stretch counted` | 203 | A stretch of many places, `moments` around what is done where the range goes on after the most places of one. Of a range over places with no axes it is the most places there, and all that are left elsewhere: each end is one the walk of a held range knows (middle/opt/owning), so the items of a list are given on by stretches. Of one over axes it is the largest box from the counter on (`axis tried`) within the fewest of those two. |
-| `BoxFrom` | 225 | Where the box of a stretch begins, and the places it has at most. |
-| `axis tried` | 229 | The places of the largest box, tried from axis i on, each axis with its count and the product of the counts after it: where the first place begins the axes after i, and their product is no more than the places it may have, it is so many of them, up to the end of axis i; else the next axis is tried. The last has none after it, so it always serves. |
-| `places within` | 245 | The fewest of `rows` and the indices left on axis i, of so many, from place `above` of a walk over it and the axes before it. The first axis ends where the range does or after it. |
-| `lesser chosen` | 254 | The lesser of a and b at place q, then the rest, joined at l, the test at place `asked`. |
-| `work known` | 262 | The scalar steps at a place, as numbers to multiply: those of the loop its step is, elements times steps; or, of a round of operations on rows, the sum of its statements. The steps are those the code does: one on a group is one step whatever its lanes, as one on a number is. None only when a statement calls a function, makes a value, or loops over a size the round alone knows: steps that are seen are always counted. |
-| `statement work` | 271 | — |
-| `work added` | 282 | — |
-| `rhs work` | 288 | The steps of a right side: none of one that names, reads a size, a region or a word of the record of the thread, or writes the row it is given; one of a scalar operation, of an element read or written, of a value put at a place of a block, of a row read as a group, and of an operation on a group, called or opened here; one of a part of a value, a real, a feature or a block asked; and those of a loop of a written space. Not known of any other. |
-| `row work` | 310 | — |
-| `region in view` | 316 | Whether the form of the region a row is given is in view as far as the steps of the row hang on it: where its elements lie, or its rows. |
-| `form in view` | 328 | Whether a region is made in view, so its form is known: a round over the places of one it is only given says nothing of where a row of them ends. It is cut once it is copied for the form (`forms given`). |
-| `made region` | 334 | Whether a right side makes a region. |
-| `size stated` | 339 | — |
+| `lines parted` | 119 | Some statements parted in two, each part in their order: those some atoms are worked out by, and the rest. The round that asks has before every stretch what its length and the tests asked always need; the rest is what an advice is worked out by. That stands where the advice is used, so a stretch that ends its range reads no word other threads write (16 R15). |
+| `places told` | 127 | The places a row gives its answer to of which no is always a right one (`ToldAt`, common/builtins). They are read off the statements once, however many tests are looked for among them. |
+| `says when` | 131 | Whether a test asks such a place: so it may go unasked, as if told no. |
+| `moment read` | 136 | Whether a right side asks such a row. |
+| `tests stayed` | 142 | Body b where each test has the truth value beside it, else label l. |
+| `line copied` | 146 | A statement copied: at a place under the site, what it reads as `under` says. |
+| `StretchPlace` | 152 | What the round that asks works out for its stretches, each at a place of its own: that its counter is 0 or more; the end of a stretch of one place and its run; the share of the steps one place takes, and the most places so; the end of so many, and whether the range goes on after it; the places left where it does not, the fewest of the two; how many places the stretch has, its end and its run; and the run of all that is left. The products and the axes tried take the places after them. |
+| `stretch number` | 155 | One home for the numbers of those places. |
+| `stretch place` | 171 | — |
+| `StretchExit` | 176 | The joins of the round that asks: a stretch of one place; the fewest of the places left and the most of a stretch; the places it has; and, of axis i, the axis after it, and the fewest of its indices. |
+| `stretch exit` | 178 | — |
+| `stretch run` | 187 | The stretch up to `end`, given the parameters of f at `js`, its unit at place `at`, and the round again from there. |
+| `counter moved` | 192 | — |
+| `stretch most` | 199 | The most places of a stretch, those whose work is `stretch steps`, one at least, with the statements that work them out and the next number of a place: a number written where the work at a place is one. |
+| `stretch counted` | 211 | A stretch of many places, `moments` around what is done where the range goes on after the most places of one. Of a range over places with no axes it is the most places there, and all that are left elsewhere: each end is one the walk of a held range knows (middle/opt/owning), so the items of a list are given on by stretches. Of one over axes it is the largest box from the counter on (`axis tried`) within the fewest of those two. |
+| `BoxFrom` | 233 | Where the box of a stretch begins, and the places it has at most. |
+| `axis tried` | 237 | The places of the largest box, tried from axis i on, each axis with its count and the product of the counts after it: where the first place begins the axes after i, and their product is no more than the places it may have, it is so many of them, up to the end of axis i; else the next axis is tried. The last has none after it, so it always serves. |
+| `places within` | 253 | The fewest of `rows` and the indices left on axis i, of so many, from place `above` of a walk over it and the axes before it. The first axis ends where the range does or after it. |
+| `lesser chosen` | 262 | The lesser of a and b at place q, then the rest, joined at l, the test at place `asked`. |
+| `work known` | 270 | The scalar steps at a place, as numbers to multiply: those of the loop its step is, elements times steps; or, of a round of operations on rows, the sum of its statements. The steps are those the code does: one on a group is one step whatever its lanes, as one on a number is. None only when a statement calls a function, makes a value, or loops over a size the round alone knows: steps that are seen are always counted. |
+| `statement work` | 279 | — |
+| `work added` | 290 | — |
+| `rhs work` | 296 | The steps of a right side: none of one that names, reads a size, a region or a word of the record of the thread, or writes the row it is given; one of a scalar operation, of an element read or written, of a value put at a place of a block, of a row read as a group, and of an operation on a group, called or opened here; one of a part of a value, a real, a feature or a block asked; and those of a loop of a written space. Not known of any other. |
+| `row work` | 318 | — |
+| `region in view` | 324 | Whether the form of the region a row is given is in view as far as the steps of the row hang on it: where its elements lie, or its rows. |
+| `form in view` | 336 | Whether a region is made in view, so its form is known: a round over the places of one it is only given says nothing of where a row of them ends. It is cut once it is copied for the form (`forms given`). |
+| `made region` | 342 | Whether a right side makes a region. |
+| `size stated` | 347 | — |
 
 ## `lib/middle/opt/owning.ridgun` (631 lines)
 

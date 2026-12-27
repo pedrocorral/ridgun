@@ -27,12 +27,12 @@ import front.meaning.spelling
 import middle.lower.mir
 
 -- The name of code or data in the output file, made into text at stage 10 (`link name`): a
--- function of M, the second entry of a function reached through a function value (16 R8: it reads
--- what the value took from around it from the value and calls the first), loop k of a function
+-- function of M, the second entry of a function reached through a function value that took k values
+-- (16 R8: it reads them from the value and calls the first, so a function has one for each k), loop k of a function
 -- taken out into a function of its own (stage 10, for the versions of a loop), entry k of the pool,
 -- or a word layout could not lay (a constant the pool lacks, a place with no slot), with what it is:
 -- an internal error the verifier of L says at its place.
-type LinkName = FnLink MName | ClosureLink MName | LoopIn LinkName Int | PoolLink Int | Unlaid String
+type LinkName = FnLink MName | ClosureLink MName Int | LoopIn LinkName Int | PoolLink Int | Unlaid String
 
 -- An operand of one operation: a slot of the frame, a whole word, or the address of code or data.
 type LOperand = FromSlot Int | Imm Int | AddrOf LinkName
@@ -506,7 +506,7 @@ fn :: operand named (LinkName => LinkName) LOperand => LOperand
 fn :: link text SymNames LinkName => String
       link text name l =  l ->
         | FnLink m => mname text name m
-        | ClosureLink m => "{mname text name m}/value"
+        | ClosureLink m k => "{mname text name m}/value{k}"
         | LoopIn g k => "{link text name g}/loop{k}"
         | PoolLink k => "pool{k}"
         | Unlaid w => "unlaid {w}"
@@ -653,7 +653,7 @@ fn :: cond op text CondOp => String
 
 fn :: pool text SymNames PoolItem => String
       pool text name p =  p ->
-        | PoolValue h m => "block {h} code {mname text name m}/value"
+        | PoolValue h m => "block {h} code {link text name (ClosureLink m 0)}"
         | PoolText t => "text {str len t} bytes"
         | PoolReal r => "real {r}"
         | PoolNumber n => "number {n}"
@@ -712,7 +712,7 @@ fn :: seen from (KeyMap Int ()) => LSeen
 fn :: l faults SymNames LFn [String] => [Diag]
       l faults name f texts =  (lfn_name f) ->
         | FnLink m => texts map (t => ice "lir" (sym place name (name sym m)) "L of '{link text name (lfn_name f)}': {t}")
-        | ClosureLink m => texts map (t => ice "lir" (sym place name (name sym m)) "L of '{link text name (lfn_name f)}': {t}")
+        | ClosureLink m _ => texts map (t => ice "lir" (sym place name (name sym m)) "L of '{link text name (lfn_name f)}': {t}")
         | LoopIn g _ => l faults name (f with lfn_name = g) texts
         | PoolLink k => [ice "lir" nowhere "a function of L is named as the data {k} of the pool"]
         | Unlaid w => [ice "lir" nowhere "a function of L is named as {w}, which layout could not lay"]

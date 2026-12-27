@@ -23,6 +23,7 @@ function, types that hold one another, functions that apply a value given, rows 
 | Check | Where | What it asks |
 |---|---|---|
 | a stage grows as the program | run-growth.sh | the instructions of its own (its dump less that of the stage before it; the three writers of stage 10, by LLVM, by the encoder and for wasm32, each less stage 9) rise from 2n to 4n by less than 2.4 times what they rise from n to 2n (FR-COMP-047 points 11 to 13); a stage over the rule is asked again from 2n, and from 4n, and the line gives each size (FINDINGS E794) |
+| one stage alone | run-growth.sh `--stage N` | only that stage is judged, each shape at its size: what the change of a pass runs before it is installed. A shape that asks little of the stage says so (FINDINGS E1014) |
 | a stage under the floor | run-growth.sh | the line names it: what it costs at 4n is what any run does, and it is not judged |
 | a program that does not build | run-growth.sh | the group fails and says why: a shape is always a program of the language |
 | a list a program makes longer | run-growth.sh | the instructions of the run itself, a list held in a value made longer n times, at n, 2n and 4n: another field, or the count, of the old value asked after it grew; the count asked before a choice; a way of a choice each; in a pair; by a function that takes it; in a record in a record; by a fold in the fold that makes it (FR-COMP-047 points 2, 12 and 13; FINDINGS E768 to E771, E773) |

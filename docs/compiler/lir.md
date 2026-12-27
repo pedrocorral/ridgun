@@ -10,7 +10,7 @@ Source: `src/main/ridgun/lib/back/lir/lir.ridgun` (module `lir`) and `src/main/r
 
 | Function | File | Line | What it does |
 |---|---|---|---|
-| `LinkName` | lir.ridgun | 35 | The name of code or data in the output file, made into text at stage 10 (`link name`): a function of M, the second entry of a function reached through a function value (16 R8: it reads what the value took from around it from the value and calls the first), loop k of a function taken out into a function of its own (stage 10, for the versions of a loop), entry k of the pool, or a word layout could not lay (a constant the pool lacks, a place with no slot), with what it is: an internal error the verifier of L says at its place. |
+| `LinkName` | lir.ridgun | 35 | The name of code or data in the output file, made into text at stage 10 (`link name`): a function of M, the second entry of a function reached through a function value that took k values (16 R8: it reads them from the value and calls the first, so a function has one for each k), loop k of a function taken out into a function of its own (stage 10, for the versions of a loop), entry k of the pool, or a word layout could not lay (a constant the pool lacks, a place with no slot), with what it is: an internal error the verifier of L says at its place. |
 | `LOperand` | lir.ridgun | 38 | An operand of one operation: a slot of the frame, a whole word, or the address of code or data. |
 | `LAddr` | lir.ridgun | 41 | A word in memory: an operand that holds an address, and a number of bytes after it. |
 | `Hold` | lir.ridgun | 47 | Whether a word read cannot change while the value it lies in lives (16 R9: a header, a length, a part that is not `mut`), may change by what this thread does, or by what another does at any moment (`Shared`: 16 R15, never moved and never read fewer times than the program asks), and where it lies (`Lying`: in every value the address can hold, or only where a test chose its constructor). `read once` reads where it lies (A140). |
@@ -169,10 +169,10 @@ Source: `src/main/ridgun/lib/back/lir/lir.ridgun` (module `lir`) and `src/main/r
 | `numbers of values` | compose.ridgun | 283 | The numbers of the laying out of values that the runtime reads, each with its name. |
 | `number line` | compose.ridgun | 286 | One number as a constant of the IR. |
 | `ctor lines` | compose.ridgun | 291 | A constructor of a primitive type is a word, and has no block. |
-| `in blocks` | compose.ridgun | 305 | Whether the values of a constructor are blocks. |
-| `init lines` | compose.ridgun | 312 | The address of its name in the form of each constructor, and of its form in the block of each with no part, written when the runtime starts (`rg_repr_init`, called by `rg_runtime_init`): an address in a word of data is no constant every target can write (an address of wasm32 has 32 bits), and a store of it is. |
-| `address stores` | compose.ridgun | 315 | — |
-| `alone lines` | compose.ridgun | 323 | A constructor with no part is one block of the pool, the same for every value of it. |
+| `in blocks` | compose.ridgun | 307 | Whether the values of a constructor are blocks. |
+| `init lines` | compose.ridgun | 314 | The address of its name in the form of each constructor, and of its form in the block of each with no part, written when the runtime starts (`rg_repr_init`, called by `rg_runtime_init`): an address in a word of data is no constant every target can write (an address of wasm32 has 32 bits), and a store of it is. |
+| `address stores` | compose.ridgun | 317 | — |
+| `alone lines` | compose.ridgun | 325 | A constructor with no part is one block of the pool, the same for every value of it. |
 | `l faults` | lir.ridgun | 712 | The faults of a function of L, each an internal error of stage 9 at the place of the declaration its function comes from; a function named as data of the pool is itself the fault. |
 | `holds loop` | lir.ridgun | 1059 | Whether statements hold a loop over the elements of tensors. |
 | `loop site` | lir.ridgun | 1062 | — |

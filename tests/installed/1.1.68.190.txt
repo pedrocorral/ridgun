@@ -1,0 +1,18 @@
+check b40cebb46c5b91a30e145519544ed0d38ff3aa4ae0847f0cce3717851e4d7269 units 1 571 2026-12-27T14:22:55
+fails b40cebb46c5b91a30e145519544ed0d38ff3aa4ae0847f0cce3717851e4d7269 units FAIL  unit llvm codegen does not build
+fails b40cebb46c5b91a30e145519544ed0d38ff3aa4ae0847f0cce3717851e4d7269 units FAIL  unit llvm codegen ended with 127
+check b40cebb46c5b91a30e145519544ed0d38ff3aa4ae0847f0cce3717851e4d7269 newcases 1 14 2026-12-27T14:26:21
+fails b40cebb46c5b91a30e145519544ed0d38ff3aa4ae0847f0cce3717851e4d7269 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 2 rc=0: same: True
+fails b40cebb46c5b91a30e145519544ed0d38ff3aa4ae0847f0cce3717851e4d7269 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 3 rc=0: same: True
+fails b40cebb46c5b91a30e145519544ed0d38ff3aa4ae0847f0cce3717851e4d7269 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-elf level 1 rc=0: same: True
+fails b40cebb46c5b91a30e145519544ed0d38ff3aa4ae0847f0cce3717851e4d7269 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 level 1 rc=0: same: True
+ended b40cebb46c5b91a30e145519544ed0d38ff3aa4ae0847f0cce3717851e4d7269 newcases 4 4
+check b40cebb46c5b91a30e145519544ed0d38ff3aa4ae0847f0cce3717851e4d7269 units 0 598 2026-12-27T14:36:19
+check b40cebb46c5b91a30e145519544ed0d38ff3aa4ae0847f0cce3717851e4d7269 texts 0 2 2026-12-27T14:36:21
+check b40cebb46c5b91a30e145519544ed0d38ff3aa4ae0847f0cce3717851e4d7269 lir 0 139 2026-12-27T14:38:40
+check b40cebb46c5b91a30e145519544ed0d38ff3aa4ae0847f0cce3717851e4d7269 dump 0 54 2026-12-27T14:39:34
+check b40cebb46c5b91a30e145519544ed0d38ff3aa4ae0847f0cce3717851e4d7269 growth 0 480 2026-12-27T14:49:06
+check b40cebb46c5b91a30e145519544ed0d38ff3aa4ae0847f0cce3717851e4d7269 install-record 0 2 2026-12-27T14:49:08
+check b40cebb46c5b91a30e145519544ed0d38ff3aa4ae0847f0cce3717851e4d7269 ratchets 0 8 2026-12-27T14:49:16
+check b40cebb46c5b91a30e145519544ed0d38ff3aa4ae0847f0cce3717851e4d7269 range-rows 0 4 2026-12-27T14:49:20
+check b40cebb46c5b91a30e145519544ed0d38ff3aa4ae0847f0cce3717851e4d7269 rules 0 513 2026-12-27T15:11:59

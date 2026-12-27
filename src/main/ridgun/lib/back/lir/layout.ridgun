@@ -822,7 +822,7 @@ fn :: rhs words LayEnv FnSlots (Maybe Int) MType MRhs Int => [LStmt] Int
         | SetPart _ k a v => written words ly fs n k (operand of ly fs a) v dst
         | Closure m [] => (set to dst (Plain (AddrOf (value block ly m))), n)
         | Closure m xs => (number under (ly_params ly) m) ->
-          | Some arity => block words n (BlockHead (Imm (header word closure heap tag (list len xs) (arity - (list len xs)))) [(closure code offset, AddrOf (ClosureLink m))] (closure words (list len xs)) (closure part offset 0)) (words of atoms ly fs xs) dst
+          | Some arity => block words n (BlockHead (Imm (header word closure heap tag (list len xs) (arity - (list len xs)))) [(closure code offset, AddrOf (ClosureLink m (list len xs)))] (closure words (list len xs)) (closure part offset 0)) (words of atoms ly fs xs) dst
           | Nothing => ([Fault "a function value of {mname code m}, which the program does not have"], n)
         | Call (Through g sig) xs => through words ly fs n g sig xs dst
         | TensorRead e x axes => element read words ly fs n e t x axes dst
@@ -2968,7 +2968,7 @@ fn :: value entry (MFn, Int) => LFn
         base = 1 + waits
         reads = ((with places (mfn_params f)) filter (jp => place index jp < k)) fold (acc jp => acc :: (part held base (base + k) jp)) []
         given = ((int range 0 k []) map (j => FromSlot (base + j))) :: ((int range 0 waits []) map (i => FromSlot (1 + i)))
-        LFn (ClosureLink (mfn_name f)) base (base + k + 1) (key map put MapEmpty 0 ()) MapEmpty (reads :: [TailTo (FnLink (mfn_name f)) given]) Nothing (kinds of code f k) []
+        LFn (ClosureLink (mfn_name f) k) base (base + k + 1) (key map put MapEmpty 0 ()) MapEmpty (reads :: [TailTo (FnLink (mfn_name f)) given]) Nothing (kinds of code f k) []
 
 -- What the code of a function value says of the places a call fills (03 §7): whether its result is a
 -- real, then each parameter it waits for, packed (common/repr).
@@ -2983,8 +2983,8 @@ fn :: part held Int Int (Int, (MPlace, MType)) => [LStmt]
         | holds count (type of held pt) => [load] :: (first of words (kind count words (type of held pt) n (FromSlot (base + j)) OneMore))
         | otherwise => [load]
 
--- The functions a function value is made of, each once with the number of values it takes from
--- around it, in the order first made.
+-- The functions a function value is made of, each once with each number of values one takes (a name
+-- given whole, and the same name given its first operand, are two), in the order first made.
 fn :: valued fns MProgram => [(MFn, Int)]
       valued fns p =
         made = (fns of p) fold (acc f => acc :: (m sites (mfn_body f) (b => closure made b))) []
@@ -3007,10 +3007,10 @@ fn :: closure made MBody => [(MName, Int)]
         | TailCall _ _ => []
         | Stop _ => []
 
-fn :: name once ([(MName, Int)], KeyMap Int [MName]) (MName, Int) => [(MName, Int)] (KeyMap Int [MName])
+fn :: name once ([(MName, Int)], KeyMap Int [(MName, Int)]) (MName, Int) => [(MName, Int)] (KeyMap Int [(MName, Int)])
       name once (kept, seen) (m, k) =
-        | list contains (key map group seen (mname key m)) m => (kept, seen)
-        | otherwise => ([(m, k)] :: kept, key map grouped seen (mname key m) m)
+        | list contains (key map group seen (mname key m)) (m, k) => (kept, seen)
+        | otherwise => ([(m, k)] :: kept, key map grouped seen (mname key m) (m, k))
 
-fn :: names kept ([(MName, Int)], KeyMap Int [MName]) => [(MName, Int)]
+fn :: names kept ([(MName, Int)], KeyMap Int [(MName, Int)]) => [(MName, Int)]
       names kept (kept, _) =  kept

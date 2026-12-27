@@ -1,0 +1,55 @@
+-- @tests TS-COMP-011
+-- aspect: result, context, neighbours
+-- case: a text of 17 bytes that is a part of a longer one, joined of parts, grown byte by byte, written of a value, read from a file, kept in a list or chosen between two written, is the one written in the program; the same made with its last byte changed, or cut before it, is not. What lies after the last byte of each is what its block held before.
+-- source: FINDINGS E894
+-- expect-output:
+--   8 ways, same: 8, changed: 0, cut: 0
+
+fn :: grown String Int String => String
+      grown t i acc =
+        | i >= (str len t) => acc
+        | otherwise => grown t (i + 1) (acc + (str slice t i (i + 1)))
+
+fn :: through a file String => String
+      through a file t =
+        write file "t.txt" t -> was written
+        read file "t.txt"
+
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _) =  ()
+      was written (Err e) =  echo "'{path e}' was not written: {reason e} ({errno e})"
+
+fn :: either Bool => String
+      either True =  "seventeen letters"
+      either False =  "seventeen letterz"
+
+-- Text t of n bytes, made in each way.
+fn :: ways String => [String]
+      ways t =
+        n = str len t
+        half = n / 2
+        kept = [str slice t 0 half, str slice t half n]
+        part = str slice ("~~~" + t + "~~~~~~~~") 3 (3 + n)
+        [part, str join kept "", grown t 0 "", "{str slice t 0 1}{str slice t 1 n}", str concat (kept[0]) (kept[1]), through a file t, (list reverse ["~", t])[0]]
+
+fn :: are Bool => Int
+      are True =  1
+      are False =  0
+
+-- How many of the texts are the one written, asked by `==` and by a clause, which must agree.
+fn :: same [String] => Int
+      same ts =  ts fold (acc t => acc + (are ((t == "seventeen letters") and (told t)))) 0
+
+fn :: told String => Bool
+      told "seventeen letters" =  True
+      told _ =  False
+
+fn :: main => ()
+      main =
+        first = list len (cli args)
+        whole = "seventeen lette" + (str slice "rs" 0 (first + 1))
+        changed = "seventeen lette" + (str slice "rz" 0 (first + 1))
+        cut = str slice whole 0 (16 + first - 1)
+        alike = (ways whole) :: [either (first == 1)]
+        other = (ways changed) :: [either (first == 2)]
+        echo "{list len alike} ways, same: {same alike}, changed: {same other}, cut: {same (ways cut)}"

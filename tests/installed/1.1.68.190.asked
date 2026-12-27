@@ -1,0 +1,22 @@
+# What is asked of the bytes of 1.1.68.190 before they are installed. The rule: a check is asked when a row of FINDINGS that this version
+# writes or changes names it; so are its units and its cases.
+# Not asked: the hundred rounds and the compiler building itself. This version changes data alone: of the runtime one file, core/repr.ll, its
+# table of names, and no code of a thread; of the compiler the bytes after the last one of a text, the names of the entries of function values, and how a list is
+# looked in (stage 8 the same to the byte).
+units the unit files the change touches, with those of the three writers of data
+newcases the cases the change brings, and those tests/known-to-fail.txt leaves open
+lir E1019: the text of stage 9 says how many values each entry of a function value reads
+texts E1012
+dump E1012
+growth E1013: stage 8 of every shape, and its text the same as the version before gives
+install-record E1014
+ratchets E1017
+range-rows E1017
+rules E1013: the places an advice is given in are read by a rule of their own, which fails its unit when left out
+# The groups the table gives for the files of this version and that the gate runs on these bytes right after the install (the owner's order: none is run by hand that the
+# gate repeats). Each of the version's own rows has its check above.
+left design-form check-aspects lint common struct core files declare scope sigs reader build-errors modules examples checks cli: read text or the front stages, whose code does not change; the gate
+left lowering-size instruction-counts memory-rights arch-functions arch-wide-turns arch-variants arch-speed loop-frames: what stage 9 and the generators give changes in the data of texts and in the entries of function values alone, which units and texts ask; the gate
+left points live-blocks optimise repeated-steps fuse-levels processors: stage 8 gives the same text to the byte, which growth asks; the gate
+left ranges threads block-cost memory-of-texts hasenv heap memory-asks: of the runtime only the table of names changes; the gate
+left driver build-time: of driver/ one pattern in pipeline.ridgun names the entry of a function value with the count it now holds, and so do two of its unit file, which is asked under units; the gate

@@ -1177,7 +1177,7 @@ fn :: ways read => Int
         stays = places add places none (InLocal 9)
         w8 = check (((maybe list (ways asked stays (ar_made out) (ar_leaves out))) map (w => list len (wya_tests w))) == [3000]) "and each has its test, the same at every place"
         w9 = check ((arm read (OfSym (Sym 7)) (Ret (Num 0))) == Nothing) "an arm that does not call the round is not read"
-        w1 + w2 + w3 + w4 + w5 + w6 + w7 + w8 + w9 + (advice read) + (lender judged)
+        w1 + w2 + w3 + w4 + w5 + w6 + w7 + w8 + w9 + (advice read) + (advice placed) + (lender judged)
 
 -- A function given a value (l0) that makes a function value of it, offers a range that value goes over, does something, and ends the range: a holder is let go of
 -- before the end only by who took one more.
@@ -1217,6 +1217,16 @@ fn :: advice read => Int
         r2 = check (list any on (xn => (second of pair xn) == 1) and (list len (on filter (xn => (second of pair xn) > 1))) == 1) "one is read on the way to a stretch the range goes on after, and a second on the one way the first said yes"
         r3 = check (((maybe list (stretched (program of [round] [me] MapEmpty) round)) map (gs => list len (mfn_params (second of pair gs)))) == [2]) "the round of a stretch has its counter and its end, and not the word nor the end its round only hands on"
         r1 + r2 + r3
+
+-- What is read once of the statements of a round, and each of its tests is looked for in: the places its advice is given in.
+fn :: advice placed => Int
+      advice placed =
+        asking = (row numbers "told") map (k => TurnLine (InLocal 6) WordBool (Prim (RowOp k []) [Var (InLocal 0)]))
+        beside = [TurnLine (InLocal 4) WordInt (carried row SAdd [Var (InLocal 1), Num 1]), TurnLine (InLocal 5) WordBool (carried row (SOrder OrderLt) [Var (InLocal 4), Var (InLocal 2)])]
+        both = places told (beside :: asking)
+        q1 = check (([Var (InLocal 6), Var (InLocal 5), Var (InLocal 4), Num 6] map (x => says when both (x, True))) == [True, False, False, False]) "of the places of a round only the one its advice is given in may go unasked, and no number may"
+        q2 = check (([(places told asking), (places told beside), (places told [])] map (ps => says when ps (Var (InLocal 6), False))) == [True, False, False]) "it is known whatever the test must be, and a round that reads no advice has none"
+        q1 + q2
 
 -- Each way through a body to the call of a stretch: the end that call is given, the last of its operands, and how many advices the way reads.
 fn :: followed stretches MBody [(Label, MBody)] Int => [([MAtom], Int)]

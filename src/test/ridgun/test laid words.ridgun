@@ -53,6 +53,7 @@ import common.diag
 import common.compose
 import front.meaning.files
 import middle.lower.mir
+import middle.lower.mprogram
 import back.lir.lir
 import back.lir.layout
 import back.lir.homes
@@ -540,6 +541,30 @@ fn :: calls aside => Int
 fn :: small paired => String
       small paired =  lines ["fn :: pairs Tensor[Int * n] Int Int Int => Int", "      pairs t i end acc =", "        | i >= end => acc", "        | (i + 1) < end => pairs t (i + 2) end (acc + t_(i) * t_(i + 1))", "        | otherwise => pairs t (i + 2) end (acc + t_(i))", "", "fn :: main => ()", "      main =  echo (pairs (tensor from list [1, 2, 3]) 0 3 0)"]
 
+-- `f1 a b`, and a function that makes a value of it whole and one with its first operand.
+fn :: two ways => MProgram
+      two ways =
+        me = OfSym (Sym 1)
+        pair = [(InLocal 0, Counted), (InLocal 1, Counted)]
+        taken = MFn (OfSym (Sym 2)) [(InLocal 0, Counted)] Counted (Let (OfNode 1) Counted (Closure me []) (Let (OfNode 2) Counted (Closure me [Var (InLocal 0)]) (Let (OfNode 3) Counted (Make AsTuple [Var (OfNode 1), Var (OfNode 2)]) (Ret (Var (OfNode 3)))))) False []
+        program of [MFn me pair Counted (Ret (Var (InLocal 0))) False [], taken] [] MapEmpty
+
+-- The entries of function values a program is laid with: the number of values each says its value took, its parameters, and the parts it reads of the value.
+fn :: held entries MProgram => [(Int, Int, Int)]
+      held entries p =  flat ((words_fns (to words p (_ => Nothing) (Entries MapEmpty 0))) map (f => entry shape f))
+
+fn :: entry shape LFn => [(Int, Int, Int)]
+      entry shape f =  (lfn_name f) ->
+        | ClosureLink _ k => [(k, lfn_params f, list len (l sites (lfn_body f) (s => part of value s)))]
+        | FnLink _ => []
+        | LoopIn _ _ => []
+        | PoolLink _ => []
+        | Unlaid _ => []
+
+fn :: part of value LStmt => [Int]
+      part of value (Set k (Load _ (LAddr (FromSlot 0) _))) =  [k]
+      part of value _ =  []
+
 fn :: main => ()
       main =
         e1 = shows "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: size of Counter => Int", "      size of c =  str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (size of c)"]) "s2 = [s1 + 24]; rt value_inc [s2]" "a mut part read with a holder"
@@ -548,7 +573,7 @@ fn :: main => ()
         e4 = clean "9" (case text "tensors/write_every_element_of_a_tensor_in_place") "writes in place"
         e5 = shows "9" (small rounded) "fn grow _ _/checked/round (2 of 4, addresses p1) = repeat b0 (" "a function that calls itself in the last place is a Repeat; the parameters take the first slots (again wrapped, slots of); here the round of the round as it is (16 R19)"
         e6 = shows "9" (small rounded) "s1 = rt list_item_before [s1 s0]; s0 = s2; again b0" "the self call sets the parameters it changes, a value made in the parameter itself when nothing reads the old one after, and starts again (tail words, homed)"
-        e7 = shows "9" (small fielded) "fn ops _/lambda9/value (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = and s2 1; if s3 == 0 (aside (rt number_inc [s2])) else (); tail ops _/lambda9 [s2 s1]" "a call of another function in the last place is the last act (tail words)"
+        e7 = shows "9" (small fielded) "fn ops _/lambda9/value1 (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = and s2 1; if s3 == 0 (aside (rt number_inc [s2])) else (); tail ops _/lambda9 [s2 s1]" "a call of another function in the last place is the last act (tail words)"
         e8 = shows "9" (small readonce) "s3 = fixed [s0 + 0]; repeat b0 (" "the header of a parameter the Repeat does not set is read once, before it (read once)"
         e9 = shows "9" (small readonce) "(s5 = 1; leave b1) else (s5 = fixed tested [s0 + 16];" "a word only the constructor a test chose has stays after the test (read once)"
         e10 = shows "9" (small rebuilt) "s1 = fixed [s3 + 0]; s1 = shr s1 32; if s1 == 24 (s4 = s3; leave b2)" "a choice on the constructor of a block reads its header once and compares the place (switch words)"
@@ -562,7 +587,7 @@ fn :: main => ()
         e18 = shows "9" (small opened) "pool0 = text 1 bytes" "a text is an entry of the pool (pool of)"
         e19 = shows "9" (small reused) "if s4 == 1 (s2 = s8) else (s4 = fixed tested [s8 + 16]; rt value_inc [s4]; s4 = fixed tested [s8 + 24]; rt value_inc [s4]; rt value_dec [s8]; s2 = 0); if s5 != 0 (rt block_free [s5]) else (); s3 = s2; if s3 == 0 (s3 = rt block_new [4]) else ()" "a block given up is reused, a new one taken when the run finds more holders (reuse words, given up words)"
         e20 = shows "9" (small fielded) "s7 = tested [s2 + -8]; if s7 == 1 (rt block_free [s2]) else (s7 = fixed [s2 + 16]; rt value_inc [s7]; rt value_dec [s2])" "the counts of an Unpack are written out: one test of the count, no text read at run time (E334, given up words)"
-        e21 = shows "9" (small fielded) "fn ops _/lambda4/value (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = and s2 1; if s3 == 0 (aside (rt number_inc [s2])) else (); tail ops _/lambda4 [s2 s1]" "a function reached as a value gets its second entry (value entry)"
+        e21 = shows "9" (small fielded) "fn ops _/lambda4/value1 (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = and s2 1; if s3 == 0 (aside (rt number_inc [s2])) else (); tail ops _/lambda4 [s2 s1]" "a function reached as a value gets its second entry (value entry)"
         e22 = lacks "9" (small opened) "/value" "a program that makes no function value has no second entry (valued fns)"
         e23 = shows "9" (small fielded) "s7 = call at s7 [s8 7]" "a value is called at the code its block holds"
         e24 = shows "9" (small fielded) "fn prl placed _ _ _ _/kinds 1=block/for2.0 #2/filled 1=0 (" "a map of a list is the copy of the map of the library for its function, the function opened in it (16 R7), and fills the list it reads (16 R21)"
@@ -590,7 +615,7 @@ fn :: main => ()
         e47 = check (slot is (slot at (fs_slots (slots of (two paths fn))) (InLocal 1)) 1) "a place defined on two paths keeps the one slot it has (E344, place numbered)"
         e48 = check (slot is (slot at (fs_slots (slots of (two paths fn))) (InLocal 2)) 2) "the place defined after it takes the next slot (place numbered)"
         e49 = check (no slot (slot at (fs_slots (slots of (two paths fn))) (InLocal 9))) "a place the function did not number has no slot, never one made up (E339, slot at)"
-        e50 = check (l fault place (LFn (ClosureLink (LambdaIn (Sym 1) 4)) 0 0 MapEmpty MapEmpty [] Nothing [] []) == 5) "an internal error of the verifier of L is said at the declaration of its function (E320, l faults)"
+        e50 = check (l fault place (LFn (ClosureLink (LambdaIn (Sym 1) 4) 0) 0 0 MapEmpty MapEmpty [] Nothing [] []) == 5) "an internal error of the verifier of L is said at the declaration of its function (E320, l faults)"
         e51 = shows "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "= tested [s1 + 24]; [s1 + 24] := " "a field written in place is read, then stored at its place, with no index read or checked (E449, written words)"
         e52 = lacks "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "field_put" "a field written in place calls no entry of the runtime (E449, written words)"
         e53 = clean "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "a field written in place lays with no fault of L (written words)"
@@ -691,10 +716,11 @@ fn :: main => ()
         e124 = check ((str len steps) > 0 and not (str contains steps "rt set_element") and not (str contains steps "rt Int_Int_-")) "the steps on bytes take no path to a big number (extent given): {str slice steps 0 60}"
         listed = "fn :: chosen Int => [(Int => Int)]\n      chosen k =  [(x => x + 1), (x => x + k)]\n\nfn :: main => ()\n      main =  echo ((chosen 2) fold (acc f => f acc) 3)\n"
         e129 = prints times "9" listed " code " 1 "a function that takes nothing from around it is one entry of the pool, and one that takes a value is none (value pooled)"
-        e130 = prints times "9" listed "/value; " 1 "only the one that takes a value is made as a block, with the address of its code (rhs words)"
+        e130 = prints times "9" listed "/value1; " 1 "only the one that takes a value is made as a block, with the address of its code (rhs words)"
         e136 = shows "9" (small opened) "aside (s2 = rt Int_Int_+ [s1 3])" "the entry beside a sum of two words stands aside (or apart)"
         e137 = shows "entries" (small tiny) "{entry number BoxNumber} rg_number_boxed 1 number 0 gives keeps" "a row says that its entry keeps the registers of who calls it"
         e138 = lacks "entries" (small tiny) "rg_value_inc 1 keeps" "and says nothing of one that straight code calls"
-        fails = (names as symbols) + (texts asked) + (holders by tag) + (calls aside) + e138 + e137 + e136 + (slots after ways) + (fits asked) + e341 + e342 + e343 + e344 + e345 + e135 + e134 + e133 + e132 + e131 + e130 + e129 + e125 + e126 + e127 + e128 + e124 + e123 + e122 + e121 + e120 + e119 + e118 + e117 + e116 + e115 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114
+        e139 = check ((held entries (two ways)) == [(0, 3, 0), (1, 2, 1)]) "a function held whole and held with its first operand has two entries, and each reads the parts its value took (valued fns, value entry)"
+        fails = e139 + (names as symbols) + (texts asked) + (holders by tag) + (calls aside) + e138 + e137 + e136 + (slots after ways) + (fits asked) + e341 + e342 + e343 + e344 + e345 + e135 + e134 + e133 + e132 + e131 + e130 + e129 + e125 + e126 + e127 + e128 + e124 + e123 + e122 + e121 + e120 + e119 + e118 + e117 + e116 + e115 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114
         | fails == 0 => echo "[PASS] test laid words"
         | otherwise => echo "[FAIL] test laid words: {fails}"

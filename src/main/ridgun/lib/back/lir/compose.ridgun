@@ -135,7 +135,7 @@ fn :: names linked Rows Words => Words
 fn :: link renamed Rows (KeyMap Int String) (KeyMap Int Int) LinkName => LinkName
       link renamed r keys pool l =  l ->
         | FnLink m => FnLink (mname renamed r keys m)
-        | ClosureLink m => ClosureLink (mname renamed r keys m)
+        | ClosureLink m k => ClosureLink (mname renamed r keys m) k
         | LoopIn g k => LoopIn (link renamed r keys pool g) k
         | PoolLink k => PoolLink (renumbered entry pool k)
         | Unlaid w => Unlaid w
@@ -294,9 +294,11 @@ fn :: ctor lines CtorFact => [String]
         | otherwise =>
           name = cf_name f
           n = str len name
+          room = str len (whole words name)
+          zeros = (int range n room []) fold (acc _ => acc + (char from code 92) + "00") ""
           marks = form marks f
           words = [0, list len marks] :: marks
-          block = "@rg_name_{name} = constant <" + (in braces "i64, i64, i64, [{n} x i8]") + "> <" + (in braces "i64 {immortal bit}, i64 {text heap tag}, i64 {n}, [{n} x i8] c\"{name}\"") + ">, align 8"
+          block = "@rg_name_{name} = constant <" + (in braces "i64, i64, i64, [{room} x i8]") + "> <" + (in braces "i64 {immortal bit}, i64 {text heap tag}, i64 {n}, [{room} x i8] c\"{name}{zeros}\"") + ">, align 8"
           form = "@rg_form_{name} = global <" + (in braces (str join (words map (_ => "i64")) ", ")) + "> <" + (in braces (str join (words map (w => "i64 {w}")) ", ")) + ">, align 8"
           mark = ctor header word (cf_parts f) (cf_place f) (cf_mutable f)
           [block, form, "define i64 @rg_ctor_{name}() alwaysinline " + (in braces "ret i64 {mark}"), "define i64 @rg_ctor_form_{name}() alwaysinline " + (in braces "ret i64 ptrtoint (ptr @rg_form_{name} to i64)")] :: (alone lines f mark)

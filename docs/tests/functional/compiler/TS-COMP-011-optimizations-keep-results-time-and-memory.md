@@ -52,6 +52,7 @@ automated_in:
   - tests/cases/records/pair_discard_keeps_original.ridgun
   - tests/cases/runtime/live_values_among_garbage_do_not_keep_the_memory.ridgun
   - tests/cases/runtime/region_quota_counts_the_bytes_of_its_body.ridgun
+  - tests/cases/strings/a_text_made_in_any_way_is_compared_with_one_written.ridgun
   - tests/cases/strings/text_compared_with_a_literal.ridgun
   - tests/cases/strings/texts_compared_and_fields_read_where_they_are.ridgun
   - tests/cases/variables/value_given_away_at_its_last_mention_is_still_the_callers.ridgun
@@ -116,6 +117,7 @@ Texts and Reals:
 |---|---|
 | `tests/cases/perf/text_length_and_literal_comparison_cost_like_a_count.ridgun` | A loop that asks the length of a text, and one that compares a text with a literal, cost at most 3 times a loop that only counts, plus 30 ms, inside 64 MB. |
 | `tests/cases/perf/two_texts_compared_and_a_text_field_cost_like_a_count.ridgun` | A loop that compares two texts and one that asks the length of a text field cost at most 5 times a count plus 30 ms; one that compares the field with a literal, 8 times; inside 64 MB. |
+| `tests/cases/strings/a_text_made_in_any_way_is_compared_with_one_written.ridgun` | A text of 17 bytes made in eight ways (a part of another, joined, grown, written of a value, read from a file, kept in a list, chosen between two) is the one written in the program; changed in its last byte or cut before it, it is not. Aspects: result, context, neighbours (FINDINGS E1012) |
 | `tests/cases/strings/text_compared_with_a_literal.ridgun` | A local compared with a text literal gives the same answers as two texts compared, for `==` and `!=`, on either side, with empty, multi-line and multi-byte literals. The text is whole afterwards. |
 | `tests/cases/strings/texts_compared_and_fields_read_where_they_are.ridgun` | Two locals compared give the same answers for texts, numbers, flags, lists and records. A text field compared and measured gives the usual answers. The values are whole afterwards. |
 | `tests/cases/numbers/real_as_text_and_as_bits_is_exact.ridgun` | `real to str` gives the shortest decimal that reads back to the same Real. `str to real` gives the nearest Real. `real to bits` and `real from bits` give and take the 64 bits. |

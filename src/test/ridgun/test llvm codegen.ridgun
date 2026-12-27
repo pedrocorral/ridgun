@@ -53,6 +53,7 @@ import common.compose
 import common.map
 import common.id
 import common.target
+import common.repr
 import common.builtins
 import middle.lower.mir
 import back.lir.lir
@@ -154,7 +155,7 @@ fn :: module checked => Int
         e1 = assert true ((times in ir "declare i64 @rg_str_len(") == 1) "an entry called twice is declared once"
         e2 = assert true ((times in ir ("declare tailcc i64 @" + (symbol of link (fn named 9)) + "(")) == 0) "a function the module defines is not declared"
         e3 = assert true ((str contains ir "target triple = \"x86_64-unknown-linux-gnu\"") and (str contains ir ("target datalayout = \"" + (linux x86 layout) + "\""))) "the module names the triple and the layout of its row"
-        closure = fn text (CallWidths (tg_part_bits (linux x86)) MapEmpty) 0 (ll function (one entry) Nothing (tg_part_bits (linux x86)) (LFn (ClosureLink (OfSym (Sym 7))) 2 2 MapEmpty MapEmpty [Return (FromSlot 1)] Nothing [] []))
+        closure = fn text (CallWidths (tg_part_bits (linux x86)) MapEmpty) 0 (ll function (one entry) Nothing (tg_part_bits (linux x86)) (LFn (ClosureLink (OfSym (Sym 7)) 0) 2 2 MapEmpty MapEmpty [Return (FromSlot 1)] Nothing [] []))
         e4 = assert true (str contains closure "define tailcc i64 @") "the second entry of a function value is tailcc (A143)"
         begin = fn text (CallWidths (tg_part_bits (linux x86)) MapEmpty) 0 (program start (fn named 7) [])
         e5 = assert true ((str contains begin "define i64 @rg_program_main() nounwind") and (str contains begin ("tail call tailcc i64 @" + (symbol of link (fn named 7)) + "()"))) "the start the runtime calls is C and calls main"
@@ -166,7 +167,10 @@ fn :: module checked => Int
         h = LFn (fn named 7) 2 3 MapEmpty MapEmpty [SetOr 2 SumOf (FromSlot 0) (FromSlot 1) [CallRt 4 [FromSlot 0] (Some 2)], Return (FromSlot 2)] Nothing [] []
         summed = module text (ll module (whole told (one entry) (linux x86) (Words [h] [])) [h] [])
         e8 = assert true ((times in summed "declare preserve_mostcc i64 @rg_number_boxed(" == 1) and (times in summed "branch_weights" == 2) and (str contains summed ", i32 1, i32 2000") and (str contains summed ", i32 2000, i32 1")) "an entry that keeps the registers is declared so, and the module says once what a rare way is, first or second"
-        ewrong + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8
+        stored = (t => pool item data (0, PoolText t))
+        e9 = assert true (((["", "a", "eight by", "nine byte"] map (t => str len (ld_bytes (stored t)))) == [0, 8, 8, 16]) and ((ld_words (stored "a")) == [WordIs immortal bit, WordIs text heap tag, WordIs 1])) "the data of a text holds the whole of its last word, and its length is that of the text"
+        e10 = assert true (str contains (data text (stored "eight")) ("[8 x i8] c" + (char from code 34) + "eight" + (char from code 92) + "00" + (char from code 92) + "00" + (char from code 92) + "00" + (char from code 34))) "what stands after the last byte is zeros"
+        ewrong + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10
 
 -- The number of the row of the registry spelled w.
 fn :: row spelled String => Int

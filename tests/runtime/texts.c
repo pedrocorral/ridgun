@@ -3,9 +3,11 @@
  *     byte is, whatever lies after the last byte in either block; the order of the two is that of their bytes.
  * X2  a text whose last word is the last of the memory it lies in: nothing after it is read.
  * X3  texts of two lengths, one the start of the other, are two texts.
+ * X4  the block of a text the runtime makes, of every length to 5 000 and of a buffer turned into one, begins at a multiple of 8 and is of
+ *     whole words: the last word of a text may be read whole.
  * Built with no library and run by run-texts.sh; it ends with the number of the part that fails. */
 typedef unsigned long long W; typedef long long I; typedef unsigned char B;
-extern I rg_text_equal(I, I); extern I rg_text_compare(I, I); extern void __rg_pal_exit(I);
+extern I rg_str_alloc(I, I); extern I rg_str_cap(I); extern void rg_buf_init(I, I); extern void rg_buf_bytes(I, I, I); extern I rg_buf_str(I); extern I rg_text_equal(I, I); extern I rg_text_compare(I, I); extern void __rg_pal_exit(I);
 static I call6(I n, I a, I b, I c, I d, I e, I f) {
   I r; register I r10 __asm__("r10") = d; register I r8 __asm__("r8") = e; register I r9 __asm__("r9") = f;
   __asm__ volatile("syscall" : "=a"(r) : "a"(n), "D"(a), "S"(b), "d"(c), "r"(r10), "r"(r8), "r"(r9) : "rcx", "r11", "memory"); return r; }
@@ -40,8 +42,16 @@ static int starts(void) {
     I a = text(one, n, 1), b = text(two, m, 1); I o = rg_text_compare(a, b);
     if (same(a, b) != (n == m) || (o < 0) != (n < m) || (o > 0) != (n > m)) return 0; }
   return 1; }
+static int whole(void) {
+  static B bytes[5000]; W buffer[8];
+  for (I n = 0; n <= 5000; n++) {
+    I made = rg_str_alloc(n, n), room = rg_str_cap(made);
+    if (made % 8 != 0 || room < n || room % 8 != 0) return 0;
+    rg_buf_init((I)buffer, 16); rg_buf_bytes((I)buffer, (I)bytes, n); made = rg_buf_str((I)buffer); room = rg_str_cap(made);
+    if (made % 8 != 0 || room < n || room % 8 != 0) return 0; }
+  return 1; }
 I rg_program_main(void) {
-  static int (*const part[3])(void) = { bytes, edge, starts };
-  static const char *const good[3] = { "ok    X1 equal exactly when every byte is\n", "ok    X2 nothing after the last word is read\n", "ok    X3 the start of a text is another text\n" };
-  for (int k = 0; k < 3; k++) { if (!part[k]()) { say("FAIL  X"); static char d[3] = "0\n"; d[0] = (char)('1' + k); say(d); __rg_pal_exit(k + 1); } say(good[k]); }
+  static int (*const part[4])(void) = { bytes, edge, starts, whole };
+  static const char *const good[4] = { "ok    X1 equal exactly when every byte is\n", "ok    X2 nothing after the last word is read\n", "ok    X3 the start of a text is another text\n", "ok    X4 the block of a text is of whole words\n" };
+  for (int k = 0; k < 4; k++) { if (!part[k]()) { say("FAIL  X"); static char d[3] = "0\n"; d[0] = (char)('1' + k); say(d); __rg_pal_exit(k + 1); } say(good[k]); }
   __rg_pal_exit(0); return 0; }

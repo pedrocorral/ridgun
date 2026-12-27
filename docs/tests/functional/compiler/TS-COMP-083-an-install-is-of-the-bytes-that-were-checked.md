@@ -25,6 +25,7 @@ its status and each line that fails; `tests/may-install.sh` reads that record be
 | errors | it is refused when a check ran on other bytes, never ran, did not come to its end, was cut off after a known line, ended with 1 and said no line that fails, or said one under a status of 0; so is a list that asks for nothing |
 | neighbours | a line known to fail, with its row, is let through and said before all else; it lets no other line through beside it, and a row that is not in FINDINGS is refused |
 | context | the record of 1.1.68.188 is refused, with its eleven checks named |
+| context, errors | each group the table of tests/before-install.txt gives for the files a version changes is asked, or left with its reason; one that is neither, or left with none, refuses the install (FINDINGS E1014) |
 | result | a check keeps its own status, its whole output, and each line that fails |
 | errors | a binary that changes while it is checked, or is not there, fails the check |
 | errors | a check that failed and does not say, by its last line, how many lines it ran and how many failed did not come to its end; counts that are not those of its lines are not taken |

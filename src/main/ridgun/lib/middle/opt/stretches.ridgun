@@ -98,13 +98,15 @@ fn :: round asking MFn RangeShape PlaceWork WaysAsked WorkAt [Int] => MFn
         kept = once by ((wya_made ways) :: (wka_made work)) (l => line_place l) (q => mplace key q)
         under = TheseUnder site (places added places none (kept map (l => line_place l)))
         said = (l => line copied site under l)
-        early, late = lines parted kept ((((wya_tests ways) filter (tb => not (says when (wya_made ways) tb))) map (tb => first of pair tb)) :: (wka_parts work))
+        asks = places told (wya_made ways)
+        needed = (wya_tests ways) filter (tb => not (says when asks tb))
+        early, late = lines parted kept ((needed map (tb => first of pair tb)) :: (wka_parts work))
         out = stretch exit ns OneAtATime
         counts = stretch place ns StartsInside
         next = stretch place ns EndOfOne
         staying = (ts => ts map (tb => (atom instead under (first of pair tb), not (second of pair tb))))
-        always = [(Var counts, True)] :: (staying ((wya_tests ways) filter (tb => not (says when (wya_made ways) tb))))
-        moments = staying ((wya_tests ways) filter (tb => says when (wya_made ways) tb))
+        always = [(Var counts, True)] :: (staying needed)
+        moments = staying ((wya_tests ways) filter (tb => says when asks tb))
         whole = ar_with (rsh_goes sh)
         single = whole (lines body [TurnLine next WordInt (carried row SAdd [Var c, Num 1])] (stretch run f js c (stretch place ns RunOfOne) (Var next)))
         asked = tests stayed always out (stretch counted f js sh ns pw ((wka_parts work) map (x => atom instead under x)) (b => lines body (late map said) (tests stayed moments out b)))
@@ -120,9 +122,15 @@ fn :: lines parted [TurnLine] [MAtom] => [TurnLine] [TurnLine]
         there = places added places none (needed map (l => line_place l))
         (needed, ls filter (l => not (places has there (line_place l))))
 
--- Whether a test asks a row of which no is always a right answer (`ToldAt`, common/builtins): so it may go unasked, as if told no.
-fn :: says when [TurnLine] (MAtom, Bool) => Bool
-      says when made (t, _) =  list any made (l => (Var (line_place l)) == t and moment read (line_rhs l))
+-- The places a row gives its answer to of which no is always a right one (`ToldAt`, common/builtins). They are read off the statements once, however many tests
+-- are looked for among them.
+fn :: places told [TurnLine] => Places
+      places told made =  places added places none ((made filter (l => moment read (line_rhs l))) map (l => line_place l))
+
+-- Whether a test asks such a place: so it may go unasked, as if told no.
+fn :: says when Places (MAtom, Bool) => Bool
+      says when asks (Var q, _) =  places has asks q
+      says when _ _ =  False
 
 -- Whether a right side asks such a row.
 fn :: moment read MRhs => Bool

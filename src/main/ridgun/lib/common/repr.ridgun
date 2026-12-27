@@ -109,6 +109,13 @@ fn :: tensor heap tag => Int
 fn :: word bytes => Int
       word bytes =  8
 
+-- The bytes of a text as data: zeros after them to the end of the last word. A text is read by whole words
+-- (core/binop.ll, `rg_text_equal`), so its data, as the block of one that is made, holds the whole of the last.
+fn :: whole words String => String
+      whole words s =
+        | ((str len s) and (word bytes - 1)) == 0 => s
+        | otherwise => whole words (s + (char from code 0))
+
 fn :: count offset => Int
       count offset =  0 - 8
 

@@ -9,7 +9,7 @@ set -eu
 rounds=${1:-5}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-ulimit -v 9000000
+ulimit -v 6000000
 rt=src/main/runtime
 sh "$rt/build-linux-x86_64.sh" "$tmp/rt.o" >/dev/null
 llc -O2 -filetype=obj tests/runtime/range-rows.ll -o "$tmp/rows.o"

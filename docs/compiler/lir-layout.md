@@ -247,7 +247,7 @@ Not chosen: a description of values in each back end (the fault of ADR-0032); a 
 | `value entry` | layout.ridgun | 2965 | The second entry of a function reached as a value (16 R8): it reads what the value took from around it, gives each counted part a holder by the rule of every holder added (`kind count words`: an `Int` only when it is a block), and calls the function in the last place with those parts first. |
 | `kinds of code` | layout.ridgun | 2975 | What the code of a function value says of the places a call fills (03 §7): whether its result is a real, then each parameter it waits for, packed (common/repr). |
 | `part held` | layout.ridgun | 2979 | A part a function value took, read into its slot and given a holder when its type holds a count, by `kind count words` (slot n its scratch). |
-| `valued fns` | layout.ridgun | 2988 | The functions a function value is made of, each once with the number of values it takes from around it, in the order first made. |
+| `valued fns` | layout.ridgun | 2988 | The functions a function value is made of, each once with each number of values one takes (a name given whole, and the same name given its first operand, are two), in the order first made. |
 | `fn named` | layout.ridgun | 2994 | — |
 | `closure made` | layout.ridgun | 2999 | — |
 | `name once` | layout.ridgun | 3010 | — |

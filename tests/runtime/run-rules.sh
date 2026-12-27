@@ -5,11 +5,12 @@
 # A unit that holds whether its rule is there or not says nothing. Each rule below is left out, or turned, in a copy of the sources; the unit file is built with that copy, and the
 # checks named beside the rule must fail. Several rules are left out in one build when no check named rests on two of them.
 #   result:   16 R19, the entry of a round: what a copy says already is not asked again, a line that merely gives a value keeps an entry one, an entry hands its own parameters on, and
-#             who may call the round is asked of what its facts say; 16 R21, a range is taken from its first item; 06 own step 5, which of the blocks that wait go on.
-# Not covered here: the bounds and facts R19 asks, the rest of R21, and R2, R4 to R7, R12, R13, R15 to R18 and R20 of 16: no unit of theirs has been seen to fail without its rule.
+#             who may call the round is asked of what its facts say; 16 R21, a range is taken from its first item; 06 own step 5, which of the blocks that wait go on; 16 R18,
+#             the places of a round that an advice is given in.
+# Not covered here: the bounds and facts R19 asks, the rest of R21, the rest of R18, and R2, R4 to R7, R12, R13, R15 to R17 and R20 of 16: no unit of theirs has been seen to fail without its rule.
 # Run from the repository root:  sh tests/runtime/run-rules.sh     RIDGUNC=/path/to/ridgunc
 set -u
-ulimit -v 9000000
+ulimit -v 6000000
 ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
 case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
 base=${XDG_CACHE_HOME:-$HOME/.cache}/ridgun-tests
@@ -66,5 +67,6 @@ left "what a function owns says the numbers it lies between are words" callgraph
 left "a line that may stop does more than give a value" turns.ridgun '((row scalar k) != Nothing and not (row stops k t))' '((row scalar k) != Nothing and not (row stops k t and False))' "a sum giving a word does nothing else"
 left "how a value is made is kept only while a block of its size is wanted" counts.ridgun '| (Some _, Some mn) => g with bkg_made' '| (_, Some mn) => g with bkg_made' "how a value is made is kept only while a block of its size is wanted"
 left "the parameters of a join wait in the order of their columns" counts.ridgun '(list reverse params) fold (acc qk => block waiting' 'params fold (acc qk => block waiting' "of two blocks a join gets, the one every jump gives goes on where one value is left"
+left "a place that no advice is given in is asked before every stretch" stretches.ridgun 'filter (l => moment read (line_rhs l))' 'filter (l => moment read (line_rhs l) or True)' "of the places of a round only the one its advice is given in may go unasked, and no number may"
 fails optimiser
 exit $failed

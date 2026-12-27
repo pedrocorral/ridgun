@@ -51,6 +51,12 @@ files=$sources
 cuts=$(grep -nE '(bad "|no "|echo "FAIL |echo "fault ).*(head -c ?[0-9]|head -n? ?[0-9]|cut -c ?1-[0-9])' tests/runtime/*.sh tests/editors/*.sh | grep -v '^tests/runtime/run-ratchets\.sh:')
 if [ -z "$cuts" ]; then echo "ok    ratchet a failure cut short: none"
 else echo "FAIL  ratchet a failure cut short: $(printf '%s\n' "$cuts" | grep -c .), where none is allowed:"; printf '%s\n' "$cuts"; failed=1; fi
+# A script runs inside the bound of the gate, and no shell gives itself more than it has: one that asks for more is refused, and one with `set -e` ends before its first check.
+bound=$(sed -n 's/^bound=\([0-9][0-9]*\)$/\1/p' tests/gate.sh)
+[ -n "$bound" ] || { echo "FAIL  ratchet: tests/gate.sh says no bound of memory"; exit 1; }
+over=$(find tests -name '*.sh' -exec grep -nHE 'ulimit -v [0-9]' {} + | awk -v bound="$bound" '{ n = $0; sub(/.*ulimit -v /, "", n); if (n + 0 > bound) print }')
+if [ -z "$over" ]; then echo "ok    ratchet more memory than the gate has: none"
+else echo "FAIL  ratchet more memory than the gate has ($bound KB): $(printf '%s\n' "$over" | grep -c .), where none is allowed:"; printf '%s\n' "$over"; failed=1; fi
 for script in src/main/ridgun/prelude/embed.sh src/main/runtime/build-linux-x86_64.sh src/main/runtime/build-wasm32.sh; do
   if said=$(sh "$script" --check 2>&1); then echo "ok    generated: what $script writes is what its source gives"
   else echo "FAIL  generated: $said"; failed=1; fi

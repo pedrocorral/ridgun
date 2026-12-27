@@ -40,7 +40,9 @@
 #   result: one line for each form, with the instructions of the run at n, 2n and 4n.
 # Not covered here: the peak of memory but for the rows of functions (the groups named above measure it); what `opt`, `llc` and
 # `ld` cost; the forms on the other targets (what copies is decided at stage 8, the same for all).
-# Run from the repository root:  sh tests/runtime/run-growth.sh [shape...]    RIDGUNC=/path/to/ridgunc
+# Run from the repository root:  sh tests/runtime/run-growth.sh [--stage N] [shape...]    RIDGUNC=/path/to/ridgunc
+# With --stage only that stage of the shapes is judged, each at its size, and only the one before it is asked besides: what a change of a pass runs before it is
+# installed. A shape that asks little of that stage says so, and is not judged.
 set -u
 ulimit -v 6000000
 repo=$PWD
@@ -54,6 +56,13 @@ failed=0
 . "$repo/tests/runtime/growth.sh"
 stages="2 3b 3d 4 5 6 7 8 9 10 10e 10w"
 floor=60000000
+only=""
+if [ "${1:-}" = --stage ]; then
+  only=${2:-}; case " $stages " in *" $only "*) ;; *) echo "FAIL  growth: there is no stage '$only'"; exit 1 ;; esac
+  # The three writers of stage 10 each come after stage 9.
+  stages=$(echo $stages | tr ' ' '\n' | awk -v only="$only" '$0 == only { if (n) print (only ~ /^10/ ? "9" : before); print; exit } { before = $0; n++ }')
+  shift 2
+fi
 
 ends='fn :: main => ()\n      main =  echo '
 
@@ -198,7 +207,8 @@ judged() {
     s1=$((c2 - b2 - c1 + b1)); s2=$((c4 - b4 - c2 + b2))
     counts="$((c1 - b1)) of its own at $2, $((c2 - b2)) at $((2 * $2)), $((c4 - b4)) at $((4 * $2)), a second step $(awk -v a="$s1" -v b="$s2" 'BEGIN { if (a > 0) printf "%.2f", b / a; else printf "none" }') times the first"
     case " $doubted " in *" $stage "*) again="$again; stage $stage: $counts" ;; esac
-    if [ "$s1" -lt "$floor" ] && [ "$s2" -lt $((24 * floor / 10)) ]; then quiet="$quiet $stage"
+    if [ -n "$only" ] && [ "$stage" != "$only" ]; then :
+    elif [ "$s1" -lt "$floor" ] && [ "$s2" -lt $((24 * floor / 10)) ]; then quiet="$quiet $stage"
     elif [ $((10 * s2)) -lt $((24 * s1)) ]; then asked="$asked $stage"
     else over="$over; stage $stage: $counts"; doubted="$doubted $stage"; fi
     b1=$c1; b2=$c2; b4=$c4
@@ -207,13 +217,14 @@ judged() {
   rm -f "$tmp"/s*.ridgun
 }
 
+[ -z "$only" ] || [ $# -gt 0 ] || set -- $(printf '%s\n' $sizes | sed 's/:.*//')
 for pair in $sizes; do
   shape=${pair%:*}; n=${pair#*:}
   [ $# -eq 0 ] || case " $* " in *" $shape "*) ;; *) continue ;; esac
   said=""; judge=0; doubted=""; raised=0; size=$n
   while :; do
     judged "$shape" "$size"
-    if [ -z "$over$asked" ] && [ "$raised" -lt 6 ]; then raised=$((raised + 1)); size=$((2 * size)); continue; fi
+    if [ -z "$over$asked$only" ] && [ "$raised" -lt 6 ]; then raised=$((raised + 1)); size=$((2 * size)); continue; fi
     judge=$((judge + 1))
     said="$said, from $size:"
     if [ -z "$over" ]; then said="$said every stage as the program (judged:$asked; under the floor:$quiet)$again"; break; fi
@@ -221,7 +232,7 @@ for pair in $sizes; do
     [ -z "$lost" ] && [ "$judge" -lt 3 ] || break
     size=$((2 * size))
   done
-  [ -n "$over$asked" ] || { over=none; said=", from $size: no stage stands above the floor, so nothing is judged"; }
+  [ -n "$over$asked$only" ] || { over=none; said=", from $size: no stage stands above the floor, so nothing is judged"; }
   # A shape that held at a larger size than its own is no plain line: it says so with the counts of each size, and
   # the gate names it in its report.
   if [ -z "$over" ] && [ "$judge" -gt 1 ]; then echo "ok    growth: $shape, asked $judge times$said"

@@ -1,17 +1,19 @@
 #!/bin/sh
 # Whether a compiler may be installed: an install is of a binary, so every check asked for ran on those very bytes (FINDINGS E983).
-#   sh tests/may-install.sh <binary> <record> <asked> [<known>]
+#   sh tests/may-install.sh <binary> <record> <asked> <known> <changed>
 # <record> is what tests/checked.sh writes. <asked> holds the checks, one a line: its name, then why it is asked. <known> holds the lines that are known to fail,
 # each with the row of docs/compiler/FINDINGS.md that says why: `<row> <check> <regular expression of the line, from its beginning>`.
+# <changed> holds the paths of the files the version changes, one a line. Each group tests/before-install.sh gives for them is a check of <asked>, or stands in a line
+# `left <groups>: <why>` of it: what a table asks and nobody ran is seen before the install, and not by the gate after it (FINDINGS E1014).
 # Of each check the last run on these bytes counts. It is refused when there is none, when a line of it fails and is not known, when it
 # ended with 1 and says no line that fails, and when it did not come to its end: it ended with anything but 0 or 1, or with 1 and without
 # its last line that says how many lines it ran and how many failed. One that breaks after a known line is seen by that.
 # The known lines that failed are said first: the compiler is installed with them open, and never as if nothing had failed.
 # Exit status 0 when it may be installed, 1 when not.
 set -u
-if [ $# -lt 3 ]; then echo "usage: sh tests/may-install.sh <binary> <record> <asked> [<known>]"; exit 2; fi
-binary=$1; record=$2; asked=$3; known=${4:-/dev/null}; rows=$(dirname "$0")/../docs/compiler/FINDINGS.md
-for f in "$binary" "$record" "$asked"; do [ -s "$f" ] || { echo "REFUSED  there is no $f, or it is empty"; exit 1; }; done
+if [ $# -ne 5 ]; then echo "usage: sh tests/may-install.sh <binary> <record> <asked> <known> <changed>"; exit 2; fi
+binary=$1; record=$2; asked=$3; known=$4; changed=$5; rows=$(dirname "$0")/../docs/compiler/FINDINGS.md
+for f in "$binary" "$record" "$asked" "$changed"; do [ -s "$f" ] || { echo "REFUSED  there is no $f, or it is empty"; exit 1; }; done
 hash=$(sha256sum "$binary" | cut -c1-64)
 tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
@@ -23,7 +25,13 @@ while read -r row check text; do
   [ -n "$check" ] && [ -n "$text" ] || no "the known line of $row names no check or no text"
   grep -q "^| $row |" "$rows" || no "the known line of $row has no row in FINDINGS"
 done < "$tmp/known"
-for name in $(awk '!/^#/ && NF { print $1 }' "$asked"); do
+grep '^left ' "$asked" | grep -vE '^left [^:]*[^: ][^:]*: *[^ ]' > "$tmp/bare"
+while IFS= read -r line; do no "a line that leaves groups names none or says no reason: $line"; done < "$tmp/bare"
+sed -n 's/^left \([^:]*\):.*/\1/p' "$asked" | tr ' ' '\n' > "$tmp/left"
+for group in $(sh "$(dirname "$0")/before-install.sh" < "$changed" | sed -n 's/^groups//p'); do
+  awk '!/^#/ { print $1 }' "$asked" | grep -qxF -- "$group" || grep -qxF -- "$group" "$tmp/left" || no "the change asks for $group (tests/before-install.txt), which is neither asked nor left with a reason"
+done
+for name in $(awk '!/^#/ && NF && $1 != "left" { print $1 }' "$asked"); do
   awk -v h="$hash" -v n="$name" '$1 == "check" && $2 == h && $3 == n { last = $4; k = 0; whole = "cut"; next }
     $1 == "ended" && $2 == h && $3 == n { whole = "whole" }
     $1 == "fails" && $2 == h && $3 == n { sub(/^fails [^ ]+ [^ ]+ /, ""); line[++k] = $0 }

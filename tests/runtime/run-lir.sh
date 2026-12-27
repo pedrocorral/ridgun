@@ -139,10 +139,10 @@ PYEND
 # applied where the list holds it; its second entry gives what it took a holder by the rule of every
 # holder added (an `Int` only when it is a block, so a test of its low bit), which the function takes.
 shows "a function value is a block of the address of its second entry and what it took; applying it calls that address" "$tmp/through.ridgun" \
-  '\[s[0-9]+ \+ 0\] := 4294967558; \[s[0-9]+ \+ 8\] := &main/lambda[0-9]+/value; \[s[0-9]+ \+ 16\] := 15;' \
+  '\[s[0-9]+ \+ 0\] := 4294967558; \[s[0-9]+ \+ 8\] := &main/lambda[0-9]+/value1; \[s[0-9]+ \+ 16\] := 15;' \
   's[0-9]+ = fixed \[s([0-9]+) \+ 8\]; s[0-9]+ = call at s[0-9]+ \[s\1 s1\]' \
-  '^fn main/lambda[0-9]+/value \(2 of 4, addresses p0\) = s2 = fixed \[s0 \+ 16\]; s3 = and s2 1; if s3 == 0 \(aside \(rt number_inc \[s2\]\)\) else \(\); tail main/lambda[0-9]+ \[s2 s1\]$' \
-  '^fn main/lambda[0-9]+/value \(2 of 2, addresses p0\) = tail main/lambda[0-9]+ \[s1\]$'
+  '^fn main/lambda[0-9]+/value1 \(2 of 4, addresses p0\) = s2 = fixed \[s0 \+ 16\]; s3 = and s2 1; if s3 == 0 \(aside \(rt number_inc \[s2\]\)\) else \(\); tail main/lambda[0-9]+ \[s2 s1\]$' \
+  '^fn main/lambda[0-9]+/value0 \(2 of 2, addresses p0\) = tail main/lambda[0-9]+ \[s1\]$'
 
 # context: read once.
 cat > "$tmp/once.ridgun" <<'PYEND'
