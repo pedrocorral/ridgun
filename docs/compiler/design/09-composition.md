@@ -46,7 +46,7 @@ written, it is looked for here; a problem that is not here and occurs in two pla
 **Level 1**
 | Part | The problem it solves | Used by |
 |---|---|---|
-| `common/compose`: `each`, `flat`, `fold`, `until stable … by`; `Out` with `plain`, `no value`, `then`, `judged whole`, `give`, `gather`, `faults`, `passed along`, `folded along`, `followed along`, `retold`, `told along`, `silent`, `any said`, `clean value`, `parted`; and with plain values `handed along`, `led along` | Joining functions; carrying diagnostics beside a value | Every combiner of every stage |
+| `common/compose`: `each`, `flat`, `fold`, `until stable … by`, `until done`; `Out` with `plain`, `no value`, `then`, `judged whole`, `give`, `gather`, `faults`, `passed along`, `folded along`, `followed along`, `retold`, `told along`, `silent`, `any said`, `clean value`, `parted`; and with plain values `handed along`, `led along` | Joining functions; carrying diagnostics beside a value | Every combiner of every stage |
 | The walk family, given the `kids` of a tree (03 §9): `map tree`, `fold tree`, `sites` (every node a selector takes), `hand down` (a value passed from each node to its parts) | Visiting every node of a tree | Every pass over S, N, T and M; every printer and verifier; what is wanted of each node (11); every `Match`, `Par`, lambda (12, 13) |
 | `common/graph`: `components` (Tarjan), their order | Groups and order in a graph that may have cycles | The marks (12); parameter modes and the order of inlining (13); the lines of a `Par` (12); the chunks of LLVM (07); the cycles of imports (`ridgunc lint`) |
 | `settle over … with … by` | The least table over the components of a graph, callees first | The marks, all in one lattice (12); the parameter modes (13) |
@@ -106,6 +106,7 @@ Every combiner is one of these. They are functions (or forms) of `common/compose
 | **fold** | a state goes through the items in their order | `xs fold start f` |
 | **choose** | a match on one type; one function for each constructor, every constructor named | clauses of the combiner |
 | **until stable** | repeat a step on a value of a finite lattice until it does not change | `start until stable step` |
+| **until done** | repeat a step on what it gave until the step says it has ended (`type Stepping A = Further A \| Ended A`); gives the last, and runs no step after it. For a step that knows when it has ended; `until stable` is for one that does not. Why it ends is said at each place it is written (01 A4): no rule reads it (2026-12-27; the walk of stage 8, whose order asks for work until it asks for nothing) | `start until done step` |
 | **walk** | one function on every node of a tree, through that tree's `kids` | `tree walk f` |
 
 | **beside** | several functions on the same value, none reading another; their results joined | the `\|\|` lines of the language, then one function over their results |

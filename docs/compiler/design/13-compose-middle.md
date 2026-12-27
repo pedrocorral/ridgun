@@ -38,6 +38,8 @@ type Piece    = name: Sym, params: [Local], code: TExpr          -- a declared f
 type Decision = Leaf arm | Test column [Decision] | Guard arm TExpr Decision Decision
 type Modes    = by symbol: for each parameter, Owned or Borrowed
 type Live     = for each point of a body, the variables used after it
+type WalkAsk  = AskParts | AskSlots | AskSites | AskCopies | AskOpened | AskLoop | AskNothing   -- what the walk of `open all` asks next, each with the functions it asks of and all its pass needs
+type WalkLeft = what the order was at when it asked (who leaves, who is whole, who is judged, who is told, who is walked); the first is taken up again first
 ```
 A point of a body is the variable its `Let` defines. `MVar` and `Label` are places (`OfNode n`,
 `OfLocal l`); `function of` gives the dense numbers at the end, as stage 4 does for locals.
@@ -47,6 +49,8 @@ A point of a body is the variable its `Let` defines. `MVar` and `Label` are plac
 | Level | Part | Used here for |
 |---|---|---|
 | 1 | `each`, `flat`, `beside`, `fold`, `until stable` | every combiner |
+| 1 | `until done`, with `Stepping` (09 §5) | `round walked`, `function settled`, `body settled`: each stops by a question, not by a size |
+| 2 | `simplify function` (`middle/opt/identities`): a function of M by the identities. It keeps the meaning and takes no choice, so any pass may ask it, as `live after`; it has no row in §6 | `worked loops`, `body settled`, `groups in`; the turns and the choice of ways |
 | 1 | `common/graph`: `components`, `reachable from`; `settle over` | the order of inlining; what is reached; the parameter modes |
 | 1 | The walk family: `map tree`, `sites`, `fold tree` | `plain form` on every node; finding every lambda; a decision tree to switches |
 | 2 | The matrix of patterns: `specialise`, `default` | `decide`: the same two functions as the cover check, so the two cannot disagree |
@@ -107,12 +111,27 @@ tree code ⟲                              choose on the decision
 │  └─ other emitted                      tree code ⟲ where the choice has a rest
 └─ Expand: parts read L                  around tree code ⟲
 
-optimise                                   line: open calls → fuse loops → reach → own
-├─ open calls                              until stable: inline → simplify → specialise (16)
-│  └─ inline                               line: calls of L → components → fold, callees first: inline into L
-├─ fuse loops                              each function: line: join loops L → guard in place L → entry and round L (M.recursion shape); flat
-├─ reach                                   line: roots L, calls of L → reachable from → keep L
-└─ own                                     line: modes → each function: own function → known owners
+optimise                                   line: kinds written L → variants run L → simplified program L → group code laned → open calls → forms sent back L → group code laned → guarded program L → fused program L → reached program L → owned program
+├─ group code laned                        each function: worked loops
+│  └─ worked loops                         choose on has loops L: line: fresh loops L → joined loops L → once loops L → laned fn L → simplify function
+├─ open calls                              line: opened program → waits answered L → versions given L around turn possible L → bounded rounds L → wide turns L → opened program
+│  └─ opened program                       line: open all → groups read
+│     ├─ open all                          line: reached numbers L → functions adopted L → round walked until stable by the functions lost → kept program L
+│     │  └─ round walked                   line: round begun L → next asked L and asks answered, until done → reached numbers L → round closed L
+│     │     └─ asks answered               choose on what the walk asks
+│     │        ├─ AskParts:                line: call parts L → parts entered L
+│     │        ├─ AskSlots:                line: slots found L → slots entered L
+│     │        ├─ AskSites:                line: sites known L → sites entered L
+│     │        ├─ AskCopies:               line: sites copied L → copies entered L
+│     │        ├─ AskOpened: function settled    until done: calls opened L → body settled → calls renewed; then body renewed L
+│     │        │  ├─ calls renewed         choose on calls left L
+│     │        │  └─ body settled          until done: simplify function → joins renewed
+│     │        │     └─ joins renewed      choose on joins parted L
+│     │        ├─ AskLoop: body turned     choose on range as loop L, then on stretched L; then loop entered L
+│     │        └─ AskNothing:              the walk has ended
+│     └─ groups read                       each function: groups in
+│        └─ groups in                      choose on rows taken L: simplify function
+└─ owned program                           line: modes → each function: own function → known owners   (as built its joins still compute, K2: the next to part)
    ├─ modes                                line: calls of L → components → settle over, with mode step L, by owned count
    ├─ own function                         line: M.live after → place counts L → take parts L → reuse L → cancel L
    └─ known owners                         line: owners → each function: unasked L
@@ -184,6 +203,28 @@ encloses the code of what follows it.
 | `mode step` | a function, the modes so far | its parameters that must be owned: returned, stored, captured, written in place, or given to an owned parameter | loops |
 | `place counts` | a function, its liveness, the modes | `Inc` and `Dec` by rule 4 of 06: the one home of FR-COMP-002 | is helped by any other stage |
 | `reuse`, `cancel` | a function | a `Dec` and a `Make` of one size as a `Reuse`; an `Inc` and a `Dec` with nothing between that can free, removed | — |
+| `functions adopted` | the program, the functions its roots reach | what is known of each before the first round; all of them wait | asks the graph |
+| `round begun` | the walks | a round before its first step: one group of all functions, not asked of the graph yet | works a function |
+| `next asked` | the walk | the walk gone on as far as its own tables carry it, and what it asks then (`WalkAsk`), with all the pass needs | calls a pass; reads a body |
+| `parts entered` | the group asked, its parts in the order of those called first | the groups of those parts on the stack, and what was asked of the graph counted | works out a part |
+| `slots entered` | the functions asked, the slots found | those slots known, and each function left to tell what it now is | finds a slot |
+| `sites entered` | a function, the kind of site, whether it has one | that function to be sent; or whole, with those it held left to be tried | reads its sites |
+| `copies entered` | a function, the kind, the program with its sites sent | that program; the function waits again behind the copies its body now names | makes a copy |
+| `body renewed` | a function, its body | the rows of that body in the place of the old; the functions it now names wait when they are new | changes the body |
+| `loop entered` | a function, itself as a loop or a stretch with its program, or nothing | that, or the walk as it was | asks whether it is a loop |
+| `round closed` | the walks, the functions the roots reach | what nothing reaches forgotten, and counted | asks what is reached |
+| `kept program` | the walks | the program of the functions known, with its counts | changes a function |
+| `calls left` | the program, what may be opened, a function | whether it still calls one that may be opened | opens a call |
+| `joins parted` | a function | it with each join parted that takes apart a value a way to it builds; nothing when no body changes | changes what is computed |
+
+**The walk of `open all` (2026-12-27).** It is an order (which function is worked next) and the
+work on one function. Until this date the second was called from inside the first: the order
+stood in a file of leaves (`walks`) and called nine passes of other files from there, so no join
+said in which line they stand, and K3 could not hold. What the order asks next is now a value
+(`WalkAsk`); the join `asks answered` does the work and hands the answer back; what the order
+was at when it asked lies in its state (`WalkLeft`) and not in a recursion, so `open all` has no
+knot. The order of the work is the one of before: the proof is the text of stage 8 the same to
+the byte. `optimise` above is the line as built; until this date the tree drew it with four steps.
 
 ## 7. What working this out changed
 **In 06.** The builder with its counters is gone: names are places. `Par` and `Scope` are not lowered:

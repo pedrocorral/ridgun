@@ -109,7 +109,7 @@ laid text                                line: each function: all framed L → w
 names linked                             line: module keys L → pool numbers L → each function: l named L by link renamed L → pool linked L
 link faults                              beside: functions met L · pool met L
 housed  (asked by stage 10, first for each function)   line: written for L → choose on the generator, whether a tool reads its code again: as it is · words settled L → homed
-└─ homed                                 line: moves joined L → slots housed L → turns broken L → calls saved L
+└─ homed                                 line: moves joined L → slots housed L → turns broken L → faults first L → calls saved L
 
 machine code  (the pure generators)      choose on the processor: coded program, with its encoder
 └─ coded program                         line: each function: function code → code held L → program object L
@@ -247,6 +247,13 @@ trees). The trees and the code are held together by the names, compared in the g
 | `start part` (`back/gen/cutting`) | nothing | the number of the part that holds the start: 0 | — |
 | `whose fault` (`back/out/link`) | whose an object is, a fault of it | the fault told: an internal one of the runtime, or one of the tool | reads the bytes |
 | `program parts` | the functions of L | them in parts, callees first, a group that calls itself whole; numbers the parts from 1, the start is 0 | knows how many processors there are |
+| `written for` (`back/lir/sharing`) | a generator, a function | the function as that generator reads it: its lanes as it holds them, the operations on whole numbers of a width as words where it has none | gives a slot a home |
+| `words settled` (`back/lir/settled`) | a function | it with each word worked out where the build knows it, and what no reader is left for gone | asks who reads the code |
+| `moves joined` | the entries, the registers offered, a function | the slot a move sets and the one it reads made one, where that may be, and the move gone | gives a slot a home |
+| `slots housed` | the entries, the registers offered, a function | three things: the function as it was, the number each slot got, and it by those numbers | saves a register across a call; checks its own numbers |
+| `turns broken` (`back/lir/sharing`) | a function, a number for each slot | each place where two slots of one number are alive at once, as a text | repairs one |
+| `faults first` | texts, a function | the function with those said before all it does, so the build stops there; as it was when there are none | finds a fault |
+| `calls saved` | the entries, the registers offered, a function in its homes | what lies in a register a call does not keep saved before that call and put back after it, when it is alive across it | moves a slot; reads `Fault` |
 | `loops taken` (`back/gen/llvm`) | the module as a whole, a function of L | it, and the functions made of its loops; none for a variant, a version, or a target with no versions | gives a slot a home. (It stands before `housed`: the homes number the slots again, so with the loops taken after them the text of stage 10 would change.) |
 | `ll module` | the functions of one part in linear form | IR as a value: a slot is an `alloca`, a statement its instructions | writes text |
 | `module written` | a module of IR | its text, the choices the start is to make, and what of it has no form | reads its own text back |
