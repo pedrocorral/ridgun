@@ -46,7 +46,7 @@ written, it is looked for here; a problem that is not here and occurs in two pla
 **Level 1**
 | Part | The problem it solves | Used by |
 |---|---|---|
-| `common/compose`: `each`, `flat`, `fold`, `until stable … by`; `Out` with `plain`, `then`, `give`, `gather`, `faults`, `passed along`, `followed along`, `retold`, `told along`, `silent`, `parted`; and with plain values `handed along`, `led along` | Joining functions; carrying diagnostics beside a value | Every combiner of every stage |
+| `common/compose`: `each`, `flat`, `fold`, `until stable … by`; `Out` with `plain`, `then`, `give`, `gather`, `faults`, `passed along`, `followed along`, `retold`, `told along`, `silent`, `any said`, `parted`; and with plain values `handed along`, `led along` | Joining functions; carrying diagnostics beside a value | Every combiner of every stage |
 | The walk family, given the `kids` of a tree (03 §9): `map tree`, `fold tree`, `sites` (every node a selector takes), `hand down` (a value passed from each node to its parts) | Visiting every node of a tree | Every pass over S, N, T and M; every printer and verifier; what is wanted of each node (11); every `Match`, `Par`, lambda (12, 13) |
 | `common/graph`: `components` (Tarjan), their order | Groups and order in a graph that may have cycles | The marks (12); parameter modes and the order of inlining (13); the lines of a `Par` (12); the chunks of LLVM (07); the cycles of imports (`ridgunc lint`) |
 | `settle over … with … by` | The least table over the components of a graph, callees first | The marks, all in one lattice (12); the parameter modes (13) |
@@ -173,7 +173,9 @@ A drawing of the stage is therefore possible, and is part of its design (10 has 
   What a stage needs of an `Out` without opening it has a function of a type that cannot lose a
   saying: `x retold f` (each saying in the words of `f`, as many and in their order; the value
   untouched), `x told along start f` (the same with a state carried from one saying to the next,
-  which stays inside) and `silent x` (whether nothing was said; it gives out neither half).
+  which stays inside) `silent x` (whether nothing was said) and `any said x asks` (whether any saying answers yes to
+  a question of one saying; `build` asks it between stage 6 and stage 7, whether an error was said,
+  and so opens its outcome once, at its end). Neither of the two gives out a half.
   **Who may call `parted`:** the driver; `meaning told` of stage 4. (The lint reads that sentence at
   each run, in that form: "the driver", which is the folder `driver/`, or a name in backticks "of
   stage N", with `;` between.) The driver calls it where it prints. A `Meaning` (10) is no outcome: of the two readings of a
