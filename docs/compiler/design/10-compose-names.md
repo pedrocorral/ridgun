@@ -112,7 +112,7 @@ read program                                                              choose
                                        masked parts                       choose, line: mask of L · selector of L · part value · masked L · selected L · masks taken
                                           part value                      choose: read expr ⟲
                                     read run                              choose, line: run starts L · typed suffix · part span L · says L · closed tie L · head segment · given operands
-                                       typed suffix                       choose, line: width after L · width of L · read run · suffix ended L · width suffix L · says L · broken promise L
+                                       typed suffix                       choose, line: width written L · width of L · read run · suffix ended L · width suffix L · says L · broken promise L
                                        head segment                       choose, line: part pieces L · dotted segment · chained · named segment
                                           dotted segment                  choose, line: path of L · dotted lead · segment refused L · part span L · no dotted path L
                                              dotted lead                  choose, line: readings from L · segment refused L · part span L · dotted unread L · best reading L · templates of L · read lead
@@ -154,7 +154,7 @@ read program                                                              choose
                                     letter given                          choose: read range · read expr ⟲ · fresh node L
                                        read range                         line: read expr ⟲
                               sub axes                                    choose, line, each: read expr ⟲ · letter axis L · read along
-                        par result                                        choose: refused L · no line after L · read block
+                        par result                                        choose: refused L · no value line L · read block
                            read block                                     choose: read last · statement form L · read statement · refused L · broken promise L
                               read last                                   choose, line: reads nothing L · refused L · unread binding L · read bound · left spelled L · read expr ⟲
                                  read bound                               choose, line: assign form L · word bound · giving L · elements given L · read expr ⟲ · read let · mutable bound · field named L · word node · word reads L · after write · then done L · element refused · element write
@@ -293,7 +293,7 @@ fn :: read call Head [Part] Env => Out NExpr
 | `constructor bare` (`forms`) | `Span` | The fault of a constructor written with its parts beside other parts, with no parentheses (`Diag`) | — |
 | `literal left` (`forms`) | `SExpr` | Which of the two stands there; the fault of a literal is said here (`Out Saying LeftSide`) | — |
 | `run starts` (`forms`) | `Item [Item] [Part] Env` | How a run starts: with an operator written after its operand, with one that is a word, or with a segment (`RunStart`) | — |
-| `width after` (`forms`) | `[Part] [Item]` | The type after an operator written after its operand, with the parts and the items after it (`Maybe (String, Span, [Part], [Item])`) | — |
+| `width written` (`forms`) | `[Part] [Item]` | The type after an operator written after its operand, with the parts and the items after it (`Maybe (String, Span, [Part], [Item])`) | — |
 | `piped to` (`forms`) | `[RowPiece] Locals` | Where the value of a pipe goes, by the places marked for it in what follows, and by whether that begins with a function (`PipedTo`) | — |
 | `piped often` (`forms`) | `Span` | The fault of a value given to more than one place (`Diag`) | — |
 | `path taken` (`forms`) | `Segment Env` | The path written with the words of a module after a value, and the items after it (`chained`) (`Maybe (Path, [Item])`) | — |
@@ -322,15 +322,15 @@ fn :: read call Head [Part] Env => Out NExpr
 | `line name` (`lines`) | `ParLine` | The name a line of `\|\|` binds, as written; that a line names nothing is said (`Out Saying SExpr`) | — |
 | `woven` (`lines`) | `[ParLine] [NPat]` | The patterns of the lines in their order: those read for the named lines, and a local at its place for a line that writes an element (`[NPat]`) | — |
 | `line pat` (`lines`) | `ParLine` | The local that holds the value of a line of `\|\|`, bound: its number is the place of the value (`NPat`) | — |
-| `line var` (`lines`) | `line pat ParLine` | The local that holds the value of a line of `\|\|`, bound: its number is the place of the value (`NPat`) | — |
-| `line target` (`lines`) | `line var ParLine` | The same local, read (`NExpr`) | — |
+| `line var` (`lines`) | `ParLine` | `NExpr` | — |
+| `line target` (`lines`) | `ParLine` | `SExpr` | — |
 | `par binds` (`lines`) | `[NPat] [NExpr] [NBind]` | Each pattern with its value, one after another (`[NBind]`) | — |
-| `par places said` (`lines`) | `par binds [NPat] [NExpr] [NBind]` | Each pattern with its value, one after another (`[NBind]`) | — |
-| `par line parts` (`lines`) | `no par name Span` | `Diag` | — |
-| `par lines in` (`lines`) | `is bare word (Maybe Item)` | `Bool` | — |
+| `par places said` (`lines`) | `[ParLine]` | The places the lines write: each written with numbers, and no two lines one element of one tensor (`Out Saying ()`) | — |
+| `par line parts` (`lines`) | `SExpr [SExpr] Env` | `ss`: the statements after these lines, which read what each names (`Out Saying ParLine`) | — |
+| `par lines in` (`lines`) | `[SExpr] Span` | The lines of `||` a row ends with, and the statements after them: what is written before the lines, which reads their names; none in a row that ends with no such line (`Maybe ([SExpr], [SExpr])`) | — |
 | `gives tuple` (`lines`) | `[ParLine] [SExpr]` | Whether the lines give the tuple of their values: none names its value, and nothing is written after them (`Bool`) | — |
-| `named lines` (`lines`) | `gives tuple [ParLine] [SExpr]` | Whether the lines give the tuple of their values: none names its value, and nothing is written after them (`Bool`) | — |
-| `no line after` (`lines`) | `named lines [ParLine]` | The lines that name their value; the others write an element (`[ParLine]`) | — |
+| `named lines` (`lines`) | `[ParLine]` | The lines that name their value; the others write an element (`[ParLine]`) | — |
+| `no value line` (`lines`) | `Span` | The fault of lines of `||` with no line below them that gives their value (`Diag`) | — |
 | `texts asked` (`notfound`) | `Templates (Out Saying A)` | What the reader gives, with a diagnostic made of each error whose text waits, where it stands: what stage 4 gives has none left (`Out Diag A`) | — |
 | `part pieces` (`paths`) | `Part` | The words of a dotted path, where a part of a row is one (`Maybe [String]`) | — |
 | `path of` (`paths`) | `[String] Env` | Where a name written with dots is read: the longest run of its first pieces that names a module (ADR-0028 rules 7 and 9; any module of the program, as ASSUMPTIONS A73), in the trie of that module, else of the scope; then its last piece alone, or a type and a constructor of that type (FR-COMP-045 … (`Maybe Path`) | — |
@@ -396,12 +396,12 @@ fn :: read call Head [Part] Env => Out NExpr
 | `mask of` (`runs`) | `Part` | The mask a part is, with where it is written (`Maybe ([Bool], Span)`) | — |
 | `masked` (`runs`) | `NExpr [Bool] Span` | A value matched against a tuple of the places of the mask: a local for each place kept, `_` for each dropped; the value is the one kept, or the tuple of those kept (`NExpr`) | — |
 | `mask alone` (`runs`) | `Span` | A mask with no value before it (`Diag`) | — |
-| `suffix ended` (`runs`) | `mask alone Span` | A mask with no value before it (`Diag`) | — |
+| `suffix ended` (`runs`) | `Operator [Joined NExpr]` | What follows a suffix and its type: an operator, or the end of the expression (`Out Saying [Joined NExpr]`) | — |
 | `width of` (`runs`) | `String Span Env` | The type after `as`, read as a written type is (`Out Saying Type`) | — |
 | `closed tie` (`runs`) | `Operator Item [Item] Span Env` | An operator written before its operand, in parentheses at the front of a run, where a template declared with a hole first takes it as its first operand too: two readings of one length, said (ADR-0031 rule 4: `(not) empty xs` with `op :: T empty [A]`; a subject form, `empty _` read as `_ empty`, is … (`[Diag]`) | — |
 | `subject unread` (`runs`) | `Segment Env` | A value no reading takes as the first operand of the name after it (`Out Saying Segment`) | — |
 | `word unpiped` (`runs`) | `SExpr Trie` | A word after the last pipe that no statement reads and that names no local (`Diag`) | — |
-| `width suffix` (`runs`) | `word unpiped SExpr Trie` | A word after the last pipe that no statement reads and that names no local (`Diag`) | — |
+| `width suffix` (`runs`) | `Operator Span Span Type` | An operator with the type written after it: the value before it at that width (FR-COMP-031 point 13). `to`: where the type ends (`Joined NExpr`) | — |
 | `declarations of` (`scope`) | `Rows Trie Scope TrieEnd [SymKind] Span` | The declarations of a name where a walk of trie t ended: of the kinds the reader takes, of the modules the trie sees, in the first tier that has one (`Out Diag Callee`) | — |
 | `program trie` (`scope`) | `Templates Rows` | Every module a file could import seen, none hidden: where no name of the scope reads, the names of the modules a section does not see (FR-COMP-032 point 5) (`Trie`) | — |
 | `pattern callee` (`shapes`) | `Callee Span Env` | A constructor in a pattern: one of a type with a shape form is said, a tensor is matched by its shape (`Out Saying Callee`) | — |
@@ -413,15 +413,15 @@ fn :: read call Head [Part] Env => Out NExpr
 | `run item at` (`shapes`) | `(KeyMap Int SExpr) Int Span` | The item at a place of a run; one a reading gives is always there (`Out Saying SExpr`) | — |
 | `named value` (`shapes`) | `TrieEnd Int Trie Span Env` | A name written whole: with no operand, the value of its call; with operands open, the function as a value (ASSUMPTIONS A87) (`Out Saying NExpr`) | — |
 | `made of` (`shapes`) | `(Sym Type => TensorForm) (Maybe (Sym, Type)) [NExpr] Span` | A tensor made of the values es, by the form given; what was said of its shape stands where it could not be read (`NExpr`) | — |
-| `size patterns` (`shapes`) | `made of (Sym Type => TensorForm) (Maybe (Sym, Type)) [NExpr] Span` | A tensor made of the values es, by the form given; what was said of its shape stands where it could not be read (`NExpr`) | — |
+| `size patterns` (`shapes`) | `SSizes Binding` | The patterns of the sizes, in order; a rank `k` is k patterns of any size at it (`Out Saying Bounds`) | — |
 | `rest fill` (`shapes`) | `[Fill]` | The place where the hole that takes the rest starts, if the reading has one (`Maybe Int`) | — |
-| `rest operands` (`shapes`) | `rest fill [Fill]` | The place where the hole that takes the rest starts, if the reading has one (`Maybe Int`) | — |
-| `called with` (`shapes`) | `rest operands Span Callee [NExpr] Operands Env` | The call of c with what it holds and the operands read, and the rest of the row (`Out Saying Segment`) | — |
-| `rank made` (`shapes`) | `call refused Span Bool (Callee, [NExpr]) Env` | What is said of a call and its operands together, and the error that stands for it (`Maybe (Saying, NExpr)`) | — |
-| `shape pattern ended` (`shapes`) | `rank made SExpr` | The fault of a tensor made whose type writes a rank and no sizes (`Diag`) | — |
-| `item span` (`shapes`) | `shape pattern ended Span` | The fault of what follows the name of a shape pattern (`Diag`) | — |
-| `given fills` (`shapes`) | `item span (KeyMap Int SExpr) Int Int Span` | The place of a name written in several parts of a run of a pattern: from the part at i to the one before the part at j (`Out Saying Span`) | — |
-| `called whole` (`shapes`) | `given fills Reading` | The fills of a reading but the one that takes the rest (`[Fill]`) | — |
+| `rest operands` (`shapes`) | `Span Callee [NExpr] Operands Env` | `Out Saying Segment` | — |
+| `called with` (`shapes`) | `Span Bool (Out Saying Callee) (Out Saying [NExpr]) Int Env` | A name and its operands, read, with `k` holes left open: what the name says, what they say, and the call, whether it heads an expression or fills a hole. Of the type of a tensor written in parentheses only that is said: what its operands say comes from the same fault. `touched`: whether the part after the name touches it (`Out Saying NExpr`) | — |
+| `rank made` (`shapes`) | `SExpr` | The fault of a tensor made whose type writes a rank and no sizes (`Diag`) | — |
+| `shape pattern ended` (`shapes`) | `Span` | The fault of what follows the name of a shape pattern (`Diag`) | — |
+| `item span` (`shapes`) | `(KeyMap Int SExpr) Int Int Span` | The place of a name written in several parts of a run of a pattern: from the part at i to the one before the part at j (`Out Saying Span`) | — |
+| `given fills` (`shapes`) | `Reading` | The fills of a reading but the one that takes the rest (`[Fill]`) | — |
+| `called whole` (`shapes`) | `Span Bool (Out Saying Callee) (Out Saying [NExpr]) Env` | A name that fills a hole, with its operands: no hole of its own is left open (`Out Saying NExpr`) | — |
 | `slots of row` (`sigs`) | `Decl (Maybe Signature)` | The words and the holes of a row, from its signature or, where none could be read, from what is declared (`[Slot]`) | — |
 | `list type of` (`sigs`) | `Rows` | The type of lists: a row of the built-ins (`Maybe Sym`) | — |
 | `pieces` (`sigs`) | `Sight Vars [SType] Bool` | A row of types cut by the parameters of their names (FR-COMP-008, FR-COMP-013); `entire` when the row is all of one type, the inside of its parentheses or brackets or a result (`Out Diag ([Piece], Vars)`) | — |
@@ -430,25 +430,25 @@ fn :: read call Head [Part] Env => Out NExpr
 | `parenthesized left` (`targets`) | `SExpr` | The names of a result of several values are bound without parentheses (ADR-0025): `a, b = e` (`[Diag]`) | — |
 | `writes before` (`targets`) | `[PlaceWrite] NExpr` | The places written one after another, then r (`NExpr`) | — |
 | `unread binding` (`targets`) | `Span` | A block whose last line binds a name (`Diag`) | — |
-| `mutable written` (`targets`) | `unread binding Span` | A block whose last line binds a name (`Diag`) | — |
+| `mutable written` (`targets`) | `SExpr` | `Diag` | — |
 | `rebound` (`targets`) | `String Span` | A name bound twice (`Diag`) | — |
 | `field named` (`targets`) | `String Span Env` | The field of that name, by the readings of the scope from its word with one operand, its record; among several, stage 5 chooses by the type of the record (`Out Saying FieldRef`) | — |
-| `place written` (`targets`) | `field of callee Callee` | `FieldRef` | — |
-| `then done` (`targets`) | `all places SExpr` | A left side of places alone (`v_(0), v_(5) = …`): it writes them, and binds no name (`Bool`) | — |
-| `elements given` (`targets`) | `then done SExpr NKind NExpr` | The step k at the place p, then the rest (`NExpr`) | — |
-| `sub written` (`targets`) | `elements give Bool (Maybe Local)` | `Giving` | — |
-| `value there` (`targets`) | `sub written String SExpr` | A word with letters as the subscript it is written as; any other expression as it is (`SExpr`) | — |
-| `node by types` (`targets`) | `value there Span Bool Axed NExpr NExpr` | The value of a block that ends by writing an element: `()` where that is what was asked, else the value named (`NExpr`) | — |
-| `let given` (`targets`) | `node by types Span (Choice A) (A => Meaning)` | The node of a choice, with the meaning each answer has (`NExpr`) | — |
-| `names given below` (`targets`) | `set there Span NExpr Giving` | What the local of a word is given, once the value has its own: the value, where it is a name; the setting of the local bound with `mut`; nothing, where the value was written into a tensor (`NExpr`) | — |
-| `said by types` (`targets`) | `names given below Locals String Int (Choice Giving)` | The locals the lines after `w = …` see (`Locals`) | — |
-| `word said` (`targets`) | `some meaning (Maybe Meaning) Span` | `Meaning` | — |
-| `mutable gives` (`targets`) | `word said SExpr String Span [SExpr] Giving` | What is said of a word given a value: a name bound already, and one that no line after it reads (`Maybe Meaning`) | — |
-| `mutable settled` (`targets`) | `mutable gives String SExpr Env` | What a new local that may change is given; none where the word would write the elements of a tensor, which is refused (`Maybe (Choice Giving)`) | — |
-| `reads nothing` (`targets`) | `mutable settled SExpr Giving` | What a block gives that ends with the elements of a name written (`Maybe Meaning`) | — |
+| `place written` (`targets`) | `SExpr` | `Bool` | — |
+| `then done` (`targets`) | `SExpr NKind NExpr` | `NExpr` | — |
+| `elements given` (`targets`) | `String Bool SExpr Env` | What a value given to a word that reads no local does. A word with letters writes the elements of the tensor of the word before its `_` when the value reads elements and that word reads a local (`a_i = a_i + b_i`; one that is no tensor is refused by its type, FR-COMP-031 AC-28); else it is a new name, as any other word (`Choice Giving`) | — |
+| `sub written` (`targets`) | `String SExpr` | A word with letters as the subscript it is written as; any other expression as it is (`SExpr`) | — |
+| `value there` (`targets`) | `Span Bool Axed NExpr NExpr` | `NExpr` | — |
+| `node by types` (`targets`) | `Span (Choice A) (A => Meaning)` | The node of a choice, with the meaning each answer has (`NExpr`) | — |
+| `let given` (`targets`) | `SExpr Int (Choice Giving) NExpr NExpr` | `NExpr` | — |
+| `names given below` (`targets`) | `Locals String Int (Choice Giving)` | `Locals` | — |
+| `said by types` (`targets`) | `Span (Choice Giving) (Giving => Maybe Meaning) NExpr` | What the answers say of the word, before the statements after it; nothing is written when none says anything, or there is one answer, whose statement said it (`NExpr`) | — |
+| `word said` (`targets`) | `SExpr String Span [SExpr] Giving` | What is said of a word given a value: a name bound already, and one that no line after it reads (`Maybe Meaning`) | — |
+| `mutable gives` (`targets`) | `String SExpr Env` | What a new local that may change is given; none where the word would write the elements of a tensor, which is refused (`Maybe (Choice Giving)`) | — |
+| `mutable settled` (`targets`) | `SExpr Giving` | `Maybe Meaning` | — |
+| `reads nothing` (`targets`) | `SExpr Locals` | Whether the last statement of a block gives its value to a name, which no line after it reads: a word bound for the first time, one written with `mut`, or a pattern that is not of places alone (`Bool`) | — |
 | `use of word` (`targets`) | `(Choice Giving) [SExpr]` | Which of the six it does: known at once, or decided by the types (`WordUse`) | — |
-| `writes by types` (`targets`) | `use of word (Choice Giving) [SExpr]` | Which of the six it does: known at once, or decided by the types (`WordUse`) | — |
-| `meaning told` (`targets`) | `writes by types (Choice Giving)` | Whether the word writes the elements of a tensor, where the types decide it; none where it is known (`Maybe (Choice Bool)`) | — |
+| `writes by types` (`targets`) | `(Choice Giving)` | Whether the word writes the elements of a tensor, where the types decide it; none where it is known (`Maybe (Choice Bool)`) | — |
+| `meaning told` (`targets`) | `Span (Out Saying NExpr)` | One meaning of a word, read: the node and what reading it said, which waits there and is said when the types keep this meaning (`Meaning`) | — |
 | `operand trie` (`template`) | `Trie` | The trie an operand is read in, from that of the name it is given to (`Trie`) | — |
 | `shared by module` (`template`) | `Templates` | The names more than one module declares, by the module (`KeyMap Int [SharedName]`) | — |
 | `readings from` (`template`) | `Trie Item [Item]` | Every reading from a first item, given apart from the items after it, in the order the walk finds them, along a word before along a hole: a value read before a name is put in front of the rest with no copy of the rest (`[Reading]`) | — |
