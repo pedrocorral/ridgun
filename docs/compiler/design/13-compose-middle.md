@@ -65,7 +65,8 @@ follows it. The eight steps of a value stand in the line in their order, which m
 leaves (E1007).
 ```
 lower program                            line: catalog of · record layouts L · words of L · step waits · sources told L → each function: lowered fn → program of L → crossed program L
-└─ lowered fn                            beside, joined by flat: each unit of units of L: lower unit · idem wrapper L · value units L · each function value its nodes make: partial unit L · reference unit L · pack unit L
+└─ lowered fn                            beside, joined by flat: each unit of units of L: lower unit · idem wrappers · value units L · each function value its nodes make: partial unit L · reference unit L · pack unit L
+   ├─ idem wrappers                      choose on is idem L: idem wrapper L, or nothing
    └─ lower unit                         line: unit begun L → unit code → unit made L
       └─ unit code                       choose on unit form L: lower node ⟲, or taken apart and then lower node ⟲
 
@@ -74,7 +75,7 @@ lower node ⟲                             choose on node class L
 ├─ NodeValue: value lowered
 │  └─ value lowered                      line: parts in order → opened L → packed L → defaulted L → crossed L → waits given L → library tupled L → kept read L → delivered L
 │     └─ parts in order                  each part, handed on: lower node ⟲
-├─ NodeSeq: lower node ⟲ the first, then lower node ⟲ the second
+├─ NodeSeq: lower node ⟲ · lower node ⟲  the first, then the second
 ├─ NodeBind: bound by                    around lower node ⟲ the value; inside it lower node ⟲ the rest
 │  └─ bound by                           choose by left or bound L: the rest, or pattern bound
 │     └─ pattern bound                   choose on the kind of pattern: a name held (set held L), nothing, or taken apart
@@ -165,6 +166,17 @@ encloses the code of what follows it.
 | `delivered` | where the value goes, a node, its atoms | its right-hand side made (`rhs of`) and given on; a function value applied as its type says | — |
 | `value units` | a function of T | the second entry of an operation reached as a value | lowers a body |
 | `crossed program` | the program of M | it with each real crossed between its 64 bits and a block where 03 §7 says | — |
+| `words of` | the rows, the signatures | which types are held as a word and which are counted | — |
+| `real parts` | the signatures, those words | for each constructor with a real, which of its parts are one | — |
+| `sources told` | the rows, the sources, the functions | the text of each file that holds a call told its place | reads a file no such call is in |
+| `is idem`, `variant places` | the rows, a function | whether its results are kept; its variants for a processor, in the order written | — |
+| `program of` | the functions, the names, the parts that are reals | the program of M | changes a function |
+| `set held` | what is known, a local, an atom | the same with the local held by the atom | writes code |
+| `handed on`, `atoms handed on` | things in order, what follows the last | each given what follows it as code; the second gives the rest the atom of each | — |
+| `node unread` | a node with no type | the stop that says so, an internal error with its place | — |
+| `arm taken`, `pathed` | a row; a path and a label | the number of its arm; the label as that path has it | — |
+| `locals bound` | what is known, what a way binds | the same with those locals held | writes code |
+| `stop unmatched`, `stop unread` | nothing | the stop when no clause matches; the stop of a test with no value | — |
 | `idem wrapper` | a symbol marked `idem` | the function that looks its arguments up, and calls and stores when they are new (FR-COMP-035) | — |
 | `inline into` | the program, a function | the program with each call of a small function that is not in a cycle replaced by its body, its `Ret` a jump to a join at the call | inlines by name; changes meaning |
 | `join loops`, `guard in place`, `entry and round` | a function (and its recursion shape) | two loops over one space joined; a write in place guarded by `Apart`; a function that calls itself last, as its entry and its round (16, R12; FR-COMP-036, FR-COMP-047 point 14) | reads what another pass printed; reads a way of writing |

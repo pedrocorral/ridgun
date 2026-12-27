@@ -69,6 +69,7 @@ to words                                 line: lay env L, asked alone, value ent
       ├─ Let: bound words                then node words ⟲ the rest, from the slot it left (`words then`)
       │  └─ bound words                  line: slot aimed L → rhs words → row given L
       │     └─ rhs words                 choose on the kind of right-hand side
+      │        ├─ Use: set to L
       │        ├─ Call: call words L
       │        ├─ Prim: operation words L
       │        ├─ Loop: loop words
@@ -89,7 +90,15 @@ to words                                 line: lay env L, asked alone, value ent
       │  └─ choice words                 line: choice begun L → each case, the slot handed along: way words → rest laid → choice closed L
       │     ├─ way words                 line: case tested L → node words ⟲ → way ended L
       │     └─ rest laid                 choose on whether M has a case for the rest: node words ⟲, or no way words L
+      ├─ Ret: operand of L
       └─ TailCall, Stop: tail words L · stop words L
+
+laid out                                 line: ctor facts L · runtime entries L → to words
+values ir                                line: ctor facts L → values text L
+laid faults                              each function, each of laid parts L: verify l L → l faults L, joined by flat
+laid text                                line: each function: all framed L → words text L
+names linked                             line: module keys L → pool numbers L → each function: l named L by link renamed L → pool linked L
+link faults                              beside: functions met L · pool met L
 
 machine code  (the pure generators)      choose on the processor: coded program, with its encoder
 └─ coded program                         line: each function: function code → code held L → object of L
@@ -138,8 +147,47 @@ Their lines are compiled in `form/stage9to11.ridgun` before the code of those st
 ## 6. The leaves and their contracts
 | Leaf | Takes | Gives | Never |
 |---|---|---|---|
-| `make words`, `part words` | the variable, the symbol or the part | the allocation and one store for each part, or one load, at the offsets `repr` gives | writes an offset as a number |
-| `prim words`, `call words`, `closure words`, `count words` | the variable, the operation or the entry | the word operation, or the `CallRt` its row names with the operands of that row | names a runtime symbol as a literal; passes a code that selects another operation (ADR-0032 rule 3) |
+| `set to` | a slot or none, a value of L | the `Set`; nothing where nobody reads it | — |
+| `operand of` | an atom of M | a slot, a word written in the code, or the address of an entry of the pool | allocates |
+| `call words` | what is called, its operands | a call of a function, of an entry of the runtime, or of the code of a value | reads the form of a name |
+| `operation words` | an operation of M that is no call | its words, by its row | writes a loop |
+| `value words` | a constructor or a tuple, its parts | the block, a store for each part; an entry of the pool where it has none | writes an offset as a number |
+| `list words` | the items | the list with its length, each item at its place | — |
+| `part read words` | a value, the shape and the number of a part | the load of it; for the values of a loop, the slot it lies in | asks at run time where a part is |
+| `written words` | a value, a field, the new part | the store, and the old part let go | checks an index |
+| `function words` | a function, what it takes from around it | the block of the pool when it takes nothing, else a block of its code and what it takes | — |
+| `element read words` | a tensor or a list, the places | the check of each place and the load, or the entry where the build does not know the kind | reads past a size |
+| `element written words` | a tensor, the places, a value | the same with the store; a value the kind cannot hold stops the run | cuts a value |
+| `region made words` | a tensor, how each axis is given | the region, by its entry of the runtime | copies an element |
+| `made words` | a kind, how it is filled, the sizes | the tensor | — |
+| `width words` | an `Int`, a kind | it at the width of that kind | — |
+| `lanes words` | an operation on lanes, its operands | the row read, written or worked at once, in the slot of its lanes | leaves a place unchecked that the type does not hold |
+| `holder words` | a value, one holder more or one less | the change of its count, or of each value of a loop | frees |
+| `let go words` | a value, or the block one gave up, which may be none | the holder let go, or the block freed | — |
+| `reuse words` | the block given up, what is made | the value written in that block, or in a new one when there is none | lets go a part |
+| `unpack words` | a value, which of its parts are taken | the parts, and its block when it had one holder, none when it had more | loops at run time |
+| `item taken` | a list, a place, whether the list had one holder | the item with a holder of its own | — |
+| `block found` | a list, whether it had one holder, a size | the block the values made go into: the list's own, or a new one | — |
+| `items ended` | a list, whether it was taken, how the range ends | the list or its holder let go | — |
+| `shape words` | a tensor, what is asked of its sizes | the size, the count, or the check that stops the run | reads an element |
+| `value entries` | the program of M | the second entry of each function reached as a value | — |
+| `frame shared` | a function of L | one block of its frame for every call that hands words to the runtime | — |
+| `words then` | words laid, what lays the next | the two, the second from the slot the first left | — |
+| `ctor facts` | the rows of the program | what each constructor is as a block | — |
+| `runtime entries` (`back/runtime/entries`) | the rows, the signatures | how each entry of the runtime is called | — |
+| `entry use` | those entries, a number | how that one is called; none for a number that is no entry | — |
+| `tail words` | what is called last, its operands | `TailTo`; to itself, `Set` of the parameters it changes and `Again` | sets a parameter before what reads it |
+| `stop words` | a text | the stop with it, aside from the way that mostly runs | — |
+| `laid parts` | a function of L | it, and the functions a generator makes of it by taking its loops apart | — |
+| `verify l` | a function of L, how entries are called | what it breaks, a text each | repairs |
+| `l faults` | those texts, the function | each an internal error at the place of its declaration | — |
+| `words text` | a program of L, the names | its text, an entry a line | — |
+| `all framed` (`back/lir/homes`) | a function of L | it with every slot a word of the frame | — |
+| `module keys` | the rows | the key of each module | — |
+| `pool numbers`, `pool linked` | the pool | the link number of each entry; the pool under those numbers | — |
+| `link renamed`, `l named` | a name of L; a function | the name by its link number; the function with each name given so | — |
+| `functions met`, `pool met` | the declarations; the pool | an internal error for each two whose link numbers meet | takes one of the two |
+| `values text` | those facts | the file of values the runtime reads | — |
 | `jump words` | a jump, the slots | `Set` of what it carries and `Leave` | makes a label from a counter: a label is its place |
 | `lay env` | the program, what each constructor is, the table of the runtime's entries | what every function is laid with | lays a word |
 | `slots of` | a function of M | a slot for each parameter and variable, a label for each join, in the order of the body | gives a slot to a word that has no variable |
@@ -157,7 +205,6 @@ Their lines are compiled in `form/stage9to11.ridgun` before the code of those st
 | `choice closed` | the choice, its ways, the words of the rest | each way an `If` inside the one before | lays a body |
 | `no way words` | the next free slot | a trap: M says the cases cover every value | — |
 | `program words` | the functions, the entries of those reached as values | the program of L with its pool | changes a function |
-| `return words`, `tail words`, `stop words` | the end of a body | `Return`; `TailTo`, or to itself `Set` of the parameters and `Again`; `Trap` | — |
 | `asked alone` (`middle/opt/callgraph`) | the program of M | the names of the functions that know something, that one call alone comes to, that call standing in an entry which does nothing else in the program | gives a root |
 | `functions joined` (`back/lir/together`) | those names, the functions as laid | the functions in their order, each named one standing at the call that comes to it and not on its own | reads the form of a name; changes a function that calls none of them |
 | `read once` | a function of L | each `Fixed` load in a `Repeat`, from a `Ptr` slot the `Repeat` does not set, before the `Repeat` (16, R14) | moves a load whose slot is set inside; asks the target |
@@ -175,7 +222,7 @@ Their lines are compiled in `form/stage9to11.ridgun` before the code of those st
 | `start held` | the module of the start, those choices | the module with them | — |
 | `places given` | what the runtime offers, the program of L | the number of each function, of each slot of the table and of each datum | reads a body of wasm; writes a byte of code |
 | `start function` | the places | the body that starts the program | — |
-| `runtime read` (`back/out`; asked by the driver) | the bytes of the embedded runtime | its sections and what it offers; no value, with why, when it does not read or lacks an export | reads the program |
+| `runtime read` (`back/out`) | the bytes of the embedded runtime, when the driver asks it before stage 10 | its sections and what it offers; no value, with why, when it does not read or lacks an export | reads the program |
 | `words added` | the objects | the section of the words that hold addresses, beside them | writes a byte of code |
 | `sections placed` | the objects with that section, the target | each section at its address, in order by kind, aligned | — |
 | `names placed` | the sections as placed | each name at its address; the names given twice or by nobody | guesses an address |
