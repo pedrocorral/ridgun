@@ -43,7 +43,7 @@ type Line     = column: Int, tokens: [Token]
 type Levels   = stack: [Level], out: [Token], bad: [Diag]
 type Cursor   = toks, at, diags                    -- `P` of 04: a type cannot have a name of one capital letter
 type Parsed A = got: A, rest: Cursor
-type Rows     = the table of symbols being made, with the diagnostics of two declarations of one template
+type Rows     = the table of symbols being made (what is said while it is made goes in the `Out`, not in it)
 ```
 
 ## 3. The general parts they rest on
@@ -86,7 +86,7 @@ parse file                         many: item
 declare                            line: files → symbols → declared
 ├─ files                           line: closure from the entry, imports of L → each load file → gather
 │  └─ load file                    line: read (given by the driver) → lex → layout → parse file
-├─ symbols                         line: the items of every file → fold declare item L, from builtin rows L
+├─ symbols                         line: the items of every file → folded along declare item L, from builtin rows L
 └─ declared                        beside the scopes, then: signatures
    ├─ each file: scope of         beside: own tier L · direct tier L · exported tier L (closure from) · builtin tier L
    └─ signatures                   each written signature: resolve signature (one type ⟲ · pieces ⟲ · run type: resolve type name L) → gather
@@ -150,7 +150,7 @@ constructor of its node. It holds no test: what may start, and where to restart,
 | the `Cursor` questions | the place | which rule can start here | consume a token |
 | `literal`, `word`, `name`, `mark` | the place | the node of one token | join two words into a name; apply an operator (stage 4 does) |
 | `imports of` | a file | the files its imports name, each found by the one ordered search (FR-COMP-028, FR-COMP-029); a diagnostic with the places searched | guesses a path |
-| `declare item` | the rows, an item | the rows with its symbols: the declaration, each constructor and field with its owner; a diagnostic at a second declaration of one template in one module (ADR-0031 rule 6), but not for the kinds that may share a name | reads a body; expands one declaration into others |
+| `declare item` | the rows, an item | in an `Out`, the rows with its symbols: the declaration, each constructor and field with its owner; a diagnostic at a second declaration of one template in one module (ADR-0031 rule 6), but not for the kinds that may share a name | reads a body; expands one declaration into others |
 | `own tier`, `direct tier`, `exported tier`, `builtin tier` | a file, the rows | the trie of the templates of that tier (ADR-0031 rule 1) | looks a name up |
 | `resolve type name` | a written name, the scope of its file | the type symbol, by the tiers; a diagnostic and `TError` when none | is repeated anywhere: this is the one place a written type is read |
 

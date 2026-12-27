@@ -46,7 +46,7 @@ written, it is looked for here; a problem that is not here and occurs in two pla
 **Level 1**
 | Part | The problem it solves | Used by |
 |---|---|---|
-| `common/compose`: `each`, `flat`, `fold`, `until stable … by`; `Out` with `plain`, `then`, `give`, `gather`, `faults`, `passed along`, `followed along`, `retold`, `told along`, `silent`, `any said`, `clean value`, `parted`; and with plain values `handed along`, `led along` | Joining functions; carrying diagnostics beside a value | Every combiner of every stage |
+| `common/compose`: `each`, `flat`, `fold`, `until stable … by`; `Out` with `plain`, `then`, `give`, `gather`, `faults`, `passed along`, `folded along`, `followed along`, `retold`, `told along`, `silent`, `any said`, `clean value`, `parted`; and with plain values `handed along`, `led along` | Joining functions; carrying diagnostics beside a value | Every combiner of every stage |
 | The walk family, given the `kids` of a tree (03 §9): `map tree`, `fold tree`, `sites` (every node a selector takes), `hand down` (a value passed from each node to its parts) | Visiting every node of a tree | Every pass over S, N, T and M; every printer and verifier; what is wanted of each node (11); every `Match`, `Par`, lambda (12, 13) |
 | `common/graph`: `components` (Tarjan), their order | Groups and order in a graph that may have cycles | The marks (12); parameter modes and the order of inlining (13); the lines of a `Par` (12); the chunks of LLVM (07); the cycles of imports (`ridgunc lint`) |
 | `settle over … with … by` | The least table over the components of a graph, callees first | The marks, all in one lattice (12); the parameter modes (13) |
@@ -164,6 +164,10 @@ A drawing of the stage is therefore possible, and is part of its design (10 has 
   that go before those left (the closure of a graph), and `followed along` is that with each made
   in an `Out` (the loader of files, where what a file leads to is read from the file). The walk
   ends when no item is left: the function handed in gives each item once, by what it passes on.
+  And `xs folded along start f` is `fold` where each step gives its next state in an `Out`: the
+  last state, with what each step said in the order of the items, and no list made (the table of
+  symbols of stage 3 is made so; until 2026-12-27 that table carried a list of diagnostics inside
+  it, put there by hand in seventeen places, and went on to the back end with it).
   One function opens an `Out`: `parted`, which gives the value and the diagnostics,
   never prints and never drops one of them; the driver calls it where it prints, and nothing of a
   stage does (K9; decided 2026-12-27, FINDINGS E990: the driver read the field in 15 places and the
