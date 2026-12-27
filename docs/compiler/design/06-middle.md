@@ -128,17 +128,26 @@ reference counting placed by liveness, with borrowed parameters and reuse (Ullri
    the runtime writes in place when `x` is the only owner, else allocates. The block of a `Dec`
    *waits* along its path for that `Make`, through choices and joins: a join takes the blocks that
    wait as parameters, and a way that has none to give gives `()`, for which `Reuse` makes its
-   block new. **Where more blocks wait at a point than values of their size are still to be made
-   after it, a block that every way to the point gives goes on before one that some way does not
-   give**; among blocks alike in that, the one given last (its memory was read last). The others
-   are let go at that point. So no value takes a block that may be none while a sure one is freed
-   beside it. On every path a block given up is used once or let go once, and the verifier of the
-   pass says so of every function. (Decided 2026-12-27 for the build after 1.1.68.188, FINDINGS
-   E967. Not chosen: the block given first goes on, as it was first written: where one way of a
-   join gave no block, the later value took a block that is `()` on that way and a sure one was
-   freed; the block given last, by the order alone: the same fault with the order turned, a
-   block every way gives let go for one given in one arm only. Which block goes on is asked of
-   what the ways give, and the order decides only between equals.) A write of a `mut` field
+   block new. The blocks of one size that wait are a list, the last given first: a block given
+   up goes to its front, a `Make` takes the front, and where more wait than values of the size are
+   still to be made after a point, those at the back are let go there. **A join takes the lists of
+   its ways by columns**: its i-th parameter of a size is the i-th block of each way, and `()` for
+   a way whose list is shorter. A column is *sure* when every way has a block in it. So **every
+   sure block stands before every one that may be none**, and no value takes a block that may be
+   none while a sure one is let go: a block given up at a point is sure there and goes to the
+   front; taking and letting go keep the order; and column i is sure exactly when every way has i
+   sure blocks, since each way has its sure ones first. The order is all that is kept; whether a
+   block is sure is said by where it stands, and nothing reads it. As many columns are sure as
+   the way with the fewest blocks has, which is the most any rule could keep. On every path a
+   block given up is used once or let go once, and the verifier of the pass says so of every
+   function. (Decided 2026-12-27 for the build after 1.1.68.188, FINDINGS E967, on the
+   executor's proof. Not chosen: the block given first goes on, as it was first written: where
+   one way of a join gave no block, the later value took a block that is `()` on that way and a
+   sure one was freed; the parameters of a join in another order than their columns, which
+   breaks the sentence in bold; a mark on each block that says whether every way gives it, as
+   this text had it for an hour: no program gives another result with it than without, so it is
+   a fact nothing reads. A block is not followed by its name through a join: a column holds one
+   way's block on one way and another's on the next, and that is what makes it sure.) A write of a `mut` field
    (FR-COMP-037) is the same rule: the write takes its target owned. A tensor is written through (16,
    R5). The parts of a value at its last use are taken (16, R4). A built-in says how it takes each
    parameter in its row (16, R3). A loop that is the last use of a tensor takes its block by the
