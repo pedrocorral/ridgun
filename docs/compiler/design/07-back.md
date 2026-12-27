@@ -99,7 +99,7 @@ and the build fails when an entry the compiler names is not exported.
 | `Call`, `Closure`, `Apply` | `CallFn`, `CallRt closure new`, `CallRt apply` |
 | `TailCall` | `TailTo`; to itself: `Set` the parameters and `Again` of the function's `Repeat` |
 | `Inc`, `Dec`, `Reuse` | `CallRt` of their entries, or the two-word inline form when `repr` says the count is at a fixed offset |
-| `Loop` | a `Repeat` nest with scalar statements (targets that compile loops), or a call of the runtime's loop interpreter with the loop in its wire form, written by one function `loop wire` (targets that do not). The choice is a column of the target's row |
+| `Loop` | a `Repeat` nest with scalar statements, for every target (the runtime has no loop interpreter, and no target asks for one) |
 | a text or a table | an entry of the constant pool, named by a number; its address is a symbol |
 **An entry and the function that knows what it asked are one function of L** (`functions
 joined`, 14) when the entry's call is the only place of the program that names that function,
@@ -495,7 +495,7 @@ as the home of the instruction type; the Mach-O file no build reaches.
 
 ## Targets
 A target is one row of `common/target`: system, processor, file format, which generators it has
-(pure, LLVM), whether it compiles loops, its `TargetCode`, its writer — as constructors, not texts.
+(pure, LLVM), its `TargetCode`, its writer — as constructors, not texts.
 **A target is in the table only when the runtime is built for it** (ADR-0013). Today that is true
 for Linux x86-64 and wasm32.
 The sources also offer: ARM64 (the runtime is 56 hand stubs, many of

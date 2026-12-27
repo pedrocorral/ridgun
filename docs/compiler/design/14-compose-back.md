@@ -25,7 +25,6 @@ document. Their joining is compiled: `form/stage9to11.ridgun` builds with `ridgu
 |---|---|
 | A new machine | a row of `common/target` with its `TargetCode`; no function of these stages changes |
 | A new file format | one writer; it reads an `Image` and imports no encoder |
-| A target that compiles loops, and one that does not | a column of the target's row chooses between two leaves; the choice is data |
 | A machine with structured control (wasm) and one with jumps | a column of the row says whether `linear` of L is applied first |
 | The frame of a function | found from which variables are live together; nobody counts slots |
 | The size of a jump, the address of a symbol | the length of bytes; a label resolved by the assembler; a relocation applied by `link` |
@@ -62,7 +61,7 @@ to words                                 beside: (line: each: laid function → 
       ├─ Let:  rhs words, then the rest
       │  └─ rhs words                    choose on the kind of right-hand side
       │     ├─ make words L · part words L · prim words L · call words L · closure words L · count words L
-      │     └─ loop words                choose on the row of the target: loop nest L · loop wire L
+      │     └─ loop words L              the nest planned as a value, then written; one way for every target
       ├─ Join: join block L
       ├─ Jump: jump words L
       ├─ Switch: switch words L
@@ -120,7 +119,7 @@ fn :: link [Object] Target => Out Image
 |---|---|---|---|
 | `make words`, `part words` | the variable, the symbol or the part | the allocation and one store for each part, or one load, at the offsets `repr` gives | writes an offset as a number |
 | `prim words`, `call words`, `closure words`, `count words` | the variable, the operation or the entry | the word operation, or the `CallRt` its row names with the operands of that row | names a runtime symbol as a literal; passes a code that selects another operation (ADR-0032 rule 3) |
-| `loop nest`, `loop wire` | a loop | a `Repeat` nest of scalar statements; or the call of the runtime's loop interpreter with the loop in its wire form | chooses between them: the row does |
+| `loop words` | a loop of M, the slots | a `Repeat` nest of scalar statements, planned as a value and then written | reads a column of the target: every target runs the nest. (Until 2026-12-27 this row and the tree named a second way, `loop wire`, a call of a loop interpreter of the runtime for a target that does not compile loops. No target is such, the runtime has no interpreter, and no function of that name is in the sources.) |
 | `join block`, `jump words`, `switch words` | a piece of control with the words of its parts | `Block`, `Set` and `Leave`, nested `If` | makes a label from a counter: a label is its place |
 | `return words`, `tail words`, `stop words` | the end of a body | `Return`; `TailTo`, or to itself `Set` of the parameters and `Again`; `Trap` | — |
 | `with slots` | the words of a function, which variables are live together | the function with a slot for each variable, sharing where two are never live together; the size of the frame | counts by hand |
