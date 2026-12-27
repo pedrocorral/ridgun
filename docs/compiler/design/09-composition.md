@@ -281,8 +281,9 @@ could not be told by their text).**
   hand arguments on" until this day and the design's own trees did not follow them.
 
 **Decided on 2026-12-27 for K3, K4 and K5, by the design session; the questions are the executor's,
-from a first count of the calls, by the text (of 7 134 functions, 2 238 with more than one caller,
-523 of them called from more than one file; 572 that call themselves and 624 more in 119 rings).** The three
+from first counts of the calls, by the text and so sizes only (of some 7 100 functions, some 2 200
+with more than one caller, about 500 of them called from more than one file; near 580 that call
+themselves and as many again in about 120 rings).** The three
 rules said "function" and "leaf" as if a stage held nothing else; §4 already says a leaf has
 "private helpers of its own file", and §1 that the types of the language stand in the folder of
 the stage that makes them. So a folder of a stage holds three kinds of file, and the rules read
@@ -292,7 +293,8 @@ each as what it is:
 - **A file of types**: types with their operations, whether the type leaves the stage (a tree, a
   type of 03: level 2 of §1) or passes only between its functions (§8 point 5). Any function of the
   stage calls it, and of the stages to its right when the type leaves. It calls no leaf and no
-  combiner, and each function of it takes or gives a type of the file: both are read by the lint.
+  combiner, and each function of it that another file calls takes or gives a type of the file (what
+  only the file itself calls is its inside, as in a file of leaves): both are read by the lint.
   Which files they are is said in the design, where the type is: 03, or the design file of the
   stage. A file that holds types and the leaves that compute them is two files written as one; the
   repair is to part them, not to list every reader of the type as shared.
