@@ -18,8 +18,7 @@ document. Their joining is compiled: `form/stage9to11.ridgun` builds with `ridgu
 > instructions by asking the description of the target. A target is data and an encoder, never a copy
 > of the generator.
 
-> **Write.** A file is put together one of two ways, and a column of the target's row says which.
-> By addresses: a program is one object (sections, symbols, relocations), an address is computed in
+> **Write.** A file is put together one of two ways, by what its generator gave. By addresses: a program is one object (sections, symbols, relocations), an address is computed in
 > one place, `link`, and a writer knows one file format and nothing else. By numbers (wasm): what
 > the program adds is put into the sections of the runtime's module, and a number is given in one
 > place, `places given`.
@@ -112,12 +111,11 @@ ll modules  (the LLVM generator)         each part of program parts L: part writ
 
 web bodies  (wasm)                       line: places given L → each function: housed L → wasm32.function code L → start function L
 
-write file                               choose on the row, how the file is put together: by addresses: linked file · by numbers: web module
-├─ linked file                           line: objects read → link → file bytes
-│  ├─ objects read                       each object given as bytes: parsed elf object L → gather
-│  ├─ link                               line: words added L → sections placed L → names placed L → image of L
-│  └─ file bytes                         choose on the format of the row: elf file L · pe file L · macho file L
-└─ web module                            line: additions held L → module bytes L
+linked file  (a file put together by addresses)   line: objects read → link → elf file L
+├─ objects read                          each object given as bytes: parsed elf object L → gather
+└─ link                                  line: words added L → sections placed L → names placed L → image of L
+
+web module  (a file put together by numbers)      line: additions held L → module bytes L
 ```
 A loop is written one way for every target: until 2026-12-27 the tree named a second way,
 `loop wire`, a call of a loop interpreter no runtime has.
@@ -137,7 +135,14 @@ target's row; a row of `common/target` holds what has one type for every target.
 asks `housed` first for each function, with the registers it offers: an encoder those of its
 processor; LLVM and wasm none, and then every slot is a word of the frame. The program's object
 by an encoder is an `Object` already and is handed on; what is read from bytes is the runtime's
-and the parts `llc` wrote. `pe file` and `macho file` are the work of Windows and macOS.
+and the parts `llc` wrote; each comes with whose it is, so a fault of the runtime's is ours and
+one of an object `llc` wrote is the tool's. Stage 11 has two entries and no function over them:
+the generator that ran has already decided what there is to write (an `Object` or the files of
+`llc`, by addresses; bodies of wasm, by numbers), so a column of the row for it would say one
+fact twice, and one entry for both would take a union only to tell it apart again. (`write file`
+is also a built-in of the language.) There is one format with a writer, so `linked file` ends in
+`elf file` and chooses nothing; when Windows or macOS has its writer (07), the line ends in a
+choice on the format of the row among them.
 
 ## 5. The combiners, as compiled
 The joins of the three stages were drawn again on 2026-12-27 (the trees above; E1006, E1000).
@@ -228,7 +233,7 @@ trees). The trees and the code are held together by the names, compared in the g
 | `sections placed` | the objects with that section, the target | each section at its address, in order by kind, aligned | — |
 | `names placed` | the sections as placed | each name at its address; the names given twice or by nobody | guesses an address |
 | `image of` | the sections and the names | the `Image` with each reference written by its `RelKind`; a size error for a value its field cannot hold | cuts a value |
-| `elf file`, `pe file`, `macho file` | an image | the bytes of that one format | imports an encoder; knows another format |
+| `elf file` | an image, the processor (the number of the machine, the page) | the bytes of that one format | imports an encoder; knows another format |
 | `additions held` | the bodies, the places, the runtime | what the program adds to each section; a size error when the table or the memory has no room | changes a section of the runtime |
 | `module bytes` | the runtime with the additions | the bytes of the module | — |
 
