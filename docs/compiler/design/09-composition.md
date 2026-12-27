@@ -205,7 +205,7 @@ or a part the table does not have, stops and says so; it does not add it.
 | K1 | A function is a combiner (in `compose.ridgun`) or a leaf (elsewhere), by where it is | the file it is in |
 | K2 | A combiner's body is one shape of §5: calls, lambdas that hold only calls, constructors; no test, arithmetic or literal; in a `choose`, no arm for what is not named | `ridgunc lint`, on S |
 | K3 | A call goes down: a leaf (a function that a `compose.ridgun` calls) is called by combiners only, and calls no combiner; a function of a file of leaves that no combiner calls is called from its own file only; level 1 imports nothing of level 2; no stage imports to its right | `ridgunc lint`, on the names of N and the import lines |
-| K4 | A leaf has one caller. A function called from more than one file of its stage is of the language (level 2, §1), or general (§2), or listed as shared in the design file of the stage | `ridgunc lint`, the call graph of the folder |
+| K4 | A leaf has one caller. A function called from more than one file of its stage stands in a file of types, or is general (§2), or is listed as shared in the design file of the stage | `ridgunc lint`, the call graph of the folder |
 | K5 | The combiners of a stage have no cycle of calls but through its declared knots, which are the names marked `⟲` in its tree | the same graph (`common/graph`) |
 | K6 | Each leaf that a `compose.ridgun` calls has one row in the table of contracts of the design file of its stage, and each row names a leaf that is there | the gate, by the names of both |
 | K7 | Each leaf and each general part has tests of its own: values in, values out | the test folder mirrors them |
@@ -281,16 +281,21 @@ could not be told by their text).**
   hand arguments on" until this day and the design's own trees did not follow them.
 
 **Decided on 2026-12-27 for K3, K4 and K5, by the design session; the questions are the executor's,
-from a first count of the calls (2 275 functions with more than one caller, 534 of them called from
-more than one file; 614 functions that call themselves and 637 more in 123 rings).** The three
+from a first count of the calls, by the text (of 7 134 functions, 2 238 with more than one caller,
+523 of them called from more than one file; 572 that call themselves and 624 more in 119 rings).** The three
 rules said "function" and "leaf" as if a stage held nothing else; §4 already says a leaf has
 "private helpers of its own file", and §1 that the types of the language stand in the folder of
 the stage that makes them. So a folder of a stage holds three kinds of file, and the rules read
 each as what it is:
 - **`compose.ridgun`**: the combiners. K5 is asked of them: with the calls to the knots taken away
   no cycle is left.
-- **A file of the language** (level 2): a type with its operations. Any function of the stage and of
-  the stages to its right calls it; it calls no leaf and no combiner.
+- **A file of types**: types with their operations, whether the type leaves the stage (a tree, a
+  type of 03: level 2 of §1) or passes only between its functions (§8 point 5). Any function of the
+  stage calls it, and of the stages to its right when the type leaves. It calls no leaf and no
+  combiner, and each function of it takes or gives a type of the file: both are read by the lint.
+  Which files they are is said in the design, where the type is: 03, or the design file of the
+  stage. A file that holds types and the leaves that compute them is two files written as one; the
+  repair is to part them, not to list every reader of the type as shared.
 - **A file of leaves.** A function of it that a combiner calls is a leaf: combiners are its only
   callers (K3), one of them (K4). A function no combiner calls is the inside of its file: called
   from that file only, and no rule of this document reads how. A call from one file of leaves into
