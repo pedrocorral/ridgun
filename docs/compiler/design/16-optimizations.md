@@ -207,11 +207,25 @@ keeps it nor gives it back. Two positions say otherwise, and both are data of th
 - *given back*: the result of the row may be the operand, or hold it. This one is read from the
   type of the row and has no word of its own: an operand whose type is the type of the result or
   a part of it (`[A] Int A => A`, the third; `A : [A] => [A]`, both). It holds for a closed type
-  as for a variable: a row from a text to a text may give its operand back, unless the row says
-  that its result is always made anew, which is then a fact of the row with a unit of the
-  runtime behind it.
+  as for a variable: a list to a list, a tensor to a tensor.
 After a call with an operand at such a position the variable is not of one owner, its `Sole` is
-refused by the verifier, and the result of the row is not fresh. A parameter given to such a row
+refused by the verifier, and the result of the row is not fresh.
+
+*The types asked for neither.* A type of whose values the build takes no block apart (unit, a
+number, a character, a truth value, a text) is left out of *given back* where the owner of a
+parameter and the mark `Sole` are decided. They are one list in one place (`whole types`). The
+reason is not that the runtime never gives such a value back (it does: a text joined to an empty
+one is the other, with one holder more). It is that `Unpack` and `Reuse` are made of a value
+whose shape is known and `Renew` of a tensor, so no operation the build could mark takes the
+block of such a value; what writes a text in place asks its count at run time. Reading them all
+would make every number or text given to `+` an owned parameter, for nothing. The list is a
+reading of what the build makes today, so a check holds it, and the check leaves nothing out:
+the verifier of the holders reads what a row may give back whatever its type, texts too, and
+refuses a `Sole` on a value that got one more holder that way. The day an operation takes the
+block of a text in place, a wrong mark stops the build. A `Sole` on a text nobody gave back is
+right. The list is read for this one use: `Apart` is folded from where two blocks came from,
+where an operand of a row counts as given on, texts too; and the result of a row is never
+fresh (2026-12-27, the design session with the executor's reading of the code). A parameter given to such a row
 is owned. The operands of an entry the compiler calls itself have their positions the same way,
 and an operand lent to a row does not keep its variable of one owner past the call. Found by the
 first build of the whole text: a value given to `list nth or` for a list too short is what the
