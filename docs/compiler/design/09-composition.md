@@ -162,7 +162,8 @@ A drawing of the stage is therefore possible, and is part of its design (10 has 
 Each stage folder has one file, `compose.ridgun`, which holds:
 1. the entry of the stage;
 2. **every combiner**, with its body;
-3. **the signature and the contract of every leaf** (the bodies are in the other files of the folder);
+3. the calls of every leaf (the signature of a leaf is in its own file, where the compiler holds it
+   against every call; its contract is in the design file of the stage: one home each, K6);
 4. the list of the **general parts the stage uses** (rows of §2) and of the parts it shares inside;
 5. the types that pass between its functions and are not its input or output.
 
@@ -174,9 +175,13 @@ A contract has three lines:
 ```
 The `never` line is the important one: it says which neighbouring rule this function does not own.
 
-**Who may change it.** A leaf body is anyone's work. The composition file and the table of §2 change
-only together with the design document, in a session whose task is the design. An agent that needs a call
-the tree does not have, or a part the table does not have, stops and says so; it does not add it.
+A contract is written once, in the table of contracts of the design file of the stage (10 to 15).
+
+**Who may change it.** A leaf body is anyone's work. A combiner, the contract of a leaf and a row of
+the table of §2 are written first in the design document, by the session whose task is the design,
+and only then in the code, by the session that writes the code: the gate refuses a `compose.ridgun`
+whose names are not those of the design (K6, K8). An agent that needs a call the tree does not have,
+or a part the table does not have, stops and says so; it does not add it.
 
 ## 9. The rules, as checks
 | # | Rule | Checked by |
@@ -186,13 +191,59 @@ the tree does not have, or a part the table does not have, stops and says so; it
 | K3 | A call goes down: a leaf calls no combiner and no other leaf of its stage; level 1 imports nothing of level 2; no stage imports to its right | `ridgunc lint`, on the names of N and the import lines |
 | K4 | A function has one caller, or it is listed as general (§2) or shared (§8) | `ridgunc lint`, the call graph of the folder |
 | K5 | A stage has no cycle of calls but its declared knots | the same graph (`common/graph`) |
-| K6 | The signature of each leaf in the source equals the one in `compose.ridgun` | `ridgunc lint` |
+| K6 | Each leaf that a `compose.ridgun` calls has one row in the table of contracts of the design file of its stage, and each row names a leaf that is there | the gate, by the names of both |
 | K7 | Each leaf and each general part has tests of its own: values in, values out | the test folder mirrors them |
-| K8 | `compose.ridgun` and the design file of the stage change in the same commit | the gate, by the names of the files |
+| K8 | Each combiner of a `compose.ridgun` is in the tree of the design file of its stage, and each name of that tree is a combiner that is there | the same check as K6 |
 | K9 | No function but those of `common/compose` builds or opens an `Out` | `ridgunc lint`, on the constructor |
-| K12 | The composition of every stage builds over empty leaves (`form/`), and the real `compose.ridgun` has the same combiners | the gate: `ridgunc check` on each file of `form/` |
+| K12 | The composition of every stage builds over empty leaves (`form/`) before the stage is written | the gate: `ridgunc check` on each file of `form/` |
 | K10 | A general or shared part takes no flag for its caller, and its job is said without the words of a user (§3) | review: the first question a reader asks |
 | K11 | No second solution of a problem that has a row in §2 | review; for the walks, 01 F7 by `ridgunc lint` |
+
+### What holds each rule today
+Read on 2026-12-27 from the sources, the gate, the commit hook and the history; no check was run for
+it. "Checked by" above says what must hold a rule; this table says what does. A rule whose check is
+not written is open work of 1.2.0 with its row in FINDINGS, and a review may not take it as held.
+
+| # | Held today by | Row |
+|---|---|---|
+| K1 | Needs no check of its own: it is a definition, and K2 and K3 are what hold it | — |
+| K2 | Nothing: the lint has no rule for it | E992 |
+| K3 | In part: the imports (lint S1 `folders kept`, F3 `levels kept`). Nothing reads the calls: "a leaf calls no combiner and no other leaf of its stage" | E993 |
+| K4 | Nothing: lint L7 asks for one caller at least, nothing asks about a second | E994 |
+| K5 | Nothing: lint S1 `no cycle` reads the imports of modules, not the calls; nothing reads the declared knots | E995 |
+| K6 | Nothing | E996 |
+| K7 | Nothing compares the folders; 30 of 135 modules are imported by no unit test | E997 |
+| K8 | Nothing | E998 |
+| K9 | Nothing: 37 functions of 14 files outside `common/compose` read the diagnostics of an `Out`, 52 times | E990 |
+| K10 | Review, as said | — |
+| K11 | Review; for the walks, lint F7 `trees walked` | — |
+| K12 | The gate: `run-design-form.sh` | — |
+
+**Decided on 2026-12-27 for K6, K8 and K12, by the design session and not by the owner; theirs to
+overrule.** Until this day K8 asked that the code and the design change in one commit, K12 that
+`form/` and the real `compose.ridgun` have the same combiners, and K6 that a signature in
+`compose.ridgun` equal the one in the source. None of the three was held by anything, and by
+2026-12-27 they had come apart: from 2026-12-15, 95 commits changed the `compose.ridgun` of a stage
+and none of them a file of the design; of the 38 combiners of `form/stage5` 8 are in the built
+stage; no `compose.ridgun` holds a contract.
+- **Why K8 changed.** One session writes the code and another the design, and neither touches the
+  other's files, so one commit cannot hold both. What the rule is for is that no combiner is built
+  that the design does not have. That is a fact of the two texts, not of a commit: the names are
+  compared, in the gate.
+- **Why K12 lost its second half.** The wiring of a built stage has one home, its `compose.ridgun`
+  (law 3). `form/` is the proof that a composition is the language's own, with stand-in types, made
+  before a stage is written; kept equal to the built stage afterwards it is a second copy of it.
+- **Why K6 changed.** A signature kept in two files to be compared is a fact with two homes; the
+  compiler already holds a leaf's signature against its calls. The contract is prose of the design
+  and stays there. What is left to check is that every leaf has one.
+- **Not chosen.** The design session writing `compose.ridgun` itself (it does not touch the code).
+  Making `form/` again from what is built and comparing it for ever (two homes, and the copy would
+  be made from the code, so it would say nothing). Leaving the three rules to review (that is what
+  was done, and 95 commits passed).
+- **How the design comes to say what is built.** The check is written and run as the texts stand.
+  Its list of differences is the list of what was built with no design. Each name of it is judged by
+  the design session against the laws and then enters the tree or the table of its stage, or is
+  taken out of the code. No name enters the design to make the check pass.
 
 ## 10. What this stops
 | The move | Stopped by |
