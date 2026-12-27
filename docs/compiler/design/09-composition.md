@@ -46,7 +46,7 @@ written, it is looked for here; a problem that is not here and occurs in two pla
 **Level 1**
 | Part | The problem it solves | Used by |
 |---|---|---|
-| `common/compose`: `each`, `flat`, `fold`, `until stable … by`; `Out` with `plain`, `then`, `give`, `gather`, `faults`, `passed along`, `followed along`, `retold`, `told along`, `silent`, `any said`, `parted`; and with plain values `handed along`, `led along` | Joining functions; carrying diagnostics beside a value | Every combiner of every stage |
+| `common/compose`: `each`, `flat`, `fold`, `until stable … by`; `Out` with `plain`, `then`, `give`, `gather`, `faults`, `passed along`, `followed along`, `retold`, `told along`, `silent`, `any said`, `clean value`, `parted`; and with plain values `handed along`, `led along` | Joining functions; carrying diagnostics beside a value | Every combiner of every stage |
 | The walk family, given the `kids` of a tree (03 §9): `map tree`, `fold tree`, `sites` (every node a selector takes), `hand down` (a value passed from each node to its parts) | Visiting every node of a tree | Every pass over S, N, T and M; every printer and verifier; what is wanted of each node (11); every `Match`, `Par`, lambda (12, 13) |
 | `common/graph`: `components` (Tarjan), their order | Groups and order in a graph that may have cycles | The marks (12); parameter modes and the order of inlining (13); the lines of a `Par` (12); the chunks of LLVM (07); the cycles of imports (`ridgunc lint`) |
 | `settle over … with … by` | The least table over the components of a graph, callees first | The marks, all in one lattice (12); the parameter modes (13) |
@@ -185,6 +185,16 @@ A drawing of the stage is therefore possible, and is part of its design (10 has 
   sayings to any function (`parted` for every stage: K9 would refuse nothing); the `Meaning`
   holding the `Out` itself (nine functions of stages 4 and 5 read its node before the choice, and
   each would need a way to read a value and leave the sayings: a wider door than the one closed).
+  One function lets what was said fall: `clean value x` gives the value when nothing was said of
+  it and nothing otherwise, and the caller learns that something was said, not what.
+  **Who may call `clean value`:** `kept key` of the driver; `brackets wanted` of stage 4; `member type` of stage 4; `named member` of stage 4.
+  (Read by the lint as the sentence above; a name "of the driver" is one function of `driver/`.)
+  Each is there for a reason: the key of a kept build is no source of the user's, and one that
+  does not read means the program is built again; the other three try one reading of a written
+  type, and when it does not read the next reader reads the same words and says its own. A caller
+  for which nothing is said afterwards does not get it: a file of the user's that does not read
+  is said at its place (law 5), which is why the reader of a project's build file is not in the
+  sentence.
   No function takes an `Out` apart by hand, so there is nothing to `finish`, `wrap`
   or `prepend`.
 
