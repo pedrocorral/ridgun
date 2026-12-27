@@ -284,6 +284,7 @@ or a part the table does not have, stops and says so; it does not add it.
 | K12 | The composition of every stage builds over empty leaves (`form/`) before the stage is written | the gate: `ridgunc check` on each file of `form/` |
 | K10 | A general or shared part takes no flag for its caller, and its job is said without the words of a user (§3) | review: the first question a reader asks |
 | K11 | No second solution of a problem that has a row in §2 | review; for the walks, 01 F7 by `ridgunc lint` |
+| K13 | A module of the compiler lies in one folder: no two files in different folders say one module name. The language makes one module of the files that say one name, and a call inside a module asks no import; so such a module spans stages and law 2, which is held by the imports, is held by nothing there. Found on 2026-12-27: all seven `compose.ridgun` said `module :: compose`, so a join of stage 3 could call a join of stage 9 with no import and none of the checks saw it (shown on 1.1.68.190 by a call written so), and a join of stage 5 hid a leaf of stage 7 of the same name; `symbols`, `paths` and `layout` are said by two files each. The repair: such a file has no module line and is the module of its own file | `ridgunc lint`, on the module lines |
 
 ### What holds each rule today
 Read on 2026-12-27 from the sources, the gate, the commit hook and the history; no check was run for
@@ -303,6 +304,7 @@ not written is open work of 1.2.0 with its row in FINDINGS, and a review may not
 | K9 | Nothing: 37 functions of 14 files outside `common/compose` read the diagnostics of an `Out`, 52 times | E990 |
 | K10 | Review, as said | — |
 | K11 | Review; for the walks, lint F7 `trees walked` | — |
+| K13 | Nothing | E1026 |
 | K12 | The gate: `run-design-form.sh` | — |
 
 **Decided on 2026-12-27 for K6, K8 and K12, by the design session and not by the owner; theirs to
