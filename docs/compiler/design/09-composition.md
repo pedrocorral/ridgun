@@ -119,8 +119,8 @@ found that way, composing stages 5 and 6.)
 - The value that flows is the **first** parameter of every function; what it is read against (the
   environment, the target, the symbols) comes after. A pipe gives its value there.
 - A line that goes on ends in `->`.
-- There is no partial application: a combiner hands the other arguments through a lambda that does
-  nothing else, `(x => f x env)`.
+- There is no partial application: a combiner hands the other arguments through a lambda that holds
+  nothing but calls, `(x => f x env)`.
 - A `line` may name the result of each step and end in the constructor of what it makes (a rule of
   the grammar, 15).
 - When the code of a step encloses the code of what follows it (lowering, 13), the line is written
@@ -198,10 +198,10 @@ or a part the table does not have, stops and says so; it does not add it.
 | # | Rule | Checked by |
 |---|---|---|
 | K1 | A function is a combiner (in `compose.ridgun`) or a leaf (elsewhere), by where it is | the file it is in |
-| K2 | A combiner's body is one shape of §5: calls, lambdas that only hand arguments on, constructors; no test, arithmetic or literal | `ridgunc lint`, on S |
+| K2 | A combiner's body is one shape of §5: calls, lambdas that hold only calls, constructors; no test, arithmetic or literal; in a `choose`, no arm for what is not named | `ridgunc lint`, on S |
 | K3 | A call goes down: a leaf calls no combiner and no other leaf of its stage; level 1 imports nothing of level 2; no stage imports to its right | `ridgunc lint`, on the names of N and the import lines |
 | K4 | A function has one caller, or it is listed as general (§2) or shared (§8) | `ridgunc lint`, the call graph of the folder |
-| K5 | A stage has no cycle of calls but its declared knots | the same graph (`common/graph`) |
+| K5 | A stage has no cycle of calls but its declared knots, which are the names marked `⟲` in its tree | the same graph (`common/graph`) |
 | K6 | Each leaf that a `compose.ridgun` calls has one row in the table of contracts of the design file of its stage, and each row names a leaf that is there | the gate, by the names of both |
 | K7 | Each leaf and each general part has tests of its own: values in, values out | the test folder mirrors them |
 | K8 | Each combiner of a `compose.ridgun` is in the tree of the design file of its stage, and each name of that tree is a combiner that is there | the same check as K6 |
@@ -255,6 +255,25 @@ stage; no `compose.ridgun` holds a contract.
   Its list of differences is the list of what was built with no design. Each name of it is judged by
   the design session against the laws and then enters the tree or the table of its stage, or is
   taken out of the code. No name enters the design to make the check pass.
+
+**Decided on 2026-12-27 for K2, by the design session; the questions are the executor's, from the
+first count of the six composition files (174 of 311 functions compute, 65 are a shape of §5, 72
+could not be told by their text).**
+- **A function made only of general parts is a leaf**, whatever its form: a combiner joins functions
+  of its stage (§4), and a leaf may be written as a line. It stands in a file of leaves.
+- **A literal makes a function a leaf, with no exception for a message, a name or a number.** The
+  literal goes to the leaf that knows what it means.
+- **A node of N is built by the builder of `core` for its form** (10 names them: `core.let`,
+  `core.match`, `core.lambda`), and the number a node has before the last leaf of stage 4 numbers it
+  (03) is written in those builders and nowhere else. A function that writes `NExpr at 0 …` itself
+  holds a literal; one that calls the builder is a join. Not chosen: a second type for a node not
+  yet numbered (every type and function of N twice, for one field that one leaf fills).
+- **What K2 refuses and what it leaves.** An arm for what is not named: refused (§5, every
+  constructor named). A function that calls itself: not K2's, K5 holds it by the knots of the tree.
+  `True` or `False` handed on: a constructor, as `KRet` in 13; a flag is K10's. A lambda that holds
+  a call inside a call (`arm inner => arm join arm (lower arm kx env) inner`, 13): allowed when it
+  holds nothing but calls, since that is a line written inside out; the words of K2 said "only
+  hand arguments on" until this day and the design's own trees did not follow them.
 
 ## 10. What this stops
 | The move | Stopped by |
