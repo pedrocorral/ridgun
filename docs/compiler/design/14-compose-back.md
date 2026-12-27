@@ -100,7 +100,7 @@ names linked                             line: module keys L → pool numbers L 
 link faults                              beside: functions met L · pool met L
 
 machine code  (the pure generators)      choose on the processor: coded program, with its encoder
-└─ coded program                         line: each function: function code → code held L → object of L
+└─ coded program                         line: each function: function code → code held L → program object L
    └─ function code                      line: housed L → native items → items assembled L
       └─ native items                    line: frame held L → selected fn L
 native text  (the dump of stage 10)      each function: housed L → native items → items shown L
@@ -111,9 +111,9 @@ ll modules  (the LLVM generator)         each part of program parts L: part writ
 
 web bodies  (wasm)                       line: places given L → each function: housed L → wasm32.function code L → start function L
 
-linked file  (a file put together by addresses)   line: objects read → link → elf file L
+linked file  (a file put together by addresses)   line: objects read → image linked → file as elf L
 ├─ objects read                          each object given as bytes: parsed elf object L → gather
-└─ link                                  line: words added L → sections placed L → names placed L → image of L
+└─ image linked                          line: words added L → sections placed L → names placed L → image of L
 
 web module  (a file put together by numbers)      line: additions held L → module bytes L
 ```
@@ -141,8 +141,9 @@ the generator that ran has already decided what there is to write (an `Object` o
 `llc`, by addresses; bodies of wasm, by numbers), so a column of the row for it would say one
 fact twice, and one entry for both would take a union only to tell it apart again. (`write file`
 is also a built-in of the language.) There is one format with a writer, so `linked file` ends in
-`elf file` and chooses nothing; when Windows or macOS has its writer (07), the line ends in a
-choice on the format of the row among them.
+`file as elf` and chooses nothing; when Windows or macOS has its writer (07), the line ends in a
+choice on the format of the row among them (`file as pe`, `file as macho`). A function is not
+named `link`, `object of` or `elf file`: those begin with the name of a module (ADR-0028).
 
 ## 5. The combiners, as compiled
 The joins of the three stages were drawn again on 2026-12-27 (the trees above; E1006, E1000).
@@ -221,7 +222,7 @@ trees). The trees and the code are held together by the names, compared in the g
 | `items assembled` | a function whose slots have homes, its instructions, the encoder | its bytes with the names left to `link`, and what its homes break beside what the assembler could not write | chooses an instruction |
 | `items shown` | the same | the instructions as the dump prints them | — |
 | `code held` | the functions as assembled, in order | the section of code with each function at its line | computes an address |
-| `object of` | that section, the pool | the `Object` of the program: two sections, their names, their references | computes an address |
+| `program object` | that section, the pool | the `Object` of the program: two sections, their names, their references | computes an address |
 | `program parts` | the functions of L | them in parts, callees first, a group that calls itself whole | knows how many processors there are |
 | `ll module` | the functions of one part in linear form | IR as a value: a slot is an `alloca`, a statement its instructions | writes text |
 | `module written` | a module of IR | its text, the choices the start is to make, and what of it has no form | reads its own text back |
@@ -233,7 +234,7 @@ trees). The trees and the code are held together by the names, compared in the g
 | `sections placed` | the objects with that section, the target | each section at its address, in order by kind, aligned | — |
 | `names placed` | the sections as placed | each name at its address; the names given twice or by nobody | guesses an address |
 | `image of` | the sections and the names | the `Image` with each reference written by its `RelKind`; a size error for a value its field cannot hold | cuts a value |
-| `elf file` | an image, the processor (the number of the machine, the page) | the bytes of that one format | imports an encoder; knows another format |
+| `file as elf` | an image, the processor (the number of the machine, the page) | the bytes of that one format | imports an encoder; knows another format |
 | `additions held` | the bodies, the places, the runtime | what the program adds to each section; a size error when the table or the memory has no room | changes a section of the runtime |
 | `module bytes` | the runtime with the additions | the bytes of the module | — |
 
