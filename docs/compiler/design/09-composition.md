@@ -172,8 +172,14 @@ A drawing of the stage is therefore possible, and is part of its design (10 has 
   the lexer's `Lex`, the layout's `Levels`, the parser's `Cursor` (04) and the solver's `Solve`
   (05) hold what the pass has said so far, because every function of the pass takes and gives
   that state already. Such a state is made and ended inside one entry of its stage, and that
-  entry gives what was said in an `Out`. A type that another stage reads holds no diagnostic,
-  and no function makes an `Out` in order to move its sayings into a state.
+  entry gives what was said in an `Out`. And at a node of a tree, said of that node: the node of
+  S that did not read holds its fault, and a `Meaning` of N holds what was said of a reading not
+  yet chosen; who reads the tree says them.
+  **Trees whose nodes may hold what was said of them:** S; N.
+  (The lint reads that sentence: a tree is the types declared in its module, `surface` for S and
+  `core` for N, by 02.) Any other type that a file of another stage's folder reads holds no
+  diagnostic, directly or through a type that is not of those trees; and no function makes an
+  `Out` in order to move its sayings into a state.
   One function opens an `Out`: `parted`, which gives the value and the diagnostics,
   never prints and never drops one of them; the driver calls it where it prints, and nothing of a
   stage does (K9; decided 2026-12-27, FINDINGS E990: the driver read the field in 15 places and the
