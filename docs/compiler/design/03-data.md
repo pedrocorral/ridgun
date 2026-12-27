@@ -377,6 +377,15 @@ type Home  = InReg RegKind Int | InFrame Int | SavedIn Int -- one for each slot 
              -- its own for the save (every reader of L would learn it); a count in `LFn` of how many
              -- of the last slots are such words (it says by position what the home says by name).
 type RegKind = ForWord | ForReal
+type LinkName = FnLink MName | ClosureLink MName Int | LoopIn LinkName Int | PoolLink Int | Unlaid String
+             -- `ClosureLink f k`: the second entry of `f`, reached through a function value that
+             -- took k values (16 R8: it reads them from the value and calls the first). **A function
+             -- value is entered by the function and the number of parts it took**, so a function
+             -- has one such entry for each k. Until 2026-12-27 the case held the function alone:
+             -- a program with `f` given as a value and also `f a` had one entry for both, with the
+             -- count of the one made first, and the other read parts that were not there (FINDINGS
+             -- E1019: a wrong answer by both generators since 1.1.68.158). The type now cannot
+             -- say that fault, so the verifier of L has no rule for it.
 type LStmt = Set Slot LExpr | Store LAddr LOperand | CallRt RuntimeSym [LOperand] (Maybe Slot)
            | CallFn LinkName [LOperand] (Maybe Slot) | CallPtr LOperand [LOperand] (Maybe Slot)
            | Block Label [LStmt] | Repeat Label [LStmt] | If LCond [LStmt] [LStmt]
