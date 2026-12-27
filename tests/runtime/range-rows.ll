@@ -1,11 +1,11 @@
 ; ============================================================
 ; tests/runtime/range-rows.ll
 ; What the rows of the registry say of a range of items (`RangeFact`, common/builtins; design 16 R21), asked of the
-; functions of the runtime themselves: the compiler believes these six facts, and no walk of a program can see them.
-;   R1 half way: the number given is not under the first nor past the second, and is the first only when the two are one or
-;      follow each other; the middle of the two, rounded down, for numbers of any size, under 0 too
-;   R2 offer: a function offered runs once, whoever runs it: 4 000 pieces, 32 on offer at a time
-;   R3 finish: when it returns, the piece has ended: its last write is there, and nothing of it comes later
+; functions of the runtime themselves: the compiler believes these facts, and no walk of a program can see them.
+;   R1 part taken: with nobody beside, the parts of a range given back in the middle now and then are its places in their order, each in one
+;      part, none before the first number nor past the second, for ranges of 0 to 4 100 places and numbers under 0; none is left after the last
+;   R2 range offered: a function offered with 32 places runs each once, whoever runs it, in 125 ranges, places given back or not
+;   R3 range ended: when it returns every place has ended: its last write is there, and nothing of it comes later
 ;   R4 page opened: every byte of a block whose places are set is as it was, each page opened again and again, alone
 ;      and while another thread writes that same page; and on a block not set, which stays so
 ;   R5 block made: it has as many places as asked, is held once and begins where its vector does; nothing is let go when its
@@ -14,13 +14,17 @@
 ;   R7 the end of a list whose items were taken, for each place its vector may keep before it: those before go, those taken stay
 ;   R8 list owned: said of a list one holder has, with a vector of its own; not when either has another holder, nor of one that begins past the
 ;      first place of its vector when that is asked
-; R2, R3 and the second part of R4 ask for a second thread: on a target that has none, or with one processor, a line says they were
-; not asked. Run: sh tests/runtime/run-range-rows.sh
+; The second part of R4 asks for a second thread: on a target that has none, or with one processor, a line says it was
+; not asked, and R2 and R3 are then of one thread. Run: sh tests/runtime/run-range-rows.sh
 ; ============================================================
 
-declare i64 @rg_half_way(i64, i64)
-declare i64 @rg_offer(i64)
-declare i64 @rg_finish(i64)
+declare i64 @rg_range_offered(i64, i64, i64, i64)
+declare i64 @rg_part_taken(i64)
+declare i64 @rg_repr_part_first_offset()
+declare i64 @rg_repr_part_end_offset()
+declare i64 @rg_rest_given_back(i64, i64)
+declare i64 @rg_range_ended(i64)
+declare i64 @rg_repr_false()
 declare i64 @rg_pages_spanned(i64)
 declare i64 @rg_page_opened(i64, i64)
 declare i64 @rg_block_made(i64)
@@ -56,14 +60,6 @@ declare void @__rg_pal_exit(i64)
 @msg_fail = private constant [8 x i8] c"FAILED R"
 @msg_not = private constant [11 x i8] c"not asked R"
 @msg_all = private constant [11 x i8] c"all passed\0A"
-
-; Pairs of numbers, the first never the greater: one number, two that follow each other, about 0, and past 63 bits.
-@pairs = private constant [13 x [2 x i64]] [
-  [2 x i64] [i64 0, i64 0], [2 x i64] [i64 7, i64 7], [2 x i64] [i64 0, i64 1], [2 x i64] [i64 7, i64 8], [2 x i64] [i64 0, i64 1000001],
-  [2 x i64] [i64 -8, i64 -7], [2 x i64] [i64 -9, i64 4], [2 x i64] [i64 4611686018427387903, i64 4611686018427387904],
-  [2 x i64] [i64 4611686018427387904, i64 9223372036854775807], [2 x i64] [i64 9223372036854775806, i64 9223372036854775807],
-  [2 x i64] [i64 -9223372036854775808, i64 -9223372036854775807], [2 x i64] [i64 -9223372036854775808, i64 9223372036854775807],
-  [2 x i64] [i64 -4611686018427387905, i64 -4611686018427387904]]
 
 ; What the pieces write: how many times each ran, and how far it has come.
 @ran = internal global [32 x i64] zeroinitializer
@@ -126,32 +122,89 @@ define internal i64 @piece(i64 %code, i64 %i) {
   ret i64 %o
 }
 
+; The word that lies `at` bytes into the value v.
+define internal i64 @word_of(i64 %v, i64 %at) {
+  %a = add i64 %v, %at
+  %p = inttoptr i64 %a to ptr
+  %w = load i64, ptr %p, align 8
+  ret i64 %w
+}
+
 ; ── R1 ──────────────────────────────────────────────
+; The code of a range nobody else comes to: it is never run.
+define tailcc i64 @no_place(i64 %f, i64 %a, i64 %b) {
+  call void @report(i1 false, i64 1)
+  ret i64 0
+}
+
+; The range from %lo of %n places, taken by its thread alone before any worker can: whether its parts are its places, in their order. A part of two places
+; or more gives back all but its first when the number of its first is even.
+define internal i1 @in_order(i64 %lo, i64 %n) {
+entry:
+  %f = call i64 @piece(i64 ptrtoint (ptr @no_place to i64), i64 0)
+  %hi = add i64 %lo, %n
+  %lv = call i64 @rg_box_int(i64 %lo)
+  %hv = call i64 @rg_box_int(i64 %hi)
+  %no = call i64 @rg_repr_false()
+  %r = call i64 @rg_range_offered(i64 %lv, i64 %hv, i64 %no, i64 %f)
+  br label %ask
+ask:
+  %at = phi i64 [ %lo, %entry ], [ %b, %all ], [ %a1, %back ]
+  %w = call i64 @rg_part_taken(i64 %r)
+  %yes = call i64 @rg_repr_true()
+  %some = icmp eq i64 %w, %yes
+  br i1 %some, label %part, label %over
+part:
+  %af = call i64 @rg_repr_part_first_offset()
+  %a = call i64 @word_of(i64 %r, i64 %af)
+  %be = call i64 @rg_repr_part_end_offset()
+  %b = call i64 @word_of(i64 %r, i64 %be)
+  %next = icmp eq i64 %a, %at
+  %full = icmp slt i64 %a, %b
+  %in = icmp sle i64 %b, %hi
+  %ok1 = and i1 %next, %full
+  %ok2 = and i1 %ok1, %in
+  br i1 %ok2, label %cut, label %bad
+cut:
+  %a1 = add i64 %a, 1
+  %more = icmp slt i64 %a1, %b
+  %odd = and i64 %a, 1
+  %even = icmp eq i64 %odd, 0
+  %gives = and i1 %more, %even
+  br i1 %gives, label %back, label %all
+back:
+  %a1v = call i64 @rg_box_int(i64 %a1)
+  %u = call i64 @rg_rest_given_back(i64 %r, i64 %a1v)
+  br label %ask
+all:
+  br label %ask
+over:
+  %e = call i64 @rg_range_ended(i64 %r)
+  %dr = call i64 @rg_value_dec(i64 %r)
+  %whole = icmp eq i64 %at, %hi
+  ret i1 %whole
+bad:
+  ret i1 false
+}
+
+@starts = private constant [3 x i64] [i64 0, i64 -9, i64 1000001]
+@counts = private constant [8 x i64] [i64 0, i64 1, i64 2, i64 3, i64 7, i64 64, i64 1000, i64 4100]
 define internal i1 @r1() {
 entry:
   br label %loop
 loop:
   %i = phi i64 [ 0, %entry ], [ %i1, %fine ]
-  %more = icmp slt i64 %i, 13
+  %more = icmp slt i64 %i, 24
   br i1 %more, label %body, label %good
 body:
-  %lp = getelementptr inbounds [13 x [2 x i64]], ptr @pairs, i64 0, i64 %i, i64 0
-  %hp = getelementptr inbounds [13 x [2 x i64]], ptr @pairs, i64 0, i64 %i, i64 1
-  %lo = load i64, ptr %lp, align 8
-  %hi = load i64, ptr %hp, align 8
-  %lv = call i64 @rg_box_int(i64 %lo)
-  %hv = call i64 @rg_box_int(i64 %hi)
-  %mv = call i64 @rg_half_way(i64 %lv, i64 %hv)
-  %m = call i64 @rg_int_of(i64 %mv)
-  %dl = call i64 @rg_value_dec(i64 %lv)
-  %dh = call i64 @rg_value_dec(i64 %hv)
-  %dm = call i64 @rg_value_dec(i64 %mv)
-  ; what lies between the two, counted from the first: a word of no sign holds it
-  %far = sub i64 %hi, %lo
-  %from = sub i64 %m, %lo
-  %half = lshr i64 %far, 1
-  %middle = icmp eq i64 %from, %half
-  br i1 %middle, label %fine, label %bad
+  %s = urem i64 %i, 3
+  %c = udiv i64 %i, 3
+  %sp = getelementptr inbounds [3 x i64], ptr @starts, i64 0, i64 %s
+  %cp = getelementptr inbounds [8 x i64], ptr @counts, i64 0, i64 %c
+  %lo = load i64, ptr %sp, align 8
+  %n = load i64, ptr %cp, align 8
+  %ok = call i1 @in_order(i64 %lo, i64 %n)
+  br i1 %ok, label %fine, label %bad
 fine:
   %i1 = add i64 %i, 1
   br label %loop
@@ -162,11 +215,9 @@ bad:
 }
 
 ; ── R2 and R3 ───────────────────────────────────────
-; The piece i: it counts that it ran, then comes to 200 a number at a time, for the thread that finishes it to see it on its way.
-define tailcc i64 @piece_runs(i64 %f) {
+; Place i: it counts that it ran, then comes to 200 a number at a time, for the thread that ends the range to see it on its way.
+define internal void @place_run(i64 %i) {
 entry:
-  %iv = call i64 @rg_part(i64 %f, i64 0)
-  %i = call i64 @rg_int_of(i64 %iv)
   %rp = getelementptr inbounds [32 x i64], ptr @ran, i64 0, i64 %i
   %o = atomicrmw add ptr %rp, i64 1 monotonic
   %cp = getelementptr inbounds [32 x i64], ptr @come, i64 0, i64 %i
@@ -178,57 +229,92 @@ loop:
   %more = icmp sle i64 %n1, 200
   br i1 %more, label %loop, label %done
 done:
+  ret void
+}
+
+; The places from one number to another: what a worker that takes some runs.
+define tailcc i64 @places_run(i64 %f, i64 %av, i64 %bv) {
+entry:
+  %a = call i64 @rg_int_of(i64 %av)
+  %b = call i64 @rg_int_of(i64 %bv)
+  br label %loop
+loop:
+  %i = phi i64 [ %a, %entry ], [ %i1, %body ]
+  %more = icmp slt i64 %i, %b
+  br i1 %more, label %body, label %done
+body:
+  call void @place_run(i64 %i)
+  %i1 = add i64 %i, 1
+  br label %loop
+done:
   ret i64 0
 }
 
-; 125 rounds of 32 pieces offered, then finished, the newest first; 0 when each ran once and had ended, 2 when one ran otherwise than once, 3
+; 125 ranges of 32 places, each offered, taken by parts and ended; 0 when each place ran once and had ended, 2 when one ran otherwise than once, 3
 ; when one had not ended.
 define internal i64 @pieces_run() {
 entry:
-  %hs = alloca [32 x i64], align 8
+  %f = call i64 @piece(i64 ptrtoint (ptr @places_run to i64), i64 0)
   br label %round
 round:
   %r = phi i64 [ 0, %entry ], [ %r1, %next ]
   %rm = icmp slt i64 %r, 125
-  br i1 %rm, label %offers, label %good
-offers:
-  %i = phi i64 [ 0, %round ], [ %i1, %offered ]
-  %im = icmp slt i64 %i, 32
-  br i1 %im, label %offered, label %ends
-offered:
-  %rp = getelementptr inbounds [32 x i64], ptr @ran, i64 0, i64 %i
-  store atomic i64 0, ptr %rp monotonic, align 8
-  %cp = getelementptr inbounds [32 x i64], ptr @come, i64 0, i64 %i
-  store volatile i64 0, ptr %cp, align 8
-  %f = call i64 @piece(i64 ptrtoint (ptr @piece_runs to i64), i64 %i)
-  %h = call i64 @rg_offer(i64 %f)
-  %df = call i64 @rg_value_dec(i64 %f)
-  %hp = getelementptr inbounds [32 x i64], ptr %hs, i64 0, i64 %i
-  store i64 %h, ptr %hp, align 8
-  %i1 = add i64 %i, 1
-  br label %offers
-ends:
-  %j = phi i64 [ 31, %offers ], [ %j1, %ended ]
-  %jm = icmp sge i64 %j, 0
-  br i1 %jm, label %end, label %looks
+  br i1 %rm, label %offer, label %good
+offer:
+  call void @llvm.memset.p0.i64(ptr align 8 @ran, i8 0, i64 256, i1 false)
+  %lv = call i64 @rg_box_int(i64 0)
+  %hv = call i64 @rg_box_int(i64 32)
+  %no = call i64 @rg_repr_false()
+  %fg = call i64 @rg_value_inc(i64 %f)
+  %h = call i64 @rg_range_offered(i64 %lv, i64 %hv, i64 %no, i64 %f)
+  br label %ask
+ask:
+  %w = call i64 @rg_part_taken(i64 %h)
+  %yes = call i64 @rg_repr_true()
+  %some = icmp eq i64 %w, %yes
+  br i1 %some, label %part, label %end
+part:
+  %af = call i64 @rg_repr_part_first_offset()
+  %a = call i64 @word_of(i64 %h, i64 %af)
+  %be = call i64 @rg_repr_part_end_offset()
+  %b = call i64 @word_of(i64 %h, i64 %be)
+  %a1 = add i64 %a, 1
+  %more = icmp slt i64 %a1, %b
+  %odd = and i64 %r, 1
+  %gives = icmp eq i64 %odd, 1
+  %cut = and i1 %more, %gives
+  br i1 %cut, label %back, label %all
+back:
+  %a1v = call i64 @rg_box_int(i64 %a1)
+  %u = call i64 @rg_rest_given_back(i64 %h, i64 %a1v)
+  call void @place_run(i64 %a)
+  br label %ask
+all:
+  %av = call i64 @rg_box_int(i64 %a)
+  %bv = call i64 @rg_box_int(i64 %b)
+  %x = call tailcc i64 @places_run(i64 %f, i64 %av, i64 %bv)
+  br label %ask
 end:
-  %ep = getelementptr inbounds [32 x i64], ptr %hs, i64 0, i64 %j
-  %e = load i64, ptr %ep, align 8
-  %u = call i64 @rg_finish(i64 %e)
-  %du = call i64 @rg_value_dec(i64 %u)
-  %de = call i64 @rg_value_dec(i64 %e)
+  %e = call i64 @rg_range_ended(i64 %h)
+  %dh = call i64 @rg_value_dec(i64 %h)
+  br label %ends
+ends:
+  %j = phi i64 [ 0, %end ], [ %j1, %ended ]
+  %jm = icmp slt i64 %j, 32
+  br i1 %jm, label %came, label %looks
+came:
   %gp = getelementptr inbounds [32 x i64], ptr @come, i64 0, i64 %j
   %g = load volatile i64, ptr %gp, align 8
   %there = icmp eq i64 %g, 200
   store volatile i64 0, ptr %gp, align 8
   br i1 %there, label %ended, label %early
 ended:
-  %j1 = sub i64 %j, 1
+  %j1 = add i64 %j, 1
   br label %ends
 early:
   ret i64 3
 looks:
-  ; every piece has ended: none writes where 0 was put, and none ran again
+  ; every place has ended: none writes where 0 was put, and none ran again
   %k = phi i64 [ 0, %ends ], [ %k1, %quiet ]
   %km = icmp slt i64 %k, 32
   br i1 %km, label %look, label %next
@@ -251,6 +337,7 @@ next:
   %r1 = add i64 %r, 1
   br label %round
 good:
+  %df = call i64 @rg_value_dec(i64 %f)
   ret i64 0
 }
 
@@ -331,7 +418,7 @@ done:
 ; The other thread: it writes the even places of the block kept in @shared, round after round, until told to end.
 @shared = internal global i64 0
 @places = internal global i64 0
-define tailcc i64 @writer(i64 %f) {
+define tailcc i64 @writer(i64 %f, i64 %from, i64 %to) {
 entry:
   %v = load i64, ptr @shared, align 8
   %n = load i64, ptr @places, align 8
@@ -360,11 +447,11 @@ entry:
   %first = call i64 @rg_list_at(i64 %v, i64 0)
   %next = call i64 @rg_list_at(i64 %v, i64 %n)
   %last = sub i64 %next, 1
-  %pf = udiv i64 %first, %pb
+  %header = sub i64 %first, 1
+  %ph = udiv i64 %header, %pb
   %pl = udiv i64 %last, %pb
-  %pd = sub i64 %pl, %pf
-  %pages = add i64 %pd, 1
-  ; the pages a program is told of: those the block lies in, or none where nobody comes beside
+  %pages = sub i64 %pl, %ph
+  ; the pages a program is told of: those the block lies in past the one its header ends in, or none where nobody comes beside
   %sv = call i64 @rg_pages_spanned(i64 %v)
   %s = call i64 @rg_int_of(i64 %sv)
   %threads = call i1 @__rg_pal_has_threads()
@@ -385,11 +472,13 @@ beside:
   store i64 %v, ptr @shared, align 8
   store i64 %n, ptr @places, align 8
   %f = call i64 @piece(i64 ptrtoint (ptr @writer to i64), i64 0)
-  %h = call i64 @rg_offer(i64 %f)
-  %df = call i64 @rg_value_dec(i64 %f)
+  %zero = call i64 @rg_box_int(i64 0)
+  %oneplace = call i64 @rg_box_int(i64 1)
+  %no = call i64 @rg_repr_false()
+  %h = call i64 @rg_range_offered(i64 %zero, i64 %oneplace, i64 %no, i64 %f)
   br label %waits
 waits:
-  ; the piece is taken by a worker: finished here before, it would never end
+  ; the one place is taken by a worker: taken here before, it would never end
   %b = load atomic i64, ptr @begun acquire, align 8
   %up = icmp eq i64 %b, 1
   br i1 %up, label %opens, label %yields
@@ -403,8 +492,8 @@ opens:
   br i1 %enough, label %ends, label %opens
 ends:
   store atomic i64 1, ptr @over release, align 8
-  %u = call i64 @rg_finish(i64 %h)
-  %du = call i64 @rg_value_dec(i64 %u)
+  %none = call i64 @rg_part_taken(i64 %h)
+  %u = call i64 @rg_range_ended(i64 %h)
   %dh = call i64 @rg_value_dec(i64 %h)
   %rl = load atomic i64, ptr @rounds acquire, align 8
   %even = call i1 @stand(i64 %v, i64 0, i64 %n, i64 2, i64 %rl)

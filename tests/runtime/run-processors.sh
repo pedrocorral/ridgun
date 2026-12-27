@@ -14,7 +14,8 @@
 #   falls on both. The middle of thirty is taken: with a thread more than there are processors the least time is good and
 #   the middle is not (FINDINGS E829).
 #   The same on a table, where it lies: along its rows by an operation on a group, along them by a function of the program, and
-#   on each element: 65 536 rows and 262 144, on one processor and on eight. A row takes less than a nanosecond there, so what a
+#   on each element: 65 536 rows and 262 144, on one processor, two, four and
+#   eight. A row takes less than a nanosecond there, so what a
 #   piece asks between two rows is seen (FINDINGS E896, E897). The making of a piece is some thousand instructions whatever the
 #   table: a table of a few thousand rows is not asked.
 #   The sharing: `||map` whose pieces cost, on two processors, four and eight. With W the time of `map` for the same work on
@@ -30,16 +31,22 @@
 #   The pieces that cost after light ones: four pieces of some 25 ms, each round after 2 000 ranges of eight light pieces whose work the
 #   compiler does not know, on eight processors: the middle of twelve rounds is at most 1.5 times one piece done alone. A thread that began a
 #   piece with others left that no worker could see took twice (FINDINGS E951).
-#   The light pieces nothing weighs: a function held in a record, which of two is known in the run alone, over 8 numbers 200 000 times and over
-#   100 000 once, by `map` and by `||map`, on one processor, two, four and eight: the middle of nine rounds is at most 1.1 times and 100 ns a
-#   call, the fixed cost FR-COMP-047 gives (point 15 and AC-12; FINDINGS E952).
+#   The light pieces nothing weighs, over 8 numbers 200 000 times and over 100 000 once, by `map` and by `||map`, on one processor, two, four and
+#   eight, the middle of nine rounds: a function that calls itself to a depth the run alone knows, at most 1.1 times and 100 ns a call; a function held in a
+#   record, which of two is known in the run alone, at most 1.1 times, 100 ns a call and 10 ns a place, as whether it waits is asked of nobody (FR-COMP-047
+#   point 15 and AC-12; FINDINGS E952).
+#   The pieces that wait, on one processor: `||map` over eight numbers of a piece that sleeps 20 ms takes at most 1.5 times one piece; and `||` lines, two, three
+#   and five, of which one waits for what a later one sends, all end, whether it waits for the reply of a step that waits or asks in a loop and sleeps between.
+#   A thread that waits holds no processor, so each place left must lie where another thread takes it before the first is begun (16 R15).
+#   The word a thread reads to know that a processor is free, in the table: as many atomic reads in the text for LLVM after `opt` as before it. A plain read may
+#   be taken out of the round, which then never asks again (FINDINGS E935, E956).
 #   What a thread runs while it waits for a piece (three processors): the first thread waits for a piece a worker took, while a
 #   piece of another thread lies on offer that waits for the message the first sends after its group. It must not run that
 #   piece on top of its own wait: the message would never be sent (FINDINGS E841). In both orders of the two lines.
-#   The offers of a range nobody helps with: `||map` over 1 000 and over 1 000 000 numbers, on one processor, offers at most
-#   10 and 20 pieces for the numbers, the halvings of the range, so the lock of the offers is taken that many times and not for each piece
-#   (16 R15), and before them the halvings of the pages of the list it makes, a range of their own. A map in place of a tensor makes
-#   no block, so its numbers alone are counted, by a function that calls itself, asked about before each. tests/runtime/offers.ll counts them, put before `rg_offer` as the program is linked.
+#   The offers of a range nobody helps with, on one processor: `||map` over 1 000 and over 1 000 000 numbers offers none, as no processor is free
+#   for its places; and when a place may wait, which none does here, the range is offered whole and once, whatever its length (16 R15), so the lock of the ranges is
+#   taken for it twice and not for each place. On two processors, one of them free, 1 000 light places are within one stretch and are not offered, and
+#   1 000 000 are. tests/runtime/offers.ll counts them, put before `rg_range_offered` as the program is linked.
 # Run from the repository root:  sh tests/runtime/run-processors.sh   RIDGUNC=/path
 set -u
 ulimit -v 6000000
@@ -347,6 +354,94 @@ fn :: asked Int => Int
 fn :: main => ()
       main =  rounds 9 (asked 1) (told (list len (cli args))) (numbers (asked 2) [])
 R
+sed 's/^fn :: main => ()$/-- the depth is the number of the arguments\nfn :: deep Int Int => Int\n      deep k x =  worked k x 7\n\n&/
+  s/^fn :: in turn Int Told/fn :: in turn Int Int/; s/^fn :: shared Int Told/fn :: shared Int Int/; s/^fn :: rounds Int Int Told/fn :: rounds Int Int Int/
+  s/(tl_does t)/(x => deep t x)/; s/(told (list len (cli args)))/((list len (cli args)) - 2)/' "$tmp/weighed.ridgun" > "$tmp/deep.ridgun"
+grep -q 'map (x => deep t x)' "$tmp/deep.ridgun" || bad "the function whose depth the run knows was not written"
+cat > "$tmp/slept.ridgun" <<'R'
+fn :: slept Int => Int
+      slept n =
+        sys sleep ms 20
+        n * 2
+
+fn :: timed Int => ()
+      timed 0 =  ()
+      timed k =
+        t0 = sys time ns
+        a = slept 1
+        t1 = sys time ns
+        ys = [1, 2, 3, 4, 5, 6, 7, 8] ||map (n => slept n)
+        t2 = sys time ns
+        echo "seq {t1 - t0} {a}"
+        echo "par {t2 - t1} {ys fold (x y => x + y) 0}"
+        timed (k - 1)
+
+fn :: main => ()
+      main =  timed 9
+R
+cat > "$tmp/lines.ridgun" <<'R'
+fn :: opened Int Int => Int
+      opened s m =  s + m
+
+-- n, once the gate has let that many through
+fn :: open for (Agent Int Int Int) Int => Int
+      open for gate n =
+        | (agent state gate) >= n => n
+        | otherwise => asked again gate n
+
+fn :: asked again (Agent Int Int Int) Int => Int
+      asked again gate n =
+        sys sleep ms 1 -> ()
+        open for gate n
+
+-- n more let through
+fn :: more let through (Agent Int Int Int) Int => Int
+      more let through gate n =
+        ask n to gate -> ()
+        n
+
+-- as `open for`, by the reply of a step that waits, or here
+fn :: passed String (Agent Int Int Int) Int => Int
+      passed "reply" gate n =  receive from (send n to (agent (open for gate)))
+      passed _ gate n =  open for gate n
+
+fn :: gates => Agent Int Int Int
+      gates =  agent opened 0
+
+fn :: two lines String => Int
+      two lines how =
+        gate = gates
+        || passed how gate 1 -> a
+        || more let through gate 1 -> b
+        a * 10 + b
+
+fn :: three lines String => Int
+      three lines how =
+        gate = gates
+        || passed how gate 2 -> a
+        || passed how gate 2 -> b
+        || more let through gate 2 -> c
+        a * 100 + b * 10 + c
+
+fn :: five lines String => Int
+      five lines how =
+        gate = gates
+        || passed how gate 0 -> a
+        || passed how gate 1 -> b
+        || more let through gate 1 -> c
+        || passed how gate 3 -> d
+        || more let through gate 2 -> e
+        a * 10000 + b * 1000 + c * 100 + d * 10 + e
+
+fn :: rounds String Int => ()
+      rounds _ 0 =  ()
+      rounds how k =
+        echo (two lines how) (three lines how) (five lines how)
+        rounds how (k - 1)
+
+fn :: main => ()
+      main =  rounds ((cli args)[1]) 20
+R
 cat > "$tmp/after.ridgun" <<'R'
 fn :: worked Int Int Int => Int
       worked 0 _ acc =  acc
@@ -475,11 +570,16 @@ fn :: main => ()
         ys = xs ||map (x => x + 1)
         echo (list len ys)
 R
-cat > "$tmp/placed.ridgun" <<'R'
-fn :: even from Int => Int
-      even from x =
-        | x % 2 == 0 => x
-        | otherwise => 2 + (even from (x - 1))
+cat > "$tmp/waited.ridgun" <<'R'
+fn :: raised Int => Int
+      raised x =
+        | x < 0 => slept x
+        | otherwise => x + 1
+
+fn :: slept Int => Int
+      slept x =
+        sys sleep ms 1 -> ()
+        x
 
 fn :: long as [String] => Int
       long as (_:n:_) =  str to int n
@@ -489,30 +589,32 @@ fn :: main => ()
       main =
         n = long as (cli args)
         t = Tensor[Int * n] with 7
-        t ||map even from in place -> ()
+        t ||map raised in place -> ()
         echo ((tensor sum t) / 8)
 R
 mkdir -p "$tmp/tools"
 ld=$(command -v ld) || exit 1
 llc -O2 -filetype=obj tests/runtime/offers.ll -o "$tmp/offers.o" || exit 1
-printf '#!/bin/sh\nexec "%s" --wrap=rg_offer "$@" "%s"\n' "$ld" "$tmp/offers.o" > "$tmp/tools/ld"
+printf '#!/bin/sh\nexec "%s" --wrap=rg_range_offered "$@" "%s"\n' "$ld" "$tmp/offers.o" > "$tmp/tools/ld"
 chmod +x "$tmp/tools/ld"
-# the halvings of so many
-halvings() { awk -v n="$1" 'BEGIN { for (h = 0; n > 1; h++) n = int((n + 1) / 2); print h }'; }
-for p in placed ranged; do
+for p in ranged waited; do
 if PATH="$tmp/tools:$PATH" RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build "$tmp/$p.ridgun" -o "$tmp/$p" --quiet --target x86_64-linux > "$tmp/log" 2>&1; then
+  case $p in ranged) want=0; what="cost and do not wait" ;; *) want=1; what="may wait" ;; esac
   for n in 1000 1000000; do
-    # the pages of 2 MiB a list of n numbers may lie in: as many as it fills, and one more
-    case $p in placed) pages=0 ;; *) pages=$((n * 8 / 2097152 + 2)) ;; esac
-    most=$(($(halvings $n) + $(halvings $pages)))
-    # an addition to each of 1 000 numbers is known to lie within one stretch, so nothing of it is offered (16 R18)
-    case "$p $n" in "ranged 1000") least=0 ;; *) least=1 ;; esac
     got=$(timeout 30 taskset -c "$one" "$tmp/$p" "$n" 2> "$tmp/letters"); st=$?; offers=$(wc -c < "$tmp/letters")
-    if [ "$st" -eq 0 ] && [ "$got" = "$n" ] && [ "$offers" -ge "$least" ] && [ "$offers" -le "$most" ]; then echo "ok    a range of $n pieces nobody helps with, and $pages pages of its list: $offers offers, $least at least and $most at most"
-    else bad "a range of $n pieces nobody helps with, and $pages pages of its list: status $st, $offers offers, $least at least and $most at most, said $(printf %s "$got")"; fi
+    if [ "$st" -eq 0 ] && [ "$got" = "$n" ] && [ "$offers" -eq "$want" ]; then echo "ok    a range of $n places that $what, nobody beside: offered $offers times"
+    else bad "a range of $n places that $what, nobody beside: status $st, offered $offers times and not $want, said $(printf %s "$got")"; fi
   done
 else bad "the range with its offers counted ($p) does not build: $(cat "$tmp/log")"; fi
 done
+if [ "$two" != "$one" ] && [ -x "$tmp/ranged" ]; then
+  for n in 1000 1000000; do
+    got=$(timeout 30 taskset -c "$two" "$tmp/ranged" "$n" 2> "$tmp/letters"); st=$?; offers=$(wc -c < "$tmp/letters")
+    case $n in 1000) held=$([ "$offers" -eq 0 ] && echo yes); what="within one stretch" ;; *) held=$([ "$offers" -ge 1 ] && echo yes); what="longer than a stretch" ;; esac
+    if [ "$st" -eq 0 ] && [ "$got" = "$n" ] && [ "$held" = yes ]; then echo "ok    a range of $n light places, $what, a processor free: offered $offers times"
+    else bad "a range of $n light places, $what, a processor free: status $st, offered $offers times, said $(printf %s "$got")"; fi
+  done
+fi
 
 for target in x86_64-linux x86_64-elf; do
   for p in outside outsideb; do
@@ -522,7 +624,7 @@ for target in x86_64-linux x86_64-elf; do
     if [ "$st" -eq 0 ] && [ "$got" = "30 1 3" ]; then echo "ok    a thread that waits for a piece, $p, $target: it runs nothing from outside it"
     else bad "a thread that waits for a piece, $p, $target: status $st, $(printf %s "$got")"; fi
   done
-  for p in waits maps rows costs light weighed after; do
+  for p in waits maps rows costs light weighed deep slept lines after; do
     RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build "$tmp/$p.ridgun" -o "$tmp/$p" --quiet --target "$target" > "$tmp/log" 2>&1 || {
       bad "$p ($target) does not build: $(cat "$tmp/log")"; continue 2; }
   done
@@ -544,7 +646,7 @@ for target in x86_64-linux x86_64-elf; do
     said="\`||map\` on $n processors ($target): $par ns, \`map\` $seq ns, at most 1.1 times"
     if [ $((par * 10)) -le $((seq * 11)) ]; then echo "ok    $said"; else bad "$said"; fi
   done
-  for n in 1 8; do
+  for n in 1 2 4 8; do
     if [ "$(echo "$cores" | wc -w)" -lt "$n" ]; then echo "left  $n processors: this machine gives fewer cores"; continue; fi
     for run in "65536 group" "65536 row" "65536 item" "262144 group" "262144 row" "262144 item"; do
       rows=${run% *}; how=${run#* }
@@ -573,22 +675,50 @@ for target in x86_64-linux x86_64-elf; do
   done
   for n in 1 2 4 8; do
     if [ "$(echo "$cores" | wc -w)" -lt "$n" ]; then echo "left  $n processors: this machine gives fewer cores"; continue; fi
-    for run in "200000 8" "1 100000"; do
-      timeout 120 taskset -c "$(first "$n")" "$tmp/weighed" $run > "$tmp/times"
+    for asks in "200000 8 weighed 10" "1 100000 weighed 10" "200000 8 deep 0" "1 100000 deep 0"; do
+      set -- $asks
+      timeout 120 taskset -c "$(first "$n")" "$tmp/$3" "$1" "$2" > "$tmp/times"
       for w in seq par; do sed -n "s/^$w \([0-9]*\) [0-9]*$/\1/p" "$tmp/times" | sort -n | sed -n 5p > "$tmp/$w"; done
       seq=$(cat "$tmp/seq"); par=$(cat "$tmp/par")
-      case $seq$par in ''|*[!0-9]*) bad "the light pieces nothing weighs on $n processors ($target) gave no times"; continue ;; esac
-      said="light pieces nothing weighs, ranges and pieces $run, on $n processors ($target): $par ns, \`map\` $seq ns, at most 1.1 times and 100 ns a call"
-      if [ $((par * 10)) -le $((seq * 11 + 1000 * ${run% *})) ]; then echo "ok    $said"; else bad "$said"; fi
+      case $seq$par in ''|*[!0-9]*) bad "the light pieces nothing weighs ($3) on $n processors ($target) gave no times"; continue ;; esac
+      said="light pieces nothing weighs ($3), ranges and pieces $1 $2, on $n processors ($target): $par ns, \`map\` $seq ns, at most 1.1 times, 100 ns a call and $4 ns a place"
+      if [ $((par * 10)) -le $((seq * 11 + 1000 * $1 + 10 * $4 * $1 * $2)) ]; then echo "ok    $said"; else bad "$said"; fi
     done
+  done
+  # A program of another turns on one of the two. The word of the processors free is of this program alone, so a worker is called to that processor and shares it
+  # with the thread that called it, or with the other program. No requirement gives a bar for such a load, and this is none: 300 ns a call is a guard, that the
+  # runtime whose workers do not give way before they look (440) does not come back, set at what 1.1.68.187 took there by LLVM (267 to 294; FINDINGS E960)
+  if [ "$(echo "$cores" | wc -w)" -lt 2 ]; then echo "left  2 processors: this machine gives fewer cores"
+  else
+    timeout 60 taskset -c "$(first 2 | cut -d, -f2)" sh -c 'while :; do :; done' & other=$!
+    timeout 60 taskset -c "$(first 2)" "$tmp/deep" 200000 8 > "$tmp/times"
+    kill "$other"; wait "$other" 2> /dev/null
+    for w in seq par; do sed -n "s/^$w \([0-9]*\) [0-9]*$/\1/p" "$tmp/times" | sort -n | sed -n 5p > "$tmp/$w"; done
+    seq=$(cat "$tmp/seq"); par=$(cat "$tmp/par")
+    case $seq$par in ''|*[!0-9]*) bad "the light pieces beside a program of another ($target) gave no times" ;; *)
+      said="light pieces nothing weighs, 200000 ranges of 8, on 2 processors of which another program turns on one ($target): $par ns, \`map\` $seq ns, at most 1.1 times and 300 ns a call"
+      if [ $((par * 10)) -le $((seq * 11 + 3000 * 200000)) ]; then echo "ok    $said"; else bad "$said"; fi ;; esac
+  fi
+  timeout 120 taskset -c "$one" "$tmp/slept" > "$tmp/times"
+  for w in seq par; do sed -n "s/^$w \([0-9]*\) [0-9]*$/\1/p" "$tmp/times" | sort -n | sed -n 5p > "$tmp/$w"; done
+  seq=$(cat "$tmp/seq"); par=$(cat "$tmp/par")
+  case $seq$par in ''|*[!0-9]*) bad "the pieces that sleep on one processor ($target) gave no times" ;; *)
+    said="eight pieces that sleep 20 ms, on one processor ($target): $par ns, one of them $seq ns, at most 1.5 times"
+    if [ $((par * 2)) -le $((seq * 3)) ]; then echo "ok    $said"; else bad "$said"; fi ;; esac
+  for how in reply loop; do
+    timeout 60 taskset -c "$one" "$tmp/lines" "$how" > "$tmp/times" 2>&1; st=$?
+    got=$(sort -u "$tmp/times" | tr '\n' ' '); n=$(wc -l < "$tmp/times")
+    # the numbers of the lines: 1 1, 2 2 2, 0 1 1 3 2
+    if [ "$st" -eq 0 ] && [ "$n" -eq 20 ] && [ "$got" = "11 222 1132 " ]; then echo "ok    lines that wait for a later one, by $how, on one processor ($target): all end"
+    else bad "lines that wait for a later one, by $how, on one processor ($target): status $st, $n rounds, $got"; fi
   done
   if [ "$(echo "$cores" | wc -w)" -lt 8 ]; then echo "left  8 processors: this machine gives fewer cores"
   else
     timeout 120 taskset -c "$(first 8)" "$tmp/after" > "$tmp/took"
-    one=$(sed -n 's/^alone \([0-9]*\) .*/\1/p' "$tmp/took"); four=$(middle "$tmp/took")
-    case $one$four in ''|*[!0-9]*) bad "the pieces that cost after light ones ($target) gave no times" ;; *)
-      said="four pieces that cost, after light ones, on 8 processors ($target): $four ns, one of them alone $one ns, at most 1.5 times"
-      if [ $((four * 2)) -le $((one * 3)) ]; then echo "ok    $said"; else bad "$said"; fi ;; esac
+    apart=$(sed -n 's/^alone \([0-9]*\) .*/\1/p' "$tmp/took"); four=$(middle "$tmp/took")
+    case $apart$four in ''|*[!0-9]*) bad "the pieces that cost after light ones ($target) gave no times" ;; *)
+      said="four pieces that cost, after light ones, on 8 processors ($target): $four ns, one of them alone $apart ns, at most 1.5 times"
+      if [ $((four * 2)) -le $((apart * 3)) ]; then echo "ok    $said"; else bad "$said"; fi ;; esac
   fi
   for n in 1 2 4 8; do : > "$tmp/light.$n"; done
   for run in 0 1 2 3 4 5 6 7; do
@@ -606,5 +736,14 @@ for target in x86_64-linux x86_64-elf; do
     if [ $((par * 10)) -le $((alone * 11)) ]; then echo "ok    $said"; else bad "$said"; fi
   done
 done
+# the table once more, its text for LLVM kept: each read of the word that says somebody is free is still there after `opt`
+if RIDGUN_NO_CACHE=1 RIDGUN_KEEP_IR="$tmp/kept.ll" timeout 300 "$ridgunc" build "$tmp/rows.ridgun" -o "$tmp/rows" --quiet --target x86_64-linux > "$tmp/log" 2>&1; then
+  (cd "$tmp" && csplit -z -s -f kept.part. kept.ll '/^target datalayout/' '{*}')
+  before=$(cat "$tmp"/kept.part.* | grep -c 'load atomic')
+  for part in "$tmp"/kept.part.*; do opt -O2 -S "$part" -o "$part.o2" 2>> "$tmp/log" || bad "opt refuses a part of the table: $(tail -n 2 "$tmp/log")"; done
+  after=$(cat "$tmp"/kept.part.*.o2 | grep -c 'load atomic')
+  said="the word that says somebody is free, read before a stretch or a place: $before atomic reads in the text for LLVM, $after after opt"
+  if [ "$before" -gt 0 ] && [ "$after" -ge "$before" ]; then echo "ok    $said"; else bad "$said"; fi
+else bad "the table did not build with its text kept"; cat "$tmp/log"; fi
 [ "$failed" -eq 0 ] && echo "ok    a program held to few processors loses nothing"
 exit $failed

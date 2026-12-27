@@ -330,6 +330,20 @@ fn :: body replaced MProgram Int MFn => MProgram
       body replaced p k f =  p with mp_fns = key map put (mp_fns p) k f
 
 
+-- The parameters a copy that takes the items of a list has before those of the function it is written from: the count of the list and the truth
+-- value that goes with its items. They come first, as what a function value holds comes before what it is called with (16 R21).
+fn :: added params => Int
+      added params =  2
+
+-- How many such parameters a function has before those of the code under its layers.
+fn :: params before MName => Int
+      params before m =  m ->
+        | TakenOf g _ => (added params) + (params before g)
+        | FilledOf g _ _ => (added params) + (params before g)
+        | OpenOf g _ => params before g
+        | LentOf g _ _ => params before g
+        | otherwise => 0
+
 -- The components of the graph of calls among the functions of some rows, those called first, by the values built of
 -- them (`values built`).
 fn :: call parts MProgram (KeyMap Int FnNames) (KeyMap Int [Int]) => [CallPart]

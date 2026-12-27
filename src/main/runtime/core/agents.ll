@@ -18,53 +18,42 @@
 ; every one, and so does a close.
 ;
 ; A thread runs or waits, whoever started it, the first of the program among them: those that run are counted
-; (`rg_running`), and one that waits, for another thread or in the system, is not while it waits (`rg_wait_begin`). Two
+; (`rg_processors_free` is how many processors they leave), and one that waits, for another thread or in the system, is not while it waits (`rg_wait_begin`). Two
 ; kinds of work are given to other threads (16 R15), and they differ in who would run them if no other did.
 ;
 ; A turn of an agent (`start`) has nobody: the thread that sent the message goes on, holds nothing and never runs it. So a
 ; thread runs it from then on whatever else runs, a worker with nothing to do or a new one, and the system shares the
 ; processors among such threads. They are at most as many as the agents with a message to take.
 ;
-; A piece of `||` (`offer`) has the thread that offered it, which holds its handle and runs it itself in `finish`. It is
-; a function value of no parameter in a cell, which lies in the
-; list of offers of the thread that offered it until a worker takes it or that thread takes it back
-; (`finish`). It is taken only while fewer threads run than the
-; processors the process may use (`rg_run_claim`): a piece nobody takes loses nothing. A thread that finishes a
-; cell another thread took runs what that thread has offered since it took the cell, and nothing else; with none of it on
-; offer it looks for as long as a sleep and a wake cost, and then sleeps, until the cell ends or that thread offers again
-; ("While a piece is waited for", below). A cell that ends calls the system only when its waiter sleeps. The threads asleep in waits have no bound here: a worker is made when one is
-; needed (threads.ll).
+; The places of a range of `||` have the thread that offered them, which holds the range and does itself every place nobody else takes (ranges.ll). They
+; are taken only while a processor is free (`rg_run_claim`): a place nobody takes loses nothing. At the end of a range its thread does what those that
+; took places of it have offered since, and nothing else; with none of it on
+; offer it looks for as long as a sleep and a wake cost, and then sleeps, until the last of them ends or one offers again. The threads
+; asleep in waits have no bound here: a worker is made when one is needed (threads.ll).
 ;
 ; A worker with nothing more to do looks for work, awake, as long as a sleep and a wake cost, whoever else looks, and then
-; sleeps (`rg_offer_awaited`). So it never pays more than twice what the best choice would have cost, whenever the next work
+; sleeps (`rg_places_awaited`). So it never pays more than twice what the best choice would have cost, whenever the next work
 ; comes; and it never looks longer than one wake for each time it sleeps, however many look at once. A thread is woken for work
-; only when none looks for it, awake or on its way (`rg_looking` counts them, `rg_looker_called`): what is offered meanwhile
-; costs its thread two loads and no call of the system. A worker takes nothing before it runs, so the thread that offered a piece may still
-; take it back; when it has taken one, more lies on offer and nobody else looks, it calls the next. So the wakes of a
-; range follow one another, each after the worker of the last has arrived and found work, and pieces of a few nanoseconds do
-; not put threads to sleep and wake them again (ASSUMPTIONS A207).
-;
-; What a thread offers while processors are free is promised to a worker on its way (`rg_offer_promised`),
-; and `nothing on offer` counts only the cells promised to nobody. So a thread goes on halving what it
-; has while somebody will come for each half, and starts a piece with none of the others left where no
-; worker sees them; a piece may take long, and its thread offers nothing while it runs. The promises
-; end with each look, so they are no more than the free processors for each worker woken, and short
-; pieces cost a few cells more and no wake more.
+; only when none looks for it, awake (`rg_looking` counts them) or called a moment ago and on its way (`rg_looker_wanted`): what is offered meanwhile
+; costs its thread two loads and no call of the system. Who looks has a processor: nobody is called, and nobody goes on looking, when none is left
+; beside the threads that run and those that look at the end of a range (`rg_processors_left`). A thread more than the processors
+; would lie in the queue of the system behind one that computes, for milliseconds, and those who offer would take it for one that looks.
+; The system may leave a thread there all the same, so a call holds others back only for as long as an answer may take (`rg_answer_ns`). A worker takes nothing before it runs, so the thread of a range goes on with its places until
+; then; when it has taken some, more lie on offer and nobody else looks, it calls the next. So the wakes of a
+; range follow one another, each after the worker of the last has arrived and found work, and places of a few nanoseconds do
+; not put threads to sleep and wake them again.
 ;
 ; One rule for a wait that cannot end (A177): the threads that hold work of the program and are not
-; asleep in a wait with no limit, and the cells offered that no thread has begun, are counted in one
-; word (`rg_live`, threads.ll). A thread that would leave none awake, while no work is offered, waits
-; for what nothing can ever send or end, and the program stops. The two counts are read at one
-; moment, from the word the thread's own step changed: read one after the other, a worker could take
-; up the last cell between the two reads, and the thread would see no thread awake and then no work
-; offered, each true when read and false together. A thread woken by what another did is counted
-; awake again by that other, before the wake, so a thread about to run is never missed; one thread
+; asleep in a wait with no limit are counted in one word (`rg_live`, threads.ll). A thread that would leave none awake, while no place lies on
+; offer, waits for what nothing can ever send or end, and the program stops. The two are not read at one moment: it reads the word, looks through
+; the ranges and reads the word again, which is another each time a thread is awake no more. Read alike twice with nobody awake, it says that
+; nobody was between, and so that nothing was offered or taken (`rg_none_awake`). A thread woken by what another did is counted
+; awake again by that other, before the wake, and one that takes places before they are gone, so a thread about to run is never missed; one thread
 ; is the same rule with one thread.
 ;
 ; Agents and parallel pieces are not here: the protocol of agents and `pieces` are Ridgun of the
-; runtime library (the prelude, 06 and 16 R15), written over these queues, `start`, `offer`, `finish`,
-; the block of results and `thread here`; `nothing on offer` is the word of the record that counts
-; the offers, read by the code of the program (common/repr `record offers count offset`).
+; runtime library (the prelude, 06 and 16 R15), written over these queues, `start`, the entries of ranges.ll,
+; the block of results and `thread here`; whether somebody is there to take places is one word, which the code of the program reads (`told`).
 ; ============================================================
 
 declare i64 @rg_ld(i64)
@@ -79,7 +68,6 @@ declare i64 @rg_llen(i64)
 declare i64 @rg_repr_unit()
 declare i64 @rg_w1(i64)
 declare i64 @rg_w2(i64)
-declare i64 @rg_obj(i64, i64, i64)
 declare i64 @rg_vec(i64, i64, i64)
 declare i64 @rg_vcap(i64)
 declare i64 @rg_vdata(i64)
@@ -215,28 +203,61 @@ advance:
 
 @rg_msg_deadlock = private constant [78 x i8] c"every thread waits with no limit and no work is offered: nothing can ever send"
 
-; ── Jobs ─────────────────────────────────────────────────────
-
-
-; ── Jobs on worker threads (ADR-0014, step c) ────────────────
-; A cell is a heap value of kind 7: [7, function, promised, state, waiter], and where it lies and who took it (below). Its states:
-; 0 taken and not done, 1 done, 3 on offer. Waiter is the record of the thread asleep until it ends, 0
-; while none is. The cell is its own handle. Only the library offers (`halves`, the prelude): the thread that offered a piece finishes
-; it, then lets the handle go, and what a piece gives is `()`.
+; ── Work on worker threads (ADR-0014, step c) ─────────────────
+; Two kinds: the turns of agents (`start`), which a thread runs from then on whatever else runs, and the places of the ranges threads
+; offer (ranges.ll), which one takes only while a processor is free.
 ;
-; Workers are threads of threads.ll; each has, in its record, a state, the word one with nothing to do sleeps on:
-;   0 ended          1 nothing to do, asleep or about to be     2 it looks for pieces, or is called to
-;   3 being started  4 given a turn (`start`), which lies in its record at 136                      5 at work
-; Whoever moves a worker out of 1 or 2 does it in one step from the state it saw: the worker itself when it takes a piece,
-; or a thread that gives it a turn or calls it to look. So a worker never holds a piece and a turn at once. A piece it
-; takes itself, when fewer run than the processors (`rg_run_claim`): when it is called, and when its work ends. A worker
+; ── The states of a thread, their steps, and the counts of threads ──
+; This is the one place that says them: a step or a count that is not here is not in the code.
+;
+; Workers are threads of threads.ll; each has a state in its record (128), the word one with nothing to do sleeps on:
+;   0 ended            1 nothing to do, asleep or about to be                 2 called to look for places, and on its way
+;   3 started to look  4 given a turn (`start`), or started with one; it lies in the record at 136
+;   5 at work          6 it looks for places
+; The first thread of the program has none: it is at work from the start, and nobody calls it. A thread at work may wait, and at the end of its
+; range it may look (`rg_end_looks`); its state stays 5, and the counts below say which.
+;
+; Each count is that of the threads in the states it names, whenever no step is under way (tests/runtime/at_rest.c reads it so):
+;   rg_threads             the workers in 1 to 6
+;   rg_idle                the workers in 1, 2, 3 and 6: they hold no work
+;   rg_looking             the workers in 6
+;   rg_processors_free     its upper half: the processors, less the workers in 4 and 5 and less the first thread; but one that waits, or looks at the end of its
+;                          range, is not taken off. Its lower half: less one for each thread that looks at the end of its range
+;   rg_live (low half)     the workers in 4 and 5 and the first thread, but those in a wait with no limit
+;
+; The steps, who takes each, and what is counted on which side of it:
+;   0 to 3    who calls (`rg_looker_wanted`)       rg_idle one more before, rg_threads after
+;   0 to 4    who starts a turn (`rg_start`)       a run and rg_live one more before, rg_threads after
+;   1 to 2    who calls (`rg_worker_asked`)        nothing
+;   1, 2 or 6 to 4   who starts a turn (`rg_worker_given`)   a run and rg_live one more before, rg_idle one less after; of one in 6, rg_looking one less
+;                                                  after, by the worker itself as it leaves the look
+;   4 to 5    itself (`rg_worker_main`, `rg_turn_taken`)     nothing
+;   3, 2 or 1 to 6   itself (`rg_worker_main`)     rg_looking one more before; from 1 it has just ended work
+;   6 to 5    itself (`rg_places_awaited`)         after it a run, when there is one; with the places taken rg_live one more, then rg_idle and rg_looking one less
+;   5 to 6    itself, there, when it took none     the run it had let go before
+;   6 to 1    itself (`rg_worker_main`)            rg_looking one less after
+;   5 to 1    itself (`rg_worker_free`)            rg_idle one more before, the run let go after, then rg_live one less
+;   1 to 0    itself (`rg_worker_main`)            rg_idle one less before, rg_threads after
+; When the system gives no thread, 3 and 4 go back to 0 and the program stops. A count is raised before the step that makes it true of the thread and
+; lowered after the one that ends it, so nobody reads less than there is; but for rg_idle as a worker ends, which is lowered before: no thread is started
+; while one is counted there, so it may count none that will not come.
+;
+; Whoever moves a worker out of 1, 2 or 6 does it in one step from the state it saw: the worker itself when it takes places,
+; or a thread that gives it a turn or calls it to look. So a worker never holds places and a turn at once. Places it
+; takes itself, when a processor is free (`rg_run_claim`): when it is called, and when its work ends. A worker
 ; with nothing to do, when more have nothing to do than can run at once, ends (A176), and its stack goes back to the system.
-; A worker in state 1 or 2 is on the list of those with nothing to do, where it puts itself, the last to come the first to be taken: its
-; memory is the one still near a processor. A thread that offers a piece puts itself on the list of those with pieces.
+; A worker in state 1, 2 or 6 is on the list of those with nothing to do, where it puts itself, the last to come the first to be taken: its
+; memory is the one still near a processor. A thread that offers a range puts itself on the list of those with ranges.
 
 declare i64 @rg_slot()
-declare ptr @rg_record_of(i64)
-declare i64 @rg_repr_record_offers_count_offset()
+declare i1 @rg_records_turned(ptr, i64, i64, ptr)
+declare i1 @rg_has_ranges(i64)
+declare i1 @rg_places_on_offer()
+declare i1 @rg_places_taken(i64, i64, i64, i64)
+declare void @rg_take_run(i64)
+declare i64 @rg_take_words()
+declare void @rg_take_ended(i64)
+declare i64 @rg_repr_true()
 declare ptr @rg_rec_state(i64)
 declare i64 @rg_thread_start(i64, i64)
 declare void @rg_fatal_count(ptr, i64, i64, ptr, i64)
@@ -248,23 +269,25 @@ declare void @rg_region_left(i64)
 declare i64 @rg_idle_wait(i64, i64, i64)
 declare i64 @__rg_pal_clock_ns(i64)
 declare void @__rg_pal_yield()
+declare void @__rg_pal_spin()
 declare void @rg_heap_enter()
 declare void @rg_heap_leave()
 declare i64 @__rg_pal_futex_wake(i64, i64)
 
-; Pieces offered and turns started that have not ended. A receive on an empty queue
-; waits while some other thread may still send, and only stops with the
-; deadlock message when nothing else can run.
+; The turns started that have not ended: the end of the program waits for them (`rg_work_settle`). A range ends in the call that offered it, so it
+; is part of a turn or of the first thread.
 @rg_jobs_active = internal global i64 0
 
-; The workers with nothing to do and the threads with pieces on offer (threads.ll, "Lists of threads").
+; The workers with nothing to do, and the threads with ranges (threads.ll, "Lists of threads"; ranges.ll).
 @rg_resting = internal global [3 x i64] zeroinitializer
-@rg_offering = internal global [3 x i64] zeroinitializer
+@rg_offering = external global [3 x i64]
 
-; The threads that run work now, the first of the program and the workers, those not in a wait: at most one for each
-; processor the process may use but for a thread that comes back from a wait. The first runs from the start. And a number each end of the last job
-; changes, for `rg_work_settle` to sleep on.
-@rg_running = internal global i64 1
+; The processors free: those the process may use, less the threads that run work now, the first of the program and the workers, those not in a
+; wait. The first runs from the start. It may be below zero: a turn takes no processor's leave, nor does a thread that comes back from a wait.
+; The library reads it before it offers a range (`free word`, `told`). And a number each end of the last turn changes, for `rg_work_settle` to
+; sleep on. The word holds two counts, so that they change in one step: the processors free in its upper half, less one in the lower half for each thread that
+; looks at the end of its range, which runs nothing and keeps a processor (`rg_processors_left`). It is above zero when a processor is free, and only then, and that is all the program asks of it.
+@rg_processors_free = internal global i64 0
 @rg_settle_seq = internal global i32 0
 
 ; How many threads run work at once: one for each processor the process may use (design 16 R15),
@@ -276,6 +299,9 @@ declare i64 @__rg_pal_processors()
 define void @rg_work_init() {
   %n = call i64 @__rg_pal_processors()
   store atomic i64 %n, ptr @rg_processors release, align 8
+  %f = sub i64 %n, 1
+  %w = shl i64 %f, 32
+  store atomic i64 %w, ptr @rg_processors_free release, align 8
   ret void
 }
 
@@ -284,26 +310,18 @@ define internal i64 @rg_runs_at_once() alwaysinline {
   ret i64 %n
 }
 
-; Whether one more thread may run beside the n that run or are to: fewer than the processors do. The one rule of who may take
-; a piece: the thread that offers one asks it, the one that looks for one, and the one that claims a run to take it.
-define internal i1 @rg_run_room(i64 %n) alwaysinline {
-  %most = call i64 @rg_runs_at_once()
-  %b = icmp slt i64 %n, %most
-  ret i1 %b
-}
-
-; One more thread running, when there is room for it (`rg_run_room`): 1, else 0.
+; One more thread running, when a processor is free: 1, else 0. The one rule of who may take places.
 define internal i1 @rg_run_claim() {
 entry:
-  %r = load atomic i64, ptr @rg_running monotonic, align 8
+  %r = load atomic i64, ptr @rg_processors_free monotonic, align 8
   br label %try
 try:
   %cur = phi i64 [ %r, %entry ], [ %seen, %cas ]
-  %room = call i1 @rg_run_room(i64 %cur)
+  %room = icmp sgt i64 %cur, 0
   br i1 %room, label %cas, label %no
 cas:
-  %n = add i64 %cur, 1
-  %c = cmpxchg ptr @rg_running, i64 %cur, i64 %n acq_rel monotonic
+  %n = sub i64 %cur, 4294967296
+  %c = cmpxchg ptr @rg_processors_free, i64 %cur, i64 %n acq_rel monotonic
   %ok = extractvalue { i64, i1 } %c, 1
   %seen = extractvalue { i64, i1 } %c, 0
   br i1 %ok, label %yes, label %try
@@ -315,13 +333,31 @@ no:
 
 ; One thread running less.
 define internal void @rg_run_release() {
-  %o = atomicrmw sub ptr @rg_running, i64 1 acq_rel
+  %o = atomicrmw add ptr @rg_processors_free, i64 4294967296 acq_rel
   ret void
 }
 
-; The thread that runs this is about to wait, for another thread or in the system: it lets its run go, and a worker is
-; called for the work offered that waits for a run. On one processor that is what lets an agent run while the first
-; thread sleeps or reads.
+; free word (w): where the word lies that is above zero while somebody could take what a thread holds back during a place, as an Int (`told` reads it): the
+; processors free; or, for places that may wait (w), a word that always is, since a thread that waits frees its processor (16 R15).
+@rg_always = internal constant i64 1
+define i64 @rg_free_word(i64 %wv) {
+  %yes = call i64 @rg_repr_true()
+  %w = icmp eq i64 %wv, %yes
+  %p = select i1 %w, ptr @rg_always, ptr @rg_processors_free
+  %v = call i64 @rg_word_place(ptr %p)
+  ret i64 %v
+}
+
+; The place of a word of the runtime, as an Int: its address, which is even, in the bits of a number.
+define i64 @rg_word_place(ptr %p) alwaysinline {
+  %a = ptrtoint ptr %p to i64
+  %w = or i64 %a, 1
+  ret i64 %w
+}
+
+; The thread that runs this is about to wait, for another thread or in the system. It lets its run go, and a worker is
+; called for the work offered that waits for a run (`rg_looker_wanted`). On one processor that is what lets an agent run while the first
+; thread sleeps or reads. It hangs on no time: when nobody is called, somebody looks or is on the way, and sees what lies on offer.
 define void @rg_wait_begin() {
   call void @rg_run_release()
   call void @rg_looker_called()
@@ -329,54 +365,99 @@ define void @rg_wait_begin() {
 }
 
 ; The thread came back from its wait: it runs again, at once, also when as many run as the processors; the next worker
-; that ends its work then looks, and finds no run while as many run as may (`rg_offer_awaited`).
+; that ends its work then looks, and finds no run while as many run as may (`rg_places_awaited`).
 define void @rg_wait_end() {
-  %o = atomicrmw add ptr @rg_running, i64 1 acq_rel
+  %o = atomicrmw sub ptr @rg_processors_free, i64 4294967296 acq_rel
   ret void
 }
 
-; The threads awake and the cells offered (the rule above, threads.ll). The workers that hold no work:
-; those asleep, those on their way and those that look. And how many look for work, or are called to.
+; The processors left for a thread that would look, or goes on looking, beside the threads that run and those that look at the end of a range.
+; Below zero when those are more than the processors.
+define i64 @rg_processors_left() {
+  %w = load atomic i64, ptr @rg_processors_free seq_cst, align 8
+  %m = sub i64 0, %w
+  %ends = and i64 %m, 4294967295
+  %f0 = add i64 %w, %ends
+  %free = ashr i64 %f0, 32
+  %n = sub i64 %free, %ends
+  ret i64 %n
+}
+
+; A thread at the end of its range has nothing to do and looks for what the threads it waits for offer: it runs no more, and keeps its
+; processor. The three ways on: it has places or waits for nobody, and runs; or it has looked long enough, and sleeps, so that its processor is there for a
+; worker. Each is one step on the one word, so nobody reads a processor less than there is, and calls no one, while a thread goes from one to the other.
+define void @rg_end_looks() {
+  %o = atomicrmw add ptr @rg_processors_free, i64 4294967295 seq_cst
+  ret void
+}
+
+define void @rg_end_runs() {
+  %o = atomicrmw sub ptr @rg_processors_free, i64 4294967295 seq_cst
+  ret void
+}
+
+define void @rg_end_sleeps() {
+  %o = atomicrmw add ptr @rg_processors_free, i64 1 seq_cst
+  call void @rg_looker_called()
+  ret void
+}
+
+; What each counts is said above ("The states of a thread"). `rg_called` is the record of the one last called to look, 0 before any was: whether it is
+; still on its way is read from its own state, and since when from its record (168).
 @rg_live = external global i64
 @rg_idle = internal global i64 0
 @rg_looking = internal global i64 0
-; The cells offered since the last look ended that a free processor is promised to.
-@rg_promised = internal global i64 0
+@rg_called = internal global i64 0
 @rg_settle_waiters = internal global i64 0
 
-define internal void @rg_awake_add(i64 %n) alwaysinline {
+; n threads more are awake.
+define void @rg_awake_add(i64 %n) alwaysinline {
   %o = atomicrmw add ptr @rg_live, i64 %n acq_rel
   ret void
 }
 
+; One thread awake less: the word this left. Its high half is another each time, so a word read twice alike with no thread awake says
+; that none was between the two.
+define i64 @rg_awake_less() alwaysinline {
+  %o = atomicrmw add ptr @rg_live, i64 4294967295 acq_rel
+  %live = add i64 %o, 4294967295
+  ret i64 %live
+}
+
 ; 1 when a word of `rg_live` counts no thread awake (its low half).
-define internal i1 @rg_none_awake_in(i64 %live) alwaysinline {
+define i1 @rg_none_awake_in(i64 %live) alwaysinline {
   %a = and i64 %live, 4294967295
   %z = icmp eq i64 %a, 0
   ret i1 %z
 }
 
-; The calling thread starts a wait with no limit: a worker lets its run go, another is called for the
+; The calling thread starts a wait with no limit: it lets its run go, a worker is called for the
 ; work offered, and the thread is awake no more. The word of `rg_live` this left.
-define internal i64 @rg_sleep_start() {
+define i64 @rg_sleep_start() {
   call void @rg_wait_begin()
-  %o = atomicrmw sub ptr @rg_live, i64 1 acq_rel
-  %live = sub i64 %o, 1
+  %live = call i64 @rg_awake_less()
   ret i64 %live
 }
 
 ; No thread was awake when the caller counted itself out, and its wait has not ended; `live` is the
-; word of `rg_live` its own step left. A worker is then called for the work offered; with none offered
-; at that moment, nothing can ever send or end, and the program stops.
-define internal void @rg_none_awake(i64 %live) {
+; word of `rg_live` its own step left. With places on offer a worker is called for them. With none, and nobody awake since, nothing can ever send
+; or end, and the program stops: only a thread awake offers places, and one that takes some is counted awake before they are gone.
+define void @rg_none_awake(i64 %live) {
 entry:
-  %none = icmp eq i64 %live, 0
-  br i1 %none, label %stop, label %call
+  %any = call i1 @rg_places_on_offer()
+  br i1 %any, label %call, label %same
+same:
+  %now = load atomic i64, ptr @rg_live seq_cst, align 8
+  %none = icmp eq i64 %now, %live
+  br i1 %none, label %stop, label %done
 stop:
   call void @rg_fatal(ptr @rg_msg_deadlock, i64 78)
   unreachable
 call:
-  call void @rg_looker_called()
+  fence seq_cst
+  call void @rg_looker_wanted()
+  br label %done
+done:
   ret void
 }
 
@@ -412,7 +493,7 @@ self:
 counted:
   br i1 %slept, label %done, label %undo
 undo:
-  call void @rg_awake_add(i64 -1)
+  %u = call i64 @rg_awake_less()
   br label %done
 done:
   ret void
@@ -450,65 +531,113 @@ define void @rg_threads_refused() noreturn {
   unreachable
 }
 
-; 1 when a piece lies on offer that no thread has begun and fewer threads run than the processors: a worker may take it.
-define internal i1 @rg_piece_awaits() alwaysinline {
-  %run = load atomic i64, ptr @rg_running seq_cst, align 8
-  %room = call i1 @rg_run_room(i64 %run)
-  %any = call i1 @rg_some_offered()
-  %b = and i1 %room, %any
-  ret i1 %b
-}
-
-; Work may lie on offer that no worker has seen: one is called to look for it, an idle worker or a new
-; thread, unless one looks (or is called to) already, as many run as the processors, or no cell waits to be begun. The
-; caller has first put the cell on offer, or let a run go, or stopped looking; the fence sets that
-; before the reads here, and a worker that stops looking calls one here in its turn, and one that lets a run go
-; reads the offers after it (`rg_offer_awaited`): so of two threads that do both at once, one sees what
-; the other did, and no cell is left with every worker asleep. On a target of one thread nobody is
-; called: `finish`, a receive or the end of the program runs the work. A thread started is counted among
-; those with nothing to do from before it starts, so a system that gives none is told how many wait.
-define internal void @rg_looker_called() {
+; Places may lie on offer that no worker has seen: one is called to look for them, when some do (`rg_looker_wanted`). The caller has let a run
+; go, or stopped looking.
+define void @rg_looker_called() {
 entry:
-  %others = call i1 @__rg_pal_has_threads()
-  br i1 %others, label %look, label %done
-look:
   fence seq_cst
   %l = load atomic i64, ptr @rg_looking seq_cst, align 8
   %some = icmp ne i64 %l, 0
-  br i1 %some, label %done, label %work
-work:
-  %any = call i1 @rg_piece_awaits()
-  br i1 %any, label %claim, label %done
-claim:
-  %c = cmpxchg ptr @rg_looking, i64 0, i64 1 seq_cst seq_cst
-  %ok = extractvalue { i64, i1 } %c, 1
-  br i1 %ok, label %wake, label %done
-wake:
-  %woken = call i1 @rg_worker_asked()
-  br i1 %woken, label %done, label %start
-start:
-  %i = atomicrmw add ptr @rg_idle, i64 1 acq_rel
-  %t = call i64 @rg_thread_start(i64 ptrtoint (ptr @rg_worker_main to i64), i64 0)
+  br i1 %some, label %done, label %ask
+ask:
+  %any = call i1 @rg_places_on_offer()
+  br i1 %any, label %call, label %done
+call:
+  call void @rg_looker_wanted()
   br label %done
 done:
   ret void
 }
 
-; 1 when a cell offered has not begun (the high half of `rg_live`).
-define internal i1 @rg_some_offered() alwaysinline {
-  %live = load atomic i64, ptr @rg_live seq_cst, align 8
-  %n = lshr i64 %live, 32
-  %b = icmp ne i64 %n, 0
-  ret i1 %b
+; Places lie on offer: a worker is called to look for them, an idle one or a new thread, unless one looks already, no
+; processor is left for it, or one was called so short a time ago that it may still come. The caller has first put the places on offer, let a run go, or stopped looking, and set that
+; before the reads here by a fence, and a worker that stops looking, or lets a run go, reads the offers after it: so of two threads that do both
+; at once, one sees what the other did, and no place is left on offer with every worker asleep. The clock is read only here, when one may be called. Nobody is kept from calling by a count of promises: each reason not to call is a thread that
+; looks once more after it was read, and so sees what lies on offer. On a target of one thread nobody is called: `part taken` gives them all to the thread that offered them. A thread started is counted among those with nothing to do from
+; before it starts, so a system that gives none is told how many wait. None is started while one has nothing to do: each counted so is on its way, or being
+; called by another thread, or reads the offers once more before it sleeps, or as it is given a turn; one that ends is not counted from before its last step.
+define void @rg_looker_wanted() {
+entry:
+  %others = call i1 @__rg_pal_has_threads()
+  br i1 %others, label %look, label %done
+look:
+  %l = load atomic i64, ptr @rg_looking seq_cst, align 8
+  %some = icmp ne i64 %l, 0
+  br i1 %some, label %done, label %room
+room:
+  %left = call i64 @rg_processors_left()
+  %none = icmp sle i64 %left, 0
+  br i1 %none, label %done, label %open
+open:
+  %now = call i64 @__rg_pal_clock_ns(i64 0)
+  %way = call i1 @rg_called_comes(i64 %now)
+  br i1 %way, label %done, label %ask
+ask:
+  %woken = call i1 @rg_worker_asked(i64 %now)
+  br i1 %woken, label %done, label %start
+start:
+  %s = cmpxchg ptr @rg_idle, i64 0, i64 1 seq_cst seq_cst
+  %alone = extractvalue { i64, i1 } %s, 1
+  br i1 %alone, label %new, label %done
+new:
+  %t = call i64 @rg_thread_start(i64 ptrtoint (ptr @rg_worker_main to i64), i64 0)
+  %r = shl i64 %t, 12
+  call void @rg_called_is(i64 %r, i64 %now)
+  br label %done
+done:
+  ret void
 }
 
-; Whether somebody looks for work now, a worker asleep moved to state 2 and woken, or one found that looks already; false when all with nothing to do
-; were found at work. Whoever takes a worker off the list and leaves it in state 1 or 2 puts it back, so a worker that can be taken is on the list. The caller
-; has counted the one it calls among those that look; one that looks already has counted itself, so that count goes back.
-define internal i1 @rg_worker_asked() {
+; Whether the worker last called is on its way, by its own state, and was called so short a time ago that it may still come.
+define internal i1 @rg_called_comes(i64 %now) {
 entry:
+  %r = load atomic i64, ptr @rg_called seq_cst, align 8
+  %none = icmp eq i64 %r, 0
+  br i1 %none, label %no, label %state
+state:
+  %p = call ptr @rg_state_of(i64 %r)
+  %s = load atomic i32, ptr %p seq_cst, align 4
+  switch i32 %s, label %no [ i32 2, label %way
+                             i32 3, label %way ]
+way:
+  %a = add i64 %r, 168
+  %ap = inttoptr i64 %a to ptr
+  %at = load atomic i64, ptr %ap monotonic, align 8
+  %for = sub i64 %now, %at
+  %answer = call i64 @rg_answer_ns()
+  %soon = icmp slt i64 %for, %answer
+  ret i1 %soon
+no:
+  ret i1 false
+}
+
+; The worker of record r is the one last called, now.
+define internal void @rg_called_is(i64 %r, i64 %now) {
+  %a = add i64 %r, 168
+  %ap = inttoptr i64 %a to ptr
+  store atomic i64 %now, ptr %ap monotonic, align 8
+  store atomic i64 %r, ptr @rg_called seq_cst, align 8
+  ret void
+}
+
+; The nanoseconds in which a worker called has come, when the system gives it a processor: twice what a wake costs. One that has not lies in the queue of a processor
+; at work, however many are free, and may lie there for milliseconds; until it comes it is no reason to call no other.
+define internal i64 @rg_answer_ns() alwaysinline {
+  %l = call i64 @rg_look_ns()
+  %n = mul i64 %l, 2
+  ret i64 %n
+}
+
+; Whether a worker asleep was found, moved to state 2 and woken. One found in state 2 or 6 was called before and has
+; not come, or has begun to look since the caller found nobody looking: it is passed over, and goes behind the others. Whoever takes a worker off the list and leaves it in
+; state 1, 2 or 6 puts it back, so a worker that can be taken is on the list, and one at work or ended is off it once it was seen. No more are passed over than
+; have nothing to do.
+define internal i1 @rg_worker_asked(i64 %now) {
+entry:
+  %all = load atomic i64, ptr @rg_idle acquire, align 8
   br label %next
 next:
+  %n = phi i64 [ %all, %entry ], [ %n, %try ], [ %n1, %again ]
   %r = call i64 @rg_records_take(ptr @rg_resting, i64 176)
   %none = icmp eq i64 %r, 0
   br i1 %none, label %no, label %try
@@ -517,15 +646,21 @@ try:
   %x = cmpxchg ptr %rec, i32 1, i32 2 seq_cst seq_cst
   %was = extractvalue { i32, i1 } %x, 0
   switch i32 %was, label %next [ i32 1, label %called
-                                 i32 2, label %looks ]
+                                 i32 2, label %comes
+                                 i32 6, label %comes ]
 called:
+  call void @rg_called_is(i64 %r, i64 %now)
   call void @rg_worker_rests(i64 %r)
   call void @rg_worker_told(i64 %r)
   ret i1 true
-looks:
-  call void @rg_worker_rests(i64 %r)
-  call void @rg_look_ended()
-  ret i1 true
+comes:
+  fence seq_cst
+  call void @rg_records_put(ptr @rg_resting, i64 176, i64 %r, i1 false)
+  %over = icmp sle i64 %n, 0
+  br i1 %over, label %no, label %again
+again:
+  %n1 = sub i64 %n, 1
+  br label %next
 no:
   ret i1 false
 }
@@ -545,13 +680,14 @@ define internal i1 @rg_state_moved(i64 %r, i32 %from, i32 %to) alwaysinline {
   ret i1 %ok
 }
 
-; Worker r, in state 1 or 2, is on the list of those that can be taken.
+; Worker r, in state 1, 2 or 6, is on the list of those that can be taken.
 define internal void @rg_worker_rests(i64 %r) {
+  fence seq_cst
   call void @rg_records_put(ptr @rg_resting, i64 176, i64 %r, i1 true)
   ret void
 }
 
-; The calling worker, whose state is at %stp, can be taken from now on: it has nothing to do (1), or looks (2).
+; The calling worker, whose state is at %stp, can be taken from now on: it has nothing to do (1), or looks (6).
 define internal void @rg_worker_open(ptr %stp, i32 %state) {
   store atomic i32 %state, ptr %stp seq_cst, align 4
   %sa = ptrtoint ptr %stp to i64
@@ -568,7 +704,7 @@ define internal void @rg_worker_told(i64 %r) alwaysinline {
 }
 
 ; The turn f, whose holder goes with it, given to a worker with nothing to do: 1, or 0 when there is none. One that looks for
-; pieces is awake and needs no wake; the look ends there, and another worker is called when pieces wait and nobody else looks.
+; places is awake and needs no wake, and one called to look comes by itself: it finds the turn instead, and another worker is called when places wait and nobody else looks.
 define internal i1 @rg_worker_given(i64 %f) {
 entry:
   br label %next
@@ -582,13 +718,18 @@ try:
 wake:
   call void @rg_turn_put(i64 %r, i64 %f)
   call void @rg_worker_told(i64 %r)
-  ret i1 true
+  br label %called
 awake:
-  %looks = call i1 @rg_state_moved(i64 %r, i32 2, i32 4)
-  br i1 %looks, label %instead, label %next
+  %comes = call i1 @rg_state_moved(i64 %r, i32 2, i32 4)
+  br i1 %comes, label %instead, label %looks
+looks:
+  %ends = call i1 @rg_state_moved(i64 %r, i32 6, i32 4)
+  br i1 %ends, label %instead, label %next
 instead:
   call void @rg_turn_put(i64 %r, i64 %f)
-  call void @rg_look_ended()
+  br label %called
+called:
+  ; it has work now, and somebody may have called nobody because it had none
   call void @rg_looker_called()
   ret i1 true
 no:
@@ -632,7 +773,7 @@ define internal void @rg_turn_run(i64 %f) {
 
 ; start (f): a thread runs the function f (borrowed) of no parameter from now on, whatever else runs: a worker with
 ; nothing to do, else a new one. It gives nothing: nobody waits for it, and nobody but that thread runs it, so it takes no
-; processor's leave as a piece on offer does. It is counted awake and running before it is given, by the thread that starts
+; processor's leave as places on offer do. It is counted awake and running before it is given, by the thread that starts
 ; it. On a target of one thread it runs here and now: so the step of an agent runs when its message arrives (FR-COMP-026
 ; point 6).
 define i64 @rg_start(i64 %f) {
@@ -646,7 +787,7 @@ alone:
 hand:
   %a0 = atomicrmw add ptr @rg_jobs_active, i64 1 acquire
   call void @rg_awake_add(i64 1)
-  %o = atomicrmw add ptr @rg_running, i64 1 acq_rel
+  %o = atomicrmw sub ptr @rg_processors_free, i64 4294967296 acq_rel
   %given = call i1 @rg_worker_given(i64 %fc)
   br i1 %given, label %done, label %new
 new:
@@ -656,37 +797,14 @@ done:
   ret i64 0
 }
 
-; 1 when a processor is free for one more cell, which is promised to it; else 0. The promise is counted in one step with the look
-; at what is promised already, so there are never more at one time than processors free when it is made (16 R15). A promise only
-; says how far a thread halves its range.
-define internal i64 @rg_offer_promised() {
-entry:
-  %others = call i1 @__rg_pal_has_threads()
-  br i1 %others, label %count, label %no
-count:
-  %p0 = load atomic i64, ptr @rg_promised monotonic, align 8
-  br label %try
-try:
-  %p = phi i64 [ %p0, %count ], [ %seen, %ask ]
-  %run = load atomic i64, ptr @rg_running monotonic, align 8
-  %n = add i64 %run, %p
-  %room = call i1 @rg_run_room(i64 %n)
-  br i1 %room, label %ask, label %no
-ask:
-  %p1 = add i64 %p, 1
-  %c = cmpxchg ptr @rg_promised, i64 %p, i64 %p1 monotonic monotonic
-  %seen = extractvalue { i64, i1 } %c, 0
-  %ok = extractvalue { i64, i1 } %c, 1
-  br i1 %ok, label %yes, label %try
-yes:
-  ret i64 1
-no:
-  ret i64 0
+; A worker looks from now on.
+define internal void @rg_look_begun() alwaysinline {
+  %n = atomicrmw add ptr @rg_looking, i64 1 seq_cst
+  ret void
 }
 
-; A worker that looked has taken a cell or a turn, or looks no more: when no other looks, one may be called.
+; A worker that looked has taken places or a turn, or looks no more: when no other looks, one may be called.
 define internal void @rg_look_ended() alwaysinline {
-  store atomic i64 0, ptr @rg_promised monotonic, align 8
   %n = atomicrmw sub ptr @rg_looking, i64 1 seq_cst
   fence seq_cst
   ret void
@@ -695,57 +813,39 @@ define internal void @rg_look_ended() alwaysinline {
 ; The nanoseconds a worker looks for work before it sleeps: what the system takes, about, to put a
 ; thread to sleep and wake it on another processor. One that looks as long as a wake costs and then
 ; sleeps has never spent more than twice the least that could be spent, whenever the work comes.
-define internal i64 @rg_look_ns() alwaysinline {
+define i64 @rg_look_ns() alwaysinline {
   ret i64 50000
 }
 
-; The nanoseconds a piece must have lain on offer, watched by a worker, before that worker takes it: what a take costs, about, the
-; two threads added. Measured on eight cores by ranges of eight pieces of some nanoseconds: 850 for each piece taken while a worker is
-; awake to take it. The halves of a range are of about equal work: when the lower has kept its thread this long, the upper is worth
-; the take, which work already done has paid for; a lighter one is taken back by its thread before, and nobody took it. Twice as
-; long or more only delays the pieces that cost.
+; The nanoseconds a range must have lain on offer, watched by a worker, before that worker takes of it or asks its thread for places: what a take costs, about,
+; the two threads added. Measured on eight cores by ranges of eight places of some nanoseconds: 850 for each take while a worker is
+; awake to take. When a range has kept its thread this long, what is left of it is likely worth the take, which work already done
+; has paid for; a lighter one has ended before, and nobody came to it. Twice as
+; long or more only delays the places that cost.
 define internal i64 @rg_worth_ns() alwaysinline {
   ret i64 1000
 }
 
-; The thread at h is watched no more: the next on the list of those with pieces on offer comes to its front, and h goes behind the
+; The thread at h is watched no more: the next on the list of those with ranges comes to its front, and h goes behind the
 ; others, or leaves it when it has none. One alone on it stays: 0, and no other is there to be watched.
-define internal i1 @rg_offering_turned(i64 %h) {
-entry:
-  %ep = getelementptr inbounds i8, ptr @rg_offering, i64 8
-  %e = load atomic i64, ptr %ep monotonic, align 8
-  %alone = icmp eq i64 %e, %h
-  br i1 %alone, label %done, label %turn
-turn:
-  %r = call i64 @rg_records_take(ptr @rg_offering, i64 184)
-  %none = icmp eq i64 %r, 0
-  br i1 %none, label %done, label %ask
-ask:
-  ; read after it left the list: one that offers later puts itself back
-  %oa = add i64 %r, 152
-  %op = inttoptr i64 %oa to ptr
-  %o = load atomic i64, ptr %op seq_cst, align 8
-  %some = icmp ne i64 %o, 0
-  br i1 %some, label %back, label %done
-back:
-  call void @rg_records_put(ptr @rg_offering, i64 184, i64 %r, i1 false)
-  br label %done
-done:
-  %turned = phi i1 [ false, %entry ], [ true, %turn ], [ true, %ask ], [ true, %back ]
+define internal i1 @rg_offering_turned(i64 %h) alwaysinline {
+  %turned = call i1 @rg_records_turned(ptr @rg_offering, i64 184, i64 %h, ptr @rg_has_ranges)
   ret i1 %turned
 }
 
-; The oldest piece on offer worth a take, with a run claimed for it, for a worker that looks, whose state is at %stp. It watches the
-; first of the threads with pieces on offer: once the oldest piece there has been the same for `rg_worth_ns`, it takes it; when
-; that piece has gone before, it watches the next thread, so the light pieces of one never hide those of another; a thread found
-; with none is passed over at once. What tells it that the piece is the same, and that there is one, is one word of that thread's
+; Whether the calling worker, which looks and whose state is at %stp, has places from now on, those of the take t, and a run claimed for them. It watches the
+; first of the threads with ranges: once the oldest range there has been the same for `rg_worth_ns`, it takes of it (`rg_places_taken`); when
+; that range has gone before, it watches the next thread, so the light ranges of one never hide those of another; a thread found
+; with none is passed over at once. What tells it that the range is the same, and that there is one, is one word of that thread's
 ; record, read with no lock (`rg_oldest_changed`). It is read when a watch begins and once `rg_worth_ns` later, and not between:
-; each read takes the line from the thread that writes it with every offer, which then waits for it, and what lay between the two
-; asks for no more than the two. The clock is the watcher's: the thread that offers reads none. It gives its processor to any other
-; thread that waits for one between two looks at the clock, and says it is at work (5) before it takes a piece, so nobody gives it a turn as it does. 0 when it took none in
-; `rg_look_ns`, or when it was given a turn instead. Why a clock and not a count of looks: both bounds are times, and what a
+; each read takes the line from the thread that writes it with every range, which then waits for it, and what lay between the two
+; asks for no more than the two. A thread that had none left to take has been asked for some: the watch begins again, there or at the next.
+; The clock is the watcher's: the thread that offers reads none while one looks. It gives its processor to nobody between two looks at the clock, for the system may
+; give it back milliseconds later to one that is still said to look: it gave it up once before it began (`rg_look_comes`), and it looks no
+; more when no processor is left for it. It says it is at work (5) before it takes, so nobody gives it a turn as it does.
+; 0 when it took none in `rg_look_ns`, when no processor was left, or when it was given a turn instead. Why a clock and not a count of looks: both bounds are times, and what a
 ; look costs differs with the machine and with who else waits for the processor.
-define internal i64 @rg_offer_awaited(ptr %stp) {
+define internal i1 @rg_places_awaited(ptr %stp, i64 %tk) {
 entry:
   %t0 = call i64 @__rg_pal_clock_ns(i64 0)
   br label %again
@@ -775,30 +875,24 @@ see:
   %samew = icmp eq i64 %w, %v
   %same = and i1 %samer, %samew
   %lain = and i1 %same, %some
-  br i1 %lain, label %room, label %other
+  br i1 %lain, label %own, label %other
 other:
-  ; the thread watched has another piece by now, or this one has none: the next one's turn, if there is another
+  ; the thread watched has another range by now, or this one has none: the next one's turn, if there is another
   %none = xor i1 %some, true
   %past = or i1 %samer, %none
-  br i1 %past, label %pass, label %watch
+  br i1 %past, label %pass, label %time
 pass:
   %turned = call i1 @rg_offering_turned(i64 %h)
-  br i1 %turned, label %front, label %watch
-watch:
-  br label %time
-room:
-  %any = call i1 @rg_piece_awaits()
-  br i1 %any, label %own, label %time
+  br i1 %turned, label %front, label %time
 own:
-  %c = cmpxchg ptr %stp, i32 2, i32 5 seq_cst seq_cst
+  %c = cmpxchg ptr %stp, i32 6, i32 5 seq_cst seq_cst
   %ok = extractvalue { i32, i1 } %c, 1
   br i1 %ok, label %claim, label %ended
 claim:
   %got = call i1 @rg_run_claim()
   br i1 %got, label %take, label %back
 take:
-  %q = call i64 @rg_offers_oldest(i64 %h)
-  %has = icmp ne i64 %q, 0
+  %has = call i1 @rg_places_taken(i64 %h, i64 0, i64 1, i64 %tk)
   br i1 %has, label %found, label %release
 release:
   ; a run claimed for nothing may have hidden from another thread that there was room: the look goes on, and reads the offers again
@@ -806,60 +900,34 @@ release:
   %left = call i1 @rg_offering_turned(i64 %h)
   br label %back
 back:
-  call void @rg_worker_open(ptr %stp, i32 2)
+  call void @rg_worker_open(ptr %stp, i32 6)
   br label %time
 time:
-  %r1 = phi i64 [ %r, %again ], [ 0, %front ], [ %h, %watch ], [ %r, %room ], [ 0, %back ]
-  %v1 = phi i64 [ %v, %again ], [ 0, %front ], [ %w, %watch ], [ %v, %room ], [ 0, %back ]
-  %s1 = phi i64 [ %s, %again ], [ 0, %front ], [ %t, %watch ], [ %s, %room ], [ 0, %back ]
+  %r1 = phi i64 [ %r, %again ], [ 0, %front ], [ %h, %other ], [ %h, %pass ], [ 0, %back ]
+  %v1 = phi i64 [ %v, %again ], [ 0, %front ], [ %w, %other ], [ %w, %pass ], [ 0, %back ]
+  %s1 = phi i64 [ %s, %again ], [ 0, %front ], [ %t, %other ], [ %t, %pass ], [ 0, %back ]
   %st = load atomic i32, ptr %stp acquire, align 4
-  %looks = icmp eq i32 %st, 2
+  %looks = icmp eq i32 %st, 6
   br i1 %looks, label %clock, label %ended
 clock:
   %d = sub i64 %t, %t0
   %most = call i64 @rg_look_ns()
   %over = icmp sge i64 %d, %most
-  br i1 %over, label %ended, label %rest
+  br i1 %over, label %ended, label %room
+room:
+  %left1 = call i64 @rg_processors_left()
+  %none1 = icmp sle i64 %left1, 0
+  br i1 %none1, label %ended, label %rest
 rest:
-  call void @__rg_pal_yield()
+  call void @__rg_pal_spin()
   br label %again
 found:
-  ret i64 %q
+  ret i1 true
 ended:
-  ret i64 0
+  ret i1 false
 }
 
-; The cell its thread has taken begins: it is among the offered no more. A worker is counted awake
-; before this step, so `rg_live` never counts neither.
-define internal void @rg_cell_begun() alwaysinline {
-  %g = atomicrmw sub ptr @rg_live, i64 4294967296 acq_rel
-  ret void
-}
-
-; A worker with nothing to do begins the cell it has taken: it holds work of the program from here on.
-define internal void @rg_cell_taken_up() {
-  %i = atomicrmw sub ptr @rg_idle, i64 1 acq_rel
-  call void @rg_awake_add(i64 1)
-  call void @rg_cell_begun()
-  ret void
-}
-
-; Runs the function of a cell, whose holder is the cell's, with no argument; what it gives is let go.
-define internal void @rg_job_run(i64 %cell) {
-  %fa = add i64 %cell, 8
-  %f = call i64 @rg_ld(i64 %fa)
-  call void @rg_turn_run(i64 %f)
-  ret void
-}
-
-; The piece of a cell this thread took is over.
-define internal void @rg_job_done(i64 %cell) {
-  call void @rg_job_publish(i64 %cell)
-  call void @rg_work_ended()
-  ret void
-}
-
-; One piece or turn less that has not ended: with the last one, the end of the program goes on (`rg_work_settle`).
+; One turn less that has not ended: with the last one, the end of the program goes on (`rg_work_settle`).
 define internal void @rg_work_ended() {
 entry:
   %o1 = atomicrmw sub ptr @rg_jobs_active, i64 1 acq_rel
@@ -876,32 +944,26 @@ done:
   ret void
 }
 
-; The piece of a cell this thread took has ended: under the lock of this thread's offers, where its waiter looks, the cell is
-; held no more and is done. The state 1 is the last word written to the cell: from then on the holder of the handle may free it.
-define internal void @rg_job_publish(i64 %cell) {
-entry:
-  %me = call i64 @rg_record_here()
-  %lock = call i64 @rg_offers_lock(i64 %me)
-  call void @rg_lock(i64 %lock)
-  %w = call i64 @rg_waiter_off(i64 %me, i64 %cell)
-  %oa = add i64 %cell, 40
-  %outer = call i64 @rg_ld(i64 %oa)
-  %ha = add i64 %me, 472
-  call void @rg_st(i64 %ha, i64 %outer)
-  %word1 = add i64 %cell, 24
-  %sp = inttoptr i64 %word1 to ptr
-  store atomic i64 1, ptr %sp release, align 8
-  call void @rg_unlock(i64 %lock)
-  call void @rg_waiter_rung(i64 %w)
+; A worker that has nothing to run is about to look. It gives its processor up once: a wake may have put it on the processor of the
+; thread that called it, which then goes on at once. It is counted among those that look only when it is back, so while it is away
+; another may be called, and it is counted before its state says so, so who no more finds it on its way finds it looking. Why not at each
+; turn of the look: it is then counted while it is away, or, taken out of the count each time, most ranges find nobody that looks and
+; pay for the clock and the list of the workers. Who is counted here goes to the look and nowhere else: that a turn was given meanwhile is
+; found there, and the one way out of the look takes the worker out of the count.
+define internal void @rg_look_comes() alwaysinline {
+  call void @__rg_pal_yield()
+  call void @rg_look_begun()
   ret void
 }
 
-; The life of a worker. It starts with the turn it is given, or, with none (0), as one called to look for pieces
-; (`rg_looker_called`). It runs what it has, then looks for more, and sleeps when
-; no work came for as long as a wake costs. A cell once taken runs and never goes back on offer: a cell on
-; offer lies on the list of the thread that offered it, where its `finish` looks.
+; The life of a worker. It starts with the turn it is given, or, with none (0), as one called to look for places
+; (`rg_looker_wanted`). It runs what it has, then looks for more, and sleeps when
+; no work came for as long as a wake costs. What it takes of a range lies in a record of its own call (ranges.ll).
 define void @rg_worker_main(i64 %given) {
 entry:
+  %words = call i64 @rg_take_words()
+  %tp = alloca i64, i64 %words, align 8
+  %q = ptrtoint ptr %tp to i64
   call void @rg_heap_enter()
   %slot = call i64 @rg_slot()
   %stp = call ptr @rg_rec_state(i64 %slot)
@@ -910,29 +972,31 @@ entry:
   %seeks = icmp eq i64 %given, 0
   br i1 %seeks, label %opens, label %starts
 opens:
-  call void @rg_worker_open(ptr %stp, i32 2)
+  call void @rg_look_comes()
+  call void @rg_worker_open(ptr %stp, i32 6)
   br label %look
 starts:
   store atomic i32 5, ptr %stp seq_cst, align 4
   br label %turn
 look:
-  %q = call i64 @rg_offer_awaited(ptr %stp)
-  %has = icmp ne i64 %q, 0
+  %has = call i1 @rg_places_awaited(ptr %stp, i64 %q)
   br i1 %has, label %found, label %empty
 found:
   ; another is called when more waits and none looks
-  call void @rg_cell_taken_up()
+  %i1 = atomicrmw sub ptr @rg_idle, i64 1 acq_rel
   call void @rg_look_ended()
   call void @rg_looker_called()
   br label %piece
 empty:
-  ; nothing to do first, then not looking: a thread that finds nobody looking finds this worker to call. A piece
+  ; nothing to do first, then not looking: a thread that finds nobody looking finds this worker to call. A range
   ; offered while it still looked called nobody, so one is called for it here, maybe this one
-  %e = cmpxchg ptr %stp, i32 2, i32 1 seq_cst seq_cst
+  %e = cmpxchg ptr %stp, i32 6, i32 1 seq_cst seq_cst
   %eok = extractvalue { i32, i1 } %e, 1
-  br i1 %eok, label %ended, label %wait
-ended:
+  br i1 %eok, label %rests, label %ended
+rests:
   call void @rg_worker_rests(i64 %me)
+  br label %ended
+ended:
   call void @rg_look_ended()
   call void @rg_looker_called()
   br label %wait
@@ -943,40 +1007,53 @@ turn:
   %f = phi i64 [ %given, %starts ], [ %fg, %handed ]
   call void @rg_turn_run(i64 %f)
   call void @rg_worker_free(ptr %stp)
+  call void @rg_work_ended()
   br label %over
 piece:
-  call void @rg_job_run(i64 %q)
+  call void @rg_take_run(i64 %q)
   call void @rg_worker_free(ptr %stp)
-  call void @rg_job_publish(i64 %q)
+  call void @rg_take_ended(i64 %q)
   br label %over
 over:
-  ; awake no more once its work is counted ended; then the pieces, for the run it gave back
-  call void @rg_work_ended()
-  call void @rg_awake_add(i64 -1)
-  %c = cmpxchg ptr %stp, i32 1, i32 5 seq_cst seq_cst
+  ; awake no more once its work is told ended; then the ranges, for the run it gave back
+  %al = call i64 @rg_awake_less()
+  br label %told
+told:
+  %from = phi i32 [ 1, %over ], [ 2, %comes ]
+  call void @rg_look_comes()
+  %c = cmpxchg ptr %stp, i32 %from, i32 6 seq_cst seq_cst
   %cok = extractvalue { i32, i1 } %c, 1
-  br i1 %cok, label %role, label %wait
-role:
-  %l = atomicrmw add ptr @rg_looking, i64 1 seq_cst
-  br label %opens
+  br i1 %cok, label %look, label %ended
 wait:
   %st = load atomic i32, ptr %stp acquire, align 4
-  switch i32 %st, label %rest [ i32 2, label %look
+  switch i32 %st, label %rest [ i32 2, label %comes
                                 i32 4, label %handed ]
+comes:
+  ; called, and here: it looks, unless it was given a turn on its way
+  br label %told
 rest:
   ; nothing to do, and more workers have nothing to do than can run at once: this one ends
   %ni = load atomic i64, ptr @rg_idle acquire, align 8
   %most = call i64 @rg_runs_at_once()
   %many = icmp sgt i64 %ni, %most
-  br i1 %many, label %leave, label %sleep
+  br i1 %many, label %less, label %sleep
+less:
+  ; counted no more first, by one step from the count it saw, so no more end than are too many
+  %nl = sub i64 %ni, 1
+  %ln = cmpxchg ptr @rg_idle, i64 %ni, i64 %nl seq_cst seq_cst
+  %lnok = extractvalue { i64, i1 } %ln, 1
+  br i1 %lnok, label %leave, label %wait
 leave:
   %lv = cmpxchg ptr %stp, i32 1, i32 0 acq_rel monotonic
   %lvok = extractvalue { i32, i1 } %lv, 1
-  br i1 %lvok, label %gone, label %wait
+  br i1 %lvok, label %gone, label %stays
+stays:
+  ; called or given a turn before that step
+  %i4 = atomicrmw add ptr @rg_idle, i64 1 seq_cst
+  br label %wait
 gone:
   call void @rg_heap_leave()
   call void @rg_region_left(i64 %me)
-  %i3 = atomicrmw sub ptr @rg_idle, i64 1 acq_rel
   %t3 = atomicrmw sub ptr @rg_threads, i64 1 acq_rel
   ret void
 sleep:
@@ -984,7 +1061,7 @@ sleep:
   br label %wait
 }
 
-; The worker has run its work: it has nothing to do, and gives its run back, before the waiter of a piece wakes, so a
+; The worker has run its work: it has nothing to do, and gives its run back, before the thread that waits for its places wakes, so a
 ; caller that offers or starts again at once finds this worker and starts no other thread.
 define internal void @rg_worker_free(ptr %stp) {
   %i = atomicrmw add ptr @rg_idle, i64 1 acq_rel
@@ -993,364 +1070,13 @@ define internal void @rg_worker_free(ptr %stp) {
   ret void
 }
 
-; ── Work offered (16 R15) ────────────────────────────────────
-; The pieces of `||`: the two entries their rule rests on, `offer` and `finish`, and the word of the
-; record that counts the offers, which the program reads itself (`nothing on offer`, one load, no
-; call); `pieces` and `halves` over them are Ridgun of the runtime library (the prelude).
-; Each thread keeps the cells it offered and nobody took in a list of its record, linked both ways
-; under a lock of its own, one cell for each offer (ASSUMPTIONS A183): at byte 144 the lock (i32), 152 the oldest cell, 160 the newest,
-; 168 how many of them are promised to no worker. `finish` takes back the newest, any other
-; thread the oldest (`rg_offer_take`), so a thief gets the largest half, and a thread that waits for a piece the oldest offered
-; since, which may lie between. The words of a cell: 0 its kind, 8 its function, 16 whether it is promised (1, else 0), 24 its
-; state, 32 its waiter, 40 the cell the thread that took it held before, 48 the older cell, 56 the newer one, 64 the record of the
-; thread that took it, 72 how many cells that thread had offered by then, 80 its own number among those of the thread that offered it.
-;
-; While a piece is waited for. The thread that offered a piece W took runs only what W has offered since: a cell of W's list
-; whose number is not below what W had offered when it took the piece. The piece cannot end before that work is done, so to run
-; it makes the thread wait for nothing it did not wait for already. Any other work might wait for what only the rest of this
-; thread does after its `finish`, and the thread would sleep on top of what must wake it.
-; Four words of the record of W say it: 464 how many cells W has offered, 472 the last cell it took and has not ended (each names
-; the one before it), 480 how many of those have a waiter asleep, 488 the bell the thread itself sleeps on (i32: 0 until it is rung).
-; The lock of W's offers holds the list, the waiters of the cells W took and their end, so a waiter reads under one lock that the
-; cell is not done and that nothing of W's is on offer, and is written down before W can offer or end: whoever takes a waiter off
-; under the lock rings its bell, once, and counts it awake before that. So no wake is lost, and none comes twice.
-; An offer of W's rings one waiter, that of the piece it took last with one asleep.
-
-; The cells offered that have not begun to run are the high half of `rg_live` (threads.ll): up in
-; `offer`, down when the cell starts (`rg_cell_begun`), never on the way between (a cell a worker took and
-; runs next, counted awake or not, is one). A worker counts itself awake before the cell it took
-; starts, so the word never counts neither while one is about to run.
-
-; The list of offers of the record at address r: its lock, as an address.
-define internal i64 @rg_offers_lock(i64 %r) alwaysinline {
-  %a = add i64 %r, 144
-  ret i64 %a
-}
-
-; The record of the calling thread, as an address.
-define internal i64 @rg_record_here() alwaysinline {
-  %s = call i64 @rg_slot()
-  %p = call ptr @rg_record_of(i64 %s)
-  %r = ptrtoint ptr %p to i64
-  ret i64 %r
-}
-
-; The oldest cell of the list of the record r, whose lock is held, is c now, another than before, or none (0). The word at 496 says both to
-; the workers that watch it (`rg_offer_awaited`): it is never the same twice, and it is odd while there is one.
-define internal void @rg_oldest_changed(i64 %r, i64 %c) alwaysinline {
-  %wa = add i64 %r, 496
-  %wp = inttoptr i64 %wa to ptr
-  %w = load atomic i64, ptr %wp monotonic, align 8
-  %odd = or i64 %w, 1
-  %next = add i64 %odd, 1
-  %some = icmp ne i64 %c, 0
-  %bit = zext i1 %some to i64
-  %w1 = or i64 %next, %bit
-  store atomic i64 %w1, ptr %wp release, align 8
-  ret void
-}
-
-; The cell c at the newest end of the list of the record r, the lock of r held; its state from taken to on offer (0 to 3).
-define internal void @rg_offers_push(i64 %r, i64 %c) {
-entry:
-  %word2 = add i64 %c, 24
-  %sp = inttoptr i64 %word2 to ptr
-  store atomic i64 3, ptr %sp release, align 8
-  %ma = add i64 %r, 464
-  %number = call i64 @rg_ld(i64 %ma)
-  %ia = add i64 %c, 80
-  call void @rg_st(i64 %ia, i64 %number)
-  %number1 = add i64 %number, 1
-  call void @rg_st(i64 %ma, i64 %number1)
-  %na = add i64 %r, 160
-  %n = call i64 @rg_ld(i64 %na)
-  %oa = add i64 %c, 48
-  call void @rg_st(i64 %oa, i64 %n)
-  %wa = add i64 %c, 56
-  call void @rg_st(i64 %wa, i64 0)
-  %none = icmp eq i64 %n, 0
-  br i1 %none, label %first, label %after
-first:
-  call void @rg_oldest_changed(i64 %r, i64 %c)
-  %fa = add i64 %r, 152
-  %fp = inttoptr i64 %fa to ptr
-  store atomic i64 %c, ptr %fp release, align 8
-  br label %done
-after:
-  %nw = add i64 %n, 56
-  call void @rg_st(i64 %nw, i64 %c)
-  br label %done
-done:
-  %np = inttoptr i64 %na to ptr
-  store atomic i64 %c, ptr %np release, align 8
-  %ko = call i64 @rg_repr_record_offers_count_offset()
-  %ka = add i64 %r, %ko
-  %kp = inttoptr i64 %ka to ptr
-  %k = load i64, ptr %kp, align 8
-  %pa = add i64 %c, 16
-  %promised = call i64 @rg_ld(i64 %pa)
-  %free = sub i64 1, %promised
-  %k1 = add i64 %k, %free
-  store atomic i64 %k1, ptr %kp release, align 8
-  ret void
-}
-
-; The cell c, just out of the list of a record whose lock is held, is taken by the calling thread, another than offered it: what a
-; waiter of the cell reads, before the state that says it is taken.
-define internal void @rg_cell_held(i64 %c) {
-  %me = call i64 @rg_record_here()
-  %ta = add i64 %c, 64
-  call void @rg_st(i64 %ta, i64 %me)
-  %ma = add i64 %me, 464
-  %made = call i64 @rg_ld(i64 %ma)
-  %sa = add i64 %c, 72
-  call void @rg_st(i64 %sa, i64 %made)
-  %ha = add i64 %me, 472
-  %held = call i64 @rg_ld(i64 %ha)
-  %ea = add i64 %c, 40
-  call void @rg_st(i64 %ea, i64 %held)
-  call void @rg_st(i64 %ha, i64 %c)
-  %word3 = add i64 %c, 24
-  %sp = inttoptr i64 %word3 to ptr
-  store atomic i64 0, ptr %sp release, align 8
-  ret void
-}
-
-; The cell c out of the list of the record r, wherever it lies, the lock of r held.
-define internal void @rg_offers_unlink(i64 %r, i64 %c) {
-entry:
-  %oa = add i64 %c, 48
-  %older = call i64 @rg_ld(i64 %oa)
-  %wa = add i64 %c, 56
-  %newer = call i64 @rg_ld(i64 %wa)
-  %noold = icmp eq i64 %older, 0
-  br i1 %noold, label %wasoldest, label %linkold
-wasoldest:
-  call void @rg_oldest_changed(i64 %r, i64 %newer)
-  %fa = add i64 %r, 152
-  %fp = inttoptr i64 %fa to ptr
-  store atomic i64 %newer, ptr %fp release, align 8
-  br label %newside
-linkold:
-  %ow = add i64 %older, 56
-  call void @rg_st(i64 %ow, i64 %newer)
-  br label %newside
-newside:
-  %nonew = icmp eq i64 %newer, 0
-  br i1 %nonew, label %wasnewest, label %linknew
-wasnewest:
-  %na = add i64 %r, 160
-  %np = inttoptr i64 %na to ptr
-  store atomic i64 %older, ptr %np release, align 8
-  br label %count
-linknew:
-  %no = add i64 %newer, 48
-  call void @rg_st(i64 %no, i64 %older)
-  br label %count
-count:
-  %ko = call i64 @rg_repr_record_offers_count_offset()
-  %ka = add i64 %r, %ko
-  %kp = inttoptr i64 %ka to ptr
-  %k = load i64, ptr %kp, align 8
-  %pa = add i64 %c, 16
-  %promised = call i64 @rg_ld(i64 %pa)
-  %free = sub i64 1, %promised
-  %k1 = sub i64 %k, %free
-  store atomic i64 %k1, ptr %kp release, align 8
-  ret void
-}
-
-; The cell c at the newest end of the list of the calling thread, which is on the list of those with pieces from then on, behind the others: so
-; one that offers light pieces again and again does not take the place of one that is watched.
-define internal void @rg_offer_put(i64 %c) {
-entry:
-  %r = call i64 @rg_record_here()
-  %lock = call i64 @rg_offers_lock(i64 %r)
-  call void @rg_lock(i64 %lock)
-  call void @rg_offers_push(i64 %r, i64 %c)
-  %w = call i64 @rg_waiter_next(i64 %r)
-  call void @rg_unlock(i64 %lock)
-  call void @rg_records_put(ptr @rg_offering, i64 184, i64 %r, i1 false)
-  call void @rg_waiter_rung(i64 %w)
-  ret void
-}
-
-; The waiter asleep on the cell c, which the thread of the record r took, taken off it, the lock of r held; 0 when none is.
-define internal i64 @rg_waiter_off(i64 %r, i64 %c) {
-entry:
-  %wa = add i64 %c, 32
-  %w = call i64 @rg_ld(i64 %wa)
-  %none = icmp eq i64 %w, 0
-  br i1 %none, label %done, label %off
-off:
-  call void @rg_st(i64 %wa, i64 0)
-  %na = add i64 %r, 480
-  %n = call i64 @rg_ld(i64 %na)
-  %n1 = sub i64 %n, 1
-  call void @rg_st(i64 %na, i64 %n1)
-  br label %done
-done:
-  ret i64 %w
-}
-
-; The waiter asleep on the cell the thread of the record r took last among those that have one, taken off it, the lock of r
-; held; 0 when none has.
-define internal i64 @rg_waiter_next(i64 %r) {
-entry:
-  %na = add i64 %r, 480
-  %n = call i64 @rg_ld(i64 %na)
-  %none = icmp eq i64 %n, 0
-  br i1 %none, label %nobody, label %look
-look:
-  %ha = add i64 %r, 472
-  %last = call i64 @rg_ld(i64 %ha)
-  br label %one
-one:
-  %c = phi i64 [ %last, %look ], [ %outer, %before ]
-  %w = call i64 @rg_waiter_off(i64 %r, i64 %c)
-  %has = icmp ne i64 %w, 0
-  br i1 %has, label %found, label %before
-before:
-  %oa = add i64 %c, 40
-  %outer = call i64 @rg_ld(i64 %oa)
-  br label %one
-found:
-  ret i64 %w
-nobody:
-  ret i64 0
-}
-
-; The waiter w, taken off its cell, wakes: it is counted awake first. 0 is nobody.
-define internal void @rg_waiter_rung(i64 %w) {
-entry:
-  %none = icmp eq i64 %w, 0
-  br i1 %none, label %done, label %ring
-ring:
-  call void @rg_awake_add(i64 1)
-  %ba = add i64 %w, 488
-  %bp = inttoptr i64 %ba to ptr
-  store atomic i32 1, ptr %bp seq_cst, align 8
-  %k = call i64 @__rg_pal_futex_wake(i64 %ba, i64 1)
-  br label %done
-done:
-  ret void
-}
-
-; The oldest cell the thread of the record r has offered since it took the cell c, taken by the calling thread, the lock of r
-; held; 0 when c is done or none lies there. It reads the cells offered since and one more at most: no more than the halves of c.
-define internal i64 @rg_offer_since(i64 %r, i64 %c) {
-entry:
-  %word4 = add i64 %c, 24
-  %sp = inttoptr i64 %word4 to ptr
-  %s = load atomic i64, ptr %sp acquire, align 8
-  %over = icmp eq i64 %s, 1
-  br i1 %over, label %none, label %look
-look:
-  %sa = add i64 %c, 72
-  %since = call i64 @rg_ld(i64 %sa)
-  %na = add i64 %r, 160
-  %newest = call i64 @rg_ld(i64 %na)
-  br label %one
-one:
-  %q = phi i64 [ %newest, %look ], [ %older, %its ]
-  %best = phi i64 [ 0, %look ], [ %q, %its ]
-  %end = icmp eq i64 %q, 0
-  br i1 %end, label %chosen, label %number
-number:
-  %ia = add i64 %q, 80
-  %i = call i64 @rg_ld(i64 %ia)
-  %before = icmp slt i64 %i, %since
-  br i1 %before, label %chosen, label %its
-its:
-  %oa = add i64 %q, 48
-  %older = call i64 @rg_ld(i64 %oa)
-  br label %one
-chosen:
-  %got = icmp ne i64 %best, 0
-  br i1 %got, label %take, label %none
-take:
-  call void @rg_offers_unlink(i64 %r, i64 %best)
-  call void @rg_cell_held(i64 %best)
-  ret i64 %best
-none:
-  ret i64 0
-}
-
-; The oldest cell of the list of the record r, taken out of it; 0 when it holds none.
-define internal i64 @rg_offers_oldest(i64 %r) {
-entry:
-  %fa = add i64 %r, 152
-  %fp = inttoptr i64 %fa to ptr
-  %c0 = load atomic i64, ptr %fp acquire, align 8
-  %empty0 = icmp eq i64 %c0, 0
-  br i1 %empty0, label %none, label %locked
-locked:
-  %lock = call i64 @rg_offers_lock(i64 %r)
-  call void @rg_lock(i64 %lock)
-  %c = call i64 @rg_ld(i64 %fa)
-  %empty = icmp eq i64 %c, 0
-  br i1 %empty, label %unlock, label %take
-take:
-  call void @rg_offers_unlink(i64 %r, i64 %c)
-  call void @rg_cell_held(i64 %c)
-  br label %unlock
-unlock:
-  call void @rg_unlock(i64 %lock)
-  ret i64 %c
-none:
-  ret i64 0
-}
-
-; The oldest cell offered by a thread, the calling one first, then the first of the list of those with pieces, taken out of its
-; list; 0 when none has one on offer. A thread stays the first while it has pieces, and one found with none leaves the list.
-define internal i64 @rg_offer_take() {
-entry:
-  %here = call i64 @rg_record_here()
-  %own = call i64 @rg_offers_oldest(i64 %here)
-  %got = icmp ne i64 %own, 0
-  br i1 %got, label %found, label %others
-others:
-  %h = call i64 @rg_records_first(ptr @rg_offering)
-  %end = icmp eq i64 %h, 0
-  br i1 %end, label %found, label %try
-try:
-  %c = call i64 @rg_offers_oldest(i64 %h)
-  %has = icmp ne i64 %c, 0
-  br i1 %has, label %found, label %empty
-empty:
-  %r = call i64 @rg_records_take(ptr @rg_offering, i64 184)
-  %none = icmp eq i64 %r, 0
-  br i1 %none, label %found, label %ask
-ask:
-  ; it may have offered since, or be the next after one another thread took off
-  %c2 = call i64 @rg_offers_oldest(i64 %r)
-  %has2 = icmp ne i64 %c2, 0
-  br i1 %has2, label %back, label %others
-back:
-  call void @rg_records_put(ptr @rg_offering, i64 184, i64 %r, i1 true)
-  br label %found
-found:
-  %q = phi i64 [ %own, %entry ], [ 0, %others ], [ %c, %try ], [ 0, %empty ], [ %c2, %back ]
-  ret i64 %q
-}
-
-; The end of a program: the work still on offer runs here, then the thread sleeps until the jobs not
-; yet ended have run to their end, so a message sent to an agent before `main` returns is handled.
+; The end of a program: the thread sleeps until the turns not
+; yet ended have run to their end, so a message sent to an agent before `main` returns is handled. No range of its own is left by then.
 define void @rg_work_settle() {
 entry:
-  br label %help
-help:
   %n = load atomic i64, ptr @rg_jobs_active acquire, align 8
   %none = icmp eq i64 %n, 0
-  br i1 %none, label %done, label %call
-call:
-  call void @rg_looker_called()
-  %q = call i64 @rg_offer_take()
-  %got = icmp ne i64 %q, 0
-  br i1 %got, label %runq, label %join
-runq:
-  call void @rg_offer_ran(i64 %q)
-  br label %help
+  br i1 %none, label %done, label %join
 join:
   call void @rg_waiter_in(i64 ptrtoint (ptr @rg_settle_waiters to i64))
   %n1 = load atomic i64, ptr @rg_jobs_active seq_cst, align 8
@@ -1387,155 +1113,12 @@ done:
   ret void
 }
 
-; The cell q taken from a list runs on the calling thread to its end.
-define internal void @rg_offer_ran(i64 %q) {
-  call void @rg_cell_begun()
-  call void @rg_job_run(i64 %q)
-  call void @rg_job_done(i64 %q)
-  ret void
-}
-
-; offer (f): the function f (borrowed) of no parameter lies where a free worker can take it, and its
-; handle is given at once. When a processor is free and no worker looks for work, one that sleeps is
-; woken, or one is started when none is idle (`rg_looker_called`); the function never runs here.
-define i64 @rg_offer(i64 %f) {
-entry:
-  %fc = call i64 @rg_clone(i64 %f)
-  %b = call i64 @rg_alloc(i64 96)
-  call void @rg_st(i64 %b, i64 1)
-  %c = add i64 %b, 8
-  call void @rg_st(i64 %c, i64 7)
-  %fa = add i64 %c, 8
-  call void @rg_st(i64 %fa, i64 %fc)
-  %xa = add i64 %c, 16
-  %promised = call i64 @rg_offer_promised()
-  call void @rg_st(i64 %xa, i64 %promised)
-  %wa = add i64 %c, 32
-  call void @rg_st(i64 %wa, i64 0)
-  call void @rg_live_add(i64 1)
-  %a0 = atomicrmw add ptr @rg_jobs_active, i64 1 acquire
-  %g = atomicrmw add ptr @rg_live, i64 4294967296 acq_rel
-  call void @rg_offer_put(i64 %c)
-  call void @rg_looker_called()
-  ret i64 %c
-}
-
-; finish (cell): when no thread took the function of the cell, it runs here; else the calling thread runs what the thread
-; that took it has offered since, until it is done. With none of that on offer it
-; looks, as a worker does (`rg_look_ns`), for as long as a sleep and a wake cost, and then sleeps: a
-; piece shorter than that ends before its waiter would have slept, and a long one costs the waiter no
-; more than twice the least. The cell is left to the caller (borrowed).
-; The caller is the thread that offered the cell, once: a cell not taken lies in the list of that thread, and it is taken off under
-; the lock of that thread alone. Nothing is asked here, since no program can do otherwise: `offer`, `finish` and the type of the
-; handle are names of the runtime library alone (`thread fn rows`, `library typedefs`), its one use of them finishes in the function
-; that offered (`halves`; the ratchets read it), and a call goes on in the thread that began it.
-define i64 @rg_finish(i64 %cell) {
-entry:
-  %me = call i64 @rg_record_here()
-  %lock = call i64 @rg_offers_lock(i64 %me)
-  call void @rg_lock(i64 %lock)
-  %word5 = add i64 %cell, 24
-  %sp = inttoptr i64 %word5 to ptr
-  %s = load atomic i64, ptr %sp acquire, align 8
-  %offered = icmp eq i64 %s, 3
-  br i1 %offered, label %takeback, label %taken
-takeback:
-  ; nobody else knows the cell now, and who waits for it is this thread: it runs as any call, and its end is told to nobody
-  call void @rg_offers_unlink(i64 %me, i64 %cell)
-  call void @rg_unlock(i64 %lock)
-  call void @rg_cell_begun()
-  call void @rg_job_run(i64 %cell)
-  call void @rg_work_ended()
-  br label %over
-taken:
-  %ta = add i64 %cell, 64
-  %who = call i64 @rg_ld(i64 %ta)
-  call void @rg_unlock(i64 %lock)
-  %lockw = call i64 @rg_offers_lock(i64 %who)
-  %newa = add i64 %who, 160
-  %newp = inttoptr i64 %newa to ptr
-  %ba = add i64 %me, 488
-  %bp = inttoptr i64 %ba to ptr
-  br label %help
-help:
-  ; %t0: when the thread began to look, 0 while it has found work each time
-  %t0 = phi i64 [ 0, %taken ], [ 0, %runq ], [ %from, %look ], [ 0, %woke ]
-  %s1 = load atomic i64, ptr %sp acquire, align 8
-  %done1 = icmp eq i64 %s1, 1
-  br i1 %done1, label %over, label %peek
-peek:
-  %some = load atomic i64, ptr %newp acquire, align 8
-  %none = icmp eq i64 %some, 0
-  br i1 %none, label %idle, label %other
-other:
-  call void @rg_lock(i64 %lockw)
-  %q0 = call i64 @rg_offer_since(i64 %who, i64 %cell)
-  call void @rg_unlock(i64 %lockw)
-  %has0 = icmp ne i64 %q0, 0
-  br i1 %has0, label %runq, label %idle
-idle:
-  %now = call i64 @__rg_pal_clock_ns(i64 0)
-  %first = icmp eq i64 %t0, 0
-  %from = select i1 %first, i64 %now, i64 %t0
-  %d = sub i64 %now, %from
-  %most = call i64 @rg_look_ns()
-  %long = icmp sge i64 %d, %most
-  br i1 %long, label %rest, label %look
-look:
-  call void @__rg_pal_yield()
-  br label %help
-rest:
-  ; the last look and the word that it sleeps, under one lock
-  store atomic i32 0, ptr %bp seq_cst, align 8
-  call void @rg_lock(i64 %lockw)
-  %q1 = call i64 @rg_offer_since(i64 %who, i64 %cell)
-  %has1 = icmp ne i64 %q1, 0
-  br i1 %has1, label %leave, label %still
-still:
-  %s2 = load atomic i64, ptr %sp acquire, align 8
-  %done2 = icmp eq i64 %s2, 1
-  br i1 %done2, label %leave, label %down
-leave:
-  call void @rg_unlock(i64 %lockw)
-  br i1 %has1, label %runq, label %over
-runq:
-  %q = phi i64 [ %q0, %other ], [ %q1, %leave ]
-  call void @rg_offer_ran(i64 %q)
-  br label %help
-down:
-  %wa = add i64 %cell, 32
-  call void @rg_st(i64 %wa, i64 %me)
-  %na = add i64 %who, 480
-  %n = call i64 @rg_ld(i64 %na)
-  %n1 = add i64 %n, 1
-  call void @rg_st(i64 %na, i64 %n1)
-  call void @rg_unlock(i64 %lockw)
-  %live = call i64 @rg_sleep_start()
-  %last = call i1 @rg_none_awake_in(i64 %live)
-  br i1 %last, label %stuck, label %sleep
-stuck:
-  call void @rg_none_awake(i64 %live)
-  br label %sleep
-sleep:
-  %rung = load atomic i32, ptr %bp seq_cst, align 8
-  %up = icmp ne i32 %rung, 0
-  br i1 %up, label %woke, label %nap
-nap:
-  %z = call i64 @rg_idle_wait(i64 %ba, i64 0, i64 -1)
-  br label %sleep
-woke:
-  call void @rg_wait_end()
-  br label %help
-over:
-  ret i64 0
-}
-
 ; ── The block of the results of parallel pieces (16 R15) ──────
 ; One block for a range: `block made` makes it, each piece stores its result at its own place in the code
 ; of the program (`place written`, back/lir/layout `piece placed`: no call),
 ; and `block as list` gives it as the list of the results, in the order of the indexes. The block is
 ; a list whose places are not set when it is made: only the rounds of the library make one (common/builtins,
-; `thread fn rows`), each writes every place once, and none lets it go or reads it before its last piece ended.
+; `thread fn rows`), each writes every place once, and none lets it go or reads it before its last place is done.
 
 ; block made (n): a block of n places, none of them set.
 define i64 @rg_block_made(i64 %nv) {
@@ -1576,8 +1159,9 @@ give:
   ret { i64, i64 } %r1
 }
 
-; pages spanned (v): how many pages the bytes of v lie in, new from the system or used before, of the largest the system clears at once (`__rg_pal_page_bytes`); 0
-; where one thread runs, since nobody comes to a page beside it.
+; pages spanned (v): how many pages the bytes of v lie in past the one its maker wrote in, new from the system or used before, of the largest the system clears at
+; once (`__rg_pal_page_bytes`). The maker of a block writes its header, which ends where its bytes begin, so that page is there: a block within one page has none to open.
+; 0 where one thread runs, since nobody comes to a page beside it.
 define i64 @rg_pages_spanned(i64 %v) {
 entry:
   %others = call i1 @__rg_pal_has_threads()
@@ -1592,10 +1176,9 @@ pages:
   %p = call i64 @__rg_pal_page_bytes()
   %end = add i64 %a, %n
   %last = sub i64 %end, 1
-  %pf = udiv i64 %a, %p
+  %ph = call i64 @rg_page_made(i64 %a, i64 %p)
   %pl = udiv i64 %last, %p
-  %d = sub i64 %pl, %pf
-  %c = add i64 %d, 1
+  %c = sub i64 %pl, %ph
   br label %none
 none:
   %r = phi i64 [ 0, %entry ], [ 0, %count ], [ %c, %pages ]
@@ -1603,20 +1186,14 @@ none:
   ret i64 %w
 }
 
-; half way (lo, hi): the number in the middle of the two, rounded down, so it lies between them or is one of them, whichever is
-; the greater; a number block past 63 bits, as they are. What the two have in common and half of what they do not: no sum that could need one bit more.
-define i64 @rg_half_way(i64 %lov, i64 %hiv) {
-  %lo = call i64 @rg_int_of(i64 %lov)
-  %hi = call i64 @rg_int_of(i64 %hiv)
-  %common = and i64 %lo, %hi
-  %apart = xor i64 %lo, %hi
-  %half = ashr i64 %apart, 1
-  %m = add i64 %common, %half
-  %r = call i64 @rg_box_int(i64 %m)
-  ret i64 %r
+; The page, of p bytes each, of the byte before a: where the header of the bytes from a on ends.
+define internal i64 @rg_page_made(i64 %a, i64 %p) alwaysinline {
+  %h = sub i64 %a, 1
+  %ph = udiv i64 %h, %p
+  ret i64 %ph
 }
 
-; page opened (v, i): the page i of those v lies in is there to be written when the pieces come, and every place of v is as it
+; page opened (v, i): the page i of those `pages spanned` counts is there to be written when the pieces come, and every place of v is as it
 ; was. The first byte of v in that page is exchanged for 0 where it is 0: the processor asks for the page as it does for a
 ; write, whatever the byte is, and one fault brings it (a read before a write would bring two).
 define i64 @rg_page_opened(i64 %v, i64 %iv) {
@@ -1624,12 +1201,11 @@ define i64 @rg_page_opened(i64 %v, i64 %iv) {
   %s = call { i64, i64 } @rg_made_span(i64 %v)
   %a = extractvalue { i64, i64 } %s, 0
   %p = call i64 @__rg_pal_page_bytes()
-  %pf = udiv i64 %a, %p
-  %pi = add i64 %pf, %i
+  %ph = call i64 @rg_page_made(i64 %a, i64 %p)
+  %past = add i64 %i, 1
+  %pi = add i64 %ph, %past
   %start = mul i64 %pi, %p
-  %before = icmp ult i64 %start, %a
-  %at = select i1 %before, i64 %a, i64 %start
-  %ptr = inttoptr i64 %at to ptr
+  %ptr = inttoptr i64 %start to ptr
   %was = cmpxchg ptr %ptr, i8 0, i8 0 monotonic monotonic, align 1
   %u = call i64 @rg_repr_unit()
   ret i64 %u
@@ -1655,8 +1231,6 @@ define i64 @rg_thread_here() {
 
 declare void @rg_lock(i64)
 declare i64 @rg_int(i64)
-declare i64 @rg_int_of(i64)
-declare i64 @rg_box_int(i64)
 declare void @rg_unlock(i64)
 declare i64 @rg_now_ms()
 declare i64 @rg_ctor1(i64, i64, i64)
@@ -1918,7 +1492,7 @@ none:
 ; the lock, a queue with nothing yet counts this thread among its sleepers (with a limit, or with
 ; none) and reads their signal; the thread sleeps while the signal is that number, so a change between
 ; the unlock and the sleep is seen. A limit that has passed is a wait of no time: the thread neither
-; sleeps nor runs the work offered. A thread asleep with no limit is awake no more (the rule of a wait
+; sleeps nor does the places on offer. A thread asleep with no limit is awake no more (the rule of a wait
 ; that cannot end); the change that wakes it counts it awake and leaves it a token, which it takes when
 ; it wakes.
 define internal i64 @rg_queue_wait(i64 %c, i64 %end, ptr %got) {
@@ -1958,21 +1532,6 @@ limit:
   br i1 %over, label %none, label %alive
 alive:
   %left = phi i64 [ 0, %empty ], [ %rest, %limit ]
-  %others = call i1 @__rg_pal_has_threads()
-  br i1 %others, label %asleep, label %alone
-alone:
-  ; one thread: what this wait is for can only come from the work offered, which no other thread takes
-  call void @rg_unlock(i64 %lock)
-  %q = call i64 @rg_offer_take()
-  %work = icmp ne i64 %q, 0
-  br i1 %work, label %runq, label %nowork
-runq:
-  call void @rg_offer_ran(i64 %q)
-  br label %try
-nowork:
-  call void @rg_lock(i64 %lock)
-  br label %asleep
-asleep:
   br i1 %timed, label %nap, label %forever
 nap:
   %seq = load i32, ptr %sp, align 8
@@ -2014,8 +1573,7 @@ register:
   %fk = load i32, ptr %fwp, align 4
   %fk1 = add i32 %fk, 1
   store i32 %fk1, ptr %fwp, align 4
-  %o = atomicrmw sub ptr @rg_live, i64 1 acq_rel
-  %live = sub i64 %o, 1
+  %live = call i64 @rg_awake_less()
   %fs = load i32, ptr %fp, align 8
   call void @rg_unlock(i64 %lock)
   %last = call i1 @rg_none_awake_in(i64 %live)

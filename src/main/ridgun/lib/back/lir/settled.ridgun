@@ -302,12 +302,13 @@ fn :: expr worth Settling LExpr => Given
         | OnLanes _ _ => GivenNew Nothing MadeUntold
 
 -- The expression as it is written, each operand by what it is worth. A word read at an address made of
--- another and an index is an element of eight bytes.
+-- another and an index is an element of eight bytes, when the element says all that is owed: an element is read where it stands, and no more is said of it.
 fn :: expr settled Settling LExpr => LExpr
       expr settled st e =  e ->
         | Plain x => Plain (operand settled st x)
         | Op o a b => worded o (operand settled st a) (operand settled st b)
         | Compared c a b => Compared c (operand settled st a) (operand settled st b)
+        | Load h a and not (leave alone h) => Load h (addr settled st a)
         | Load h a => (element settled st (ElemWord 8 False) a (Imm 0)) ->
           | (at, Imm _) => Load h at
           | (at, j) => LoadElem (ElemWord 8 False) at j AnyBlock
@@ -320,6 +321,13 @@ fn :: expr settled Settling LExpr => LExpr
         | RecordHere => e
         | FrameBlock _ => e
         | OnLanes _ _ => e
+
+-- Whether what a load says of its word is a leave alone, to read it less often than it stands, which nobody has to take, so a step may drop
+-- it. That other threads write the word is what whoever writes the instruction has to know, and no step drops that.
+fn :: leave alone Hold => Bool
+      leave alone (Fixed _) =  True
+      leave alone (Changing _) =  True
+      leave alone (Shared _) =  False
 
 -- The expression that makes a value so, when what it is made of is held here.
 fn :: making left Settling Making => Maybe LExpr

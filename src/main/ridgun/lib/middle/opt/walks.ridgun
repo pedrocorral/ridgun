@@ -20,6 +20,10 @@
 -- each.
 -- The form of a region goes the way of what is opened: a call that gives one is sent to its copy when the functions
 -- called are whole (`forms given`), as the copy is made of the body, and only a body with its calls opened is a loop.
+-- What no later walk can undo rests on what is whole, and on no order of the walk. A call is opened, and a copy made for a form, when the function
+-- called is whole; the other steps write nothing a later walk would write otherwise, and each says why where it stands: a copy for a value (`copies given`), a loop and a stretch (`turned given`). To read
+-- the rows of a region as groups is neither: a round of them is no loop ever after. So the walk never does; it is done once all calls are opened, as the versions, the bounded rounds and the
+-- turns are made (compose, `open calls`).
 -- The one rule of the stack: a function names functions of its own group and of groups left. A function a body
 -- names for the first time, as a copy it asked for, joins the group of the one that names it. A group
 -- that names one still on the stack below it joins that one: they may lie on one cycle. So a cycle is always seen
@@ -139,12 +143,15 @@ fn :: any namer (KeyMap Int [Int]) => Bool
 
 -- ── A round ──
 fn :: one round Walks => Walks
-      one round w =
+      one round w =  round closed (wkg_walks (stack walked (round begun w)))
+
+-- A round before its first step: one group of all functions, on the stack, not asked of the graph yet.
+fn :: round begun Walks => Walking
+      round begun w =
         every = (key map pairs (wlk_rows w)) map (kr => first of pair kr)
         waits = (key map pairs (wlk_owed w)) map (kb => first of pair kb)
         seats = every fold (acc k => key map put acc k 0) MapEmpty
-        x = Walking (w with wlk_rounds = (wlk_rounds w) + 1) (key map put MapEmpty 0 (group of every waits False Unsorted)) seats 1 [0] [] [] False MapEmpty MapEmpty MapEmpty MapEmpty
-        round closed (wkg_walks (stack walked x))
+        Walking (w with wlk_rounds = (wlk_rounds w) + 1) (key map put MapEmpty 0 (group of every waits False Unsorted)) seats 1 [0] [] [] False MapEmpty MapEmpty MapEmpty MapEmpty
 
 -- What only functions the roots do not reach name is lost.
 fn :: round closed Walks => Walks
@@ -506,7 +513,8 @@ fn :: body settled MProgram MFn => MFn
           | otherwise => g
 
 -- The known sites of function k, when it is still known, sent to their copies: it waits again, behind the copies made
--- for it, which its body now names, and is then whole.
+-- for it, which its body now names, and is then whole. No copy is too early: its name says what the call gives and nothing of the body, and the
+-- body it is made of, with calls still to open or not, is walked to its end as a function of its own.
 fn :: copies given Walking Int => Walking
       copies given y k =
         x = y with wkg_unsent = key map without (wkg_unsent y) k
@@ -517,14 +525,16 @@ fn :: copies given Walking Int => Walking
         | otherwise => x
 
 -- Function k made its loop when its body is a counted round on one place of tensors (16 R16): a call of it may
--- then be opened, as it no longer calls itself, and the loop joins those around it. One that is no loop reads the rows of
--- the regions made in it as lanes (`rows taken`); while it still gives a region of a form it knows, it may become one.
+-- then be opened, as it no longer calls itself, and the loop joins those around it.
 fn :: loop given Walking Int => Walking
       loop given x k =
         w = wkg_walks x
         (maybe list (fn at (wlk_program w) k)) fold (acc f => turned given acc k f) x
 
--- Function k, of body f, made its loop (`range as loop`); else the next of the three ways that gives (`stretch given`).
+-- Function k, of body f, made its loop (`range as loop`); else asked its ways out once a stretch (`stretch given`).
+-- Neither is too early. A round is a loop only when all it does at a place is in view, so with a call still to open it is none. One that is cut has a way out besides its
+-- count, so it can become no loop, and the work of a place is known, so no call is left in it but of an operation, which weighs the same opened or not; the
+-- stretch is a function of its own, which waits, and becomes a loop when it is one.
 fn :: turned given Walking Int MFn => Walking
       turned given x k f =
         w = wkg_walks x
@@ -533,14 +543,13 @@ fn :: turned given Walking Int MFn => Walking
           | Some g => made again x k (unmet put p (range left f)) g
           | Nothing => stretch given x k f
 
--- Function k, of body f, which is no loop, made to ask its ways out once a stretch; or its rows read as lanes; or as it is.
+-- Function k, of body f, which is no loop, made to ask its ways out once a stretch, or as it is.
 fn :: stretch given Walking Int MFn => Walking
       stretch given x k f =
         p = wlk_program (wkg_walks x)
         (stretched p f) ->
           | Some (g, part) => made again x k (with fn p part) g
-          | Nothing and forms known x k => x
-          | Nothing => (maybe list (rows taken f)) fold (acc g => body renewed (waiting acc k True) k g) x
+          | Nothing => x
 
 -- Function k made g, in program p, which holds what g calls: it waits again.
 fn :: made again Walking Int MProgram MFn => Walking

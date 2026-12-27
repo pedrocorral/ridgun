@@ -657,6 +657,22 @@ fn :: copies line MProgram => String
         c = mp_copies p
         "copies made: {cpm_values c} for a function given, {cpm_forms c} for the form of a region, {cpm_kinds c} for a kind, {cpm_lent c} for a value lent; {cpm_rounds c} rounds, {cpm_walks c} walks of a function, {cpm_asked c} asked of the graph, at most {cpm_largest c} on a cycle"
 
+-- The line the dump of stage 8 prints of the copies made of a body whose rows had been read as groups (16 R18): none is what is meant, as a round of one is no loop.
+fn :: grouped line MProgram => String
+      grouped line p =  "copies made of rows read as groups: {cpm_grouped (mp_copies p)}"
+
+-- The line the dump of stage 8 prints of the ranges whose pieces may wait because nobody knows their function (16 R15).
+fn :: unsaid line MProgram => String
+      unsaid line p =  "asked whether a function not known may wait: {cpm_unsaid (mp_copies p)}"
+
+-- The line the dump of stage 8 prints of the copies the walk of ranges refused where one would have taken the items of a list (16 R15, R21), and how many
+-- of them were refused for each thing the walk is about; one may be refused for more than one.
+fn :: unmade line MProgram => String
+      unmade line p =
+        us = cpm_unmade (mp_copies p)
+        many = (w => list len (us filter (ws => list contains ws w)))
+        "copies refused by the walk of ranges: {list len us}; items {many OverItems}, ways {many OverWays}, shares {many OverShares}, pieces {many OverPieces}, offers {many OverOffers}, handles {many OverHandles}"
+
 -- The line the dump of stage 8 prints of the lists a function goes over (16 R21): those the modes give a function to own, then those whose
 -- items a copy of it takes, in the same order, and after them any that was not owned. The two are answered on two programs, so each is
 -- said. No line where there is none.
@@ -689,11 +705,11 @@ fn :: lists keyed [(MName, Int)] => KeyMap Int [(MName, Int)]
 fn :: list among (KeyMap Int [(MName, Int)]) (MName, Int) => Bool
       list among table mj =  list contains (key map group table (mname key (first of pair mj))) mj
 
--- The list whose items a function takes, by its name, when it is a copy that does.
+-- The list whose items a function takes, by its name, when it is a copy that does: its place among the parameters of the code under the copies.
 fn :: list taken MName => Maybe (MName, Int)
       list taken m =  m ->
-        | TakenOf g j => Some (code under g, j)
-        | FilledOf g j _ => Some (code under g, j)
+        | TakenOf g j => Some (code under g, j - (params before g))
+        | FilledOf g j _ => Some (code under g, j - (params before g))
         | otherwise => Nothing
 
 -- The function under each layer of a copy that takes lists, or lends them.
@@ -935,14 +951,14 @@ fn :: line alike Places TurnLine => Places
         | otherwise => same
 
 -- Whether one reading of a right side stands for many places when its operands are the same at all of them (16 R18): it works out a number,
--- or reads a size. So does a row that reads a word of the record of the thread that other threads write at any moment (`NoneInRecord`):
--- no program can rest on the moment such a word is read, and no statement of a stretch writes that record, as each is of a kind whose work is known
+-- or reads a size. So does a row that reads a word of the runtime that other threads write at any moment (`ToldAt`):
+-- no program can rest on the moment such a word is read, and no statement of a stretch writes it, as each is of a kind whose work is known
 -- (stretches, `rhs work`).
 fn :: one for places MRhs => Bool
       one for places r =  r ->
         | Use _ => True
         | Shape (AxisSize _) _ => True
-        | Prim (RowOp k _) _ => (row scalar k) != Nothing or (row record k) != Nothing
+        | Prim (RowOp k _) _ => (row scalar k) != Nothing or row told at k
         | otherwise => False
 
 -- Walking back over statement l: the statements kept to work out some places, and those places, with l and what it reads when it makes one of them.

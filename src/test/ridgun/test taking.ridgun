@@ -8,7 +8,8 @@
 --   errors:     the verifiers of M say nothing of any of these programs;
 --   neighbours: the rounds that are right and not taken: with a way out before the last item, by two, going down, from the second item, up to another
 --               number than the count, one that reads the item after its own, of values nothing counts, and of a list read again; one whose way out
---               comes back to it through a function value held, and beside it one whose way out calls a value that cannot, which takes.
+--               comes back to it through a function value held, and beside it one whose way out calls a value that cannot, which takes;
+--   the places of the parameters of a copy, which stand after the two it is given besides, for one list, for two and under each other layer of a name.
 -- ============================================================
 
 import common.id
@@ -16,6 +17,9 @@ import common.span
 import common.diag
 import common.compose
 import front.meaning.files
+import middle.lower.mir
+import middle.opt.callgraph
+import middle.opt.counts
 import driver.dumps
 
 fn :: check Bool String => Int
@@ -133,7 +137,18 @@ fn :: main => ()
         some = ["fn :: walk [String] Int Int Int => Int", "      walk xs i n acc =", "        | i >= n => acc", "        | i + 4 < n =>", "          a = going xs i (i + 4) 0", "          walk xs (i + 4) n (acc + a)", "        | otherwise =>", "          a = going xs i n 0", "          walk xs n n (acc + a)", "", "fn :: going [String] Int Int Int => Int", "      going xs i n acc =", "        | i >= n => acc", "        | otherwise => going xs (i + 1) n (acc + (str len (xs[i])))"]
         ended = "        xs = made (3 * n) []" + (char from code 10) + "        echo (walk xs 0 (list len xs) 0)"
         e22 = takes InSome "one that gives on four items at a time and goes on from the end once the rest are given" some ended
-        report (e18 + e19 + e20 + e21 + e22 + e17 + e16 + e15 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14)
+        report ((names judged) + e18 + e19 + e20 + e21 + e22 + e17 + e16 + e15 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14)
+
+-- What the name of a copy says of its parameters: the count of a list and the truth value of its items come first, once for each list taken.
+fn :: names judged => Int
+      names judged =
+        bare = OfSym (Sym 1)
+        lender = LentOf bare [0, 2, 3] 0
+        n1 = check (([bare, lender, TakenOf lender 2, FilledOf lender 2 1, OpenOf (TakenOf lender 2) 0, TakenOf (FilledOf lender 2 1) 5] map (m => params before m)) == [0, 0, 2, 2, 2, 4]) "each list taken puts two parameters before those of the code"
+        n2 = check ((lent params lender) == [0, 2, 3] and (lent params bare) == []) "a copy keeps for its callers what its name says, and the code nothing"
+        n3 = check ((lent params (TakenOf lender 2)) == [2, 5] and (lent params (FilledOf lender 2 1)) == [2, 5]) "of a copy that takes one of them the others are kept, two places on"
+        n4 = check ((lent params (TakenOf (TakenOf lender 2) 5)) == [4] and (lent params (OpenOf (TakenOf lender 0) 1)) == [4, 5]) "and so again of one that takes two, and of one opened"
+        n1 + n2 + n3 + n4
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test taking"

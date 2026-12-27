@@ -164,10 +164,12 @@ type Lift = lift_out: [LStmt], lift_set: KeyMap Int Int, lift_next: Int, lift_sa
 fn :: stays read Lift Hold => Bool
       stays read _ (Fixed _) =  True
       stays read lift (Changing _) =  lift_quiet lift
+      stays read _ (Shared _) =  False
 
 fn :: lying of Hold => Lying
       lying of (Fixed r) =  r
       lying of (Changing r) =  r
+      lying of (Shared r) =  r
 
 -- Whether statements write no memory on a path after which something is read: no store and no call,
 -- but where the program then stops with no way out before (`ends stopped`).
@@ -2238,16 +2240,18 @@ fn :: group counted LayEnv FnSlots MAtom HolderChange => [LStmt]
 -- A row call: on the words when the row has a scalar form and its operands are words of one kind,
 -- its entry otherwise. The holders of the operands it lends are made just before its entry is
 -- called; on the words nothing is taken, and a Real made on its bits lets go of the operands given.
--- A row read from the record of the calling thread is that word, with no entry; a row that counts
--- the bytes of a text or the items of a list reads them where its operand lies (`count read`); a row
+-- A row told by a word of the runtime is that word and its test, with no entry; a row that counts
+-- the bytes of a text or the items of a list reads them where its operand lies (`count read`), and so does one that gives an end of the part held of a
+-- range (`row number at`); a row
 -- that copies words between bytes and a tensor copies them itself (`bytes words`); one that puts a
 -- value at a place of a block of results stores it there (`piece placed`).
 fn :: prim words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => [LStmt] Int
-      prim words ly fs n k ts xs dst =  (row record k, row count k, row bytes k, xs) ->
-        | (Some off, _, _, _) => (record words off (slot or next dst n), n + 1)
-        | (Nothing, Some c, _, (a:[])) => (count read c (operand of ly fs a) n dst, n + 2)
-        | (Nothing, Nothing, Nothing, (b:i:v:[])) and row puts k => piece placed ly fs n b i v dst
-        | (Nothing, Nothing, Some r, (b:o:s:x:[])) => bytes words ly fs n k ts xs r (operand of ly fs b) (operand of ly fs o) (operand of ly fs s) (operand of ly fs x) dst
+      prim words ly fs n k ts xs dst =  (row told at k, row count k, row bytes k, row number at k, xs) ->
+        | (True, _, _, _, (w:[])) => (word told (operand of ly fs w) (slot or next dst n), n + 1)
+        | (False, Some c, _, _, (a:[])) => (count read c (operand of ly fs a) n dst, n + 2)
+        | (False, Nothing, _, Some o, (a:[])) => ([Set n (Load (Changing EveryValue) (LAddr (operand of ly fs a) o))] :: (int tagged n dst), n + 1)
+        | (False, Nothing, Nothing, Nothing, (b:i:v:[])) and row puts k => piece placed ly fs n b i v dst
+        | (False, Nothing, Some r, Nothing, (b:o:s:x:[])) => bytes words ly fs n k ts xs r (operand of ly fs b) (operand of ly fs o) (operand of ly fs s) (operand of ly fs x) dst
         | otherwise => row words ly fs n k ts xs dst
 
 -- The result v of a piece put at place i of the block b of the results, a list made whole (16 R15): the
@@ -2429,8 +2433,6 @@ fn :: lane word LayEnv FnSlots MElem Int MAtom => [LStmt] LOperand
         | (_, t) and on heap t => ([CallRt (entry number ElementWord) [Imm (element number el), operand of ly fs a] (Some s)], FromSlot s)
         | otherwise => ([Fault "an operand of an operation on lanes that is no group and no number"], Imm 0)
 
--- The truth that the word at `off` of the record of the calling thread is zero, into d: the
--- address of the record (`RecordHere`, one instruction), the word, its test, the truth word.
 -- Whether the processor has every feature of mask m, into d: the address of the record, the word
 -- of the mask the start kept there (`record features offset`, a word that never changes: `Fixed`),
 -- its bits of the mask, their test, the truth word.
@@ -2442,8 +2444,9 @@ fn :: feature words FeatureMask Int => [LStmt]
 fn :: apart words LOperand LOperand Int Int => [LStmt]
       apart words a b d e =  (data address a e) :: (data address b d) :: [Set d (Compared IsNe (FromSlot e) (FromSlot d)), Set d (worded ShiftLeft (FromSlot d) (Imm 2)), Set d (worded BitOr (FromSlot d) (Imm false word))]
 
-fn :: record words Int Int => [LStmt]
-      record words off d =  [Set d RecordHere, Set d (Load (Changing AfterTest) (LAddr (FromSlot d) off)), Set d (Compared IsEq (FromSlot d) (Imm 0)), Set d (worded ShiftLeft (FromSlot d) (Imm 2)), Set d (worded BitOr (FromSlot d) (Imm false word))]
+-- The truth that a word of the runtime is above zero, into d: a word other threads write. Its place w is an address, which is even, as an `Int`: the bits of the number are one past it.
+fn :: word told LOperand Int => [LStmt]
+      word told w d =  [Set d (Load (Shared AfterTest) (LAddr w (-1))), Set d (Compared IsGt (FromSlot d) (Imm 0)), Set d (worded ShiftLeft (FromSlot d) (Imm 2)), Set d (worded BitOr (FromSlot d) (Imm false word))]
 
 fn :: row words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => [LStmt] Int
       row words ly fs n k ts xs dst =

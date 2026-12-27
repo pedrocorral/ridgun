@@ -406,12 +406,16 @@ type Modes = Modes (KeyMap Int [Bool])
 fn :: modes table Modes => KeyMap Int [Bool]
       modes table (Modes ms) =  ms
 
+-- The parameters of g that are not j, where a copy of g that takes the items of j has them.
+fn :: params past [Int] Int => [Int]
+      params past js j =  (js filter (i => i != j)) map (i => i + (added params))
+
 -- The parameters a function reads for every call of it, by its name: those its callers keep. The items it takes are its own, whoever holds the list.
 fn :: lent params MName => [Int]
       lent params m =  m ->
         | LentOf _ js _ => js
-        | TakenOf g j => (lent params g) filter (i => i != j)
-        | FilledOf g j _ => (lent params g) filter (i => i != j)
+        | TakenOf g j => params past (lent params g) j
+        | FilledOf g j _ => params past (lent params g) j
         | OpenOf g _ => lent params g
         | otherwise => []
 

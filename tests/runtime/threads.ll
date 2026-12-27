@@ -18,16 +18,16 @@
 ;      the main thread's
 ;   T4 blocks made by one thread and freed by another keep their contents and
 ;      the live count returns to its start (rg_block, rg_block_release)
-;   T5 worker threads are kept and reused: 50 rounds of 8 lines run together
-;      (`together`: rg_offer, rg_finish), the 8 lines of a round held until all 8 run at once;
-;      every round gives its values and runs its 7 jobs on 7 workers, and after the
+;   T5 worker threads are kept and reused: 50 rounds of as many lines as run at once, 8 at most, run together
+;      (`together`: each a range of one place, rg_range_offered, rg_range_ended), the lines of a round held until all of them run at once;
+;      every round gives its values and runs each job on a worker of its own, and after the
 ;      first round there are no more threads: none is started while a worker is idle
 ;   T6 a queue with 4 producers (rg_pra_queue_put) and 4 consumers, two that
 ;      wait (rg_pra_queue_taken) and two that poll (rg_pra_queue_tried): nothing lost,
 ;      nothing twice, FIFO per producer, the live count back at its start
 ;   T7 jobs on worker threads: 40 lines run together give 2 * x and one of them runs on
-;      a worker while the first thread waits for it; the main thread has nothing on offer before it offers and
-;      once the work has settled (the count of offers in its record, read as a program reads it); 20 turns started (rg_start), whose results nobody
+;      a worker while the first thread waits for it, or none where there is one processor, which that thread has; the main thread has nothing on offer before it offers and
+;      once the work has settled (rg_has_ranges); 20 turns started (rg_start), whose results nobody
 ;      takes, leak nothing once rg_work_settle returns; lines run together from
 ;      a job on a worker all run, on a free processor or on that worker
 ;      (FR-COMP-047 point 15)
@@ -40,7 +40,7 @@
 ;   TB a thread that ends leaves the top of its stack mapped: a thread started
 ;      after it on its span (rg_thread_start) runs
 ;   TC 8 threads offer and finish 20 000 pieces of work each, which workers take
-;      and run while their owners finish them (rg_offer, rg_finish): no cell is
+;      and run while their owners finish them (rg_range_offered, rg_range_ended): no range is
 ;      written after the one that holds its handle may free it, and the live
 ;      count returns to its start
 ;   TD the end of a job and its waiters, run first, by the main thread alone
@@ -86,27 +86,71 @@ declare i64 @rg_header(i64, i64, i64)
 declare i64 @rg_tuple_new(i64)
 declare i64 @rg_parts_at(i64)
 declare i64 @rg_part(i64, i64)
-declare i64 @rg_finish(i64)
-declare i64 @rg_repr_record_self_offset()
-declare i64 @rg_repr_record_offers_count_offset()
 
-; nothing on offer: the truth a program computes in its own code (`RecordHere`, then the word that
-; counts the offers of the record of the calling thread), true when it is zero.
+declare i64 @rg_range_offered(i64, i64, i64, i64)
+declare i64 @rg_part_taken(i64)
+declare i64 @rg_range_ended(i64)
+declare i64 @rg_record_here()
+declare i1 @rg_has_ranges(i64)
+
+; Whether the calling thread has no range on offer: the truth word.
 define internal i64 @nothing_on_offer() {
-  %so = call i64 @rg_repr_record_self_offset()
-  %rp = inttoptr i64 %so to ptr addrspace(257)
-  %r = load i64, ptr addrspace(257) %rp, align 8
-  %ko = call i64 @rg_repr_record_offers_count_offset()
-  %ka = add i64 %r, %ko
-  %kq = inttoptr i64 %ka to ptr
-  %n = load i64, ptr %kq, align 8
-  %z = icmp eq i64 %n, 0
-  %w = select i1 %z, i64 6, i64 2
+  %r = call i64 @rg_record_here()
+  %some = call i1 @rg_has_ranges(i64 %r)
+  %w = select i1 %some, i64 2, i64 6
   ret i64 %w
+}
+
+; The code of a range of one place, whose function value holds a function f of no parameter: f runs for the place, once.
+define tailcc i64 @one_place(i64 %g, i64 %av, i64 %bv) {
+entry:
+  %some = icmp slt i64 %av, %bv
+  br i1 %some, label %run, label %done
+run:
+  %f = call i64 @rg_part(i64 %g, i64 0)
+  %r = call i64 @rg_apply0(i64 %f)
+  %d = call i64 @rg_value_dec(i64 %r)
+  br label %done
+done:
+  ret i64 0
+}
+
+; f (borrowed) offered as a range of one place: the range with its function, a pair.
+define internal i64 @offered(i64 %f) {
+  %u = call i64 @rg_value_inc(i64 %f)
+  %g = call i64 @closure(i64 ptrtoint (ptr @one_place to i64), i64 %f)
+  %zero = call i64 @int(i64 0)
+  %one = call i64 @int(i64 1)
+  %gg = call i64 @rg_value_inc(i64 %g)
+  %r = call i64 @rg_range_offered(i64 %zero, i64 %one, i64 2, i64 %g)
+  %h = call i64 @rg_tuple_new(i64 2)
+  %a = call i64 @rg_parts_at(i64 %h)
+  %p = inttoptr i64 %a to ptr
+  store i64 %r, ptr %p, align 8
+  %q = getelementptr inbounds i64, ptr %p, i64 1
+  store i64 %g, ptr %q, align 8
+  ret i64 %h
+}
+
+; The pair h done with: its place is run here when no worker took it, and the range ends.
+define internal i64 @finished(i64 %h) {
+entry:
+  %r = call i64 @rg_part(i64 %h, i64 0)
+  %g = call i64 @rg_part(i64 %h, i64 1)
+  br label %ask
+ask:
+  %w = call i64 @rg_part_taken(i64 %r)
+  %some = icmp eq i64 %w, 6
+  br i1 %some, label %run, label %over
+run:
+  %x = call tailcc i64 @one_place(i64 %g, i64 1, i64 3)
+  br label %ask
+over:
+  %u = call i64 @rg_range_ended(i64 %r)
+  ret i64 %u
 }
 declare i64 @rg_apply0(i64)
 declare i64 @rg_parts_n(i64)
-declare i64 @rg_offer(i64)
 declare i64 @rg_start(i64)
 declare void @rg_work_settle()
 declare i64 @rg_pra_queue_made()
@@ -329,7 +373,7 @@ offer:
 offered:
   %line = call i64 @rg_part(i64 %t, i64 %i)
   %w = call i64 @line_writer(i64 %line, i64 %out, i64 %i)
-  %h = call i64 @rg_offer(i64 %w)
+  %h = call i64 @offered(i64 %w)
   %dw = call i64 @rg_value_dec(i64 %w)
   %off = shl i64 %i, 3
   %ha = add i64 %hs, %off
@@ -354,7 +398,7 @@ finished:
   %ja = add i64 %hs, %joff
   %jp = inttoptr i64 %ja to ptr
   %hj = load i64, ptr %jp, align 8
-  %u = call i64 @rg_finish(i64 %hj)
+  %u = call i64 @finished(i64 %hj)
   %dh = call i64 @rg_value_dec(i64 %hj)
   %j1 = sub i64 %j, 1
   br label %finish
@@ -733,10 +777,13 @@ define internal i1 @t4() {
 
 ; ── T5 ───────────────────────────────────────────────────────
 ; Line i of round r captures Int (8 r + i). Line 0 runs on the main thread,
-; lines 1-7 are jobs. Each line counts itself in word 30 and waits until the
-; eight are running (at most 5 s; a line that waits longer counts in word 31), so
-; they run on eight threads at once: the main thread waits too, or it would take a
+; the others are jobs. There are as many lines as threads run at once, one for each processor, and 8 at most (`@t5_lines`):
+; one more would wait for a processor that none of them gives back. Each line counts itself in word 30 and waits until
+; all are running (at most 5 s; a line that waits longer counts in word 31), so
+; they run on as many threads at once: the main thread waits too, or it would take a
 ; job back and run it. Word 20 + i: the slot of line i.
+@t5_lines = internal global i64 0
+
 define tailcc i64 @t5_line(i64 %f) {
 entry:
   %xv = call i64 @rg_part(i64 %f, i64 0)
@@ -752,7 +799,8 @@ entry:
   br label %wait
 wait:
   %n = load atomic i64, ptr %ap acquire, align 8
-  %all = icmp sge i64 %n, 8
+  %lines = load i64, ptr @t5_lines, align 8
+  %all = icmp sge i64 %n, %lines
   br i1 %all, label %give, label %late
 late:
   %t = call i64 @now_ns()
@@ -772,12 +820,13 @@ give:
   ret i64 %r
 }
 
-; 1 when lines 1-7 of round r ran on seven slots, none the main thread's, and no thread was started
+; 1 when the lines of round r but line 0 ran each on a slot of its own, none the main thread's, and no thread was started
 ; for them after round 0: word 41 keeps how many threads there were then. A worker is idle before the
-; waiter of its job wakes, so a round finds the seven of the one before.
+; waiter of its job wakes, so a round finds those of the one before.
 define internal i1 @t5_slots(i64 %r) {
 entry:
   %main = load i64, ptr @main_slot, align 8
+  %lines = load i64, ptr @t5_lines, align 8
   %threads = load atomic i64, ptr @rg_threads acquire, align 8
   %kp = call ptr @word(i64 41)
   %first = icmp eq i64 %r, 0
@@ -791,7 +840,7 @@ known:
   br i1 %more, label %no, label %loop
 loop:
   %i = phi i64 [ 1, %keep ], [ 1, %known ], [ %i1, %next ]
-  %m = icmp slt i64 %i, 8
+  %m = icmp slt i64 %i, %lines
   br i1 %m, label %body, label %yes
 body:
   %wi = add i64 %i, 20
@@ -811,13 +860,14 @@ no:
   ret i1 false
 }
 
-; 1 when the tuple out holds Int 2 (8 r + i) at each i of 0 .. 7.
+; 1 when the tuple out holds Int 2 (8 r + i) at each i of the lines.
 define internal i1 @t5_values(i64 %out, i64 %r) {
 entry:
+  %lines = load i64, ptr @t5_lines, align 8
   br label %loop
 loop:
   %i = phi i64 [ 0, %entry ], [ %i1, %body ]
-  %m = icmp slt i64 %i, 8
+  %m = icmp slt i64 %i, %lines
   br i1 %m, label %body, label %yes
 body:
   %v = call i64 @rg_part(i64 %out, i64 %i)
@@ -837,6 +887,9 @@ no:
 define internal i1 @t5() {
 entry:
   call void @reset()
+  %runs = call i64 @__rg_pal_processors()
+  %lines = call i64 @llvm.smin.i64(i64 %runs, i64 8)
+  store i64 %lines, ptr @t5_lines, align 8
   %live0 = call i64 @rg_live_total()
   br label %round
 round:
@@ -848,7 +901,7 @@ go:
   %ap = call ptr @word(i64 30)
   store atomic i64 0, ptr %ap release, align 8
   %base = shl i64 %r, 3
-  %t = call i64 @closures(i64 ptrtoint (ptr @t5_line to i64), i64 8, i64 %base)
+  %t = call i64 @closures(i64 ptrtoint (ptr @t5_line to i64), i64 %lines, i64 %base)
   %out = call i64 @together(i64 %t)
   %vals = call i1 @t5_values(i64 %out, i64 %r)
   %dt = call i64 @rg_value_dec(i64 %t)
@@ -1047,13 +1100,16 @@ no:
 
 ; A thread ends; a thread started after it starts on its span, and ends too. The spans are used again in the order they ended, and a worker
 ; of the parts before ends when more have nothing to do than can run at once, so others may lie before it: threads are started, each ended before
-; the next, until one has it, and there are fewer than 64 to go through.
+; the next, until one has it, and there are no more to go through than there are spans (at_rest.c).
+declare i64 @rg_unit_spans()
 define internal i1 @tb() {
 entry:
   %p = call ptr @word(i64 52)
   store atomic i64 0, ptr %p release, align 8
   %k1 = call i64 @rg_thread_start(i64 ptrtoint (ptr @tb_line to i64), i64 1)
   %e1 = call i1 @tb_ended(i64 1, i64 %k1)
+  %spans = call i64 @rg_unit_spans()
+  %last = add i64 %spans, 1
   br i1 %e1, label %again, label %no
 again:
   %n = phi i64 [ 2, %entry ], [ %n1, %next ]
@@ -1065,7 +1121,7 @@ ended:
   br i1 %same, label %yes, label %next
 next:
   %n1 = add i64 %n, 1
-  %more = icmp slt i64 %n1, 66
+  %more = icmp sle i64 %n1, %last
   br i1 %more, label %again, label %no
 yes:
   ret i1 true
@@ -1091,9 +1147,9 @@ loop:
 body:
   %iv = call i64 @int(i64 %i)
   %f = call i64 @closure(i64 ptrtoint (ptr @tc_one to i64), i64 %iv)
-  %h = call i64 @rg_offer(i64 %f)
+  %h = call i64 @offered(i64 %f)
   %df = call i64 @rg_value_dec(i64 %f)
-  %u = call i64 @rg_finish(i64 %h)
+  %u = call i64 @finished(i64 %h)
   %dh = call i64 @rg_value_dec(i64 %h)
   %i1 = add i64 %i, 1
   br label %loop
@@ -1136,9 +1192,9 @@ define tailcc i64 @td_outer(i64 %f) {
   %y = mul i64 %x, 7
   %yv = call i64 @int(i64 %y)
   %fi = call i64 @closure(i64 ptrtoint (ptr @td_inner to i64), i64 %yv)
-  %h = call i64 @rg_offer(i64 %fi)
+  %h = call i64 @offered(i64 %fi)
   %d = call i64 @rg_value_dec(i64 %fi)
-  %u = call i64 @rg_finish(i64 %h)
+  %u = call i64 @finished(i64 %h)
   %g = call i64 @rg_value_dec(i64 %h)
   ret i64 0
 }
@@ -1148,20 +1204,29 @@ define tailcc i64 @td_outer(i64 %f) {
 define internal void @td_waits(i64 %i) {
   %iv = call i64 @int(i64 %i)
   %f1 = call i64 @closure(i64 ptrtoint (ptr @td_outer to i64), i64 %iv)
-  %h1 = call i64 @rg_offer(i64 %f1)
+  %h1 = call i64 @offered(i64 %f1)
   %d1 = call i64 @rg_value_dec(i64 %f1)
   %f2 = call i64 @closure(i64 ptrtoint (ptr @td_inner to i64), i64 %iv)
-  %h2 = call i64 @rg_offer(i64 %f2)
+  %h2 = call i64 @offered(i64 %f2)
   %d2 = call i64 @rg_value_dec(i64 %f2)
-  %u2 = call i64 @rg_finish(i64 %h2)
+  %u2 = call i64 @finished(i64 %h2)
   %g2 = call i64 @rg_value_dec(i64 %h2)
-  %u1 = call i64 @rg_finish(i64 %h1)
+  %u1 = call i64 @finished(i64 %h1)
   %g1 = call i64 @rg_value_dec(i64 %h1)
   ret void
 }
 
-; Round i: a turn started, which nobody waits for.
+; Round i: a turn started, which nobody waits for; at each 64th all before it end first. A turn has a thread of its own from its start (16 R15), so
+; as many started at once as the processor of this thread goes on would each make one: 20 000 rounds took up to two thousand on one processor.
 define internal void @td_started(i64 %i) {
+entry:
+  %k = and i64 %i, 63
+  %full = icmp eq i64 %k, 63
+  br i1 %full, label %settle, label %start
+settle:
+  call void @rg_work_settle()
+  br label %start
+start:
   %iv = call i64 @int(i64 %i)
   %f = call i64 @closure(i64 ptrtoint (ptr @td_inner to i64), i64 %iv)
   %u = call i64 @rg_start(i64 %f)
@@ -1238,7 +1303,7 @@ entry:
   %none = icmp eq i64 %b, 0
   br i1 %none, label %done, label %ends
 ends:
-  %u = call i64 @rg_finish(i64 %b)
+  %u = call i64 @finished(i64 %b)
   %g = call i64 @rg_value_dec(i64 %b)
   br label %done
 done:
@@ -1253,7 +1318,7 @@ entry:
   %f = call i64 @closure(i64 ptrtoint (ptr @te_piece to i64), i64 %iv)
   br i1 %offers, label %offer, label %start
 offer:
-  %h = call i64 @rg_offer(i64 %f)
+  %h = call i64 @offered(i64 %f)
   br label %sent
 start:
   %u = call i64 @rg_start(i64 %f)
@@ -1300,12 +1365,20 @@ done:
 ; work offered that ran; word 11: the slot of the outer job; words 12-14: the
 ; slots of the lines it runs together, each written when its line ran.
 
-; The first thread waits until word i is written, at most 5 s: what writes it can only run on a worker.
+; Whether another thread can run beside one that does not wait: a worker is called to a processor that is free, so with one processor none is.
+define internal i1 @t7_beside_it() {
+  %n = call i64 @__rg_pal_processors()
+  %more = icmp sgt i64 %n, 1
+  ret i1 %more
+}
+
+; The first thread waits until word i is written, at most 5 s: what writes it can only run on a worker. Where none can, it does not wait.
 define internal void @t7_written(i64 %i) {
 entry:
   %t0 = call i64 @now_ns()
   %p = call ptr @word(i64 %i)
-  br label %look
+  %can = call i1 @t7_beside_it()
+  br i1 %can, label %look, label %done
 look:
   %v = load atomic i64, ptr %p acquire, align 8
   %there = icmp ne i64 %v, 0
@@ -1415,7 +1488,9 @@ offer:
   %alldone = icmp eq i64 %done, 40
   %w9 = call ptr @word(i64 9)
   %onw = load i64, ptr %w9, align 8
-  %some = icmp sgt i64 %onw, 0
+  %any = icmp sgt i64 %onw, 0
+  %can = call i1 @t7_beside_it()
+  %some = icmp eq i1 %any, %can
   %none0 = call i64 @nothing_on_offer()
   %quiet0 = icmp eq i64 %none0, 6
   br label %ol
@@ -1453,7 +1528,8 @@ settle:
   %w11 = call ptr @word(i64 11)
   %outer = load i64, ptr %w11, align 8
   %mainw = load i64, ptr @main_slot, align 8
-  %outerw = icmp ne i64 %outer, %mainw
+  %aside = icmp ne i64 %outer, %mainw
+  %outerw = icmp eq i1 %aside, %can
   %w12 = call ptr @word(i64 12)
   %i0 = load i64, ptr %w12, align 8
   %w13 = call ptr @word(i64 13)
@@ -1680,9 +1756,19 @@ end:
 }
 
 ; ── The program ──────────────────────────────────────────────
-; Says "ok T<n>" when ok, else "FAILED T<n>" and ends the run with status 1.
+; How many threads of its own the test has started that have not ended: the eight, once they are there.
+@own_threads = internal global i64 0
+declare i64 @rg_unit_rests(i64)
+
+; Says "ok T<n>" when ok and the threads come to rest with each count that of the threads in the states it names (at_rest.c, which says the
+; words when not), else "FAILED T<n>" and ends the run with status 1.
 define internal void @report(i1 %ok, i64 %n) {
-  br i1 %ok, label %good, label %bad
+  br i1 %ok, label %rests, label %bad
+rests:
+  %own = load i64, ptr @own_threads, align 8
+  %r = call i64 @rg_unit_rests(i64 %own)
+  %right = icmp ne i64 %r, 0
+  br i1 %right, label %good, label %bad
 good:
   call void @say(ptr @msg_ok, i64 4, i64 %n)
   ret void
@@ -1707,6 +1793,7 @@ noteam:
   call void @report(i1 false, i64 3)
   unreachable
 tests:
+  store i64 8, ptr @own_threads, align 8
   %r1 = call i1 @t1()
   call void @report(i1 %r1, i64 1)
   %r2 = call i1 @t2()

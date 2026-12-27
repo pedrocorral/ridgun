@@ -1,7 +1,7 @@
 -- @tests TS-COMP-011
 -- aspect: result, context
 -- needs-threads
--- case: ten thousand ranges of one to nine pieces, one after another, give what `map` gives and all end: at once, so a worker still looks for work when the next range offers its half; and with a pause of 1 ms before some, so every worker sleeps when it does. A piece here and there takes a million steps, so workers are met running too
+-- case: ten thousand ranges of one to nine pieces, one after another, give what `map` gives and all end: at once, so a worker still looks for work when the next range is offered; and with a pause of 1 ms before some, so every worker sleeps when it does. A piece here and there takes a million steps, so workers are met running too
 -- source: docs/compiler/design 16 R15 (a free worker takes what is on offer); FINDINGS E650
 -- expect-output:
 --   at once: 0 differ

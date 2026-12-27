@@ -221,6 +221,10 @@ fn :: extend code Bool Int Int => Int
 fn :: frame place Int => Int
       frame place j =  0 - 8 * (j + 1)
 
+-- Where stack argument j comes, above rbp and the address the function returns to.
+fn :: came place Int => Int
+      came place j =  16 + 8 * j
+
 fn :: frame word Int => X86At
       frame word j =  AtWord (rbp) (frame place j)
 
@@ -250,7 +254,7 @@ fn :: stack args Int => Int
 
 -- ── Where an operand lies ──
 -- An operand as an instruction finds it: in a register of words, in one of Reals, in a word of the
--- frame, a number, or the address of a name; a slot that lies nowhere, by its number.
+-- frame, by its bytes from rbp, a number, or the address of a name; a slot that lies nowhere, by its number.
 type Lies = LiesWord Int | LiesReal Int | LiesFrame Int | LiesNumber Int | LiesName LinkName | LiesNowhere Int
 
 fn :: lies in Frame LOperand => Lies
@@ -259,13 +263,15 @@ fn :: lies in Frame LOperand => Lies
         | Imm v => LiesNumber v
         | AddrOf l => LiesName l
 
--- Where slot k lies: a word of the frame is one to the machine, the home of a value or what a call saves in.
+-- Where slot k lies: a word of the frame is one to the machine, the home of a value or what a call saves in. A parameter
+-- that comes on the stack and has a word of the frame for its home stays in the word it came in, which is the function's own.
 fn :: slot lies Frame Int => Lies
       slot lies fr k =  (home at fr k) ->
         | Some (InReg ForWord r) => LiesWord r
         | Some (InReg ForReal r) => LiesReal r
-        | Some (InFrame j) => LiesFrame j
-        | Some (SavedIn j) => LiesFrame j
+        | Some (InFrame _) and k >= 6 and k < fr_params fr => LiesFrame (came place (k - 6))
+        | Some (InFrame j) => LiesFrame (frame place j)
+        | Some (SavedIn j) => LiesFrame (frame place j)
         | Nothing => LiesNowhere k
 
 -- An operand into register r.
@@ -274,7 +280,7 @@ fn :: word into Frame Int LOperand => [X86Ins]
         | LiesWord a and a == r => []
         | LiesWord a => [LoadFrom r (InR a)]
         | LiesReal y => [WordOfReal r y]
-        | LiesFrame j => [LoadFrom r (frame word j)]
+        | LiesFrame j => [LoadFrom r (AtWord (rbp) j)]
         | LiesNumber v => [MovImm r v]
         | LiesName l => [LeaName r (symbol of link l) (link offset l)]
         | LiesNowhere k => [NoHome k]
@@ -290,7 +296,7 @@ fn :: word read Frame Int LOperand => [X86Ins] Int
 fn :: word placed Frame Int LOperand => [X86Ins] X86At
       word placed fr spare x =  (lies in fr x) ->
         | LiesWord a => ([], InR a)
-        | LiesFrame j => ([], frame word j)
+        | LiesFrame j => ([], AtWord (rbp) j)
         | otherwise => (word into fr spare x, InR spare)
 
 -- A number an instruction holds in itself.
@@ -322,7 +328,7 @@ fn :: real into Frame Int LOperand => [X86Ins]
       real into fr x v =  (lies in fr v) ->
         | LiesReal y and y == x => []
         | LiesReal y => [RealFrom x (InR y)]
-        | LiesFrame j => [RealFrom x (frame word j)]
+        | LiesFrame j => [RealFrom x (AtWord (rbp) j)]
         | LiesWord a => [RealOfWord x a]
         | LiesNumber 0 => [RealZero x]
         | otherwise => (word into fr (rax) v) :: [RealOfWord x (rax)]
@@ -330,7 +336,7 @@ fn :: real into Frame Int LOperand => [X86Ins]
 fn :: real placed Frame Int LOperand => [X86Ins] X86At
       real placed fr spare v =  (lies in fr v) ->
         | LiesReal y => ([], InR y)
-        | LiesFrame j => ([], frame word j)
+        | LiesFrame j => ([], AtWord (rbp) j)
         | otherwise => (real into fr spare v, InR spare)
 
 fn :: real read Frame Int LOperand => [X86Ins] Int
@@ -351,7 +357,7 @@ fn :: home given Frame Int Int => [X86Ins]
         | LiesWord d and d == r => []
         | LiesWord d => [LoadFrom d (InR r)]
         | LiesReal x => [RealOfWord x r]
-        | LiesFrame j => [StoreTo (frame word j) r]
+        | LiesFrame j => [StoreTo (AtWord (rbp) j) r]
         | otherwise => [NoHome k]
 
 -- The slot given the Real in register x of Reals.
@@ -360,7 +366,7 @@ fn :: real given home Frame Int Int => [X86Ins]
         | LiesReal y and y == x => []
         | LiesReal y => [RealFrom y (InR x)]
         | LiesWord d => [WordOfReal d x]
-        | LiesFrame j => [RealInto (frame word j) x]
+        | LiesFrame j => [RealInto (AtWord (rbp) j) x]
         | otherwise => [NoHome k]
 
 -- Memory of n bytes given an operand; `spare` holds it when it lies in no register.
@@ -405,7 +411,7 @@ fn :: plain set Frame Int LOperand => [X86Ins]
       plain set fr k v =  (slot lies fr k) ->
         | LiesWord d => word into fr d v
         | LiesReal x => real into fr x v
-        | LiesFrame j => memory given fr (frame word j) 8 (rax) v
+        | LiesFrame j => memory given fr (AtWord (rbp) j) 8 (rax) v
         | otherwise => [NoHome k]
 
 -- What a word operation is to the machine: one of two operands in the group of the manual, a product,
@@ -498,8 +504,8 @@ fn :: alu flagged Frame Int Int Int LOperand LOperand => [X86Ins]
       alu flagged fr k d n a b =
         w = working register fr d a b
         (slot lies fr k, lies in fr a, lies in fr b, held number b) ->
-          | (LiesFrame j, LiesFrame i, _, Some v) and i == j => [AluImm n (frame word j) v]
-          | (LiesFrame j, LiesFrame i, LiesWord r, _) and i == j => [AluInto n (frame word j) r]
+          | (LiesFrame j, LiesFrame i, _, Some v) and i == j => [AluImm n (AtWord (rbp) j) v]
+          | (LiesFrame j, LiesFrame i, LiesWord r, _) and i == j => [AluInto n (AtWord (rbp) j) r]
           | (_, _, _, Some v) => (word into fr w a) :: [AluImm n (InR w) v] :: (home given fr k w)
           | otherwise =>
             before, p = word placed fr (rcx) b
@@ -533,10 +539,10 @@ fn :: shift set Frame Int Int Int LOperand LOperand => [X86Ins]
 fn :: words compared Frame CondOp LOperand LOperand => [X86Ins] Int
       words compared fr c a b =  (lies in fr a, lies in fr b, held number a, held number b) ->
         | (LiesWord r, _, _, Some v) => ([AluImm 7 (InR r) v], cond code c)
-        | (LiesFrame j, _, _, Some v) => ([AluImm 7 (frame word j) v], cond code c)
+        | (LiesFrame j, _, _, Some v) => ([AluImm 7 (AtWord (rbp) j) v], cond code c)
         | (_, LiesWord r, Some v, Nothing) => ([AluImm 7 (InR r) v], turned code (cond code c))
-        | (_, LiesFrame j, Some v, Nothing) => ([AluImm 7 (frame word j) v], turned code (cond code c))
-        | (LiesFrame j, LiesWord r, _, _) => ([AluInto 7 (frame word j) r], cond code c)
+        | (_, LiesFrame j, Some v, Nothing) => ([AluImm 7 (AtWord (rbp) j) v], turned code (cond code c))
+        | (LiesFrame j, LiesWord r, _, _) => ([AluInto 7 (AtWord (rbp) j) r], cond code c)
         | otherwise =>
           first, r = word read fr (rax) a
           before, p = word placed fr (rcx) b
@@ -615,15 +621,16 @@ fn :: reals compared Frame LOperand LOperand => [X86Ins]
 
 -- The start of a function: its frame, the kept registers it uses saved, then each parameter into the
 -- home of its slot: first those that go to the frame or to a register of Reals, which write no register
--- another comes in, then the others at once (`moves ordered`), then those that come on the stack, above
--- the address the function returns to.
+-- another comes in, then the others at once (`moves ordered`), then those that come on the stack and live in a register;
+-- one that lives in the frame is there (`slot lies`).
 fn :: entered Frame => [X86Ins]
       entered fr =
         comers = zipped (arg regs) (int range 0 (fr_params fr) [])
         others = comers filter (ri => not (lies in words fr (place item ri)))
         worded = comers filter (ri => lies in words fr (place item ri))
         ms = worded map (ri => RegMove (made in fr (place item ri)) (FromReg (place index ri)))
-        stack = (int range 6 (fr_params fr) []) fold (acc i => acc :: (loaded fr i (made in fr i) (AtWord (rbp) (16 + 8 * (i - 6))) 8 False)) []
+        lodged = (int range 6 (fr_params fr) []) filter (i => slot lies fr i != LiesFrame (came place (i - 6)))
+        stack = lodged fold (acc i => acc :: (loaded fr i (made in fr i) (AtWord (rbp) (came place (i - 6))) 8 False)) []
         (frame made fr) :: (flat (others map (ri => home given fr (place item ri) (place index ri)))) :: (moves code fr ms) :: stack
 
 fn :: lies in words Frame Int => Bool
@@ -745,13 +752,52 @@ fn :: return code Frame LOperand => [X86Ins]
       return code fr v =  (word into fr (rax) v) :: (frame closed fr) :: [Ret (taken back (fr_conv fr) (fr_params fr))]
 
 -- A call in the last place. Between two functions of the program's own rule (a function by its name
--- or the code of a function value) it is a jump, with any number of arguments. A call from or to the C
--- rule in the last place is a call and a return.
+-- or the code of a function value) it is a jump, with any number of arguments: where the areas of the stack arguments of the
+-- two are of one size, the callee's come where the caller's came, and only what changes is moved (`args laid`); else the
+-- area moves (`jump code`). A call from or to the C rule in the last place is a call and a return.
 fn :: tail code Frame Callee [LOperand] => [X86Ins]
       tail code fr c xs =  (fr_conv fr, callee conv c) ->
-        | (TailConv, TailConv) and list len xs <= 6 and fr_params fr <= 6 => (moves code fr (((zipped (arg regs) xs) map (rx => move asked fr (place index rx) (place item rx))) :: (code asked fr c (r10)))) :: (frame closed fr) :: [aim of c]
+        | (TailConv, TailConv) and (stack area (stack args (list len xs))) == (stack area (stack args (fr_params fr))) => (args laid fr c xs) :: (frame closed fr) :: [aim of c]
         | (TailConv, TailConv) => jump code fr c xs
         | otherwise => (call code fr c xs Nothing) :: (frame closed fr) :: [Ret (taken back (fr_conv fr) (fr_params fr))]
+
+-- The arguments of a call in the last place put where the callee reads them, its stack arguments in the words this function's
+-- came in, and the code of a function value in r10. One that lies there already is not moved. Of the others, one whose word
+-- no operand is read from is written first; one whose word another operand still lies in is kept below the frame until
+-- the registers are loaded, and goes to its word last. rax, which holds no slot and passes no argument, carries both.
+fn :: args laid Frame Callee [LOperand] => [X86Ins]
+      args laid fr c xs =
+        came = (j => LiesFrame (came place j))
+        reached = (callee given c) :: xs
+        read = reached fold (acc x => frame read put acc (lies in fr x)) MapEmpty
+        going = (with places (list drop xs 6)) filter (jx => lies in fr (place item jx) != came (place index jx))
+        straight = going filter (jx => not (key map has read (came place (place index jx))))
+        kept = with places (going filter (jx => key map has read (came place (place index jx))))
+        low = 0 - (frame bytes fr) - 16 * (((list len kept) + 1) / 2)
+        room = (kept) ->
+          | [] => []
+          | otherwise => [LeaFrom (rsp) (AtWord (rbp) low)]
+        saved = flat (kept map (kx => memory given fr (AtWord (rbp) (low + 8 * (place index kx))) 8 (rax) (place item (place item kx))))
+        early = flat (straight map (jx => memory given fr (AtWord (rbp) (came place (place index jx))) 8 (rax) (place item jx)))
+        regs = moves code fr (((zipped (arg regs) xs) map (rx => move asked fr (place index rx) (place item rx))) :: (code asked fr c (r10)))
+        late = flat (kept map (kx => [LoadFrom (rax) (AtWord (rbp) (low + 8 * (place index kx))), StoreTo (AtWord (rbp) (came place (place index (place item kx)))) (rax)]))
+        room :: saved :: early :: regs :: late
+
+-- The operand the code of a function value is read from.
+fn :: callee given Callee => [LOperand]
+      callee given c =  c ->
+        | CallName _ _ => []
+        | CallValue g => [g]
+
+-- The words of the frame operands are read from, by their bytes from rbp, with that of one more.
+fn :: frame read put (KeyMap Int ()) Lies => KeyMap Int ()
+      frame read put acc x =  x ->
+        | LiesFrame b => key map put acc b ()
+        | LiesWord _ => acc
+        | LiesReal _ => acc
+        | LiesNumber _ => acc
+        | LiesName _ => acc
+        | LiesNowhere _ => acc
 
 -- The jump that ends a tail call; the code of a function value is in r10, a register no argument is
 -- passed in.
@@ -760,7 +806,7 @@ fn :: aim of Callee => X86Ins
         | CallName s _ => JumpName s
         | CallValue _ => JumpReg (r10)
 
--- A tail call from or to a function with arguments on the stack. The arguments are written below the
+-- A tail call between two functions whose areas of stack arguments are not of one size. The arguments are written below the
 -- frame, and the code of a function value read; the kept registers are given back while the frame is
 -- whole; then the arguments go in the area that ends where the caller's area ended (`stack area`), with
 -- the address to return to under them; the registers are loaded, rbp is the caller's again, and the

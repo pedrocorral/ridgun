@@ -16,11 +16,13 @@
 module :: chosen
 
 import common.compose
+import common.map
 import common.builtins
 import common.target
 import middle.lower.mir
 import middle.lower.mprogram
 import middle.opt.callgraph
+import middle.opt.identities
 import middle.opt.rounds
 
 -- The program with only the variants the target may run: those of its processor (FR-COMP-034
@@ -30,18 +32,138 @@ import middle.opt.rounds
 fn :: variants run MProgram RTarget => MProgram
       variants run p tg =  program again p ((fns of p) filter (f => run here (tg_processor tg) (mfn_name f)))
 
--- The program with each question the known answers for every run answered: on a target of one thread
--- nothing takes work on offer, so whether to offer some (a row read from the record of the thread,
--- 16 R15) is false, and what is done only then is no code of the program.
-fn :: known answers MProgram RTarget => MProgram
-      known answers p tg =
-        | tg_threads tg => p
-        | otherwise => each fn p (f => f with mfn_body = offers answered (mfn_body f))
+-- ── Whether a piece may wait (16 R15) ──
+-- The program with the answer to each question whether a function may wait (`WaitsAsked`): one made in the function that asks may when it reaches a
+-- row that waits, and one that is not known there may. A target of one thread has nobody who could take a place, so there no piece is told that
+-- somebody would, whether it may wait or not, and a parallel form is its sequential form.
+fn :: waits answered MProgram RTarget => MProgram
+      waits answered p tg =  (tg_threads tg) ->
+        | True => waits learnt p
+        | False => each fn p (f => told never p f)
 
-fn :: offers answered MBody => MBody
-      offers answered b =  b ->
-        | Let q t (Prim (RowOp k _) _) rest and (row record k) != Nothing => Let q t (Use (Truth False)) (offers answered rest)
-        | otherwise => m map kids b (x => offers answered x)
+-- The same where there are threads: the functions that may wait are found once, for all the questions.
+fn :: waits learnt MProgram => MProgram
+      waits learnt p =
+        asking = (fns of p) filter (f => (m sites (mfn_body f) (b => wait question b)) != [])
+        | asking == [] => p
+        | otherwise =>
+          may = functions waiting p
+          asking fold (acc f => body given acc (question answered may p f)) (p with mp_copies = ((mp_copies p) with cpm_unsaid = asking fold (n f => n + (questions unsaid may p f)) 0))
+
+-- The function value whose waiting a statement asks about.
+fn :: wait question MBody => [MAtom]
+      wait question b =  b ->
+        | Let _ _ (Prim (RowOp k _) (x:[])) _ and row asks waits k => [x]
+        | otherwise => []
+
+-- The program with a function in the place of the one of its name.
+fn :: body given MProgram MFn => MProgram
+      body given p f =  (maybe list (number of p (mfn_name f))) fold (acc k => body replaced acc k f) p
+
+-- A function with its questions answered. A function value asked about and read nowhere else is made no more.
+fn :: question answered (KeyMap Int WhyWaits) MProgram MFn => MFn
+      question answered may p f =  simplify function p (f with mfn_body = waits written may p (known where made f) (mfn_body f))
+
+-- How many of the questions of a function are answered yes for no other reason than that a function is not known.
+fn :: questions unsaid (KeyMap Int WhyWaits) MProgram MFn => Int
+      questions unsaid may p f =
+        made = known where made f
+        list len ((m sites (mfn_body f) (b => wait question b)) filter (x => (atom waits may p made x) == (Some FnUnknown)))
+
+-- The functions of the values made in a function, by their places.
+fn :: known where made MFn => KeyMap Int [(MPlace, MName)]
+      known where made f =  (m sites (mfn_body f) (b => value named b)) fold (acc qm => put at place acc (first of pair qm) (second of pair qm)) MapEmpty
+
+-- The function an atom is, when its value is made where it is asked about.
+fn :: names meant (KeyMap Int [(MPlace, MName)]) MAtom => [MName]
+      names meant made x =  flat ((atom places x) map (q => maybe list (found at place made q)))
+
+-- The function a value made here is of, by its place.
+fn :: value named MBody => [(MPlace, MName)]
+      value named b =  b ->
+        | Let q _ (Closure m _) _ => [(q, m)]
+        | otherwise => []
+
+-- Why a function may wait: it reaches a row that waits, or nothing of the kind but a function nobody knows, which could.
+type WhyWaits = RowWaits | FnUnknown
+
+-- Why what an atom is may wait, when it may: a function made here that may, or one nobody knows here.
+fn :: atom waits (KeyMap Int WhyWaits) MProgram (KeyMap Int [(MPlace, MName)]) MAtom => Maybe WhyWaits
+      atom waits may p made x =  (names meant made x) ->
+        | (m:_) => name waits may p m
+        | [] => Some FnUnknown
+
+-- The same of the function of a name; one the program does not have is not known.
+fn :: name waits (KeyMap Int WhyWaits) MProgram MName => Maybe WhyWaits
+      name waits may p m =  (number of p m) ->
+        | Some k => key map find may (node key (NodeFn k))
+        | Nothing => Some FnUnknown
+
+-- The body with the truth in the place of each question.
+fn :: waits written (KeyMap Int WhyWaits) MProgram (KeyMap Int [(MPlace, MName)]) MBody => MBody
+      waits written may p made b =  b ->
+        | Let q t (Prim (RowOp k _) (x:[])) rest and row asks waits k => Let q t (Use (Truth ((atom waits may p made x) != Nothing))) (waits written may p made rest)
+        | otherwise => m map kids b (x => waits written may p made x)
+
+-- The functions that may wait, by the keys of their nodes, each with why: those with a row that waits, that apply a value or give a row one they did not
+-- make, and those that reach one of them. In one walk of the graph of calls from those called up. Its time is that of the program and its calls.
+fn :: functions waiting MProgram => KeyMap Int WhyWaits
+      functions waiting p =
+        cn = call nodes p
+        (call rings p cn) fold (acc xs => ring waiting p cn acc xs) MapEmpty
+
+-- The waiting functions known so far, with those of a ring of calls when one of it may wait or calls one that may.
+fn :: ring waiting MProgram CallNodes (KeyMap Int WhyWaits) [CallNode] => KeyMap Int WhyWaits
+      ring waiting p cn known xs =  (why of (flat (xs map (x => node waits p cn known x)))) ->
+        | Some w => xs fold (acc x => key map put acc (node key x) w) known
+        | Nothing => known
+
+-- The one reason of several: a row that waits says yes whatever the functions not known do.
+fn :: why of [WhyWaits] => Maybe WhyWaits
+      why of ws =
+        | list contains ws RowWaits => Some RowWaits
+        | ws == [] => Nothing
+        | otherwise => Some FnUnknown
+
+-- Why a node of the graph of calls may wait, by its own code and by those it calls that are known already. The values of so many arguments may,
+-- whatever the program makes: which of them is applied is not known.
+fn :: node waits MProgram CallNodes (KeyMap Int WhyWaits) CallNode => [WhyWaits]
+      node waits p cn known x =  x ->
+        | NodeFn k => (flat ((maybe list (fn at p k)) map (f => body waits (mfn_body f)))) :: (flat ((call edges p cn x) map (y => maybe list (key map find known (node key y)))))
+        | NodeWidth _ => [FnUnknown]
+
+-- Why the statements of a body may wait, or run a function not made there: any could.
+fn :: body waits MBody => [WhyWaits]
+      body waits b =
+        made = places added places none (m sites b (x => (value named x) map (qm => first of pair qm)))
+        m sites b (x => site waits made x)
+
+-- The same of one statement. No call of the runtime the compiler makes itself waits.
+fn :: site waits Places MBody => [WhyWaits]
+      site waits made b =  b ->
+        | Let _ _ (Call (Through _ _) _) _ => [FnUnknown]
+        | TailCall (Through _ _) _ => [FnUnknown]
+        | Let _ _ (Prim (RowOp k _) _) _ and row waits k => [RowWaits]
+        | Let _ _ (Prim (RowOp k _) xs) _ and row runs k and not (list any xs (x => atom varies made x)) => [FnUnknown]
+        | otherwise => []
+
+-- A function where there is one thread: nobody would take a place (`ToldAt`), so whether a piece may wait (`WaitsAsked`) is no question.
+fn :: told never MProgram MFn => MFn
+      told never p f =
+        | (m sites (mfn_body f) (b => told question b)) == [] => f
+        | otherwise => simplify function p (f with mfn_body = never written (mfn_body f))
+
+-- Whether a statement asks one of the two.
+fn :: told question MBody => [Bool]
+      told question b =  b ->
+        | Let _ _ (Prim (RowOp k _) _) _ and (row told at k or row asks waits k) => [True]
+        | otherwise => []
+
+-- A body with both questions answered no.
+fn :: never written MBody => MBody
+      never written b =  b ->
+        | Let q t (Prim (RowOp k _) _) rest and (row told at k or row asks waits k) => Let q t (Use (Truth False)) (never written rest)
+        | otherwise => m map kids b (x => never written x)
 
 fn :: run here (Maybe Processor) MName => Bool
       run here c m =  m ->

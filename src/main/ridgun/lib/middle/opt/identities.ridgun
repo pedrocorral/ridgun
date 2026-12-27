@@ -301,7 +301,7 @@ fn :: row of region InView MPlace MType Int [MAtom] => Maybe [(MPlace, MType, MR
 -- A function that reads rows of a region a map goes along, each read as the lanes of that row, as the lowering reads a row
 -- by its index (`row read`); none when it reads none. So the walk of a map along rows is the round over them a program writes itself, and what holds
 -- for one holds for the other (16 R18). It is no identity: a round whose step is a loop on the row is one loop, which reads
--- the table where it lies (`range as loop`), so it is asked for once the round is known to be none (`loop given`).
+-- the table where it lies (`range as loop`), so it is asked for once all calls are opened (`groups read`, compose).
 fn :: rows taken MFn => Maybe MFn
       rows taken f =
         made = lets by place (mfn_body f)
@@ -381,7 +381,8 @@ fn :: folded Int [MAtom] => Maybe Int
           | Folds _ => Nothing
           | MakesTensor => Nothing
           | ByLibrary _ => Nothing
-          | NoneInRecord _ => Nothing
+          | ToldAt => Nothing
+          | WaitsAsked => Nothing
           | ByCopy => Nothing
           | ByLanes _ => Nothing
           | CountRead _ => Nothing

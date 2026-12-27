@@ -3,7 +3,7 @@
 -- `specialise` (16 R7): a function given a known function gets a copy for it. A parameter is a
 -- slot that may be copied for when the function only applies it or hands it on unchanged to a slot
 -- of a function it calls or builds directly (itself, a lambda it builds, its code, a function that
--- hands it back, as `halves` hands the piece back to `pieces`, 16 R15), and no function of its part
+-- hands it back, as `shared` hands the piece back to `pieces`, 16 R15), and no function of its part
 -- of the graph of calls gives the slot another value (it is `same`); the slots are the greatest such
 -- set, a fixed point that only loses rows. The graph says what each function names and nothing of the
 -- values it applies (`named parts`): a parameter applied is the value a caller gave. A call, or a function value
@@ -36,6 +36,7 @@ import common.id
 import common.map
 import common.compose
 import common.graph
+import common.builtins
 import front.meaning.spelling
 import middle.lower.mir
 import middle.lower.mprogram
@@ -112,7 +113,7 @@ fn :: sites known SiteKind MProgram Slots Int => Bool
 fn :: copy put MProgram CopyAsk => MProgram
       copy put p a =  (number of p (asked name a), fn named p (ask_callee a)) ->
         | (Nothing, Some g) => (copy for p a g) ->
-          | Some (q, made) => copy counted (ask_fixed a) (with fn q made)
+          | Some (q, made) => copy counted (ask_fixed a) g (with fn q made)
           | Nothing => p
         | otherwise => p
 
@@ -285,6 +286,7 @@ fn :: rhs uses MRhs => [(MPlace, ParamUse)]
       rhs uses r =  r ->
         | Call (Through (Var g) _) xs => [(g, AppliedHere)] :: (read else xs)
         | Call (Declared m) xs => handed uses m xs 0
+        | Prim (RowOp k _) ((Var g):[]) and row asks waits k => [(g, AppliedHere)]
         | Closure m xs => handed uses m xs 0
         | Use _ => read else (rhs atoms r)
         | Call _ _ => read else (rhs atoms r)
@@ -577,12 +579,32 @@ fn :: asked name CopyAsk => MName
         | FixedForms fs => ForForms (ask_callee a) fs
 
 -- ── The copies ──
-fn :: copy counted CopyFixes MProgram => MProgram
-      copy counted fixes p =
-        c = mp_copies p
+-- A copy of g counted by the rule that asked for it, and once more when the rows g goes over had been read as groups.
+fn :: copy counted CopyFixes MFn MProgram => MProgram
+      copy counted fixes g p =
+        c = (grouped rows g) ->
+          | True => (mp_copies p) with cpm_grouped = (cpm_grouped (mp_copies p)) + 1
+          | False => mp_copies p
         (fixes) ->
           | FixedValue _ _ _ => p with mp_copies = (c with cpm_values = (cpm_values c) + 1)
           | FixedForms _ => p with mp_copies = (c with cpm_forms = (cpm_forms c) + 1)
+
+-- Whether a function reads as a group a row that the program gave it as one of a region (`rows taken`): the lanes of such a row have a place of their own.
+fn :: grouped rows MFn => Bool
+      grouped rows f =  list any (m sites (mfn_body f) (b => place set b)) (q => lanes of row q)
+
+-- The place a statement gives a value.
+fn :: place set MBody => [MPlace]
+      place set b =  b ->
+        | Let q _ _ _ => [q]
+        | otherwise => []
+
+-- Whether a place holds the lanes of a row, in the function that read it or opened into another.
+fn :: lanes of row MPlace => Bool
+      lanes of row q =  q ->
+        | MadeAt RowTaken _ 0 => True
+        | Inlined _ inner => lanes of row inner
+        | otherwise => False
 
 -- The copy of g a call asks for, with the program that numbers what lies above its parameters: for a
 -- function value, when the value is a function of the program; for forms, always.

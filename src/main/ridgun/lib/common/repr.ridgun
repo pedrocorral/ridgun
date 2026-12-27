@@ -112,14 +112,9 @@ fn :: word bytes => Int
 fn :: count offset => Int
       count offset =  0 - 8
 
--- The record of a thread (core/agents.ll): the word that counts the functions it has on offer, but for
--- those a worker is promised to, is at
--- `record offers count offset`; on x86-64 Linux the address of the record of the calling thread is
+-- The record of a thread (core/threads.ll): on x86-64 Linux the address of the record of the calling thread is
 -- the word at `record self offset` from the base of fs (pal/linux-x86_64.ll), read by one
 -- instruction of the code a program is built to.
-fn :: record offers count offset => Int
-      record offers count offset =  168
-
 fn :: record self offset => Int
       record self offset =  336
 
@@ -284,3 +279,11 @@ fn :: vector items offset => Int
 
 fn :: vector length offset => Int
       vector length offset =  2 * word bytes
+
+-- The part a thread holds of a range on offer (core/ranges.ll): its first place, a number as the machine has it, that only that thread writes.
+fn :: part first offset => Int
+      part first offset =  5 * word bytes
+
+-- The end of that part, such a number too.
+fn :: part end offset => Int
+      part end offset =  6 * word bytes

@@ -15,7 +15,7 @@
 ;   4  Constructor: [4 | parts << 8 | place << 32][address of the text of its name][part 0] ...
 ;   5  Tensor: [5 | axes << 8 | kind << 32][address of its data][size of each axis] (tensor.ll)
 ;   6  Function value: [6 | captured << 8 | parameters waited << 32][code][captured 0] ...
-;   7  A piece of work offered (agents.ll, its own words), 8 queue (agents.ll): [kind][w1][w2]
+;   7  A range of places offered (ranges.ll, its own words), 8 queue (agents.ll): [kind][w1][w2]
 ; A vector header is four words {cap, data, len, rc}. cap = 0 with data /= 0
 ; means the data is not owned.
 ;

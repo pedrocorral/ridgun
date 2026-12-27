@@ -35,12 +35,21 @@ type GivenFn = gvf_name: MName, gvf_tree: WrittenFns
 -- Some functions as they were written, by the key of their names, with how many they are.
 type WrittenFns = wrf_count: Int, wrf_names: KeyMap Int [MName]
 
+-- What the walk of the ranges of a function refuses, by what the rule is about (`range faults`, 16 R15 and R21): the items of a list, ways that meet and
+-- do not hold the same, a part of a range given on, a function made to go over items, a range on offer, and where the handle of one goes.
+type WalkRefuses = OverItems | OverWays | OverShares | OverPieces | OverOffers | OverHandles
+
 -- How many copies each rule made: for a function value given (16 R7), for the form of a region (R16), for
 -- the kinds a call fixes (R17), for a call that keeps what it gives (R20); and the rounds `open all` took the functions
 -- it walked and those it asked the graph for in them, one as many times as it was, and the most found on one cycle.
+-- Of the first two, those made of a body whose rows had been read as groups (`groups read`): a round of such a body is no loop, so each may be a loop lost.
+-- How many questions whether a function may wait had yes for an answer because the function was not known (`waits answered`): a range of such a
+-- function has parts of one place, as a value held in a record or a list asks.
+-- For each copy that would have taken the items of a list and that the walk of ranges refused, what it was refused for: the function reads its items as
+-- before, which is right, so this alone says it.
 -- And the lists the modes give a function to own because it goes over them (R21), each by the name of the function and the number of its
 -- parameter; those whose items are taken are said by the names of the copies.
-type CopiesMade = cpm_values: Int, cpm_forms: Int, cpm_kinds: Int, cpm_lent: Int, cpm_rounds: Int, cpm_walks: Int, cpm_asked: Int, cpm_largest: Int, cpm_owned: [(MName, Int)]
+type CopiesMade = cpm_values: Int, cpm_forms: Int, cpm_kinds: Int, cpm_lent: Int, cpm_rounds: Int, cpm_walks: Int, cpm_asked: Int, cpm_largest: Int, cpm_grouped: Int, cpm_unsaid: Int, cpm_unmade: [[WalkRefuses]], cpm_owned: [(MName, Int)]
 
 -- A set of names, by their keys: whether a name is in it is one search, however many it holds.
 fn :: names together [MName] => KeyMap Int [MName]
@@ -55,7 +64,7 @@ fn :: name among (KeyMap Int [MName]) MName => Bool
       name among s m =  list contains (key map group s (mname key m)) m
 
 fn :: program of [MFn] [MName] (KeyMap Int [Bool]) => MProgram
-      program of fs roots parts =  fs fold (p f => with fn p f) (MProgram MapEmpty 0 MapEmpty roots parts MapEmpty (GivenFns 0 MapEmpty MapEmpty 0 MapEmpty) (CopiesMade 0 0 0 0 0 0 0 0 []))
+      program of fs roots parts =  fs fold (p f => with fn p f) (MProgram MapEmpty 0 MapEmpty roots parts MapEmpty (GivenFns 0 MapEmpty MapEmpty 0 MapEmpty) (CopiesMade 0 0 0 0 0 0 0 0 0 0 [] []))
 
 -- The program p with the functions given for its own: its roots and its constructors stay, the numbers of the
 -- function values given, and how many copies were made. How they

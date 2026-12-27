@@ -112,7 +112,7 @@ fn :: small squares => String
 fn :: small product => String
       small product =  lines ["fn :: main => ()", "      main =", "        n = 4", "        a = Tensor[Int * n * n] with 3", "        b = Tensor[Int * n * n] with 2", "        c = a_ik @ b_kj", "        echo c_(1, 2)"]
 
--- A program that asks whether its thread has nothing on offer: one word of its record.
+-- A program that asks whether somebody would take of its places: one word of the runtime.
 fn :: small offered => String
       small offered =  lines ["fn :: main => ()", "      main =", "        echo ([1, 2, 3] ||map (x => x + 1))"]
 
@@ -130,13 +130,13 @@ fn :: stages checked => Int
         e7 = clean "10" (small fielded) "a field read as a function and applied (E326)"
         e8 = shows "10" (small squares) ".w0..v4(i64 %a0) nounwind" "the loop alone has the versions of the processor (E400, loops apart)"
         e9 = lacks "10" (small squares) "..v4() nounwind" "the function around the loop is one (E400)"
-        e10 = shows "10" (small offered) "= load i64, ptr addrspace(257) %q" "LLVM reads the record of the calling thread through fs, with no call (16 R15)"
+        e10 = shows "10" (small offered) " = load atomic i64, ptr %g" "LLVM reads the word that says somebody would come each time it is asked: another thread writes it (16 R15)"
         overlist = lines ["fn :: summed [Int] Int Int Int => Int", "      summed xs i n acc =", "        | i >= n => acc", "        | otherwise => summed xs (i + 1) n (acc + (xs[i]))", "", "fn :: main => ()", "      main =  echo (summed [1, 2, 3] 0 3 0)"]
         overtensor = lines ["fn :: summed Tensor[I64] Int Int Int => Int", "      summed xs i n acc =", "        | i >= n => acc", "        | otherwise => summed xs (i + 1) n (acc + (xs[i]))", "", "fn :: main => ()", "      main =", "        t = Tensor[I64 * 3] with 2", "        echo (summed t 0 3 0)"]
         e351 = lacks "10" overlist ".choose" "a loop over the items of a list is written once: no register of lanes takes an item (elem site)"
         e352 = shows "10" overtensor ".choose" "a loop over the elements of a tensor of numbers is written for each level of processor"
-        e11 = lacks "10" (small offered) "rg_nothing_on_offer" "no entry of the runtime is called for `nothing on offer`"
-        e12 = shows "10e" (small offered) "mov r14, fs:[336]" "the record of the calling thread is read through fs, once, into the register that holds it (16 R15; E829)"
+        e11 = lacks "10" (small offered) "rg_told" "no entry of the runtime is called for `told`"
+        e12 = lacks "10e" (small offered) "fs:[336]" "the record of the calling thread is not read for it (16 R15)"
         e18 = shows "10e" (small powered) "shift5 rax, 61" "a division by a power of two written is made of shifts, with no division of the machine"
         e13 = shows "10" (small product) ".w0..v4(i64 %a0) nounwind" "the nest of a product is taken out with the versions of the processor (loops apart)"
         e14 = lacks "10" (small product) ".w1..v" "the nest is one function of a loop: the inner loop goes with the loop that holds it"
@@ -203,6 +203,26 @@ fn :: instructions checked => Int
         e17 = assert true ((ins bytes (RealOfWord 9 8)) == [0x66, 0x4D, 0x0F, 0x6E, 0xC8] and (ins bytes (WordOfReal 8 9)) == [0x66, 0x4D, 0x0F, 0x7E, 0xC8] and (ins bytes (RealZero 9)) == [0x66, 0x45, 0x0F, 0xEF, 0xC9]) "the bits of a Real moved between the two kinds of registers"
         e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17
 
+-- A call in the last place with arguments on the stack. A function of nine arguments, its first six in the registers they come in, the others in
+-- the frame, calls one of nine: what stays is not moved; one word changed is one move; two that change places go by a word below the
+-- frame; and one of ten, whose area is larger, has its area moved.
+fn :: lasts checked => Int
+      lasts checked =
+        own = [7, 6, 2, 1, 8, 9]
+        nine = Frame 9 ((own map (r => InReg ForWord r)) :: [InFrame 0, InFrame 1, InFrame 2]) 3 MapEmpty [] 0 TailConv False 9
+        next = CallName "next" TailConv
+        slots = (ks => ks map (k => FromSlot k))
+        e1 = assert true ((lies in nine (FromSlot 6)) == (LiesFrame 16) and (lies in nine (FromSlot 8)) == (LiesFrame 32) and (list len (entered nine)) == 3) "an argument that comes on the stack stays in its word, and the start of the function moves none"
+        e2 = assert true ((tail code nine next (slots [0, 1, 2, 3, 4, 5, 6, 7, 8])) == [x86.Leave, JumpName "next"]) "nothing is moved when each argument is there"
+        e3 = assert true ((tail code nine next (slots [0, 1, 2, 3, 4, 5, 0, 7, 8])) == [StorePart (AtWord (rbp) 16) 7 8, x86.Leave, JumpName "next"]) "one that changed goes straight to its word"
+        turned = tail code nine next (slots [0, 1, 2, 3, 4, 5, 7, 6, 8])
+        e4 = assert true ((list at turned 0) == (Some (LeaFrom (rsp) (AtWord (rbp) (0 - (frame bytes nine) - 16)))) and (list len (turned filter (x => x == (StoreTo (AtWord (rbp) 16) (rax)) or x == (StoreTo (AtWord (rbp) 24) (rax))))) == 2) "two that change places are kept below the frame until both are read"
+        late = tail code nine next (slots [6, 1, 2, 3, 4, 5, 0, 7, 8])
+        found = (y => ((with places late) filter (ix => (place item ix) == y)) map (ix => place index ix))
+        e5 = assert true ((zipped (found (LoadFrom 7 (AtWord (rbp) 16))) (found (StoreTo (AtWord (rbp) 16) (rax)))) map (ab => (place index ab) < (place item ab)) == [True]) "a word a register is loaded from is written after"
+        e6 = assert true (list contains (tail code nine next (slots [0, 1, 2, 3, 4, 5, 6, 7, 8, 0])) (JumpName "next") and (list len (tail code nine next (slots [0, 1, 2, 3, 4, 5, 6, 7, 8, 0]))) > 20) "an area of another size is moved"
+        e1 + e2 + e3 + e4 + e5 + e6
+
 -- A sum, a difference and a product with their jump on the overflow flag (0F 80 when it did not fit, 0F 81 when it
 -- did): slots 0 and 1 lie in rdi and rsi, slot 2 in rax, slot 3 in a word of the frame.
 fn :: fits checked => Int
@@ -231,7 +251,7 @@ fn :: labels checked => Int
         nowhere = assembled [Emit (NoHome 3), Emit x86.Leave] (i => encoded ins i)
         e5 = assert true ((asm_faults nowhere) == ["an instruction reads or sets s3, which has no home"] and (bytes listed (asm_bytes nowhere)) == [0xC9]) "a slot with no home has no bytes, and the function is refused with its number"
         unhoused = Frame 0 [InFrame 0] 1 MapEmpty [] 0 TailConv False 0
-        e6 = assert true ((lies in unhoused (FromSlot 0)) == (LiesFrame 0) and (lies in unhoused (FromSlot 1)) == (LiesNowhere 1)) "a slot past the homes of its function is no word of the frame"
+        e6 = assert true ((lies in unhoused (FromSlot 0)) == (LiesFrame (-8)) and (lies in unhoused (FromSlot 1)) == (LiesNowhere 1)) "a slot past the homes of its function is no word of the frame"
         e7 = assert true ((home given unhoused 1 0) == [NoHome 1] and (word into unhoused 0 (FromSlot 1)) == [NoHome 1] and (plain set unhoused 1 (Imm 4)) == [NoHome 1] and (real register unhoused 1 (Imm 4) (Imm 5)) == Nothing) "it is neither read nor set anywhere"
         e1 + e2 + e3 + e4 + e5 + e6 + e7
 
@@ -360,7 +380,7 @@ fn :: aside checked => Int
 
 fn :: main => ()
       main =
-        n = (aside checked) + (instructions checked) + (fits checked) + (labels checked) + (linked checked) + (file checked) + (stages checked) + (reader checked) + (bytes checked)
+        n = (aside checked) + (instructions checked) + (fits checked) + (lasts checked) + (labels checked) + (linked checked) + (file checked) + (stages checked) + (reader checked) + (bytes checked)
         report n
 
 fn :: report Int => ()

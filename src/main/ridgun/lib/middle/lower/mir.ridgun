@@ -111,7 +111,7 @@ type Numbered = ShapeOf | LanesOf | CountOf | Handed | BackLanes | BackJoined | 
 -- stage 8, 16 R12), beside `RoundOf m`, which makes them apart itself. The round m as it was, for
 -- a call the tests before the loop made of it did not let through (`UnmetOf m`: stage 8, 16 R16): it takes no copy for
 -- the form of a region, which would ask the same again. The places of round m between two askings of its ways out, a
--- counted round with none, given where it stops as its last parameter (`StretchOf m`: stage 8, 16 R18). The code of m for a call that
+-- counted round with none, given of the parameters of m those its work reads and, last, where it stops (`StretchOf m`: stage 8, 16 R18). The code of m for a call that
 -- keeps the values it gives at the listed places (`LentOf m js n`: stage 8, `calls lent`): there m reads
 -- them, and its caller lets them go; n tells apart the codes of m that lend the same places and whose
 -- loops lend others. The code of m that takes the items of the list it was given at place j, each in its turn
@@ -675,8 +675,10 @@ type MFn = mfn_name: MName, mfn_params: [(MPlace, MType)], mfn_result: MType, mf
 -- written in one is read in the other by no row.
 -- Or, of the items of a list (16 R21), what no entry asked and every caller gives: the function owns them from the number at one
 -- place up to a number that stays: each is there, nobody else takes it, and where the truth value at a place says so the list has no
--- holder but the one that opened the range; and how the range ends.
-type Known = StaysWord MPlace | PlaceInside MPlace Int SizeAsked | SumStaysWord MPlace MPlace | TwoBlocks MPlace MPlace | OwnsItems MPlace MAtom SizeAsked MAtom RangeEnds
+-- holder but the one that opened the range; and how the range ends. Or, of a range on offer (16 R15) and the items it is of, with their truth value
+-- and how they end, what a function given its handle does: one that holds no part of it leaves none of its places to begin when it returns
+-- (`SharesItems`); one that holds a part, the range it owns of the same items (`OwnsItems`), leaves that part done or given back (`HoldsPart`).
+type Known = StaysWord MPlace | PlaceInside MPlace Int SizeAsked | SumStaysWord MPlace MPlace | TwoBlocks MPlace MPlace | OwnsItems MPlace MAtom SizeAsked MAtom RangeEnds | SharesItems MPlace MPlace MAtom RangeEnds | HoldsPart MPlace MPlace
 
 -- A size a place is asked inside, the same in every round: that of an axis of a list or a tensor that stays, or a count that
 -- stays, a number written or a parameter.
@@ -748,6 +750,8 @@ fn :: key of known Known => Int
         | SumStaysWord a b => hashed [38, mplace key a, mplace key b]
         | TwoBlocks a b => hashed [40, mplace key a, mplace key b]
         | OwnsItems xs a _ _ _ => hashed [41, mplace key xs, atom key a]
+        | SharesItems r xs _ _ => hashed [42, mplace key r, mplace key xs]
+        | HoldsPart r xs => hashed [43, mplace key r, mplace key xs]
 
 -- What a round knows, to be found.
 fn :: knowns found [Known] => MetItems Known
@@ -1544,6 +1548,8 @@ fn :: known place Known => MPlace
         | SumStaysWord q _ => q
         | TwoBlocks q _ => q
         | OwnsItems q _ _ _ _ => q
+        | SharesItems r _ _ _ => r
+        | HoldsPart r _ => r
 
 -- Every place a fact names: the parameter it is of, and the tensor, the count or the word it is read beside.
 fn :: known places Known => [MPlace]
@@ -1555,6 +1561,8 @@ fn :: known places Known => [MPlace]
         | SumStaysWord q r => [q, r]
         | TwoBlocks q r => [q, r]
         | OwnsItems q a z w e => [q] :: (atom places a) :: (size places z) :: (atom places w) :: (flat ((ends atoms e) map (b => atom places b)))
+        | SharesItems r q w e => [r, q] :: (atom places w) :: (flat ((ends atoms e) map (b => atom places b)))
+        | HoldsPart r q => [r, q]
 
 -- The place an atom is, if it is one.
 fn :: atom places MAtom => [MPlace]
@@ -1584,15 +1592,20 @@ fn :: known kept [Known] [(MPlace, MType)] => [Known]
         named = places added (places none) (ps map (pt => first of pair pt))
         ks filter (k => list every (known places k) (q => places has named q))
 
--- What a function knows because its entry asked it. That it owns the items of a list is no such fact: whoever calls it gives them, and
+-- What a function knows because its entry asked it. That it owns the items of a list, or is given a range of them on offer, is no such fact: whoever calls it gives them, and
 -- the walk of a held range asks that of every call (middle/opt/owning).
 fn :: entry facts MFn => [Known]
       entry facts f =  (mfn_known f) filter (k => not (owns items k))
 
--- Whether a fact says that the function owns the items of a list.
+-- Whether a fact says that the function owns the items of a list, or shares them.
 fn :: owns items Known => Bool
       owns items (OwnsItems _ _ _ _ _) =  True
-      owns items _ =  False
+      owns items (SharesItems _ _ _ _) =  True
+      owns items (HoldsPart _ _) =  True
+      owns items (StaysWord _) =  False
+      owns items (PlaceInside _ _ _) =  False
+      owns items (SumStaysWord _ _) =  False
+      owns items (TwoBlocks _ _) =  False
 
 -- A function that knows what its entry asked (16 R19) calls itself only with each parameter such a fact names
 -- itself, or moved by a number from itself: what the entry asked at the first and the last value of
@@ -1631,6 +1644,8 @@ fn :: known fact text SymNames Known => String
         | SumStaysWord q s => "word {mplace text name q} and {mplace text name s}"
         | TwoBlocks q r => "apart {mplace text name q} {mplace text name r}"
         | OwnsItems q a z w e => "goes over {mplace text name q} from {atom text name a} to {size text name z}, its own when {atom text name w}, {ends text name e}"
+        | SharesItems r q w e => "shares {mplace text name q} by {mplace text name r}, its own when {atom text name w}, {ends text name e}"
+        | HoldsPart r q => "holds a part of {mplace text name q} by {mplace text name r}"
 
 fn :: size text SymNames SizeAsked => String
       size text name (SizeOf t j) =  "the size of {mplace text name t} {said axis text j}"
@@ -2371,6 +2386,8 @@ fn :: axis known of Known => [(MPlace, AxisAsked)]
         | SumStaysWord _ _ => []
         | TwoBlocks _ _ => []
         | OwnsItems q _ _ _ _ => [(q, OfItems)]
+        | SharesItems _ q _ _ => [(q, OfItems)]
+        | HoldsPart _ q => [(q, OfItems)]
 
 -- What a form of a body says of the places it makes, reads, writes and asks.
 fn :: axes said of MBody => [(MPlace, AxisAsked)]

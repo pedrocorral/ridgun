@@ -186,25 +186,25 @@ What the compiler and `stable` ask of a path and write to it. A module of its ow
 | `front text` | 127 | The printed text of every function of the front line, one per line. |
 | `types dump` | 132 | Stage 5: T, every function of N with a type on each node, the declaration each name chose and the conversions, with the diagnostics of 3a to 5 and the faults the verifiers of N and T find. |
 | `checks dump` | 140 | Stage 6: what the checks say of T, after the diagnostics of the stages before; the dump of the program is that of T (the checks change nothing). Stage 6s: the same with the rules of strict mode over the files no library brought (`writing`). |
-| `optimised dump` | 151 | Stage 7: M, each unit of the program in its normal form, after the diagnostics of the stages before, with the faults the verifier of M finds. Stage 8: M as stage 8 gives it, with the holders of every value, from the roots of the entry; then a line for each function that calls itself: what a round pays (`round costs`). |
-| `copies dump` | 156 | What the program of stage 8 copies where it could grow in place: a line for each value an operation changes while a second holder stands and nothing reads it again (`copied unread`). |
-| `optimised out` | 159 | The text of stage 7 or 8 of a program the front and stage 6 take, after their diagnostics. |
-| `past front` | 169 | The front and stage 6 of a source, once; a program they refuse gives its diagnostics and no text, where the build stops (`stops build`); one they take is given to the stage of the dump with its facts and diagnostics. Why one combinator: the five dumps after stage 6 differ only in their stage (law 4). Why not each dump checking for itself: each did the front and the check and went on to lower a program they refused, so the lowering met a node stage 5 could not type and said an internal error of M after the error of the program (FINDINGS E485). |
-| `laid dump` | 179 | Stage 9: L, the words of every function as layout gives them, then the pool, with the faults the verifiers of M and L find. |
-| `laid out` | 182 | The text of stage 9 of a program the front and stage 6 take. |
-| `table dump` | 191 | The table of the entries of the runtime, one line for each (the build of the runtime checks that it exports every symbol). |
-| `repr dump` | 197 | The values file of the runtime: the numbers of `repr` and the constructors of the program. |
-| `lowered dump` | 202 | The dump of the lowered functions of a source, with the faults of the check and of verifying each function. |
-| `lowered out` | 205 | The lowered functions of a program the front and stage 6 take, with the faults of verifying each. |
-| `ir dump` | 213 | Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`. |
-| `ir out` | 216 | The IR of a program the front and stage 6 take, with the faults of stages 9 and 10. |
-| `ir module` | 222 | The LLVM module of a program for the Linux x86-64 target, whole, with the start when it has a `main`. |
-| `main held` | 229 | The one module of the dump, with the start when the program has a `main` (a library has none). |
-| `encoder dump` | 234 | Stage 10 by the encoder: the instructions of each function. |
-| `encoder out` | 237 | The instructions of a program the front and stage 6 take. |
-| `web dump` | 244 | Stage 10 for wasm32: the code of each function as it stands in the module, whose places it holds. A library has no module of its own, and the dump says so. |
-| `web out` | 247 | The diagnostics of the stages before, and the code. |
-| `web words` | 252 | The code of each function of a program; a file with no `main` is said to be no module. |
+| `optimised dump` | 153 | Stage 7: M, each unit of the program in its normal form, after the diagnostics of the stages before, with the faults the verifier of M finds. Stage 8: M as stage 8 gives it, with the holders of every value, from the roots of the entry; then how many copies were made of a body whose rows had been read as groups (`grouped line`), how many times it was asked whether a function nobody knows may wait (`unsaid line`), how many copies the walk of ranges refused and for what (`unmade line`), and a line for each function that calls itself: what a round pays (`round costs`). |
+| `copies dump` | 158 | What the program of stage 8 copies where it could grow in place: a line for each value an operation changes while a second holder stands and nothing reads it again (`copied unread`). |
+| `optimised out` | 161 | The text of stage 7 or 8 of a program the front and stage 6 take, after their diagnostics. |
+| `past front` | 171 | The front and stage 6 of a source, once; a program they refuse gives its diagnostics and no text, where the build stops (`stops build`); one they take is given to the stage of the dump with its facts and diagnostics. Why one combinator: the five dumps after stage 6 differ only in their stage (law 4). Why not each dump checking for itself: each did the front and the check and went on to lower a program they refused, so the lowering met a node stage 5 could not type and said an internal error of M after the error of the program (FINDINGS E485). |
+| `laid dump` | 181 | Stage 9: L, the words of every function as layout gives them, then the pool, with the faults the verifiers of M and L find. |
+| `laid out` | 184 | The text of stage 9 of a program the front and stage 6 take. |
+| `table dump` | 193 | The table of the entries of the runtime, one line for each (the build of the runtime checks that it exports every symbol). |
+| `repr dump` | 199 | The values file of the runtime: the numbers of `repr` and the constructors of the program. |
+| `lowered dump` | 204 | The dump of the lowered functions of a source, with the faults of the check and of verifying each function. |
+| `lowered out` | 207 | The lowered functions of a program the front and stage 6 take, with the faults of verifying each. |
+| `ir dump` | 215 | Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`. |
+| `ir out` | 218 | The IR of a program the front and stage 6 take, with the faults of stages 9 and 10. |
+| `ir module` | 224 | The LLVM module of a program for the Linux x86-64 target, whole, with the start when it has a `main`. |
+| `main held` | 231 | The one module of the dump, with the start when the program has a `main` (a library has none). |
+| `encoder dump` | 236 | Stage 10 by the encoder: the instructions of each function. |
+| `encoder out` | 239 | The instructions of a program the front and stage 6 take. |
+| `web dump` | 246 | Stage 10 for wasm32: the code of each function as it stands in the module, whose places it holds. A library has no module of its own, and the dump says so. |
+| `web out` | 249 | The diagnostics of the stages before, and the code. |
+| `web words` | 254 | The code of each function of a program; a file with no `main` is said to be no module. |
 
 ## `lib/driver/report.ridgun` (44 lines)
 

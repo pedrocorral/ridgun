@@ -22,7 +22,9 @@
 #               a function reached only through a function value asks too;
 #   context:    the compiler itself: the values an operation changes while a second holder stands and nothing reads
 #               them again (`copied unread`, FINDINGS E800), each copied whole at each turn: at most as many as
-#               the line below says, which may only go down;
+#               the line below says, which may only go down; and no copy of a function made after its rows were read as
+#               groups, a round of which is no loop (16 R18), in the compiler or in any case; nor a copy that would have taken the items
+#               of a list refused for where the handle of a range goes (16 R15);
 #   neighbours: every case of tests/cases that builds goes through stage 8 with no fault of either
 #               verifier, status 0;
 #   speed, memory: a program of n functions, each a choice over a type of three constructors that
@@ -251,9 +253,17 @@ if [ "$rc" -ne 0 ] || [ ! -f src/main/ridgun/ridgunc/main.ridgun ]; then bad "th
 elif [ "$n" -le 68 ]; then ok "the compiler copies $n values where it changes them and reads them no more, at most 68"
 else bad "the compiler copies $n values where it changes them and reads them no more, over 68:"; grep '^copied: ' "$tmp/copies.txt"; fi
 
+# context, speed: no copy is made of a body whose rows were read as groups, in the compiler and, below, in the cases.
+timeout 300 "$ridgunc" dump --stage 8 src/main/ridgun/ridgunc/main.ridgun 2>&1 | grep -a '^copies made of rows\|^copies refused' > "$tmp/counted.txt"
+grep '^copies made of rows' "$tmp/counted.txt" > "$tmp/grouped.txt"
+if grep -q '^copies refused .* handles 0$' "$tmp/counted.txt"; then ok "the compiler, $(grep '^copies refused' "$tmp/counted.txt")"
+else bad "copies of the compiler are refused for a handle, or it does not say: $(cat "$tmp/counted.txt")"; fi
+if [ "$(cat "$tmp/grouped.txt")" = "copies made of rows read as groups: 0" ]; then ok "the compiler makes no copy of a function whose rows were read as groups"
+else bad "the compiler makes copies of functions whose rows were read as groups, or does not say: $(cat "$tmp/grouped.txt")"; fi
+
 # neighbours: every case that builds.
-every_case 3000000 8 '^fn ' builds
-if [ -z "$faults" ]; then ok "the $n cases that build go through stage 8 with no fault"; else bad "cases with a fault in stage 8:$faults"; fi
+every_case 3000000 8 '^fn ' builds '^copies made of rows read as groups: 0$' '^copies refused .* handles 0$'
+if [ -z "$faults" ]; then ok "the $n cases that build go through stage 8 with no fault, with no copy of rows read as groups, and with none refused for the handle of a range"; else bad "cases with a fault in stage 8:$faults"; fi
 
 # speed and memory
 choices_of() {

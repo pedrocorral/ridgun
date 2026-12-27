@@ -1,0 +1,48 @@
+-- @tests TS-COMP-081
+-- aspect: result, memory, speed, targets
+-- case: Functions of more arguments than the registers a call passes them in call each other last, a million times. Two arguments past the
+-- sixth change places; all go round, so that one of them goes to a register and one comes from one; a function of nine calls one of twelve
+-- and is called by it; and Reals change places among them. Each argument is the one written, and the stack stays as it was.
+-- max-cpu-ms: 4000
+-- max-rss-mb: 16
+-- expect-output:
+--   turns [6, 7, 2, 3, 4, 5, 8, 125009, 125001]
+--   widths [46, 65, 56, 56, 44, 53, 45, 17]
+--   reals True True
+
+-- Even turns: two of the last change places, or the first and the seventh do.
+fn :: even turn Int Int Int Int Int Int Int Int Int Int => [Int]
+      even turn n a b c d e f g h i =
+        | n == 0 => [a, b, c, d, e, f, g, h, i]
+        | n % 4 == 0 => odd turn (n - 1) a b c d e f h g i
+        | otherwise => odd turn (n - 1) g b c d e f a h (i + 1)
+
+-- Odd turns: all go round, or none moves.
+fn :: odd turn Int Int Int Int Int Int Int Int Int Int => [Int]
+      odd turn n a b c d e f g h i =
+        | n % 4 == 1 => even turn (n - 1) b c d e f g h i a
+        | otherwise => even turn (n - 1) a b c d e f g h i
+
+fn :: nine wide Int Int Int Int Int Int Int Int Int => [Int]
+      nine wide n a b c d e f g h =
+        | n == 0 => [a, b, c, d, e, f, g, h]
+        | otherwise => twelve wide (n - 1) a b c d e f g h ((a + h) % 97) b g
+
+fn :: twelve wide Int Int Int Int Int Int Int Int Int Int Int Int => [Int]
+      twelve wide n a b c d e f g h x y z =  nine wide (n - 1) h a b c d e ((f + x) % 97) ((z + y) % 97)
+
+fn :: real turn Int Int Int Int Int Int Real Real => Real Real
+      real turn n a b c d e r s =
+        | n == 0 => (r, s)
+        | otherwise => turned real (n - 1) b c d e a s (r + 0.5)
+
+fn :: turned real Int Int Int Int Int Int Real Real => Real Real
+      turned real n a b c d e r s =  real turn (n - 1) e a b c d s (r + 0.5)
+
+fn :: main => ()
+      main =
+        one = list len (cli args)
+        echo "turns {odd turn (1000000 + one) 1 2 3 4 5 6 7 8 9}"
+        echo "widths {nine wide (1000000 * one) 1 2 3 4 5 6 7 8}"
+        r, s = real turn (1000 * one) 1 2 3 4 5 1.0 2.0
+        echo "reals {r == 251.0} {s == 252.0}"

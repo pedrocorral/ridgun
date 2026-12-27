@@ -15,7 +15,7 @@
 # mutable local, choices each in the one before, lists joined, calls each in the one before, texts of one
 # length as values and as heads of clauses, calls of a generic function, types that
 # hold one another, values each made of the one before, functions whose names share their words, the words of one name, axes of a tensor of texts, sums with as many
-# values alive, functions each written with a guard, functions of one code in a library, each a root, functions each giving its range of a list on, aliases of types, comments. The instructions the compiler runs are
+# values alive, functions each written with a guard, functions of one code in a library, each a root, functions each giving its range of a list on, functions that each offer a range, aliases of types, comments. The instructions the compiler runs are
 # counted (growth.sh, `instructions`) for the dump of each stage at n, 2n and 4n. What a stage costs
 # of its own is its count less that of the stage before it, so a stage that grows as the square is not
 # hidden by those before it; the three writers of stage 10 (LLVM, the encoder, WebAssembly) each come
@@ -119,6 +119,9 @@ givers_on() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) { printf "fn :: han
 # One function that calls n functions, each of which goes over the same list from its first item to its last: what is asked of a function's calls
 # is asked of those of it, not of all its callers make.
 overs() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: over%d [String] Int Int => Int\n      over%d xs i acc =\n        | i >= list len xs => acc\n        | otherwise => over%d xs (i + 1) (acc + %d * (str len (xs[i])))\n\n", i, i, i, i + 1; printf "fn :: run Int => Int\n      run k =\n        xs = [\"a{k}\", \"b\"]\n        k"; for (i = 0; i < n; i++) printf " + (over%d xs 0 %d)", i, i; printf "\n\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# n functions that each do the items of a list by pieces: where the handle of each range goes is followed through the calls once for the program,
+# and not once for each function that offers one.
+offers() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: work%d Int => Int\n      work%d x =  x * %d + 1\n\nfn :: spread%d Int => Int\n      spread%d k =  list len ([k, %d] ||map (x => work%d x))\n\n", i, i, i + 2, i, i, i, i; printf "fn :: run Int => Int\n      run k =  k"; for (i = 0; i < n; i++) printf " + (spread%d k)", i; printf "\n\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
 # A list written with n tuples: the types of its items are met by one constraint, which each of the n unknowns in them wakes (FINDINGS E940).
 tuples() { awk -v n="$1" 'BEGIN { printf "fn :: main => ()\n      main =  echo (list len ["; for (i = 0; i < n; i++) printf "%s(%d, \"t%d\")", (i > 0 ? ", " : ""), i, i % 100; printf "])\n" }'; }
 # One cycle of n functions that comes apart one at a time: each names the next only until what the one before gives
@@ -165,7 +168,7 @@ both() { awk -v n="$1" 'BEGIN { for (m = 0; m < 2; m++) { printf "module :: part
 missing() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: f%d Int => Int\n      f%d k =  gone thing k\n\n", i, i }'; printf "$ends"'(f0 (list len (cli args)))\n'; }
 
 # shape N of each at the size its runs start from.
-sizes="remade:300 shared:250 spelled:200 axes:25 sums:200 clauses:1000 constructors:200 unions:200 levels:50 declarations:200 fields:100 parameters:50 parts:50 turns:100 holders:50 eithers:50 loops:100 tensors:100 reads:200 values:250 functions:100 texts:500 reals:500 guards:250 ways:250 nested:15 joined:500 applied:500 constants:1000 words:500 choices:100 changes:500 generics:100 twins:500 types:250 applications:250 givers:256 wrapped:32 handers:32 circles:32 handed:64 cycles:64 leads:64 hub:250 peels:250 takers:200 givers_on:100 overs:200 tuples:1000 guarded:1000 aliases:500 comments:4000"
+sizes="remade:300 shared:250 spelled:200 axes:25 sums:200 clauses:1000 constructors:200 unions:200 levels:50 declarations:200 fields:100 parameters:50 parts:50 turns:100 holders:50 eithers:50 loops:100 tensors:100 reads:200 values:250 functions:100 texts:500 reals:500 guards:250 ways:250 nested:15 joined:500 applied:500 constants:1000 words:500 choices:100 changes:500 generics:100 twins:500 types:250 applications:250 givers:256 wrapped:32 handers:32 circles:32 handed:64 cycles:64 leads:64 hub:250 peels:250 takers:200 givers_on:100 overs:200 offers:25 tuples:1000 guarded:1000 aliases:500 comments:4000"
 
 each() { exec $under "$ridgunc" dump --stage "$stage" "$tmp/s$1.ridgun"; }
 
@@ -245,7 +248,7 @@ stage=8
 row_of() { $shape "$1" > "$tmp/s$1.ridgun"; each "$1"; }
 rounds_of() { $shape "$1" > "$tmp/s$1.ridgun"; "$ridgunc" steps "$tmp/s$1.ridgun" 2>/dev/null | sed -n 's/^copies made: .*; \([0-9]*\) rounds, .*/\1/p'; }
 copies_of() { $shape "$1" > "$tmp/s$1.ridgun"; "$ridgunc" steps "$tmp/s$1.ridgun" 2>/dev/null | sed -n 's/^copies made: \([0-9]*\) for a function given, .*/\1/p'; }
-for pair in givers:256 wrapped:64 handers:64 circles:64 handed:256 cycles:256 leads:128 hub:250 peels:250; do
+for pair in givers:256 wrapped:64 handers:64 circles:64 handed:256 cycles:256 leads:128 hub:250 peels:250 offers:25; do
   shape=${pair%:*}; n=${pair#*:}
   [ $# -eq 0 ] || case " $* " in *" $shape "*) ;; *) continue ;; esac
   # The rounds of `open all` are as many whatever the row is long: one walk of the queue makes its copies.

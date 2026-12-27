@@ -41,9 +41,10 @@ type LOperand = FromSlot Int | Imm Int | AddrOf LinkName
 type LAddr = LAddr LOperand Int
 
 -- Whether a word read cannot change while the value it lies in lives (16 R9: a header, a length,
--- a part that is not `mut`), or may change, and where it lies (`Lying`: in every value the address can
+-- a part that is not `mut`), may change by what this thread does, or by what another does at any moment (`Shared`: 16 R15, never moved and never read
+-- fewer times than the program asks), and where it lies (`Lying`: in every value the address can
 -- hold, or only where a test chose its constructor).
-type Hold = Fixed Lying | Changing Lying
+type Hold = Fixed Lying | Changing Lying | Shared Lying
 
 -- The operations on words: 64 bits, two's complement, wrapping; a shift takes the low six bits of
 -- its count. `Quot` and `Rem`: the quotient and the remainder of a division cut toward zero, of a
@@ -578,6 +579,8 @@ fn :: expr text SymNames LExpr => String
         | Load (Fixed AfterTest) a => "fixed tested {addr text name a}"
         | Load (Changing EveryValue) a => addr text name a
         | Load (Changing AfterTest) a => "tested {addr text name a}"
+        | Load (Shared EveryValue) a => "shared {addr text name a}"
+        | Load (Shared AfterTest) a => "shared tested {addr text name a}"
         | Compared c a b => "{operand text name a} {cond op text c} {operand text name b}"
         | LoadElem el a i r => "{elem text el} {elem addr text name a i}{reach text r}"
         | Scalar o n s a b => "{scalar op text o} {elem text (ElemWord n s)} {operand text name a} {operand text name b}"

@@ -468,30 +468,41 @@ fn :: prl folded [A] (B A => B) B Int => B
 
 -- ── Parallel pieces (16 R15) ──
 -- `||` lines, `||map` and `||filter` are one thing: the pieces `lo` to `hi` of a range, each done
--- once, each result in the place of its index. Before each piece, a thread that has two or more left
--- and nothing on offer offers the upper half and keeps the lower, so a thread with more than one
--- piece left always has work on offer, and a free worker takes it without waiting for anyone (lazy
--- binary splitting over the offers of each thread, ASSUMPTIONS A183). No length decides whether a
--- range is worth a thread. The rule rests on four rows of the runtime: `offer`, `finish`, `nothing on offer` and `half way`.
+-- once, each result in the place of its index. A thread does the pieces one after the other, and before each, with more than one left, it
+-- reads one word (`told`) that says whether anybody could take some. Told so, it offers all that is left, once, as one range, and takes
+-- its own pieces from the front of it, while a free worker takes the upper half of what nobody has begun. No length decides whether a range is
+-- worth a thread. A piece that may wait is always told so: what it waits for may be what a later piece of the range does, so none is held back unseen.
 fn :: pieces Int Int (Int => ()) => ()
-      pieces lo hi piece =
-        | lo >= hi => ()
-        | lo + 1 < hi and nothing on offer => halves lo hi piece
-        | otherwise =>
-          piece lo
-          pieces (lo + 1) hi piece
+      pieces lo hi piece =  places (free word (may wait piece)) lo hi piece (shared)
 
--- The range cut in two at a number the registry says lies in it (`half way`): one part offered, one kept.
-fn :: halves Int Int (Int => ()) => ()
-      halves lo hi piece =
-        mid = half way lo hi
-        upper = offer (=> pieces mid hi piece)
-        pieces lo mid piece
-        finish upper
+-- The places a to b of a range one after the other, for as long as the word w does not tell to share: then those not begun, with the one it stands
+-- at, go to `rest`.
+fn :: places Int Int Int (Int => ()) (Int Int (Int => ()) => ()) => ()
+      places w a b piece rest =
+        | a >= b => ()
+        | a + 1 < b and told w => rest a b piece
+        | otherwise =>
+          piece a
+          places w (a + 1) b piece rest
+
+-- A range offered whole: its thread takes parts of it until none is left to begin, and then waits for those other threads took.
+fn :: shared Int Int (Int => ()) => ()
+      shared lo hi piece =
+        r = range offered lo hi (may wait piece) (a b => pieces a b piece)
+        parts r (asked word r) piece
+        range ended r
+
+-- The parts the thread of a range takes of it, each done, or given back from the place where the word w tells that another thread asked for some.
+fn :: parts Offered Int (Int => ()) => ()
+      parts r w piece =
+        | part taken r =>
+          places w (part first r) (part end r) piece (a _ _ => rest given back r a)
+          parts r w piece
+        | otherwise => ()
 
 -- Memory new from the system comes in pages, and the system clears a page when a thread first writes in it. Several threads
 -- that come to one page at once have it cleared once for each, and all but one of them for nothing. So the pages of a block
--- that pieces will write are pieces before it: each is opened by one thread, and many are shared out.
+-- that pieces will write are pieces before it: each is opened by one thread, and many are shared out. The first is there already, as its maker wrote in it.
 fn :: pages ready A => ()
       pages ready made =  pieces 0 (pages spanned made) (i => page opened made i)
 

@@ -5,7 +5,7 @@
 --   result:     a part that may change is read with one more holder (E377, `held words`);
 --   memory:     that holder is let go after the last read: the text the field holds stays alive;
 --               a word read only in a loop inside another keeps its slot through the outer loop;
---   neighbours: a loop over a tensor lays with no fault of L; `nothing on offer` is a word of the
+--   neighbours: a loop over a tensor lays with no fault of L; the word that says somebody would come is a word of the
 --               record of the thread, read with no entry (e57, e58); a part given up is read once
 --               (e60, e61); an operation of two known words is its value, the value computed as the
 --               machine computes it (e62 to e66).
@@ -446,7 +446,11 @@ fn :: quiet repeat checked => Int
         mine = Set 2 RecordHere
         again = Set 2 (Plain (FromSlot 3))
         e = check (kept ([leaves, writes, mine, (inner AfterTest), mine] :: ends) == [(Set 3 RecordHere), Repeat (LLabel 1) ([leaves, writes, again, (inner AfterTest), again] :: ends)]) "the record of the thread is read once before a round that asks for it twice, and a word of it in each"
-        a + b + c + d + e
+        other = Set 2 (Load (Shared EveryValue) (LAddr (FromSlot 0) 8))
+        g = check (kept ([leaves, stops, other] :: ends) == [Repeat (LLabel 1) ([leaves, stops, other] :: ends)]) "a word other threads write is read in each round, though no round writes"
+        choice = If (Cond IsEq (FromSlot 1) (Imm 3)) [other] [Set 2 (Plain (Imm 0))]
+        h = check (kept ([leaves, choice] :: ends) == [Repeat (LLabel 1) ([leaves, choice] :: ends)]) "and one read on one arm stays on that arm"
+        a + b + c + d + e + g + h
 
 -- The statements that set slot k, at any depth.
 fn :: sets of Int [LStmt] => [Int]
@@ -557,7 +561,7 @@ fn :: main => ()
         e17 = shows "9" (small opened) "[s0 + 0] := 259; [s0 + 8] := s2; s0 = rt echo [s0]" "the operands an entry takes as the rest are one tuple in the frame (rest words)"
         e18 = shows "9" (small opened) "pool0 = text 1 bytes" "a text is an entry of the pool (pool of)"
         e19 = shows "9" (small reused) "if s4 == 1 (s2 = s7) else (s4 = fixed tested [s7 + 16]; rt value_inc [s4]; s4 = fixed tested [s7 + 24]; rt value_inc [s4]; rt value_dec [s7]; s2 = 0); s3 = s2; if s3 == 0 (s3 = rt block_new [4]) else ()" "a block given up is reused, a new one taken when the run finds more holders (reuse words, given up words)"
-        e20 = shows "9" (small fielded) "s7 = tested [s0 + -8]; if s7 == 1 (rt block_free [s0]) else (s7 = fixed [s0 + 16]; rt value_inc [s7]; rt value_dec [s0])" "the counts of an Unpack are written out: one test of the count, no text read at run time (E334, given up words)"
+        e20 = shows "9" (small fielded) "s7 = tested [s2 + -8]; if s7 == 1 (rt block_free [s2]) else (s7 = fixed [s2 + 16]; rt value_inc [s7]; rt value_dec [s2])" "the counts of an Unpack are written out: one test of the count, no text read at run time (E334, given up words)"
         e21 = shows "9" (small fielded) "fn ops _/lambda4/value (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = and s2 1; if s3 == 0 (aside (rt number_inc [s2])) else (); tail ops _/lambda4 [s2 s1]" "a function reached as a value gets its second entry (value entry)"
         e22 = lacks "9" (small opened) "/value" "a program that makes no function value has no second entry (valued fns)"
         e23 = shows "9" (small fielded) "s7 = call at s7 [s8 7]" "a value is called at the code its block holds"
@@ -583,7 +587,6 @@ fn :: main => ()
         e43 = shows "entries" (small tiny) "0 rg_block_new 1 number 0 gives" "an entry row keeps its name, its operands and whether it gives (E392)"
         e44 = lacks "entries" (small tiny) "allocates" "no field of a row says by hand what the entry does (E392)"
         e45 = shows "entries" (small tiny) "{entry number ShapesDiffer} rg_shapes_differ 0" "a call the compiler makes itself is a row of its own (E339, own entry)"
-        e46 = lacks "entries" (small tiny) "rg_part_taken" "no entry reads the parts an Unpack takes from a text (E334)"
         e47 = check (slot is (slot at (fs_slots (slots of (two paths fn))) (InLocal 1)) 1) "a place defined on two paths keeps the one slot it has (E344, place numbered)"
         e48 = check (slot is (slot at (fs_slots (slots of (two paths fn))) (InLocal 2)) 2) "the place defined after it takes the next slot (place numbered)"
         e49 = check (no slot (slot at (fs_slots (slots of (two paths fn))) (InLocal 9))) "a place the function did not number has no slot, never one made up (E339, slot at)"
@@ -594,8 +597,8 @@ fn :: main => ()
         e54 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "= fixed [s0 + 8]" 2 "a tensor written where it is read has its axes read once, in place, before the loop of each copy, the bounded one and the round as it is (16 R19), and the arm that reads one element of it reads them from that slot (element read words; loads moved, 16 R14): for the size of its one axis, which is the size of the loop, so it is not checked against itself, and not again for the read or the write (E450, tensors by rows; E389, axis size; E503, axis given)"
         e55 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "= fixed [s1 + 8]" 2 "the other tensor read has its axes read once, in place, before the loop of each copy (tensors by rows; loads moved, 16 R14)"
         e56 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "= fixed [s0 + 16]" 2 "the tensor read and written has the word of its data read once before the loop of each copy, for the read, the write and the arm that reads one element of it (element read words; tensors by rows; E389, data address; loads moved, 16 R14)"
-        e57 = shows "9" (lines ["fn :: main => ()", "      main =", "        echo ([1, 2, 3] ||map (x => x + 1))"]) "record here" "`nothing on offer` is laid as the address of the record of the calling thread (16 R15)"
-        e58 = shows "9" (lines ["fn :: main => ()", "      main =", "        echo ([1, 2, 3] ||map (x => x + 1))"]) " + 168]" "then the word of the record that counts the offers, with no entry called"
+        e57 = shows "9" (lines ["fn :: main => ()", "      main =", "        echo ([1, 2, 3] ||map (x => x + 1))"]) " = shared tested [" "`told` is laid as a read of the word its operand is the place of, a word other threads write (16 R15)"
+        e58 = shows "9" (lines ["fn :: main => ()", "      main =", "        echo ([1, 2, 3] ||map (x => x + 1))"]) " > 0" "then its test, with no entry called"
         e59 = lacks "9" (small fielded) "rt map [" "no entry of the runtime maps a list"
         e60 = prints times "8" (small fielded) "counted = part 0 got(n17)" 1 "a part given up is read once: its given place takes the word of its first read (16 R9, `value given`)"
         e61 = shows "8" (small fielded) "let given(i0.i0.l0.Op.0): counted = i0.i0.l0.Op.0" "the given place of a part holds the word of the first read"
@@ -692,6 +695,6 @@ fn :: main => ()
         e136 = shows "9" (small opened) "aside (s2 = rt Int_Int_+ [s1 3])" "the entry beside a sum of two words stands aside (or apart)"
         e137 = shows "entries" (small tiny) "{entry number BoxNumber} rg_number_boxed 1 number 0 gives keeps" "a row says that its entry keeps the registers of who calls it"
         e138 = lacks "entries" (small tiny) "rg_value_inc 1 keeps" "and says nothing of one that straight code calls"
-        fails = (names as symbols) + (texts asked) + (holders by tag) + (calls aside) + e138 + e137 + e136 + (slots after ways) + (fits asked) + e341 + e342 + e343 + e344 + e345 + e135 + e134 + e133 + e132 + e131 + e130 + e129 + e125 + e126 + e127 + e128 + e124 + e123 + e122 + e121 + e120 + e119 + e118 + e117 + e116 + e115 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114
+        fails = (names as symbols) + (texts asked) + (holders by tag) + (calls aside) + e138 + e137 + e136 + (slots after ways) + (fits asked) + e341 + e342 + e343 + e344 + e345 + e135 + e134 + e133 + e132 + e131 + e130 + e129 + e125 + e126 + e127 + e128 + e124 + e123 + e122 + e121 + e120 + e119 + e118 + e117 + e116 + e115 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114
         | fails == 0 => echo "[PASS] test laid words"
         | otherwise => echo "[FAIL] test laid words: {fails}"

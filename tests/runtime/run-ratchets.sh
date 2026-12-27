@@ -14,9 +14,6 @@
 #               linker of WebAssembly gives are in the writer of that format (ASSUMPTIONS A213).
 # Then each generated file is the one its source gives: the script that writes it makes it again and compares
 # (`--check`). A file left behind builds, and is another runtime than the one the IR says (FINDINGS E798).
-# Between the two, the runtime library: a piece it offers is finished in the same function, by the name its handle has there, and that
-# name is read by nothing else. So the thread that offered a piece is the one that finishes it, which the runtime
-# takes for granted (`rg_finish`, runtime/core/agents.ll).
 # Run from the repository root:  sh tests/runtime/run-ratchets.sh
 set -u
 files=$(find src/main/ridgun/lib src/main/ridgun/ridgunc -name '*.ridgun' | grep -v '/back/runtime/\(x86rt\|wasmrt\)\.ridgun\|/front/meaning/prelude\.ridgun' | sort)
@@ -49,27 +46,6 @@ none "findings and tasks cited in code" 'FINDINGS|RG-[0-9]+|TASK-[0-9]+'
 cuts=$(grep -nE '(bad "|no "|echo "FAIL |echo "fault ).*(head -c ?[0-9]|head -n? ?[0-9]|cut -c ?1-[0-9])' tests/runtime/*.sh tests/editors/*.sh | grep -v '^tests/runtime/run-ratchets\.sh:')
 if [ -z "$cuts" ]; then echo "ok    ratchet a failure cut short: none"
 else echo "FAIL  ratchet a failure cut short: $(printf '%s\n' "$cuts" | grep -c .), where none is allowed:"; printf '%s\n' "$cuts"; failed=1; fi
-offers() {  # offers <file>: each line that offers or finishes otherwise, then how many pieces are offered
-  awk '
-    function ends() { if (held != "") print at ": the piece " held " is not finished in the function that offers it"; held = "" }
-    /^ *--/ { next }
-    /^(fn|idem|op) ::/ { ends() }
-    { line = " " $0 " "; gsub(/nothing on offer|prr finish|"[^"]*"/, " ", line) }
-    line ~ /[^a-z_]offer[^a-z_]/ {
-      if (held == "" && $2 == "=" && $3 == "offer") { held = $1; at = FNR; n++ } else print FNR ": " $0
-      next }
-    line ~ /[^a-z_]finish[^a-z_]/ {
-      if (held != "" && $1 == "finish" && $2 == held && NF == 2) held = ""; else print FNR ": " $0
-      next }
-    held != "" && line ~ ("[^a-z_]" held "[^a-z_]") { print FNR ": " $0 }
-    END { ends(); print n + 0 " offered" }' "$1"
-}
-said=$(offers src/main/ridgun/prelude/prelude.ridgun)
-case $said in
-  "0 offered") echo "FAIL  ratchet pieces: the runtime library offers none, so nothing was read"; failed=1;;
-  [1-9]*" offered") echo "ok    ratchet pieces: each is finished in the function that offers it, $said";;
-  *) echo "FAIL  ratchet pieces: a piece is offered or finished otherwise than in one function:"; printf '%s\n' "$said"; failed=1;;
-esac
 for script in src/main/ridgun/prelude/embed.sh src/main/runtime/build-linux-x86_64.sh src/main/runtime/build-wasm32.sh; do
   if said=$(sh "$script" --check 2>&1); then echo "ok    generated: what $script writes is what its source gives"
   else echo "FAIL  generated: $said"; failed=1; fi

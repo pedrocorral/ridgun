@@ -108,6 +108,8 @@ fn :: statements checked => Int
         e7 = assert true ((str contains loaded "getelementptr inbounds i8, ptr %q") and (str contains loaded ", i64 8") and (not (str contains loaded "!invariant.load"))) "a word that cannot change is a plain load (A157), 8 bytes after its address"
         changing = written fn [Set 2 (Load (Changing EveryValue) (LAddr (FromSlot 0) 0)), Return (FromSlot 2)]
         e8 = assert true (not (str contains changing "!invariant.load")) "a word that may change is read plainly"
+        others = written fn [Set 2 (Load (Shared AfterTest) (LAddr (FromSlot 0) (-1))), Return (FromSlot 2)]
+        e25 = assert true ((str contains others "load atomic i64, ptr %g") and (str contains others " monotonic, align 8") and not (str contains changing "atomic")) "a word other threads write is read as one, which LLVM moves over no branch, and no other word is"
         wrote = written fn [Store (LAddr (FromSlot 0) 16) (Imm 5), Return (Imm 1)]
         e9 = assert true ((str contains wrote "store i64 5, ptr %g") and (str contains wrote ", i64 16")) "a word is written 16 bytes after its address"
         rt = written fn [CallRt 3 [FromSlot 0] (Some 2), Return (FromSlot 2)]
@@ -139,7 +141,7 @@ fn :: statements checked => Int
         e23 = assert true (times in left ", !prof !0" == 2) "a jump to where what stands aside starts is a way few take, from each test that goes there"
         plain = written fn [Block (LLabel 2) [If (Cond IsEq s0 (Imm 0)) [Leave (LLabel 2)] [], Store (LAddr s0 0) (Imm 1)], Return s0]
         e24 = assert true (not (str contains plain "!prof")) "a jump to straight code is not"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25
 
 fn :: module checked => Int
       module checked =

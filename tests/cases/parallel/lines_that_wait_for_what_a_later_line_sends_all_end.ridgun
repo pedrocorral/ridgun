@@ -1,0 +1,91 @@
+-- @tests TS-COMP-047
+-- aspect: result, context, neighbours
+-- needs-threads
+-- case: of a group of `||` lines one waits for what a later one sends, the first for the last and each of two for the next, by the reply of a step that waits and by a loop that asks and sleeps; and the pieces of a `||map` wait all for the last, 2, 3 and 40 of them: every group ends, whatever the processors do meanwhile
+-- source: FR-COMP-047 point 15 (a piece may wait for another); design 16 R15; FINDINGS E951
+-- expect-output:
+--   11 222 1132
+--   11 222 1132
+--   2 3 40
+--   2 3 40
+-- max-ms: 20000
+
+fn :: opened Int Int => Int
+      opened s m =  s + m
+
+-- n, once the gate has let that many through
+fn :: open for (Agent Int Int Int) Int => Int
+      open for gate n =
+        | (agent state gate) >= n => n
+        | otherwise => asked again gate n
+
+fn :: asked again (Agent Int Int Int) Int => Int
+      asked again gate n =
+        sys sleep ms 1 -> ()
+        open for gate n
+
+fn :: more let through (Agent Int Int Int) Int => Int
+      more let through gate n =
+        ask n to gate -> ()
+        n
+
+fn :: passed String (Agent Int Int Int) Int => Int
+      passed "reply" gate n =  receive from (send n to (agent (open for gate)))
+      passed _ gate n =  open for gate n
+
+fn :: gates => Agent Int Int Int
+      gates =  agent opened 0
+
+fn :: two lines String => Int
+      two lines how =
+        gate = gates
+        || passed how gate 1 -> a
+        || more let through gate 1 -> b
+        a * 10 + b
+
+fn :: three lines String => Int
+      three lines how =
+        gate = gates
+        || passed how gate 2 -> a
+        || passed how gate 2 -> b
+        || more let through gate 2 -> c
+        a * 100 + b * 10 + c
+
+fn :: five lines String => Int
+      five lines how =
+        gate = gates
+        || passed how gate 0 -> a
+        || passed how gate 1 -> b
+        || more let through gate 1 -> c
+        || passed how gate 3 -> d
+        || more let through gate 2 -> e
+        a * 10000 + b * 1000 + c * 100 + d * 10 + e
+
+fn :: numbered Int [Int] => [Int]
+      numbered 0 acc =  acc
+      numbered n acc =  numbered (n - 1) ([n] :: acc)
+
+-- n pieces of which each but the last waits for the last
+fn :: all wait String Int => Int
+      all wait how n =
+        gate = gates
+        ys = (numbered n []) ||map (i => one of how gate i n)
+        ys fold (a b => a + b) 0
+
+fn :: one of String (Agent Int Int Int) Int Int => Int
+      one of how gate i n =
+        | i == n => more let through gate 1
+        | otherwise => passed how gate 1
+
+fn :: shown String => ()
+      shown how =  echo (two lines how) (three lines how) (five lines how)
+
+fn :: counted String => ()
+      counted how =  echo (all wait how 2) (all wait how 3) (all wait how 40)
+
+fn :: main => ()
+      main =
+        shown "reply"
+        shown "loop"
+        counted "reply"
+        counted "loop"

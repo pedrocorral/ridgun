@@ -911,7 +911,7 @@ fn :: main => ()
         kept = put at place MapEmpty stays WordInt
         e911 = check (((words reckoned kept (carried row (SOrder OrderGe) [Var counts, Var stays])) == [stays]) and ((words reckoned kept (carried row SAdd [Var counts, Num 1])) == []) and ((words reckoned kept (Use (Var stays))) == [])) "a number that stays is asked a word where the round reckons with it, and not where it is passed on (words reckoned)"
         e912 = check ((forms removed (ForKinds (ForForms (OfSym (Sym 4)) [(0, [GoneWhole, GivenPart])]) [])) == (Some (ForKinds (OfSym (Sym 4)) [], [(0, [GoneWhole, GivenPart])]))) "a copy for the kinds of a copy for forms says the function without the forms, and the forms (forms removed)"
-        fails = e346 + (reals of variables) + (rows of two names) + (ways that lie) + (blocks told apart) + (halves by form) + (rows as loops) + (rows that leave) + (ways read) + (pieces as loops) + (boxes of ranges) + e912 + e911 + e910 + e909 + e908 + e905 + e906 + e907 + e903 + e904 + e901 + e902 + e356 + e320 + e319 + e318 + e317 + e316 + e315 + e314 + e313 + e312 + e311 + e310 + e309 + e308 + e307 + e306 + e305 + e304 + e303 + e302 + e301 + e300 + e299 + e298 + e297 + e296 + e295 + e294 + e293 + e292 + e291 + e290 + e288 + e287 + e286 + e285 + e289 + e332 + e331 + e351 + e352 + e353 + e354 + e341 + e342 + e343 + e344 + e345 + e284 + e283 + e282 + e281 + e280 + e279 + e278 + e277 + e276 + e275 + e274 + e273 + e272 + e271 + e270 + e269 + e268 + e267 + e266 + e265 + e264 + e263 + e262 + e261 + e260 + e259 + e258 + e257 + e256 + e255 + e254 + e253 + e252 + e251 + e250 + e249 + e248 + e247 + e246 + e245 + e244 + e243 + e242 + e241 + e240 + e239 + e238 + e237 + e236 + e235 + e234 + e233 + e232 + e231 + e230 + e229 + e228 + e227 + e226 + e225 + e224 + e223 + e222 + e221 + e220 + e219 + e218 + e217 + e216 + e215 + e214 + e213 + e212 + e211 + e210 + e209 + e208 + e207 + e206 + e205 + e204 + e203 + e202 + e201 + e195 + e196 + e197 + e198 + e199 + e200 + e194 + e190 + e191 + e192 + e917 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e355 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
+        fails = e346 + (reals of variables) + (rows of two names) + (ways that lie) + (blocks told apart) + (halves by form) + (rows as loops) + (rows that leave) + (waits told) + (ways read) + (pieces as loops) + (what is whole) + (boxes of ranges) + e912 + e911 + e910 + e909 + e908 + e905 + e906 + e907 + e903 + e904 + e901 + e902 + e356 + e320 + e319 + e318 + e317 + e316 + e315 + e314 + e313 + e312 + e311 + e310 + e309 + e308 + e307 + e306 + e305 + e304 + e303 + e302 + e301 + e300 + e299 + e298 + e297 + e296 + e295 + e294 + e293 + e292 + e291 + e290 + e288 + e287 + e286 + e285 + e289 + e332 + e331 + e351 + e352 + e353 + e354 + e341 + e342 + e343 + e344 + e345 + e284 + e283 + e282 + e281 + e280 + e279 + e278 + e277 + e276 + e275 + e274 + e273 + e272 + e271 + e270 + e269 + e268 + e267 + e266 + e265 + e264 + e263 + e262 + e261 + e260 + e259 + e258 + e257 + e256 + e255 + e254 + e253 + e252 + e251 + e250 + e249 + e248 + e247 + e246 + e245 + e244 + e243 + e242 + e241 + e240 + e239 + e238 + e237 + e236 + e235 + e234 + e233 + e232 + e231 + e230 + e229 + e228 + e227 + e226 + e225 + e224 + e223 + e222 + e221 + e220 + e219 + e218 + e217 + e216 + e215 + e214 + e213 + e212 + e211 + e210 + e209 + e208 + e207 + e206 + e205 + e204 + e203 + e202 + e201 + e195 + e196 + e197 + e198 + e199 + e200 + e194 + e190 + e191 + e192 + e917 + e193 + e189 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e355 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142 + e143 + e144 + e145 + e146 + e147 + e148 + e149 + e150 + e151 + e152 + e153 + e154 + e155 + e156 + e157 + e158 + e159 + e160 + e161 + e162 + e163 + e164 + e165 + e166 + e167 + e168 + e183 + e184 + e185 + e186 + e187 + e188
         | fails == 0 => echo "[PASS] test optimiser"
         | otherwise => echo "[FAIL] test optimiser: {fails}"
 
@@ -959,8 +959,8 @@ fn :: rows standing MBody => [Int]
         | Let _ _ (Prim (RowOp k _) _) _ => [k]
         | otherwise => []
 
--- A function value built with a region is a site as a call is (16 R16): the half of a range a thread offers is the copy for the form of the table,
--- so no row of either half is taken out of it or put back whole. A table gone along both ways asks for a copy for each form, and for no other.
+-- A function value built with a region is a site as a call is (16 R16): what a thread offers of a range is the copy for the form of the table,
+-- so no row of the range is taken out of it or put back whole. A table gone along both ways asks for a copy for each form, and for no other.
 fn :: halves by form => Int
       halves by form =
         mark = ["arch :: mark Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]", "        mark a k =  a_i xor k_i", "", "fn :: main => ()", "      main =", "        k = Tensor[U8 * 16] with 7", "        t = Tensor[U8 * 64 * 16] with 9"]
@@ -968,11 +968,11 @@ fn :: halves by form => Int
         columns = ["        u = Tensor[U8 * 16 * 64] with 9", "        b = u_(arg,) ||map (g => mark g k)", "        echo b_(63, 15)"]
         along = lines (mark :: rows)
         both = lines (mark :: rows :: columns)
-        h1 = lacks "8" along "region_part_at" "the pieces along the rows of a table: a row is read where it lies, in the half offered too"
+        h1 = lacks "8" along "region_part_at" "the pieces along the rows of a table: a row is read where it lies, in the range offered too"
         h2 = lacks "8" along "region_part_written_at" "and written where it goes"
-        h3 = prints count "8" along "(l4: int region0(" 1 "the half offered is one copy, given the parts of the table"
-        h4 = prints count "8" both "(l4: int region0(" 2 "a table gone along both ways: a copy for each"
-        h5 = lacks "8" both "l6: int held0.0: region" "and none given a table whole"
+        h3 = prints count "8" along "fn shared _ _ _/lambda10/for0.11 #" 1 "the function offered is one copy, given the parts of the table"
+        h4 = prints count "8" both "fn shared _ _ _/lambda10/for0.11 #" 2 "a table gone along both ways: a copy for each"
+        h5 = lacks "8" both "held0.0: region" "and none given a table whole"
         h1 + h2 + h3 + h4 + h5
 
 -- A function of the program given to a map along the rows of a table, whose body is a loop on its row, makes the round one loop over
@@ -1058,8 +1058,25 @@ fn :: blocks told apart => Int
         b7 = check (not (apart given 0 9)) "of a place that is not of the function nothing is known"
         b1 + b2 + b3 + b4 + b5 + b6 + b7
 
+-- Whether a piece may wait is answered from what its function reaches (16 R15): nothing that waits, a sleep it calls itself or through another, a
+-- function nobody knows where the pieces begin, and one known there.
+fn :: waits told => Int
+      waits told =
+        over = (piece => (list take piece 9) :: ["", "fn :: main => ()", "      main =  echo ([1, 2, 3] ||map (x => work x))"])
+        w1 = shows "8" (lines (over ["fn :: work Int => Int", "      work x =  x + 1"])) "free_word [false]" "pieces that wait for nothing"
+        w2 = shows "8" (lines (over ["fn :: work Int => Int", "      work x =", "        sys sleep ms x -> ()", "        x"])) "free_word [true]" "pieces that sleep"
+        w3 = shows "8" (lines (over ["fn :: slept Int Int => Int", "      slept x n =", "        | n > 0 => slept x (n - 1)", "        | otherwise => x + (sys getpid)", "", "fn :: work Int => Int", "      work x =  slept x 3"])) "free_word [false]" "pieces that call the system for what it says at once"
+        w4 = shows "8" (lines (over ["fn :: slept Int Int => Int", "      slept x n =", "        | n > 0 => slept x (n - 1)", "        | otherwise => str len (sys read fd 0 0)", "", "fn :: work Int => Int", "      work x =  slept x 3"])) "free_word [true]" "pieces that wait through a function that calls itself"
+        held = lines ["type Work = does: (Int => Int)", "", "fn :: chosen [String] => Work", "      chosen (_:_:_) =  Work (x => x + 1)", "      chosen _ =  Work (x => x + 2)", "", "fn :: main => ()", "      main =", "        w = chosen (cli args)", "        echo ([1, 2, 3] ||map (does w))"]
+        w5 = shows "8" held "free_word [true]" "pieces of a function held in a record, which the run alone knows"
+        w6 = lacks "8" held "may_wait" "no question is left for the run"
+        w7 = shows "8" held "asked whether a function not known may wait: 2" "both questions of the range of that function are counted: before its first place, and as it is offered"
+        w8 = shows "8" (lines (over ["fn :: work Int => Int", "      work x =  x + 1"])) "asked whether a function not known may wait: 0" "a function that is known is not"
+        w9 = shows "8" (lines (over ["fn :: work Int => Int", "      work x =", "        sys sleep ms x -> ()", "        x"])) "asked whether a function not known may wait: 0" "nor is one that is known to wait"
+        w1 + w2 + w3 + w4 + w5 + w6 + w7 + w8 + w9
+
 -- A round with ways out after its count: it asks them once a stretch when each has a test that is the same at every place, the
--- pieces of a range too, whose way out asks a word of the thread's record; and before each place when one alone may leave.
+-- pieces of a range too, whose way out asks a word of the runtime; and before each place when one alone may leave.
 fn :: rows that leave => Int
       rows that leave =
         head = ["arch :: more Tensor[U8 * 16] => Tensor[U8 * 16]", "        more a =  a_i + 1", "", "fn :: rows raised Tensor[U8 * n * 16] Bool Int Int Int => Tensor[U8 * n * 16]", "      rows raised t still mark k end =", "        | k >= end => t"]
@@ -1068,7 +1085,7 @@ fn :: rows that leave => Int
         v1 = shows "8" (lines (head :: ["        | still => t"] :: tail)) "/stretch/bounded" "a second condition that is the same in every row is asked once a stretch, though the operation of a row has no variant and is opened in the round (16 R18)"
         v6 = shows "8" (lines (varied :: (list drop head 2) :: ["        | still => t"] :: tail)) "/stretch/for none/bounded/row" "the rows of a stretch whose operation has a variant go several a turn (16 R18)"
         v2 = lacks "8" (lines (head :: ["        | k == mark => t"] :: tail)) "/stretch" "one that a row may meet alone is asked before each row"
-        v3 = check (((row numbers "nothing_on_offer") map (k => one for places (Prim (RowOp k []) []))) == [True]) "a word of the record of the thread is read once for the places of a stretch"
+        v3 = check (((row numbers "told") map (k => one for places (Prim (RowOp k []) []))) == [True]) "the word that says somebody would come is read once for the places of a stretch"
         v4 = check (((row numbers "sys_getpid") map (k => one for places (Prim (RowOp k []) []))) == [False]) "what an entry of the runtime gives is not"
         v5 = check (((row numbers "start") map (k => row acts k)) == [True]) "a statement that writes the record of the thread acts, and a round that does it has no stretches"
         v1 + v2 + v3 + v4 + v5 + v6
@@ -1102,13 +1119,94 @@ fn :: ways read => Int
         stays = places add places none (InLocal 9)
         w8 = check (((maybe list (ways asked stays (ar_made out) (ar_leaves out))) map (w => list len (wya_tests w))) == [3000]) "and each has its test, the same at every place"
         w9 = check ((arm read (OfSym (Sym 7)) (Ret (Num 0))) == Nothing) "an arm that does not call the round is not read"
-        w1 + w2 + w3 + w4 + w5 + w6 + w7 + w8 + w9
+        w1 + w2 + w3 + w4 + w5 + w6 + w7 + w8 + w9 + (advice read) + (lender judged)
+
+-- A function given a value (l0) that makes a function value of it, offers a range that value goes over, does something, and ends the range: a holder is let go of
+-- before the end only by who took one more.
+fn :: lender judged => Int
+      lender judged =
+        sees = (name takes xs => (row numbers name) fold (acc k => Prim (RowOp k takes) xs) (Unlowered "no such row"))
+        lend = (during => MFn (OfSym (Sym 1)) [(InLocal 0, Counted)] WordUnit (Let (InLocal 1) Counted (Closure (OfSym (Sym 9)) [Var (InLocal 0)]) (Let (InLocal 2) Counted (sees "range_offered" [OperandRead, OperandRead, OperandRead, OperandStored] [Num 0, Num 8, Truth False, Var (InLocal 1)]) (during (Let Unread WordUnit (sees "range_ended" [OperandRead] [Var (InLocal 2)]) (Let Unread WordUnit (Dec (Var (InLocal 2))) (Ret NoValue)))))) False [])
+        lets = (q rest => Let Unread WordUnit (Dec (Var (InLocal q))) rest)
+        keeps = (q rest => Let Unread WordUnit (Inc (Var (InLocal q))) rest)
+        said = (f => owned faults (word) (program of [f] [] MapEmpty) (Modes (key map put MapEmpty 0 [True])) f)
+        refused = (q => list any (said (lend (rest => lets q rest))) (t => str contains t "is given away with no holder of its own"))
+        l1 = check ((said (lend (rest => rest))) == []) "a range offered and ended has no fault"
+        l2 = check (refused 0) "what its function value holds is not let go while it is on offer"
+        l3 = check (refused 1) "nor is that function value"
+        held = (rest => lets 0 rest)
+        more = lend (rest => rest)
+        twice = more with mfn_body = keeps 0 (mfn_body (lend (held)))
+        l4 = check ((said twice) == []) "one who took a holder more lets that one go when it likes"
+        l1 + l2 + l3 + l4
+
+-- A round over the places from l1 to l2 that leaves where more than one is left and the word at l0 says somebody would take them: cut in stretches, it reads that
+-- word where the range goes on after the stretch, and on no way to a stretch that ends the range. Where it says yes the round goes by its ways out as they were, which read it once more.
+fn :: advice read => Int
+      advice read =
+        me = OfSym (Sym 7)
+        params = [(InLocal 0, WordInt), (InLocal 1, WordInt), (InLocal 2, WordInt)]
+        given = params map (pt => Var (first of pair pt))
+        rest = Let (InLocal 7) WordInt (carried row SAdd [Var (InLocal 1), Num 1]) (TailCall (Declared me) [Var (InLocal 0), Var (InLocal 7), Var (InLocal 2)])
+        went = Jump (ExitOf 1) []
+        told = (row numbers "told") fold (b k => Let (InLocal 6) WordBool (Prim (RowOp k []) [Var (InLocal 0)]) b) (Switch (Var (InLocal 6)) [MCase (OnBool True) (Ret NoValue)] (Some went))
+        more = Let (InLocal 4) WordInt (carried row SAdd [Var (InLocal 1), Num 1]) (Let (InLocal 5) WordBool (carried row (SOrder OrderLt) [Var (InLocal 4), Var (InLocal 2)]) (Switch (Var (InLocal 5)) [MCase (OnBool True) told] (Some went)))
+        round = MFn me params WordUnit (Let (InLocal 3) WordBool (carried row (SOrder OrderGe) [Var (InLocal 1), Var (InLocal 2)]) (Switch (Var (InLocal 3)) [MCase (OnBool True) (Ret NoValue)] (Some (Join (ExitOf 1) [] rest more)))) False []
+        ways = flat ((maybe list (stretched (program of [round] [me] MapEmpty) round)) map (gs => followed stretches (mfn_body (first of pair gs)) [] 0))
+        ends = ways filter (xn => (first of pair xn) == [Var (InLocal 2)])
+        on = ways filter (xn => (first of pair xn) != [Var (InLocal 2)])
+        r1 = check (ends != [] and list every ends (xn => (second of pair xn) == 0)) "no advice is read on the way to a stretch that ends its range"
+        r2 = check (list any on (xn => (second of pair xn) == 1) and (list len (on filter (xn => (second of pair xn) > 1))) == 1) "one is read on the way to a stretch the range goes on after, and a second on the one way the first said yes"
+        r3 = check (((maybe list (stretched (program of [round] [me] MapEmpty) round)) map (gs => list len (mfn_params (second of pair gs)))) == [2]) "the round of a stretch has its counter and its end, and not the word nor the end its round only hands on"
+        r1 + r2 + r3
+
+-- Each way through a body to the call of a stretch: the end that call is given, the last of its operands, and how many advices the way reads.
+fn :: followed stretches MBody [(Label, MBody)] Int => [([MAtom], Int)]
+      followed stretches b joins n =  b ->
+        | Let _ _ (Call (Declared (StretchOf _)) xs) _ => [(list drop xs ((list len xs) - 1), n)]
+        | Let _ _ (Prim (RowOp k _) _) rest and row told at k => followed stretches rest joins (n + 1)
+        | Let _ _ _ rest => followed stretches rest joins n
+        | Join l _ at rest => followed stretches rest ([(l, at)] :: joins) n
+        | Jump l _ => flat ((joins filter (lb => (first of pair lb) == l)) map (lb => followed stretches (second of pair lb) joins n))
+        | Switch _ cs d => (flat (cs map (c => followed stretches (mcase_body c) joins n))) :: (flat ((maybe list d) map (x => followed stretches x joins n)))
+        | otherwise => []
 
 -- The arm that calls the function of symbol 7, read; one that does not call it, whole.
 fn :: arm known MBody => ArmRead
       arm known b =  (arm read (OfSym (Sym 7)) b) ->
         | Some a => a
         | Nothing => arm whole b
+
+-- Which functions are whole (walks, `wholes tried`): one that calls another with a walk to come is held by it, and no call of it is opened; with the other
+-- whole it is whole. One that gives a region of a form it knows to a function with no copy for that form is not: the copy is made, and it is walked again.
+-- And the walks read no row of a region as a group, whole or not: a call opened or a copy made after could still make its round a loop.
+fn :: what is whole => Int
+      what is whole =
+        el = ElemWord 1 False
+        saying = (r => (int range 0 (list len (registry rows)) []) filter (k => (row region k) == (Some r)))
+        table = (b => Let (InLocal 3) (RegionOf el) (RegionMade el [GivenRows 16 0] True (Var (InLocal 1)) [Num 0, Var (InLocal 2)]) b)
+        params = [(InLocal 0, WordInt), (InLocal 1, TensorOf el), (InLocal 2, WordInt)]
+        plain = MFn (OfSym (Sym 1)) [(InLocal 0, TensorOf el)] (TensorOf el) (Ret (Var (InLocal 0))) False []
+        reads = MFn (OfSym (Sym 2)) params (TensorOf el) (table ((saying RegionPartRead) fold (b k => Let (InLocal 4) (TensorOf el) (row called k [Var (InLocal 3), Var (InLocal 0)]) b) (TailCall (Declared (OfSym (Sym 1))) [Var (InLocal 4)]))) False []
+        gives = MFn (OfSym (Sym 3)) params WordInt (table (TailCall (Declared (OfSym (Sym 4))) [Var (InLocal 3)])) False []
+        given = MFn (OfSym (Sym 4)) [(InLocal 0, RegionOf el)] WordInt ((saying RegionPlaces) fold (b k => Let (InLocal 1) WordInt (row called k [Var (InLocal 0)]) b) (Ret (Var (InLocal 1)))) False []
+        four = program of [plain, reads, gives, given] [OfSym (Sym 2), OfSym (Sym 3)] MapEmpty
+        begun = round begun (first walks four)
+        numbered = (s => (maybe list (number of (wlk_program (wkg_walks begun)) (OfSym (Sym s)))) fold (_ k => k) (-1))
+        owing = (ks => begun with wkg_walks = ((wkg_walks begun) with wlk_owed = ks fold (acc k => key map put acc k ()) MapEmpty))
+        reader = numbered 2
+        giver = numbered 3
+        early = wholes tried (owing [numbered 1]) [(reader, [numbered 1])]
+        w1 = check (is unwhole early (numbered 1) and (key map find (wkg_holder early) reader) == (Some (numbered 1)) and not (key map has (wlk_open (wkg_walks early)) reader)) "a function that calls one with a walk to come is not whole: it is held by it, and no call of it is opened"
+        done = wholes tried (owing []) [(reader, [numbered 1])]
+        w2 = check (not (is unwhole done reader) and key map has (wlk_open (wkg_walks done)) reader) "with the other whole it is whole, and a call of it may be opened"
+        sent = wholes tried (owing []) [(giver, [numbered 4])]
+        w3 = check (is unwhole sent giver and (mp_count (wlk_program (wkg_walks sent))) == ((mp_count (wlk_program (wkg_walks begun))) + 1)) "one that gives a region of a form it knows to a function not copied yet is not whole: the copy is made, and it is walked again"
+        kept = (q => ((fns of q) filter (f => (rows taken f) != Nothing)) map (f => mfn_name f))
+        w4 = check ((kept (open all four)) == [OfSym (Sym 2)]) "a function whole and walked to the end still reads its row as it lies"
+        grouped = flat ([reads] map (f => maybe list (rows taken f)))
+        w5 = check (list any grouped (f => (cpm_grouped (mp_copies (copy counted (FixedForms []) f four))) == 1) and (cpm_grouped (mp_copies (copy counted (FixedForms []) reads four))) == 0) "a copy made of a body whose row was read as a group is counted, one of a body that reads it as it lies is not"
+        w1 + w2 + w3 + w4 + w5
 
 -- The pieces of a range over places of tensors go by stretches, and a stretch is a loop: by a function of the program along rows, and by one on
 -- each element, of a table of two axes or of three, where there is a loop for each axis it may go along with those after it whole. A function that calls is asked for before each place.
@@ -1119,6 +1217,8 @@ fn :: pieces as loops => Int
         items = lines (head :: ["        t = Tensor[Int * 5 * 7] with 9", "        a = t ||map more", "        echo a_(4, 6)"])
         speaks = lines (head :: ["        t = Tensor[Int * 5 * 7] with 9", "        a = t ||map told", "        echo a_(4, 6)"])
         p1 = shows "8" rows " 16] order [0 1]" "the pieces along rows: a stretch is a loop over its rows and their elements"
+        own = lines (head :: ["        t = Tensor[U8 * 64 * 16] with 9", "        a = t_(, arg) ||map (g => turned g g)", "        echo a_(63, 15)"])
+        p11 = shows "8" own " 16] order [0 1]" "and so is it by a function that holds no other table"
         p2 = shows "8" items "loop sizes [" "the pieces of a table by a function on an element: a stretch is a loop"
         deep = lines (head :: ["        t = Tensor[Int * 5 * 7 * 3] with 9", "        a = t ||map more", "        echo a_(4, 6, 2)"])
         p4 = shows "8" deep "order [0 1 2]" "a stretch of a table of three axes that begins and ends with a plane: a loop over planes"
@@ -1129,9 +1229,9 @@ fn :: pieces as loops => Int
         numbers = lines (head :: ["        a = [4, 5, 6] ||map more", "        echo a"])
         words = lines (head :: ["        a = [4, 5, 6] ||map told", "        echo a"])
         p8 = lacks "8" items "/stretch/forms" "no stretch is cut before the form of its places is known: it could not end where a row does"
-        p9 = (shows "8" numbers "/stretch" "the pieces of a list go by stretches too") + (shows "8" numbers "/stretch/lent 2/filled 2=3 (" "and each stretch takes its items and puts what it makes in their places")
+        p9 = (shows "8" numbers "/stretch" "the pieces of a list go by stretches too") + (shows "8" numbers "/stretch/lent 1/filled 1=2 (" "and each stretch takes its items and puts what it makes in their places") + (shows "8" numbers "copies refused by the walk of ranges: 0;" "and no copy that takes them is refused")
         p10 = lacks "8" words "/stretch" "the pieces of a list whose function writes a line are asked for one by one"
-        p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9 + p10
+        p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9 + p10 + p11
 
 -- The box a range of places is, of a table of 5 planes of 7 rows of 3 places, a part of one with more of each: the run asks from the first axis on,
 -- and a range that is no box is none. And the stretch from a place on: the rest of a row, rows, planes, the head of a row.

@@ -1,7 +1,7 @@
 -- @tests TS-COMP-001
 -- aspect: speed, result
 -- needs-threads
--- case: `||map` over 64 pieces whose first 8 each take 300 ms and the rest none takes at most three times one costly piece: a thread with two pieces or more and nothing on offer offers the upper half, so the costly pieces, side by side, go to free processors one by one; pieces cut in advance put them in one or two chunks (1 200 ms with 16 chunks, 2 400 ms with 4); the results keep the order of `map`
+-- case: `||map` over 64 pieces whose first 8 each take 300 ms and the rest none takes at most three times one costly piece: the range is on offer whole and a free worker takes the upper half of the places nobody has begun, so the costly pieces, side by side, go to free processors one by one; pieces cut in advance put them in one or two chunks (1 200 ms with 16 chunks, 2 400 ms with 4); the results keep the order of `map`
 -- source: design 16 R15; FR-COMP-047 point 15; FR-COMP-001 section 3; FINDINGS E461
 -- expect-output:
 --   [0, 2, 4, 6, 8, 10, 12, 14]

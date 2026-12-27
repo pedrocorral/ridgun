@@ -1,0 +1,47 @@
+-- @tests TS-COMP-047
+-- aspect: targets, context, neighbours
+-- case: on a target of one thread a parallel form is its sequential form: of 100 pieces that sleep 2 ms each, in a `||map` and in the pieces of one inside another, none begins while another sleeps, so they take the sum of their sleeps, and lie on the stack one at a time however many there are
+-- source: FR-COMP-047 point 15 (a target of one thread); design 16 R15; FINDINGS E951
+-- expect-output:
+--   10100 100, one after the other
+--   2550 50, one after the other
+-- targets: wasm32
+
+-- how many pieces sleep now, and the most there were at one time
+type Sleeping = slp_now: Int, slp_most: Int
+
+fn :: moved Sleeping Int => Sleeping
+      moved (Sleeping now most) by =  Sleeping (now + by) (higher (now + by) most)
+
+fn :: higher Int Int => Int
+      higher a b =
+        | a > b => a
+        | otherwise => b
+
+fn :: slept (Agent Int Sleeping Sleeping) Int => Int
+      slept seen n =
+        ask 1 to seen -> ()
+        sys sleep ms 2 -> ()
+        ask (-1) to seen -> ()
+        n * 2
+
+fn :: upto Int Int [Int] => [Int]
+      upto i n acc =
+        | i > n => acc
+        | otherwise => upto (i + 1) n (acc :: [i])
+
+fn :: total [Int] => Int
+      total xs =  xs fold (a b => a + b) 0
+
+fn :: said Int Int Sleeping => String
+      said sum n (Sleeping _ 1) =  "{sum} {n}, one after the other"
+      said sum n (Sleeping _ most) =  "{sum} {n}, {most} at one time"
+
+fn :: main => ()
+      main =
+        seen = agent moved (Sleeping 0 0)
+        ys = (upto 1 100 []) ||map (n => slept seen n)
+        echo (said (total ys) (list len ys) (agent state seen))
+        inner = agent moved (Sleeping 0 0)
+        zs = (upto 0 4 []) ||map (k => total ((upto (k * 10 + 1) (k * 10 + 10) []) ||map (n => slept inner n)))
+        echo (said (total zs) ((list len zs) * 10) (agent state inner))

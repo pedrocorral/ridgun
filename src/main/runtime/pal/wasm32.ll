@@ -1243,7 +1243,7 @@ define i64 @__rg_pal_thread_spawn(i64 %entry, i64 %arg, i64 %stack_top, i64 %ali
 }
 
 ; The one thread of the module: its record is this block (threads.ll), its slot 0, and no region is
-; made for another. Exported: the code of a program reads a word of it (`nothing on offer`).
+; made for another. Exported: the code of a program may read a word of it (`RecordHere`, back/lir/lir).
 @rg_wasm_record = global [512 x i64] zeroinitializer, align 64
 
 define i64 @__rg_pal_slot() alwaysinline {
@@ -1344,5 +1344,11 @@ define i64 @rg_apply0(i64 %f) {
   %code = call i64 @rg_fn_code(i64 %f)
   %fp = inttoptr i64 %code to ptr
   %r = call i64 %fp(i64 %f)
+  ret i64 %r
+}
+define i64 @rg_apply2(i64 %f, i64 %a, i64 %b) {
+  %code = call i64 @rg_fn_code(i64 %f)
+  %fp = inttoptr i64 %code to ptr
+  %r = call i64 %fp(i64 %f, i64 %a, i64 %b)
   ret i64 %r
 }

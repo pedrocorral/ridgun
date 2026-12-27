@@ -147,7 +147,9 @@ fn :: checks dump RgWorld String String (Rows (KeyMap Int String) [Loaded] Facts
 -- before, with the faults the verifier of M finds.
 -- Stage 8: M as stage 8 gives it for the target a build takes when none is named (x86-64 Linux),
 -- with the holders of every value, from the roots of the entry; then a line for each function that
--- calls itself: what a round pays (`round costs`).
+-- calls itself: what a round pays (`round costs`). Before those, how many copies were made of a body
+-- whose rows had been read as groups (`grouped line`), and how many times it was asked whether a function nobody knows may wait (`unsaid line`),
+-- and the copies the walk of ranges refused, by what for (`unmade line`).
 fn :: optimised dump RgWorld String String => Dumped
       optimised dump w path src =  past front w path src (tl facts prior => optimised out tl facts prior)
 
@@ -160,7 +162,7 @@ fn :: optimised out FrontLine Facts [Diag] => Out Diag String
       optimised out tl facts prior =
         p = optimised line (linux x86) tl facts
         named = SymNames (fl_rows tl) AsTemplate
-        faults (prior :: (optimised faults p named)) (str join (((fns of p) map (u => printed m named u)) :: (given lines p named) :: (lists lines named p) :: ((round costs p) map (rc => round line named rc))) (char from code 10))
+        faults (prior :: (optimised faults p named)) (str join (((fns of p) map (u => printed m named u)) :: (given lines p named) :: (lists lines named p) :: [(grouped line p), (unsaid line p), (unmade line p)] :: ((round costs p) map (rc => round line named rc))) (char from code 10))
 
 -- The dumps of the stages after the front and stage 6 (7 and on) run their stage on a program
 -- those take, and give the diagnostics before it; a program they refuse gives its diagnostics and
