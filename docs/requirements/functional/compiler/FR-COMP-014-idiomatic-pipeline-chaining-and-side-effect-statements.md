@@ -146,8 +146,13 @@ the `_ =` that says nothing.
   before its constructor, and a writing that says nothing is refused, not read. Not chosen:
   refused in a pattern and read in a value (the executor's first reading: two rules for one
   writing). The executor's search over the 406 files of the compiler, its tests and the
-  examples found no number, text or group in parentheses written before a constructor with
-  parts. Not built on this date: after the gate of the row and before 1.1.69.0.
+  examples, by the name of the constructor alone: 25 numbers or texts, 14 closing brackets and
+  10 words stand before the name of a constructor that has parts. Those it read (up to 14 of
+  each kind; 11 not read) are signatures of `arch ::` and a constructor given as one more
+  operand of a call (`op at 1 Add s1 one`); in none is a part written before its constructor.
+  So the rule is not "refuse what was read as a part before a constructor": a constructor
+  takes nothing written before it, and in such a call it stays an operand. Not built on this
+  date: after the gate of the row and before 1.1.69.0.
 - 1.1.32 (ADR-0033 point 4): the collection operators take the collection first. Up to 1.1.31
   they took the function first (`map f xs`, `fold f init xs`) and the compiler turned their
   operands around when the collection came first. AC-1 still named `map f xs`; corrected on
