@@ -168,7 +168,8 @@ Each stage folder has one file, `compose.ridgun`, which holds:
 2. **every combiner**, with its body;
 3. the calls of every leaf (the signature of a leaf is in its own file, where the compiler holds it
    against every call; its contract is in the design file of the stage: one home each, K6);
-4. the list of the **general parts the stage uses** (rows of §2) and of the parts it shares inside;
+4. the general parts the stage uses, which are its imports (the parts it shares inside are listed in
+   the design file of the stage, in a table beside that of the contracts: one home, K4);
 5. the types that pass between its functions and are not its input or output.
 
 A contract has three lines:
@@ -203,9 +204,9 @@ or a part the table does not have, stops and says so; it does not add it.
 |---|---|---|
 | K1 | A function is a combiner (in `compose.ridgun`) or a leaf (elsewhere), by where it is | the file it is in |
 | K2 | A combiner's body is one shape of §5: calls, lambdas that hold only calls, constructors; no test, arithmetic or literal; in a `choose`, no arm for what is not named | `ridgunc lint`, on S |
-| K3 | A call goes down: a leaf calls no combiner and no other leaf of its stage; level 1 imports nothing of level 2; no stage imports to its right | `ridgunc lint`, on the names of N and the import lines |
-| K4 | A function has one caller, or it is listed as general (§2) or shared (§8) | `ridgunc lint`, the call graph of the folder |
-| K5 | A stage has no cycle of calls but its declared knots, which are the names marked `⟲` in its tree | the same graph (`common/graph`) |
+| K3 | A call goes down: a leaf (a function that a `compose.ridgun` calls) is called by combiners only, and calls no combiner; a function of a file of leaves that no combiner calls is called from its own file only; level 1 imports nothing of level 2; no stage imports to its right | `ridgunc lint`, on the names of N and the import lines |
+| K4 | A leaf has one caller. A function called from more than one file of its stage is of the language (level 2, §1), or general (§2), or listed as shared in the design file of the stage | `ridgunc lint`, the call graph of the folder |
+| K5 | The combiners of a stage have no cycle of calls but through its declared knots, which are the names marked `⟲` in its tree | the same graph (`common/graph`) |
 | K6 | Each leaf that a `compose.ridgun` calls has one row in the table of contracts of the design file of its stage, and each row names a leaf that is there | the gate, by the names of both |
 | K7 | Each leaf and each general part has tests of its own: values in, values out | the test folder mirrors them |
 | K8 | Each combiner of a `compose.ridgun` is in the tree of the design file of its stage, and each name of that tree is a combiner that is there | the same check as K6 |
@@ -278,6 +279,29 @@ could not be told by their text).**
   a call inside a call (`arm inner => arm join arm (lower arm kx env) inner`, 13): allowed when it
   holds nothing but calls, since that is a line written inside out; the words of K2 said "only
   hand arguments on" until this day and the design's own trees did not follow them.
+
+**Decided on 2026-12-27 for K3, K4 and K5, by the design session; the questions are the executor's,
+from a first count of the calls (2 275 functions with more than one caller, 534 of them called from
+more than one file; 614 functions that call themselves and 637 more in 123 rings).** The three
+rules said "function" and "leaf" as if a stage held nothing else; §4 already says a leaf has
+"private helpers of its own file", and §1 that the types of the language stand in the folder of
+the stage that makes them. So a folder of a stage holds three kinds of file, and the rules read
+each as what it is:
+- **`compose.ridgun`**: the combiners. K5 is asked of them: with the calls to the knots taken away
+  no cycle is left.
+- **A file of the language** (level 2): a type with its operations. Any function of the stage and of
+  the stages to its right calls it; it calls no leaf and no combiner.
+- **A file of leaves.** A function of it that a combiner calls is a leaf: combiners are its only
+  callers (K3), one of them (K4). A function no combiner calls is the inside of its file: called
+  from that file only, and no rule of this document reads how. A call from one file of leaves into
+  another is refused, unless what is called is listed as shared.
+- **What this does not hold.** A recursion written by hand inside a file of leaves: K5 does not read
+  it, F7 of 01 reads it where it walks a tree, and nothing reads it where a `fold` or an `each`
+  would say the same. That is open and not decided here.
+- **Not chosen.** K5 over every function (it would refuse the reading of a list inside a leaf, which
+  §5 allows: "or a leaf"). K4 over every function with two callers (two leaves of one file that use
+  one helper are the inside of that file). The list of shared parts in `compose.ridgun` (§8 said
+  so until this day and no file has one: a list of the design kept in the code is K6's fault again).
 
 ## 10. What this stops
 | The move | Stopped by |
