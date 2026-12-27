@@ -168,6 +168,12 @@ A drawing of the stage is therefore possible, and is part of its design (10 has 
   last state, with what each step said in the order of the items, and no list made (the table of
   symbols of stage 3 is made so; until 2026-12-27 that table carried a list of diagnostics inside
   it, put there by hand in seventeen places, and went on to the back end with it).
+  **Where a diagnostic may stand outside an `Out`.** In the state of one pass, and nowhere else:
+  the lexer's `Lex`, the layout's `Levels`, the parser's `Cursor` (04) and the solver's `Solve`
+  (05) hold what the pass has said so far, because every function of the pass takes and gives
+  that state already. Such a state is made and ended inside one entry of its stage, and that
+  entry gives what was said in an `Out`. A type that another stage reads holds no diagnostic,
+  and no function makes an `Out` in order to move its sayings into a state.
   One function opens an `Out`: `parted`, which gives the value and the diagnostics,
   never prints and never drops one of them; the driver calls it where it prints, and nothing of a
   stage does (K9; decided 2026-12-27, FINDINGS E990: the driver read the field in 15 places and the
