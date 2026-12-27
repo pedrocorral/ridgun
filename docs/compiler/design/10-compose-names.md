@@ -94,7 +94,7 @@ expression alike (FR-COMP-014 point 1; the owner, 2026-12-27; FINDINGS E1037; §
 **Files of types of `front/meaning`:** `alternatives`; `core`; `declare`; `files`; `locals`; `piecing`; `reading`; `refusing`; `results`; `scope`; `spelling`; `symbols`; `template`; `types`.
 (Read by the lint, 09 §9. As the text of 2026-12-27 stands; a file that holds a type and leaves is parted first and its file of types comes in then.)
 
-**Shared inside `front/meaning`:** `best reading`; `field named`; `join operators`; `mask alone`; `no reading`; `pattern callee`; `run starts`; `unread binding`.
+**Shared inside `front/meaning`:** `best reading`; `field named`; `join operators`; `mask alone`; `misplaced constructor`; `no reading`; `pattern callee`; `run starts`; `unread binding`.
 
 ## 4. The tree
 `⟲` marks a knot (09 §3). Leaves are marked `L`; operations of a type by their file.
