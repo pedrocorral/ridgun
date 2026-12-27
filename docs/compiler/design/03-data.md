@@ -392,6 +392,20 @@ type LStmt = Set Slot LExpr | Store LAddr LOperand | CallRt RuntimeSym [LOperand
            | Leave Label | Again Label | Return LOperand | TailTo LinkName [LOperand] | Trap Int
            | SetOr Slot FitOp LOperand LOperand [LStmt] | Aside [LStmt]
 type FitOp = SumOf | DiffOf | ProductOf
+type RuntimeSym = the row of an entry of the runtime in the table of entries, a number with a type of its own
+-- What the code of a program names (stage 10, `back/gen/symbols`). L keeps `LinkName`: a statement
+-- of L cannot name what only stage 10 makes. One function gives a `CodeName` its text; no text
+-- of a name passes between the generators and the printers (2026-12-27, FINDINGS E1021).
+type CodeName   = OfLink LinkName            -- what L names
+                | OfOption CodeOption        -- one way of a function that is written in more than one
+                | ChoiceOf LinkName Choosing -- the function that chooses among the ways
+                | ChosenOf LinkName Choosing -- the word that holds the way chosen
+                | OfEntry RuntimeSym         -- an entry of the runtime; the table gives its text
+                | ProgramStart               -- the function the runtime starts the program by
+                | MarkRows                   -- the words of marks of the functions, on wasm32
+type CodeOption = AtLevel LinkName Int       -- the function for a level of the processor
+                | PortableOf LinkName        -- the definition every processor runs
+type Choosing   = AmongVariants | AmongLevels -- one function can have both choices: among its variants, and its portable definition among its levels
 ```
 - `SetOr s op a b rest` sets `s` to the sum, the difference or the product of the two words as
   signed numbers of 64 bits when the result fits 64 bits; when it does not, it runs `rest`, which
