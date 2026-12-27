@@ -51,7 +51,7 @@ No knot. `L` marks a leaf.
 check program                          line: functions signed L → beside, joined by flat: declaration rules L · opaque rules L · clauseless rules L · tensor faults L · arch faults L · text faults L · thread faults L · each function: function faults → faults (Out Facts)   (with catalog of L, program facts L, naming of L, local written L, source shown L)
 └─ function faults                     beside, joined by flat: match faults L · idle lines L · untold lines L
 
-strict program  (its own entry: it reads S)     each file no library brought: strict faults L → flat
+strict program  (its own entry: it reads S)     each file of own trees L (10): strict faults L → flat
 
 strict values  (its own entry: it reads T and the facts)     each function of own functions L: dropped values L → flat
 ```
@@ -66,6 +66,23 @@ The two strict entries are asked by the driver, and only in strict mode: `strict
 trees of S stand, before stage 4 lets them go, and `strict values` after the marks. No function of
 the stage takes the mode. (Decided 2026-12-27 with FINDINGS E989: one entry that read both S and T
 kept every tree of S alive until the checks.)
+
+As built in 1.1.68.192, each entry takes what it reads and no more: `strict program rows trees`
+gives the diagnostics of the writing, and `strict values rows files facts functions` those of the
+values that lines drop. The driver's line asks the first at the end of the reading of the files,
+before any function is typed, and the second in stage 6 (15, *The declaring of stage 4*). The
+executor's measure of the change, over the sources of the compiler: the text of stages 2 to 9 the
+same to the byte; the peak of memory up to stage 7, 698 740 KB before and 450 408 after; up to
+the module for LLVM, 698 676 and 683 564.
+
+**Inside `strict faults`** there is one function for each rule of writing, and the leaf is their
+sum over the items of a file:
+- `item signature diags`, the signatures, with two rules: `underscore diags` (a word of the name
+  written with `_`, said at the word) and `result diags` (the outputs written as one group in
+  parentheses, or as one tuple with commas);
+- `lone choices`, a choice of one line, `| otherwise => e`, at its place in the body of a clause;
+- `clause alternatives`, a clause whose body is alternatives on the tuple of its parameters that
+  clauses can say (FR-COMP-038, Alternatives 12), said once at the body.
 
 ## 5. The combiners, as compiled
 ```ridgun

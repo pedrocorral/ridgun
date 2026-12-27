@@ -107,6 +107,11 @@ direct imports, what they export, the built-ins), `signatures of` (each written 
 resolved in the scope of its file). Until this date this section drew them as seven joins
 (`declare`, `files`, `load file`, `symbols`, `declared`, `scope of`, `signatures`) that no file
 held. What stands inside each is said with its row in §6.
+In strict mode the same line asks `strict program` (12) right after `read program`, over the
+trees of the files that no library brought, and before any function is typed: it is the last
+reader of the trees of S, so none stands while stage 5 works (FINDINGS E989). `strict values`
+(12) is asked by the line of stage 6, after the facts. The mode is a choice of the driver's line
+(`asked writing`, `asked dropping`); no function of a stage takes it.
 The leaves of the layout were `line step` and `token step` until 2026-12-22: 01 F5 refuses a name
 whose last word is `step` (FINDINGS E71). `token laid` has two leaves under it, `flat token laid`
 and `mark laid`.
