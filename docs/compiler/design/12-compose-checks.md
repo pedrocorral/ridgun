@@ -64,7 +64,13 @@ check program                          line: marks → program faults → faults
 
 strict program  (its own entry: it reads S)     each file → flat
 └─ strict faults                       beside: one leaf for each rule of how the source is written
+
+strict values  (its own entry: it reads T and the facts)     each function of a file no library brought: dropped values L → flat
 ```
+The two strict entries are asked by the driver, and only in strict mode: `strict program` while the
+trees of S stand, before stage 4 lets them go, and `strict values` after the marks. No function of
+the stage takes the mode. (Decided 2026-12-27 with FINDINGS E989: one entry that read both S and T
+kept every tree of S alive until the checks.)
 
 ## 5. The combiners, as compiled
 ```ridgun
@@ -108,6 +114,7 @@ The `||` lines are the language saying what the design says: these do not depend
 | `mutable across` | a crossing, the facts | a diagnostic when the function handed over takes or captured a value of a mutable type (FR-COMP-037, the safety rule) | lists the built-ins that cross: their row says |
 | `use after send` | a function, the facts | a diagnostic at each use of a local after it was sent, pointing at the send; after a `Match`, what any arm sent is sent | — |
 | `idem rule`, `arch rule`, `opaque rule`, `mut rule`, `export rule` | a symbol | the diagnostics of that one rule, from its `Attrs` and `Sig` | reads another rule's attribute |
+| `dropped values` | a function of T, the rows, the facts | a diagnostic at each line that is not the last, acts, gives a value and is not a `Discard` (FR-COMP-040 point 3) | decides what acts: the facts say |
 | the strict rules | a file of S | the diagnostics of that one rule of writing | parses again; reads tokens or text |
 
 ## 7. What working this out changed
