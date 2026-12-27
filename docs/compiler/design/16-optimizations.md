@@ -426,6 +426,7 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   | work to a wait, and back | the thread | one more free, then it calls; one less free when it is back, whatever the word says |
   | work to looking at the end of its range, and back | the thread | one more free and one more at the end of a range, in one step; back the same way |
   | looking at the end of its range to asleep there | the thread | one less at the end of a range; then it reads its takes once more; then it calls |
+  | asleep at the end of its range to work | the thread, rung by the take that offers to it | one less free when it has taken places; who rings calls nobody beside |
   | parked to ended | the worker, under the lock of the list, when it has slept for the grace with nobody calling it and more are parked than the process has processors | none; it leaves the list from where it lies |
   *Who is called.* A thread calls after it has put work on offer, let a processor go, or
   stopped looking, and after nothing else. For places it calls one worker when none looks
@@ -441,7 +442,13 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   offer at one moment one calls, and what is offered while a worker looks or is on its way
   costs its thread one load. A worker that has taken work and sees more on offer calls the
   next. The places a take of a range gives back while the thread of that range looks at its
-  end call nobody: that thread takes them.
+  end call nobody: that thread takes them. Nor do those offered while it sleeps there: the
+  bell that wakes it is its call, for the processor it let go is the one it takes back, and
+  it calls the next when it has taken some. (A worker called beside the bell was a second
+  thread called for one processor: it stood behind the thread at work, counted as looking,
+  and nobody called the worker that had a processor. The executor's measure, E977: rows by
+  group on two processors gained nothing in 20 runs of 60 so, and in 0 of 60 with the bell
+  alone.)
   *How long a worker stays parked.* A worker that parks always parks. When it has slept for
   the grace of FR-VM-005 (100 ms: the moment a thread with no work gives its memory back, and
   the one time it wakes for that) and nobody has called it, it asks once, under the lock of
@@ -478,10 +485,17 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   paid at most twice what the best choice would have cost. It looks only while a processor
   is left with itself counted: the word says how many of this process hold one, and the
   system, asked at each turn of the look, gives its processor to whoever else wants it. A
-  look away from its processor is still counted. That holds back a call, and nothing more:
-  until the worker is back, a parallel form is its sequential form, which is what
-  FR-COMP-047 point 15 asks when no processor is there for another thread, and a turn in the
-  queue waits as a thread just woken waits in the queue of the system. The thread
+  look away from its processor is still counted, and holds back a call for as long as the
+  system keeps it away. Until the worker is back a parallel form is its sequential form,
+  which keeps FR-COMP-047 point 15, and a turn in the queue waits as a thread just woken
+  waits in the queue of the system. **It is not true that nothing is lost by it**, as this
+  text said for two days: the system places a thread when it wakes or is started and not
+  while it stands ready, so a worker called may stand behind a thread at work for
+  milliseconds beside a free processor, and the call it holds back may be of a worker that
+  had a processor to run on. Every case of it seen so far had a second call for one
+  processor as its cause (above). A worker rightly called that lands so is open (E977;
+  1.1.68.188 has 6 runs of 240 that gain nothing, cause not known), and its answer is the
+  step of *not chosen* below that calls one more after a time. The thread
   of a range at its end looks the same way, over the takes of its range alone (*While a piece
   is waited for*).
   *A worker takes only what has lain for as long as a take costs* (1 µs, the watch): it reads
