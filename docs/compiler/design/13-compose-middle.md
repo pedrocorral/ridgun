@@ -58,7 +58,13 @@ A point of a body is the variable its `Let` defines. `MVar` and `Label` are plac
 | 2 | M with `fold body`, its verifier, **`live after`** (for each point, the variables used after it) and **`recursion shape`** (for a function that calls itself: which parameter counts, which is state, how many times it runs) and **`round costs`** (what a round pays beyond its work: 16) | `place counts` and `entry and round` here; the driver, for `ridgunc steps`; the slots and the jump of a tail call in stage 9 |
 | 2 | `common/repr` (which values are counted) | `rhs of`, `place counts` |
 
-**Shared inside stage 7:** `lower` (the knot), `in order`, `with exit`, `deliver`.
+**Files of types of `middle/lower`:** `environs`; `holding`; `matching`; `mir`; `mprogram`.
+
+**Files of types of `middle/opt`:** `callgraph`; `handling`; `opening`; `rangefacts`; `rangeshape`; `roundseen`; `rowways`; `slotting`; `turnlines`; `viewing`.
+
+**Shared inside `middle/lower`:** `arm jump`; `choice read`; `handed on`; `parts read`; `with exit`.
+
+**Shared inside `middle/opt`:** `entry again`; `functions quiet`; `range faults`; `rooms of`; `simplify function`; `spares places`.
 
 ## 4. The trees
 Two knots in stage 7: `lower node`, over the expressions of T, and `tree code`, over the decision (a
@@ -131,7 +137,8 @@ optimise                                   line: kinds written L → variants ru
 │     │        └─ AskNothing:              the walk has ended
 │     └─ groups read                       each function: groups in
 │        └─ groups in                      choose on rows taken L: simplify function
-└─ owned program                           line: lists owned L → modes of L, by rooms owned L → each function: reads alone L → calls lent L → program taking L → modes of L, by rooms of L → each function: own function L → known owners L → modes told L (with lists named L)
+└─ owned program                           line: lists owned L → modes of L, by rooms asked → each function: reads alone L → calls lent L → program taking L → modes of L, by rooms of L → each function: own function L → known owners L → modes told L (with lists named L)
+   └─ rooms asked                          line: rooms of L · rooms owned L
 
 optimised faults                           each function, joined by flat: m faults of the form (verify m · comparisons left L · real faults L · known callers L · range faults L, said by range fault text L) · m faults of the holders (owned faults L · mode faults L)   (with callers otherwise L, functions quiet L, handles given L, named items L, spares places L, handles named L)
 ```
@@ -172,7 +179,6 @@ encloses the code of what follows it.
 | `left or bound` | a pattern, the rest, how it binds | where the value goes: left where it is made when the pattern takes nothing, else to what binds it | — |
 | `patterns arm` | patterns that take values apart | the one arm they are | — |
 | `choice read` | the values, the arms | the decision tree (Maranget 2008), and for each row the arm it takes and what it binds | lowers |
-| `arm params`, `arm entered` | an arm | the parameters of its join; what its code knows of them | — |
 | `arm jump` | a row reached | the jump to the join of its arm, with the atoms its patterns bind | — |
 | `guarding` | a row | that it asks nothing, or its condition with what it binds, alone or one way of several | lowers the condition |
 | `parts read` | a value, its head, the code inside | each part read, then that code | — |
@@ -188,15 +194,11 @@ encloses the code of what follows it.
 | `delivered` | where the value goes, a node, its atoms | its right-hand side made (`rhs of`) and given on; a function value applied as its type says | — |
 | `value units` | a function of T | the second entry of an operation reached as a value | lowers a body |
 | `crossed program` | the program of M | it with each real crossed between its 64 bits and a block where 03 §7 says | — |
-| `words of` | the rows, the signatures | which types are held as a word and which are counted | — |
-| `real parts` | the signatures, those words | for each constructor with a real, which of its parts are one | — |
 | `sources told` | the rows, the sources, the functions | the text of each file that holds a call told its place | reads a file no such call is in |
 | `is idem`, `variant places` | the rows, a function | whether its results are kept; its variants for a processor, in the order written | — |
-| `program of` | the functions, the names, the parts that are reals | the program of M | changes a function |
-| `set held` | what is known, a local, an atom | the same with the local held by the atom | writes code |
 | `handed on`, `atoms handed on` | things in order, what follows the last | each given what follows it as code; the second gives the rest the atom of each | — |
 | `node unread` | a node with no type | the stop that says so, an internal error with its place | — |
-| `arm taken`, `pathed` | a row; a path and a label | the number of its arm; the label as that path has it | — |
+| `arm taken` | a row; a path and a label | the number of its arm; the label as that path has it | — |
 | `locals bound` | what is known, what a way binds | the same with those locals held | writes code |
 | `stop unmatched`, `stop unread` | nothing | the stop when no clause matches; the stop of a test with no value | — |
 | `idem wrapper` | a symbol marked `idem` | the function that looks its arguments up, and calls and stores when they are new (FR-COMP-035) | — |
@@ -210,22 +212,20 @@ encloses the code of what follows it.
 | `bounded rounds` (`bounding`) | the program | it with the looks at the clock and the bounds its rounds share taken out of them | changes how often a bound is asked beyond what the rule of 16 gives |
 | `wide turns`, `turn possible` (`turns`) | the program, the target (a round, a set) | each round of a version as a turn of several rows where the set has the wider forms (16 R18), with the copies its turns call; whether a round takes such a turn | — |
 | `fused program` (`rounds`) | the program | each function that calls itself last as an entry and a round (16 R12) | changes a function that calls itself elsewhere |
-| `rows of names`, `call parts`, `reached numbers`, `reached program` (`callgraph`) | the program, the rows of its functions | the rows of every function; the components of the graph of calls among some rows, those called first; the functions the roots reach, and the program with only those, the order of the rest kept | follows an edge that is not a call, a function taken as a value or a closure made |
 | `slots found`, `sites known`, `sites copied` (`specialising`) | the program, the slots, a function | the slots of some functions added to those of the functions they hand to; whether a function has a known site of a kind; the program with those sites sent to their copies | makes a copy for a value a function already stands in |
 | `range as loop`, `range left` (`ranges`) | the program, a round | the round as a loop, when it has no way out but its count and its last gives a value every round has, or nothing; the function whose round goes on when what the loop asks does not hold | — |
 | `stretched` (`stretches`) | the program, a round | the round asking its ways out once a stretch, with the round of a stretch; or nothing | changes what a way out gives |
 | `lists owned`, `lists named`, `rooms owned`, `program taking` (`taking`) | the program | the parameters each function is to own so that its callers give the list up, by number and by name; those it is to own though it keeps nothing of them; the program with the lists at their last use given up to the functions that go over them (16 R21) | takes a list that has another holder |
-| `modes of`, `rooms of`, `modes told` (`counts`) | the program, which parameters a function writes a new value in the place of | how each parameter of each function is given, lent or owned: returned, stored, captured, written in place, or given to an owned parameter; the program with those modes, by which its code is written and verified | loops outside `settle over` |
+| `rooms of`, `modes told` (`counts`) | the program, which parameters a function writes a new value in the place of | how each parameter of each function is given, lent or owned: returned, stored, captured, written in place, or given to an owned parameter; the program with those modes, by which its code is written and verified | loops outside `settle over` |
 | `reads alone` (`counts`) | the program, the modes, a function | the function with its reads settled, where the modes say what takes a value to change it | counts a holder |
 | `calls lent` (`lending`) | the program, the rooms | each call that keeps a value lending it, loop by loop, callers first | lends a value the call gives up |
 | `own function` (`counts`) | the program, the modes, a function | the function with its holders counted, `Inc` and `Dec` by rule 4 of 06, a `Dec` and a `Make` of one size as a `Reuse`, an `Inc` and a `Dec` with nothing between that can free removed: the one home of FR-COMP-002 | is helped by any other stage |
 | `known owners` (`holders`) | the program, the modes | every value taken to have one holder where the build can know it (16 R13), each function walked once | guesses: where it is not known the count is read |
 | `owned faults`, `mode faults` (`counts`) | the program, the modes, a function | what breaks the balance of the counts in it; every place of a call for which the function called has no mode | repairs; works the modes out again from the code |
-| `callers otherwise`, `known callers` (`callgraph`) | the program (a function) | each function that knows what its entry asked with each caller that says less; for one function, those callers as faults (16 R19) | — |
-| `named items`, `handles given`, `handles named`, `functions quiet` (`owning`) | the program (a name) | the items a function is given; the parameters at which each is given a handle of a range; the functions that do nothing a program can see, nor any they reach | — |
-| `spares places` (`callgraph`) | the program, the functions that are quiet, a name | whether that function leaves every place of a block it is given as it was | — |
+| `callers otherwise`, `known callers` (`proving`) | the program (a function) | each function that knows what its entry asked with each caller that says less; for one function, those callers as faults (16 R19) | — |
+| `handles given`, `handles named`, `functions quiet` (`sparing`) | the program (a name) | the items a function is given; the parameters at which each is given a handle of a range; the functions that do nothing a program can see, nor any they reach | — |
+| `spares places` (`sparing`) | the program, the functions that are quiet, a name | whether that function leaves every place of a block it is given as it was | — |
 | `range faults`, `range fault text` (`owning`) | those facts, a function | every item of a range taken once, none twice, each range ended on every way, no handle outliving its range: what breaks it, and its text with the names of the program | repairs |
-| `calls opened` (`opening`) | the program, what may be opened, a function | the function with each call opened of a function that may be: its body in the place of the call, its `Ret` a jump to a join at the call | opens a call of a function on a cycle; chooses by a name |
 | `functions adopted` | the program, the functions its roots reach | what is known of each before the first round; all of them wait | asks the graph |
 | `round begun` | the walks | a round before its first step: one group of all functions, not asked of the graph yet | works a function |
 | `next asked` | the walk | the walk gone on as far as its own tables carry it, and what it asks then (`WalkAsk`), with all the pass needs | calls a pass; reads a body |
@@ -237,8 +237,26 @@ encloses the code of what follows it.
 | `loop entered` | a function, itself as a loop or a stretch with its program, or nothing | that, or the walk as it was | asks whether it is a loop |
 | `round closed` | the walks, the functions the roots reach | what nothing reaches forgotten, and counted | asks what is reached |
 | `kept program` | the walks | the program of the functions known, with its counts | changes a function |
-| `calls left` | the program, what may be opened, a function | whether it still calls one that may be opened | opens a call |
 | `joins parted` | a function | it with each join parted that takes apart a value a way to it builds; nothing when no body changes | changes what is computed |
+| `real faults` (`reals`) | the names, the program, a function of M | each place where it holds a real one way and gives it the other: an atom, the value of a statement, the arguments of a jump, the value given back | mends one |
+| `one for each code` (`alike`) | the program of M | it with one function for each code its functions have, and each call naming the one that stands | joins two functions whose code differs in anything but names of places |
+
+**Operations of types that a join asks** (2026-12-27). Each had a row here while its file held leaves too; the file is one of types now (09 §9), so its contract is its header in the code. What each takes and gives, as the row said it:
+- `arm params` (middle/lower/environs): takes an arm; gives the parameters of its join; what its code knows of them.
+- `arm entered` (middle/lower/environs): takes an arm; gives the parameters of its join; what its code knows of them.
+- `words of` (middle/lower/holding): takes the rows, the signatures; gives which types are held as a word and which are counted.
+- `real parts` (middle/lower/holding): takes the signatures, those words; gives for each constructor with a real, which of its parts are one.
+- `program of` (middle/lower/mprogram): takes the functions, the names, the parts that are reals; gives the program of M.
+- `set held` (middle/lower/environs): takes what is known, a local, an atom; gives the same with the local held by the atom.
+- `pathed` (middle/lower/mir): takes a row; a path and a label; gives the number of its arm; the label as that path has it.
+- `rows of names` (middle/opt/callgraph): takes the program, the rows of its functions; gives the rows of every function; the components of the graph of calls among some rows, those called first; the functions the roots reach, and the program with only those, the order of the rest kept.
+- `call parts` (middle/opt/callgraph): takes the program, the rows of its functions; gives the rows of every function; the components of the graph of calls among some rows, those called first; the functions the roots reach, and the program with only those, the order of the rest kept.
+- `reached numbers` (middle/opt/callgraph): takes the program, the rows of its functions; gives the rows of every function; the components of the graph of calls among some rows, those called first; the functions the roots reach, and the program with only those, the order of the rest kept.
+- `reached program` (middle/opt/callgraph): takes the program, the rows of its functions; gives the rows of every function; the components of the graph of calls among some rows, those called first; the functions the roots reach, and the program with only those, the order of the rest kept.
+- `modes of` (middle/opt/handling): takes the program, which parameters a function writes a new value in the place of; gives how each parameter of each function is given, lent or owned: returned, stored, captured, written in place, or given to an owned parameter; the program with those modes, by which its code is written and verified.
+- `named items` (middle/opt/rangefacts): takes the program (a name); gives the items a function is given; the parameters at which each is given a handle of a range; the functions that do nothing a program can see, nor any they reach.
+- `calls opened` (middle/opt/opening): takes the program, what may be opened, a function; gives the function with each call opened of a function that may be: its body in the place of the call, its `Ret` a jump to a join at the call.
+- `calls left` (middle/opt/opening): takes the program, what may be opened, a function; gives whether it still calls one that may be opened.
 
 **The walk of `open all` (2026-12-27).** It is an order (which function is worked next) and the
 work on one function. Until this date the second was called from inside the first: the order

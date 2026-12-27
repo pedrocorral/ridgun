@@ -114,13 +114,11 @@ The `||` lines are the language saying what the design says: these do not depend
 ## 6. The leaves and their contracts
 | Leaf | Takes | Gives | Never |
 |---|---|---|---|
-| `calls of` | the program | the edges of the call graph: a call, a function taken as a value, a closure made | follows an edge |
 | `mark function` | a function, the table so far | the table with this function's marks: what its own body does (the rows of the built-ins it calls, a write to a `mut` field, a call of a value it was given) joined with the marks of what it calls, each `writes` and `sends` carried from the callee's parameter to the argument given | loops; reads the name of a built-in |
 | `as match`, `as dropped` | a node | the node as that site, or nothing | judges the site |
 | `idle line` | a dropped line, the facts | a diagnostic when nothing in the line acts (FR-COMP-040 point 2) | decides what acts: the facts say |
 | `idem rule`, `arch rule` | a symbol | the diagnostics of that one rule, from its `Attrs` and `Sig` | reads another rule's attribute |
 | `dropped values` | a function of T, the rows, the facts | a diagnostic at each line that is not the last, acts, gives a value and is not a `Discard` (FR-COMP-040 point 3) | decides what acts: the facts say |
-| `functions signed` (`typed`) | the signatures, the functions of T | those whose signature was read whole: one read in error was said where it is written, and what a check would say of it rests on that reading | says a fault |
 | `catalog of` (`constructors`) | the rows, the signatures | what the matrix knows of the types: the variants of each, their parts, what a member of a union holds, the type of lists, what tells whole the values of a type held as a word or a block | reads a function |
 | `program facts` (`marks`) | the rows, the functions | the facts: for each function what its body does joined with what it calls does, settled over the components of the call graph | says a fault |
 | `naming of`, `local written`, `source shown` (`wording`) | the rows or the texts of the files, a function, a local or a node | how the diagnostics of a function write its symbols, its locals and its holder; a local by the word written where it is bound; a node as it is written in its file | make a diagnostic |
@@ -136,6 +134,11 @@ The `||` lines are the language saying what the design says: these do not depend
 | `thread faults` (`safety`) | the rows, the signatures, every function with its flows settled, the functions to say of | two lines of a `Par` with no path between them that reach one mutable place, one writing it, and the locals of a cycle; a function handed to a thread that takes or captured a value of a mutable type (FR-COMP-037); each use of a local after it was sent, pointing at the send (after a `Match`, what any arm sent is sent) | orders the lines for running (lowering does); lists the built-ins that cross: their row says |
 | `strict faults` (`strictness`) | the marks, a file of S | the strict rules of that file: its signatures, and the bodies of the clauses of each function | parses again; reads tokens or text |
 | `own functions` (`strictness`) | the files loaded, the functions | the functions of the files that no library brought | — |
+| `step waits` (`marks`) | the graph of calls, the facts of the rows, a function of T | for each node that makes an agent, whether its step may wait: the marks of the nodes of the step, joined | sets a mark |
+
+**Operations of types that a join asks** (2026-12-27). Each had a row here while its file held leaves too; the file is one of types now (09 §9), so its contract is its header in the code. What each takes and gives, as the row said it:
+- `calls of` (front/check/deeds): takes the program; gives the edges of the call graph: a call, a function taken as a value, a closure made.
+- `functions signed` (front/check/typed): takes the signatures, the functions of T; gives those whose signature was read whole: one read in error was said where it is written, and what a check would say of it rests on that reading.
 
 ## 7. What working this out changed
 **In 05.** The marks are one lattice and one fixed point, not five. The fixed point is not written

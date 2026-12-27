@@ -68,6 +68,10 @@ Every node of N has a number `id`, dense in its function, given by the last leaf
 and take back), `wait on`, `take woken`, `progress` (how much is settled: the measure that ends the
 loops).
 
+**Files of types of `front/check`:** `captures`; `deeds`; `matrix`; `offering`; `typed`; `unify`.
+
+**Shared inside `front/check`:** `told ctors`.
+
 ## 4. The tree
 There is **no knot**: the recursion over N is in the general parts (`hand down`, `fold tree`), not in
 a function of the stage. `L` marks a leaf.
@@ -146,7 +150,6 @@ Only when no default is left, a `Member` whose type had is still unknown takes t
 | `kid wants` | a node, what is wanted of it, the symbols | what is wanted of each part: its `value parts` get the node's own want; an argument of a call with one candidate gets that parameter; the body of a lambda wanted as a function gets `Returned` that result; a condition gets `Bool`; a field's value gets the field's type; every other part is `Free` | looks inside a part; solves |
 | `value equations` | a node and what is wanted of it | a node with value parts: equal to what is wanted, or, when `Free`, each value part equal to it. A node with none, and wanted: `Member` of what is wanted, with `AsResult` when it is `Returned` | knows the kind of a node beyond its `value parts` |
 | `kind equations` | a node, the symbols | the rule of its kind (the table of 05): its unknowns, and what holds between its type and those of its parts | handles what is wanted; tests the name of a function or a built-in |
-| `in set` | the solution, an `In` | bound: in the set, or a diagnostic that names the set. Unbound: the set is joined with the sets already on the unknown by their common part; one type left: bound; none: a diagnostic that names both sets; else waits | chooses among several types |
 | `narrow` | the solution, a `Choose` | keeps the candidates that fit the arguments and the result (tried, then taken back). One left: writes it for the node, and states `Member` of each argument in its parameter, or `Spread` when one tuple stands for that many parameters. None: a diagnostic with the candidates and the types found. Several: waits | prefers by order of declaration, by tier or by name; applies a default |
 | `field of` | the solution, a `HasField` | record known: the field of that type, or a diagnostic; unknown: waits | guesses a record from the name of the field |
 | `hold` | the solution, a `Member` | The wanted is a union and the type had is one of its members, through nested unions: writes `Inject` for the node. The wanted is `()`, the place is `AsResult` and the type had is not `()`: writes `Drop` for the node. The type had is unknown and the wanted is a union: the type had is `In` the union and its members, and it waits. The wanted is unknown, and the type had is a member of some union or the place is `AsResult`: waits. Every other case: equal | is called by `unify`; converts a part of a type; this is the one home of unions (ADR-0039) and of `Drop` |
@@ -156,8 +159,6 @@ Only when no default is left, a `Member` whose type had is still unknown takes t
 | `leftover` | the solution | the `Answer`; a diagnostic at the node of each constraint that still waits ("several declarations fit") and of each unknown still free; both become `TError` | binds anything else |
 | `known of` (`givens`) | the rows, the signatures | in an `Out`, what stage 5 reads of the table: the types the language names, and the rows that act on them | reads a body |
 | `operators typed` (`givens`) | the rows, the signatures | the rows of each operator, by the symbol it is read by, each with its type as its row signs it | chooses one |
-| `bodies read` (`typed`) | the functions of N | those whose bodies are read, by the number of their symbol | reads a body |
-| `written holder` (`wording`) | the rows, a symbol | the function as a diagnostic says what it stands in | makes a diagnostic |
 | `read algebras` (`equations`) | whether a call is a contraction, what solving said of a name (or nothing yet), a body | what each node does to the axes, by its number | states an equation |
 | `letter reads` (`equations`) | what is known, a body | the reads at letters each value makes, with their letters and types, so the axes read at one letter have one size before anything is solved (FR-COMP-031 point 2) | waits for the solving |
 | `contraction called` (`equations`) | the rows, what is called | whether it is one of `@` | reads the name of a function: the row says |
@@ -166,15 +167,20 @@ Only when no default is left, a `Member` whose type had is still unknown takes t
 | `same name equations` (`equations`) | the nodes | a name that several patterns joined by `or` give has one type (FR-COMP-038) | — |
 | `signed letters` (`equations`) | what is known, a function | the letters written for the variables of its signature, by number, for what is said | — |
 | `fn sites` (`equations`) | what is known, a function | the place of every node, pattern, local and variable of a type written alone in the signature, with span and type | — |
-| `fresh solve` (`unify`) | the types that make values, the notes, the sites, how names are written | the state of a group before its first equation | binds an unknown |
-| `asked now` (`unify`) | the state, constraints | the state with them posed and woken, each run when its node is the least that has any | runs one |
-| `posed` (`unify`) | the state, constraints | them, each with the next number, and the state | wakes one |
 | `constraint met` (`solve`) | what is known, the state, a posed constraint | the state after that constraint, by its kind: bound, narrowed, said, or left to wait | meets a second one; depends on who asks, the first fold or a round |
 | `round` (`solve`) | the state, what is known | the constraints woken at the least node taken and each run, until none is left | defaults; releases a `Member` |
-| `progress` (`unify`) | the state | how much is settled: the unknowns bound, the choices made, the constraints set aside or said (the measure that ends each `until stable`) | — |
 | `algebra meant` (`solve`) | the state, a node | whether the name read there is a product of the algebra of indices, once the solving has said it | decides it |
-| `t written` (`typed`) | the answer, what is asked of the rows, the algebras, the function of N, whether its signature is in error | in an `Out`, the function of T: each node with its type, the symbol chosen with its instantiation, the conversions the answer has for it, and what the verifier finds | decides a conversion; unifies |
-| `signature in error` (`typed`) | the signatures, a symbol | whether its signature holds the type of an error: it was said where it was written | says it again |
+
+**Operations of types that a join asks** (2026-12-27). Each had a row here while its file held leaves too; the file is one of types now (09 §9), so its contract is its header in the code. What each takes and gives, as the row said it:
+- `in set` (front/check/unify): takes the solution, an `In`; gives bound: in the set, or a diagnostic that names the set. Unbound: the set is joined with the sets already on the unknown by their common part; one type left: bound; none: a diagnostic that names both sets; else waits.
+- `bodies read` (front/meaning/core): takes the functions of N; gives those whose bodies are read, by the number of their symbol.
+- `written holder` (front/meaning/spelling): takes the rows, a symbol; gives the function as a diagnostic says what it stands in.
+- `fresh solve` (front/check/unify): takes the types that make values, the notes, the sites, how names are written; gives the state of a group before its first equation.
+- `asked now` (front/check/unify): takes the state, constraints; gives the state with them posed and woken, each run when its node is the least that has any.
+- `posed` (front/check/unify): takes the state, constraints; gives them, each with the next number, and the state.
+- `progress` (front/check/unify): takes the state; gives how much is settled: the unknowns bound, the choices made, the constraints set aside or said (the measure that ends each `until stable`).
+- `t written` (front/check/typed): takes the answer, what is asked of the rows, the algebras, the function of N, whether its signature is in error; gives in an `Out`, the function of T: each node with its type, the symbol chosen with its instantiation, the conversions the answer has for it, and what the verifier finds.
+- `signature in error`: front/meaning/sigs: its row is in 10.
 
 ## 7. What working this out changed
 **In 05.** Stating is apart from solving, so the stating is a pure function of N and the symbols.

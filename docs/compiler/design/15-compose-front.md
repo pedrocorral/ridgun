@@ -62,7 +62,7 @@ type Rows     = the table of symbols being made (what is said while it is made g
 questions "what can start here" (`item start`, `atom start`, `type start`, `body start`), and
 **`many`** (a rule, while the token in hand can start it).
 
-**Files of types of `front/read`:** `token`.
+**Files of types of `front/read`:** `buildfile`; `cursor`; `roles`; `surface`; `token`.
 (Read by the lint, 09 §9. As the text of 2026-12-27 stands; `surface` comes in when its three functions that take and give no type of it are moved.)
 
 ## 4. The trees
@@ -163,11 +163,13 @@ constructor of its node. It holds no test: what may start, and where to restart,
 | `lex` (`lexer`) | the bytes of a file, its file, the spellings of the table of marks | in an `Out`, its tokens | lays out; reads a file |
 | `lay out` (`layout`) | the bytes, the marks, the tokens | in an `Out`, the tokens with those the columns make (`Open`, `Next`, `Close`) | reads a word |
 | `parse file` (`parser`) | the bytes, the marks, the file, the tokens laid out | in an `Out`, the file as written (S), with an error node where a rule did not read | joins two words into a name; applies an operator |
-| `declared values` (`buildfile`) | the S of a build file | the values it declares | reads a file; says a fault (what stages 1 and 2 said is in the `Out` of `read surface`) |
-| `load sources` (`files`) | what the driver read of the world, the embedded library, the path and the text of the entry | in an `Out`, the files of the program as trees, from the entry by their imports, each found by the one ordered search (FR-COMP-028, FR-COMP-029); a diagnostic with the places searched | guesses a path; reads a file itself: the driver gave what was read |
-| `rows of files` (`declare`) | the files as trees | in an `Out`, the table of symbols with its lines: each declaration, constructor and field with its owner, from the rows of the built-ins; a diagnostic at a second declaration of one template in one module (ADR-0031) | resolves a type; reads a body |
-| `scopes of` (`scope`) | the files loaded, the rows | in an `Out`, for each file its scope: the tries of the templates of its own tier, its direct imports, what they export, the built-ins (ADR-0031 rule 1) | looks a name up |
 | `signatures of` (`sigs`) | the rows with their lines, the scopes | in an `Out`, each written signature resolved: its types by the tiers of its file, a diagnostic and `TError` where a name is none; the one place a written type is read | reads a body |
+
+**Operations of types that a join asks** (2026-12-27). Each had a row here while its file held leaves too; the file is one of types now (09 §9), so its contract is its header in the code. What each takes and gives, as the row said it:
+- `declared values` (front/read/buildfile): takes the S of a build file; gives the values it declares.
+- `load sources` (front/meaning/files): takes what the driver read of the world, the embedded library, the path and the text of the entry; gives in an `Out`, the files of the program as trees, from the entry by their imports, each found by the one ordered search (FR-COMP-028, FR-COMP-029); a diagnostic with the places searched.
+- `rows of files` (front/meaning/declare): takes the files as trees; gives in an `Out`, the table of symbols with its lines: each declaration, constructor and field with its owner, from the rows of the built-ins; a diagnostic at a second declaration of one template in one module (ADR-0031).
+- `scopes of` (front/meaning/scope): takes the files loaded, the rows; gives in an `Out`, for each file its scope: the tries of the templates of its own tier, its direct imports, what they export, the built-ins (ADR-0031 rule 1).
 
 **Inside the leaves** (their own functions, called from their file only; no rule of 09 reads these):
 - `class at`. Takes: the lexer's state. Gives: the class of the byte in hand, in the mode in hand; `End` after the last. Never: reads the next byte.
