@@ -121,6 +121,14 @@ ADR-0035), and `holder` is what holds the error as the program writes it (`funct
 text`; the kind and the holder are facts of the diagnostic, not words of its text (FINDINGS E58).
 - An error of the program is a `Diag`. A state the compiler should never reach is an internal error:
   `ice stage span text`, which stops the build and names the stage and the place. Nothing else.
+- Two faults are neither, and neither asks for a report (2026-12-27). The program asks more than
+  its target has (an address that does not fit the bits of its field; more table or memory than
+  wasm32 allows): an error of the program, of the kind `size`, with no place and, where the link
+  knows it, the function as holder. And a tool outside the compiler gave what cannot be taken, was
+  not found or failed (an object `llc` wrote that does not read): the severity `Tool name`, as
+  `Internal` names the stage; the tool is a fact of the diagnostic, not a word of its text. The
+  runtime of every target is embedded in the compiler, so a runtime that does not read is an
+  internal error.
 - No fallback value. Not `0` for an unknown slot, not `""` for an unknown type, not unit for an unknown
   callee, not x86-64 for an unknown target (FINDINGS A1, A4, E8, E20 were all this).
 - A node that could not be read or typed is an `Error` node of its tree. It has every type and reports
