@@ -108,19 +108,21 @@ laid faults                              each function, each of laid parts L: ve
 laid text                                line: each function: all framed L → words text L
 names linked                             line: module keys L → pool numbers L → each function: l named L by link renamed L → pool linked L
 link faults                              beside: functions met L · pool met L
+housed  (asked by stage 10, first for each function)   line: written for L → choose on the generator, whether a tool reads its code again: as it is · words settled L → homed
+└─ homed                                 line: moves joined L → slots housed L → turns broken L → calls saved L
 
 machine code  (the pure generators)      choose on the processor: coded program, with its encoder
 └─ coded program                         line: each function: function code → code held L → program object L
-   └─ function code                      line: housed L → native items → items assembled L
+   └─ function code                      line: housed → native items → items assembled L
       └─ native items                    line: frame held L → selected fn L
-native text  (the dump of stage 10)      each function: housed L → native items → items shown L
+native text  (the dump of stage 10)      each function: housed → native items → items shown L
 
 ll modules  (the LLVM generator)         each part of program parts L: part written, handed on before the next is made; then start written
 ├─ part written                          line: each function: function housed → ll module L → module written L
-│  └─ function housed                    line: loops taken L → each piece: housed L
+│  └─ function housed                    line: loops taken L → each piece: housed
 └─ start written                         line: ll module L → start held L → module written L
 
-web bodies  (wasm)                       line: places given L → each function: housed L → wasm32.function code L → start function L
+web bodies  (wasm)                       line: places given L → each function: housed → wasm32.function code L → start function L
 
 linked file  (a file put together by addresses)   line: objects read → image linked, as executable loading L says → file as elf L
 ├─ objects read                          each object given: given read → gather
@@ -145,7 +147,11 @@ two of them are not two rows of one table, and a table asked with a key may lack
 below it names a processor. (Until 2026-12-27 this text said the encoder is a field of the
 target's row; a row of `common/target` holds what has one type for every target.) Every generator
 asks `housed` first for each function, with the registers it offers: an encoder those of its
-processor; LLVM and wasm none, and then every slot is a word of the frame. The program's object
+processor; LLVM and wasm none, and then every slot is a word of the frame. `housed` is a join of
+`back/lir`: until 2026-12-27 it stood in a file of leaves and called the passes of two other
+files from there. Whether the words of a function are settled first is asked of the generator
+by a fact of its own, whether a tool reads its code again (`opt` does for LLVM), and not through
+the registers it offers, which stood in for it; which of the two wasm32 is, a count decides. The program's object
 by an encoder is an `Object` already and is handed on; what is read from bytes is the runtime's
 and the parts `llc` wrote; each comes with whose it is, so a fault of the runtime's is ours and
 one of an object `llc` wrote is the tool's. Stage 11 has two entries and no function over them:
@@ -227,7 +233,6 @@ trees). The trees and the code are held together by the names, compared in the g
 | `asked alone` (`middle/opt/callgraph`) | the program of M | the names of the functions that know something, that one call alone comes to, that call standing in an entry which does nothing else in the program | gives a root |
 | `functions joined` (`back/lir/together`) | those names, the functions as laid | the functions in their order, each named one standing at the call that comes to it and not on its own | reads the form of a name; changes a function that calls none of them |
 | `read once` | a function of L | each `Fixed` load in a `Repeat`, from a `Ptr` slot the `Repeat` does not set, before the `Repeat` (16, R14) | moves a load whose slot is set inside; asks the target |
-| `housed` (`back/lir/homes`) | a function of L, the registers a generator offers | the function with a home for every slot: a register, or a word of the frame; all of the frame when none is offered | asks which generator it is |
 | `parsed elf object` (`back/out/relocatable`) | the bytes of a relocatable file | its `Object`; no value, with why, when it does not read | computes an address |
 | `frame held` | a function, the encoder | its frame, with the registers of the encoder | reads a statement twice |
 | `selected fn` | a function with its frame, the target | its instructions, by the `TargetCode`: for a `CallRt`, `put` each operand by the kinds of the entry's row, `call sym`, `take` | knows a target by name |
