@@ -66,7 +66,19 @@ questions "what can start here" (`item start`, `atom start`, `type start`, `body
 (Read by the lint, 09 §9. As the text of 2026-12-27 stands; `surface` comes in when its three functions that take and give no type of it are moved.)
 
 ## 4. The trees
-Two knots in the parser, one for each tree it makes: `row` (expressions) and `type`. `L` marks a leaf.
+`L` marks a leaf.
+```
+read surface                       line: lex L → lay out L → parse file L
+file values                        line: read surface → declared values L
+```
+Stage 3 as built is two joins and four leaves. Each of `lex`, `lay out` and `parse file` is a
+pass over a state of its own (`Lex`, `Levels`, `Cursor`), and what stands under it is the inside
+of its file (09 §9): no compose file holds those names, K8 does not read the block below, and
+the two knots of the parser, `row` (expressions) and `type`, one for each tree it makes, are
+recursions of that file. Until 2026-12-27 this section drew them as joins of the stage, which no
+compose file ever held.
+
+**Inside the three leaves** (not a tree of joins; K8 reads the block above only):
 ```
 lex                                until stable: take token, by the place → tokens of L
 └─ take token                      choose on class at L (the byte and the mode in hand)
@@ -85,7 +97,9 @@ parse file                         many: item
 ├─ row ⟲                           many: atom
 │  └─ atom                         choose on Cursor.atom start: literal L · word L · name L · mark L · text (many: part; a code part is row ⟲) · group (row ⟲) · list · lambda · mask; then an index
 └─ type ⟲                          choose on Cursor.type start: named with its arguments · list · tuple · function · tensor · rest
-
+```
+**The first joins of stage 4** (their names are of the design of 2026-12-13; the tree as built is owed with the rest of stage 4, 10):
+```
 declare                            line: files → symbols → declared
 ├─ files                           line: closure from the entry, imports of L → each load file → gather
 │  └─ load file                    line: read (given by the driver) → lex → layout → parse file
@@ -150,6 +164,10 @@ constructor of its node. It holds no test: what may start, and where to restart,
 | `meet` | the levels, a line | `Next` when the line stands at the column of the level in hand; for options, only when it starts with `\|`, else the list is closed first (FR-COMP-041 point 4) | opens a level |
 | `token laid` | the levels, a token | a level opened after a token that asks for a body, or for the first `\|` of a list, at the column of its line; a group pushed; its closer popping what was opened inside | reads a column inside a group |
 | `close all` | the levels | every level closed; the tokens and the diagnostics | — |
+| `lex` (`lexer`) | the bytes of a file, its file, the spellings of the table of marks | in an `Out`, its tokens | lays out; reads a file |
+| `lay out` (`layout`) | the bytes, the marks, the tokens | in an `Out`, the tokens with those the columns make (`Open`, `Next`, `Close`) | reads a word |
+| `parse file` (`parser`) | the bytes, the marks, the file, the tokens laid out | in an `Out`, the file as written (S), with an error node where a rule did not read | joins two words into a name; applies an operator |
+| `declared values` (`buildfile`) | the S of a build file | the values it declares | reads a file; says a fault (what stages 1 and 2 said is in the `Out` of `read surface`) |
 | the `Cursor` questions | the place | which rule can start here | consume a token |
 | `literal`, `word`, `name`, `mark` | the place | the node of one token | join two words into a name; apply an operator (stage 4 does) |
 | `imports of` | a file | the files its imports name, each found by the one ordered search (FR-COMP-028, FR-COMP-029); a diagnostic with the places searched | guesses a path |
