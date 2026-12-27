@@ -472,6 +472,21 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   runs a parallel form every second would make its workers again each time); a worker
   marked when it parks as one that stays or one that goes (two kinds of sleep, and a kind to
   change when one that stays is called).
+  *What the grace costs in memory* (2026-12-27, FINDINGS E844). A thread that waits keeps up to
+  one chunk of its heap (FR-VM-005 point 3), and a worker lives the grace past its last call: a
+  program that calls more workers than it has processors, each again within the grace, keeps
+  them all and what each holds. The executor's count on 1.1.68.190, forty agents that make
+  texts on sixteen processors: each worker beyond the processors holds some 3 MB when it parks,
+  about 1 MB of it free in pieces of 1 MiB or more, the rest in runs with live blocks among
+  them; 185 MB in all where 1.1.68.188 held 125. It is the price of not making a thread for
+  each turn, and it is bounded: the threads alive within a grace, a chunk each. Not chosen, both
+  written and measured: a worker beyond the processors gives back at once all it does not use
+  (two forms; 20 % more processor time for agents that take turns, a call of the system at each
+  park and page faults at each wake; the second form lost the memory of 16 000 agents on one
+  processor, cause not found). Not built: a list of spare chunks of the process, since no chunk
+  is wholly unused when such a worker parks, and with pieces of 1 MiB as its unit it frees some
+  23 MB of the 60 and nothing where agents take turns. What takes the price away is heaps by
+  processor (17, L9).
   *No work is left on offer with nobody to come.* Who offers writes the offer and then reads
   the word; who stops looking changes the word and then reads the offers; both in the one
   order all threads see. So of two that do it at one moment, one sees the other: the offer is
