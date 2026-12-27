@@ -503,7 +503,7 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   is counted nobody else is called. What that costs is gain, never the bound of the
   requirement: the parallel form runs as its sequential form meanwhile, which FR-COMP-047
   point 15 allows. The executor's measure of it on the runtime of the build after
-  1.1.68.188: rows by group gain nothing for their first milliseconds in 2 to 5 runs of 27
+  1.1.68.188: rows by group gain nothing for their first milliseconds in up to 6 runs of 27
   on four and eight processors, where 1.1.68.188 has none.
   **Whether a processor is there for one more thread is something the process cannot know;
   it knows only how many of its own threads it has asked to run.** Every rule tried so far
@@ -529,11 +529,17 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   stands ready. What 1.1.68.188 does (a call unanswered for 100 µs is lost and another
   worker called, and a look that holds its processor) closes these cells and pays 190 ns a
   call beside another program where this runtime pays 83.
-  Next, and nothing is written before it: what the executor reads in the running program
-  beside another program (who holds places while the first thread waits, and where each
-  thread stands), and one form to be measured in a trial copy, his: the look gives its
-  processor up by the shortest sleep and not by a yield, so that each turn of it is a wake
-  and the system places the worker anew. (Written 2026-12-27.)
+  - the look that gives its processor up by the shortest sleep in place of a yield, so that
+    each turn of it is a wake and the system places the worker anew (the executor's form,
+    with timers of 1 ns asked for the thread): none of those cells at 262 144 rows, and at
+    65 536 rows 17 runs of 27 that gain nothing on two processors where the yield has none,
+    and 152 ns a call beside another program where the yield has 83.
+  What the executor read in the running program: the two cases look the same from inside.
+  Alone on four processors and beside another program on two, a worker stands ready behind
+  the thread that offers, on that thread's processor; and a thread just made stands there
+  too and does not run, so a rule that answers the sign by making a thread makes the sign
+  again (up to 11 counted as looking at one moment, most of them threads that had not run).
+  Nothing more is written here until a form holds both cases by measure. (Written 2026-12-27.)
   *A worker takes only what has lain for as long as a take costs* (1 µs, the watch): it reads
   one word of the thread that offers when the watch begins and once when it ends, and not
   between, since each read takes the line of that word from the thread that writes it with
