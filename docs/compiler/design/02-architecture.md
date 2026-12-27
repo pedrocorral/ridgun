@@ -66,7 +66,7 @@ common ◀ front/read ◀ front/meaning ◀ front/check ◀ middle/lower ◀ mid
 | `common/` | `id` (file, symbol, local, node numbers), `span`, `diag`, `map` (by text, by number), `graph` (components), `target`, `builtins` (the registry, data only), `repr` (how a value lies in memory) | small types and tables; no pass |
 | `front/read/` | `token`, `lexer`, `layout`, `surface` (S), `parser`, `print` (S to text) | `read file : Text => S, [Diag]` |
 | `front/meaning/` | `files` (graph), `symbols`, `scope`, `declare`, `template` (trie), `reader`, `core` (N and its builders) | `read program : Path => Program N, [Diag]` |
-| `front/check/` | `type`, `unify`, `infer`, `typed` (T), `cover`, `marks`, `safety`, `strict` | `check program : Program N => Program T, Facts, [Diag]` |
+| `front/check/` | `type`, `unify`, `infer`, `typed` (T), `cover`, `marks`, `safety`, `strictness` | `check program : Program N => Program T, Facts, [Diag]` |
 | `middle/lower/` | `mir` (M), `match`, `closure`, `lower`, `verify`, `print` | `lower program : Program T, Facts => M` |
 | `middle/opt/` | `inline`, `simplify`, `specialise`, `loops` (fusion), `reach`, `own` (counts): 16 | `optimise : M => M` |
 | `back/lir/` | `lir` (L), `layout`, `verify`, `print` | `to words : M, Target => L` |

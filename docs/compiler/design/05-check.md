@@ -125,7 +125,7 @@ bounded by its candidates.
 facts by name; first-branch and first-element typing; 20 clauses on the text of a callee (a built-in
 has a `Sig` like any function; what is special about it is a column of its row).
 
-## Stage 6 — checks (`front/check/cover`, `marks`, `safety`, `strict`)
+## Stage 6 — checks (`front/check/cover`, `marks`, `safety`, `strictness`)
 **In:** `Program T`. **Out:** `[Diag]` and `Facts`. No check changes T. Each is one function; they do
 not depend on each other, so the driver may run them side by side.
 
@@ -174,7 +174,11 @@ not stored by a key.
 The rules about `idem`, `arch`, `opaque`, `mut` and exports that are about one declaration are checked
 here from `Attrs` and the `Sig`, each in one function.
 
-### Strict mode (`strict`)
+### Strict mode (`strictness`)
+The module is `strictness` and not `strict`: the language refuses a function whose name begins with
+the name of an imported module (ADR-0028), and the entries of 12 are `strict program` and `strict
+values`. (2026-12-27; the design had both names since 2026-12-13 and nothing was built by them.)
+
 Checks of how the source is written. They read S (and its spans), not tokens and not text; they parse
 nothing again.
 
