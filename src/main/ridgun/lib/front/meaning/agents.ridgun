@@ -89,3 +89,10 @@ fn :: sink settings [SSinkOption] Int Int Span => Out Saying [NExpr]
 fn :: agent row sym AgentKind FormSyms => Sym
       agent row sym AgentOfStep fs =  agent_step fs
       agent row sym AgentOfSink fs =  agent_sink fs
+
+-- The step of an agent, one expression, and the items of its first state (`agent read`): the step is the longest run of words at the
+-- head that is a name written whole, else the first item.
+fn :: agent parts [SExpr] Span Env => SExpr [SExpr]
+      agent parts items at env =
+        n = agent fn count (env_trie env) (leading words items []) 1
+        (SExpr at (SParen (SExpr at (SRow (first items items n [])))), list drop items n)

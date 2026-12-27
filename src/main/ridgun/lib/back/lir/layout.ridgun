@@ -3014,3 +3014,9 @@ fn :: name once ([(MName, Int)], KeyMap Int [(MName, Int)]) (MName, Int) => [(MN
 
 fn :: names kept ([(MName, Int)], KeyMap Int [(MName, Int)]) => [(MName, Int)]
       names kept (kept, _) =  kept
+
+-- How entry e is called, by its row.
+fn :: entry use Entries Int => Maybe EntryUse
+      entry use t e =  (operands of t e) ->
+        | Some n => Some (EntryUse n (entry leaves t e != LeavesChanged))
+        | Nothing => Nothing

@@ -1,0 +1,11 @@
+# What is asked of the bytes of 1.1.68.193 before they are installed: what a row of FINDINGS that this version writes or changes names, its units and its cases.
+units the unit files that differ from the version before
+newcases the cases that differ, and those tests/known-to-fail.txt leaves open
+trial E992
+lint E992
+design-names E992
+stable a function of its sources has another name
+stable-history a function of its sources has another name
+# The groups the table gives for the files of this version and that nobody ran on these bytes. The whole gate runs once, on the last version before 1.1.69.0 (the order of the
+# owner of 2026-12-25), so what is left here is seen there and not before; 1.1.69.0 asks for each.
+left ratchets design-form check-aspects lir lowering-size growth instruction-counts memory-rights arch-functions arch-wide-turns arch-variants arch-speed loop-frames common struct driver dump cli build-time types checks strict build-errors examples core files declare scope sigs reader modules live-blocks lowering rules points optimise repeated-steps fuse-levels processors range-rows until 1.1.69.0: trial: the text of every stage the change reaches, the same to the byte as the version before gives, over the sources of the compiler, the cases and the units

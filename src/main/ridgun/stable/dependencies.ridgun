@@ -24,7 +24,7 @@ import project
 type Wanted = wn_said: String, wn_name: String, wn_version: Maybe String
 
 fn :: wanted String => Wanted
-      wanted said =  (parted said "@") ->
+      wanted said =  (text halves said "@") ->
         | (name, "") => Wanted said name Nothing
         | (name, version) => Wanted said name (Some version)
 

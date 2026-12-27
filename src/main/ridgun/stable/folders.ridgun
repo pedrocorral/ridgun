@@ -141,7 +141,7 @@ fn :: read in turn String [String] (String => Result A String) [A] => Result [A]
         | Err why => Err "{path}: the line '{l}' {why}"
 
 -- What stands before the first `mark` of a text and after it; the whole text and nothing when it has none.
-fn :: parted String String => String String
-      parted s mark =  (index of s mark) ->
+fn :: text halves String String => String String
+      text halves s mark =  (index of s mark) ->
         | at and at < 0 => (s, "")
         | at => (str slice s 0 at, str slice s (at + (str len mark)) (str len s))

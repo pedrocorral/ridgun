@@ -174,3 +174,19 @@ fn :: literal Span SLiteral => Out Saying NExpr
       literal at LMinInt =  says [unsigned least at] (NExpr at 0 NError)
       literal at (LReal s) =  plain (NExpr at 0 (NLit (LitReal s)))
       literal at (LRaw s) =  plain (NExpr at 0 (NLit (LitRaw s)))
+
+-- What stands from the place n of a run on, `xs` those after its head, which is at the place 0.
+fn :: items past [A] Int => [A]
+      items past xs n =  list drop xs (n - 1)
+
+-- Whether the head of a run and the part after it touch.
+fn :: first touching (KeyMap Int Part) => Bool
+      first touching parts =  touching parts 0
+
+-- The place of a name written in several parts: from the part at i to the one before the part at j.
+fn :: part span between (KeyMap Int Part) Int Int Span => Out Saying Span
+      part span between parts i j at =  part at parts i at then (q => part at parts (j - 1) at give (z => place from (part span q) to (part span z)))
+
+-- The places of the k parts from i on that one hole takes together.
+fn :: places packed Int Int => [Int]
+      places packed i k =  int range i (i + k) []

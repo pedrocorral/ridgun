@@ -82,127 +82,97 @@ Source: `src/main/ridgun/lib/back/lir/lir.ridgun` (module `lir`) and `src/main/r
 | `real scalar` | lir.ridgun | 611 | The row of the table an operation on Reals is, for the print of L. |
 | `cond op text` | lir.ridgun | 644 | — |
 | `pool text` | lir.ridgun | 654 | — |
-| `LSeen` | lir.ridgun | 680 | ── The verifier of L (07) ── Every label bound by one statement (`ls_labels`); every `Leave` names a `Block`, every `Again` a `Repeat`, around it; every slot below the frame and set before it is read on every path; every call of the runtime has the operands its row takes. `ls_unset`: the slots read on a path that has not set them; `ls_before`: the slots set before each statement met, by its number in the order of the walk (`ls_count` the next), the order `loops apart` meets them in. |
-| `SetPath` | lir.ridgun | 683 | A path of a function: the slots set on it, the same in the order it set them, the last first, and how many. |
-| `SetTrail` | lir.ridgun | 688 | The slots a path set, the last first, as a chain of links, each with a number no other link of the function has: the paths that part at a statement go on from one trail, so what a path holds is shared, and a list shared is copied when it grows; a chain shares what is before and grows in one step. Two trails are one from the first link of one number on. |
-| `EntryUse` | lir.ridgun | 691 | How an entry of the runtime is called: how many operands it takes, and whether a call of it may stand aside. |
-| `LScope` | lir.ridgun | 695 | — |
-| `verify l` | lir.ridgun | 697 | — |
-| `params set` | lir.ridgun | 703 | The slots a function holds at its start: its parameters. |
-| `seen from` | lir.ridgun | 707 | A walk that starts with the slots of `start` set. |
-| `stmts seen` | lir.ridgun | 720 | — |
-| `stmt seen` | lir.ridgun | 724 | A statement met, given its number, then walked. |
-| `slots noted` | lir.ridgun | 728 | The slots set before each statement that holds others, with those before s when it is one. |
-| `stmt walked` | lir.ridgun | 733 | — |
-| `held before` | lir.ridgun | 767 | The slot of a `SetOr` that held a value: a way out of its `rest` would leave that value to be read, which the operation may have written over. |
-| `rest seen` | lir.ridgun | 773 | The walk at the end of the `rest` of a `SetOr`, which has set its slot when a path comes here. |
-| `block seen` | lir.ridgun | 778 | — |
-| `falls out` | lir.ridgun | 786 | A path that reaches the end of a block goes on after it. |
-| `leave noted` | lir.ridgun | 791 | — |
-| `named in` | lir.ridgun | 796 | — |
-| `path ended` | lir.ridgun | 801 | — |
-| `label bound` | lir.ridgun | 805 | Label l bound by a statement: a fault when another statement of the function bound it before. |
-| `arms met` | lir.ridgun | 812 | The slots set on both arms; an arm that ended adds nothing. The second arm started from what the first found, so it holds the faults and the ways out of both. |
-| `WayOn` | lir.ridgun | 821 | The path a walk is on, and whether it ended: all that is asked of the walk before a statement that holds others once they are walked. It is taken out before, and the walk goes on whole with nobody else on it: its lists and maps grow in place, where a walk kept for after would have each copied inside. |
-| `way of` | lir.ridgun | 823 | The path a walk is on and whether it ended, taken out before the statements inside are walked. |
-| `paths met` | lir.ridgun | 829 | The walk that goes on where paths meet, the one that came last in front: with the slots every one of them set. With no path nothing goes on, and what follows is walked from `base`. The walk goes from the inside out and back, so a path that came before parted from what is met so far where that path went on alone: each link is left behind once, however many paths meet. |
-| `path joined` | lir.ridgun | 836 | The path of the walk met by another: of the slots it set since the two parted, those the other set too. What stands before that point is of both. |
-| `trail parted` | lir.ridgun | 847 | The slots of trail a, of n links, that stand after the last link it shares with trail b, of m, the first of them set first; and the trail the two share. |
-| `trail grown` | lir.ridgun | 855 | One link more on the trail of the walk, for slot k, which its set holds from here on. |
-| `added onto` | 861 | The slots of one set put into another. |  |
-| `both set` | lir.ridgun | 865 | — |
-| `set key` | lir.ridgun | 868 | — |
-| `operands read` | lir.ridgun | 871 | — |
-| `operand read` | lir.ridgun | 874 | — |
-| `slot given` | lir.ridgun | 884 | — |
-| `result given` | lir.ridgun | 891 | — |
-| `straight call` | lir.ridgun | 896 | A call of a function of the program where the statement stands aside: such a call keeps no register of its caller's. |
-| `rt count` | lir.ridgun | 903 | — |
-| `expr reads` | lir.ridgun | 910 | — |
-| `stmt operands` | lir.ridgun | 926 | The operands a statement reads itself (not those of the statements inside it); an address is its operand. |
-| `lanes set` | lir.ridgun | 952 | The form of lanes (ASSUMPTIONS A186): an operation on lanes sets a slot that holds lanes; any other value sets a slot that holds none, but a slot of lanes copied into one of the same lanes; the operands an operation reads as groups are slots that hold lanes, the lanes stored are a slot that holds them. |
-| `return checked` | 970 | What a function gives back (A189): the lanes it says, from a slot of those lanes; a word when it says none. |  |
-| `lanes form read` | lir.ridgun | 977 | — |
-| `lane operand read` | lir.ridgun | 980 | — |
-| `cond reads` | lir.ridgun | 985 | — |
-| `addr base` | lir.ridgun | 988 | — |
-| `SlotsTo` | lir.ridgun | 993 | Where the slots of a code go: each to its row of a table, one with no row being its own; or each some places on. |
-| `slot sent` | lir.ridgun | 996 | Where slot k goes. |
-| `slots renamed` | lir.ridgun | 1003 | ── Slots renamed ── The statements with every slot sent where `to` says: those they set and those they read. |
-| `stmt renamed` | lir.ridgun | 1006 | — |
-| `expr renamed` | lir.ridgun | 1028 | — |
-| `cond renamed` | lir.ridgun | 1042 | — |
-| `addr renamed` | lir.ridgun | 1045 | — |
-| `operand renamed` | lir.ridgun | 1048 | — |
-| `result renamed` | lir.ridgun | 1054 | — |
-| `laid out` | compose.ridgun | 34 | The words of the program: L for each function and the pool. Functions of one code are one from here on (middle/opt/alike): what is left to do with a function is read from its code alone. Functions of one code are one from here on (middle/opt/alike): what is left to do with a function is read from its code alone. Functions of one code are one from here on (middle/opt/alike): what is left to do with a function is read from its code alone. Functions of one code are one from here on (middle/opt/alike): what is left to do with a function is read from its code alone. Functions of one code are one from here on (middle/opt/alike): what is left to do with a function is read from its code alone. |
-| `ctor facts` | compose.ridgun | 44 | What layout reads of each constructor: the text of its name, its number in the program, its parts, the word of a constructor of a primitive type, whether its type is mutable, and which of its parts are reals; nothing for a symbol that is no constructor of a type of the program. The constructors are numbered in the order of their types, by the number of each type, and in each type in the order they are declared: a value of a constructor is told from the values of every other type (a value of a member of a union is the value itself, ADR-0039), the constructors of one type keep their order, and the types every program has, numbered first, number theirs alike in every program, as the runtime reads them (`values ir`). |
-| `marks found` | compose.ridgun | 51 | Whether each part of a constructor is a real, from those with one; none for any other. |
-| `ctors numbered` | compose.ridgun | 62 | — |
-| `ctor numbered` | compose.ridgun | 65 | — |
-| `numbers of` | compose.ridgun | 68 | — |
-| `owned in` | compose.ridgun | 57 | Whether the type a constructor is of is in the table; False for a symbol of no type. |
-| `ctor fact` | compose.ridgun | 71 | — |
-| `truth word` | compose.ridgun | 76 | — |
-| `laid faults` | compose.ridgun | 91 | What the verifier of L finds in every function and in the functions a back end makes of it (`laid parts`). |
-| `entry use` | compose.ridgun | 97 | How entry e is called, by its row. |
-| `laid parts` | compose.ridgun | 105 | A function of L and, when it holds a loop over elements, the functions `loops apart` makes of it: the verifier reads each. |
-| `laid text` | compose.ridgun | 114 | The text of L: every function, its slots in a frame as a generator that offers no register has them (back/lir/homes), then the pool, an entry a line. |
-| `names linked` | compose.ridgun | 127 | Every name of L given the number of what it names, between stage 9 and stage 10 (ADR-0015 rule 2): a symbol the hash of its module and words, an entry of the pool the hash of its content, so a part changes only when its own code does. |
-| `link renamed` | compose.ridgun | 135 | A link name with its symbols and its entry of the pool given their link numbers. |
-| `mname renamed` | compose.ridgun | 143 | A name of M with each symbol it holds given its link number. |
-| `pool renamed` | compose.ridgun | 170 | A form points at the entry of the text of its name, a block of a constructor at that of its form, a block of a function at the function. |
-| `renumbered entry` | compose.ridgun | 182 | The link number of an entry of the pool. Stage 9 pools every entry read before what reads it; one not pooled keeps its place for a number, which names no symbol of the object, so the link refuses the program (law 5). Why not a default of 0 or `-1`: a number that names some entry, or a sentinel (01 §9). |
-| `link sym` | compose.ridgun | 189 | The number of a symbol in its link name: the hash of the key of its module, its own words, and the name of its row of the registry. |
-| `sym link text` | compose.ridgun | 196 | The text a link number is the hash of: the key of the module of the symbol (stage 3b, `module key`), its words, the name of its row. A module is one by its key, not by its words: two files of one stem in two folders are two modules of the same words (A45), and with the words two of their functions had one link name (FINDINGS E477). Why the key and not the path of the file: the key is the one home of what makes a module one, and it is what every other stage reads. |
-| `key text of` | compose.ridgun | 204 | The key of a module in a link text; a module with no key is said by its number behind `?`, as a symbol with no declaration is, a text no key spells, so two such symbols of one word meet in `link faults` and are refused. Why not `""`: two modules with no key would read as one module. |
-| `module keys` | compose.ridgun | 210 | The key of each module of the rows, by its number, made once for the program from `rows_keys`. |
-| `module key put` | compose.ridgun | 213 | One row of the keys: kept when it is the key of a module. |
-| `written key` | compose.ridgun | 220 | What tells apart two declarations of one module and words: the name of a row of the registry. |
-| `pool content` | compose.ridgun | 234 | What an entry of the pool holds, whole: its kind and every byte or word; a constructor its header and the number of the entry of its name. |
-| `pool numbers` | compose.ridgun | 238 | Each entry of the pool, by its place, with its link number. |
-| `pool number` | compose.ridgun | 242 | The number of an entry of the pool in its link name: the hash of its content. |
-| `hash kept` | compose.ridgun | 246 | A hash kept to the words a tagged Int holds and to no sign. |
-| `link faults` | compose.ridgun | 251 | Two functions, or two entries of the pool, whose link numbers meet: an internal error, never one symbol for two things. |
-| `met` | compose.ridgun | 264 | What a link number names, kept the first time; a second thing of the same number is a fault. |
-| `values ir` | compose.ridgun | 275 | LLVM IR, one function for each number the runtime reads, and for each constructor of the program its header and the text of its name, a block of the pool. The runtime's `core/repr.ll` is this text for a program with no declaration of its own: the constructors of the types every program has. A member of a union is no constructor of a block: its value is the value it holds (ADR-0039). |
-| `numbers of values` | compose.ridgun | 283 | The numbers of the laying out of values that the runtime reads, each with its name. |
-| `number line` | compose.ridgun | 286 | One number as a constant of the IR. |
-| `ctor lines` | compose.ridgun | 291 | A constructor of a primitive type is a word, and has no block. |
-| `in blocks` | compose.ridgun | 307 | Whether the values of a constructor are blocks. |
-| `init lines` | compose.ridgun | 314 | The address of its name in the form of each constructor, and of its form in the block of each with no part, written when the runtime starts (`rg_repr_init`, called by `rg_runtime_init`): an address in a word of data is no constant every target can write (an address of wasm32 has 32 bits), and a store of it is. |
-| `address stores` | compose.ridgun | 317 | — |
-| `alone lines` | compose.ridgun | 325 | A constructor with no part is one block of the pool, the same for every value of it. |
-| `l faults` | lir.ridgun | 712 | The faults of a function of L, each an internal error of stage 9 at the place of the declaration its function comes from; a function named as data of the pool is itself the fault. |
-| `holds loop` | lir.ridgun | 1059 | Whether statements hold a loop over the elements of tensors. |
-| `loop site` | lir.ridgun | 1062 | — |
-| type `LoopsTaken` | lir.ridgun | 1095 | A function of L with each statement that holds a loop over elements and can run alone taken out (the smallest such statement around each loop), and the functions of those statements: the caller sets a block of words at its start (`FrameBlock`), hands in the slots a statement reads before it sets them and those set before it that it sets, and reads back those it sets on every way out. |
-| type `LoopFacts` | lir.ridgun | 1103 | What the walk that takes loops out knows of the statements of a list once it has met them: as made, whether they write or read an element and hold a loop that does; as written, the least depth of a statement that binds a label one of them leaves or goes back to, whether one returns, whether one touches a slot of lanes. A statement asks nothing again of the statements inside it, so each is met once (FR-COMP-047 point 11). |
-| type `Taking` | lir.ridgun | 1110 | The walk that takes loops out: the functions of the loops, the words of the widest call, the number of the next statement met (as the verifier numbers them), the slots set before each (`ls_before`), the depth of the list it is in, the depth of the statement that binds each label around it, and what it knows of the statements met so far in that list (`LoopFacts`). The statements made go beside it, not in it. |
-| `loops apart` | lir.ridgun | 1112 | A function of L with each statement that holds a loop over elements and can run alone taken out (the smallest such statement around each loop), and the functions of those statements. One walk of the verifier gives the slots set before each statement (`ls_before`), and one walk of the statements takes the loops out. |
-| `frame set` | lir.ridgun | 1120 | The block of words the calls of the loops taken out hand their slots through, in the slot after those of the function, set at its start (`FrameBlock`): one block for every call, as wide as the widest. |
-| `statement settled` | lir.ridgun | 1163 | A statement whose insides are done: when the statement made with its insides still holds a loop (`lf_loop`) and the statement as written can run alone (`loop stands alone`), the statement as written is taken out whole, the loops inside it with it, and is a call that writes no element. Both tests read what the walk knows of the statement, gathered as its insides were met. Why not a walk of its insides at each statement (as before): a statement inside k others was walked k + 1 times, n squared for a function of n statements that nest. A statement with no number of the verifier is a fault of stage 9. |
-| `loop stands alone` | lir.ridgun | 1177 | Whether a statement of depth d can run as a function of its own, by what the walk knows of it: it returns from nothing, every label it leaves or goes back to is bound by it or by a statement inside it (the least depth of such a binder is d or more), and it touches no slot of lanes. |
-| `loop reach within` | lir.ridgun | 1180 | Whether the least depth of a binder of the labels a statement leaves is d or more; true for a statement that leaves none. |
-| `loop facts none` | lir.ridgun | 1184 | What the walk knows of no statement. |
-| `loop facts of` | lir.ridgun | 1191 | What one statement is by itself: whether it writes an element, the depth of the statement that binds the label it leaves or goes back to, whether it leaves the function (a return, or a label nothing around it binds), and whether a slot it reads or sets holds lanes. |
-| `loop label reach` | lir.ridgun | 1196 | The depth of the statement that binds the label a `Leave` or an `Again` names. |
-| `loop label unbound` | lir.ridgun | 1202 | Whether a statement leaves or goes back to a label no statement around it binds: it leaves every statement, as a return does. |
-| `loop facts joined` | lir.ridgun | 1209 | What the walk knows of two lists met one after the other, or of the two arms of an `If`. |
-| `loop reach least` | lir.ridgun | 1212 | The lesser of two depths of binders, either of them none. |
-| `loop facts repeated` | lir.ridgun | 1220 | A loop: what its body is, and a loop over elements when its body writes or reads one. |
-| `loop call` | lir.ridgun | 1292 | In the caller: the slots handed in written into the block of words (its address in the slot after the others, `FrameBlock`), the call of the loop, the slots handed out read back. |
-| `stmts apart` | lir.ridgun | 1127 | The statements of a list with the loops taken out of them, in their order, and the walk after them, which knows of this list alone (`tk_facts`). |
-| `stmt apart` | lir.ridgun | 1132 | A statement met: one that holds no statements is put after those made, with what it is (`loop facts of`); one that holds them has its insides walked one level deeper, then is settled. The statements made go beside the walk, never in its record, so each is put after those before it in place: a list held in the record and given to the walk of the insides is held twice, and every statement after it copied the whole list. |
-| `return site` | lir.ridgun | 1223 | — |
-| type `LoopWays` | lir.ridgun | 1252 | What the call of a loop hands over, each a set: in, the slots it reads on a path that has not set them, and those set before it that it sets; out, of the slots it sets, those set on every way out. |
-| `slots handed` | lir.ridgun | 1254 | Given the slots set before the statement. In: the slots it reads on a path that has not set them (walked from nothing set, `ls_unset`), and those set before it that it sets, which keep their value on a way that does not set them. Out: of the slots it sets, those set on every way out when it starts with the slots in. A slot set on some ways only and nothing set before it, nothing after reads. |
-| `stmt sets` | lir.ridgun | 1264 | The slots a statement sets itself (not those of the statements inside it). |
-| `block places` | lir.ridgun | 1287 | The places of the block of words of a call of a loop: every slot handed in or out, in order. |
-| `loop fn` | lir.ridgun | 1300 | The function of loop k: the block in its slot 0, each slot of the caller one higher; it reads the slots handed in and writes back those handed out. |
-| `holds elements` | lir.ridgun | 1307 | — |
-| `number site` | lir.ridgun | 1310 | — |
-| `elem site` | lir.ridgun | 1318 | — |
+| `words text` | lir.ridgun | 664 | The text of L: every function, then the pool, an entry a line. |
+| `LSeen` | lir.ridgun | 684 | ── The verifier of L (07) ── Every label bound by one statement (`ls_labels`); every `Leave` names a `Block`, every `Again` a `Repeat`, around it; every slot below the frame and set before it is read on every path; every call of the runtime has the operands its row takes. `ls_unset`: the slots read on a path that has not set them; `ls_before`: the slots set before each statement met, by its number in the order of the walk (`ls_count` the next), the order `loops apart` meets them in. |
+| `SetPath` | lir.ridgun | 687 | A path of a function: the slots set on it, the same in the order it set them, the last first, and how many. |
+| `SetTrail` | lir.ridgun | 692 | The slots a path set, the last first, as a chain of links, each with a number no other link of the function has: the paths that part at a statement go on from one trail, so what a path holds is shared, and a list shared is copied when it grows; a chain shares what is before and grows in one step. Two trails are one from the first link of one number on. |
+| `EntryUse` | lir.ridgun | 695 | How an entry of the runtime is called: how many operands it takes, and whether a call of it may stand aside. |
+| `LScope` | lir.ridgun | 699 | — |
+| `verify l` | lir.ridgun | 701 | — |
+| `params set` | lir.ridgun | 707 | The slots a function holds at its start: its parameters. |
+| `seen from` | lir.ridgun | 711 | A walk that starts with the slots of `start` set. |
+| `stmts seen` | lir.ridgun | 724 | — |
+| `stmt seen` | lir.ridgun | 728 | A statement met, given its number, then walked. |
+| `slots noted` | lir.ridgun | 732 | The slots set before each statement that holds others, with those before s when it is one. |
+| `stmt walked` | lir.ridgun | 737 | — |
+| `held before` | lir.ridgun | 771 | The slot of a `SetOr` that held a value: a way out of its `rest` would leave that value to be read, which the operation may have written over. |
+| `rest seen` | lir.ridgun | 777 | The walk at the end of the `rest` of a `SetOr`, which has set its slot when a path comes here. |
+| `block seen` | lir.ridgun | 782 | — |
+| `falls out` | lir.ridgun | 790 | A path that reaches the end of a block goes on after it. |
+| `leave noted` | lir.ridgun | 795 | — |
+| `named in` | lir.ridgun | 800 | — |
+| `path ended` | lir.ridgun | 805 | — |
+| `label bound` | lir.ridgun | 809 | Label l bound by a statement: a fault when another statement of the function bound it before. |
+| `arms met` | lir.ridgun | 816 | The slots set on both arms; an arm that ended adds nothing. The second arm started from what the first found, so it holds the faults and the ways out of both. |
+| `WayOn` | lir.ridgun | 825 | The path a walk is on, and whether it ended: all that is asked of the walk before a statement that holds others once they are walked. It is taken out before, and the walk goes on whole with nobody else on it: its lists and maps grow in place, where a walk kept for after would have each copied inside. |
+| `way of` | lir.ridgun | 827 | The path a walk is on and whether it ended, taken out before the statements inside are walked. |
+| `paths met` | lir.ridgun | 833 | The walk that goes on where paths meet, the one that came last in front: with the slots every one of them set. With no path nothing goes on, and what follows is walked from `base`. The walk goes from the inside out and back, so a path that came before parted from what is met so far where that path went on alone: each link is left behind once, however many paths meet. |
+| `path joined` | lir.ridgun | 840 | The path of the walk met by another: of the slots it set since the two parted, those the other set too. What stands before that point is of both. |
+| `trail parted` | lir.ridgun | 851 | The slots of trail a, of n links, that stand after the last link it shares with trail b, of m, the first of them set first; and the trail the two share. |
+| `trail grown` | lir.ridgun | 859 | One link more on the trail of the walk, for slot k, which its set holds from here on. |
+| `added onto` | 865 | The slots of one set put into another. |  |
+| `both set` | lir.ridgun | 869 | — |
+| `set key` | lir.ridgun | 872 | — |
+| `operands read` | lir.ridgun | 875 | — |
+| `operand read` | lir.ridgun | 878 | — |
+| `slot given` | lir.ridgun | 888 | — |
+| `result given` | lir.ridgun | 895 | — |
+| `straight call` | lir.ridgun | 900 | A call of a function of the program where the statement stands aside: such a call keeps no register of its caller's. |
+| `rt count` | lir.ridgun | 907 | — |
+| `expr reads` | lir.ridgun | 914 | — |
+| `stmt operands` | lir.ridgun | 930 | The operands a statement reads itself (not those of the statements inside it); an address is its operand. |
+| `lanes set` | lir.ridgun | 956 | The form of lanes (ASSUMPTIONS A186): an operation on lanes sets a slot that holds lanes; any other value sets a slot that holds none, but a slot of lanes copied into one of the same lanes; the operands an operation reads as groups are slots that hold lanes, the lanes stored are a slot that holds them. |
+| `return checked` | 974 | What a function gives back (A189): the lanes it says, from a slot of those lanes; a word when it says none. |  |
+| `lanes form read` | lir.ridgun | 981 | — |
+| `lane operand read` | lir.ridgun | 984 | — |
+| `cond reads` | lir.ridgun | 989 | — |
+| `addr base` | lir.ridgun | 992 | — |
+| `SlotsTo` | lir.ridgun | 997 | Where the slots of a code go: each to its row of a table, one with no row being its own; or each some places on. |
+| `slot sent` | lir.ridgun | 1000 | Where slot k goes. |
+| `slots renamed` | lir.ridgun | 1007 | ── Slots renamed ── The statements with every slot sent where `to` says: those they set and those they read. |
+| `stmt renamed` | lir.ridgun | 1010 | — |
+| `expr renamed` | lir.ridgun | 1032 | — |
+| `cond renamed` | lir.ridgun | 1046 | — |
+| `addr renamed` | lir.ridgun | 1049 | — |
+| `operand renamed` | lir.ridgun | 1052 | — |
+| `result renamed` | lir.ridgun | 1058 | — |
+| `laid out` | compose.ridgun | 30 | The words of the program: L for each function and the pool. Functions of one code are one from here on (middle/opt/alike): what is left to do with a function is read from its code alone. Functions of one code are one from here on (middle/opt/alike): what is left to do with a function is read from its code alone. Functions of one code are one from here on (middle/opt/alike): what is left to do with a function is read from its code alone. Functions of one code are one from here on (middle/opt/alike): what is left to do with a function is read from its code alone. Functions of one code are one from here on (middle/opt/alike): what is left to do with a function is read from its code alone. |
+| `laid faults` | compose.ridgun | 38 | What the verifier of L finds in every function and in the functions a back end makes of it (`laid parts`). |
+| `laid text` | compose.ridgun | 45 | The text of L: every function, its slots in a frame as a generator that offers no register has them (back/lir/homes), then the pool, an entry a line. |
+| `names linked` | compose.ridgun | 57 | Every name of L given the number of what it names, between stage 9 and stage 10 (ADR-0015 rule 2): a symbol the hash of its module and words, an entry of the pool the hash of its content, so a part changes only when its own code does. |
+| `link faults` | compose.ridgun | 64 | Two functions, or two entries of the pool, whose link numbers meet: an internal error, never one symbol for two things. |
+| `values ir` | compose.ridgun | 34 | LLVM IR, one function for each number the runtime reads, and for each constructor of the program its header and the text of its name, a block of the pool. The runtime's `core/repr.ll` is this text for a program with no declaration of its own: the constructors of the types every program has. A member of a union is no constructor of a block: its value is the value it holds (ADR-0039). |
+| `l faults` | lir.ridgun | 716 | The faults of a function of L, each an internal error of stage 9 at the place of the declaration its function comes from; a function named as data of the pool is itself the fault. |
+| `holds loop` | lir.ridgun | 1063 | Whether statements hold a loop over the elements of tensors. |
+| `loop site` | lir.ridgun | 1066 | — |
+| type `LoopsTaken` | lir.ridgun | 1099 | A function of L with each statement that holds a loop over elements and can run alone taken out (the smallest such statement around each loop), and the functions of those statements: the caller sets a block of words at its start (`FrameBlock`), hands in the slots a statement reads before it sets them and those set before it that it sets, and reads back those it sets on every way out. |
+| type `LoopFacts` | lir.ridgun | 1107 | What the walk that takes loops out knows of the statements of a list once it has met them: as made, whether they write or read an element and hold a loop that does; as written, the least depth of a statement that binds a label one of them leaves or goes back to, whether one returns, whether one touches a slot of lanes. A statement asks nothing again of the statements inside it, so each is met once (FR-COMP-047 point 11). |
+| type `Taking` | lir.ridgun | 1114 | The walk that takes loops out: the functions of the loops, the words of the widest call, the number of the next statement met (as the verifier numbers them), the slots set before each (`ls_before`), the depth of the list it is in, the depth of the statement that binds each label around it, and what it knows of the statements met so far in that list (`LoopFacts`). The statements made go beside it, not in it. |
+| `loops apart` | lir.ridgun | 1116 | A function of L with each statement that holds a loop over elements and can run alone taken out (the smallest such statement around each loop), and the functions of those statements. One walk of the verifier gives the slots set before each statement (`ls_before`), and one walk of the statements takes the loops out. |
+| `frame set` | lir.ridgun | 1124 | The block of words the calls of the loops taken out hand their slots through, in the slot after those of the function, set at its start (`FrameBlock`): one block for every call, as wide as the widest. |
+| `statement settled` | lir.ridgun | 1167 | A statement whose insides are done: when the statement made with its insides still holds a loop (`lf_loop`) and the statement as written can run alone (`loop stands alone`), the statement as written is taken out whole, the loops inside it with it, and is a call that writes no element. Both tests read what the walk knows of the statement, gathered as its insides were met. Why not a walk of its insides at each statement (as before): a statement inside k others was walked k + 1 times, n squared for a function of n statements that nest. A statement with no number of the verifier is a fault of stage 9. |
+| `loop stands alone` | lir.ridgun | 1181 | Whether a statement of depth d can run as a function of its own, by what the walk knows of it: it returns from nothing, every label it leaves or goes back to is bound by it or by a statement inside it (the least depth of such a binder is d or more), and it touches no slot of lanes. |
+| `loop reach within` | lir.ridgun | 1184 | Whether the least depth of a binder of the labels a statement leaves is d or more; true for a statement that leaves none. |
+| `loop facts none` | lir.ridgun | 1188 | What the walk knows of no statement. |
+| `loop facts of` | lir.ridgun | 1195 | What one statement is by itself: whether it writes an element, the depth of the statement that binds the label it leaves or goes back to, whether it leaves the function (a return, or a label nothing around it binds), and whether a slot it reads or sets holds lanes. |
+| `loop label reach` | lir.ridgun | 1200 | The depth of the statement that binds the label a `Leave` or an `Again` names. |
+| `loop label unbound` | lir.ridgun | 1206 | Whether a statement leaves or goes back to a label no statement around it binds: it leaves every statement, as a return does. |
+| `loop facts joined` | lir.ridgun | 1213 | What the walk knows of two lists met one after the other, or of the two arms of an `If`. |
+| `loop reach least` | lir.ridgun | 1216 | The lesser of two depths of binders, either of them none. |
+| `loop facts repeated` | lir.ridgun | 1224 | A loop: what its body is, and a loop over elements when its body writes or reads one. |
+| `loop call` | lir.ridgun | 1296 | In the caller: the slots handed in written into the block of words (its address in the slot after the others, `FrameBlock`), the call of the loop, the slots handed out read back. |
+| `stmts apart` | lir.ridgun | 1131 | The statements of a list with the loops taken out of them, in their order, and the walk after them, which knows of this list alone (`tk_facts`). |
+| `stmt apart` | lir.ridgun | 1136 | A statement met: one that holds no statements is put after those made, with what it is (`loop facts of`); one that holds them has its insides walked one level deeper, then is settled. The statements made go beside the walk, never in its record, so each is put after those before it in place: a list held in the record and given to the walk of the insides is held twice, and every statement after it copied the whole list. |
+| `return site` | lir.ridgun | 1227 | — |
+| type `LoopWays` | lir.ridgun | 1256 | What the call of a loop hands over, each a set: in, the slots it reads on a path that has not set them, and those set before it that it sets; out, of the slots it sets, those set on every way out. |
+| `slots handed` | lir.ridgun | 1258 | Given the slots set before the statement. In: the slots it reads on a path that has not set them (walked from nothing set, `ls_unset`), and those set before it that it sets, which keep their value on a way that does not set them. Out: of the slots it sets, those set on every way out when it starts with the slots in. A slot set on some ways only and nothing set before it, nothing after reads. |
+| `stmt sets` | lir.ridgun | 1268 | The slots a statement sets itself (not those of the statements inside it). |
+| `block places` | lir.ridgun | 1291 | The places of the block of words of a call of a loop: every slot handed in or out, in order. |
+| `loop fn` | lir.ridgun | 1304 | The function of loop k: the block in its slot 0, each slot of the caller one higher; it reads the slots handed in and writes back those handed out. |
+| `holds elements` | lir.ridgun | 1311 | — |
+| `number site` | lir.ridgun | 1314 | — |
+| `elem site` | lir.ridgun | 1322 | — |
+| `laid parts` | lir.ridgun | 1348 | A function of L and, when it holds a loop over elements, the functions a back end makes of it by taking its loops apart (`loops apart`): the verifier reads each, so a function of a loop that reads or sets a slot it does not have is refused here, whatever the back end. |
 
 ## Elements and scalar operations in L (06, loops)
 

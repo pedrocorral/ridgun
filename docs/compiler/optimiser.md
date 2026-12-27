@@ -88,23 +88,15 @@ Stage 8 (design 06, 13, 16): M to M, for a target. The graph of calls, the openi
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `optimise` | 59 | The optimiser of M for a target: the variants the target never runs left out first (`variants run`, 16 R18), so no rewrite reads them; the loops made, joined and laned (`group code laned`), calls opened, identities applied, copies made and the versions of the rounds that call an operation until stable, the loops made, joined and laned again, writes in place guarded, rounds made, the unreached functions dropped, then every value given its holders. |
-| `group code laned` | 65 | The maps of scalar steps made loops (the closure it no longer reads would stand between two loops and keep them apart), the loops of one space joined, those of an operation laned, then the identities, in each function that has a loop (`worked loops`); before calls are opened and again after. |
-| `worked loops` | 71 | The tensors made for a loop made by it, the loops of one space joined, each value of a loop made once, those of an operation laned, and then the identities. All of these read a function its identities were applied to, which is what the passes before leave; so one with no loop is what it was. |
-| `has loops` | 76 | — |
-| `loop here` | 79 | — |
-| `open calls` | 97 | All calls opened (`open all`), then `versions given`, `bounded rounds` and `wide turns` once each, then all calls opened again (16 §2: `open all -> versions -> bounded rounds -> wide turns -> open all`). The first `open all` makes every `Loop` it can, and the calls of operations stay (the run chooses their code), so no round is bounded that a later pass would make a `Loop`, and a turn reads the calls of its operations before anything opens them; the second opens what the versions and turns left as calls. Two limits, declared: a round the second `open all` makes is not bounded and takes no turn (it keeps its tests); a round that could be a `Loop` only once its operations are opened is never one: its versions stay rounds, bounded and turned where they can be. |
-| `opened program` | 101 | All calls opened, then the rows of regions read as groups. |
-| `groups read` | 107 | The rows of a region that a function still reads as they lie, read as groups (`rows taken`, 16 R18), and its body settled. It cannot be undone, and a round that reads groups is no loop ever after; so no walk does it, where a call opened or a copy made later could still make the round one. The questions of an entry, the turns of several rows and the versions, which stand on those turns, read groups: so it is done before them. |
-| `owned program` | 121 | Every function with its holders: the parts of each value read before one of them is given to a function that may change it, as the modes of the program say, so that the value can give them up there; each call that keeps a value lending it; the lists held once at their last use given up to the functions that go over them (`program taking`, 16 R21); then the modes of the parameters read from the whole program, the holders by them, and the values the build knows to have one holder (16 R13). The modes stay with the program: the code is written by them, and the verifier reads it by them. Which functions take the items of a list is answered twice: first for the modes (`lists owned`), as a call gives a list up only to one that owns it, then where the code is written (`program taking`), once the reads are settled and the calls that keep a value lend it. The second decides the code. A list only the first names is owned by a function that reads its items as before and lets it go; one only the second names is lent by its callers, and the copy finds that it has another holder and reads it. Both are right and take nothing, so the program keeps the first (`cpm_owned`), the names of its copies say the second, and the dump of stage 8 prints both. The modes stay with the program: the code is written by them, and the verifier reads it by them. |
-| `rooms owned` | 134 | The parameters function f of p is to own though it keeps nothing of them: those whose block a value it makes could have, and the lists it goes over, by the numbers of the functions and of their parameters. |
-| `entry roots` | 140 | The names a run of the entry starts from: its `main`, or, for a library, every exported function. |
-| `main of` | 146 | The `main` of the file the build starts at, when it has one. |
-| `file roots` | 153 | Every function the root module of the file declares, as roots: `ridgunc steps` tells each one (E409). |
-| `written in` | 158 | A row of a function of the root module, as a root. |
-| `exported roots` | 163 | The names of the exported functions of a library, the roots of its run. |
-| `export of row` | 166 | The name of a row's function when it is a function marked as exported, else none. |
-| `optimised faults` | 179 | What the verifiers of M find in the program stage 8 gives: the form of every function, a comparison left undecided, how it holds each real, who calls a function that knows what its entry asked, the items of each list a function owns, and the holders of every value on every path, by the modes `own` decided (`mp_modes`). They are not worked out again from the code: why a parameter is owned (a part kept, a block a later value could hold) is no longer in it once its parts are given up, so a second reading could only guess; and one table read for the function that calls and the one called finds each place where the code of either does not do what was decided. Where the handle of a range may go is a rule of this M and of none before it: as the library writes it, the function that gives the rest of a part back holds the handle, until `open calls` has given each function handed a known function its own copy. |
+| `optimise` | 52 | The optimiser of M for a target: the variants the target never runs left out first (`variants run`, 16 R18), so no rewrite reads them; the loops made, joined and laned (`group code laned`), calls opened, identities applied, copies made and the versions of the rounds that call an operation until stable, the loops made, joined and laned again, writes in place guarded, rounds made, the unreached functions dropped, then every value given its holders. |
+| `group code laned` | 58 | The maps of scalar steps made loops (the closure it no longer reads would stand between two loops and keep them apart), the loops of one space joined, those of an operation laned, then the identities, in each function that has a loop (`worked loops`); before calls are opened and again after. |
+| `worked loops` | 64 | The tensors made for a loop made by it, the loops of one space joined, each value of a loop made once, those of an operation laned, and then the identities. All of these read a function its identities were applied to, which is what the passes before leave; so one with no loop is what it was. |
+| `open calls` | 82 | All calls opened (`open all`), then `versions given`, `bounded rounds` and `wide turns` once each, then all calls opened again (16 §2: `open all -> versions -> bounded rounds -> wide turns -> open all`). The first `open all` makes every `Loop` it can, and the calls of operations stay (the run chooses their code), so no round is bounded that a later pass would make a `Loop`, and a turn reads the calls of its operations before anything opens them; the second opens what the versions and turns left as calls. Two limits, declared: a round the second `open all` makes is not bounded and takes no turn (it keeps its tests); a round that could be a `Loop` only once its operations are opened is never one: its versions stay rounds, bounded and turned where they can be. |
+| `opened program` | 86 | All calls opened, then the rows of regions read as groups. |
+| `groups read` | 92 | The rows of a region that a function still reads as they lie, read as groups (`rows taken`, 16 R18), and its body settled. It cannot be undone, and a round that reads groups is no loop ever after; so no walk does it, where a call opened or a copy made later could still make the round one. The questions of an entry, the turns of several rows and the versions, which stand on those turns, read groups: so it is done before them. |
+| `groups in` | 96 | One function with the rows it works on read as groups and its body settled; as it was where it has none. |
+| `owned program` | 112 | Every function with its holders: the parts of each value read before one of them is given to a function that may change it, as the modes of the program say, so that the value can give them up there; each call that keeps a value lending it; the lists held once at their last use given up to the functions that go over them (`program taking`, 16 R21); then the modes of the parameters read from the whole program, the holders by them, and the values the build knows to have one holder (16 R13). The modes stay with the program: the code is written by them, and the verifier reads it by them. Which functions take the items of a list is answered twice: first for the modes (`lists owned`), as a call gives a list up only to one that owns it, then where the code is written (`program taking`), once the reads are settled and the calls that keep a value lend it. The second decides the code. A list only the first names is owned by a function that reads its items as before and lets it go; one only the second names is lent by its callers, and the copy finds that it has another holder and reads it. Both are right and take nothing, so the program keeps the first (`cpm_owned`), the names of its copies say the second, and the dump of stage 8 prints both. The modes stay with the program: the code is written by them, and the verifier reads it by them. |
+| `optimised faults` | 131 | What the verifiers of M find in the program stage 8 gives: the form of every function, a comparison left undecided, how it holds each real, who calls a function that knows what its entry asked, the items of each list a function owns, and the holders of every value on every path, by the modes `own` decided (`mp_modes`). They are not worked out again from the code: why a parameter is owned (a part kept, a block a later value could hold) is no longer in it once its parts are given up, so a second reading could only guess; and one table read for the function that calls and the one called finds each place where the code of either does not do what was decided. Where the handle of a range may go is a rule of this M and of none before it: as the library writes it, the function that gives the rest of a part back holds the handle, until `open calls` has given each function handed a known function its own copy. |
 
 ## `lib/middle/opt/counts.ridgun` (1855 lines)
 
@@ -1943,30 +1935,32 @@ A step of a loop names the steps before it by their numbers; joined, each is ren
 | `arg moved` | 1478 | A value a step of the loop of a round reads: an earlier step of that loop, moved past those of the round; or what every round has. A word the round works out for its row is none of these. | 1.1.68.165 |
 | `number staying` | 1488 | A number the same in every round, by the atom that holds it before the loop. | 1.1.68.165 |
 | `size said` | 1496 | The size of an axis of a row a region gives, the count of that axis of the region; and of a tensor every round has, read once before the loop. | 1.1.68.165 |
-| `scalar arg` | 1508 | 1313 | — |
-| `scalar args` | 1519 | 1322 | — |
-| `arg joined` | 1522 | 1325 | — |
-| `arg of` | 1529 | 1332 | — |
-| `arg type` | 1532 | 1335 | — |
-| `stepped` | 1537 | 1340 | Row k on the atoms xs, bound to q: a step, when the row is one of the table of scalar operations and reads its operands as words of 64 bits (`word row`). |
-| `word row` | 1548 | 1351 | Whether row o on operands held as t is the same row at the kind of the steps: every row on whole numbers; on truth values, the rows that keep 0 and 1 (`not` of 1 is no truth value at 64 bits). |
-| `truth row` | 1565 | 1362 | — |
-| `word held` | 1585 | 1382 | — |
-| `value bound` | 1602 | 1393 | — |
-| `step added` | 1605 | 1396 | — |
-| `params bound` | 1608 | 1399 | — |
-| `param bound` | 1617 | 1408 | A parameter of a join bound to the value an arm gives it. Every value a part binds is a word, so a parameter held as a counted value (an element of the kind a copy for kinds put in place, still counted in the types it copies, 16 R17) is that word, an Int. |
-| `switch chosen` | 1629 | 1418 | A choice of a whole number or a truth value: the steps of every arm, then the value of the first arm whose test holds; the arms end alike (all give the value of the function, or all go on to one join with as many values). |
-| `arms kept` | 1639 | 1428 | The arms of a choice computed, when none of them writes or has a loop: every arm is computed, so a write in one would be done whichever arm the test takes. |
-| `armed` | 1646 | 1435 | The arm of the default, or of the last case when there is none, and every other case with the number its test reads; Nothing when a test reads no whole number or truth value. |
-| `tested arms` | 1656 | 1445 | — |
-| `arm tested` | 1659 | 1448 | — |
-| `test number` | 1666 | 1455 | — |
-| `truth word` | 1678 | 1467 | — |
-| `arm chosen` | 1685 | 1474 | Case (k, body) before the value chosen so far: its steps after those so far, then each of its values when the value tested is k, else the value so far. |
-| `values chosen` | 1693 | 1482 | — |
-| `value chosen` | 1696 | 1485 | — |
-| `chosen` | 1702 | 1491 | a when the truth value c is 1, b when it is 0, with no jump: b xor ((a xor b) * c), three rows of the table every generator writes (ASSUMPTIONS A160). |
+| `scalar arg` | 1507 | 1313 | — |
+| `scalar args` | 1518 | 1322 | — |
+| `arg joined` | 1521 | 1325 | — |
+| `arg of` | 1528 | 1332 | — |
+| `arg type` | 1531 | 1335 | — |
+| `stepped` | 1536 | 1340 | Row k on the atoms xs, bound to q: a step, when the row is one of the table of scalar operations and reads its operands as words of 64 bits (`word row`). |
+| `word row` | 1547 | 1351 | Whether row o on operands held as t is the same row at the kind of the steps: every row on whole numbers; on truth values, the rows that keep 0 and 1 (`not` of 1 is no truth value at 64 bits). |
+| `truth row` | 1564 | 1362 | — |
+| `word held` | 1584 | 1382 | — |
+| `value bound` | 1601 | 1393 | — |
+| `step added` | 1604 | 1396 | — |
+| `params bound` | 1607 | 1399 | — |
+| `param bound` | 1616 | 1408 | A parameter of a join bound to the value an arm gives it. Every value a part binds is a word, so a parameter held as a counted value (an element of the kind a copy for kinds put in place, still counted in the types it copies, 16 R17) is that word, an Int. |
+| `switch chosen` | 1628 | 1418 | A choice of a whole number or a truth value: the steps of every arm, then the value of the first arm whose test holds; the arms end alike (all give the value of the function, or all go on to one join with as many values). |
+| `arms kept` | 1638 | 1428 | The arms of a choice computed, when none of them writes or has a loop: every arm is computed, so a write in one would be done whichever arm the test takes. |
+| `armed` | 1645 | 1435 | The arm of the default, or of the last case when there is none, and every other case with the number its test reads; Nothing when a test reads no whole number or truth value. |
+| `tested arms` | 1655 | 1445 | — |
+| `arm tested` | 1658 | 1448 | — |
+| `test number` | 1665 | 1455 | — |
+| `truth word` | 1677 | 1467 | — |
+| `arm chosen` | 1684 | 1474 | Case (k, body) before the value chosen so far: its steps after those so far, then each of its values when the value tested is k, else the value so far. |
+| `values chosen` | 1692 | 1482 | — |
+| `value chosen` | 1695 | 1485 | — |
+| `chosen` | 1701 | 1491 | a when the truth value c is 1, b when it is 0, with no jump: b xor ((a xor b) * c), three rows of the table every generator writes (ASSUMPTIONS A160). |
+| `has loops` | 1706 | — | 1.1.68.165 |
+| `loop here` | 1709 | — | 1.1.68.165 |
 
 ## Why a round its count bounds asks its conditions once, before it (16 R19)
 
@@ -2784,3 +2778,17 @@ A list at its last use gives its items up to the function that goes over it (16 
 | `copy unwritten` | 961 | Whether the copy of a node stands and the program does not have it. |
 | `calls opened` | 965 | A function with each such call given to the function that asks the list, with its number; none when it has no such call. |
 | `name opened` | 972 | The name of the function a call is given to. |
+| `rooms owned` | 979 | The parameters function f of p is to own though it keeps nothing of them: those whose block a value it makes could have, and the lists it goes over, by the numbers of the functions and of their parameters. |
+
+## `lib/middle/opt/roots.ridgun` (48 lines)
+
+The functions a program is reached from, as the rows declare them: its `main`, what a library exports, or every function of the file the build starts at. Asked by the driver before stage 7. The names a run of the entry starts from: its `main`, or, for a library, every exported function. The `main` of the file the build starts at, when it has one.
+
+| Function or type | Line | What it does |
+|---|---|---|
+| `entry roots` | 18 | The names a run of the entry starts from: its `main`, or, for a library, every exported function. |
+| `main of` | 24 | The `main` of the file the build starts at, when it has one. |
+| `exported roots` | 29 | — |
+| `export of row` | 32 | — |
+| `file roots` | 39 | The names `ridgunc steps` starts from: every function written in the file the build starts at, reached from its `main` or not, so each that calls itself has its line (FR-COMP-047 point 14). |
+| `written in` | 44 | — |

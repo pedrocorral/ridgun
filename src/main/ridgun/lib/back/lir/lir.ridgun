@@ -660,6 +660,10 @@ fn :: pool text SymNames PoolItem => String
         | PoolForm k ms => "form name pool{k} marks [" + (str join (ms map (m => "{m}")) " ") + "]"
         | PoolCtor h k => "block {h} form pool{k}"
 
+-- The text of L: every function, then the pool, an entry a line.
+fn :: words text SymNames (Int => String) Words => String
+      words text name entry ws =  str join (((words_fns ws) map (f => printed l name entry f)) :: ((words_pool ws) map (ki => "pool{place index ki} = {pool text name (place item ki)}"))) (char from code 10)
+
 -- ── The verifier of L (07) ──
 -- Every label is bound by one statement of its function; every `Leave` names a `Block`, and every
 -- `Again` a `Repeat`, around it; every slot is below the
@@ -1337,3 +1341,13 @@ fn :: elem site LStmt => [Bool]
         | TailPtr _ _ => []
         | Trap _ => []
         | Fault _ => []
+
+-- A function of L and, when it holds a loop over elements, the functions a back end makes of it by
+-- taking its loops apart (`loops apart`): the verifier reads each, so a function of a loop that
+-- reads or sets a slot it does not have is refused here, whatever the back end.
+fn :: laid parts LFn => [LFn]
+      laid parts f =
+        | holds loop (lfn_body f) =>
+          apart = loops apart f
+          [f, ap_fn apart] :: (ap_loops apart)
+        | otherwise => [f]

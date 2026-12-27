@@ -1914,3 +1914,19 @@ fn :: held left Solve Posed => Solve
         | OnTensor _ _ _ => s
         | Regroup _ _ _ _ => s
         | OnLetters _ _ _ _ => s
+
+-- A round (11-compose-types): the constraints woken at the least node are taken and each is run,
+-- until none is left.
+-- A held constraint waits on its unknowns, so only a binding that can change its verdict runs it
+-- again: the work of a function is its constraints and its bindings, never rounds times constraints
+-- held. A constraint woken is a fact not yet read, so a round never ends with one.
+fn :: round Solve Known => Solve
+      round s kn =  (take woken s) ->
+        | ([], s1) => s1
+        | (cs, s1) => round (cs fold (acc c => constraint met kn (held off acc c) c) s1) kn
+
+-- Whether the name read at node k is a product of the algebra of indices, once the solving has said it.
+fn :: algebra meant Solve Int => Maybe Bool
+      algebra meant s k =  meta find (sv_meant s) (At k 0)
+
+-- ── What the stage reads of the symbols ──

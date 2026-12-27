@@ -33,26 +33,25 @@ type SharedWord = swd_first: String, swd_second: String, swd_syms: [Sym]
 -- What the texts are asked of: every word of a template, and the words that go on.
 type NameTables = ntb_words: KeyMap String (), ntb_onward: Onwards
 
--- The diagnostics written so far, the last first, with the shared words of each section that has an error.
-type Texts = txt_sections: KeyMap Int (KeyMap String Onward), txt_said: [Diag]
+-- What the texts have found so far: what they are asked of, made when the first of them waits, and the shared words of each
+-- section that has an error.
+type Texts = txt_tables: Maybe NameTables, txt_sections: KeyMap Int (KeyMap String Onward)
 
 -- What the reader gives, with a diagnostic made of each error whose text waits, where it stands: what stage 4 gives has none
 -- left.
 fn :: texts asked Templates (Out Saying A) => Out Diag A
-      texts asked tt o =
-        | list any (sayings o) (s => waits s) =>
-          tables = NameTables (words known tt) (onwards of tt)
-          done = (sayings o) fold (acc s => one said tables acc s) (Texts MapEmpty [])
-          faults (list reverse (txt_said done)) (value o)
-        | otherwise => faults (said here o) (value o)
+      texts asked tt o =  o told along (Texts Nothing MapEmpty) (found s => one said tt found s)
 
-fn :: one said NameTables Texts Saying => Texts
-      one said _ acc (Said d) =  acc with txt_said = [d] :: (txt_said acc)
-      one said tables acc (Waits u) =
-        here = (key map find (txt_sections acc) (unr_section u)) ->
+fn :: one said Templates Texts Saying => Texts Diag
+      one said _ found (Said d) =  (found, d)
+      one said tt found (Waits u) =
+        tables = (txt_tables found) ->
+          | Some x => x
+          | Nothing => NameTables (words known tt) (onwards of tt)
+        here = (key map find (txt_sections found) (unr_section u)) ->
           | Some x => x
           | Nothing => words shared (ntb_onward tables) (trie_sight (unr_names u))
-        Texts (key map put (txt_sections acc) (unr_section u) here) ([text whole u (out of place u (ntb_words tables)) (going on u (ntb_onward tables) here)] :: (txt_said acc))
+        (Texts (Some tables) (key map put (txt_sections found) (unr_section u) here), text whole u (out of place u (ntb_words tables)) (going on u (ntb_onward tables) here))
 
 -- Where the reading fails after the head: at the first word that is no name of the scope and no
 -- local. A word of no name at all is said so; a word some name has, with the words of names all in the

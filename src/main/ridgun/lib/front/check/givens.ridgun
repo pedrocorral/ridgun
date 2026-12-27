@@ -1,0 +1,243 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/check/givens.ridgun
+-- What stage 5 reads of the symbols and of the registry, once for a program and before its first
+-- function (11): the types its equations name, the rows of each operator, the makers of agents, the
+-- members of each union, which parameters of a type follow a member (ADR-0039 rule 4), the
+-- constructors of each kind of quota.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: givens
+
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.compose
+import common.graph
+import common.builtins
+import front.meaning.types
+import front.meaning.declare
+import front.meaning.core
+import front.meaning.sigs
+import front.check.unify
+import front.check.equations
+import front.check.constructors
+
+-- What stage 5 reads of the table: the types the language names, and the rows that act on them.
+fn :: known of Rows Signed => Out Diag Known
+      known of r sd =  (list type of r, type of word r tensor type word, prim of r "Bool", prim of r "String", prim of r "Int", prim of r "Real", prim of r "Char") ->
+        | (Some l, Some t, Some b, Some st, Some i, Some re, Some ch) => plain (Known sd l t b st i (TTuple []) [i] [re] [st, ch] ((element types) map (en => read pair r en)) (makers of r) (members told sd) (held types sd) (follows by type sd l) (scope ctors r sd) (rows written r (elements listed)) (lists of r) (lanes of r) (regroups of r i) r (mappings of r) (met notes r))
+        | otherwise => faults [ice "check" (Span (File 0) 0 0) "the built-ins lack a type stage 5 reads"] (Known sd (Sym 0) (Sym 0) TError TError TError TError [] [] [] [] [] MapEmpty MapEmpty MapEmpty [] [] [] [] [] r MapEmpty [])
+
+-- The rows of each operator, by the symbol the operator is read by: each with its type, as its row
+-- signs it (`typed rows`).
+fn :: operators typed Rows Signed => KeyMap Int [(Sym, Type)]
+      operators typed r sd =  (called operators) fold (m o => rows noted sd m (rows of operator r o)) MapEmpty
+
+fn :: rows noted Signed (KeyMap Int [(Sym, Type)]) (Maybe (Sym, [Sym])) => KeyMap Int [(Sym, Type)]
+      rows noted sd m (Some (s, ys)) =  key map put m (sym number s) (ys fold (acc y => acc :: (row signed sd y)) [])
+      rows noted _ m Nothing =  m
+
+fn :: row signed Signed Sym => [(Sym, Type)]
+      row signed sd y =  (row sigs sd y) map (g => (y, TFun (sig_params g) (sig_result g)))
+
+-- The rows of `listed groups`, each with the place of the list that gives the size of its group.
+fn :: lists of Rows => [(Sym, Int)]
+      lists of r =  (listed groups) fold (acc wi => acc :: (pick rows r wi)) []
+
+-- The type of each lane of a group, with its bits (`group elements`).
+fn :: lanes of Rows => [(Type, Int)]
+      lanes of r =  (group elements) fold (acc w => acc :: (lane row r w)) []
+
+fn :: lane row Rows GroupWord => [(Type, Int)]
+      lane row r w =  (type of word r (gw_word w)) ->
+        | Some s => [(TCon s [], gw_bits w)]
+        | Nothing => []
+
+-- The rows of `group conversions`, each with the type of the lanes of the group it gives; i is the
+-- type of whole numbers, the lane of `u64`.
+fn :: regroups of Rows Type => [(Sym, Type)]
+      regroups of r i =  (group widths) fold (acc wt => acc :: (regroup rows r i wt)) []
+
+fn :: regroup rows Rows Type (String, RowType) => [(Sym, Type)]
+      regroup rows r i (w, t) =  (width lane r i t) ->
+        | Some l => (rows written r (group as name w)) map (s => (s, l))
+        | Nothing => []
+
+fn :: width lane Rows Type RowType => Maybe Type
+      width lane r i t =  t ->
+        | WInt => Some i
+        | WNamed n [] => (type of word r n) ->
+          | Some s => Some (TCon s [])
+          | Nothing => Nothing
+        | otherwise => Nothing
+
+fn :: pick rows Rows (String, Int) => [(Sym, Int)]
+      pick rows r (w, i) =  (rows written r w) map (s => (s, i))
+
+-- The notes of the registry whose two types are rows of the program (`type notes`).
+fn :: met notes Rows => [MetNote]
+      met notes r =  (type notes) fold (acc gaw => acc :: (met note r gaw)) []
+
+fn :: met note Rows (String, String, String) => [MetNote]
+      met note r (given, asked, words) =  (type of word r given, type of word r asked) ->
+        | (Some g, Some a) => [MetNote g a words]
+        | otherwise => []
+
+-- The agent forms of the registry, each with its row and the type of what it makes.
+fn :: makers of Rows => [Maker]
+      makers of r =  (form rows) fold (acc f => acc :: (maker row r f)) []
+
+fn :: maker row Rows FormRow => [Maker]
+      maker row r (AgentRow k) =  (decl keyed r (form row key (AgentRow k)), made type r k) ->
+        | (Some f, Some t) => [Maker k f t]
+        | otherwise => []
+      maker row _ TextOfValue =  []
+      maker row _ TextJoin =  []
+      maker row _ ValuesSame =  []
+      maker row _ ValuesApart =  []
+
+-- The type symbol of what an agent form makes, by the type the registry writes for it.
+fn :: made type Rows AgentKind => Maybe Sym
+      made type r k =  (made row type k) ->
+        | WNamed w _ => type of word r w
+        | WInt => Nothing
+        | WReal => Nothing
+        | WChar => Nothing
+        | WString => Nothing
+        | WBool => Nothing
+        | WUnit => Nothing
+        | WList _ => Nothing
+        | WTuple _ => Nothing
+        | WTensor _ _ => Nothing
+        | WRest _ => Nothing
+        | WFun _ _ => Nothing
+        | WVar _ => Nothing
+        | WOneOf _ => Nothing
+        | WAny => Nothing
+
+fn :: made row type AgentKind => RowType
+      made row type AgentOfStep =  any agent ty
+      made row type AgentOfSink =  any sink agent ty
+
+fn :: read pair Rows (RowType, RowType) => Type Type
+      read pair r (e, n) =  (prim named r e, prim named r n)
+
+-- A type of the registry with no parameters by the type it writes: a primitive, or a type named.
+fn :: prim named Rows RowType => Type
+      prim named r (WNamed w []) =  prim or error (prim of r w)
+      prim named r t =  (prim word t) ->
+        | Some w => prim or error (prim of r w)
+        | Nothing => TError
+
+fn :: prim or error (Maybe Type) => Type
+      prim or error (Some t) =  t
+      prim or error Nothing =  TError
+
+-- The members of each union, in the order they are declared (`grouped` puts each before those it has).
+fn :: members told Signed => KeyMap Int UnionMembers
+      members told sd =
+        by = (list reverse (key map pairs (signed_members sd))) fold (acc kb => member of union sd acc kb) MapEmpty
+        (key map pairs by) fold (acc um => key map put acc (first of pair um) (union told sd by (second of pair um))) MapEmpty
+
+fn :: member of union Signed (KeyMap Int [Int]) (Int, ()) => KeyMap Int [Int]
+      member of union sd acc (k, _) =  (key map find (signed_owners sd) k) ->
+        | Some u => key map grouped acc u k
+        | Nothing => acc
+
+fn :: union told Signed (KeyMap Int [Int]) [Int] => UnionMembers
+      union told sd by ms =
+        held = ms fold (acc k => (type of member sd k) fold (inner t => key map put first inner t k) acc) MapEmpty
+        UnionMembers held (ms filter (k => list any (type of member sd k) (t => key map has by t))) ms
+
+-- The type a member holds, by its number: none for one with no signature.
+fn :: type of member Signed Int => [Int]
+      type of member sd k =  (key map find (signed_rows sd) k) ->
+        | Some sgn => (sig_params (sign_sig sgn)) ->
+          | ((TCon (Sym t) _):[]) => [t]
+          | otherwise => []
+        | Nothing => []
+
+fn :: held types Signed => KeyMap Int ()
+      held types sd =  (key map pairs (signed_members sd)) fold (acc kb => (type of member sd (first of pair kb)) fold (inner t => key map put inner t ()) acc) MapEmpty
+
+-- What a place in a part rests on: it follows a member when each parameter it is given to does, by the type and
+-- the place of each; or it never does.
+type StandsBy = StandsFixed | StandsBy [(Int, Int)]
+
+-- The parameters that never follow; and by the type of a parameter, those that rest on it, each with its place.
+type ParamsStood = pst_fixed: [(Int, Int)], pst_rests: KeyMap Int [(Int, (Int, Int))]
+
+-- For each type whose values are made of parts, whether each of its parameters follows a member (ADR-0039
+-- rule 4: `Result T ReplyErr` holds where `Result T AppErr` is expected): the types some constructor makes, and
+-- the list, whose parts are its items. A parameter that stands in a function type, in a tensor or in a type made of
+-- no parts (`Agent`) does not follow, for the member would be given a value of another; nor does one that stands
+-- where a parameter that does not follow is given. So each parameter is a node, and what the first ones reach is lost.
+fn :: follows by type Signed Sym => KeyMap Int [Bool]
+      follows by type sd (Sym l) =
+        made = (key map pairs (signed_owners sd)) fold (acc kt => params counted sd acc kt) (key map put MapEmpty l 1)
+        stood = (key map pairs (signed_owners sd)) fold (acc kt => parts stood sd made acc kt) (ParamsStood [] MapEmpty)
+        lost = (closure from (pst_fixed stood) (x => x) (x y => param before x y) (_ x => x) (x => params resting stood x)) fold (m tj => key map put under m (first of pair tj) (second of pair tj) ()) MapEmpty
+        (key map pairs made) fold (acc tn => key map put acc (first of pair tn) ((int range 0 (second of pair tn) []) map (j => not (key map has (key map table lost (first of pair tn)) j)))) MapEmpty
+
+fn :: params counted Signed (KeyMap Int Int) (Int, Int) => KeyMap Int Int
+      params counted sd acc (k, t) =  (key map find (signed_rows sd) k) ->
+        | Some g => key map put acc t (params of made (sig_result (sign_sig g)))
+        | Nothing => acc
+
+fn :: parts stood Signed (KeyMap Int Int) ParamsStood (Int, Int) => ParamsStood
+      parts stood sd made acc (k, t) =  (key map find (signed_rows sd) k) ->
+        | Some g => (hand down ((sig_params (sign_sig g)) map (x => (x, StandsBy []))) (x v => places under made x v) (x v => param stands x v)) fold (st jv => param stood t st jv) acc
+        | Nothing => acc
+
+fn :: places under (KeyMap Int Int) Type StandsBy => [(Type, StandsBy)]
+      places under made x why =  (x, why) ->
+        | (TCon (Sym d) ts, StandsBy on) and key map has made d => (with places ts) map (jx => (place item jx, StandsBy (on :: [(d, place index jx)])))
+        | (TTuple ts, _) => ts map (y => (y, why))
+        | (y, _) => (inner types y) map (z => (z, StandsFixed))
+
+fn :: param stands Type StandsBy => [(Int, StandsBy)]
+      param stands x why =  x ->
+        | TVar j => [(j, why)]
+        | otherwise => []
+
+fn :: param stood Int ParamsStood (Int, StandsBy) => ParamsStood
+      param stood t st (j, why) =  why ->
+        | StandsFixed => st with pst_fixed = (pst_fixed st) :: [(t, j)]
+        | StandsBy on => st with pst_rests = on fold (m di => key map grouped m (first of pair di) (second of pair di, (t, j))) (pst_rests st)
+
+fn :: params resting ParamsStood (Int, Int) => [(Int, Int)]
+      params resting st (d, i) =  ((key map group (pst_rests st) d) filter (ix => (first of pair ix) == i)) map (ix => second of pair ix)
+
+fn :: param before (Int, Int) (Int, Int) => Bool
+      param before (a, b) (c, d) =  a < c or (a == c and b < d)
+
+fn :: params of made Type => Int
+      params of made (TCon _ ts) =  list len ts
+      params of made (TFun _ _) =  0
+      params of made (TTuple _) =  0
+      params of made (TTensor _ _ _) =  0
+      params of made (TVar _) =  0
+      params of made (TMeta _) =  0
+      params of made TError =  0
+      params of made TLeftOut =  0
+
+-- For each kind of quota whose value is made of two constructors, the constructors of those names
+-- (ASSUMPTIONS A127).
+fn :: scope ctors Rows Signed => [(ScopeKind, Callee, Callee)]
+      scope ctors r sd =  (quota kinds) fold (acc k => acc :: (scope ctor pair r sd k)) []
+
+fn :: scope ctor pair Rows Signed ScopeKind => [(ScopeKind, Callee, Callee)]
+      scope ctor pair r sd k =  (scope wraps k) ->
+        | Some (held, over) => [(k, CallAmong (ctors named r sd held), CallAmong (ctors named r sd over))]
+        | Nothing => []
+
+-- The rows of the registry written for a built-in of that name.
+fn :: rows written Rows String => [Sym]
+      rows written r w =  (key map pairs (rows_decls r)) fold (acc kd => row if written w acc kd) []
+
+fn :: row if written String [Sym] (Int, Decl) => [Sym]
+      row if written w acc (k, d) =
+        | (written name (decl_written d)) == Some w => acc :: [Sym k]
+        | otherwise => acc

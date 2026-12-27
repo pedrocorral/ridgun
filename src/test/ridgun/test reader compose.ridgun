@@ -878,7 +878,9 @@ fn :: e42 => Int
         h = same text (probe diags "fn :: probe [[Int]] => [Int]\n      probe xs =  xs map ([a] => a)\n") "a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | otherwise => ...)'; a function type '(A => B)' is written in a signature" "e42 a list as a lambda parameter is the one fault said, its name bound"
         k = same text (probe diags "fn :: probe [(Int, Int)] => [Int]\n      probe xs =  xs map ((a, _) => a)\n") "" "e42 a tuple of a name and _ as a lambda parameter"
         m = same text (probe diags "fn :: probe [Int] => [Int]\n      probe xs =  xs map (Conn => 1)\n") "a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | otherwise => ...)'; a function type '(A => B)' is written in a signature" "e42 a capital word no constructor has, as a lambda parameter, is the fault of the lambda"
-        a + b + c + d + e + f + g + h + k + m
+        n = same text (probe diags "fn :: probe Opt => Int\n      probe (Has x -> Nope) =  0\n") "a pipe stands where a pattern stands: a pattern names the parts of a value, it gives none on" "e42 a pipe in a pattern"
+        p = same text (probe diags "fn :: probe Opt => Int\n      probe (1 2) =  0\n") "a pattern applies only a constructor to its parts: this follows a part that is no constructor" "e42 a part after one that is no constructor"
+        a + b + c + d + e + f + g + h + k + m + n + p
 
 fn :: e30 => Int
       e30 =

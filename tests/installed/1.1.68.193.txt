@@ -1,0 +1,16 @@
+check 55dbc7b7330ef8b088cff74ac2256a0476e60bc151e305e1e60adbdca068e208 units 1 376 2026-12-27T19:38:32
+fails 55dbc7b7330ef8b088cff74ac2256a0476e60bc151e305e1e60adbdca068e208 units [FAIL] e42 a part after one that is no constructor: got '', want 'a pattern applies only a constructor to its parts: this follows a part that is no constructor'
+fails 55dbc7b7330ef8b088cff74ac2256a0476e60bc151e305e1e60adbdca068e208 units [FAIL] test reader compose: 1
+check 55dbc7b7330ef8b088cff74ac2256a0476e60bc151e305e1e60adbdca068e208 units 0 399 2026-12-27T19:50:41
+check 55dbc7b7330ef8b088cff74ac2256a0476e60bc151e305e1e60adbdca068e208 newcases 1 5 2026-12-27T19:50:46
+fails 55dbc7b7330ef8b088cff74ac2256a0476e60bc151e305e1e60adbdca068e208 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 1 rc=0: same: True
+fails 55dbc7b7330ef8b088cff74ac2256a0476e60bc151e305e1e60adbdca068e208 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 2 rc=0: same: True
+fails 55dbc7b7330ef8b088cff74ac2256a0476e60bc151e305e1e60adbdca068e208 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 3 rc=0: same: True
+fails 55dbc7b7330ef8b088cff74ac2256a0476e60bc151e305e1e60adbdca068e208 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 4 rc=0: same: True
+fails 55dbc7b7330ef8b088cff74ac2256a0476e60bc151e305e1e60adbdca068e208 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 level 1 rc=0: same: True
+ended 55dbc7b7330ef8b088cff74ac2256a0476e60bc151e305e1e60adbdca068e208 newcases 5 5
+check 55dbc7b7330ef8b088cff74ac2256a0476e60bc151e305e1e60adbdca068e208 trial 0 1195 2026-12-27T20:10:41
+check 55dbc7b7330ef8b088cff74ac2256a0476e60bc151e305e1e60adbdca068e208 lint 0 33 2026-12-27T20:11:14
+check 55dbc7b7330ef8b088cff74ac2256a0476e60bc151e305e1e60adbdca068e208 design-names 0 3 2026-12-27T20:11:17
+check 55dbc7b7330ef8b088cff74ac2256a0476e60bc151e305e1e60adbdca068e208 stable 0 3 2026-12-27T20:17:51
+check 55dbc7b7330ef8b088cff74ac2256a0476e60bc151e305e1e60adbdca068e208 stable-history 0 27 2026-12-27T20:18:18

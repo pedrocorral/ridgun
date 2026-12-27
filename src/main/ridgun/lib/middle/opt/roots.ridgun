@@ -1,0 +1,47 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/roots.ridgun
+-- The functions a program is reached from, as the rows declare them: its `main`, what a library
+-- exports, or every function of the file the build starts at. Asked by the driver before stage 7.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: roots
+
+import common.id
+import common.map
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.files
+import middle.lower.mir
+
+-- The names a run of the entry starts from: its `main`, or, for a library, every exported function.
+fn :: entry roots Rows => [MName]
+      entry roots r =  (main of r) ->
+        | Some s => [OfSym s]
+        | Nothing => exported roots r
+
+-- The `main` of the file the build starts at, when it has one.
+fn :: main of Rows => Maybe Sym
+      main of r =  (decl keyed r (module key ModRoot)) ->
+        | Some m => decl keyed r (declared key "f" m [Word "main"])
+        | Nothing => Nothing
+
+fn :: exported roots Rows => [MName]
+      exported roots r =  (key map pairs (rows_decls r)) fold (acc kd => acc :: (export of row kd)) []
+
+fn :: export of row (Int, Decl) => [MName]
+      export of row (k, d) =
+        | decl_kind d == IsFn and attr_exported (decl_attrs d) => [OfSym (Sym k)]
+        | otherwise => []
+
+-- The names `ridgunc steps` starts from: every function written in the file the build starts at,
+-- reached from its `main` or not, so each that calls itself has its line (FR-COMP-047 point 14).
+fn :: file roots Rows => [MName]
+      file roots r =  (decl keyed r (module key ModRoot)) ->
+        | Some m => (key map pairs (rows_decls r)) fold (acc kd => acc :: (written in m kd)) []
+        | Nothing => []
+
+fn :: written in Sym (Int, Decl) => [MName]
+      written in m (k, d) =
+        | decl_kind d == IsFn and decl_module d == m => [OfSym (Sym k)]
+        | otherwise => []

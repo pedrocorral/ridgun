@@ -44,7 +44,9 @@ import middle.lower.mir
 import middle.lower.mprogram
 import middle.lower.reals
 import middle.lower.compose
+import middle.lower.holding
 import front.check.matrix
+import front.check.constructors
 import middle.opt.growing
 import middle.opt.callgraph
 import middle.opt.compose
@@ -213,7 +215,7 @@ fn :: lowered out FrontLine Facts [Diag] => Out Diag String
         p = lower program (fl_files tl) (fl_rows tl) (fl_signed tl) facts (fl_fns tl) []
         ms = fns of p
         named = SymNames (fl_rows tl) AsTemplate
-        faults (prior :: (ms fold (acc u => acc :: (m faults "mir" named u ((verify m named u) :: (real faults named p u)))) [])) (str join (ms map (u => printed m named u)) (char from code 10))
+        faults (prior :: (ms fold (acc u => acc :: (m faults FormRules named u ((verify m named u) :: (real faults named p u)))) [])) (str join (ms map (u => printed m named u)) (char from code 10))
 
 -- Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`.
 fn :: ir dump RgWorld String String => Dumped

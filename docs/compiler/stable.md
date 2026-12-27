@@ -361,7 +361,7 @@ Paths, files and folders, by calls of the system and no shell: Windows has no `s
 | `words from` | 129 | The words of a text from a place on. |
 | `lines of form` | 137 | The lines of a file, each by its reader, up to the first that is not of its form: that line, and why. |
 | `read in turn` | 141 | `met` are the lines read before, the last first. |
-| `parted` | 148 | What stands before the first `mark` of a text and after it; the whole text and nothing when it has none. |
+| `text halves` | 148 | What stands before the first `mark` of a text and after it; the whole text and nothing when it has none. |
 
 ## `stable/console.ridgun` (61 lines)
 

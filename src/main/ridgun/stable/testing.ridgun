@@ -33,7 +33,7 @@ fn :: untested [String] [String] => [String]
       untested [] _ =  []
       untested ops suites =
         called = (operations told "--called" suites) fold (m l => text map put m l ()) MapEmpty
-        (ops filter (l => not (text map has called l))) map (l => first of pair (parted l "\t"))
+        (ops filter (l => not (text map has called l))) map (l => first of pair (text halves l "\t"))
 
 fn :: say untested String => ()
       say untested name =  log error "processor operation '{name}' has a variant and no test calls it (a name in a comment or in a text does not count): a test must call it, so that the variant and the portable definition are compared"

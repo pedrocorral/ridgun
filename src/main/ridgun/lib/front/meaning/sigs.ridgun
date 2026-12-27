@@ -207,7 +207,6 @@ fn :: slots of row Decl (Maybe Signature) => [Slot]
       slots of row _ (Some sgn) =  sign_words sgn
       slots of row d Nothing =  decl_words d
 
-
 fn :: sign rows from RowsLined (KeyMap Int Scope) Templates Sym Int (Out Diag Signed) => Out Diag Signed
       sign rows from rl scopes tt l k acc =
         | k >= (rows_next (rln_rows rl)) => acc
@@ -1359,3 +1358,7 @@ fn :: kind rests (Type => KindRests) Type => KindRests
 fn :: mutable types Rows Signed => KeyMap Int ()
       mutable types r sd =  kinds held r sd [] (k => attr_mut (decl attrs r k)) (t => kind here False)
 
+fn :: prim of Rows String => Maybe Type
+      prim of r w =  (type of word r w) ->
+        | Some t => Some (TCon t [])
+        | Nothing => Nothing

@@ -99,7 +99,7 @@ fn :: operations told String [String] => [String]
 
 -- What stands after the first tab of a line.
 fn :: second part String => String
-      second part l =  second of pair (parted l "\t")
+      second part l =  second of pair (text halves l "\t")
 
 -- What the compiler did to each file it was given to format, a line each.
 fn :: format lines [String] => [String]

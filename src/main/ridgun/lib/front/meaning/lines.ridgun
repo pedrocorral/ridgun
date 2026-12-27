@@ -27,6 +27,7 @@ import front.meaning.locals
 import front.meaning.reader
 import front.meaning.reading
 import front.meaning.results
+import front.meaning.targets
 
 -- A line of `||`: the value it computes and the name it binds, if one.
 -- A line of `||`: its value, and what it is bound to: a name (`e -> x`), an element of a tensor at
@@ -123,3 +124,56 @@ fn :: element told String [Int] => String
 
 fn :: no par name Span => Diag
       no par name at =  error at ErrSyntax at "" "a line of `||` is a value and the name it binds: `e -> name`"
+
+-- `ss`: the statements after these lines, which read what each names.
+fn :: par line parts SExpr [SExpr] Env => Out Saying ParLine
+      par line parts l ss env =  (statement form l (env_marks env)) ->
+        | EndsInPipe before ps _ => plain (par line split l before (par target ps ss env))
+        | Binds _ _ => plain (ParLine l ParNone)
+        | Gives _ => plain (ParLine l ParNone)
+
+-- A line whose pipe goes to a name or a place has the value before that pipe; one whose pipe goes on
+-- into a call names nothing, and its value is the whole line.
+fn :: par line split SExpr SExpr ParTarget => ParLine
+      par line split whole before to =  to ->
+        | ParNone => ParLine whole ParNone
+        | ParNamed _ => ParLine before to
+        | ParPlace _ => ParLine before to
+
+-- What a line's pipe goes to: an element of a tensor, a name, or nothing a line binds. The word at the
+-- end of a line whose value is read after it names that value, a name of the scope too (FR-COMP-014
+-- point 3); in lines that give the tuple of their values it is a call where the scope says so.
+fn :: par target [RowPiece] [SExpr] Env => ParTarget
+      par target ((Run (e:[])):[]) ss env =
+        | place written e => ParPlace e
+        | (list len ss) > 0 and (is bare word (word item (named whole e) (env_locals env))) => ParNamed e
+        | otherwise => (pipe form [Run [e]] (env_locals env) (env_trie env)) ->
+          | Bind w => ParNamed w
+          | Into => ParNone
+          | Drop => ParNone
+          | Alternatives _ => ParNone
+      par target _ _ _ =  ParNone
+
+fn :: is bare word (Maybe Item) => Bool
+      is bare word (Some (Bare _ _)) =  True
+      is bare word _ =  False
+
+-- The lines of `||` a row ends with, and the statements after them: what is written before the lines, which reads their names;
+-- none in a row that ends with no such line.
+fn :: par lines in [SExpr] Span => Maybe ([SExpr], [SExpr])
+      par lines in es at =  (split par es) ->
+        | (_, []) => Nothing
+        | ([], ls) => Some (ls, [])
+        | (front, ls) => Some (ls, [items row front at])
+
+-- Whether the lines give the tuple of their values: none names its value, and nothing is written after them.
+fn :: gives tuple [ParLine] [SExpr] => Bool
+      gives tuple pls ss =  ss == [] and list every pls (q => binds nothing q)
+
+-- The lines that name their value; the others write an element.
+fn :: named lines [ParLine] => [ParLine]
+      named lines pls =  pls filter (q => not (is placed q))
+
+-- The fault of lines of `||` with no line below them that gives their value.
+fn :: no value line Span => Diag
+      no value line at =  error at ErrSyntax at "" "the lines of `||` give the value of the line after them: write it below them"

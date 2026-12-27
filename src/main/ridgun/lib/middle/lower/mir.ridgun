@@ -2841,10 +2841,18 @@ fn :: jump fault MSeen Label Int => [String]
 fn :: joined label (Label, Int) => Label
       joined label (l, _) =  l
 
--- The faults the verifier finds in a function, each said as an internal error of `stage` at the
+-- The rules a function of M is read against: those of its form, and those of who holds each value (stage 8, `own`).
+type MRules = FormRules | HolderRules
+
+-- The word of the internal error a broken rule is said with.
+fn :: rules word MRules => String
+      rules word FormRules =  "mir"
+      rules word HolderRules =  "own"
+
+-- The faults a verifier finds in a function, each said as an internal error of the rules it breaks, at the
 -- place of the declaration its function comes from.
-fn :: m faults String SymNames MFn [String] => [Diag]
-      m faults stage name f texts =  texts map (t => ice stage (sym place name (name sym (mfn_name f))) "M of '{mname text name (mfn_name f)}': {t}")
+fn :: m faults MRules SymNames MFn [String] => [Diag]
+      m faults rules name f texts =  texts map (t => ice (rules word rules) (sym place name (name sym (mfn_name f))) "M of '{mname text name (mfn_name f)}': {t}")
 
 -- The function of the source a name is a unit of: a lambda inside it, or the code of an `idem` one. A
 -- unit is written in the variables of that function, so where the function names a unit of its own, a
@@ -2882,4 +2890,3 @@ fn :: name sym MName => Sym
         | TakenOf g _ => name sym g
         | FilledOf g _ _ => name sym g
         | OpenOf g _ => name sym g
-

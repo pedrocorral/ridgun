@@ -82,6 +82,10 @@ fn :: piece text String RowPiece => String
 fn :: pieces text String [RowPiece] => String
       pieces text src ps =  str join (ps map (p => piece text src p)) " "
 
+-- What reading a part says, each text with what the reader knows alone.
+fn :: said here (Out Saying A) => [Diag]
+      said here o =  sayings (o retold (s => said now s))
+
 fn :: cut text String => String
       cut text text =
         out = cut at marks (row of text) marks

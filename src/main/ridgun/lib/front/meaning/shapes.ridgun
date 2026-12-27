@@ -65,7 +65,7 @@ fn :: made literal Sym [NExpr] Span => Out Saying NExpr
       made literal t (o:[]) at =  (written shape o) ->
         | Some (ds, vs) => plain (NExpr at 0 (NTensor (TensorLiteral t ds) vs))
         | Nothing => says [literal wanted (nx_at o)] (NExpr at 0 NError)
-      made literal _ _ at =  says [ice "compose" at "a constructor of a tensor takes one operand, the list of its values"] (NExpr at 0 NError)
+      made literal _ _ at =  says [ice "reader" at "a constructor of a tensor takes one operand, the list of its values"] (NExpr at 0 NError)
 
 fn :: literal wanted Span => Diag
       literal wanted at =  error at ErrType at "" "a tensor literal is the list of its values written after its name, `Tensor [1, 2, 3]`; a list value becomes a tensor by `tensor from list` (FR-COMP-020 point 3)"
@@ -172,3 +172,51 @@ fn :: whole name Span Callee Int => NExpr
       whole name at (CallAmong []) _ =  NExpr at 0 NError
       whole name at c 0 =  NExpr at 0 (NCall c [])
       whole name at c _ =  NExpr at 0 (NRef c)
+
+fn :: made of (Sym Type => TensorForm) (Maybe (Sym, Type)) [NExpr] Span => NExpr
+      made of form (Some (s, e)) es at =  NExpr at 0 (NTensor (form s e) es)
+      made of _ Nothing _ at =  NExpr at 0 NError
+
+-- The patterns of the sizes, in order; a rank `k` is k patterns of any size at it.
+fn :: size patterns SSizes Binding => Out Saying Bounds
+      size patterns (SizesEach es) b =  bounds read es b (q k => size pattern q k)
+      size patterns (SizesRank k) b =  (rank written k) ->
+        | Some n => plain (Bounds (wild patterns (sx_at k) n []) b)
+        | Nothing => says [rank wanted k] (Bounds [] b)
+
+-- The place where the hole that takes the rest starts, if the reading has one.
+fn :: rest fill [Fill] => Maybe Int
+      rest fill [] =  Nothing
+      rest fill ((FillRest i):_) =  Some i
+      rest fill (_:fs) =  rest fill fs
+
+fn :: rest operands Span Callee [NExpr] Operands Env => Out Saying Segment
+      rest operands at c fixed (Operands ops parts items) env =  made call (spans from at (fixed :: ops)) c (fixed :: ops) env give (v => Segment v parts items)
+
+-- A name and its operands, read, with `k` holes left open: what the name says, what they say, and the call, whether it heads an
+-- expression or fills a hole. Of the type of a tensor written in parentheses only that is said: what its operands say comes
+-- from the same fault. `touched`: whether the part after the name touches it.
+fn :: called with Span Bool (Out Saying Callee) (Out Saying [NExpr]) Int Env => Out Saying NExpr
+      called with at touched c ops k env =  (brackets asked at touched (value c) (value ops) env) ->
+        | Some d => says [d] (NExpr at 0 NError)
+        | Nothing => c then (f => ops then (vs => made or whole at f vs k env))
+
+-- The fault of a tensor made whose type writes a rank and no sizes.
+fn :: rank made SExpr => Diag
+      rank made k =  error at ErrType (sx_at k) "" "a tensor made is written with each of its sizes, `Tensor[U8 * 4 * 4]`, not its rank"
+
+-- The fault of what follows the name of a shape pattern.
+fn :: shape pattern ended Span => Diag
+      shape pattern ended at =  error at ErrSyntax at "" "a shape pattern is followed by the name of its tensor or `_`, and nothing after it"
+
+-- The place of a name written in several parts of a run of a pattern: from the part at i to the one before the part at j.
+fn :: item span (KeyMap Int SExpr) Int Int Span => Out Saying Span
+      item span them i j at =  run item at them i at then (q => run item at them (j - 1) at give (z => place from (sx_at q) to (sx_at z)))
+
+-- The fills of a reading but the one that takes the rest.
+fn :: given fills Reading => [Fill]
+      given fills r =  (fills r) filter (f => not (is rest f))
+
+-- A name that fills a hole, with its operands: no hole of its own is left open.
+fn :: called whole Span Bool (Out Saying Callee) (Out Saying [NExpr]) Env => Out Saying NExpr
+      called whole at touched c ops env =  called with at touched c ops 0 env

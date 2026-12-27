@@ -43,6 +43,7 @@ import common.builtins
 import front.meaning.types
 import middle.lower.mir
 import middle.lower.lowering
+import middle.lower.holding
 import middle.lower.reals
 
 fn :: check Bool String => Int
@@ -108,7 +109,7 @@ fn :: main => ()
         e5 = clean "7" (case text "functions/a_copy_for_a_function_value_keeps_what_the_value_took") "a function given function values"
         walker = lines ["fn :: walk Int Int => Int", "      walk n acc =  (n, acc) ->", "        | (0, a) => a", "        | (m, a) => walk (m - 1) (a + m)", "", "fn :: main => ()", "      main =", "        t = (1, 2)", "        echo (walk 3 0) t"]
         fielded = lines ["type Pt = px: Int, py: Int", "", "fn :: main => ()", "      main =", "        ps = [Pt 1 2, Pt 3 4]", "        ns = [1, 2]", "        echo (ps map px) (ns map (Pt 0)) (ns map int to str)"]
-        parted = lines ["type Tok = TText String | TNum Int", "", "fn :: shown Tok => String", "      shown t =  t ->", "        | TText s => s", "        | TNum n => int to str n", "", "fn :: main => ()", "      main =  echo (shown (TNum 3)) (shown (TText \"a\"))"]
+        severed = lines ["type Tok = TText String | TNum Int", "", "fn :: shown Tok => String", "      shown t =  t ->", "        | TText s => s", "        | TNum n => int to str n", "", "fn :: main => ()", "      main =  echo (shown (TNum 3)) (shown (TText \"a\"))"]
         folder = lines ["fn :: main => ()", "      main =", "        xs = [1, 2, 3]", "        total = xs fold (a x => a + x) 0", "        send total to (agent (s m => s + m) 0)", "        echo total"]
         defaults = lines ["fn :: main => ()", "      main =", "        b = Tensor[Bool * 2]", "        s = Tensor[String * 2]", "        c = Tensor[Char * 2]", "        echo b s c"]
         updated = lines ["type Pt = px: Int, py: Int, pz: Int", "", "fn :: main => ()", "      main =", "        p = Pt 1 2 3", "        a = p with px = 5", "        b = p with py = 6", "        echo (px a) (py b)"]
@@ -136,8 +137,8 @@ fn :: main => ()
         e7 = shows "7" fielded "fn main/lambda16 (s16.1: counted) int = let s16.2: int = part 0 s16.1; ret s16.2" "E327: a field given as a value is a function of its own that reads its part"
         e8 = shows "7" fielded "fn main/lambda19 (s19.1: int s19.2: int) counted = let s19.3: counted = make Pt [s19.1 s19.2]" "E327: a constructor given fewer operands makes its value in a function of its own"
         e9 = shows "7" fielded "fn main/lambda23 (s23.1: int) counted = let s23.2: counted = prim int_to_str [s23.1]" "E327: a row of the registry given as a value runs its row"
-        e10 = shows "7" parted "TText => (let l1.TText.0: counted = part 0 tested l1; jump arm2.0 [l1.TText.0])" "E333: the part of one constructor has a place of its own"
-        e11 = shows "7" parted "TNum => (let l1.TNum.0: int = part 0 tested l1;" "E333: the part of another constructor has another place"
+        e10 = shows "7" severed "TText => (let l1.TText.0: counted = part 0 tested l1; jump arm2.0 [l1.TText.0])" "E333: the part of one constructor has a place of its own"
+        e11 = shows "7" severed "TNum => (let l1.TNum.0: int = part 0 tested l1;" "E333: the part of another constructor has another place"
         e12 = shows "7" folder "let n7: int = call prl fold _ _ _/kinds 0=i64, 0=free, 1=i64, 1=free [n2 n9 0]" "E335, E397: fold, a function of the prelude written in Ridgun (f2e031b0), takes its first value, carried by M"
         e13 = shows "7" folder "let s18.4: counted = tuple [s18.3 s18.3]; ret s18.4" "E366: the one value of a step is the state and the reply"
         e14 = clean "7" (case text "functions/a_built_in_given_fewer_operands_is_a_function_of_the_rest") "E346: built-ins given fewer operands"

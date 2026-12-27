@@ -215,3 +215,23 @@ fn :: word operator unread Operator [Reading] => Maybe Operator
         | ByWord => Some o
         | ByMark => Nothing
       word operator unread _ _ =  Nothing
+
+-- A value no reading takes as the first operand of the name after it. When a name of the scope takes
+-- a value written before the word that follows, that value is its operand whatever follows the name
+-- (ADR-0031 rule 2): a reading of that name from its word, of its own, is not given the value, and
+-- its words stand out of their places, which is said (`no reading`, design 10 §6), and the rest of
+-- the expression is read no further: it is a node in error. A word that reads nothing as a head is
+-- said where it is read. Before anything else the value stands alone.
+fn :: subject unread Segment Env => Out Saying Segment
+      subject unread (Segment v (p:ps) ((Bare w False):later)) env =
+        | takes subject (env_trie env) w and (list len (readings from (env_trie env) (Bare w False) later)) > 0 => no reading (Bare w False) later (env_section env) (env_trie env) (part span p) (templates of env) give (_ => Segment (NExpr (nx_at v) 0 NError) [] [])
+        | otherwise => plain (Segment v ([p] :: ps) ([Bare w False] :: later))
+      subject unread s _ =  plain s
+
+-- A word after the last pipe that no statement reads and that names no local.
+fn :: word unpiped SExpr Trie => Diag
+      word unpiped e t =  error at ErrVisibility (sx_at e) "" (unpiped word e t)
+
+-- An operator with the type written after it: the value before it at that width (FR-COMP-031 point 13). `to`: where the type ends.
+fn :: width suffix Operator Span Span Type => Joined NExpr
+      width suffix o at to t =  Suffix o at (v => fresh node (place from (nx_at v) to to) (NWidth v t))

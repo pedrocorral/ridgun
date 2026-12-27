@@ -184,3 +184,26 @@ fn :: pat takes all NPat => Bool
       pat takes all (NPat _ PWild) =  True
       pat takes all (NPat _ (PBind _)) =  True
       pat takes all _ =  False
+
+-- What the reading of a function says is said in that function: a type error with no holder gets
+-- the function (ADR-0035 point 5).
+fn :: held in (Out Saying NFn) Decl => Out Saying NFn
+      held in o d =  o retold (s => held said "function '{decl spelled d}'" s)
+
+-- The parameters of a function: a local at the place 3d gives each parameter of its signature (the
+-- first type of its piece, FR-COMP-013 point 1), where nothing binds.
+fn :: param places (Maybe [Int]) => [Local]
+      param places (Some ps) =  ps map (p => Local p)
+      param places Nothing =  []
+
+-- The clauses a declaration writes, in order.
+fn :: clauses of decl Decl [SItem] => [WrittenClause]
+      clauses of decl d items =  clauses written items 0 (decl_span d) []
+
+-- The words of a declaration, as its signature writes them.
+fn :: decl spelled Decl => String
+      decl spelled d =  str join (slot words (decl_words d) []) " "
+
+-- A function that could not be read: a body in error, no parameter.
+fn :: unread function Sym Span => NFn
+      unread function s at =  NFn s [] (fresh node at NError) 0 MapEmpty

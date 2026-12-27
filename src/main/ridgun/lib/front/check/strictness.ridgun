@@ -32,6 +32,7 @@ import front.meaning.types
 import front.meaning.spelling
 import front.check.typed
 import front.check.marks
+import front.check.wording
 
 -- The strict rules of a file of S: its signatures, and the bodies of the clauses of each function.
 -- `marks`: the spellings of the marks of the program; `src`: the text of the file.
@@ -291,10 +292,6 @@ fn :: dropped value Rows Facts (Type => String) String (Maybe Sym) TExpr => [Dia
         | told ctors r (tx_ty l) != [] => []
         | list any (t sites l (e => acts here r t e)) (b => b) => [error at ErrType (tx_at l) holder "strict mode: {line said r k l} drops the value it gives ({said (tx_ty l)}): write `-> ()` after the call to say so"]
         | otherwise => []
-
--- A function as a diagnostic says what it stands in.
-fn :: written holder Rows Sym => String
-      written holder r s =  "function '{sym spelled (SymNames r AsWords) s}'"
 
 -- The functions of the files that no library brought.
 fn :: own functions [Loaded] [TFn] => [TFn]

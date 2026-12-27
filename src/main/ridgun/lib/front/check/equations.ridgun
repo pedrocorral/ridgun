@@ -1144,3 +1144,58 @@ fn :: node sites NExpr (MetaMap Site) => MetaMap Site
 
 fn :: pat site Int (MetaMap Site) (Int, NPat) => MetaMap Site
       pat site n mm (k, p) =  meta put mm (numbered place n (k, p)) (Site (np_at p) (numbered type n (k, p)))
+
+-- Whether a call is one of `@`, the product of the algebra of indices.
+fn :: contraction called Rows Callee => Bool
+      contraction called r c =  list any (callee syms of c) (s => (row word r s) == Some contraction word)
+
+-- The letters written for the variables of the function's signature, by number, for what is said.
+fn :: signed letters Known NFn => KeyMap Int String
+      signed letters kn f =  (key map find (signed_rows (kn_signed kn)) (sym number (nfn_sym f))) ->
+        | Some sgn => (key map pairs (sign_vars sgn)) fold (acc kv => letter put acc kv) MapEmpty
+        | Nothing => MapEmpty
+
+fn :: letter put (KeyMap Int String) (String, Int) => KeyMap Int String
+      letter put m (w, k) =  key map put m k w
+
+-- A name of two meanings waits on the type of its local, and holds the constraints of each meaning
+-- until it is known (FR-COMP-031 point 16; ASSUMPTIONS A158).
+fn :: node equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) (NExpr, Want) => [Constraint]
+      node equations kn al lr (n, w) =  (nx_is n) ->
+        | NByType h ls x y => [OnTensor (At (nx_id n) 0) (ls map (l => local type l)) (ForkName h (node type n) (meaning held kn al lr n x w) (meaning held kn al lr n y w))]
+        | otherwise =>
+          || value equations n w -> flows
+          || kind equations kn al lr n -> rules
+          || node pat equations kn n -> shapes
+          flows :: rules :: shapes
+
+-- One meaning of a name, held: its constraints, the places of its nodes, what reading it said.
+fn :: meaning held Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) NExpr Meaning Want => Meant
+      meaning held kn al lr named m w =  Meant (meaning equations kn al lr named (mg_node m) w) (meta pairs ((spanned nodes (mg_node m)) fold (acc x => node sites x acc) no metas)) (mg_said m)
+
+-- The nodes whose places are known at once: every node but those of a meaning of a name, whose
+-- places are known when that meaning is kept.
+fn :: spanned nodes NExpr => [NExpr]
+      spanned nodes e =  gathered [e] (x => spanned kids x) (x => [x])
+
+-- The nodes under a node whose places are known at once: none under a meaning of a name.
+fn :: spanned kids NExpr => [NExpr]
+      spanned kids e =  (nx_is e) ->
+        | NByType _ _ _ _ => []
+        | otherwise => n kids e
+
+-- The constraints of one meaning of a name: the node is it, and what each of its nodes must hold.
+fn :: meaning equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) NExpr NExpr Want => [Constraint]
+      meaning equations kn al lr named x w =  [Eq (At (nx_id named) 0) (node type named) (node type x) AsBound] :: ((n hand down x w (m v => kid wants kn m v)) fold (acc mv => acc :: (node equations kn al lr mv)) [])
+
+-- The places of every node and pattern, of every local, and of every variable of a type written
+-- alone in the signature, with their spans and their types.
+fn :: fn sites Known NFn => MetaMap Site
+      fn sites kn f =
+        nodal = (spanned nodes (nfn_body f)) fold (acc x => node sites x acc) no metas
+        locals = (int range 0 (nfn_locals f) []) fold (acc l => own site f acc (OfLocal (Local l))) nodal
+        (body alone kn f) fold (acc k => own site f acc (OfAlone k)) locals
+
+-- A place with an unknown of its own and none written for it: it stands where the body does.
+fn :: own site NFn (MetaMap Site) Meta => MetaMap Site
+      own site f mm m =  meta put mm m (Site (nx_at (nfn_body f)) (TMeta m))

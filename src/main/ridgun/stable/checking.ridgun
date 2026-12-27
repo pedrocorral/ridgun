@@ -46,7 +46,7 @@ fn :: format sources Project => Int
 -- The compiler formats them all in one run (FR-TOOL-008); a file that does not read is left as it is.
 fn :: format files [String] => Int
       format files paths =
-        done = (format lines paths) map (l => format said (parted l " "))
+        done = (format lines paths) map (l => format said (text halves l " "))
         total = list len paths
         written = list len (done filter (d => d == Written))
         unread = total - written - (list len (done filter (d => d == AsItWas)))

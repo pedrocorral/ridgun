@@ -29,18 +29,14 @@ import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.files
 import front.meaning.sigs
+import front.meaning.reached
 import front.check.unify
 import front.check.typed
 import front.check.matrix
 import front.check.cover
 import middle.lower.matching
 import middle.lower.mir
-
--- How the values of each type are held (07, `repr`): the types whose values are words, with how;
--- the types an element of a tensor may have, with how the element is held; the type of the regions
--- of tensors, whose values carry the kind of their elements (`RegionOf`, 16 R16). Any other value is
--- counted. The constructors of `Bool` are the truth values of M (`Truth`), made and tested as such.
-type WordsHeld = words_held: [(Type, MType)], words_elems: [(Type, MElem)], words_defaults: [(Type, MRhs)], words_mutable: KeyMap Int (), words_tensors: KeyMap Int (), words_reals: KeyMap Int (), words_loose: KeyMap Int (), words_region: Maybe Sym, words_truths: [(Sym, Bool)]
+import middle.lower.holding
 
 -- What a call of the runtime library is told besides its operands: for each node that makes an agent,
 -- whether its step may wait (stage 6), and the files whose places a call may have to say, each as a
@@ -67,6 +63,44 @@ type NodeForm = NodeAtom MAtom | NodeValue [TExpr] | NodeSeq TExpr TExpr | NodeB
 type CodeUnit = piece_name: MName, piece_node: Int, piece_params: [(MPlace, MType)], piece_pats: [TPat], piece_code: TExpr, piece_result: MType
 
 -- ── The units of a function ──
+-- The files that hold a call told its place, each as a diagnostic names it. Only those are read for
+-- where their lines start: a program that waits for no reply reads none.
+fn :: sources told Rows [Loaded] [TFn] => KeyMap Int SourceText
+      sources told r files fs =
+        held = fs fold (acc f => (t sites (tfn_body f) (e => told here r e)) fold (m n => key map put m n ()) acc) MapEmpty
+        (files filter (l => key map has held (file number (loaded_file l)))) fold (m l => key map put m (file number (loaded_file l)) (source text (loaded_path l) (loaded_text l))) MapEmpty
+
+-- The file of a node that names a row whose function of the library is told the place of the call.
+fn :: told here Rows TExpr => [Int]
+      told here r e =  (tx_is e) ->
+        | TECall s _ _ => file asked r s e
+        | TERef s _ => file asked r s e
+        | otherwise => []
+
+-- The file of node e, a call of row s, when the library function that carries the row is told its place.
+fn :: file asked Rows Sym TExpr => [Int]
+      file asked r s e =
+        | list any (library of sym r s) (c => lc_told c) => [file number (span_file (tx_at e))]
+        | otherwise => []
+
+-- The variants of an `arch` function, in the order written: the place of its clauses, its processor
+-- and the number of groups it takes at once. A variant whose word names no processor is refused by
+-- the check (front/check/processors), and no program the check refuses is lowered.
+fn :: variant places Rows TFn => [(Span, Processor, Int)]
+      variant places r f =  (decl at r (tfn_sym f)) ->
+        | Some d => flat ((attr_variants (decl_attrs d)) map (v => variant placed v))
+        | Nothing => []
+
+fn :: variant placed Variant => [(Span, Processor, Int)]
+      variant placed v =  (processor by word (variant_on v)) ->
+        | Some c => [(variant_at v, c, variant_by v)]
+        | Nothing => []
+
+fn :: is idem Rows TFn => Bool
+      is idem r f =  (decl at r (tfn_sym f)) ->
+        | Some d => attr_idem (decl_attrs d)
+        | Nothing => False
+
 -- A function, each variant of it for a processor, each lambda inside it, and each `||` line that
 -- runs with others. The clauses of a variant are those written inside its clause's place; the
 -- portable function is the clauses inside none (FR-COMP-034).
@@ -719,8 +753,8 @@ fn :: lambda parts CodeUnit [TPat] LEnv => MBody
       lambda parts u pats env =
         taken = (list len (piece_params u)) - (list len pats)
         atoms = list drop ((piece_params u) map (pt => Var (first of pair pt))) taken
-        parted = (zipped atoms pats) filter ((_ p) => not (binds no code p))
-        taken apart (piece_node u) (parted map ((a _) => a)) (parted map ((_ p) => p)) (ev => lower node (piece_code u) KRet ev) env
+        severed = (zipped atoms pats) filter ((_ p) => not (binds no code p))
+        taken apart (piece_node u) (severed map ((a _) => a)) (severed map ((_ p) => p)) (ev => lower node (piece_code u) KRet ev) env
 
 -- ── The knot ──
 fn :: lower node TExpr Goes LEnv => MBody
@@ -1001,19 +1035,6 @@ fn :: crossing way LEnv Type => Int
 fn :: lowers library LEnv => Bool
       lowers library env =  of library (le_rows env) (tfn_sym (le_fn env))
 
--- A part that a value that crosses does not share: a tensor; and one whose type does not say what it
--- holds, a parameter or a function (what it captured).
-fn :: crossing part Type => Bool
-      crossing part t =  t ->
-        | TTensor _ _ _ => True
-        | TVar _ => True
-        | TLeftOut => True
-        | TFun _ _ => True
-        | TCon _ _ => False
-        | TTuple _ => False
-        | TMeta _ => False
-        | TError => False
-
 -- What a call of a row does; a call of a function of the program is no row.
 fn :: row does LEnv Sym => RowDoes
       row does env s =  (decl at (le_rows env) s) ->
@@ -1193,8 +1214,8 @@ fn :: group given TExpr [TBind] Int (LEnv => MBody) LEnv => MBody
         n = tx_id e
         made = OfStep n (3 * i + 2)
         results = (with places ls) map (qb => line result made (list len ls) qb)
-        parted = Let made Counted (Call (Entry (own number ListParts)) [Var (OfStep n (3 * i + 1))]) (parts read env (Var made) (HeadTuple (list len ls)) EveryValue (ls map (b => tx_ty (tbind_value b))) (lines bound results rest env))
-        ran = Let (OfStep n (3 * i + 1)) Counted (library rhs env parallel lines [] [Var (OfStep n (3 * i))]) parted
+        severed = Let made Counted (Call (Entry (own number ListParts)) [Var (OfStep n (3 * i + 1))]) (parts read env (Var made) (HeadTuple (list len ls)) EveryValue (ls map (b => tx_ty (tbind_value b))) (lines bound results rest env))
+        ran = Let (OfStep n (3 * i + 1)) Counted (library rhs env parallel lines [] [Var (OfStep n (3 * i))]) severed
         Let (OfStep n (3 * i)) Counted (MakeList (ls map (b => Var (OfNode (tx_id (tbind_value b)))))) ran
 
 fn :: lines bound [(TBind, MAtom)] (LEnv => MBody) LEnv => MBody
@@ -2994,17 +3015,6 @@ fn :: element of type LEnv Type => MElem
         | TMeta _ => element held (le_words env) t
         | TError => element held (le_words env) t
 
--- How an element of type t is held: its kind, when it is one of the registry; a counted value,
--- which keeps variable k when t is variable k of the signature (16 R17).
-fn :: element held WordsHeld Type => MElem
-      element held ws t =  ((words_elems ws) filter (te => element key te == t), t) ->
-        | (((_, el):_), _) => el
-        | ([], TVar k) => ElemCounted (Some k)
-        | ([], _) => ElemCounted Nothing
-
-fn :: element key (Type, MElem) => Type
-      element key (t, _) =  t
-
 fn :: place atom LEnv MPlace => MAtom
       place atom env (InLocal l) =  held atom env (Local l)
       place atom _ p =  Var p
@@ -3051,18 +3061,6 @@ fn :: free of reals LEnv [Type] => Maybe [Int]
       free of reals env ts =
         | list any ts (t => holds part (words_reals (le_words env)) (x => real leaf x) t) => Nothing
         | otherwise => Some (once by (flat (ts map (t => variables held t))) (v => v) (v => v))
-
--- What of a type may be a real, its variables apart (`variables held`): an element of a tensor, and a type the source left out.
-fn :: real leaf Type => KindRests
-      real leaf t =  t ->
-        | TTensor _ el _ => kind rests (x => real leaf x) el
-        | TLeftOut => kind here True
-        | TVar _ => kind here False
-        | TFun _ _ => kind here False
-        | TCon _ _ => kind here False
-        | TTuple _ => kind here False
-        | TMeta _ => kind here False
-        | TError => kind here False
 
 -- The variables whose values a value of a type holds: a function holds what it captured, and is the same as itself alone.
 fn :: variables held Type => [Int]
@@ -3171,21 +3169,6 @@ fn :: kept or given [TField] [MAtom] Int matrix.Head (Int, Sym) => MAtom
         | Nothing => Var (OfPart (UpdatedAt n) h j)
 
 -- ── How a value is held (07, `repr`) ──
--- How a value of type t is held: a word or a real, as the registry says; a tensor, with the kind of
--- its elements (03 §7, 16 R17); a value of variable k of the signature, a real or a counted value as
--- the call says (`Standing k`); a union with a member held as a word, a word or a block (`AnyValue`); else a counted value.
-fn :: held as WordsHeld Type => MType
-      held as ws t =  ((words_held ws) filter (tw => word type tw == t), t) ->
-        | (((_, h):_), _) => h
-        | ([], TTensor _ el _) => TensorOf (element held ws el)
-        | ([], TCon s (el:[])) and (words_region ws) == Some s => RegionOf (element held ws el)
-        | ([], TVar k) => Standing k
-        | ([], TCon s _) and key map has (words_loose ws) (sym number s) => AnyValue
-        | ([], _) => Counted
-
-fn :: word type (Type, MType) => Type
-      word type (t, _) =  t
-
 fn :: place held as LEnv MPlace => MType
       place held as env p =  local held (le_words env) (le_fn env) p
 

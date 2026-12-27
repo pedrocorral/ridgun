@@ -376,8 +376,8 @@ fn :: lists opened judged => Int
         e1 = check ((entry (counted (asked HeldOnce (read (all (Num 0) (gone Emptied (ends))))))) == []) "a list asked for its holders has its items gone over, and goes"
         e2 = check ((entry (counted (read (all (Num 0) (gone Emptied (ends)))))) != [] and (entry (asked HeldOnce (read (all (Num 0) (gone Emptied (ends)))))) != []) "not one that was not asked, or whose count nobody read"
         again = Let Unread WordUnit (Inc (row 20)) (read (all (Num 0) (gone Emptied (ends))))
-        parted = Let (InLocal 24) Counted (PartOf InList 0 CannotChange (row 20)) (asked HeldOnce (Let Unread WordUnit (Inc (row 24)) (read (all (Num 0) (gone Emptied (ends))))))
-        e3 = check ((entry (counted (asked HeldOnce again))) != [] and (entry (counted parted)) != []) "nor one that gets a holder after it was asked, itself or a part read of it"
+        severed = Let (InLocal 24) Counted (PartOf InList 0 CannotChange (row 20)) (asked HeldOnce (Let Unread WordUnit (Inc (row 24)) (read (all (Num 0) (gone Emptied (ends))))))
+        e3 = check ((entry (counted (asked HeldOnce again))) != [] and (entry (counted severed)) != []) "nor one that gets a holder after it was asked, itself or a part read of it"
         e4 = check ((entry (counted (asked HeldOnce (read (all (Num 0) (ends)))))) != [] and (entry (counted (asked HeldOnce (read (gone Emptied (ends)))))) != []) "a list that does not go is refused, and one that goes with its items"
         e5 = check ((entry (counted (asked HeldOnce (read (all (Num 1) (gone Emptied (ends))))))) != []) "so is a range that begins past the first item"
         e6 = check ((entry (counted (asked HeldOnce (read (Let Unread WordUnit (Inc (row 20)) (all (Num 0) (gone Emptied (ends)))))))) != []) "and a list that gets a holder while its items are gone over"

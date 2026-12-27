@@ -1,0 +1,120 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/lower/holding.ridgun
+-- How M holds the values of each type of a program (07, `repr`; 03 §7): as a word, a real, a tensor of
+-- elements of a kind, a region, a value counted; the element a tensor of a type has; which parts of a
+-- constructor are reals. Read once from the rows and the signatures, and asked by every unit lowered.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: holding
+
+import common.id
+import common.map
+import common.compose
+import front.meaning.types
+import front.meaning.declare
+import front.meaning.sigs
+import front.check.constructors
+import middle.lower.mir
+
+-- How the values of each type are held (07, `repr`): the types whose values are words, with how;
+-- the types an element of a tensor may have, with how the element is held; the type of the regions
+-- of tensors, whose values carry the kind of their elements (`RegionOf`, 16 R16). Any other value is
+-- counted. The constructors of `Bool` are the truth values of M (`Truth`), made and tested as such.
+type WordsHeld = words_held: [(Type, MType)], words_elems: [(Type, MElem)], words_defaults: [(Type, MRhs)], words_mutable: KeyMap Int (), words_tensors: KeyMap Int (), words_reals: KeyMap Int (), words_loose: KeyMap Int (), words_region: Maybe Sym, words_truths: [(Sym, Bool)]
+
+-- How M holds the values of each type (07, `repr`): the types whose values are one word; the
+-- numeric types, the elements of a tensor of numbers, each with its width and sign (a tensor of any
+-- other element holds counted values, docs/lang/spec.md "Tensors"); the default value of an element of a tensor made with none given ("Initial values"); the
+-- declared types that are mutable, and that hold what a value that crosses does not share (the copies
+-- of ADR-0041 and FR-COMP-037); the type of the regions of tensors.
+-- Every other value is counted.
+fn :: words of Rows Signed => WordsHeld
+      words of r sd =
+        held = [("Int", WordInt), ("Real", RealWord), ("Bool", WordBool), ("Char", WordChar)] fold (acc wh => word row r acc wh) [(TTuple [], WordUnit)]
+        elems = [("Int", ElemWord 8 True), ("Real", ElemReal), ("U8", ElemWord 1 False), ("U16", ElemWord 2 False), ("U32", ElemWord 4 False), ("U64", ElemWord 8 False), ("I8", ElemWord 1 True), ("I16", ElemWord 2 True), ("I32", ElemWord 4 True), ("I64", ElemWord 8 True), ("Usize", ElemWord 8 False)] fold (acc we => word row r acc we) []
+        truths = flat ([("True", True), ("False", False)] map (wb => (ctors named r sd (first of pair wb)) map (c => (c, second of pair wb)))) filter (cb => ctor belongs sd (prim of r "Bool") (first of pair cb))
+        defaults = [("String", Use (Text "")), ("Char", Use (Glyph 0)), ("Bool", Use (Truth False))] fold (acc wd => word row r acc wd) []
+        mutable = mutable types r sd
+        tensors = kinds held r sd [] (k => False) (t => kind here (crossing part t))
+        reals = kinds held r sd (maybe list (type of word r "Real") map (s => sym number s)) (k => False) (t => real leaf t)
+        loose = loose types sd (flat (["Int", "Bool", "Char"] map (w => (maybe list (type of word r w)) map (s => sym number s))))
+        WordsHeld held elems defaults mutable tensors reals loose (type of word r "Region") truths
+
+-- Whether a constructor is one of the type given.
+fn :: ctor belongs Signed (Maybe Type) Sym => Bool
+      ctor belongs sd t c =  (t, key map find (signed_owners sd) (sym number c)) ->
+        | (Some (TCon (Sym u) _), Some o) => u == o
+        | otherwise => False
+
+fn :: word row Rows [(Type, A)] (String, A) => [(Type, A)]
+      word row r acc (w, h) =  (prim of r w) ->
+        | Some t => acc :: [(t, h)]
+        | Nothing => acc
+
+-- A part that a value that crosses does not share: a tensor; and one whose type does not say what it
+-- holds, a parameter or a function (what it captured).
+fn :: crossing part Type => Bool
+      crossing part t =  t ->
+        | TTensor _ _ _ => True
+        | TVar _ => True
+        | TLeftOut => True
+        | TFun _ _ => True
+        | TCon _ _ => False
+        | TTuple _ => False
+        | TMeta _ => False
+        | TError => False
+
+-- What of a type may be a real, its variables apart (`variables held`): an element of a tensor, and a type the source left out.
+fn :: real leaf Type => KindRests
+      real leaf t =  t ->
+        | TTensor _ el _ => kind rests (x => real leaf x) el
+        | TLeftOut => kind here True
+        | TVar _ => kind here False
+        | TFun _ _ => kind here False
+        | TCon _ _ => kind here False
+        | TTuple _ => kind here False
+        | TMeta _ => kind here False
+        | TError => kind here False
+
+-- How a value of type t is held: a word or a real, as the registry says; a tensor, with the kind of
+-- its elements (03 §7, 16 R17); a value of variable k of the signature, a real or a counted value as
+-- the call says (`Standing k`); a union with a member held as a word, a word or a block (`AnyValue`); else a counted value.
+fn :: held as WordsHeld Type => MType
+      held as ws t =  ((words_held ws) filter (tw => word type tw == t), t) ->
+        | (((_, h):_), _) => h
+        | ([], TTensor _ el _) => TensorOf (element held ws el)
+        | ([], TCon s (el:[])) and (words_region ws) == Some s => RegionOf (element held ws el)
+        | ([], TVar k) => Standing k
+        | ([], TCon s _) and key map has (words_loose ws) (sym number s) => AnyValue
+        | ([], _) => Counted
+
+fn :: word type (Type, MType) => Type
+      word type (t, _) =  t
+
+-- How an element of type t is held: its kind, when it is one of the registry; a counted value,
+-- which keeps variable k when t is variable k of the signature (16 R17).
+fn :: element held WordsHeld Type => MElem
+      element held ws t =  ((words_elems ws) filter (te => element key te == t), t) ->
+        | (((_, el):_), _) => el
+        | ([], TVar k) => ElemCounted (Some k)
+        | ([], _) => ElemCounted Nothing
+
+fn :: element key (Type, MElem) => Type
+      element key (t, _) =  t
+
+-- For each constructor with a part whose type is written `Real`, by its number, whether each of its
+-- parts is one (03 §7): a part of a variable's type is a value.
+fn :: real parts Signed WordsHeld => KeyMap Int [Bool]
+      real parts sd ws =  (key map pairs (signed_owners sd)) fold (acc kt => parts noted acc (first of pair kt) (parts real sd ws (first of pair kt))) MapEmpty
+
+-- Whether each part of constructor k is written `Real`.
+fn :: parts real Signed WordsHeld Int => [Bool]
+      parts real sd ws k =  (key map find (signed_rows sd) k) ->
+        | Some g => (sig_params (sign_sig g)) map (t => held as ws t == RealWord)
+        | Nothing => []
+
+fn :: parts noted (KeyMap Int [Bool]) Int [Bool] => KeyMap Int [Bool]
+      parts noted acc k rs =
+        | list any rs (r => r) => key map put acc k rs
+        | otherwise => acc

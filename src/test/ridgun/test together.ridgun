@@ -77,8 +77,8 @@ fn :: main => ()
         e1 = check ((one map (f => lfn_body f)) == [[up by 1 0, Set 2 (Plain (FromSlot 1)), Block (LLabel 1) [Repeat (LLabel 2) inside], back]]) "a round with two returns stands where it was called"
         e2 = check ((one map (f => (lfn_params f, lfn_slots f, list len (key map pairs (lfn_ptrs f))))) == [(1, 5, 2)]) "the slots of both, and which are addresses"
         e3 = check ((found in one) == []) "the verifier of the function joined: {str join (found in one) "; "}"
-        silent = functions joined [named by 2] [round, laid as 1 2 [CallFn (FnLink (named by 2)) [FromSlot 0] Nothing, Return (Imm 1)]]
-        e4 = check (((silent map (f => list len (lfn_body f))) == [3]) and ((found in silent) == [])) "a call whose result nobody reads: {str join (found in silent) "; "}"
+        still = functions joined [named by 2] [round, laid as 1 2 [CallFn (FnLink (named by 2)) [FromSlot 0] Nothing, Return (Imm 1)]]
+        e4 = check (((still map (f => list len (lfn_body f))) == [3]) and ((found in still) == [])) "a call whose result nobody reads: {str join (found in still) "; "}"
         last = functions joined [named by 2] [round, laid as 1 2 [up by 1 0, TailTo (FnLink (named by 2)) [FromSlot 1]]]
         e5 = check (((last map (f => flat ((lfn_body f) map (s => return in s)))) == [[7, 3]]) and ((found in last) == [])) "a call in the last place: what they return the function returns: {str join (found in last) "; "}"
         onward = laid as 2 2 [If gone [Return (Imm 7)] [], TailTo (FnLink (named by 3)) [FromSlot 0]]

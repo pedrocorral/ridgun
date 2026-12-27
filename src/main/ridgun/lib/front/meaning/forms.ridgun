@@ -1,0 +1,204 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/forms.ridgun
+-- A leaf of stage 4, the reader of names: What is written, told apart before it is read: a place of a
+-- subscript, a pattern, the start of a run, where a pipe goes, a clause whose head did not parse. Each
+-- function gives a type front/meaning/compose joins one reading to, so that no join asks a condition.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: forms
+
+import common.span
+import common.diag
+import common.compose
+import common.builtins
+import front.read.surface
+import front.read.lexer
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.template
+import front.meaning.core
+import front.meaning.locals
+import front.meaning.reader
+import front.meaning.reading
+import front.meaning.results
+import front.meaning.letters
+import front.meaning.targets
+import front.meaning.paths
+import front.meaning.runs
+
+-- ── A place of a subscript ───────────────────────────────────
+
+-- What a place of a subscript in parentheses selects (FR-COMP-010 points 2 and 3; `place axis`).
+--   ArgPlace w x    `arg`, written at w, before the place x: the axis kept is given whole to the function of a map
+--   WholePlace      nothing written, or `..`: the whole axis
+--   GivenPlace l r  `l=r`: the letter l, given r
+--   RangePlace a b  `a..b`
+--   NamedPlace k    a letter alone that the scope has a name for: its value, at the letter
+--   LetterPlace k   any other letter alone: an index
+--   IndexPlace      a value: the index the axis is taken at
+type SubPlace = ArgPlace Span SExpr | WholePlace | GivenPlace SExpr SExpr | RangePlace SExpr SExpr | NamedPlace Lettered | LetterPlace Lettered | IndexPlace
+
+-- One place of a subscript as written: a letter alone is `NamedPlace` when the scope has its name.
+fn :: place selected SExpr Env => SubPlace
+      place selected (SExpr _ (SArg w q)) _ =  ArgPlace w q
+      place selected (SExpr _ (SRow [])) _ =  WholePlace
+      place selected (SExpr _ (SBind l r)) _ =  GivenPlace l r
+      place selected (SExpr _ (SRange a _ b)) _ =  RangePlace a b
+      place selected q env =  (letter alone q) ->
+        | Some k and in scope (char from code k) env => NamedPlace (Lettered k (sx_at q) False)
+        | Some k => LetterPlace (Lettered k (sx_at q) False)
+        | Nothing => IndexPlace
+
+-- ── A pattern ────────────────────────────────────────────────
+
+-- How a part written where a pattern stands is read (`read pattern`). A word binds a local, and so does a name that begins as a
+-- variable does and a subscript of letters, by its whole spelling (`msg_i`); any other name, and a path with dots, is a
+-- constructor. What starts no pattern is `NoPattern`, said where it is told apart: a part the parser refused by what the parser
+-- found, any other by what it is.
+type PatternForm = LocalForm String | RunForm [SExpr] | RowForm [SExpr] | InnerForm SExpr | LiteralForm SLiteral | TextForm [STextPart] | TupleForm [SExpr] | EmptyForm | ListForm [SExpr] | ShapeForm SShape | NoPattern
+
+-- How one part is read; the fault of a part that starts no pattern is said here.
+fn :: pattern form SExpr => Out Saying PatternForm
+      pattern form x =  (sx_is x) ->
+        | SWord w => plain (word form w (SExpr (sx_at x) (SWord w)))
+        | SName w => plain (name form w (SExpr (sx_at x) (SName w)))
+        | SSub t w => (sub full t w) ->
+          | Some full => plain (word form full (SExpr (sx_at x) (SWord full)))
+          | Nothing => no pattern x "a place of a tensor, written only by `=`"
+        | SLit l => plain (LiteralForm l)
+        | SRow es => plain (RowForm es)
+        | SParen e => plain (InnerForm e)
+        | STuple es => plain (TupleForm es)
+        | SList [] => plain EmptyForm
+        | SList es => plain (ListForm es)
+        | SText ps => plain (TextForm ps)
+        | SWrittenType sh => plain (ShapeForm sh)
+        | SError d => says [d] NoPattern
+        | SIndex _ _ => no pattern x "an index"
+        | SMark _ => no pattern x "an operator alone"
+        | SLambda _ _ => no pattern x "a lambda"
+        | SMask _ => no pattern x "a mask"
+        | SBlock _ => no pattern x "a block"
+        | SArms _ => no pattern x "a list of alternatives"
+        | SPar _ => no pattern x "a line of `||`"
+        | SBind _ _ => no pattern x "a binding"
+        | SWith _ _ => no pattern x "`with`"
+        | SFilled _ _ => no pattern x "`with`"
+        | SQuota _ _ => no pattern x "a quota"
+        | SAgent _ _ _ => no pattern x "an agent"
+        | SRange _ _ _ => no pattern x "a range"
+        | SArg _ _ => no pattern x "a place given to the function of a map"
+
+-- A form that cannot start a pattern, where a pattern stands: said with what it is (docs/lang/spec.md: never read as `_`).
+fn :: no pattern SExpr String => Out Saying PatternForm
+      no pattern x what =  says [error at ErrSyntax (sx_at x) "" "{what} stands where a pattern stands: a pattern is a word, `_`, a literal, a constructor and its parts, a tuple, a list, or `head : rest`"] NoPattern
+
+-- `x`: the part itself, the first of a run when it is a constructor.
+fn :: word form String SExpr => PatternForm
+      word form w x =
+        | has dot w => RunForm [x]
+        | otherwise => LocalForm w
+
+-- A name with a capital letter or of more than one word: a local when it begins as a variable does, else the head of a run.
+fn :: name form String SExpr => PatternForm
+      name form w x =
+        | not (has dot w) and (word class w) == VariableLetter => LocalForm w
+        | otherwise => RunForm [x]
+
+-- The first part of a run of a pattern no constructor reads from, with the parts after it.
+--   LoneLocal w       a word alone: a local
+--   LoneWhole         a part alone, read by its own kind
+--   LoneUnknown w     a name of S no constructor of the scope has, with or without parts
+--   LoneFollowed at   a part that is no constructor and has another after it, written at `at`
+type LonePart = LoneLocal String | LoneWhole | LoneUnknown String | LoneFollowed Span
+
+-- Which of the four the first part is, by itself and by whether another follows it.
+fn :: lone part SExpr [SExpr] => LonePart
+      lone part e es =  (pattern item e, es) ->
+        | (Bare w _, []) and (word class w) == VariableLetter => LoneLocal w
+        | (Bare w _, _) => LoneUnknown w
+        | (_, []) => LoneWhole
+        | (_, (x:_)) => LoneFollowed (sx_at x)
+
+-- The fault of a name no constructor of the scope has with these parts.
+fn :: constructor unknown String Span => Diag
+      constructor unknown w at =  error at ErrSyntax at "" "no constructor of the scope reads from '{w}' with these parts: a name with a capital letter in a pattern is a constructor"
+
+-- The fault of a part written after one that is no constructor.
+fn :: part following Span => Diag
+      part following at =  error at ErrSyntax at "" "a pattern applies only a constructor to its parts: this follows a part that is no constructor"
+
+-- What is said where a pattern stands: a list written whole, a pipe, and a constructor with its parts beside others.
+fn :: list whole Span => Diag
+      list whole at =  error at ErrSyntax (opening at) "" "'[' cannot be a pattern"
+
+-- The fault of a pipe where a pattern stands.
+fn :: pipe in pattern Span => Diag
+      pipe in pattern at =  error at ErrSyntax at "" "a pipe stands where a pattern stands: a pattern names the parts of a value, it gives none on"
+
+-- The fault of a constructor written with its parts beside other parts, with no parentheses.
+fn :: constructor bare Span => Diag
+      constructor bare at =  error at ErrSyntax at "" "a constructor with its parts is one part of another in parentheses: `(C a b)`"
+
+-- What stands on the left of `=`: a literal, which takes one value of its type and not every one, and is said (docs/lang/spec.md,
+-- what binds; ADR-0040); or a pattern.
+type LeftSide = LeftLiteral | LeftPattern
+
+-- Which of the two stands there; the fault of a literal is said here.
+fn :: literal left SExpr => Out Saying LeftSide
+      literal left x =  (sx_is x) ->
+        | SLit l => says [error at ErrSyntax (sx_at x) "" "'{literal written l}' cannot be the left of '='"] LeftLiteral
+        | otherwise => plain LeftPattern
+
+-- ── The first part of a run ──────────────────────────────────
+
+-- What a run goes on with: an operator with a type after it, any other word operator, or a segment.
+type RunStart = StartsTyped Operator | StartsWord Operator | StartsSegment
+
+-- How a run starts: with an operator written after its operand, with one that is a word, or with a segment.
+fn :: run starts Item [Item] [Part] Env => RunStart
+      run starts i is ps env =  (form starts (word operator first i is env) ps) ->
+        | Some o and (op_join o) == JoinTyped => StartsTyped o
+        | Some o => StartsWord o
+        | Nothing => StartsSegment
+
+-- The type after an operator written after its operand, with the parts and the items after it.
+fn :: width written [Part] [Item] => Maybe (String, Span, [Part], [Item])
+      width written ((InS (SExpr sp (SName w))):ps) (_:is) =  Some (w, sp, ps, is)
+      width written _ _ =  Nothing
+
+-- Where the value of a pipe goes in the row after it: into the row, at the placeholder written there or as the first operand
+-- of the function it begins with; before it, as its first part; or nowhere, as it has one place and more are written.
+type PipedTo = PipedInto [RowPiece] | PipedBefore | PipedOften
+
+-- Where the value of a pipe goes, by the places marked for it in what follows, and by whether that begins with a function.
+fn :: piped to [RowPiece] Locals => PipedTo
+      piped to ps ls =  (placeholders ps 0) ->
+        | 0 and function first ps ls => PipedInto (placeholder after first ps)
+        | 0 => PipedBefore
+        | 1 => PipedInto ps
+        | otherwise => PipedOften
+
+-- The fault of a value given to more than one place.
+fn :: piped often Span => Diag
+      piped often at =  error at ErrVisibility at "" "the value of a pipe goes to one place: write `{placeholder word}` once after `->`"
+
+-- The path written with the words of a module after a value, and the items after it (`chained`).
+fn :: path taken Segment Env => Maybe (Path, [Item])
+      path taken (Segment _ parts items) env =  (module path of parts parts env, items) ->
+        | (Some h, (_:later)) => Some (h, later)
+        | (Some _, []) => Nothing
+        | (Nothing, _) => Nothing
+
+-- ── A clause ─────────────────────────────────────────────────
+
+-- The arm of a clause whose head was refused by the parser: every hole a pattern in error; none for any other.
+fn :: clause refused [Slot] SExpr => Maybe NArm
+      clause refused tpl lhs =  (sx_is lhs) ->
+        | SError _ => Some (NArm [(tpl filter (x => value slot x)) map (_ => NPat (sx_at lhs) (PError []))] Nothing (fresh node (sx_at lhs) NError))
+        | otherwise => Nothing
+
+-- How many holes a template has.
+fn :: holes in [Slot] => Int
+      holes in tpl =  list len (tpl filter (s => slot is hole s))

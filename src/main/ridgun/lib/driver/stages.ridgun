@@ -31,6 +31,7 @@ import front.check.declarations
 import front.check.marks
 import back.lir.lir
 import back.lir.compose
+import back.lir.linked
 import back.runtime.entries
 import middle.lower.mir
 import middle.lower.mprogram
@@ -38,9 +39,12 @@ import middle.lower.compose
 import front.check.matrix
 import front.check.cover
 import front.check.processors
+import front.check.constructors
+import front.check.wording
 import common.target
 import middle.opt.callgraph
 import middle.opt.compose
+import middle.opt.roots
 
 -- Stages 1 to 5 of one entry: the files, the rows, the signatures and T, with the diagnostics of
 -- 3a to 5, the faults the verifier of N finds and, in strict mode, what is wrong in the writing of the files; and whether the

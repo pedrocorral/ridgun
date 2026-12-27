@@ -21,17 +21,10 @@
 
 module :: compose
 
-import common.id
-import common.span
 import common.diag
-import common.map
 import common.compose
 import common.target
-import front.meaning.symbols
-import front.meaning.declare
-import front.meaning.files
 import front.meaning.spelling
-import front.check.matrix
 import middle.lower.mir
 import middle.lower.mprogram
 import middle.lower.reals
@@ -69,17 +62,9 @@ fn :: group code laned MProgram => MProgram
 -- operation laned, and then the identities. All of these read a function its identities were applied to, which
 -- is what the passes before leave; so one with no loop is what it was.
 fn :: worked loops MProgram MFn => MFn
-      worked loops p f =
-        | has loops f => f -> fresh loops -> joined loops -> once loops -> laned fn -> (g => simplify function p g)
-        | otherwise => f
-
-fn :: has loops MFn => Bool
-      has loops f =  (m sites (mfn_body f) (b => loop here b)) != []
-
-fn :: loop here MBody => [Bool]
-      loop here b =  b ->
-        | Let _ _ (Loop _) _ => [True]
-        | otherwise => []
+      worked loops p f =  (has loops f) ->
+        | True => f -> fresh loops -> joined loops -> once loops -> laned fn -> (g => simplify function p g)
+        | False => f
 
 -- All calls opened (`open all`), then whether each piece of parallel work may wait answered, as each now stands where its function is known; then the versions of the rounds that call an operation, a round
 -- whose count bounds steps of it written as its entry, which asks their conditions once, its bounded
@@ -105,7 +90,13 @@ fn :: opened program MProgram => MProgram
 -- a round that reads groups is no loop ever after; so no walk does it, where a call opened or a copy made later could still make the round one.
 -- The questions of an entry, the turns of several rows and the versions, which stand on those turns, read groups: so it is done before them.
 fn :: groups read MProgram => MProgram
-      groups read p =  program again p ((fns of p) map (f => (maybe list (rows taken f)) fold (_ g => simplify function p g) f))
+      groups read p =  program again p ((fns of p) map (f => groups in p f))
+
+-- One function with the rows it works on read as groups and its body settled; as it was where it has none.
+fn :: groups in MProgram MFn => MFn
+      groups in p f =  (rows taken f) ->
+        | Some g => simplify function p g
+        | Nothing => f
 
 -- Every function with its holders: the parts of each value read before one of them is given to a function that may
 -- change it, as the modes of the program say, so that the value can give them up there; each call that keeps a value lending it; the
@@ -129,45 +120,6 @@ fn :: owned program MProgram => MProgram
         done = known owners (program again q ((fns of q) map (f => (own function q ms f)))) ms
         done with mp_modes = modes table ms, mp_copies = ((mp_copies done) with cpm_owned = lists named p lists)
 
--- The parameters function f of p is to own though it keeps nothing of them: those whose block a value it makes could have, and the lists it
--- goes over, by the numbers of the functions and of their parameters.
-fn :: rooms owned MProgram (KeyMap Int [Int]) MFn => [MPlace]
-      rooms owned p lists f =
-        js = flat ((maybe list (number of p (mfn_name f))) map (k => key map group lists k))
-        (rooms of f) :: (flat (js map (j => (maybe list (list at (mfn_params f) j)) map (pt => place of held pt))))
-
--- The names a run of the entry starts from: its `main`, or, for a library, every exported function.
-fn :: entry roots Rows => [MName]
-      entry roots r =  (main of r) ->
-        | Some s => [OfSym s]
-        | Nothing => exported roots r
-
--- The `main` of the file the build starts at, when it has one.
-fn :: main of Rows => Maybe Sym
-      main of r =  (decl keyed r (module key ModRoot)) ->
-        | Some m => decl keyed r (declared key "f" m [Word "main"])
-        | Nothing => Nothing
-
--- The names `ridgunc steps` starts from: every function written in the file the build starts at,
--- reached from its `main` or not, so each that calls itself has its line (FR-COMP-047 point 14).
-fn :: file roots Rows => [MName]
-      file roots r =  (decl keyed r (module key ModRoot)) ->
-        | Some m => (key map pairs (rows_decls r)) fold (acc kd => acc :: (written in m kd)) []
-        | Nothing => []
-
-fn :: written in Sym (Int, Decl) => [MName]
-      written in m (k, d) =
-        | decl_kind d == IsFn and decl_module d == m => [OfSym (Sym k)]
-        | otherwise => []
-
-fn :: exported roots Rows => [MName]
-      exported roots r =  (key map pairs (rows_decls r)) fold (acc kd => acc :: (export of row kd)) []
-
-fn :: export of row (Int, Decl) => [MName]
-      export of row (k, d) =
-        | decl_kind d == IsFn and attr_exported (decl_attrs d) => [OfSym (Sym k)]
-        | otherwise => []
-
 -- What the verifiers of M find in the program stage 8 gives: the form of every function, a comparison left undecided, how it holds
 -- each real, who calls a function that knows what its entry asked, the items of each list a function owns, and the holders of every value on
 -- every path, by the modes `own` decided (`mp_modes`). They are not worked out again from the code:
@@ -182,4 +134,4 @@ fn :: optimised faults MProgram SymNames => [Diag]
         told = callers otherwise p
         quiet = functions quiet p
         lent = handles given p
-        (fns of p) fold (acc f => acc :: (m faults "mir" name f ((verify m name f) :: (comparisons left f) :: (real faults name p f) :: (known callers told f) :: ((range faults (m => named items p m) (m => spares places p quiet m) (m => handles named p lent m) f) map (e => range fault text name e)))) :: (m faults "own" name f ((owned faults name p ms f) :: (mode faults p f)))) []
+        (fns of p) each (f => (m faults FormRules name f ((verify m name f) :: (comparisons left f) :: (real faults name p f) :: (known callers told f) :: ((range faults (m => named items p m) (m => spares places p quiet m) (m => handles named p lent m) f) map (e => range fault text name e)))) :: (m faults HolderRules name f ((owned faults name p ms f) :: (mode faults p f)))) -> flat

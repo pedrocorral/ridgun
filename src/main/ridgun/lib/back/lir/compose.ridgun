@@ -8,25 +8,21 @@
 
 module :: compose
 
-import common.id
-import common.span
 import common.diag
 import common.map
 import common.compose
-import common.builtins
-import common.repr
-import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.sigs
 import front.meaning.spelling
 import front.check.matrix
-import middle.lower.mir
 import middle.lower.mprogram
-import middle.opt.callgraph
 import middle.opt.alike
 import back.lir.lir
 import back.lir.layout
 import back.lir.homes
+import back.lir.described
+import back.lir.linked
+import back.lir.numbered
 import back.runtime.entries
 
 -- The words of the program: L for each function and the pool. Functions of one code are one from here on
@@ -34,89 +30,23 @@ import back.runtime.entries
 fn :: laid out Rows Signed Catalog MProgram => Words
       laid out r sd cat p =  p -> one for each code -> (q => to words q (ctor facts r sd cat (mp_parts q)) (runtime entries r sd))
 
--- What layout reads of each constructor: the text of its name, its number in the program, its
--- parts, the word of a constructor of a primitive type, whether its type is mutable, and which of its
--- parts are reals; nothing for a symbol that is no constructor of a type of the program. The constructors are numbered in the order of their types, by the number of each type, and in each type in the order they are
--- declared: a value of a constructor is told from the values of every other type (a value of a
--- member of a union is the value itself, ADR-0039), the constructors of one type keep their order,
--- and the types every program has, numbered first, number theirs alike in every program, as the
--- runtime reads them (`values ir`).
-fn :: ctor facts Rows Signed Catalog (KeyMap Int [Bool]) => (Sym => Maybe CtorFact)
-      ctor facts r sd cat parts =
-        places = numbers of ((key map pairs (cat_variants cat)) fold (acc tv => ctors numbered acc tv) (MapEmpty, 0))
-        mutable = mutable types r sd
-        (s => ctor fact r cat places (owned in sd mutable s) (marks found parts s) s)
-
--- Whether each part of a constructor is a real, from those with one; none for any other.
-fn :: marks found (KeyMap Int [Bool]) Sym => [Bool]
-      marks found parts s =  (key map find parts (sym number s)) ->
-        | Some reals => reals
-        | Nothing => []
-
--- Whether the type a constructor is of is in the table; False for a symbol of no type.
-fn :: owned in Signed (KeyMap Int A) Sym => Bool
-      owned in sd types s =  (key map find (signed_owners sd) (sym number s)) ->
-        | Some t => key map has types t
-        | Nothing => False
-
-fn :: ctors numbered (KeyMap Int Int, Int) (Int, [(Int, CtorIs)]) => (KeyMap Int Int) Int
-      ctors numbered given (_, vs) =  (list reverse vs) fold (acc c => ctor numbered acc (first of pair c)) given
-
-fn :: ctor numbered (KeyMap Int Int, Int) Int => (KeyMap Int Int) Int
-      ctor numbered (m, n) c =  (key map put m c n, n + 1)
-
-fn :: numbers of (KeyMap Int Int, Int) => KeyMap Int Int
-      numbers of (m, _) =  m
-
-fn :: ctor fact Rows Catalog (KeyMap Int Int) Bool [Bool] Sym => Maybe CtorFact
-      ctor fact r cat places changes reals s =  (decl at r s, key map find places (sym number s), key map find (cat_ctors cat) (sym number s)) ->
-        | (Some d, Some k, Some what) => Some (CtorFact (slots as text (decl_words d)) k (ctor width what) (truth word (decl_written d)) changes reals)
-        | otherwise => Nothing
-
-fn :: truth word Written => Maybe Int
-      truth word w =  w ->
-        | WrittenMember c => (prim ctor truth c) ->
-          | Some b => Some (bool word b)
-          | Nothing => Nothing
-        | WrittenField _ => Nothing
-        | WrittenRow _ => Nothing
-        | WrittenFn => Nothing
-        | WrittenType _ _ _ => Nothing
-        | WrittenParts _ => Nothing
-        | WrittenRecord _ => Nothing
-        | WrittenModule => Nothing
-        | WrittenAlias _ => Nothing
+-- The values file of the runtime (07).
+fn :: values ir Rows Signed Catalog (KeyMap Int [Bool]) => String
+      values ir r sd cat parts =  values text cat (ctor facts r sd cat parts)
 
 -- What the verifier of L finds in every function.
 fn :: laid faults Rows Signed Words SymNames => [Diag]
       laid faults r sd ws name =
         t = runtime entries r sd
-        (words_fns ws) fold (acc f => acc :: (flat ((laid parts f) map (g => l faults name g (verify l (e => entry use t e) g))))) []
-
--- How entry e is called, by its row.
-fn :: entry use Entries Int => Maybe EntryUse
-      entry use t e =  (operands of t e) ->
-        | Some n => Some (EntryUse n (entry leaves t e != LeavesChanged))
-        | Nothing => Nothing
-
--- A function of L and, when it holds a loop over elements, the functions a back end makes of it by
--- taking its loops apart (`loops apart`): the verifier reads each, so a function of a loop that
--- reads or sets a slot it does not have is refused here, whatever the back end.
-fn :: laid parts LFn => [LFn]
-      laid parts f =
-        | holds loop (lfn_body f) =>
-          apart = loops apart f
-          [f, ap_fn apart] :: (ap_loops apart)
-        | otherwise => [f]
+        (words_fns ws) each (f => (laid parts f) each (g => l faults name g (verify l (e => entry use t e) g)) -> flat) -> flat
 
 -- The text of L: every function, its slots in a frame as a generator that offers no register has them
 -- (back/lir/homes), then the pool, an entry a line.
 fn :: laid text Rows Signed Words SymNames => String
       laid text r sd ws name =
         t = runtime entries r sd
-        str join (((words_fns ws) map (f => printed l name (e => entry name of t e) (homed t [] f))) :: ((words_pool ws) map (ki => "pool{place index ki} = {pool text name (place item ki)}"))) (char from code 10)
+        words text name (e => entry name of t e) (Words ((words_fns ws) map (f => homed t [] f)) (words_pool ws))
 
--- ── Names that do not move (ADR-0015 rule 2) ──
 -- LLVM builds a part again only when its text changes, so the symbol of a function and of an entry
 -- of the pool must not change when another one is added or taken away. The number of a symbol is
 -- the order of its declaration, and the number of an entry of the pool its order in the pool: both
@@ -128,204 +58,10 @@ fn :: names linked Rows Words => Words
       names linked r ws =
         keys = module keys r
         pool = pool numbers r keys ws
-        to = (l => link renamed r keys pool l)
-        items = (words_pool ws) map (kp => (pool number (pool content r keys pool (place item kp)), pool renamed r keys pool (place item kp)))
-        Words (spent each (words_fns ws) (f => l named to f)) items
+        Words (spent each (words_fns ws) (f => l named (l => link renamed r keys pool l) f)) (pool linked r keys pool ws)
 
-fn :: link renamed Rows (KeyMap Int String) (KeyMap Int Int) LinkName => LinkName
-      link renamed r keys pool l =  l ->
-        | FnLink m => FnLink (mname renamed r keys m)
-        | ClosureLink m k => ClosureLink (mname renamed r keys m) k
-        | LoopIn g k => LoopIn (link renamed r keys pool g) k
-        | PoolLink k => PoolLink (renumbered entry pool k)
-        | Unlaid w => Unlaid w
-
-fn :: mname renamed Rows (KeyMap Int String) MName => MName
-      mname renamed r keys m =  m ->
-        | OfSym s => OfSym (link sym r keys s)
-        | LambdaIn s n => LambdaIn (link sym r keys s) n
-        | PackedIn s n => PackedIn (link sym r keys s) n
-        | IdemCode s => IdemCode (link sym r keys s)
-        | VariantOf s k c n => VariantOf (link sym r keys s) k c n
-        | ForFunction g j v n => ForFunction (mname renamed r keys g) j v n
-        | RoundOf g => RoundOf (mname renamed r keys g)
-        | ValueOf g => ValueOf (mname renamed r keys g)
-        | VersionOf g fs => VersionOf (mname renamed r keys g) fs
-        | ForKinds g ks => ForKinds (mname renamed r keys g) ks
-        | RowOf g => RowOf (mname renamed r keys g)
-        | RowsOf g fs n => RowsOf (mname renamed r keys g) fs n
-        | ForForms g fs => ForForms (mname renamed r keys g) fs
-        | BoundedOf g => BoundedOf (mname renamed r keys g)
-        | CheckedOf g => CheckedOf (mname renamed r keys g)
-        | ApartOf g => ApartOf (mname renamed r keys g)
-        | UnmetOf g => UnmetOf (mname renamed r keys g)
-        | StretchOf g => StretchOf (mname renamed r keys g)
-        | LentOf g js n => LentOf (mname renamed r keys g) js n
-        | TakenOf g j => TakenOf (mname renamed r keys g) j
-        | FilledOf g j b => FilledOf (mname renamed r keys g) j b
-        | OpenOf g j => OpenOf (mname renamed r keys g) j
-
--- A form points at the entry of the text of its name, a block of a constructor at that of its form, a
--- block of a function at the function.
-fn :: pool renamed Rows (KeyMap Int String) (KeyMap Int Int) PoolItem => PoolItem
-      pool renamed r keys pool p =  p ->
-        | PoolValue h m => PoolValue h (mname renamed r keys m)
-        | PoolCtor h j => PoolCtor h (renumbered entry pool j)
-        | PoolForm j ms => PoolForm (renumbered entry pool j) ms
-        | PoolText _ => p
-        | PoolReal _ => p
-        | PoolNumber _ => p
-
--- The link number of entry k of the pool. Stage 9 pools every entry a name of L or a block of a
--- constructor reads before it (`pooled`); an entry it did not pool keeps its place for a number,
--- which names no symbol of the object, so the link refuses the program (law 5).
-fn :: renumbered entry (KeyMap Int Int) Int => Int
-      renumbered entry pool k =  (key map find pool k) ->
-        | Some n => n
-        | Nothing => k
-
--- The number of a symbol in its link name: the hash of what makes its module one module, of its own
--- words, and of the name of its row of the registry.
-fn :: link sym Rows (KeyMap Int String) Sym => Sym
-      link sym r keys s =
-        text = sym link text r keys s
-        Sym (hash kept (siphash13 range "ridgun link sym." text 0 (str len text)))
-
--- A module is one by its key in the rows (stage 3b, `module key`), not by its words: two files of one
--- stem in two folders are two modules of the same words (A45), told apart by their keys.
-fn :: sym link text Rows (KeyMap Int String) Sym => String
-      sym link text r keys s =  (decl at r s) ->
-        | Some d => (key text of keys (decl_module d)) + "|" + (slots as text (decl_words d)) + "|" + (written key (decl_written d))
-        | Nothing => "?{sym number s}"
-
--- The key of a module in a link text. Stage 3b gives every module its key (`module key`); a module
--- with none is said by its number behind `?`, as a symbol with no declaration is, a text no key
--- spells, so two such symbols of one word meet and `link faults` refuses them (law 5).
-fn :: key text of (KeyMap Int String) Sym => String
-      key text of keys m =  (key map find keys (sym number m)) ->
-        | Some key => key
-        | Nothing => "?{sym number m}"
-
--- The key of each module of the rows, by its number: the one home of what makes a module one.
-fn :: module keys Rows => KeyMap Int String
-      module keys r =  (key map pairs (rows_keys r)) fold (acc kn => module key put r acc kn) MapEmpty
-
-fn :: module key put Rows (KeyMap Int String) (String, Int) => KeyMap Int String
-      module key put r acc (key, n) =  (decl at r (Sym n)) ->
-        | Some d and (decl_kind d) == IsModule => key map put acc n key
-        | otherwise => acc
-
--- What tells apart two declarations of one module and words: the name of a row of the registry
--- (the rows of no words, each an entry of its own); nothing for any other.
-fn :: written key Written => String
-      written key w =  w ->
-        | WrittenRow b => bi_name b
-        | WrittenFn => ""
-        | WrittenMember _ => ""
-        | WrittenField _ => ""
-        | WrittenType _ _ _ => ""
-        | WrittenParts _ => ""
-        | WrittenRecord _ => ""
-        | WrittenModule => ""
-        | WrittenAlias _ => ""
-
--- What an entry of the pool holds, whole, the entries it points at by their link numbers, which the
--- pool holds before it (`pooled`).
-fn :: pool content Rows (KeyMap Int String) (KeyMap Int Int) PoolItem => String
-      pool content r keys numbers p =  pool words (pool renamed r keys numbers p)
-
--- Each entry of the pool, by its place, with its link number.
-fn :: pool numbers Rows (KeyMap Int String) Words => KeyMap Int Int
-      pool numbers r keys ws =  (words_pool ws) fold (acc kp => key map put acc (place index kp) (pool number (pool content r keys acc (place item kp)))) MapEmpty
-
--- The number of an entry of the pool in its link name: the hash of its content.
-fn :: pool number String => Int
-      pool number content =  hash kept (siphash13 range "ridgun pool ent." content 0 (str len content))
-
--- A hash kept to the words a tagged Int holds and to no sign, so a symbol holds digits alone.
-fn :: hash kept Int => Int
-      hash kept h =  ((h % (word bit 61)) + (word bit 61)) % (word bit 61)
-
--- Two functions of the program, or two entries of the pool, whose link numbers meet: an internal
--- error at the declaration of the second function, or at the first declaration for the pool.
+-- Two functions of the program, or two entries of the pool, whose link numbers meet.
 fn :: link faults Rows Words => [Diag]
       link faults r ws =
-        decls = key map pairs (rows_decls r)
-        fns = decls filter (kd => (decl_kind (place item kd)) == IsFn)
         keys = module keys r
-        syms = fns fold (acc kd => met acc (sym number (link sym r keys (Sym (place index kd)))) (place index kd) (sym link text r keys (Sym (place index kd))) [decl_span (place item kd)]) (MapEmpty, [])
-        first = (list take decls 1) map (kd => decl_span (place item kd))
-        numbers = pool numbers r keys ws
-        items = (words_pool ws) fold (acc kp => met acc (pool number (pool content r keys numbers (place item kp))) 0 (pool content r keys numbers (place item kp)) first) (MapEmpty, [])
-        (second of pair syms) :: (second of pair items)
-
--- What a link number names, kept the first time; a second thing of the same number is a fault at
--- each of the places given.
-fn :: met (KeyMap Int (Int, String), [Diag]) Int Int String [Span] => (KeyMap Int (Int, String)) [Diag]
-      met (seen, said) k who w at =  (key map find seen k) ->
-        | Some (one, v) and (one != who or v != w) => (seen, said :: (at map (sp => ice "lir" sp "two names of the program have one link name: {v} and {w}")))
-        | Some _ => (seen, said)
-        | Nothing => (key map put seen k (who, w), said)
-
--- ── The values file of the runtime (07: the runtime reads the numbers of `repr` from a file made from it) ──
--- LLVM IR, one function for each number the runtime reads, and for each constructor of the program
--- its header, the text of its name, a block of the pool, and its form. The runtime's `core/repr.ll` is this
--- text for a program with no declaration of its own: the constructors of the types every program has.
--- A member of a union is no constructor of a block: its value is the value it holds (ADR-0039).
-fn :: values ir Rows Signed Catalog (KeyMap Int [Bool]) => String
-      values ir r sd cat parts =
-        described = ctor facts r sd cat parts
-        blocks = ((key map pairs (cat_variants cat)) fold (acc tv => acc :: (list reverse (second of pair tv))) []) filter (c => not (holds value (second of pair c)))
-        ctors = flat (blocks map (c => maybe list (described (Sym (first of pair c)))))
-        preamble = ["; GENERATED by `ridgunc dump --stage repr` from src/main/ridgun/lib/common/repr.ridgun (07). Do not", "; edit: change common/repr and write the file again (`ridgunc dump --stage repr`).", ""]
-        str join (preamble :: ((numbers of values) map (p => number line p)) :: [""] :: (ctors fold (acc f => acc :: (ctor lines f)) []) :: (init lines ctors)) (char from code 10)
-
-fn :: numbers of values => [(String, Int)]
-      numbers of values =  [("word_bytes", word bytes), ("count_offset", count offset), ("int_tag_mask", int tag mask), ("false", false word), ("true", true word), ("unit", unit word), ("low_mask", heap pointer mask), ("char_mark", char mark), ("char_shift", char shift), ("number_tag", number heap tag), ("text_tag", text heap tag), ("list_tag", list heap tag), ("tensor_tag", tensor heap tag), ("tuple_tag", tuple heap tag), ("ctor_tag", ctor heap tag), ("closure_tag", closure heap tag), ("parts_shift", parts shift), ("alternative_shift", alternative shift), ("mutable_shift", mutable shift), ("immortal_bit", immortal bit), ("ctor_form_offset", ctor form offset), ("form_name_offset", form name offset), ("form_count_offset", form count offset), ("form_marks_offset", form marks offset), ("ctor_parts_offset", ctor part offset 0), ("tuple_parts_offset", tuple part offset 0), ("closure_code_offset", closure code offset), ("closure_parts_offset", closure part offset 0), ("text_length_offset", text length offset), ("list_vector_offset", list vector offset), ("list_start_offset", list start offset), ("vector_items_offset", vector items offset), ("vector_length_offset", vector length offset), ("part_first_offset", part first offset), ("part_end_offset", part end offset), ("record_self_offset", record self offset), ("record_features_offset", record features offset)]
-
-fn :: number line (String, Int) => String
-      number line (name, v) =  "define i64 @rg_repr_{name}() alwaysinline " + (in braces "ret i64 {v}")
-
--- A constructor of a primitive type is a word, and has no block. Any other has the text of its name
--- and its form (common/repr), whose address the blocks the runtime makes of it hold.
-fn :: ctor lines CtorFact => [String]
-      ctor lines f =
-        | not (in blocks f) => []
-        | otherwise =>
-          name = cf_name f
-          n = str len name
-          room = str len (whole words name)
-          zeros = (int range n room []) fold (acc _ => acc + (char from code 92) + "00") ""
-          marks = form marks f
-          words = [0, list len marks] :: marks
-          block = "@rg_name_{name} = constant <" + (in braces "i64, i64, i64, [{room} x i8]") + "> <" + (in braces "i64 {immortal bit}, i64 {text heap tag}, i64 {n}, [{room} x i8] c\"{name}{zeros}\"") + ">, align 8"
-          form = "@rg_form_{name} = global <" + (in braces (str join (words map (_ => "i64")) ", ")) + "> <" + (in braces (str join (words map (w => "i64 {w}")) ", ")) + ">, align 8"
-          mark = ctor header word (cf_parts f) (cf_place f) (cf_mutable f)
-          [block, form, "define i64 @rg_ctor_{name}() alwaysinline " + (in braces "ret i64 {mark}"), "define i64 @rg_ctor_form_{name}() alwaysinline " + (in braces "ret i64 ptrtoint (ptr @rg_form_{name} to i64)")] :: (alone lines f mark)
-
--- Whether the values of a constructor are blocks.
-fn :: in blocks CtorFact => Bool
-      in blocks f =  (cf_word f) == Nothing
-
--- The address of its name in the form of each constructor, and of its form in the block of each with
--- no part, written when the runtime starts (`rg_repr_init`, called by `rg_runtime_init`): an address
--- in a word of data is no constant every target can write (an address of wasm32 has 32 bits), and a
--- store of it is.
-fn :: init lines [CtorFact] => [String]
-      init lines fs =  ["", "define void @rg_repr_init() " + (char from code 123)] :: ((fs filter (f => in blocks f)) fold (acc f => acc :: (address stores f)) []) :: ["  ret void", char from code 125]
-
-fn :: address stores CtorFact => [String]
-      address stores f =
-        w = cf_name f
-        named = "  store i64 ptrtoint (ptr getelementptr (i8, ptr @rg_name_{w}, i64 {word bytes}) to i64), ptr getelementptr (i8, ptr @rg_form_{w}, i64 {form name offset}), align 8"
-        | cf_parts f > 0 => [named]
-        | otherwise => [named, "  store i64 ptrtoint (ptr @rg_form_{w} to i64), ptr getelementptr (i8, ptr @rg_alone_{w}, i64 {(word bytes) + (ctor form offset)}), align 8"]
-
--- A constructor with no part is one block of the pool, the same for every value of it.
-fn :: alone lines CtorFact Int => [String]
-      alone lines f mark =
-        | cf_parts f > 0 => []
-        | otherwise =>
-          name = cf_name f
-          ["@rg_alone_{name} = global <" + (in braces "i64, i64, i64") + "> <" + (in braces "i64 {immortal bit}, i64 {mark}, i64 0") + ">, align 8", "define i64 @rg_ctor_alone_{name}() alwaysinline " + (in braces "ret i64 ptrtoint (ptr getelementptr (i8, ptr @rg_alone_{name}, i64 {word bytes}) to i64)")]
-
+        (functions met r keys) :: (pool met r keys (pool numbers r keys ws) ws)

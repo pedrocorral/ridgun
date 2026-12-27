@@ -895,7 +895,6 @@ fn :: bounds grown [A] (A Binding => Out Saying Bound) [NPat] Binding [Saying] =
 fn :: bound joined [A] (A Binding => Out Saying Bound) [NPat] [Saying] (Out Saying Bound) => Out Saying Bounds
       bound joined xs f ps ds o =  bounds grown xs f (ps :: [bound_pat (value o)]) (bound_by (value o)) (ds :: (sayings o))
 
-
 -- The items of a clause's row that stand in the holes of the template of its own symbol, in order
 -- (10 §6): a word of the template stands as that word, a mark by its spelling, a number of the
 -- name by its digits; a hole, and the hole that takes the rest, take one item each. A word not in
@@ -923,7 +922,6 @@ fn :: head from [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out Sa
 -- `(name)`; FR-COMP-008: the inputs are a sequence).
 fn :: holes only [Slot] => Bool
       holes only ss =  list len (ss filter (s => not (slot is hole s))) == 0
-
 
 fn :: binds the sequence SExpr => Bool
       binds the sequence (SExpr _ (SParen e)) =  lone word e
@@ -1010,11 +1008,6 @@ fn :: text pieces [STextPart] String => Maybe String
       text pieces ((SPiece s):ps) acc =  text pieces ps (acc + s)
       text pieces ((SCode _):_) _ =  Nothing
 
--- A form of S that cannot start a pattern, where a pattern stands: said with what it is
--- (docs/lang/spec.md: never read as `_`).
-fn :: not a pattern Span String Binding => Out Saying Bound
-      not a pattern at what b =  says [error at ErrSyntax at "" "{what} stands where a pattern stands: a pattern is a word, `_`, a literal, a constructor and its parts, a tuple, a list, or `head : rest`"] (Bound (NPat at (PError [])) b)
-
 -- The patterns of a list written whole (`[a, b]`), which is no pattern and is said where it is read: each
 -- a head, the empty list last, so that its names are bound as written and nothing after it is said.
 fn :: list pattern Span [NPat] => NPat
@@ -1038,3 +1031,6 @@ fn :: operator pattern Operator Span [Joint NPat] => Out Saying NPat
 fn :: no operator pattern Operator Span => Diag
       no operator pattern o sp =  error at ErrSyntax sp "" "'{op_spelling o}' joins no pattern: a pattern joins only a head to the rest of a list, `head {cons mark} rest`"
 
+-- The readings that use the most words.
+fn :: fullest [Reading] => [Reading]
+      fullest rs =  with words rs (most words rs 0)

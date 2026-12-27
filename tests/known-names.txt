@@ -1,362 +1,23 @@
 # The differences between the names of docs/compiler/design and those of the code that were there when run-design-names.sh was first run,
 # each known by its row of docs/compiler/FINDINGS.md: a rule or a side, a place, a name. The list of a kind is made when the kind is first asked and only grows shorter (tests/runtime/known.py).
 # asked: code design unread
-E998 code back/lir: address stores
-E998 code back/lir: alone lines
-E998 code back/lir: ctor fact
-E998 code back/lir: ctor facts
-E998 code back/lir: ctor header
-E998 code back/lir: ctor lines
-E998 code back/lir: ctor numbered
-E998 code back/lir: ctors numbered
-E998 code back/lir: entry use
-E998 code back/lir: form marks
-E998 code back/lir: hash kept
-E998 code back/lir: holds loop
 E998 code back/lir: homed
-E998 code back/lir: in blocks
-E998 code back/lir: init lines
-E998 code back/lir: key text of
-E998 code back/lir: laid parts
-E998 code back/lir: link renamed
-E998 code back/lir: link sym
-E998 code back/lir: link text
-E998 code back/lir: loops apart
-E998 code back/lir: marks found
-E998 code back/lir: met
-E998 code back/lir: mname renamed
-E998 code back/lir: module key put
-E998 code back/lir: module keys
-E998 code back/lir: number line
-E998 code back/lir: numbers of
-E998 code back/lir: numbers of values
-E998 code back/lir: owned in
-E998 code back/lir: pool content
-E998 code back/lir: pool number
-E998 code back/lir: pool numbers
-E998 code back/lir: pool renamed
-E998 code back/lir: pool words
-E998 code back/lir: printed l
-E998 code back/lir: renumbered entry
-E998 code back/lir: sym link text
 E998 code back/lir: to words
-E998 code back/lir: truth word
-E998 code back/lir: written key
-E998 code front/check: body alone
-E998 code front/check: callee syms of
-E998 code front/check: catalog made
-E998 code front/check: catalog of
-E998 code front/check: contraction called
-E998 code front/check: ctor if named
-E998 code front/check: ctor told
-E998 code front/check: ctors named
-E998 code front/check: find
-E998 code front/check: fn sites
-E998 code front/check: follows by type
-E998 code front/check: held off
-E998 code front/check: held types
-E998 code front/check: holds error
-E998 code front/check: int list
-E998 code front/check: kinds of types
-E998 code front/check: known of
-E998 code front/check: lane row
-E998 code front/check: lanes of
-E998 code front/check: letter put
-E998 code front/check: letters
-E998 code front/check: lists of
-E998 code front/check: local type
-E998 code front/check: local written
-E998 code front/check: made row type
-E998 code front/check: made type
-E998 code front/check: maker row
-E998 code front/check: makers of
-E998 code front/check: meaning equations
-E998 code front/check: meaning held
-E998 code front/check: member of union
-E998 code front/check: members told
-E998 code front/check: met note
-E998 code front/check: met notes
-E998 code front/check: meta find
-E998 code front/check: meta pairs
-E998 code front/check: meta put
-E998 code front/check: naming of
-E998 code front/check: no metas
-E998 code front/check: node equations
-E998 code front/check: node pat equations
-E998 code front/check: node sites
-E998 code front/check: node type
-E998 code front/check: operators typed
-E998 code front/check: own site
-E998 code front/check: param before
-E998 code front/check: param stands
-E998 code front/check: param stood
-E998 code front/check: params counted
-E998 code front/check: params of made
-E998 code front/check: params resting
-E998 code front/check: parts stood
-E998 code front/check: pick rows
-E998 code front/check: places under
-E998 code front/check: prim named
-E998 code front/check: prim of
-E998 code front/check: prim or error
-E998 code front/check: read pair
-E998 code front/check: refused expansion
-E998 code front/check: regroup rows
-E998 code front/check: regroups of
-E998 code front/check: round
-E998 code front/check: row if written
-E998 code front/check: row signed
-E998 code front/check: row sigs
-E998 code front/check: rows noted
-E998 code front/check: rows written
-E998 code front/check: scope ctor pair
-E998 code front/check: scope ctors
-E998 code front/check: signature in error
-E998 code front/check: source shown
-E998 code front/check: spanned kids
-E998 code front/check: spanned nodes
-E998 code front/check: take woken
-E998 code front/check: type of member
-E998 code front/check: type told
-E998 code front/check: union told
-E998 code front/check: variant of type
-E998 code front/check: variants by type
-E998 code front/check: width lane
-E998 code front/check: word at place
-E998 code front/meaning: after given
-E998 code front/meaning: after lettered
-E998 code front/meaning: agent fn count
-E998 code front/meaning: all places
-E998 code front/meaning: already bound
-E998 code front/meaning: arrives not
-E998 code front/meaning: bare word
 E998 code front/meaning: bind mutable
-E998 code front/meaning: binds nothing
 E998 code front/meaning: block start
-E998 code front/meaning: bound as
-E998 code front/meaning: brackets asked
-E998 code front/meaning: called with
-E998 code front/meaning: choice then
-E998 code front/meaning: clauses written
-E998 code front/meaning: done there
-E998 code front/meaning: dotted unread
-E998 code front/meaning: each answer
-E998 code front/meaning: elements give
-E998 code front/meaning: elements given
-E998 code front/meaning: first items
-E998 code front/meaning: form starts
-E998 code front/meaning: function first
 E998 code front/meaning: giving
-E998 code front/meaning: has dot
-E998 code front/meaning: held in
-E998 code front/meaning: held said
-E998 code front/meaning: is bare word
-E998 code front/meaning: is given
-E998 code front/meaning: is rest
-E998 code front/meaning: items row
-E998 code front/meaning: lambda node
-E998 code front/meaning: leading words
-E998 code front/meaning: let given
-E998 code front/meaning: let one
-E998 code front/meaning: letter alone
-E998 code front/meaning: lettered subscript
-E998 code front/meaning: local paired
 E998 code front/meaning: local put
-E998 code front/meaning: made call
-E998 code front/meaning: made of
-E998 code front/meaning: made or whole
-E998 code front/meaning: meaning by types
-E998 code front/meaning: module path of parts
-E998 code front/meaning: most words
-E998 code front/meaning: mutable give
-E998 code front/meaning: mutable gives
-E998 code front/meaning: mutable settled
-E998 code front/meaning: name filling
-E998 code front/meaning: name pattern
-E998 code front/meaning: named alike
-E998 code front/meaning: named whole
-E998 code front/meaning: names filling
-E998 code front/meaning: names given below
-E998 code front/meaning: names lacking
-E998 code front/meaning: names read
-E998 code front/meaning: names unseen
-E998 code front/meaning: no constructor of type
 E998 code front/meaning: no locals
-E998 code front/meaning: node by types
-E998 code front/meaning: not a pattern
-E998 code front/meaning: nth part
-E998 code front/meaning: opening
-E998 code front/meaning: option scope
-E998 code front/meaning: par line parts
-E998 code front/meaning: par line split
-E998 code front/meaning: par target
-E998 code front/meaning: param places
-E998 code front/meaning: pattern in error
-E998 code front/meaning: pattern renamed
-E998 code front/meaning: place written
-E998 code front/meaning: placeholder after first
-E998 code front/meaning: placeholders
-E998 code front/meaning: put
-E998 code front/meaning: rank wanted
-E998 code front/meaning: reads elements
-E998 code front/meaning: rest fill
-E998 code front/meaning: rest operands
-E998 code front/meaning: said
-E998 code front/meaning: said by types
-E998 code front/meaning: said here
 E998 code front/meaning: says
-E998 code front/meaning: seen ends
-E998 code front/meaning: sees end
-E998 code front/meaning: set there
-E998 code front/meaning: sets local
-E998 code front/meaning: size pattern
-E998 code front/meaning: size patterns
-E998 code front/meaning: slot is hole
-E998 code front/meaning: slot words
-E998 code front/meaning: some meaning
-E998 code front/meaning: spans from
-E998 code front/meaning: split par
 E998 code front/meaning: stage said
-E998 code front/meaning: sub head
-E998 code front/meaning: sub pattern
-E998 code front/meaning: sub written
-E998 code front/meaning: subject unread
-E998 code front/meaning: takes subject
-E998 code front/meaning: then done
-E998 code front/meaning: unpiped word
-E998 code front/meaning: value slot
-E998 code front/meaning: value there
-E998 code front/meaning: way said
-E998 code front/meaning: wild patterns
-E998 code front/meaning: with words
-E998 code front/meaning: word or path
 E998 code front/meaning: word reads
-E998 code front/meaning: word said
-E998 code middle/lower: crossing part
-E998 code middle/lower: ctor belongs
-E998 code middle/lower: file asked
-E998 code middle/lower: held as
-E998 code middle/lower: is idem
 E998 code middle/lower: lower unit
-E998 code middle/lower: parts noted
-E998 code middle/lower: parts real
-E998 code middle/lower: real leaf
-E998 code middle/lower: real parts
-E998 code middle/lower: sources told
-E998 code middle/lower: told here
-E998 code middle/lower: variant placed
-E998 code middle/lower: variant places
-E998 code middle/lower: word row
-E998 code middle/lower: words of
-E998 code middle/opt: entry roots
-E998 code middle/opt: export of row
-E998 code middle/opt: exported roots
-E998 code middle/opt: file roots
-E998 code middle/opt: has loops
-E998 code middle/opt: loop here
-E998 code middle/opt: main of
 E998 code middle/opt: modes table
 E998 code middle/opt: open all
 E998 code middle/opt: reads settled
-E998 code middle/opt: rooms owned
 E998 code middle/opt: takes to change
-E998 code middle/opt: written in
-E998 design 10-compose-names: agent parts
-E998 design 10-compose-names: arrives not
-E998 design 10-compose-names: broken program
-E998 design 10-compose-names: broken promise
-E998 design 10-compose-names: called whole
-E998 design 10-compose-names: called with
-E998 design 10-compose-names: clause refused
-E998 design 10-compose-names: clauses of decl
-E998 design 10-compose-names: constructor bare
-E998 design 10-compose-names: constructor unknown
-E998 design 10-compose-names: decl spelled
-E998 design 10-compose-names: dotted unread
-E998 design 10-compose-names: elements given
-E998 design 10-compose-names: first touching
-E998 design 10-compose-names: fresh node
-E998 design 10-compose-names: fullest
-E998 design 10-compose-names: given fills
-E998 design 10-compose-names: gives tuple
-E998 design 10-compose-names: held in
-E998 design 10-compose-names: holes in
-E998 design 10-compose-names: item span
-E998 design 10-compose-names: items past
-E998 design 10-compose-names: lambda node
-E998 design 10-compose-names: left taken
-E998 design 10-compose-names: let given
-E998 design 10-compose-names: lettered by types
-E998 design 10-compose-names: list whole
-E998 design 10-compose-names: literal left
-E998 design 10-compose-names: lone part
-E998 design 10-compose-names: made of
-E998 design 10-compose-names: meaning told
-E998 design 10-compose-names: module alone
-E998 design 10-compose-names: mutable gives
-E998 design 10-compose-names: mutable settled
 E998 design 10-compose-names: mutable written
-E998 design 10-compose-names: named alike
-E998 design 10-compose-names: named lines
-E998 design 10-compose-names: names given below
-E998 design 10-compose-names: no line after
-E998 design 10-compose-names: node by types
-E998 design 10-compose-names: option scope
-E998 design 10-compose-names: par line parts
-E998 design 10-compose-names: par lines in
-E998 design 10-compose-names: param places
-E998 design 10-compose-names: part following
-E998 design 10-compose-names: part span between
-E998 design 10-compose-names: past module
-E998 design 10-compose-names: path taken
-E998 design 10-compose-names: pattern form
-E998 design 10-compose-names: pattern read
-E998 design 10-compose-names: pattern refused
-E998 design 10-compose-names: pipe in pattern
-E998 design 10-compose-names: piped often
-E998 design 10-compose-names: piped to
-E998 design 10-compose-names: place selected
-E998 design 10-compose-names: place written
-E998 design 10-compose-names: places packed
-E998 design 10-compose-names: rank made
-E998 design 10-compose-names: reads nothing
-E998 design 10-compose-names: refused
-E998 design 10-compose-names: rest fill
-E998 design 10-compose-names: rest operands
-E998 design 10-compose-names: run starts
-E998 design 10-compose-names: said by types
-E998 design 10-compose-names: segment refused
-E998 design 10-compose-names: shape pattern ended
-E998 design 10-compose-names: size patterns
-E998 design 10-compose-names: sub written
-E998 design 10-compose-names: subject unread
-E998 design 10-compose-names: then done
 E998 design 10-compose-names: unread binding
-E998 design 10-compose-names: unread function
-E998 design 10-compose-names: use of word
-E998 design 10-compose-names: value there
-E998 design 10-compose-names: width after
-E998 design 10-compose-names: width suffix
-E998 design 10-compose-names: wild bound
-E998 design 10-compose-names: word said
-E998 design 10-compose-names: word unpiped
-E998 design 10-compose-names: writes by types
-E998 design 11-compose-types: algebra meant
-E998 design 11-compose-types: bodies read
-E998 design 11-compose-types: contraction called
-E998 design 11-compose-types: fn sites
-E998 design 11-compose-types: known of
-E998 design 11-compose-types: node equations
-E998 design 11-compose-types: operators typed
-E998 design 11-compose-types: round
-E998 design 11-compose-types: signature in error
-E998 design 11-compose-types: signed letters
-E998 design 11-compose-types: written holder
-E998 design 12-compose-checks: catalog of
-E998 design 12-compose-checks: functions signed
-E998 design 12-compose-checks: local written
-E998 design 12-compose-checks: naming of
-E998 design 12-compose-checks: source shown
 E998 design 13-compose-middle: arm entered
 E998 design 13-compose-middle: arm join
 E998 design 13-compose-middle: arm joins
@@ -377,12 +38,9 @@ E998 design 13-compose-middle: decided code
 E998 design 13-compose-middle: first branched
 E998 design 13-compose-middle: function settled
 E998 design 13-compose-middle: functions adopted
-E998 design 13-compose-middle: groups in
 E998 design 13-compose-middle: guarded
 E998 design 13-compose-middle: guarding
 E998 design 13-compose-middle: handed on
-E998 design 13-compose-middle: has loops
-E998 design 13-compose-middle: is idem
 E998 design 13-compose-middle: joins renewed
 E998 design 13-compose-middle: kept program
 E998 design 13-compose-middle: last branched
@@ -409,12 +67,9 @@ E998 design 13-compose-middle: patterns arm
 E998 design 13-compose-middle: quota code
 E998 design 13-compose-middle: quota entered
 E998 design 13-compose-middle: reads alone
-E998 design 13-compose-middle: real parts
-E998 design 13-compose-middle: rooms owned
 E998 design 13-compose-middle: round walked
 E998 design 13-compose-middle: sites entered
 E998 design 13-compose-middle: slots entered
-E998 design 13-compose-middle: sources told
 E998 design 13-compose-middle: stop unmatched
 E998 design 13-compose-middle: stop unread
 E998 design 13-compose-middle: taken apart
@@ -425,10 +80,8 @@ E998 design 13-compose-middle: unit form
 E998 design 13-compose-middle: unit made
 E998 design 13-compose-middle: value lowered
 E998 design 13-compose-middle: values kept
-E998 design 13-compose-middle: variant places
 E998 design 13-compose-middle: with exit
 E998 design 13-compose-middle: with values
-E998 design 13-compose-middle: words of
 E998 design 14-compose-back: additions held
 E998 design 14-compose-back: bound words
 E998 design 14-compose-back: call words
@@ -438,8 +91,6 @@ E998 design 14-compose-back: choice closed
 E998 design 14-compose-back: choice words
 E998 design 14-compose-back: code held
 E998 design 14-compose-back: coded program
-E998 design 14-compose-back: ctor facts
-E998 design 14-compose-back: entry use
 E998 design 14-compose-back: executable loading
 E998 design 14-compose-back: faults first
 E998 design 14-compose-back: file as elf
@@ -449,7 +100,6 @@ E998 design 14-compose-back: function code
 E998 design 14-compose-back: function housed
 E998 design 14-compose-back: function laid
 E998 design 14-compose-back: function words
-E998 design 14-compose-back: functions met
 E998 design 14-compose-back: given read
 E998 design 14-compose-back: holder words
 E998 design 14-compose-back: homed
@@ -460,10 +110,8 @@ E998 design 14-compose-back: items assembled
 E998 design 14-compose-back: items shown
 E998 design 14-compose-back: join words
 E998 design 14-compose-back: laid function
-E998 design 14-compose-back: laid parts
 E998 design 14-compose-back: lay env
 E998 design 14-compose-back: let go words
-E998 design 14-compose-back: link renamed
 E998 design 14-compose-back: linked file
 E998 design 14-compose-back: ll module
 E998 design 14-compose-back: ll modules
@@ -472,7 +120,6 @@ E998 design 14-compose-back: loop words
 E998 design 14-compose-back: loops taken
 E998 design 14-compose-back: machine code
 E998 design 14-compose-back: module bytes
-E998 design 14-compose-back: module keys
 E998 design 14-compose-back: module written
 E998 design 14-compose-back: names placed
 E998 design 14-compose-back: native items
@@ -485,9 +132,6 @@ E998 design 14-compose-back: operation words
 E998 design 14-compose-back: part read words
 E998 design 14-compose-back: part written
 E998 design 14-compose-back: places given
-E998 design 14-compose-back: pool linked
-E998 design 14-compose-back: pool met
-E998 design 14-compose-back: pool numbers
 E998 design 14-compose-back: program object
 E998 design 14-compose-back: program parts
 E998 design 14-compose-back: program words
@@ -505,14 +149,12 @@ E998 design 14-compose-back: stop words
 E998 design 14-compose-back: to words
 E998 design 14-compose-back: value entries
 E998 design 14-compose-back: value words
-E998 design 14-compose-back: values text
 E998 design 14-compose-back: way ended
 E998 design 14-compose-back: way words
 E998 design 14-compose-back: web bodies
 E998 design 14-compose-back: web module
 E998 design 14-compose-back: whose fault
 E998 design 14-compose-back: words added
-E998 design 14-compose-back: words text
 E998 design 14-compose-back: words then
 E998 design 15-compose-front: declared values
 E998 design 15-compose-front: file values

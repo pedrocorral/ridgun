@@ -1504,7 +1504,6 @@ fn :: size said Scalars MPlace MType AxisAsked MAtom => Maybe Scalars
         | (Nothing, _) and same atom (sc_view sc) a => Some (value bound (sc with sc_made = (sc_made sc) :: [(q, t, Shape (AxisSize j) a)]) q (ArgAtom (Var q)) WordInt)
         | (Nothing, _) => Nothing
 
-
 fn :: scalar arg Scalars MAtom => Maybe (LoopArg, MType)
       scalar arg sc a =  a ->
         | Var q => found at place (sc_values sc) q
@@ -1703,3 +1702,11 @@ fn :: chosen Scalars LoopArg LoopArg LoopArg => Scalars LoopArg
       chosen sc c a b =  (step added sc (StepOp SXor (whole kind) [a, b])) ->
         | (s1, d) => (step added s1 (StepOp SMul (whole kind) [d, c])) ->
           | (s2, x) => step added s2 (StepOp SXor (whole kind) [b, x])
+
+fn :: has loops MFn => Bool
+      has loops f =  (m sites (mfn_body f) (b => loop here b)) != []
+
+fn :: loop here MBody => [Bool]
+      loop here b =  b ->
+        | Let _ _ (Loop _) _ => [True]
+        | otherwise => []

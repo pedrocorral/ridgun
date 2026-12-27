@@ -39,6 +39,29 @@ op :: (Out S A) then (A => Out S B) => Out S B
 op :: (Out S A) give (A => B) => Out S B
       x       give f        =  Out (f (value x)) (sayings x)
 
+-- The same value, with each thing said of it told in the words of `f`: as many, in the same order.
+op :: (Out S A) retold (S => R) => Out R A
+      x       retold f        =  Out (value x) ((sayings x) map f)
+
+-- The same, where the words of one ask what was found for those before it: `f` gives, of what was found so far and a saying, what
+-- is found now and the saying told.
+op :: (Out S A) told along T (T S => T R) => Out R A
+      x       told along k f        =  Out (value x) (second of pair ((sayings x) fold (acc s => told next acc s f) (k, [])))
+
+-- One step of `told along`: the state handed on, and what this item gave.
+fn :: told next (T, [R]) S (T S => T R) => T [R]
+      told next (k, done) s f =
+        now, r = f k s
+        (now, done :: [r])
+
+-- The value and what was said of it, apart: the one function that opens an outcome. Who may call it is written in 09 §7.
+fn :: parted (Out S A) => A [S]
+      parted x =  (value x, sayings x)
+
+-- Whether nothing was said of it.
+fn :: silent (Out S A) => Bool
+      silent x =  (list len (sayings x)) == 0
+
 -- A list of results as one result: the values in order, what was said in the order of the list.
 fn :: gather [Out S A] => Out S [A]
       gather outs =  Out (outs map (o => value o)) (outs fold (acc o => acc :: (sayings o)) [])

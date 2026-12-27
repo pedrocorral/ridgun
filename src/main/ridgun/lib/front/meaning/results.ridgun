@@ -29,7 +29,7 @@ fn :: says [Diag] A => Out Saying A
 
 -- What a stage before this one gave, with what it said.
 fn :: stage said (Out Diag A) => Out Saying A
-      stage said o =  says (sayings o) (value o)
+      stage said o =  o retold (d => Said d)
 
 -- One saying with the holder of what is said in it; an error that waits has none.
 fn :: held said String Saying => Saying
@@ -52,16 +52,6 @@ fn :: text whole Unread String String => Diag
 fn :: text here Unread => Diag
       text here u =  text whole u (unr_order u) ""
 
--- What a reading says, each text written with what the reader knows alone: what a meaning of a node keeps, said only if
--- stage 5 keeps the meaning (`Meaning`). A meaning reads one word (`word node`): none follows it, so its text asks nothing of
--- the program.
-fn :: said here (Out Saying A) => [Diag]
-      said here o =  (sayings o) map (s => said now s)
-
 fn :: said now Saying => Diag
       said now (Said d) =  d
       said now (Waits u) =  text here u
-
-fn :: waits Saying => Bool
-      waits (Said _) =  False
-      waits (Waits _) =  True

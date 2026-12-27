@@ -215,9 +215,9 @@ fn :: stretch counted MFn [Int] RangeShape PlaceNames PlaceWork [MAtom] (MBody =
         goes = stretch place ns MoreAfter
         worked, i, most = stretch most ns work
         opened = worked :: [TurnLine far WordInt (carried row SAdd [c, most]), TurnLine goes WordBool (carried row (SOrder OrderLt) [Var far, rsh_end sh])]
-        parted = (some rest => Switch (Var goes) [MCase (OnBool True) (moments some)] (Some rest))
+        severed = (some rest => Switch (Var goes) [MCase (OnBool True) (moments some)] (Some rest))
         (flat ((maybe list (axes alike (pwk_regions pw))) map (se => first of pair se))) ->
-          | [] => lines body opened (parted (stretch run f js (rsh_counter sh) (stretch place ns RunOfMany) (Var far)) (stretch run f js (rsh_counter sh) (stretch place ns RunOfRest) (rsh_end sh)))
+          | [] => lines body opened (severed (stretch run f js (rsh_counter sh) (stretch place ns RunOfMany) (Var far)) (stretch run f js (rsh_counter sh) (stretch place ns RunOfRest) (rsh_end sh)))
           | sizes =>
             left = stretch place ns PlacesLeft
             fewest = stretch place ns FewestPlaces
@@ -227,7 +227,7 @@ fn :: stretch counted MFn [Int] RangeShape PlaceNames PlaceWork [MAtom] (MBody =
             run = lines body [TurnLine end WordInt (carried row SAdd [c, Var many])] (stretch run f js (rsh_counter sh) (stretch place ns RunOfMany) (Var end))
             boxed = Join (stretch exit ns ManyChosen) [(many, WordInt)] run (axis tried ns (BoxFrom c (Var fewest)) 0 j (zipped sizes inners))
             rest = Let left WordInt (carried row SSub [rsh_end sh, c]) (Jump (stretch exit ns FewestChosen) [Var left])
-            Join (stretch exit ns FewestChosen) [(fewest, WordInt)] (lines body multiplied boxed) (lines body opened (parted (Jump (stretch exit ns FewestChosen) [most]) rest))
+            Join (stretch exit ns FewestChosen) [(fewest, WordInt)] (lines body multiplied boxed) (lines body opened (severed (Jump (stretch exit ns FewestChosen) [most]) rest))
 
 -- Where the box of a stretch begins, and the places it has at most.
 type BoxFrom = bfr_first: MAtom, bfr_most: MAtom

@@ -252,6 +252,7 @@ Not chosen: a description of values in each back end (the fault of ADR-0032); a 
 | `closure made` | layout.ridgun | 2999 | — |
 | `name once` | layout.ridgun | 3010 | — |
 | `names kept` | layout.ridgun | 3015 | — |
+| `entry use` | layout.ridgun | 3019 | How entry e is called, by its row. |
 | `lifted of` | layout.ridgun | 224 | — |
 | `left of` | layout.ridgun | 227 | — |
 
@@ -544,3 +545,58 @@ Two functions with one call between them are one (07, stage 9). The passes of M 
 | `return sent` | 80 | A statement that gives a result to slot d and leaves block `end` where it returned; what it called last it calls, then leaves. |
 | `numbers raised` | 88 | A statement with every label raised by `labels`, and by `slots` the number of a block a loop of the function made, which is that of a slot. |
 | `reach raised` | 98 | — |
+
+## `lib/back/lir/described.ridgun` (73 lines)
+
+What layout reads of each constructor of a program: the text of its name, its number, its parts, the word of one of a primitive type, whether its type is mutable, which of its parts are reals. What layout reads of each constructor: the text of its name, its number in the program, its parts, the word of a constructor of a primitive type, whether its type is mutable, and which of its parts are reals; nothing for a symbol that is no constructor of a type of the program. The constructors are numbered in the order of their types, by the number of each type, and in each type in the order they are declared: a value of a constructor is told from the values of every other type (a value of a member of a union is the value itself, ADR-0039), the constructors of one type keep their order, and the types every program has, numbered first, number theirs alike in every program, as the runtime reads them (`values ir`).
+
+| Function or type | Line | What it does |
+|---|---|---|
+| `ctor facts` | 28 | What layout reads of each constructor: the text of its name, its number in the program, its parts, the word of a constructor of a primitive type, whether its type is mutable, and which of its parts are reals; nothing for a symbol that is no constructor of a type of the program. The constructors are numbered in the order of their types, by the number of each type, and in each type in the order they are declared: a value of a constructor is told from the values of every other type (a value of a member of a union is the value itself, ADR-0039), the constructors of one type keep their order, and the types every program has, numbered first, number theirs alike in every program, as the runtime reads them (`values ir`). |
+| `marks found` | 35 | Whether each part of a constructor is a real, from those with one; none for any other. |
+| `owned in` | 41 | Whether the type a constructor is of is in the table; False for a symbol of no type. |
+| `ctors numbered` | 46 | — |
+| `ctor numbered` | 49 | — |
+| `numbers of` | 52 | — |
+| `ctor fact` | 55 | — |
+| `truth word` | 60 | — |
+
+## `lib/back/lir/linked.ridgun` (159 lines)
+
+The numbers of the names that do not move from one build to the next (ADR-0015 rule 2; `names linked`, back/lir/compose): of a symbol, the hash of its module and its words; of an entry of the pool, the hash of its content; and two that meet. The key of each module of the rows, by its number: the one home of what makes a module one.
+
+| Function or type | Line | What it does |
+|---|---|---|
+| `module keys` | 23 | The key of each module of the rows, by its number: the one home of what makes a module one. |
+| `module key put` | 26 | — |
+| `link sym` | 33 | The number of a symbol in its link name: the hash of what makes its module one module, of its own words, and of the name of its row of the registry. |
+| `sym link text` | 40 | A module is one by its key in the rows (stage 3b, `module key`), not by its words: two files of one stem in two folders are two modules of the same words (A45), told apart by their keys. |
+| `key text of` | 48 | The key of a module in a link text. Stage 3b gives every module its key (`module key`); a module with none is said by its number behind `?`, as a symbol with no declaration is, a text no key spells, so two such symbols of one word meet and `link faults` refuses them (law 5). |
+| `written key` | 55 | What tells apart two declarations of one module and words: the name of a row of the registry (the rows of no words, each an entry of its own); nothing for any other. |
+| `pool numbers` | 68 | Each entry of the pool, by its place, with its link number. |
+| `pool linked` | 72 | The pool with each entry under its link number, and what it points at by theirs. |
+| `pool number` | 76 | The number of an entry of the pool in its link name: the hash of its content. |
+| `pool content` | 81 | What an entry of the pool holds, whole, the entries it points at by their link numbers, which the pool holds before it (`pooled`). |
+| `hash kept` | 85 | A hash kept to the words a tagged Int holds and to no sign, so a symbol holds digits alone. |
+| `link renamed` | 88 | — |
+| `mname renamed` | 96 | — |
+| `pool renamed` | 123 | A form points at the entry of the text of its name, a block of a constructor at that of its form, a block of a function at the function. |
+| `renumbered entry` | 135 | The link number of entry k of the pool. Stage 9 pools every entry a name of L or a block of a constructor reads before it (`pooled`); an entry it did not pool keeps its place for a number, which names no symbol of the object, so the link refuses the program (law 5). |
+| `functions met` | 141 | Two functions of the program whose link numbers meet: an internal error at the declaration of the second. |
+| `pool met` | 147 | Two entries of the pool whose link numbers meet: an internal error at the first declaration, as an entry has no place. |
+| `met` | 154 | What a link number names, kept the first time; a second thing of the same number is a fault at each of the places given. |
+
+## `lib/back/lir/numbered.ridgun` (76 lines)
+
+The values file of the runtime (07: the runtime reads the numbers of `repr` from a file made from it), as text of LLVM. LLVM IR, one function for each number the runtime reads, and for each constructor of the program its header, the text of its name, a block of the pool, and its form. The runtime's `core/repr.ll` is this text for a program with no declaration of its own: the constructors of the types every program has. A member of a union is no constructor of a block: its value is the value it holds (ADR-0039).
+
+| Function or type | Line | What it does |
+|---|---|---|
+| `values text` | 21 | LLVM IR, one function for each number the runtime reads, and for each constructor of the program its header, the text of its name, a block of the pool, and its form. The runtime's `core/repr.ll` is this text for a program with no declaration of its own: the constructors of the types every program has. A member of a union is no constructor of a block: its value is the value it holds (ADR-0039). |
+| `numbers of values` | 28 | — |
+| `number line` | 31 | — |
+| `ctor lines` | 36 | A constructor of a primitive type is a word, and has no block. Any other has the text of its name and its form (common/repr), whose address the blocks the runtime makes of it hold. |
+| `in blocks` | 52 | Whether the values of a constructor are blocks. |
+| `init lines` | 59 | The address of its name in the form of each constructor, and of its form in the block of each with no part, written when the runtime starts (`rg_repr_init`, called by `rg_runtime_init`): an address in a word of data is no constant every target can write (an address of wasm32 has 32 bits), and a store of it is. |
+| `address stores` | 62 | — |
+| `alone lines` | 70 | A constructor with no part is one block of the pool, the same for every value of it. |

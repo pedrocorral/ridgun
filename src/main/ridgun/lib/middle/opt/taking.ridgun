@@ -973,3 +973,10 @@ fn :: name opened TakeGraph FnLists GivesOn => MName
       name opened tg fl go =  (node whole tg (tg_entries tg) fl go) ->
         | (i:_) => (maybe list (key map find (tg_entries tg) i)) fold (acc f => mfn_name f) (go_name go)
         | [] => go_name go
+
+-- The parameters function f of p is to own though it keeps nothing of them: those whose block a value it makes could have, and the lists it
+-- goes over, by the numbers of the functions and of their parameters.
+fn :: rooms owned MProgram (KeyMap Int [Int]) MFn => [MPlace]
+      rooms owned p lists f =
+        js = flat ((maybe list (number of p (mfn_name f))) map (k => key map group lists k))
+        (rooms of f) :: (flat (js map (j => (maybe list (list at (mfn_params f) j)) map (pt => place of held pt))))

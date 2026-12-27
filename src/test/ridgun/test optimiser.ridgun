@@ -255,7 +255,7 @@ fn :: twice faults MFn => Int
 
 -- Where the verifier of M says a fault of a function: the place of the declaration it comes from.
 fn :: m fault place MFn => Int
-      m fault place f =  (m faults "own" (word) f ["a fault"]) fold (acc d => acc + (span_from (diag_span d))) 0
+      m fault place f =  (m faults HolderRules (word) f ["a fault"]) fold (acc d => acc + (span_from (diag_span d))) 0
 
 -- A function of M that knows its parameter stays a word (16 R19) and calls itself with it.
 fn :: bounded by hand => MFn
@@ -2019,8 +2019,8 @@ fn :: lines refused => Int
         g2 = check ((arms kept still (Some (still, EndsSelf, []))) != Nothing and (arms kept still (Some (writes, EndsSelf, []))) == Nothing) "an arm that writes what the others do not is no step"
         v = InLocal 0
         whole = MFn (OfSym (Sym 1)) [(v, Counted)] Counted (Let (InLocal 5) Counted (PartOf (InTuple 2) 0 CannotChange (Var v)) (Ret (Var (InLocal 5)))) False []
-        parted = (reads => unpack one (var facts whole) reads (put at place MapEmpty v [PartUpped 0 (InLocal 5) (InTuple 2) 0]) (UnpacksMade MapEmpty [] []) v)
-        g3 = check ((upm_kept (parted [Num 1])) == [] and (upm_kept (parted [Var v])) == [v]) "parts are taken out only where nothing read after is the value itself"
+        severed = (reads => unpack one (var facts whole) reads (put at place MapEmpty v [PartUpped 0 (InLocal 5) (InTuple 2) 0]) (UnpacksMade MapEmpty [] []) v)
+        g3 = check ((upm_kept (severed [Num 1])) == [] and (upm_kept (severed [Var v])) == [v]) "parts are taken out only where nothing read after is the value itself"
         g1 + g2 + g3
 
 -- Which rounds have a bounded copy, and what their entry asks (16 R19).

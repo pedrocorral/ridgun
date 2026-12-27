@@ -113,6 +113,7 @@ The state of the parser (04 stage 2): the tokens left, the end of the last token
 | `hand text` | cursor.ridgun | 158 | The bytes of the token in hand; "" after the last. |  |
 | `hand span` | cursor.ridgun | 164 | Where the token in hand starts, as a span of no bytes; after the last, where the last one ends. |  |
 | `taken since` | cursor.ridgun | 170 | The span from `from` to the end of the last token taken. |  |
+| `passed between` | cursor.ridgun | 176 | What lies between two places of the reading, as it is written: from the token in hand of `p` to the last taken before `q`; the place of that token when none was. | |
 | `at end` | cursor.ridgun | 175 | True at the end of a part the layout made, of a group that is open, or of the tokens: no rule goes on here. A closer of no open group ends nothing: it is a token that starts nothing. |  |
 | `ends here` | cursor.ridgun | 180 | True when a token of this kind ends the part in hand: a closer of a group only inside a group. |  |
 | `is end kind` | cursor.ridgun | 186 | The questions of nesting, each read from the nest of the kind (front/read/token, `nest of`). |  |

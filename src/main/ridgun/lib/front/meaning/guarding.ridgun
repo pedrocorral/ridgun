@@ -27,6 +27,7 @@ import front.meaning.locals
 import front.meaning.reader
 import front.meaning.targets
 import front.meaning.results
+import front.meaning.reading
 
 fn :: ended guards [NArm] NExpr => Out Saying NExpr
       ended guards arms e =
@@ -57,13 +58,8 @@ fn :: spread arms Int [NArm] [NArm] => Maybe [NArm]
 fn :: tuple parts each Int [NPat] => Maybe [NPat]
       tuple parts each n ps =  ps ->
         | ((NPat _ (PTuple qs)):[]) and (list len qs) == n => Some qs
-        | ((NPat at PWild):[]) => Some (wilds of at n [])
+        | ((NPat at PWild):[]) => Some (wild patterns at n [])
         | otherwise => Nothing
-
-fn :: wilds of Span Int [NPat] => [NPat]
-      wilds of at n acc =
-        | n <= 0 => acc
-        | otherwise => wilds of at (n - 1) ([NPat at PWild] :: acc)
 
 fn :: wild option Span => Diag
       wild option at =  error at ErrSyntax at "" "the alternative that takes every other value is written `| otherwise => result`, not `| _ => result` (FR-COMP-038)"
@@ -106,3 +102,50 @@ fn :: pieces only [STextPart] [String] => Maybe String
       pieces only [] acc =  Some (str join (list reverse acc) "")
       pieces only ((SPiece s):ps) acc =  pieces only ps ([s] :: acc)
       pieces only ((SCode _):_) _ =  Nothing
+
+-- What the condition and the result of an option see: the locals its first pattern binds, which are
+-- those of each other.
+fn :: option scope [Bound] Env => Env
+      option scope [] env =  env
+      option scope (b:_) env =  env with locals env (binding_locals (bound_by b))
+
+-- The patterns `or` joins give the same names (FR-COMP-038, several patterns for one result, point
+-- 4), each name one local: the one the first pattern binds. A name one pattern lacks is said at it.
+fn :: named alike [Bound] => Out Saying [Bound]
+      named alike [] =  plain []
+      named alike (b:others) =
+        same = others map (x => bound as b x)
+        gather same give (bs => [b] :: bs)
+
+fn :: bound as Bound Bound => Out Saying Bound
+      bound as b x =
+        here = binding_here (bound_by b)
+        there = binding_here (bound_by x)
+        own = (key map pairs here) fold (m wl => local paired m (text map find there (first of pair wl)) (second of pair wl)) MapEmpty
+        lacks = (names lacking here there x) :: (names lacking there here b)
+        says lacks (x with bound_pat = way said lacks (pattern renamed own (bound_pat x)))
+
+-- A pattern of which something was said is one in error, with the pattern written under it.
+fn :: way said [Diag] NPat => NPat
+      way said [] p =  p
+      way said (_:_) p =  NPat (np_at p) (PError [p])
+
+fn :: local paired (KeyMap Int Local) (Maybe Local) Local => KeyMap Int Local
+      local paired m (Some (Local k)) l =  key map put m k l
+      local paired m Nothing _ =  m
+
+-- The names of one pattern that another, x, does not give; none of a pattern in error, which was said.
+fn :: names lacking (KeyMap String Local) (KeyMap String Local) Bound => [Diag]
+      names lacking given has x =
+        | pattern in error (bound_pat x) => []
+        | otherwise => ((key map pairs given) filter (wl => not (text map has has (first of pair wl)))) map (wl => error at ErrSyntax (np_at (bound_pat x)) "" "this pattern does not give '{first of pair wl}', which another pattern of the alternative gives: patterns joined by `or` give the same names, for the result reads them whichever matched (FR-COMP-038)")
+
+-- A lambda whose parameters were refused is a node in error: nothing that follows from it is said
+-- (01-rules E2).
+fn :: lambda node Span Bool Bounds NExpr => NExpr
+      lambda node at True b x =  NExpr at 0 (NLambda (bounds_pats b) x)
+      lambda node at False _ _ =  NExpr at 0 NError
+
+-- The option every value takes: it binds nothing.
+fn :: wild bound SExpr Env => Bound
+      wild bound p env =  Bound (NPat (sx_at p) PWild) (binding at (env_locals env) ForPattern)

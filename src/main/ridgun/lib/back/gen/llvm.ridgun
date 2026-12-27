@@ -1106,8 +1106,8 @@ fn :: call widths RTarget [LFn] => CallWidths
         part = tg_part_bits tg
         met = flat (fs map (f => l sites (lfn_body f) (s => links met part f s)))
         joined = fs fold (acc f => (l sites (lfn_body f) (s => last called part f s)) fold (inner l => tails joined inner (symbol of link (lfn_name f)) l) acc) MapEmpty
-        parted = (closure from met (l => l) (text before) (i l => l) (l => text map group joined l)) fold (acc l => text map put acc l ()) MapEmpty
-        CallWidths part (fs fold (acc f => set width tg parted acc f) MapEmpty)
+        severed = (closure from met (l => l) (text before) (i l => l) (l => text map group joined l)) fold (acc l => text map put acc l ()) MapEmpty
+        CallWidths part (fs fold (acc f => set width tg severed acc f) MapEmpty)
 
 -- The set of features a function of a link name is written for; none for any other link.
 fn :: link set LinkName => Maybe [FeatureMask]
@@ -1156,8 +1156,8 @@ fn :: tails joined (KeyMap String [String]) String String => KeyMap String [Stri
 
 -- The width a function crosses in, kept when it is written for a set and not kept in parts.
 fn :: set width RTarget (KeyMap String ()) (KeyMap String Int) LFn => KeyMap String Int
-      set width tg parted acc f =  (link set (lfn_name f)) ->
-        | Some fs and not (text map has parted (symbol of link (lfn_name f))) => text map put acc (symbol of link (lfn_name f)) (register held tg fs [])
+      set width tg severed acc f =  (link set (lfn_name f)) ->
+        | Some fs and not (text map has severed (symbol of link (lfn_name f))) => text map put acc (symbol of link (lfn_name f)) (register held tg fs [])
         | otherwise => acc
 
 -- The width the lanes of a call cross in: the callee's, by its symbol; a call through an address in

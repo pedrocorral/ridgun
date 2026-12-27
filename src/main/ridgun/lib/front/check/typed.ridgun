@@ -21,6 +21,7 @@ import common.compose
 import front.meaning.types
 import front.meaning.core
 import front.meaning.spelling
+import front.meaning.sigs
 import front.check.unify
 import front.check.equations
 
@@ -1093,3 +1094,18 @@ fn :: any type [Type] (Type => Bool) => Bool
       any type (x:xs) f =
         | f x => True
         | otherwise => any type xs f
+
+-- A signature that holds the type of an error: it was said where it was written, and the function
+-- rests on it.
+fn :: signature in error Signed Sym => Bool
+      signature in error sd k =  (key map find (signed_rows sd) (sym number k)) ->
+        | Some g => list any ([sig_result (sign_sig g)] :: (sig_params (sign_sig g))) (t => holds error t)
+        | Nothing => False
+
+-- The functions whose signature was read whole.
+fn :: functions signed Signed [TFn] => [TFn]
+      functions signed sd fs =  fs filter (f => not (signature in error sd (tfn_sym f)))
+
+-- The functions whose bodies are read, by the number of their symbol.
+fn :: bodies read [NFn] => KeyMap Int ()
+      bodies read fs =  fs fold (m f => key map put m (sym number (nfn_sym f)) ()) MapEmpty

@@ -1,0 +1,42 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/check/wording.ridgun
+-- How a diagnostic of the checks names what it is said of: a function by its written name, a local by
+-- the word written where it is bound, a node as it is written in its file.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: wording
+
+import common.id
+import common.span
+import common.map
+import front.meaning.declare
+import front.meaning.spelling
+import front.read.lexer
+import front.check.unify
+import front.check.typed
+import front.check.cover
+
+-- A function as a diagnostic says what it stands in.
+fn :: written holder Rows Sym => String
+      written holder r s =  "function '{sym spelled (SymNames r AsWords) s}'"
+
+fn :: naming of Rows (KeyMap Int String) TFn => Naming
+      naming of r texts f =  Naming (SymNames r AsTemplate) (l => local written texts f l) (written holder r (tfn_sym f))
+
+-- A node as it is written in its file.
+fn :: source shown (KeyMap Int String) TExpr => String
+      source shown texts e =  (key map find texts (file number (span_file (tx_at e)))) ->
+        | Some text => source at text (tx_at e)
+        | Nothing => "..."
+
+-- A local by the word written where it is bound.
+fn :: local written (KeyMap Int String) TFn Local => String
+      local written texts f (Local l) =  (key map find (tfn_places f) l) ->
+        | Some k => word at place texts (keyed place k) l
+        | Nothing => "l{l}"
+
+fn :: word at place (KeyMap Int String) Span Int => String
+      word at place texts sp l =  (key map find texts (file number (span_file sp))) ->
+        | Some text => word in text text (span_from sp) (span_from sp)
+        | Nothing => "l{l}"
