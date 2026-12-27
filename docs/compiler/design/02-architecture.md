@@ -123,10 +123,13 @@ text`; the kind and the holder are facts of the diagnostic, not words of its tex
   `ice stage span text`, which stops the build and names the stage and the place. Nothing else.
 - Two faults are neither, and neither asks for a report (2026-12-27). The program asks more than
   its target has (an address that does not fit the bits of its field; more table or memory than
-  wasm32 allows): an error of the program, of the kind `size`, with no place and, where the link
-  knows it, the function as holder. And a tool outside the compiler gave what cannot be taken, was
+  wasm32 allows): an error of the program, of the kind `size`, with no place and no holder (the
+  link knows a symbol by the code of its name; the names are two stages back, and a table of them
+  is not handed to the link for one message). And a tool outside the compiler gave what cannot be taken, was
   not found or failed (an object `llc` wrote that does not read): the severity `Tool name`, as
-  `Internal` names the stage; the tool is a fact of the diagnostic, not a word of its text. The
+  `Internal` names the stage; the tool is a fact of the diagnostic, not a word of its text. A
+  file that cannot be written is not a tool's fault: a work file of the build is told as the
+  output the user named is told, by one function. The
   runtime of every target is embedded in the compiler, so a runtime that does not read is an
   internal error.
 - No fallback value. Not `0` for an unknown slot, not `""` for an unknown type, not unit for an unknown
