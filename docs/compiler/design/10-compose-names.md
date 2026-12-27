@@ -76,36 +76,140 @@ whether the row is an expression or a pattern. Both call it, and it knows neithe
 ## 4. The tree
 `⟲` marks a knot (09 §3). Leaves are marked `L`; operations of a type by their file.
 ```
-read program                                   each function, gather
-└─ read function                               line
-   ├─ read clause          (each clause)       line
-   │  ├─ head items                     L
-   │  ├─ read patterns                         fold: the locals grow
-   │  │  └─ read pattern ⟲                     choose on the kind of S
-   │  │     ├─ word pattern             L
-   │  │     ├─ literal pattern          L
-   │  │     ├─ name pattern                    line: classify → pick head → parts each ⟲ → core
-   │  │     └─ tuple, list, as patterns        each part ⟲ → core
-   │  └─ read expr ⟲                           choose on the kind of S
-   │     ├─ read row                           line
-   │     │  ├─ cut at marks             L
-   │     │  └─ read marks ⟲                    choose on the three kinds of MarkTree
-   │     │     ├─ read segment                 line
-   │     │     │  ├─ classify           L      (each part)
-   │     │     │  ├─ pick head                 line: scope.trie for → template.readings → best reading L → scope.declarations of
-   │     │     │  └─ read call                 line: fills of L → each read fill (choose: part ⟲ · core.ref · rest ⟲) → gather → apply L
-   │     │     ├─ read operator                line: both sides ⟲ → operator callee L → core.call
-   │     │     └─ read pipe                    line: pipe form L → choose: Into → read marks ⟲ (the left side as first part) · the three forms → core
-   │     ├─ read block                         fold: the locals grow
-   │     │  └─ read statement                  line: statement form L → choose → core.let · core.then do
-   │     ├─ read options                       each arm: patterns, condition ⟲, result ⟲ → core.match
-   │     ├─ read lambda                        line: read patterns → body ⟲ → core.lambda
-   │     └─ read text, read tuple, read list, read index, read sub, read with, read quota, read par  each part ⟲ → the builder of that form
-   ├─ core.function of clauses
-   └─ number locals                     L
+read program                                                              choose, line, fold: list type of L · form syms L · shared by module L · section trie put L · program trie L · texts asked L · read reached L · read function · broken program L
+   read function                                                          choose, line, each: no locals L · clause vars L · slots of row L · clauses of decl L · read clause · duplicates said L · decl spelled L · bundle notes L · number locals L · function of clauses L · param places L · arms merged L · held in L · says L · broken promise L · unread function L
+      read clause                                                         choose, line: clause refused L · head items L · items of decl L · read patterns · read arm · sequence bound L · holes in L
+         read patterns                                                    line: pattern list · binding at L
+            pattern list                                                  line: bounds read L · read pattern ⟲
+               read pattern ⟲                                             line: pattern form L · pattern read
+                  pattern read                                            choose, line: word pattern L · pattern run · pattern of row · read pattern ⟲ · literal pattern L · text pattern L · pattern list · says L · list whole L · list pattern L · tensor pattern
+                     pattern run                                          choose, line: dotted pieces L · dotted pattern · pattern in scope · pattern refused L · broken promise L
+                        dotted pattern                                    choose, line, each: path of L · readings from L · pattern item L · run in error · dotted unread L · pattern reading · no dotted path L
+                           run in error                                   line: pattern list · says L
+                           pattern reading                                line, each: best reading L · pattern item L · templates of L · pattern lead
+                              pattern lead                                choose, line: lookup callee L · pattern callee L · pattern fills · list take L · ctor pattern L · items past L · pattern alone
+                                 pattern fills                            line: bounds read L · fill pattern
+                                    fill pattern                          choose, line: run item at L · read pattern ⟲ · item span L · stage said L · declarations of L · pattern callee L · pattern refused L · broken promise L · constructor bare L
+                                 pattern alone                            choose, line: shape written L · tensor pattern · part alone
+                                    tensor pattern                        line: shape head L · size patterns L · tensor itself · shaped of L
+                                       tensor itself                      choose, line: read pattern ⟲ · named tensor L · says L · shape pattern ended L
+                                    part alone                            choose, line: lone part L · word pattern L · read pattern ⟲ · run in error · constructor unknown L · part following L
+                        pattern in scope                                  choose, line, each: readings from L · pattern item L · pattern alone · pattern reading
+                     pattern of row                                       line: cut at marks L · pipe pieces L · signed numbers L · pattern piped
+                        pattern piped                                     choose, line: pattern pieces · join operators L · list reverse L · joint pattern L · pattern refused L · pipe in pattern L
+                           pattern pieces                                 line, fold: pattern piece
+                              pattern piece                               choose: pattern run · place of run L
+         read arm                                                         line: read expr ⟲ · env with locals L
+            read expr ⟲                                                   choose, line, each: literal L · read row · par lines in L · read par · arms written L · read options value · fresh node L · refused L · text built · read lambda · mask alone L · read along · read sub · read block · env with locals L · block start L · read guards · read with · read quota · broken promise L · made tensor · filled tensor · agent named L · unformed L · agent read
+               read row                                                   line: unformed L · line whole L · sub named L · cut at marks L · pipe pieces L · signed numbers L · read piped
+                  read piped                                              line, fold: read after pipe · read flat
+                     read after pipe                                      choose, line: pipe form L · read into · bind in expression · fresh node L · read alternatives
+                        read into                                         choose, line: piped to L · read flat · refused L · piped often L
+                           read flat                                      line: read pieces · join operators L · joint value L
+                              read pieces                                 choose, line, each: lead operand L · read parts · held part L
+                                 read parts                               line, each: masks taken · classify L · read run
+                                    masks taken                           choose, line: mask of L · refused L · mask alone L · masked parts
+                                       masked parts                       choose, line: mask of L · selector of L · part value · masked L · selected L · masks taken
+                                          part value                      choose: read expr ⟲
+                                    read run                              choose, line: run starts L · typed suffix · part span L · says L · closed tie L · head segment · given operands
+                                       typed suffix                       choose, line: width after L · width of L · read run · suffix ended L · width suffix L · says L · broken promise L
+                                       head segment                       choose, line: part pieces L · dotted segment · chained · named segment
+                                          dotted segment                  choose, line: path of L · dotted lead · segment refused L · part span L · no dotted path L
+                                             dotted lead                  choose, line: readings from L · segment refused L · part span L · dotted unread L · best reading L · templates of L · read lead
+                                                read lead                 choose, line: rest fill L · read rest call · read call · items past L · first value · segment refused L · part span L
+                                                   read rest call         line, each: parts span L · parts placed L · lookup callee L · given fills L · read fill · operand trie L · operands from · items past L · rest operands L
+                                                      read fill           choose, line, each: part at L · first value · part span between L · named value L · places packed L · fresh node L · spans of L · refused L · broken promise L · called whole L · touching L · stage said L · declarations of L
+                                                         first value      choose, line: local word L · word node · word reads L · read expr ⟲
+                                                            word node     choose: fresh node L · read expr ⟲ · sub written L · env with locals L · local put L · held named L · meaning told L
+                                                      operands from       choose, line: run starts L · list reverse L · head segment
+                                                   read call              line, each: parts span L · parts placed L · called with L · first touching L · lookup callee L · read fill · operand trie L
+                                          chained                         choose, line: path taken L · subject in module · readings from L · subject in scope
+                                             subject in module            choose, line: subject in scope · best reading L · templates of L · taken by name
+                                                subject in scope          choose, line: readings from L · subject unread L · best reading L · templates of L · taken by name
+                                                   taken by name          choose, line: read lead · chained
+                                          named segment                   choose, line: module named by L · module segment · chained · segment in scope
+                                             module segment               choose, line: names under L · past module L · module lead · readings from L · segment refused L · part span L · module alone L
+                                                module lead               choose, line: segment refused L · part span L · module unread L · other order L · templates of L · best reading L · read lead
+                                             segment in scope             choose, line: readings from L · unseen segment · best reading L · part span L · templates of L · lead from scope
+                                                unseen segment            choose, line: module named by L · module segment · not imported · unnamed lead
+                                                   not imported           choose, line: fullest L · readings from L · unnamed lead · segment refused L · part span L · arrives not L
+                                                      unnamed lead        line: no reading L · part span L · templates of L · lead from scope
+                                                         lead from scope  line: read lead
+                                       given operands                     line: operands from · applied run
+                                          applied run                     line: applied L · apply L · read run
+                        bind in expression                                choose, line: word item L · read into · refused L · word unpiped L
+                        read alternatives                                 line, each: alternative arm · spread match L
+                           alternative arm                                line, each: patterns and condition L · option pattern · named alike L · arm guarded · option scope L
+                              option pattern                              choose, line: is placeholder L · says L · wild option L · wild bound L · option read
+                                 option read                              choose, line: is otherwise L · wild bound L · read pattern ⟲ · binding at L
+                              arm guarded                                 choose, line: read expr ⟲
+               read par                                                   line, each: par line parts L · par places said L · par of lines
+                  par of lines                                            choose, line, each: gives tuple L · par tuple · named lines L · line name L · pattern list · binding at L · par from binds · woven L · env with locals L
+                     par tuple                                            line, each: read expr ⟲ · fresh node L · par binds L · line pat L · line var L
+                     par from binds                                       line, each: read expr ⟲ · is placed L · place write · line target L · par result · fresh node L · par binds L · writes before L
+                        place write                                       choose, line: index written L · written axes · says L · broken promise L · fresh node L
+                           written axes                                   choose: read along · sub axes · says L · broken promise L · fresh node L
+                              read along                                  line, each: read expr ⟲ · place axis
+                                 place axis                               choose, line: place selected L · given axis L · bound letter L · letter given · read range · read expr ⟲
+                                    letter given                          choose: read range · read expr ⟲ · fresh node L
+                                       read range                         line: read expr ⟲
+                              sub axes                                    choose, line, each: read expr ⟲ · letter axis L · read along
+                        par result                                        choose: refused L · no line after L · read block
+                           read block                                     choose: read last · statement form L · read statement · refused L · broken promise L
+                              read last                                   choose, line: reads nothing L · refused L · unread binding L · read bound · left spelled L · read expr ⟲
+                                 read bound                               choose, line: assign form L · word bound · giving L · elements given L · read expr ⟲ · read let · mutable bound · field named L · word node · word reads L · after write · then done L · element refused · element write
+                                    word bound                            choose, line: use of word L · element write · sub written L · read expr ⟲ · after write · then done L · refused L · unread binding L · says L · rebound L · new name · value by types · local bound
+                                       element write                      line: written axes · read expr ⟲ · after write · then done L
+                                          after write                     choose: fresh node L · read block
+                                       new name                           choose, line: word letters L · local bound · fresh node L · read let
+                                          local bound                     line: after write · env with locals L · names given below L · let given L · said by types L · word said L
+                                          read let                        line: let items · written places · after write · env with locals L · fresh node L · writes before L
+                                             let items                    line: says L · parenthesized left L · let parts
+                                                let parts                 choose, line: tuple written L · bounds read L · binding at L · let item · left pattern
+                                                   let item               choose, line: place written L · left pattern
+                                                      left pattern        line: literal left L · left taken
+                                                         left taken       choose: read pattern ⟲
+                                             written places               choose, line, each: tuple written L · place written L · place write
+                                       value by types                     choose, line: word letters L · lettered by types · writes by types L · fresh node L
+                                          lettered by types               choose: written axes · sub written L · node by types L · value there L
+                                    mutable bound                         choose, line: sub written L · mutable gives L · element refused · mutable checked L · read expr ⟲ · read block · env with locals L · bind mutable L · fresh node L · said by types L · mutable settled L
+                                       element refused                    line: says L · mutable written L · read expr ⟲ · after write · fresh node L
+                              read statement                              choose, line: read bound · left spelled L · par written L · read par · read expr ⟲ · read block · fresh node L · pipe form L
+               read options value                                         line: read alternatives · fresh node L
+               text built                                                 choose, line, each: pieces only L · fresh node L · text of part
+                  text of part                                            choose: fresh node L · read expr ⟲
+               read lambda                                                line, each: parameter list · row parts L · lambda part L · read expr ⟲ · env with locals L · lambda node L
+                  parameter list                                          line: bounds read L · binding at L · read parameter
+                     read parameter                                       line: parameter checked L · read pattern ⟲
+               read sub                                                   choose, line: sub as name L · read row · sub axes · fresh node L
+               read guards                                                line, each: guard arm · ended guards L · list reverse L · fresh node L
+                  guard arm                                               choose, line: is otherwise L · read expr ⟲
+               read with                                                  line, each: read expr ⟲ · field given · fresh node L
+                  field given                                             line: field named L · read expr ⟲
+               read quota                                                 choose, line: read expr ⟲ · fresh node L · refused L
+               made tensor                                                line: shape head L · made sizes · made of L
+                  made sizes                                              choose, line, each: read expr ⟲ · says L · rank made L
+               filled tensor                                              line: shape head L · made sizes · read expr ⟲ · made of L
+               agent read                                                 line: agent parts L · read expr ⟲ · agent state of · agent options read L · fresh node L · agent row sym L
+                  agent state of                                          choose: read row
 ```
-Three knots: expressions, patterns, mark trees: one for each tree read. In `form/stage4.ridgun` the
-leaf `apply` is the builder `call of`.
+The tree as built, drawn on 2026-12-27 by a script of the design session from the joins of
+`front/meaning/compose` in the text of the last layer written (116 joins): under each join, the
+joins and leaves its body names, in the order met; a join drawn once stands where it is first
+called. The shapes are read from the forms of the body (clauses or alternatives: choose; `then`
+or `->`: line; `each` and its family: each; `fold`: fold) and say what the join uses: a join
+with several of them computes as it joins (K2), owed with that rule.
+
+**The knots.** Two are declared, one for each tree read: `read expr` and `read pattern`. Until
+this date the tree had a third, `read marks`: the mark tree is no longer read by a function that
+calls itself, the operators of a row are joined by their levels in a leaf (`join operators`).
+As built the two do not hold every cycle: by the same script 102 of the 116 joins lie on a cycle
+of calls, and with the calls of the two knots taken away some 45 still do (the statements of a
+block, the operands of a run, the masks, the places of a subscript, each going on to its rest by
+a call of itself or through a join below it, where this design draws a fold). K5 says which when
+its lint reads the calls; they are its known lines, and the repair is the fold. The tree before
+this date (a `read function` of 30 joins, drawn on 2026-12-13) was the design the stage was
+first written to; it named 14 joins no compose file holds.
 
 ## 5. The combiners, as compiled
 `form/stage4.ridgun` holds every combiner of the tree over empty leaves and builds with
@@ -153,6 +257,208 @@ fn :: read call Head [Part] Env => Out NExpr
 | `statement form` | one statement of S | `Binds pattern value` for `v = e` and for `e -> v`; `Gives e` | reads the value |
 | `apply` | the head read; the operands after it | `core.call`, or `core.apply` of it when operands follow | judges whether the value can be applied (stage 5 does) |
 | `number locals` | an `NFn` with locals known by place | the same with dense numbers, and the count | renames anything else |
+
+**The leaves as built (2026-12-27).** One row for each leaf a join of the stage calls that had none, by its file: what it takes is its signature, what it gives is the first sentence of its own header, with the type; where the header has none yet, the type alone. No leaf of the stage reads a file, gives a type to a node (stage 5 does) or reads T; what one of them never does beyond that is written in its row when it is next worked on.
+
+| Leaf | Takes | Gives | Never |
+|---|---|---|---|
+| `agent named` (`agents`) | `AgentKind [SExpr] [String] Env` | The parser reads `agent` and the words of its kind as a form (ADR-0033 rule 4) (`Bool`) | — |
+| `unformed` (`agents`) | `[SExpr] Env [SExpr]` | The items of a row with each agent form that a name takes made its words again (`[SExpr]`) | — |
+| `agent options read` (`agents`) | `AgentKind [SSinkOption] Span` | The mailbox and the drain of a sink, its options read in order; an agent of a step has none (`Out Saying [NExpr]`) | — |
+| `agent row sym` (`agents`) | `AgentKind FormSyms` | The function of the row an agent of this kind calls (`Sym`) | — |
+| `agent parts` (`agents`) | `[SExpr] Span Env` | The step of an agent, one expression, and the items of its first state (`agent read`): the step is the longest run of words at the head that is a name written whole, else the first item (`SExpr [SExpr]`) | — |
+| `fresh node` (`core`) | `Span NKind` | A node of N as the reader makes it: with no number, which `number locals` gives once the function is whole (`NExpr`) | — |
+| `function of clauses` (`core`) | `Sym [Local] [NArm] Span` | A function (04 stage 4; 10 §4, `core.function of clauses`): its parameters, and the arms of its clauses matched against them; its locals still known by their places, which `number locals` numbers (`NFn`) | — |
+| `bundle notes` (`declare`) | `Rows Span` | What is known of the file of a declaration written again: that a bundle holds it and records no project for it, so it is known by its place alone, and a second bundle that holds it holds another file (ADR-0030 point 7) (`[Note]`) | — |
+| `item` (`declare`) | `Rows SItem` | An item into the rows: its symbols, or the clause it is, joined to the signature before it (`Out Diag Rows`) | — |
+| `row parts` (`declare`) | `SExpr` | The items of a clause's row, side by side (`[SExpr]`) | — |
+| `items of decl` (`declare`) | `Decl SExpr` | The items of a clause's row that the template of its symbol reads: all of them, but the head of the variant at the end of a clause of `arch` (`[SExpr]`) | — |
+| `section trie put` (`declaring`) | `(KeyMap Int Trie) Templates (KeyMap Int [SharedName]) (Int, Scope)` | The trie of the names of each section, made once (`section trie`) (`KeyMap Int Trie`) | — |
+| `clause vars` (`declaring`) | `(Maybe Signature)` | The variables of the signature of a function, closed: a type written in a clause names those of its signature (ASSUMPTIONS A103); a function with no signature has none (`Vars`) | — |
+| `duplicates said` (`declaring`) | `String (Span => [Note]) [DeclaredArm]` | FR-COMP-005 point 3: a declaration written again joins the earlier ones when each of its clauses takes a constructor none of them names (the first constructor of its patterns); any other stops the build, said at its signature (ADR-0035 rule 4) (`Out Saying [DeclaredArm]`) | — |
+| `arms merged` (`declaring`) | `[DeclaredArm]` | The arms of a function written by several declarations, each arm with the number of its own (FR-COMP-005 point 3): the arms of a later declaration come before the arms of the earlier ones that take every value, so that its constructors are matched before the default (`[NArm]`) | — |
+| `held in` (`declaring`) | `(Out Saying NFn) Decl` | What the reading of a function says is said in that function: a type error with no holder gets the function (ADR-0035 point 5) (`Out Saying NFn`) | — |
+| `param places` (`declaring`) | `(Maybe [Int])` | The parameters of a function: a local at the place 3d gives each parameter of its signature (the first type of its piece, FR-COMP-013 point 1), where nothing binds (`[Local]`) | — |
+| `clauses of decl` (`declaring`) | `Decl [SItem]` | The clauses a declaration writes, in order (`[WrittenClause]`) | — |
+| `decl spelled` (`declaring`) | `Decl` | The words of a declaration, as its signature writes them (`String`) | — |
+| `unread function` (`declaring`) | `Sym Span` | A function that could not be read: a body in error, no parameter (`NFn`) | — |
+| `place selected` (`forms`) | `SExpr Env` | One place of a subscript as written: a letter alone is `NamedPlace` when the scope has its name (`SubPlace`) | — |
+| `pattern form` (`forms`) | `SExpr` | How one part is read; the fault of a part that starts no pattern is said here (`Out Saying PatternForm`) | — |
+| `lone part` (`forms`) | `SExpr [SExpr]` | Which of the four the first part is, by itself and by whether another follows it (`LonePart`) | — |
+| `constructor unknown` (`forms`) | `String Span` | The fault of a name no constructor of the scope has with these parts (`Diag`) | — |
+| `part following` (`forms`) | `Span` | The fault of a part written after one that is no constructor (`Diag`) | — |
+| `list whole` (`forms`) | `Span` | What is said where a pattern stands: a list written whole, a pipe, and a constructor with its parts beside others (`Diag`) | — |
+| `pipe in pattern` (`forms`) | `Span` | The fault of a pipe where a pattern stands (`Diag`) | — |
+| `constructor bare` (`forms`) | `Span` | The fault of a constructor written with its parts beside other parts, with no parentheses (`Diag`) | — |
+| `literal left` (`forms`) | `SExpr` | Which of the two stands there; the fault of a literal is said here (`Out Saying LeftSide`) | — |
+| `run starts` (`forms`) | `Item [Item] [Part] Env` | How a run starts: with an operator written after its operand, with one that is a word, or with a segment (`RunStart`) | — |
+| `width after` (`forms`) | `[Part] [Item]` | The type after an operator written after its operand, with the parts and the items after it (`Maybe (String, Span, [Part], [Item])`) | — |
+| `piped to` (`forms`) | `[RowPiece] Locals` | Where the value of a pipe goes, by the places marked for it in what follows, and by whether that begins with a function (`PipedTo`) | — |
+| `piped often` (`forms`) | `Span` | The fault of a value given to more than one place (`Diag`) | — |
+| `path taken` (`forms`) | `Segment Env` | The path written with the words of a module after a value, and the items after it (`chained`) (`Maybe (Path, [Item])`) | — |
+| `clause refused` (`forms`) | `[Slot] SExpr` | The arm of a clause whose head was refused by the parser: every hole a pattern in error; none for any other (`Maybe NArm`) | — |
+| `holes in` (`forms`) | `[Slot]` | How many holes a template has (`Int`) | — |
+| `ended guards` (`guarding`) | `[NArm] NExpr` | The value of guards whose last written is e; it says nothing when an arm takes every other value, else what is missing (`Out Saying NExpr`) | — |
+| `spread match` (`guarding`) | `NExpr [NArm] Span` | Alternatives on a tuple written in place, whose every pattern is a tuple pattern of that width or `_`, make no tuple: they are a match of the elements (FR-COMP-038 point 9) (`NExpr`) | — |
+| `wild option` (`guarding`) | `Span` | `\| _ =>` where `\| otherwise =>` is meant (`Diag`) | — |
+| `parameter checked` (`guarding`) | `Span SExpr (Out Saying Bound)` | A parameter read: one kept stays with what its reading says; any other is the one fault said, its names bound as written so that the body says nothing more about them (`Out Saying Bound`) | — |
+| `lambda part` (`guarding`) | `SExpr` | A parameter of a lambda: a group of several items with no constructor first is one tuple, `((a b) => e)` as `((a, b) => e)` (FR-COMP-013, several parameters or one tuple) (`SExpr`) | — |
+| `pieces only` (`guarding`) | `[STextPart] [String]` | The text the pieces write, when no part is code (`Maybe String`) | — |
+| `option scope` (`guarding`) | `[Bound] Env` | What the condition and the result of an option see: the locals its first pattern binds, which are those of each other (`Env`) | — |
+| `named alike` (`guarding`) | `[Bound]` | The patterns `or` joins give the same names (FR-COMP-038, several patterns for one result, point 4), each name one local: the one the first pattern binds (`Out Saying [Bound]`) | — |
+| `lambda node` (`guarding`) | `Span Bool Bounds NExpr` | A lambda whose parameters were refused is a node in error: nothing that follows from it is said (01-rules E2) (`NExpr`) | — |
+| `wild bound` (`guarding`) | `SExpr Env` | The option every value takes: it binds nothing (`Bound`) | — |
+| `word letters` (`letters`) | `String` | The word before the last `_` of a word and the codes of the letters after it, when it is written as a subscript (`b_ji`) (`Maybe (String, [Int])`) | — |
+| `named tensor` (`letters`) | `NPat Bound` | The pattern p of the names a row binds, with the whole of the tensor under its own name where it has one (`Out Saying Bound`) | — |
+| `sub as name` (`letters`) | `SExpr SubWritten Env` | The spelling of a subscript of letters that the scope reads as a name; a group of places is always a subscript (`Maybe String`) | — |
+| `sub named` (`letters`) | `SExpr Env` | An item of a row that the scope reads as a name by its whole spelling is that word (`SExpr`) | — |
+| `in scope` (`letters`) | `String Env` | Whether a word has a meaning here: a local, or the first word of a name (`Bool`) | — |
+| `held named` (`letters`) | `Held Locals String [Local]` | The locals where one of ls holds what was asked (`Locals`) | — |
+| `given axis` (`letters`) | `Span NAxis` | An axis written after `arg`: kept, it is given to the function; a value fixes it, and is said (`Out Saying NAxis`) | — |
+| `bound letter` (`letters`) | `SExpr` | The left side of `i=a..b`: one letter of an axis alone; any other is said at it (`Out Saying (Maybe Int)`) | — |
+| `letter axis` (`letters`) | `String Span` | The axis a letter names in a subscript (`Out Saying NAxis`) | — |
+| `is placed` (`lines`) | `ParLine` | Whether a line of `\|\|` writes a place of a tensor (`Bool`) | — |
+| `line name` (`lines`) | `ParLine` | The name a line of `\|\|` binds, as written; that a line names nothing is said (`Out Saying SExpr`) | — |
+| `woven` (`lines`) | `[ParLine] [NPat]` | The patterns of the lines in their order: those read for the named lines, and a local at its place for a line that writes an element (`[NPat]`) | — |
+| `line pat` (`lines`) | `ParLine` | The local that holds the value of a line of `\|\|`, bound: its number is the place of the value (`NPat`) | — |
+| `line var` (`lines`) | `line pat ParLine` | The local that holds the value of a line of `\|\|`, bound: its number is the place of the value (`NPat`) | — |
+| `line target` (`lines`) | `line var ParLine` | The same local, read (`NExpr`) | — |
+| `par binds` (`lines`) | `[NPat] [NExpr] [NBind]` | Each pattern with its value, one after another (`[NBind]`) | — |
+| `par places said` (`lines`) | `par binds [NPat] [NExpr] [NBind]` | Each pattern with its value, one after another (`[NBind]`) | — |
+| `par line parts` (`lines`) | `no par name Span` | `Diag` | — |
+| `par lines in` (`lines`) | `is bare word (Maybe Item)` | `Bool` | — |
+| `gives tuple` (`lines`) | `[ParLine] [SExpr]` | Whether the lines give the tuple of their values: none names its value, and nothing is written after them (`Bool`) | — |
+| `named lines` (`lines`) | `gives tuple [ParLine] [SExpr]` | Whether the lines give the tuple of their values: none names its value, and nothing is written after them (`Bool`) | — |
+| `no line after` (`lines`) | `named lines [ParLine]` | The lines that name their value; the others write an element (`[ParLine]`) | — |
+| `no locals` (`locals`) | `` | The locals of a body before any is bound (`=> Locals`) | — |
+| `bind mutable` (`locals`) | `Locals String Int` | The same, for a local bound with `mut` (`Locals`) | — |
+| `block start` (`locals`) | `Locals` | The locals as a block begins: all still seen, none bound in its scope yet (`Locals`) | — |
+| `word reads` (`locals`) | `Locals String` | What a word reads: a local, none, or one of the two by the types (`Choice (Maybe Local)`) | — |
+| `local put` (`locals`) | `Locals String (Choice (Maybe Local))` | The locals with word w reading what c says (`Locals`) | — |
+| `giving` (`locals`) | `Locals String (Choice Giving)` | What a value given to word w does, by what the word reads; `none`: what it does when the word reads no local (`Choice Giving`) | — |
+| `texts asked` (`notfound`) | `Templates (Out Saying A)` | What the reader gives, with a diagnostic made of each error whose text waits, where it stands: what stage 4 gives has none left (`Out Diag A`) | — |
+| `part pieces` (`paths`) | `Part` | The words of a dotted path, where a part of a row is one (`Maybe [String]`) | — |
+| `path of` (`paths`) | `[String] Env` | Where a name written with dots is read: the longest run of its first pieces that names a module (ADR-0028 rules 7 and 9; any module of the program, as ASSUMPTIONS A73), in the trie of that module, else of the scope; then its last piece alone, or a type and a constructor of that type (FR-COMP-045 … (`Maybe Path`) | — |
+| `names under` (`paths`) | `Sym Env` | The trie a name is read in after the words of module m: the names of m, given operands the scope writes (`Trie`) | — |
+| `no dotted path` (`paths`) | `[String] Span` | A dotted path that names no module, constructor or function (`Diag`) | — |
+| `lookup callee` (`paths`) | `Lookup Env TrieEnd [SymKind] Span` | The declarations a reading ends on, of the kinds asked: by the tiers of the scope; or, after a type written with a dot, the constructors of that type (`constructors of type`) (`Out Saying Callee`) | — |
+| `module named by` (`paths`) | `Reach Item [Item] Env` | The module the words at the front of a segment name: the longest run of bare words, none a local, that names one, a module word after a module word being its submodule (ADR-0028 rules 1, 3, 7); with those words (`Maybe (Sym, [String])`) | — |
+| `module unread` (`paths`) | `[String] Span String` | The name of a module where a value stands (`Diag`) | — |
+| `dotted unread` (`paths`) | `Path Span` | A name written with dots from whose last piece no reading starts: no such constructor of its type, or no such name of its module (`Diag`) | — |
+| `arrives not` (`paths`) | `Reading Trie Part [Part] Env` | The reading ends in names the file does not see: the first of them, and the module that has it (`[Diag]`) | — |
+| `past module` (`paths`) | `[String] [Part] [Item]` | What follows the words of a module: the part and the item its name is read from, with those after each; none where nothing does (`Maybe (Part, [Part], Item, [Item])`) | — |
+| `module alone` (`paths`) | `[String] Span` | The words of a module with no name of it after them (`Diag`) | — |
+| `read reached` (`reached`) | `RowsLined [FnRow] (FnRow => Out Saying NFn)` | The rows asked and those they reach, each read once by `read`, in the order of the rows (`Out Saying [NFn]`) | — |
+| `signed numbers` (`reader`) | `[RowPiece]` | A mark of `sign marks` written against the number after it is the sign of that number (`-1`), as the language writes a negative number: at the front of a row or after an operator (`x + -2`), and after an operand it does not touch (`low -3`, `f x -1`), where the number joins the run before it (`[RowPiece]`) | — |
+| `pipe pieces` (`reader`) | `[RowPiece]` | The pieces of a row told apart at the marks of the operator that joins as the pipe, the lowest: what is before the first pipe, and what each pipe gives its form to (FR-COMP-014 point 3, `pipe form`) (`Out Saying Piped`) | — |
+| `word item` (`reader`) | `SExpr Locals` | Each question asks one kind of node of S (`Maybe Item`) | — |
+| `dotted pieces` (`reader`) | `SExpr` | The pieces of a word written with dots, in order (`g.area`, `Result.Ok`, `g.Shape.Square`); none for a word without (ADR-0028 rule 9; FR-COMP-045 point 7; ASSUMPTIONS A97) (`Maybe [String]`) | — |
+| `no reading` (`reader`) | `Item [Item] Int Trie Span SymNames` | The head where no reading starts: a first part that is a value or a local; a bare word is said, as a name not found (`Out Saying Lead`) | — |
+| `other order` (`reader`) | `Item [Item] Trie SymNames` | The names whose words are all in the segment from a word, in another order (design 10 §6) (`String`) | — |
+| `arms written` (`reader`) | `SExpr` | The arms of a match or of guards, where e is one (`Maybe [SArm]`) | — |
+| `is otherwise` (`reader`) | `SExpr` | The head of an option written `otherwise`: the option no condition guards (`Bool`) | — |
+| `patterns and condition` (`reader`) | `SExpr` | The head of an alternative as it is read: its patterns, one or more, in the order they are tried, and its condition, which holds for whichever matched (FR-COMP-038, several patterns for one result) (`[SExpr] (Maybe SExpr)`) | — |
+| `par written` (`reader`) | `SExpr` | The lines of `\|\|` a statement is, alone or as the one item of a row (`Maybe [SExpr]`) | — |
+| `assign form` (`reader`) | `SExpr Locals` | What the left of `=` asks for: a name bound, a name made anew, a field, an element (`Assign`) | — |
+| `left spelled` (`reader`) | `SExpr` | A left side with each subscript of letters as the word it spells (`named whole`), `mut b_ji` too (`SExpr`) | — |
+| `index written` (`reader`) | `SExpr` | A left side that writes a tensor along its axes, by an index in brackets or in parentheses (`t_(i) = v`, `m[i, j] = v`, `m_(r,) = v`); a subscript of letters is a word, whose reading says whether it writes (`giving`) (`Maybe SExpr`) | — |
+| `row items` (`reader`) | `SExpr` | The items of a row, where e is one (`Maybe [SExpr]`) | — |
+| `line whole` (`reader`) | `[SExpr]` | The items of a line whose pipe is its last mark and that goes on in the line below (`xs map f ->`, then `filter g -> flat`): the one line of the block the pipe opens is the rest of the line, as if it were written after the pipe (`[SExpr]`) | — |
+| `mutable checked` (`reader`) | `String Span` | The word `mut` binds: said when it names nothing; true when it names a local (`Out Saying Bool`) | — |
+| `binding at` (`reader`) | `Locals BindPlace` | The words bound nowhere yet, for a group at a place (`Binding`) | — |
+| `bounds read` (`reader`) | `[A] Binding (A Binding => Out Saying Bound)` | Items read one after another into patterns, each with the binding those before it left (`Out Saying Bounds`) | — |
+| `pattern item` (`reader`) | `SExpr` | The item of a part of a pattern: a name of S may be the word of a constructor; a word of a pattern binds, so it is no word of a name (10 §6, `classify`: the kind of S decides) (`Item`) | — |
+| `text pattern` (`reader`) | `Span [STextPart]` | A text where a pattern stands: the pattern of that text; a text with code in it matches no one value (`Out Saying NPat`) | — |
+| `list pattern` (`reader`) | `Span [NPat]` | The patterns of a list written whole (`[a, b]`), which is no pattern and is said where it is read: each a head, the empty list last, so that its names are bound as written and nothing after it is said (`NPat`) | — |
+| `joint pattern` (`reader`) | `(Joint NPat)` | A pattern joined by operators: the operator that joins the head of a list to its rest gives the pattern of a list that is not empty; any other operator joins no pattern (`Out Saying NPat`) | — |
+| `fullest` (`reader`) | `[Reading]` | The readings that use the most words (`[Reading]`) | — |
+| `form syms` (`reading`) | `Rows` | The rows a form is built of, found once by their keys; nothing when one is missing (`Maybe FormSyms`) | — |
+| `sequence bound` (`reading`) | `Bounds Int` | The patterns of a clause: one local where the template has two holes or more binds them all as one sequence, and holds their number (`sequence held`) (`Bounds`) | — |
+| `env with locals` (`reading`) | `Env Locals` | The same surroundings with other locals (`Env`) | — |
+| `local word` (`reading`) | `SExpr Locals` | A word, or a variable letter a pattern bound (A102), that may name a local (`Maybe String`) | — |
+| `part span` (`reading`) | `Part` | Where a part of a row is written (`Span`) | — |
+| `part at` (`reading`) | `(KeyMap Int Part) Int Span` | The part at a place of a segment; one the reading gives is always there, so its absence is an internal error at the segment (`Out Saying Part`) | — |
+| `touching` (`reading`) | `(KeyMap Int Part) Int` | Whether the part at a place and the one after it touch, as `Tensor(Int)` and never `Tensor (Int)` (`Bool`) | — |
+| `parts span` (`reading`) | `Part [Part] Int` | The place of the first n parts: from the start of the first to the end of the last (`Span`) | — |
+| `parts placed` (`reading`) | `Part [Part] Int` | The first n parts of a run whose first part is read apart, by their places from 0: the rest of the run is walked, never copied with the first in front of it (`KeyMap Int Part`) | — |
+| `spans of` (`reading`) | `[NExpr] Span` | From the first of the values to the last; `at` where there is none (`Span`) | — |
+| `templates of` (`reading`) | `Env` | The names of the scope as the diagnostics write them, by their templates (`SymNames`) | — |
+| `items past` (`reading`) | `[A] Int` | What stands from the place n of a run on, `xs` those after its head, which is at the place 0 (`[A]`) | — |
+| `first touching` (`reading`) | `(KeyMap Int Part)` | Whether the head of a run and the part after it touch (`Bool`) | — |
+| `part span between` (`reading`) | `(KeyMap Int Part) Int Int Span` | The place of a name written in several parts: from the part at i to the one before the part at j (`Out Saying Span`) | — |
+| `places packed` (`reading`) | `Int Int` | The places of the k parts from i on that one hole takes together (`[Int]`) | — |
+| `broken promise` (`refusing`) | `Span Unmet` | The internal error of a promise that did not hold, at the place read (`Diag`) | — |
+| `broken program` (`refusing`) | `Unmet` | The same of the whole program, which has no place (`Diag`) | — |
+| `refused` (`refusing`) | `Span Diag` | A part of an expression that does not read: the one fault said, and a node in error at its place (`Out Saying NExpr`) | — |
+| `pattern refused` (`refusing`) | `Span Diag Binding` | The same of a pattern: it binds nothing more (`Out Saying Bound`) | — |
+| `segment refused` (`refusing`) | `Span [Diag]` | The same of the head of a segment: what follows it, whose words it would have read, is read no further (`Out Saying Segment`) | — |
+| `says` (`results`) | `[Diag] A` | A value with diagnostics of the reader, whose texts are written (`Out Saying A`) | — |
+| `stage said` (`results`) | `(Out Diag A)` | What a stage before this one gave, with what it said (`Out Saying A`) | — |
+| `is placeholder` (`runs`) | `SExpr` | Whether e is the word that stands for the value before a pipe (`Bool`) | — |
+| `held part` (`runs`) | `SExpr (Maybe NExpr)` | A part of a row, with the value before the pipe in the place of its word (`Part`) | — |
+| `lead operand` (`runs`) | `Part` | The value of the pipe before, standing before an operator (`Joined NExpr`) | — |
+| `joint value` (`runs`) | `(Joint NExpr) Env` | The tree of operators as nodes of N: an operator with its operands is a call of the symbols declared for it; with none, the operator as a value (`Out Saying NExpr`) | — |
+| `selector of` (`runs`) | `Part Part Env` | A selector (docs/lang/spec.md, the index selector `s(0 3)`): a local that holds a sequence of n values, followed by a group of two numbers or more, the places taken in the order written (`Maybe (Int, [Int], Span)`) | — |
+| `selected` (`runs`) | `NExpr Int [Int] Span` | The places of a selector as a mask: the value matched against a tuple of its n places, a local for each place taken, numbered by the place of its first number inside the group; the value is the one taken, or the tuple of those taken in the order written (`Out Saying NExpr`) | — |
+| `mask of` (`runs`) | `Part` | The mask a part is, with where it is written (`Maybe ([Bool], Span)`) | — |
+| `masked` (`runs`) | `NExpr [Bool] Span` | A value matched against a tuple of the places of the mask: a local for each place kept, `_` for each dropped; the value is the one kept, or the tuple of those kept (`NExpr`) | — |
+| `mask alone` (`runs`) | `Span` | A mask with no value before it (`Diag`) | — |
+| `suffix ended` (`runs`) | `mask alone Span` | A mask with no value before it (`Diag`) | — |
+| `width of` (`runs`) | `String Span Env` | The type after `as`, read as a written type is (`Out Saying Type`) | — |
+| `closed tie` (`runs`) | `Operator Item [Item] Span Env` | An operator written before its operand, in parentheses at the front of a run, where a template declared with a hole first takes it as its first operand too: two readings of one length, said (ADR-0031 rule 4: `(not) empty xs` with `op :: T empty [A]`; a subject form, `empty _` read as `_ empty`, is … (`[Diag]`) | — |
+| `subject unread` (`runs`) | `Segment Env` | A value no reading takes as the first operand of the name after it (`Out Saying Segment`) | — |
+| `word unpiped` (`runs`) | `SExpr Trie` | A word after the last pipe that no statement reads and that names no local (`Diag`) | — |
+| `width suffix` (`runs`) | `word unpiped SExpr Trie` | A word after the last pipe that no statement reads and that names no local (`Diag`) | — |
+| `declarations of` (`scope`) | `Rows Trie Scope TrieEnd [SymKind] Span` | The declarations of a name where a walk of trie t ended: of the kinds the reader takes, of the modules the trie sees, in the first tier that has one (`Out Diag Callee`) | — |
+| `program trie` (`scope`) | `Templates Rows` | Every module a file could import seen, none hidden: where no name of the scope reads, the names of the modules a section does not see (FR-COMP-032 point 5) (`Trie`) | — |
+| `pattern callee` (`shapes`) | `Callee Span Env` | A constructor in a pattern: one of a type with a shape form is said, a tensor is matched by its shape (`Out Saying Callee`) | — |
+| `shape head` (`shapes`) | `SShape Span Env` | The head of a shape form written in a body, read by the one reader of written types of 3d with the variables of the signature (ASSUMPTIONS A103): the tensor and the type of its element (`Out Saying (Maybe (Sym, Type))`) | — |
+| `shaped of` (`shapes`) | `(Maybe (Sym, Type)) [NPat]` | The pattern of a tensor whose element and shape are read; one that says nothing more where they are not (`PKind`) | — |
+| `place of run` (`shapes`) | `[SExpr]` | Where a run of patterns begins (`Span`) | — |
+| `shape written` (`shapes`) | `SExpr` | The shape form e is, where it is one (`Maybe SShape`) | — |
+| `ctor pattern` (`shapes`) | `Callee Bounds [SExpr] [SExpr]` | A constructor with its patterns; what stands after them is read as more of them, or said (`Out Saying Bound`) | — |
+| `run item at` (`shapes`) | `(KeyMap Int SExpr) Int Span` | The item at a place of a run; one a reading gives is always there (`Out Saying SExpr`) | — |
+| `named value` (`shapes`) | `TrieEnd Int Trie Span Env` | A name written whole: with no operand, the value of its call; with operands open, the function as a value (ASSUMPTIONS A87) (`Out Saying NExpr`) | — |
+| `made of` (`shapes`) | `(Sym Type => TensorForm) (Maybe (Sym, Type)) [NExpr] Span` | A tensor made of the values es, by the form given; what was said of its shape stands where it could not be read (`NExpr`) | — |
+| `size patterns` (`shapes`) | `made of (Sym Type => TensorForm) (Maybe (Sym, Type)) [NExpr] Span` | A tensor made of the values es, by the form given; what was said of its shape stands where it could not be read (`NExpr`) | — |
+| `rest fill` (`shapes`) | `[Fill]` | The place where the hole that takes the rest starts, if the reading has one (`Maybe Int`) | — |
+| `rest operands` (`shapes`) | `rest fill [Fill]` | The place where the hole that takes the rest starts, if the reading has one (`Maybe Int`) | — |
+| `called with` (`shapes`) | `rest operands Span Callee [NExpr] Operands Env` | The call of c with what it holds and the operands read, and the rest of the row (`Out Saying Segment`) | — |
+| `rank made` (`shapes`) | `call refused Span Bool (Callee, [NExpr]) Env` | What is said of a call and its operands together, and the error that stands for it (`Maybe (Saying, NExpr)`) | — |
+| `shape pattern ended` (`shapes`) | `rank made SExpr` | The fault of a tensor made whose type writes a rank and no sizes (`Diag`) | — |
+| `item span` (`shapes`) | `shape pattern ended Span` | The fault of what follows the name of a shape pattern (`Diag`) | — |
+| `given fills` (`shapes`) | `item span (KeyMap Int SExpr) Int Int Span` | The place of a name written in several parts of a run of a pattern: from the part at i to the one before the part at j (`Out Saying Span`) | — |
+| `called whole` (`shapes`) | `given fills Reading` | The fills of a reading but the one that takes the rest (`[Fill]`) | — |
+| `slots of row` (`sigs`) | `Decl (Maybe Signature)` | The words and the holes of a row, from its signature or, where none could be read, from what is declared (`[Slot]`) | — |
+| `list type of` (`sigs`) | `Rows` | The type of lists: a row of the built-ins (`Maybe Sym`) | — |
+| `pieces` (`sigs`) | `Sight Vars [SType] Bool` | A row of types cut by the parameters of their names (FR-COMP-008, FR-COMP-013); `entire` when the row is all of one type, the inside of its parentheses or brackets or a result (`Out Diag ([Piece], Vars)`) | — |
+| `applied` (`sigs`) | `Sight Vars Sym [Type]` | A type symbol with its arguments, as a source writes it (`Out Diag (Type, Vars)`) | — |
+| `tuple written` (`targets`) | `SExpr` | The items of a tuple, where e is one (`Maybe [SExpr]`) | — |
+| `parenthesized left` (`targets`) | `SExpr` | The names of a result of several values are bound without parentheses (ADR-0025): `a, b = e` (`[Diag]`) | — |
+| `writes before` (`targets`) | `[PlaceWrite] NExpr` | The places written one after another, then r (`NExpr`) | — |
+| `unread binding` (`targets`) | `Span` | A block whose last line binds a name (`Diag`) | — |
+| `mutable written` (`targets`) | `unread binding Span` | A block whose last line binds a name (`Diag`) | — |
+| `rebound` (`targets`) | `String Span` | A name bound twice (`Diag`) | — |
+| `field named` (`targets`) | `String Span Env` | The field of that name, by the readings of the scope from its word with one operand, its record; among several, stage 5 chooses by the type of the record (`Out Saying FieldRef`) | — |
+| `place written` (`targets`) | `field of callee Callee` | `FieldRef` | — |
+| `then done` (`targets`) | `all places SExpr` | A left side of places alone (`v_(0), v_(5) = …`): it writes them, and binds no name (`Bool`) | — |
+| `elements given` (`targets`) | `then done SExpr NKind NExpr` | The step k at the place p, then the rest (`NExpr`) | — |
+| `sub written` (`targets`) | `elements give Bool (Maybe Local)` | `Giving` | — |
+| `value there` (`targets`) | `sub written String SExpr` | A word with letters as the subscript it is written as; any other expression as it is (`SExpr`) | — |
+| `node by types` (`targets`) | `value there Span Bool Axed NExpr NExpr` | The value of a block that ends by writing an element: `()` where that is what was asked, else the value named (`NExpr`) | — |
+| `let given` (`targets`) | `node by types Span (Choice A) (A => Meaning)` | The node of a choice, with the meaning each answer has (`NExpr`) | — |
+| `names given below` (`targets`) | `set there Span NExpr Giving` | What the local of a word is given, once the value has its own: the value, where it is a name; the setting of the local bound with `mut`; nothing, where the value was written into a tensor (`NExpr`) | — |
+| `said by types` (`targets`) | `names given below Locals String Int (Choice Giving)` | The locals the lines after `w = …` see (`Locals`) | — |
+| `word said` (`targets`) | `some meaning (Maybe Meaning) Span` | `Meaning` | — |
+| `mutable gives` (`targets`) | `word said SExpr String Span [SExpr] Giving` | What is said of a word given a value: a name bound already, and one that no line after it reads (`Maybe Meaning`) | — |
+| `mutable settled` (`targets`) | `mutable gives String SExpr Env` | What a new local that may change is given; none where the word would write the elements of a tensor, which is refused (`Maybe (Choice Giving)`) | — |
+| `reads nothing` (`targets`) | `mutable settled SExpr Giving` | What a block gives that ends with the elements of a name written (`Maybe Meaning`) | — |
+| `use of word` (`targets`) | `(Choice Giving) [SExpr]` | Which of the six it does: known at once, or decided by the types (`WordUse`) | — |
+| `writes by types` (`targets`) | `use of word (Choice Giving) [SExpr]` | Which of the six it does: known at once, or decided by the types (`WordUse`) | — |
+| `meaning told` (`targets`) | `writes by types (Choice Giving)` | Whether the word writes the elements of a tensor, where the types decide it; none where it is known (`Maybe (Choice Bool)`) | — |
+| `operand trie` (`template`) | `Trie` | The trie an operand is read in, from that of the name it is given to (`Trie`) | — |
+| `shared by module` (`template`) | `Templates` | The names more than one module declares, by the module (`KeyMap Int [SharedName]`) | — |
+| `readings from` (`template`) | `Trie Item [Item]` | Every reading from a first item, given apart from the items after it, in the order the walk finds them, along a word before along a hole: a value read before a name is put in front of the rest with no copy of the rest (`[Reading]`) | — |
 
 Every leaf is a function of written values to values: each has its own tests with hand-made inputs,
 and none needs a file, a program or another leaf to be run.
