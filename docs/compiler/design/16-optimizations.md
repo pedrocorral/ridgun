@@ -376,10 +376,23 @@ compiler is built; that form is a unit.
 
 `Apart x y`, with `x` sole and `y` another variable, is true: a `Switch` on it is its arm (R6);
 that no `y` is a lent name of `x` is the sentence above. The
-verifier of M checks every `Sole` against these sentences. For what holds inside a function
-(the joins among it) it has a walk of its own; for the parameters of functions and the results
-it reads the same tables the marks come from, so there the broken forms of the units are what
-checks the rule. This is law V: the program does not ask
+verifier of M checks every `Sole` against these sentences, and it believes nothing the solver
+says (2026-12-28). The two tables come to it as claims (`SoleClaims`: for each function,
+which parameters are said to have one owner and whether the result is), and each claim is
+judged where it is justified, by the walk that checks the balance of the counts, which
+carries for each variable whether it may have more holders than one: a result said fresh, at
+every `Ret` of its function; a parameter said sole, at every call that gives it; a function
+reached as a value, or a root, has no such parameter. A value begins as "may have more" where
+nothing says one (the result of a function that does not claim it, what a row gives, a part
+taken out, a parameter with no claim). Each claim is judged taking the others as given, and
+they rest on each other only through those places, so a table that holds at every one of
+them is right; it needs no second solver. A claim that does not hold is refused with the
+function, the place and which of the two it is; the marks on a let-go, an unpacking and a
+tensor renewed are read against the same walk. Until that day the verifier walked with the
+solver's own tables for this half: one clause made wrong in the solver gave a program that
+printed a wrong value and ended well, and no check spoke (the executor's demonstration;
+FINDINGS E1042). The mark on a `Reuse` of a block stays with the older check, since a block
+is no counted value. This is law V: the program does not ask
 at run time what the build knew.
 
 A loop takes the block of a tensor at its last use. `MOut` gains `Renew Owner x`: the block of `x`
