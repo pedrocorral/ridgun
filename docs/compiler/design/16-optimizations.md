@@ -169,6 +169,13 @@ say. FINDINGS E1040.)
 is a block nobody else holds; one that takes a block at its last use (`Renew`) is no other
 tensor's, whether its owner is known or asked, by the one question `write misses` (R14) that
 the reads moved out of a loop ask too; two outputs of one loop are two blocks.
+What an element says of an output holds for one run of the loop that has the output, and no
+longer: a block let go and taken again may be the block read in the next round. So the generator
+for LLVM says where each output begins to hold (`noalias.scope.decl`), before the innermost loop
+that holds every element that names it, found from L itself; L gets no statement for it. An
+output whose elements lie in no loop is not said to LLVM at all. A wider place would say apart
+two elements that are one block a round later, which is a wrong result at some width of the
+lanes; a narrower one only says less (2026-12-28, with the executor's reading).
 
 **R10. The order of the indices of a loop.** In an `MLoop` with more than one index, the innermost is
 the index that the most reads step by one. The operation of a loop is chosen outside it: the body
