@@ -1755,10 +1755,20 @@ stayed alive while every function became bytes, 65 MB added in that walk where 1
 added 8, and the peak of the build stood 6 % over it. Given the pool, the walk adds 8 MB again
 and the peak is under 1.1.68.193 (the executor's trial, memory sampled every 10 ms). `own` had
 done what it should with what it was told: the caller did give the value.
-- A parameter whose type has one constructor, in a function reached only by name (never a
-  value, never a root), that the body uses only to read one and the same part, or to give on
-  as that same parameter in a call of the function to itself, becomes a parameter that is that
-  part. Every call reads the part before the call and gives it.
+- A parameter of a function reached only by name (never a value, never a root), that the
+  body uses only to read one and the same part, or to give on as that same parameter in a call
+  of the function to itself, becomes a parameter that is that part. Every call reads the part
+  before the call and gives it.
+- Which reads: those M says are of a part that every value of the type has and that cannot
+  change while the value lives (`EveryValue` or a part of a tuple, and `CannotChange`: 03).
+  The two are facts each read already carries; nothing new is worked out. A part of a `mut`
+  field is left: the function, or something it calls, may write the field before it reads it,
+  and a read moved before the call would give the old value, a wrong result and not a cost. A
+  part that lies only in the values one test chose is left: before the test it may not be
+  there. (The executor's reading of M, 2026-12-28.)
+- What it costs, where it costs: a function that reads the part only on a way seldom taken
+  makes every call read it, one load. The part is lent where the caller keeps the whole past
+  the call, and takes the holder the whole gave up where the call was its last use.
 - It is done after the calls are opened (R22 to R24) and before `own`, so the counts are
   placed on the program as it then is: the caller that had the whole at its last use lets it
   go there, by the rules that already stand (R4).
@@ -1766,8 +1776,9 @@ done what it should with what it was told: the caller did give the value.
   parameter now reads one part of it too. Each round takes at least one whole parameter away,
   so it ends.
 What holds after it, and is its test: in stage 8 of the compiler no function reached only by
-name has a parameter of one constructor read by one part alone (730 of 5 759 such parameters
-today, by a search of functions of one clause).
+name has a parameter read by one such part alone. (A search of the sources, functions of one
+clause, found 730 of 5 759 parameters of a record read by one field; it did not ask whether
+the field is `mut`, so the count that judges the rule is the one over stage 8.)
 Not chosen:
 - *A line of the lint for each such parameter.* Most of the 730 look into a value that lives
   on anyway; a line for each would be noise, and the build can do it where a person would have
