@@ -1731,8 +1731,11 @@ the function still called itself. No rule refused them; the order did.
   of the opened program. But `reads alone` has settled each body before: each part read
   before its value may change, and under one name; a copy opened after it may bring a second
   name for a part the caller has read. So a body that had a call opened there has its reads
-  settled again, by the same leaf, before the modes are worked out. Not followed to the end
-  when this was written: every use of a range of items once its entry is opened.
+  settled again, by the same leaf, before the modes are worked out. A range of items is
+  found by its statements and by the place of its list, in middle and in back; the name of
+  the entry is used only for names, numbers, parameters and which are lent, so no use of a
+  range is tied to the entry it was made in (read at every place that names a range; nothing
+  was built to try it).
 Not chosen: the opening moved after those steps (they read what it leaves: a loop is fused and
 a list's items are taken in the code as opened); each maker writing its calls already opened
 (the rule of opening would then live in three places).
