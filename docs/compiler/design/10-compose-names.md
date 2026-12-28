@@ -107,7 +107,7 @@ read program                                                                    
                read pattern ⟲                                                         line: pattern form L · pattern read
                   pattern read                                                      choose, line: word pattern L · pattern run · pattern of row · read pattern ⟲ · literal pattern L · text pattern L · pattern list · says L · list whole L · list pattern L · tensor pattern
                      pattern run                                                    choose, line: pieces L · dotted pattern · pattern in scope · pattern refused L · broken promise L
-                        dotted pattern                                              choose, line, each: path of L · readings by L · pattern item L · run in error · dotted unread L · pattern reading · misled said L
+                        dotted pattern                                              choose, line, each: path of L · readings from L · pattern item L · run in error · dotted unread L · pattern reading · misled said L
                            run in error                                             line: pattern list · says L
                            pattern reading                                          line, each: best reading L · pattern item L · templates of L · pattern lead
                               pattern lead                                          choose, line: lookup callee L · pattern callee L · pattern fills · list take L · ctor pattern L · pattern alone
@@ -144,7 +144,7 @@ read program                                                                    
                                                 width of                              line: stage said L · element type L
                                              head segment ⟲                           choose, line: part pieces L · dotted segment · chained · named segment
                                                 dotted segment                      choose, line: path of L · dotted lead · segment refused L · part span L · misled said L
-                                                   dotted lead                      choose, line: readings by L · segment refused L · part span L · dotted unread L · best reading L · templates of L · read lead
+                                                   dotted lead                      choose, line: readings from L · segment refused L · part span L · dotted unread L · best reading L · templates of L · read lead
                                                       read lead                     choose, line: rest fill L · read rest call · read call · first value · value item L · segment refused L · part span L
                                                          read rest call             line, each: parts span L · parts placed L · lookup callee L · given fills L · read fill · operand trie L · operands from · rest operands L
                                                             read fill               line: fills under L · fill value
@@ -156,7 +156,7 @@ read program                                                                    
                                                                operand taken        choose, line: run starts L · head segment ⟲
                                                          read call                  line, each: parts span L · parts placed L · called with L · first touching L · lookup callee L · read fill · operand trie L
                                                 chained                             until settled: name taking
-                                                   name taking                      choose, line: path taken L · subject in module · readings by L · segment refused L · misled said L · subject in scope
+                                                   name taking                      choose, line: path taken L · subject in module · readings from L · segment refused L · misled said L · subject in scope
                                                       subject in module             choose, line: subject in scope · best reading L · templates of L · taken by name
                                                          subject in scope           choose, line: readings from L · subject unread L · best reading L · templates of L · taken by name
                                                             taken by name           choose: read lead
@@ -492,7 +492,7 @@ fn :: read call Head [Part] Env => Out NExpr
 - `said by types` (front/meaning/locals): takes `Span (Choice Giving) (Giving => Maybe Meaning) NExpr`; gives What the answers say of the word, before the statements after it; nothing is written when none says anything, or there is one answer, whose statement said it (`NExpr`).
 - `operand trie` (front/meaning/template): takes `Trie`; gives The trie an operand is read in, from that of the name it is given to (`Trie`).
 - `shared by module` (front/meaning/template): takes `Templates`; gives The names more than one module declares, by the module (`KeyMap Int [SharedName]`).
-- `readings by` (front/meaning/scope): takes `Rows Lookup Item [Item]`; gives the readings of a name written after its type: those of `readings from` that end on a constructor of that type (FR-COMP-045 point 7); never a reading of another type. (2026-12-28, FINDINGS E1053: the best reading was chosen among the constructors of every type with the word and the type asked only after, so `Door.On "dim"` was refused where another type had an `On` that takes a value.)
+- `lookup of type` (front/meaning/scope): takes `Rows String String Trie`; gives the `Lookup` of a name written after its type, in which the walk of the trie sees the constructors of that type and no other symbol (FR-COMP-045 point 7); the operands are read in the scope as before. (2026-12-28, FINDINGS E1053. What a walk sees is a fact of the lookup, `Shown = AllBut hidden | Only these`: the walk decides at each node by what it sees, so with `Door.On` it took `On` of Door, of no parts, as whole one node before `On` of Lamp, and the other way round the reading of the type written was never made. Not chosen, and written here for an hour as `readings by`: a filter on the readings after the walk, which answered the case it came from and not `Lamp.On` given as a function.)
 - `readings from` (front/meaning/template): takes `Trie Item [Item]`; gives Every reading from a first item, given apart from the items after it, in the order the walk finds them, along a word before along a hole: a value read before a name is put in front of the rest with no copy of the rest (`[Reading]`).
 - `value item` (front/meaning/piecing): takes `Part`; gives The item a part is to a name written after it, once its value is read (`Item`).
 - `word of several`: a case of `misled said`.
