@@ -97,6 +97,13 @@ its form in memory and its speed.
    native operations: no Ridgun code runs for each element.
 10. **Showing and comparing.**
     - `echo` and `==` on a GenTensor show and compare the elements by their type.
+    - Two tensors are equal when they have the same sizes and the same elements. `==` between
+      two tensors of different sizes is `False` and `!=` is `True`, written whole or with
+      letters (`m == b`, `m_ij == b_i`): it asks no size of its operands and never stops the
+      program. (The requirements session, 2026-12-28, from FR-COMP-030 point 1, which lets no
+      combination end in an error at run time: `m == b` gave `False` and `m_ij == b_i`, of the
+      same two, stopped the program; FINDINGS E1045. Not chosen: to refuse it when the program
+      is built, since the sizes are mostly not known then.)
     - `echo` and string interpolation show the elements of a numeric tensor by their type too
       (`data=[1, 2]` for `Int`, `data=[1.5, 2.5]` for `Real`).
     - A tensor literal of `Real`s keeps its values and has type `Tensor[Real]`. A literal that
@@ -226,3 +233,5 @@ its form in memory and its speed.
   constructor. What it costs: nothing that built. The line written here first said that the form
   built in a signature; run on 1.1.68.180 it does not ("'2' cannot start a type"), so the change
   is the message. `examples/06_tensors_and_einsum.ridgun` writes it in three signatures.
+- 2026-12-28 (the requirements session): point 10, two tensors of different sizes are not equal,
+  with letters as without; before, the form with letters stopped the program (FINDINGS E1045).
