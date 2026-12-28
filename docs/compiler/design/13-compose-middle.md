@@ -137,10 +137,12 @@ optimise                                   line: kinds written L → variants ru
 │     │        └─ AskNothing:              the walk has ended
 │     └─ groups read                       each function: groups in
 │        └─ groups in                      choose on rows taken L: simplify function
-└─ owned program                           line: lists owned L → modes of L, by rooms asked → each function: reads alone L → calls lent L → program taking L → modes of L, by rooms of L → each function: own function L → known owners L → modes told L (with lists named L)
-   └─ rooms asked                          line: rooms of L · rooms owned L
+└─ owned program                           line: lists owned L → modes of L, by rooms asked → each function: reads alone L → calls lent L → program taking L → modes of L, by rooms of L → each function: counted function L → known owners → modes told L (with lists named L)
+   ├─ rooms asked                          line: rooms of L · rooms owned L
+   └─ known owners                         line: owners L → each function: blocks chosen (then program again)
+      └─ blocks chosen                     line: unasked L → blocks wanted L → run reused L (then tails written)
 
-optimised faults                           each function, joined by flat: m faults of the form (verify m · comparisons left L · real faults L · known callers L · range faults L, said by range fault text L) · m faults of the holders (owned faults L · mode faults L)   (with callers otherwise L, functions quiet L, handles given L, named items L, spares places L, handles named L)
+optimised faults                           each function, joined by flat: m faults of the form (verify m · comparisons left L · real faults L · known callers L · range faults L, said by range fault text L) · m faults of the holders (owner faults L, then owned faults L · mode faults L)   (with callers otherwise L, functions quiet L, handles given L, named items L, spares places L, handles named L)
 ```
 
 **What a verifier gives** (2026-12-27, FINDINGS E1018). `verify n` and `verify t` give a `Diag` at
@@ -161,14 +163,16 @@ fn :: modes Program => Modes
 fn :: counted function MFn Modes => MFn
       counted function f   m     =  live after f -> (live => place counts f live m) -> take parts -> cancel
 
+fn :: known owners Program Modes => Program
+      known owners p       m     =  owners p m -> (o => each f => blocks chosen f o)
+
 fn :: blocks chosen MFn Owners => MFn
-      blocks chosen f   o      =  f -> (g => unasked g o) -> blocks wanted -> reused -> tails written
+      blocks chosen f   o      =  f -> (g => unasked g o) -> blocks wanted -> run reused -> tails written
 ```
 `own` is two rounds over the functions with the tables of the owners between them: the choice of
 a block reads what has one owner (16 R13, *The choice of a block reads the owners*; 2026-12-28,
-FINDINGS E1042). The tree and the rows below say `own function` and `known owners` as built in
-1.1.68.194; they take the names of the two rounds when that is built.
-The joining of `fuse loops`, of `own` with `known owners`, and `round costs` are in 16 §2, as
+FINDINGS E1042). `known owners` is the second round and a join: its leaf is `owners`.
+The joining of `fuse loops`, of the two rounds of `own`, and `round costs` are in 16 §2, as
 compiled.
 In stage 7 the shape is `line`, written with the rest handed to each step, because the code of a step
 encloses the code of what follows it.
@@ -226,9 +230,13 @@ encloses the code of what follows it.
 | `rooms of`, `modes told` (`counts`) | the program, which parameters a function writes a new value in the place of | how each parameter of each function is given, lent or owned: returned, stored, captured, written in place, or given to an owned parameter; the program with those modes, by which its code is written and verified | loops outside `settle over` |
 | `reads alone` (`counts`) | the program, the modes, a function | the function with its reads settled, where the modes say what takes a value to change it | counts a holder |
 | `calls lent` (`lending`) | the program, the rooms | each call that keeps a value lending it, loop by loop, callers first | lends a value the call gives up |
-| `own function` (`counts`) | the program, the modes, a function | the function with its holders counted, `Inc` and `Dec` by rule 4 of 06, a `Dec` and a `Make` of one size as a `Reuse`, an `Inc` and a `Dec` with nothing between that can free removed: the one home of FR-COMP-002 | is helped by any other stage |
-| `known owners` (`holders`) | the program, the modes | every value taken to have one holder where the build can know it (16 R13), each function walked once | guesses: where it is not known the count is read |
-| `owned faults`, `mode faults` (`counts`) | the program, the modes, a function | what breaks the balance of the counts in it; every place of a call for which the function called has no mode | repairs; works the modes out again from the code |
+| `counted function` (`counts`) | the program, the modes, a function | the function with its holders counted, `Inc` and `Dec` by rule 4 of 06, and its values taken apart at their last use; an `Inc` and a `Dec` with nothing between that can free removed: the one home of FR-COMP-002 | chooses a block; is helped by any other stage |
+| `owners` (`holders`) | the program, the modes | which parameters, joins and results have one holder at every place that gives them (16 R13), each function walked once | says so of a function reached as a value; guesses: where it is not known the count is read |
+| `unasked` (`holders`) | the owners, a function | the function with each value let go marked where it has one owner | marks what the table does not bear out |
+| `blocks wanted` (`counts`) | what the code of each join around wants, what each value is made as where known, a body | the body with each block that is of use bound to a place, and what it wants of each size | binds a block no later value wants |
+| `run reused` (`counts`) | a body with what it wants | the body with each value made in the best known of the blocks that wait, and the others let go | asks who has one owner |
+| `owner faults` (`holders`) | the program, the modes | each mark the tables do not bear out, and the claims on parameters and results | judges those claims (`owned faults` does) |
+| `owned faults`, `mode faults` (`counts`) | the program, the modes, the claims, a function | what breaks the balance of the counts in it; each claim that does not hold where it is justified and each mark on a value that may have more holders than one (16 R13); every place of a call for which the function called has no mode | repairs; works the modes out again from the code; believes the solver |
 | `asked alone` (`entering`) | the program of M | the names of the functions that know what their entry asked, that one call alone comes to, that call standing in an entry which does nothing else in the program: it knows nothing itself, names no other function and calls no value | joins two functions (stage 9 does, 14) |
 | `callers otherwise`, `known callers` (`proving`) | the program (a function) | each function that knows what its entry asked with each caller that says less; for one function, those callers as faults (16 R19) | — |
 | `handles given`, `handles named`, `functions quiet` (`sparing`) | the program (a name) | the items a function is given; the parameters at which each is given a handle of a range; the functions that do nothing a program can see, nor any they reach | — |
@@ -250,6 +258,8 @@ encloses the code of what follows it.
 | `one for each code` (`alike`) | the program of M | it with one function for each code its functions have, and each call naming the one that stands | joins two functions whose code differs in anything but names of places |
 
 **Operations of types that a join asks** (2026-12-27). Each had a row here while its file held leaves too; the file is one of types now (09 §9), so its contract is its header in the code. What each takes and gives, as the row said it:
+- `program again` (middle/lower/mprogram): takes a program, its functions; gives the program with those functions.
+- `tails written` (middle/lower/mir): takes a body; gives it with each call that is its last act written as such.
 - `arm params` (middle/lower/environs): takes an arm; gives the parameters of its join; what its code knows of them.
 - `arm entered` (middle/lower/environs): takes an arm; gives the parameters of its join; what its code knows of them.
 - `words of` (middle/lower/holding): takes the rows, the signatures; gives which types are held as a word and which are counted.
@@ -296,7 +306,7 @@ the atoms of M are `Var`, `Num`, `Real`, `Text`, `Unit`, `Global`, not `V`, `I`,
   mechanisms that text names: they are in no source. The requirement is rewritten in step 4 (06).
 - The catalog of optimizations and FR-COMP-011 are part of this stage. `16-optimizations.md` adds
   the passes they need: the line is now `open calls → fuse loops → reach → own`, with `simplify` and
-  `specialise` inside `open calls`, `take parts` in `own function`, and one more line in `mode step`.
+  `specialise` inside `open calls`, `take parts` in `counted function`, and one more line in `mode step`.
 - FR-COMP-047 points 14 to 16 are part of this stage too (16, R12 to R15): `as repeat` is
-  `entry and round` and gives one function or two; `own` ends with `known owners`; `round costs`
+  `entry and round` and gives one function or two; `own` is two rounds, `counted function` and then `known owners`; `round costs`
   is an operation of M beside `recursion shape`. Their leaves and contracts are in 16 §2.

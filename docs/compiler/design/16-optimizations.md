@@ -1728,7 +1728,7 @@ fn :: counted function MFn Modes => MFn
       counted function f   m     =  live after f -> (live => place counts f live m) -> take parts -> cancel
 
 fn :: blocks chosen MFn Owners => MFn
-      blocks chosen f   o      =  f -> (g => unasked g o) -> blocks wanted -> reused -> tails written
+      blocks chosen f   o      =  f -> (g => unasked g o) -> blocks wanted -> run reused -> tails written
 
 fn :: fuse function MFn => [MFn]
       fuse function f   =  f -> join loops -> guard in place -> (g => entry and round g (recursion shape g))
