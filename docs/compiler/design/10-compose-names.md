@@ -324,7 +324,7 @@ fn :: read call Head [Part] Env => Out NExpr
 | `width written` (`forms`) | `[Part] [Item]` | The type after an operator written after its operand, with the parts and the items after it (`Maybe (String, Span, [Part], [Item])`) | — |
 | `piped to` (`forms`) | `[RowPiece] Locals` | Where the value of a pipe goes, by the places marked for it in what follows, and by whether that begins with a function (`PipedTo`) | — |
 | `piped often` (`forms`) | `Span` | The fault of a value given to more than one place (`Diag`) | — |
-| `path taken` (`forms`) | `Segment Env` | The path written with the words of a module after a value, and the items after it (`chained`) (`Maybe (Path, [Item])`) | — |
+| `path taken` (`forms`) | `Segment Env` | The path written after a value, and the items after it (`chained`) (`Maybe (Path, [Item])`): after the value of a pipe any path, since that value is the first operand of whatever name follows (FR-COMP-014); after a value written there only a path that begins with the words of a module, since a constructor stands before its parts. Which it is, is asked of the item before the path (`taker path`, an operation of `reading`) | a path of a type after a value written there (2026-12-28, FINDINGS E1053: `n -> Lamp.On` was refused) |
 | `clause refused` (`forms`) | `[Slot] SExpr` | The arm of a clause whose head was refused by the parser: every hole a pattern in error; none for any other (`Maybe NArm`) | — |
 | `holes in` (`forms`) | `[Slot]` | How many holes a template has (`Int`) | — |
 | `ended guards` (`guarding`) | `[NArm] NExpr` | The value of guards whose last written is e; it says nothing when an arm takes every other value, else what is missing (`Out Saying NExpr`) | — |
