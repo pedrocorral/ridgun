@@ -237,7 +237,16 @@ refused by the verifier, and the result of the row is not fresh.
 
 *The types asked for neither.* A type of whose values the build takes no block apart (unit, a
 number, a character, a truth value, a text) is left out of *given back* where the owner of a
-parameter and the mark `Sole` are decided. They are one list in one place (`whole types`). The
+parameter is decided, and there alone. They are one list in one place (`whole types`).
+(Until 2026-12-28 the list was read for the mark `Sole` too, and the verifier read the rows
+with nothing left out: the two could disagree, and did as soon as a `Dec` could be marked.
+A list written into a text is given to a row from any value to a text; the mark said the list
+keeps its one owner, which is right, and the verifier that the row may have given it back,
+which a list cannot be. Since then the mark and the verifier ask one function, with the
+type M holds the operand as: a row gives an operand back as a type only when the operand can
+be of that type. A text is `TextBlock`, a list is not (03), a value of a type not known may be
+either and is asked. So the check that found this is as strict as it was, and the marks are
+stricter for a value not known given to such a row.) The
 reason is not that the runtime never gives such a value back (it does: a text joined to an empty
 one is the other, with one holder more). It is that `Unpack` and `Reuse` are made of a value
 whose shape is known and `Renew` of a tensor, so no operation the build could mark takes the

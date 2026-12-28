@@ -234,7 +234,8 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   because counts and layout need them. A value lies in one of four ways: a word that is never
   counted; a counted value, which is always the address of a block (and of these, since
   2026-12-28, one whose block is always its own, `OwnBlock`, apart from one that may be the one
-  block of the pool that every value of no parts is, `Counted`: below); a real (below); and a value
+  block of the pool that every value of no parts is, `Counted`, and from a text, `TextBlock`:
+  below); a real (below); and a value
   of a type the function does not know, or of a union with a member held as a word, at any
   depth (`AnyValue`): a word that is a number, a truth value, a character, unit or the address
   of a block. A union of records is counted; `Int | String` is not, for its number is a word
@@ -263,6 +264,14 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   more and is never wrong. A unit refuses `OwnBlock` said of a type with a constructor of no
   parts. Before, one word stood for both and the lowering could not know which let-go may meet
   the pool.
+- `TextBlock` (2026-12-28, FINDINGS E1039 and E1042): a text is said apart from the other
+  counted values. It is a block with no parts the build takes apart; a text written in the
+  source is one too, and is a block of the pool, so a let-go by the only owner asks the pool
+  of it as of a `Counted` value. `OwnBlock` and `Counted` are then never a text. What it is
+  for: whether a row of the runtime may give an operand back is asked of the type M holds the
+  operand as (16 R13), and a row from any value to a text gives back a text and never a list.
+  With a text and a list both `OwnBlock` the verifier could not tell them, and refused the
+  right mark on a list written into a text (`echo "two: {ys}"` did not build).
 - **A set of places and a table by place are in the order of the places themselves**
   (2026-12-27, FINDINGS E1032). `Places` is `KeyMap MPlace ()` and a table by place is
   `KeyMap MPlace V`, both over `place before`, which lies in `mir` beside `MPlace`: first the
