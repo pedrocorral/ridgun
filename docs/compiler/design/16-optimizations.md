@@ -614,9 +614,14 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   count. So a count is never left standing for a thread that does something else, which is
   what no test finds until a program stands still.
   *A look.* A worker that looks goes over the queue of turns and the ranges on offer, gives
-  its processor to any thread that waits for one, and goes over them again, for as long as a
-  sleep and a wake cost together (50 µs); then it parks. Whenever the next work comes, it has
-  paid at most twice what the best choice would have cost. It looks only while a processor
+  its processor to any thread that waits for one, and goes over them again, for 50 µs; then
+  it parks. The 50 µs is a number chosen, not read: it came with 1.1.68.172 as "about what a
+  sleep and a wake cost", with no measure beside it, and a wake measured on the machine of the
+  project on 2026-12-28 takes 6 µs (wake to first step, the middle of 200, three readings).
+  This text said until that day that the look lasts what a sleep and a wake cost, and that it
+  therefore pays at most twice the best choice; with 50 µs for 6 that is not what it does. The
+  number stays because the one trial with the length read (below) changed the length and the
+  yield together and was worse, so nothing says what the length alone gives. It looks only while a processor
   is left with itself counted: the word says how many of this process hold one, and the
   system, asked at each turn of the look, gives its processor to whoever else wants it. A
   look away from its processor is still counted, and holds back a call for as long as the
@@ -628,10 +633,11 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   milliseconds beside a free processor, and the call it holds back may be of a worker that
   had a processor to run on. On two processors every case seen had a second call for one
   processor as its cause (above); on four and eight a worker rightly called lands so too
-  (E977), which is open: *A look that is away*, below. The thread
+  (E977): *A look that is away*, below. The thread
   of a range at its end looks the same way, over the takes of its range alone (*While a piece
   is waited for*).
-  *A look that is away: open (FINDINGS E977), and no rule is chosen for it.* The count of
+  *A look that is away: a limit of this design (FINDINGS E977; 17 L13), said on 2026-12-28
+  after eight forms were tried.* The count of
   those that look says what the process asked for, not what the system gave: a worker
   called may stand ready behind another thread for as long as the system likes, and while it
   is counted nobody else is called. What that costs is gain, never the bound of the
@@ -674,6 +680,30 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   too and does not run, so a rule that answers the sign by making a thread makes the sign
   again (up to 11 counted as looking at one moment, most of them threads that had not run).
   Nothing more is written here until a form holds both cases by measure. (Written 2026-12-27.)
+  Two more on 2026-12-28, the last. Both take the yield out, since a thread that yields stays
+  in the queue of its processor and the system places a thread only when it wakes:
+  - a worker that finds nothing sleeps on its word at once, and the thread at the end of its
+    range on its bell;
+  - the same after a watch on its processor of the length a wake takes, read on the machine
+    (5 991 ns): the form the design session asked for.
+  The executor's figures, nine runs of each by turns, other sessions holding the machine at a
+  load of 3.4 to 4.3: at 262 144 rows the watch is as the runtime or a little better (4
+  processors 0.357 of the sequential form against 0.360, 8 processors 0.371 against 0.380);
+  at 65 536 rows it is worse (0.609 against 0.428 on four, 0.624 against 0.482 on eight),
+  and on two processors beside another program both forms make the parallel form slower
+  than its sequential one (the watch 2.10 and 1.29, sleeping at once 1.92 and 1.25, where
+  the runtime has 1.02). So neither is built in: the yield, with its fault, is what keeps a
+  light range that follows another from paying a wake, and a worker asleep beside a program
+  that holds the other processor is woken into a place it loses.
+  **What stays, as the limit.** A parallel form may gain nothing for its first milliseconds
+  in some runs, because the system has put a worker just called, or just made, behind a
+  thread at work; from inside the process the two cannot be told from a machine with no
+  processor to spare, and every rule that acts on the sign costs more where none is to
+  spare than it gains where one is. Meanwhile the form is its sequential form (FR-COMP-047
+  point 15), never slower by more than the bound of that point. No more forms are tried
+  for 1.2.0. What could tell the two cases apart is knowledge the process does not have
+  today: on which processor each of its threads stands and whether it has run since its
+  call (17 L13).
   *A worker takes only what has lain for as long as a take costs* (1 µs, the watch): it reads
   one word of the thread that offers when the watch begins and once when it ends, and not
   between, since each read takes the line of that word from the thread that writes it with
