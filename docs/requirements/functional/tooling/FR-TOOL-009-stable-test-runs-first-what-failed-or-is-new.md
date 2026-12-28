@@ -22,8 +22,10 @@ tests: []
    they are without this requirement: only the order changes.
 4. The result of a suite SHALL be recorded when that suite ends, so a run that is stopped keeps
    the results of the suites that ended, and the next run starts from them.
-5. When some suites go first, `stable test` SHALL say so in one line before the first suite: how
-   many go first because they failed last time, and how many because they are new.
+5. When point 2 puts some suites before others (some failed last time or are new, and some are
+   neither), `stable test` SHALL say so in one line before the first suite: how many go first
+   because they failed last time, and how many because they are new. When no suite goes before
+   another (all are new, all failed, or none is either) the line is not said.
 
 ## Rationale
 The suites most likely to fail are the new ones, which have never passed, and those that failed
@@ -41,8 +43,8 @@ goes back to the code, and does not pay for the suites that were going to pass.
 - AC4: Given that `c` failed and now passes, when `stable test` runs a second time, then `c` runs
   in its place by path, after `a` and `b`.
 - AC5: Given a project with no record (its first run, or an output folder that was removed), when
-  `stable test` runs, then every suite is new, they run in the order of their paths, and the
-  record is written.
+  `stable test` runs, then every suite is new, they run in the order of their paths, no line about
+  an order is said (no suite goes before another), and the record is written.
 - AC6: Given a run stopped after `c` failed and before `a` ended, when `stable test` runs again,
   then `c` runs first.
 - AC7: Given that a suite does not build, when `stable test` runs again, then it is among those
