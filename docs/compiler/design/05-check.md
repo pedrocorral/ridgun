@@ -14,7 +14,14 @@ agree"; it states equations, solves them, and writes the answer on every node.
 
 ### The solution
 `Solve = binds: Loci (Maybe Type), rank: Loci Int, waiting: Loci [Constraint], trail: [Meta],
-diags: [Diag]`. All tables are by the number of a `Meta`; none by text.
+said: KeyMap Int [Diag]`. The first three tables are by the number of a `Meta`; `said` is by
+the place a diagnostic is said at (the start of its span); none is by text.
+- A diagnostic is said once at a place: before one is added, those at its place are asked,
+  and no others. (Until 2026-12-28 `Solve` held one list, `diags: [Diag]`, and "said once"
+  went through all of it: n wrong lines in one function cost n squared, measured in the
+  installed compiler as 2.47 times the instructions for twice the lines; FINDINGS E1049.) What
+  was said leaves the stage in the order of the places, which is the order it is printed in
+  (02).
 - `fresh` gives a new `Meta`. `find t` follows bindings to the end and shortens the path.
 - `unify a b at why`: after `find` on both —
   1. the same `Meta`, or either is `TError`: done, silently;
