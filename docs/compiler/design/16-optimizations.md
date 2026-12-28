@@ -1787,6 +1787,60 @@ Not chosen:
   what was counted and shown is one part. It is written when a count shows a whole kept alive
   for two.
 
+**R26. An item read from a list the function is lent is lent as well.** (2026-12-28, FINDINGS
+E1086; proposed by the executor, accepted by the design session with its conditions.) Who
+called holds the list until the function ends, and a list lent is not changed, so its item
+has another holder for as long as the function can read it. Until this rule the read gave the
+item a holder, the code asked whether it was the only one, and took it back: work for nothing
+on every turn of every round that reads records. The records of a list read again cost 115.73
+instructions a turn with LLVM, over a bound of 115.3; with the rule 35.72, and 58.26 of at
+most 143.0 by the pure generator (the executor's measure).
+- The read by index says it (`Change`, 03): `CannotChange` on the item of a list lent, and
+  the read gives no holder. There is no new word: it is what a read of a part that cannot
+  change already said.
+- The item takes a holder where it is kept: given back, put in a value, put in a function
+  value, handed to a function that takes it as its own.
+- An item the code asks whether it is held once, to write in its block, takes its holder at
+  the read (`AskedAlone`). The count of a value with no holder of its own says nothing of who
+  else holds it: asked, it answers "one" while the list still holds it. This was the fault of
+  the rule as first written (a trial build, never installed): a `map` inside a `map` over a
+  list of lists wrote its texts into the items the outer list held. One of the 4 949 such
+  questions in stage 8 of the compiler was asked of such an item, in the round of the product
+  of tensors; so only that product failed.
+- "A list lent is not changed" means: its own block, which items it has and their order are
+  not written while it is lent. An item with a `mut` part may be changed, and whoever holds
+  the list sees it, as the language says; a `mut` part is read with a holder of its own, so a
+  write that lets the old part go does not free what was read out of it.
+- An item of a list the function owns takes its holder at the read, as before. To lend it
+  the list would have to be held to the item's last read, and copied where it is changed in
+  between; that needs what is read after. It is another rule, not written; it is said here so
+  that it is no silent limit.
+- One home for what a use asks of the holders. Every place an operand can stand (`Position`)
+  has one answer (`holder owed`): it gives a holder (a value kept, an entry that takes, a
+  parameter the function owns, a jump to a join that owns), it asks for one (`AskedAlone`),
+  or it asks nothing (what the runtime keeps by a holder of its own, a rest read into a list
+  of its own, a parameter lent, a read, and a write into a value, `WrittenIn`, which changes
+  it for whoever holds it and frees and keeps nothing). The answer is written for every
+  constructor by its name, with no line for the others, so a new place cannot be added
+  without its answer. What places the holders and what judges them both read it; neither
+  depends on running before the other.
+- The verifier of the holders refuses, each by its own line: the list let go, written over,
+  given to a function that takes it or put in a function value before the item's last read;
+  the item given away with no holder of its own; a value with no holder of its own asked
+  whether it is held once. The verifier of M refuses `CannotChange` on an element of a
+  tensor, on a number the read makes a value, and on an item the runtime gives.
+What holds after it, and is its test: in stage 8 of the compiler no question of one holder
+is asked of an item read with none (0 of 4 958), and no value with one more holder is given
+as one of a single holder (0 of 2 302 calls); and the compiler built with the rule as first
+written is refused by `own` on its own sources (the executor's counts).
+Not chosen:
+- *A third answer of `Owner`* (`Kept`, the design session's first word for it): two words
+  for one fact, since `Change` already says "read with no holder".
+- *Repairing the first form where it failed* (the one round): the fault was a class, any
+  value with no holder asked whether it is alone, and the rule is said of the class.
+- *The bound moved, or the test of stage 9 put back* so that LLVM spills nothing: the count
+  is what the code costs.
+
 
 ## 2. Where stage 8 changes
 ```ridgun

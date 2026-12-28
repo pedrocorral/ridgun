@@ -142,6 +142,9 @@ target.
 The places of a loop are laid by the same rule (16, R14): the address of a place is computed at
 the level of the deepest index it uses and stepped from there, the index of the last axis is added
 with no multiply, and a read stands at that level where no output of the loop can be its block.
+Stepped means: the place of a level is set before its loop and moved by its step at the end of
+each turn. Until 2026-12-28 the code multiplied the index by the step on every turn, and a row of
+`||map` did two additions more than a row of `map` around the same inner loop (FINDINGS E1085).
 The LLVM generator makes the address of the data once where its slot is set, and writes each
 element as a step from it.
 The verifier of L: every `Leave`/`Again` names an enclosing label; every slot is set before it is
@@ -426,6 +429,19 @@ a tail call) and what is said to LLVM about words that cannot change are in `16-
    short form: the first version always uses the long form; a later version may shorten jumps in a
    loop until none changes. Either way **a size is the length of bytes**, and no offset is typed.
 An unknown label or symbol is `ice`: never an address.
+**The head of every `Repeat` starts at a line of code** (64 bytes), by the encoders of machine
+code (since 2026-12-28, FINDINGS E1085; the design session's rule; WebAssembly has no places). One item of the
+code says it (`StartLine`), and the bytes up to the line are idle instructions of the target;
+nothing is measured and nothing is decided by a size. Why: the same loop then costs the same
+wherever it stands in its function, which is what FR-COMP-047 point 12 asks of the same code. It
+was seen while `||map` was set against `map`: the same row loop differed by up to 19 % in time
+by the place of its outer head alone (the executor's timing, the least of 40 runs at each of
+eight places). What it costs (the executor's measure): the idle instructions
+before a loop, 10.04 to 10.29 instructions an element in `map`; of 18 programs, 3 are 4 096
+bytes larger and 15 the same. LLVM places its own loops and is not told. Not chosen: a line only
+for the loops a line would cut, with the least filling (the design session's first form, the same
+day): among those eight places, the ones that cut the loop into as few lines as its length
+needs differed all the same; so it did not give what the rule is for.
 **Replaces:** two passes with `AnyLabelAt`; 118 typed offsets; four encodings of each instruction; the
 jump table at a fixed address; `x86 reloc code` that finds calls by byte pattern.
 

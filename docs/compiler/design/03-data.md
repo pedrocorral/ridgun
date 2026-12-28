@@ -198,6 +198,13 @@ type AxesOf    = OfList | OfTensor (Maybe Int)   -- what a read by index reads; 
              -- (FINDINGS E821): until then M did not say whether a list or a tensor was read, the
              -- entry of a bounded round asked a list for the size of an axis, and read another word
              -- of its block. The verifier of M refuses a list read with two indices, or written.
+type Change    = CannotChange | MayChange        -- what a read of a part, and a read by index, says of
+             -- what it reads. `CannotChange`: it stays while the value it is read from lives, the read
+             -- gives it no holder, and it is held through that value. `MayChange`: it may be written,
+             -- and the read gives it a holder of its own. A read by index says it since 2026-12-28
+             -- (16, R26): stage 7 writes `MayChange`; stage 8 writes `CannotChange` on the item of a
+             -- list the function is lent. The verifier of M refuses `CannotChange` on an element of a
+             -- tensor, on a number the read makes a value, and on an item the runtime gives.
 type MBody = Let MVar MRhs MBody
            | Join Label [MVar] MBody MBody          -- `join l(params) = first in second`
            | Jump Label [MAtom]
