@@ -1746,6 +1746,37 @@ a list's items are taken in the code as opened); each maker writing its calls al
 (the rule of opening would then live in three places).
 
 
+**R25. A parameter of which a function reads one part is that part.** (2026-12-28, FINDINGS
+E1057; the design session's rule; for 1.2.0.) A function that is given a whole value and reads
+one part of it keeps the whole alive to its last read, and its caller cannot let it go before.
+It was seen in the compiler building itself for x86_64-elf: the function that makes the object
+was given all of what stage 9 made, for the pool alone, and read it last; so the program of L
+stayed alive while every function became bytes, 65 MB added in that walk where 1.1.68.193
+added 8, and the peak of the build stood 6 % over it. Given the pool, the walk adds 8 MB again
+and the peak is under 1.1.68.193 (the executor's trial, memory sampled every 10 ms). `own` had
+done what it should with what it was told: the caller did give the value.
+- A parameter whose type has one constructor, in a function reached only by name (never a
+  value, never a root), that the body uses only to read one and the same part, or to give on
+  as that same parameter in a call of the function to itself, becomes a parameter that is that
+  part. Every call reads the part before the call and gives it.
+- It is done after the calls are opened (R22 to R24) and before `own`, so the counts are
+  placed on the program as it then is: the caller that had the whole at its last use lets it
+  go there, by the rules that already stand (R4).
+- It is repeated until nothing changes: a function that only handed the whole on to such a
+  parameter now reads one part of it too. Each round takes at least one whole parameter away,
+  so it ends.
+What holds after it, and is its test: in stage 8 of the compiler no function reached only by
+name has a parameter of one constructor read by one part alone (730 of 5 759 such parameters
+today, by a search of functions of one clause).
+Not chosen:
+- *A line of the lint for each such parameter.* Most of the 730 look into a value that lives
+  on anyway; a line for each would be noise, and the build can do it where a person would have
+  to.
+- *The parts read, when they are several.* Each part is an operand more at every call, and
+  what was counted and shown is one part. It is written when a count shows a whole kept alive
+  for two.
+
+
 ## 2. Where stage 8 changes
 ```ridgun
 fn :: optimise Program => Program
