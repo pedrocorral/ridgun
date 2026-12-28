@@ -132,10 +132,11 @@ ll modules  (the LLVM generator)         each part of program parts L: part writ
 
 web bodies  (wasm)                       line: places given L → each function: housed → web function L → start function L
 
-linked file  (a file put together by addresses)   line: objects read → image linked, as executable loading L says → file as elf L
+linked file  (a file put together by addresses)   line: objects read → image linked, as executable loading L says → file as elf
 ├─ objects read                          each object given: given read → gather
 │  └─ given read                         choose on how it is given: made, as it is · held in bytes: parsed elf object L, told as whose it is
-└─ image linked                          line: words added L → sections placed L → names placed L → image of L
+├─ image linked                          line: words added L → sections placed L → names placed L → image of L
+└─ file as elf                           line: file around L → image bytes L → around put L
 
 web module  (a file put together by numbers)      line: additions held L → module bytes L
 ```
@@ -167,7 +168,12 @@ the generator that ran has already decided what there is to write (an `Object` o
 `llc`, by addresses; bodies of wasm, by numbers), so a column of the row for it would say one
 fact twice, and one entry for both would take a union only to tell it apart again. (`write file`
 is also a built-in of the language.) There is one format with a writer, so `linked file` ends in
-`file as elf` and chooses nothing; when Windows or macOS has its writer (07), the line ends in a
+`file as elf` and chooses nothing. `file as elf` is a join of three leaves (2026-12-28): what
+lies around the image is worked out first, the image is written once into the block of the
+file, and the header and the tables are written into that same block. Why: as one leaf it made
+the image and then copied it whole into the file, so the bytes of a program were held twice.
+Not chosen: one leaf that is handed the block to write into, which wires and computes at once
+(law 6). When Windows or macOS has its writer (07), the line ends in a
 choice on the format of the row among them (`file as pe`, `file as macho`). A function is not
 named `link`, `object of` or `elf file`: those begin with the name of a module (ADR-0028).
 
@@ -277,7 +283,9 @@ trees). The trees and the code are held together by the names, compared in the g
 | `names placed` | the sections as placed | each name at its address; the names given twice or by nobody | guesses an address |
 | `image of` | the sections and the names | the `Image` with each reference written by its `RelKind`; a size error for a value its field cannot hold | cuts a value |
 | `executable loading` (`back/out/elf`) | the processor | the page, the head, the address and the name an executable is loaded by | reads an image |
-| `file as elf` | an image, the processor (the number of the machine, the page) | the bytes of that one format | imports an encoder; knows another format |
+| `file around` (`back/out/elf`) | the processor (the number of the machine, the page), an image | the header, the tables and where each part of the file lies | writes a byte; imports an encoder; knows another format |
+| `image bytes` (`back/out/link`) | an image, the size of the file | the image in one block of that size, each section at its place | writes anything around the sections |
+| `around put` (`back/out/elf`) | what `file around` gave, the one block of the image | that block with the header and the tables written in: the bytes of the file | moves a section; copies the block |
 | `additions held` | the bodies, the places, the runtime | what the program adds to each section; a size error when the table or the memory has no room | changes a section of the runtime |
 | `module bytes` | the runtime with the additions | the bytes of the module | — |
 

@@ -142,7 +142,7 @@ optimise                                   line: kinds written L → variants ru
    └─ known owners                         line: owners L → each function: blocks chosen (then program again)
       └─ blocks chosen                     line: unasked L → blocks wanted L → run reused L (then tails written)
 
-optimised faults                           each function, joined by flat: m faults of the form (verify m · comparisons left L · real faults L · known callers L · range faults L, said by range fault text L) · m faults of the holders (owned faults L · mode faults L, given the claims by claims found L)   (with callers otherwise L, functions quiet L, handles given L, named items L, spares places L, handles named L)
+optimised faults                           each function, joined by flat: m faults of the form (verify m · comparisons left L · real faults L · callees missing L · known callers L · range faults L, said by range fault text L) · m faults of the holders (owned faults L · mode faults L, given the claims by claims found L)   (with callers otherwise L, functions quiet L, handles given L, named items L, spares places L, handles named L)
 ```
 
 **What a verifier gives** (2026-12-27, FINDINGS E1018). `verify n` and `verify t` give a `Diag` at
@@ -255,6 +255,7 @@ encloses the code of what follows it.
 | `kept program` | the walks | the program of the functions known, with its counts | changes a function |
 | `joins parted` | a function | it with each join parted that takes apart a value a way to it builds; nothing when no body changes | changes what is computed |
 | `real faults` (`reals`) | the names, the program, a function of M | each place where it holds a real one way and gives it the other: an atom, the value of a statement, the arguments of a jump, the value given back | mends one |
+| `callees missing` (`counts`) | the names, the program, a function of M | each name the function calls, or makes a value of, that the program does not have, with the function | mends one; leaves it for the link to say |
 | `one for each code` (`alike`) | the program of M | it with one function for each code its functions have, and each call naming the one that stands | joins two functions whose code differs in anything but names of places |
 
 **Operations of types that a join asks** (2026-12-27). Each had a row here while its file held leaves too; the file is one of types now (09 §9), so its contract is its header in the code. What each takes and gives, as the row said it:
