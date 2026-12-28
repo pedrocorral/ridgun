@@ -329,20 +329,27 @@ walk: at a join, what holds is what holds at every jump to it.
 - M has no join that jumps to itself (the code of a join does not see its own label, and
   `verify m` refuses such a jump; a round is a call that ends its function), so what comes
   before the code of a join is walked first and one walk is enough.
-- One owner says how many hold a value, not how many names it has. A parameter a join is only
-  lent holds nothing, and may be the very block of a variable of one owner that the code of the
-  join also sees: the jump gave that variable as the parameter. So a tensor of one owner
-  written in place in the code of a join is still asked against the parameters the join is
-  lent, where everywhere else it is apart from every other tensor (`out marked`). Before this
-  rule no variable was known in the code of a join, so the case could not arise.
+- One owner says how many hold a value, not how many names it has; and a tensor of one owner
+  written in place is taken to be apart from every other tensor (`out marked`). That rests on
+  this: **no name that is only lent a value stands beside a variable that owns it alone.** Why
+  it holds, by the executor's reading of each place on 2026-12-28 (a reading, not a proof over
+  all paths): a join holds its parameter as soon as one jump gives it a value whose root is
+  not a lent parameter of the function, so a parameter a join is lent is lent at every jump
+  and never names a value made here; a tensor given twice to one call, once owned and once
+  lent, gets a holder before the call; a plain move is read by its first name wherever the two
+  are held alike; an element read of a tensor is a new value, and a part of a record or a
+  list is never of one owner; a region and a tensor of other axes on the same data hold the
+  tensor they are of. (This text said for an hour that a parameter a join is lent may be such
+  a block and that the write is still asked against it there; that guard protected nothing
+  and is not built.)
 It does not reach the blocks that wait (above): a block that passes a jump still loses its
 rank there, since a way that gave none may stand in its column.
 The verifier of the holders asks the same of the final code by a walk of its own, so a `Sole`
 in the code of a join where one jump gave the value a second holder is refused when the
 compiler is built; that form is a unit.
 
-`Apart x y`, with `x` sole and `y` another variable that holds its own value, is true: a `Switch`
-on it is its arm (R6). It is not said of a `y` that is only lent its value (above). The
+`Apart x y`, with `x` sole and `y` another variable, is true: a `Switch` on it is its arm (R6);
+that no `y` is a lent name of `x` is the sentence above. The
 verifier of M checks every `Sole` against these sentences. For what holds inside a function
 (the joins among it) it has a walk of its own; for the parameters of functions and the results
 it reads the same tables the marks come from, so there the broken forms of the units are what
