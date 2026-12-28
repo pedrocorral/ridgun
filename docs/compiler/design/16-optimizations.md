@@ -326,16 +326,27 @@ walk: at a join, what holds is what holds at every jump to it.
   it; a jump before which it got one more holder loses it there.
 - A parameter of the join has one owner when every jump gives it a value of one, and rests on
   all that those values rest on.
-- A join that jumps to itself is no other case: its own jumps are jumps to it, so the answer is
-  the one that holds round the loop, found as the tables are (it only loses, 01 A4).
+- M has no join that jumps to itself (the code of a join does not see its own label, and
+  `verify m` refuses such a jump; a round is a call that ends its function), so what comes
+  before the code of a join is walked first and one walk is enough.
+- One owner says how many hold a value, not how many names it has. A parameter a join is only
+  lent holds nothing, and may be the very block of a variable of one owner that the code of the
+  join also sees: the jump gave that variable as the parameter. So a tensor of one owner
+  written in place in the code of a join is still asked against the parameters the join is
+  lent, where everywhere else it is apart from every other tensor (`out marked`). Before this
+  rule no variable was known in the code of a join, so the case could not arise.
 It does not reach the blocks that wait (above): a block that passes a jump still loses its
 rank there, since a way that gave none may stand in its column.
 The verifier of the holders asks the same of the final code by a walk of its own, so a `Sole`
 in the code of a join where one jump gave the value a second holder is refused when the
 compiler is built; that form is a unit.
 
-`Apart x y`, with `x` sole and `y` another variable, is true: a `Switch` on it is its arm (R6). The
-verifier of M checks every `Sole` against these sentences. This is law V: the program does not ask
+`Apart x y`, with `x` sole and `y` another variable that holds its own value, is true: a `Switch`
+on it is its arm (R6). It is not said of a `y` that is only lent its value (above). The
+verifier of M checks every `Sole` against these sentences. For what holds inside a function
+(the joins among it) it has a walk of its own; for the parameters of functions and the results
+it reads the same tables the marks come from, so there the broken forms of the units are what
+checks the rule. This is law V: the program does not ask
 at run time what the build knew.
 
 A loop takes the block of a tensor at its last use. `MOut` gains `Renew Owner x`: the block of `x`
