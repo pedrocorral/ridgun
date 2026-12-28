@@ -172,11 +172,13 @@ and are not built. The traces of AC2 are the acceptance test of this pass.
 with their exclusion lists; the plain and tail copies of the drop logic.
 
 ### Inlining (`inline`)
-Over the components of the call graph, callees first. A function is inlined at a call when its
-body is under a size given by one named number and the call is not of the function to itself.
-Inside a cycle the body taken is the one the function had when the walk reached its component,
-and the calls inside that copy are not opened again (16 R22, which says why and what was not
-chosen; until 2026-12-28 no call of a function in a cycle was opened). Inlining is substitution of atoms
+Over the components of the call graph, callees first. A function is inlined at a call when the
+call is not of the function to itself and either its body is under a size given by one named
+number or that call is the only place of the program that reaches it (16 R23). Inside a cycle
+the body taken is the one the function had when the walk reached its component; a call that a
+copy brought is never opened again (16 R22, which says why and what was not chosen; until
+2026-12-28 no call of a function in a cycle was opened). A step of stage 8 that makes
+functions after this one offers their calls to this same rule (16 R24). Inlining is substitution of atoms
 for parameters and fresh numbers for its variables and labels; its `Ret` becomes a `Jump` to a join
 made at the call. It is by symbol, so a local can never be mistaken for a function.
 
