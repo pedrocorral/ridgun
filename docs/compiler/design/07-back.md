@@ -451,10 +451,11 @@ with a name that cannot be guessed, never taken from `/tmp` because they are pre
 
 ## Stage 11 — the object and the writers (`back/out/…`)
 ```
-type Object  = sections: [Section], symbols: [Symbol], relocs: [Reloc], entry: SymRef
+type Object  = sections: [Section], symbols: [Symbol], asked: KeyMap Int LinkName, relocs: [Reloc], entry: SymRef
 type Section = name, kind: (Code | ReadOnly | Data | Zero Int), align: Int, bytes: Bytes
 type Symbol  = name: LinkName, section: Int, offset: Int, global: Bool
 type Reloc   = section: Int, offset: Int, kind: RelKind, to: SymRef, addend: Int
+type SymRef  = ToName Int | ToSection Int      -- a number, never a text (`RelTarget` in the code)
 type RelKind = rk_way: AimWay, rk_by: AimBy, rk_field: Field
 type AimWay  = AimWhole | AimAway | AimPages | AimInPage
 type AimBy   = AimStraight | AimByWord
@@ -462,6 +463,13 @@ type Field   = fld_bytes: Int, fld_runs: [BitRun], fld_drops: Int, fld_holds: Ho
 type BitRun  = BitRun Int Int
 type Holds   = HoldsSigned | HoldsUnsigned | HoldsAny
 ```
+- A relocation names what it aims at by number: a name the object asks for, or a section. The
+  object holds the text of each name it asks for once (`asked`), and the link looks each name up
+  once an object, not once a relocation. (2026-12-28: as first built, each relocation of the own
+  link carried a text of its own for the name, where the linker it replaced shared one; the
+  compiler building itself for x86_64-elf then stood about 6 % over 1.1.68.193 at its peak, all
+  of it in `encode and link`. Identity is a number and a text is held once, law 3; whether that
+  was all of the peak is said by the measure on the bytes that have this form.)
 - Stage 10 gives one `Object` for the program. The runtime is an `Object` as well: the build of the
   compiler turns the relocatable file that `llc` wrote into this form once (sections, symbols,
   relocations as data), instead of a flat image with a table of addresses beside it.
