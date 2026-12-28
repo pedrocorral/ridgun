@@ -142,7 +142,7 @@ optimise                                   line: kinds written L → variants ru
    └─ known owners                         line: owners L → each function: blocks chosen (then program again)
       └─ blocks chosen                     line: unasked L → blocks wanted L → run reused L (then tails written)
 
-optimised faults                           each function, joined by flat: m faults of the form (verify m · comparisons left L · real faults L · known callers L · range faults L, said by range fault text L) · m faults of the holders (owner faults L, then owned faults L · mode faults L)   (with callers otherwise L, functions quiet L, handles given L, named items L, spares places L, handles named L)
+optimised faults                           each function, joined by flat: m faults of the form (verify m · comparisons left L · real faults L · known callers L · range faults L, said by range fault text L) · m faults of the holders (owned faults L · mode faults L, given the claims by claims found L)   (with callers otherwise L, functions quiet L, handles given L, named items L, spares places L, handles named L)
 ```
 
 **What a verifier gives** (2026-12-27, FINDINGS E1018). `verify n` and `verify t` give a `Diag` at
@@ -235,7 +235,7 @@ encloses the code of what follows it.
 | `unasked` (`holders`) | the owners, a function | the function with each value let go marked where it has one owner | marks what the table does not bear out |
 | `blocks wanted` (`counts`) | what the code of each join around wants, what each value is made as where known, a body | the body with each block that is of use bound to a place, and what it wants of each size | binds a block no later value wants |
 | `run reused` (`counts`) | a body with what it wants | the body with each value made in the best known of the blocks that wait, and the others let go | asks who has one owner |
-| `owner faults` (`holders`) | the program, the modes | each mark the tables do not bear out, and the claims on parameters and results | judges those claims (`owned faults` does) |
+| `claims found` (`holders`) | the program, the modes | the claims on parameters and results, as the solver found them | judges any of them (`owned faults` does) |
 | `owned faults`, `mode faults` (`counts`) | the program, the modes, the claims, a function | what breaks the balance of the counts in it; each claim that does not hold where it is justified and each mark on a value that may have more holders than one (16 R13); every place of a call for which the function called has no mode | repairs; works the modes out again from the code; believes the solver |
 | `asked alone` (`entering`) | the program of M | the names of the functions that know what their entry asked, that one call alone comes to, that call standing in an entry which does nothing else in the program: it knows nothing itself, names no other function and calls no value | joins two functions (stage 9 does, 14) |
 | `callers otherwise`, `known callers` (`proving`) | the program (a function) | each function that knows what its entry asked with each caller that says less; for one function, those callers as faults (16 R19) | — |

@@ -394,8 +394,13 @@ function, the place and which of the two it is; the marks on a let-go, an unpack
 tensor renewed are read against the same walk. Until that day the verifier walked with the
 solver's own tables for this half: one clause made wrong in the solver gave a program that
 printed a wrong value and ended well, and no check spoke (the executor's demonstration;
-FINDINGS E1042). The mark on a `Reuse` of a block stays with the older check, since a block
-is no counted value. This is law V: the program does not ask
+FINDINGS E1042). The mark on a `Reuse` of a block is judged by the same verifier, in its walk
+of the blocks that wait: each block keeps what the `Unpack` that gave it asked (`Asked` for
+one that came past a join), and a `Reuse Sole` in a block of one that asked is refused; the
+`Unpack Sole` itself is judged where it stands. The older check, which walked every function
+again with the solver's tables, is gone: all it still judged alone was that mark, and the
+others it judged a second time. What is left of it gives the claims and judges none
+(`claims found`). This is law V: the program does not ask
 at run time what the build knew.
 
 A loop takes the block of a tensor at its last use. `MOut` gains `Renew Owner x`: the block of `x`
