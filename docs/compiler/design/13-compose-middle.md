@@ -162,7 +162,7 @@ fn :: counted function MFn Modes => MFn
       counted function f   m     =  live after f -> (live => place counts f live m) -> take parts -> cancel
 
 fn :: blocks chosen MFn Owners => MFn
-      blocks chosen f   o      =  f -> blocks wanted -> (g => unasked g o) -> reused -> tails written
+      blocks chosen f   o      =  f -> (g => unasked g o) -> blocks wanted -> reused -> tails written
 ```
 `own` is two rounds over the functions with the tables of the owners between them: the choice of
 a block reads what has one owner (16 R13, *The choice of a block reads the owners*; 2026-12-28,

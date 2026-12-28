@@ -187,8 +187,9 @@ that counts. And M has no "way of writing": a guard, an earlier clause and an al
 puts in its place. Where the counter stands and how the stop is written are not data that a pass
 can read (FR-COMP-047 point 14).
 
-**R13. One owner is known at build time where it can be.** `Reuse`, `Unpack` and `Renew` (below)
-carry `Owner = Sole | Asked`. `Asked` tests the count at run time. `Sole` is the write in place with
+**R13. One owner is known at build time where it can be.** Every operation that lets a value go
+or takes its block, `Dec`, `Unpack`, `Reuse` and `Renew` (below),
+carries `Owner = Sole | Asked`. `Asked` tests the count at run time. `Sole` is the write in place with
 no test. After the counts of `own`, `known owners` marks `Sole` each one whose variable has one owner on
 every path: it was made there (a `Make`, a `Fresh` loop, a `Reuse`, a `Renew`, a call whose result
 is fresh), or it is a sole parameter, and no `Inc` of it lies between. Two tables say the rest. Each
@@ -245,18 +246,30 @@ in a waiting block, in 39 functions of the compiler). The rule:
   is made there as much as one made in a new block. So the two tables are the same whichever
   block each value takes, and they are made once, after the counts and before any block is
   chosen. What has one owner is a fact of a place at a statement, not of a place: a value may be
-  let go in two ways of a choice with an `Inc` before it in one. So it is written where it holds:
-  the step that says which blocks are of use (`blocks wanted`) writes each as an `Unpack` at the
-  statement that lets the value go, and the marks are written on those, by the one walk, before
-  any block is taken.
+  let go in two ways of a choice with an `Inc` before it in one. So it is written where it holds,
+  on the statement that lets the value go: `Dec` carries `Owner` as the others do (03), and the
+  one walk marks them all before any block is said to be of use. A `Dec` had no word for it, and
+  a block had to be bound to have a place to write on: the data could not say the fact (law 1).
+  It is not a field for this step alone. A `Dec Sole` that stays a `Dec` is a let-go that does
+  not read the count, which is the sentence this rule ends with; stage 9 writes it so when the
+  runtime has an entry that asks only whether the word is a block (a value of one owner that
+  came as a parameter or a result may be a number in its word), and as `Asked` until then.
 - *The order of the blocks of a size that wait* has three ranks, by what the build knows of each:
   one that is there and has one owner; one that is there, its count asked; one that may be none
   (a join one of whose jumps gave no block). A value made takes the front, and the back is let
   go. Inside a rank, the last given first, as before.
+- *Which blocks are of use* is said once, from the end, with two counts of a size: the values no
+  `Sole` block given later serves, and the values no block given later serves. A `Dec Sole` of a
+  known shape is bound where the first is above none, a `Dec Asked` where the second is; nothing
+  is bound in case and nothing is turned back. Going forward, an `Asked` block that the count no
+  longer needs, because enough `Sole` ones wait, is let go as the value it was, at its
+  statement. At a jump a block loses its rank: both counts are the second one of the code of
+  the join, so a `Sole` block is not carried past a jump for a value an `Asked` one there serves.
 - *The marks keep their one home.* `Sole` is decided by the one step that decided it (`unasked`),
-  from the tables. The choice reads the rank of a block from the mark of its `Unpack`, with no
-  table beside it, and a `Reuse` carries the owner of the `Unpack` whose block it takes: copied,
-  not decided again. The parameter of a join is asked, or may be none, since the walk begins a
+  from the tables. The choice reads the rank of a block from the mark of its `Dec`, with no
+  table beside it; the `Unpack` made of it and the `Reuse` that takes its block carry that
+  owner: copied, not decided again. The verifier of the holders reads the tables again from the
+  final code and checks each mark by its own walk, a `Reuse` by the value its block was of. The parameter of a join is asked, or may be none, since the walk begins a
   join knowing nothing.
 - *`cancel` stands before the tables.* An `Inc x` and a `Dec x` with nothing between that can free
   `x` would count as an `Inc` between and lose the place its one owner, and the `Dec` would be
@@ -266,7 +279,10 @@ So `own` is two rounds over the functions with the tables between them (§2). No
 choice after the marks (two passes that decide one thing, and the first is thrown away); to
 decide `Sole` inside the choice (two homes for it); the marks after the choice with a set of
 places read before it (two walks, and a set of places cannot say a place that has one owner in
-one way of a choice and not in the other: the executor's reading of the code, 2026-12-28).
+one way of a choice and not in the other: the executor's reading of the code, 2026-12-28); the
+step that says which blocks are of use asked twice, before the marks to bind every block that
+might be of use and after them to turn back those that are not (the form code takes when `Dec`
+cannot hold the fact).
 
 `Apart x y`, with `x` sole and `y` another variable, is true: a `Switch` on it is its arm (R6). The
 verifier of M checks every `Sole` against these sentences. This is law V: the program does not ask
@@ -1572,7 +1588,7 @@ fn :: counted function MFn Modes => MFn
       counted function f   m     =  live after f -> (live => place counts f live m) -> take parts -> cancel
 
 fn :: blocks chosen MFn Owners => MFn
-      blocks chosen f   o      =  f -> blocks wanted -> (g => unasked g o) -> reused -> tails written
+      blocks chosen f   o      =  f -> (g => unasked g o) -> blocks wanted -> reused -> tails written
 
 fn :: fuse function MFn => [MFn]
       fuse function f   =  f -> join loops -> guard in place -> (g => entry and round g (recursion shape g))

@@ -207,7 +207,7 @@ type MRhs  = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom]
            | Make MadeAs [MAtom] | Part Int MAtom   -- build a block of fixed parts, read part k
            | Closure Sym [MAtom] | Apply MAtom [MAtom]
            | Loop MLoop                             -- a fused loop: indices, reads, scalar body, writes
-           | Inc MAtom | Dec MAtom | Reuse Owner MAtom MadeAs [MAtom]   -- written by stage 8 only
+           | Inc MAtom | Dec Owner MAtom | Reuse Owner MAtom MadeAs [MAtom]   -- written by stage 8 only; the `Dec` of a block word left over is `Asked` (16, R13)
            | Unpack Owner MAtom [MVar]                              -- the parts of a value at its last use (16, R4)
            | ItemTaken MAtom MAtom MAtom          -- items, a number, whole: that item with a holder of its own (16, R21)
            | BlockFor MAtom MAtom Int MAtom       -- list, whole, a row, n: the list's block when whole, else the row's new one
