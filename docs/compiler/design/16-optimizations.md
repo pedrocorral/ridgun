@@ -272,9 +272,19 @@ in a waiting block, in 39 functions of the compiler). The rule:
   one walk marks them all before any block is said to be of use. A `Dec` had no word for it, and
   a block had to be bound to have a place to write on: the data could not say the fact (law 1).
   It is not a field for this step alone. A `Dec Sole` that stays a `Dec` is a let-go that does
-  not read the count, which is the sentence this rule ends with; stage 9 writes it so when the
-  runtime has an entry that asks only whether the word is a block (a value of one owner that
-  came as a parameter or a result may be a number in its word), and as `Asked` until then.
+  not count: stage 9 writes it so when the runtime has the entry for it, and as `Asked` until
+  then. What it still asks is what the type of the value leaves open, and nothing else:
+  whether the word is a block, where the type allows a number in the word; whether the block
+  is of the pool, where the type allows a value of no parts (below); where the type allows
+  neither, nothing is read before the block is let go.
+- *What `Sole` says.* One owner, or no block of its own: a value of no parts (a constructor
+  with none whose type is not a word, a function value that holds nothing) is made new for
+  the walk as any `Make` is, and is the one block of the pool that every such value is. No
+  write in place can meet it, since it has no size to be taken for (`Reuse` and `Unpack` are
+  never made of it); a let-go must not free it, and that is the question of the pool above.
+  Not chosen: such a value never `Sole`, which is exact and costs the mark of every parameter
+  that some call gives an empty value or `Nothing`, and of all that rest on it (the
+  executor's reading, 2026-12-28, FINDINGS E1044).
 - *The order of the blocks of a size that wait* has three ranks, by what the build knows of each:
   one that is there and has one owner; one that is there, its count asked; one that may be none
   (a join one of whose jumps gave no block). A value made takes the front, and the back is let
