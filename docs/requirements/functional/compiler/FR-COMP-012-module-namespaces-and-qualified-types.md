@@ -4,7 +4,7 @@ title: Module Namespaces, Qualified Types/Constructors/Functions, and Aliased Im
 status: implemented
 priority: must
 created: 2026-10-26
-updated: 2026-12-13
+updated: 2026-12-28
 depends_on:
   - FR-COMP-005
   - FR-COMP-006
@@ -124,6 +124,14 @@ program that imports modules and writes their names alone builds as before.
    written alone and chosen by their type (`FR-COMP-005`). A constructor is known by each of
    these spellings at every place that uses it: where types are checked, where its arguments are
    counted, and where a constructor is applied as a value (`x == Foo 5`, `xs map Foo`).
+   A constructor written after a type is a constructor of that type and of no other. With
+   `type Lamp = Off | On Int` and `type Door = Shut | On`, `Door.On` is the `On` of `Door`
+   wherever it stands: first, among other values, after a pipe (`n -> Lamp.On` is `Lamp.On n`),
+   given as a function (`xs map Lamp.On`), and in a pattern. Where the type has no constructor
+   of that word (`Door.Open`, or `Opt.Some` when `Some` is of another type), the name does not
+   build: the diagnostic, at the name, says that the type has no constructor so named and which
+   it has. It is never read as the constructor of another type that has the word, nor as a
+   name of the scope.
 4. **AC-4 (qualified functions, calls of several words)**: a qualified call with an underscore
    (`http.check_status cfg`) and one with its words apart (`http.check status cfg`) both resolve
    and run.
@@ -189,3 +197,11 @@ compiler does not follow it.
   So a constructor that two modules declare, written `Type.Ctor`, was left a function value, and
   the program stopped when it ran.
 - 2026-12-13 (ADR-0048): restated as behaviour; history moved here.
+- 2026-12-28 (FINDINGS E1053, E1056): AC-3, a constructor written after a type is of that type
+  and of no other, and a word the type does not have is refused at the name. The requirements
+  session's reading of what the spelling `Type.Ctor` is for, written because the sentence was
+  missing: FR-COMP-045 point 7 says when the form is needed and not what a word the type lacks
+  is. Up to 1.1.68.193 `Door.On "dim"` and `n -> Lamp.On` did not build where two types share
+  the word, `xs map Lamp.On` did not build, and `Opt.Some v` in a pattern was read as the
+  `Some` of another type. Not chosen: reading such a word as the constructor of whichever type
+  has it (the type written would then say nothing).
