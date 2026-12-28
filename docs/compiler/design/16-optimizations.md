@@ -216,7 +216,9 @@ every path: it was made there (a `Make`, a `Fresh` loop, a `Reuse`, a `Renew`, a
 is fresh), or it is a sole parameter, and no `Inc` of it lies between. Two tables say the rest. Each
 is a fixed point over the components of the call graph that only loses rows (01 A4):
 - *fresh results*, callees first: the result of a function is fresh when every `Ret` gives a
-  variable made in its body with one owner.
+  variable with one owner: one made in its body, or a parameter of it that is sole (below),
+  which the function hands on as it got it. The result then rests on that parameter: where
+  the parameter loses its one owner, so does the result, and all that rests on it.
 - *sole parameters*, callers first: an owned parameter is sole when every call gives it a variable
   with one owner, at its last use. A function reached through a closure, and an exported one, have
   none.
@@ -300,8 +302,7 @@ in a waiting block, in 39 functions of the compiler). The rule:
   from the tables. The choice reads the rank of a block from the mark of its `Dec`, with no
   table beside it; the `Unpack` made of it and the `Reuse` that takes its block carry that
   owner: copied, not decided again. The verifier of the holders reads the tables again from the
-  final code and checks each mark by its own walk, a `Reuse` by the value its block was of. The parameter of a join is asked, or may be none, since the walk begins a
-  join knowing nothing.
+  final code and checks each mark by its own walk, a `Reuse` by the value its block was of. A block that came to a join as its parameter is asked, or may be none.
 - *`cancel` stands before the tables.* An `Inc x` and a `Dec x` with nothing between that can free
   `x` would count as an `Inc` between and lose the place its one owner, and the `Dec` would be
   offered as a block that a value cannot take. If the choice of blocks can write such a pair, the
@@ -314,6 +315,24 @@ one way of a choice and not in the other: the executor's reading of the code, 20
 step that says which blocks are of use asked twice, before the marks to bind every block that
 might be of use and after them to turn back those that are not (the form code takes when `Dec`
 cannot hold the fact).
+
+*What is known of an owner is not forgotten where paths meet* (2026-12-28, the design session on
+the executor's reading; FINDINGS E1042). Until that day the walk began the code of a join
+knowing nothing, and a function that gives back its parameter said nothing of its result: so
+code opened inside a loop lost every `Sole` that a call would have kept, and a result given
+back in the code of a join was not known in any caller. The rule is the one of every such
+walk: at a join, what holds is what holds at every jump to it.
+- A variable from outside the join has one owner in its code when it has one at every jump to
+  it; a jump before which it got one more holder loses it there.
+- A parameter of the join has one owner when every jump gives it a value of one, and rests on
+  all that those values rest on.
+- A join that jumps to itself is no other case: its own jumps are jumps to it, so the answer is
+  the one that holds round the loop, found as the tables are (it only loses, 01 A4).
+It does not reach the blocks that wait (above): a block that passes a jump still loses its
+rank there, since a way that gave none may stand in its column.
+The verifier of the holders asks the same of the final code by a walk of its own, so a `Sole`
+in the code of a join where one jump gave the value a second holder is refused when the
+compiler is built; that form is a unit.
 
 `Apart x y`, with `x` sole and `y` another variable, is true: a `Switch` on it is its arm (R6). The
 verifier of M checks every `Sole` against these sentences. This is law V: the program does not ask
