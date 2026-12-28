@@ -10,3 +10,4 @@
 | `FR-TOOL-006` | `FR-TOOL-006-stable-prompt-line-editing-and-history.md` | On a terminal, the `stable>` prompt edits the line and Up and Down walk the history | `implemented` |
 | `FR-TOOL-007` | `FR-TOOL-007-ridgunc-values-prints-the-values-a-file-declares.md` | `ridgunc values` prints the values a build file declares, read by the parser, each with its place; `stable` takes every value from it | `draft` |
 | `FR-TOOL-008` | `FR-TOOL-008-stable-asks-the-compiler-and-reads-no-source.md` | `stable` asks the compiler what a project holds (`ridgunc modules`, `operations`, `format`) and reads no source itself | `draft` |
+| `FR-TOOL-009` | `FR-TOOL-009-stable-test-runs-first-what-failed-or-is-new.md` | `stable test` runs first the suites that failed last time and the new ones | `draft` |
