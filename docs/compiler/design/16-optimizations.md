@@ -243,10 +243,12 @@ with nothing left out: the two could disagree, and did as soon as a `Dec` could 
 A list written into a text is given to a row from any value to a text; the mark said the list
 keeps its one owner, which is right, and the verifier that the row may have given it back,
 which a list cannot be. Since then the mark and the verifier ask one function, with the
-type M holds the operand as: a row gives an operand back as a type only when the operand can
-be of that type. A text is `TextBlock`, a list is not (03), a value of a type not known may be
-either and is asked. So the check that found this is as strict as it was, and the marks are
-stricter for a value not known given to such a row.) The
+type M holds the operand as: a row gives an operand back as unit, a number, a character, a
+truth value or a text only when M does not hold the operand as a value that always has parts
+(`OwnBlock`, a tensor, a region: 03); as any other type, always. A text is `Counted`, so a
+`Counted` value written into a text (a `Maybe`, a value of a type variable) may be that text
+and is asked. So the check that found this is as strict as it was, and the marks are stricter
+for such a value.) The
 reason is not that the runtime never gives such a value back (it does: a text joined to an empty
 one is the other, with one holder more). It is that `Unpack` and `Reuse` are made of a value
 whose shape is known and `Renew` of a tensor, so no operation the build could mark takes the

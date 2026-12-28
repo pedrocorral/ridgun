@@ -234,7 +234,7 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   because counts and layout need them. A value lies in one of four ways: a word that is never
   counted; a counted value, which is always the address of a block (and of these, since
   2026-12-28, one whose block is always its own, `OwnBlock`, apart from one that may be the one
-  block of the pool that every value of no parts is, `Counted`, and from a text, `TextBlock`:
+  block of the pool that every value of no parts is, or a text, `Counted`:
   below); a real (below); and a value
   of a type the function does not know, or of a union with a member held as a word, at any
   depth (`AnyValue`): a word that is a number, a truth value, a character, unit or the address
@@ -256,7 +256,7 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   of the type and is said once, by the one function that says how each type is held, read from
   the signatures: `Counted` for a function, a type with a constructor of no parts, a union
   with such a member, and a type of which nothing is known; `OwnBlock` for a tuple with parts,
-  a list, a text and a type all of whose constructors have parts. Every question of M that is
+  a list and a type all of whose constructors have parts (a text is `Counted`: below). Every question of M that is
   true or false of `Counted` is the same of `OwnBlock`. One question tells them apart, and
   stage 9 alone asks it, for a let-go by the only owner (`Dec Sole`): of a `Counted` value the
   mark of the pool is asked before the block is let go; of an `OwnBlock` value, and of a
@@ -264,14 +264,17 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   more and is never wrong. A unit refuses `OwnBlock` said of a type with a constructor of no
   parts. Before, one word stood for both and the lowering could not know which let-go may meet
   the pool.
-- `TextBlock` (2026-12-28, FINDINGS E1039 and E1042): a text is said apart from the other
-  counted values. It is a block with no parts the build takes apart; a text written in the
-  source is one too, and is a block of the pool, so a let-go by the only owner asks the pool
-  of it as of a `Counted` value. `OwnBlock` and `Counted` are then never a text. What it is
-  for: whether a row of the runtime may give an operand back is asked of the type M holds the
-  operand as (16 R13), and a row from any value to a text gives back a text and never a list.
-  With a text and a list both `OwnBlock` the verifier could not tell them, and refused the
-  right mark on a list written into a text (`echo "two: {ys}"` did not build).
+- A text is `Counted`, never `OwnBlock` (2026-12-28, FINDINGS E1039 and E1042). `OwnBlock` is
+  a value that always has parts; a text has none the build takes apart, and one written in the
+  source is a block of the pool, so a let-go by the only owner asks the pool of it. A union
+  with a text among its members is `Counted` by the same rule, and so is a value of a type
+  variable in the copy of a generic function for blocks, which may be a text. What it is for:
+  whether a row of the runtime may give an operand back as a text is asked of the type M holds
+  the operand as (16 R13), and a value that always has parts is never a text. For some hours
+  that day a text was put by hand among the types with parts, and the verifier then refused
+  the right mark on a list written into a text (`echo "two: {ys}"` did not build). Not
+  chosen, and written here for an hour: a kind of its own for a text (`TextBlock`); a
+  `Counted` value may be a text either way, so it would say nothing more.
 - **A set of places and a table by place are in the order of the places themselves**
   (2026-12-27, FINDINGS E1032). `Places` is `KeyMap MPlace ()` and a table by place is
   `KeyMap MPlace V`, both over `place before`, which lies in `mir` beside `MPlace`: first the
