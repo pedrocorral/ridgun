@@ -384,7 +384,10 @@ carries for each variable whether it may have more holders than one: a result sa
 every `Ret` of its function; a parameter said sole, at every call that gives it; a function
 reached as a value, or a root, has no such parameter. A value begins as "may have more" where
 nothing says one (the result of a function that does not claim it, what a row gives, a part
-taken out, a parameter with no claim). Each claim is judged taking the others as given, and
+taken out, a parameter with no claim). What an unpacking of one owner gives up, the
+block of the value, has one holder, since the mark on the value is judged at that same
+statement: for a list that block is its rest, which stays in the list's own block. The parts
+taken out may have more. Each claim is judged taking the others as given, and
 they rest on each other only through those places, so a table that holds at every one of
 them is right; it needs no second solver. A claim that does not hold is refused with the
 function, the place and which of the two it is; the marks on a let-go, an unpacking and a
