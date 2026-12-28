@@ -232,7 +232,9 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   Liveness, last use, inlining and reachability are each one short pass over this.
 - M has no pattern, no lambda, no nested call. It keeps the types (`MType`: how a value lies)
   because counts and layout need them. A value lies in one of four ways: a word that is never
-  counted; a counted value, which is always the address of a block; a real (below); and a value
+  counted; a counted value, which is always the address of a block (and of these, since
+  2026-12-28, one whose block is always its own, `OwnBlock`, apart from one that may be the one
+  block of the pool that every value of no parts is, `Counted`: below); a real (below); and a value
   of a type the function does not know, or of a union with a member held as a word, at any
   depth (`AnyValue`): a word that is a number, a truth value, a character, unit or the address
   of a block. A union of records is counted; `Int | String` is not, for its number is a word
@@ -247,6 +249,20 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   One variable is not erased: the one that stands for the element kind of a tensor. The kind
   decides the code of every read and write, so the type of a tensor in M holds its kind, or that
   variable of the function, until a copy made for the kind puts the kind in its place (16, R17).
+- `OwnBlock` and `Counted` (2026-12-28, FINDINGS E1044, 16 R13). A value of no parts on the heap
+  (a constructor with none whose type is not a word, a function value that holds nothing) is
+  one block of the pool, shared by every such value. Whether a type has such a value is a fact
+  of the type and is said once, by the one function that says how each type is held, read from
+  the signatures: `Counted` for a function, a type with a constructor of no parts, a union
+  with such a member, and a type of which nothing is known; `OwnBlock` for a tuple with parts,
+  a list, a text and a type all of whose constructors have parts. Every question of M that is
+  true or false of `Counted` is the same of `OwnBlock`. One question tells them apart, and
+  stage 9 alone asks it, for a let-go by the only owner (`Dec Sole`): of a `Counted` value the
+  mark of the pool is asked before the block is let go; of an `OwnBlock` value, and of a
+  tensor, no word of holders is read. Where nothing is known the answer is `Counted`: it asks
+  more and is never wrong. A unit refuses `OwnBlock` said of a type with a constructor of no
+  parts. Before, one word stood for both and the lowering could not know which let-go may meet
+  the pool.
 - **A set of places and a table by place are in the order of the places themselves**
   (2026-12-27, FINDINGS E1032). `Places` is `KeyMap MPlace ()` and a table by place is
   `KeyMap MPlace V`, both over `place before`, which lies in `mir` beside `MPlace`: first the
