@@ -470,7 +470,15 @@ type Choosing   = AmongVariants | AmongLevels -- one function can have both choi
   it, where nobody else holds that block; and the outputs whose blocks it is not in. The number
   is that of the output (its slot, raised with the others when code is opened). A write of
   output j is in j and in none of the outputs it is apart from; a read of tensor s is in no
-  output that misses s; an element of which nothing is known is `Reach Nothing []`. It is the
+  output that misses s; an element of which nothing is known is `Reach Nothing []`. A read of
+  the tensor whose block an output takes, its one holder known (`Renew Sole`), is made at the
+  address and the place of that output, and lies in its block (since 2026-12-28). Why: with
+  `Renew Sole` every read of that tensor is of the element the output writes, and the verifier
+  of M refuses a loop where one is not; read through two words of the frame, the tool could not
+  know that the read and the write are one element, nor tell that block from a third tensor's,
+  and kept its tests at run time. `Renew Asked` is read as before: its block may be a new one.
+  Not chosen: a second kind of `Reach` for such a read, which would say in two places what the
+  output already says. It is the
   one fact from which a generator tells its tool that two blocks are apart. Until 2026-12-28 it
   was `AnyBlock | MadeBy Int | BesideMade Int`, with the number of the loop: a loop of two
   outputs said both in one block, and an output that takes a block at its last use (`Renew`)
