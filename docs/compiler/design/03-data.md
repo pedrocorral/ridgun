@@ -437,9 +437,16 @@ type Choosing   = AmongVariants | AmongLevels -- one function can have both choi
   x86-64, ARM64 and LLVM make labels from it. No back end rebuilds structure from jumps.
 - One statement is one operation (ADR-0032 rule 3). The runtime is called by symbol (rule 2).
 - Two facts of a loop are said in L and nowhere after it (since 2026-12-21, FINDINGS E546 and 16
-  R9, R14). A read or a write of an element says which blocks it may be (`Reach`): any block, the
-  block a loop of the function makes and nobody else holds, or any block but that one. It is the
-  one fact from which a generator tells its tool that two blocks are apart. And the block of words
+  R9, R14). A read or a write of an element says which blocks it may be,
+  `Reach = Reach (Maybe Int) [Int]`: the block it lies in, by the output of a loop that writes
+  it, where nobody else holds that block; and the outputs whose blocks it is not in. The number
+  is that of the output (its slot, raised with the others when code is opened). A write of
+  output j is in j and in none of the outputs it is apart from; a read of tensor s is in no
+  output that misses s; an element of which nothing is known is `Reach Nothing []`. It is the
+  one fact from which a generator tells its tool that two blocks are apart. Until 2026-12-28 it
+  was `AnyBlock | MadeBy Int | BesideMade Int`, with the number of the loop: a loop of two
+  outputs said both in one block, and an output that takes a block at its last use (`Renew`)
+  said nothing, so the tool asked at run time whether they overlap (FINDINGS E1040). And the block of words
   through which a function of loops hands its slots to the functions of its levels lies in the
   frame of the caller and is set once in L (`FrameBlock`), never by a writer outside L; the
   verifier of L refuses a call that hands a slot its caller has not set.

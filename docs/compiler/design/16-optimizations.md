@@ -153,8 +153,22 @@ first. An entry of the runtime that must write through an address gets a tempora
 
 **R9. What cannot change is said to LLVM.** A load in L carries `Fixed` when `repr` says the word
 cannot change while the value lives (a tag, a rank, a size, the address of the data of a tensor). A
-row of the runtime entries carries `fresh` when the entry gives memory nobody else holds. The LLVM
-generator writes `!invariant.load` and `noalias` from those two facts and from nothing else.
+row of the runtime entries carries `fresh` when the entry gives memory nobody else holds. An
+element of a tensor says which blocks it may lie in (`Reach`, 03 §8). The LLVM generator writes
+`!invariant.load` from the first and what it says of blocks apart (`alias.scope`, `noalias`) from
+`Reach`, and from nothing else. `fresh` is read by stage 8 (R13: a fresh result has one owner).
+It is not said to LLVM as `noalias` on the result of the entry: an element is a step from the
+address of the data, and that address is a word read from the block, so a promise about the
+pointer to the block does not reach the elements; what reaches them is `Reach`, which says the
+fact where it holds. (Until 2026-12-28 this rule asked `noalias` from `fresh`, which was never
+built. The design session held to it by its own reasoning that day and was wrong: the executor
+read the text for LLVM of a program of tensors with it and without, nine loops of several
+lanes and the same six tests of overlap in both, and the six come from what `Reach` could not
+say. FINDINGS E1040.)
+`Reach` says of each output of a loop what the build knows: an output made by the loop (`Fresh`)
+is a block nobody else holds; one that takes a block at its last use (`Renew`) is no other
+tensor's, whether its owner is known or asked, by the one question `write misses` (R14) that
+the reads moved out of a loop ask too; two outputs of one loop are two blocks.
 
 **R10. The order of the indices of a loop.** In an `MLoop` with more than one index, the innermost is
 the index that the most reads step by one. The operation of a loop is chosen outside it: the body
@@ -286,7 +300,7 @@ cannot hold the fact).
 
 `Apart x y`, with `x` sole and `y` another variable, is true: a `Switch` on it is its arm (R6). The
 verifier of M checks every `Sole` against these sentences. This is law V: the program does not ask
-at run time what the build knew. A fresh result is also said to LLVM (R9).
+at run time what the build knew.
 
 A loop takes the block of a tensor at its last use. `MOut` gains `Renew Owner x`: the block of `x`
 when `x` has one owner, else a new one. `reuse` writes it by the rule it has for `Make`: a `Loop`
