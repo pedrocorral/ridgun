@@ -480,8 +480,8 @@ type Choosing   = AmongVariants | AmongLevels -- one function can have both choi
   output that misses s; an element of which nothing is known is `Reach Nothing []`. A read of
   tensor s is made at the address and the place of output j, and lies in its block, when the
   block j writes is known to be that of s and the read and the write are one element (since
-  2026-12-28). The block is known in two ways, said by one function (`block known`) that layout
-  and the verifier both read: the output takes the block of s with its one holder known (`Renew
+  2026-12-28). The block is known in two ways, said by one function (`block known`, beside `one
+  place` in the lowering to M, read from there by layout): the output takes the block of s with its one holder known (`Renew
   Sole s`), or the output is s written where it lies and never made apart (`Into s` with no
   guards). That the two are one element is said by the function of M that decides the guards of
   `Into` (`one place`): the whole place, and a place it cannot tell is not one. Why: read
