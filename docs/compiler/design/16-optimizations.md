@@ -1645,6 +1645,46 @@ two codes, one for each answer of the entry (above: 36 % of the compiler's bytes
 list that has another holder, then taken (the memory of a second list); taking only where the
 build knows the holder (156 of 2 311 entries called by name).
 
+**R22. A call is opened inside a cycle too, once; a function that is only a last call is passed
+over.** (2026-12-28, FINDINGS E1051; the design session's rule; for 1.2.0, not in 1.1.68.194.)
+06 opened a call only of a function in no cycle. The reader of the compiler is one cycle of 54
+functions, since an expression reads its operands and they read expressions; so every combiner
+given a step of the reader stands in that cycle and none of its calls was opened, however
+small: 444 functions of stages 1 to 4 lie in cycles, 112 of them with 12 statements or fewer.
+What it cost was seen where a step gives its outcome: the value is made in one function, given
+back, and taken apart by the one place that gets it (2 166 of the 25 735 places of the
+compiler that make a block), and the rule that leaves no block for a value made and taken
+apart in one body (R6) never met them.
+- *Passed over.* A function whose whole body is one last call of another function, with its
+  own parameters as the operands in any order, is passed over: a call of it is a call of the
+  other, with the operands in the other's order. It is an identity; no size is asked, and it is
+  done before any call is opened, again while the function reached is such a one, and it stops
+  at a function already passed on that way (functions that only call each other for ever stay
+  as they are).
+- *Opened once.* Inside a component, a call from one function to another is opened when the
+  other's body is under the size number of 06, with the body the other had when the walk
+  reached the component; the calls inside the copy are not opened again. So it ends by
+  construction, every call of the program being opened at most once; the result is the same
+  in any order of the functions of the component, since every copy comes from the bodies as
+  they stood; and a function grows by at most the size number for each call it had.
+- *Not itself.* A call of a function in its own body is not opened: the copy would hold the
+  same call again, so nothing is removed. Such a call that is last is a round (R12).
+- A function that after this calls itself last, where it called another, is a round as any
+  other (R12): two functions that only call each other last become one loop.
+What holds after it, and is its test: in stage 8 of the compiler no value is made in one
+function and only taken apart by the one place that gets it, where that function is under the
+size number; a call and a pipe read by stage 4 cost no more than in 1.1.68.193.
+Not chosen:
+- *One function of each cycle kept, the others opened to any depth.* It opens deeper, but which
+  function is kept would be chosen by an order or a guess, and the code built would follow it.
+- *A function every end of which gives a value made there gives its parts, and whoever needs
+  the block makes it.* It needs a result of several values in M and in L. It is the rule for
+  what the two above leave, a function over the size number whose result is only taken apart,
+  and it is written only if the count after them says it is needed.
+- *The clauses as they were before they became combiners* (10): the cost was of the missing
+  rule, not of the composition.
+
+
 ## 2. Where stage 8 changes
 ```ridgun
 fn :: optimise Program => Program
