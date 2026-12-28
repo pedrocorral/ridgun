@@ -6,7 +6,7 @@ domain: compiler
 status: approved
 priority: should
 created: 2026-11-14
-updated: 2026-12-22
+updated: 2026-12-28
 depends_on: [FR-COMP-004, FR-COMP-015]
 related: [ADR-0008, ADR-0011, ADR-0013]
 verified_by: [src/test/ridgun/test wasm.ridgun, src/test/ridgun/test wasm backend.ridgun]
@@ -87,7 +87,8 @@ to keep its cache (FR-COMP-004 point 2).
      `sys getuid`, `sys getgid`, `sys username`, `sys lookup uid gid`, `sys user groups`,
      `sys setresuid`, `sys setresgid`, `sys setgroups`, `sys read pass`, `shell exec`. Each of
      them stops the program with `runtime error: builtin N not available on this target` (exit
-     status 1).
+     status 1), where N is the name of the built-in as a program writes it (`sys exec`), never a
+     number.
    - A case of `tests/cases` that needs them carries `-- needs-processes` (or `-- needs-network`
      for sockets), and the runner does not run it on `wasm32`.
    - `sys os` and `sys arch` answer `Wasi` and `Wasm32` (ADR-0032 rule 4). A case whose output
@@ -140,3 +141,8 @@ to keep its cache (FR-COMP-004 point 2).
   `-- needs-network`, and the runner does not run it on `wasm32` (point 7).
 - 2026-12-09: `sys os` and `sys arch` answer `Wasi` and `Wasm32`; a case whose output names the
   system of the machine carries `-- needs-host-system` (point 7).
+- 2026-12-28: the N of `builtin N not available on this target` is the name of the built-in as a
+  program writes it (point 7). Why: a person reads the message and looks for the word in their
+  source; a number of the compiler's own table tells them nothing. Not chosen: the number of the
+  row of the built-in. It was kept by hand in the runtime beside the table that gives it, and a
+  row put into the table moves every number after it: the thirty numbers said were all wrong.
