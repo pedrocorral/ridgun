@@ -243,8 +243,12 @@ agent was let go by "its only owner" while the thread held it, and a program wit
 stood still (2026-12-28, found by the cases before anything was installed). So what a row
 says of the holders of its operands is not written by hand and trusted: the table of entries
 says for each operand whether the entry makes a holder of it, and the script that reads the
-bodies of the runtime refuses, when the runtime is built, an entry that makes one its row
-does not say.
+bodies of the runtime refuses an entry that makes one its row does not say, and one whose
+row says it takes an operand when some way through its body neither keeps it nor lets it go.
+It reads every way from the first block of the body to its end. The table is written by the
+compiler and the runtime is built before the compiler that has the new table, so the first
+place the script can run is the fixed point of a build: it runs there, and in the gate, and
+a failure stops what follows.
 
 *The types asked for neither.* A type of whose values the build takes no block apart (unit, a
 number, a character, a truth value, a text) is left out of *given back* where the owner of a
