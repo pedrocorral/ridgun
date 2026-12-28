@@ -189,7 +189,7 @@ can read (FR-COMP-047 point 14).
 
 **R13. One owner is known at build time where it can be.** `Reuse`, `Unpack` and `Renew` (below)
 carry `Owner = Sole | Asked`. `Asked` tests the count at run time. `Sole` is the write in place with
-no test. After `own function`, `known owners` marks `Sole` each one whose variable has one owner on
+no test. After the counts of `own`, `known owners` marks `Sole` each one whose variable has one owner on
 every path: it was made there (a `Make`, a `Fresh` loop, a `Reuse`, a `Renew`, a call whose result
 is fresh), or it is a sole parameter, and no `Inc` of it lies between. Two tables say the rest. Each
 is a fixed point over the components of the call graph that only loses rows (01 A4):
@@ -233,6 +233,32 @@ row gives, with one holder more; the table said the operand was only read, its v
 `Sole`, and its block was written while the one given back was read. The compiler before the
 rewrite had it too. Not chosen: a word in the row of each such built-in (a list to keep by
 hand, and the next row written forgets it: law 4, the type already says it).
+
+*The choice of a block reads the owners* (2026-12-28, the design session; FINDINGS E1042). Which
+block a value is made in (06, `own` step 5) was chosen inside `own function`, and `known owners`
+came after it: the choice could not see what has one owner. It took the last block given, and a
+value was made in a block whose count is asked at run time while a block known to have one owner
+was let go: a test, and a new block when the answer is no, for nothing (48 of 10 080 values made
+in a waiting block, in 39 functions of the compiler). The rule:
+- *The fact comes before the choice.* What has one owner rests on where a value was made and on
+  the `Inc`s between. The choice of a block changes neither: a value made in a block that waited
+  is made there as much as one made in a new block. So the two tables, and with them the places
+  of a function that have one owner where they are let go, are the same whichever block each
+  value takes. They are made once, after the counts and before any block is chosen, and read
+  twice: by the choice, and by the marks.
+- *The order of the blocks of a size that wait* has three ranks, by what the build knows of each:
+  one that is there and has one owner; one that is there, its count asked; one that may be none
+  (a join one of whose jumps gave no block). A value made takes the front, and the back is let
+  go. Inside a rank, the last given first, as before.
+- *The marks keep their one home.* `Sole` is written by the one step that wrote it, after the
+  choice, from the same tables; a `Reuse` has the owner of the `Unpack` whose block it takes.
+- *`cancel` stands before the tables.* An `Inc x` and a `Dec x` with nothing between that can free
+  `x` would count as an `Inc` between and lose the place its one owner, and the `Dec` would be
+  offered as a block that a value cannot take. If the choice of blocks can write such a pair, the
+  same function is asked again after it; after `own` none is left, and the verifier of M asks it.
+So `own` is two rounds over the functions with the tables between them (§2). Not chosen: a second
+choice after the marks (two passes that decide one thing, and the first is thrown away); to mark
+inside the choice (two homes for `Sole`).
 
 `Apart x y`, with `x` sole and `y` another variable, is true: a `Switch` on it is its arm (R6). The
 verifier of M checks every `Sole` against these sentences. This is law V: the program does not ask
@@ -1534,14 +1560,17 @@ fn :: walked Walk Int => Walk                 -- one function
 -- and costs its range parts of one place. The dump prints how many questions were answered so for
 -- want of the function.
 
-fn :: own function MFn Modes => MFn
-      own function f   m     =  live after f -> (live => place counts f live m) -> take parts -> reuse -> cancel
+fn :: counted function MFn Modes => MFn
+      counted function f   m     =  live after f -> (live => place counts f live m) -> take parts -> cancel
+
+fn :: blocks chosen MFn Owners => MFn
+      blocks chosen f   o      =  f -> (g => reuse g (sole places g o)) -> (g => unasked g o) -> tails written
 
 fn :: fuse function MFn => [MFn]
       fuse function f   =  f -> join loops -> guard in place -> (g => entry and round g (recursion shape g))
 
 fn :: own Program => Program
-      own p       =  modes p -> (m => functions p each (f => own function f m)) -> Program -> known owners
+      own p       =  modes p -> (m => functions p each (f => counted function f m)) -> Program -> known owners
 
 -- Before the modes are read for the counts, three steps prepare the program, in this order (as
 -- built, 1.1.68.186): the parts of a value read before it is given to a function that may change it;
@@ -1550,7 +1579,7 @@ fn :: own Program => Program
 -- modes read beside those of R2. The modes are read again after `program taking`, for the counts.
 
 fn :: known owners Program => Program
-      known owners p       =  owners p -> (o => functions p each (f => unasked f o)) -> Program
+      known owners p       =  owners p -> (o => functions p each (f => blocks chosen f o)) -> Program
 
 fn :: owners Program => Owners
       owners p       =  calls of p -> components -> (comps => fresh results comps p -> sole parameters comps)

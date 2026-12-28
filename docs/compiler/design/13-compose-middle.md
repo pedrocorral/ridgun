@@ -158,9 +158,16 @@ fn :: optimise Program => Program
 fn :: modes Program => Modes
       modes p       =  calls of p -> components -> settle over (all borrowed p) with mode step by owned count
 
-fn :: own function MFn Modes => MFn
-      own function f   m     =  live after f -> (live => place counts f live m) -> take parts -> reuse -> cancel
+fn :: counted function MFn Modes => MFn
+      counted function f   m     =  live after f -> (live => place counts f live m) -> take parts -> cancel
+
+fn :: blocks chosen MFn Owners => MFn
+      blocks chosen f   o      =  f -> (g => reuse g (sole places g o)) -> (g => unasked g o) -> tails written
 ```
+`own` is two rounds over the functions with the tables of the owners between them: the choice of
+a block reads what has one owner (16 R13, *The choice of a block reads the owners*; 2026-12-28,
+FINDINGS E1042). The tree and the rows below say `own function` and `known owners` as built in
+1.1.68.194; they take the names of the two rounds when that is built.
 The joining of `fuse loops`, of `own` with `known owners`, and `round costs` are in 16 §2, as
 compiled.
 In stage 7 the shape is `line`, written with the rest handed to each step, because the code of a step

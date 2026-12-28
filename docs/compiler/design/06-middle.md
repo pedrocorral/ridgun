@@ -132,7 +132,9 @@ reference counting placed by liveness, with borrowed parameters and reuse (Ullri
      `Switch`, a variable live before it and dead in one arm gets its `Dec` at the start of that arm.
    - `Ret v`: nothing for `v` (returned without a count, as the requirement says).
 5. **Reuse.** A `Dec x` followed on the same path by a `Make` of the same size becomes `Reuse x …`:
-   the runtime writes in place when `x` is the only owner, else allocates. The block of a `Dec`
+   the runtime writes in place when `x` is the only owner, else allocates. Among the blocks that
+   wait, one known at build time to have one owner stands before one whose count is asked (16 R13,
+   *The choice of a block reads the owners*): this step runs after the tables of the owners. The block of a `Dec`
    *waits* along its path for that `Make`, through choices and joins: a join takes the blocks that
    wait as parameters, and a way that has none to give gives `()`, for which `Reuse` makes its
    block new. The blocks of one size that wait are a list, the last given first: a block given
