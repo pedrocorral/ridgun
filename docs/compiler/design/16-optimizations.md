@@ -234,6 +234,17 @@ keeps it nor gives it back. Two positions say otherwise, and both are data of th
   as for a variable: a list to a list, a tensor to a tensor.
 After a call with an operand at such a position the variable is not of one owner, its `Sole` is
 refused by the verifier, and the result of the row is not fresh.
+A third thing a row may do with an operand is make a holder of its own of it (hand a function
+value to a new thread, keep a text in a queue, give a block back as a list). Such a row takes
+the caller's holder (`Stored`): the caller gives the value away and has none to let go after.
+Three rows said `Borrowed` of an operand their entry kept (`start`, the text of `pra_close`,
+`block_as_list`), and nothing read it until a `Dec` could be marked: then the closure of an
+agent was let go by "its only owner" while the thread held it, and a program with one agent
+stood still (2026-12-28, found by the cases before anything was installed). So what a row
+says of the holders of its operands is not written by hand and trusted: the table of entries
+says for each operand whether the entry makes a holder of it, and the script that reads the
+bodies of the runtime refuses, when the runtime is built, an entry that makes one its row
+does not say.
 
 *The types asked for neither.* A type of whose values the build takes no block apart (unit, a
 number, a character, a truth value, a text) is left out of *given back* where the owner of a
