@@ -1650,10 +1650,10 @@ over.** (2026-12-28, FINDINGS E1051; the design session's rule; for 1.2.0, not i
 06 opened a call only of a function in no cycle. The reader of the compiler is one cycle of
 322 of the 2 616 functions of stages 1 to 4, since an expression reads its operands and they
 read expressions; so every combiner given a step of the reader stands in that cycle and none
-of its calls was opened, however small: 26 756 of the 54 336 calls stage 8 of the compiler
+of its calls was opened, however small: 26 859 of the 54 626 calls stage 8 of the compiler
 leaves are of a function under the size that lies in a cycle. What it cost was seen where a
 step gives its outcome: the value is made in one function, given back, and taken apart by the
-place that gets it (2 175 of the 25 735 places of the compiler that make a block, in 897
+place that gets it (2 176 of the 25 735 places of the compiler that make a block, in 896
 functions), and the rule that leaves no block for a value made and taken apart in one body
 (R6) never met them. Of those places this rule reaches 333; R23 and R24 are for the others.
 (The executor's counts, by a search of the text of stage 8, 2026-12-28.)
@@ -1663,14 +1663,17 @@ functions), and the rule that leaves no block for a value made and taken apart i
   done before any call is opened, again while the function reached is such a one, and it stops
   at a function already passed on that way (functions that only call each other for ever stay
   as they are).
-- *Opened once.* Inside a component, a call from one function to another is opened when the
-  other's body is under the size number of 06, with the body the other had when the walk
-  reached the component. A call that a copy brought is never opened again, here or in a
-  function outside the component that opens one of its functions later (the copy of a function
-  that calls itself brings that call, which is then a call of another function). So it ends by
-  construction, every call of the program being opened at most once; the result is the same
-  in any order of the functions of the component, since every copy comes from the bodies as
-  they stood; and a function grows by at most the size number for each call it had.
+- *Opened once.* After the walk of 06, which opens to any depth the calls of functions in no
+  cycle, one pass goes over every function: a call of a function in a cycle, from another
+  function, is opened when the other's body is under the size number of 06, with the body the
+  other had before the pass. The pass reads all the bodies as they stood before it and does
+  not go into a copy it puts, so a call that a copy brings is not opened, in the component or
+  in a function outside it (the copy of a function that calls itself brings that call, which
+  is then a call of another function). So it ends by construction, every call being opened at
+  most once; the result is the same in any order of the functions; a function grows by at
+  most the size number for each call it had; and the call needs no mark, so no type of 03
+  changes (the executor's reading of `calls opened`, 2026-12-28: it already goes over a body
+  once and leaves the copy it puts unwalked; what opened further was the repeat round it).
 - *Not itself.* A call of a function in its own body is not opened: the copy would hold the
   same call again, so nothing is removed. Such a call that is last is a round (R12).
 - A function that after this calls itself last, where it called another, is a round as any
@@ -1682,11 +1685,11 @@ Not chosen:
 - *One function of each cycle kept, the others opened to any depth.* It opens deeper, but which
   function is kept would be chosen by an order or a guess, and the code built would follow it.
 - *A function every end of which gives a value made there gives its parts, and whoever needs
-  the block makes it.* It would reach most of the 897 functions whatever their size and their
-  callers (453 give the same constructor at every end, 287 several constructors all made
+  the block makes it.* It would reach most of the 896 functions whatever their size and their
+  callers (452 give the same constructor at every end, 286 several constructors all made
   there; nearly all with one or two parts). But no function of M or L gives back two words
   today: it needs a result of several values in M, in L and on the three targets, where R23
-  needs nothing new. It is for what R22 to R24 leave, at most the 308 of the 897 that are
+  needs nothing new. It is for what R22 to R24 leave, at most the 313 of the 896 that are
   called from several places, and it is counted again when they are built.
 - *The clauses as they were before they became combiners* (10): the cost was of the missing
   rule, not of the composition.
@@ -1696,9 +1699,10 @@ FINDINGS E1051; the design session's rule; for 1.2.0.) The size number of 06 bou
 the code grows when a body is copied. A function that one call of the program reaches, by
 name, and that is never a value nor a root, is not copied: it moves, and the function is gone
 (law 7). So the number is not asked of it. The call is not of the function to itself, and
-inside a cycle it is opened as R22 says, with the body as it stood. 11 942 of the 15 841
-functions of the compiler have one place that calls them, 2 236 of them over the size; 589 of
-the 897 functions of R22 are such, 370 of them over the size, the largest of 648 statements.
+inside a cycle it is opened by the pass of R22, with the body as it stood. 11 974 of the
+15 841 functions of the compiler have one place that calls them, 2 265 of them over the size;
+583 of the 896 functions of R22 are such, 367 of them over the size, the largest of 648
+statements.
 - What it rests on: every stage after it costs in proportion to the size of a function, which
   the shapes of growth already ask of each stage. A stage that grows faster on the longer
   functions this makes is the fault, and gets its row; the rule is not bounded to hide it.
@@ -1710,16 +1714,25 @@ the 897 functions of R22 are such, 370 of them over the size, the largest of 648
 E1052; the design session's rule; for 1.2.0.) The line of stage 8 opens the calls first, and
 two later steps make functions: `fused program` parts the round of a loop from its entry
 (R12), and `program taking` makes the entry of a function that takes the items of a list
-(R21) and the copies for a call that lends. 12 983 of the calls stage 8 of the compiler leaves
-are of such a function, most of three or four statements: 6 568 of an entry made by `program
-taking`, 6 349 of the entry of a loop, which lay in a cycle while the opening walked because
+(R21) and the copies for a call that lends. 13 052 of the calls stage 8 of the compiler leaves
+are of such a function, most of three or four statements: 6 592 of an entry made by `program
+taking`, 6 392 of the entry of a loop, which lay in a cycle while the opening walked because
 the function still called itself. No rule refused them; the order did.
 - A step that makes functions gives, with the program, the functions it made. The calls of
   those functions, and only those, are then judged by the one rule of 06 (`openable row`) and
   opened by the one substitution: no step has an opening of its own.
 - It ends: each such call is offered once, and what it brings is not opened again (R22).
-- `program taking` stands before the counts are placed (13), so what is opened there is M
-  with no `Inc` and no `Dec` yet, as in the first opening.
+- The pass is the one of R22: it reads the bodies as they stood and opens each offered call
+  once.
+- After `fused program` nothing more is owed: `reach` and `own` come after it.
+- After `program taking` two things hold and one is owed (the executor's reading of the
+  sources, 2026-12-28). No `Inc` and no `Dec` is there yet (they are made by `counted
+  function`, later), and the modes the counts use are worked out after it, so they are those
+  of the opened program. But `reads alone` has settled each body before: each part read
+  before its value may change, and under one name; a copy opened after it may bring a second
+  name for a part the caller has read. So a body that had a call opened there has its reads
+  settled again, by the same leaf, before the modes are worked out. Not followed to the end
+  when this was written: every use of a range of items once its entry is opened.
 Not chosen: the opening moved after those steps (they read what it leaves: a loop is fused and
 a list's items are taken in the code as opened); each maker writing its calls already opened
 (the rule of opening would then live in three places).
