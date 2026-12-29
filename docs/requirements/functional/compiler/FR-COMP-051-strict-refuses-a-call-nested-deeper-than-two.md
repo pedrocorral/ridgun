@@ -42,6 +42,9 @@ The owner decided it on 2026-12-29. It goes into 1.1.70.0, after 1.1.69.0 works.
 3. **What is not counted as a call**: a formula of symbolic and word operators (`a + b * c`,
    `x shl 3`); a name with no argument (`width word`); a subscript (`st_(cell rip)`); a constructor
    with its values. A lambda, and a `{…}` inside a text, are counted on their own, from 0.
+   **What is not counted adds no level and hides none**: the depth of an argument that is a
+   formula, a subscript or a constructor is that of the deepest call among its own parts. So
+   `f (a + g (h (k x)))` has depth 3 and does not build with `--strict`, as `f (g (h (k x)))`.
 4. **Without `--strict` nothing changes.**
 
 ## The three forms that take its place
@@ -85,5 +88,10 @@ refuses. The rewriting of the compiler's long lines and nested steps is 1.1.69.1
 after it.
 
 ## History
+- 2026-12-29 (requirements session, on a question of the executor): point 3 says that a formula
+  hides no level. Read to the letter, point 1 let `f (a + g (h (k x)))` pass, because the argument
+  of `f` is a formula and not a call; the owner's rule is "a call nested deeper than two", and the
+  three calls are nested there with the same parentheses to count. A rule that a `+ 0` turns off
+  is not a rule.
 - 2026-12-29: written. The way of counting (points 1 and 3) is the requirements session's; the
   rule, the limit of two and the pipe as the form to write are the owner's.
