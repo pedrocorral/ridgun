@@ -5,7 +5,7 @@ type: functional
 status: approved
 priority: must
 created: 2026-12-13
-updated: 2026-12-26
+updated: 2026-12-29
 depends_on:
   - FR-COMP-011
   - FR-COMP-002
@@ -116,6 +116,21 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
     each element written needs only the elements of its own place; when the right side reads
     the tensor at other places, the value is made once, then written (FR-COMP-031 point 16).
     The number of indexes changes neither who sees the write nor what it costs.
+17. **The way of writing costs nothing: a pipe is the call, and `||` lines that need each other
+    are the sequence** (from 1.1.70.0). The pipe is the standard way of writing a value that goes
+    from step to step, and `||` lines the way of writing several values (FR-COMP-003, conditional
+    parallelism; FR-COMP-051). A program written so runs as fast as the same steps written any
+    other way, and uses the threads it needs and no more.
+    - A pipe builds the code of the nested call it stands for. A name that a pipe ends in costs
+      what a name bound with `=` costs.
+    - `||` lines are put in groups by what each needs. **A group of one line is that line**:
+      nothing is offered to another processor, no thread is asked for, and nothing is built to
+      carry the line. So lines where each needs the one before cost what the same steps cost
+      written one after the other, in time and in memory.
+    - A group of two or more lines is parallel work, under point 15. It uses at most as many
+      threads as it has lines, and only threads that are free.
+    - This comes from the grouping, which is one rule for every `||` form. No test on the shape
+      of the lines gives it (point 8, point 10).
 
 ## Rationale
 The catalog records how each guarantee was first obtained and what went wrong (ADR-0048 lists the
@@ -195,12 +210,30 @@ the data cannot be broken by a later pass.
     `||map`, and with `filter` and `fold` it is given back when the round ends and not when the
     caller does; and given the same list read again after, then each of them takes, for an
     item, the instructions it takes today.
+15. **AC-15 (the way of writing)**: given one computation of four steps on a value, written as
+    nested calls, as one pipe, as four lines that each end in a name, and as `||` lines under the
+    last call where each line needs the one before, in the order of the steps and in the reverse
+    order, then the five programs give the same result, and run a million times each takes at
+    most 1.05 times the nested form, with the same peak memory; and the forms with `||` lines
+    start no thread and offer no work, on 1 and on 8 processors. Given the same with two steps
+    that need nothing of each other and cost 100 ms each, then the form with `||` lines takes at
+    most 1.5 times one step on a machine with 2 free processors (point 15).
 
 ## Out of scope
 How each rule is obtained (the design), and the form of a word in memory, which this requirement
 does not change.
 
 ## History
+- 2026-12-29, point 17 and AC-15. The owner, after the pipe was named the standard way of writing
+  and `||` conditional parallelism: "Pipes sencillos para un valor que se va pasando de uno en uno
+  y paralelismo condicionado cuando hay varios. El compilador debería transformar esto en un
+  muy-eficiente código usando los hilos necesarios para ello." The rules under the point (a pipe
+  is the call; a group of one line is that line; the bound of 1.05) are the requirements
+  session's (the owner's rule of 2026-12-20). Why a point of its own: point 15 speaks of pieces
+  that need nothing of each other; lines that need each other were valid and had no cost said.
+  Not chosen: a rule that sees "these lines form a chain" and writes them as a sequence, which is
+  a test on a shape (point 8); the grouping already gives groups of one. Goes into 1.1.70.0, with
+  FR-COMP-050 and FR-COMP-051, after 1.1.69.0 works.
 - 2026-12-24, point 11 and AC-8. Decided by the requirements and design session, not by the owner
   (the owner's rule of 2026-12-20: the inner rules of speed are decided by that session). Point 11
   said "grow with the size of its input by at most `n log n`". Points 6 and 9 ask a direct call
