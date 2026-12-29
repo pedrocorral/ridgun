@@ -453,13 +453,25 @@ type LinkName = FnLink MName | ClosureLink MName Int | LoopIn LinkName Int | Poo
              -- count of the one made first, and the other read parts that were not there (FINDINGS
              -- E1019: a wrong answer by both generators since 1.1.68.158). The type now cannot
              -- say that fault, so the verifier of L has no rule for it.
-             -- Decided 2026-12-29, not built yet (FINDINGS E1080, E1081): **a statement carries
-             -- its number**, given by the pass that makes it from the next free number that the
-             -- `LFn` holds. The number says which statement it is, never where it stands: no
-             -- pass reads an order from it, and no pass counts the statements again (six files
-             -- do in 1.1.69.0, and a check asks that two of the counts agree). **The program of
-             -- L names its start**: no generator takes it to be the first part or the last
-             -- function.
+             -- Decided 2026-12-29, not built yet (FINDINGS E1080): **the place of a statement
+             -- has one home, the walk of L.** One function of `back/lir/lir` walks a body once
+             -- and gives `Placed = pl_at: Int, pl_stmt: LStmt, pl_inside: [[Placed]]`, where
+             -- `pl_at` is the place of the statement in that walk, in the order of `kids` (§9).
+             -- `LStmt` does not change. Where two walks read one table by statement (tracing
+             -- and hoisting; the weights and the spans; the slots that cross an end and the
+             -- values), the pass makes the `Placed` once and gives the same value to both, so
+             -- the two cannot differ: no pass holds a counter, and `walk faults` and its fault
+             -- go. A `Placed` is of the body it was made from: it is let go with the pass and
+             -- never kept across a change of the body. The place is a place: the spans are
+             -- ranges of places and may ask whether one lies between two others.
+             -- First written here the same day as "a statement carries a number that says who
+             -- it is, never where it stands, given by the pass that makes it". The sources of
+             -- 1.1.69.1 say otherwise (the executor's count): 19 constructors made in some
+             -- 1 300 lines would each thread a free number; two of the three pairs of walks
+             -- need the place and not a name; and no reader wants a number that lasts from one
+             -- pass to the next.
+             -- Decided 2026-12-29, not built yet (FINDINGS E1081): **the program of L names its
+             -- start**: no generator takes it to be the first part or the last function.
 type LStmt = Set Slot LExpr | Store LAddr LOperand | CallRt RuntimeSym [LOperand] (Maybe Slot)
            | CallFn LinkName [LOperand] (Maybe Slot) | CallPtr LOperand [LOperand] (Maybe Slot)
            | Block Label [LStmt] | Repeat Label [LStmt] | If LCond [LStmt] [LStmt]
@@ -535,7 +547,8 @@ type Choosing   = AmongVariants | AmongLevels -- one function can have both choi
 
 ## 9. One walk for each tree
 Each of S, N, T and M has, beside its type, `kids` (the direct children in evaluation order),
-`map kids` and `fold`. A pass writes the cases it treats and ends with the walk. Only these
+`map kids` and `fold`. L has `kids` as well (decided 2026-12-29, not built yet): the
+order of the places of its statements is that order, said once (§8, `Placed`). A pass writes the cases it treats and ends with the walk. Only these
 functions may end with a catch-all clause; every other match on a type of the compiler names every
 constructor, so the cover check of the language (ADR-0040) lists each place a new constructor touches.
 
