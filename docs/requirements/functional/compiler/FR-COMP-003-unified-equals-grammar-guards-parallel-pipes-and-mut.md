@@ -54,13 +54,17 @@ Blocks, conditions, parallel lines and variable bindings follow one syntax, unde
      - its indentation says what it serves: under an alternative or an expression, that one only;
        at the column of the body of a function, the whole function;
      - one `||` line alone is valid;
-     - a `||` line is a value that changes nothing, and nothing changes what it reads before its
-       value is first used. Its value is computed once at most, between the start of the code it
-       serves and its first use; the compiler takes the line only when what it reads (an element
-       of a tensor, a `mut` variable, the state a function reads) cannot change in that stretch,
-       on any path. A change after the first use does not matter. A line that writes, reads a
-       file or changes a state, or that reads what may change before its first use, is a plain
-       line, in its order; the compiler refuses it as a `||` line;
+     - a `||` line gives the same program whatever moment the compiler picks for it. Its value
+       is computed once at most, between the start of the code it serves and its first use, and
+       not on a path that does not use it: `||` does not say whether a line runs, the main logic
+       decides it. The compiler takes the line when, in that stretch and on every path, nothing
+       changes what the line reads (an element of a tensor, a `mut` variable, the state a
+       function reads) and nothing reads or changes what the line changes. A line for which this
+       does not hold is a plain line, in its order; the compiler refuses it as a `||` line;
+     - so a `||` line may act (a call of the system, a write): it acts once, when the logic first
+       needs its value. Two lines that act and do not need each other have no order: the
+       compiler refuses them as `||` lines. Everything outside the program counts as one thing
+       that such lines change;
      - a line, plain or `||`, may end in several names (`e -> k, p`), one for each part of the
        tuple (FR-COMP-014 point 3);
      - the code a line serves is the alternative or the expression it stands under (the whole
@@ -214,8 +218,11 @@ fn :: charge_order Payment => Int
   alternatives read the value; and when the first alternative that holds does not use the name,
   the line is not computed (seen with a line that would stop the program: a division by zero, an
   index out of range).
-- AC2d (1.1.70.0): Given a `||` line that writes to a file or changes a tensor, when it is
-  compiled, then the build stops and the message says to write it as a plain line.
+- AC2d (1.1.70.0): Given a `||` line that writes to a file and whose value one alternative uses
+  and another does not, when the program runs, then it builds, the write is made once when the
+  first alternative is taken and is not made when the other is. Given two `||` lines that each
+  write to a file and of which neither needs the other, both used, when it is compiled, then the
+  build stops and the message says to write them as plain lines.
 - AC2e (1.1.70.0): Given a `||` line that reads an element of a tensor, and code it serves that
   writes an element of that tensor on a path before the first use of the value, when it is
   compiled, then the build stops and the message says to write it as a plain line. Given the
@@ -272,6 +279,17 @@ fn :: charge_order Payment => Int
   "reads nothing the code it serves may change" refused lines that have one value only. The
   condition is now "nothing changes what it reads before its first use" (AC2e); it is still the
   requirements session's, made to fit the owner's word.
+  The same day the owner wrote `passed` with its logic first and all it needs below, the call of
+  the system too (`|| called … -> r`). The requirements session said that line acts and should
+  stay a plain line above. The owner: "Eso son opiniones, acepto que lo veas diferente, pero es
+  equivalente en lógica porque la primera alternativa evalúa `| r == not formed =>`, por lo tanto
+  called se vuelve necesaria. Esa es la magia de `||`, no garantiza que algo se vaya o no se vaya
+  a ejecutar. La lógica principal lo decide." So "a `||` line changes nothing" was too wide a
+  second time: a line that acts has one meaning when its first use fixes its moment. The rule is
+  now one for reading and for acting: the same program whatever moment the compiler picks
+  (AC2d, AC2e). What is still refused, two acting lines with no order between them, is the
+  requirements session's, by "right, or refuse". Where the acting line reads better, above or
+  below, is taste: both build.
   Not chosen: a line with no mark indented under the expression it serves (a third kind of line
   for the same thing); a name in the middle of a pipe (`e -> name -> step`), talked over the same
   day and left undecided.

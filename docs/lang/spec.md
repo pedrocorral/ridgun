@@ -1137,17 +1137,22 @@ What follows from it:
   serves that alternative or expression only. A `||` line at the column of the body of a function
   serves the whole function.
 - **One `||` line alone is valid.** `||` does not say "several".
-- **A `||` line is a value that changes nothing, and nothing changes what it reads before its
-  value is first used.** A line that writes, reads a file or changes a state needs its moment: it
-  is a plain line, in its order. A `||` value is computed once at most, at some moment between
-  the start of the code it serves and its first use. The compiler takes the line only when what
-  it reads cannot change in that stretch, on any path. A change after the first use does not
-  matter: the value is there already. A line that reads what the code before its first use
-  changes is a plain line:
-  ```ridgun
-  st_(rax) = st_(rax) + 1
-  st_(rax) -> now          -- a plain line: the line before changes what it reads
-  ```
+- **A `||` line gives the same program whatever moment the compiler picks for it.** Its value is
+  computed once at most, at some moment between the start of the code it serves and its first
+  use, and not at all on a path that does not use it. `||` does not say whether a line runs: the
+  main logic decides it, by using the value or not. The compiler takes the line when, in that
+  stretch and on every path, nothing changes what the line reads, and nothing reads or changes
+  what the line changes. Then the moment cannot be seen in what the program does.
+  - A `||` line may act (a call of the system, a write). It acts when the logic first needs its
+    value, once, and never on a path that does not need it.
+  - Two lines that act and that do not need each other have no order between them. They are not
+    `||` lines: the build stops. Write them as plain lines, in their order. Everything outside
+    the program (files, the screen, the system) counts as one thing that such lines change.
+  - A line that reads what the code before its first use changes is a plain line:
+    ```ridgun
+    st_(rax) = st_(rax) + 1
+    st_(rax) -> now          -- a plain line: the line before changes what it reads
+    ```
 - **A line may end in several names**: `e -> k, p` gives a name to each part of the tuple that `e`
   gives, as `k, p = e` does. It holds for a plain line and for a `||` line. The number of names
   is the number of parts.
@@ -1198,16 +1203,13 @@ compute it beside another. Three cases say it.
        || told_(status kind at)                   -> low
        || told_(status kind at + 1) shl byte bits -> high
    ```
-   And here six rows of three values each read the memory of the machine `m`; all are used by
-   `called`, and the memory is written only after it (`given back`). The six rows need nothing of
-   each other, so they may be computed at the same time:
+   And here the logic of the function stands first and what it needs stands below. Six rows of
+   three values each read the memory of the machine `m`; the call of the system needs them all;
+   the first alternative needs `r`, so the call is made, once, before the alternatives; and the
+   memory is written only after it (`given back`). The six rows need nothing of each other, so
+   they may be computed at the same time:
    ```ridgun
    passed m n row ops =
-     || list nth or row 0 (as number, 0)        -> k1, p1
-     || bytes held m k1 p1 (operand ops 1) ops  -> s1
-     || held m k1 (operand ops 1) s1            -> b1
-     ...                                        -- the same for 2 to 6
-     called n (mark s1 1 + mark s2 2 + mark s3 3 + mark s4 4 + mark s5 5 + mark s6 6) ops b1 b2 b3 b4 b5 b6 -> r
      | r == not formed =>
        end run m halt system n
        err no call
@@ -1215,6 +1217,12 @@ compute it beside another. Three cases say it.
        given back m k1 (operand ops 1) s1 b1 r (filled of k1 s1 p1 b1 b2 b3 b4 b5 b6)
        ...
        r
+
+     || list nth or row 0 (as number, 0)        -> k1, p1
+     || bytes held m k1 p1 (operand ops 1) ops  -> s1
+     || held m k1 (operand ops 1) s1            -> b1
+     ...                                        -- the same for 2 to 6
+     || called n (mark s1 1 + mark s2 2 + mark s3 3 + mark s4 4 + mark s5 5 + mark s6 6) ops b1 b2 b3 b4 b5 b6 -> r
    ```
 3. **A `||` line that stands alone, with a value that every path needs before anything else, is
    not a `||` line.** The compiler has nothing to choose: the value is computed first, always. The
