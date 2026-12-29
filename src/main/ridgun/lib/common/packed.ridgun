@@ -69,10 +69,14 @@ fn :: numbers run Tensor[U8 * n] Int [Int] => ()
         t_(k) = b
         numbers run t (k + 1) bs
 
+-- How many bytes some hold together.
+fn :: bytes counted [Bytes] => Int
+      bytes counted ps =  ps fold (acc p => acc + (by_len p)) 0
+
 -- Bytes one after another, as one.
 fn :: bytes gathered [Bytes] => Bytes
       bytes gathered ps =
-        all = bytes zero (ps fold (acc p => acc + (by_len p)) 0)
+        all = bytes zero (bytes counted ps)
         gathered put all 0 ps
         all
 

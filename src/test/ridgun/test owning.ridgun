@@ -658,9 +658,21 @@ fn :: single holders => Int
         ended = (t => list len ((judged alone (program of [held t (Ret NoValue)] [] MapEmpty) (Modes MapEmpty) (held t (Let Unread WordUnit (Dec Sole pair) (Ret (Var (InLocal 3)))))) filter (x => str contains x "is marked sole and may have more holders than one")))
         h23 = check (((parted :: loose) map (t => ended t)) == [0, 0, 0, 1, 1, 1]) "the verifier takes the mark on the first and refuses it on the others"
         sure = MFn (OfSym (Sym 1)) [] Counted (Let (InLocal 3) Counted (Make AsTuple [Num 3, Num 4]) (Let (InLocal 1) Counted (Call (Declared (OfSym (Sym 2))) [Var (InLocal 3)]) (Let Unread WordUnit (Dec Sole pair) (Ret NoValue)))) False []
+        h24 = check ((row asked "region_written_at" [Num 0, Num 0, pair]) == [mir.Asked]) "a value written at a place of a region has two holders after it: the tensor keeps one"
+        h25 = check ((row asked "region_written_at" [pair, Num 0, Num 1]) == [Sole]) "the region written has the one it had"
+        wrote = list take ((with places (registry rows)) filter (ib => (bi_name (place item ib)) == "region_written_at")) 1
+        writer = flat (wrote map (ib => [MFn (OfSym (Sym 1)) [(InLocal 0, RegionOf (ElemCounted Nothing))] Counted (Let (InLocal 1) OwnBlock (Make AsTuple [Num 3, Num 4]) (Let Unread WordUnit (Prim (RowOp (place index ib) (row takes (place item ib))) [Var (InLocal 0), Num 0, pair]) (Let Unread WordUnit (Dec Sole pair) (Ret NoValue)))) False []]))
+        h26 = check ((writer map (f => list len ((judged alone (program of [f] [] MapEmpty) (Modes MapEmpty) f) filter (x => str contains x "is marked sole and may have more holders than one")))) == [1]) "the verifier refuses a value let go as its only holder after it was written in a region"
+        sought = (t => lent back (Builtin "sought" (NameThen (borrows 2)) [(WFun [t, WVar "A"] WBool)] ByEntry total) 2)
+        h27 = check ((sought (WTensor (WVar "A") [])) == [1] and (sought (WNamed "Region" [WVar "A"])) == [1]) "a value given beside a tensor or a region of its type may lie in it after the call"
+        h28 = check ((sought (WList (WVar "A"))) == []) "one given beside a list may not: a list is as it was made"
+        unsaid = (b => ((with places (template takes (bi_template b))) filter (p => (place item p) == Reused and (outliving types b (place index p)) == [])) map (p => place index p))
+        h29 = check (((registry rows) filter (b => (unsaid b) != [])) map (b => bi_name b) == []) "a row that takes an operand says by its types where it may lie after"
+        hides = Builtin "hides" (NameThen [Reused]) [(WFun [WVar "A"] WUnit)] ByEntry total
+        h30 = check ((unsaid hides) == [0]) "one that takes it and shows it in no type is refused: it lets it go, and is lent it, or keeps it out of sight, and is to store it"
         wrongly = (fs => sayings refused fs (c => c))
         h20 = check ((wrongly [sure, giver]) == 0 and (wrongly [sure, giver, twofold]) == 1) "a mark on what a function gives back is refused where another call gives that function a value of two"
-        h1 + h2 + h3 + h4 + h5 + h6 + h7 + h8 + h9 + h10 + h11 + h12 + h13 + h14 + h15 + h16 + h17 + h18 + h19 + h20 + h21 + h22 + h23 + (meeting ways) + (sayings judged) + (items borrowed)
+        h1 + h2 + h3 + h4 + h5 + h6 + h7 + h8 + h9 + h10 + h11 + h12 + h13 + h14 + h15 + h16 + h17 + h18 + h19 + h20 + h21 + h22 + h23 + h24 + h25 + h26 + h27 + h28 + h29 + h30 + (meeting ways) + (sayings judged) + (items borrowed)
 
 -- A pair made (l1) or two of them (l1, l5), then a join with the code `after`, come to by two ways: what each does before it jumps, and what it gives.
 fn :: two ways [(MPlace, MType)] MBody (MBody => MBody) [MAtom] (MBody => MBody) [MAtom] => MFn

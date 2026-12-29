@@ -585,6 +585,73 @@ fn :: test code Frame LCond Bool Int => [X86Ins]
         before, cc = words compared fr c a b
         before :: [JumpCond (condition said cc truth) l]
 
+-- A test left instruction i: a comparison with zero of the register whose word i has told is not written again, when the jump asks only
+-- whether it is zero. Every comparison here is of a whole word of 64 bits, as is every operation that tells.
+fn :: test left X86Ins [X86Ins] => [X86Ins]
+      test left i ins =  ins ->
+        | ((AluImm 7 (InR r) 0):(JumpCond cc l):[]) and (cc == 4 or cc == 5) and zero told i == Some r => [JumpCond cc l]
+        | otherwise => ins
+
+-- The register of which an instruction leaves told, in the flag of zero, whether its word of 64 bits is zero. Each instruction has its answer. A
+-- product leaves that flag unsaid; a shift by a register may be by none, which sets no flag; and an operation into memory leaves no register.
+fn :: zero told X86Ins => Maybe Int
+      zero told i =  i ->
+        | MovImm _ _ => Nothing
+        | StoreImm _ _ _ => Nothing
+        | LeaName _ _ _ => Nothing
+        | LoadFrom _ _ => Nothing
+        | StoreTo _ _ => Nothing
+        | Alu n r _ => telling n r
+        | AluImm n (InR r) _ => telling n r
+        | AluImm _ _ _ => Nothing
+        | AluInto n (InR r) _ => telling n r
+        | AluInto _ _ _ => Nothing
+        | IMul _ _ => Nothing
+        | IMulImm _ _ _ => Nothing
+        | Shift _ _ => Nothing
+        | ShiftImm n r k => shift telling n r k
+        | SetCond _ _ => Nothing
+        | JumpTo _ => Nothing
+        | JumpCond _ _ => Nothing
+        | CallSym _ => Nothing
+        | CallReg _ => Nothing
+        | JumpName _ => Nothing
+        | JumpReg _ => Nothing
+        | PushReg _ => Nothing
+        | PopReg _ => Nothing
+        | AddRsp _ => Nothing
+        | LeaFrom _ _ => Nothing
+        | AndRsp16 => Nothing
+        | Enter => Nothing
+        | Leave => Nothing
+        | Ret _ => Nothing
+        | Trap => Nothing
+        | NoHome _ => Nothing
+        | SignWiden => Nothing
+        | IDiv _ => Nothing
+        | LoadPart _ _ _ _ => Nothing
+        | StorePart _ _ _ => Nothing
+        | RealFrom _ _ => Nothing
+        | RealInto _ _ => Nothing
+        | RealOfWord _ _ => Nothing
+        | WordOfReal _ _ => Nothing
+        | RealZero _ => Nothing
+        | RealOp _ _ _ => Nothing
+        | RealCompare _ _ => Nothing
+        | LoadRecord _ => Nothing
+
+-- An operation of two words, by its number: all but the comparison (7) leave their result in register r, and set the flag by it.
+fn :: telling Int Int => Maybe Int
+      telling n r =
+        | n == 7 => Nothing
+        | otherwise => Some r
+
+-- A shift by a number: left, right and right with the sign (4, 5, 7) set the flag by their result, but not by none; a turn of the bits sets none.
+fn :: shift telling Int Int Int => Maybe Int
+      shift telling n r k =
+        | (n == 4 or n == 5 or n == 7) and (k and 63) != 0 => Some r
+        | otherwise => Nothing
+
 -- The operations on Reals, by SSE2. A comparison is False when either Real is not a number: `==` needs
 -- equal and ordered, `!=` either; `>` and `>=` are "above" and "above or equal", which no unordered
 -- pair is, and `<`, `<=` are those with the operands the other way round. The operations on whole
@@ -811,7 +878,7 @@ fn :: jump code Frame Callee [LOperand] => [X86Ins]
         [LeaFrom (rsp) (AtWord (rbp) low)] :: written :: reach :: (kept given back fr) :: saved :: moved :: back :: regs :: [LoadFrom (r11) (AtWord (rbp) (low + 8 * n + 8)), LeaFrom (rsp) (AtWord (rbp) dest), LoadFrom (rbp) (InR (r11)), aim of c]
 
 fn :: native target code => TargetCode X86Ins
-      native target code =  TargetCode (fr k e => set code fr k e) (fr a v => word stored fr a v) (fr el a i v => element stored fr el a i v) (l => [JumpTo l]) (fr c truth l => test code fr c truth l) (fr k o a b truth l => fit code fr k o a b truth l) (fr => entered fr) (fr c xs r => call code fr c xs r) (fr v => return code fr v) (fr c xs => tail code fr c xs) [Trap]
+      native target code =  TargetCode (fr k e => set code fr k e) (fr a v => word stored fr a v) (fr el a i v => element stored fr el a i v) (l => [JumpTo l]) (fr c truth l => test code fr c truth l) (i ins => test left i ins) (fr k o a b truth l => fit code fr k o a b truth l) (fr => entered fr) (fr c xs r => call code fr c xs r) (fr v => return code fr v) (fr c xs => tail code fr c xs) [Trap]
 
 fn :: word stored Frame LAddr LOperand => [X86Ins]
       word stored fr a v =

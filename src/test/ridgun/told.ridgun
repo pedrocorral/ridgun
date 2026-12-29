@@ -1,0 +1,35 @@
+-- ============================================================
+-- src/test/ridgun/told.ridgun
+-- For tests/runtime/run-told-zero.sh: each operation of x86-64 as a function of C in bytes, which says whether the word it leaves in rdi is zero. A
+-- line is the operation; whether the encoder takes the comparison after it away (`test left`); the function with the comparison; and without.
+-- The function is given two words and the address of the second. Before the operation the flags say whether the first word is 5.
+-- @implements FR-COMP-047
+-- ============================================================
+
+import common.compose
+import back.gen.asm
+import back.gen.x86
+
+-- The operations: of a register, of a word of memory and of a number written, by each number an operation has; shifts; and what leaves nothing told.
+fn :: operations => [(String, X86Ins)]
+      operations =
+        ks = [0, 1, 2, 3, 4, 5, 6, 7]
+        words = flat (ks map (n => [("alu{n} word", Alu n 7 (InR 6)), ("alu{n} memory", Alu n 7 (AtWord 2 0)), ("alu{n} into", AluInto n (InR 7) 6)]))
+        numbers = flat (ks map (n => [1, (-7), 1000] map (v => ("alu{n} by {v}", AluImm n (InR 7) v))))
+        shifts = flat ([0, 1, 4, 5, 7] map (n => [0, 1, 32, 63] map (k => ("shift{n} by {k}", ShiftImm n 7 k))))
+        words :: numbers :: shifts :: [("shift4 by a word", Shift 4 7), ("a move", LoadFrom 7 (InR 6)), ("an address", LeaFrom 7 (AtWord 7 1)), ("a product", IMul 7 (InR 6))]
+
+-- The function: the count of a shift by a word in rcx; the flags set before; the operation; the test; the truth in rax.
+fn :: coded X86Ins [X86Ins] => String
+      coded i asked =
+        code = [LoadFrom 1 (InR 6), AluImm 7 (InR 7) 5, i] :: asked :: [SetCond 4 0, Ret 0]
+        str join ((flat (code map (x => enc_bytes (encoded ins x)))) map (b => int to str b)) ","
+
+fn :: shown (String, X86Ins) => ()
+      shown (name, i) =
+        asked = [AluImm 7 (InR 7) 0]
+        left = (list len (test left i (asked :: [JumpCond 4 1]))) == 1
+        echo "{name};{left};{coded i asked};{coded i []}"
+
+fn :: main => ()
+      main =  operations each (x => shown x)

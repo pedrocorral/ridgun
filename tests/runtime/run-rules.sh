@@ -1,5 +1,6 @@
 #!/bin/sh
 # @seconds 5400
+# @part RIDGUN_RULES_EVERY
 # @tests TS-COMP-047
 # aspect: result
 # A unit that holds whether its rule is there or not says nothing. rules.txt holds the rules of stage 8 (docs/compiler/design/16-optimizations.md), each with the way it is left out

@@ -135,7 +135,7 @@ fn :: slots asked LayEnv FnSlots => Int
         a1 = check ((set to (Some 3) (Plain (Imm 1))) == [Set 3 (Plain (Imm 1))] and (set to Nothing (Plain (Imm 1))) == []) "a value nobody reads is set nowhere"
         a2 = check ((slot aimed fs (InLocal 2)) == (Some 1) and (slot aimed fs Unread) == Nothing) "a place has its slot, and the place nobody reads none"
         rows = maybe list (found at place (fs_rows fs) (InLocal 3))
-        a3 = check ((row given fs (InLocal 3) (Laid [Trap 0] 9)) == (Laid ([Trap 0] :: (rows map (d => Set d (Load (Fixed EveryValue) (LAddr (FromSlot 2) tensor data offset))))) 9) and (list len rows) == 1) "the address of the data of a tensor read by rows is laid once, where the tensor is given"
+        a3 = check ((row given fs (InLocal 3) (Laid [Trap 0] 9)) == (Laid ([Trap 0] :: (rows map (d => Set d (Load DataOfTensor (LAddr (FromSlot 2) tensor data offset))))) 9) and (list len rows) == 1) "the address of the data of a tensor read by rows is laid once, where the tensor is given"
         a4 = check ((row given fs (InLocal 2) (Laid [Trap 0] 9)) == (Laid [Trap 0] 9)) "a value read by no row has none"
         a5 = check ((words then (Laid [Trap 0] 4) (n => Laid [Trap n] (n + 1))) == (Laid [Trap 0, Trap 4] 5)) "what follows begins at the next free slot"
         a6 = check ((join words fs (ExitOf 5) 20 (Laid [Trap 1] 20) (Laid [Trap 2] 23)) == (Laid [Block (LLabel 1) [Trap 1], Trap 2] 23)) "the way to a join is a block with its number, and its code follows"

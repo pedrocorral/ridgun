@@ -50,6 +50,9 @@ if [ -z "${PART:-}" ]; then
   echo "timed cases and limits measured: $(wc -l < "$RIDGUN_MEASURES") lines in $RIDGUN_MEASURES"
   ended=$(cat "$tmp"/part.* | grep -c '^part: ')
   [ "$ended" -eq "$parts" ] || echo "FAIL  $((parts - ended)) of $parts parts did not reach their end"
+  # its lines are those that fail: that all parts came to their end is what the last one says (tests/checked.sh)
+  fails=$(cat "$tmp"/part.* | grep -cE '^[[:space:]]*\[?FAIL'); lines=$(cat "$tmp"/part.* | grep -cE '^[[:space:]]*\[?(ok|FAIL)')
+  [ "$ended" -ne "$parts" ] || trap 'rm -rf "$tmp"; echo "ended: $lines lines, $fails fail"' EXIT
   cat "$tmp"/part.* | awk -v l="$logs" '/^part: /{ p += $2; f += $3; s += $4 } END { printf "%d cases hold as a dependency, %d fail, %d left out (logs: %s)\n", p, f, s, l; exit f > 0 }' && [ "$ended" -eq "$parts" ]
   exit $?
 fi
@@ -140,22 +143,22 @@ for g in "$@"; do
     while [ "$tries" -lt 3 ] && [ -z "$timed" ] && { { [ -n "$max_ms" ] && [ "$b_ms" -gt "$max_ms" ]; } || { [ -n "$max_cpu" ] && [ "$b_cpu" -gt "$max_cpu" ]; }; }; do
       run_once; tries=$((tries + 1)); b_ms=$(least "$ms" "$b_ms"); b_cpu=$(least "$cpu" "$b_cpu"); [ "$rss" -gt "$b_rss" ] && b_rss=$rss
     done
+    told=
     if [ -n "$timed" ]; then
       again() { run_once; b_ms=$(least "$ms" "$b_ms"); b_cpu=$(least "$cpu" "$b_cpu"); [ "$rss" -gt "$b_rss" ] && b_rss=$rss; }
-      held() { [ "$st" -eq 0 ] && cmp -s "$w/want" "$w/got"; }
-      if most_of_three held again; then cp "$w/want" "$w/got"; st=0; fi
+      held() { [ "$st" -eq 0 ] && sh "$root/tests/differs.sh" "$w/want" "$w/got"; }
+      if most_of_three held again; then told=$most_told; cp "$w/want" "$w/got"; st=0; fi
     fi
     ms=$b_ms; cpu=$b_cpu; rss=$b_rss; limits_held
     # each thing that is wrong is said by itself: a line known to fail for its memory lets no other text by
-    wrong=; cmp -s "$w/want" "$w/got" || wrong="; prints another text"
+    wrong=; other=$(sh "$root/tests/differs.sh" "$w/want" "$w/got") || if [ -n "$timed" ]; then wrong="; prints another text in most of three runs$most_told"; else wrong="; prints another text: $other"; fi
     [ "$st" -eq 0 ] || wrong="$wrong; ends with status $st (124: the $secs s ran out; over 128: a signal)"
     [ -z "$over" ] || wrong="$wrong; over its limits:$over"
     if [ -z "$wrong" ]; then
-      passed=$((passed + 1))
+      passed=$((passed + 1)); [ -z "$told" ] || echo "ok    $name, as a dependency, and one run of three prints another text$told"
     else
       failed=$((failed + 1))
       echo "FAIL  $name, as a dependency: ${wrong#; }"
-      diff "$w/want" "$w/got" | head -8
       { echo "--- status"; echo "$st"; echo "--- want"; cat "$w/want"; echo "--- got (output and errors)"; cat "$w/got"; } > "$log"
     fi
   done

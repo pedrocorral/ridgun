@@ -1,4 +1,5 @@
 #!/bin/sh
+# @clocked
 # @tests TS-COMP-009, TS-COMP-047
 # aspect: speed, context, targets
 # A program held to one processor and to two, by the back ends of threads (design 16 R15: one thread at work for each

@@ -333,6 +333,7 @@ fn :: leave alone Hold => Bool
       leave alone (Fixed _) =  True
       leave alone (Changing _) =  True
       leave alone (Shared _) =  False
+      leave alone DataOfTensor =  True
 
 -- The expression that makes a value so, when what it is made of is held here.
 fn :: making left Settling Making => Maybe LExpr

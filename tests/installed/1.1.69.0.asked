@@ -1,0 +1,88 @@
+asked-texts what the user is told is not less than before
+# What is asked of the bytes of 1.1.69.0 before they are installed: every group of the gate, for each version from 1.1.68.181 on left some of them until this one.
+# The record is the one the gate writes of the bytes it built (E1030); peaks and selfbuild, which compare with the compiler installed, are run beside it.
+arch-functions the gate
+arch-speed the gate
+arch-variants the gate
+arch-wide-turns the gate
+blocks-apart the gate
+image-names the gate
+system-files the gate
+block-cost the gate
+build-errors the gate
+build-time the gate
+case-runner the gate
+cases-alone the gate
+cases-as-dependency the gate
+checks the gate
+cli the gate
+common the gate
+core the gate
+declare the gate
+design-names the gate
+desugar-scale the gate
+driver the gate
+dump the gate
+examples the gate
+files the gate
+fuse-levels the gate
+growth the gate
+hasenv the gate
+heap the gate
+install-record the gate
+instruction-counts the gate
+layout the gate
+lexer the gate
+limits the gate
+lint the gate
+lir the gate
+live-blocks the gate
+loop-frames the gate
+lowering the gate
+lowering-size the gate
+memory-asks the gate
+memory-of-texts the gate
+memory-rights the gate
+module-names the gate
+modules the gate
+optimise the gate
+parse-time the gate
+pattern-forms the gate
+places the gate
+points the gate
+print the gate
+processors the gate
+range-rows the gate
+ranges the gate
+ratchets the gate
+reader the gate
+repeated-steps the gate
+rules the gate
+scope the gate
+sigs the gate
+stable the gate
+stable-history the gate
+strict the gate
+struct the gate
+system-numbers the gate
+texts the gate
+threads the gate
+type-values the gate
+types the gate
+units the gate
+check-aspects the gate
+design-form the gate
+dependents the gate
+formatter the gate
+parser the gate
+editors the gate
+peaks no program holds more than with the version before
+selfbuild the compiler builds itself in no more instructions and no higher peak than the version before
+changed-cases the cases that differ, and those tests/known-to-fail.txt leaves open
+stage-texts each program reads as by the version before, or its line says why
+one-function the gate
+# tests/known-to-fail.txt may hold lines of E844, E893, E1029 and E713 and of no other row. The owner, 2026-12-28: "Sí, doy permiso para esos límites." Their bounds are as they were,
+# the rows stay open, and what fails with no line there refuses the install.
+none tests/known-lint.txt ^E[0-9]+ K[2-9][ -]
+none tests/known-names.txt .
+told-zero the gate

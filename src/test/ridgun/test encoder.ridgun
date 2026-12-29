@@ -568,7 +568,26 @@ fn :: aside checked => Int
         lost = LFn (FnLink (OfSym (Sym 7))) 1 1 MapEmpty MapEmpty [Fault "a word is lost", Return s0] Nothing [] [InReg ForWord 7]
         untold = cdf_code (items assembled (x64 encoder) lost [] (native items (x64 encoder) (two calls) lost))
         e13 = assert true (list contains (asm_faults untold) "a word is lost") "a statement that says what is wrong with its function is a fault of it, not a stop of the program: {str join (asm_faults untold) "; "}"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + (tests told)
+
+-- A test left the instruction that made its word: a jump on zero alone where that one has said it, and whole in every other place.
+fn :: tests told => Int
+      tests told =
+        s0 = FromSlot 0
+        s1 = FromSlot 1
+        asks = (e c => (written [Set 0 e, If (Cond c s0 (Imm 0)) [Return s1] [], Return s0]) filter (x => str contains x "alu7"))
+        telling = [Op BitAnd s0 (Imm 1), Op Add s0 (Imm (-7)), Op BitXor s0 s1, Op Sub s0 s1, Op ShiftLeft s0 (Imm 8)] map (e => (asks e IsEq) :: (asks e IsNe))
+        e1 = assert true (list every telling (x => x == [])) "and, add, xor, sub and a shift by a number say whether their word is zero: {telling}"
+        untelling = [Op Mul s0 s1, Op ShiftLeft s0 s1, Plain s1] map (e => list len (asks e IsEq))
+        e2 = assert true (untelling == [1, 1, 1]) "a product, a shift by a word, which may be by none, and a move do not: {untelling}"
+        e3 = assert true ((list len (asks (Op Sub s0 s1) IsLt)) == 1) "less than zero is asked of the word, for the operation may have gone past 64 bits"
+        other = written [Set 0 (Op BitAnd s0 (Imm 1)), If (Cond IsEq s1 (Imm 0)) [Return s1] [], Return s0]
+        e4 = assert true ((list len (other filter (x => str contains x "alu7"))) == 1) "a word says nothing of another: {str join other "; "}"
+        met = written [Block (LLabel 1) [If (Cond IsGt s1 (Imm 5)) [lir.Leave (LLabel 1)] [], Set 0 (Op BitAnd s0 (Imm 1))], If (Cond IsEq s0 (Imm 0)) [Return s1] [], Return s0]
+        e5 = assert true ((list len (met filter (x => str contains x "alu7"))) == 2) "where a jump comes to the test too, it is asked whole: {str join met "; "}"
+        kept = [ShiftImm 4 7 0, ShiftImm 4 7 64, ShiftImm 1 7 3, AluImm 7 (InR 7) 9, AluImm 4 (AtWord 7 0) 1, AluImm 4 (InR 6) 1, LeaFrom 7 (AtWord 7 1), IMul 7 (InR 6), IMulImm 7 (InR 6) 3, SetCond 4 7, LoadPart 7 (InR 7) 1 False, JumpCond 4 2] map (i => list len (test left i [AluImm 7 (InR 7) 0, JumpCond 4 2]))
+        e6 = assert true (list every kept (n => n == 2)) "a shift by none, a turn of the bits, a comparison, a word of memory, another register, an address, a product, a truth, a part of a word and a jump leave the word untold: {kept}"
+        e1 + e2 + e3 + e4 + e5 + e6
 
 fn :: main => ()
       main =

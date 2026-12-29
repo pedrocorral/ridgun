@@ -1,5 +1,6 @@
 #!/bin/sh
 # @seconds 3000
+# @part TARGETS
 # @tests TS-COMP-026
 # aspect: result, errors, targets, context
 # Every case that builds, as the program it is, on the targets no other group runs it on:
@@ -44,20 +45,21 @@ if [ "${1:-}" = "--one" ]; then # --one TARGET CASE
   mkdir "$tmp/target" # where a case writes its files, as in run-cases-as-dependency.sh
   # one run, with a name for its measures: what it prints in got, its status in st
   run() { (cd "$tmp" && ulimit -v 5000000 && RIDGUN_LIVE=1 timeout "${LIMIT:-120}" ./p) > "$tmp/got" 2>&1 < /dev/null; st=$?; sh tests/measures.sh "$tmp/got" "$name ($1)" "${RIDGUN_MEASURES:-$logs/measures.txt}"; }
-  held() { [ "$st" -eq "$want" ] && cmp -s "$tmp/want" "$tmp/got"; }
+  held() { [ "$st" -eq "$want" ] && sh tests/differs.sh "$tmp/want" "$tmp/got"; }
   run "$t, alone"
   if grep -q '"measure: ' "$f" && [ "$st" -eq "$want" ]; then
     if [ "$t" = wasm32 ] && ! grep -qE 'sys sleep|from timeout|with timeout' "$f"; then
       RIDGUN_COUNT=1; export RIDGUN_COUNT; run "$t, instructions"; unset RIDGUN_COUNT
       [ "$st" -ne 125 ] || no "the processor gives no count of instructions here"
     else
-      . tests/most.sh; most_of_three held run "$t, alone" || no "prints another text in most of three runs"
+      . tests/most.sh; most=yes; most_of_three held run "$t, alone" || most=no
       [ "$st" -eq "$want" ] || no "ends with status $st, not $want"
-      echo "ok $t $name"; exit 0
+      [ "$most" = yes ] || no "prints another text in most of three runs$most_told"
+      echo "ok $t $name${most_told:+, and one run of three prints another text$most_told}"; exit 0
     fi
   fi
   [ "$st" -eq "$want" ] || no "ends with status $st, not $want (124: the time ran out; over 128: a signal)"
-  grep -q '^-- expect-output:' "$f" && { cmp -s "$tmp/want" "$tmp/got" || no "prints another text"; }
+  grep -q '^-- expect-output:' "$f" && { other=$(sh tests/differs.sh "$tmp/want" "$tmp/got") || no "prints another text: $other"; }
   echo "ok $t $name"; exit 0
 fi
 
@@ -84,11 +86,15 @@ for f in "$@"; do
   done
 done
 RIDGUNC=$ridgunc LOGS=$logs xargs -a "$list" -P "${RIDGUN_JOBS:-4}" -L 1 sh tests/runtime/run-cases-alone.sh --one > "$list.out" 2>&1
-grep '^FAIL' "$list.out"
+# said: a case that fails, and one that holds though one of its three runs did not, each with the lines that differ
+said='^FAIL|^ok .*, and one run of three prints another text'
+grep -E "$said" "$list.out"
 echo "left out, by reason:"; cut -d'|' -f1 "$list.left" | sort | uniq -c | sort -rn
 for t in $targets; do echo "$t: $(grep -c "^ok $t " "$list.out") hold, $(grep -c "^FAIL  $t " "$list.out") fail"; done
 runs=$(wc -l < "$list"); held=$(grep -c '^ok ' "$list.out"); fails=$(grep -c '^FAIL' "$list.out")
 [ $((held + fails)) -eq "$runs" ] || echo "FAIL  $((runs - held - fails)) of $runs runs did not reach their end"
 echo "$held of $runs runs of a case as a program hold, $fails fail${nowasm:+, wasm32 not run}"
+# that every run came to its end is what the last line says (tests/checked.sh)
+[ $((held + fails)) -ne "$runs" ] || echo "ended: $(grep -cE "$said" "$list.out") lines, $fails fail"
 [ "$held" -eq "$runs" ] || exit 1
 [ -z "${nowasm:-}" ] || exit 77

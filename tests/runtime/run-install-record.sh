@@ -57,6 +57,15 @@ run 0 > "$tmp/r"; echo 'E0 one FAIL this$' > "$tmp/k2"; asked 1 "a known line wh
 run 1 "FAIL this breaks, and that" > "$tmp/r"; asked 1 "a known line lets by no other failure said at its end" "REFUSED  one: FAIL this breaks, and that" "$tmp/r" "$tmp/one" "$tmp/known"
 run 0 > "$tmp/r"; echo 'E893 one FAIL this' > "$tmp/k2"; asked 1 "a known line with no end refuses" "does not say how the line ends" "$tmp/r" "$tmp/one" "$tmp/k2"
 for any in '.*' '.+'; do printf 'E893 one FAIL this%s$\n' "$any" > "$tmp/k2"; asked 1 "a known line of which a part may be anything ($any) refuses" "leaves a part of the line to be anything" "$tmp/r" "$tmp/one" "$tmp/k2"; done
+# A check whose own script ends at a line that is known: it is let by as one that stops, and said so.
+echo 'E893 one stops FAIL this breaks$' > "$tmp/k3"; said="E893, one stops at its line that fails: what it asks after it did not run"
+cut 1 "FAIL this breaks" > "$tmp/r"; asked 0 "a check known to stop at its line is let through, and what did not run is said" "$said" "$tmp/r" "$tmp/one" "$tmp/k3"
+cut 1 "FAIL that breaks" > "$tmp/r"; asked 1 "one that stops at another line refuses" "REFUSED  one: FAIL that breaks" "$tmp/r" "$tmp/one" "$tmp/k3"
+cut 1 "FAIL that breaks" "FAIL this breaks" > "$tmp/r"; asked 1 "one that fails in another line before it stops refuses" "REFUSED  one: FAIL that breaks" "$tmp/r" "$tmp/one" "$tmp/k3"
+cut 1 "FAIL this breaks" "FAIL that breaks" > "$tmp/r"; asked 1 "one that goes on after it refuses" "does not say how many lines it ran" "$tmp/r" "$tmp/one" "$tmp/k3"
+cut 124 "FAIL this breaks" > "$tmp/r"; asked 1 "one whose time ran out refuses, whatever its line" "ended with 124" "$tmp/r" "$tmp/one" "$tmp/k3"
+echo 'E893 one stops FAIL this' > "$tmp/k2"; asked 1 "its known line says how it ends too" "does not say how the line ends" "$tmp/r" "$tmp/one" "$tmp/k2"
+[ "$(echo tests/runtime/run-cases-alone.sh | sh tests/before-install.sh | sed -n 's/^groups//p' | tr ' ' '\n' | grep -cx cases-alone)" -eq 1 ] && ok "the script of a group asks for its group" || bad "the script of a group does not ask for its group"
 # What the table asks for the files a version changes (FINDINGS E1014).
 run 0 > "$tmp/r"; echo tests/checked.sh > "$tmp/path"; changed=$tmp/path
 asked 1 "a group the table gives for the change, neither asked nor left, refuses" "the change asks for install-record" "$tmp/r" "$tmp/one" "$none"
@@ -74,6 +83,7 @@ rm "$tmp/installed/1.0.asked"; version=0.9.5; asked 0 "before that version it is
 version=1.0; rm "$tmp/installed/0.9.asked"
 printf 'one\ninstall-record\n' > "$tmp/l"; asked 1 "one asked that never ran refuses" "install-record never ran" "$tmp/r" "$tmp/l" "$none"
 echo src/main/ridgun/lib/middle/opt/stretches.ridgun > "$tmp/path"; asked 1 "a change of a pass of stage 8 asks how it grows" "the change asks for growth" "$tmp/r" "$tmp/one" "$none"
+echo src/main/ridgun/lib/back/runtime/entries.ridgun > "$tmp/path"; asked 1 "a change of any source of the compiler asks for its own check --strict" "the change asks for strict" "$tmp/r" "$tmp/one" "$none"
 changed=$tmp/page
 # A list of what is known that is to hold none.
 printf '# known\nE893 K2 back/lir: a\nE893 K9 driver: b\n' > tests/none-of.txt; trap 'rm -rf "$tmp" tests/none-of.txt' EXIT
@@ -91,11 +101,86 @@ wrote 1 ends 'echo "ok one"; echo "FAIL two"; echo "ended: 2 lines, 1 fail"; exi
 wrote 1 miscounts 'echo "ok one"; echo "FAIL two"; echo "FAIL three"; echo "ended: 2 lines, 1 fail"; exit 1' && { grep -q "^ended $new miscounts " "$tmp/log" && bad "a last line whose counts are not those of its lines is taken" || ok "a last line whose counts are not those of its lines is not taken"; }
 wrote 1 stops 'echo "FAIL two"; exit 1; echo "ended: 1 lines, 1 fail"' && { grep -q "^ended $new stops " "$tmp/log" && bad "a check cut off is taken for one that ended" || ok "a check cut off before its last line has none"; }
 wrote 0 holds 'echo "ok one"' && { grep -q "^fails $new holds " "$tmp/log" && bad "a check that holds has a line that fails" || ok "a check that holds has no line that fails"; }
+# The name of a group stands for the whole of it (FINDINGS E1094): a small group beside a copy of the script that writes the record.
+mkdir -p "$tmp/tree/tests/runtime" "$tmp/tree/tests/editors" && cp tests/checked.sh "$tmp/tree/tests/"
+printf '#!/bin/sh\n# @part PIECE\necho "ok    one"\n' > "$tmp/tree/tests/runtime/run-small.sh"; cp "$tmp/tree/tests/runtime/run-small.sh" "$tmp/tree/tests/editors/run-editors.sh"
+# named STATUS WHAT NAME COMMAND...: the check of that name ends so, and is in the record only when it ended with 0
+named() {
+  want=$1; what=$2; name=$3; shift 3; rm -f "$tmp/part"
+  said=$(cd "$tmp/tree" && sh tests/checked.sh "$tmp/part" "$name" "$tmp/new" "$@" 2>&1); r=$?
+  if [ -s "$tmp/part" ]; then in=0; else in=97; fi
+  if [ "$r" -eq "$want" ] && [ "$in" -eq "$want" ]; then ok "$what"; else bad "$what: status $r, not $want, and the record holds: $(cat "$tmp/part" 2> /dev/null); it says: $said"; fi
+}
+named 0 "a group run whole takes its name" small timeout 60 env OTHER=1 sh tests/runtime/run-small.sh
+named 0 "and so does that of the editors" editors sh tests/editors/run-editors.sh
+named 97 "a group run on what is given after it does not" small sh tests/runtime/run-small.sh one
+named 97 "nor one told in its command to run a part" small env PIECE=one sh tests/runtime/run-small.sh
+PIECE=one; export PIECE; named 97 "nor one told so by what is set round it" small sh tests/runtime/run-small.sh; unset PIECE
+named 97 "nor another script under its name" small sh -c 'echo "ok    one"'
+named 97 "nor another one for the editors" editors sh tests/runtime/run-small.sh
+named 0 "a part under a name of its own is written" small-one env PIECE=one sh tests/runtime/run-small.sh
+{ run 0; cat "$tmp/part"; } > "$tmp/r"; printf 'one\nsmall\n' > "$tmp/l"; asked 1 "and an install that asks for the group does not find it there" "small never ran" "$tmp/r" "$tmp/l" "$none"
+printf 'one\nsmall-one\n' > "$tmp/l"; asked 0 "nor takes one name for the other" "none open" "$tmp/r" "$tmp/l" "$none"
+# A group that compares times, on a machine whose clocks are a file here: the group says in `beside` what others use in each of its runs, in hundredths of a
+# processor, and in `ends` how each ends. The check is the script itself, that file in the place of the clocks, and no wait between two looks.
+mkdir -p "$tmp/clocks/bin" "$tmp/clocks/tests/runtime"; clocks=$tmp/clocks
+sed "s#/proc/stat#$clocks/stat#" tests/checked.sh > "$clocks/tests/checked.sh"
+printf '#!/bin/sh\nexit 0\n' > "$clocks/bin/sleep"; chmod +x "$clocks/bin/sleep"
+cat > "$clocks/tests/runtime/run-timed.sh" <<'G'
+#!/bin/sh
+n=$(cat runs); echo $((n + 1)) > runs
+beside=$(sed -n "$((n + 1))p" beside); ends=$(sed -n "$((n + 1))p" ends)
+/bin/sleep 1.1
+awk -v t="$(getconf CLK_TCK)" -v b="${beside:-0}" '{print $1, $2 + int(3 * b * t / 100), 0, 0, 0, 0, 0, 0, 0}' stat > stat.new && mv stat.new stat
+[ "${ends:-0}" -eq 0 ] && echo "ok    run $((n + 1))" || echo "FAIL  run $((n + 1))"
+exit "${ends:-0}"
+G
+sed -i '1a # @clocked' "$clocks/tests/runtime/run-timed.sh"  # not in the text above: the script would say it of itself
+timed() {  # timed STATUS WHAT BESIDE ENDS RUNS VOID: the status, how many times it ran, and how many of those the record says are void
+  echo 0 > "$clocks/runs"; echo "cpu 0 0 0 0 0 0 0 0" > "$clocks/stat"; rm -f "$clocks/record"
+  printf '%s\n' $3 > "$clocks/beside"; printf '%s\n' $4 > "$clocks/ends"
+  said=$(cd "$clocks" && PATH=$clocks/bin:$PATH sh tests/checked.sh "$clocks/record" timed "$tmp/new" sh tests/runtime/run-timed.sh 2>&1); r=$?
+  ran=$(cat "$clocks/runs"); v=$(grep -c "^void $new timed " "$clocks/record"); c=$(grep -c "^check $new timed $1 " "$clocks/record")
+  if [ "$r" -eq "$1" ] && [ "$ran" -eq "$5" ] && [ "$v" -eq "$6" ] && [ "$c" -eq 1 ]; then ok "$2"; else bad "$2: status $r, not $1; $ran runs, not $5; $v void, not $6; $said"; fi
+}
+timed 0 "a group of times that held on a quiet machine counts" "10" "0" 1 0
+timed 1 "and so does one that failed there: it is red, and not run again" "10 10" "1 0" 1 0
+timed 0 "one that failed with a program beside it is void, and the run after it counts" "300 10" "1 0" 2 1
+timed 1 "one that held with a program beside it is void too, and the run after it counts" "300 10" "0 1" 2 1
+timed 96 "a group that never had the machine fails: no run of it is taken" "300 300 300 300 300 300 300 300 300 300 300 300 300" "0" 12 12
+sed -i '/^# @clocked$/d' "$clocks/tests/runtime/run-timed.sh"
+timed 1 "a group that compares no times is run once, whatever runs beside it" "300 10" "1 0" 1 0
+for g in processors arch-speed arch-wide-turns; do
+  if [ "$(grep -c '^# @clocked$' "tests/runtime/run-$g.sh")" -eq 1 ]; then ok "$g is run by its clocks"; else bad "$g compares times and does not say it"; fi
+done
+# The order of the gate, from its own line, on three groups of which the second in the order of the names compares times.
+mkdir -p "$tmp/order/tests/runtime"; for g in a b c; do echo "#!/bin/sh" > "$tmp/order/tests/runtime/run-$g.sh"; done; echo "# @clocked" >> "$tmp/order/tests/runtime/run-b.sh"
+line=$(grep '^for f in .*tests/runtime/run-.*; do$' tests/gate.sh)
+order=$(cd "$tmp/order" && eval "$line basename \"\$f\" .sh; done" | paste -sd' ' -)
+[ "$order" = "run-a run-c run-b" ] && ok "the gate asks every group once, those that compare times last" || bad "the order of the gate is: $order"
 sh tests/checked.sh "$tmp/log" changed "$tmp/new" sh -c "echo more >> '$tmp/new'" > /dev/null 2>&1; r=$?
 [ "$r" -eq 99 ] && grep -q "^check $new changed 99 " "$tmp/log" && ok "a binary that changes while it is checked fails the check" || bad "a binary that changes while it is checked: status $r"
 sh tests/checked.sh "$tmp/log" absent "$tmp/nowhere" true > /dev/null 2>&1; r=$?
 [ "$r" -eq 98 ] && ok "a binary that is not there fails the check" || bad "a binary that is not there: status $r"
 n=$(grep -v '^#' tests/gate.sh | grep -c 'run-editors.sh\|sh "$f"$'); m=$(grep -c '^ *group .*\(run-editors.sh\|sh "$f"\)$' tests/gate.sh)
 [ "$n" -eq 2 ] && [ "$m" -eq 2 ] && ok "the gate writes each group down as a check of the bytes it built" || bad "the gate runs $n kinds of group and writes $m of them down"
+# The rows left open (tests/open-rows.py), on a small history: one commit of the design that names E7, and one of another file that names E8.
+git init -q "$tmp/repo" && mkdir -p "$tmp/repo/docs/compiler/design"
+committed() { git -C "$tmp/repo" add -A && git -C "$tmp/repo" -c user.name=test -c user.email=test -c commit.gpgsign=false commit -q -m "$1" && git -C "$tmp/repo" rev-parse HEAD; }
+echo later > "$tmp/repo/docs/compiler/design/a.md"; design=$(committed "E7 waits"); echo later > "$tmp/repo/b.md"; other=$(committed "E8 waits")
+printf '| # | Where | What | State |\n| E5 | a | b | **Closed in 1.0.** Open before |\n| E6 | a | b | Open. |\n| E7 | a | b | Written, not run |\n| E8 | a | b | Open. |\n| E9 | a | b | **Closed on 2026-01-01.** |\n' > "$tmp/rows"
+said='# owner 2026-01-02: "yes, with E6 and E8"'
+left() {  # left STATUS WHAT TEXT LINE...: the lines that let rows by
+  status=$1 what=$2 text=$3; shift 3; printf '%s\n' "$@" > "$tmp/let"
+  out=$(python3 -I tests/open-rows.py "$tmp/rows" "$tmp/let" "$tmp/repo" 2>&1); r=$?
+  if [ "$r" -eq "$status" ] && printf '%s\n' "$out" | grep -qF -- "$text"; then ok "$what"; else bad "$what: status $r, not $status, or no '$text' in: $out"; fi
+}
+left 0 "open rows let by the design and by words of the owner" "5 rows, 3 open, 3 let by" "$said" "E6 owner 2026-01-02: later" "E7 design $design: later" "E8 owner 2026-01-02: later"
+left 1 "an open row with no line refuses" "E8 is open and nothing lets it wait" "$said" "E6 owner 2026-01-02: later" "E7 design $design: later"
+left 1 "a day of which no words are quoted refuses" "no words of the owner of 2026-01-03 are quoted" "$said" "E6 owner 2026-01-03: later" "E7 design $design: later" "E8 owner 2026-01-02: later"
+left 1 "a commit that is not of the design refuses" "is no commit of the design" "$said" "E6 owner 2026-01-02: later" "E7 design $design: later" "E8 design $other: later"
+left 1 "a commit of the design that names another row refuses" "does not name the row" "$said" "E6 design $design: later" "E7 design $design: later" "E8 owner 2026-01-02: later"
+left 1 "a line for a row that is closed refuses" "E9 is not open" "$said" "E6 owner 2026-01-02: later" "E7 design $design: later" "E8 owner 2026-01-02: later" "E9 owner 2026-01-02: later"
+left 1 "a line in no form refuses" "a line that lets no row by" "$said" "E6: later" "E7 design $design: later" "E8 owner 2026-01-02: later"
 [ "$failed" -eq 0 ] && echo "an install is of the bytes that were checked"
 exit "$failed"

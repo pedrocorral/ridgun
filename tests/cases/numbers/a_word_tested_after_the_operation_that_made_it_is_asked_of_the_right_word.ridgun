@@ -1,0 +1,56 @@
+-- @tests TS-COMP-075
+-- aspect: result, targets, neighbours
+-- case: a word compared with zero right after an and, a xor, a difference, a sum, a product and a shift by none and by some, below zero and past a word; the same in a round; and texts that differ from a written one in the first word, in the last, in their length and in nothing
+-- source: FR-COMP-047 AC-12
+-- expect-output:
+--   axspmld ++++++d a++++++ +xs+++d +--p--d a+-+++- +++++++ +xs-m+d +----++ a+++m++
+--   0 1001 6102 9110
+--   1 2 0 0 0 4 0 8 0
+
+fn :: way Int String => String
+      way v none =
+        | v == 0 => none
+        | v < 0 => "-"
+        | otherwise => "+"
+
+-- How far a shift goes: by none where b is no place of a word.
+fn :: places Int => Int
+      places b =
+        | b >= 0 and b < 63 => b
+        | otherwise => 0
+
+fn :: told Int Int => String
+      told a b =
+        low = (a and 7) - (b and 7)
+        (way (a and b) "a") + (way (a xor b) "x") + (way (a - b) "s") + (way (a + b) "p") + (way (a * b) "m") + (way (a shl (places b)) "l") + (way low "d")
+
+fn :: rounds Int Int Int => Int
+      rounds i n c =
+        | i >= n => c
+        | otherwise => rounds (i + 1) n (c + (one (i and 3) 1) + (one (i xor 5) 100) + (under (i - 9)))
+
+fn :: one Int Int => Int
+      one 0 k =  k
+      one _ _ =  0
+
+fn :: under Int => Int
+      under d =
+        | d < 0 => 1000
+        | otherwise => 0
+
+fn :: which String => Int
+      which t =  t ->
+        | "" => 1
+        | "nine byte" => 2
+        | "INTEGER" => 4
+        | "sixteen letters!" => 8
+        | otherwise => 0
+
+fn :: main => ()
+      main =
+        big = 1 shl 62
+        pairs = [(0, 0), (12, 4), (12, 3), (5, 5), ((-8), 8), (1, 62), ((big - 1), 1), (big, big), ((0 - big - 1), 1), (3, 0)]
+        echo (str join (pairs map ((a, b) => told a b)) " ")
+        echo (str join ([0, 1, 6, 40] map (n => "{rounds 0 n 0}")) " ")
+        texts = ["", "nine byte", "nine bytes", "xine byte", "nine bytf", "INTEGER", "INTEGES", "sixteen letters!", "sixteen lettert!"]
+        echo (str join (texts map (t => int to str (which t))) " ")

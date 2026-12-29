@@ -1,4 +1,5 @@
 #!/bin/sh
+# @part ONLY
 # @tests TS-COMP-073
 # aspect: result, context, targets
 # A construct gives one result wherever its value comes from. Two tables, and every program is made from

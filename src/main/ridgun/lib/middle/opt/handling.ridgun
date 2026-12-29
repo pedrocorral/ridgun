@@ -287,7 +287,7 @@ fn :: atom uses VarFacts Places MAtom => Places
 -- of a join, the same (`ToJoin`), the runtime
 -- keeps a holder of its own while the code keeps the one it has (`RuntimeKeeps`: an operand a row
 -- hands to another thread, `handed by`, which the queue holds until the other side takes it, or one
--- that may lie in what the row gives, `lent back`, which that value holds; or an operand of an entry, `runtime held`), it
+-- that may lie in what the row gives or in another operand it writes, `lent back`, which that value holds; or an operand of an entry, `runtime held`), it
 -- reads the rest of the list, which the list becomes when nothing reads it after (`GivesRest`), it is
 -- read before the operation runs, where the holder its entry takes is made (`LentFirst`), it is asked whether the holder the function has of
 -- it is the only one, or its block or an item is taken as that answer says (`AskedAlone`: the answer counts the function's holder, so there must be one),
@@ -296,11 +296,13 @@ fn :: atom uses VarFacts Places MAtom => Places
 -- reads it (a row of the registry, a part read, a test).
 type Position = Kept | EntryTakes | ByMode MName Int | ToJoin Label Int | RuntimeKeeps | GivesRest | LentFirst | AskedAlone | WrittenIn | OnlyRead
 
--- Whether a value of more than one holder may be left where an operation takes one so.
+-- Whether a value at a position has one holder more after the operation, beside the one its variable has: the one place that says it.
+-- One lent first has none by that: the holder made for the entry is the entry's, which lets it go or puts the value where the types of the
+-- row say (`outliving types`).
 fn :: adds holder Position => Bool
       adds holder pos =  pos ->
         | RuntimeKeeps => True
-        | LentFirst => True
+        | LentFirst => False
         | Kept => False
         | EntryTakes => False
         | ByMode _ _ => False
@@ -427,7 +429,7 @@ fn :: operand position [Int] Int CallTake => Position
         | otherwise => OnlyRead
 
 -- The operands of row k that the runtime keeps a holder of: those it hands to another thread, and those that may lie in what it
--- gives. A row the registry lacks is refused by the verifier of M after this stage (`row fault`), so no code is made of
+-- gives or in another operand. A row the registry lacks is refused by the verifier of M after this stage (`row fault`), so no code is made of
 -- it; until then each operand is taken as kept, the reading that lets no holder go.
 fn :: runtime kept Int Int => [Int]
       runtime kept k n =  (registry row k) ->
@@ -437,8 +439,7 @@ fn :: runtime kept Int Int => [Int]
 fn :: read only [MAtom] => [(MAtom, Position)]
       read only xs =  xs map (a => (a, OnlyRead))
 
--- The atoms an operation gives one more holder: that of an `Inc`, those of which it takes a holder made for it or the runtime keeps one, and those a row may
--- give back. The marks of one holder and the verifier of the holders both read it.
+-- The atoms an operation gives one more holder: that of an `Inc`, those of which the runtime keeps one, and those a row may give back. The marks of one holder and the verifier of the holders both read it.
 fn :: more held VarFacts MRhs => [MAtom]
       more held _ (Inc a) =  [a]
       more held vf r =  (((rhs positions r) filter (ap => adds holder (position taken ap))) map (ap => position atom ap)) :: (returned atoms vf r)

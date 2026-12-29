@@ -72,7 +72,7 @@ fn :: one entry => Entries
 
 fn :: body of WasmFn => [Int]
       body of w =  w ->
-        | WasmFn _ _ bs => bs
+        | WasmFn _ _ bs => bytes listed bs
         | WasmFault _ => []
 
 fn :: fault of WasmFn => String
@@ -202,12 +202,17 @@ fn :: module checked => Int
         e11 = assert true ((said of (runtime changed 3 [])) == ["the runtime of wasm32 has a section 3 that does not start with its number"]) "a section without its number is refused, never read past its end (E340)"
         placed = WasmNames MapEmpty (text map put MapEmpty (symbol of link (fn named 1)) 5) (text map put MapEmpty (symbol of link (PoolLink 3)) 1024) MapEmpty 0 2048 0 0 (one entry)
         filled, lost = data bytes [LinkData MarkRows [WordAt (OfLink (fn named 1)) 0, WordAt (OfLink (PoolLink 3)) 8, WordIs 7, WordAt (OfEntry (EntryAt 3)) 0] ""] 16 placed [] []
-        e12 = assert true ((list take filled 24) == ((little bytes 5 8) :: (little bytes 1032 8) :: (little bytes 7 8)) and lost == ["the data names rg_now, which the module does not have"]) "a word of the data holds the place of a function or the address of a datum, and one of a name the module does not have is said, with no word made for it (word resolved)"
-        e13 = assert true ((data end [LinkData (OfLink (PoolLink 1)) [WordIs 1] "abc", LinkData (OfLink (PoolLink 2)) [WordIs 2] ""] 16) == 40 and (list len (first of pair (data bytes [LinkData (OfLink (PoolLink 1)) [WordIs 1] "abc", LinkData (OfLink (PoolLink 2)) [WordIs 2] ""] 16 placed [] []))) == 24) "a run of data ends where its bytes do (data end)"
+        e12 = assert true ((list take (bytes listed (bytes gathered filled)) 24) == ((little bytes 5 8) :: (little bytes 1032 8) :: (little bytes 7 8)) and lost == ["the data names rg_now, which the module does not have"]) "a word of the data holds the place of a function or the address of a datum, and one of a name the module does not have is said, its place left as it was (words put)"
+        e13 = assert true ((data end [LinkData (OfLink (PoolLink 1)) [WordIs 1] "abc", LinkData (OfLink (PoolLink 2)) [WordIs 2] ""] 16) == 40 and (bytes counted (first of pair (data bytes [LinkData (OfLink (PoolLink 1)) [WordIs 1] "abc", LinkData (OfLink (PoolLink 2)) [WordIs 2] ""] 16 placed [] []))) == 24) "a run of data ends where its bytes do (data end)"
+        run, _ = data bytes [LinkData (OfLink (PoolLink 1)) [WordIs 1] "abc", LinkData (OfLink (PoolLink 2)) [WordIs 2] ""] 16 placed [] []
+        zeros = little bytes 0 7
+        e15 = assert true ((bytes listed (bytes gathered run)) == ([1] :: zeros :: [97, 98, 99, 0, 0, 0, 0, 0, 2] :: zeros)) "a datum starts at a multiple of 8 and what is between two is zeros (data bytes)"
+        long = bytes zero 200
+        e16 = assert true ((code entry (WasmFn (OfLink (fn named 1)) 0 long) map (b => by_len b)) == [2, 200] and (code entry (WasmFault "f: lost")) == []) "a body stands after its length, and is not copied to be put there (code entry)"
         wide = LFn (fn named 2) 5 6 MapEmpty MapEmpty [CallPtr (FromSlot 0) [FromSlot 1, FromSlot 2] (Some 5), Return (FromSlot 5)] Nothing [] []
         typed = module sections (value (web made (hand runtime True) [prog, wide, (wide with lfn_name = fn named 3)]))
         e14 = assert true ((vector count (section held typed 1)) == 4 and (section items (section held typed 3)) == [5, 0, 1, 2, 2, 1]) "a type for no word, one for five and one for two, none for the numbers between, and each function names its own"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16
 
 -- The steps of a program put into the module of a runtime, each alone.
 fn :: places checked => Int

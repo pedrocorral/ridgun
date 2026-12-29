@@ -532,7 +532,11 @@ fn :: module led (Maybe Sym) => Led Sym
 --   SeveralTypes w         a word before a constructor names two types of one tier
 --   NoConstructorOf w q cs `w.q`, where w is no module seen here and no constructor of a type w reads from q; `cs`: those the types w seen here have
 --   NoNameAfter ws hint    the words of a module with no name of it after them, and what more is known
-type Misled = SeveralModules [String] | NoModuleBefore [String] | SeveralTypes String | NoConstructorOf String String [String] | NoNameAfter [String] (Maybe String)
+type Misled = SeveralModules [String]
+            | NoModuleBefore [String]
+            | SeveralTypes String
+            | NoConstructorOf String String [String]
+            | NoNameAfter [String] (Maybe String)
 
 -- That, said where the words are written.
 fn :: misled said Misled Span => Diag

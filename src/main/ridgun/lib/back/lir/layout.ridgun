@@ -119,11 +119,13 @@ fn :: stays read Lift Hold => Bool
       stays read _ (Fixed _) =  True
       stays read lift (Changing _) =  lift_quiet lift
       stays read _ (Shared _) =  False
+      stays read _ DataOfTensor =  True
 
 fn :: lying of Hold => Lying
       lying of (Fixed r) =  r
       lying of (Changing r) =  r
       lying of (Shared r) =  r
+      lying of DataOfTensor =  EveryValue
 
 -- Whether statements write no memory on a path after which something is read: no store and no call,
 -- but where the program then stops with no way out before (`ends stopped`).
@@ -529,7 +531,7 @@ fn :: block test LayEnv MTest => Bool
 -- of a union, once the member is told, as stage 5 writes it in the pattern of its member.
 fn :: case test LayEnv FnSlots Int LOperand MType MCase => Laid
       case test ly fs n v t c =  (mcase_test c) ->
-        | OnText s => Laid (text differs ly fs v s n) (n + 4)
+        | OnText s => Laid (text differs ly fs v s n) (n + 1)
         | OnGlyph _ => Laid [] n
         | OnReal r and t == RealWord => Laid (reals ordered OrderEq v (operand of ly fs (Fraction r)) n) (n + 1)
         | OnReal _ => Laid [Fault "a real is asked of a value held as no real"] (n + 1)
@@ -542,24 +544,25 @@ fn :: case test LayEnv FnSlots Int LOperand MType MCase => Laid
         | OnBool _ => Laid [] n
 
 -- What text v differs in from text s, which the program writes, into slot n: 0 when they are the same. The build knows the length
--- of s and its last word. The length of v is asked; where it is that of s, the words before the last are compared until one
--- differs, and then the last. Each word read holds a byte of v, and every block of a text is of whole words (`rg_str_alloc`; of
--- one written, common/repr `whole words`). Slots n + 1 to n + 3 are its own, and n + 1 numbers its label after the joins.
+-- of s and its last word, and asks v for both in place: nearly every text that is another is told by them. One that has them and more words is
+-- compared by the row of `==` on two texts, so a program holds that round once and not at each text it writes. The last word read holds a byte
+-- of v, and every block of a text is of whole words (`rg_str_alloc`; of one written, common/repr `whole words`).
 fn :: text differs LayEnv FnSlots LOperand String Int => [LStmt]
       text differs ly fs v s n =
         size = str len s
         before = (greater of (size - 1) 0) / word bytes
         ends = last differs v (list drop (text bytes s) (before * word bytes)) (text start offset + (before * word bytes)) n
-        inside = before ->
-          | 0 => ends
-          | otherwise => (words differ v (operand of ly fs (Text s)) before (LLabel ((fs_labels fs) + n + 1)) n) :: [If (Cond IsEq (FromSlot n) (Imm 0)) ends []]
-        [Set n (Load (Fixed EveryValue) (LAddr v (text length offset))), Set n (worded Sub (FromSlot n) (Imm size)), If (Cond IsEq (FromSlot n) (Imm 0)) inside []]
+        others = before ->
+          | 0 => []
+          | otherwise => [If (Cond IsEq (FromSlot n) (Imm 0)) (texts differ v (operand of ly fs (Text s)) n) []]
+        long = Set n (Load (Fixed EveryValue) (LAddr v (text length offset)))
+        [long, Set n (worded Sub (FromSlot n) (Imm size)), If (Cond IsEq (FromSlot n) (Imm 0)) (ends :: others) []]
 
--- What the first k words of texts v and w differ in, into slot n, read until two differ; k is 1 or more.
-fn :: words differ LOperand LOperand Int LLabel Int => [LStmt]
-      words differ v w k round n =
-        nth = (t => LoadElem (ElemWord (word bytes) False) (LAddr t (text start offset)) (FromSlot (n + 1)) (any block))
-        [Set (n + 1) (Plain (Imm 0)), Set (n + 3) (Plain w), Repeat round [Set n (nth v), Set (n + 2) (nth (FromSlot (n + 3))), Set n (worded BitXor (FromSlot n) (FromSlot (n + 2))), Set (n + 1) (worded Add (FromSlot (n + 1)) (Imm 1)), If (Cond IsEq (FromSlot n) (Imm 0)) [If (Cond IsLt (FromSlot (n + 1)) (Imm k)) [Again round] []] []]]
+-- Whether two texts are other than each other, into slot n: 0 when they are the same, by the row of `==`, which gives a truth value.
+fn :: texts differ LOperand LOperand Int => [LStmt]
+      texts differ v w n =  (row working (SOrder OrderEq) OverTexts) ->
+        | Some k => [CallRt (registry entry k) [v, w] (Some n), Set n (worded BitXor (FromSlot n) (Imm true word))]
+        | Nothing => [Fault "no row of the registry compares two texts"]
 
 -- What the last word of text v, at a place, differs in from the bytes bs, 1 to 8 of them, into slot n. What a word holds after the
 -- last byte of a text is of no text: it is moved out. A text of no byte has no word.
@@ -1609,7 +1612,7 @@ fn :: int tagged Int (Maybe Int) => [LStmt]
 
 -- The address of the first element of tensor v into slot d: its data (common/repr).
 fn :: data address LOperand Int => [LStmt]
-      data address v d =  [Set d (Load (Fixed EveryValue) (LAddr v (tensor data offset)))]
+      data address v d =  [Set d (Load DataOfTensor (LAddr v (tensor data offset)))]
 
 -- The number of elements of tensor v into slot c, the product of the sizes of its axes. Slots
 -- n to n + 3 are its own, and n and n + 1 number its two labels after those of the joins.
@@ -2176,7 +2179,7 @@ fn :: prim words LayEnv FnSlots Int Int [CallTake] [MAtom] (Maybe Int) => Laid
         | (False, Nothing, Nothing, Nothing, (b:i:v:[])) and row puts k => piece placed ly fs n b i v dst
         | (False, Nothing, Some r, Nothing, (b:o:s:x:[])) => bytes words ly fs n k ts xs r (operand of ly fs b) (operand of ly fs o) (operand of ly fs s) (operand of ly fs x) dst
         | otherwise => (text written k xs) ->
-          | Some (o, s, a) => Laid ((text differs ly fs (operand of ly fs a) s n) :: (words ordered o (FromSlot n) (Imm 0) (slot or next dst n))) (n + 4)
+          | Some (o, s, a) => Laid ((text differs ly fs (operand of ly fs a) s n) :: (words ordered o (FromSlot n) (Imm 0) (slot or next dst n))) (n + 1)
           | Nothing => row words ly fs n k ts xs dst
 
 -- What row k asks of a text the program does not write and one it writes, when that is whether they are the same or whether they

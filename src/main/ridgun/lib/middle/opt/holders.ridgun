@@ -198,19 +198,17 @@ fn :: sole other [SoleSeen] => Maybe MBody
       sole other (x:_) =  Some (ss_body x)
       sole other [] =  Nothing
 
--- A holder added takes the variable out of those of one holder: a place of the operation that takes
--- a holder of its value (`rhs positions`, the one table of what an operation does with each operand:
--- a value kept, an entry that takes it or is given a holder made for it, a parameter that owns it, a holder
--- the runtime keeps), an `Inc`, and a row that may give it back (`gained`, what the operation gives one more holder). A place that only reads, or a
--- parameter that borrows, leaves it of one holder.
+-- What takes a variable out of those of one holder: a place that hands its holder on (`holder givers`: a value kept, an entry or a parameter that takes
+-- it), and all that gives the value one more (`gained`, which `more held` says of the operation). A place that only reads, or a parameter that borrows,
+-- leaves it of one holder.
 fn :: sole kept Owners (KeyMap MPlace OneHolder) MRhs [MAtom] => KeyMap MPlace OneHolder
-      sole kept env s r gained =  ((holder takers env r) :: gained) fold (acc a => atom unheld acc a) s
+      sole kept env s r gained =  ((holder givers env r) :: gained) fold (acc a => atom unheld acc a) s
 
 -- The variables of one holder that the operation finds when it takes a block: the block it takes
 -- is the last use of its variable, so only the other places that take a holder (the variable given
 -- twice) count; `sole kept` is what is left after it.
 fn :: sole before take Owners (KeyMap MPlace OneHolder) MRhs [MAtom] => KeyMap MPlace OneHolder
-      sole before take env s r gained =  (((holder takers env r) less once (blocks taken r)) :: gained) fold (acc a => atom unheld acc a) s
+      sole before take env s r gained =  (((holder givers env r) less once (blocks taken r)) :: gained) fold (acc a => atom unheld acc a) s
 
 -- The atoms whose blocks the operation takes, or lets go: the value a reuse, an unpacking or a let-go gives up, the
 -- tensors a loop renews.
@@ -257,20 +255,20 @@ fn :: atom unheld (KeyMap MPlace OneHolder) MAtom => KeyMap MPlace OneHolder
         | Truth _ => s
         | NoValue => s
 
-fn :: holder takers Owners MRhs => [MAtom]
-      holder takers _ (Inc a) =  [a]
-      holder takers env r =  ((rhs positions r) filter (ap => takes holder env ap)) map (ap => position atom ap)
+-- The atoms whose holder an operation hands on: what it stands in has it from there, and the variable no more.
+fn :: holder givers Owners MRhs => [MAtom]
+      holder givers env r =  ((rhs positions r) filter (ap => gives holder env ap)) map (ap => position atom ap)
 
--- Whether what stands at a position gives its holder up there; what is only read, or gives its rest, does not.
-fn :: takes holder Owners (MAtom, Position) => Bool
-      takes holder env (_, pos) =  pos ->
+-- Whether the operation hands on the holder of what stands at a position. Where it makes another beside it, `adds holder` says so (handling).
+fn :: gives holder Owners (MAtom, Position) => Bool
+      gives holder env (_, pos) =  pos ->
         | Kept => True
         | EntryTakes => True
         | ByMode m j => param owned (mp_names (ow_program env)) (ow_modes env) m j
         | ToJoin _ _ => True
-        | RuntimeKeeps => True
+        | RuntimeKeeps => False
         | GivesRest => False
-        | LentFirst => True
+        | LentFirst => False
         | AskedAlone => False
         | WrittenIn => False
         | OnlyRead => False

@@ -383,12 +383,16 @@ fn :: axis ranged Span TAxis => [(Int, TRange, Span)]
         | TAxisKept (RunsAs k) (Some r) => [(k, r, at)]
         | otherwise => []
 
+-- What a letter is, and the two ways out for whoever gave one two ranges.
+fn :: one range text => String
+      one range text =  "a letter is one index: give both reads one range, with a number or a name at each end, or make each part a tensor first (`p_i = a_(i=b..c)`)"
+
 -- A letter is one index, so the ranges it goes over in one expression are one: each the same as those before it, `seen`, by ends that are a
 -- number or a name.
 fn :: range clashes String [(Int, TRange, Span)] [(Int, TRange, Span)] => [Diag]
       range clashes _ [] _ =  []
       range clashes holder ((l, r, at):rest) seen =
-        | list any seen ((k, s, _) => k == l and not (same range r s)) => [error at ErrSyntax at holder "the letter `{char from code l}` goes over two ranges in one expression: write one range for both reads, with a number or a name at each end, or make each part a tensor first (`p_i = a_(i=b..c)`)"]
+        | list any seen ((k, s, _) => k == l and not (same range r s)) => [error at ErrSyntax at holder ("the letter `{char from code l}` goes over two ranges in one expression: " + one range text)]
         | otherwise => range clashes holder rest ([(l, r, at)] :: seen)
 
 -- Whether two ranges are written with the same ends.
@@ -471,13 +475,17 @@ fn :: unsummed fault String [Int] [Int] (Int, Span) => [Diag]
         | list contains rs k or list contains summed k => []
         | otherwise => [error at ErrSyntax at holder "the index `{char from code k}` is not in the result and no other operand of `@` sums it: give it a value with its letter, `{char from code k}={char from code k}` (FR-COMP-010 point 2)"]
 
+-- What a letter written twice means, for whoever named a new tensor with one.
+fn :: diagonal text => String
+      diagonal text =  "that names the diagonal of one in scope, and nothing says what the other elements of a new one are (FR-COMP-031 point 17)"
+
 -- Each letter of the result is an index of the value, once; a letter given a value is said as such,
 -- and a value that reads no letters is named as it is.
 fn :: result faults String Span [Int] [(Int, Span)] [Int] => [Diag]
       result faults _ _ _ [] _ =  []
       result faults holder at rs read named =
         known = (read map (ks => first of pair ks)) :: named
-        twice = (written again (rs map (k => (k, at))) []) map (ka => error at ErrSyntax at holder "the letter `{char from code (first of pair ka)}` is written twice in the name of a new tensor: that names the diagonal of one in scope, and nothing gives the other elements (FR-COMP-031 point 17)")
+        twice = (written again (rs map (k => (k, at))) []) map (ka => error at ErrSyntax at holder ("the letter `{char from code (first of pair ka)}` is written twice in the name of a new tensor: " + diagonal text))
         lacking = (rs filter (k => not (list contains known k))) map (k => error at ErrSyntax at holder "the letter `{char from code k}` of the result is no index of the value: every dimension of the result is an index the value reads (FR-COMP-010 point 2)")
         (list take twice 1) :: lacking
 

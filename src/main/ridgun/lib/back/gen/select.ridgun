@@ -28,13 +28,15 @@ import back.runtime.entries
 -- comparison is what the truth says; a slot given a sum, a difference or a product and a jump to a label taken when
 -- "it fits 64 bits" is what the truth says; and by its calling rule, the start of a function, a call, a
 -- return, a call in the last place; a stop. Each reads every operand before it sets a home, since the
--- last value a home held may be one of them (back/lir/homes).
+-- last value a home held may be one of them (back/lir/homes). And the instructions of a test as they are after the one instruction that
+-- leads to it, without what that one has told: many set, with their result, whether it is zero.
 type TargetCode T =
   tc_set: (Frame Int LExpr => [T])
   tc_store: (Frame LAddr LOperand => [T])
   tc_store_elem: (Frame MElem LAddr LOperand LOperand => [T])
   tc_jump: (Int => [T])
   tc_test: (Frame LCond Bool Int => [T])
+  tc_left: (T [T] => [T])
   tc_fit: (Frame Int FitOp LOperand LOperand Bool Int => [T])
   tc_enter: (Frame => [T])
   tc_call: (Frame Callee [LOperand] (Maybe Int) => [T])
@@ -127,8 +129,22 @@ fn :: aimed at (Selected T) Int => Selected T
 -- A test at this point, which jumps to label l on one of its ways.
 fn :: asked at (TargetCode T) (Selected T) [T] Int => Selected T
       asked at tc acc ins l =
-        | reached here acc => aimed at (emitted tc acc ins) l
+        | reached here acc => aimed at (emitted tc acc (still asked tc acc ins)) l
         | otherwise => acc
+
+-- What a test still asks at this point: all of it where a jump comes here too, for that path did not run the instruction written last.
+fn :: still asked (TargetCode T) (Selected T) [T] => [T]
+      still asked tc acc ins =  (last written acc) ->
+        | ((Emit i):[]) and (sel_open acc) and (sel_here acc) == [] => (tc_left tc) i ins
+        | otherwise => ins
+
+-- The item written last where the code is being written; none before the first.
+fn :: last written (Selected T) => [CodeItem T]
+      last written acc =
+        xs = sel_aside acc ->
+          | True => sel_late acc
+          | False => sel_items acc
+        list drop xs ((list len xs) - 1)
 
 -- Label l at this point: a jump to it held back is not written and falls here; it is placed when another goes to it.
 fn :: placed label (Selected T) Int => Selected T

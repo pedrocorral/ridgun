@@ -2,10 +2,10 @@
 # (run-NAME.sh) and of tests/editors whose rules that part can break. tests/before-install.sh reads it, and the gate refuses it when
 # a group is in no line. A path takes the groups of every line it starts with. `*` is every change. `after` names the groups that
 # run in the gate alone, after the install: they are long, or ask what no one part answers.
-* ratchets design-form design-names check-aspects
-src/main/ridgun/ lint
+* ratchets design-form design-names check-aspects asked-texts
+src/main/ridgun/ lint strict
 src/main/ridgun/lib/common/ common struct
-src/main/ridgun/lib/common/builtins.ridgun sigs editors declare scope dump
+src/main/ridgun/lib/common/builtins.ridgun sigs editors declare scope dump cli live-blocks rules
 src/main/ridgun/lib/front/read/ lexer layout parser print formatter strict parse-time
 src/main/ridgun/lib/front/meaning/ core files declare scope sigs reader build-errors modules growth
 src/main/ridgun/prelude/ ranges threads processors block-cost live-blocks memory-of-texts memory-rights
@@ -13,7 +13,7 @@ src/main/ridgun/lib/front/check/ types checks strict build-errors growth
 src/main/ridgun/lib/middle/lower/ live-blocks lowering lowering-size growth
 src/main/ridgun/lib/middle/opt/ rules points live-blocks optimise lowering-size growth instruction-counts repeated-steps fuse-levels processors loop-frames range-rows
 src/main/ridgun/lib/back/out/ image-names
-src/main/ridgun/lib/back/gen/ blocks-apart arch-functions
+src/main/ridgun/lib/back/gen/ blocks-apart told-zero arch-functions
 src/main/ridgun/lib/back/lir/ lir lowering-size
 src/main/ridgun/lib/back/runtime/ lir
 src/main/ridgun/lib/back/ blocks-apart lir lowering-size growth instruction-counts memory-rights arch-functions arch-wide-turns arch-variants arch-speed loop-frames
@@ -24,16 +24,19 @@ src/main/ridgun/stable/ stable stable-history
 src/main/runtime/ system-numbers system-files cli ranges threads processors block-cost live-blocks memory-of-texts memory-rights hasenv heap limits texts dump memory-asks range-rows
 editors/ editors
 examples/ examples
-tests/cases/ checks
+tests/cases/ checks build-errors
 tests/checked.sh install-record
 tests/may-install.sh install-record
 tests/installed/ install-record
 tests/known-to-fail.txt install-record
 tests/run_case.sh case-runner
+tests/differs.sh case-runner cases-alone cases-as-dependency
+tests/most.sh case-runner cases-alone cases-as-dependency
+tests/runtime/run-cases-alone.sh case-runner
+tests/runtime/run-cases-as-dependency.sh case-runner
 src/main/ridgun/lib/front/ examples dump stage-texts
 src/main/ridgun/lib/middle/ one-function
-tests/runtime/run-stage-texts.sh stage-texts
-tests/runtime/run-one-function.sh one-function
+tests/open-rows.py install-record
 tests/runtime/within.py threads ranges
 tests/runtime/one_function.py one-function
 after units cases-alone cases-as-dependency dependents module-names type-values desugar-scale pattern-forms places

@@ -8,6 +8,7 @@
 module :: webcode
 
 import common.map
+import common.packed
 import back.gen.symbols
 import back.runtime.entries
 
@@ -43,7 +44,7 @@ type WebCode = wbc_fns: [WasmFn], wbc_places: WebPlaces
 
 -- A function written: its name, the index of its type, its body; or the names it reaches that the
 -- module does not have.
-type WasmFn = WasmFn CodeName Int [Int] | WasmFault String
+type WasmFn = WasmFn CodeName Int Bytes | WasmFault String
 
 -- The value of a symbol as a word: the place in the table of a function, the address of a datum.
 fn :: symbol value WasmNames CodeName => Maybe Int

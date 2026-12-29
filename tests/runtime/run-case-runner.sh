@@ -2,10 +2,13 @@
 # @seconds 60
 # @tests TS-COMP-047
 # aspect: result, errors, memory, speed
-# What tests/run_case.sh says of a program is what the program did. Programs of the system stand for the cases; no compiler.
+# What tests/run_case.sh says of a program is what the program did, and what the two groups that run every case say of one that fails is which lines differ.
+# Programs of the system stand for the cases; no compiler.
 #   result, errors: the output, the status, 128 + N for a program that signal N ended, 124 for one that runs past its time, and that one is gone;
 #   memory:         60 MB taken by a program that ends at once are seen in each of 10 runs; what starts it is under 4 MB, the least bound of a case;
-#   speed:          the processor time is that of the program.
+#   speed:          the processor time is that of the program;
+#   errors:         a case that fails says every line that differs, one decided by three runs those of each run that did not hold, and one that holds though
+#                   a run did not says that run (tests/differs.sh, tests/most.sh). A line known to fail is known by all it says (FINDINGS E1097).
 # Run from the repository root:  sh tests/runtime/run-case-runner.sh
 set -u
 repo=$PWD
@@ -66,4 +69,38 @@ if [ "$least" -ge 61440 ]; then ok "60 MB taken just before the end are seen in 
 printf "#!%s -I\nimport time\nwhile time.process_time() < 0.5: pass\n" "$python" | program busy
 ran busy 10
 if [ "${cpu:-0}" -ge 500 ] && [ "$cpu" -lt 2000 ]; then ok "half a second of work is said as $cpu ms"; else bad "half a second of work is said as '$cpu' ms: $(cat "$tmp/time")"; fi
+
+# The two groups in a tree of their own with one case, and a compiler that is none: the program it gives prints at its k-th run what the k-th file of `runs` holds.
+tree=$tmp/tree; mkdir -p "$tree/tests/runtime" "$tree/tests/cases/said"
+for f in differs.sh most.sh measures.sh run_case.sh runtime/run-cases-alone.sh runtime/run-cases-as-dependency.sh; do cp "$repo/tests/$f" "$tree/tests/$f"; done
+cat > "$tree/compiler" <<'END'
+#!/bin/sh
+while [ $# -gt 0 ]; do [ "$1" != -o ] || out=$2; shift; done
+printf '#!/bin/sh\nd=%s\nk=$(($(cat $d/count) + 1)); echo $k > $d/count; cat $d/runs/$k; [ ! -f $d/ends/$k ] || exit $(cat $d/ends/$k)\n' "$SAID" > "$out"; chmod +x "$out"
+END
+chmod +x "$tree/compiler"
+# told GROUP WANTED WHAT: the group on that tree, whose lines that begin with ok or FAIL are WANTED, and whose last line counts them; and the case was run, for the group counts one that holds or none
+told() {
+  echo 0 > "$tree/count"; case $1 in cases-alone) set -- "$1" "$2" "$3" tests/cases/said/one.ridgun ;; *) set -- "$1" "$2" "$3" said ;; esac
+  (cd "$tree" && TARGETS=x86_64-elf SAID=$tree RIDGUNC=$tree/compiler LOGS=$tree/logs RIDGUN_JOBS=1 sh "tests/runtime/run-$1.sh" "$4") > "$tmp/said" 2>&1; rc=$?
+  got=$(grep -E '^(ok|FAIL)' "$tmp/said"); fails=$(printf '%s\n' "$2" | grep -c '^FAIL'); lines=$(printf '%s\n' "$2" | grep -c .)
+  if [ "$got" = "$2" ] && [ "$rc" -eq "$fails" ] && [ "$(tail -n 1 "$tmp/said")" = "ended: $lines lines, $fails fail" ] && grep -qE "^$((1 - fails)) (of 1 runs of a case|cases hold as a dependency)" "$tmp/said"; then ok "$1: $3"; else bad "$1: $3: status $rc, $(cat "$tmp/said")"; fi
+}
+# runs TEXT...: what the program prints at each run
+runs() { rm -rf "$tree/runs" "$tree/ends"; mkdir "$tree/runs" "$tree/ends"; k=0; for text in "$@"; do k=$((k + 1)); printf "$text" > "$tree/runs/$k"; done; }
+# the case: `same` is a result and `time` what a time decides; with no measure in it one run decides, with one most of three
+written() { { echo "-- expect-output:"; echo "--   same: True"; echo "--   time: ok"; echo; echo "fn :: one Int => Int"; echo "      one x =  x"; echo; echo "fn :: main => ()"; echo "      main =  echo \"$1\""; } > "$tree/tests/cases/said/one.ridgun"; }
+good='same: True\ntime: ok\n'; slow='same: True\ntime: 9 ns\n'; wrong='same: False\ntime: ok\n'
+over='< time: ok > time: 9 ns'; other='< same: True > same: False'
+for group in cases-alone cases-as-dependency; do
+  case $group in cases-alone) fail='FAIL  x86_64-elf said/one: '; held='ok x86_64-elf said/one, ' ;; *) fail='FAIL  said/one, as a dependency: '; held='ok    said/one, as a dependency, ' ;; esac
+  written "no time in it"
+  runs "$good"; told $group "" "one that prints what it promises has no line"
+  runs 'same: False\ntime: 9 ns\n'; told $group "${fail}prints another text: < same: True < time: ok > same: False > time: 9 ns" "every line that differs is said"
+  written "measure: a time"
+  runs "$good" "$good"; told $group "" "one whose first two runs hold has no line"
+  runs "$slow" "$slow"; told $group "${fail}prints another text in most of three runs: $over: $over" "of two runs that do not hold each is said"
+  runs "$wrong" "$slow"; told $group "${fail}prints another text in most of three runs: $other: $over" "a result that was wrong in the first run is said beside the time of the second"
+  runs "$slow" "$good" "$good"; told $group "${held}and one run of three prints another text: $over" "one that holds in two runs of three says the other"
+done
 exit "$failed"

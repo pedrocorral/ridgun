@@ -1,0 +1,7 @@
+# Whose text of stage 6s is not that of 1.1.68.194, and why (tests/runtime/run-stage-texts.sh). Each was read beside the one before.
+tests/cases/syntax/a_constructor_pattern_as_a_lambda_parameter_is_said_at_it.ridgun E1096: the message says where a function type is written
+tests/cases/syntax/after_a_parameter_a_lambda_does_not_take_the_reading_goes_on.ridgun E1096: the message says where a function type is written
+tests/cases/tensors/a_function_called_on_an_element_read_with_letters_does_not_build.ridgun E1089: the message is whole again: what an element-wise expression holds
+tests/cases/tensors/a_letter_over_two_ranges_does_not_build.ridgun E1089: the message is whole again: a letter is one index
+tests/cases/tensors/a_new_tensor_is_not_made_from_its_diagonal.ridgun E1089: the message is whole again: of what nothing is said
+tests/cases/tensors/an_element_read_given_to_a_function_of_the_program_is_named_as_such.ridgun E1089: the message is whole again: what an element-wise expression holds

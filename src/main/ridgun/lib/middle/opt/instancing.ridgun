@@ -228,10 +228,9 @@ fn :: type of name (KeyMap MPlace MType) MPlace MType => MType
 
 -- What is said of the places moves read, with the line that gives r a name of type t.
 fn :: move said (KeyMap MPlace MType) MRhs MType => KeyMap MPlace MType
-      move said said r t =  (r, t) ->
-        | (_, AnyValue) => said
-        | (Use (Var q), _) => put at place said q t
-        | otherwise => said
+      move said said _ AnyValue =  said
+      move said said (Use (Var q)) t =  put at place said q t
+      move said said _ _ =  said
 
 -- The kind a call hands on, a variable of the caller as the copy of the caller knows it.
 fn :: fixed put [(Int, SaidOf)] MKind => MKind

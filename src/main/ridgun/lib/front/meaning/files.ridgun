@@ -472,7 +472,14 @@ fn :: find rglib in package RgWorld String String [String] => Maybe Sought
 -- by the path as written (form 2), the file of a project it is, and the digest of the text, when the
 -- bundle records them; and whether the bundle holds the whole of it, as far as it says: a text of the size and the digest it records, and
 -- the files its imports are led to.
-type Held = held_path: String, held_text: String, held_links: [HeldLink], held_at: KeyMap String String, held_home: Maybe Home, held_digest: Maybe String, held_whole: Bool
+type Held =
+  held_path: String
+  held_text: String
+  held_links: [HeldLink]
+  held_at: KeyMap String String
+  held_home: Maybe Home
+  held_digest: Maybe String
+  held_whole: Bool
 
 -- An import the bundle wrote beside the text: the path as written and the file of the bundle it names,
 -- when the bundle names one.

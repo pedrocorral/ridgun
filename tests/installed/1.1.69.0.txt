@@ -1,0 +1,352 @@
+check 3423c75da6111bb95c5f0121633c5208ab71e6ab2834a5a7ad071e3ffdcb2566 live-blocks 0 37 2026-12-29T05:05:49
+check 3423c75da6111bb95c5f0121633c5208ab71e6ab2834a5a7ad071e3ffdcb2566 asked-texts 0 3 2026-12-29T05:06:34
+check 3423c75da6111bb95c5f0121633c5208ab71e6ab2834a5a7ad071e3ffdcb2566 strict 0 26 2026-12-29T05:07:00
+check 3423c75da6111bb95c5f0121633c5208ab71e6ab2834a5a7ad071e3ffdcb2566 changed-units 0 68 2026-12-29T05:08:18
+ended 3423c75da6111bb95c5f0121633c5208ab71e6ab2834a5a7ad071e3ffdcb2566 changed-units 2 0
+check 3423c75da6111bb95c5f0121633c5208ab71e6ab2834a5a7ad071e3ffdcb2566 changed-cases 1 5 2026-12-29T05:08:32
+fails 3423c75da6111bb95c5f0121633c5208ab71e6ab2834a5a7ad071e3ffdcb2566 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux machine (AVX-512) rc=0: < at four times the size: ok > at four times the size: 598696 ns, the bound 406854 ns 
+fails 3423c75da6111bb95c5f0121633c5208ab71e6ab2834a5a7ad071e3ffdcb2566 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux AVX2 rc=0: < at four times the size: ok > at four times the size: 634673 ns, the bound 552264 ns 
+fails 3423c75da6111bb95c5f0121633c5208ab71e6ab2834a5a7ad071e3ffdcb2566 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-elf machine rc=0: < at four times the size: ok > at four times the size: 732719 ns, the bound 556350 ns 
+fails 3423c75da6111bb95c5f0121633c5208ab71e6ab2834a5a7ad071e3ffdcb2566 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 machine rc=0: < at four times the size: ok > at four times the size: 2298098 ns, the bound 1865214 ns 
+ended 3423c75da6111bb95c5f0121633c5208ab71e6ab2834a5a7ad071e3ffdcb2566 changed-cases 5 4
+check 3423c75da6111bb95c5f0121633c5208ab71e6ab2834a5a7ad071e3ffdcb2566 build-errors 0 21 2026-12-29T05:08:54
+check 3423c75da6111bb95c5f0121633c5208ab71e6ab2834a5a7ad071e3ffdcb2566 cli 0 15 2026-12-29T05:09:09
+check 3423c75da6111bb95c5f0121633c5208ab71e6ab2834a5a7ad071e3ffdcb2566 install-record 0 3 2026-12-29T05:09:12
+check 3423c75da6111bb95c5f0121633c5208ab71e6ab2834a5a7ad071e3ffdcb2566 rules 1 420 2026-12-29T05:16:12
+fails 3423c75da6111bb95c5f0121633c5208ab71e6ab2834a5a7ad071e3ffdcb2566 rules FAIL  "one the row is given a holder made for may have two" does not fail without: R13: a value an entry takes a holder made for has one holder more 
+check dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d live-blocks 0 26 2026-12-29T05:28:27
+check dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d asked-texts 0 3 2026-12-29T05:28:30
+check dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d strict 0 19 2026-12-29T05:28:49
+check dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d changed-units 0 47 2026-12-29T05:29:46
+ended dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d changed-units 2 0
+check dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d changed-cases 1 4 2026-12-29T05:30:00
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux AVX2 rc=0: < at four times the size: ok > at four times the size: 572987 ns, the bound 552150 ns 
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 machine rc=0: < at four times the size: ok > at four times the size: 2227255 ns, the bound 1719978 ns 
+ended dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d changed-cases 5 2
+check dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d build-errors 0 19 2026-12-29T05:30:19
+check dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d cli 0 14 2026-12-29T05:30:33
+check dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d install-record 0 4 2026-12-29T05:30:38
+check dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d rules 0 330 2026-12-29T05:36:08
+check dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d processors 0 48 2026-12-29T05:45:54
+check dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d processors 0 48 2026-12-29T05:46:57
+check dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d processors 0 48 2026-12-29T05:48:00
+check dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks 1 101 2026-12-29T09:13:46
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: alone (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: alone (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: bag_again (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: bag_again (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: bag_handed (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: bag_handed (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: captured (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: captured (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: elements_seen (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: elements_seen (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: lines_seen (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: lines_seen (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: list_first (x86_64-linux), 20000 rounds: installed 780 KB, new 788
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: list_first (x86_64-linux), 80000 rounds: installed 2016 KB, new 2024
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: list_handed (x86_64-linux), 20000 rounds: installed 780 KB, new 788
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: list_handed (x86_64-linux), 80000 rounds: installed 2016 KB, new 2024
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: list_inside (x86_64-linux), 20000 rounds: installed 780 KB, new 788
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: list_inside (x86_64-linux), 80000 rounds: installed 2016 KB, new 2024
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: list_named (x86_64-linux), 20000 rounds: installed 780 KB, new 788
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: list_named (x86_64-linux), 80000 rounds: installed 2016 KB, new 2024
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: pair_again (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: pair_again (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: pair_apart (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: pair_apart (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: pair_handed (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: pair_handed (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: pair_spared (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: pair_spared (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: parts_taken (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: parts_taken (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: read_there (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: read_there (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: read_through (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: read_through (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: record_apart (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: record_apart (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: record_spared (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: record_spared (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: shape_again (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: shape_again (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: shape_handed (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: shape_handed (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: step_first (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: step_first (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: step_last (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: step_last (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: step_there (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: step_there (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: tables_seen (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: tables_seen (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: text_first (x86_64-linux), 20000 rounds: installed 488 KB, new 496
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: text_first (x86_64-linux), 80000 rounds: installed 856 KB, new 864
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: text_handed (x86_64-linux), 20000 rounds: installed 488 KB, new 496
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: text_handed (x86_64-linux), 80000 rounds: installed 856 KB, new 864
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: text_inside (x86_64-linux), 20000 rounds: installed 488 KB, new 496
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: text_inside (x86_64-linux), 80000 rounds: installed 856 KB, new 864
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: text_named (x86_64-linux), 20000 rounds: installed 488 KB, new 496
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: text_named (x86_64-linux), 80000 rounds: installed 856 KB, new 864
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: turning (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: turning (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: wide (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: wide (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: written_out (x86_64-linux), 20000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: written_out (x86_64-linux), 80000 rounds: installed 376 KB, new 384
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: alone (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: alone (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: bag_again (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: bag_again (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: bag_handed (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: bag_handed (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: captured (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: captured (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: elements_seen (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: elements_seen (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: lines_seen (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: lines_seen (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: list_first (x86_64-elf), 20000 rounds: installed 784 KB, new 792
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: list_first (x86_64-elf), 80000 rounds: installed 2020 KB, new 2028
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: list_handed (x86_64-elf), 20000 rounds: installed 784 KB, new 792
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: list_handed (x86_64-elf), 80000 rounds: installed 2020 KB, new 2028
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: list_inside (x86_64-elf), 20000 rounds: installed 784 KB, new 792
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: list_inside (x86_64-elf), 80000 rounds: installed 2020 KB, new 2028
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: list_named (x86_64-elf), 20000 rounds: installed 784 KB, new 792
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: list_named (x86_64-elf), 80000 rounds: installed 2020 KB, new 2028
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: pair_again (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: pair_again (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: pair_apart (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: pair_apart (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: pair_handed (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: pair_handed (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: pair_spared (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: pair_spared (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: parts_taken (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: parts_taken (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: read_there (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: read_there (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: read_through (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: read_through (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: record_apart (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: record_apart (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: record_spared (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: record_spared (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: shape_again (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: shape_again (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: shape_handed (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: shape_handed (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: step_first (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: step_first (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: step_last (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: step_last (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: step_there (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: step_there (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: tables_seen (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: tables_seen (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: text_first (x86_64-elf), 20000 rounds: installed 492 KB, new 500
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: text_first (x86_64-elf), 80000 rounds: installed 860 KB, new 868
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: text_handed (x86_64-elf), 20000 rounds: installed 492 KB, new 500
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: text_handed (x86_64-elf), 80000 rounds: installed 860 KB, new 868
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: text_inside (x86_64-elf), 20000 rounds: installed 492 KB, new 500
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: text_inside (x86_64-elf), 80000 rounds: installed 860 KB, new 868
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: text_named (x86_64-elf), 20000 rounds: installed 492 KB, new 500
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: text_named (x86_64-elf), 80000 rounds: installed 860 KB, new 868
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: turning (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: turning (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: wide (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: wide (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: written_out (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d peaks FAIL  peaks: written_out (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+check dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d selfbuild 1 2085 2026-12-29T09:48:31
+fails dd19977dc108153bd9028f6bd15e0217cca84ddc3ff39e0ec9bc4559813e7e7d selfbuild FAIL  selfbuild, KB at the peak, two runs: installed 760636 760636, new 761984 761984
+check 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 live-blocks 0 37 2026-12-29T11:05:39
+check 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks 1 116 2026-12-29T11:07:35
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: alone (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: alone (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: bag_again (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: bag_again (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: bag_handed (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: bag_handed (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: captured (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: captured (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: elements_seen (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: elements_seen (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: lines_seen (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: lines_seen (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: list_first (x86_64-elf), 20000 rounds: installed 784 KB, new 792
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: list_first (x86_64-elf), 80000 rounds: installed 2020 KB, new 2028
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: list_handed (x86_64-elf), 20000 rounds: installed 784 KB, new 792
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: list_handed (x86_64-elf), 80000 rounds: installed 2020 KB, new 2028
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: list_inside (x86_64-elf), 20000 rounds: installed 784 KB, new 792
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: list_inside (x86_64-elf), 80000 rounds: installed 2020 KB, new 2028
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: list_named (x86_64-elf), 20000 rounds: installed 784 KB, new 792
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: list_named (x86_64-elf), 80000 rounds: installed 2020 KB, new 2028
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: pair_again (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: pair_again (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: pair_apart (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: pair_apart (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: pair_handed (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: pair_handed (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: pair_spared (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: pair_spared (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: parts_taken (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: parts_taken (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: read_there (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: read_there (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: read_through (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: read_through (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: record_apart (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: record_apart (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: record_spared (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: record_spared (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: shape_again (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: shape_again (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: shape_handed (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: shape_handed (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: step_first (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: step_first (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: step_last (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: step_last (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: step_there (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: step_there (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: tables_seen (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: tables_seen (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: text_first (x86_64-elf), 20000 rounds: installed 492 KB, new 500
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: text_first (x86_64-elf), 80000 rounds: installed 860 KB, new 868
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: text_handed (x86_64-elf), 20000 rounds: installed 492 KB, new 500
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: text_handed (x86_64-elf), 80000 rounds: installed 860 KB, new 868
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: text_inside (x86_64-elf), 20000 rounds: installed 492 KB, new 500
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: text_inside (x86_64-elf), 80000 rounds: installed 860 KB, new 868
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: text_named (x86_64-elf), 20000 rounds: installed 492 KB, new 500
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: text_named (x86_64-elf), 80000 rounds: installed 860 KB, new 868
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: turning (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: turning (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: wide (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: wide (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: written_out (x86_64-elf), 20000 rounds: installed 380 KB, new 388
+fails 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 peaks FAIL  peaks: written_out (x86_64-elf), 80000 rounds: installed 380 KB, new 388
+check 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 case-runner 0 6 2026-12-29T11:07:42
+check 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 asked-texts 0 4 2026-12-29T11:07:46
+check 895bf920dfc5dcaf7a8f4949d0bf81547ce227c341f3ea70fab4080a4e81e248 strict 0 26 2026-12-29T11:08:12
+check a8fa3842b047ffca9696fe257325dbc2fe839f23d42dec559b3c582471aad8f6 told-zero 0 5 2026-12-29T11:58:48
+check a8fa3842b047ffca9696fe257325dbc2fe839f23d42dec559b3c582471aad8f6 live-blocks 0 32 2026-12-29T11:59:21
+check a8fa3842b047ffca9696fe257325dbc2fe839f23d42dec559b3c582471aad8f6 peaks 0 107 2026-12-29T12:01:08
+check a8fa3842b047ffca9696fe257325dbc2fe839f23d42dec559b3c582471aad8f6 case-runner 0 6 2026-12-29T12:01:14
+check a8fa3842b047ffca9696fe257325dbc2fe839f23d42dec559b3c582471aad8f6 strict 0 25 2026-12-29T12:01:39
+check a8fa3842b047ffca9696fe257325dbc2fe839f23d42dec559b3c582471aad8f6 changed-cases 1 9 2026-12-29T12:01:58
+fails a8fa3842b047ffca9696fe257325dbc2fe839f23d42dec559b3c582471aad8f6 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux AVX2 rc=0: < at four times the size: ok > at four times the size: 560523 ns, the bound 494376 ns
+fails a8fa3842b047ffca9696fe257325dbc2fe839f23d42dec559b3c582471aad8f6 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux SSE rc=0: < at four times the size: ok > at four times the size: 519996 ns, the bound 445020 ns
+fails a8fa3842b047ffca9696fe257325dbc2fe839f23d42dec559b3c582471aad8f6 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 machine rc=0: < at four times the size: ok > at four times the size: 2226423 ns, the bound 1848204 ns
+ended a8fa3842b047ffca9696fe257325dbc2fe839f23d42dec559b3c582471aad8f6 changed-cases 10 3
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 told-zero 0 3 2026-12-29T13:28:26
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 live-blocks 0 29 2026-12-29T13:28:55
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 peaks 0 103 2026-12-29T13:30:38
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 case-runner 0 6 2026-12-29T13:30:44
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 strict 0 21 2026-12-29T13:31:05
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 changed-cases 1 8 2026-12-29T13:31:23
+fails b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux AVX2 rc=0: < at four times the size: ok > at four times the size: 549051 ns, the bound 481752 ns
+fails b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-elf machine rc=0: < at four times the size: ok > at four times the size: 580792 ns, the bound 482352 ns
+fails b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 machine rc=0: < at four times the size: ok > at four times the size: 2112817 ns, the bound 1749558 ns
+ended b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 changed-cases 10 3
+clocks b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 processors 32
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 processors 0 47 2026-12-29T19:10:14
+clocks b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 processors 30
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 processors 0 47 2026-12-29T19:11:17
+clocks b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 processors 29
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 processors 0 48 2026-12-29T19:12:20
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 peaks 0 102 2026-12-29T19:14:02
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 selfbuild 0 6654 2026-12-29T21:04:56
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 arch-functions 0 106 2026-12-29T14:24:15
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 arch-variants 0 6 2026-12-29T14:24:21
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 asked-texts 0 3 2026-12-29T14:24:24
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 block-cost 0 69 2026-12-29T14:25:33
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 blocks-apart 0 1 2026-12-29T14:25:34
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 build-errors 0 19 2026-12-29T14:25:53
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 build-time 0 325 2026-12-29T14:31:18
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 case-runner 0 6 2026-12-29T14:31:24
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 cases-alone 0 3860 2026-12-29T15:35:44
+ended b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 cases-alone 1 0
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 cases-as-dependency 1 363 2026-12-29T15:41:47
+fails b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 cases-as-dependency FAIL  perf/cheap_parallel_pieces_cost_what_map_costs_at_two_sizes, as a dependency: prints another text in most of three runs: < at four times the size: ok > at four times the size: 667456 ns, the bound 536814 ns: < at four times the size: ok > at four times the size: 681864 ns, the bound 409254 ns
+fails b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 cases-as-dependency FAIL  runtime/texts_of_a_thread_that_ended_are_read_freed_and_used_again, as a dependency: over its limits: peak memory 187980 KB, limit 163840 KB;
+ended b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 cases-as-dependency 2 2
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 check-aspects 0 9 2026-12-29T15:41:56
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 checks 0 68 2026-12-29T15:43:04
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 cli 0 17 2026-12-29T15:43:21
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 common 0 15 2026-12-29T15:43:36
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 core 0 13 2026-12-29T15:43:49
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 declare 0 127 2026-12-29T15:45:56
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 dependents 1 1 2026-12-29T15:45:57
+fails b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 dependents FAIL  dependents: the program with crypto as a dependency does not build
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 design-form 0 0 2026-12-29T15:45:57
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 design-names 0 4 2026-12-29T15:46:01
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 desugar-scale 0 35 2026-12-29T15:46:36
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 driver 0 135 2026-12-29T15:48:51
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 dump 0 54 2026-12-29T15:49:45
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 examples 0 5 2026-12-29T15:49:50
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 files 0 56 2026-12-29T15:50:46
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 formatter 0 20 2026-12-29T15:51:06
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 fuse-levels 0 5 2026-12-29T15:51:11
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 growth 0 926 2026-12-29T16:06:37
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 hasenv 0 0 2026-12-29T16:06:37
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 heap 0 8 2026-12-29T16:06:45
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 image-names 0 2 2026-12-29T16:06:47
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 install-record 0 26 2026-12-29T16:07:13
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 instruction-counts 0 5 2026-12-29T16:07:18
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 layout 0 9 2026-12-29T16:07:27
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 lexer 0 5 2026-12-29T16:07:32
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 limits 0 4 2026-12-29T16:07:36
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 lint 0 41 2026-12-29T16:08:17
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 lir 0 145 2026-12-29T16:10:42
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 live-blocks 0 27 2026-12-29T16:11:09
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 loop-frames 0 0 2026-12-29T16:11:09
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 lowering-size 0 669 2026-12-29T16:22:18
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 lowering 0 64 2026-12-29T16:23:22
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 memory-asks 0 15 2026-12-29T16:23:37
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 memory-of-texts 0 3 2026-12-29T16:23:40
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 memory-rights 0 10 2026-12-29T16:23:50
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 module-names 0 11 2026-12-29T16:24:01
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 modules 0 17 2026-12-29T16:24:19
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 one-function 0 196 2026-12-29T16:27:36
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 optimise 0 281 2026-12-29T16:32:17
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 parse-time 0 458 2026-12-29T16:39:56
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 parser 0 29 2026-12-29T16:40:25
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 pattern-forms 0 1 2026-12-29T16:40:26
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 places 0 82 2026-12-29T16:41:48
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 points 0 13 2026-12-29T16:42:01
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 print 0 19 2026-12-29T16:42:20
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 range-rows 0 4 2026-12-29T16:42:24
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 ranges 0 108 2026-12-29T16:44:12
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 ratchets 0 11 2026-12-29T16:44:23
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 reader 0 263 2026-12-29T16:48:46
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 repeated-steps 0 15 2026-12-29T16:49:01
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 rules 0 401 2026-12-29T16:55:42
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 scope 0 176 2026-12-29T16:58:38
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 sigs 0 265 2026-12-29T17:03:03
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 stable-history 0 30 2026-12-29T17:03:33
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 stable 0 3 2026-12-29T17:03:36
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 stage-texts 0 765 2026-12-29T17:16:21
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 strict 0 28 2026-12-29T17:16:49
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 struct 0 28 2026-12-29T17:17:17
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 system-files 0 4 2026-12-29T17:17:21
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 system-numbers 0 0 2026-12-29T17:17:21
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 texts 0 3 2026-12-29T17:17:24
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 threads 0 142 2026-12-29T17:19:46
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 told-zero 0 0 2026-12-29T17:19:46
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 type-values 0 86 2026-12-29T17:21:12
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 types 0 169 2026-12-29T17:24:01
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 units 0 2042 2026-12-29T17:58:03
+void b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 arch-speed 1 67 2026-12-29T17:58:56
+void b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 arch-speed 0 62 2026-12-29T18:03:43
+void b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 arch-speed 0 83 2026-12-29T18:04:31
+void b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 arch-speed 0 96 2026-12-29T18:45:26
+clocks b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 arch-speed 42
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 arch-speed 0 131 2026-12-29T18:48:16
+void b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 arch-wide-turns 0 78 2026-12-29T18:48:25
+clocks b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 arch-wide-turns 26
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 arch-wide-turns 0 5 2026-12-29T19:05:41
+clocks b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 processors 30
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 processors 0 49 2026-12-29T19:06:30
+check b2f87518262d169f856ae53da5fb086834a52066f5cae870f979eade17882479 editors 0 161 2026-12-29T19:09:11

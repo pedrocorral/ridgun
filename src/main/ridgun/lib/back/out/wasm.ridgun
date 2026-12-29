@@ -358,31 +358,39 @@ fn :: exported global WasmRuntime String => Maybe Int
 
 -- ── The module of the program ──
 
--- The bytes of the data from an address, each word given its value, and every symbol a word names that
--- the module does not have.
-fn :: data bytes [LinkData] Int WasmNames [[Int]] [String] => [Int] [String]
-      data bytes [] _ _ acc lost =  (flat (list reverse acc), lost)
+-- The bytes of the data from an address, a run for each datum with the zeros before it, each word given its value; and every symbol a word names
+-- that the module does not have.
+fn :: data bytes [LinkData] Int WasmNames [Bytes] [String] => [Bytes] [String]
+      data bytes [] _ _ acc lost =  (list reverse acc, list reverse lost)
       data bytes (d:rest) pos wn acc lost =
-        here = aligned up pos 8
-        gap = (int range pos here []) map (_ => 0)
-        words, missing = (ld_words d) fold (got w => word resolved wn got w) ([], lost)
-        chars = text bytes (ld_bytes d)
-        data bytes rest (here + (data size d)) wn ([chars, words, gap] :: acc) missing
+        gap = (aligned up pos 8) - pos
+        made = bytes zero (gap + (data size d))
+        missing = words put made gap (ld_words d) wn lost
+        numbers put made (gap + 8 * (list len (ld_words d))) (text bytes (ld_bytes d))
+        data bytes rest (pos + (by_len made)) wn ([made] :: acc) missing
 
-fn :: word resolved WasmNames ([Int], [String]) LinkWord => [Int] [String]
-      word resolved wn (bs, lost) w =  w ->
-        | WordIs n => (bs :: (little bytes n 8), lost)
-        | WordAt n off => (symbol value wn n) ->
-          | Some at => (bs :: (little bytes (at + off) 8), lost)
-          | Nothing => (bs, lost :: ["the data names " + (symbol text (wn_entries wn) n) + ", which the module does not have"])
+-- The words of a datum put into bytes from a place, and the symbols they name that the module does not have, the last first. A word
+-- that names a symbol of the module is the number of its value.
+fn :: words put Bytes Int [LinkWord] WasmNames [String] => [String]
+      words put _ _ [] _ lost =  lost
+      words put into at ((WordIs n):ws) wn lost =
+        numbers put into at (little bytes n 8)
+        words put into (at + 8) ws wn lost
+      words put into at ((WordAt n off):ws) wn lost =  (symbol value wn n) ->
+        | Some v => words put into at ([WordIs (v + off)] :: ws) wn lost
+        | Nothing => words put into (at + 8) ws wn (["the data names " + (symbol text (wn_entries wn) n) + ", which the module does not have"] :: lost)
 
 -- The type of a function of n words: n i64, one i64.
 fn :: fn type Int => [Int]
       fn type n =  [0x60] :: (uleb n) :: ((int range 0 n []) map (_ => 0x7E)) :: [1, 0x7E]
 
 -- An active segment of data at an address.
-fn :: data segment Int [Int] => [Int]
-      data segment at bs =  [0, 0x41] :: (sleb at) :: [0x0B] :: (uleb (list len bs)) :: bs
+fn :: data segment Int [Bytes] => [Bytes]
+      data segment at bs =  [bytes of list ([0, 0x41] :: (sleb at) :: [0x0B] :: (uleb (bytes counted bs)))] :: bs
+
+-- A segment of one word at an address.
+fn :: word segment Int Int => [Bytes]
+      word segment at v =  data segment at [bytes of list (little bytes v 8)]
 
 fn :: export entry String Int => [Int]
       export entry name k =  (uleb (str len name)) :: (text bytes name) :: [0] :: (uleb k)
@@ -412,7 +420,7 @@ fn :: pages for Int Int => Int
 -- it has, the first place of its table, the index of its start, the index of the way in of the
 -- runtime the module exports as `ridgun_main` (it makes the heap and the names, then runs the start:
 -- FR-COMP-026 AC7), its segments of data, the pages.
-type Additions = ad_arities: [Int], ad_fns: [WasmFn], ad_count: Int, ad_slot: Int, ad_start: Int, ad_entry: Int, ad_data: [[Int]], ad_pages: Int
+type Additions = ad_arities: [Int], ad_fns: [WasmFn], ad_count: Int, ad_slot: Int, ad_start: Int, ad_entry: Int, ad_data: [[Bytes]], ad_pages: Int
 
 -- What a program adds to the module of the runtime: its functions, its data at their addresses, the two words, and how large the table and the memory
 -- are to be; none when they have no room for it, or when it names what the module does not have.
@@ -423,12 +431,14 @@ fn :: additions held RuntimeRead WebCode => Out Diag Additions
         lowest = lm_least (wr_table wr)
         base = wbp_base places
         held, missing = data bytes (wbp_data places) base (wbp_names places) [] []
-        top = aligned up (base + (list len held)) 16
+        top = aligned up (base + (bytes counted held)) 16
         room = pages for top (lm_least (wr_memory wr))
         bad = (((made fold (acc w => acc :: (fn fault w)) []) :: missing) map (w => ice "wasm" nowhere w)) :: (table fault wr n) :: (memory fault wr room)
         bad ->
           | (d:ds) => no value d ds
-          | [] => plain (Additions (wbp_arities places) made n lowest ((wr_fns wr) + n - 1) (rrd_run rr) [data segment base held, data segment (rrd_heap rr) (little bytes top 8), data segment (rrd_start rr) (little bytes (lowest + n - 1) 8)] room)
+          | [] =>
+            segs = [data segment base held, word segment (rrd_heap rr) top, word segment (rrd_start rr) (lowest + n - 1)]
+            plain (Additions (wbp_arities places) made n lowest ((wr_fns wr) + n - 1) (rrd_run rr) segs room)
 
 -- ── Writing ──
 
@@ -444,8 +454,8 @@ fn :: module bytes RuntimeRead Additions => Bytes
 fn :: section encoded Added => [Bytes]
       section encoded (Added s more) =
         count = uleb (wsec_count s)
-        size = (list len count) + (by_len (wsec_items s)) + (by_len more)
-        [bytes of list ([wsec_id s] :: (uleb size) :: count), wsec_items s, more]
+        items = [wsec_items s] :: more
+        [bytes of list ([wsec_id s] :: (uleb ((list len count) + (bytes counted items))) :: count)] :: items
 
 -- The order of the sections: type, import, function, table, memory, global, export, start,
 -- element, data count, code, data; a section of names (0) stays where it is.
@@ -472,34 +482,38 @@ fn :: element segment Additions => [Int]
       element segment ad =  [0, 0x41] :: (sleb (ad_slot ad)) :: [0x0B] :: (uleb (ad_count ad)) :: (flat ((int range 0 (ad_count ad) []) map (k => uleb ((ad_start ad) - (ad_count ad) + 1 + k))))
 
 -- A section of the runtime with its count set, and the bytes the program adds after its own.
-type Added = added_section: WasmSection, added_bytes: Bytes
+type Added = added_section: WasmSection, added_bytes: [Bytes]
 
--- A vector of the runtime with items added after its own.
-fn :: vector added WasmSection Int [[Int]] => Added
-      vector added s extra items =  Added (WasmSection (wsec_id s) ((wsec_count s) + extra) (wsec_items s)) (bytes of list (flat items))
+-- A vector of the runtime with items added after its own, each in bytes.
+fn :: vector added WasmSection Int [[Bytes]] => Added
+      vector added s extra items =  Added (WasmSection (wsec_id s) ((wsec_count s) + extra) (wsec_items s)) (flat items)
+
+-- The same with items of a few numbers each.
+fn :: numbers added WasmSection Int [[Int]] => Added
+      numbers added s extra items =  vector added s extra [[bytes of list (flat items)]]
 
 -- A section written whole by the program, of its count and its bytes.
 fn :: section written Int Int [Int] => Added
-      section written sid count bs =  Added (WasmSection sid count (bytes of list bs)) (bytes zero 0)
+      section written sid count bs =  Added (WasmSection sid count (bytes of list bs)) []
 
 -- A section of the runtime with what the program adds to it.
 fn :: section added WasmRuntime Additions WasmSection => Added
       section added wr ad s =
         sid = wsec_id s
-        | sid == 1 => vector added s (list len (ad_arities ad)) ((ad_arities ad) map (a => fn type a))
-        | sid == 3 => vector added s (ad_count ad) ((ad_fns ad) map (w => type entry w))
+        | sid == 1 => numbers added s (list len (ad_arities ad)) ((ad_arities ad) map (a => fn type a))
+        | sid == 3 => numbers added s (ad_count ad) ((ad_fns ad) map (w => type entry w))
         | sid == 4 => section written 4 1 ([wr_table_kind wr] :: (limits bytes (limits least (wr_table wr) ((lm_least (wr_table wr)) + (ad_count ad)))))
         | sid == 5 => section written 5 1 (limits bytes (limits least (wr_memory wr) (ad_pages ad)))
-        | sid == 7 => vector added s 1 [export entry "ridgun_main" (ad_entry ad)]
-        | sid == 9 => vector added s 1 [element segment ad]
+        | sid == 7 => numbers added s 1 [export entry "ridgun_main" (ad_entry ad)]
+        | sid == 9 => numbers added s 1 [element segment ad]
         | sid == 12 => section written 12 ((wsec_count s) + (list len (ad_data ad))) []
         | sid == 10 => vector added s (ad_count ad) ((ad_fns ad) map (w => code entry w))
         | sid == 11 => vector added s (list len (ad_data ad)) (ad_data ad)
-        | otherwise => Added s (bytes zero 0)
+        | otherwise => Added s []
 
-fn :: code entry WasmFn => [Int]
+fn :: code entry WasmFn => [Bytes]
       code entry w =  w ->
-        | WasmFn _ _ body => (uleb (list len body)) :: body
+        | WasmFn _ _ body => [bytes of list (uleb (by_len body)), body]
         | WasmFault _ => []
 
 fn :: type entry WasmFn => [Int]

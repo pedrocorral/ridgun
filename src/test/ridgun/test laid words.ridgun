@@ -279,6 +279,27 @@ fn :: labels once => Int
         armed = verify l (k => no operands k) (LFn (Unlaid "armed") 1 1 MapEmpty MapEmpty [If (Cond IsEq (FromSlot 0) (Imm 1)) [Block (LLabel 5) []] [Block (LLabel 5) []], Return (Imm 1)] Nothing [] [])
         (check (twice == ["b3 is the label of two statements of the function"]) "a label bound by two statements is a fault of L: {str join twice " | "}") + (check (apart == []) "labels bound once each are no fault: {str join apart " | "}") + (check (armed == ["b5 is the label of two statements of the function"]) "a label bound in both arms of an If is bound twice: {str join armed " | "}") + (left to 3 [] "a Leave to the Block around it is no fault") + (left to 9 ["L of 'ghost fn'"] "a Leave to a label no Block around it has is one fault, said with the name of the function")
 
+-- An element of a tensor is read and written at the address of the data of one: the words of a text read as elements are refused, as are a value and
+-- the word of another block; an address copied, or counted on from, is one still.
+fn :: elements of tensors => Int
+      elements of tensors =
+        s0 = FromSlot 0
+        s1 = FromSlot 1
+        s2 = FromSlot 2
+        said = (ss => elements astray (LFn (Unlaid "elements") 1 4 MapEmpty MapEmpty (ss :: [Return s2]) Nothing [] []))
+        read = (b => Set 2 (LoadElem (ElemWord 8 False) (LAddr b 24) (Imm 0) (any block)))
+        write = (b => StoreElem (ElemWord 4 False) (LAddr b 0) (Imm 0) (Imm 1) (any block))
+        data = Set 1 (Load DataOfTensor (LAddr s0 8))
+        good = said [data, Set 3 (Plain s1), Set 3 (Op Add (FromSlot 3) (Imm 32)), Repeat (LLabel 1) [read s1, write (FromSlot 3)]]
+        text = said [Repeat (LLabel 1) [read s0]]
+        other = said [Set 1 (Load (Fixed EveryValue) (LAddr s0 8)), write s1]
+        items = said [Set 2 (LoadElem (ElemCounted Nothing) (LAddr s0 0) (Imm 0) (any block))]
+        k1 = check (good == []) "an element at the address of the data of a tensor, copied and counted on from, is no fault: {str join good " | "}"
+        k2 = check (text == ["an element of a tensor is read or written at s0, which is the address of the data of no tensor"]) "a word of a text read as an element is refused: {str join text " | "}"
+        k3 = check (list len other == 1) "an element written at a word of another block is refused: {str join other " | "}"
+        k4 = check (items == []) "an item of a list is no element of a tensor: {str join items " | "}"
+        k1 + k2 + k3 + k4
+
 -- A `SetOr`: its slot held nothing, and what runs when the result does not fit sets it or goes elsewhere.
 fn :: fits asked => Int
       fits asked =
@@ -382,8 +403,8 @@ fn :: texts asked => Int
 fn :: small texted String => String
       small texted asked =  lines ["fn :: main => ()", "      main =", "        t = int to str (list len (cli args))", "        u = str concat t \"x\"", "        echo ({asked}) u"]
 
--- A text the program writes is compared by its length and its words, whichever side it stands on and however long it is, in code that does
--- not grow with it; two texts it does not write by the entry of the row.
+-- A text the program writes is compared by its length and its last word, whichever side it stands on, and what is left of a longer one by the entry
+-- of the row, in code that does not grow with it; two texts it does not write by that entry alone.
 fn :: texts written => Int
       texts written =
         ways = [("t == \"INTEGER\"", 1), ("\"INTEGER\" == t", 1), ("t != \"INTEGER\"", 1), ("t == \"\"", 0), ("t == \"eight by\"", 1), ("t == \"nine byte\"", 1), ("t == \"añ€\"", 1)]
@@ -395,17 +416,21 @@ fn :: texts written => Int
         k4 = shows "9" (small texted "t == u") "rt String_String_" "two texts not written are compared by the entry"
         k5 = lacks "9" (small texted "t == \"INTEGER\"") "text 7 bytes" "a text that is only compared with has no block"
         nine = fn written "9" (small texted "t == \"nine byte\"") "main"
-        k7 = check ((times in nine "again b" 0) == 1 and (str contains nine " < 1 (again b") and (str contains nine " 101; s")) "the words before the last are read in one round, which ends at the first that differs, and the last by its value: {nine}"
+        k7 = check ((times in nine "repeat b" 0) == 0 and (str contains nine " 101; s") and (times in (str slice nine (text place nine " 101; s" 0) (str len nine)) "rt String_String_" 0) == 1) "the last word first, by its value, and the words before it by the entry of the row, once: {nine}"
         long = "t == \"" + (str join ((int range 0 4096 []) map (_ => "b")) "") + "\""
         k8 = check ((str len (fn written "9" (small texted long) "main")) <= (str len nine) + 40) "the code of a comparison does not grow with the text written"
         k6 = shows "9" (small texted "(t == \"INTEGER\") or (str contains u \"INTEGER\")") "text 7 bytes" "one that an entry reads too has its block"
-        k1 + k2 + k3 + k4 + k5 + k6 + k7 + k8
+        k9 = check (not (str contains nine "u64 [")) "a word of a text is read as a word of a block and not as an element of a tensor: {nine}"
+        k1 + k2 + k3 + k4 + k5 + k6 + k7 + k8 + k9
 
--- That the program that asks this reads n words of the text by their value and calls no entry to compare two.
+-- That the program that asks this has n reads of a word of a text, and calls the entry that compares two only for one of more words than the last.
 fn :: compared words String Int => Int
       compared words asked n =
         body = fn written "9" (small texted asked) "main"
-        check ((times in body "fixed tested [" 0) == n and (times in body "rt String_String_" 0) == 0) "{asked} asks {n} words and no entry: {body}"
+        calls = (str contains asked "nine byte") ->
+          | True => 1
+          | False => 0
+        check ((times in body "fixed tested [" 0) == n and (times in body "rt String_String_" 0) == calls) "{asked} asks {n} words and the entry {calls} times: {body}"
 
 fn :: slots after ways => Int
       slots after ways =
@@ -689,7 +714,7 @@ fn :: main => ()
         e23 = shows "9" (small fielded) "s7 = call at s7 [s8 7]" "a value is called at the code its block holds"
         e24 = shows "9" (small fielded) "fn prl placed _ _ _ _/kinds 1=block/for2.0 #2/filled 1=0 (" "a map of a list is the copy of the map of the library for its function, the function opened in it (16 R7), and fills the list it reads (16 R21)"
         e25 = shows "9" (small fielded) "s2 = and s1 s0; s2 = and s2 1; if s2 == 0 (leave b4) else (); s2 = sar s1 1" "a slot whose span ended gives its number to the next (E391, scan painted)"
-        e26 = shows "9" (small guarded) "s17 = 0; s18 = 0; s19 = fixed [s1 + 8]; s19 = s14 == s19; s17 = or s17 s19; if s17 == 1 (s18 = rt tensor_like [4 s0]" "the slot of the copy of a tensor is set before the test (E358, into before)"
+        e26 = shows "9" (small guarded) "s17 = 0; s18 = 0; s19 = data [s1 + 8]; s19 = s14 == s19; s17 = or s17 s19; if s17 == 1 (s18 = rt tensor_like [4 s0]" "the slot of the copy of a tensor is set before the test (E358, into before)"
         e27 = clean "9" (case text "tensors/step_in_place_reads_a_table_by_index") "a tensor written in place and read apart (E358)"
         e28 = shows "9" (small guarded) " <u s5 () else (aside (rt index_outside []; trap 0))" "an index given by a value is checked against the count of its tensor, read once before the loop (value place checked, CountOf)"
         e29 = shows "9" (small guarded) "if s4 == 1 () else (aside (rt shapes_differ []; trap 0))" "the axes of a tensor are checked against those its place gives it, read in place (place checked, axes count)"
@@ -716,8 +741,8 @@ fn :: main => ()
         e51 = shows "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "= tested [s1 + 24]; [s1 + 24] := " "a field written in place is read, then stored at its place, with no index read or checked (E449, written words)"
         e52 = lacks "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "field_put" "a field written in place calls no entry of the runtime (E449, written words)"
         e53 = clean "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "a field written in place lays with no fault of L (written words)"
-        e54 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "= fixed [s0 + 8]" 2 "a tensor written where it is read has its axes read once, in place, before the loop of each copy, the bounded one and the round as it is (16 R19), and the arm that reads one element of it reads them from that slot (element read words; loads moved, 16 R14): for the size of its one axis, which is the size of the loop, so it is not checked against itself, and not again for the read or the write (E450, tensors by rows; E389, axis size; E503, axis given)"
-        e55 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "= fixed [s1 + 8]" 2 "the other tensor read has its axes read once, in place, before the loop of each copy (tensors by rows; loads moved, 16 R14)"
+        e54 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "= data [s0 + 8]" 2 "a tensor written where it is read has its axes read once, in place, before the loop of each copy, the bounded one and the round as it is (16 R19), and the arm that reads one element of it reads them from that slot (element read words; loads moved, 16 R14): for the size of its one axis, which is the size of the loop, so it is not checked against itself, and not again for the read or the write (E450, tensors by rows; E389, axis size; E503, axis given)"
+        e55 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "= data [s1 + 8]" 2 "the other tensor read has its axes read once, in place, before the loop of each copy (tensors by rows; loads moved, 16 R14)"
         e56 = prints times "9" (lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a b k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + b_i", "          h a b (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        b = Tensor[U32 * 4] with 2", "        echo (h a b 3)"]) "= fixed [s0 + 16]" 2 "the tensor read and written has the word of its data read once before the loop of each copy, for the read, the write and the arm that reads one element of it (element read words; tensors by rows; E389, data address; loads moved, 16 R14)"
         e57 = shows "9" (lines ["fn :: main => ()", "      main =", "        echo ([1, 2, 3] ||map (x => x + 1))"]) " = shared tested [" "`told` is laid as a read of the word its operand is the place of, a word other threads write (16 R15)"
         e58 = shows "9" (lines ["fn :: main => ()", "      main =", "        echo ([1, 2, 3] ||map (x => x + 1))"]) " > 0" "then its test, with no entry called"
@@ -820,6 +845,6 @@ fn :: main => ()
         e137 = shows "entries" (small tiny) "{place in table (entry number BoxNumber)} rg_number_boxed 1 number 0 gives keeps" "a row says that its entry keeps the registers of who calls it"
         e138 = lacks "entries" (small tiny) "rg_value_inc 1 keeps" "and says nothing of one that straight code calls"
         e139 = check ((held entries (two ways)) == [(0, 3, 0), (1, 2, 1)]) "a function held whole and held with its first operand has two entries, and each reads the parts its value took (valued fns, value entry)"
-        fails = e139 + (names as symbols) + (texts asked) + (texts written) + (holders by tag) + (calls aside) + e138 + e137 + e136 + (slots after ways) + (fits asked) + e341 + e342 + e343 + e344 + e345 + e135 + e134 + e133 + e132 + e131 + e130 + e129 + e125 + e126 + e127 + e128 + e124 + e123 + e122 + e121 + e120 + e119 + e118 + e117 + e116 + e115 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e346 + e112 + e113 + e114
+        fails = e139 + (names as symbols) + (texts asked) + (texts written) + (holders by tag) + (calls aside) + e138 + e137 + e136 + (slots after ways) + (fits asked) + (elements of tensors) + e341 + e342 + e343 + e344 + e345 + e135 + e134 + e133 + e132 + e131 + e130 + e129 + e125 + e126 + e127 + e128 + e124 + e123 + e122 + e121 + e120 + e119 + e118 + e117 + e116 + e115 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e346 + e112 + e113 + e114
         | fails == 0 => echo "[PASS] test laid words"
         | otherwise => echo "[FAIL] test laid words: {fails}"

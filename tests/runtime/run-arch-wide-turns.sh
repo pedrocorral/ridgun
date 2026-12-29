@@ -1,4 +1,5 @@
 #!/bin/sh
+# @clocked
 # @tests TS-COMP-034
 # aspect: result, targets, neighbours, errors, context, speed
 # A loop over the rows of a table takes several rows a turn and runs the `by n` variant of

@@ -163,6 +163,7 @@ fn :: expr text SymNames LExpr => String
         | Load (Changing AfterTest) a => "tested {addr text name a}"
         | Load (Shared EveryValue) a => "shared {addr text name a}"
         | Load (Shared AfterTest) a => "shared tested {addr text name a}"
+        | Load DataOfTensor a => "data {addr text name a}"
         | Compared c a b => "{operand text name a} {cond op text c} {operand text name b}"
         | LoadElem el a i r => "{elem text el} {elem addr text name a i}{reach text r}"
         | Scalar o n s a b => "{scalar op text o} {elem text (ElemWord n s)} {operand text name a} {operand text name b}"

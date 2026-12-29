@@ -4,6 +4,8 @@
 # <record> is what tests/checked.sh writes. <asked> holds the checks, one a line: its name, then why it is asked. <known> holds the lines that are known to fail,
 # each with the row of docs/compiler/FINDINGS.md that says why: `<row> <check> <regular expression of the line, from its beginning to its end>`. It ends in `$` and has no `.*` nor
 # `.+`: a part of the line that may be anything may be another failure, and the row speaks of one (FINDINGS E1058).
+# A line `<row> <check> stops <regular expression>` is of a check whose own script ends at that line: what it asks after it did not run, and that is said, before the rest. It lets by that
+# line alone, as the last one that fails; every other check that was cut off refuses, and so does this one when it says anything else.
 # A line `none <list> <regular expression>` of <asked> asks for no check: <list>, a path from the root of the repository, is to hold no line that
 # matches, comments apart. What stands in a list of what is known (tests/runtime/known.py) is work still open, and this is how a version says that it is to be done.
 # <changed> holds the paths of the files the version changes, one a line. Each group tests/before-install.sh gives for them is a check of <asked>, or stands in a line
@@ -28,6 +30,7 @@ sed '/^#/d' "$known" > "$tmp/known"
 no() { echo "REFUSED  $1" >> "$tmp/said"; refused=$((refused + 1)); }
 while read -r row check text; do
   [ -n "$row" ] || continue
+  text=${text#stops }
   [ -n "$check" ] && [ -n "$text" ] || no "the known line of $row names no check or no text"
   grep -q "^| $row |" "$rows" || no "the known line of $row has no row in FINDINGS"
   case $text in *'.*'*|*'.+'*) no "the known line of $row leaves a part of the line to be anything" ;; *'$') ;; *) no "the known line of $row does not say how the line ends" ;; esac
@@ -67,10 +70,12 @@ for name in $(awk '!/^#/ && NF && $1 != "left" && $1 != "none" { print $1 }' "$a
   fi
   case $status in 0|1) ;; *) no "$name did not come to its end: it ended with $status"; continue ;; esac
   if [ "$status" -eq 1 ] && [ ! -s "$tmp/fails" ]; then no "$name ended with 1 and says no line that fails"; continue; fi
-  if [ "$status" -eq 1 ] && [ "$whole" = cut ]; then no "$name did not come to its end: it ended with 1 and does not say how many lines it ran"; fi
+  stops=$(while read -r r check text; do case $text in 'stops '*) [ "$check" = "$name" ] && tail -n 1 "$tmp/fails" | grep -qE -e "^(${text#stops })" && { echo "$r"; break; } ;; esac; done < "$tmp/known")
+  if [ -n "$stops" ]; then echo "OPEN     $stops, $name stops at its line that fails: what it asks after it did not run" >> "$tmp/open"
+  elif [ "$status" -eq 1 ] && [ "$whole" = cut ]; then no "$name did not come to its end: it ended with 1 and does not say how many lines it ran"; fi
   bad=0
   while IFS= read -r line; do
-    row=$(while read -r r check text; do [ "$check" = "$name" ] && printf '%s\n' "$line" | grep -qE -e "^($text)" && { echo "$r"; break; }; done < "$tmp/known")
+    row=$(while read -r r check text; do [ "$check" = "$name" ] && printf '%s\n' "$line" | grep -qE -e "^(${text#stops })" && { echo "$r"; break; }; done < "$tmp/known")
     if [ -n "$row" ]; then echo "OPEN     $row, $name: $line" >> "$tmp/open"; else no "$name: $line"; bad=1; fi
   done < "$tmp/fails"
   if [ ! -s "$tmp/fails" ]; then held=$((held + 1)); echo "held     $name" >> "$tmp/said"; elif [ "$bad" -eq 0 ]; then short=$((short + 1)); fi

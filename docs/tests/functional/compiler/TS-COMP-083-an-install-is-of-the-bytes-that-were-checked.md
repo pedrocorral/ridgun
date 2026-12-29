@@ -28,4 +28,6 @@ its status and each line that fails; `tests/may-install.sh` reads that record be
 | context, errors | each group the table of tests/before-install.txt gives for the files a version changes is asked, or left with its reason; one that is neither, or left with none, refuses the install (FINDINGS E1014) |
 | result | a check keeps its own status, its whole output, and each line that fails |
 | errors | a binary that changes while it is checked, or is not there, fails the check |
+| context, errors | the name of a group is written only for its own script run whole: with an argument, with a word that makes it run a part, or with another script, nothing is run nor written (FINDINGS E1094) |
+| speed, context | a run of a group that compares times (`# @clocked`) counts, green or red, only when other programs used no more than half of a processor while it lasted; one with a neighbour is void and run again, one that is red on a quiet machine is red, and a group that never has the machine fails (FINDINGS E1099, ASSUMPTIONS A231); the gate asks these groups last, each once (A233) |
 | errors | a check that failed and does not say, by its last line, how many lines it ran and how many failed did not come to its end; counts that are not those of its lines are not taken |

@@ -40,8 +40,10 @@ type LAddr = LAddr LOperand Int
 -- Whether a word read cannot change while the value it lies in lives (16 R9: a header, a length,
 -- a part that is not `mut`), may change by what this thread does, or by what another does at any moment (`Shared`: 16 R15, never moved and never read
 -- fewer times than the program asks), and where it lies (`Lying`: in every value the address can
--- hold, or only where a test chose its constructor).
-type Hold = Fixed Lying | Changing Lying | Shared Lying
+-- hold, or only where a test chose its constructor). `DataOfTensor`: the word that is the address of the data of a tensor, which cannot change
+-- either and lies in every tensor. An element of a tensor is read and written at an address that comes from such a word, and nothing else is one
+-- (back/lir/verifying, `elements astray`).
+type Hold = Fixed Lying | Changing Lying | Shared Lying | DataOfTensor
 
 -- The operations on words: 64 bits, two's complement, wrapping; a shift takes the low six bits of
 -- its count. `Quot` and `Rem`: the quotient and the remainder of a division cut toward zero, of a
@@ -544,19 +546,20 @@ fn :: stmt sets LStmt => [Int]
 fn :: holds elements [LStmt] => Bool
       holds elements ss =  list len (l sites ss (s => elem site s)) > 0
 
-fn :: number site MElem => [Bool]
-      number site el =
+fn :: number site MElem LAddr => [LOperand]
+      number site el a =
         | elem counted el => []
-        | otherwise => [True]
+        | otherwise => [addr base a]
 
 -- What makes a statement one of a loop over the elements of a tensor (FR-COMP-031 point 8): it reads or writes a
 -- number where it lies. An item of a list and a counted element are held and let go one by one, so no register of
--- lanes takes them and a version of their loop for each processor would be the same code again.
-fn :: elem site LStmt => [Bool]
+-- lanes takes them and a version of their loop for each processor would be the same code again. It gives what the address
+-- of the element is counted from, one for each element.
+fn :: elem site LStmt => [LOperand]
       elem site s =  s ->
-        | StoreElem el _ _ _ _ => number site el
-        | StoreLanes _ _ => [True]
-        | Set _ (LoadElem el _ _ _) => number site el
+        | StoreElem el a _ _ _ => number site el a
+        | StoreLanes a _ => [addr base a]
+        | Set _ (LoadElem el a _ _) => number site el a
         | Set _ _ => []
         | SetOr _ _ _ _ _ => []
         | Store _ _ => []

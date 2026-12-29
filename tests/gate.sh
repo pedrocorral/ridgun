@@ -99,7 +99,8 @@ group() {
   echo "$name rc $rc : $(tail -1 "$V/$name.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 }
 rm -f "$V/record.txt"
-for f in tests/runtime/run-*.sh; do
+# Those that compare times (`# @clocked`) go last: one of them may wait two hours for a machine left alone, and holds back no other.
+for f in $(grep -L '^# @clocked$' tests/runtime/run-*.sh) $(grep -l '^# @clocked$' tests/runtime/run-*.sh); do
   g=$(basename "$f" .sh); g=${g#run-}
   most=$(sed -n 's/^# @seconds \([0-9][0-9]*\)$/\1/p' "$f")
   group "$g" "$(room "${most:-900}")" env RIDGUNC="$V/k2" STABLE="$V/stable" LOGS="$V/$g-logs" sh "$f"

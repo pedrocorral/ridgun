@@ -13,6 +13,7 @@ module :: wasm32
 
 import common.diag
 import common.map
+import common.packed
 import common.names
 import common.builtins
 import common.repr
@@ -339,7 +340,7 @@ fn :: web function WasmNames Entries LFn => WasmFn
         decl = wasm locals extra
         c = stmts code wn t (frame room (frame words f)) (OpenBlocks 0 MapEmpty) (code of decl) (lfn_body f)
         (key map find (wn_types wn) (lfn_params f), (wc_missing c) :: (lanes left f)) ->
-          | (Some k, []) => WasmFn (OfLink (lfn_name f)) k ((wc_bytes c) :: [0x00, 0x0B])
+          | (Some k, []) => WasmFn (OfLink (lfn_name f)) k (bytes of list ((wc_bytes c) :: [0x00, 0x0B]))
           | (Some _, lost) => function lost f lost
           | (Nothing, lost) => function lost f ([type missing (lfn_params f)] :: lost)
 
@@ -401,7 +402,7 @@ fn :: wasm locals Int => [Int]
 -- The start the runtime calls (C, no operand): it calls `main` and gives its word.
 fn :: start function WasmNames LinkName => WasmFn
       start function wn m =  (text map find (wn_fns wn) (symbol of link m), key map find (wn_types wn) 0) ->
-        | (Some k, Some ty) => WasmFn ProgramStart ty ([0, 0x10] :: (uleb k) :: [0x0B])
+        | (Some k, Some ty) => WasmFn ProgramStart ty (bytes of list ([0, 0x10] :: (uleb k) :: [0x0B]))
         | (Nothing, _) => WasmFault ("the module has no " + (symbol of link m))
         | (_, Nothing) => WasmFault ("the module has not " + (type missing 0))
 
@@ -411,5 +412,5 @@ fn :: start function WasmNames LinkName => WasmFn
 -- what it lacks.
 fn :: body in hex Entries WasmFn => String
       body in hex t w =  w ->
-        | WasmFn n _ bs => (symbol text t n) + ":" + (char from code 10) + "    " + (join str tree (bs map (b => byte in hex b)))
+        | WasmFn n _ bs => (symbol text t n) + ":" + (char from code 10) + "    " + (join str tree ((bytes listed bs) map (b => byte in hex b)))
         | WasmFault fault => fault

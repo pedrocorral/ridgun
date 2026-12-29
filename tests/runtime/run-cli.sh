@@ -400,10 +400,40 @@ grep -rhoE "^define preserve_mostcc [^@]*@rg_[A-Za-z0-9_]+" "$repo/src/main/runt
 other=$(comm -3 said.txt defined.txt | tr -d '\t' | tr '\n' ' ')
 if [ -s said.txt ] && [ -z "$other" ]; then ok "the $(wc -l < said.txt) entries that keep the registers are defined so, and no other"; else bad "the table and the runtime do not agree on which entries keep the registers: $other"; fi
 # result, memory: what the runtime does with the holder of each operand of an entry is what the row of the entry says
-# (` takes J`, ` shares J`, ` number J`), read from the bodies of the runtime (takes.py). The code of a program gives or keeps the
+# (` takes J`, ` stores J`, ` shares J`, ` number J`), read from the bodies of the runtime (takes.py). The code of a program gives or keeps the
 # holder by the row, so an entry that differs leaves a value nobody lets go, or lets go of one still read.
 "$ridgunc" dump --stage entries keeps.ridgun > table.txt 2> /dev/null
 if python3 -I "$repo/tests/runtime/takes.py" table.txt "$repo/src/main/runtime" > takes.txt 2>&1; then ok "the holders the runtime takes are those the table says: $(tail -n 1 takes.txt)"; else bad "the table and the runtime do not agree on who holds an operand: $(cat takes.txt | tr '\n' ';')"; fi
+# errors: and it is noticed when a row says nothing of a holder the runtime keeps: of the value a region is written with, which the runtime hands on
+# through a function that gives it back, the row left without its word
+sed 's/^\([0-9]* rg_region_write .*\) shares 2/\1/' table.txt > silent.txt
+if cmp -s table.txt silent.txt; then bad "the row of the write of a region does not say that it shares its value"
+elif python3 -I "$repo/tests/runtime/takes.py" silent.txt "$repo/src/main/runtime" > silent.out 2>&1; then bad "a holder the runtime keeps and its row does not say is not noticed"
+elif [ "$(grep -c ' shares ' silent.out)" -eq 1 ] && grep -qx 'rg_region_write: the runtime shares \[2\], the row \[\]' silent.out; then ok "a holder the runtime keeps and its row does not say is noticed"
+else bad "of a row left without its word: $(cat silent.out)"; fi
+# errors: an entry that takes an operand and keeps it in memory of its own, which no value shows, is refused, and one that says it stores it is not
+rm -rf hidden; mkdir hidden; cp -r "$repo/src/main/runtime/core" "$repo/src/main/runtime/pal" hidden/
+printf '\n@rg_kept_here = internal global i64 0\ndefine i64 @rg_hides(i64 %%v) {\n  %%at = ptrtoint ptr @rg_kept_here to i64\n  call void @rg_st(i64 %%at, i64 %%v)\n  ret i64 0\n}\n' >> hidden/core/value.ll
+{ cat table.txt; echo "9999 rg_hides 1 takes 0 gives"; } > takes-it.txt; { cat table.txt; echo "9999 rg_hides 1 stores 0 gives"; } > stores-it.txt
+if python3 -I "$repo/tests/runtime/takes.py" takes-it.txt hidden > hidden.out 2>&1; then bad "an operand taken and kept out of sight is not noticed"
+elif [ "$(wc -l < hidden.out)" -eq 2 ] && grep -qx 'rg_hides: operand 0 is taken and kept where no value of the program shows it: the row is to store it' hidden.out; then ok "an operand taken and kept out of sight is noticed"
+else bad "of an operand taken and kept out of sight: $(cat hidden.out)"; fi
+if python3 -I "$repo/tests/runtime/takes.py" stores-it.txt hidden > hidden.out 2>&1; then ok "and one stored there is as its row says"; else bad "of an operand stored out of sight: $(cat hidden.out)"; fi
+# errors: an operand is seen through the memory it is put in and read from again; and one handed to a function with no body, or to code reached by an
+# address, is said as not known, and never read as one the runtime leaves alone. Each is written in a copy of the runtime, in the sum of a tensor
+for lost in "cell|the runtime shares [0], the row []" "unread|operand 0 goes to @rg_unread, which has no body here: nothing is known of its holders" "address|operand 0 goes to %code, which has no body here: nothing is known of its holders"; do
+  rm -rf unseen; mkdir unseen; cp -r "$repo/src/main/runtime/core" "$repo/src/main/runtime/pal" unseen/
+  case "${lost%%|*}" in
+    cell) lines='  %cell = alloca i64, align 8\n  store i64 %t, ptr %cell, align 8\n  %again = load i64, ptr %cell, align 8\n  %more = call i64 @rg_clone(i64 %again)' ;;
+    unread) lines='  %more = call i64 @rg_unread(i64 %t)' ;;
+    address) lines='  %code = inttoptr i64 %t to ptr\n  %more = call i64 %code(i64 %t)' ;;
+  esac
+  sed "/^define i64 @rg_tensor_sum(i64 %t) {/a\\
+$lines" "$repo/src/main/runtime/core/entries.ll" > unseen/core/entries.ll
+  python3 -I "$repo/tests/runtime/takes.py" table.txt unseen > unseen.out 2>&1
+  if [ "$(sed '$d' unseen.out)" = "rg_tensor_sum: ${lost#*|}" ]; then ok "an operand that goes on by its ${lost%%|*} is not taken for one left alone"
+  else bad "an operand that goes on by its ${lost%%|*}: $(cat unseen.out)"; fi
+done
 # result, neighbours: `ridgunc modules` gives the sources of a folder at any depth, in the order of their paths; a
 # folder whose name starts with a point holds none; a link to a file or to a folder is followed, and one to a folder
 # the walk is inside of is not, or it would not end (FR-TOOL-008 AC-1)

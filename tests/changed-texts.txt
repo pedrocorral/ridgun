@@ -1,0 +1,2 @@
+# What a test asked of a message of the version before and no message says today: `<row> <text>`, the row of docs/compiler/FINDINGS.md that says why (tests/runtime/asked_texts.py). Of this version alone.
+E1096 a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | otherwise => ...)'; '(A => B)' is a type

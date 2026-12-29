@@ -25,7 +25,15 @@ import back.gen.object
 -- The image of a program: the address its first byte is loaded at, how many bytes are left at its head for the headers of the file, how many
 -- the file holds of it, those of the head among them, the sections that fill them and the addresses written into them, its parts, the address
 -- it starts at, and the names of what it holds. Its bytes are written once, into the block of the file (`image bytes`).
-type Image = img_load: Int, img_head: Int, img_size: Int, img_filled: [Placed], img_patches: [Patch], img_parts: [ImagePart], img_entry: Int, img_names: [ImageName]
+type Image =
+  img_load: Int
+  img_head: Int
+  img_size: Int
+  img_filled: [Placed]
+  img_patches: [Patch]
+  img_parts: [ImagePart]
+  img_entry: Int
+  img_names: [ImageName]
 
 -- A part of the image: which, the address it starts at, the bytes the file holds of it, and the bytes
 -- it takes in memory (its zeros after its bytes).

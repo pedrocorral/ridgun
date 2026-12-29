@@ -64,8 +64,8 @@ ran() {
     case $s in machine) c="machine$has"; cpu= ;; 3) c=AVX2; cpu=RIDGUN_CPU=3 ;; 2) c=SSE; cpu=RIDGUN_CPU=2 ;; esac
     (cd "$d" && ulimit -v 5000000 && exec env -u RIDGUN_CPU RIDGUN_LIVE=1 $cpu timeout 100 ./p) > "$d/got" 2>&1 < /dev/null; st=$?
     sh tests/measures.sh "$d/got" "$n ($t, $c)" "$tmp/measures"
-    if cmp -s "$d/want" "$d/got" && [ "$st" -eq "$ends" ]; then say "ok $n $t $c"
-    else say "FAIL $n $t $c rc=$st: $(diff "$d/want" "$d/got" | grep '^[<>\\]' | tr '\n' ' ')"; fi
+    if other=$(sh tests/differs.sh "$d/want" "$d/got") && [ "$st" -eq "$ends" ]; then say "ok $n $t $c"
+    else say "FAIL $n $t $c rc=$st: $other"; fi
   done
 }
 

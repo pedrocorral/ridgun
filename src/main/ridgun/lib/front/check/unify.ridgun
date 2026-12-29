@@ -978,7 +978,11 @@ fn :: why words Why => String
       why words AsSize =  "a size"
       why words AsIndex =  "an index"
       why words AsStored =  "the value written"
-      why words AsLettered =  "a read with letters, which is every element at once, as a tensor (FR-COMP-031 point 1: such an expression holds reads, numbers and operators, no call; a function on each element is `map`)"
+      why words AsLettered =  "a read with letters, which is every element at once, as a tensor (FR-COMP-031 point 1: " + elementwise text + ")"
+
+-- What an element-wise expression holds, for whoever wrote a call in one.
+fn :: elementwise text => String
+      elementwise text =  "an element-wise expression holds reads with letters, numbers and the operators of its table, not a call of a function; a function on each element is `map`"
 
 -- A type as a diagnostic writes it; an unknown that a set holds is written as the types it may be.
 fn :: type text Solve Type => String

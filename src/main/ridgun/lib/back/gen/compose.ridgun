@@ -79,6 +79,7 @@ fn :: loops taken LlWhole LFn => LoopsTaken
 fn :: function housed LlWhole LFn => LoopsTaken
       function housed wh f =  (loops taken wh f) -> (a => LoopsTaken (housed (lwh_entries wh) ByLlvm (ap_fn a)) ((ap_loops a) map (g => housed (lwh_entries wh) ByLlvm g)))
 
--- The functions of a program for WebAssembly, at their places in the module of the runtime, the start last.
+-- The functions of a program for WebAssembly, at their places in the module of the runtime, the start last. Each is let go when its code is written, so the
+-- words and the code of a program are never whole at one time: what is asked of all of them, their places, is asked before.
 fn :: web bodies WebOffer Entries Words LinkName => WebCode
-      web bodies offer t ws m =  (places given offer t ws) -> (wp => WebCode (((words_fns ws) map (f => web function (wbp_names wp) t (housed t ByWasm f))) :: [start function (wbp_names wp) m]) wp)
+      web bodies offer t ws m =  (places given offer t ws) -> (wp => WebCode ((spent each (words_fns ws) (f => web function (wbp_names wp) t (housed t ByWasm f))) :: [start function (wbp_names wp) m]) wp)

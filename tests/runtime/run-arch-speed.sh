@@ -1,4 +1,5 @@
 #!/bin/sh
+# @clocked
 # @tests TS-COMP-034
 # aspect: speed, result, targets
 # FR-COMP-034 AC-2 and AC-4 (FINDINGS E486, ASSUMPTIONS A184): SHA-256 of 4 000 bytes and AES-256 in

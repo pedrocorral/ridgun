@@ -221,9 +221,13 @@ fn :: handed by RowDoes Int => [Int]
       handed by does n =  (int seq 0 n) filter (j => does_crosses does or sent at (does_message does) j)
 
 -- The operands of a call of n operands that have one holder more after it though the row leaves them to who calls: those it hands to another
--- thread, and those that may lie in what it gives.
+-- thread, and those that may lie in what it gives or in another operand.
 fn :: shared operands Builtin Int => [Int]
-      shared operands b n =  (handed by (bi_does b) n) :: ((int seq 0 n) filter (j => (returned types b j) != []))
+      shared operands b n =  (handed by (bi_does b) n) :: ((int seq 0 n) filter (j => (outliving types b j) != []))
+
+-- The types as which operand j may lie in something that outlives the call: what the row gives, or another operand it wrote it into.
+fn :: outliving types Builtin Int => [RowType]
+      outliving types b j =  (returned types b j) :: (put types b j)
 
 -- The types as which operand j may lie in what the row gives: that value itself (the one `list nth or` is given for a list too short), or a part of it (the
 -- item `:` puts before a list). The types of the row say it, so a row added needs no word of its own; of one whose types stage 5 says (A129) every operand
@@ -233,10 +237,43 @@ fn :: returned types Builtin Int => [RowType]
         | bi_types b == [] => [WAny]
         | otherwise => flat ((bi_types b) map (f => shared types f j))
 
--- The operands of a call of n operands whose parameter is owned as they may lie in what the row gives: of a type of `whole types` none is asked for, or
--- each number and each text given to `+` would be owned for nothing.
+-- The types as which operand j may lie in another operand after the call: the value a row writes at a place of a region, the message it puts in a queue.
+-- The types say it here too: what it is written into is made of values of its type, and can be written (`is written through`). A list an item is looked for in
+-- holds nothing more.
+fn :: put types Builtin Int => [RowType]
+      put types b j =  flat ((bi_types b) map (f => types put f j))
+
+-- The same of one type of the row: operand j against what each other operand is made of. Nothing is written into a function.
+fn :: types put RowType Int => [RowType]
+      types put (WFun ts _) j =
+        beside = ((with places ts) filter (kt => (place index kt) != j and is written through (place item kt))) map (kt => place item kt)
+        flat (beside map (o => flat ((types within o) map (p => flat ((type of operand ts j) map (t => types shared p t))))))
+      types put _ _ =  []
+
+-- Whether a value of the type is written where it lies, so that a row may put another in it and give nothing back: a tensor, and what a value stands for
+-- between threads (`TypeLives`: a queue, the place of a reply, a block of results, a region of a tensor). Any other value is as it was made.
+fn :: is written through RowType => Bool
+      is written through t =  t ->
+        | WTensor _ _ => True
+        | WNamed w _ => is thread type w
+        | WList _ => False
+        | WTuple _ => False
+        | WRest _ => False
+        | WFun _ _ => False
+        | WOneOf _ => False
+        | WInt => False
+        | WReal => False
+        | WChar => False
+        | WString => False
+        | WBool => False
+        | WUnit => False
+        | WVar _ => False
+        | WAny => False
+
+-- The operands of a call of n operands whose parameter is owned as they may lie in what the row gives, or in another operand: of a type of `whole types`
+-- none is asked for, or each number and each text given to `+` would be owned for nothing.
 fn :: lent back Builtin Int => [Int]
-      lent back b n =  (int seq 0 n) filter (j => list any (returned types b j) (t => not (list contains (whole types) t)))
+      lent back b n =  (int seq 0 n) filter (j => list any (outliving types b j) (t => not (list contains (whole types) t)))
 
 -- The types of whose values the build takes no block apart and writes none again: unit, a number, a character, a truth value, a text.
 fn :: whole types => [RowType]
@@ -412,7 +449,7 @@ fn :: first operand over RowType => RowOver
 fn :: row told Int RowOver => Maybe Int
       row told k over =  (row over k, row scalar k) ->
         | (OverAny, Some _) and over == OverReals and asks same k => Nothing
-        | (OverAny, Some o) => listed for (o, over) rows of scalars
+        | (OverAny, Some o) => row working o over
         | otherwise => Nothing
 
 -- Whether row k asks if two values are the same, or if they are not.
@@ -926,7 +963,11 @@ fn :: left decides ScalarOp => Maybe Bool
 -- The row of the registry of scalar operation o on whole numbers. A stage that writes an operation of
 -- its own on words (16 R18, the test of a turn) names it so, never by its spelling.
 fn :: row carrying ScalarOp => Maybe Int
-      row carrying o =  listed for (o, OverInts) rows of scalars
+      row carrying o =  row working o OverInts
+
+-- The row of scalar operation o on operands of what `over` says, by which a stage names an operation it writes of its own: whole numbers, or two texts.
+fn :: row working ScalarOp RowOver => Maybe Int
+      row working o over =  listed for (o, over) rows of scalars
 
 -- Each scalar operation with what its operands are, and the number of its row: worked out once, for
 -- the optimiser asks it at every loop.
@@ -1580,7 +1621,11 @@ fn :: argument word => String
 -- What both readers say of a parameter of a lambda that is no name, `_` or tuple of them (ADR-0040
 -- point 1): the grammar of a lambda, said in one place.
 fn :: lambda parameter text => String
-      lambda parameter text =  "a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | otherwise => ...)'; '(A => B)' is a type"
+      lambda parameter text =  "a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | otherwise => ...)'; " + signature type text
+
+-- Where a function type may stand, for whoever wrote one as a value.
+fn :: signature type text => String
+      signature type text =  "a function type '(A => B)' is written in a signature"
 
 -- The words the grammar reads wherever they stand: the operators written with a word, the option
 -- no condition guards and the word before a local that changes. Such a word names nothing: no

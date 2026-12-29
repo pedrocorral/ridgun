@@ -958,7 +958,7 @@ fn :: element stored Frame MElem LAddr LOperand LOperand => [A64Ins]
 
 -- What the generator asks of this processor, a function for each form of L.
 fn :: a64 target code => TargetCode A64Ins
-      a64 target code =  TargetCode (fr k e => set code fr k e) (fr a v => word stored fr a v) (fr el a i v => element stored fr el a i v) (l => [JumpTo l]) (fr c truth l => test code fr c truth l) (fr k o a b truth l => fit code fr k o a b truth l) (fr => entered fr) (fr c xs r => call code fr c xs r) (fr v => return code fr v) (fr c xs => tail code fr c xs) [Stop]
+      a64 target code =  TargetCode (fr k e => set code fr k e) (fr a v => word stored fr a v) (fr el a i v => element stored fr el a i v) (l => [JumpTo l]) (fr c truth l => test code fr c truth l) (_ ins => ins) (fr k o a b truth l => fit code fr k o a b truth l) (fr => entered fr) (fr c xs r => call code fr c xs r) (fr v => return code fr v) (fr c xs => tail code fr c xs) [Stop]
 
 -- The start the runtime calls (C, no operand): it calls the program's `main`, by its name, and returns.
 fn :: start code CodeName => [A64Ins]

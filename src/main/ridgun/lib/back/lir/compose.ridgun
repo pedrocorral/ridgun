@@ -139,11 +139,13 @@ fn :: housed Entries Generator LFn => LFn
 fn :: homed Entries [RegFile] LFn => LFn
       homed t files f =  f -> (g => moves joined t files g) -> (g => slots housed t files g) -> (h => faults first (turns broken (shd_was h) (shd_numbers h)) (shd_fn h)) -> (g => calls saved t files g)
 
--- What the verifier of L finds in every function.
+-- What the verifier of L finds in every function: in it and in those made of its loops, and of its elements as it was laid out.
 fn :: laid faults Rows Signed Words SymNames => [Diag]
       laid faults r sd ws name =
         t = runtime entries r sd
-        (words_fns ws) each (f => (laid parts f) each (g => l faults name g (verify l (e => entry use t e) g)) -> flat) -> flat
+        astray = (words_fns ws) each (f => l faults name f (elements astray f)) -> flat
+        broken = (words_fns ws) each (f => (laid parts f) each (g => l faults name g (verify l (e => entry use t e) g)) -> flat) -> flat
+        broken :: astray
 
 -- The text of L: every function, its slots in a frame as a generator that offers no register has them
 -- (back/lir/homes), then the pool, an entry a line.
@@ -163,7 +165,7 @@ fn :: names linked Rows Words => Words
       names linked r ws =  (pool keyed r ws) -> ((keys, pool) => Words (spent each (words_fns ws) (f => l named (l => link renamed r keys pool l) f)) (pool linked r keys pool ws))
 
 -- The text each module is hashed by, and the number of each entry of the pool made with them.
-fn :: pool keyed Rows Words => (KeyMap Int String, KeyMap Int Int)
+fn :: pool keyed Rows Words => (KeyMap Int String) (KeyMap Int Int)
       pool keyed r ws =  (module keys r) -> (keys => (keys, pool numbers r keys ws))
 
 -- Two functions of the program, or two entries of the pool, whose link numbers meet.

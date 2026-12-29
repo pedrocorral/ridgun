@@ -32,18 +32,18 @@ import front.meaning.signing
 type EntryKind = EntryWord | EntryBlock
 
 -- What an entry does with the holder of an operand: it leaves it to who calls (`HolderLeft`), and may make one more for what it
--- keeps or gives (`HolderShared`: after the call the value may have two), or it takes it (`HolderTaken`; of a block of items, those of the items): the value goes into
--- what the entry makes, or it is let go. The row says it from the rule stage 8 gives the holder by (`part take`,
+-- keeps or gives (`HolderShared`: after the call the value may have two). Or the holder is the entry's: it takes it (`HolderTaken`), and lets it go or gives the
+-- value back where the types of the row say; or it stores it (`HolderStored`; of a block of items, those of the items), in what it makes or writes or with the runtime. The row says it from the rule stage 8 gives the holder by (`part take`,
 -- `element take`, the takes of a row of the registry), and the runtime does what the row says (tests/runtime/takes.py).
 -- A number of the machine, which is no value, has none (`NoHolder`): a count, a kind of element, a real in its 64 bits.
-type OperandHolder = NoHolder | HolderLeft | HolderShared | HolderTaken
+type OperandHolder = NoHolder | HolderLeft | HolderShared | HolderTaken | HolderStored
 
 -- What a way of taking an operand does with its holder.
 fn :: holder by Take => OperandHolder
       holder by t =  t ->
         | Borrowed => HolderLeft
         | Reused => HolderTaken
-        | Stored => HolderTaken
+        | Stored => HolderStored
 
 -- An entry: its name, what it does with each operand (the last one the rest of them as one tuple when
 -- `entry_rest`), the kind of its result. What a row of the registry does (waits, acts, stops) is
@@ -216,7 +216,7 @@ fn :: entry row LayoutCall => EntryRow
         | RegionLike => EntryRow "region_like" [NoHolder, HolderLeft, HolderLeft] False (Some EntryBlock) LeavesChanged
         | RegionStacked => EntryRow "region_stacked" [NoHolder, HolderLeft, HolderLeft] False (Some EntryBlock) LeavesChanged
         | RegionRead => EntryRow "region_read" [HolderLeft, HolderLeft] False (Some EntryWord) LeavesChanged
-        | RegionWrite => EntryRow "region_write" [HolderLeft, HolderLeft, HolderLeft] False (Some EntryWord) LeavesKept
+        | RegionWrite => EntryRow "region_write" [HolderLeft, HolderLeft, HolderShared] False (Some EntryWord) LeavesKept
         | RestTaken => EntryRow "list_rest_taken" [HolderTaken, NoHolder] False (Some EntryWord) LeavesChanged
         | ListOwned => EntryRow "list_owned" [HolderLeft, NoHolder] False (Some EntryWord) LeavesChanged
         | ListEnded => EntryRow "list_ended" [HolderTaken, NoHolder] False Nothing LeavesChanged
@@ -226,11 +226,19 @@ fn :: entry row LayoutCall => EntryRow
         | DecNumber => EntryRow "number_dec" [HolderTaken] False Nothing LeavesKept
         | BoxNumber => EntryRow "number_boxed" [NoHolder] False (Some EntryWord) LeavesKept
         | GetElem e => EntryRow "tensor_get_{element word e}" [HolderLeft, HolderLeft] False (Some EntryWord) LeavesChanged
-        | SetElem e => EntryRow "tensor_set_{element word e}" [HolderLeft, HolderLeft, holder by (element take e)] False (Some EntryWord) LeavesChanged
+        | SetElem e => EntryRow "tensor_set_{element word e}" [HolderLeft, HolderLeft, holder written e] False (Some EntryWord) LeavesChanged
         | LiteralTensor e => EntryRow "tensor_literal_{element word e}" [HolderLeft, holder by (element take e)] False (Some EntryBlock) LeavesChanged
         | ZerosTensor e => EntryRow "tensor_zeros_{element word e}" [HolderLeft] False (Some EntryBlock) LeavesChanged
         | FilledTensor e => EntryRow "tensor_filled_{element word e}" [holder by (element take e), HolderLeft] False (Some EntryBlock) LeavesChanged
         | WidenTo e => EntryRow "at_width_{element word e}" [HolderShared] False (Some EntryWord) (after width e)
+
+-- What the write of an element of kind e does with the holder of the value: a tensor of values takes it; one of numbers reads it, but the tensor may be
+-- of values where the build did not know it, and then keeps the value with one holder more.
+fn :: holder written MElem => OperandHolder
+      holder written e =  (element take e) ->
+        | Borrowed => HolderShared
+        | Reused => holder by Reused
+        | Stored => holder by Stored
 
 -- The entries of the table that are not one for each kind of element, in the order of their numbers.
 fn :: plain layout calls => [LayoutCall]
@@ -334,14 +342,11 @@ fn :: row holders Int Int => [OperandHolder]
 -- What a row does with the holder of one operand, by how it is held in the call, how the template takes it, and whether it may have one
 -- holder more after the call.
 fn :: operand holder PlaceKind (Maybe Take) Bool => OperandHolder
-      operand holder kind take more =  (kind, take) ->
-        | (IsReal, _) => NoHolder
-        | (_, Some Reused) => holder by Reused
-        | (_, Some Stored) => holder by Stored
-        | otherwise =>
-          more ->
-            | True => HolderShared
-            | False => HolderLeft
+      operand holder IsReal _ _ =  NoHolder
+      operand holder _ (Some Reused) _ =  holder by Reused
+      operand holder _ (Some Stored) _ =  holder by Stored
+      operand holder _ _ True =  HolderShared
+      operand holder _ _ False =  HolderLeft
 
 -- The signature of a row: its own, or the first of its choices (an operator has one for each kind
 -- of operands; all take as many).
@@ -395,7 +400,7 @@ fn :: symbol part Int => String
         | (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or (c >= 48 and c <= 57) or c == 95 => char from code c
         | otherwise => "x" + (byte in hex c)
 
--- What the line of an entry says of its operands: those it takes, those it may share and those with no holder, by their places.
+-- What the line of an entry says of its operands: those it takes, those it stores, those it may share and those with no holder, by their places.
 fn :: taken text [OperandHolder] => String
       taken text hs =  str join ((with places hs) map (p => taken at p)) ""
 
@@ -403,12 +408,13 @@ fn :: taken text [OperandHolder] => String
 fn :: taken at (Int, OperandHolder) => String
       taken at (j, h) =  h ->
         | HolderTaken => " takes {j}"
+        | HolderStored => " stores {j}"
         | HolderShared => " shares {j}"
         | NoHolder => " number {j}"
         | HolderLeft => ""
 
 -- One line for each entry by its number: the number, the symbol, the operands (`...` when the last
--- takes the rest), the place of each whose holder it takes and of each that has none, whether it gives a value, and what it leaves of the registers of who calls it.
+-- takes the rest), the place of each whose holder it takes or stores and of each that has none, whether it gives a value, and what it leaves of the registers of who calls it.
 fn :: table text Entries => String
       table text t =  str join ((key map pairs (en_rows t)) map (p => entry line p)) (char from code 10)
 

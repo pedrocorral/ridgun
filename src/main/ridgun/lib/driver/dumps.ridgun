@@ -259,4 +259,8 @@ fn :: web words WordsLine => Out Diag String
 
 -- Each function as its bytes; what the module has no room for, or does not have, is said, and then none is shown.
 fn :: web shown RuntimeRead WebCode => Out Diag String
-      web shown rr code =  (additions held rr code) give (_ => str join ((wbc_fns code) map (w => body in hex (wn_entries (wbp_names (wbc_places code))) w)) "\n")
+      web shown rr code =  (additions held rr code) give (_ => bodies in hex code)
+
+-- The code of each function in digits, given up as its line is written.
+fn :: bodies in hex WebCode => String
+      bodies in hex (WebCode made places) =  str join (spent each made (w => body in hex (wn_entries (wbp_names places)) w)) "\n"

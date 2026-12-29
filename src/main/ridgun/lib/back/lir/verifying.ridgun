@@ -10,6 +10,7 @@ import common.span
 import common.map
 import common.diag
 import common.compose
+import common.graph
 import front.meaning.spelling
 import middle.lower.mir
 import back.runtime.entries
@@ -20,6 +21,46 @@ fn :: verify l (RuntimeSym => Maybe EntryUse) LFn => [String]
       verify l used f =
         seen = stmts seen (LScope f used False MapEmpty MapEmpty) (seen from (params set f)) (lfn_body f)
         list reverse (ls_faults seen)
+
+-- What reads or writes an element of a tensor at an address that comes from the data of none. Such a loop is taken out and written once for each
+-- level of the processor (`elem site`), so a word of another block read as an element says of its loop what is not true. It is asked of a function as
+-- layout gives it: a loop taken out is handed its addresses as words.
+fn :: elements astray LFn => [String]
+      elements astray f =  (l sites (lfn_body f) (s => elem site s)) ->
+        | [] => []
+        | (b:bs) =>
+          held = slots from data (lfn_body f)
+          (([b] :: bs) filter (a => not (from data held a))) map (a => astray said a)
+
+fn :: from data (KeyMap Int ()) LOperand => Bool
+      from data held (FromSlot k) =  key map has held k
+      from data _ (Imm _) =  False
+      from data _ (AddrOf _) =  False
+
+fn :: astray said LOperand => String
+      astray said a =  "an element of a tensor is read or written at {base told a}, which is the address of the data of no tensor"
+
+fn :: base told LOperand => String
+      base told (FromSlot k) =  "s{k}"
+      base told (Imm n) =  "{n}"
+      base told (AddrOf _) =  "a place of the pool"
+
+-- The slots that hold the address of the data of a tensor, or one counted from it, on some way of the function.
+fn :: slots from data [LStmt] => KeyMap Int ()
+      slots from data ss =
+        reads = l sites ss (s => data read s)
+        moves = (l sites ss (s => address moved s)) fold (acc jk => key map grouped acc (first of pair jk) (second of pair jk)) MapEmpty
+        (closure from reads (k => k) (number order) (_ k => k) (k => key map group moves k)) fold (acc k => key map put acc k ()) MapEmpty
+
+fn :: data read LStmt => [Int]
+      data read (Set k (Load DataOfTensor _)) =  [k]
+      data read _ =  []
+
+-- The slots an address goes on from, each with the slot it goes to: a copy, and a sum with a number of bytes.
+fn :: address moved LStmt => [(Int, Int)]
+      address moved (Set k (Plain a)) =  (operand slots a) map (j => (j, k))
+      address moved (Set k (Op Add a b)) =  ((operand slots a) :: (operand slots b)) map (j => (j, k))
+      address moved _ =  []
 
 -- The faults of a function of L, each an internal error of stage 9 at the place of the declaration
 -- its function comes from; a function named as data of the pool is itself the fault.

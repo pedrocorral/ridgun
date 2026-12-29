@@ -395,20 +395,32 @@ text   | ByMode m j => param owned (mp_names (ow_program env)) (ow_modes env) m 
 left   | ByMode m j => (param owned (mp_names (ow_program env)) (ow_modes env) m j) and STANDS
 fails  owning: one given to a function that keeps it may have two
 rule   R13: a value the runtime keeps has one holder more
-in     holders
+in     handling
 text   | RuntimeKeeps => True
 left   | RuntimeKeeps => STANDS
 fails  owning: one handed to another thread may have two
 rule   R13: a value that may lie in what a row gives has one holder more
-in     handling
-text   (handed by (bi_does b) n) :: (lent back b n)
-left   (handed by (bi_does b) n) :: ((lent back b n) filter (_ => STANDS))
+in     common/builtins
+text   shared types (WFun ts r) j =  flat ((type of operand ts j) map (t => types shared r t))
+left   shared types (WFun ts r) j =  flat ((type of operand ts j) map (t => (types shared r t) filter (_ => STANDS)))
 fails  owning: the value given for a list too short may be what the row gives: it may have two
-rule   R13: a value an entry takes a holder made for has one holder more
-in     holders
-text   | LentFirst => True
-left   | LentFirst => STANDS
-fails  owning: one the row is given a holder made for may have two
+fails  owning: a row that takes an operand says by its types where it may lie after
+rule   R13: a value a row writes into another operand has one holder more
+in     common/builtins
+text   outliving types b j =  (returned types b j) :: (put types b j)
+left   outliving types b j =  (returned types b j) :: ((put types b j) filter (_ => STANDS))
+fails  owning: a value written at a place of a region has two holders after it: the tensor keeps one
+fails  owning: the verifier refuses a value let go as its only holder after it was written in a region
+rule   R13: a row puts nothing in a value that is as it was made
+in     common/builtins
+text   (kt => (place index kt) != j and is written through (place item kt))
+left   (kt => (place index kt) != j and (is written through (place item kt) or GONE))
+fails  owning: one given beside a list may not: a list is as it was made
+rule   R13: an operand that may lie in no other has no holder more
+in     common/builtins
+text   put types b j =  flat ((bi_types b) map (f => types put f j))
+left   put types b j =  EITHER (flat ((bi_types b) map (f => types put f j))) [WAny]
+fails  owning: the region written has the one it had
 rule   R13: a value none of which lies in what a row gives has no holder more
 in     common/builtins
 text   | otherwise => flat ((bi_types b) map (f => shared types f j))
@@ -432,9 +444,9 @@ text   (place holds vf q (t => always parts t))
 left   ((place holds vf q (t => always parts t)) and STANDS)
 fails  owning: a list, a record, a tensor and a region written into a text have one holder after it
 rule   R13: a value counted up has one holder more
-in     holders
-text   holder takers _ (Inc a) =  [a]
-left   holder takers _ (Inc a) =  [a] filter (_ => STANDS)
+in     handling
+text   more held _ (Inc a) =  [a]
+left   more held _ (Inc a) =  [a] filter (_ => STANDS)
 fails  owning: one counted up has two
 rule   R13: a block used again is its holder
 in     holders

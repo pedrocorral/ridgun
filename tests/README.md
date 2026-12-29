@@ -23,13 +23,13 @@ Every expected value comes from the language's own documents, and each case says
 
 ## Before a compiler is installed
 An install is of a binary: every check asked for ran on those very bytes, or the compiler is not installed.
-- `sh tests/checked.sh <record> <name> <binary> <command>...` runs one check. It writes the SHA-256 of the binary, the exit status and each line that fails to the record, and ends with the status of the check.
+- `sh tests/checked.sh <record> <name> <binary> <command>...` runs one check. It writes the SHA-256 of the binary, the exit status and each line that fails to the record, and ends with the status of the check. The name of a group is taken only by its whole script; a part of one is written under another name, which an install that asks for the group does not know.
 - `sh tests/may-install.sh <version> <binary> <record> <asked> tests/known-to-fail.txt <changed>` reads the record. <changed> holds the paths the version changes: each group `tests/before-install.txt` gives for them is asked for, or left by a line `left <groups> until <version>: <why>`. That later version asks for them, or is not installed. It refuses when a check asked for never ran on these bytes, did not come to its end, or has a line that fails and is not in `tests/known-to-fail.txt`.
 - `tests/known-to-fail.txt` holds the lines that are known to fail, each with its row of `docs/compiler/FINDINGS.md`. They are said first: the compiler is installed with them open.
 - `sh tests/changed.sh units|cases <compiler> < <changed>` runs the unit files, or the cases, among the paths a version changes, and the cases `tests/known-to-fail.txt` leaves open. Its checks are written down as `changed-units` and `changed-cases`.
 - `tests/runtime/run-stage-texts.sh` reads every case and every unit file by the version before and by the new one, and asks that the text of stage 6s is the same. A program that reads otherwise has its line in `tests/installed/<version>.texts`: its path, a row of `docs/compiler/FINDINGS.md` and why.
 - `sh tests/peaks.sh <installed compiler> <new compiler>` holds the peak of memory of each form of `run-points.sh` against that of the compiler installed: one KB more fails.
-- `sh tests/selfbuild.sh <installed compiler> <new compiler>` holds the instructions, the time and the peak of memory of the compiler that compiles itself, without the time of LLVM, against those of the compiler installed.
+- `sh tests/selfbuild.sh <installed compiler> <new compiler>` holds the instructions, the time and the peak of memory of the compiler that compiles itself against those of the compiler installed: the build by LLVM that makes `bin/ridgunc`, without the time of LLVM, and the code for wasm32.
 - `tests/installed/` holds the record of each version that was installed, and what was asked of it. That of 1.1.68.188 is refused: its checks had run on an earlier build.
 
 ## A case
