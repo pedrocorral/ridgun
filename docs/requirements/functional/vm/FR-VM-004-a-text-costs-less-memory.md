@@ -1,7 +1,7 @@
 ---
 id: FR-VM-004
 title: A text costs less memory: block sizes between the powers of two, then one block for a text
-status: implemented
+status: approved
 priority: should
 created: 2026-11-27
 updated: 2026-12-29
@@ -25,4 +25,5 @@ related: [ADR-0013, ADR-0022]
 | AC-10 to AC-13 | Step A: AC-10 and AC-11 by the cases (all pass); AC-12 and AC-13: see TASK-0115 for the gate and the reader. Step B: the same cases pass on the three back ends; an independent reader compared 21 programs with 1.0.97 (ADR-0022). |
 
 ## History
-- 2026-12-29: set to `implemented` with 1.1.69.0 in `bin/` (commit 0b25f96c). Read by the requirements session in the record of the install, `tests/installed/1.1.69.0.txt`, on the installed bytes: the group `memory-of-texts` of the gate (0 lines fail, 3 hold) and the group `checks` (0 fail, 68 hold). The cases were not run again by that session.
+- 2026-12-29: back to `approved` the same day: no code carries `@implements FR-VM-004`, and the check of the documents asks for it before `implemented`. It is set again when the mark is in the code. What was read stays true:
+- 2026-12-29: its tests hold with 1.1.69.0 in `bin/` (commit 0b25f96c). Read by the requirements session in the record of the install, `tests/installed/1.1.69.0.txt`, on the installed bytes: the group `memory-of-texts` of the gate (0 lines fail, 3 hold) and the group `checks` (0 fail, 68 hold). The cases were not run again by that session.
