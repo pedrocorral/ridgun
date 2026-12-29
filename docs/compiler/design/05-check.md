@@ -177,34 +177,55 @@ not stored by a key.
   set after it is the union of the sets of its arms. A use of a sent local is a `Diag` at the use
   that points at the send.
 
-### The place of each `||` line (`places`)
+### The place of each `||` line (`placing`)
 (decided 2026-12-29 by the design session with the owner's yes; not built yet; FR-COMP-003, FR-COMP-047 point 17; for 1.1.70.0)
+
+The module is `placing` and not `places`: a function may not begin with the name of a module it
+imports (ADR-0028). Beside it stand `reaching` (how the code of one function is read, given the
+marks) and `meetings` (the walk of the lines and the refusals).
 
 From 1.1.70.0 a `||` line is a value with no fixed moment: it is computed once at most, between
 the start of the code it serves and its first use, and not on a path that does not use it. No
 stage is added and no type changes: `Par binds body` stays in N and T. This check gives one fact
-by node, **the place of each bind**: where it is computed. Stage 7 reads it (06).
+by node, **the places of each bind**: where it is computed. Stage 7 reads it (06).
 
-One walk from the body down, for each bind:
+A place of a bind is a node that every path through it reads the bind at. One path may meet
+several places of one bind: the first computes, and stage 7 knows at each which it is (06, the
+joins). The walk, for each bind:
 - a part with no use of the bind: no place;
-- a conditional (a `Match`, the right side of `and` and `or`) whose condition does not use it: the
-  places in each branch that uses it;
-- a sequence: when one item alone uses it, the places inside that item; else before the first
-  item that uses it;
-- a lambda, a repetition, or any other node that uses it: before that node. So a bind is never
-  computed again at each turn or each call.
+- a choice is a chain of its conditions: a bind that a condition reads is placed before that
+  condition, not before the choice. An arm that reads a bind its condition computed gets it;
+- a conditional whose condition does not use it: the places in each branch that uses it;
+- a sequence: the places inside each item that uses it. What comes after an item with several
+  ways is a join (06);
+- a lambda, a repetition, an expression that runs as one thing: before that node. So a bind is
+  never computed again at each turn or each call.
 A use by another bind counts at the places of that bind; the binds are taken users first, by the
-graph `safety` builds. A bind with no place is not computed.
+graph `safety` builds. A bind with no place is not computed. Binds that every path from a place
+reads are placed with it, so that they can run together; a bind that acts is never moved so: it
+stays at its first use.
 
-The same check says the refusals, with the marks of this stage (`acts`, `writes p`, the mutable
-places of `safety`):
+(First written here, the same day, as "a sequence: before the first item that uses it". With two
+items that each use the bind under a condition, that computed it on a path that uses it nowhere,
+which FR-COMP-003 forbids.)
+
+The same check says the refusals, with the marks of this stage (`acts`, `writes p`, what a
+function given as a parameter does, the mutable places of `safety`) and with what the row of a
+built-in says it reaches: nothing, a read of the outside, a change of the outside, a change of
+what it is given. All these are the marks of this stage and the rows of the registry: no second
+set of facts answers "does this call write".
 1. Something evaluated before a place of the bind, on a path to it, changes what the bind reads,
    or reads or changes what the bind changes. Two places the marks cannot tell apart are one
-   place, and everything outside the program is one place.
+   place, and everything outside the program is one place. Two reads of the outside change
+   nothing, so they are no conflict.
 2. Two binds that act stand at the same place and neither uses the other: they have no order.
 3. The code has one `||` line and no other, and its place is the start of that code: there is
    nothing to choose (FR-COMP-003 AC2f). A chain of several lines is not this case.
+4. A bind acts and nothing uses its value: it has no place, so it would never act.
 Each is a `Diag` at the line, which says to write it as a plain line.
+Whether a message to an agent (a send, an ask, a wait) counts for refusals 1 and 2 is the
+language and is open with the owner (asked 2026-12-29). Until their word it does not count, as
+before 1.1.70.0.
 
 **Not chosen:** a step from T to T that moves each bind to its place before the lowering. It makes
 two forms of T, placed and not placed, that no type tells apart. A mark "computed or not" tested

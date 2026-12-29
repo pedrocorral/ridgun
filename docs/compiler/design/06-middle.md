@@ -75,11 +75,16 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
   runtime call that takes closures and gives their results (FR-COMP-001, FR-COMP-003). No function
   decides whether a group is worth a thread: its lines are offered, and a free worker takes them
   (16, R15). `||map` and `||filter` are the same rule.
-  From 1.1.70.0 (decided 2026-12-29, not built yet): the lowering reads the place of each bind
-  from the facts of stage 6 (05, `places`). At each place it lowers the binds placed there as the
-  group above, ordered by their dependencies, and then the node. Where the uses of a bind are in
-  separate branches its code is in each. A bind with no place gets no code. The program makes no
-  test of whether a bind was computed and keeps nothing to compute it later.
+  From 1.1.70.0 (decided 2026-12-29, not built yet): the lowering reads the places of each bind
+  from the facts of stage 6 (05, `placing`). At a place it lowers the binds placed there and not
+  yet computed on the way to it, as the group above, ordered by their dependencies, and then the
+  node. A bind with no place gets no code. The program makes no test of whether a bind was
+  computed and keeps nothing to compute it later: **a join** (what comes after the arms of a
+  choice, after the exits of `and` and `or`, after an item of a sequence with several ways) is
+  one type, and its code is written once for each set of binds its ways come with. So on every
+  path the first use of a bind computes it and no later one does, and a bind computed by a
+  condition reaches the arm as a parameter of the join. The versions of a join are as many as the
+  sets that reach it, no more.
 - `Scope kind arg body` (`with timeout`, `with region`): enter, body, leave on every way out; the ways
   out are the `Ret`s and `Jump`s of the body, found by the fold.
 
