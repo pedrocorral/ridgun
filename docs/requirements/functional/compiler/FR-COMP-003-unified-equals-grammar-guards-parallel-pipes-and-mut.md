@@ -47,8 +47,10 @@ Blocks, conditions, parallel lines and variable bindings follow one syntax, unde
    - **From 1.1.70.0, `||` is conditional and lazy parallelism** (owner, 2026-12-29): a `||` line
      is a value with no fixed moment. It may run at the same time as others, it runs after the
      lines whose values it needs, and it runs only if its value is needed. So:
-     - a `||` line may stand after the code that uses its value: its place in the block says
-       nothing about when it runs;
+     - a `||` line may stand after the code that uses its value, or before it: its place in the
+       block says nothing about when it runs, and the two ways of writing are the same program.
+       `||` lines written before the alternatives that use them are computed only where they are
+       used;
      - its indentation says what it serves: under an alternative or an expression, that one only;
        at the column of the body of a function, the whole function;
      - one `||` line alone is valid;
@@ -213,6 +215,9 @@ fn :: charge_order Payment => Int
   writes an element of that tensor, when it is compiled, then the build stops and the message says
   to write it as a plain line. Given the same line where no code it serves writes that tensor,
   then it builds.
+- AC2c2 (1.1.70.0): Given the function of AC2c written twice, with its `||` lines before the
+  alternatives and after them, when both are built, then the two programs give the same results
+  and neither computes a `||` line that the alternative taken does not use (seen as in AC2c).
 - AC2f (1.1.70.0): Given a function with one `||` line at the column of its body whose value the
   first condition of its alternatives reads, when it is compiled, then the build stops and the
   message names the line and says to write it as a plain line. Given the same line where the
@@ -246,6 +251,12 @@ fn :: charge_order Payment => Int
   some ("permitiría cierta optimización al pasar los términos iniciales a `||`"). That the
   compiler stops the build for the first case, and does not only say it, is the reading of the
   requirements session, as for AC2d. Groups of two or more `||` lines stay as decided.
+  The same day the owner asked whether the `||` lines written before the alternatives should be
+  taken as equivalent to those written after, and said yes to writing it ("Sí, añádela", AC2c2).
+  Why: it follows from "the place says nothing"; it is the form every program has today, which
+  goes on building and stops computing what a path does not use; and in a long function the
+  values read better before the code. Not chosen: `||` lines only after the code, which makes
+  every program of today be written again.
   Not chosen: a line with no mark indented under the expression it serves (a third kind of line
   for the same thing); a name in the middle of a pipe (`e -> name -> step`), talked over the same
   day and left undecided.

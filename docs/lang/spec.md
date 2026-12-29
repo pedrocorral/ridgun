@@ -1119,9 +1119,20 @@ mark says three things, and they are one idea:
 
 What follows from it:
 
-- **A `||` line may stand after the code that uses its value.** The place of a `||` line in its
-  block says nothing about when it runs. The plain way of writing is the conditions and what is
-  done first, and below them where each value comes from.
+- **A `||` line may stand after the code that uses its value, or before it: the two are the same
+  program.** The place of a `||` line in its block says nothing about when it runs. `||` lines
+  written before the alternatives that use them are computed only where they are used, as those
+  written after. The plain way of writing is the conditions and what is done first, and below
+  them where each value comes from; in a long function the values read better before.
+  ```ridgun
+  called n set ops b1 b2 b3 b4 b5 b6 =
+    || operand ops 1 -> a
+    || operand ops 2 -> b
+    | set == 0       => sys call n a b c d e f
+    | set == place 1 => sys call n b1 b c d e f     -- `a` is not computed here
+    | otherwise      => not formed                  -- nor `a` nor `b` here
+    ...
+  ```
 - **The indentation says what the line serves.** A `||` line under an alternative or an expression
   serves that alternative or expression only. A `||` line at the column of the body of a function
   serves the whole function.
@@ -1203,7 +1214,8 @@ compute it beside another. Three cases say it.
    `entry is function` above).
 
 Up to 1.1.69 the `||` lines stand before the line that uses their values (or under it), and every
-one of them is computed.
+one of them is computed. From 1.1.70.0 a program written so builds as it did, and its `||` values
+that a path does not use are no longer computed on that path.
 
 ### Named Parallel DAG Bindings (`|| expr -> var`)
 
