@@ -224,8 +224,8 @@ nothing again.
 
 **The depth of a call** (FR-COMP-051; decided 2026-12-29 by the design session with the owner's yes; not built yet; for 1.1.70.0) is the one check of
 writing that S cannot say, because S does not know which words are calls. It is one leaf: it
-reads the tree after stage 4 and the marks "written inside" of `Written` (04). A call adds one
-level over the deepest of its operands that are calls written inside it. A formula, a subscript
+reads the tree after stage 4 and the marks "given by a pipe" of `Written` (04). A call adds one
+level over the deepest of its operands that are calls and that no pipe gave it. A formula, a subscript
 and a constructor add no level and hide none.
 
 **Replaces:** `cover owner type` and the other guesses of a column's type; `cover captured`; the

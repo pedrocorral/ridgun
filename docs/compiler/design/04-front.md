@@ -249,10 +249,13 @@ known which words are calls. That fact has one home and one type: `Written`, fac
 by place, keyed as the facts by node of stage 6 are keyed (the number of the node). N does not
 change, and no other stage learns how a thing was written.
 
-- **An operand written inside its call** (FR-COMP-051). When a row is read, an operand that came as
-  a part of S (`InS`) and was read as a call is marked "written inside". An operand that a pipe
-  gave (`InPipe`, the value of `_`) is not. Stage 4 gives these marks with N, for the reading kept
-  only: a reading given up leaves nothing. Stage 4 holds no rule of style and reads no flag: the
+- **An operand given by a pipe** (FR-COMP-051). The value of a pipe enters a row in one place,
+  `read into` of `front/meaning/compose`: there its node is marked "given by a pipe". Every other
+  operand is written inside its call, with no mark: the operand of an operator is a segment and
+  never was a part of S of its own, so a mark on what is written inside would have several makers
+  and would miss it. (First written here, the same day, as a mark "written inside" on an operand
+  that came as `InS`; that did not fit the sources.) Stage 4 gives these marks with N, for the
+  reading kept only: a reading given up leaves nothing. Stage 4 holds no rule of style and reads no flag: the
   rule of depth is a leaf of `strictness` (05).
 - **A pair of parentheses that changes nothing** (FR-TOOL-001). This is an entry of its own in
   `front/meaning`, asked by the formatter and by nothing else; a build does not pay for it. It
