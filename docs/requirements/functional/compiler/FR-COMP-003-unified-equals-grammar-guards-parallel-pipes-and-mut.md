@@ -52,8 +52,10 @@ Blocks, conditions, parallel lines and variable bindings follow one syntax, unde
      - its indentation says what it serves: under an alternative or an expression, that one only;
        at the column of the body of a function, the whole function;
      - one `||` line alone is valid;
-     - a `||` line is a value that changes nothing. A line that writes, reads a file or changes a
-       state is a plain line, in its order; the compiler refuses it as a `||` line.
+     - a `||` line is a value that changes nothing, and that reads nothing the code it serves
+       may change (an element of a tensor or a `mut` variable that this code writes). A line that
+       writes, reads a file or changes a state, or that reads what is so changed, is a plain line,
+       in its order; the compiler refuses it as a `||` line.
 4. **Immutable-by-Default (`x = ...`), Explicit Mutable Variables (`mut x = ...`), and Lowercase
    Logical Operators (`and`, `or`, `xor`, `not`)**:
    - A binding `x = expr` without `mut` declares an immutable local variable. Reassigning an
@@ -201,6 +203,10 @@ fn :: charge_order Payment => Int
   index out of range).
 - AC2d (1.1.70.0): Given a `||` line that writes to a file or changes a tensor, when it is
   compiled, then the build stops and the message says to write it as a plain line.
+- AC2e (1.1.70.0): Given a `||` line that reads an element of a tensor, and code it serves that
+  writes an element of that tensor, when it is compiled, then the build stops and the message says
+  to write it as a plain line. Given the same line where no code it serves writes that tensor,
+  then it builds.
 - AC3: `mut x = ...` enables later `x = ...` reassignments in the same scope under `RMM2`, while
   reassigning a non-`mut` variable fails typechecking.
 
@@ -214,6 +220,10 @@ fn :: charge_order Payment => Int
   the conditions and what is done are read first, and a value an early alternative does not need
   is not computed (it took nested alternatives before). The condition that a `||` line changes
   nothing was put by the requirements session and taken by the owner ("Eso estaba pensando").
+  Later the same day the requirements session made its own condition tighter: a `||` line also
+  reads nothing that the code it serves may change. Found by writing dryfire in this form: a line
+  such as `st_(rax) -> old`, followed by a write to `st_(rax)`, gives two different values
+  according to when it runs, so it cannot be a line with no fixed moment (AC2e). Told to the owner.
   Not chosen: a line with no mark indented under the expression it serves (a third kind of line
   for the same thing); a name in the middle of a pipe (`e -> name -> step`), talked over the same
   day and left undecided.

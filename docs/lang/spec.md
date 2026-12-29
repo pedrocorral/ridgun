@@ -1126,9 +1126,15 @@ What follows from it:
   serves that alternative or expression only. A `||` line at the column of the body of a function
   serves the whole function.
 - **One `||` line alone is valid.** `||` does not say "several".
-- **A `||` line is a value that changes nothing.** A line that writes, reads a file or changes a
-  state needs its moment: it is a plain line, in its order. A plain line that ends in `-> name`
-  keeps its value for the lines after it.
+- **A `||` line is a value that changes nothing, and that reads nothing the code it serves may
+  change.** A line that writes, reads a file or changes a state needs its moment: it is a plain
+  line, in its order. So does a line that reads an element of a tensor, or a `mut` variable, that
+  the code it serves writes: read before the write and after it, it is two different values.
+  ```ridgun
+  st_(rax) -> old          -- a plain line: the next line changes what it reads
+  st_(rax) = old + 1
+  ```
+  A plain line that ends in `-> name` keeps its value for the lines after it.
 
 ```ridgun
 fn :: entry is function Tensor[U8] Int => Bool
