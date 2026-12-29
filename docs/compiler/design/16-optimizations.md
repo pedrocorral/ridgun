@@ -1170,6 +1170,14 @@ Why this rule and not another. Decided on 2026-12-20 (FINDINGS E472).
   and it speaks of what is written, not of what is read.
 - The kind read from the tensor at run time inside the loop: against 06 and FR-COMP-047 point 14.
 
+**The copies of a function have one table, and a copy says the type of each of its places**
+(decided 2026-12-29 by the design session with the owner's yes; not built yet; FINDINGS E1076, E1078). A copy made for kinds carries the type of each of
+its places; `kinds put`, `names agreed` and `moves typed` read it and work nothing out again. The
+copies made for a number of rows and the copies made for a known argument (R7, R17) are one table
+with one key, the function and what is known of it, and one function that asks whether a copy was
+made. A copy is made where a turn first asks for it and stays in the program. Which turn asks
+first changes nothing in what is built.
+
 **R18. What the start chooses is a version of a loop; in a version every operation is known.** Two
 choices are made when a program starts: the variant of an `arch` operation (FR-COMP-034 point 4)
 and the version of a loop (FR-COMP-031 point 8: plain, AVX2, AVX-512). They are one choice: code

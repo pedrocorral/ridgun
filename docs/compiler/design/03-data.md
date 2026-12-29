@@ -51,6 +51,11 @@ type Attrs   = exported: Bool, opaque: Bool, idem: Bool, arch: Bool, mut: Bool, 
   `words | signature | runtime symbol or inline operation | flags (waits, hands to a thread, acts) |
   how each parameter is taken (owned, borrowed), reuses k` (the last two: 16, R3),
   written once (ADR-0032 rule 1, ADR-0033), checked by the build against the exports of the runtime.
+  **Every fact of a built-in is a field of its row; no list of names stands beside the table**
+  (decided 2026-12-29 by the design session with the owner's yes; not built yet; FINDINGS E1075). In 1.1.69.0 what a row does (`acts`, `waits`,
+  `crosses`, what it sends) is a field, and three facts are still lists of names: the rows that
+  show their operands, those that read the place of a reply, and the network names a target
+  lacks. Each becomes a field of the row and the lists go.
 - Who may name a symbol is decided by where the naming file was read from, never by a name. The
   load says of each file where it was read (`Holder`), and the library the compiler carries
   inside it is `InCompiler`. The rows and the types that only that library may name (a block
@@ -211,6 +216,17 @@ type MBody = Let MVar MRhs MBody
            | Switch MAtom [MCase] (Maybe MBody)     -- on a tag, an Int, a Bool, an emptiness
            | Ret MAtom | TailCall MCallee [MAtom] | Stop MAtom       -- Stop: an internal error
 type MRhs  = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom]
+             -- Decided 2026-12-29, not built yet (FINDINGS E1079): **a call is one type**,
+             -- `MCall = the callee, the arguments, CallAsked`, with
+             -- `CallAsked = AskedBefore | NothingAsked`, and `Call` and `TailCall` each hold an
+             -- `MCall`. `AskedBefore` is on the call the entry of a copy makes after it asked
+             -- what the copy knows. The mark is of that call and goes with it wherever the entry
+             -- is opened; a pass that turns a `TailCall` into a `Call` moves the `MCall` whole,
+             -- so it cannot lose the mark. The verifier refuses any other call of the copy that
+             -- says less, and counts nothing. Not chosen: a second constructor of `MCallee`
+             -- (who is called and what was asked before are two facts, and a reader that forgets
+             -- the second constructor misses the call of the entry); a third field written on
+             -- `Call` and on `TailCall` (the pass between them copies it by hand).
            | Make MadeAs [MAtom] | Part Int MAtom   -- build a block of fixed parts, read part k
            | Closure Sym [MAtom] | Apply MAtom [MAtom]
            | Loop MLoop                             -- a fused loop: indices, reads, scalar body, writes
@@ -437,6 +453,13 @@ type LinkName = FnLink MName | ClosureLink MName Int | LoopIn LinkName Int | Poo
              -- count of the one made first, and the other read parts that were not there (FINDINGS
              -- E1019: a wrong answer by both generators since 1.1.68.158). The type now cannot
              -- say that fault, so the verifier of L has no rule for it.
+             -- Decided 2026-12-29, not built yet (FINDINGS E1080, E1081): **a statement carries
+             -- its number**, given by the pass that makes it from the next free number that the
+             -- `LFn` holds. The number says which statement it is, never where it stands: no
+             -- pass reads an order from it, and no pass counts the statements again (six files
+             -- do in 1.1.69.0, and a check asks that two of the counts agree). **The program of
+             -- L names its start**: no generator takes it to be the first part or the last
+             -- function.
 type LStmt = Set Slot LExpr | Store LAddr LOperand | CallRt RuntimeSym [LOperand] (Maybe Slot)
            | CallFn LinkName [LOperand] (Maybe Slot) | CallPtr LOperand [LOperand] (Maybe Slot)
            | Block Label [LStmt] | Repeat Label [LStmt] | If LCond [LStmt] [LStmt]

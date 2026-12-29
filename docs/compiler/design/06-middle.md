@@ -75,6 +75,11 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
   runtime call that takes closures and gives their results (FR-COMP-001, FR-COMP-003). No function
   decides whether a group is worth a thread: its lines are offered, and a free worker takes them
   (16, R15). `||map` and `||filter` are the same rule.
+  From 1.1.70.0 (decided 2026-12-29, not built yet): the lowering reads the place of each bind
+  from the facts of stage 6 (05, `places`). At each place it lowers the binds placed there as the
+  group above, ordered by their dependencies, and then the node. Where the uses of a bind are in
+  separate branches its code is in each. A bind with no place gets no code. The program makes no
+  test of whether a bind was computed and keeps nothing to compute it later.
 - `Scope kind arg body` (`with timeout`, `with region`): enter, body, leave on every way out; the ways
   out are the `Ret`s and `Jump`s of the body, found by the fold.
 

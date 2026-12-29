@@ -109,6 +109,10 @@ formatter; the round trip `print (parse x)` is a golden test.
 [(Sym, [SClause])]`, `[Diag]`. The driver gives a function `read : Path => Maybe Bytes`; this stage
 does no I/O itself.
 
+**The fields of a constructor stay in its row** (decided 2026-12-29 by the design session with the owner's yes; not built yet; FINDINGS E1081): the names of
+the fields of a constructor of the registry are in the row that 3b makes and are read from it in
+3d. Until then 3b lets them go and 3d finds them again.
+
 **3a. The graph of files (ADR-0036).** A worklist from the entry file. For each file not yet seen (by
 its normal path): lex, layout, parse; for each `Import` item find the file by **one** ordered search
 (the project root first, then the packages the build file declares: FR-COMP-028, FR-COMP-029); add the
@@ -236,10 +240,42 @@ use on every path; every `Callee` is a symbol of the table.
 of `rd read callee`; `unimported join`; `norm expr`; the lambda lifter (`desugar.ridgun`; in the parser up to 1.1.68.19); eight walks of
 each body in `resolve`; "as written" for a name not found.
 
+### What was written and N does not keep (`Written`)
+(decided 2026-12-29 by the design session with the owner's yes; not built yet; for 1.1.70.0)
+
+N holds no word, no group and no pipe (02), so two ways of writing one call give the same N. Two
+rules of 1.1.70.0 need a fact of the writing that only this stage knows, because only here is it
+known which words are calls. That fact has one home and one type: `Written`, facts of the writing
+by place, keyed as the facts by node of stage 6 are keyed (the number of the node). N does not
+change, and no other stage learns how a thing was written.
+
+- **An operand written inside its call** (FR-COMP-051). When a row is read, an operand that came as
+  a part of S (`InS`) and was read as a call is marked "written inside". An operand that a pipe
+  gave (`InPipe`, the value of `_`) is not. Stage 4 gives these marks with N, for the reading kept
+  only: a reading given up leaves nothing. Stage 4 holds no rule of style and reads no flag: the
+  rule of depth is a leaf of `strictness` (05).
+- **A pair of parentheses that changes nothing** (FR-TOOL-001). This is an entry of its own in
+  `front/meaning`, asked by the formatter and by nothing else; a build does not pay for it. It
+  takes the pairs of a row from the inside out, one at a time. A pair goes when the row without
+  it, and without the pairs already gone, is read as the same N, places aside. "The same N but for
+  places" is one function. The entry calls the reader of this stage; it has no table of operators
+  and no list of names of its own.
+
+**`||` lines wherever they stand** (FR-COMP-003, 1.1.70.0). The `||` lines of a block serve that
+block whether they stand before its code, after it, or under an alternative or an expression
+(then they serve that one). The builder gathers them into the one `Par binds body` of what they
+serve. Where they stood is writing and ends here: N says which values serve which code, and no
+moment. **A line that ends in several names** (`e -> k, p`; FR-COMP-014 point 3) is a `Let` with
+the pattern of a tuple, as `k, p = e` is.
+
 ## What the tools read
 `stable format` is `print` of S with the comments put back by span; it changes spaces and line breaks
-and nothing else (a change of code is a migration tool, run once and deleted), but one thing from
-1.1.70.0: it leaves out a pair of parentheses that changes nothing, so the program stays the same
-(FR-TOOL-001; owner, 2026-12-29). `ridgunc struct` reads
-the items of S and the call graph of N. `--strict` is a set of checks over S. None of them reads a
-line of text.
+and nothing else (a change of code is a migration tool, run once and deleted), but two things from
+1.1.70.0 (FR-TOOL-001; owner, 2026-12-29). It leaves out a pair of parentheses that changes
+nothing, so the program stays the same: which pairs those are it asks of stage 4 (`Written`,
+above), so it loads the imports of the file as `stable check` does, and a file whose names do not
+resolve, or that has a fault, keeps every pair. And it writes one empty line between a group of
+`|` lines and a group of `||` lines at the same column, which is spaces and line breaks.
+`ridgunc struct` reads the items of S and the call graph of N. `--strict` is a set of checks over
+S, and one over the tree with `Written` (the depth of a call, 05). None of them reads a line of
+text.

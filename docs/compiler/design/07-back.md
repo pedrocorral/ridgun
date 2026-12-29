@@ -17,6 +17,13 @@ generated from it, so the two cannot differ. No back end and no other stage writ
 numbers (today they are in `elf64.ridgun`, again as literals in `llvm.ridgun`, and again in the
 ARM64 stubs with another layout).
 
+**One table of the kinds of number** (decided 2026-12-29 by the design session with the owner's yes; not built yet; FINDINGS E1077). `repr` holds one
+table with a row for each kind of number: its word, its bytes, whether it has a sign, whether it
+is whole or real, whether a group of the processor has lanes of it, whether an element of a
+tensor keeps it. `common/builtins`, `front/check/givens` and `repr` itself read that table. In
+1.1.69.0 these facts stand in eight lists; the lists go, and none is kept worked out from the
+table.
+
 **A numeric tensor has one form, whatever its elements** (the design session, 2026-12-22, FINDINGS
 E624). A tensor is a block that holds the address of its data and then the size of each of its
 axes, a word each; the number of its axes is the size of that block. The data is a counted block
@@ -294,6 +301,10 @@ chosen:
 - Rule 3 as it was: every sum of `Int` in a function costs the values around it their registers.
 
 ## Stage 10 — select and encode (`back/gen/…`)
+**One function for each number the generators share** (decided 2026-12-29 by the design session with the owner's yes; not built yet; FINDINGS E1081): the
+forms of the lanes are one function and the number of the pool is one function, read by every
+generator. The start of the program is named by the program of L (03 §8).
+
 ### One table of selection
 L has few statements, and most are "operands, then a runtime entry". So instruction selection is
 written **once**, generic, over a small description that each target gives:

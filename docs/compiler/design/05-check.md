@@ -177,6 +177,39 @@ not stored by a key.
   set after it is the union of the sets of its arms. A use of a sent local is a `Diag` at the use
   that points at the send.
 
+### The place of each `||` line (`places`)
+(decided 2026-12-29 by the design session with the owner's yes; not built yet; FR-COMP-003, FR-COMP-047 point 17; for 1.1.70.0)
+
+From 1.1.70.0 a `||` line is a value with no fixed moment: it is computed once at most, between
+the start of the code it serves and its first use, and not on a path that does not use it. No
+stage is added and no type changes: `Par binds body` stays in N and T. This check gives one fact
+by node, **the place of each bind**: where it is computed. Stage 7 reads it (06).
+
+One walk from the body down, for each bind:
+- a part with no use of the bind: no place;
+- a conditional (a `Match`, the right side of `and` and `or`) whose condition does not use it: the
+  places in each branch that uses it;
+- a sequence: when one item alone uses it, the places inside that item; else before the first
+  item that uses it;
+- a lambda, a repetition, or any other node that uses it: before that node. So a bind is never
+  computed again at each turn or each call.
+A use by another bind counts at the places of that bind; the binds are taken users first, by the
+graph `safety` builds. A bind with no place is not computed.
+
+The same check says the refusals, with the marks of this stage (`acts`, `writes p`, the mutable
+places of `safety`):
+1. Something evaluated before a place of the bind, on a path to it, changes what the bind reads,
+   or reads or changes what the bind changes. Two places the marks cannot tell apart are one
+   place, and everything outside the program is one place.
+2. Two binds that act stand at the same place and neither uses the other: they have no order.
+3. The code has one `||` line and no other, and its place is the start of that code: there is
+   nothing to choose (FR-COMP-003 AC2f). A chain of several lines is not this case.
+Each is a `Diag` at the line, which says to write it as a plain line.
+
+**Not chosen:** a step from T to T that moves each bind to its place before the lowering. It makes
+two forms of T, placed and not placed, that no type tells apart. A mark "computed or not" tested
+at each use when the program runs: FR-COMP-047 point 17 forbids it.
+
 ### Declarations
 The rules about `idem`, `arch`, `opaque`, `mut` and exports that are about one declaration are checked
 here from `Attrs` and the `Sig`, each in one function.
@@ -188,6 +221,12 @@ values`. (2026-12-27; the design had both names since 2026-12-13 and nothing was
 
 Checks of how the source is written. They read S (and its spans), not tokens and not text; they parse
 nothing again.
+
+**The depth of a call** (FR-COMP-051; decided 2026-12-29 by the design session with the owner's yes; not built yet; for 1.1.70.0) is the one check of
+writing that S cannot say, because S does not know which words are calls. It is one leaf: it
+reads the tree after stage 4 and the marks "written inside" of `Written` (04). A call adds one
+level over the deepest of its operands that are calls written inside it. A formula, a subscript
+and a constructor add no level and hide none.
 
 **Replaces:** `cover owner type` and the other guesses of a column's type; `cover captured`; the
 analyzer's two passes in source order, its types from text and its lists of call names; the cost tiers
