@@ -312,8 +312,9 @@ test (no label there), the target may give the test without its comparison: on x
 `add`, `sub`, `xor` or a shift by a written number already says whether its result is zero.
 Whether an instruction says so, and over which width, is data of that instruction, answered for
 every form by its name; `test after` reads it and holds no list of its own. The comparison goes
-only when that instruction wrote the same register, over the width the test compares (or as a
-32-bit form, whose upper half the processor clears), and a shift is by a number that is not zero.
+only when that instruction wrote the same register, over the width the test compares (every
+operation the encoder writes is of 64 bits, as the test is; a load of a part of a word keeps
+its test), and a shift is by a number that is not zero.
 A multiply, a shift by a register, a load, a move: never. ARM64 gives the test back whole: it
 tests a register against zero and jumps in one instruction. Why: one small program had 1 073
 comparisons of a register with zero and 1 030 of them came after such an instruction, four bytes
