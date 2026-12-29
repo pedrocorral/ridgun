@@ -110,7 +110,7 @@ to words                                 line: lay env L, asked alone, value ent
 
 laid out                                 line: ctor facts L · runtime entries L → to words
 values ir                                line: ctor facts L → values text L
-laid faults                              each function, each of laid parts L: verify l L → l faults L, joined by flat
+laid faults                              each function: (each of laid parts L: verify l L → l faults L) · (elements astray L → l faults L), joined by flat
 laid text                                line: each function: homed, with no register offered → words text L
 names linked                             line: pool keyed → each function: l named L by link renamed L → pool linked L
 link faults                              line: pool keyed → functions met L · pool met L
@@ -130,7 +130,7 @@ ll modules  (the LLVM generator)         each part of program parts L: part writ
    └─ function housed                    line: loops taken → each piece: housed
       └─ loops taken                     choose on loops stay L: the function alone · loops apart L
 
-web bodies  (wasm)                       line: places given L → each function: housed → web function L → start function L
+web bodies  (wasm)                       line: places given L → spent each function: housed → web function L → start function L
 
 linked file  (a file put together by addresses)   line: objects read → image linked, as executable loading L says → file as elf
 ├─ objects read                          each object given: given read → gather
@@ -222,6 +222,7 @@ trees). The trees and the code are held together by the names, compared in the g
 | `stop words` | a text | the stop with it, aside from the way that mostly runs | — |
 | `laid parts` | a function of L | it, and the functions a generator makes of it by taking its loops apart | — |
 | `verify l` | a function of L, how entries are called | what it breaks, a text each | repairs |
+| `elements astray` (`back/lir/verifying`) | a function of L as layout gives it | a text for each element of a tensor read or written at an address that comes from the data of no tensor | is asked of a part of `laid parts`: a loop taken out is handed its addresses as words, and there the question has no answer |
 | `l faults` | those texts, the function | each an internal error at the place of its declaration | — |
 | `words text` | a program of L, the names | its text, an entry a line | — |
 | `module keys` | the rows | the key of each module | — |

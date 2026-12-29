@@ -160,6 +160,19 @@ element as a step from it.
 The verifier of L: every `Leave`/`Again` names an enclosing label; every slot is set before it is
 read on every path; every `CallRt` has the operands of its row; the `rest` of a `SetOr` sets its
 slot on every path.
+And, asked of each function as layout gives it, before its loops are taken out (`elements astray`,
+since 2026-12-29, FINDINGS E1098): every element of a tensor read or written, and every write of
+lanes, is at an address that comes, by copies and sums, from a word read as the data of a tensor.
+A load says so of the word it reads (`DataOfTensor`, one more form of what a load holds, beside
+`Fixed`); its one source is the address of the data in the layout. The verifier reads the same
+answer that decides which loops are taken out, so the two cannot differ. Why: L could not tell
+the data of a tensor from the words of a text, which has its length at the same place; the
+comparison of a text with a written one, laid in place, read its words as elements, and 28 rounds
+of it were taken out as loops over a tensor, each in three versions (the peak of a small program
+went 8 KB over its bound). The words of a text are read with a plain load at an address in bytes.
+Its limits, said so that they are not silent: it follows a slot over the whole function and not
+path by path; a read of lanes is not asked; and a word read by a shifted index that a later step
+turns into an element read is made after the loops are taken out, so it is not seen.
 
 ### A sum of `Int`: one operation that says when the word is too small (`SetOr`)
 An `Int` is a word while it fits 63 bits and a block beyond (`repr`). So a sum, a difference and a
