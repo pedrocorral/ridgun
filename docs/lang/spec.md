@@ -1137,14 +1137,20 @@ What follows from it:
   serves that alternative or expression only. A `||` line at the column of the body of a function
   serves the whole function.
 - **One `||` line alone is valid.** `||` does not say "several".
-- **A `||` line is a value that changes nothing, and that reads nothing the code it serves may
-  change.** A line that writes, reads a file or changes a state needs its moment: it is a plain
-  line, in its order. So does a line that reads an element of a tensor, or a `mut` variable, that
-  the code it serves writes: read before the write and after it, it is two different values.
+- **A `||` line is a value that changes nothing, and nothing changes what it reads before its
+  value is first used.** A line that writes, reads a file or changes a state needs its moment: it
+  is a plain line, in its order. A `||` value is computed once at most, at some moment between
+  the start of the code it serves and its first use. The compiler takes the line only when what
+  it reads cannot change in that stretch, on any path. A change after the first use does not
+  matter: the value is there already. A line that reads what the code before its first use
+  changes is a plain line:
   ```ridgun
-  st_(rax) -> old          -- a plain line: the next line changes what it reads
-  st_(rax) = old + 1
+  st_(rax) = st_(rax) + 1
+  st_(rax) -> now          -- a plain line: the line before changes what it reads
   ```
+- **A line may end in several names**: `e -> k, p` gives a name to each part of the tuple that `e`
+  gives, as `k, p = e` does. It holds for a plain line and for a `||` line. The number of names
+  is the number of parts.
   A plain line that ends in `-> name` keeps its value for the lines after it.
 
 ```ridgun
@@ -1179,10 +1185,10 @@ compute it beside another. Three cases say it.
      || operand ops 5 -> e
      || operand ops 6 -> f
    ```
-2. **A value that reads a tensor is a `||` line when the code it serves does not change that
-   tensor**, also in a function that changed it before. The code a line serves is the alternative
-   or the expression it stands under. Here the call fills `told`; the alternative that reads it
-   changes nothing:
+2. **A value that reads a tensor or the state of the program is a `||` line when nothing changes
+   what it reads before its first use**, also in a function that changed it earlier or changes it
+   later. The code a line serves is the alternative or the expression it stands under. Here the
+   call fills `told`; the alternative that reads it changes nothing:
    ```ridgun
    kind of file fd =
      Tensor[U8 * (status bytes)] -> told
@@ -1191,6 +1197,24 @@ compute it beside another. Three cases say it.
      | otherwise => (low or high) and file kind mask
        || told_(status kind at)                   -> low
        || told_(status kind at + 1) shl byte bits -> high
+   ```
+   And here six rows of three values each read the memory of the machine `m`; all are used by
+   `called`, and the memory is written only after it (`given back`). The six rows need nothing of
+   each other, so they may be computed at the same time:
+   ```ridgun
+   passed m n row ops =
+     || list nth or row 0 (as number, 0)        -> k1, p1
+     || bytes held m k1 p1 (operand ops 1) ops  -> s1
+     || held m k1 (operand ops 1) s1            -> b1
+     ...                                        -- the same for 2 to 6
+     called n (mark s1 1 + mark s2 2 + mark s3 3 + mark s4 4 + mark s5 5 + mark s6 6) ops b1 b2 b3 b4 b5 b6 -> r
+     | r == not formed =>
+       end run m halt system n
+       err no call
+     | otherwise =>
+       given back m k1 (operand ops 1) s1 b1 r (filled of k1 s1 p1 b1 b2 b3 b4 b5 b6)
+       ...
+       r
    ```
 3. **A `||` line that stands alone, with a value that every path needs before anything else, is
    not a `||` line.** The compiler has nothing to choose: the value is computed first, always. The

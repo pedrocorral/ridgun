@@ -54,10 +54,15 @@ Blocks, conditions, parallel lines and variable bindings follow one syntax, unde
      - its indentation says what it serves: under an alternative or an expression, that one only;
        at the column of the body of a function, the whole function;
      - one `||` line alone is valid;
-     - a `||` line is a value that changes nothing, and that reads nothing the code it serves
-       may change (an element of a tensor or a `mut` variable that this code writes). A line that
-       writes, reads a file or changes a state, or that reads what is so changed, is a plain line,
-       in its order; the compiler refuses it as a `||` line.
+     - a `||` line is a value that changes nothing, and nothing changes what it reads before its
+       value is first used. Its value is computed once at most, between the start of the code it
+       serves and its first use; the compiler takes the line only when what it reads (an element
+       of a tensor, a `mut` variable, the state a function reads) cannot change in that stretch,
+       on any path. A change after the first use does not matter. A line that writes, reads a
+       file or changes a state, or that reads what may change before its first use, is a plain
+       line, in its order; the compiler refuses it as a `||` line;
+     - a line, plain or `||`, may end in several names (`e -> k, p`), one for each part of the
+       tuple (FR-COMP-014 point 3);
      - the code a line serves is the alternative or the expression it stands under (the whole
        function for a line at the column of its body). So a line under an alternative may read a
        tensor that the function changed before that alternative;
@@ -212,9 +217,10 @@ fn :: charge_order Payment => Int
 - AC2d (1.1.70.0): Given a `||` line that writes to a file or changes a tensor, when it is
   compiled, then the build stops and the message says to write it as a plain line.
 - AC2e (1.1.70.0): Given a `||` line that reads an element of a tensor, and code it serves that
-  writes an element of that tensor, when it is compiled, then the build stops and the message says
-  to write it as a plain line. Given the same line where no code it serves writes that tensor,
-  then it builds.
+  writes an element of that tensor on a path before the first use of the value, when it is
+  compiled, then the build stops and the message says to write it as a plain line. Given the
+  same line where every write comes after the first use of the value, then it builds, and every
+  use, those after the write too, reads the value of before the write.
 - AC2c2 (1.1.70.0): Given the function of AC2c written twice, with its `||` lines before the
   alternatives and after them, when both are built, then the two programs give the same results
   and neither computes a `||` line that the alternative taken does not use (seen as in AC2c).
@@ -257,6 +263,15 @@ fn :: charge_order Payment => Int
   goes on building and stops computing what a path does not use; and in a long function the
   values read better before the code. Not chosen: `||` lines only after the code, which makes
   every program of today be written again.
+  The same day the owner, on a function of dryfire with six rows of values before a call
+  (`passed`): "Las tuplas se pueden aplicar también con la forma `->` así:
+  `list nth or row 0 (as number, 0) -> k1, p1`. No digo que sea necesario, sino que se puede,
+  incluso utilizar `||` en toda esa zona." Two things follow. A line may end in several names
+  (FR-COMP-014 point 3). And the condition of the requirements session was too wide: those rows
+  read the memory of the machine, which the function writes after the call that uses them, so
+  "reads nothing the code it serves may change" refused lines that have one value only. The
+  condition is now "nothing changes what it reads before its first use" (AC2e); it is still the
+  requirements session's, made to fit the owner's word.
   Not chosen: a line with no mark indented under the expression it serves (a third kind of line
   for the same thing); a name in the middle of a pipe (`e -> name -> step`), talked over the same
   day and left undecided.

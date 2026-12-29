@@ -4,7 +4,7 @@ title: Pipelines (`->`), the first operand written on the left, and lines that a
 status: implemented
 priority: must
 created: 2026-10-27
-updated: 2026-12-27
+updated: 2026-12-29
 depends_on:
   - FR-COMP-001
   - FR-COMP-003
@@ -96,6 +96,11 @@ pipeline (`->`) hands the value on, and a line that acts needs no `_ =`.
      (`docs/compiler/design/10-compose-names.md`, `pipe form`).
    - On a parallel line (`|| xs map f -> filter g -> results`) the steps before the last are part
      of the branch, and the last `-> results` names the value of the branch.
+   - **Several names at the end** (1.1.70.0; owner, 2026-12-29): a line of a block, plain or
+     `||`, may end in names separated by commas, `e -> k, p`. The value of the line is a tuple
+     and each name is the local of one part, in order, as `k, p = e` gives. Each name follows the
+     rule of this point (none is a name that takes operands). The number of names is the number
+     of parts of the tuple; another number does not build.
 4. **A line that acts needs no `_ =`.**
    - A line of a block that prints, writes, sends or stops (`echo`, `write file`, `shell exec`,
      `print error lines`, `sys exit`, `send ... to`, …) is written alone.
@@ -134,8 +139,16 @@ the `_ =` that says nothing.
 - **AC-5**: With `type Probe = Has Int | Lacks`, `x = Has 1` and `| (Has 1) => 0` build as they
   did; `x = 1 Has` and `| (1 Has) => 0` do not build, each with one diagnostic at `Has` that says
   a constructor stands before its parts. `s low`, `doc title` and `xs map f` build as they did.
+- **AC-6** (1.1.70.0): Given `fn :: pair Int => Int Int`, the lines `pair 3 -> a, b` and
+  `|| pair 3 -> a, b` build and `a` and `b` are the two parts, as with `a, b = pair 3`;
+  `pair 3 -> a, b, c` does not build, and the message says the tuple has two parts.
 
 ## History
+- 2026-12-29 (owner), for 1.1.70.0: point 3, *several names at the end*; AC-6. "Las tuplas se
+  pueden aplicar también con la forma `->` así: `list nth or row 0 (as number, 0) -> k1, p1`."
+  Why: with the pipe as the standard way of writing, a tuple was the one value that had to be
+  bound with `=`, and it could not be a `||` line. Checked on 1.1.68.193: `pair 3 -> (a, b)`,
+  `pair 3 -> a, b` and `|| pair 3 -> (a, b)` do not build. `k, p = e` stays valid.
 - 2026-12-27: point 1, *a constructor stands before its parts*; AC-5. Up to this day one rule
   found the head of a row, so a pattern `(1 Has)` was read as `(Has 1)` and the program built
   and gave the right value (FINDINGS E1037; found by the review session). The executor had left
