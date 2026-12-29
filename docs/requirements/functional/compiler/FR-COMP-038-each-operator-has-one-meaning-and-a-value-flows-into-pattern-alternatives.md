@@ -1,10 +1,10 @@
 ---
 id: FR-COMP-038
 title: "Each operator has one meaning: `=` binds, `->` flows, `=>` gives; a value flows into pattern alternatives"
-status: approved
+status: implemented
 priority: must
 created: 2026-12-05
-updated: 2026-12-22
+updated: 2026-12-29
 depends_on: [FR-COMP-003, FR-COMP-014, FR-COMP-017]
 related: [ADR-0025, FR-COMP-024, FR-COMP-041]
 verified_by: [TS-COMP-038]
@@ -326,6 +326,7 @@ The owner, 2026-12-22.
   Clauses and alternatives cover every value; `otherwise` is not forced where the constructors do.
 
 ## History
+- 2026-12-29: set to `implemented` with 1.1.69.0 in `bin/` (commit 0b25f96c). Read by the requirements session in the record of the install, `tests/installed/1.1.69.0.txt`, on the installed bytes: the groups `checks` (0 lines fail, 68 hold) and `cases-as-dependency` (363 hold; its one failing line is of another requirement) of the gate. The cases were not run again by that session.
 - 1.1.0 (2026-12-05): the requirement; Guards 7 is the owner's ruling of that day. 1.1.1: Guards 5.
 - 1.1.3: Alternatives 11 (the owner, 2026-12-05). Before, inner alternatives took the next outer `|`
   line as theirs, never reached, and `kind Nothing 0` stopped at run time.

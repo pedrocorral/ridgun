@@ -1,10 +1,10 @@
 ---
 id: FR-VM-004
 title: A text costs less memory: block sizes between the powers of two, then one block for a text
-status: approved
+status: implemented
 priority: should
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-12-29
 depends_on: []
 verified_by: [TS-VM-004]
 related: [ADR-0013, ADR-0022]
@@ -23,3 +23,6 @@ related: [ADR-0013, ADR-0022]
 | AC-8 | Step A: +5 % in the loop of texts. Step B: 0.83 of 1.0.97 in the same loop and 0.78 in a loop that joins, slices and reads (bound 1.1). |
 | AC-9 | The three back ends run AC-1, AC-5, AC-6; AC-2 and AC-4 on the first two (the WebAssembly peak does not follow the allocator: ADR-0022). |
 | AC-10 to AC-13 | Step A: AC-10 and AC-11 by the cases (all pass); AC-12 and AC-13: see TASK-0115 for the gate and the reader. Step B: the same cases pass on the three back ends; an independent reader compared 21 programs with 1.0.97 (ADR-0022). |
+
+## History
+- 2026-12-29: set to `implemented` with 1.1.69.0 in `bin/` (commit 0b25f96c). Read by the requirements session in the record of the install, `tests/installed/1.1.69.0.txt`, on the installed bytes: the group `memory-of-texts` of the gate (0 lines fail, 3 hold) and the group `checks` (0 fail, 68 hold). The cases were not run again by that session.
