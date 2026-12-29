@@ -303,7 +303,7 @@ type TargetCode = put: Operand, ArgPlace => [Ins]     -- an operand into argumen
                 , call sym, call ptr, jump label, jump if, enter frame, leave frame, tail to
                 , word op: WordOp => [Ins]             -- add, compare, load, store, shifts on scratch registers
                 , encode: Ins => Bytes, [Fixup]        -- one instruction to bytes and its references
-                , test after: Ins, [Ins] => [Ins]      -- a test, given the instruction written before it: without what that one told
+                , test left: Ins, [Ins] => [Ins]       -- what is left of a test once the instruction written before it has told its part
 ```
 **A test does not ask again what the instruction before it told** (since 2026-12-29, FINDINGS
 E1099; the design session's rule). Where a test of a register against zero, for equal or not
@@ -311,7 +311,7 @@ equal, comes right after the instruction that made that register, and nothing el
 test (no label there), the target may give the test without its comparison: on x86-64 an `and`,
 `add`, `sub`, `xor` or a shift by a written number already says whether its result is zero.
 Whether an instruction says so, and over which width, is data of that instruction, answered for
-every form by its name; `test after` reads it and holds no list of its own. The comparison goes
+every form by its name; `test left` reads it and holds no list of its own. The comparison goes
 only when that instruction wrote the same register, over the width the test compares (every
 operation the encoder writes is of 64 bits, as the test is; a load of a part of a word keeps
 its test), and a shift is by a number that is not zero.
