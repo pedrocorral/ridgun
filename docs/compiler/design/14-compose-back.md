@@ -37,7 +37,7 @@ document. Their joining is compiled: `form/stage9to11.ridgun` builds with `ridgu
 type Words      = fns: [LFn], pool: Pool                -- what stage 9 gives
 type Laid       = laid_words: [LStmt], laid_next: Int   -- the words of a piece, and the first slot none of them took
 type TargetCode = put, take, call sym, call ptr, jump label, jump if, enter frame, leave frame,
-                  tail to, word op, encode               -- 07: the description a target gives, as functions
+                  tail to, word op, encode, test after   -- 07: the description a target gives, as functions
 type Asm        = bytes, labels, fixups, relocs          -- 07
 type Code       = one function assembled: its bytes, its symbol, its relocations
 type Image      = the sections laid out, every symbol with its address

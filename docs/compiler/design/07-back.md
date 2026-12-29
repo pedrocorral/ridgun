@@ -167,9 +167,12 @@ A load says so of the word it reads (`DataOfTensor`, one more form of what a loa
 `Fixed`); its one source is the address of the data in the layout. The verifier reads the same
 answer that decides which loops are taken out, so the two cannot differ. Why: L could not tell
 the data of a tensor from the words of a text, which has its length at the same place; the
-comparison of a text with a written one, laid in place, read its words as elements, and 28 rounds
-of it were taken out as loops over a tensor, each in three versions (the peak of a small program
-went 8 KB over its bound). The words of a text are read with a plain load at an address in bytes.
+comparison of a text with a written one, laid in place, read its words as elements, and its
+rounds were taken out as loops over a tensor, each in three versions (the peak of a small program
+went 8 KB over its bound). That comparison now asks in place only the length and the last word,
+read with a plain load at an address in bytes; what is left of a text of more than one word is
+asked of the one function that compares two texts (`texts differ` in the layout). A round that
+every program needs once is not written at each comparison: one program had 22 of them.
 Its limits, said so that they are not silent: it follows a slot over the whole function and not
 path by path; a read of lanes is not asked; and a word read by a shifted index that a later step
 turns into an element read is made after the loops are taken out, so it is not seen.
@@ -300,7 +303,22 @@ type TargetCode = put: Operand, ArgPlace => [Ins]     -- an operand into argumen
                 , call sym, call ptr, jump label, jump if, enter frame, leave frame, tail to
                 , word op: WordOp => [Ins]             -- add, compare, load, store, shifts on scratch registers
                 , encode: Ins => Bytes, [Fixup]        -- one instruction to bytes and its references
+                , test after: Ins, [Ins] => [Ins]      -- a test, given the instruction written before it: without what that one told
 ```
+**A test does not ask again what the instruction before it told** (since 2026-12-29, FINDINGS
+E1099; the design session's rule). Where a test of a register against zero, for equal or not
+equal, comes right after the instruction that made that register, and nothing else leads to the
+test (no label there), the target may give the test without its comparison: on x86-64 an `and`,
+`add`, `sub`, `xor` or a shift by a written number already says whether its result is zero.
+Whether an instruction says so, and over which width, is data of that instruction, answered for
+every form by its name; `test after` reads it and holds no list of its own. The comparison goes
+only when that instruction wrote the same register, over the width the test compares (or as a
+32-bit form, whose upper half the processor clears), and a shift is by a number that is not zero.
+A multiply, a shift by a register, a load, a move: never. ARM64 gives the test back whole: it
+tests a register against zero and jumps in one instruction. Why: one small program had 1 073
+comparisons of a register with zero and 1 030 of them came after such an instruction, four bytes
+and one instruction each for nothing (the executor's count). Not chosen: a pass over the
+instructions after selection (a second walk for one adjacency the selection already stands at).
 `select : LFn, TargetCode => [Ins]` walks the statements: `CallRt e ops r` is `put` for each operand
 by the kinds of `e`'s row, `call sym e`, `take r`. `Block`/`Repeat`/`If`/`Leave`/`Again` become labels
 and jumps for x86-64 and ARM64 and stay structured for wasm. A new statement of L is one case here
