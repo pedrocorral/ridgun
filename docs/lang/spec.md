@@ -191,7 +191,7 @@ Key elements:
 - **Multiple return values** — `=> Res, Res` declares two return values
 - **`|| expr -> var` block** — Binds sub-computations to result names (`where` is eliminated; `||` unifies all parallel branches)
 - **`->`** — Assigns the result of a parallel sub-computation to a variable (or tensor slice `-> out[i, j]`)
-- Independent `||` branches execute concurrently as a parallel DAG based on data dependencies
+- `||` is **conditional parallelism** (see *Parallelism Primitives*): branches that need nothing of each other may run at the same time; a branch that needs the value of another runs after it
 
 ### Direct Parallel Pipe Block (`|| expr`)
 
@@ -205,7 +205,7 @@ op :: another way to run two processes Conf Conf in parallel => Res, Res
         || run my own process b
 ```
 
-Each `||` line runs as an independent parallel task. Results are collected in declaration order.
+Each `||` line may run at the same time as the others (conditional parallelism, see *Parallelism Primitives*). Results are collected in declaration order.
 
 ### Operator Overloading
 
@@ -902,7 +902,7 @@ Every definition or binding in Ridgun — whether a function clause (`fn ::`), a
 | **Inline `<expr>`** | Single expression (with optional `\|\| expr -> var` lines below) | Evaluates `<expr>` directly (resolving any parallel `\|\|` DAG bindings beneath it). |
 | **`(none)`** *(indented lines)* | **Sequential** (top-to-bottom) | Evaluates statements in order (`mut`, assignments, side effects); the last expression is the result. |
 | **`\| <cond> = ...`** | **Conditional** (guards & nested decision trees) | Evaluates boolean conditions top-to-bottom until the first `True` branch (or `\| otherwise =`). |
-| **`\|\| <expr>`** | **Parallel** (green-thread DAG / tuple) | Evaluates `\|\|` branches concurrently (`\|\| expr -> var` for named DAG nodes, `\|\| expr` for parallel tuple results). |
+| **`\|\| <expr>`** | **Conditional parallelism** (DAG / tuple) | Evaluates `\|\|` branches at the same time where none needs another and another thread is worth it, else in the order of what each needs (`\|\| expr -> var` for named DAG nodes, `\|\| expr` for parallel tuple results). |
 
 ### 1. Guards (`|`) Always Follow `=` (Functions, Operators, Local Variables, and Nested Decision Trees)
 
@@ -1059,7 +1059,35 @@ When a call matches no clause (every pattern fails, or no guard of the last clau
 
 ## Parallelism Primitives (`||`)
 
-Ridgun unifies all parallel execution under `||` (`where` is removed):
+Ridgun unifies all parallel execution under `||` (`where` is removed).
+
+### What `||` means: conditional parallelism
+
+`||` does not promise that a line runs in parallel. It **allows** it. A line runs at the same time
+as other lines only when both conditions hold:
+
+1. **No dependency.** The line needs no value that another line of the group gives.
+2. **Another thread is worth it.** The compiler judges this, not the programmer. (Today the lines are
+   offered when the program runs and a thread that is free takes them; with none free, the thread
+   that reached the lines does them itself.)
+
+A line that needs the value of another line runs after it, whatever the order in which the lines are
+written. So a group of `||` lines where each needs the one before is a sequence, and is valid.
+
+Consequences:
+
+- A program is right whether its `||` lines ran at the same time or one after the other. Only the
+  time changes.
+- `||` lines under an expression read as a formula with its values below it. Each line is a pipe
+  that ends in the name of its value:
+  ```ridgun
+  guest write m v b 0 fits
+    || bytes held m kind par v ops     -> size
+    || held m kind v size              -> b
+    || called n ops b -> least _ size  -> fits
+  ```
+- Two lines with an effect (a write to a file, say) that pass no value between them have no order
+  fixed by `||`. When their order matters, write them as sequential lines.
 
 ### Named Parallel DAG Bindings (`|| expr -> var`)
 
@@ -1084,7 +1112,7 @@ op :: run Conf and Conf in parallel => Res, Res
         || run process b
 ```
 
-Each `||` line runs as a separate parallel green thread, and results are returned as a tuple in declaration order (or joined when placed inside a sequential block).
+Each `||` line may run at the same time as the others (conditional parallelism, above), and results are returned as a tuple in declaration order (or joined when placed inside a sequential block).
 
 ### Native Agent Model (`agent`, `agent sink` — `FR-COMP-009`)
 

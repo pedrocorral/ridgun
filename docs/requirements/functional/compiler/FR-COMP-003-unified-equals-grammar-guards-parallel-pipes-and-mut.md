@@ -4,7 +4,7 @@ title: Unified `=` Block Grammar (`(none)`, `|`, `||` without `where`) and Expli
 status: implemented
 priority: must
 created: 2026-10-20
-updated: 2026-12-13
+updated: 2026-12-29
 depends_on:
   - FR-COMP-002
 verified_by: []
@@ -39,6 +39,11 @@ Blocks, conditions, parallel lines and variable bindings follow one syntax, unde
    - `where` is not a keyword of the grammar of the language.
    - Named parallel sub-computations that feed an expression are written directly as
      `|| expr -> var` (or `|| expr -> target[i, j]`) beneath the expression.
+   - **`||` is conditional parallelism** (owner, 2026-12-29). It allows a line to run at the same
+     time as others; it does not promise it. A line runs at the same time as others only when it
+     needs no value another line of the group gives, and the compiler judges another thread worth
+     it. A line that needs the value of another runs after it, whatever the order of the lines as
+     written. A group where each line needs the one before is a sequence, and is valid.
 4. **Immutable-by-Default (`x = ...`), Explicit Mutable Variables (`mut x = ...`), and Lowercase
    Logical Operators (`and`, `or`, `xor`, `not`)**:
    - A binding `x = expr` without `mut` declares an immutable local variable. Reassigning an
@@ -177,6 +182,8 @@ fn :: charge_order Payment => Int
   decision trees.
 - AC2: `|| expr -> var` replaces `where` for parallel DAG bindings, and `where` is no longer a
   reserved keyword.
+- AC2b: Given `||` lines where each needs the value of the one before, written in any order, when
+  the program runs, then the result is that of the same steps written as a sequence.
 - AC3: `mut x = ...` enables later `x = ...` reassignments in the same scope under `RMM2`, while
   reassigning a non-`mut` variable fails typechecking.
 
@@ -191,5 +198,14 @@ fn :: charge_order Payment => Int
 - 1.1.11, FR-COMP-041: the column of a line ends a block. Up to 1.1.10 `|.` closed a block that
   nothing else ended, and `||.` closed a parallel block before sequential lines (`||.` / `|.`
   marked the return to the sequential level).
+- 2026-12-29 (owner): `||` is named **conditional parallelism**: "`||` is not parallel, it is: try
+  to make it parallel, since it requires that there is no dependency, and it also depends on the
+  compiler, that it considers another thread worth it." Why: the texts said `||` lines "run in
+  parallel", which promised more than the rule gives and hid that lines with dependencies are
+  valid and run in order (the form that took the place of `where`). Name not chosen: "optimised
+  parallelism", which the owner called more correct and liked less. Nothing of what a program does
+  changes: the compiler already orders the lines by what each needs (design 06) and offers the
+  independent ones (design 16, R15). Consequence written by the requirements session: two lines
+  with an effect that pass no value between them have no order fixed by `||`.
 - 2026-12-13: restated as behaviour (ADR-0048). The internal name of the error for a reassigned
   immutable variable left the text; its message took its place.
