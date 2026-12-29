@@ -225,16 +225,33 @@ is a fixed point over the components of the call graph that only loses rows (01 
 
 *A row of the runtime that holds an operand past the call* (2026-12-27, FINDINGS E1039; E549 for
 the first kind). A variable given to a row has one owner after the call only when the row neither
-keeps it nor gives it back. Two positions say otherwise, and both are data of the row, read by
-`known owners` and by the verifier of the holders alike:
+keeps it, nor gives it back, nor puts it into another operand. Three positions say otherwise,
+and all are data of the row, read by `known owners` and by the verifier of the holders alike:
 - *kept*: the row hands the operand to another thread (`RuntimeKeeps`);
 - *given back*: the result of the row may be the operand, or hold it. This one is read from the
   type of the row and has no word of its own: an operand whose type is the type of the result or
   a part of it (`[A] Int A => A`, the third; `A : [A] => [A]`, both). It holds for a closed type
-  as for a variable: a list to a list, a tensor to a tensor.
+  as for a variable: a list to a list, a tensor to a tensor;
+- *put* (since 2026-12-29, FINDINGS E1091): the row may put the operand into another operand,
+  which then holds it with a holder of its own. This one too is read from the types and has no
+  word of its own: an operand whose type may lie in what another operand is made of, when that
+  other operand is of a type a row can write where it lies (`is written through`: a tensor, and
+  a type that lives across threads: a queue, the place of a reply, a block of results, a
+  region, an agent; every type is answered there by its name, with no line for the others). A
+  list or a record given beside an item is not such a type: a row that looks for an item in a
+  list puts nothing in the list, and the item keeps its one owner.
+  Why it is here: the write of a value into a tensor said the value was only read. The value
+  was made just before, so it had one holder; written, it had two; the mark still said one. As
+  long as a let-go asked the run, that cost nothing. Since a `Dec Sole` asks nothing, the block
+  was freed while the tensor held it: a `map` over a tensor of pairs that hold lists printed
+  another value in place of a pair and ended with status 0 (1.1.68.194, found by its gate;
+  1.1.68.193 printed it right). The verifier let it by because it reads the same table.
+  What adds a holder to a value is said in one place (`more held`), read by the marks and by
+  the verifier; what was a second list of a part of it is gone (FINDINGS E1093: with two, a
+  rule left out of one was still answered by the other, and four checks were blind).
 After a call with an operand at such a position the variable is not of one owner, its `Sole` is
 refused by the verifier, and the result of the row is not fresh.
-A third thing a row may do with an operand is make a holder of its own of it (hand a function
+Another thing a row may do with an operand is make a holder of its own of it (hand a function
 value to a new thread, keep a text in a queue, give a block back as a list). Such a row takes
 the caller's holder (`Stored`): the caller gives the value away and has none to let go after.
 Three rows said `Borrowed` of an operand their entry kept (`start`, the text of `pra_close`,
@@ -248,7 +265,16 @@ row says it takes an operand when some way through its body neither keeps it nor
 It reads every way from the first block of the body to its end. The table is written by the
 compiler and the runtime is built before the compiler that has the new table, so the first
 place the script can run is the fixed point of a build: it runs there, and in the gate, and
-a failure stops what follows.
+a failure stops what follows. The script is the one witness that does not read the table, so
+it follows an operand wherever it goes: through a cell of memory, through a function that
+gives it back, through the numbers a call tells; and where it loses one (a function with no
+body) it fails with "nothing is known of its holders", never with "no holder is made" (since
+2026-12-29: it had lost the operand of the write into a tensor at a function that gives it
+back, and said nothing of ten entries). Its limit, said so that it is no silent one: it
+compares the holders an entry adds. A let-go by an entry of an operand its row does not say
+taken is only reached, not counted: 32 operands reach eleven such lines, each read by hand
+and none lets go of a holder of who calls (the executor's reading, 2026-12-29); programs
+run with the blocks alive counted are what asks it.
 
 *The types asked for neither.* A type of whose values the build takes no block apart (unit, a
 number, a character, a truth value, a text) is left out of *given back* where the owner of a
