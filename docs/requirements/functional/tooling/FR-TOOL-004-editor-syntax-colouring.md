@@ -19,6 +19,8 @@ tests:
 ## Statement
 The files of `editors/` SHALL colour a `.ridgun` source so that a reader sees, in one colour each: comments (and the markers `@implements`, `@tests`, `@mitigates`), strings with their escapes and `{expr}` pieces, numbers, keywords and declaration words, types, constructors, type variables, `True`/`False`, symbolic operators, word operators (`and`, `or`, `xor`, `not`, `shl`, `shr`, `rotl`, `rotr`), the signs `=>`, `->`, `::`, `=`, `|`, `||`, and **functions, operators and variables**. A function and an operator are coloured where it is defined (signature and clause) and where it is used. The way a word is decided to be a function, an operator or a variable is the one of ADR-0023, and the cases it cannot decide are written below.
 
+**Variables are bold (1.1.70.0; owner, 2026-12-29).** Every word that is a variable is shown in bold weight, in each of the three editors, whatever the colours of the user's theme; no function, operator, keyword or type is bold. Owner: "las variables se deberían ver siempre en negrita para que se diferencien a simple vista de las funciones/operaciones". Why: a call has no brackets and a name has several words, so in `passed m n row ops` only the weight tells at a glance where the name ends and the values begin. Colour alone depends on the theme of each user. Not chosen: a mark in the source for a variable (a sigil such as `$m`): it would change the language for something the tools already know.
+
 ## Rationale
 A name has several words (`strip module ext`, `clamp x between lo and hi`) and a call has no brackets, so `strip module ext` and three variables look the same to a pattern of text. Only the signatures tell them apart.
 
@@ -45,3 +47,4 @@ A name has several words (`strip module ext`, `clamp x between lo and hi`) and a
 - AC4: Given the files of `src/main/ridgun/lib`, `tests/cases` and the prelude, Emacs and the scanner of VS Code give the same class to every token (compared by the tests).
 - AC5: Given the grammar of gedit and the TextMate grammar of VS Code, each opens in its editor on a real file of the repository without an error and gives to the comment, string, `{expr}`, number, keyword, type, constructor, symbolic operator, `=>`, `|` and the names of a signature different classes.
 - AC6: The cases of the section "What cannot be decided" are written in the README of each editor.
+- AC7 (1.1.70.0): Given any `.ridgun` file of the repository, then in Emacs and in VS Code every token of the class variable is bold and no token of another class is; in gedit every word shown as a variable is bold. In VS Code this holds with the default themes, light and dark, with no setting made by the user.
