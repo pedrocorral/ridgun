@@ -1171,8 +1171,13 @@ Why this rule and not another. Decided on 2026-12-20 (FINDINGS E472).
 - The kind read from the tensor at run time inside the loop: against 06 and FR-COMP-047 point 14.
 
 **The copies of a function have one table, and a copy says the type of each of its places**
-(decided 2026-12-29 by the design session with the owner's yes; not built yet; FINDINGS E1076, E1078). A copy made for kinds carries the type of each of
-its places; `kinds put`, `names agreed` and `moves typed` read it and work nothing out again. The
+(decided 2026-12-29 by the design session with the owner's yes; not built yet; FINDINGS E1076, E1078). The types of the places of
+a copy made for kinds are given once, where the copy is made (`kinds put`, `names agreed`, `moves
+typed`, in `middle/opt/instancing`), and no later pass works one out: `variable held`, the one
+function that types a variable of the copy, gives a number for every kind of whole number, so
+`roundseen` makes up no type for a parameter of a join. (First written here, the same day, as
+"the three read the types the copy carries": they are the making of the copy, and no earlier
+place holds those types; the type of a joined name is known only once the moves are.) The
 copies made for a number of rows and the copies made for a known argument (R7, R17) are one table
 with one key, the function and what is known of it, and one function that asks whether a copy was
 made. A copy is made where a turn first asks for it and stays in the program. Which turn asks
