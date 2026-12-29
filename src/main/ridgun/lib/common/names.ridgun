@@ -213,3 +213,159 @@ fn :: blank trimmed trail String Int => String
 
 fn :: is blank byte Int => Bool
       is blank byte c =  c == 32 or c == 9 or c == 13
+
+-- Whether the `n` bytes of `w` from `k` on stand in the source, its first at `i`; the source has them.
+fn :: written from String Int String Int Int => Bool
+      written from src i w k n =
+        | k >= n => True
+        | (str char at src (i + k)) == (str char at w k) => written from src i w (k + 1) n
+        | otherwise => False
+
+fn :: last part capital String Int Int => Bool
+      last part capital src from i =
+        | i <= from => False
+        | (str char at src i) == 46 => is capital (str char at src (i + 1))
+        | otherwise => last part capital src from (i - 1)
+
+fn :: is capital Int => Bool
+      is capital b =  b >= 65 and b <= 90
+
+fn :: is small Int => Bool
+      is small b =  (b >= 97 and b <= 122) or b == 95
+
+fn :: is letter Int => Bool
+      is letter b =  (is small b) or (is capital b)
+
+fn :: is digit Int => Bool
+      is digit b =  b >= 48 and b <= 57
+
+fn :: is word byte Int => Bool
+      is word byte b =  (is letter b) or (is digit b)
+
+-- The number of line breaks between two places of the source (the printer keeps the blank lines).
+fn :: breaks between String Int Int => Int
+      breaks between src from to =  breaks from src from to 0
+
+fn :: breaks from String Int Int Int => Int
+      breaks from src i to n =
+        | i >= to => n
+        | (str char at src i) == 10 => breaks from src (i + 1) to (n + 1)
+        | otherwise => breaks from src (i + 1) to n
+
+-- True when the byte at `i` is the first of its line.
+fn :: starts its line String Int => Bool
+      starts its line src i =
+        | i == 0 => True
+        | otherwise => (str char at src (i - 1)) == 10
+
+-- The column of the byte `at` of a line whose bytes from `i` on are spaces and tabs: a tab moves to
+-- the next multiple of 8 (FR-COMP-041).
+fn :: column of indent String Int Int Int => Int
+      column of indent src i at w =
+        | i >= at => w
+        | (str char at src i) == 9 => column of indent src (i + 1) at (((w / 8) + 1) * 8)
+        | otherwise => column of indent src (i + 1) at (w + 1)
+
+-- The words of a word with dots (`front.read.lexer`, a path of modules), in order, without the
+-- dots: the lexer reads a `.` before a letter as part of the word (`word end`).
+fn :: word parts String => [String]
+      word parts w =  text parts 46 w
+
+-- The class of a word by its spelling, its one home (ASSUMPTIONS A102, A103): a small word begins
+-- with a small letter or `_`; a capital word of one letter is a variable, of types where a type
+-- stands and of values in a body (FR-COMP-008 point 1); a capital word of two letters or more is a
+-- type word, the name of a type or of a constructor, never a local.
+type WordClass = SmallWord | VariableLetter | TypeWord
+
+fn :: word class String => WordClass
+      word class w =
+        | (str len w) == 0 => SmallWord
+        | not (is capital (str char at w 0)) => SmallWord
+        | (str len w) == 1 => VariableLetter
+        | otherwise => TypeWord
+
+-- A word written as a subscript (FR-COMP-010 point 2): the word before its last `_` and each letter
+-- after it, when that word is not empty and does not begin with `_`, and every byte after the `_`
+-- is a letter, any letter (the owner, 2026-12-17: "Cualquier letra se puede usar"; `a_ij`, `M_ij`,
+-- `T_abcdefghmnop`; `t_` and `m_` have none). Any other word is none. Whether such a word is read as
+-- a name or as the elements of a tensor is stage 4's (FR-COMP-031 point 16, ADR-0020).
+fn :: subscript parts String => Maybe (String, [String])
+      subscript parts w =  subscript at w (last byte place w 95 ((str len w) - 1))
+
+fn :: subscript at String (Maybe Int) => Maybe (String, [String])
+      subscript at w (Some u) =
+        | u > 0 and (str char at w 0) != 95 => head with (str slice w 0 u) (letters from w (u + 1) [])
+        | otherwise => Nothing
+      subscript at _ Nothing =  Nothing
+
+fn :: head with String (Maybe [String]) => Maybe (String, [String])
+      head with h (Some ls) =  Some (h, ls)
+      head with _ Nothing =  Nothing
+
+-- The place of the last byte b of a text at or before k.
+fn :: last byte place String Int Int => Maybe Int
+      last byte place w b k =
+        | k < 0 => Nothing
+        | (str char at w k) == b => Some k
+        | otherwise => last byte place w b (k - 1)
+
+-- Each byte of a text from k on, when every one is a letter.
+fn :: letters from String Int [String] => Maybe [String]
+      letters from w k acc =
+        | k >= (str len w) => Some (list reverse acc)
+        | is letter (str char at w k) => letters from w (k + 1) ([str slice w k (k + 1)] :: acc)
+        | otherwise => Nothing
+
+-- The word a text writes from a place on: its bytes up to the first that is none of a word.
+fn :: word in text String Int Int => String
+      word in text src from at =
+        | at < (str len src) and is word byte (str char at src at) => word in text src from (at + 1)
+        | otherwise => str slice src from at
+
+-- The word before the last `_` of a word and the codes of the letters after it, when it is written as
+-- a subscript (`b_ji`).
+fn :: word letters String => Maybe (String, [Int])
+      word letters w =  (subscript parts w) ->
+        | Some (h, ls) => Some (h, ls fold (acc l => acc :: (letter codes l)) [])
+        | Nothing => Nothing
+
+fn :: letter codes String => [Int]
+      letter codes l =  (letter number l) ->
+        | Some k => [k]
+        | Nothing => []
+
+-- The axis a letter names: any letter, one byte, its code (the owner, 2026-12-17: "Cualquier letra
+-- se puede usar"); two places with one letter are one axis. Any other word names none.
+fn :: letter number String => Maybe Int
+      letter number w =  (text bytes w) ->
+        | (c:[]) and is letter c => Some c
+        | otherwise => Nothing
+
+fn :: pieces of path [String] => Maybe [String]
+      pieces of path (a:(b:cs)) =  Some ([a, b] :: cs)
+      pieces of path _ =  Nothing
+
+fn :: has dot String => Bool
+      has dot w =  (list len (word parts w)) > 1
+
+fn :: normal path String => String
+      normal path p =  (path lead p) + (str join (list reverse (kept path parts (text parts 47 p) [])) "/")
+
+fn :: path lead String => String
+      path lead p =
+        | (first byte p) == Some 47 => "/"
+        | otherwise => ""
+
+-- The parts kept, the last first: `..` takes away the part before it, when there is one to take.
+fn :: kept path parts [String] [String] => [String]
+      kept path parts [] acc =  acc
+      kept path parts (p:ps) acc =
+        | p == "" or p == "." => kept path parts ps acc
+        | p == ".." => kept path parts ps (path part up acc)
+        | otherwise => kept path parts ps ([p] :: acc)
+
+fn :: path part up [String] => [String]
+      path part up [] =  [".."]
+      path part up (k:rest) =
+        | k == ".." => [".."] :: ([k] :: rest)
+        | otherwise => rest

@@ -56,6 +56,7 @@ automated_in:
   - tests/cases/strings/text_compared_with_a_literal.ridgun
   - tests/cases/strings/texts_compared_and_fields_read_where_they_are.ridgun
   - tests/cases/variables/value_given_away_at_its_last_mention_is_still_the_callers.ridgun
+  - tests/cases/strings/a_text_written_in_the_program_is_compared_at_every_length_and_place.ridgun
 ---
 # TS-COMP-011 — Optimizations keep results, time and memory
 

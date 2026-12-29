@@ -16,12 +16,15 @@
 import common.compose
 import common.map
 import common.names
+import common.diag
 import common.id
 import common.target
 import middle.lower.mir
 import back.lir.lir
-import back.gen.symbols
+import back.lir.printing
 import back.gen.llvm
+import back.gen.cutting
+import back.gen.compose
 import back.runtime.entries
 import driver.settings
 import driver.cache
@@ -30,10 +33,13 @@ import driver.pipeline
 import driver.stages
 import driver.operations
 import driver.paths
+import driver.commandline
+import driver.report
+import common.span
 import front.meaning.files
-import front.meaning.prelude
 import front.meaning.declare
 import front.meaning.spelling
+import readout
 
 fn :: assert true Bool String => Int
       assert true True _ = 0
@@ -84,8 +90,8 @@ fn :: fn names [LFn] => [String]
       fn names fs =  fs map (f => symbol of link (lfn_name f))
 
 -- The parts as lists of symbols; none when the walk of the graph broke its rule.
-fn :: part names [[LFn]] => [[String]]
-      part names ps =  ps map (p => fn names p)
+fn :: part names [(Int, [LFn])] => [[String]]
+      part names ps =  ps map ((_, p) => fn names p)
 
 fn :: flat names [[String]] => [String]
       flat names ps =  ps fold (acc p => acc :: p) []
@@ -94,7 +100,8 @@ fn :: flat names [[String]] => [String]
 fn :: ir size Int => Int
       ir size n =
         fs = lone fns n
-        str len (module text (ll module (whole told (Entries MapEmpty 0) (linux x86) (Words fs [])) fs []))
+        wh = whole told (table of rows MapEmpty) (linux x86) (Words fs [])
+        str len (module text (ll module wh (fs map (f => function housed wh f)) []))
 
 fn :: main => ()
       main =  (cli args) ->
@@ -134,29 +141,38 @@ fn :: unit checks => ()
         e20 = assert true (list len (before filter (p => list contains after p)) >= (list len before) - 2) "a function added makes its own part again and at most the next: the other parts hold the same functions"
         few = part names (program parts (lone fns 2000))
         e21 = assert true (list len few < 3 and list len (flat names few) == 2000) "2 000 functions of one statement, a quarter of the weight of a part, are one or two parts"
+        numbers = (program parts (heavy fns 1 40 2048)) map (p => first of pair p)
+        e31 = assert true (numbers == (int range 1 ((list len many) + 1) []) and (start part) == 0) "the parts are numbered from 1, and 0 is the start: {numbers}"
+        handed = value (ll modules (linux x86) (table of rows MapEmpty) (Words (lone fns 3) []) (FnLink (OfSym (Sym 1))) (k text => (k, str len text > 0)))
+        e32 = assert true (handed == [(0, True), (1, True)]) "each text is handed on with the number of its part, and what comes back has the start first: {handed}"
         named = l named (l => two to seven l) naming fn
         e22 = assert true ((str contains (printed l (SymNames empty rows AsNumbered) (k => "e{k}") named) "#2") == False and (str contains (printed l (SymNames empty rows AsNumbered) (k => "e{k}") named) "pool7")) "every name of L a function holds, in its operands, its addresses, its calls and its jumps, is given by the map (l named)"
         version = FnLink (VersionOf (OfSym (Sym 3)) [FeatureMask 1 33554432])
         e23 = assert true (is processor link version and is processor link (LoopIn version 0)) "a version of a round, and a loop of it, are processor code: a build for x86_64-linux needs LLVM"
         e24 = assert true ((is processor link (FnLink (RoundOf (OfSym (Sym 3)))) == False) and (is processor link (FnLink (OfSym (Sym 3))) == False)) "a round and a function that is no version are not processor code"
-        parsed = front of loaded (load sources (disk world) (embedded text) "main.ridgun" "fn :: twice Int => Int\n      twice k =  k + k\n\nfn :: main => ()\n      main =  echo (twice 2)\n") False
+        parsed = value (front line (disk world) "main.ridgun" "fn :: twice Int => Int\n      twice k =  k + k\n\nfn :: main => ()\n      main =  echo (twice 2)\n" False)
         left = lk_rows (line kept parsed)
         e25 = assert true ((rows_next left) == (rows_next (fl_rows parsed))) "what the back end reads of a program holds every declaration"
-        paired = load sources (disk world) (embedded text) "main.ridgun" "fn :: pair Int => (Int, Int)\n      pair k =  (k, k)\n\nfn :: main => ()\n      main =  echo (pair 2)\n"
-        e30 = assert true ((list len (fl_diags (front of loaded paired False))) == 0 and (list len (fl_diags (front of loaded paired True))) == 1) "what strict mode says of the writing of a file goes with what the first stages say, and is asked in no other mode"
+        paired = program files (disk world) "main.ridgun" "fn :: pair Int => (Int, Int)\n      pair k =  (k, k)\n\nfn :: main => ()\n      main =  echo (pair 2)\n"
+        e30 = assert true (silent (front of loaded paired False) and (list len (sayings (front of loaded paired True))) == 1) "what strict mode says of the writing of a file goes with what the first stages say, and is asked in no other mode"
         -- the operations of the processor a file declares or uses
         told = value (variants declared ops world "ops.ridgun" ops text)
         e26 = assert true ((told map (l => first word past l)) == ["twice"]) "a file says its operation with a variant, and neither the one with none nor the function"
         e27 = assert true ((ops used "echo (twice t)") == (told map (l => as called l))) "a program that calls the operation gives the line of the file that declares it, but for what is done with it"
         e28 = assert true ((ops used "echo \"twice t\" -- twice t") == [] and (ops used "echo (twice more 2)") == [] and (ops used "echo (plain t)") == []) "a name in a text, in a comment, in a longer name, and an operation with no variant, are no use of it"
         e29 = assert true ((ops used "echo (applied (twice) t) (twice t)") == (told map (l => as called l)) and (ops used "echo (ops.twice t)") == (told map (l => as called l))) "the operation given as a value, or named by its module, is used, and is said once"
-        report ((said of a copy) + e30 + e26 + e27 + e28 + e29 + e25 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24)
+        -- the command line: the words after the file of `run` are the program's
+        e33 = assert true (line of ["run", "--quiet", "a.ridgun", "x", "--strict", "run"] == CommandLine ["--quiet"] ["run", "a.ridgun", "x", "--strict", "run"]) "an option before the file of run is ridgunc's, one after it the program's"
+        loose = line of ["--strict", "build", "run", "--timings", "x", "--quiet"]
+        e34 = assert true (line_words loose == ["build", "run", "x"] and list len (line_options loose) == 3 and list every ["--strict", "--timings", "--quiet"] (w => list contains (line_options loose) w)) "a line that does not run a program has its options at any place"
+        e35 = assert true (line of ["run"] == CommandLine [] ["run"] and line of [] == CommandLine [] []) "a line with no file, and one with nothing"
+        verdict (e33 + e34 + e35 + (said of a copy) + (said in order) + e31 + e32 + e30 + e26 + e27 + e28 + e29 + e25 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24)
 
 -- A project of two files: the operations, and a program whose last line is the one given.
 fn :: ops text => String
       ops text =  "module :: ops\n\narch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]\n        twice a =  a_i + a_i\n        twice a on x64 =  a_i shl 1\n\narch :: plain Tensor[U32 * 4] => Tensor[U32 * 4]\n        plain a =  a_i + a_i\n\nfn :: twice more Int => Int\n      twice more n =  n * 4\n"
 
-fn :: ops world => RgWorld
+fn :: ops world => Out Diag RgWorld
       ops world =  rg world (p => ops file p) (_ => []) "/p" "/home/u" Nothing
 
 fn :: ops file String => Maybe String
@@ -165,7 +181,7 @@ fn :: ops file String => Maybe String
         | otherwise => Nothing
 
 fn :: ops used String => [String]
-      ops used line =  value ((read n of (load sources ops world "-- the prelude\n" "main.ridgun" ("import ops\n\nfn :: applied (Tensor[U32 * 4] => Tensor[U32 * 4]) Tensor[U32 * 4] => Tensor[U32 * 4]\n      applied f t =  f t\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4] with 3\n        " + line + "\n"))) give (rn => variants used rn))
+      ops used line =  value ((read n of (ops world then (w => load sources w "-- the prelude\n" "main.ridgun" ("import ops\n\nfn :: applied (Tensor[U32 * 4] => Tensor[U32 * 4]) Tensor[U32 * 4] => Tensor[U32 * 4]\n      applied f t =  f t\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4] with 3\n        " + line + "\n")))) give (rn => variants used rn))
 
 -- The line of an operation declared as the line of one called.
 fn :: as called String => String
@@ -206,11 +222,28 @@ fn :: said of a copy => Int
         remove dir dir -> ()
         c1 + c2 + c3 + c4 + c5 + c6
 
+-- Sayings made in every order are printed in one: by place, and at one place by their words (FR-COMP-041).
+fn :: said in order => Int
+      said in order =
+        at = (n t => error at ErrType (Span (File 1) n (n + 1)) "function 'f'" t)
+        files = source table [("a.ridgun", "one line of a file")] 1 MapEmpty
+        printed = (ds => report.lines files ds)
+        b, c, a = at 5 "b said", at 5 "c said", at 2 "z said"
+        first = printed [a, b, c]
+        s1 = assert true ([[a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]] map (ds => printed ds) -> list every (ls => ls == first)) "what is said at one place stands in one order, whatever the order it was made in"
+        s2 = assert true ((list len first) == 3 * (list len (printed [a]))) "none is lost"
+        s3 = assert true ((list take first 1) == (list take (printed [a]) 1)) "the place decides before the words"
+        s4 = assert true ((printed [b, b]) == ((printed [b]) :: (printed [b]))) "two that say the same are both printed"
+        s1 + s2 + s3 + s4
+
+fn :: line of [String] => CommandLine
+      line of ws =  line apart ws AtCommand (CommandLine [] [])
+
 fn :: copy told String String => String
       copy told src dst =  (file copied src dst) ->
         | Ok _ => "copied"
         | Err e => not written text e
 
-fn :: report Int => ()
-      report 0 =  echo "[PASS] test driver"
-      report n =  echo "[FAIL] test driver ({n} error(s))"
+fn :: verdict Int => ()
+      verdict 0 =  echo "[PASS] test driver"
+      verdict n =  echo "[FAIL] test driver ({n} error(s))"

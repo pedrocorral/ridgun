@@ -31,12 +31,12 @@ import common.compose
 import common.builtins
 import common.repr
 import common.extremes
+import common.binary
 import middle.lower.mir
 import middle.lower.mprogram
-import middle.opt.callgraph
-import middle.opt.chosen
-import middle.opt.rounds
 import middle.opt.turns
+import middle.opt.rowways
+import middle.opt.turnlines
 
 -- A fact the entry asks, and whether a step of it runs in the last round too (before the test, or in
 -- an arm that does not call the round), so that it is asked up to the count of rounds; else up to one
@@ -45,8 +45,9 @@ type Fact = fact_known: Known, fact_last: Bool
 
 -- What a round is bounded by: what each parameter is from one round to the next, the rounds left,
 -- and the facts its entry asks.
-type Bounds = bd_steps: KeyMap Int [(MPlace, RowStep)], bd_left: RowsLeft, bd_facts: [Fact]
+type Bounds = bd_steps: KeyMap MPlace RowStep, bd_left: RowsLeft, bd_facts: [Fact]
 
+-- The program with the looks at the clock and the bounds its rounds share taken out of them.
 fn :: bounded rounds MProgram => MProgram
       bounded rounds p =  (fns of p) fold (acc f => round bounded acc f) p
 
@@ -92,7 +93,7 @@ fn :: bounds found MFn => Maybe Bounds
           | Nothing => Nothing
         | otherwise => Nothing
 
-fn :: steps by place [((MPlace, MType), RowStep)] => KeyMap Int [(MPlace, RowStep)]
+fn :: steps by place [((MPlace, MType), RowStep)] => KeyMap MPlace RowStep
       steps by place steps =  steps fold (acc qs => put at place acc (place of held (first of pair qs)) (second of pair qs)) MapEmpty
 
 fn :: line at MBody => [TurnLine]
@@ -107,7 +108,7 @@ fn :: round called MName MBody => [[MAtom]]
         | otherwise => []
 
 -- What one call of the round gives each parameter, put with what the others give it, by its number.
-fn :: steps sent (KeyMap Int [(MPlace, MRhs)]) [(MPlace, MType)] (KeyMap Int [Maybe RowStep]) [MAtom] => KeyMap Int [Maybe RowStep]
+fn :: steps sent (KeyMap MPlace MRhs) [(MPlace, MType)] (KeyMap Int [Maybe RowStep]) [MAtom] => KeyMap Int [Maybe RowStep]
       steps sent made ps acc xs =  (with places (zipped ps xs)) fold (inner jqx => key map grouped inner (place index jqx) (param by row made (place item jqx))) acc
 
 -- The parameters with a step, as `joined` reads the one each call of the round gives them; a state is
@@ -156,13 +157,13 @@ fn :: facts of MFn [((MPlace, MType), RowStep)] [TurnLine] [(TurnLine, Bool)] =>
 
 -- The numbers that stay among the operands of an operation on whole numbers. Asked at the entry, none of them is tested in
 -- each round, in the test of the round above all; the regions of a map bring theirs (its count, where its rows lie).
-fn :: words reckoned (KeyMap Int [(MPlace, MType)]) MRhs => [MPlace]
+fn :: words reckoned (KeyMap MPlace MType) MRhs => [MPlace]
       words reckoned staying r =  r ->
         | Prim (RowOp k _) xs and (row over k) == OverInts => flat (xs map (a => word stayed staying a))
         | otherwise => []
 
 -- The place of an atom, when it is a whole number that stays.
-fn :: word stayed (KeyMap Int [(MPlace, MType)]) MAtom => [MPlace]
+fn :: word stayed (KeyMap MPlace MType) MAtom => [MPlace]
       word stayed staying a =  a ->
         | Var q and word staying staying q => [q]
         | otherwise => []
@@ -185,16 +186,16 @@ fn :: at the number Known => Bool
 
 -- The facts one statement asks, each marked as running in the last round unless the arm that calls
 -- the round has it.
-fn :: step facts (KeyMap Int [(MPlace, (MPlace, Int))]) (KeyMap Int [(MPlace, MType)]) (KeyMap Int [(MPlace, SizeAsked)]) Places MBody => [Fact]
+fn :: step facts (KeyMap MPlace (MPlace, Int)) (KeyMap MPlace MType) (KeyMap MPlace SizeAsked) Places MBody => [Fact]
       step facts near staying sizes inner b =  b ->
         | Let q _ r _ => (rhs facts near staying sizes r) map (k => Fact k (not (places has inner q)))
         | otherwise => []
 
 -- The facts a right side asks, by the numbers beside those that move (`numbers beside`) and the sizes the round reads. A row
 -- is asked inside the count it is checked below.
-fn :: rhs facts (KeyMap Int [(MPlace, (MPlace, Int))]) (KeyMap Int [(MPlace, MType)]) (KeyMap Int [(MPlace, SizeAsked)]) MRhs => [Known]
+fn :: rhs facts (KeyMap MPlace (MPlace, Int)) (KeyMap MPlace MType) (KeyMap MPlace SizeAsked) MRhs => [Known]
       rhs facts near staying sizes r =  r ->
-        | TensorRead _ (Var t) axes and is staying staying t => axes facts near t axes
+        | TensorRead _ _ (Var t) axes and is staying staying t => axes facts near t axes
         | TensorWrite _ (Var t) axes _ and is staying staying t => axes facts near t axes
         | OnLanes LanesRead (_:_:(Var q):n:_) and size staying staying (size of count sizes n) => place fact near q (size of count sizes n)
         | OnLanes LanesWritten (_:_:(Var q):n:_) and size staying staying (size of count sizes n) => place fact near q (size of count sizes n)
@@ -202,39 +203,39 @@ fn :: rhs facts (KeyMap Int [(MPlace, (MPlace, Int))]) (KeyMap Int [(MPlace, MTy
         | otherwise => []
 
 -- Whether a place is one of the numbers that move, itself.
-fn :: number itself (KeyMap Int [(MPlace, (MPlace, Int))]) MPlace => Bool
+fn :: number itself (KeyMap MPlace (MPlace, Int)) MPlace => Bool
       number itself near q =  (found at place near q) == (Some (q, 0))
 
-fn :: is staying (KeyMap Int [(MPlace, MType)]) MPlace => Bool
+fn :: is staying (KeyMap MPlace MType) MPlace => Bool
       is staying staying t =  (found at place staying t) != Nothing
 
 -- Whether a size is the same in every round.
-fn :: size staying (KeyMap Int [(MPlace, MType)]) SizeAsked => Bool
+fn :: size staying (KeyMap MPlace MType) SizeAsked => Bool
       size staying staying s =  s ->
         | SizeOf t _ => is staying staying t
         | SizeIs (Var n) => word staying staying n
         | SizeIs a => is constant a
 
-fn :: word staying (KeyMap Int [(MPlace, MType)]) MPlace => Bool
+fn :: word staying (KeyMap MPlace MType) MPlace => Bool
       word staying staying s =  (found at place staying s) == Some WordInt
 
 -- The places at a number that moves, or beside one, on each axis of t.
-fn :: axes facts (KeyMap Int [(MPlace, (MPlace, Int))]) MPlace MAxes => [Known]
+fn :: axes facts (KeyMap MPlace (MPlace, Int)) MPlace MAxes => [Known]
       axes facts near t axes =  flat ((with places (axes_said axes)) map (ja => axis fact near t (asked axis axes (place index ja)) (place item ja)))
 
-fn :: axis fact (KeyMap Int [(MPlace, (MPlace, Int))]) MPlace AxisAsked MAxis => [Known]
+fn :: axis fact (KeyMap MPlace (MPlace, Int)) MPlace AxisAsked MAxis => [Known]
       axis fact near t j a =  a ->
         | AtIndex (Var q) _ => place fact near q (SizeOf t j)
         | otherwise => []
 
-fn :: place fact (KeyMap Int [(MPlace, (MPlace, Int))]) MPlace SizeAsked => [Known]
+fn :: place fact (KeyMap MPlace (MPlace, Int)) MPlace SizeAsked => [Known]
       place fact near q s =  (found at place near q) ->
         | Some (p, c) => [PlaceInside p c s]
         | Nothing => []
 
 -- A sum of a number that moves and a word that stays, either way round; its difference, the
 -- number first (the word less the number may be one past the words).
-fn :: sum facts (KeyMap Int [(MPlace, MType)]) (Maybe ScalarOp) MPlace Bool MPlace Bool => [Known]
+fn :: sum facts (KeyMap MPlace MType) (Maybe ScalarOp) MPlace Bool MPlace Bool => [Known]
       sum facts staying o a amoves b bmoves =  (o, amoves, bmoves) ->
         | (Some SAdd, True, False) and word staying staying b => [SumStaysWord a b]
         | (Some SAdd, False, True) and word staying staying a => [SumStaysWord b a]
@@ -246,7 +247,7 @@ fn :: sum facts (KeyMap Int [(MPlace, MType)]) (Maybe ScalarOp) MPlace Bool MPla
 fn :: facts once [Fact] => [Fact]
       facts once xs =
         lasts = knowns found ((xs filter (x => fact_last x)) map (x => fact_known x))
-        (once by xs (x => fact_known x) (k => key of known k)) map (x => x with fact_last = knows so lasts (fact_known x))
+        (ordered once (known order) xs (x => fact_known x) (k => k)) map (x => x with fact_last = knows so lasts (fact_known x))
 
 -- ── The entry ──
 
@@ -319,7 +320,7 @@ fn :: end chosen [MAtom] MBody => [Maybe MName]
 -- value past 64 bits by its sum alone is no word, so the ask of the word refuses it.
 fn :: few rounds asked Bounds MPlace MPlace Int => [TurnAsk]
       few rounds asked bd n root s =
-        most = (key map pairs (bd_steps bd)) fold (acc kr => (second of pair kr) fold (m qs => greater of m (pace of (second of pair qs))) acc) 0
+        most = (key map pairs (bd_steps bd)) fold (m qs => greater of m (pace of (second of pair qs))) 0
         | most > (left_step (bd_left bd)) => order asked root s OrderLe (Var n) (Num ((word bit 62) / most))
         | otherwise => []
 
@@ -418,3 +419,14 @@ fn :: summed asks MPlace Int ScalarOp MAtom MAtom MPlace => [TurnAsk]
         a = Inlined s root
         b = Inlined (s + 1) root
         lines first [TurnLine a WordInt (carried row o [lo, Var w]), TurnLine b WordInt (carried row o [hi, Var w])] ((word asks root (s + 2) 0 (Var a)) :: (word asks root (s + 4) 0 (Var b)))
+
+-- What the entry of a round of a version asks of its tensors, so that the round may go several rows a turn; nothing when it cannot.
+fn :: tensors asked MFn => [Known]
+      tensors asked f =  (set written for (mfn_name f), round parts f) ->
+        | (Some _, Some px) =>
+          ls = (rp_before (first of pair px)) :: (rp_made (first of pair px))
+          made = lines by place ls
+          (all given ((zipped (mfn_params f) (second of pair px)) map (qx => param by row made qx))) ->
+            | Some steps => flat (maybe list (blocks asked f steps ls))
+            | Nothing => []
+        | otherwise => []

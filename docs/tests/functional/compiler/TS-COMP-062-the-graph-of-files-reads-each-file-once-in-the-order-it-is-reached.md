@@ -50,6 +50,9 @@ The build reads every program through it; the checks give it a world made of a m
   path in two projects is two files, also inside one bundle; a file of no project is known by its
   place. A file reached with two texts, and a path that names two files, each stop the build with one
   message that names both places. `tests/runtime/run-modules.sh` has the same with real bundles.
+- AC-15 (errors, FR-COMP-029 point 3): a `build.ridgun` that does not read stops the build with the place and the words of its first fault: that of the
+  working folder at the start of the entry, that of a package at the import that reaches it, once however many files reach it. An empty one is no
+  fault. `tests/runtime/run-modules.sh` has both on the disk (FINDINGS E1009).
 - AC-9: both targets pass the unit checks.
 - AC-10: a chain of 1 000, 2 000 and 3 000 files reads n + 2 files; the instructions (the same n) and
   the peak (60 000, 120 000 and 180 000) grow as n (tests/runtime/growth.sh).

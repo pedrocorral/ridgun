@@ -23,7 +23,7 @@ fn :: entry roots Rows => [MName]
 -- The `main` of the file the build starts at, when it has one.
 fn :: main of Rows => Maybe Sym
       main of r =  (decl keyed r (module key ModRoot)) ->
-        | Some m => decl keyed r (declared key "f" m [Word "main"])
+        | Some m => decl worded r KeyFn m [Word "main"]
         | Nothing => Nothing
 
 fn :: exported roots Rows => [MName]

@@ -21,9 +21,10 @@ import common.builtins
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.types
-import front.meaning.sigs
+import front.meaning.signing
 import front.check.typed
 import front.check.marks
+import front.check.deeds
 
 -- Where a function held by a value may come from. `CapturedHere`: it captured a value of a mutable
 -- type. `MakesOne`: it captured none, and a call of it gives one that did. `KeptAside`: read where
@@ -313,12 +314,6 @@ fn :: param held FlowEnv TExpr Bool Bool => [HeldFrom]
         | caught => held map (y => source caught y)
         | otherwise => held
 
--- The type of an argument, or of what a call of it gives.
-fn :: type given TExpr Bool => Type
-      type given a applied =  (tx_ty a) ->
-        | TFun _ r and applied => r
-        | t => t
-
 -- ── What a node hands to another thread, and what it keeps aside ──
 fn :: node flow FlowEnv TExpr => [Flow]
       node flow env e =  (tx_is e) ->
@@ -383,22 +378,3 @@ fn :: given when [HeldFrom] [HeldFrom] => [HeldFrom]
 -- Whether a value of these sources may hold a function that captured a value of a mutable type.
 fn :: may change Flows [HeldFrom] => Bool
       may change w xs =  list contains xs CapturedHere or (flows_kept w and list contains xs KeptAside)
-
--- The locals a tree reads and does not bind, each once.
-fn :: free locals TExpr => [Int]
-      free locals e =
-        inside = (bound in e) fold (m l => key map put m l ()) MapEmpty
-        once by ((t sites e (x => local read x)) filter (l => not (key map has inside l))) (l => l) (l => l)
-
-fn :: local read TExpr => [Int]
-      local read (TExpr _ _ _ (TELocal (Local l))) =  [l]
-      local read _ =  []
-
-fn :: bound in TExpr => [Int]
-      bound in e =  t sites e (x => node binds x)
-
-fn :: node binds TExpr => [Int]
-      node binds x =  (tx_is x) ->
-        | TELetMut (Local l) _ _ => [l]
-        | TEPar binds _ => p sites (binds map (b => tbind_pat b)) (q => pat bound q)
-        | otherwise => p sites (t pats x) (q => pat bound q)

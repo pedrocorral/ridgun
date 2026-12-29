@@ -122,7 +122,6 @@ The prelude every program has (`src/main/ridgun/prelude/prelude.ridgun`): the ty
 | `pra taken` | 733 | A message given, with the count taken: refused (stopped, or `mailbox N drop` full), queued or started. |
 | `pra full` | 739 | Whether the `mailbox N drop` of the agent is full. |
 | `pra refused` | 745 | A message dropped, by an agent that was stopped or a sink whose `mailbox N drop` is full: counted, its free place given back, and the place of its reply closed. A sink gives no replies, so a place is closed by a stop and by nothing else (FR-COMP-009 point 2). |
-| `pra unasked` | 725 | The place of the reply to a dropped message closed. |
 | `pra unroomed` | 758 | A place of `mailbox N block` given back. |
 | `pra freed` | 761 | One place put back into the queue of free places, if there is one. |
 | `pra queued` | 765 | The message into the mailbox while a drain runs: one more waits. |

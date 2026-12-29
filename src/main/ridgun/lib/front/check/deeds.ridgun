@@ -1,0 +1,130 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/check/deeds.ridgun
+-- What the functions of a program do (11 §8): who calls whom, and which calls act; the leaves that judge a program read it.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: deeds
+
+import common.id
+import common.map
+import common.compose
+import common.builtins
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.types
+import front.check.typed
+
+-- The facts for one function: whether it acts, and whether it may wait.
+type Marks = mark_acts: Bool, mark_waits: Bool
+
+-- The facts for every function of the program, by its symbol.
+type Facts = facts_of: KeyMap Int Marks
+
+-- What the marks read of the program: the functions by their place in the graph, the place of each
+-- by its symbol, and the rows.
+type CallGraph = cg_fns: KeyMap Int TFn, cg_at: KeyMap Int Int, cg_rows: Rows
+
+fn :: no marks => Marks
+      no marks =  Marks False False
+
+fn :: program graph Rows [TFn] => CallGraph
+      program graph r fs =  CallGraph (key map of places fs) (places of symbols fs) r
+
+-- The place of each function by its symbol.
+fn :: places of symbols [TFn] => KeyMap Int Int
+      places of symbols fs =  first of pair (fs fold (acc f => place put acc f) (MapEmpty, 0))
+
+fn :: place put (KeyMap Int Int, Int) TFn => (KeyMap Int Int) Int
+      place put (m, k) f =  (key map put m (sym number (tfn_sym f)) k, k + 1)
+
+-- The edges of the call graph from the function at place k: the functions of the program it
+-- calls, takes as a value, or calls in a closure it makes.
+fn :: calls of CallGraph Int => [Int]
+      calls of g k =  (key map find (cg_fns g) k) ->
+        | Some f => t sites (tfn_body f) (e => callee place g e)
+        | Nothing => []
+
+-- The place in the graph of calls of the function an expression names.
+fn :: callee place CallGraph TExpr => [Int]
+      callee place g e =  (tx_is e) ->
+        | TECall s _ _ => maybe list (key map find (cg_at g) (sym number s))
+        | TERef s _ => maybe list (key map find (cg_at g) (sym number s))
+        | TELit _ => []
+        | TELocal _ => []
+        | TEApply _ _ => []
+        | TELambda _ _ => []
+        | TELet _ _ _ => []
+        | TELetMut _ _ _ => []
+        | TESet _ _ => []
+        | TEThen _ _ => []
+        | TEMatch _ _ => []
+        | TEPar _ _ => []
+        | TETuple _ => []
+        | TEList _ => []
+        | TEUpdate _ _ => []
+        | TEFieldOf _ _ => []
+        | TEFieldSet _ _ _ => []
+        | TERead _ _ _ => []
+        | TEWrite _ _ _ => []
+        | TETensor _ _ => []
+        | TEDiscard _ => []
+        | TEScope _ _ _ => []
+        | TEWidth _ => []
+        | TEInject _ _ => []
+        | TESized _ => []
+        | TESpread _ => []
+        | TEPack _ _ _ => []
+        | TEDrop _ => []
+        | TEEach _ _ => []
+        | TEIndexed _ _ => []
+        | TEError _ => []
+
+-- What is found so far of a function: the settling starts from nothing found, and a table has no entry
+-- for a function of which nothing is.
+fn :: facts for Facts Sym => Marks
+      facts for t (Sym s) =  (key map find (facts_of t) s) ->
+        | Some m => m
+        | Nothing => no marks
+
+-- Whether one node acts by itself: a call of what acts, a function that acts given as a value, a
+-- function held by a local, a call of a value, a write.
+fn :: acts here Rows Facts TExpr => [Bool]
+      acts here r t e =  (tx_is e) ->
+        | TECall s _ _ => [callee acts r t s]
+        | TERef s _ => [mark_acts (facts for t s)]
+        | TEApply _ _ => [True]
+        | TELocal _ => [is function (tx_ty e)]
+        | TEFieldSet _ _ _ => [True]
+        | TEWrite _ _ _ => [True]
+        | TESet _ _ => [True]
+        | TELit _ => []
+        | TELambda _ _ => []
+        | TELet _ _ _ => []
+        | TELetMut _ _ _ => []
+        | TEThen _ _ => []
+        | TEMatch _ _ => []
+        | TEPar _ _ => []
+        | TETuple _ => []
+        | TEList _ => []
+        | TEUpdate _ _ => []
+        | TEFieldOf _ _ => []
+        | TERead _ _ _ => []
+        | TETensor _ _ => []
+        | TEDiscard _ => []
+        | TEScope _ _ _ => []
+        | TEWidth _ => []
+        | TEInject _ _ => []
+        | TESized _ => []
+        | TESpread _ => []
+        | TEPack _ _ _ => []
+        | TEDrop _ => []
+        | TEEach _ _ => []
+        | TEIndexed _ _ => []
+        | TEError _ => []
+
+fn :: callee acts Rows Facts Sym => Bool
+      callee acts r t s =  (decl at r s) ->
+        | Some (Decl _ _ _ _ _ attrs _ (WrittenRow b) _) => does_acts (bi_does b) or attr_idem attrs
+        | Some d => mark_acts (facts for t s) or attr_idem (decl_attrs d)
+        | Nothing => False

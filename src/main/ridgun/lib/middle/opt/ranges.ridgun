@@ -24,26 +24,13 @@ import common.compose
 import common.builtins
 import middle.lower.mir
 import middle.lower.mprogram
-import middle.opt.callgraph
-import middle.opt.identities
-import middle.opt.specialising
-import middle.opt.rounds
-import middle.opt.loops
-
--- What the places made of a round are named from: a site no place of it is under, and a place of it.
-type PlaceNames = pnm_site: Int, pnm_root: MPlace
-
--- Number j of the places so made.
-fn :: new place PlaceNames Int => MPlace
-      new place ns j =  Inlined ((pnm_site ns) + 1 + j) (pnm_root ns)
-
--- The names of the places made of a round, its counter their root.
-fn :: names free MFn MPlace => PlaceNames
-      names free f c =  PlaceNames (free site f) c
+import middle.opt.rangeshape
+import middle.opt.roundseen
+import middle.opt.turnlines
 
 -- A box of the table a range may go through: the counts of the axes the loop goes along; each region with the part of it the box has in its place; and what the run
 -- must find of numbers for the range to be that box, with the statements that work it out.
-type RangeBox = rbx_along: [MAtom], rbx_regions: KeyMap Int [(MPlace, RegionSeen)], rbx_lines: [TurnLine], rbx_asks: [RunAsk]
+type RangeBox = rbx_along: [MAtom], rbx_regions: KeyMap MPlace RegionSeen, rbx_lines: [TurnLine], rbx_asks: [RunAsk]
 
 -- The boxes a range may go through, in the order the run tries them; what it must find for any of them, with the statements all of them read; and the next
 -- number of a place.
@@ -54,10 +41,6 @@ type RangeAxes = rax_counter: MAtom, rax_sizes: [MAtom], rax_regions: [(MPlace, 
 
 -- The loop through one box: the statements before it and what the run must find for it; what each round makes of what every round has; and the loop.
 type BoxLoop = bxl_lines: [TurnLine], bxl_asks: [RunAsk], bxl_made: [(MPlace, MType, MRhs)], bxl_loop: MLoop
-
--- The two arms of the choice a counted round starts with: the counter, the number it stops at, the region whose places that number counts, when it is one; the statements before the choice, the arm it stops by
--- and the one that goes on, read; the test, and the truth it stops on.
-type RangeShape = rsh_counter: MPlace, rsh_end: MAtom, rsh_whole: Maybe RegionSeen, rsh_before: [TurnLine], rsh_stops: MBody, rsh_goes: ArmRead, rsh_test: MAtom, rsh_truth: Bool
 
 -- The round f as a loop, when it has no way out but its count, its other rounds are steps on the regions in view and write at least once, and its last gives
 -- a value every round has. The round a loop goes on in when what it asks does not hold is no loop again.
@@ -101,125 +84,6 @@ fn :: value left MFn RangeShape => Maybe MAtom
         (rsh_stops sh) ->
           | Ret a and (is constant a or atom varies same a) => Some a
           | otherwise => Nothing
-
--- The shape of a round that goes on while its counter is under a number every round has: a test of the two, and one arm that calls the round. What
--- comes before the test is done once more than there are places, so it is nothing but values.
-fn :: range shape MFn => Maybe RangeShape
-      range shape f =  (lines before (mfn_body f) []) ->
-        | (before, Switch t cases other) => (before filter (l => (Var (line_place l)) == t), truth arms cases other) ->
-          | ((l:_), Some arms) and list every before (b => works out b) => (line_rhs l, arm staying (mfn_name f) arms) ->
-            | (Prim (RowOp k _) ((Var c):end:[]), Some ((on, go), stop)) and goes under (row scalar k) on and counter param f c and moves by one f c => (region counted (round viewed f c) before end, same atom (round viewed f c) end) ->
-              | (Some rs, _) => Some (RangeShape c end (Some rs) before stop go t (not on))
-              | (Nothing, True) => Some (RangeShape c end Nothing before stop go t (not on))
-              | (Nothing, False) => Nothing
-            | otherwise => Nothing
-          | otherwise => Nothing
-        | otherwise => Nothing
-
--- Of two arms the one that calls the round, with its truth and read, and the other; nothing when both do, or none.
-fn :: arm staying MName [(Bool, MBody)] => Maybe ((Bool, ArmRead), MBody)
-      arm staying me arms =  (arms map (xb => (xb, arm read me (second of pair xb)))) ->
-        | (((on, _), Some a):((_, stop), Nothing):[]) => Some ((on, a), stop)
-        | (((_, stop), Nothing):((on, _), Some a):[]) => Some ((on, a), stop)
-        | otherwise => Nothing
-
--- The region of those made before the test whose places the number `end` counts: the count read of it (`region places`), or the number of rows a region
--- says it goes along.
-fn :: region counted RoundView [TurnLine] MAtom => Maybe RegionSeen
-      region counted view before end =
-        regions = flat (before map (l => region staying view l))
-        read = flat ((before filter (l => (Var (line_place l)) == end)) map (l => places asked (line_rhs l)))
-        (regions filter (qr => list contains read (first of pair qr) or rows as many (second of pair qr) end)) ->
-          | (qr:_) => Some (second of pair qr)
-          | [] => Nothing
-
--- The region a right side counts the places of.
-fn :: places asked MRhs => [MPlace]
-      places asked r =  r ->
-        | Prim (RowOp k _) ((Var q):[]) and (row region k) == (Some RegionPlaces) => [q]
-        | otherwise => []
-
--- Whether a region says that the rows it goes along are as many as a.
-fn :: rows as many RegionSeen MAtom => Bool
-      rows as many rs a =  list any (maybe list (rows of form (rs_ways rs) (rs_parts rs))) (said => (rsd_count said) == a)
-
--- Whether a statement does nothing but work out a value, count the places of a region, or make a region or a function value.
-fn :: works out TurnLine => Bool
-      works out l =  (line_rhs l) ->
-        | RegionMade _ _ _ _ _ => True
-        | Closure _ _ => True
-        | Prim (RowOp k _) _ and (row region k) == (Some RegionPlaces) => True
-        | otherwise => one for places (line_rhs l)
-
--- Whether a comparison of this truth says that the first number is under the second.
-fn :: goes under (Maybe ScalarOp) Bool => Bool
-      goes under (Some (SOrder OrderGe)) False =  True
-      goes under (Some (SOrder OrderLt)) True =  True
-      goes under _ _ =  False
-
--- Whether each call the round makes of itself is last and gives the counter plus one, and every other parameter as it was.
-fn :: moves by one MFn MPlace => Bool
-      moves by one f c =
-        made = lets by place (mfn_body f)
-        only tail f and list every (self calls f) (xs => list every (zipped (mfn_params f) xs) (px => param by one made c px))
-
-fn :: param by one (KeyMap Int [(MPlace, MRhs)]) MPlace ((MPlace, MType), MAtom) => Bool
-      param by one made c ((q, _), x) =
-        | q != c => x == Var q
-        | otherwise => list any (maybe list (rhs held made x)) (r => one past c r)
-
-fn :: rhs held (KeyMap Int [(MPlace, MRhs)]) MAtom => Maybe MRhs
-      rhs held made x =  x ->
-        | Var q => found at place made q
-        | otherwise => Nothing
-
-fn :: one past MPlace MRhs => Bool
-      one past c r =  r ->
-        | Prim (RowOp k _) ((Var w):(Num 1):[]) => w == c and (row scalar k) == (Some SAdd)
-        | otherwise => False
-
--- What a round has in view with counter c, along one axis, with no region yet.
-fn :: round viewed MFn MPlace => RoundView
-      round viewed f c =  RoundView MapEmpty c (mfn_name f) (((mfn_params f) map (pt => first of pair pt)) filter (q => q != c)) 1
-
--- ── What the round does at a place ──
-
--- The statements of a round before its choice and on the way on, without those that only work out what nothing after reads; the regions among them made of
--- what every round has; and how the round ends.
-type PlaceWork = pwk_regions: [(MPlace, RegionSeen)], pwk_lines: [TurnLine], pwk_tail: MBody
-
-fn :: work read MFn RangeShape => PlaceWork
-      work read f sh =
-        a = rsh_goes sh
-        more, tail = lines before (ar_rest a) []
-        view = round viewed f (rsh_counter sh)
-        kept, _ = (list reverse ((rsh_before sh) :: (ar_made a) :: more)) fold (got l => line worked got l) ([], places read tail)
-        PlaceWork (flat (kept map (l => region staying view l))) (kept filter (l => list len (region staying view l) == 0)) tail
-
--- Walking back over a statement of the round: kept when it does more than work out a value, or when what is kept after it reads its place.
-fn :: line worked ([TurnLine], Places) TurnLine => [TurnLine] Places
-      line worked (kept, asked) l =
-        | works out l => line wanted (kept, asked) l
-        | otherwise => ([l] :: kept, (rhs atoms (line_rhs l)) fold (acc x => atom place added acc x) asked)
-
--- The region a statement makes of what every round has, with its place.
-fn :: region staying RoundView TurnLine => [(MPlace, RegionSeen)]
-      region staying view l =  (line_rhs l) ->
-        | RegionMade el ws True tt xs and list every ([tt] :: xs) (x => same atom view x) => [(line_place l, RegionSeen el ws tt xs)]
-        | otherwise => []
-
--- The work at a place as scalar steps and one loop on regions, for a loop along so many axes, when it is that, writes and ends in the round again.
-fn :: steps read MFn MPlace Int PlaceWork (KeyMap Int [(MPlace, RegionSeen)]) => Maybe Scalars
-      steps read f c along pw regions =  (scalar part (Scalars [] (words given f c) ((round viewed f c) with rv_regions = regions, rv_along = along) [] [] [] MapEmpty []) (lines body (pwk_lines pw) (pwk_tail pw))) ->
-        | Some (sc, EndsSelf, _) and (sc_writes sc) != [] => Some sc
-        | otherwise => Nothing
-
--- The counts of the axes gone along of the first of some regions, and each pair of counts the run must find equal for the others to go along as many;
--- none when there is no region, or one goes along none, or along more axes or fewer.
-fn :: axes alike [(MPlace, RegionSeen)] => Maybe ([MAtom], [(MAtom, MAtom)])
-      axes alike regions =  (regions map (qr => gone counts (rs_ways (second of pair qr)) (rs_parts (second of pair qr)))) ->
-        | (ks:more) and ks != [] and list every more (js => list len js == list len ks) => Some (ks, more fold (acc js => acc :: ((zipped ks js) filter (ab => (first of pair ab) != (second of pair ab)))) [])
-        | otherwise => Nothing
 
 -- ── The loop ──
 
@@ -265,16 +129,6 @@ fn :: index begun PlaceNames ([TurnLine], Int, [MAtom]) (MAtom, MAtom) => [TurnL
         | a == Num 0 => (made, j, got :: [d])
         | otherwise => ([TurnLine (new place ns j) WordInt (carried row SAdd [a, d])] :: made, j + 1, got :: [Var (new place ns j)])
 
--- For each count the product of those after it, the first first, and that of all: the statements and the next number of a place.
-fn :: products inward PlaceNames Int [MAtom] => [TurnLine] Int [MAtom] MAtom
-      products inward ns j sizes =  (list reverse sizes) fold (acc z => count multiplied ns acc z) ([], j, [], Num 1)
-
--- One count more, before those done: what they are multiplied to is the product after it. A product of one is no step.
-fn :: count multiplied PlaceNames ([TurnLine], Int, [MAtom], MAtom) MAtom => [TurnLine] Int [MAtom] MAtom
-      count multiplied ns (made, j, got, all) z =
-        | all == Num 1 => (made, j, [all] :: got, z)
-        | otherwise => (made :: [TurnLine (new place ns j) WordInt (carried row SMul [z, all])], j + 1, [all] :: got, Var (new place ns j))
-
 -- The box of axis k gone along, after those before it: its count, the product of the counts after it, and the index of the first place on it.
 fn :: axis box PlaceNames RangeAxes ([RangeBox], Int) (Int, (MAtom, (MAtom, MAtom))) => [RangeBox] Int
       axis box ns ax (tried, j) (k, (size, (inner, at))) =
@@ -300,7 +154,7 @@ fn :: axis ended PlaceNames Int Int MAtom MAtom MAtom => [TurnLine] Int [RunAsk]
       axis ended ns j _ size at count =  ([TurnLine (new place ns j) WordInt (carried row SAdd [at, count])], j + 1, [AskOrder OrderLe (Var (new place ns j)) size])
 
 -- A region with the part of it the box of axis k has in its place, `count` places of that axis, after those done.
-fn :: region narrowed Int MAtom (KeyMap Int [(MPlace, RegionSeen)]) (MPlace, RegionSeen, [MAtom]) => KeyMap Int [(MPlace, RegionSeen)]
+fn :: region narrowed Int MAtom (KeyMap MPlace RegionSeen) (MPlace, RegionSeen, [MAtom]) => KeyMap MPlace RegionSeen
       region narrowed k count got (q, rs, begins) =
         _, ways, held = (parts apart (rs_ways rs) (rs_parts rs)) fold (acc wx => axis narrowed k count begins acc wx) (0, [], [])
         put at place got q (rs with rs_ways = ways, rs_parts = held)
@@ -348,10 +202,6 @@ fn :: box asked PlaceNames MAtom Int Label BoxLoop => MBody
 fn :: asks placed PlaceNames Int [RunAsk] => [TurnLine]
       asks placed ns j xs =  (with places xs) map (ko => line asked at (new place ns (j + (place index ko))) (place item ko))
 
--- Body b where every test holds, else label l.
-fn :: tests held [TurnLine] Label MBody => MBody
-      tests held xs l b =  (list reverse xs) fold (acc t => Switch (Var (line_place t)) [MCase (OnBool True) acc] (Some (Jump l []))) b
-
 -- The statements that make the regions of gf from the parts f takes in their place, when f is a copy of it for their forms, each of the kind f holds.
 fn :: forms remade MFn MFn => [TurnLine]
       forms remade f gf =  (forms removed (mfn_name f)) ->
@@ -363,9 +213,6 @@ fn :: kind parted MFn (MPlace, MType) => MType
       kind parted f (q, t) =  (((mfn_params f) filter (pt => (first of pair pt) == (MadeAt RegionPart q 0))) map (pt => second of pair pt)) ->
         | ((TensorOf el):_) => RegionOf el
         | otherwise => t
-
-fn :: let as line (MPlace, MType, MRhs) => TurnLine
-      let as line (q, t, r) =  TurnLine q t r
 
 fn :: line asked at MPlace RunAsk => TurnLine
       line asked at q (AskOrder o a b) =  TurnLine q WordBool (carried row (SOrder o) [a, b])

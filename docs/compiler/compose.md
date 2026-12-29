@@ -9,47 +9,84 @@ Tests: `src/test/ridgun/test common.ridgun` (TS-COMP-049, AC-13 to AC-16): each 
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `Out` | 22 | A value and what was said of it while it was made, in the order it was found: `Out S T`, `S` what is said. | The one carrier of what is said between steps (09 §5); no other function builds or opens one (K9). The stages say `Diag`, the reader of names `Saying` (1.1.68.180, E850): one type and one family of joins for both. |
-| `plain` | 25 | A value with no diagnostic. |  |
-| `faults` | 29 | A value with what was said of it while it was made. |  |
+| `Out` | 23 | A value and what was said of it while it was made, in the order it was found; or, of a stage that could not give its value, what was said alone (E1016). | The one carrier of what is said between steps (09 §5); no other function builds or opens one (K9). The stages say `Diag`, the reader of names `Saying` (1.1.68.180, E850): one type and one family of joins for both. |
+| `plain` | 26 | A value with no diagnostic. |  |
+| `faults` | 30 | A value with what was said of it while it was made. |  |
+| `no value` | 34 | No value, and why: the type asks for the first thing said, so it is never without a word. What comes after it hands it on and does not run. | — |
 | `then` | 33 | The value of `x` given to `f`; what `x` says, then what `f` does. | |
 | `retold` | 43 | The same value, with each thing said of it told in the words of `f`: as many, in the same order. | |
-| `(Out` | 48 | The value of `x` given to `f`; the diagnostics of `x`, then those of `f`. | |
-| `told next` | 52 | One step of `told along`: the state handed on, and what this item gave. | 1.1.68.165 |
-| `parted` | 58 | The value and what was said of it, apart: the one function that opens an outcome. Who may call it is written in 09 §7. | 1.1.68.165 |
-| `silent` | 62 | Whether nothing was said of it. | 1.1.68.165 |
-| `(Out` | 48 | The value of `x` given to `f`; the diagnostics of `x`, then those of `f`. | |
-| `gather` | 66 | A list of results as one: the values in order, the diagnostics in the order of the list. | One pass over the list. |
+| `told along` | 60 | The same, where the words of one ask what was found for those before it: `f` gives, of what was found so far and a saying, the saying told and what is found now. | |
+| `(Out` | 60 | The value of `x` given to `f`; the diagnostics of `x`, then those of `f`. | |
+| `[A] handed along` | 65 | Items in their order, each given what the one before passed on: what is made of each, in the order of the items, and what the last passed on. | — |
+| `given along` | 69 | One step of `handed along`: what this item made, and the state for the next. | — |
+| `[A] folded along` | 76 | One state through items in their order, as `fold` takes it, where each step gives its next state in an outcome: the last state, with what each step said in the order of the items. | — |
+| `[A] passed along` | 81 | Items in their order, each given what the one before passed on, where what is made of one is an outcome: the values and what the last passed on, with what was said of each. The values made are a part of the state of `folded along`. | — |
+| `making joined` | 85 | What was made before, then what was made of this one, with what is passed on. | — |
+| `[A] led along` | 91 | Items not all known beforehand: `f` gives of each what is made of it, if anything, the items it leads to, which go before those left, and what it passes on. The values are in the order they were made. It ends when no item is left: `f` gives each item once, by what it passes on (the set of those seen), and nothing here asks it. | — |
+| `leading on` | 95 | The items left, the first of them given to `f`; the values made, the last first. | — |
+| `[A] followed along` | 103 | The same, where what is made of an item is an outcome: what is passed on is the outcome so far, and once it has no value no item left is given to `f`. It ends as `led along` does: `f` gives each item once. | — |
+| `outcome over` | 107 | The values made, in the outcome of what was passed on. | — |
+| `leading said` | 111 | One item, given what the ones before passed on, when they did. | — |
+| `leading joined` | 116 | What was made of an item and what it leads to, beside the outcome of what it passes on. | — |
+| `saying joined` | 44 | What was said before, then an outcome with what it says. | — |
+| `give` | 49 | A function that cannot fail, on the value; what was said kept. | |
+| `parted` | 122 | The value, where there is one, and what was said, apart: the one function that opens an outcome, and the one place that learns there is no value. Who may call it is written in 09 §7. | — |
+| `silent` | 127 | Whether nothing was said of it. An outcome with no value says why, so it is never silent. | — |
+| `judged whole` | 132 | An outcome whose value may be wrong as a whole: then that one fault is said, with the value to go on with, in place of what was said of its parts, which comes from the same fault; else as `then`. It asks for the fault, so nothing said is let go for nothing. | — |
+| `any said` | 139 | Whether `f` answers yes to anything said of it; neither the value nor a saying is given out. | — |
+| `clean value` | 144 | The value, when nothing was said of it; that something was said is all a caller learns else. | — |
+| `(Out` | 60 | The value of `x` given to `f`; the diagnostics of `x`, then those of `f`. | |
+| `gather` | 151 | A list of results as one: the values in order, the diagnostics in the order of the list. | One pass over the list. |
+| `gathering on` | 155 | One result after those before it. | — |
 | `each` | 70 | One function on every item; the items do not depend on each other. | |
-| `[A] each` | 70 | One function on every item; the items do not depend on each other. | |
-| `int range` | 75 | The whole numbers from `a` up to `b`, without `b`, after the numbers already in `acc` (given last first). | — |
-| `list any` | 81 | Whether some item, or every item, of a list is one `f` says yes to. | — |
-| `list every` | 87 | Whether every item of a list has a property. | — |
-| `flat` | 94 | The lists of a list, one after another. |  |
-| `spent each` | 100 | What `f` makes of each item, the list giving each item up before the next is asked: what the items hold alone is let go as what is made of them grows, so the two are never whole at one time. `map` reads its list, which stays whole to the end; this takes it. | 1.1.68.165 |
-| `each spent` | 104 | The items left, after those made, the last first. | 1.1.68.178 |
-| `A until stable` | 113 | `step` repeated from `x` until the measure `size` of the result does not change. The measure grows by each step that does work (a place in the bytes, a number of rows), so the repetition ends after at most as many steps as the measure can grow. The measure is taken before the step, so the step is the last use of `x` and may change it in place: a state kept alive across the step is copied by it, and a loop of n steps would copy n times. | |
-| `put once` | 121 | The list with y at its end, when it does not hold y yet. | One for every stage: stage 6 (`marks`) and the lowering (`letters code`) use it. |
+| `[A] each` | 162 | One function on every item; the items do not depend on each other. | |
+| `int range` | 167 | The whole numbers from `a` up to `b`, without `b`, after the numbers already in `acc` (given last first). | — |
+| `list any` | 173 | Whether some item, or every item, of a list is one `f` says yes to. | — |
+| `list every` | 179 | Whether every item of a list has a property. | — |
+| `flat` | 186 | The lists of a list, one after another. |  |
+| `spent each` | 192 | What `f` makes of each item, the list giving each item up before the next is asked: what the items hold alone is let go as what is made of them grows, so the two are never whole at one time. `map` reads its list, which stays whole to the end; this takes it. | — |
+| `each spent` | 196 | The items left, after those made, the last first. | 1.1.68.178 |
+| `until done` | 217 | A step done again on what it gave, until it says that it has ended: what it gave then. No step is done after it. Each step is the last use of what the one before gave, so it may change it in place. That it ends is for the step to say why; `until stable` is for one that does not know when. | |
+| `A until stable` | 205 | `step` repeated from `x` until the measure `size` of the result does not change. The measure grows by each step that does work (a place in the bytes, a number of rows), so the repetition ends after at most as many steps as the measure can grow. The measure is taken before the step, so the step is the last use of `x` and may change it in place: a state kept alive across the step is copied by it, and a loop of n steps would copy n times. | |
+| `Stepping` | 213 | What a step gives: a state to go on from, or the last one. | — |
+| `A until done` | 217 | A step done again on what it gave, until it says that it has ended: what it gave then. No step is done after it. Each step is the last use of what the one before gave, so it may change it in place. That it ends is for the step to say why; `until stable` is for one that does not know when. | — |
+| `A until settled` | 224 | The same, where what a step gives is an outcome: the state it ended with, with what each stepping said in their order. A step that gives no value is the last. | — |
+| `stepping said` | 228 | One step on what the ones before gave, when they did, after what they said. | — |
+| `stepping joined` | 233 | Whether a step was the last, beside the outcome of what it gave. | — |
+| `put once` | 239 | The list with y at its end, when it does not hold y yet. | One for every stage: stage 6 (`marks`) and the lowering (`letters code`) use it. |
 | `all given`, `both given` | 85 | Every value of a list of `Maybe`, when each is given; else none. | — |
-| `maybe list` | 136 | The value a `Maybe` holds, as a list of none or one. | — |
-| `list at` | 142 | The item of a list at a place counted from 0, when the list has one there: a reader that may ask past the end says what it does then (law 5: no value stands in for one that is not there). | 1.1.68.165 |
-| `last among` | 150 | The last of an item and those after it: there is always one. | 1.1.68.174 |
-| `last apart` | 156 | The items before the last, and the last, when the list has one. | 1.1.68.174 |
-| `list holds at` | 164 | Whether a list has an item at a place and it is as `f` asks. | 1.1.68.165 |
-| `with places` | 172 | The items of a list each with its place from 0, in one pass: a walk that needs the place of an item reads it here, and never asks a list for the item at a place (law 5: no value stands in for one the list does not have). | — |
-| `places from` | 175 | The items of a list from a place, each with its place. | — |
-| `place index` | 179 | The place of an item with its place. | — |
-| `place item` | 182 | The item of an item with its place. | — |
-| `fold tree` | 193 | A state through every node of a tree, the node before the nodes under it, those in the order `kids` gives them. | Each node once; as deep as the tree. |
-| `gathered` | 198 | What `pick` gives of every node of the trees of a list, in the order of the walk: put in front of what was gathered (A3), each list of `pick` reversed, and the whole reversed once. | Each node once and each item twice: linear in the nodes and the items. Why not the list of each part joined to the list gathered (the shape it replaced, 51 places of `acc :: (` at cb3b28f2): such a join copies what the part gathered once for each node above it, a square in a deep tree (FINDINGS E475, E476, E498). Why not a work list with the parts put in front: each such join copies the work left, the same square in a wide tree. |
-| `hand down` | 203 | The same, each node with the value its parent handed it: `kids` gives the nodes under a node, each with the value it hands that node (`hand down` of 09 §2). | As `gathered`: the values handed are made once for each node. |
-| `first of pair` | 207 | The two items of a pair. | |
-| `second of pair` | 210 | The second of a pair. | |
-| `zipped` | 214 | The items of two lists side by side, as many as the shorter has. | — |
-| `zipped onto` | 217 | One more pair of items put in front; the list is turned once at the end. | — |
-| `padded zip` | 223 | Every item of the first list with the item of the second at its place, or the one given where the second is shorter. Linear. | |
-| `padded onto` | 226 | The loop of `padded zip`, in front. | |
-| `in braces` | 233 | A text between braces, a space inside each: the braces of a file another tool reads (LLVM IR), written by their codes since a text of the source holds none. | — |
+| `maybe list` | 254 | The value a `Maybe` holds, as a list of none or one. | — |
+| `list at` | 260 | The item of a list at a place counted from 0, when the list has one there: a reader that may ask past the end says what it does then (law 5: no value stands in for one that is not there). | — |
+| `last among` | 268 | The last of an item and those after it: there is always one. | 1.1.68.174 |
+| `last apart` | 274 | The items before the last, and the last, when the list has one. | 1.1.68.174 |
+| `list holds at` | 282 | Whether a list has an item at a place and it is as `f` asks. | — |
+| `with places` | 290 | The items of a list each with its place from 0, in one pass: a walk that needs the place of an item reads it here, and never asks a list for the item at a place (law 5: no value stands in for one the list does not have). | — |
+| `places from` | 293 | The items of a list from a place, each with its place. | — |
+| `place index` | 297 | The place of an item with its place. | — |
+| `place item` | 300 | The item of an item with its place. | — |
+| `fold tree` | 311 | A state through every node of a tree, the node before the nodes under it, those in the order `kids` gives them. | Each node once; as deep as the tree. |
+| `gathered` | 316 | What `pick` gives of every node of the trees of a list, in the order of the walk: put in front of what was gathered (A3), each list of `pick` reversed, and the whole reversed once. | Each node once and each item twice: linear in the nodes and the items. Why not the list of each part joined to the list gathered (the shape it replaced, 51 places of `acc :: (` at cb3b28f2): such a join copies what the part gathered once for each node above it, a square in a deep tree (FINDINGS E475, E476, E498). Why not a work list with the parts put in front: each such join copies the work left, the same square in a wide tree. |
+| `hand down` | 321 | The same, each node with the value its parent handed it: `kids` gives the nodes under a node, each with the value it hands that node (`hand down` of 09 §2). | As `gathered`: the values handed are made once for each node. |
+| `built up` | 326 | What `step` makes of a node and of what it made of the nodes under it, those in the order `kids` gives them: the walk that goes from the ends of a tree to its root. | — |
+| `first of pair` | 330 | The two items of a pair. | |
+| `second of pair` | 333 | The second of a pair. | |
+| `zipped` | 337 | The items of two lists side by side, as many as the shorter has. | — |
+| `padded zip` | 343 | Every item of the first list with the item of the second at its place, or the one given where the second is shorter. Linear. | |
+| `padded onto` | 346 | The loop of `padded zip`, in front. | |
+| `in braces` | 353 | A text between braces, a space inside each: the braces of a file another tool reads (LLVM IR), written by their codes since a text of the source holds none. | — |
+| `first items` | 357 | The first k items of a list. | — |
+| `number place` | 365 | The place of letter r among the letters ls, when it is one of them (stages 5 and 7 read the axes of the algebra of indices by it). | — |
+| `number place from` | 368 | — | — |
+| `longest of` | 374 | — | — |
+| `both summed` | 380 | The sum of two counts, when both are known. | — |
+| `listed for` | 385 | What a table written as pairs has for a key; none for a key it has not. | — |
+| `without one` | 392 | A list with the first item that is x taken out. | — |
+| `items past` | 399 | What stands from the place n of a run on, `xs` those after its head, which is at the place 0. | — |
+| `slot place` | 403 | The place of a value among the values met, counted from i, if it was met. | — |
+| `slot number` | 411 | The number of a value and the values met with it: a value met before keeps its number, a new one takes the next. Every value has a number, so a slot never needs one that names no pattern. | — |
+
+## A state beside an outcome (09 §7)
+Some walks hand a state from item to item and say something on the way. Until 1.1.68.189 the state held the list of what was said, each stage in its own field, and a reader of the state could let it go with no word (FINDINGS E990, E1009). There is one shape for each question, and the state holds only what the next item needs: `folded along`, a state alone; `passed along`, a value of each item too; `led along` and `followed along`, where an item adds items to be gone through next (the graph of files). `passed along` rests on `folded along`: one loop, so the two cannot come to say things in another order. Where a state is only learnt from (which functions are reached), the walk is `closure learning` (common/graph), over an outcome too. A value that may be wrong as a whole is another question, and has its own part, `judged whole`: that one fault is said in place of what its parts said, and the work goes on with the value given beside it; else it is `then`. Two readers (the type of a parameter, a call through a value) had each opened the outcome to ask it. Not chosen: a field for the sayings in each state (each user joins it by hand, and one that forgets is right by its type); an outcome opened at each item and closed again (the rule of who may open one would have nothing to refuse). `then` takes its first outcome apart by its pattern, so that nothing of it is held while the second function runs: that function is the rest of the stage.
 
 ## A place a list may not have is asked with `list at` (1.1.68.174)
 `list nth or xs k v` and `list last or xs v` take a value to give where the list has no such place. In the compiler that value was made up in some fifty reads, as `key map get` had been in tables (map.md): the home of a slot with none was the word of the frame of its number, which is the word of another slot; the type of an operand a map does not have was the error type; the register past the last was `r?`. None of the fifty is left, and a ratchet counts them (tests/runtime/run-ratchets.sh, its line is 0). Each went by its data:

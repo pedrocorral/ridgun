@@ -11,12 +11,15 @@ Source: `src/main/ridgun/lib/common/diag.ridgun` (module `diag`, 1.1.68.24, 08 s
 
 | Type | Parts |
 |---|---|
-| `source text` | 38 | A file as a diagnostic names it, of its path and its text. |
-| `most listed` | 63 | The most items of a list a diagnostic writes for a person. Each list of names or words a diagnostic writes is the first of them, in their order, up to this number, then how many more there are (02, "Diagnostics"): its line can be read, and does not grow with the program. |
-| `some listed` | 67 | A list for a person: the text of each item, `sep` between two. |
-| `first listed` | 71 | The same for `count` items of which `xs` holds the first, `most listed` of them when there are as many. |
-| `more said` | 75 | How many items a list leaves out, when it leaves some. |
-| `in quotes` | 81 | A name as a list writes it. |
+| `source text` | 40 | A file as a diagnostic names it, of its path and its text. |
+| `too large` | 63 | A program that asks more than its target has. The program as a whole is at fault, so it stands at no place of a source. |
+| `tool fault` | 67 | What a tool outside the compiler did, or did not: its name, then what is wrong. |
+| `most listed` | 73 | The most items of a list a diagnostic writes for a person. Each list of names or words a diagnostic writes is the first of them, in their order, up to this number, then how many more there are (02, "Diagnostics"): its line can be read, and does not grow with the program. |
+| `some listed` | 77 | A list for a person: the text of each item, `sep` between two. |
+| `first listed` | 81 | The same for `count` items of which `xs` holds the first, `most listed` of them when there are as many. |
+| `more said` | 85 | How many items a list leaves out, when it leaves some. |
+| `in quotes` | 91 | A name as a list writes it. |
+| `spot words` | 104 | Where it stands; nothing of what stands at no place of a source. |
 | `ErrKind` | `ErrSyntax`, `ErrVisibility`, `ErrType`: the kind of an error of the program (ADR-0035). It lived in the old tree of common/ast; it is a fact of a diagnostic, so it is here. |
 | `Severity` | `Error ErrKind`, `Breaks` (the source breaks a rule the compiler keeps for its own code, 01 §9; `diag_code` names the rule; 1.1.68.44), `Internal String` (the stage). Each stops the build: no stage gives a warning, so nothing asks a diagnostic whether it does. A kind `Warning` and the functions that asked for it went in 1.1.68.175; the draft that wants warnings (FR-COMP-019) brings its own kind with what it asks of it. |
 | `Note` | `Note Span String`: a place and what it adds. |

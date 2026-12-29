@@ -13,8 +13,8 @@
 ; limit on the empty queue stops the program with (the stop of an agent closes its queues, FR-COMP-009
 ; point 4; a wait with a limit ends at its limit, point 3); forever is the same pair for the threads
 ; asleep with no limit, and tokens the number of those a put has counted awake again and that have not
-; taken it yet; keeps is 0, or 1 for the place of a reply (FR-COMP-009 point 3), which keeps what is
-; put in it: a receive gives the value and leaves it there. A receive on an empty queue sleeps on
+; taken it yet; keeps is 0, or for the place of a reply (FR-COMP-009 point 3) the state it is in
+; ("The place of a reply"), which keeps what is put in it: a receive gives the value and leaves it there. A receive on an empty queue sleeps on
 ; signal or forever; a put wakes one sleeper, the one that takes the value, a reply put in its place
 ; every one, and so does a close.
 ;
@@ -28,12 +28,11 @@
 ; The places of a range of `||` have the thread that offered them, which holds the range and does itself every place nobody else takes (ranges.ll). They
 ; are taken only while a processor is free (`rg_look_takes_places`): a place nobody takes loses nothing. At the end of a range its thread does what those that
 ; took places of it have offered since, and nothing else; with none of it on
-; offer it looks for as long as a sleep and a wake cost, and then sleeps, until the last of them ends or one offers again. The threads
+; offer it looks for a bounded time (`rg_look_ns`), and then sleeps, until the last of them ends or one offers again. The threads
 ; asleep in waits have no bound here: a worker is made when one is needed (threads.ll).
 ;
-; A worker with nothing more to do looks for work, awake, as long as a sleep and a wake cost, whoever else looks, and then
-; sleeps (`rg_work_awaited`). So it never pays more than twice what the best choice would have cost, whenever the next work
-; comes. Who looks has a processor: a thread more than the processors would lie in the queue of the system behind one that computes, for milliseconds. Who is called, and how
+; A worker with nothing more to do looks for work, awake, for a bounded time (`rg_look_ns`), whoever else looks, and then
+; sleeps (`rg_work_awaited`). Who looks has a processor: a thread more than the processors would lie in the queue of the system behind one that computes, for milliseconds. Who is called, and how
 ; it is known who looks, is said below ("Who runs, who looks and who sleeps").
 ;
 ; One rule for a wait that cannot end (A177): the threads that hold work of the program and are not
@@ -49,10 +48,17 @@
 ; the block of results and `thread here`; whether somebody is there to take places is one word, which the code of the program reads (`told`).
 ; ============================================================
 
+declare i64 @rg_at_called()
+declare i64 @rg_at_oldest_turns()
+declare i64 @rg_at_parked()
+declare i64 @rg_at_ranges()
 declare i64 @rg_ld(i64)
 declare void @rg_st(i64, i64)
 declare i1 @rg_has_tag(i64, i64)
 declare i64 @__rg_pal_page_bytes()
+declare i64 @rg_ms_ns(i64)
+declare i64 @llvm.sadd.sat.i64(i64, i64)
+declare i64 @llvm.ssub.sat.i64(i64, i64)
 declare i64 @rg_t_len(i64)
 declare i64 @rg_t_lg(i64)
 declare i64 @rg_t_data(i64)
@@ -280,9 +286,9 @@ declare void @rg_heap_leave()
 declare i64 @__rg_pal_futex_wake(i64, i64)
 
 ; The turns started that have not ended: the end of the program waits for them (`rg_work_settle`). A range ends in the call that offered it, so it
-; is part of a turn or of the first thread. And a number each end of the last turn changes, for `rg_work_settle` to sleep on.
+; is part of a turn or of the first thread. Two for each of them, and one more while the end of the program waits: so who ends a turn knows by the one step that lowers the word
+; whether it was the last and whether somebody waits for it. Asked in two steps, the end of one turn would ring for a wait that began after it, for turns started since.
 @rg_jobs_active = internal global i64 0
-@rg_settle_seq = internal global i32 0
 
 ; The workers parked, the last to come the first to be taken, as its memory is the one still near a processor; and the threads with ranges (threads.ll,
 ; "Lists of threads"; ranges.ll).
@@ -467,7 +473,6 @@ define void @rg_end_sleeps() {
 ; ── Who is awake ──
 ; The threads that hold work of the program and are not in a wait with no limit (threads.ll).
 @rg_live = external global i64
-@rg_settle_waiters = internal global i64 0
 
 ; n threads more are awake.
 define void @rg_awake_add(i64 %n) alwaysinline {
@@ -518,60 +523,6 @@ call:
   br label %done
 done:
   ret void
-}
-
-; A thread that waits with no limit for what word w counts (the waiters of a cell, of a counter, of
-; the end of the work) joins it before it reads its condition the last time.
-define internal void @rg_waiter_in(i64 %w) {
-  %p = inttoptr i64 %w to ptr
-  %o = atomicrmw add ptr %p, i64 1 seq_cst
-  ret void
-}
-
-; The thread leaves the waiters of w. When the thread that ended the wait has counted it awake, w no
-; longer holds it; else it takes its place back from w, and counts itself awake when it had stopped
-; being awake (`slept`). A thread that had not and was counted takes that count back.
-define internal void @rg_waiter_out(i64 %w, i1 %slept) {
-entry:
-  %p = inttoptr i64 %w to ptr
-  br label %loop
-loop:
-  %n = load atomic i64, ptr %p seq_cst, align 8
-  %z = icmp eq i64 %n, 0
-  br i1 %z, label %counted, label %try
-try:
-  %n1 = sub i64 %n, 1
-  %c = cmpxchg ptr %p, i64 %n, i64 %n1 seq_cst seq_cst
-  %ok = extractvalue { i64, i1 } %c, 1
-  br i1 %ok, label %mine, label %loop
-mine:
-  br i1 %slept, label %self, label %done
-self:
-  call void @rg_awake_add(i64 1)
-  br label %done
-counted:
-  br i1 %slept, label %done, label %undo
-undo:
-  %u = call i64 @rg_awake_less()
-  br label %done
-done:
-  ret void
-}
-
-; The thread that ends what word w counts counts every waiter awake again, before it wakes them: 1 when
-; there is one to wake. A thread that joins after this reads its condition after it, finds the wait
-; over and does not sleep, so with none here nobody has to be woken and the system is not called.
-define internal i1 @rg_waiters_counted(i64 %w) {
-entry:
-  %p = inttoptr i64 %w to ptr
-  %n = atomicrmw xchg ptr %p, i64 0 seq_cst
-  %any = icmp ne i64 %n, 0
-  br i1 %any, label %some, label %done
-some:
-  call void @rg_awake_add(i64 %n)
-  br label %done
-done:
-  ret i1 %any
 }
 
 ; The system gives no more threads: the program stops and says how many wait: those there are, less those at work, those that look and those parked. The
@@ -666,11 +617,13 @@ done:
 ; A worker, counted already among those that look, comes to look: the one parked last, or a new thread when none is parked.
 define internal void @rg_worker_comes() {
 entry:
-  %r = call i64 @rg_records_take(ptr @rg_parked, i64 168)
+  %at1 = call i64 @rg_at_parked()
+  %r = call i64 @rg_records_take(ptr @rg_parked, i64 %at1)
   %none = icmp eq i64 %r, 0
   br i1 %none, label %start, label %wake
 wake:
-  %a = add i64 %r, 128
+  %at2 = call i64 @rg_at_called()
+  %a = add i64 %r, %at2
   %p = inttoptr i64 %a to ptr
   store atomic i32 1, ptr %p seq_cst, align 4
   %k = call i64 @__rg_pal_futex_wake(i64 %a, i64 1)
@@ -748,30 +701,30 @@ define internal void @rg_turn_run(i64 %f) {
   ret void
 }
 
-; start (f): a thread runs the function f (borrowed) of no parameter from now on, whatever else runs: one that looks, else a worker
+; start (f): a thread runs the function f (taken: it is let go when it has run) of no parameter from now on, whatever else runs: one that looks, else a worker
 ; parked, else a new one. It gives nothing: nobody waits for it, and the caller never runs it, so it takes no
 ; processor's leave as places on offer do. It is counted awake before it lies in the queue. On a target of one thread it runs here and now: so the step of an
 ; agent runs when its message arrives (FR-COMP-026 point 6).
 define i64 @rg_start(i64 %f) {
 entry:
-  %fc = call i64 @rg_clone(i64 %f)
   %others = call i1 @__rg_pal_has_threads()
   br i1 %others, label %offer, label %alone
 alone:
-  call void @rg_turn_run(i64 %fc)
+  call void @rg_turn_run(i64 %f)
   ret i64 0
 offer:
-  %a0 = atomicrmw add ptr @rg_jobs_active, i64 1 acquire
+  %a0 = atomicrmw add ptr @rg_jobs_active, i64 2 acquire
   call void @rg_awake_add(i64 1)
-  call void @rg_turn_put(i64 %fc)
+  call void @rg_turn_put(i64 %f)
   call void @rg_worker_called()
   ret i64 0
 }
 
 ; ── The look ──
-; The nanoseconds a thread looks for work before it sleeps: what the system takes, about, to put a
-; thread to sleep and wake it on another processor. One that looks as long as a wake costs and then
-; sleeps has never spent more than twice the least that could be spent, whenever the work comes.
+; The nanoseconds a thread looks for work before it sleeps. The number is chosen, not read from the machine:
+; a sleep and a wake on another processor took some 6 000 where they were measured (x86-64, eight cores),
+; so a look that finds nothing costs up to eight times what sleeping at once would. The look gives its
+; processor to any thread that waits for one, so what it spends is of a processor nobody asks for.
 define i64 @rg_look_ns() alwaysinline {
   ret i64 50000
 }
@@ -788,7 +741,8 @@ define internal i64 @rg_worth_ns() alwaysinline {
 ; The thread at h is watched no more: the next on the list of those with ranges comes to its front, and h goes behind the
 ; others, or leaves it when it has none. One alone on it stays: 0, and no other is there to be watched.
 define internal i1 @rg_offering_turned(i64 %h) alwaysinline {
-  %turned = call i1 @rg_records_turned(ptr @rg_offering, i64 136, i64 %h, ptr @rg_has_ranges)
+  %at3 = call i64 @rg_at_ranges()
+  %turned = call i1 @rg_records_turned(ptr @rg_offering, i64 %at3, i64 %h, ptr @rg_has_ranges)
   ret i1 %turned
 }
 
@@ -813,7 +767,8 @@ front:
   %no = icmp eq i64 %h, 0
   br i1 %no, label %none, label %see
 see:
-  %wa = add i64 %h, 496
+  %at4 = call i64 @rg_at_oldest_turns()
+  %wa = add i64 %h, %at4
   %wp = inttoptr i64 %wa to ptr
   %w = load atomic i64, ptr %wp acquire, align 8
   %bit = and i64 %w, 1
@@ -888,18 +843,23 @@ ended:
   ret i32 %fn
 }
 
-; One turn less that has not ended: with the last one, the end of the program goes on (`rg_work_settle`).
+; The contract of the two functions below, over the word of the turns:
+; - The thread that waits puts its one in by a single step, and counts itself out of those awake only after it. It waits when that step met turns, and then somebody wakes it, once.
+; - When that step met 0, every turn had ended before it came: it writes 0 again and goes on at once, and no count moves.
+; - Whenever its sleep returns, or is refused since the word moved, it reads the word again: 0 and it goes on, counted awake already by who woke it; else it sleeps again, and no count moves.
+; - Who lowers the word from 3 to 1 ended the last turn while the thread waited, and is the only one to do so: with no turn alive and the first thread asleep nobody is left who could start
+;   one, so the word stays 1 until that thread has counted the sleeper awake and written 0. In this order, since the sleeper may go on, and end the program, from the moment it reads 0.
+
+; One turn less that has not ended. The last one lets the end of the program go on, when that waits.
 define internal void @rg_work_ended() {
 entry:
-  %o1 = atomicrmw sub ptr @rg_jobs_active, i64 1 acq_rel
-  %last = icmp eq i64 %o1, 1
+  %o = atomicrmw sub ptr @rg_jobs_active, i64 2 acq_rel
+  %last = icmp eq i64 %o, 3
   br i1 %last, label %wake, label %done
 wake:
-  %any = call i1 @rg_waiters_counted(i64 ptrtoint (ptr @rg_settle_waiters to i64))
-  br i1 %any, label %tell, label %done
-tell:
-  %q = atomicrmw add ptr @rg_settle_seq, i32 1 release
-  %w = call i64 @__rg_pal_futex_wake(i64 ptrtoint (ptr @rg_settle_seq to i64), i64 2147483647)
+  call void @rg_awake_add(i64 1)
+  store atomic i64 0, ptr @rg_jobs_active release, align 8
+  %w = call i64 @__rg_pal_futex_wake(i64 ptrtoint (ptr @rg_jobs_active to i64), i64 1)
   br label %done
 done:
   ret void
@@ -950,7 +910,8 @@ over:
   br label %look
 rest:
   store atomic i32 0, ptr %wp seq_cst, align 4
-  call void @rg_records_put(ptr @rg_parked, i64 168, i64 %me, i1 true)
+  %at5 = call i64 @rg_at_parked()
+  call void @rg_records_put(ptr @rg_parked, i64 %at5, i64 %me, i1 true)
   call void @rg_pool_moved(i64 1)
   call void @rg_worker_called()
   br label %wait
@@ -965,7 +926,8 @@ sleep:
   br i1 %uncalled, label %past, label %wait
 past:
   %most = call i64 @rg_runs_at_once()
-  %leaves = call i1 @rg_records_leave(ptr @rg_parked, i64 168, i64 %me, i64 %most)
+  %at6 = call i64 @rg_at_parked()
+  %leaves = call i1 @rg_records_leave(ptr @rg_parked, i64 %at6, i64 %me, i64 %most)
   br i1 %leaves, label %gone, label %stays
 stays:
   %y = call i64 @rg_idle_past(i64 0, i64 %wa, i64 0, i64 -1)
@@ -977,46 +939,34 @@ gone:
   ret void
 }
 
-; The end of a program: the thread sleeps until the turns not
-; yet ended have run to their end, so a message sent to an agent before `main` returns is handled. No range of its own is left by then.
+; The end of a program: the thread sleeps until the turns not yet ended have run to their end, so a message sent to an agent before `main` returns is handled. No range of its own
+; is left by then. It says in the word of the turns that it waits: with none left it goes on; else the last of them, and nobody else, lets it go, and the word is 0 again. It sleeps on
+; the low half of that word.
 define void @rg_work_settle() {
 entry:
-  %n = load atomic i64, ptr @rg_jobs_active acquire, align 8
-  %none = icmp eq i64 %n, 0
-  br i1 %none, label %done, label %join
-join:
-  call void @rg_waiter_in(i64 ptrtoint (ptr @rg_settle_waiters to i64))
-  %n1 = load atomic i64, ptr @rg_jobs_active seq_cst, align 8
-  %z1 = icmp eq i64 %n1, 0
-  br i1 %z1, label %early, label %start
-early:
-  call void @rg_waiter_out(i64 ptrtoint (ptr @rg_settle_waiters to i64), i1 false)
-  br label %done
-start:
+  %o = atomicrmw or ptr @rg_jobs_active, i64 1 acq_rel
+  %none = icmp eq i64 %o, 0
+  br i1 %none, label %over, label %waits
+over:
+  store atomic i64 0, ptr @rg_jobs_active monotonic, align 8
+  ret void
+waits:
   %live = call i64 @rg_sleep_start()
-  %last = call i1 @rg_none_awake_in(i64 %live)
-  br i1 %last, label %final, label %sleep
-final:
-  %n2 = load atomic i64, ptr @rg_jobs_active seq_cst, align 8
-  %z2 = icmp eq i64 %n2, 0
-  br i1 %z2, label %woke, label %stuck
+  %alone = call i1 @rg_none_awake_in(i64 %live)
+  br i1 %alone, label %stuck, label %sleep
 stuck:
   call void @rg_none_awake(i64 %live)
   br label %sleep
 sleep:
-  %s = load atomic i32, ptr @rg_settle_seq acquire, align 4
-  %n3 = load atomic i64, ptr @rg_jobs_active acquire, align 8
-  %z3 = icmp eq i64 %n3, 0
-  br i1 %z3, label %woke, label %nap
+  %s = load atomic i64, ptr @rg_jobs_active acquire, align 8
+  %gone = icmp eq i64 %s, 0
+  br i1 %gone, label %woke, label %nap
 nap:
-  %sx = zext i32 %s to i64
-  %w = call i64 @rg_idle_wait(i64 ptrtoint (ptr @rg_settle_seq to i64), i64 %sx, i64 -1)
+  %low = and i64 %s, 4294967295
+  %w = call i64 @rg_idle_wait(i64 ptrtoint (ptr @rg_jobs_active to i64), i64 %low, i64 -1)
   br label %sleep
 woke:
   call void @rg_wait_end()
-  call void @rg_waiter_out(i64 ptrtoint (ptr @rg_settle_waiters to i64), i1 true)
-  br label %done
-done:
   ret void
 }
 
@@ -1118,10 +1068,9 @@ define i64 @rg_page_opened(i64 %v, i64 %iv) {
   ret i64 %u
 }
 
-; block as list (b): the block b (borrowed) as the list of its places, which it shares.
+; block as list (b): the block b (taken) as the list of its places: the list is that block, with the holder it came with.
 define i64 @rg_block_as_list(i64 %b) {
-  %l = call i64 @rg_clone(i64 %b)
-  ret i64 %l
+  ret i64 %b
 }
 
 ; thread here (): the number of the thread that runs it, an Int: the number of its region
@@ -1394,7 +1343,7 @@ none:
   ret i64 0
 }
 
-; What c has, waiting for it at most until the time `end` in ms (0 - 1: no limit), in *got: 1, and the
+; What c has, waiting for it, where the wait has a limit (`timed`) at most until the time `end` in ms, in *got: 1, and the
 ; value is given; 2, there is none and never will be; 0, the limit came first (`rg_queue_has`). Under
 ; the lock, a queue with nothing yet counts this thread among its sleepers (with a limit, or with
 ; none) and reads their signal; the thread sleeps while the signal is that number, so a change between
@@ -1402,7 +1351,7 @@ none:
 ; sleeps nor does the places on offer. A thread asleep with no limit is awake no more (the rule of a wait
 ; that cannot end); the change that wakes it counts it awake and leaves it a token, which it takes when
 ; it wakes.
-define internal i64 @rg_queue_wait(i64 %c, i64 %end, ptr %got) {
+define internal i64 @rg_queue_wait(i64 %c, i1 %timed, i64 %end, ptr %got) {
 entry:
   %lock = call i64 @rg_queue_lock_of(i64 %c)
   %sa = call i64 @rg_queue_signal_of(i64 %c)
@@ -1413,7 +1362,6 @@ entry:
   %fwp = getelementptr inbounds i8, ptr %fp, i64 4
   %ta = call i64 @rg_queue_tokens_of(i64 %c)
   %tp = inttoptr i64 %ta to ptr
-  %timed = icmp sge i64 %end, 0
   br label %try
 try:
   call void @rg_lock(i64 %lock)
@@ -1434,7 +1382,7 @@ empty:
   br i1 %timed, label %limit, label %alive
 limit:
   %now = call i64 @rg_now_ms()
-  %rest = sub i64 %end, %now
+  %rest = call i64 @llvm.ssub.sat.i64(i64 %end, i64 %now)
   %over = icmp sle i64 %rest, 0
   br i1 %over, label %none, label %alive
 alive:
@@ -1446,7 +1394,7 @@ nap:
   %k1 = add i32 %k, 1
   store i32 %k1, ptr %wp, align 4
   call void @rg_unlock(i64 %lock)
-  %ns = mul i64 %left, 1000000
+  %ns = call i64 @rg_ms_ns(i64 %left)
   %sx = zext i32 %seq to i64
   call void @rg_wait_begin()
   %r = call i64 @rg_idle_wait(i64 %sa, i64 %sx, i64 %ns)
@@ -1513,7 +1461,7 @@ again:
 define i64 @rg_queue_receive(i64 %c) {
 entry:
   %got = alloca i64, align 8
-  %v = call i64 @rg_queue_wait(i64 %c, i64 -1, ptr %got)
+  %v = call i64 @rg_queue_wait(i64 %c, i1 false, i64 0, ptr %got)
   %g = load i64, ptr %got, align 8
   %ok = icmp eq i64 %g, 1
   br i1 %ok, label %given, label %shut
@@ -1534,7 +1482,7 @@ shut:
 define i64 @rg_reply_taken(i64 %c, i64 %at) {
 entry:
   %got = alloca i64, align 8
-  %v = call i64 @rg_queue_wait(i64 %c, i64 -1, ptr %got)
+  %v = call i64 @rg_queue_wait(i64 %c, i1 false, i64 0, ptr %got)
   %g = load i64, ptr %got, align 8
   %ok = icmp eq i64 %g, 1
   br i1 %ok, label %given, label %closed
@@ -1572,8 +1520,8 @@ define i64 @rg_reply_taken_within(i64 %c, i64 %ms) {
 entry:
   %got = alloca i64, align 8
   %start = call i64 @rg_now_ms()
-  %end = add i64 %start, %ms
-  %v = call i64 @rg_queue_wait(i64 %c, i64 %end, ptr %got)
+  %end = call i64 @llvm.sadd.sat.i64(i64 %start, i64 %ms)
+  %v = call i64 @rg_queue_wait(i64 %c, i1 true, i64 %end, ptr %got)
   %g = load i64, ptr %got, align 8
   switch i64 %g, label %stopped [ i64 0, label %late
                                   i64 1, label %yes ]
@@ -1596,7 +1544,7 @@ no:
   ret i64 %e
 }
 
-; pra close (c, text): queue c, of an agent, closed with text (borrowed): a receive on it, once it is empty,
+; pra close (c, text): queue c, of an agent, closed with text (taken): a receive on it, once it is empty,
 ; stops the program with the text; every thread asleep on it wakes. A queue closed twice keeps
 ; its first text.
 define i64 @rg_pra_close(i64 %c, i64 %text) {
@@ -1608,14 +1556,14 @@ entry:
   %open = icmp eq i64 %old, 0
   br i1 %open, label %close, label %done
 close:
-  %t = call i64 @rg_clone(i64 %text)
-  call void @rg_st(i64 %ca, i64 %t)
+  call void @rg_st(i64 %ca, i64 %text)
   %asleep = call i64 @rg_queue_tell_all(i64 %c)
   call void @rg_unlock(i64 %lock)
   call void @rg_queue_wake_all(i64 %c, i64 %asleep)
   ret i64 0
 done:
   call void @rg_unlock(i64 %lock)
+  %d = call i64 @rg_drop(i64 %text)
   ret i64 0
 }
 

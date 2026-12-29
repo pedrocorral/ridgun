@@ -17,8 +17,8 @@ import front.meaning.symbols
 import front.meaning.types
 import front.meaning.declare
 import front.meaning.rowsdump
-import front.meaning.sigs
 import front.meaning.spelling
+import front.meaning.signing
 
 fn :: printed signatures Rows Signed => String
       printed signatures r sd =  str join (((key map pairs (signed_rows sd)) map (p => printed signature r sd p)) :: ((key map pairs (signed_choices sd)) map (p => printed choices r p))) (char from code 10)

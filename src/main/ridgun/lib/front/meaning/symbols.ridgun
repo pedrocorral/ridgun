@@ -8,13 +8,12 @@
 -- @implements FR-COMP-047
 -- ============================================================
 
-module :: symbols
-
 import common.id
 import common.span
 import common.map
 import common.builtins
 import front.meaning.types
+import front.read.surface
 
 -- What a declaration declares.
 type SymKind = IsFn | IsCtor | IsType | IsField | IsModule
@@ -59,3 +58,58 @@ fn :: slot texts [Slot] [String] => [String]
       slot texts (Pack:ss) acc =  slot texts ss (["_"] :: acc)
       slot texts (Rest:ss) acc =  slot texts ss (["_..."] :: acc)
 
+-- Whether a template is an operator's: one word, the spelling of an operator, placed as the template
+-- of that operator places it. The built-in `_ + _` is, and so is an overload `op :: Vec + Vec`;
+-- `mask xor _ _` is a name.
+fn :: is operator template [Slot] => Bool
+      is operator template slots =  (slot words slots []) ->
+        | (w:[]) => operator placed (operator spelled w) slots
+        | otherwise => False
+
+-- The template of an operator that is a call: its word between two holes, or before its one hole
+-- when it stands before its operand (`not _`); none for a form of the language (`is call`).
+fn :: operator slots Operator => Maybe [Slot]
+      operator slots o =
+        | not (is call (op_join o)) => Nothing
+        | op_join o == JoinPrefix => Some [Word (op_spelling o), Hole]
+        | otherwise => Some [Hole, Word (op_spelling o), Hole]
+
+fn :: slot words [Slot] [String] => [String]
+      slot words [] acc =  list reverse acc
+      slot words ((Word w):ss) acc =  slot words ss ([w] :: acc)
+      slot words (Hole:ss) acc =  slot words ss acc
+      slot words (Rest:ss) acc =  slot words ss acc
+      slot words (Pack:ss) acc =  slot words ss acc
+
+fn :: operator placed (Maybe Operator) [Slot] => Bool
+      operator placed (Some o) slots =  (operator slots o) == (Some slots)
+      operator placed Nothing _ =  False
+
+-- A slot of a template that takes a value: a hole, or the rest.
+fn :: value slot Slot => Bool
+      value slot (Word _) =  False
+      value slot Hole =  True
+      value slot Pack =  True
+      value slot Rest =  True
+
+-- The template of a signature: its words, a number of the name as a word, a mark by its spelling, a
+-- hole for each type, of kind `Rest` for a type written `T...`; nothing when a mark is not in the
+-- table the parser read it from.
+fn :: slots template (KeyMap Int String) [SSlot] [Slot] => Maybe [Slot]
+      slots template _ [] acc =  Some (list reverse acc)
+      slots template marks ((SlotWord _ w):ss) acc =  slots template marks ss ([Word w] :: acc)
+      slots template marks ((SlotNumber _ n):ss) acc =  slots template marks ss ([Word (int to str n)] :: acc)
+      slots template marks ((SlotMark _ k):ss) acc =  (key map find marks k) ->
+        | Some m => slots template marks ss ([Word m] :: acc)
+        | Nothing => Nothing
+      slots template marks ((SlotType (SType _ (SRest _))):ss) acc =  slots template marks ss ([Rest] :: acc)
+      slots template marks ((SlotType _):ss) acc =  slots template marks ss ([Hole] :: acc)
+
+-- The clauses written for one processor: `twice a on x64 = …` is the variant `x64`, by 1;
+-- `twice a on x64 by 4 = …`, by 4.
+fn :: arch variants [SItem] [Variant] => [Variant]
+      arch variants [] acc =  list reverse acc
+      arch variants ((SItem sp (SClause head _)):items) acc =  (processor of head) ->
+        | Some (p, n) => arch variants items ([Variant p n sp] :: acc)
+        | Nothing => arch variants items acc
+      arch variants (_:items) acc =  arch variants items acc

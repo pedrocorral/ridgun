@@ -5,9 +5,8 @@
 -- address written into its place. It is the only place where an address is computed. A name two
 -- objects define, a name no object defines and an address that does not fit its place are said,
 -- each naming what it is; the image is then not made.
--- The image is cut into the parts of an executable (`load parts`), each from a page of its own, as
--- the script of `ld` the build by LLVM uses cuts it, so a program is the same image whichever
--- generator made its code.
+-- The image is cut into the parts of an executable (`load parts`), each from a page of its own. It
+-- is the one way to an image: the objects of `llc` and those of the encoder are laid out here.
 -- @implements FR-COMP-043, FR-COMP-047, FR-COMP-049
 -- ============================================================
 
@@ -15,24 +14,73 @@ module :: link
 
 import common.map
 import common.compose
+import common.span
+import common.diag
 import common.target
 import common.packed
+import common.builtins
+import common.binary
 import back.gen.object
 
--- The image of a program: the address its first byte is loaded at, how many bytes are left at its
--- head for the headers of the file, its bytes, those of the head zero, its parts, and the address it
--- starts at.
-type Image = img_load: Int, img_head: Int, img_bytes: Bytes, img_parts: [ImagePart], img_entry: Int
+-- The image of a program: the address its first byte is loaded at, how many bytes are left at its head for the headers of the file, how many
+-- the file holds of it, those of the head among them, the sections that fill them and the addresses written into them, its parts, the address
+-- it starts at, and the names of what it holds. Its bytes are written once, into the block of the file (`image bytes`).
+type Image = img_load: Int, img_head: Int, img_size: Int, img_filled: [Placed], img_patches: [Patch], img_parts: [ImagePart], img_entry: Int, img_names: [ImageName]
 
--- A part of the image: what its pages allow, the address it starts at, the bytes the file holds of
--- it, and the bytes it takes in memory (its zeros after its bytes).
-type ImagePart = ip_rights: Int, ip_at: Int, ip_bytes: Int, ip_memory: Int
+-- A part of the image: which, the address it starts at, the bytes the file holds of it, and the bytes
+-- it takes in memory (its zeros after its bytes).
+type ImagePart = ip_part: LoadPart, ip_at: Int, ip_bytes: Int, ip_memory: Int
 
--- What the link gives: the image, or every fault that stops it.
-type Linked = LinkedImage Image | LinkFaults [String]
+-- A name of the image: its text, its address, how many bytes it names, what they are, and who referred to it. Nothing of a program
+-- reads one: a tool that measures it or shows its state does.
+type ImageName = imn_name: String, imn_at: Int, imn_size: Int, imn_kind: SecKind, imn_reach: NameReach
 
 -- A section laid out: the object and the place of the section in it, the section, its address.
 type Placed = pl_object: Int, pl_section: Int, pl_sec: ObjSection, pl_at: Int
+
+-- An object the link is given: as stage 10 made it, or as the bytes of a file for a processor and whose they are.
+type ObjectGiven = ObjectMade Object | ObjectHeld Processor Bytes Whose
+
+-- Whose the bytes of an object are: the compiler's, which holds the runtime, or those of a tool, by its name, in a file it wrote.
+type Whose = OfCompiler | OfTool String String
+
+-- What is said of an object that does not read, told of whose it is.
+fn :: whose fault Whose Diag => Diag
+      whose fault w d =  w ->
+        | OfCompiler => d with diag_text = "the runtime: " + (diag_text d)
+        | OfTool name path => tool fault name ("the object '{path}' it wrote cannot be read: " + (diag_text d))
+
+-- How the system loads the image: the size of the pages its parts stand on, the bytes left at its head for the headers of the file, the
+-- address of its first byte, and the name the program starts at.
+type LoadedAs = lda_page: Int, lda_head: Int, lda_load: Int, lda_entry: String
+
+-- The objects of a program with the words that hold addresses beside them, in a section of data of one object more.
+type WordsAdded = wda_objects: [Object], wda_words: GotWords
+
+-- Those with every section at its address, and the table of these by object and place.
+type SectionsPlaced = spl_added: WordsAdded, spl_placed: [Placed], spl_at: KeyMap Int (KeyMap Int Placed)
+
+-- The objects with a word for each address read through one (`AimByWord`), all in one object after them.
+fn :: words added [Object] => WordsAdded
+      words added inputs =
+        gots = words of targets inputs
+        WordsAdded (inputs :: [Object [ObjSection DataSec 8 (bytes zero (8 * (gw_count gots)))] [] MapEmpty []]) gots
+
+-- Each section at its address: by its kind, in the order of the objects, after the headers of the file, each part of the image from a page of its own.
+fn :: sections placed LoadedAs WordsAdded => SectionsPlaced
+      sections placed w added =
+        order = (int range 0 4 []) fold (acc r => acc :: (sections of rank (wda_objects added) r)) []
+        placed = sections laid (lda_page w) order CodePart ((lda_load w) + (lda_head w)) []
+        SectionsPlaced added placed (placed fold (acc p => key map put under acc (pl_object p) (pl_section p) p) MapEmpty)
+
+-- Each name at its address; none when two objects define a name, when one is defined by nobody, or in a section its object does not have.
+fn :: names placed SectionsPlaced => Out Diag (KeyMap String Int)
+      names placed ps =
+        objs = wda_objects (spl_added ps)
+        defs = names of objs (spl_at ps)
+        (((names given twice defs) :: (names missing objs (names_table defs)) :: (names_faults defs)) map (w => ice "link" nowhere w)) ->
+          | [] => plain (names_table defs)
+          | (d:ds) => no value d ds
 
 -- The order of the kinds in the image: that of their parts, the zeros last.
 fn :: kind rank SecKind => Int
@@ -49,26 +97,9 @@ fn :: section size ObjSection => Int
         | ReadOnlySec => by_len (os_bytes s)
         | DataSec => by_len (os_bytes s)
 
--- The key of a section of an object in the tables of the link: any number of objects and sections.
-fn :: section key Int Int => String
-      section key o k =  "{o} {k}"
-
--- The objects linked at `load`, each part on a page of `page` bytes of its own, with `head` bytes for the headers of the
--- file, starting at the name `start`.
-fn :: image linked Int [Object] Int Int String => Linked
-      image linked page inputs load head entry =
-        gots = words of names inputs
-        objs = inputs :: [Object [ObjSection DataSec 8 (bytes zero (8 * (list len (key map pairs gots))))] [] []]
-        order = (int range 0 4 []) fold (acc r => acc :: (sections of rank objs r)) []
-        placed = sections laid page order CodePart (load + head) []
-        at = placed fold (acc p => text map put acc (section key (pl_object p) (pl_section p)) (pl_at p)) MapEmpty
-        defs = names of objs at
-        doubled = names given twice objs
-        absent = (names missing objs (names_table defs)) :: (names_faults defs)
-        (absent, doubled, text map find (names_table defs) entry) ->
-          | ([], [], Some start) => image of objs placed at (names_table defs) (GotWords gots (list len inputs)) load head start
-          | ([], [], Nothing) => LinkFaults ["no object defines '" + entry + "', where the program starts"]
-          | otherwise => LinkFaults (doubled :: absent)
+-- Section k of object o as it is laid, if the object has it.
+fn :: section at (KeyMap Int (KeyMap Int Placed)) Int Int => Maybe Placed
+      section at laid o k =  key map find (key map table laid o) k
 
 -- The sections of one kind, each with its object and its place, in the order of the objects.
 fn :: sections of rank [Object] Int => [(Int, (Int, ObjSection))]
@@ -90,24 +121,23 @@ fn :: part start Int LoadPart LoadPart Int => Int
         | own == before => next
         | otherwise => aligned up next page
 
--- The address of every name the objects define, how many objects define each, and each name put
+-- The address of every name the objects define for all, how many objects define each, and each name put
 -- in a section its object does not have, said.
 type Names = names_table: KeyMap String Int, names_count: KeyMap String Int, names_faults: [String]
 
-fn :: names of [Object] (KeyMap String Int) => Names
-      names of objs at =  (with places objs) fold (acc ko => (obj_symbols (place item ko)) fold (inner s => name added inner (place index ko) at s) acc) (Names MapEmpty MapEmpty [])
+fn :: names of [Object] (KeyMap Int (KeyMap Int Placed)) => Names
+      names of objs laid =  (with places objs) fold (acc ko => (obj_symbols (place item ko)) fold (inner s => name added inner (place index ko) laid s) acc) (Names MapEmpty MapEmpty [])
 
-fn :: name added Names Int (KeyMap String Int) ObjSymbol => Names
-      name added ns o at s =
+fn :: name added Names Int (KeyMap Int (KeyMap Int Placed)) ObjSymbol => Names
+      name added ns o laid s =
         counted = text map counted (names_count ns) (osym_name s)
-        (text map find at (section key o (osym_section s))) ->
-          | Some base => Names (text map put (names_table ns) (osym_name s) (base + (osym_offset s))) counted (names_faults ns)
-          | Nothing => Names (names_table ns) counted (["object {o} defines '" + (osym_name s) + "' in its section {osym_section s}, which it does not have"] :: (names_faults ns))
+        (osym_reach s, section at laid o (osym_section s)) ->
+          | (ForOwn, _) => ns
+          | (ForAll, Some p) => Names (text map put (names_table ns) (osym_name s) ((pl_at p) + (osym_offset s))) counted (names_faults ns)
+          | (ForAll, Nothing) => Names (names_table ns) counted (["object {o} defines '" + (osym_name s) + "' in its section {osym_section s}, which it does not have"] :: (names_faults ns))
 
-fn :: names given twice [Object] => [String]
-      names given twice objs =
-        counted = (names of objs MapEmpty)
-        (key map pairs (names_count counted)) fold (acc nc => acc :: (twice said nc)) []
+fn :: names given twice Names => [String]
+      names given twice ns =  (key map pairs (names_count ns)) fold (acc nc => acc :: (twice said nc)) []
 
 fn :: twice said (String, Int) => [String]
       twice said (n, c) =
@@ -117,33 +147,50 @@ fn :: twice said (String, Int) => [String]
 -- Every name an address refers to that no object defines, each said once.
 fn :: names missing [Object] (KeyMap String Int) => [String]
       names missing objs table =
-        asked = objs fold (acc o => (obj_relocs o) fold (inner r => name wanted inner table r) acc) MapEmpty
+        asked = objs fold (acc o => (key map pairs (obj_asked o)) fold (inner kn => name wanted inner table (second of pair kn)) acc) MapEmpty
         (key map pairs asked) map (nb => absent said nb)
 
 fn :: absent said (String, String) => String
       absent said (n, _) =  "no object defines '" + n + "'"
 
-fn :: name wanted (KeyMap String String) (KeyMap String Int) ObjReloc => KeyMap String String
-      name wanted acc table r =  (or_to r) ->
-        | ToName n and not (text map has table n) => text map put acc n n
-        | ToName _ => acc
-        | ToSection _ => acc
+fn :: name wanted (KeyMap String String) (KeyMap String Int) String => KeyMap String String
+      name wanted acc table n =
+        | text map has table n => acc
+        | otherwise => text map put acc n n
+
+-- The image, which starts at the name the system enters.
+fn :: image of LoadedAs SectionsPlaced (KeyMap String Int) => Out Diag Image
+      image of w ps table =  (text map find table (lda_entry w)) ->
+        | Some start => image filled ps table (lda_load w) (lda_head w) start
+        | Nothing => no value (ice "link" nowhere ("no object defines '" + (lda_entry w) + "', where the program starts")) []
 
 -- The image, when every address fits its place; else those that do not, said.
-fn :: image of [Object] [Placed] (KeyMap String Int) (KeyMap String Int) GotWords Int Int Int => Linked
-      image of objs placed at table gw load head start =
+fn :: image filled SectionsPlaced (KeyMap String Int) Int Int Int => Out Diag Image
+      image filled (SectionsPlaced (WordsAdded objs gw) placed laid) table load head start =
         filled = placed filter (p => not (is zeros (pl_sec p)))
-        patches = (objs written objs at table gw) :: (got written objs at table gw)
+        aims = (with places objs) map (ko => aims of (place index ko) (place item ko) table)
+        patches = (objs written aims laid gw) :: (got written aims laid gw)
         parts = load parts fold (acc p => acc :: (image part placed p load head)) []
         bad = patches fold (acc w => acc :: (patch fault w)) []
-        | list len bad > 0 => LinkFaults bad
-        | otherwise => LinkedImage (Image load head (image bytes filled patches load (placed end filled (load + head))) parts start)
+        bad ->
+          | [] => plain (Image load head ((placed end filled (load + head)) - load) filled patches parts start (names laid objs laid))
+          | (d:ds) => no value d ds
+
+-- Every name of the objects with the place and the kind of what it names, in their order; one put in a section its object does not have
+-- is said by `names placed`.
+fn :: names laid [Object] (KeyMap Int (KeyMap Int Placed)) => [ImageName]
+      names laid objs table =  (with places objs) fold (acc ko => acc :: (flat ((obj_symbols (place item ko)) map (s => name laid table (place index ko) s)))) []
+
+fn :: name laid (KeyMap Int (KeyMap Int Placed)) Int ObjSymbol => [ImageName]
+      name laid table o s =  (section at table o (osym_section s)) ->
+        | Some p => [ImageName (osym_name s) ((pl_at p) + (osym_offset s)) (osym_size s) (os_kind (pl_sec p)) (osym_reach s)]
+        | Nothing => []
 
 -- A part of the image, when a section that takes memory is in it: from its first section to the end
 -- of its last, the part of the code from the headers of the file, which stand before it.
 fn :: image part [Placed] LoadPart Int Int => [ImagePart]
       image part placed part load head =  (placed filter (p => (part of kind (os_kind (pl_sec p))) == part and (section size (pl_sec p)) > 0), part) ->
-        | ([], CodePart) => [ImagePart (part rights part) load head head]
+        | ([], CodePart) => [ImagePart part load head head]
         | ([], ConstantPart) => []
         | ([], DataPart) => []
         | (own, CodePart) => [part spanned own part load]
@@ -153,7 +200,7 @@ fn :: image part [Placed] LoadPart Int Int => [ImagePart]
 fn :: part spanned [Placed] LoadPart Int => ImagePart
       part spanned own part from =
         filled = own filter (p => not (is zeros (pl_sec p)))
-        ImagePart (part rights part) from ((placed end filled from) - from) ((placed end own from) - from)
+        ImagePart part from ((placed end filled from) - from) ((placed end own from) - from)
 
 fn :: placed end [Placed] Int => Int
       placed end ps from =  ps fold (acc p => max end acc (pl_at p) (section size (pl_sec p))) from
@@ -171,49 +218,64 @@ fn :: is zeros ObjSection => Bool
         | DataSec => False
 
 -- An address written: a value put into a field at an address of the image, or why it does not fit.
-type Patch = PatchAt Int Field Int | PatchFault String
+type Patch = PatchAt Int Field Int | PatchFault Diag
 
-fn :: patch fault Patch => [String]
+fn :: patch fault Patch => [Diag]
       patch fault w =  w ->
         | PatchFault s => [s]
         | PatchAt _ _ _ => []
 
-fn :: objs written [Object] (KeyMap String Int) (KeyMap String Int) GotWords => [Patch]
-      objs written objs at table gw =  (with places objs) fold (acc ko => acc :: ((obj_relocs (place item ko)) map (r => reloc written (place index ko) at table gw r))) []
+-- The addresses of an object, by its place among the objects, with the text of each name they refer to and where it is, by its number.
+type ObjectAims = oam_object: Int, oam_relocs: [ObjReloc], oam_asked: KeyMap Int String, oam_at: KeyMap Int Int
+
+-- Each name an object asks is looked for once, however many of its addresses refer to it.
+fn :: aims of Int Object (KeyMap String Int) => ObjectAims
+      aims of o ob table =  ObjectAims o (obj_relocs ob) (obj_asked ob) ((key map pairs (obj_asked ob)) fold (acc kn => asked at acc table kn) MapEmpty)
+
+fn :: asked at (KeyMap Int Int) (KeyMap String Int) (Int, String) => KeyMap Int Int
+      asked at acc table (k, n) =  (text map find table n) ->
+        | Some a => key map put acc k a
+        | Nothing => acc
+
+fn :: objs written [ObjectAims] (KeyMap Int (KeyMap Int Placed)) GotWords => [Patch]
+      objs written aims laid gw =  aims fold (acc a => acc :: ((oam_relocs a) map (r => reloc written a laid gw r))) []
 
 -- An address: where it goes (P), what it refers to, itself or by the word that holds its address (S), the number added.
-fn :: reloc written Int (KeyMap String Int) (KeyMap String Int) GotWords ObjReloc => Patch
-      reloc written o at table gw r =  (text map find at (section key o (or_section r)), aimed address o at table gw r) ->
-        | (Nothing, _) => PatchFault "object {o} has an address in its section {or_section r}, which it does not have"
-        | (_, Nothing) => PatchFault "object {o} has an address of a target the image does not have"
-        | (Some base, Some s) => address patch (base + (or_offset r)) (s + (or_addend r)) (or_kind r)
+fn :: reloc written ObjectAims (KeyMap Int (KeyMap Int Placed)) GotWords ObjReloc => Patch
+      reloc written a laid gw r =  (section at laid (oam_object a) (or_section r), aimed address a laid gw r) ->
+        | (Nothing, _) => PatchFault (ice "link" nowhere "object {oam_object a} has an address in its section {or_section r}, which it does not have")
+        | (_, Nothing) => PatchFault (ice "link" nowhere "object {oam_object a} has an address of a target the image does not have")
+        | (Some p, Some s) => address patch ((pl_at p) + (or_offset r)) (s + (or_addend r)) (or_kind r)
 
 -- The address a reference is written of.
-fn :: aimed address Int (KeyMap String Int) (KeyMap String Int) GotWords ObjReloc => Maybe Int
-      aimed address o at table gw r =  (rk_by (or_kind r)) ->
-        | AimStraight => reached address o at table (or_to r)
-        | AimByWord => got word place at gw (got key o (or_to r))
+fn :: aimed address ObjectAims (KeyMap Int (KeyMap Int Placed)) GotWords ObjReloc => Maybe Int
+      aimed address a laid gw r =  (rk_by (or_kind r)) ->
+        | AimStraight => reached address a laid (or_to r)
+        | AimByWord => got word place laid gw (word aim (oam_object a) (oam_asked a) (or_to r))
 
 -- What the kind of a reference writes at p of the address s.
 fn :: address patch Int Int RelKind => Patch
       address patch p s k =
         v = aim value (rk_way k) s p
         (field fault (rk_field k) v) ->
-          | Some why => PatchFault "an address at {p} {why}: {v}"
+          | Some (NoMultiple unit) => PatchFault (ice "link" nowhere ("an address at {p} " + (fault wording (NoMultiple unit)) + ": {v}"))
+          | Some (TooFar n) => PatchFault (too large ("the program does not fit its target: an address at {p} " + (fault wording (TooFar n)) + ": {v}"))
           | Nothing => PatchAt p (rk_field k) v
 
-fn :: reached address Int (KeyMap String Int) (KeyMap String Int) RelTarget => Maybe Int
-      reached address o at table t =  t ->
-        | ToName n => text map find table n
-        | ToSection k => text map find at (section key o k)
+fn :: reached address ObjectAims (KeyMap Int (KeyMap Int Placed)) RelTarget => Maybe Int
+      reached address a laid t =  t ->
+        | ToName k => key map find (oam_at a) k
+        | ToSection k at => (section at laid (oam_object a) k) ->
+          | Some p => Some ((pl_at p) + at)
+          | Nothing => Nothing
 
--- The bytes from the first address to the end of the last section the file holds: each section at its
--- address, then every address written into its place; what no section covers is zero.
-fn :: image bytes [Placed] [Patch] Int Int => Bytes
-      image bytes ps ws load end =
-        all = bytes zero (end - load)
-        sections put all ps load
-        patches put all ws load
+-- A block of `size` bytes, as many as the image or more, that begins with the image: each section at its address, then every address
+-- written into its place; what no section covers is zero, the head for the headers of the file and what stands after the image among it.
+fn :: image bytes Image Int => Bytes
+      image bytes img size =
+        all = bytes zero size
+        sections put all (img_filled img) (img_load img)
+        patches put all (img_patches img) (img_load img)
         all
 
 fn :: sections put Bytes [Placed] Int => ()
@@ -233,42 +295,54 @@ fn :: patches put Bytes [Patch] Int => ()
 -- Code made to be loaded anywhere reads the address of a name from a word (`AimByWord`). The link
 -- makes one word for each target, in a section of data of its own after the objects, and writes
 -- the target's address into it.
-type GotWords = gw_index: KeyMap String Int, gw_object: Int
+-- What a word holds the address of: a name, one for every object, or a place in a section of an object, its bytes after the start.
+type WordAim = AimOfName String | AimOfPlace Int Int Int
 
--- The key of a target: a name is one target for every object; a place in a section, one of its own.
-fn :: got key Int RelTarget => String
-      got key o t =  t ->
-        | ToName n => "n " + n
-        | ToSection k => "s {o} {k}"
+-- The words, in the order their targets were first met: the object their section is in, the number of each by its target, and how many.
+type GotWords = gw_object: Int, gw_index: KeyMap WordAim Int, gw_count: Int
 
--- Every target read through a word, numbered in the order first met; the table carries how many it
--- has, so a target is numbered in the time of one look.
-type GotTable = gt_index: KeyMap String Int, gt_count: Int
+fn :: word order WordAim WordAim => Int
+      word order (AimOfName a) (AimOfName b) =  text order a b
+      word order (AimOfPlace o k p) (AimOfPlace n j q) =  parts order [number order o n, number order k j, number order p q]
+      word order (AimOfName _) (AimOfPlace _ _ _) =  (-1)
+      word order (AimOfPlace _ _ _) (AimOfName _) =  1
 
-fn :: words of names [Object] => KeyMap String Int
-      words of names objs =  gt_index ((with places objs) fold (acc ko => (obj_relocs (place item ko)) fold (inner r => got target added inner (place index ko) r) acc) (GotTable MapEmpty 0))
+-- What a reference of an object is to; none for a number that is of no name the object asks.
+fn :: word aim Int (KeyMap Int String) RelTarget => Maybe WordAim
+      word aim o asked t =  t ->
+        | ToSection k at => Some (AimOfPlace o k at)
+        | ToName k => (key map find asked k) ->
+          | Some n => Some (AimOfName n)
+          | Nothing => Nothing
 
-fn :: got target added GotTable Int ObjReloc => GotTable
-      got target added acc o r =
-        k = got key o (or_to r)
-        | is got reloc r and not (text map has (gt_index acc) k) => GotTable (text map put (gt_index acc) k (gt_count acc)) ((gt_count acc) + 1)
-        | otherwise => acc
+fn :: words of targets [Object] => GotWords
+      words of targets objs =  (with places objs) fold (acc ko => (obj_relocs (place item ko)) fold (inner r => word added inner (place index ko) (obj_asked (place item ko)) r) acc) (GotWords (list len objs) MapEmpty 0)
+
+fn :: word added GotWords Int (KeyMap Int String) ObjReloc => GotWords
+      word added gw o asked r =
+        | is got reloc r => (maybe list (word aim o asked (or_to r))) fold (acc aim => word numbered acc aim) gw
+        | otherwise => gw
+
+fn :: word numbered GotWords WordAim => GotWords
+      word numbered gw aim =
+        | ordered has (word order) (gw_index gw) aim => gw
+        | otherwise => gw with gw_index = ordered with (word order) (gw_index gw) aim (gw_count gw), gw_count = (gw_count gw) + 1
 
 -- The address of the word of a target, when the link made one for it.
-fn :: got word place (KeyMap String Int) GotWords String => Maybe Int
-      got word place at gw k =  (text map find at (section key (gw_object gw) 0), text map find (gw_index gw) k) ->
-        | (Some base, Some j) => Some (base + 8 * j)
+fn :: got word place (KeyMap Int (KeyMap Int Placed)) GotWords (Maybe WordAim) => Maybe Int
+      got word place _ _ Nothing =  Nothing
+      got word place laid gw (Some aim) =  (section at laid (gw_object gw) 0, ordered find (word order) (gw_index gw) aim) ->
+        | (Some p, Some j) => Some ((pl_at p) + 8 * j)
         | otherwise => Nothing
 
 -- Each word given the address of its target.
-fn :: got written [Object] (KeyMap String Int) (KeyMap String Int) GotWords => [Patch]
-      got written objs at table gw =  (with places objs) fold (acc ko => acc :: (((obj_relocs (place item ko)) filter (r => is got reloc r)) map (r => got patch (place index ko) at table gw r))) []
+fn :: got written [ObjectAims] (KeyMap Int (KeyMap Int Placed)) GotWords => [Patch]
+      got written aims laid gw =  aims fold (acc a => acc :: (((oam_relocs a) filter (r => is got reloc r)) map (r => got patch a laid gw r))) []
 
-fn :: got patch Int (KeyMap String Int) (KeyMap String Int) GotWords ObjReloc => Patch
-      got patch o at table gw r =  (got word place at gw (got key o (or_to r)), reached address o at table (or_to r)) ->
+fn :: got patch ObjectAims (KeyMap Int (KeyMap Int Placed)) GotWords ObjReloc => Patch
+      got patch a laid gw r =  (got word place laid gw (word aim (oam_object a) (oam_asked a) (or_to r)), reached address a laid (or_to r)) ->
         | (Some w, Some v) => PatchAt w (whole field 8 HoldsAny) v
-        | otherwise => PatchFault "object {o} reads through a word an address of a target the image does not have"
+        | otherwise => PatchFault (ice "link" nowhere "object {oam_object a} reads through a word an address of a target the image does not have")
 
 fn :: is got reloc ObjReloc => Bool
       is got reloc r =  rk_by (or_kind r) == AimByWord
-

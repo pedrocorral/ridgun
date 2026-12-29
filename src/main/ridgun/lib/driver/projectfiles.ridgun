@@ -9,7 +9,7 @@ module :: projectfiles
 
 import common.compose
 import common.names
-import front.meaning.files
+import common.specs
 import driver.paths
 
 -- A folder on the way down from the one asked, `wk_top`: its path from there, empty or ended by `/`; where it lies

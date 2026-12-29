@@ -24,9 +24,12 @@ module :: settled
 import common.compose
 import common.map
 import common.builtins
+import common.binary
+import common.repr
 import middle.lower.mir
 import back.lir.lir
 import back.lir.extents
+import back.lir.tracing
 
 -- What a word is worth: a number; the address of a name; or a value a slot held, by the slot and how
 -- many times it had been set, with what its numbers can be, when that is known, and how it was made.
@@ -50,6 +53,7 @@ type Settling = sg_worth: KeyMap Int (Int, Worth), sg_sets: KeyMap Int Int, sg_n
 -- A `Repeat` under the walk: the slots it sets, and the operations that go out of it, the last first.
 type Round = ro_sets: KeyMap Int (), ro_out: [LStmt]
 
+-- The function with each word its slot holds read once.
 fn :: words settled LFn => LFn
       words settled f =
         known, after = stmts settled (Settling MapEmpty MapEmpty (lfn_slots f) Nothing True) (lfn_body f) []
@@ -75,6 +79,7 @@ fn :: arm known Settling LStmt => Maybe [LStmt]
           | AskedLeft _ _ _ => Nothing
         | otherwise => Nothing
 
+-- A statement with what is known of its words written in it, and what is known after it.
 fn :: stmt settled Settling LStmt => [LStmt] Settling
       stmt settled st s =  s ->
         | Set k e => set settled st k e
@@ -138,7 +143,7 @@ fn :: slot unknown Settling Int => Settling
       slot unknown st k =  st with sg_sets = key map counted (sg_sets st) k
 
 fn :: result unknown Settling (Maybe Int) => Settling
-      result unknown st r =  (result slots r) fold (acc k => slot unknown acc k) st
+      result unknown st r =  (maybe list r) fold (acc k => slot unknown acc k) st
 
 -- A slot set: to a value there was, read from the slot or the number it is; else to the operation that
 -- is left of its own. A slot set to the value it holds is not set.
@@ -249,7 +254,7 @@ fn :: addr settled Settling LAddr => LAddr
 -- Whether an instruction can say a number of bytes past an address: 31 bits and a sign, on every machine
 -- this pass is for.
 fn :: is near Int => Bool
-      is near n =  n >= 0 - (two power 31) and n < two power 31
+      is near n =  n >= 0 - (word bit 31) and n < word bit 31
 
 fn :: made how Worth => Making
       made how w =  w ->
@@ -311,7 +316,7 @@ fn :: expr settled Settling LExpr => LExpr
         | Load h a and not (leave alone h) => Load h (addr settled st a)
         | Load h a => (element settled st (ElemWord 8 False) a (Imm 0)) ->
           | (at, Imm _) => Load h at
-          | (at, j) => LoadElem (ElemWord 8 False) at j AnyBlock
+          | (at, j) => LoadElem (ElemWord 8 False) at j (any block)
         | LoadElem el a i r =>
           at, j = element settled st el a i
           LoadElem el at j r
@@ -348,13 +353,10 @@ fn :: worked WordOp Worth Worth => Given
         | (IsNumber a, IsNumber b) => (word value o a b) ->
           | Some v => GivenOld (IsNumber v)
           | Nothing => GivenNew Nothing (MadeWorked o x y)
-        | (IsNumber _, _) and turns about o => worked o y x
+        | (IsNumber _, _) and either order o => worked o y x
         | (_, IsNumber b) and o == Sub => by number Add x (0 - b)
         | (_, IsNumber n) => by number o x n
         | otherwise => new value o x y
-
-fn :: turns about WordOp => Bool
-      turns about o =  list contains [Add, Mul, BitAnd, BitOr, BitXor] o
 
 fn :: new value WordOp Worth Worth => Given
       new value o x y =  GivenNew (word extent o x y) (MadeWorked o x y)
@@ -375,7 +377,7 @@ fn :: by number WordOp Worth Int => Given
           | (Add, MadeWorked BitOr y (IsNumber c), _) and c == 0 - n and put in zeros y c => GivenOld y
           | (BitAnd, MadeWorked BitOr _ (IsNumber c), _) and (c and n) == n => GivenOld (IsNumber n)
           | (BitAnd, _, _) and mask keeps x n => GivenOld x
-          | (ShiftRightSigned, MadeWorked BitOr y (IsNumber c), _) and is count n and c >= 0 and c < two power n => by number ShiftRightSigned y n
+          | (ShiftRightSigned, MadeWorked BitOr y (IsNumber c), _) and is count n and c >= 0 and c < word bit n => by number ShiftRightSigned y n
           | (ShiftRightSigned, MadeWorked ShiftLeft y (IsNumber m), _) and m == n and has room y n => GivenOld y
           | otherwise => new value o x (IsNumber n)
 
@@ -386,13 +388,13 @@ fn :: is count Int => Bool
 -- Whether the bits of c lie where x surely has none: below the place it was shifted to.
 fn :: put in zeros Worth Int => Bool
       put in zeros x c =  (made how x) ->
-        | MadeWorked ShiftLeft _ (IsNumber k) and is count k => c >= 0 and c < two power k
+        | MadeWorked ShiftLeft _ (IsNumber k) and is count k => c >= 0 and c < word bit k
         | otherwise => False
 
 -- Whether a value shifted n to the left is still its number: it has n bits to spare.
 fn :: has room Worth Int => Bool
       has room x n =  (worth extent x) ->
-        | Some e and is count n => (ext_low e) >= 0 - (two power (63 - n)) and (ext_high e) < two power (63 - n)
+        | Some e and is count n => (ext_low e) >= 0 - (word bit (63 - n)) and (ext_high e) < word bit (63 - n)
         | otherwise => False
 
 -- Whether a value is surely 0 or above it.
@@ -419,10 +421,10 @@ fn :: worth extent Worth => Maybe Extent
 fn :: word extent WordOp Worth Worth => Maybe Extent
       word extent o x y =  (o, worth extent x, y) ->
         | (ShiftRightSigned, Some e, IsNumber n) and is count n => Some (Extent (signed shift (ext_low e) n) (signed shift (ext_high e) n))
-        | (ShiftRightSigned, Nothing, IsNumber n) and is count n => Some (Extent (0 - (two power (63 - n))) ((two power (63 - n)) - 1))
-        | (ShiftRight, Nothing, IsNumber n) and is count n and n > 1 => Some (Extent 0 ((two power (64 - n)) - 1))
-        | (BitAnd, Nothing, IsNumber n) and n >= 0 and n < words end => Some (Extent 0 n)
-        | (Rem, Nothing, IsNumber n) and n > 0 and n < words end => Some (Extent (1 - n) (n - 1))
+        | (ShiftRightSigned, Nothing, IsNumber n) and is count n => Some (Extent (0 - (word bit (63 - n))) ((word bit (63 - n)) - 1))
+        | (ShiftRight, Nothing, IsNumber n) and is count n and n > 1 => Some (Extent 0 ((word bit (64 - n)) - 1))
+        | (BitAnd, Nothing, IsNumber n) and n >= 0 and n < (word bit 62) => Some (Extent 0 n)
+        | (Rem, Nothing, IsNumber n) and n > 0 and n < (word bit 62) => Some (Extent (1 - n) (n - 1))
         | (_, Some e, _) => (scalar of word o, worth extent y) ->
           | (Some k, Some g) => ends worked k e g
           | otherwise => Nothing
@@ -479,16 +481,6 @@ fn :: numbers compared CondOp Int Int => Bool
 fn :: lowest word => Int
       lowest word =  1 shl 63
 
-fn :: turned round CondOp => CondOp
-      turned round c =  c ->
-        | IsEq => IsEq
-        | IsNe => IsNe
-        | IsLt => IsGt
-        | IsLe => IsGe
-        | IsGt => IsLt
-        | IsGe => IsLe
-        | IsBelow => IsBelow
-
 -- The comparison that holds when c does not; `IsBelow` has none in L.
 fn :: opposite CondOp => Maybe CondOp
       opposite c =  c ->
@@ -507,7 +499,7 @@ fn :: equal asked CondOp Worth Int => Verdict
       equal asked c x n =  (made how x) ->
         | MadeWorked BitOr y (IsNumber k) and put in zeros y k and same zeros y k n => verdict of c y (IsNumber (n - k))
         | MadeWorked BitOr y (IsNumber k) and put in zeros y k => AskedSure (c == IsNe)
-        | MadeWorked ShiftLeft y (IsNumber k) and has room y k and (n and ((two power k) - 1)) == 0 => verdict of c y (IsNumber (signed shift n k))
+        | MadeWorked ShiftLeft y (IsNumber k) and has room y k and (n and ((word bit k) - 1)) == 0 => verdict of c y (IsNumber (signed shift n k))
         | MadeWorked ShiftLeft y (IsNumber k) and has room y k => AskedSure (c == IsNe)
         | MadeWorked Add y (IsNumber k) => verdict of c y (IsNumber (n - k))
         | MadeTruth d a b and n == 1 => truth asked (c == IsEq) x d a b
@@ -517,7 +509,7 @@ fn :: equal asked CondOp Worth Int => Verdict
 -- Whether the bits of n below the place y was shifted to are those of k.
 fn :: same zeros Worth Int Int => Bool
       same zeros y k n =  (made how y) ->
-        | MadeWorked ShiftLeft _ (IsNumber z) => (n and ((two power z) - 1)) == k
+        | MadeWorked ShiftLeft _ (IsNumber z) => (n and ((word bit z) - 1)) == k
         | otherwise => False
 
 -- Whether a comparison holds (`holds`), or does not, asked where its truth x was compared.
@@ -535,6 +527,7 @@ fn :: by ends CondOp Worth Worth => Verdict
           | Nothing => AskedLeft c x y
         | otherwise => AskedLeft c x y
 
+-- What a comparison gives when the ends of the two ranges decide it; nothing when they do not.
 fn :: ends compared CondOp Extent Extent => Maybe Bool
       ends compared c e g =  c ->
         | IsLt => sure of (ext_high e < ext_low g) (ext_low e >= ext_high g)
@@ -596,7 +589,15 @@ fn :: named outside (KeyMap Int (Int, Int)) Int Int Int => Bool
 -- the values each is made of; those read by a statement that does more than set a slot; the slots set
 -- since the statements around the point began that a statement after them may read, each with its value;
 -- and the value of each set an expression alone gives, the last first.
-type ValueWalk = vw_point: Int, vw_out: KeyMap Int [Int], vw_now: KeyMap Int Int, vw_next: Int, vw_made: KeyMap Int [Int], vw_asked: [Int], vw_set: [(Int, Int)], vw_given: [Int]
+type ValueWalk =
+  vw_point: Int
+  vw_out: KeyMap Int [Int]
+  vw_now: KeyMap Int Int
+  vw_next: Int
+  vw_made: KeyMap Int [Int]
+  vw_asked: [Int]
+  vw_set: [(Int, Int)]
+  vw_given: [Int]
 
 -- What a statement that holds others needs, once they are walked, of the walk before it: the value each
 -- slot holds, the slots set since the statements around it began, and the slots that cross its end. It is
@@ -708,6 +709,7 @@ fn :: sets kept [LStmt] [Bool] => [LStmt] [Bool]
         back, left = ss fold (acc s => set kept acc s) ([], wanted)
         (list reverse back, left)
 
+-- A statement in the walk from the last to the first: kept before those after it unless it gives a value none of them wants, and what is wanted before it.
 fn :: set kept ([LStmt], [Bool]) LStmt => [LStmt] [Bool]
       set kept (back, wanted) s =  s ->
         | Set _ e and only gives e => result kept back wanted s

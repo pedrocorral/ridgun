@@ -1,0 +1,28 @@
+-- @tests TS-COMP-045
+-- aspect: errors, neighbours, context
+-- case: two modules the program imports have a type `Door`: written before a constructor the word names neither and is said, with how to tell them apart; and after a type `Rail` of the program, a constructor that only a type `Rail` of an imported module has is one that type lacks
+-- source: FR-COMP-012 AC-3; ADR-0031 rule 4; FINDINGS E1063
+-- expect-build-error: 'Door' is more than one of the types this file sees; write the module first, as in 'module.Door'
+-- expect-build-error: the type 'Rail' has no constructor 'Far': it has 'Bar'
+
+module :: yard
+
+type Door = Shut | On
+
+type Rail = Far | Near
+
+module :: shed
+
+type Door = Open | On
+
+module :: main
+
+import yard
+import shed
+
+type Rail = Bar
+
+fn :: main => ()
+      main =
+        echo Door.On
+        echo Rail.Far

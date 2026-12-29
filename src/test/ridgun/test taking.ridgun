@@ -23,12 +23,11 @@ import common.map
 import common.builtins
 import middle.lower.mir
 import middle.lower.mprogram
-import middle.opt.callgraph
-import middle.opt.counts
-import middle.opt.owning
-import middle.opt.rounds
 import middle.opt.taking
+import middle.opt.rangefacts
+import middle.opt.turnlines
 import driver.dumps
+import readout
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -37,7 +36,7 @@ fn :: check Bool String => Int
         1
 
 -- A world of one file, `main.ridgun`, whose text is src.
-fn :: world of String => RgWorld
+fn :: world of String => Out Diag RgWorld
       world of src =  rg world (p => text at p src) (d => []) "/t" "/h" Nothing
 
 fn :: text at String String => Maybe String
@@ -47,8 +46,8 @@ fn :: text at String String => Maybe String
 
 -- The program src after stage 8, with what the stages say of it.
 fn :: optimised String => Out Diag String
-      optimised src =  (printer of "8" (stage dumps)) ->
-        | Some f => dumped_out (f (world of src) "/t/main.ridgun" src)
+      optimised src =  (listed for "8" (stage dumps)) ->
+        | Some f => (f (world of src) "/t/main.ridgun" src) give (d => dumped_text d)
         | Nothing => faults [ice "test" (Span (File 0) 0 0) "no dump of stage 8"] ""
 
 fn :: lines [String] => String
@@ -187,13 +186,15 @@ fn :: nodes judged => Int
         me = OfSym (Sym 1)
         other = OfSym (Sym 2)
         xs = InLocal 0
-        going = MFn me [(xs, Counted)] Counted (TailCall (Declared other) [Var xs]) False []
+        going = MFn me [(xs, OwnBlock)] Counted (TailCall (Declared other) [Var xs]) False []
         may = (f more => list len (nodes alone (program of ([f] :: more) [] MapEmpty) (lists seen (0, f))))
         m1 = check ((may going []) == 1 and (may (going with mfn_operation = True) []) == 0) "a function that gives its list on may take it, and an operation may not"
+        typed = (t => may (going with mfn_params = [(xs, t)]) [])
+        m0 = check (([OwnBlock, Counted] map (t => typed t)) == [1, 1] and ([AnyValue, TensorOf ElemReal, WordInt, BlockWord] map (t => typed t)) == [0, 0, 0, 0]) "what may be taken is a block whose tag nobody asks; that it is a list, who reads its items says (may take)"
         m2 = check ((may going [going with mfn_name = VariantOf (Sym 1) 0 OnX64 1]) == 0) "nor may one with a variant for a processor"
         m3 = check ((may (going with mfn_name = LentOf me [0] 0) []) == 0) "nor one that is lent the list"
         m4 = check ((seen as (Spot Nothing 0, InLocal 1, Counted) (Spot Nothing 0) Counted) and not (seen as (Spot Nothing 0, InLocal 1, Counted) (Spot Nothing 1) Counted)) "an item read twice in a round is taken once"
-        knowing = MFn other [(xs, Counted), (InLocal 1, WordInt)] Counted (TailCall (Declared other) [Var xs, Var (InLocal 1)]) False [StaysWord (InLocal 1)]
+        knowing = MFn other [(xs, OwnBlock), (InLocal 1, WordInt)] Counted (TailCall (Declared other) [Var xs, Var (InLocal 1)]) False [StaysWord (InLocal 1)]
         gives = going with mfn_body = TailCall (Declared other) [Var xs, Num 7]
         tg = lists known (program of [gives, knowing] [] MapEmpty)
         taken = TakeNode 1 0 Nothing
@@ -205,23 +206,23 @@ fn :: nodes judged => Int
         ways = lists known (program of [ready] [] MapEmpty)
         spoken = (m => TurnLine Unread WordUnit (Call (Declared m) [Var (InLocal 8)]))
         m8 = check ((readies pages ways (InLocal 8) (spoken (OfSym (Sym 3)))) and not (readies pages ways (InLocal 8) (spoken (OfSym (Sym 9))))) "a call that readies pages leaves the block as it is, and one nothing is known of may not"
-        sized = lists seen (0, MFn me [(xs, Counted)] WordInt (Let (InLocal 2) WordInt (Shape (AxisSize OfItems) (Var xs)) (Ret (Var (InLocal 2)))) False [])
+        sized = lists seen (0, MFn me [(xs, OwnBlock)] WordInt (Let (InLocal 2) WordInt (Shape (AxisSize OfItems) (Var xs)) (Ret (Var (InLocal 2)))) False [])
         filled = Spot (Some (InLocal 2)) 0
         m9 = check ((list counted sized other filled 0 (Var xs)) == [(0, xs)] and (list counted sized other (Spot Nothing 4) 0 (Var xs)) == []) "only a list of as many items as the block has places gives its block"
         m10 = check ((list counted sized (LentOf other [0] 0) filled 0 (Var xs)) == []) "a list the function was lent gives no block"
         lo = InLocal 1
         beside = InLocal 2
         until = InLocal 3
-        item = (q i rest => Let q Counted (TensorRead (ElemCounted Nothing) (Var xs) (MAxes OfList [AtIndex (Var i) Nothing])) rest)
-        round = (i j => MFn me [(xs, Counted), (lo, WordInt), (beside, WordInt), (until, WordInt)] WordUnit (Let (InLocal 4) WordBool (carried row (SOrder OrderLt) [Var lo, Var until]) (Switch (Var (InLocal 4)) [MCase (OnBool True) (item (InLocal 5) i (item (InLocal 6) j (Ret NoValue)))] (Some (Ret NoValue)))) False [])
+        item = (q i rest => Let q Counted (TensorRead (ElemCounted Nothing) MayChange (Var xs) (MAxes OfList [AtIndex (Var i) Nothing])) rest)
+        round = (i j => MFn me [(xs, OwnBlock), (lo, WordInt), (beside, WordInt), (until, WordInt)] WordUnit (Let (InLocal 4) WordBool (carried row (SOrder OrderLt) [Var lo, Var until]) (Switch (Var (InLocal 4)) [MCase (OnBool True) (item (InLocal 5) i (item (InLocal 6) j (Ret NoValue)))] (Some (Ret NoValue)))) False [])
         begins = (i j => tb_low (bounds of (lists known (program of [round i j] [] MapEmpty)) (lists seen (0, round i j)) (TakeNode 0 0 Nothing)))
         m11 = check ((begins lo beside) == (Some 1) and (begins beside lo) == (Some 1)) "of two numbers items are read beside, the range begins at the one the tests say an end of"
-        fed = (xs1 => lists known (program of [going with mfn_body = TailCall (Declared other) xs1, MFn other [(xs, Counted), (InLocal 1, Counted)] Counted (Ret (Var xs)) False []] [] MapEmpty))
+        fed = (xs1 => lists known (program of [going with mfn_body = TailCall (Declared other) xs1, MFn other [(xs, OwnBlock), (InLocal 1, Counted)] Counted (Ret (Var xs)) False []] [] MapEmpty))
         m20 = check ((list len (nodes given (fed [Var xs, Num 7]) (TakeNode 0 0 Nothing))) == 1 and (list len (nodes given (fed [Var xs, Var xs]) (TakeNode 0 0 Nothing))) == 0) "a list given at one place is taken there, and one given at two is taken at neither"
         ends = (k => HeldRange xs (Spot Nothing 0) (Spot (Some (InLocal k)) 0) (Truth True) LeftUnasked Nothing Nothing Nothing)
         m21 = check ((ens_fit (ends agreed (EndsSeen (Some [hrg_to (ends 2), hrg_to (ends 3)]) (RangesOut [] MapEmpty)) [ends 3])) == (Some [hrg_to (ends 3)])) "an end that one way out does not hold is none"
         m22 = check ((item worth (Some 3) WordBool) and not (item worth Nothing WordBool)) "a truth value is worth the taking where one goes in its place, and else not"
-        m1 + m20 + m21 + m22 + m2 + m3 + m4 + m5 + m6 + m7 + m8 + m9 + m10 + m11
+        m0 + m1 + m20 + m21 + m22 + m2 + m3 + m4 + m5 + m6 + m7 + m8 + m9 + m10 + m11
 
 -- When the values of a call are put in the block of the list whose items it takes: the lines between the block made and the list read of it, by hand (16 R21).
 fn :: blocks filled => Int
@@ -230,7 +231,7 @@ fn :: blocks filled => Int
         part = InLocal 6
         block = InLocal 5
         filler = OfSym (Sym 2)
-        holder = MFn (OfSym (Sym 1)) [(xs, Counted)] WordInt (Let (InLocal 2) WordInt (Shape (AxisSize OfItems) (Var xs)) (Ret (Var (InLocal 2)))) False []
+        holder = MFn (OfSym (Sym 1)) [(xs, OwnBlock)] WordInt (Let (InLocal 2) WordInt (Shape (AxisSize OfItems) (Var xs)) (Ret (Var (InLocal 2)))) False []
         puts = MFn filler [(InLocal 0, Counted), (InLocal 1, BlockWord), (InLocal 2, Counted)] WordUnit (Ret NoValue) False []
         tg = node added (lists known (program of [holder, puts] [] MapEmpty)) (4, TakeNode 1 0 (Some 1))
         fl = lists seen (0, holder)

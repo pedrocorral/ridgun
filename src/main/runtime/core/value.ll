@@ -24,6 +24,9 @@
 ; object and drops its parts.
 ; ============================================================
 
+declare i64 @rg_at_let_go()
+declare i64 @llvm.vector.reduce.and.v8i64(<8 x i64>)
+declare void @rg_record_count(i64)
 declare i1 @rg_t_counted(i64)
 declare i64 @rg_t_len(i64)
 declare i64 @rg_alloc(i64)
@@ -318,6 +321,40 @@ done:
   ret i64 0
 }
 
+; The two entries that follow are here, and not in core/entries.ll, so that rg_drop_last is called from this file alone: seen from another
+; file, each of its calls takes 5 instructions more.
+
+; value end (v): the block v, which has one holder at most, as the build knows, is let go with all it holds alone. How many holders it has is
+; not asked, only whether it is of the pool: a constructor with no parts and a function value that holds nothing are one block for every value of
+; them, and stay.
+define i64 @rg_value_end(i64 %v) {
+entry:
+  %ca = sub i64 %v, 8
+  %cp = inttoptr i64 %ca to ptr
+  %c = load atomic i64, ptr %cp monotonic, align 8
+  %imm = call i64 @rg_repr_immortal_bit()
+  %ib = and i64 %c, %imm
+  %pool = icmp ne i64 %ib, 0
+  br i1 %pool, label %done, label %last
+last:
+  %at1 = call i64 @rg_at_let_go()
+  call void @rg_record_count(i64 %at1)
+  fence acquire
+  %r = tail call i64 @rg_drop_last(i64 %v)
+  ret i64 %r
+done:
+  ret i64 0
+}
+
+; value own end (v): the same of a block that is of no pool, as its type says: no word of it is read before it is let go.
+define i64 @rg_value_own_end(i64 %v) {
+  %at2 = call i64 @rg_at_let_go()
+  call void @rg_record_count(i64 %at2)
+  fence acquire
+  %r = tail call i64 @rg_drop_last(i64 %v)
+  ret i64 %r
+}
+
 ; ── A value let go by its last holder ──
 ; Its parts have one holder less each, and those that were held by it alone are let go in their turn.
 ; The blocks that wait for their turn are a list of their own: the count of holders of a dead block is
@@ -331,6 +368,28 @@ done:
 ; When one of them waits for its turn, the dead block that held them keeps where their walk is: its first
 ; word the items left, its second the block they lie in. Bit 0 of the word that names it in the list (no
 ; block has it) says so. What holds nothing never waits, so a list of numbers or texts goes in one loop.
+; No type says that a list of numbers holds no block, for an Int past 63 bits is one. So each item is asked; and after one that is no
+; block, those before it eight at a time.
+
+; The items the walk asks together: as many as the words of one line of memory. Tried on 2026-12-28 beside 4, 16, 32 and 64 (x86-64): lists
+; of 15 to 40 numbers take the fewest instructions with 4 or 8, and one of 800 000 made and let go takes 254, 240, 221, 212 and 227 microseconds
+; with 4, 8, 16, 32 and 64, and 510 asked one by one.
+define internal i64 @rg_items_together() alwaysinline {
+  ret i64 8
+}
+
+; Whether the eight words at address a are known to be no blocks: a low bit, clear in the address of every block, is set in all of
+; them. All numbers have one in common, and all characters another; of words of both, as of a block among them, it says no, and each
+; is asked by itself.
+define internal i1 @rg_words_plain(i64 %a) alwaysinline {
+  %p = inttoptr i64 %a to ptr
+  %w = load <8 x i64>, ptr %p, align 8
+  %all = call i64 @llvm.vector.reduce.and.v8i64(<8 x i64> %w)
+  %mask = call i64 @rg_repr_low_mask()
+  %common = and i64 %all, %mask
+  %r = icmp ne i64 %common, 0
+  ret i1 %r
+}
 
 ; One holder less of the word v. True when that was its last holder and it holds something, so it waits for its turn; a text
 ; holds nothing and is freed where it is met.
@@ -538,7 +597,7 @@ walk:
   %wh = phi i64 [ %hw, %held ], [ %bw, %again ]
   br label %iloop
 iloop:
-  %left = phi i64 [ %left0, %walk ], [ %left1, %ibody ]
+  %left = phi i64 [ %left0, %walk ], [ %left1, %asked ], [ %left1, %plain ], [ %ahead, %group ]
   %any = icmp sgt i64 %left, 0
   br i1 %any, label %ibody, label %iend
 ibody:
@@ -546,8 +605,28 @@ ibody:
   %ioff = shl i64 %left1, 3
   %ia = add i64 %block1, %ioff
   %e = call i64 @rg_ld(i64 %ia)
+  %held1 = call i1 @rg_is_heap(i64 %e)
+  br i1 %held1, label %asked, label %plain
+asked:
   %waits = call i1 @rg_part_waits(i64 %e)
   br i1 %waits, label %item, label %iloop
+plain:
+  ; after an item that is no block, where a group ends: a list of blocks never asks of a group
+  %gn = call i64 @rg_items_together()
+  %gm = sub i64 %gn, 1
+  %past = and i64 %left1, %gm
+  %edge = icmp eq i64 %past, 0
+  br i1 %edge, label %groups, label %iloop
+groups:
+  %ahead = phi i64 [ %left1, %plain ], [ %below, %group ]
+  %gany = icmp sgt i64 %ahead, 0
+  br i1 %gany, label %group, label %iend
+group:
+  %below = sub i64 %ahead, %gn
+  %goff = shl i64 %below, 3
+  %ga = add i64 %block1, %goff
+  %gplain = call i1 @rg_words_plain(i64 %ga)
+  br i1 %gplain, label %groups, label %iloop
 item:
   call void @rg_st(i64 %ho, i64 %left1)
   %ob = add i64 %ho, 8

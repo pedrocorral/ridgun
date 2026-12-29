@@ -31,7 +31,14 @@ type Way = WayEnds | WayGoes (KeyMap Int Tenant)
 -- The walk: the way at the point; the ways that jump to each label; the number of the next meeting;
 -- for each meeting those that hold only when it does; the meetings that do not hold; what is read by a meeting, as what is said when it does not hold;
 -- what was read of a register that holds no such value.
-type Tenancy = ty_way: Way, ty_jumps: KeyMap Int [Way], ty_next: Int, ty_gives: KeyMap Int [Int], ty_lost: [Int], ty_asks: KeyMap Int String, ty_faults: [String]
+type Tenancy =
+  ty_way: Way
+  ty_jumps: KeyMap Int [Way]
+  ty_next: Int
+  ty_gives: KeyMap Int [Int]
+  ty_lost: [Int]
+  ty_asks: KeyMap Int String
+  ty_faults: [String]
 
 -- What the walk reads: the entries of the runtime, the registers offered, and the home of each slot.
 type Housed = hs_entries: Entries, hs_files: [RegFile], hs_homes: KeyMap Int Home

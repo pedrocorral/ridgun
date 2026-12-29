@@ -4,8 +4,8 @@
 -- with its arguments as a list, never through a shell line made of texts; the work files are in a
 -- folder this build makes with a name nobody can know before; each part of the program becomes an
 -- object through `opt` and `llc`, kept in a cache by the hash of its IR and of the files of the
--- tools; `ld` links the objects with the runtime. The back end gives the IR as text; nothing here
--- reads it.
+-- tools. The back end gives the IR as text; nothing here reads it, and the compiler links the objects
+-- itself (back/out/link).
 -- @implements FR-COMP-047
 -- ============================================================
 
@@ -13,10 +13,8 @@ module :: jobs
 
 import common.map
 import common.compose
+import common.diag
 import common.names
-import back.runtime.entries
-import common.packed
-import back.runtime.x86rt
 import common.target
 import common.builtins
 import driver.paths
@@ -26,12 +24,12 @@ import driver.paths
 -- A tool: its name, and the file found for it on PATH, when one is.
 type Tool = tool_name: String, tool_file: Maybe String
 
-type Toolchain = tc_opt: Tool, tc_llc: Tool, tc_ld: Tool
+type Toolchain = tc_opt: Tool, tc_llc: Tool
 
 fn :: found tools => Toolchain
       found tools =
         dirs = path folders (sys getenv "PATH")
-        Toolchain (tool on path dirs "opt") (tool on path dirs "llc") (tool on path dirs "ld")
+        Toolchain (tool on path dirs "opt") (tool on path dirs "llc")
 
 fn :: tool on path [String] String => Tool
       tool on path dirs name =  Tool name (first file (dirs map (d => d + "/" + name)))
@@ -47,17 +45,13 @@ fn :: is there String => Bool
         | Some _ => True
         | Nothing => False
 
--- The tools a build by LLVM for a processor runs: `ld` only for x86-64. What `llc` makes for ARM64 the compiler links itself
--- (back/out/link): an `ld` for x86-64 links nothing for another processor.
-fn :: tools run (Maybe Processor) Toolchain => [Tool]
-      tools run processor tc =  processor ->
-        | Some OnX64 => [tc_opt tc, tc_llc tc, tc_ld tc]
-        | Some OnArm64 => [tc_opt tc, tc_llc tc]
-        | Nothing => [tc_opt tc, tc_llc tc]
+-- The tools a build by LLVM runs, for any processor.
+fn :: tools run Toolchain => [Tool]
+      tools run tc =  [tc_opt tc, tc_llc tc]
 
 -- Those of them that are not on PATH.
-fn :: missing tools (Maybe Processor) Toolchain => [String]
-      missing tools processor tc =  ((tools run processor tc) filter (t => tool_file t == Nothing)) map (t => tool_name t)
+fn :: missing tools Toolchain => [String]
+      missing tools tc =  ((tools run tc) filter (t => tool_file t == Nothing)) map (t => tool_name t)
 
 -- The folders of PATH, in order; an empty entry is no folder.
 fn :: path folders String => [String]
@@ -65,7 +59,7 @@ fn :: path folders String => [String]
 
 -- What an object depends on beside its IR: the files of `opt` and `llc`, each its size and time.
 fn :: tools mark Toolchain => String
-      tools mark tc =  str join ([tc_opt tc, tc_llc tc] map (t => tool mark (tool_file t))) "."
+      tools mark tc =  str join ((tools run tc) map (t => tool mark (tool_file t))) "."
 
 fn :: tool mark (Maybe String) => String
       tool mark (Some file) =  file mark file
@@ -76,18 +70,19 @@ fn :: file mark String => String
         | Some (size, time) => "{size}-{time}"
         | Nothing => "gone"
 
--- The run of tools one after the other, each with its arguments; the status of the first that
--- fails, or 0. A tool is run with no environment: every path it reads is an argument. One that is not
--- there fails, with the status the shell gives a command not found.
-fn :: run tools [(Tool, [String])] => Int
-      run tools [] =  0
-      run tools ((t, args):rest) =  (tool_file t) ->
-        | Some file => tool status (sys exec file args []) rest
-        | Nothing => 127
+-- The run of tools one after the other, each with its arguments, up to the first that fails, which is said. A tool is run with no
+-- environment: every path it reads is an argument.
+fn :: run tools [(Tool, [String])] => Out Diag ()
+      run tools ts =  ts folded along () (_ t => tool run (first of pair t) (second of pair t))
 
-fn :: tool status Int [(Tool, [String])] => Int
-      tool status 0 rest =  run tools rest
-      tool status n _ =  n
+fn :: tool run Tool [String] => Out Diag ()
+      tool run t args =  (tool_file t) ->
+        | Some file => tool ended (tool_name t) (sys exec file args [])
+        | Nothing => no value (tool fault (tool_name t) "it is not on PATH") []
+
+fn :: tool ended String Int => Out Diag ()
+      tool ended _ 0 =  plain ()
+      tool ended name status =  no value (tool fault name "it ended with status {status}") []
 
 -- The status of a file that was to be written: 0, or 1 with the reason said.
 fn :: said written (Result () FileErr) => Int
@@ -146,24 +141,24 @@ fn :: part key String String => String
         str join ([siphash13 range "ridgun part key!" text 0 (str len text), siphash13 range "second part key." text 0 (str len text), siphash13 range "ridgun part how." how 0 (str len how)] map (h => int to str h)) "-"
 
 -- Where the object of a part comes from: the cache, which has it; its IR, in the work folder as the part of
--- that number, with the folder of the cache and the file it is kept as, where there is a cache; or nowhere, when
--- its IR could not be written.
-type PartSource = ObjectKept String | IrPlaced Int (Maybe (String, String)) | IrLost
+-- that number, with the folder of the cache and the file it is kept as, where there is a cache.
+type PartSource = ObjectKept String | IrPlaced Int (Maybe (String, String))
 
--- The IR of part i, put where its object is made of it unless the cache has that object.
-fn :: source placed String String (Maybe String) Int String => PartSource
+-- The IR of part i, put where its object is made of it unless the cache has that object; none when its file could not be written, which
+-- is told there as of any file.
+fn :: source placed String String (Maybe String) Int String => Maybe PartSource
       source placed mark dir (Some cache) i text =
         kept = cache + "/" + (part key mark text) + ".o"
         | end facts kept != Nothing =>
           file touched kept
-          ObjectKept kept
+          Some (ObjectKept kept)
         | otherwise => ir placed dir i text (Some (cache, kept))
       source placed _ dir Nothing i text =  ir placed dir i text Nothing
 
-fn :: ir placed String Int String (Maybe (String, String)) => PartSource
+fn :: ir placed String Int String (Maybe (String, String)) => Maybe PartSource
       ir placed dir i text kept =  (said written (write file (ir file dir i) text)) ->
-        | 0 => IrPlaced i kept
-        | otherwise => IrLost
+        | 0 => Some (IrPlaced i kept)
+        | otherwise => Nothing
 
 fn :: ir file String Int => String
       ir file dir i =  dir + "/part{i}.ll"
@@ -177,29 +172,23 @@ fn :: llc told => [String]
       llc told =  ["-O2", "-filetype=obj", "-align-all-functions={code line bits}"]
 
 -- The object of a part, made in the work folder by `opt` and `llc` where the cache had none, and then kept
--- where there is a cache; none when a tool failed.
-fn :: part object Toolchain String PartSource => Maybe String
-      part object _ _ (ObjectKept kept) =  Some kept
-      part object tc dir (IrPlaced i (Some (cache, kept))) =  object put away (object made tc dir i) cache kept
+-- where there is a cache; none when a tool failed, which is said.
+fn :: part object Toolchain String PartSource => Out Diag String
+      part object _ _ (ObjectKept kept) =  plain kept
+      part object tc dir (IrPlaced i (Some (cache, kept))) =  (object made tc dir i) give (obj => object put away obj cache kept)
       part object tc dir (IrPlaced i Nothing) =  object made tc dir i
-      part object _ _ IrLost =  Nothing
 
-fn :: object made Toolchain String Int => Maybe String
+fn :: object made Toolchain String Int => Out Diag String
       object made tc dir i =
         bc = dir + "/part{i}.bc"
         obj = dir + "/part{i}.o"
-        object placed (run tools [(tc_opt tc, (opt told) :: [ir file dir i, "-o", bc]), (tc_llc tc, (llc told) :: [bc, "-o", obj])]) obj
+        (run tools [(tc_opt tc, (opt told) :: [ir file dir i, "-o", bc]), (tc_llc tc, (llc told) :: [bc, "-o", obj])]) give (_ => obj)
 
-fn :: object placed Int String => Maybe String
-      object placed 0 obj =  Some obj
-      object placed _ _ =  Nothing
-
--- An object made is kept in the cache; none made leaves nothing there.
-fn :: object put away (Maybe String) String String => Maybe String
-      object put away (Some obj) cache kept =
+-- An object made is kept in the cache.
+fn :: object put away String String String => String
+      object put away obj cache kept =
         file put away obj cache kept
-        Some obj
-      object put away Nothing _ _ =  Nothing
+        obj
 
 -- A file put away in a folder of the cache; one that could not be copied whole is not kept.
 fn :: file put away String String String => ()
@@ -216,7 +205,7 @@ fn :: folders made String => ()
 -- A file of the cache read now is marked as used now (`utimensat` with no times), so the files that go
 -- are those no build used for long.
 fn :: file touched String => ()
-      file touched p =  sys call 280 (0 - 100) (tensor from str (p + (char from code 0))) 0 0 -> ()
+      file touched p =  sys call (system number AskTimes) (0 - 100) (tensor from str (p + (char from code 0))) 0 0 -> ()
 
 -- A folder of the cache keeps its files in two bounds: one no build used for two days goes, and over
 -- 2 GiB every one not used in the last two hours goes.
@@ -256,51 +245,3 @@ fn :: file pruned FileAge Int => ()
       file pruned a bound =
         | fa_idle a > bound => remove file (fa_path a) -> ()
         | otherwise => ()
-
--- ── The link ──
-
--- The executable: the objects of the parts and the runtime, linked from 0x400000 with the headers
--- first, by `ld` and this script. The status of `ld`.
-fn :: linked Toolchain String [String] String => Int
-      linked tc dir objs out =
-        lds = dir + "/link.lds"
-        rt = dir + "/runtime.o"
-        | (said written (write file lds (linker script))) + (said written (write bytes rt (bytes alone (rt object bytes)))) == 0 => run tools [(tc_ld tc, ["-T", lds] :: objs :: [rt, "-o", out])]
-        | otherwise => 1
-
--- The script: the parts of an executable (`load parts`), each with its rights and from a page of
--- its own, and in each the sections of its kinds; the stack with its rights. An executable it makes
--- is cut as one the compiler writes (`back/out/link`).
-fn :: linker script => String
-      linker script =
-        o = char from code 123
-        c = char from code 125
-        nl = char from code 10
-        heads = load parts map (p => part head p)
-        blocks = load parts fold (acc p => acc :: (part sections p o c)) []
-        lines = ["ENTRY(_start)", "PHDRS " + o] :: heads :: ["  stack PT_GNU_STACK FLAGS({stack rights});", c, "SECTIONS " + o, "  . = 0x400000 + SIZEOF_HEADERS;"] :: blocks :: ["  /DISCARD/ : " + o + " *(.note*) *(.eh_frame*) *(.comment*) " + c, c]
-        join str tree (lines map (l => l + nl))
-
--- The name of a part in the script.
-fn :: part word LoadPart => String
-      part word p =  p ->
-        | CodePart => "code"
-        | ConstantPart => "constants"
-        | DataPart => "data"
-
-fn :: part head LoadPart => String
-      part head p =  p ->
-        | CodePart => "  code PT_LOAD FILEHDR PHDRS FLAGS({part rights p});"
-        | ConstantPart => "  constants PT_LOAD FLAGS({part rights p});"
-        | DataPart => "  data PT_LOAD FLAGS({part rights p});"
-
--- The sections of a part: its first on a page of its own, but for the code, which follows the
--- headers of the file.
-fn :: part sections LoadPart String String => [String]
-      part sections p o c =  p ->
-        | CodePart => [output section ".text" 16 "*(.text .text.*)" p o c]
-        | ConstantPart => [output section ".rodata" (page bytes OnX64) "*(.rodata .rodata.*)" p o c]
-        | DataPart => [output section ".data" (page bytes OnX64) "*(.data .data.*)" p o c, output section ".bss" 16 "*(.bss .bss.* COMMON)" p o c]
-
-fn :: output section String Int String LoadPart String String => String
-      output section name align inputs p o c =  "  " + name + " : ALIGN({align}) " + o + " " + inputs + " " + c + " :" + (part word p)

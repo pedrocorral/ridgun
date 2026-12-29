@@ -7,23 +7,26 @@
 -- @implements FR-COMP-047
 -- ============================================================
 
-module :: compose
-
 import common.id
 import common.compose
 import common.map
+import common.builtins
 import front.meaning.declare
 import front.meaning.files
 import front.meaning.sigs
+import front.meaning.types
+import front.meaning.signing
 import front.check.typed
 import front.check.matrix
 import front.check.marks
-import front.check.constructors
+import front.check.deeds
 import middle.lower.mir
 import middle.lower.mprogram
 import middle.lower.reals
 import middle.lower.lowering
 import middle.lower.holding
+import middle.lower.matching
+import middle.lower.environs
 
 fn :: lower program [Loaded] Rows Signed Facts [TFn] [MName] => MProgram
       lower program files r sd facts fs roots =
@@ -45,3 +48,164 @@ fn :: lowered fn Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld CallsTo
 fn :: idem wrappers WordsHeld TFn Bool => [MFn]
       idem wrappers ws f True =  [idem wrapper ws f]
       idem wrappers _ _ False =  []
+
+-- ── One unit ──
+-- A function, a lambda or a line of a group as a function of M (13).
+fn :: lower unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld CallsTold TFn CodeUnit => MFn
+      lower unit r sd cat records ws told f u =
+        at = unit begun r sd cat records ws told f u
+        unit made at u (unit code u (unt_env at))
+
+-- The code of a unit, its result given back; a pattern among its parameters is taken apart before it.
+fn :: unit code CodeUnit LEnv => MBody
+      unit code u env =  (unit form u) ->
+        | PlainUnit => lower node (piece_code u) KRet env
+        | PatternUnit atoms pats => taken apart (piece_node u) atoms pats (ev => lower node (piece_code u) KRet ev) env
+
+-- ── The knot ──
+-- The code of a step holds that of what follows it, so each is given the rest: where its value goes, as code or as a place.
+fn :: lower node TExpr Goes LEnv => MBody
+      lower node e k env =  (node class env e) ->
+        | NodeAtom a => deliver k (Use a) e env
+        | NodeValue parts => value lowered e parts k env
+        | NodeSeq a b => lower node a (KLeft (ev => lower node b k ev)) env
+        | NodeBind p a b => lower node a (bound by p (tx_id a) (ew => lower node b k ew)) env
+        | NodeAssign l a b => lower node a (KBind (v ev => lower node b k (set held ev l v))) env
+        | NodeChoice es arms => parts in order es env (atoms ev => lower match e atoms arms k ev)
+        | NodeDecided a b z => lower node a (KBind (v ev => decided code e v b z k ev)) env
+        | NodePar binds result => par groups e (par layers binds) result k env
+        | NodeScope kind arg body => lower node arg (KBind (a ev => quota code e kind a body k ev)) env
+        | NodeUnread => node unread k e env
+
+-- A value of parts: they run in order, then what the value asks of its atoms, each step given what the one before it left: a tuple of leaves opened, the rest of a
+-- variadic call made a list, a default put in front, what goes to another agent copied, whether a call may wait, the rest of a library call made a tuple, the parts of
+-- a record that stay read before any is let go. `packed` counts what `opened` left, `defaulted` puts in front of what `packed` left, and `library tupled` takes in the
+-- word `waits given` added; the others ask nothing of the one before.
+fn :: value lowered TExpr [TExpr] Goes LEnv => MBody
+      value lowered e parts k env =
+        parts in order parts env (atoms ev => opened parts atoms [] ev (xs ew => packed e xs ew (ys ex => lowering.defaulted e ys ex (zs ey => crossed e zs ey (cs ez => waits given e cs ez (ws ew => library tupled e ws ew (ls el => kept read e ls el (fz => delivered k e ls fz))))))))
+
+-- The parts in the order they run, each handed the rest; then the rest of all.
+fn :: parts in order [TExpr] LEnv ([MAtom] LEnv => MBody) => MBody
+      parts in order ps env rest =  atoms handed on ps env (p take ev => lower node p (KBind take) ev) rest
+
+-- ── What a pattern takes ──
+-- Where the value of node n goes that pattern p takes before the code `rest`.
+fn :: bound by TPat Int (LEnv => MBody) => Goes
+      bound by p n rest =  left or bound p rest (v ev => pattern bound n p v rest ev)
+
+-- A name is the local from here on, `_` is nothing, and any other pattern takes the value apart.
+fn :: pattern bound Int TPat MAtom (LEnv => MBody) LEnv => MBody
+      pattern bound n p v rest env =  (tp_is p) ->
+        | TPBind l => rest (set held env l v)
+        | TPWild => rest env
+        | TPLit _ => taken apart n [v] [p] rest env
+        | TPCtor _ _ _ => taken apart n [v] [p] rest env
+        | TPTuple _ => taken apart n [v] [p] rest env
+        | TPCons _ _ => taken apart n [v] [p] rest env
+        | TPEmpty => taken apart n [v] [p] rest env
+        | TPAs _ _ => taken apart n [v] [p] rest env
+        | TPTensor _ _ => taken apart n [v] [p] rest env
+        | TPAmong _ _ _ => taken apart n [v] [p] rest env
+        | TPError => taken apart n [v] [p] rest env
+
+-- Values taken apart by one pattern each: one arm, so the code after it is written once, in the
+-- join the tree jumps to with the locals the patterns bind.
+fn :: taken apart Int [MAtom] [TPat] (LEnv => MBody) LEnv => MBody
+      taken apart n atoms pats rest env =
+        a = patterns arm n pats
+        ways = choice read env n atoms [a]
+        bind = pathed (le_path env) (BindOf n)
+        Join bind (arm params env a) (rest (arm entered env a)) (tree code (_ => bind) (chr_codes ways) (chr_tree ways) env)
+
+-- ── `||` lines and quotas ──
+-- The layers in order: a layer of one line is that line; the lines of a larger one are lambdas
+-- given to one call of the runtime, whose tuple of results their patterns take.
+fn :: par groups TExpr [Layer] TExpr Goes LEnv => MBody
+      par groups e layers result k env =  handed on layers env (y next ev => layer lowered e y next ev) (ev => lower node result k ev)
+
+-- A layer and then what follows it: one line, bound by its pattern; or several, handed to the runtime together, whose results their patterns take in order.
+fn :: layer lowered TExpr Layer (LEnv => MBody) LEnv => MBody
+      layer lowered e y next env =  y ->
+        | OneLine b => lower node (tbind_value b) (bound by (tbind_pat b) (tx_id (tbind_value b)) next) env
+        | ManyLines i ls => lines handed e i ls env (handed on (lines given e i ls) env (one more ev => line bound one more ev) next)
+
+-- The pattern of a line takes its result.
+fn :: line bound (TBind, MAtom) (LEnv => MBody) LEnv => MBody
+      line bound (b, v) next env =  pattern bound (tx_id (tbind_value b)) (tbind_pat b) v next env
+
+-- A quota: entered with its setting, its body bound, left with the setting and the body's value;
+-- the call that leaves gives the quota's value (06, `Scope`).
+fn :: quota code TExpr ScopeKind MAtom TExpr Goes LEnv => MBody
+      quota code e kind a body k env =  quota entered e kind a (lower node body (KBind (v ev => quota left e kind a v k ev)) env)
+
+-- ── Choices ──
+-- The arms of a choice go with their result and the `mut` locals any arm sets to one way out.
+fn :: lower match TExpr [MAtom] [TArm] Goes LEnv => MBody
+      lower match e atoms arms k env =  with exit (tx_id e) (tx_ty e) (arms map (a => tarm_result a)) k env (kx => with values (tx_id e) atoms arms kx env)
+
+-- The left operand v of an operation it may decide alone, `z` the value that decides: v is the
+-- value when it is z, else the right operand b is.
+fn :: decided code TExpr MAtom TExpr Bool Goes LEnv => MBody
+      decided code e v b z k env =  with exit (tx_id e) (tx_ty e) [b] k env (kx => decided arms v b z kx env)
+
+-- The two ways: the value that decides goes on as it is, any other gives way to the right operand.
+fn :: decided arms MAtom TExpr Bool Goes LEnv => MBody
+      decided arms v b z k env =  Switch v [MCase (OnBool z) (goes with k v env)] (Some (lower node b k env))
+
+-- The arms, and before them the values as one tuple where a pattern names them all.
+fn :: with values Int [MAtom] [TArm] Goes LEnv => MBody
+      with values n atoms arms k env =  values kept env n atoms arms (arm joins n atoms arms k env)
+
+-- Each arm's code is a join whose parameters are the locals its patterns bind; the decision tree
+-- jumps to it, from each way to take the arm, with the atoms that hold them there.
+fn :: arm joins Int [MAtom] [TArm] Goes LEnv => MBody
+      arm joins n atoms arms k env =
+        ways = choice read env n atoms arms
+        (with places arms) fold (inner ja => arm join n ja k env inner) (tree code (r => pathed (le_path env) (ArmOf n (arm taken (chr_codes ways) r))) (chr_codes ways) (chr_tree ways) env)
+
+-- Arm j as a join on the way to `inner`, the code that jumps to it.
+fn :: arm join Int (Int, TArm) Goes LEnv MBody => MBody
+      arm join n (j, a) k env inner =  Join (pathed (le_path env) (ArmOf n j)) (arm params env a) (lower node (tarm_result a) k (arm entered env a)) inner
+
+-- ── The decision tree written as M ──
+-- The label each row jumps to is given (`labels`): the join of its arm in a choice, or the one join
+-- after a pattern. The tree writes the guard of an arm on every path that reaches it (Maranget 2008), so
+-- the code of a guard is lowered once for each path, and each case of a test adds its number to the
+-- path (`branched`): the joins of that code take the path in their labels (`pathed`), and a label is
+-- defined once in its function, as the verifier asks. The path comes from above, so the tree is no fold of its parts: the second knot.
+fn :: tree code (Int => Label) (KeyMap Int WayCode) Decision LEnv => MBody
+      tree code labels codes d env =  d ->
+        | Leaf j => arm jump labels codes j env
+        | Guard j below => guarded labels codes j below env
+        | Test a cases other => Switch a ((with places cases) map (ic => case of labels codes a ic env)) (other emitted labels codes other (last branched env cases))
+        | Expand a h tys inner => parts read env a h EveryValue tys (tree code labels codes inner env)
+        | NoArm => stop unmatched
+        | NoColumn => stop unread
+
+-- The rest of a choice, where the tree has one.
+fn :: other emitted (Int => Label) (KeyMap Int WayCode) (Maybe Decision) LEnv => Maybe MBody
+      other emitted labels codes (Some d) env =  Some (tree code labels codes d env)
+      other emitted _ _ Nothing _ =  Nothing
+
+-- Case i of a test: the parts its head has are read, then its own tree, on a path of its own.
+fn :: case of (Int => Label) (KeyMap Int WayCode) MAtom (Int, (matrix.Head, MTest, [Type], Decision)) LEnv => MCase
+      case of labels codes a (i, (h, t, tys, d)) env =
+        ev = branched env i
+        MCase (told test ev h t) (parts read ev a h AfterTest tys (tree code labels codes d ev))
+
+-- A row of an arm with a condition: the condition, read with the locals bound, decides between the arm
+-- and the rows below. The condition of an arm with several ways may be asked again below, for another
+-- of them: the rows below are then a join before the condition, on a path of their own, and the places
+-- the condition binds are those of its way (`places of way`), so each is bound once on every path.
+fn :: guarded (Int => Label) (KeyMap Int WayCode) Int Decision LEnv => MBody
+      guarded labels codes j below env =  (guarding codes j) ->
+        | NoGuard => arm jump labels codes j env
+        | LastWay c binds => condition asked labels codes j c binds (tree code labels codes below env) env
+        | WayAmong c binds =>
+          next = pathed (le_path env) (BelowOf (labels j) j)
+          Join next [] (tree code labels codes below (first branched env)) (places of way next (condition asked labels codes j c binds (Jump next []) env))
+
+-- The condition of row j: when it holds the arm is taken, else `other` goes on.
+fn :: condition asked (Int => Label) (KeyMap Int WayCode) Int TExpr [(Int, MAtom)] MBody LEnv => MBody
+      condition asked labels codes j c binds other env =  lower node c (KBind (v ew => Switch v [MCase (OnBool True) (arm jump labels codes j env)] (Some other))) (locals bound env binds)

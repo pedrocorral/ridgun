@@ -1,0 +1,104 @@
+-- ============================================================
+-- src/test/ridgun/probe.ridgun
+-- The probe program of the units of stage 4: the declarations its rows are read with, the program with a row as the body of `main`, and what a
+-- clause of `main` is read in, its locals among it.
+-- ============================================================
+
+import common.id
+import common.map
+import common.compose
+import front.read.surface
+import front.meaning.files
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.template
+import front.meaning.scope
+import front.meaning.sigs
+import front.meaning.locals
+import front.meaning.reading
+import front.meaning.notfound
+import front.meaning.signing
+import driver.pipeline
+import driver.stages
+import readout
+
+fn :: decls => String
+      decls =  "fn :: double Int => Int\n      double a =  a\nfn :: inc Int => Int\n      inc a =  a\nop :: Int plus Int => Int\n      a plus b =  a\nop :: Int holds Int => Int\n      a holds b =  a\nfn :: add Int to Int => Int\n      add a to b =  a + b\nfn :: add Int => Int\n      add a =  a\nfn :: low Int => Int\n      low a =  a\nfn :: up Int => Int\n      up a =  a\nfn :: f Int => Int\n      f a =  a\nfn :: g Int Int => Int\n      g a b =  a\nfn :: stage Int => Int\n      stage a =  a\nfn :: stage kind Int => Int\n      stage kind a =  a\nfn :: printer of Int Int => Int\n      printer of a b =  a\nfn :: stage dumps => Int\n      stage dumps =  1\nfn :: total Int... => Int\n      total xs =  0\nfn :: geo size Int => Int\n      geo size a =  a\nfn :: the answer => Int\n      the answer =  42\nfn :: greeting => Int\n      greeting =  1\nfn :: tagval Int => Int\n      tagval a =  a\nop :: Int scaled by Int => Int\n      a scaled by b =  a * b\nfn :: mask xor Int Int => Int\n      mask xor a b =  a\ntype Doc = title: Int\nfn :: net local port Int => Int\n      net local port a =  a\nfn :: digits Int Int Int => Int\n      digits a b c =  a\nfn :: digits end Int Int => Int\n      digits end a b =  a\nfn :: empty Int => Bool\n      empty a =  True\nfn :: not empty Int => Bool\n      not empty a =  False\nfn :: to upper Int => Int\n      to upper a =  a\n"
+
+-- A module of the program after `main`, and a submodule of it, whose names `main` writes with
+-- their words in front (ADR-0028).
+fn :: geo => String
+      geo =  "module :: geo\nfn :: area Int Int => Int\n      area a b =  a * b\nop :: Int clamp to Int => Int\n      a clamp to b =  a\nmodule :: geo inner\nfn :: deep Int => Int\n      deep a =  a\n"
+
+fn :: lead => String
+      lead =  "fn :: main => ()\n      main =  "
+
+type Program = prog_rows: Rows, prog_lines: KeyMap Int [SItem], prog_scopes: KeyMap Int Scope, prog_templates: Templates, prog_sigs: KeyMap Int Signature, prog_places: KeyMap Int [Int], prog_ctors: KeyMap Int [Sym], prog_text: String
+
+fn :: program of String => Program
+      program of row =  program from (decls + lead + row + "\n" + geo)
+
+-- The same program with `main`'s section importing `geo`.
+fn :: imported program String => Program
+      imported program row =  program from ("import geo\n" + decls + lead + row + "\n" + geo)
+
+fn :: program from String => Program
+      program from text =
+        m = text map put MapEmpty "main.ridgun" text
+        loaded = (rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) then (w => load sources w "-- the prelude\n" "main.ridgun" text)
+        rl = value (rows of files (value loaded))
+        r = rln_rows rl
+        sc = scopes of (bare files (value loaded)) r
+        sd = value (signatures of rl (value sc))
+        Program r (rln_lines rl) (value sc) (signed_templates sd) (signed_rows sd) (signed_places sd) (signed_ctors sd) text
+
+fn :: program decl Rows Int => Maybe Decl
+      program decl r k =
+        | k >= (rows_next r) => Nothing
+        | otherwise => (decl at r (Sym k)) ->
+          | Some d and (decl_kind d) == IsFn and (decl_words d) == [Word "main"] and (decl_module d) != (Sym 0) => Some d
+          | otherwise => program decl r (k + 1)
+
+-- The locals of the checks, each at a place of its own.
+fn :: local words => [String]
+      local words =  ["x", "y", "w", "k", "on", "d", "a", "b", "port", "end", "s", "i", "xs", "stage"]
+
+fn :: with locals [String] Int Locals => Locals
+      with locals [] _ ls =  ls
+      with locals (w:ws) k ls =  with locals ws (k + 1) (bind local ls w k)
+
+fn :: env of Program => Maybe Env
+      env of pg =  (program decl (prog_rows pg) 0) ->
+        | Some d => env in pg (key map find (prog_scopes pg) (decl_section d))
+        | Nothing => Nothing
+
+-- The Env of stage 4 for a clause of the probe: its locals, the sight of 3d for the section, no
+-- variable of a signature.
+fn :: env at Program Scope Locals => Env
+      env at pg sc ls =  Env (prog_rows pg) (section trie (prog_templates pg) (shared by module (prog_templates pg)) sc) sc ls (rows_marks (prog_rows pg)) (sight checked pg sc) (Vars MapEmpty 0 True MapEmpty) (texts checked pg) (program trie (prog_templates pg) (prog_rows pg)) 0 (prog_ctors pg)
+
+-- The rows a text with code is built of, as stage 4 finds them; row 0 for one missing, which the
+-- verifier says.
+fn :: texts checked Program => FormSyms
+      texts checked pg =  (form syms (prog_rows pg)) ->
+        | Some ts => ts
+        | Nothing => FormSyms (Sym 0) (Sym 0) (Sym 0) (Sym 0)
+
+fn :: sight checked Program Scope => Sight
+      sight checked pg sc =  (list type of (prog_rows pg)) ->
+        | Some l => Sight (prog_rows pg) (type templates (prog_rows pg) (prog_scopes pg)) sc l
+        | Nothing => Sight (prog_rows pg) (type templates (prog_rows pg) (prog_scopes pg)) sc (Sym 0)
+
+fn :: env in Program (Maybe Scope) => Maybe Env
+      env in pg (Some sc) =  Some (env at pg sc (with locals local words 1 no locals))
+      env in _ Nothing =  Nothing
+
+-- The body of `main`.
+fn :: body of [SItem] => Maybe SExpr
+      body of [] =  Nothing
+      body of ((SItem _ (SSignature _ sl _ nested)):rest) =  (body of nested) ->
+        | Some e => Some e
+        | Nothing => body of rest
+      body of ((SItem _ (SClause (SExpr _ (SRow ((SExpr _ (SWord "main")):[]))) e)):_) =  Some e
+      body of ((SItem _ (SClause (SExpr _ (SWord "main")) e)):_) =  Some e
+      body of (_:rest) =  body of rest

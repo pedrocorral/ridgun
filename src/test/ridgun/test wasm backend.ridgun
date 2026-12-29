@@ -86,7 +86,7 @@ fn :: net refused => ()
 
 -- Requirement 7: WASI preview 1 has no processes. A program that calls `sys pipe` or
 -- `sys call` builds for wasm32, prints what comes before the call, and stops at the call with
--- `runtime error: builtin N not available on this target` and a status that is not 0.
+-- `runtime error: builtin <its name> not available on this target` and a status that is not 0.
 fn :: wasm stops at String String String => ()
       wasm stops at name call builtin =
         shell exec "mkdir -p target/test_wasm" -> ()
@@ -99,8 +99,8 @@ fn :: wasm stops at String String String => ()
 fn :: processes stop => ()
       processes stop =
         echo "--- wasm32: sys pipe and sys call stop the program ---"
-        wasm stops at "pipe" "sys pipe" "348"
-        wasm stops at "syscall" "sys call 39" "347"
+        wasm stops at "pipe" "sys pipe" "sys pipe"
+        wasm stops at "syscall" "sys call 39" "sys call"
 
 fn :: main => ()
       main =

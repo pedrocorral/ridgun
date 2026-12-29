@@ -9,11 +9,15 @@ Type declared here: `Span = span_file: File, span_from: Int, span_to: Int`: the 
 
 | Function | What it does | Cost and notes |
 |---|---|---|
-| `Span` | 15 | The bytes from `span_from` to the byte before `span_to` of the file `span_file`. |  |
+| `Span` | 16 | The bytes from `span_from` to the byte before `span_to` of the file `span_file`. |  |
+| `nowhere` | 20 | The place of what no text wrote (a row of the registry, an error of the compiler about itself): the start of the file the compiler brings with it. | — |
 | `place from` | From the start of one place to the end of another, in the file of the first. | 1.1.68.83: the one home of a place over several nodes, for the reader and its builders (it was in compose.ridgun, which reader.ridgun may not import; and a twin for patterns in reader.ridgun). |
-| `source at` | 22 | What a file of text `text` writes at a place of it. |  |
-| `lies inside` | 26 | Whether the first span lies inside the second, in one file. |  |
-| `keyed place` | 35 | The place of a number `place key` gave: a point, with no end. | 1.1.68.172 |
+| `source at` | 28 | What a file of text `text` writes at a place of it. |  |
+| `lies inside` | 32 | Whether the first span lies inside the second, in one file. |  |
+| `keyed place` | 41 | The place of a number `place key` gave: a point, with no end. | 1.1.68.172 |
+| `opening` | 94 | The place of the first byte of a node: the opener of a group. | — |
+| `one character` | 99 | The number in Unicode of the one character a text is, when its bytes are that character in UTF-8 (FR-COMP-020 point 6 writes `Tensor[Char * 8 * 8] with '.'`; spec: a `String` is a sequence of `Char`). | — |
+| `lead bits` | 109 | The bits of the number in the first byte: all those of a byte alone, those after its marks in a byte others follow. Each of these has six bits more, and a character has four bytes at most. | — |
 | `place key` | The file of a span above every place of a source, then the place: one number, the same for the same place. | 1.1.68.155: moved from driver/report, for the report sorts by it and `struct` meets a function by it (ASSUMPTIONS A40). A file is at most 4 GB. |
 | `line starts` | The byte where each line of a text starts, with the number of its line from 1: byte 0 starts line 1, and the byte after each newline (code 10) the next. A map by the byte (`KeyMap Int Int`). | One walk of the bytes (`tensor from str`, then a list), one addition to the map at each newline: n log n for n lines. Done once for a file, when a diagnostic of it is printed. |
 | `newline starts` | The walk of `line starts`, with the number of the next line. | Tail call. |

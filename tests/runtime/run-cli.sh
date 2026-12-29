@@ -65,6 +65,13 @@ cp main.ridgun myridgunc.ridgun
 timeout 120 "$ridgunc" run myridgunc.ridgun > out.txt 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && ! grep -q "^Usage:" out.txt && [ -s out.txt ]; then ok "a program named myridgunc.ridgun runs"; else bad "myridgunc.ridgun: status $rc, $(cat out.txt)"; fi
 
+# context, result: the words after the file of `run` are the program's, an option of ridgunc among them too; before it they are ridgunc's
+printf 'fn :: main => ()\n      main =  echo (list drop (cli args) 1)\n' > told.ridgun
+timeout 120 "$ridgunc" run told.ridgun a --quiet b --timings --strict > out.txt 2>&1; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(tail -n 1 out.txt)" = "[a, --quiet, b, --timings, --strict]" ]; then ok "the words after the file of run are the program's"; else bad "run with words: status $rc, $(cat out.txt)"; fi
+timeout 120 "$ridgunc" --timings run told.ridgun a > out.txt 2>&1; rc=$?
+if [ "$rc" -eq 0 ] && grep -q "ridgunc timings" out.txt && grep -qx "\[a\]" out.txt; then ok "an option before the file of run is ridgunc's"; else bad "--timings run: status $rc, $(cat out.txt)"; fi
+
 # errors: every command refuses in one form, `[ridgunc <command>] Error: <why>`, on one line: with
 # status 1 what it was given to read, with status 2 a line that cannot be read
 refuses() { # refuses <status> <text> <words of the line>...
@@ -393,7 +400,7 @@ grep -rhoE "^define preserve_mostcc [^@]*@rg_[A-Za-z0-9_]+" "$repo/src/main/runt
 other=$(comm -3 said.txt defined.txt | tr -d '\t' | tr '\n' ' ')
 if [ -s said.txt ] && [ -z "$other" ]; then ok "the $(wc -l < said.txt) entries that keep the registers are defined so, and no other"; else bad "the table and the runtime do not agree on which entries keep the registers: $other"; fi
 # result, memory: what the runtime does with the holder of each operand of an entry is what the row of the entry says
-# (` takes J`, ` number J`), read from the bodies of the runtime (takes.py). The code of a program gives or keeps the
+# (` takes J`, ` shares J`, ` number J`), read from the bodies of the runtime (takes.py). The code of a program gives or keeps the
 # holder by the row, so an entry that differs leaves a value nobody lets go, or lets go of one still read.
 "$ridgunc" dump --stage entries keeps.ridgun > table.txt 2> /dev/null
 if python3 -I "$repo/tests/runtime/takes.py" table.txt "$repo/src/main/runtime" > takes.txt 2>&1; then ok "the holders the runtime takes are those the table says: $(tail -n 1 takes.txt)"; else bad "the table and the runtime do not agree on who holds an operand: $(cat takes.txt | tr '\n' ';')"; fi

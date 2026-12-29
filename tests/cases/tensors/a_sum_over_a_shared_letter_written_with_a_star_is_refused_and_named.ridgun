@@ -1,0 +1,15 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: a product of elements none of whose reads has all the letters does not build, on any target, and the message names the letter and the sign of the sum
+-- source: FR-COMP-031 point 2, FR-COMP-010 point 2
+-- expect-build-error: the longest has `i`, `j`, and `k` is of another
+
+fn :: product Tensor[Real * n * m] Tensor[Real * m * k] => Tensor[Real * n * k]
+      product a b =  a_ij * b_jk
+
+fn :: main => ()
+      main =
+        p = Tensor[Real * 2 * 2] with 0.5
+        q = Tensor[Real * 2 * 2] with 0.25
+        r = product p q
+        echo (r_(0, 0))

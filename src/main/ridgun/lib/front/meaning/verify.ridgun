@@ -26,7 +26,14 @@ type VEnv = venv_table: Rows, venv_locals: Int
 
 -- What the walk has seen: the locals bound where it stands, every local bound so far in the
 -- function, by its number and newest first, the numbers of the nodes, how many nodes, the greatest number, the faults.
-type Seen = seen_bound: KeyMap Int (), seen_binders: KeyMap Int (), seen_newest: [Int], seen_ids: KeyMap Int (), seen_nodes: Int, seen_top: Int, seen_bad: [Diag]
+type Seen =
+  seen_bound: KeyMap Int ()
+  seen_binders: KeyMap Int ()
+  seen_newest: [Int]
+  seen_ids: KeyMap Int ()
+  seen_nodes: Int
+  seen_top: Int
+  seen_bad: [Diag]
 
 -- The faults of a function, in the order the walk meets them; none for a function stage 4 may give.
 fn :: verify n Rows NFn => [Diag]
@@ -107,6 +114,7 @@ fn :: leave Seen Seen => Seen
 fn :: check node VEnv Seen NExpr => Seen
       check node env st (NExpr at id k) =  check kind env (count node at id st) at k
 
+-- What the verifier of N has seen after an expression: each local bound before its use, each symbol in the table.
 fn :: check kind VEnv Seen Span NKind => Seen
       check kind env st at (NLit _) =  st
       check kind env st at (NVar l) =  use local at st l
@@ -158,7 +166,7 @@ fn :: check arms VEnv Seen [NArm] => Seen
 -- The ways to take an arm: one or more, the first binds the locals of the arm, and each other binds
 -- the same; none is compared when one is in error, for what it binds was said not to be known.
 fn :: bind ways VEnv Seen [[NPat]] => Seen
-      bind ways _ st [] =  seen fault st no place "an arm has no pattern"
+      bind ways _ st [] =  seen fault st nowhere "an arm has no pattern"
       bind ways env st (ps:others) =
         one = bind pats env st ps
         said = list any (flat ([ps] :: others)) (p => pattern in error p)
@@ -178,10 +186,7 @@ fn :: newly bound Seen Seen => [Int]
 
 fn :: pats place [NPat] => Span
       pats place (p:_) =  np_at p
-      pats place [] =  no place
-
-fn :: no place => Span
-      no place =  Span (File 0) 0 0
+      pats place [] =  nowhere
 
 fn :: check cond VEnv Seen (Maybe NExpr) => Seen
       check cond _ st Nothing =  st

@@ -7,6 +7,7 @@
 -- command, see the terminal as it was. Otherwise the line is read byte by byte, as before.
 
 import strlib
+import driver.paths
 
 -- What reading one line gave: a line, the end of the input (Ctrl-D on an empty line), or Ctrl-C.
 type LineRead = LineOk String | LineEnd | LineBreak
@@ -21,13 +22,7 @@ fn :: history limit => Int
 
 -- ── The terminal ───────────────────────────────────────────────
 
--- ioctl is system call 16 on x86-64 and 29 on Arm64; TCGETS is 0x5401 and TCSETS 0x5402 on both.
-fn :: ioctl nr => Int
-      ioctl nr =  ioctl nr on (sys arch)
-
-op :: ioctl nr on SysArch => Int
-      ioctl nr on Arm64 =  29
-      ioctl nr on _     =  16
+-- TCGETS is 0x5401 and TCSETS 0x5402 on x86-64 and on Arm64.
 
 -- The bytes of the termios of fd 0 when fd 0 and fd 1 are terminals of Linux; [] otherwise.
 fn :: terminal state => [Int]
@@ -37,8 +32,8 @@ op :: terminal state on SysOs => [Int]
       terminal state on Linux =
         st = Tensor[U8 * 64]
         out = Tensor[U8 * 64]
-        r0 = sys call (ioctl nr) 0 21505 st
-        r1 = sys call (ioctl nr) 1 21505 out
+        r0 = sys call (system number AskTerminal) 0 21505 st
+        r1 = sys call (system number AskTerminal) 1 21505 out
         both terminals r0 r1 (tensor to list st)
       terminal state on _     =  []
 
@@ -47,7 +42,7 @@ op :: both terminals Int Int [Int] => [Int]
       both terminals _ _ _  =  []
 
 fn :: set terminal [Int] => ()
-      set terminal st =  sys call (ioctl nr) 0 21506 (tensor u8 from list st) -> ()
+      set terminal st =  sys call (system number AskTerminal) 0 21506 (tensor u8 from list st) -> ()
 
 -- c_lflag (byte 12) loses ISIG, ICANON and ECHO; VTIME (byte 22) is 0 and VMIN (byte 23) is 1:
 -- a read returns each byte as it comes.
@@ -96,6 +91,7 @@ fn :: ended with String => LineRead
 
 -- ── Keys ───────────────────────────────────────────────────────
 
+-- A line as it is typed: each key read is acted on, until one ends the line or the input.
 fn :: edit LineEd => LineRead
       edit ed =  edit ed key (sys read fd 0 1)
 
@@ -119,6 +115,7 @@ op :: edit LineEd code Int text String => LineRead
         | n < 32 => edit ed
         | otherwise => redraw (put c in ed)
 
+-- The line given back, with the cursor on a line of its own after it.
 fn :: accept LineEd => LineRead
       accept ed =
         sys write fd 1 "\n" -> ()

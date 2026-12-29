@@ -68,6 +68,9 @@ automated_in:
   - tests/cases/agents/the_first_state_and_the_captures_of_a_step_go_to_the_agent_as_copies.ridgun
   - tests/cases/agents/tensors_copied_for_agents_and_their_replies_are_freed.ridgun
   - tests/cases/agents/a_message_without_mutable_data_is_given_as_it_is.ridgun
+  - tests/cases/tensors/a_tensor_against_a_number_is_refused_with_what_there_is.ridgun
+  - tests/cases/tensors/an_order_between_tensors_is_refused_with_what_there_is.ridgun
+  - tests/cases/tensors/tensors_of_two_sizes_are_not_equal_however_they_are_read.ridgun
 ---
 # TS-COMP-020 — Tensors of any element type
 
@@ -169,6 +172,8 @@ Each case expects `runtime error: tensor index out of range` and exit status 1.
 - beyond the criteria → `gen_tensor_shape_patterns.ridgun` proves the shape patterns that the Statement names. `tensor_literal_of_strings_fails.ridgun`, `generic_tensor_written_through_numeric_parameter.ridgun`, `real_tensor_contraction.ridgun` and `tensor_creation_of_any_element_type.ridgun` prove points of the section "Implementation status (0.9.45)" that no numbered requirement states: the message for a literal of non-numeric elements, writes to a generic tensor through a numeric parameter, `@` on `Real` tensors, and the speed of creation.
 
 - FR-COMP-020 §10, the parts of a form over tensors (1.1.62, FINDINGS A171, ADR-0043) → `a_row_written_into_a_value_that_is_no_tensor_does_not_build` (errors: a row write into a list says it needs a tensor and the type it got, at the line of the write since 1.1.63, FINDINGS A172), `a_column_read_with_an_index_that_is_no_integer_does_not_build` (errors, context: a column read with a text as its index inside the operand of a call is said at its place; the column read with an integer beside it builds), `rows_and_columns_of_a_table_moved_a_million_times_keep_memory_and_time` (memory, speed, result: a million row reads, row writes and column writes, and half a million tensors made with a value, under 20 MB and 4 s). `a_row_written_with_a_value_that_is_no_tensor_does_not_build` (errors, 1.1.63: the value of a row write that is no tensor, "a row write takes a tensor as its value, got Int", at the line of the write), `an_element_written_with_a_value_of_another_type_is_said_at_the_value` (errors, context, 1.1.63: `t_(i) = v` with a text into a tensor of Reals is said at the place of the value, FINDINGS A172). Not covered: the maps over rows, columns and elements given a value that is no tensor (the same check, `form tensor part`); a write whose value is a literal or a name in lower case, still said at the declaration (FINDINGS A172, open).
+
+- FR-COMP-020 point 10 → `tensors_of_two_sizes_are_not_equal_however_they_are_read.ridgun`; an order between tensors and a tensor against a number: the two cases that end in `is_refused_with_what_there_is`.
 
 ## Not covered here (to avoid duplication)
 - `Tensor_GPU` element types and the numeric element types of `Tensor`: see TS-COMP-018.

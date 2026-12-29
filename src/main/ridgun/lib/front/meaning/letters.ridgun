@@ -12,73 +12,27 @@ module :: letters
 import common.id
 import common.span
 import common.map
-import common.names
 import common.diag
 import common.compose
 import common.builtins
+import common.names
 import front.read.surface
-import front.read.lexer
 import front.meaning.symbols
 import front.meaning.declare
-import front.meaning.template
 import front.meaning.scope
 import front.meaning.sigs
 import front.meaning.types
 import front.meaning.core
 import front.meaning.locals
-import front.meaning.reader
 import front.meaning.reading
 import front.meaning.results
+import front.meaning.piecing
 
-fn :: unread binding Span => Diag
-      unread binding at =  error at ErrSyntax at "" "the last line of a block gives its value: this line binds a name that no line after it reads"
-
--- The word before the last `_` of a word and the codes of the letters after it, when it is written as
--- a subscript (`b_ji`).
-fn :: word letters String => Maybe (String, [Int])
-      word letters w =  (subscript parts w) ->
-        | Some (h, ls) => Some (h, ls fold (acc l => acc :: (letter codes l)) [])
-        | Nothing => Nothing
-
--- A word written as a subscript, as that subscript.
-fn :: lettered subscript String Span => Maybe SExpr
-      lettered subscript w at =  (subscript parts w) ->
-        | Some (h, ls) => Some (SExpr at (SSub (SExpr at (SWord h)) (SubLetters ls)))
-        | Nothing => Nothing
-
-fn :: letter codes String => [Int]
-      letter codes l =  (letter number l) ->
-        | Some k => [k]
-        | Nothing => []
-
+-- The pattern p of the names a row binds, with the whole of the tensor under its own name where it has one.
 fn :: named tensor NPat Bound => Out Saying Bound
       named tensor p (Bound (NPat _ (PBind l)) b) =  plain (Bound (NPat (np_at p) (PAs l p)) b)
       named tensor p (Bound (NPat _ PWild) b) =  plain (Bound p b)
       named tensor p (Bound q b) =  says [error at ErrSyntax (np_at q) "" "a shape pattern is followed by the name of its tensor or `_`"] (Bound p b)
-
-fn :: mutable written SExpr => Diag
-      mutable written e =  error at ErrSyntax (sx_at e) "" "'{sub spelling e} = ...' writes the elements of the tensor '{sub tensor word e}': `mut` binds a name, and a left side with an index writes the content of a tensor (FR-COMP-031 point 16)"
-
--- A subscript as written, and the word of its tensor.
-fn :: sub spelling SExpr => String
-      sub spelling (SExpr _ (SSub t (SubLetters ls))) =  (sub tensor word (SExpr (sx_at t) (SSub t (SubLetters ls)))) + "_" + (str join ls "")
-      sub spelling e =  (sub tensor word e) + "_( )"
-
-fn :: sub tensor word SExpr => String
-      sub tensor word (SExpr _ (SSub t _)) =  (sub head t) ->
-        | Some h => h
-        | Nothing => "?"
-      sub tensor word (SExpr _ (SIndex t _)) =  (sub head t) ->
-        | Some h => h
-        | Nothing => "?"
-      sub tensor word _ =  "?"
-
--- The spelling of a subscript of letters that the scope reads as a name; a group of places is
--- always a subscript.
-fn :: sub as name SExpr SubWritten Env => Maybe String
-      sub as name t w env =  (sub full t w, sub head t) ->
-        | (Some full, Some h) => named subscript full h env
-        | otherwise => Nothing
 
 -- An item of a row that the scope reads as a name by its whole spelling is that word.
 fn :: sub named SExpr Env => SExpr
@@ -86,14 +40,6 @@ fn :: sub named SExpr Env => SExpr
         | Some full => SExpr at (SWord full)
         | Nothing => SExpr at (SSub t w)
       sub named e _ =  e
-
-fn :: in scope String Env => Bool
-      in scope w env =  (has local (env_locals env) w) or (starts a name (env_trie env) w)
-
-fn :: named subscript String String Env => Maybe String
-      named subscript full h env =
-        | (in scope full env) or not (tensor in scope h env) => Some full
-        | otherwise => Nothing
 
 -- The locals where one of ls holds what was asked. Of a tensor: the word before the `_` of w reads that local when it may
 -- read it, for one word names one tensor (FR-COMP-031 point 16).
@@ -103,42 +49,11 @@ fn :: held named Held Locals String [Local] => Locals
         | (Some (h, _), (l:[])) and list contains (reads among locals h) l => local put locals h (Sure (Some l))
         | otherwise => locals
 
--- Whether a value reads elements, by the types where they decide it: some node of it does.
-fn :: reads elements SExpr Env => Choice Bool
-      reads elements v env =  fold tree v (Sure False) (y => kids y) (seen q => choice then seen (s => either read s q env))
-
-fn :: either read Bool SExpr Env => Choice Bool
-      either read True _ _ =  Sure True
-      either read False q env =  node elements q env
-
--- Whether a node reads elements: a subscript of letters where its whole spelling is no name, or one
--- with an index at one of its places in parentheses (`t_(j, i)`, `m_(i=0..2, 1)`).
-fn :: node elements SExpr Env => Choice Bool
-      node elements (SExpr _ (SSub t (SubLetters ls))) env =  (sub full t (SubLetters ls)) ->
-        | Some full => choice then (word reads (env_locals env) full) (r => Sure (r == Nothing and (sub as name t (SubLetters ls) (env with locals env (local put (env_locals env) full (Sure Nothing)))) == Nothing))
-        | Nothing => Sure True
-      node elements (SExpr _ (SSub _ (SubPlaces ps))) env =  Sure (list any ps (q => is index place q env))
-      node elements (SExpr _ (SIndex _ ps)) env =  Sure (list any ps (q => is index place q env))
-      node elements _ _ =  Sure False
-
--- A place that is an index of the algebra (`place axis`): a letter alone that is no name of the
--- scope, or a letter that runs over a range.
-fn :: is index place SExpr Env => Bool
-      is index place (SExpr _ (SBind _ (SExpr _ (SRange _ _ _)))) _ =  True
-      is index place q env =  (letter alone q) ->
-        | Some k => not (in scope (char from code k) env)
-        | Nothing => False
-
--- A tensor of the scope by its word (FR-COMP-031 point 16, "a tensor in scope"): a local, or a name
--- that is that word alone; a name of more words that begins with it (`first word _`) is none.
-fn :: tensor in scope String Env => Bool
-      tensor in scope w env =  (has local (env_locals env) w) or (is a name alone (env_trie env) [w])
-
--- A place that is one letter alone: its code.
-fn :: letter alone SExpr => Maybe Int
-      letter alone q =  (lone spelled q) ->
-        | Some w => letter number w
-        | Nothing => Nothing
+-- What a word reads in each answer of the types, with the locals of that answer: where a local is held as a tensor, the word before the
+-- `_` names it (`held named`). It ends with the choice, each side of which is smaller.
+fn :: reads held (Choice (Maybe Local)) String Locals => Choice (Maybe Local, Locals)
+      reads held (Sure l) _ locals =  Sure (l, locals)
+      reads held (IfHeld h ls a b) w locals =  IfHeld h ls (reads held a w (held named h locals w ls)) (reads held b w locals)
 
 -- An axis written after `arg`: kept, it is given to the function; a value fixes it, and is said.
 fn :: given axis Span NAxis => Out Saying NAxis
@@ -156,14 +71,8 @@ fn :: letter of word (Maybe String) => Maybe Int
       letter of word (Some w) =  letter number w
       letter of word Nothing =  Nothing
 
+-- The axis a letter names in a subscript.
 fn :: letter axis String Span => Out Saying NAxis
       letter axis l at =  (letter number l) ->
         | Some k => plain (AxisKept (RunsAs k) Nothing)
         | Nothing => says [ice "reader" at "a letter of a subscript that is no letter of an axis"] (AxisKept GoesAlong Nothing)
-
--- The axis a letter names: any letter, one byte, its code (the owner, 2026-12-17: "Cualquier letra
--- se puede usar"); two places with one letter are one axis. Any other word names none.
-fn :: letter number String => Maybe Int
-      letter number w =  (text bytes w) ->
-        | (c:[]) and is letter c => Some c
-        | otherwise => Nothing

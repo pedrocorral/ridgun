@@ -9,6 +9,8 @@ automated_in:
   - src/test/ridgun/test lib and plugins.ridgun
   - tests/cases/records/same_field_at_different_positions.ridgun
   - tests/runtime/run-modules.sh
+  - tests/cases/types/a_quota_is_of_the_type_that_has_its_two_constructors.ridgun
+  - tests/cases/types/a_quota_with_no_type_of_both_constructors_is_said.ridgun
 ---
 # TS-COMP-012 — Module namespaces, qualified names and aliases
 

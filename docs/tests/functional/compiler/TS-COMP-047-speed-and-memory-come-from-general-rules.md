@@ -21,6 +21,7 @@ automated_in:
   - tests/runtime/run-design-form.sh
   - src/test/ridgun/test optimiser.ridgun
   - src/test/ridgun/test laid words.ridgun
+  - tests/cases/records/one_record_made_of_two_let_go_gives_back_every_block_at_two_sizes.ridgun
 ---
 # TS-COMP-047 — Speed and memory come from general rules
 
@@ -51,6 +52,9 @@ Each guarantee of FR-COMP-047 has a check that runs at sizes that double and bou
 | AC-12 | `run-processors.sh`; `run-ranges.sh` | The bars of the requirement on 1, 2, 4 and 8 processors. Under a load from outside a guard alone, which is no bar of the requirement. |
 | AC-13 | `run-points.sh`, `elements_seen`, `tables_seen`, `lines_seen`; `tensors/a_write_of_every_element_of_a_matrix_is_seen_by_every_holder` | An element, a row, a column and every element written in a function are seen by a second name, and no round makes a block. |
 | AC-14 | TS-COMP-079 | The items of a list at its last use. |
+
+## The order of what a table is kept by (FINDINGS E1032)
+- `src/test/ridgun/test ordered.ridgun` → the order of places, labels, atoms, heads and literals: two of each kind that differ in one thing alone, for each thing the kind holds; they are one key exactly when they are equal, and all stand in one line (result, errors, neighbours, targets).
 
 ## Rounds that go by more than one, and values chosen from two (FINDINGS E648, E649)
 - `tests/cases/tensors/a_round_that_goes_by_three_or_four_gives_what_each_step_gives.ridgun` → points 1 and 2: the way in whole steps, with a part of a step left, and none; `<`, `<=` and `!=`; up and down; a read with a test of its own; a number that leaves the words.

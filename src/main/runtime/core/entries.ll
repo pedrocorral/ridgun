@@ -23,6 +23,8 @@
 @rg_msg_shapes = private constant [42 x i8] c"element-wise expression: the shapes differ"
 @rg_msg_nl1 = private constant [1 x i8] c"\0A"
 
+declare i64 @rg_at_kept()
+declare i64 @rg_at_let_go()
 declare i64 @rg_text_compare(i64, i64)
 declare i1 @rg_text_equal(i64, i64)
 declare void @rg_rc_inc(i64)
@@ -51,6 +53,7 @@ declare i64 @rg_idle_poll(i64, i64, i64)
 declare i64 @__rg_pal_rename(i64, i64, i64, i64)
 declare i64 @__rg_pal_rmdir(i64, i64)
 declare void @rg_idle_sleep(i64)
+declare i64 @rg_ms_ns(i64)
 declare i64 @__rg_pal_unlink(i64, i64)
 declare i64 @rg_alloc(i64)
 declare i64 @rg_args_list()
@@ -115,7 +118,7 @@ declare i64 @rg_live_total()
 declare i64 @rg_llen(i64)
 declare i64 @rg_mkdir_all(i64, i64, i64)
 declare i64 @rg_mode_flags(i64)
-declare void @rg_no_builtin(i64)
+declare void @rg_no_builtin(ptr, i64)
 declare i64 @rg_now_ms()
 declare double @rg_num_of(i64)
 declare i64 @rg_obj(i64, i64, i64)
@@ -256,10 +259,12 @@ count:
   %last = icmp sle i64 %c, 1
   br i1 %last, label %freed, label %spared
 freed:
-  call void @rg_record_count(i64 376)
+  %at1 = call i64 @rg_at_let_go()
+  call void @rg_record_count(i64 %at1)
   br label %drop
 spared:
-  call void @rg_record_count(i64 384)
+  %at2 = call i64 @rg_at_kept()
+  call void @rg_record_count(i64 %at2)
   br label %drop
 drop:
   %d = call i64 @rg_drop(i64 %v)
@@ -426,13 +431,6 @@ ends:
   call void @rg_free(i64 %h)
   call void @rg_block_release(i64 %xs)
   ret i64 0
-}
-
-; texts equal (a, b): True when two texts are the same bytes: a clause that names a text.
-define i64 @rg_texts_equal(i64 %a, i64 %b) {
-  %e = call i1 @rg_text_equal(i64 %a, i64 %b)
-  %r = call i64 @rg_truth(i1 %e)
-  ret i64 %r
 }
 
 ; tensor sized (ek, sizes): a new numeric tensor of element kind ek, every element 0, one axis for
@@ -2961,14 +2959,20 @@ define i64 @rg_sys_remaining_ms() {
 
 define i64 @rg_sys_sleep_ms(i64 %mv) {
   %m = call i64 @rg_int_of(i64 %mv)
-  %ns = mul i64 %m, 1000000
+  %ns = call i64 @rg_ms_ns(i64 %m)
   call void @rg_idle_sleep(i64 %ns)
   ret i64 0
 }
 
-; sys open mode (path, mode): the file opened by a mode text ("r", "w", "a", ...), 0644 when made.
+; sys open mode (path, mode): the file opened by a mode text, 0644 when made; -22 for a text that is no mode, and nothing is opened.
 define i64 @rg_sys_open_mode(i64 %p, i64 %mode) {
   %f = call i64 @rg_mode_flags(i64 %mode)
+  %no = icmp slt i64 %f, 0
+  br i1 %no, label %refused, label %open
+refused:
+  %w = call i64 @rg_int(i64 %f)
+  ret i64 %w
+open:
   %d = call i64 @rg_str_data(i64 %p)
   %n = call i64 @rg_slen(i64 %p)
   %c = call i64 @__rg_pal_open(i64 %d, i64 %n, i64 %f, i64 420)
@@ -3075,13 +3079,15 @@ define i64 @rg_cmm_live_blocks() {
 }
 
 define i64 @rg_cmm_cond_spared() {
-  %n = call i64 @rg_records_total(i64 384)
+  %at3 = call i64 @rg_at_kept()
+  %n = call i64 @rg_records_total(i64 %at3)
   %r = call i64 @rg_int(i64 %n)
   ret i64 %r
 }
 
 define i64 @rg_cmm_cond_freed() {
-  %n = call i64 @rg_records_total(i64 376)
+  %at4 = call i64 @rg_at_let_go()
+  %n = call i64 @rg_records_total(i64 %at4)
   %r = call i64 @rg_int(i64 %n)
   ret i64 %r
 }
@@ -3654,156 +3660,186 @@ define i64 @rg_at_width_value(i64 %v) {
 
 ; ── Weak stand-ins ───────────────────────────────────────────
 ; The entries a target may lack: processes, users and sockets (posix/posix.ll). Where the target
-; has the entry, its definition replaces the one here; else the run stops with the number of
-; its line in the table.
+; has the entry, its definition replaces the one here; else the run stops with its name.
+
+@rg_lack_shell_exec = private constant [10 x i8] c"shell exec"
+@rg_lack_sys_chmod = private constant [9 x i8] c"sys chmod"
+@rg_lack_sys_exec = private constant [8 x i8] c"sys exec"
+@rg_lack_sys_getuid = private constant [10 x i8] c"sys getuid"
+@rg_lack_sys_getgid = private constant [10 x i8] c"sys getgid"
+@rg_lack_sys_getpid = private constant [10 x i8] c"sys getpid"
+@rg_lack_sys_terminate = private constant [13 x i8] c"sys terminate"
+@rg_lack_sys_kill = private constant [8 x i8] c"sys kill"
+@rg_lack_sys_call = private constant [8 x i8] c"sys call"
+@rg_lack_sys_pipe = private constant [8 x i8] c"sys pipe"
+@rg_lack_sys_waitpid = private constant [11 x i8] c"sys waitpid"
+@rg_lack_sys_username = private constant [12 x i8] c"sys username"
+@rg_lack_sys_user_groups = private constant [15 x i8] c"sys user groups"
+@rg_lack_sys_lookup_uid_gid = private constant [18 x i8] c"sys lookup uid gid"
+@rg_lack_sys_setresgid = private constant [13 x i8] c"sys setresgid"
+@rg_lack_sys_setgroups = private constant [13 x i8] c"sys setgroups"
+@rg_lack_sys_setresuid = private constant [13 x i8] c"sys setresuid"
+@rg_lack_sys_execve = private constant [10 x i8] c"sys execve"
+@rg_lack_sys_read_pass = private constant [13 x i8] c"sys read pass"
+@rg_lack_net_connect = private constant [11 x i8] c"net connect"
+@rg_lack_net_listen = private constant [10 x i8] c"net listen"
+@rg_lack_net_accept = private constant [10 x i8] c"net accept"
+@rg_lack_net_send = private constant [8 x i8] c"net send"
+@rg_lack_net_recv_into = private constant [13 x i8] c"net recv into"
+@rg_lack_net_recv = private constant [8 x i8] c"net recv"
+@rg_lack_net_shutdown = private constant [12 x i8] c"net shutdown"
+@rg_lack_net_option = private constant [10 x i8] c"net option"
+@rg_lack_net_local_port = private constant [14 x i8] c"net local port"
+@rg_lack_net_peer_ip = private constant [11 x i8] c"net peer ip"
+@rg_lack_net_resolve = private constant [11 x i8] c"net resolve"
 
 define weak i64 @rg_shell_exec(i64 %op0) {
-  call void @rg_no_builtin(i64 316)
+  call void @rg_no_builtin(ptr @rg_lack_shell_exec, i64 10)
   unreachable
 }
 
 define weak i64 @rg_sys_chmod(i64 %op0, i64 %op1) {
-  call void @rg_no_builtin(i64 320)
+  call void @rg_no_builtin(ptr @rg_lack_sys_chmod, i64 9)
   unreachable
 }
 
 define weak i64 @rg_sys_exec(i64 %op0, i64 %op1, i64 %op2) {
-  call void @rg_no_builtin(i64 321)
+  call void @rg_no_builtin(ptr @rg_lack_sys_exec, i64 8)
   unreachable
 }
 
 define weak i64 @rg_sys_getuid() {
-  call void @rg_no_builtin(i64 328)
+  call void @rg_no_builtin(ptr @rg_lack_sys_getuid, i64 10)
   unreachable
 }
 
 define weak i64 @rg_sys_getgid() {
-  call void @rg_no_builtin(i64 329)
+  call void @rg_no_builtin(ptr @rg_lack_sys_getgid, i64 10)
   unreachable
 }
 
 define weak i64 @rg_sys_getpid() {
-  call void @rg_no_builtin(i64 330)
+  call void @rg_no_builtin(ptr @rg_lack_sys_getpid, i64 10)
   unreachable
 }
 
 define weak i64 @rg_sys_terminate(i64 %op0, i64 %op1) {
-  call void @rg_no_builtin(i64 345)
+  call void @rg_no_builtin(ptr @rg_lack_sys_terminate, i64 13)
   unreachable
 }
 
 define weak i64 @rg_sys_kill(i64 %op0, i64 %op1) {
-  call void @rg_no_builtin(i64 346)
+  call void @rg_no_builtin(ptr @rg_lack_sys_kill, i64 8)
   unreachable
 }
 
 define weak i64 @rg_sys_call(i64 %op0, i64 %op1) {
-  call void @rg_no_builtin(i64 347)
+  call void @rg_no_builtin(ptr @rg_lack_sys_call, i64 8)
   unreachable
 }
 
 define weak i64 @rg_sys_pipe() {
-  call void @rg_no_builtin(i64 348)
+  call void @rg_no_builtin(ptr @rg_lack_sys_pipe, i64 8)
   unreachable
 }
 
 define weak i64 @rg_sys_waitpid(i64 %op0, i64 %op1) {
-  call void @rg_no_builtin(i64 349)
+  call void @rg_no_builtin(ptr @rg_lack_sys_waitpid, i64 11)
   unreachable
 }
 
 define weak i64 @rg_sys_username(i64 %op0) {
-  call void @rg_no_builtin(i64 350)
+  call void @rg_no_builtin(ptr @rg_lack_sys_username, i64 12)
   unreachable
 }
 
 define weak i64 @rg_sys_user_groups(i64 %op0) {
-  call void @rg_no_builtin(i64 351)
+  call void @rg_no_builtin(ptr @rg_lack_sys_user_groups, i64 15)
   unreachable
 }
 
 define weak i64 @rg_sys_lookup_uid_gid(i64 %op0) {
-  call void @rg_no_builtin(i64 352)
+  call void @rg_no_builtin(ptr @rg_lack_sys_lookup_uid_gid, i64 18)
   unreachable
 }
 
 define weak i64 @rg_sys_setresgid(i64 %op0) {
-  call void @rg_no_builtin(i64 353)
+  call void @rg_no_builtin(ptr @rg_lack_sys_setresgid, i64 13)
   unreachable
 }
 
 define weak i64 @rg_sys_setgroups(i64 %op0) {
-  call void @rg_no_builtin(i64 354)
+  call void @rg_no_builtin(ptr @rg_lack_sys_setgroups, i64 13)
   unreachable
 }
 
 define weak i64 @rg_sys_setresuid(i64 %op0) {
-  call void @rg_no_builtin(i64 355)
+  call void @rg_no_builtin(ptr @rg_lack_sys_setresuid, i64 13)
   unreachable
 }
 
 define weak i64 @rg_sys_execve(i64 %op0, i64 %op1, i64 %op2) {
-  call void @rg_no_builtin(i64 356)
+  call void @rg_no_builtin(ptr @rg_lack_sys_execve, i64 10)
   unreachable
 }
 
 define weak i64 @rg_sys_read_pass(i64 %op0) {
-  call void @rg_no_builtin(i64 360)
+  call void @rg_no_builtin(ptr @rg_lack_sys_read_pass, i64 13)
   unreachable
 }
 
 define weak i64 @rg_net_connect(i64 %op0, i64 %op1, i64 %op2) {
-  call void @rg_no_builtin(i64 364)
+  call void @rg_no_builtin(ptr @rg_lack_net_connect, i64 11)
   unreachable
 }
 
 define weak i64 @rg_net_listen(i64 %op0, i64 %op1, i64 %op2) {
-  call void @rg_no_builtin(i64 365)
+  call void @rg_no_builtin(ptr @rg_lack_net_listen, i64 10)
   unreachable
 }
 
 define weak i64 @rg_net_accept(i64 %op0, i64 %op1) {
-  call void @rg_no_builtin(i64 366)
+  call void @rg_no_builtin(ptr @rg_lack_net_accept, i64 10)
   unreachable
 }
 
 define weak i64 @rg_net_send(i64 %op0, i64 %op1, i64 %op2) {
-  call void @rg_no_builtin(i64 367)
+  call void @rg_no_builtin(ptr @rg_lack_net_send, i64 8)
   unreachable
 }
 
 define weak i64 @rg_net_recv_into(i64 %op0, i64 %op1, i64 %op2, i64 %op3, i64 %op4) {
-  call void @rg_no_builtin(i64 368)
+  call void @rg_no_builtin(ptr @rg_lack_net_recv_into, i64 13)
   unreachable
 }
 
 define weak i64 @rg_net_recv(i64 %op0, i64 %op1, i64 %op2) {
-  call void @rg_no_builtin(i64 369)
+  call void @rg_no_builtin(ptr @rg_lack_net_recv, i64 8)
   unreachable
 }
 
 define weak i64 @rg_net_shutdown(i64 %op0, i64 %op1) {
-  call void @rg_no_builtin(i64 370)
+  call void @rg_no_builtin(ptr @rg_lack_net_shutdown, i64 12)
   unreachable
 }
 
 define weak i64 @rg_net_option(i64 %op0, i64 %op1, i64 %op2) {
-  call void @rg_no_builtin(i64 371)
+  call void @rg_no_builtin(ptr @rg_lack_net_option, i64 10)
   unreachable
 }
 
 define weak i64 @rg_net_local_port(i64 %op0) {
-  call void @rg_no_builtin(i64 372)
+  call void @rg_no_builtin(ptr @rg_lack_net_local_port, i64 14)
   unreachable
 }
 
 define weak i64 @rg_net_peer_ip(i64 %op0) {
-  call void @rg_no_builtin(i64 373)
+  call void @rg_no_builtin(ptr @rg_lack_net_peer_ip, i64 11)
   unreachable
 }
 
 define weak i64 @rg_net_resolve(i64 %op0) {
-  call void @rg_no_builtin(i64 374)
+  call void @rg_no_builtin(ptr @rg_lack_net_resolve, i64 11)
   unreachable
 }
 

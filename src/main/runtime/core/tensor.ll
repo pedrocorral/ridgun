@@ -25,7 +25,7 @@ declare void @rg_fill(i64, i8, i64)
 declare i64 @rg_list_alloc(i64, i64)
 declare i64 @rg_list_at(i64, i64)
 declare i64 @rg_llen(i64)
-declare i64 @rg_compare(i64, i64)
+declare i64 @rg_text_compare(i64, i64)
 declare i64 @rg_clone(i64)
 declare void @rg_fatal(ptr, i64) noreturn
 declare i64 @rg_mul_hi(i64, i64)
@@ -374,7 +374,7 @@ n:
   %lt = icmp slt i64 %ra, %rb
   ret i1 %lt
 t:
-  %c = call i64 @rg_compare(i64 %a, i64 %b)
+  %c = call i64 @rg_text_compare(i64 %a, i64 %b)
   %lt2 = icmp slt i64 %c, 0
   ret i1 %lt2
 }
@@ -750,17 +750,20 @@ end:
 ; operand that the result lacks is summed. With no letter in the result it has shape [1].
 define i64 @rg_contract(i64 %slots, i64 %code) {
 entry:
-  %dimt = alloca [256 x i64], align 8
-  %valt = alloca [256 x i64], align 8
-  %ords = alloca [256 x i64], align 8
-  %odims = alloca [256 x i64], align 8
+  %nl = call i64 @rg_word_at(i64 %code, i64 0)
+  ; a word for each letter, and one more: the result of no letter has one axis
+  %room = add i64 %nl, 1
+  %dimt = alloca i64, i64 %room, align 8
+  %valt = alloca i64, i64 %room, align 8
+  %ords = alloca i64, i64 %room, align 8
+  %odims = alloca i64, i64 %room, align 8
+  %roomb = shl i64 %room, 3
   %dim = ptrtoint ptr %dimt to i64
   %val = ptrtoint ptr %valt to i64
   %ord = ptrtoint ptr %ords to i64
   %od = ptrtoint ptr %odims to i64
-  call void @rg_fill(i64 %dim, i8 -1, i64 2048)
-  call void @rg_fill(i64 %val, i8 0, i64 2048)
-  %nl = call i64 @rg_word_at(i64 %code, i64 0)
+  call void @rg_fill(i64 %dim, i8 -1, i64 %roomb)
+  call void @rg_fill(i64 %val, i8 0, i64 %roomb)
   %n = call i64 @rg_word_at(i64 %code, i64 1)
   %stn = add i64 %n, 1
   %starts = alloca i64, i64 %stn, align 8

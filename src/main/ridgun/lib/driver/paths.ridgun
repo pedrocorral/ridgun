@@ -5,9 +5,18 @@
 -- @implements FR-COMP-047
 -- ============================================================
 
-module :: paths
-
 import common.names
+
+-- What the driver and `stable` ask of the system by its number, which is another on each processor: the words of a terminal (`ioctl`), and
+-- the times of a file (`utimensat`).
+type SystemAsk = AskTerminal | AskTimes
+
+fn :: system number SystemAsk => Int
+      system number a =  (a, sys arch) ->
+        | (AskTerminal, Arm64) => 29
+        | (AskTimes, Arm64) => 88
+        | (AskTerminal, _) => 16
+        | (AskTimes, _) => 280
 
 -- ── What a path names ──
 

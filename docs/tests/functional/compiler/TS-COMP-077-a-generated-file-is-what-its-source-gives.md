@@ -19,6 +19,7 @@ tree is written.
 |---|---|---|
 | each generated file | run-ratchets.sh, one line for each script | the bytes the script writes are those of the file |
 | a file left behind | the same line | the line fails and names the script to run (FINDINGS E798) |
+| the check itself | a copy of the prelude with one line more than its module, and the copy as it stands | the first is said, the second is not (FINDINGS E1034) |
 
 ## Why
 A file left behind builds, and the compiler made of it holds another runtime than the IR says.

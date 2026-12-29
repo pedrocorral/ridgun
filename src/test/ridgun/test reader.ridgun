@@ -40,6 +40,10 @@ import front.meaning.locals
 import front.meaning.reader
 import front.meaning.results
 import front.meaning.notfound
+import front.meaning.piecing
+import front.meaning.runs
+import front.meaning.signing
+import readout
 
 -- Every reading of some items from the first of them.
 fn :: all readings Trie [Item] => [Reading]
@@ -72,7 +76,7 @@ fn :: clause body [SItem] => [SExpr]
       clause body (_:rest) =  clause body rest
 
 fn :: marks => KeyMap Int String
-      marks =  marks by number (mark spellings) 0 MapEmpty
+      marks =  places put (mark spellings) 0 MapEmpty
 
 -- A piece as the source writes it: a run in brackets, a mark by its spelling.
 fn :: piece text String RowPiece => String
@@ -200,6 +204,7 @@ fn :: item word Item => String
       item word (Bare w True) =  "local " + w
       item word (Bare w False) =  "word " + w
       item word (Closed ws) =  "closed " + (str join ws " ")
+      item word AfterPipe =  "value of a pipe"
       item word Value =  "value"
 
 fn :: mark index String [String] Int => Int
@@ -261,8 +266,8 @@ type Program = prog_rows: Rows, prog_scopes: KeyMap Int Scope, prog_templates: T
 fn :: program of String => Program
       program of text =
         m = text map put MapEmpty "main.ridgun" text
-        loaded = load sources (rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" text
-        rl = rows of files (value loaded)
+        loaded = (rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) then (w => load sources w "-- the prelude\n" "main.ridgun" text)
+        rl = value (rows of files (value loaded))
         r = rln_rows rl
         sc = scopes of (bare files (value loaded)) r
         Program r (value sc) (signed_templates (value (signatures of rl (value sc))))

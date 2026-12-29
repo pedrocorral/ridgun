@@ -6,10 +6,13 @@
    H3 records let go and a rest, at three sizes by turns: the slot holds a chunk each time, the run it cuts from counted in it (AC-2, E930)
    H4 blocks of five kinds of sizes taken and let go at random: each holds what was written; and the free stretches, their order,
       their rings and the sums of each unit agree at every look
+   H5 a thread that frees a large block of another, held when it has read whether that one rests, while the rest begins: the pages of the block
+      go back to the system, and do not wait with the block for the owner to wake
    Run: sh tests/runtime/run-heap.sh */
 typedef long I;
 extern I rg_alloc(I), rg_slot(void), *rg_rec_held(I), *rg_rec_hot(I), *rg_rec_oldest(I), *rg_rec_newest(I);
-extern void rg_free(I), rg_heap_rest(void), rg_heap_wake(void);
+extern void rg_free(I), rg_heap_rest(void), rg_heap_wake(void), rg_heap_enter(void);
+extern I rg_thread_start(I, I);
 
 /* the table of a slot, as heap.ll says: its rings of free stretches and the three rows of what is free of each unit, in words */
 enum { FIRST = 18, UNITS = 35, RINGS = 17 * 72 + 128 + 2 * 92, AMOUNTS = RINGS + UNITS * UNITS + UNITS, CHUNK = 4 << 20 };
@@ -31,8 +34,11 @@ static void num(I v) {
   do { b[--i] = '0' + v % 10; v /= 10; } while (v);
   put(b + i);
 }
+/* The first thread that finds a fault says it, whole, and ends the program; another that finds one meanwhile stops there */
+static volatile I fault_said;
 static void must(int ok, const char *what, I a, I b) {
   if (ok) return;
+  while (__atomic_exchange_n(&fault_said, 1, 5)) sys(24, 0, 0, 0);
   put("FAIL  "); put(what); put(": "); num(a); put(" "); num(b); put("\n"); sys(231, 1, 0, 0);
 }
 /* the pages the system gave the process so far, small or large: word 10 of the line. The words are counted from the bracket that ends the name (word 2) */
@@ -145,10 +151,44 @@ static void h4(I turns, I rests) {
   must(held() <= CHUNK, "H4 bytes held when all is let go", held(), turns);
 }
 
+/* ── H5 ── */
+static volatile int pushes, reads, goes, freed;
+static void waits(volatile int *what, int is) { while (*what < is) sys(202, (I)what, 0, *what); }
+static void tells(volatile int *what, int is) { __atomic_store_n(what, is, 5); sys(202, (I)what, 1, 1 << 30); }
+/* `run-heap.sh` calls it from the copy of `rg_remote_push`, after the word of the owner was read */
+void unit_pushes(void) {
+  int one = 1;
+  if (!__atomic_compare_exchange_n(&pushes, &one, 0, 0, 5, 5)) return;
+  tells(&reads, reads + 1); waits(&goes, reads);
+}
+static void other(I none) {
+  (void)none; rg_heap_enter();
+  for (int k = 0;; k++) { waits(&freed, 2 * k + 1); rg_free(hold[0]); tells(&freed, 2 * k + 2); }
+}
+/* the pages of n bytes from p that are in memory */
+static I there(I p, I n) {
+  static char in[1 << 14]; I c = 0, m = n >> 12;
+  must(sys(27, p & -4096, n, (I)in) == 0, "H5 the pages of a block", p, n);
+  for (I i = 0; i < m; i++) c += in[i] & 1;
+  return c;
+}
+static void h5(void) {
+  rg_thread_start((I)other, 0);
+  for (int k = 0; k < 32; k++) {
+    I n = (1L << 20) << k % 4, p = hold[0] = one(n + 24);
+    pushes = 1; tells(&freed, 2 * k + 1); waits(&reads, k + 1);
+    rg_heap_rest(); tells(&goes, k + 1); waits(&freed, 2 * k + 2);
+    must(there(p, n) <= 2, "H5 pages of a block still in memory while its owner rests, and its bytes", there(p, n), n);
+    rg_heap_wake();
+  }
+  put("ok    H5 a block freed while its owner begins to rest goes back: 32 blocks of 1 to 8 MiB\n");
+}
+
 I rg_program_main(void) {
   for (I i = 0; i < 600000; i += 512) hold[i] = 0;
   h1(); h2(); h3();
   h4(1500000, 1); h4(3000000, 0);
   put("ok    H4 blocks at random hold what was written, and the account agrees\n");
+  h5();
   return 0;
 }

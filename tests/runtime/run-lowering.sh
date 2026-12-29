@@ -104,7 +104,7 @@ fn :: main => ()
         echo a c t
 PYEND
 shows "par lines run by their data, a group of several given as a list to prp lines (16 R15)" "$tmp/par.ridgun" \
-  'let s[0-9]+\.0: counted = list \[n[0-9]+ n[0-9]+\]; let s[0-9]+\.1: counted = call prp lines _ \[s[0-9]+\.0\]; let s[0-9]+\.2: counted = call entry183 \[s[0-9]+\.1\]; let s[0-9]+\.2\.0: int = part 0 tuple s[0-9]+\.2; let s[0-9]+\.2\.1: int = part 1 tuple s[0-9]+\.2; let n[0-9]+: int = call square _ \[s[0-9]+\.2\.1\]' \
+  'let s[0-9]+\.0: own = list \[n[0-9]+ n[0-9]+\]; let s[0-9]+\.1: counted = call prp lines _ \[s[0-9]+\.0\]; let s[0-9]+\.2: counted = call entry183 \[s[0-9]+\.1\]; let s[0-9]+\.2\.0: int = part 0 tuple s[0-9]+\.2; let s[0-9]+\.2\.1: int = part 1 tuple s[0-9]+\.2; let n[0-9]+: int = call square _ \[s[0-9]+\.2\.1\]' \
   '^fn main/lambda[0-9]+ \(\) int = tail square _ \[3\]$' '^fn main/lambda[0-9]+ \(\) int = tail square _ \[4\]$'
 shows "a quota is entered, its body bound, left" "$tmp/par.ridgun" \
   'let s[0-9]+\.0: unit = call entry84 \[100\]; let n[0-9]+: int = call square _ \[9\]; let n[0-9]+: int = call entry85 \[100 n[0-9]+\]'
@@ -123,7 +123,7 @@ shows "a lambda takes the locals it reads first" "$tmp/lambda.ridgun" \
 shows "a pattern of a Let takes the value apart before the rest" "$tmp/lambda.ridgun" \
   'join bind[0-9]+\(l[0-9]+: int l[0-9]+: int\) = .* in let n[0-9]+\.0: int = part 0 tuple n[0-9]+; let n[0-9]+\.1: int = part 1 tuple n[0-9]+; jump bind[0-9]+'
 shows "a record made again keeps its parts in the order of its fields and expansions" tests/cases/adts/expand_record.ridgun \
-  'let [a-z][0-9]+\.ServerConfig\.2: bool = part 2 n[0-9]+; let [a-z][0-9]+\.ServerConfig\.0: counted = part 0 n[0-9]+; let n[0-9]+: counted = make ServerConfig \[[a-z][0-9]+\.ServerConfig\.0 8443 [a-z][0-9]+\.ServerConfig\.2 200\]' \
+  'let [a-z][0-9]+\.ServerConfig\.2: bool = part 2 n[0-9]+; let [a-z][0-9]+\.ServerConfig\.0: counted = part 0 n[0-9]+; let n[0-9]+: own = make ServerConfig \[[a-z][0-9]+\.ServerConfig\.0 8443 [a-z][0-9]+\.ServerConfig\.2 200\]' \
   'part 3 l[0-9]+'
 applied=tests/cases/functions/a_function_value_given_fewer_or_more_arguments_than_its_type_waits_or_goes_on.ridgun
 shows "a function value given fewer arguments than its type has is a function value of the rest" "$applied" \
@@ -133,8 +133,8 @@ shows "a function value given more arguments than its type has is applied to its
   'let s[0-9]+\.1: counted = call value n[0-9]+ \[3\]; let n[0-9]+: int = call value s[0-9]+\.1 \[4\]' \
   'let n[0-9]+: int = call value n[0-9]+ \[\]' '!call value n[0-9]+ \[3 4\]'
 shows "an idem function has its wrapper, an arch function a unit for its variant, which takes and gives its group as lanes (A189)" tests/cases/strict/arch_and_idem_functions_pass_strict_mode.ridgun \
-  '^fn squares \(\) counted = let s[0-9]+\.1: counted = closure squares/code \[\]; let s[0-9]+\.0: bool = call entry158 \[s[0-9]+\.1\]; switch s[0-9]+\.0 \(true => \(tail entry160 \[\]\)' \
-  'call squares/code \[\]; tail entry159 \[s[0-9]+\.2\]' '^fn squares/code \(\) counted = ' '^fn twice _/variant0 \(in\(l0\): lanes 4 u32\) lanes 4 u32 = '
+  '^fn squares \(\) own = let s[0-9]+\.1: counted = closure squares/code \[\]; let s[0-9]+\.0: bool = call entry158 \[s[0-9]+\.1\]; switch s[0-9]+\.0 \(true => \(tail entry160 \[\]\)' \
+  'call squares/code \[\]; tail entry159 \[s[0-9]+\.2\]' '^fn squares/code \(\) own = ' '^fn twice _/variant0 \(in\(l0\): lanes 4 u32\) lanes 4 u32 = '
 
 # errors: a program stage 5 refuses.
 printf 'fn :: main => ()\n      main =  echo (1 + "a")\n' > "$tmp/e.ridgun"

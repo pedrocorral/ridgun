@@ -1,0 +1,273 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/lir/tracing.ridgun
+-- The walk of the ways of a function of L: the slots set on each, the labels it binds, and what it breaks of the rules of L (07 stage 9).
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: tracing
+
+import common.map
+import common.compose
+import middle.lower.mir
+import back.runtime.entries
+import back.lir.lir
+
+-- Every label is bound by one statement of its function; every `Leave` names a `Block`, and every
+-- `Again` a `Repeat`, around it; every slot is below the
+-- size of the frame and is set before it is read on every path; every call of the runtime has the
+-- operands its row takes; a call that stands aside, in an `Aside` or in the `rest` of a `SetOr`, is of an entry of the
+-- runtime that keeps the registers of who calls it or ends the run (`eu_aside`); the slot of a `SetOr` held nothing before it, and its `rest` sets the slot on every way to its
+-- end. What a path holds is the set of slots set on it; an `If` goes on with the
+-- slots both arms set, a `Block` with those of every way out of it, a `Repeat` with those its body
+-- sets when it ends. A path that ends (`Return`, `TailTo`, `TailPtr`, `Trap`, `Leave`, `Again`) holds every slot.
+-- A path keeps the slots it set in their order (`SetPath`), so where paths meet only what they set
+-- since they parted is compared, and it costs that, not every slot of the path. Every label is bound by one
+-- statement of its function (`ls_labels`, the labels bound so far on the walk, both arms of each
+-- `If` included): a back end names a block by its label. `ls_unset`: every slot read on a path that
+-- has not set it, the slots a statement needs from what runs before it (`slots handed`).
+-- `ls_before`: the slots set before each statement that holds others, by its number in the order the walk
+-- meets all of them (`ls_count` the next), which is the order `loops apart` meets them in. Only such a
+-- statement can hold a loop, so a run of n statements keeps no set for each of them. `ls_links`: the number of the next link of a trail.
+type LSeen =
+  ls_path: SetPath
+  ls_ends: Bool
+  ls_faults: [String]
+  ls_leaves: KeyMap Int [SetPath]
+  ls_labels: KeyMap Int ()
+  ls_unset: KeyMap Int ()
+  ls_before: KeyMap Int (KeyMap Int ())
+  ls_count: Int
+  ls_links: Int
+
+-- A path of a function: the slots set on it, the same in the order it set them, the last first, and how many.
+type SetPath = sph_set: KeyMap Int (), sph_trail: SetTrail, sph_count: Int
+
+-- The slots a path set, the last first, as a chain of links, each with a number no other link of the function has: the
+-- paths that part at a statement go on from one trail, so what a path holds is shared, and a list shared is copied when
+-- it grows; a chain shares what is before and grows in one step. Two trails are one from the first link of one number on.
+type SetTrail = TrailStart | TrailOn Int Int SetTrail
+
+-- What is around a statement: its function, how each entry of the runtime is called, whether the statement stands
+-- aside, and the labels of the `Block`s and of the `Repeat`s it is in.
+type LScope = lc_fn: LFn, lc_entry: (RuntimeSym => Maybe EntryUse), lc_aside: Bool, lc_blocks: KeyMap Int (), lc_repeats: KeyMap Int ()
+
+-- A walk that starts with the slots of `start` set.
+fn :: seen from (KeyMap Int ()) => LSeen
+      seen from start =  LSeen (SetPath start TrailStart 0) False [] MapEmpty MapEmpty MapEmpty MapEmpty 0 0
+
+fn :: stmts seen LScope LSeen [LStmt] => LSeen
+      stmts seen sc st ss =  ss fold (acc s => stmt seen sc acc s) st
+
+-- A statement met, given its number, then walked.
+fn :: stmt seen LScope LSeen LStmt => LSeen
+      stmt seen sc st s =  stmt walked sc ((st with ls_before = slots noted st s) with ls_count = (ls_count st) + 1) s
+
+-- The slots set before each statement that holds others, with those before s when it is one.
+fn :: slots noted LSeen LStmt => KeyMap Int (KeyMap Int ())
+      slots noted st s =  (l kids s) ->
+        | [] => ls_before st
+        | (_:_) => key map put (ls_before st) (ls_count st) (sph_set (ls_path st))
+
+-- What the verifier of L has seen after a statement: the slots given a value on the path, and the faults.
+fn :: stmt walked LScope LSeen LStmt => LSeen
+      stmt walked sc st s =  s ->
+        | Set k e => slot given sc (lanes set sc (operands read sc st (expr reads e)) k e) k
+        | SetOr k o a b rest =>
+          read = lanes set sc (operands read sc st [a, b]) k (Op (fit op o) a b)
+          before = way of read
+          given = slot given sc (held before read k) k
+          fits = way of given
+          arms met before fits (rest seen (stmts seen (sc with lc_aside = True) (given with ls_path = way_path before) rest) k)
+        | Store a v => operands read sc st [addr base a, v]
+        | StoreElem _ a i v _ => operands read sc st [addr base a, i, v]
+        | StoreLanes a v => lanes form read sc (operands read sc st [addr base a, v]) [v]
+        | CallRt e xs r => result given sc (rt count sc (operands read sc st xs) e (list len xs)) r
+        | CallFn _ xs r => result given sc (operands read sc (straight call sc st) xs) r
+        | CallPtr g xs r => result given sc (operands read sc (straight call sc st) ([g] :: xs)) r
+        | Aside ss => stmts seen (sc with lc_aside = True) st ss
+        | Block (LLabel l) ss => block seen sc (label bound st l) l ss
+        | Repeat (LLabel l) ss => stmts seen (sc with lc_repeats = key map put (lc_repeats sc) l ()) (label bound st l) ss
+        | If c yes no =>
+          read = operands read sc st (cond reads c)
+          before = way of read
+          first = stmts seen sc read yes
+          one = way of first
+          arms met before one (stmts seen sc (first with ls_path = way_path before, ls_ends = way_ends before) no)
+        | Leave (LLabel l) => path ended (leave noted sc st l)
+        | Again (LLabel l) => path ended (named in st (lc_repeats sc) l "again")
+        | Return v => path ended (return checked sc (operands read sc st [v]) v)
+        | TailTo _ xs => path ended (operands read sc st xs)
+        | TailPtr g xs => path ended (operands read sc st ([g] :: xs))
+        | Trap _ => path ended st
+        | Fault t => path ended (st with ls_faults = [t] :: (ls_faults st))
+
+-- The slot of a `SetOr` that held a value: a way out of its `rest` would leave that value to be read, which the
+-- operation may have written over.
+fn :: held before LSeen Int => LSeen
+      held before st k =
+        | not (ls_ends st) and key map has (sph_set (ls_path st)) k => st with ls_faults = ["s{k} holds a value before an operation that may not fit it"] :: (ls_faults st)
+        | otherwise => st
+
+-- The walk at the end of the `rest` of a `SetOr`, which has set its slot when a path comes here.
+fn :: rest seen LSeen Int => LSeen
+      rest seen st k =
+        | ls_ends st or key map has (sph_set (ls_path st)) k => st
+        | otherwise => st with ls_faults = ["s{k} is set by no statement of what runs when it does not fit"] :: (ls_faults st)
+
+fn :: block seen LScope LSeen Int [LStmt] => LSeen
+      block seen sc st l ss =
+        before = way of st
+        inside = stmts seen (sc with lc_blocks = key map put (lc_blocks sc) l ()) (st with ls_leaves = key map put (ls_leaves st) l []) ss
+        outs = (falls out inside) :: (key map group (ls_leaves inside) l)
+        paths met inside (way_path before) outs
+
+-- A path that reaches the end of a block goes on after it.
+fn :: falls out LSeen => [SetPath]
+      falls out st =
+        | ls_ends st => []
+        | otherwise => [ls_path st]
+
+fn :: leave noted LScope LSeen Int => LSeen
+      leave noted sc st l =
+        named = named in st (lc_blocks sc) l "leave"
+        named with ls_leaves = key map grouped (ls_leaves named) l (ls_path st)
+
+fn :: named in LSeen (KeyMap Int ()) Int String => LSeen
+      named in st around l word =
+        | key map has around l => st
+        | otherwise => st with ls_faults = ["{word} b{l} is in no statement of that label around it"] :: (ls_faults st)
+
+fn :: path ended LSeen => LSeen
+      path ended st =  st with ls_ends = True
+
+-- Label l bound by a statement: a fault when another statement of the function bound it before.
+fn :: label bound LSeen Int => LSeen
+      label bound st l =
+        | key map has (ls_labels st) l => st with ls_faults = ["b{l} is the label of two statements of the function"] :: (ls_faults st)
+        | otherwise => st with ls_labels = key map put (ls_labels st) l ()
+
+-- What goes on after an `If`: the slots both arms set; an arm that ended adds nothing. The second arm
+-- started from what the first found, so it holds the faults and the ways out of both.
+fn :: arms met WayOn WayOn LSeen => LSeen
+      arms met before a b =
+        | way_ends a => b
+        | ls_ends b => b with ls_path = way_path a, ls_ends = False
+        | otherwise => paths met b (way_path before) [ls_path b, way_path a]
+
+-- The path a walk is on, and whether it ended: all that is asked of the walk before a statement that holds
+-- others once they are walked. It is taken out before, and the walk goes on whole with nobody else
+-- on it: its lists and maps grow in place, where a walk kept for after would have each copied inside.
+type WayOn = way_path: SetPath, way_ends: Bool
+
+fn :: way of LSeen => WayOn
+      way of st =  WayOn (ls_path st) (ls_ends st)
+
+-- The walk that goes on where paths meet, the one that came last in front: with the slots every one of them set. With no path
+-- nothing goes on, and what follows is walked from `base`. The walk goes from the inside out and back, so a path that came
+-- before parted from what is met so far where that path went on alone: each link is left behind once, however many paths meet.
+fn :: paths met LSeen SetPath [SetPath] => LSeen
+      paths met st base outs =  outs ->
+        | [] => st with ls_path = base, ls_ends = True
+        | (p:rest) => rest fold (acc q => path joined acc q) (st with ls_path = p, ls_ends = False)
+
+-- The path of the walk met by another: of the slots it set since the two parted, those the other set too. What stands before
+-- that point is of both.
+fn :: path joined LSeen SetPath => LSeen
+      path joined st q =
+        p = ls_path st
+        since, shared = trail parted (sph_trail p) (sph_count p) (sph_trail q) (sph_count q) []
+        kept = since filter (k => key map has (sph_set q) k)
+        alone = since filter (k => not (key map has (sph_set q) k))
+        parting = SetPath (alone fold (acc k => key map without acc k) (sph_set p)) shared ((sph_count p) - (list len since))
+        kept fold (acc k => trail grown acc k) (st with ls_path = parting)
+
+-- The slots of trail a, of n links, that stand after the last link it shares with trail b, of m, the first of them set first; and
+-- the trail the two share.
+fn :: trail parted SetTrail Int SetTrail Int [Int] => [Int] SetTrail
+      trail parted a n b m since =  (a, b) ->
+        | (TrailOn _ k before, _) and n > m => trail parted before (n - 1) b m ([k] :: since)
+        | (_, TrailOn _ _ before) and m > n => trail parted a n before (m - 1) since
+        | (TrailOn i k one, TrailOn j _ other) and i != j => trail parted one (n - 1) other (m - 1) ([k] :: since)
+        | otherwise => (since, a)
+
+-- One link more on the trail of the walk, for slot k, which its set holds from here on.
+fn :: trail grown LSeen Int => LSeen
+      trail grown st k =
+        p = ls_path st
+        st with ls_path = SetPath (key map put (sph_set p) k ()) (TrailOn (ls_links st) k (sph_trail p)) ((sph_count p) + 1), ls_links = (ls_links st) + 1
+
+fn :: operands read LScope LSeen [LOperand] => LSeen
+      operands read sc st xs =  xs fold (acc x => operand read sc acc x) st
+
+fn :: operand read LScope LSeen LOperand => LSeen
+      operand read sc st x =  x ->
+        | FromSlot k and k < 0 => st with ls_faults = ["a place of M is read that has no slot"] :: (ls_faults st)
+        | FromSlot k and k >= lfn_slots (lc_fn sc) => st with ls_faults = ["s{k} is read and the frame has {lfn_slots (lc_fn sc)} slots"] :: (ls_faults st)
+        | FromSlot k and not (ls_ends st) and not (key map has (sph_set (ls_path st)) k) => (st with ls_faults = ["s{k} is read on a path that has not set it"] :: (ls_faults st)) with ls_unset = key map put (ls_unset st) k ()
+        | FromSlot _ => st
+        | Imm _ => st
+        | AddrOf (Unlaid w) => st with ls_faults = ["layout could not lay {w}"] :: (ls_faults st)
+        | AddrOf _ => st
+
+fn :: slot given LScope LSeen Int => LSeen
+      slot given sc st k =
+        | k < 0 => st with ls_faults = ["a place of M is set that has no slot"] :: (ls_faults st)
+        | k >= lfn_slots (lc_fn sc) => st with ls_faults = ["s{k} is set and the frame has {lfn_slots (lc_fn sc)} slots"] :: (ls_faults st)
+        | key map has (sph_set (ls_path st)) k => st
+        | otherwise => trail grown st k
+
+fn :: result given LScope LSeen (Maybe Int) => LSeen
+      result given sc st (Some k) =  slot given sc st k
+      result given _ st Nothing =  st
+
+-- A call of a function of the program where the statement stands aside: such a call keeps no register of its caller's.
+fn :: straight call LScope LSeen => LSeen
+      straight call sc st =
+        | lc_aside sc => st with ls_faults = ["a function of the program is called aside, where a call keeps the registers"] :: (ls_faults st)
+        | otherwise => st
+
+-- A call of entry e given n operands: the number its row takes, and where it stands aside an entry that keeps the
+-- registers.
+fn :: rt count LScope LSeen RuntimeSym Int => LSeen
+      rt count sc st e n =  ((lc_entry sc) e) ->
+        | Some u and eu_operands u != n => st with ls_faults = ["entry {place in table e} of the runtime is given {n} operands and takes {eu_operands u}"] :: (ls_faults st)
+        | Some u and lc_aside sc and not (eu_aside u) => st with ls_faults = ["entry {place in table e} of the runtime is called aside and keeps no register"] :: (ls_faults st)
+        | Some _ => st
+        | Nothing => st with ls_faults = ["entry {place in table e} is called, and the runtime has no entry {place in table e}"] :: (ls_faults st)
+
+-- The form of lanes (ASSUMPTIONS A186): an operation on lanes sets a slot that holds lanes; any other
+-- value sets a slot that holds none, but a slot of lanes copied into one of the same lanes; the
+-- operands an operation reads as groups are slots that hold lanes, the lanes stored are a slot that
+-- holds them.
+fn :: lanes set LScope LSeen Int LExpr => LSeen
+      lanes set sc st k e =
+        lz = lfn_lanes (lc_fn sc)
+        (e, key map find lz k) ->
+          | (OnLanes LanesRead _, Some _) => st
+          | (OnLanes LanesLooked xs, Some _) => lanes form read sc st (list drop xs 2)
+          | (OnLanes LanesGiven _, Some _) => st
+          | (OnLanes (LanesEach _) _, Some _) => st
+          | (OnLanes (LanesCpu _) _, Some _) => st
+          | (OnLanes _ xs, Some _) => lanes form read sc st xs
+          | (OnLanes _ _, Nothing) => st with ls_faults = ["s{k} is set to lanes and holds none"] :: (ls_faults st)
+          | (Plain (FromSlot j), Some l) and (key map find lz j) == Some l => st
+          | (_, Some _) => st with ls_faults = ["s{k} holds lanes and is set to a word"] :: (ls_faults st)
+          | (Plain (FromSlot j), Nothing) and key map has lz j => st with ls_faults = ["s{k} holds no lanes and is set to the lanes of s{j}"] :: (ls_faults st)
+          | otherwise => st
+
+-- What a function gives back (A189): the lanes it says, from a slot of those lanes; a word when
+-- it says none.
+fn :: return checked LScope LSeen LOperand => LSeen
+      return checked sc st v =  (lfn_gives (lc_fn sc), v) ->
+        | (Some l, FromSlot k) and (key map find (lfn_lanes (lc_fn sc)) k) == Some l => st
+        | (Some _, _) => st with ls_faults = ["the function gives back lanes and returns what is not a slot of them"] :: (ls_faults st)
+        | (Nothing, FromSlot k) and key map has (lfn_lanes (lc_fn sc)) k => st with ls_faults = ["the function gives back a word and returns the lanes of s{k}"] :: (ls_faults st)
+        | (Nothing, _) => st
+
+fn :: lanes form read LScope LSeen [LOperand] => LSeen
+      lanes form read sc st xs =  xs fold (acc x => lane operand read sc acc x) st
+
+fn :: lane operand read LScope LSeen LOperand => LSeen
+      lane operand read sc st x =  x ->
+        | FromSlot j and key map has (lfn_lanes (lc_fn sc)) j => st
+        | otherwise => st with ls_faults = ["an operand read as lanes holds none"] :: (ls_faults st)

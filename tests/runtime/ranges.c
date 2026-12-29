@@ -30,6 +30,8 @@
    places set apart for it, and no processor free, while the thread of the range comes to its end: that thread runs them
    R21 a thread that offers a range, held before it reads who looks until its one place is taken: it calls nobody, since nothing is left to come for
    R22 two processors: a taker offers a range while the thread it took from sleeps at the end of its own: that thread is rung, and no worker is called beside it
+   R23 a thread that ended the last turn there was, held there while another turn begins and the first thread waits for the turns: it lets go of a wait that is not its own of nothing,
+   and the end of that other turn ends the wait
    and at the end no function is held by any range. After each part the threads come to rest, and each count of threads is the number of the threads
    it names (at_rest.c): a thread left in a count fails the part that left it.
    Run: sh tests/runtime/run-ranges.sh */
@@ -41,6 +43,7 @@ extern I rg_repr_part_first_offset(void), rg_repr_part_end_offset(void);
 extern I rg_pra_queue_made(void), rg_pra_queue_put(I, I), rg_pra_queue_taken(I);
 extern I rg_live_total(void);
 extern I rg_start(I);
+extern void rg_work_settle(void);
 extern I rg_unit_rests(I), rg_record_here(void);
 extern I __rg_pal_clock_ns(I), __rg_pal_processors(void);
 
@@ -67,8 +70,11 @@ static void num(I v) {
   do { b[--i] = '0' + v % 10; v /= 10; } while (v);
   put(b + i);
 }
+/* The first thread that finds a fault says it, whole, and ends the program; another that finds one meanwhile stops there */
+static volatile I fault_said;
 static void must(int ok, const char *what, I a, I b) {
   if (ok) return;
+  while (__atomic_exchange_n(&fault_said, 1, 5)) sys(24, 0, 0, 0);
   put("FAIL  "); put(what); put(": "); num(a); put(" "); num(b); put("\n"); sys(231, 1, 0, 0);
 }
 static I now(void) { return __rg_pal_clock_ns(0); }
@@ -300,7 +306,7 @@ static void meet(I kind, I offered, const char *what) {
   I f = function(kind == A_RANGE ? run_met : run_begun, offered, 0);
   begun_by_other = 0;
   if (kind == A_RANGE) { ((I *)f)[3] = INT((I)what); shared(0, 2, YES, f, met); }
-  else { rg_start(f); if (offered) tells(&at_gap, OFFERED); must(comes(&begun_by_other, 1, 1000000000), what, kind, gap); for (I t = now(); ((V *)f)[-1] != HELD && now() - t < 1000000000; naps(20000)); }
+  else { rg_start(rg_clone(f)); if (offered) tells(&at_gap, OFFERED); must(comes(&begun_by_other, 1, 1000000000), what, kind, gap); for (I t = now(); ((V *)f)[-1] != HELD && now() - t < 1000000000; naps(20000)); }
   gone_function(f, "a function still held");
 }
 static void r8(I processors) {
@@ -569,7 +575,7 @@ static void r15(I processors) {
   for (I k = 0; k < 100; k++) {
     I f = function(run_crowded, 0, k);
     busy = 0; busy_ends = 0; claim_held = 0; claim_goes = 0; begun_by_other = 0;
-    rg_start(t); must(comes(&busy, 1, 1000000000), "R15 a turn did not begin: round", k, 0);
+    rg_start(rg_clone(t)); must(comes(&busy, 1, 1000000000), "R15 a turn did not begin: round", k, 0);
     shared(0, 2, YES, f, crowded);
     tells(&busy_ends, 1); must(rg_unit_rests(0), "R15 the threads do not come to rest: round", k, 0);
     gone_function(f, "R15 a function still held");
@@ -619,7 +625,7 @@ static void r17(I processors) {
   for (I k = 0; k < 2000 && one_called < 100; k++) {
     I t = function(run_offers, 0, k);
     calls = 0; sleeps_again = 0; lane = rg_pra_queue_made();
-    rg_start(t);
+    rg_start(rg_clone(t));
     rg_drop(rg_pra_queue_taken(lane)); tells(&sleeps_again, 1);
     rg_drop(rg_pra_queue_taken(lane));
     must(rg_unit_rests(0), "R17 the threads do not come to rest: round", k, 0);
@@ -641,7 +647,7 @@ static void r18(I processors) {
   I n = processors + 3, t = function(run_together, 0, n);
   for (I k = 0; k < 100; k++) {
     turns_begun = 0;
-    for (I j = 0; j < n; j++) rg_start(t);
+    for (I j = 0; j < n; j++) rg_start(rg_clone(t));
     must(comes(&turns_begun, n, 3000000000), "R18 turns begun, and how many were started", turns_begun, n);
     must(rg_unit_rests(0), "R18 the threads do not come to rest: round", k, 0);
   }
@@ -651,7 +657,8 @@ static void r18(I processors) {
 
 /* ── R19: a watch once begun is ended on the processor it began on ── */
 /* All threads on one processor while the word counts two: the worker called stands where the thread stands whose range it watches. Each range ends in a tenth of the time the
-   system gives a thread at once, so a watch that gives the processor up between its two readings finds another range at the second, each time */
+   system gives a thread at once, so a watch that gives the processor up between its two readings most often finds another range at the second. So a share is asked for, one place
+   taken for four ranges offered: held, the watch took one for two (1000 of 1802 to 2118 ranges, seventeen runs); given up, one for nine at the most (1000 of 8757, seventeen runs) */
 static I pinned[8], pins, one_processor[16], every_processor[16];
 static V taken_beside;
 static void pin(I thread, I *to) { must(sys(203, thread, 128, (I)to) >= 0, "R19 a thread is not set to its processor", thread, 0); }
@@ -670,7 +677,7 @@ static void r19(I processors) {
   int here; sys(309, (I)&here, 0, 0); sys(204, 0, 128, (I)every_processor); one_processor[here / 64] = 1L << (here % 64);
   I f = function(run_beside, 0, 10000), made = 0;
   pin(0, one_processor);
-  for (; made < 10000 && taken_beside < 1000; made++) shared(0, 20, NO, f, beside);
+  for (; made < 4000 && taken_beside < 1000; made++) shared(0, 20, NO, f, beside);
   must(taken_beside >= 1000, "R19 places taken by a worker on the processor of the thread that offers, and ranges offered", taken_beside, made);
   pin(0, every_processor); for (I k = 0; k < pins; k++) { I e = sys(203, pinned[k], 128, (I)every_processor); must(e >= 0 || e == -3, "R19 a thread is not given all processors back", pinned[k], e); }
   gone_function(f, "R19 a function still held");
@@ -715,7 +722,7 @@ static void r20_given_back(I processors) {
   for (I k = 0; k < 100; k++) {
     I f = function(run_outlasted, 0, k);
     busy = 0; busy_ends = 0; claim_held = 0; claim_goes = 0; begun_by_other = 0; last_done = 0;
-    rg_start(t); must(comes(&busy, 1, 1000000000), "R20 a turn did not begin: round", k, 0);
+    rg_start(rg_clone(t)); must(comes(&busy, 1, 1000000000), "R20 a turn did not begin: round", k, 0);
     shared(0, 2, YES, f, outlasted);
     must(last_done == 1 && !begun_by_other, "R20 a place set apart and given back while its thread came to the end of its range: times it was run, and round", last_done, k);
     tells(&busy_ends, 1); must(rg_unit_rests(0), "R20 the threads do not come to rest: round", k, 0);
@@ -785,6 +792,39 @@ static void r22(I processors) {
   put("ok    R22 a thread asleep at the end of its range is rung, and no worker is called beside it: 100 rounds\n");
 }
 
+/* ── R23: the last turn rings for the wait that is its own ── */
+extern V rg_live;
+static V holds_end, end_held, end_goes, turns_done;
+/* `run-ranges.sh` calls it from the copy of `rg_work_ended`, after the step by which the turn has ended. The thread held is counted as one that looks, so the turn started meanwhile
+   waits for it, and is counted awake; once the first thread sleeps those two are all that is counted awake, and the held one goes on */
+void unit_turn_ended(void) {
+  I one = 1;
+  if (!holds_end || !__atomic_compare_exchange_n(&holds_end, &one, 0, 0, 5, 5)) return;
+  tells(&end_held, 1); comes(&end_goes, 1, SECOND);
+  for (I t = now(); (rg_live & 0xffffffff) > 2; naps(20000)) must(now() - t < SECOND, "R23 the first thread does not wait for the turns: awake, and 0", rg_live & 0xffffffff, 0);
+}
+/* the second turn lasts a millisecond: what the held thread did to the wait is done by then, whichever thread runs this one */
+static I run_ending(I f, I a, I b) {
+  (void)a; (void)b;
+  if (PART(f, 0)) naps(1000000);
+  __atomic_add_fetch(&turns_done, 1, 5);
+  return INT(0);
+}
+static void r23(I processors) {
+  if (processors < 1) return;
+  for (I k = 0; k < 100; k++) {
+    I f = function(run_ending, 0, k), g = function(run_ending, 1, k);
+    end_held = 0; end_goes = 0; turns_done = 0; holds_end = 1;
+    rg_start(rg_clone(f)); must(comes(&end_held, 1, SECOND), "R23 a turn did not end: round", k, 0);
+    rg_start(rg_clone(g)); tells(&end_goes, 1);
+    rg_work_settle();
+    must(turns_done == 2, "R23 the wait for the turns ended before them: turns done, and round", turns_done, k);
+    must(rg_unit_rests(0), "R23 the threads do not come to rest: round", k, 0);
+    gone_function(f, "R23 a turn still held"); gone_function(g, "R23 a turn still held");
+  }
+  put("ok    R23 a turn that ended before the wait for the turns began does not end that wait, nor count its thread awake: 100 rounds\n");
+}
+
 static void rested(I part) {
   if (rg_unit_rests(0)) return;
   put("FAIL  R"); num(part); put(" leaves a count of threads that is not the number of the threads it names\n"); sys(231, 1, 0, 0);
@@ -811,6 +851,7 @@ I rg_program_main(void) {
   RUN(20, r20(p); r20_given_back(p))
   RUN(21, r21(p))
   RUN(22, r22(p))
+  RUN(23, r23(p))
   if (ONLY == 0) { r6(); rested(6); }
   return 0;
 }

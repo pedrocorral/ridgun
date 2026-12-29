@@ -1,0 +1,44 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/entering.ridgun
+-- How the functions of a program are come into (13 §4), as other stages ask it: those one call alone comes to, and the roots a call comes back to.
+-- It reads the graph of calls (middle/opt/callgraph) and changes nothing.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: entering
+
+import common.map
+import common.compose
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.opt.callgraph
+
+-- By the number of each function, those of the functions it names. It says who names a function, and nothing of what one can reach: a value
+-- applied and a variant the run chooses are named by nobody. That is asked of `call edges`.
+fn :: call numbers MProgram => KeyMap Int [Int]
+      call numbers p =  (key map pairs (mp_fns p)) fold (acc kf => key map put acc (first of pair kf) (flat ((callees (mfn_body (second of pair kf))) map (m => maybe list (number of p m))))) MapEmpty
+
+-- The functions that know what their entry asked (16 R19, R21) and that only one call comes to, by an entry that does nothing else in the
+-- program: it knows nothing itself, names no other function and calls no value. Such an entry has no call under which its frame would hold the
+-- slots of the other for nothing. A last call of itself is a round of it, and no other call that comes to it. No row of functions is made
+-- one: one that knows is no entry.
+fn :: asked alone MProgram => [MName]
+      asked alone p =
+        edges = call numbers p
+        roots = (mp_roots p) fold (acc m => acc :: (maybe list (number of p m))) []
+        named = (key map pairs edges) fold (acc ks => (second of pair ks) fold (t h => key map counted t h) acc) (roots fold (t h => key map counted t h) MapEmpty)
+        entries = (fns of p) filter (f => (mfn_known f) == [] and (list len (callees (mfn_body f))) == 1 and (m sites (mfn_body f) (b => applied widths b)) == [])
+        met = flat (entries map (f => m sites (mfn_body f) (b => calls here b)))
+        met filter (m => list any (maybe list (fn named p m)) (g => (mfn_known g) != [] and (named times p named m) == 1 + (list len (m sites (mfn_body g) (b => self tail at m b)))))
+
+-- How many times a table says a function is named.
+fn :: named times MProgram (KeyMap Int Int) MName => Int
+      named times p named m =  (flat ((maybe list (number of p m)) map (k => maybe list (key map find named k)))) fold (acc n => acc + n) 0
+
+-- The roots of a program that are among some names, or on a cycle of the graph of calls.
+fn :: turning roots MProgram [MName] => [MName]
+      turning roots p kept =
+        rows = rows of names p
+        turns = ((call parts p rows (values built rows)) filter (c => cp_cyclic c)) fold (m c => (cp_fns c) fold (n k => key map put n k ()) m) MapEmpty
+        wanted = set of names kept
+        (mp_roots p) filter (m => name among wanted m or list any (maybe list (number of p m)) (k => key map has turns k))

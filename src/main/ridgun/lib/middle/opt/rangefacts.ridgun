@@ -1,0 +1,374 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/rangefacts.ridgun
+-- What a walk over the ranges of a list knows (13 §5): the items a function owns, what is left of a range it holds, what a condition tells, and how
+-- the ways that meet at a label agree.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: rangefacts
+
+import common.compose
+import common.map
+import common.builtins
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.opt.handling
+
+-- A number as a walk knows it: a place moved by a number written, or that number alone.
+type Spot = Spot (Maybe MPlace) Int
+
+-- The items left in a range: nothing asked of them since the last was taken; so many at least, one or more; or none.
+type ItemLeft = LeftUnasked | LeftSome Int | LeftNone
+
+-- The items `hrg_items` from the number `hrg_from` up to `hrg_to`, which is never the lesser, both words of a list's places; the truth
+-- value that says whether the list has no other holder (`hrg_when`). How the range ends (`hrg_ends`; not said yet of one opened here,
+-- until a function that says it is given a part, or a block is made for its values), the place whose item was taken and which holds
+-- no new value yet (`hrg_open`: of a range that ends filled), and, of one opened here, its list and what that was asked.
+type HeldRange =
+  hrg_items: MPlace
+  hrg_from: Spot
+  hrg_to: Spot
+  hrg_when: MAtom
+  hrg_left: ItemLeft
+  hrg_open: Maybe Spot
+  hrg_ends: Maybe RangeEnds
+  hrg_begun: Maybe ListOpened
+
+-- The list whose items a function goes over from its first to its last, and what it was asked before.
+type ListOpened = lop_list: MPlace, lop_asked: ListAsk
+
+-- How far a number is past another, when the two are one place, or none, moved.
+fn :: spots apart Spot Spot => Maybe Int
+      spots apart (Spot p a) (Spot q b) =
+        | p == q => Some (b - a)
+        | otherwise => Nothing
+
+-- A number n more.
+fn :: spot moved Spot Int => Spot
+      spot moved (Spot p a) n =  Spot p (a + n)
+
+-- What a range learns of `a` and `b` being in the order `o`, when one is a place of the range beside its
+-- first and the other its end.
+fn :: range learnt HeldRange OrderKind Spot Spot => HeldRange
+      range learnt r o a b =  (spots apart (hrg_from r) a, spots apart (hrg_to r) b, spots apart (hrg_from r) b, spots apart (hrg_to r) a) ->
+        | (Some d, Some 0, _, _) => range asked r o d
+        | (_, _, Some d, Some 0) => range asked r (order swapped o) d
+        | otherwise => r
+
+-- What the number `d` past the first of a range says of it, being in the order `o` with the end. The first is never past the
+-- end, so a first that is not the end is before it.
+fn :: range asked HeldRange OrderKind Int => HeldRange
+      range asked r o d =  o ->
+        | OrderLt and d >= 0 => r with hrg_left = left told (hrg_left r) (d + 1)
+        | OrderLe and d >= 1 => r with hrg_left = left told (hrg_left r) d
+        | OrderEq and d >= 1 => r with hrg_left = left told (hrg_left r) d
+        | OrderNe and d == 0 => r with hrg_left = left told (hrg_left r) 1
+        | OrderEq => r with hrg_left = LeftNone
+        | OrderGe and d <= 0 => r with hrg_left = LeftNone
+        | OrderGt and d <= 1 => r with hrg_left = LeftNone
+        | OrderLt => r
+        | OrderLe => r
+        | OrderNe => r
+        | OrderGe => r
+        | OrderGt => r
+
+-- What is known of the items left once n of them are told to be there: the most told so far.
+fn :: left told ItemLeft Int => ItemLeft
+      left told x n =  x ->
+        | LeftSome k and k > n => x
+        | otherwise => LeftSome n
+
+-- Whether an item is there to be taken.
+fn :: some left HeldRange => Bool
+      some left r =  (hrg_left r) ->
+        | LeftSome _ => True
+        | LeftUnasked => False
+        | LeftNone => False
+
+-- Whether nothing is left to take of a range, nor to put in it.
+fn :: range over HeldRange => Bool
+      range over r =  ((hrg_left r) == LeftNone or (hrg_from r) == (hrg_to r)) and (hrg_open r) == Nothing
+
+-- The range where two ways meet, when both leave it one: over on both, or with the same places left and the same place open. What
+-- only one of them asked is not known after.
+fn :: range met HeldRange HeldRange => Maybe HeldRange
+      range met r s =
+        | (hrg_items r) != (hrg_items s) or (hrg_begun r) != (hrg_begun s) or (hrg_when r) != (hrg_when s) => Nothing
+        | range over r and range over s => (ends met (hrg_ends r) (hrg_ends s)) ->
+          | Some e => Some (r with hrg_ends = e, hrg_left = LeftNone)
+          | Nothing => Nothing
+        | (hrg_from r) == (hrg_from s) and (hrg_to r) == (hrg_to s) and (hrg_open r) == (hrg_open s) and (hrg_ends r) == (hrg_ends s) => Some (r with hrg_left = left met (hrg_left r) (hrg_left s))
+        | otherwise => Nothing
+
+-- How a range ends where two ways meet: as the one that says it, or as both when they say the same. Two that say it differently leave no
+-- range: what one of them owes the other does not.
+fn :: ends met (Maybe RangeEnds) (Maybe RangeEnds) => Maybe (Maybe RangeEnds)
+      ends met Nothing e =  Some e
+      ends met e Nothing =  Some e
+      ends met (Some a) (Some b) =
+        | a == b => Some (Some a)
+        | otherwise => Nothing
+
+-- What is known of an item being left where two ways meet: what both say.
+fn :: left met ItemLeft ItemLeft => ItemLeft
+      left met x y =  (x, y) ->
+        | (LeftSome a, LeftSome b) and a < b => x
+        | (LeftSome _, LeftSome _) => y
+        | (LeftNone, LeftNone) => LeftNone
+        | otherwise => LeftUnasked
+
+-- By their places among its parameters: the items, the first number of the range and its end, the truth value that goes with it, and the
+-- block its values go into when it ends filled.
+type OwnedParam = ow_items: Int, ow_low: Int, ow_high: Int, ow_when: Int, ow_block: Maybe Int
+
+-- By their places among its parameters: the handle of a range on offer, its items, the truth value that goes with them and the block its values go into
+-- when it ends filled, of a function that holds no part of it; or the handle and the items, of one that holds a part.
+type SharedParam = SharesWhole Int Int Int (Maybe Int) | SharesPart Int Int
+
+-- The items a function says it is given: the ranges it owns, and those on offer.
+type FnItems = fni_owned: [OwnedParam], fni_shared: [SharedParam]
+
+-- Those of a function that is given none.
+fn :: no items => FnItems
+      no items =  FnItems [] []
+
+-- The items a function says it is given.
+fn :: items params MFn => FnItems
+      items params f =  FnItems (flat ((mfn_known f) map (k => owned param f k))) (flat ((mfn_known f) map (k => shared param f k)))
+
+-- The items the function of a name is given in a program: none when it has no such function.
+fn :: named items MProgram MName => FnItems
+      named items p m =  (fn named p m) ->
+        | Some f => items params f
+        | Nothing => no items
+
+-- The range on offer one fact says the function is given, when all it is said by are parameters.
+fn :: shared param MFn Known => [SharedParam]
+      shared param f k =  k ->
+        | SharesItems r xs w ends => (params at f [Var r, Var xs, w], params at f (ends atoms ends)) ->
+          | (Some (i:j:v:_), Some bs) => [SharesWhole i j v (list at bs 0)]
+          | otherwise => []
+        | HoldsPart r xs => (params at f [Var r, Var xs]) ->
+          | Some (i:j:_) => [SharesPart i j]
+          | otherwise => []
+        | otherwise => []
+
+-- The range one fact says the function owns, when all it is said by are parameters.
+fn :: owned param MFn Known => [OwnedParam]
+      owned param f k =  k ->
+        | OwnsItems xs lo (SizeIs hi) w ends => (params at f [Var xs, lo, hi, w], params at f (ends atoms ends)) ->
+          | (Some (j:l:h:v:_), Some bs) => [OwnedParam j l h v (list at bs 0)]
+          | otherwise => []
+        | otherwise => []
+
+-- The numbers of the parameters some atoms are, when each is one.
+fn :: params at MFn [MAtom] => Maybe [Int]
+      params at f xs =  all given (xs map (x => param said f x))
+
+-- Two numbers a truth value says are in an order.
+type InOrder = InOrder OrderKind Spot Spot
+
+-- What the statements before say, on this way: the items each function is given, and which functions leave the places of a block they are given as they
+-- were; the numbers beside others; the tests made; the first place that holds the count of a list;
+-- and the value each part was read from.
+type RangeFacts =
+  rfc_items: (MName => FnItems)
+  rfc_spares: (MName => Bool)
+  rfc_spots: KeyMap MPlace Spot
+  rfc_tests: KeyMap MPlace InOrder
+  rfc_counts: KeyMap MPlace Spot
+  rfc_from: KeyMap MPlace MPlace
+
+-- What is known where a function starts, given what is known of each function: nothing of its own numbers.
+fn :: range facts begun (MName => FnItems) (MName => Bool) => RangeFacts
+      range facts begun given spares =  RangeFacts given spares MapEmpty MapEmpty MapEmpty MapEmpty
+
+-- The number an atom is; none for one that is no number.
+fn :: spot of RangeFacts MAtom => Maybe Spot
+      spot of rf x =  x ->
+        | Num n => Some (Spot Nothing n)
+        | Var q => (found at place (rfc_spots rf) q) ->
+          | Some s => Some s
+          | Nothing => Some (Spot (Some q) 0)
+        | otherwise => Nothing
+
+-- The facts learnt a statement that gives a value of type t.
+fn :: facts learnt RangeFacts MPlace MType MRhs => RangeFacts
+      facts learnt rf q t r =  r ->
+        | Shape (AxisSize OfItems) (Var xs) => count noted rf q xs
+        | Prim (RowOp k _) ((Var xs):[]) and (row count k) == (Some ListItems) => count noted rf q xs
+        | Prim (RowOp k _) (x:y:[]) => pair noted rf q r k x y
+        | Use x => source noted (spot noted rf q (spot of rf x)) q t (origin of r)
+        | otherwise => source noted rf q t (origin of r)
+
+-- The value a counted part is read from, which it lies in as long as the function holds no more of it; a word read is a copy.
+fn :: source noted RangeFacts MPlace MType Origin => RangeFacts
+      source noted rf q t from =  from ->
+        | ReadFrom v and holds count t => rf with rfc_from = put at place (rfc_from rf) q v
+        | PartFrom (BlockPart v _ _) and holds count t => rf with rfc_from = put at place (rfc_from rf) q v
+        | otherwise => rf
+
+-- The first place a count of a list is read into is its count: any read after it is that place.
+fn :: count noted RangeFacts MPlace MPlace => RangeFacts
+      count noted rf q xs =  (found at place (rfc_counts rf) xs) ->
+        | Some s => rf with rfc_spots = put at place (rfc_spots rf) q s
+        | Nothing => rf with rfc_counts = put at place (rfc_counts rf) xs (Spot (Some q) 0)
+
+-- A place known to be a number, when one is known.
+fn :: spot noted RangeFacts MPlace (Maybe Spot) => RangeFacts
+      spot noted rf q (Some s) =  rf with rfc_spots = put at place (rfc_spots rf) q s
+      spot noted rf _ Nothing =  rf
+
+-- A row of two numbers: a test, or one moved by the other.
+fn :: pair noted RangeFacts MPlace MRhs Int MAtom MAtom => RangeFacts
+      pair noted rf q r k x y =  (spot of rf x, spot of rf y, row scalar k) ->
+        | (Some a, Some b, Some (SOrder o)) => rf with rfc_tests = put at place (rfc_tests rf) q (InOrder o a b)
+        | otherwise => (number beside r) ->
+          | Some (z, c) => spot noted rf q (spot beside (spot of rf (Var z)) c)
+          | Nothing => rf
+
+-- The number c past another, when that one is known.
+fn :: spot beside (Maybe Spot) Int => Maybe Spot
+      spot beside (Some s) c =  Some (spot moved s c)
+      spot beside Nothing _ =  Nothing
+
+-- The ranges in the arm taken when a truth value is x, and those on offer: a part of one was asked for, and is held or none is left.
+fn :: arm learnt RangeFacts RangesNow MAtom Bool => RangesNow
+      arm learnt rf now a x =
+        told = now with rn_shared = (rn_shared now) map (s => part learnt s a x)
+        (test of rf a) ->
+          | Some (InOrder o p q) => told with rn_ranges = (rn_ranges now) map (r => range learnt r (order held x o) p q)
+          | Nothing => told
+
+-- A range on offer once the answer whether a part was taken is x.
+fn :: part learnt SharedNow MAtom Bool => SharedNow
+      part learnt s a x =  (srn_stage s) ->
+        | PartAsked t and (Var t) == a and x => s with srn_stage = PartGiven Nothing Nothing
+        | PartAsked t and (Var t) == a => s with srn_stage = NoneToBegin
+        | otherwise => s
+
+-- The test a truth value was made by, when a statement before made it.
+fn :: test of RangeFacts MAtom => Maybe InOrder
+      test of rf (Var t) =  found at place (rfc_tests rf) t
+      test of _ _ =  Nothing
+
+-- A function value that goes over the items `pcv_items` from the first number it is called with to the second, with the truth value that goes with
+-- them and how they end: only the row that offers a range may be given it.
+type PieceValue = pcv_place: MPlace, pcv_items: MPlace, pcv_when: MAtom, pcv_ends: RangeEnds
+
+-- How far a range on offer is: no part of it held nor asked for; one asked for, with the place of the answer; one given, with the places its two
+-- ends were read into so far; one held, which is the range held of its items; or none of its places left to begin.
+type OfferStage = PartUnasked | PartAsked MPlace | PartGiven (Maybe MPlace) (Maybe MPlace) | PartIsHeld | NoneToBegin
+
+-- How a handle stands on a way: its end is owed by the function, which offered the range; it was lent by who called; or its range has ended.
+type HandleIs = OwedHere | LentHere | OverHere
+
+-- A handle, by its place, as it stands.
+type HandleNow = hnn_place: MPlace, hnn_is: HandleIs
+
+-- What is owed of the items of a range on offer where the way ends: by the function that offered it, nothing past the end its handle owes (`rn_handles`); by one that
+-- is given it, that none of its places is left to begin, or that the part held is over.
+type OfferOwes = OwesEnd | OwesNone | OwesPart
+
+-- A range on offer: its handle, its items with their truth value and how they end, how far it is, and what is owed.
+type SharedNow = srn_range: MPlace, srn_items: MPlace, srn_when: MAtom, srn_ends: RangeEnds, srn_stage: OfferStage, srn_owes: OfferOwes
+
+-- What a statement does with a range on offer.
+type OfferAct = AsksPart | ReadsFirst | ReadsEnd | PartGivenBack MAtom | EndsRange | GivenWholly | GivenPartly
+
+-- What a list was asked, with the place of the answer.
+type AskedNow = ask_answer: MPlace, ask_asked: ListAsk, ask_list: MPlace
+
+-- What a way holds: its ranges; the function values that go over items and were not offered; the ranges on offer; what a list was asked, as long as nothing after it
+-- read the list, which could give it one more holder; and each handle the function may name, with how it stands: that of a range it offered, of items or not, and one it was given.
+type RangesNow = rn_ranges: [HeldRange], rn_values: [PieceValue], rn_shared: [SharedNow], rn_asked: Maybe AskedNow, rn_handles: [HandleNow]
+
+-- What the walk refuses: an item taken, or a value put, that is not the next (`does`), with the range as it stands, if one is held; ways that
+-- meet and hold other ranges; a list whose items are gone over and which was not asked; a block for its values that is not made as the range
+-- asks; a list let go other than its items were gone over; a part given on that is no end of what is held or without its truth value or its
+-- block, with its two ends, or that is not held; a function that owns items given something else; a function value that goes over items
+-- given to what does not offer it; a range on offer asked for a part while one is held, ended before none is left, given back what is no end of its part, or given on otherwise
+-- than it stands (`does`); a place that a range holds read as a value; a way that ends and leaves a range, a function value over items, or a range on offer; a range ended by who did not offer it; a handle read once its range has ended, or put where it may outlive it; items no fact says the function owns.
+type RangeFault = ItemRefused ItemDone MPlace MAtom (Maybe HeldRange)
+                | WaysDiffer Label RangesNow RangesNow
+                | ListUnasked MPlace
+                | BlockUnmade MPlace MPlace RangesNow
+                | EndRefused MPlace MAtom RangesNow
+                | ShareRefused MPlace MAtom MAtom HeldRange
+                | ShareUnheld MPlace
+                | ShareNoItems
+                | PieceMisused MPlace
+                | OfferRefused OfferAct MPlace OfferStage
+                | ReadAsValue MPlace
+                | RangeLeft HeldRange
+                | PieceLeft MPlace
+                | OfferLeft MPlace
+                | EndUnowed MPlace
+                | HandleGone MPlace
+                | HandleKept MPlace
+                | ItemsUnowned MPlace
+
+-- What a statement does with a place of a range.
+type ItemDone = DoesTake | DoesStore
+
+-- What the walk found: the faults, the last first; and what the ways that jump to each label hold there, met.
+type RangesOut = rgo_faults: [RangeFault], rgo_jumps: KeyMap Label RangesNow
+
+-- Faults put with those found before, the last first.
+fn :: faults put RangesOut [RangeFault] => RangesOut
+      faults put out [] =  out
+      faults put out said =  out with rgo_faults = (list reverse said) :: (rgo_faults out)
+
+-- What the ways that jump to a label hold where its code begins; none when no way does.
+fn :: at label RangesOut Label => Maybe RangesNow
+      at label out l =  found at label (rgo_jumps out) l
+
+-- A jump to a label: what this way holds has to be what the ways before it held.
+fn :: jump met RangesOut Label RangesNow => RangesOut
+      jump met out l now =  (at label out l) ->
+        | Nothing => out with rgo_jumps = put at label (rgo_jumps out) l now
+        | Some before => (ways agreed before now) ->
+          | Some met => out with rgo_jumps = put at label (rgo_jumps out) l met
+          | Nothing => faults put out [WaysDiffer l before now]
+
+-- What two ways hold where they meet, when they hold the same.
+fn :: ways agreed RangesNow RangesNow => Maybe RangesNow
+      ways agreed a b =
+        | (list len (rn_ranges a)) != (list len (rn_ranges b)) or (rn_values a) != (rn_values b) or (rn_shared a) != (rn_shared b) or (handles left a) != (handles left b) => Nothing
+        | otherwise => (all given ((zipped (rn_ranges a) (rn_ranges b)) map (rs => range met (first of pair rs) (second of pair rs)))) ->
+          | Some rs => Some (a with rn_ranges = rs, rn_handles = handles met (rn_handles a) (rn_handles b))
+          | Nothing => Nothing
+
+-- The handles whose range has not ended.
+fn :: handles left RangesNow => [HandleNow]
+      handles left now =  (rn_handles now) filter (x => (hnn_is x) != OverHere)
+
+-- The handles where two ways meet that leave the same ones: those of the first, and those of the second that are over and that the first never had.
+fn :: handles met [HandleNow] [HandleNow] => [HandleNow]
+      handles met xs ys =  xs :: (ys filter (y => not (list any xs (x => (hnn_place x) == (hnn_place y)))))
+
+-- What a function is refused for, each thing once, by the faults the walk found in it.
+fn :: walk refuses [RangeFault] => [WalkRefuses]
+      walk refuses es =  es fold (acc e => put once acc (refused over e)) []
+
+-- What the rule a fault breaks is about.
+fn :: refused over RangeFault => WalkRefuses
+      refused over e =  e ->
+        | ItemRefused _ _ _ _ => OverItems
+        | WaysDiffer _ _ _ => OverWays
+        | ListUnasked _ => OverItems
+        | BlockUnmade _ _ _ => OverItems
+        | EndRefused _ _ _ => OverItems
+        | ShareRefused _ _ _ _ => OverShares
+        | ShareUnheld _ => OverShares
+        | ShareNoItems => OverShares
+        | PieceMisused _ => OverPieces
+        | OfferRefused _ _ _ => OverOffers
+        | ReadAsValue _ => OverPieces
+        | RangeLeft _ => OverItems
+        | PieceLeft _ => OverPieces
+        | OfferLeft _ => OverOffers
+        | EndUnowed _ => OverHandles
+        | HandleGone _ => OverHandles
+        | HandleKept _ => OverHandles
+        | ItemsUnowned _ => OverItems

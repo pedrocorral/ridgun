@@ -1,0 +1,29 @@
+-- @tests TS-COMP-031
+-- aspect: result
+-- case: a part of an expression may hold no read with all the letters when another part has it: in parentheses, on either side, in a write of every element
+-- source: FR-COMP-031 points 1, 2 and 16
+-- expect-output:
+--   111 122 231 242
+--   111 122 231 242
+--   2 5 5 8
+--   16 28 28 40
+--   101 102 201 202
+
+fn :: main => ()
+      main =
+        m = Tensor[Int * 2 * 2] with 0
+        m_(0, 0) = 1
+        m_(0, 1) = 2
+        m_(1, 0) = 3
+        m_(1, 1) = 4
+        b = tensor from list [100, 200]
+        c = tensor from list [1, 2]
+        said ((m_ij * 10) + (b_i + c_j))
+        said ((b_i + c_j) + (m_ij * 10))
+        said (m_ij + m_ji)
+        said (((c_j * 2) + (b_i / 100) + m_ij) * (m_ji + 4 - m_ji))
+        m_ij = b_i + c_j
+        said m
+
+fn :: said Tensor[Int * n * k] => ()
+      said t =  echo (t_(0, 0)) (t_(0, 1)) (t_(1, 0)) (t_(1, 1))

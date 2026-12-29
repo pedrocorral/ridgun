@@ -20,7 +20,7 @@
 module :: keymap
 
 import common.extremes
-
+import common.compose
 
 type KeyMap K V = MapEmpty | MapNode Int K V (KeyMap K V) (KeyMap K V)
 
@@ -30,30 +30,72 @@ type KeyMap K V = MapEmpty | MapNode Int K V (KeyMap K V) (KeyMap K V)
 -- of key: `key map …` for a table by number, `text map …` for a table by text (03 §1). The order is
 -- a known function, so the optimiser copies the descent for it (06, `specialise`) and the call of
 -- the order becomes the comparison itself.
-fn :: number before Int Int => Bool
-      number before a b =  a < b
+-- An order says which of two is first: less than 0 where the first is, 0 where they are one, more where the
+-- second is. So a descent asks it once at a node and goes by the sign; and the order of a key made of several is that of its
+-- first parts that are not one, and asks the parts after them of none.
+fn :: number order Int Int => Int
+      number order a b =
+        | a < b => (-1)
+        | b < a => 1
+        | otherwise => 0
 
-fn :: text before String String => Bool
-      text before a b =  a < b
+fn :: text order String String => Int
+      text order a b =
+        | a < b => (-1)
+        | b < a => 1
+        | otherwise => 0
+
+-- Two pairs of numbers, (a, i) and (b, j).
+fn :: numbers order Int Int Int Int => Int
+      numbers order a i b j =  (number order a b) ->
+        | 0 => number order i j
+        | d => d
+
+fn :: pair order (Int, Int) (Int, Int) => Int
+      pair order (a, i) (b, j) =  numbers order a i b j
+
+-- What is told apart by several parts, from the order of each: that of the first two parts that are not one. It ends, for each
+-- call has a part less.
+fn :: parts order [Int] => Int
+      parts order [] =  0
+      parts order (0:ds) =  parts order ds
+      parts order (d:_) =  d
+
+-- Two lists by the order of their items: by the first two that are not one, and a list before those it begins. It ends, for
+-- each call has an item less of both.
+fn :: lists order (A A => Int) [A] [A] => Int
+      lists order _ [] [] =  0
+      lists order _ [] (_:_) =  (-1)
+      lists order _ (_:_) [] =  1
+      lists order by (x:xs) (y:ys) =  (by x y) ->
+        | 0 => lists order by xs ys
+        | d => d
+
+-- What may be missing, by the order of what is there: none is before every one there is.
+fn :: maybe order (A A => Int) (Maybe A) (Maybe A) => Int
+      maybe order _ Nothing Nothing =  0
+      maybe order _ Nothing (Some _) =  (-1)
+      maybe order _ (Some _) Nothing =  1
+      maybe order by (Some x) (Some y) =  by x y
 
 -- The value of the key, or `Nothing` when the map does not have it: the one search of the map.
 -- It asks for no value for a missing key: what a missing key means is said where it is asked
 -- (01 rule 5).
-fn :: ordered find (K K => Bool) (KeyMap K V) K => Maybe V
+fn :: ordered find (K K => Int) (KeyMap K V) K => Maybe V
       ordered find _ MapEmpty _ =  Nothing
-      ordered find before (MapNode _ k v l r) s =
-        | s == k => Some v
-        | before s k => ordered find before l s
-        | otherwise => ordered find before r s
+      ordered find by (MapNode _ k v l r) s =  (by s k) ->
+        | 0 => Some v
+        | d and d < 0 => ordered find by l s
+        | otherwise => ordered find by r s
 
 -- The entry with the greatest key that is not above `s`, or `Nothing` when every key is above it:
 -- in a map of the starts of ranges, the range that holds `s`. One descent, as `find`.
-fn :: ordered at most (K K => Bool) (KeyMap K V) K => Maybe (K, V)
+fn :: ordered at most (K K => Int) (KeyMap K V) K => Maybe (K, V)
       ordered at most _ MapEmpty _ =  Nothing
-      ordered at most before (MapNode _ k v l r) s =
-        | s == k => Some (k, v)
-        | before s k => ordered at most before l s
-        | otherwise => key map below or (ordered at most before r s) k v
+      ordered at most by (MapNode _ k v l r) s =  (by s k) ->
+        | 0 => Some (k, v)
+        | d and d < 0 => ordered at most by l s
+        | otherwise => key map below or (ordered at most by r s) k v
 
 -- The entry found on the right of a node, or the node itself when none is.
 fn :: key map below or (Maybe (K, V)) K V => Maybe (K, V)
@@ -63,70 +105,70 @@ fn :: key map below or (Maybe (K, V)) K V => Maybe (K, V)
 -- Whether the map has the key: the descent of `ordered find` with no `Maybe` made. A search gives its
 -- `Maybe` in a block, for a call of itself is not opened where it stands, and these two are the most
 -- frequent work of the compiler (FR-COMP-047 p11).
-fn :: ordered has (K K => Bool) (KeyMap K V) K => Bool
+fn :: ordered has (K K => Int) (KeyMap K V) K => Bool
       ordered has _ MapEmpty _ =  False
-      ordered has before (MapNode _ k _ l r) s =
-        | s == k => True
-        | before s k => ordered has before l s
-        | otherwise => ordered has before r s
+      ordered has by (MapNode _ k _ l r) s =  (by s k) ->
+        | 0 => True
+        | d and d < 0 => ordered has by l s
+        | otherwise => ordered has by r s
 
 -- `with` gives the key the new value.
-fn :: ordered with (K K => Bool) (KeyMap K V) K V => KeyMap K V
+fn :: ordered with (K K => Int) (KeyMap K V) K V => KeyMap K V
       ordered with _ MapEmpty k v =  MapNode 1 k v MapEmpty MapEmpty
-      ordered with before (MapNode ht nk nv l r) k v =
-        | k == nk => MapNode ht nk v l r
-        | before k nk => key map level nk nv (ordered with before l k v) r
-        | otherwise => key map level nk nv l (ordered with before r k v)
+      ordered with by (MapNode ht nk nv l r) k v =  (by k nk) ->
+        | 0 => MapNode ht nk v l r
+        | d and d < 0 => key map level nk nv (ordered with by l k v) r
+        | otherwise => key map level nk nv l (ordered with by r k v)
 
 -- `without` takes a key out, so a map that keys enter and leave is as large as what it holds, and a
 -- walk of it costs no more; a key it has not leaves it as it was.
-fn :: ordered without (K K => Bool) (KeyMap K V) K => KeyMap K V
+fn :: ordered without (K K => Int) (KeyMap K V) K => KeyMap K V
       ordered without _ MapEmpty _ =  MapEmpty
-      ordered without before (MapNode _ nk nv l r) k =
-        | k == nk => key map sides l r
-        | before k nk => key map level nk nv (ordered without before l k) r
-        | otherwise => key map level nk nv l (ordered without before r k)
+      ordered without by (MapNode _ nk nv l r) k =  (by k nk) ->
+        | 0 => key map sides l r
+        | d and d < 0 => key map level nk nv (ordered without by l k) r
+        | otherwise => key map level nk nv l (ordered without by r k)
 
 -- `first` keeps the value a key already has. Such a key costs a search and nothing else: the map
 -- is given back as it is, with no new node. (The set of the words of a function gets the same
 -- word many times.)
-fn :: ordered first (K K => Bool) (KeyMap K V) K V => KeyMap K V
-      ordered first before t k v =
-        | ordered has before t k => t
-        | otherwise => ordered with before t k v
+fn :: ordered first (K K => Int) (KeyMap K V) K V => KeyMap K V
+      ordered first by t k v =
+        | ordered has by t k => t
+        | otherwise => ordered with by t k v
 
 -- `grown` changes the value of a key where it stands: a key the map has not gets `first`. The value is
 -- taken out of its node on the way down, as `with` takes the one it changes, and not found first and
 -- put after: a list the map still held would be copied whole for each item put in it, a square in its size.
-fn :: ordered grown (K K => Bool) (KeyMap K V) K V (V => V) => KeyMap K V
+fn :: ordered grown (K K => Int) (KeyMap K V) K V (V => V) => KeyMap K V
       ordered grown _ MapEmpty k first _ =  MapNode 1 k first MapEmpty MapEmpty
-      ordered grown before (MapNode ht nk nv l r) k first more =
-        | k == nk => MapNode ht nk (more nv) l r
-        | before k nk => key map level nk nv (ordered grown before l k first more) r
-        | otherwise => key map level nk nv l (ordered grown before r k first more)
+      ordered grown by (MapNode ht nk nv l r) k first more =  (by k nk) ->
+        | 0 => MapNode ht nk (more nv) l r
+        | d and d < 0 => key map level nk nv (ordered grown by l k first more) r
+        | otherwise => key map level nk nv l (ordered grown by r k first more)
 
 -- `grouped` puts a value first in the group of its key; a key with no group starts one.
-fn :: ordered grouped (K K => Bool) (KeyMap K [V]) K V => KeyMap K [V]
-      ordered grouped before t k v =  ordered grown before t k [v] (vs => [v] :: vs)
+fn :: ordered grouped (K K => Int) (KeyMap K [V]) K V => KeyMap K [V]
+      ordered grouped by t k v =  ordered grown by t k [v] (vs => [v] :: vs)
 
 -- The group of a key: the values put in it, none when none was. A table of groups holds the empty
 -- group for every key it has no entry of, so a key with no entry is no made-up value (01 §9) and the
 -- reader names no value for it.
-fn :: ordered group (K K => Bool) (KeyMap K [V]) K => [V]
-      ordered group before t k =  (ordered find before t k) ->
+fn :: ordered group (K K => Int) (KeyMap K [V]) K => [V]
+      ordered group by t k =  (ordered find by t k) ->
         | Some vs => vs
         | Nothing => []
 
 -- `split` parts a map at a key: what is under it, the value it has, what is over it.
-fn :: ordered split (K K => Bool) (KeyMap K V) K => (KeyMap K V) (Maybe V) (KeyMap K V)
+fn :: ordered split (K K => Int) (KeyMap K V) K => (KeyMap K V) (Maybe V) (KeyMap K V)
       ordered split _ MapEmpty _ =  (MapEmpty, Nothing, MapEmpty)
-      ordered split before (MapNode _ k v l r) s =
-        | s == k => (l, Some v, r)
-        | before s k =>
-          under, mine, over = ordered split before l s
+      ordered split by (MapNode _ k v l r) s =  (by s k) ->
+        | 0 => (l, Some v, r)
+        | d and d < 0 =>
+          under, mine, over = ordered split by l s
           (under, mine, key map between k v over r)
         | otherwise =>
-          under, mine, over = ordered split before r s
+          under, mine, over = ordered split by r s
           (key map between k v l under, mine, over)
 
 -- `union` puts two maps together, the value of a key both have made of the two by `both`, that of the
@@ -134,27 +176,27 @@ fn :: ordered split (K K => Bool) (KeyMap K V) K => (KeyMap K V) (Maybe V) (KeyM
 -- side with nothing gives the other as it is. So a map of m keys and one of n cost m log (n / m),
 -- whichever is given first: to put the keys of one in the other costs the keys of the one walked, and
 -- the reader would have to know which is the small one.
-fn :: ordered union (K K => Bool) (V V => V) (KeyMap K V) (KeyMap K V) => KeyMap K V
+fn :: ordered union (K K => Int) (V V => V) (KeyMap K V) (KeyMap K V) => KeyMap K V
       ordered union _ _ MapEmpty b =  b
       ordered union _ _ a MapEmpty =  a
-      ordered union before both (MapNode _ k v l r) b =
-        under, mine, over = ordered split before b k
+      ordered union by both (MapNode _ k v l r) b =
+        under, mine, over = ordered split by b k
         here = (mine) ->
           | Some w => both v w
           | Nothing => v
-        key map between k here (ordered union before both l under) (ordered union before both r over)
+        key map between k here (ordered union by both l under) (ordered union by both r over)
 
 -- `less` is the first map without the keys of the second: of a key both have stays what `left` leaves of
 -- the first value, if anything. The first is parted at the top of the second, and each side is taken with
 -- its own; a side with nothing to take from, or nothing to take, is given as it is. So it costs what
 -- `union` does, whichever is the small one.
-fn :: ordered less (K K => Bool) (V V => Maybe V) (KeyMap K V) (KeyMap K V) => KeyMap K V
+fn :: ordered less (K K => Int) (V V => Maybe V) (KeyMap K V) (KeyMap K V) => KeyMap K V
       ordered less _ _ MapEmpty _ =  MapEmpty
       ordered less _ _ a MapEmpty =  a
-      ordered less before left a (MapNode _ k w l r) =
-        under, mine, over = ordered split before a k
-        low = ordered less before left under l
-        high = ordered less before left over r
+      ordered less by left a (MapNode _ k w l r) =
+        under, mine, over = ordered split by a k
+        low = ordered less by left under l
+        high = ordered less by left over r
         (mine) ->
           | Some v => (left v w) ->
             | Some kept => key map between k kept low high
@@ -164,43 +206,37 @@ fn :: ordered less (K K => Bool) (V V => Maybe V) (KeyMap K V) (KeyMap K V) => K
 -- ── A table by number ───────────────────────────────────────────────
 
 fn :: key map union (KeyMap Int V) (KeyMap Int V) (V V => V) => KeyMap Int V
-      key map union a b both =  ordered union (number before) both a b
+      key map union a b both =  ordered union (number order) both a b
 
 fn :: key map less (KeyMap Int V) (KeyMap Int V) (V V => Maybe V) => KeyMap Int V
-      key map less a b left =  ordered less (number before) left a b
+      key map less a b left =  ordered less (number order) left a b
 
 fn :: key map find (KeyMap Int V) Int => Maybe V
-      key map find m k =  ordered find (number before) m k
+      key map find m k =  ordered find (number order) m k
 
 fn :: key map at most (KeyMap Int V) Int => Maybe (Int, V)
-      key map at most m k =  ordered at most (number before) m k
+      key map at most m k =  ordered at most (number order) m k
 
 fn :: key map has (KeyMap Int V) Int => Bool
-      key map has m k =  ordered has (number before) m k
+      key map has m k =  ordered has (number order) m k
 
 fn :: key map put (KeyMap Int V) Int V => KeyMap Int V
-      key map put m k v =  ordered with (number before) m k v
+      key map put m k v =  ordered with (number order) m k v
 
 fn :: key map without (KeyMap Int V) Int => KeyMap Int V
-      key map without t k =  ordered without (number before) t k
-
--- The row of a key: a row that holds nothing is no entry.
-fn :: key map row put (KeyMap Int [V]) Int [V] => KeyMap Int [V]
-      key map row put t k row =  row ->
-        | [] => key map without t k
-        | (_:_) => key map put t k row
+      key map without t k =  ordered without (number order) t k
 
 fn :: key map put first (KeyMap Int V) Int V => KeyMap Int V
-      key map put first m k v =  ordered first (number before) m k v
+      key map put first m k v =  ordered first (number order) m k v
 
 fn :: key map grouped (KeyMap Int [V]) Int V => KeyMap Int [V]
-      key map grouped m k v =  ordered grouped (number before) m k v
+      key map grouped m k v =  ordered grouped (number order) m k v
 
 fn :: key map grown (KeyMap Int V) Int V (V => V) => KeyMap Int V
-      key map grown m k first more =  ordered grown (number before) m k first more
+      key map grown m k first more =  ordered grown (number order) m k first more
 
 fn :: key map group (KeyMap Int [V]) Int => [V]
-      key map group m k =  ordered group (number before) m k
+      key map group m k =  ordered group (number order) m k
 
 -- The table a key leads to in a table of tables: the empty one when nothing was put under the key,
 -- which is what a key with no entry means there, as in a table of groups.
@@ -232,13 +268,13 @@ fn :: key map counted by (KeyMap Int Int) Int Int => KeyMap Int Int
 -- ── A table by text ─────────────────────────────────────────────────
 
 fn :: text map find (KeyMap String V) String => Maybe V
-      text map find m k =  ordered find (text before) m k
+      text map find m k =  ordered find (text order) m k
 
 fn :: text map has (KeyMap String V) String => Bool
-      text map has m k =  ordered has (text before) m k
+      text map has m k =  ordered has (text order) m k
 
 fn :: text map put (KeyMap String V) String V => KeyMap String V
-      text map put m k v =  ordered with (text before) m k v
+      text map put m k v =  ordered with (text order) m k v
 
 -- The table of counts with key k counted once more (`key map counted`).
 fn :: text map counted (KeyMap String Int) String => KeyMap String Int
@@ -247,13 +283,13 @@ fn :: text map counted (KeyMap String Int) String => KeyMap String Int
         | Nothing => text map put m k 1
 
 fn :: text map put first (KeyMap String V) String V => KeyMap String V
-      text map put first m k v =  ordered first (text before) m k v
+      text map put first m k v =  ordered first (text order) m k v
 
 fn :: text map grouped (KeyMap String [V]) String V => KeyMap String [V]
-      text map grouped m k v =  ordered grouped (text before) m k v
+      text map grouped m k v =  ordered grouped (text order) m k v
 
 fn :: text map group (KeyMap String [V]) String => [V]
-      text map group m k =  ordered group (text before) m k
+      text map group m k =  ordered group (text order) m k
 
 fn :: key map size (KeyMap K V) Int => Int
       key map size MapEmpty n =  n
@@ -354,49 +390,59 @@ fn :: key map pairs onto (KeyMap K V) [(K, V)] => [(K, V)]
       key map pairs onto (MapNode _ k v l r) acc =  key map pairs onto l ([(k, v)] :: (key map pairs onto r acc))
 
 -- ── Items in the order they were met ──
--- Each item once, the last met first, and by the number it is found by, its place in the order they
--- were met. An item is met again, and its place found, in the steps of a search of the map.
-type MetItems A = plc_met: [A], plc_at: KeyMap Int [(A, Int)], plc_count: Int
+-- Each item once, the last met first, and by the key it is found by, its place in the order they
+-- were met: items of one key are told apart by being compared. An item is met again, and its place found, in the steps of a
+-- search of the map. As the map itself, each is written once over the order of its keys, and named once more for keys that are numbers.
+type MetItems K A = plc_met: [A], plc_at: KeyMap K [(A, Int)], plc_count: Int
 
-fn :: none placed => MetItems A
+fn :: none placed => MetItems K A
       none placed =  MetItems [] MapEmpty 0
 
-fn :: placed count (MetItems A) => Int
+fn :: placed count (MetItems K A) => Int
       placed count p =  plc_count p
 
-fn :: placed items (MetItems A) => [A]
+fn :: placed items (MetItems K A) => [A]
       placed items p =  list reverse (plc_met p)
 
--- Item x, found by number k: put last, unless it was met before.
-fn :: placed put (MetItems A) Int A => MetItems A
-      placed put p k x =
-        | was placed p k x => p
-        | otherwise => MetItems ([x] :: (plc_met p)) (key map grouped (plc_at p) k (x, plc_count p)) ((plc_count p) + 1)
+-- Item x, found by key k: put last, unless it was met before.
+fn :: ordered placed put (K K => Int) (MetItems K A) K A => MetItems K A
+      ordered placed put by p k x =  (ordered placed at by p k x) ->
+        | Some _ => p
+        | Nothing => MetItems ([x] :: (plc_met p)) (ordered grouped by (plc_at p) k (x, plc_count p)) ((plc_count p) + 1)
 
-fn :: was placed (MetItems A) Int A => Bool
-      was placed p k x =  (placed at p k x) ->
-        | Some _ => True
-        | Nothing => False
-
--- The place of the item found by number k, where a number names one item, when it was met.
-fn :: place of number (MetItems A) Int => Maybe Int
-      place of number p k =  (key map group (plc_at p) k) ->
-        | ((_, i):_) => Some i
-        | [] => Nothing
-
--- The place of item x, found by number k, when it was met.
-fn :: placed at (MetItems A) Int A => Maybe Int
-      placed at p k x =  ((key map group (plc_at p) k) filter ((y, _) => y == x)) ->
+-- The place of item x, found by key k, when it was met.
+fn :: ordered placed at (K K => Int) (MetItems K A) K A => Maybe Int
+      ordered placed at by p k x =  ((ordered group by (plc_at p) k) filter ((y, _) => y == x)) ->
         | ((_, i):_) => Some i
         | [] => Nothing
 
 -- The items of a list each once, the first of those of which one thing is told, in their order: what is
--- told of an item is found by its number, so n items take n searches of a map and never a walk of those
+-- told of an item is found by its key, so n items take n searches of a map and never a walk of those
 -- kept before.
-fn :: once by [A] (A => B) (B => Int) => [A]
-      once by xs told number =
-        _, kept = xs fold (acc x => once met acc x (told x) number) (none placed, [])
+fn :: ordered once (K K => Int) [A] (A => B) (B => K) => [A]
+      ordered once by xs told key =
+        _, kept = xs fold (acc x => once met by acc x (told x) key) (none placed, [])
         list reverse kept
+
+fn :: once met (K K => Int) (MetItems K B, [A]) A B (B => K) => (MetItems K B) [A]
+      once met by (met, kept) x b key =  (ordered placed at by met (key b) b) ->
+        | Some _ => (met, kept)
+        | Nothing => (ordered placed put by met (key b) b, [x] :: kept)
+
+fn :: placed put (MetItems Int A) Int A => MetItems Int A
+      placed put p k x =  ordered placed put (number order) p k x
+
+fn :: placed at (MetItems Int A) Int A => Maybe Int
+      placed at p k x =  ordered placed at (number order) p k x
+
+-- The place of the item found by number k, where a number names one item, when it was met.
+fn :: place of number (MetItems Int A) Int => Maybe Int
+      place of number p k =  (key map group (plc_at p) k) ->
+        | ((_, i):_) => Some i
+        | [] => Nothing
+
+fn :: once by [A] (A => B) (B => Int) => [A]
+      once by xs told number =  ordered once (number order) xs told number
 
 -- Each text of a list once, where it first is.
 fn :: texts once [String] => [String]
@@ -409,7 +455,19 @@ fn :: text met (KeyMap String (), [String]) String => (KeyMap String ()) [String
         | text map has met x => (met, kept)
         | otherwise => (text map put met x (), [x] :: kept)
 
-fn :: once met (MetItems B, [A]) A B (B => Int) => (MetItems B) [A]
-      once met (met, kept) x b number =
-        | was placed met (number b) b => (met, kept)
-        | otherwise => (placed put met (number b) b, [x] :: kept)
+-- The letters of a read or a write, in the order they first stand: one that stands at two axes is one letter, which goes along the two together
+-- (FR-COMP-031 point 17).
+fn :: numbers once [Int] => [Int]
+      numbers once ls =  once by ls (l => l) (l => l)
+
+-- The slots of one set put into another.
+fn :: added onto (KeyMap Int ()) (KeyMap Int ()) => KeyMap Int ()
+      added onto base more =  (key map pairs more) fold (acc kv => key map put acc (first of pair kv) ()) base
+
+-- The slots of a set that another holds too.
+fn :: both set (KeyMap Int ()) (KeyMap Int ()) => KeyMap Int ()
+      both set a b =  ((key map pairs a) filter (kv => key map has b (first of pair kv))) fold (acc kv => key map put acc (first of pair kv) ()) MapEmpty
+
+-- The list a table has at a number; the empty one where it has none.
+fn :: key map list (KeyMap Int [V]) Int => [V]
+      key map list m k =  flat (maybe list (key map find m k))

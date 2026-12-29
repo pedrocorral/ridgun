@@ -10,9 +10,15 @@ module :: span
 
 import common.id
 import common.map
+import common.names
 
 -- The bytes from `span_from` to the byte before `span_to` of the file `span_file`.
 type Span = span_file: File, span_from: Int, span_to: Int
+
+-- The place of what no text wrote (a row of the registry, an error of the compiler about itself): the start of the file the compiler
+-- brings with it.
+fn :: nowhere => Span
+      nowhere =  Span (compiler file) 0 0
 
 -- From the start of one place to the end of another, in the file of the first.
 fn :: place from Span to Span => Span
@@ -83,3 +89,26 @@ fn :: line and character (KeyMap Int Int) (KeyMap Int Int) Int => Int Int
 fn :: line from (Maybe (Int, Int)) Int => Int Int
       line from (Some (start, k)) at =  (k, at - start + 1)
       line from Nothing at =  (1, at + 1)
+
+-- The place of the first byte of a node: the opener of a group.
+fn :: opening Span => Span
+      opening sp =  Span (span_file sp) (span_from sp) ((span_from sp) + 1)
+
+-- The number in Unicode of the one character a text is, when its bytes are that character in UTF-8
+-- (FR-COMP-020 point 6 writes `Tensor[Char * 8 * 8] with '.'`; spec: a `String` is a sequence of `Char`).
+fn :: one character String => Maybe Int
+      one character t =  (text bytes (bytes taken t 0 4)) ->
+        | (b:bs) =>
+          n = bs fold (acc x => acc * 64 + (x % 64)) (lead bits b)
+          | (char from code n) == t => Some n
+          | otherwise => Nothing
+        | [] => Nothing
+
+-- The bits of the number in the first byte: all those of a byte alone, those after its marks in a byte
+-- others follow. Each of these has six bits more, and a character has four bytes at most.
+fn :: lead bits Int => Int
+      lead bits b =
+        | b < 128 => b
+        | b < 224 => b % 32
+        | b < 240 => b % 16
+        | otherwise => b % 8

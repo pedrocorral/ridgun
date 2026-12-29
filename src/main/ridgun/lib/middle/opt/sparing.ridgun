@@ -1,0 +1,83 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/sparing.ridgun
+-- Which functions do nothing a program can see, and which leave a block they are given as it was (16 R29).
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: sparing
+
+import common.map
+import common.compose
+import common.builtins
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.opt.callgraph
+
+-- The functions that do nothing a program can see, nor does any they reach, by the keys of their nodes: the most there are, in one walk of the
+-- graph of calls from those called up. A variant the run may choose in place of a function is one it reaches. Its time is that of the program and
+-- its calls.
+fn :: functions quiet MProgram => KeyMap Int ()
+      functions quiet p =
+        cn = call nodes p
+        (call rings p cn) fold (acc xs => ring quiet p cn acc xs) MapEmpty
+
+-- The quiet functions known so far, with those of a ring of calls when each is quiet and calls only such.
+fn :: ring quiet MProgram CallNodes (KeyMap Int ()) [CallNode] => KeyMap Int ()
+      ring quiet p cn known xs =
+        all = xs fold (acc x => key map put acc (node key x) ()) known
+        | list every xs (x => (node quiet p x) and (list every (call edges p cn x) (y => key map has all (node key y)))) => all
+        | otherwise => known
+
+-- Whether a node of the graph of calls does nothing a program can see itself. The values of so many arguments never do: a function that applies
+-- one is not quiet, whatever values the program makes.
+fn :: node quiet MProgram CallNode => Bool
+      node quiet p x =  x ->
+        | NodeFn k => list any (maybe list (fn at p k)) (f => body quiet p (mfn_body f))
+        | NodeWidth _ => False
+
+-- Whether each statement of a body does nothing a program can see, what it names is in the program, and a function it has a row run is one it
+-- made itself, and so names: any other could do anything.
+fn :: body quiet MProgram MBody => Bool
+      body quiet p b =
+        made = places added places none (m sites b (x => value made here x))
+        (list every (m sites b (x => [x])) (x => (site quiet x) and (list every (values run x) (a => atom varies made a)))) and (list every (callees b) (m => (number of p m) != Nothing))
+
+-- The place of a function value a statement makes.
+fn :: value made here MBody => [MPlace]
+      value made here b =  b ->
+        | Let q _ (Closure _ _) _ => [q]
+        | otherwise => []
+
+-- The function values a statement has a row run.
+fn :: values run MBody => [MAtom]
+      values run b =  b ->
+        | Let _ _ (Prim (RowOp k _) xs) _ => ((with places xs) filter (jx => row operand run k (place index jx))) map (jx => place item jx)
+        | otherwise => []
+
+-- Whether a function leaves every place of a block it is given as it was and reads none, and gives nothing: it is quiet. Such a function readies
+-- the pages of a block before its values come.
+fn :: spares places MProgram (KeyMap Int ()) MName => Bool
+      spares places p quiet m =  list any (maybe list (number of p m)) (k => (key map has quiet (node key (NodeFn k))) and (list any (maybe list (fn at p k)) (f => (mfn_result f) == WordUnit)))
+
+-- Whether a statement of a body does nothing a program can see.
+fn :: site quiet MBody => Bool
+      site quiet b =  b ->
+        | Let _ t r _ => rhs quiet r t
+        | TailCall (Declared _) _ => True
+        | TailCall (Entry _) _ => False
+        | TailCall (Through _ _) _ => False
+        | Join _ _ _ _ => True
+        | Jump _ _ => True
+        | Switch _ _ _ => True
+        | Ret _ => True
+        | Stop _ => False
+
+-- A statement that gives a value of type t, whose function, when it calls one, is asked of that function; the rows of a round cut in pieces; the
+-- arithmetic of its places, which gives a word and stops nothing; and a holder more or less of what it reads.
+fn :: rhs quiet MRhs MType => Bool
+      rhs quiet r t =  r ->
+        | Call (Declared _) _ => True
+        | Inc _ => True
+        | Dec _ _ => True
+        | Prim (RowOp k _) _ => (row range k) != Nothing or row told at k or merely gives r t
+        | otherwise => merely gives r t

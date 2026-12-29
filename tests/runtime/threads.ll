@@ -1336,7 +1336,6 @@ start:
   %iv = call i64 @int(i64 %i)
   %f = call i64 @closure(i64 ptrtoint (ptr @td_inner to i64), i64 %iv)
   %u = call i64 @rg_start(i64 %f)
-  %d = call i64 @rg_value_dec(i64 %f)
   ret void
 }
 
@@ -1425,13 +1424,13 @@ entry:
   br i1 %offers, label %offer, label %start
 offer:
   %h = call i64 @offered(i64 %f)
+  %d = call i64 @rg_value_dec(i64 %f)
   br label %sent
 start:
   %u = call i64 @rg_start(i64 %f)
   br label %sent
 sent:
   %hk = phi i64 [ %h, %offer ], [ 0, %start ]
-  %d = call i64 @rg_value_dec(i64 %f)
   %ch = load i64, ptr @te_queue, align 8
   %got = call i64 @rg_pra_queue_taken(i64 %ch)
   call void @te_kept(i64 %hk)
@@ -1603,7 +1602,7 @@ offer:
   %quiet0 = call i1 @must(ptr @why_27, i64 %none0, i64 6)
   br label %ol
 ol:
-  ; 20 turns started; start leaves the function value to its caller
+  ; 20 turns started; start takes the function value
   %k = phi i64 [ 0, %offer ], [ %k1, %olb ]
   %km = icmp slt i64 %k, 20
   br i1 %km, label %olb, label %settle
@@ -1611,7 +1610,6 @@ olb:
   %kv = call i64 @int(i64 %k)
   %f = call i64 @closure(i64 ptrtoint (ptr @t7_started to i64), i64 %kv)
   %of = call i64 @rg_start(i64 %f)
-  %df = call i64 @rg_value_dec(i64 %f)
   %k1 = add i64 %k, 1
   br label %ol
 settle:

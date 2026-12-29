@@ -6,13 +6,14 @@
 
 module :: timing
 
+import driver.commandline
 
 -- The clock, in ns.
 fn :: now => Int
       now =  sys time ns
 
 fn :: timings on => Bool
-      timings on =  list contains (cli args) "--timings"
+      timings on =  option given "--timings"
 
 -- Prints "[ridgunc timings] name: N ms" for the phase that ran from t0 to t1,
 -- when --timings is on.

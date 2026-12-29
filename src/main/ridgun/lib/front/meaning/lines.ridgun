@@ -15,7 +15,7 @@ import common.diag
 import common.compose
 import common.builtins
 import front.read.surface
-import front.read.lexer
+import front.read.token
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.template
@@ -27,9 +27,8 @@ import front.meaning.locals
 import front.meaning.reader
 import front.meaning.reading
 import front.meaning.results
-import front.meaning.targets
+import front.meaning.piecing
 
--- A line of `||`: the value it computes and the name it binds, if one.
 -- A line of `||`: its value, and what it is bound to: a name (`e -> x`), an element of a tensor at
 -- places written with numbers (`e -> out[i, j]`, docs/lang/spec.md), or nothing written.
 type ParLine = par_value: SExpr, par_to: ParTarget
@@ -40,12 +39,14 @@ fn :: binds nothing ParLine => Bool
         | ParNamed _ => False
         | ParPlace _ => False
 
+-- Whether a line of `||` writes a place of a tensor.
 fn :: is placed ParLine => Bool
       is placed q =  (par_to q) ->
         | ParPlace _ => True
         | ParNamed _ => False
         | ParNone => False
 
+-- The name a line of `||` binds, as written; that a line names nothing is said.
 fn :: line name ParLine => Out Saying SExpr
       line name q =  (par_to q) ->
         | ParNamed w => plain w
@@ -61,21 +62,20 @@ fn :: woven [ParLine] [NPat] => [NPat]
         | (_, (p:rest)) => [p] :: (woven qs rest)
         | (_, []) => []
 
+-- The local that holds the value of a line of `||`, bound: its number is the place of the value.
 fn :: line pat ParLine => NPat
       line pat q =  NPat (sx_at (par_value q)) (PBind (Local (place key (sx_at (par_value q)))))
 
+-- The same local, read.
 fn :: line var ParLine => NExpr
       line var q =  NExpr (sx_at (par_value q)) 0 (NVar (Local (place key (sx_at (par_value q)))))
 
+-- The place or the name a line of `||` gives its value to.
 fn :: line target ParLine => SExpr
       line target q =  (par_to q) ->
         | ParPlace e => e
         | ParNamed w => w
         | ParNone => par_value q
-
-fn :: par binds [NPat] [NExpr] [NBind] => [NBind]
-      par binds (p:ps) (v:vs) acc =  par binds ps vs ([NBind p v] :: acc)
-      par binds _ _ acc =  list reverse acc
 
 -- The places the lines write: each written with numbers, and no two lines one element of one tensor.
 fn :: par places said [ParLine] => Out Saying ()
@@ -85,7 +85,7 @@ fn :: par places said [ParLine] => Out Saying ()
 
 fn :: places unnumbered SExpr => [Diag]
       places unnumbered (SExpr at (SSub _ (SubLetters _))) =  [unnumbered at at]
-      places unnumbered e =  ((written indices e) filter (i => (literal number (unwrapped i)) == Nothing)) map (i => unnumbered at (sx_at i))
+      places unnumbered e =  ((written indices e) filter (i => (digits written (unwrapped i)) == Nothing)) map (i => unnumbered at (sx_at i))
 
 fn :: unnumbered at Span => Diag
       unnumbered at at =  error at ErrSyntax at "" "the place of a parallel write is written with numbers: each line of `||` writes an element no other line writes, which the numbers show"
@@ -95,10 +95,6 @@ fn :: written indices SExpr => [SExpr]
       written indices (SExpr _ (SIndex _ is)) =  is
       written indices (SExpr _ (SSub _ (SubPlaces is))) =  is
       written indices _ =  []
-
-fn :: literal number SExpr => Maybe Int
-      literal number (SExpr _ (SLit (LInt v))) =  Some v
-      literal number _ =  Nothing
 
 -- A tensor word and its numbers, for each place; one written again by a later line is said there.
 fn :: twice written [SExpr] (KeyMap String ()) => [Diag]
@@ -110,7 +106,7 @@ fn :: twice written [SExpr] (KeyMap String ()) => [Diag]
 
 -- The element a place writes, as a text that says one element and no other; none when a number is not known.
 fn :: element written SExpr => Maybe String
-      element written e =  (written tensor e, (written indices e) map (i => literal number (unwrapped i))) ->
+      element written e =  (written tensor e, (written indices e) map (i => digits written (unwrapped i))) ->
         | (Some w, (n:rest)) and list every (n:rest) (x => x != Nothing) => Some (element told w ((n:rest) fold (acc x => acc :: (maybe list x)) []))
         | otherwise => Nothing
 

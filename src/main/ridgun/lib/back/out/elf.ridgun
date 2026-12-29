@@ -1,7 +1,8 @@
 -- ============================================================
 -- src/main/ridgun/lib/back/out/elf.ridgun
 -- Stage 11, the writer of ELF (07): an image to the bytes of an executable file of Linux on a processor,
--- its header, one header for each part and for the stack, the image. It knows the format of the file and nothing else:
+-- its header, one header for each part and for the stack, the image; then the names of what the program holds, which
+-- nothing loads: a tool that measures a program or shows its state finds them by the headers of sections. It knows the format of the file and nothing else:
 -- it imports no encoder, and no address is computed here.
 -- @implements FR-COMP-043, FR-COMP-047, FR-COMP-049
 -- ============================================================
@@ -10,8 +11,10 @@ module :: elf
 
 import common.compose
 import common.builtins
+import common.names
 import common.target
 import common.packed
+import common.binary
 import back.gen.object
 import back.out.link
 
@@ -20,23 +23,205 @@ import back.out.link
 fn :: file head bytes => Int
       file head bytes =  64 + 56 * ((list len load parts) + 1)
 
--- The file of an image: its bytes, with the headers written into its head, each part loaded at its address with its rights.
+-- How Linux loads an executable on a processor, whichever generator made its code: from one address, at `_start`, where the runtime
+-- starts.
+fn :: executable loading Processor => LoadedAs
+      executable loading c =  LoadedAs (page bytes c) (file head bytes) 0x400000 "_start"
+
+-- What stands around the image in its file: the bytes of the whole, the numbers written at a place of it, and the sections after the image.
+type FileAround = fia_size: Int, fia_numbers: [(Int, [Int])], fia_sections: [(FileSection, Bytes)]
+
+-- Around an image: in its head the headers, each part loaded at its address with its rights; after it the
+-- sections that name what is in it and the headers of all its sections, which nothing loads.
 -- The bytes of a part stand in the file as far from its start as in memory from the first address,
 -- so a page of the file is a page of memory.
-fn :: executable bytes Processor Image => Bytes
-      executable bytes c img =
-        parts = img_parts img
+fn :: file around Processor Image => FileAround
+      file around c img =
+        added = sections from (img_size img) (naming sections img) []
+        listed = (loaded sections img) :: (added map (sb => first of pair sb))
+        table = aligned up (added fold (_ sb => section end (first of pair sb)) 0) 8
+        titles = texts held (section titles)
+        heads = (file header c img table) :: ((img_parts img) fold (acc p => acc :: (part header (page bytes c) img p)) []) :: (stack header)
+        rows = flat ((zipped (txh_places titles) listed) map (ps => section header (first of pair ps) (second of pair ps)))
+        FileAround (table + section row * (list len listed)) [(0, heads), (table, rows)] added
+
+-- What stands around an image written into the block that holds it.
+fn :: around put FileAround Bytes => Bytes
+      around put fa all =
+        numbers spread all (fia_numbers fa)
+        sections written all (fia_sections fa)
+        all
+
+-- The header of the file: what it is, for which processor, where it starts, and where the headers of its parts and of its sections are.
+fn :: file header Processor Image Int => [Int]
+      file header c img table =
         ident = [0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-        header = ident :: (little bytes 2 2) :: (little bytes (machine number c) 2) :: (little bytes 1 4) :: (little bytes (img_entry img) 8) :: (little bytes 64 8) :: (little bytes 0 8) :: (little bytes 0 4) :: (little bytes 64 2) :: (little bytes 56 2) :: (little bytes ((list len parts) + 1) 2) :: (little bytes 64 2) :: (little bytes 0 2) :: (little bytes 0 2)
-        loads = parts fold (acc p => acc :: (part header (page bytes c) img p)) []
-        numbers put (img_bytes img) 0 (header :: loads :: (stack header))
-        img_bytes img
+        places = (little bytes (img_entry img) 8) :: (little bytes 64 8) :: (little bytes table 8) :: (little bytes 0 4)
+        sizes = (little bytes 64 2) :: (little bytes 56 2) :: (little bytes ((list len (img_parts img)) + 1) 2) :: (little bytes section row 2) :: (little bytes (list len file sections) 2) :: (little bytes (section number FileTitles) 2)
+        ident :: (little bytes 2 2) :: (little bytes (machine number c) 2) :: (little bytes 1 4) :: places :: sizes
 
 -- The header of a part that is loaded (1).
 fn :: part header Int Image ImagePart => [Int]
-      part header page img p =  (little bytes 1 4) :: (little bytes (ip_rights p) 4) :: (little bytes ((ip_at p) - (img_load img)) 8) :: (little bytes (ip_at p) 8) :: (little bytes (ip_at p) 8) :: (little bytes (ip_bytes p) 8) :: (little bytes (ip_memory p) 8) :: (little bytes page 8)
+      part header page img p =  (little bytes 1 4) :: (little bytes (part rights (ip_part p)) 4) :: (little bytes ((ip_at p) - (img_load img)) 8) :: (little bytes (ip_at p) 8) :: (little bytes (ip_at p) 8) :: (little bytes (ip_bytes p) 8) :: (little bytes (ip_memory p) 8) :: (little bytes page 8)
 
 -- The header that says the rights of the stack (PT_GNU_STACK); without it the system may make a
 -- stack that is run.
 fn :: stack header => [Int]
       stack header =  (little bytes 0x6474e551 4) :: (little bytes stack rights 4) :: ((int range 0 40 []) map (_ => 0)) :: (little bytes 16 8)
+
+-- ── The sections of the file, by which a tool finds what is in it ──
+
+-- A section as its header says it: its type, what it says of itself, its address, where it is in the file, its bytes, the section it
+-- goes with, a number of its own, the multiple its start is of, the bytes of each of its rows.
+type FileSection = fse_type: Int, fse_flags: Int, fse_at: Int, fse_from: Int, fse_size: Int, fse_link: Int, fse_info: Int, fse_align: Int, fse_row: Int
+
+-- What a section of the file holds: nothing, as the format asks of the first; the code that is run, the data only read, the data written, the
+-- zeros after them; the names, their texts, the titles of the sections.
+type FileHolds = FileNone | FileCode | FileFixed | FileData | FileZeros | FileNames | FileTexts | FileTitles
+
+-- The sections of the file, in the order of their headers.
+fn :: file sections => [FileHolds]
+      file sections =  [FileNone, FileCode, FileFixed, FileData, FileZeros, FileNames, FileTexts, FileTitles]
+
+-- The number of a section: how many stand before it.
+fn :: section number FileHolds => Int
+      section number k =  kinds before k (file sections) 0
+
+fn :: kinds before FileHolds [FileHolds] Int => Int
+      kinds before _ [] n =  n
+      kinds before k (x:xs) n =
+        | x == k => n
+        | otherwise => kinds before k xs (n + 1)
+
+fn :: section titles => [String]
+      section titles =  (file sections) map (k => section title k)
+
+fn :: section title FileHolds => String
+      section title k =  k ->
+        | FileNone => ""
+        | FileCode => ".text"
+        | FileFixed => ".rodata"
+        | FileData => ".data"
+        | FileZeros => ".bss"
+        | FileNames => ".symtab"
+        | FileTexts => ".strtab"
+        | FileTitles => ".shstrtab"
+
+-- The bytes of the header of a section.
+fn :: section row => Int
+      section row =  64
+
+-- The header of a section whose title is at a place of the titles.
+fn :: section header Int FileSection => [Int]
+      section header title s =
+        held = (little bytes (fse_flags s) 8) :: (little bytes (fse_at s) 8) :: (little bytes (fse_from s) 8) :: (little bytes (fse_size s) 8)
+        (little bytes title 4) :: (little bytes (fse_type s) 4) :: held :: (little bytes (fse_link s) 4) :: (little bytes (fse_info s) 4) :: (little bytes (fse_align s) 8) :: (little bytes (fse_row s) 8)
+
+-- The sections of the parts of an image, the first the one of none: the code after the headers of the file, what is only read, the data
+-- the file holds, the zeros after them. One the image has none of takes no bytes.
+fn :: loaded sections Image => [FileSection]
+      loaded sections img =
+        none = FileSection 0 0 0 0 0 0 0 0 0
+        code = part held img CodePart
+        fixed = part held img ConstantPart
+        data = part held img DataPart
+        ran = part section img ((alloc flag) or (exec flag)) (ImagePart CodePart ((ip_at code) + (img_head img)) ((ip_bytes code) - (img_head img)) 0)
+        zeros = (part section img ((alloc flag) or (write flag)) data) with fse_type = nobits type
+        [none, ran, part section img (alloc flag) fixed, part section img ((alloc flag) or (write flag)) data, (zeros with fse_at = (ip_at data) + (ip_bytes data)) with fse_size = (ip_memory data) - (ip_bytes data)]
+
+fn :: part held Image LoadPart => ImagePart
+      part held img kind =  ((img_parts img) filter (p => (ip_part p) == kind)) ->
+        | (p:_) => p
+        | [] => ImagePart kind (img_load img) 0 0
+
+-- The bytes the file holds of a part, as a section.
+fn :: part section Image Int ImagePart => FileSection
+      part section img flags p =  FileSection (progbits type) flags (ip_at p) ((ip_at p) - (img_load img)) (ip_bytes p) 0 0 1 0
+
+-- The section a name of a kind stands in.
+fn :: section of kind SecKind => FileHolds
+      section of kind k =  k ->
+        | CodeSec => FileCode
+        | ReadOnlySec => FileFixed
+        | DataSec => FileData
+        | ZeroSec _ => FileZeros
+
+-- The sections that name what an image holds, with their bytes: the table of names, those only their own object refers to first, as the
+-- format asks; the texts of the names; the titles of the sections.
+fn :: naming sections Image => [(FileSection, Bytes)]
+      naming sections img =
+        own = (img_names img) filter (n => (imn_reach n) == ForOwn)
+        names = own :: ((img_names img) filter (n => (imn_reach n) == ForAll))
+        words = texts held ([""] :: (names map (n => imn_name n)))
+        table = FileSection (symtab type) 0 0 0 0 (section number FileTexts) ((list len own) + 1) 8 (name row)
+        worded = FileSection (strtab type) 0 0 0 0 0 0 1 0
+        [(table, name rows names (txh_places words)), (worded, txh_bytes words), (worded, txh_bytes (texts held (section titles)))]
+
+-- The bytes of a row of the table of names.
+fn :: name row => Int
+      name row =  24
+
+-- The table of names, the first row of none: each with the place of its text among the texts, that of the first the text of none.
+fn :: name rows [ImageName] [Int] => Bytes
+      name rows names places =
+        all = bytes zero (name row * (list len places))
+        rows put all name row (zipped (list drop places 1) names)
+        all
+
+fn :: rows put Bytes Int [(Int, ImageName)] => ()
+      rows put _ _ [] =  ()
+      rows put all at ((text, n):rest) =
+        numbers put all at ((little bytes text 4) :: [name mark n, 0] :: (little bytes (section number (section of kind (imn_kind n))) 2) :: (little bytes (imn_at n) 8) :: (little bytes (imn_size n) 8))
+        rows put all (at + name row) rest
+
+-- What a row says of a name: a function (2) or data (1), and in the high half whether every object may refer to it (1).
+fn :: name mark ImageName => Int
+      name mark n =  (kind mark (imn_kind n)) + (reach mark (imn_reach n))
+
+fn :: kind mark SecKind => Int
+      kind mark k =  k ->
+        | CodeSec => 2
+        | ReadOnlySec => 1
+        | DataSec => 1
+        | ZeroSec _ => 1
+
+fn :: reach mark NameReach => Int
+      reach mark r =  r ->
+        | ForAll => 16
+        | ForOwn => 0
+
+-- Texts one after another, each ended by a zero byte, and the place each starts at.
+type TextsHeld = txh_bytes: Bytes, txh_places: [Int]
+
+fn :: texts held [String] => TextsHeld
+      texts held ts =
+        places = text places ts 0 []
+        held = bytes zero (ts fold (acc t => acc + (str len t) + 1) 0)
+        texts put held (zipped places ts)
+        TextsHeld held places
+
+fn :: text places [String] Int [Int] => [Int]
+      text places [] _ acc =  list reverse acc
+      text places (t:ts) at acc =  text places ts (at + (str len t) + 1) ([at] :: acc)
+
+fn :: texts put Bytes [(Int, String)] => ()
+      texts put _ [] =  ()
+      texts put all ((at, t):rest) =
+        numbers put all at (text bytes t)
+        texts put all rest
+
+-- Sections the image does not hold, each after the one before it, from a place of the file.
+fn :: sections from Int [(FileSection, Bytes)] [(FileSection, Bytes)] => [(FileSection, Bytes)]
+      sections from _ [] acc =  list reverse acc
+      sections from from ((s, bs):rest) acc =
+        here = aligned up from (fse_align s)
+        sections from (here + (by_len bs)) rest ([((s with fse_from = here) with fse_size = by_len bs, bs)] :: acc)
+
+fn :: section end FileSection => Int
+      section end s =  (fse_from s) + (fse_size s)
+
+fn :: sections written Bytes [(FileSection, Bytes)] => ()
+      sections written _ [] =  ()
+      sections written all ((s, bs):rest) =
+        bytes put all (fse_from s) bs
+        sections written all rest

@@ -9,7 +9,8 @@
 #   4. every group of tests/runtime holds: the files `run-*.sh` there are, each with what it asks written at its top;
 #   5. the colouring of the editors holds (tests/editors/run-editors.sh, RIDGUN_EDITORS_STRICT=1);
 #   6. every group is in the table of what runs before an install, by what a change touches (tests/before-install.txt).
-# It writes one line for each in <work folder>/gate.txt and ends with GATE-PASS or GATE-FAIL.
+# It writes one line for each in <work folder>/gate.txt and ends with GATE-PASS or GATE-FAIL. Each group is written down as a check of
+# the bytes of k2 (tests/checked.sh) in <work folder>/record.txt, which tests/may-install.sh reads: a version is installed by what ran on it.
 # The first line says how much of the gate ran: the groups that hold, fail, did not end in their time
 # (rc 124) and could not run (rc 77: the group says why, and how many checks nobody made), by name.
 # Exit status 0 only with GATE-PASS. The gate installs nothing: after GATE-PASS, copy k2 and stable of
@@ -90,14 +91,20 @@ if [ "$(tr '\n' ' ' < "$V/so.txt")" = "IDEM_OK ARCH_OK PLAIN_OK " ]; then echo "
 # Every group of tests/runtime, by the files there are: a list beside them is one that falls behind, and a group in no list hides
 # its failures for versions (FINDINGS A126, E941). A script says the seconds it may take for four parts at a time (`# @seconds N`);
 # one that says none has 900.
+# group NAME SECONDS COMMAND...: one group, its output in NAME.txt, its exit in rc
+group() {
+  name=$1; most=$2; shift 2
+  sh tests/checked.sh "$V/record.txt" "$name" "$V/k2" timeout "$most" "$@" > /dev/null 2>&1; rc=$?
+  mv "$V/record.txt.logs/$name.txt" "$V/$name.txt" || rc=1
+  echo "$name rc $rc : $(tail -1 "$V/$name.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+}
+rm -f "$V/record.txt"
 for f in tests/runtime/run-*.sh; do
   g=$(basename "$f" .sh); g=${g#run-}
   most=$(sed -n 's/^# @seconds \([0-9][0-9]*\)$/\1/p' "$f")
-  RIDGUNC=$V/k2 STABLE=$V/stable LOGS=$V/$g-logs timeout "$(room "${most:-900}")" sh "$f" > "$V/$g.txt" 2>&1
-  rc=$?; echo "$g rc $rc : $(tail -1 "$V/$g.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+  group "$g" "$(room "${most:-900}")" env RIDGUNC="$V/k2" STABLE="$V/stable" LOGS="$V/$g-logs" sh "$f"
 done
-RIDGUN_EDITORS_STRICT=1 timeout 2400 sh tests/editors/run-editors.sh > "$V/editors.txt" 2>&1
-rc=$?; echo "editors rc $rc : $(tail -1 "$V/editors.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+group editors 2400 env RIDGUN_EDITORS_STRICT=1 sh tests/editors/run-editors.sh
 sh tests/before-install.sh --whole > "$V/beforeinstall.txt" 2>&1
 rc=$?; echo "before the install rc $rc : $(tail -1 "$V/beforeinstall.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 # The lines of growth whose runs the processor did not count (growth.sh, "no-counter"): named apart,

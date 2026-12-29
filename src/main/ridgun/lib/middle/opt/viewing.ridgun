@@ -1,0 +1,152 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/viewing.ridgun
+-- What a pass sees of the values before a statement (13 §4): the rows a form reads, the rest a case leaves, and where each block came from, so that
+-- two of them are known to be apart.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: viewing
+
+import common.id
+import common.map
+import common.compose
+import middle.lower.mir
+
+-- What is known on a path: the value each variable was made by, the atom read in place of a
+-- variable, the constructor a choice found a variable to have, the value and position each part
+-- that cannot change was read from, the joins one jump reaches, with their parameters and code, the
+-- number of jumps to each label (counted once for each round, in one walk), how each variable
+-- bound so far is held, the variables a statement of the function may change or share
+-- (`changed places`), the lists one statement alone reads, to join them to another (`iv_joined`), and
+-- the items of each of those built so far (`iv_items`); and the function the path is of, with its parameters (`iv_own`). A comparison
+-- the build knows (`compared`, an `Apart` of one atom twice, and one of two blocks that cannot be one, `iv_origins`) is its truth value, an atom like any.
+type InView =
+  iv_made: KeyMap MPlace MRhs
+  iv_atom: KeyMap MPlace MAtom
+  iv_ctor: KeyMap MPlace Sym
+  iv_part: KeyMap MPlace (MPlace, PartShape, Int)
+  iv_once: KeyMap Label ([(MPlace, MType)], MBody)
+  iv_jumps: KeyMap Label Int
+  iv_held: KeyMap MPlace MType
+  iv_changed: Places
+  iv_joined: Places
+  iv_items: KeyMap MPlace ItemsSeen
+  iv_own: (MName, [MPlace])
+  iv_origins: KeyMap MPlace BlockFrom
+
+-- The items of a list in view, in order: those written, or those of one list and then those of
+-- another. A list joined to another holds the two as they stand, so a chain of n joins is n nodes; its
+-- items are written in a row once, where the list made is read by something else than a join.
+type ItemsSeen = TheItems [MAtom] | ItemsThen ItemsSeen ItemsSeen
+
+-- Where the rows of a region lie (`GivenRows`): how many elements each has, the first row, how many the region goes along,
+-- and its jumps, two numbers each.
+type RowsSaid = rsd_lanes: Int, rsd_first: MAtom, rsd_count: MAtom, rsd_jumps: [MAtom]
+
+-- What the form of a region says of its rows, and its atoms; none when it does not give rows.
+fn :: rows of form [AxisWay] [MAtom] => Maybe RowsSaid
+      rows of form ws ys =  (ws, ys) ->
+        | (((GivenRows n _):_), (lo:c:jumps)) => Some (RowsSaid n lo c jumps)
+        | ((w:rest), _) => rows of form rest (list drop ys (parts of way w))
+        | ([], _) => Nothing
+
+-- The tensor a region made in view (`made`) is of, the kind of its elements and where its rows lie, when its form says it.
+fn :: rows in view (KeyMap MPlace MRhs) MAtom => Maybe (MAtom, MElem, RowsSaid)
+      rows in view made a =  a ->
+        | Var r => (found at place made r) ->
+          | Some (RegionMade el ws _ x ys) => (rows of form ws ys) ->
+            | Some rs => Some (x, el, rs)
+            | Nothing => Nothing
+          | otherwise => Nothing
+        | otherwise => Nothing
+
+-- The view in the rest of a choice on a: after one test of a truth value, a is the other.
+fn :: rest noted InView MAtom [MCase] => InView
+      rest noted iv (Var x) ((MCase (OnBool b) _):[]) =  truth noted iv x (not b)
+      rest noted iv _ _ =  iv
+
+-- The view with b read in place of x, when x is held as a truth value.
+fn :: truth noted InView MPlace Bool => InView
+      truth noted iv x b =  (found at place (iv_held iv) x) ->
+        | Some WordBool => iv with iv_atom = put at place (iv_atom iv) x (Truth b)
+        | otherwise => iv
+
+-- Where the value of a place came from, the statements of the function counted in the order they run (the code of
+-- a join after the code that jumps to it): a block made here that no statement gives on (`KeptHere`), one
+-- made here and first given on at statement n (`GivenOn n`), or a value of elsewhere that came at statement n
+-- (`CameFrom n`), which may be any block given on until then.
+type BlockFrom = KeptHere | GivenOn Int | CameFrom Int
+
+-- The places seen so far, and the number of the next statement.
+type BlocksSeen = bsn_from: KeyMap MPlace BlockFrom, bsn_next: Int
+
+-- Where each block a function names came from: its parameters before its first statement.
+fn :: block origins MFn => KeyMap MPlace BlockFrom
+      block origins f =  bsn_from (blocks noted (came noted (BlocksSeen MapEmpty 0) (mfn_params f)) (mfn_body f))
+
+-- One walk of the statements, each with the number it runs at.
+fn :: blocks noted BlocksSeen MBody => BlocksSeen
+      blocks noted s b =  b ->
+        | Let q t r rest => blocks noted (block noted (given noted s (rhs handed r)) q t (makes block r)) rest
+        | Join _ ps code rest => blocks noted (came noted (blocks noted s rest) ps) code
+        | Switch _ cases other => (maybe list other) fold (acc x => blocks noted acc x) (cases fold (acc c => blocks noted acc (mcase_body c)) s)
+        | Jump _ xs => given noted s xs
+        | Ret a => given noted s [a]
+        | TailCall c xs => given noted s ((callee atoms c) :: xs)
+        | Stop _ => s
+
+-- The value of the statement at hand put at its place. A word is no block, and is not noted.
+fn :: block noted BlocksSeen MPlace MType Bool => BlocksSeen
+      block noted s q t made =
+        n = bsn_next s
+        origin = (made) ->
+          | True => KeptHere
+          | False => CameFrom n
+        | on heap t => BlocksSeen (put at place (bsn_from s) q origin) (n + 1)
+        | otherwise => s with bsn_next = n + 1
+
+-- Values that came from elsewhere, all at one statement: the parameters of a function or of a join.
+fn :: came noted BlocksSeen [(MPlace, MType)] => BlocksSeen
+      came noted s ps =
+        n = bsn_next s
+        BlocksSeen (ps fold (acc pt => put at place acc (place of held pt) (CameFrom n)) (bsn_from s)) (n + 1)
+
+-- The blocks made here that the statement at hand gives on, but for those one before it gave.
+fn :: given noted BlocksSeen [MAtom] => BlocksSeen
+      given noted s xs =  s with bsn_from = xs fold (acc a => first given acc (bsn_next s) a) (bsn_from s)
+
+-- Whether a statement gives a block that no other place names: a value made there (`makes new`), or a part of the tuple of outputs of a loop, each of
+-- which is such a value.
+fn :: makes block MRhs => Bool
+      makes block r =  r ->
+        | PartOf (InLoop _) _ _ (Var v) => loop values place v
+        | otherwise => makes new r
+
+-- The atoms of a statement whose block its value, or what it acts on, may hold after it. The elements of a tensor are
+-- numbers: what reads or writes them gives no block on.
+fn :: rhs handed MRhs => [MAtom]
+      rhs handed r =  r ->
+        | TensorWrite _ _ _ _ => []
+        | OnLanes _ _ => []
+        | Loop _ => []
+        | Prim Apart _ => []
+        | otherwise => rhs changed r
+
+-- Whether two places cannot name one block: one was made here, and the other was made here too, or came before
+-- anything was given the first. Of a place not noted nothing is known.
+fn :: known apart (KeyMap MPlace BlockFrom) MPlace MPlace => Bool
+      known apart m a b =
+        | a == b => False
+        | otherwise => (found at place m a, found at place m b) ->
+          | (Some KeptHere, _) => True
+          | (_, Some KeptHere) => True
+          | (Some (GivenOn _), Some (GivenOn _)) => True
+          | (Some (GivenOn n), Some (CameFrom k)) => k < n
+          | (Some (CameFrom k), Some (GivenOn n)) => k < n
+          | otherwise => False
+
+-- The first statement that gives a block made here on: n, when none before it did.
+fn :: first given (KeyMap MPlace BlockFrom) Int MAtom => KeyMap MPlace BlockFrom
+      first given m n a =  a ->
+        | Var q and (found at place m q) == (Some KeptHere) => put at place m q (GivenOn n)
+        | otherwise => m

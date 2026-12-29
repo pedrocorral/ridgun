@@ -14,9 +14,10 @@ import common.builtins
 import common.repr
 import front.meaning.symbols
 import front.meaning.declare
-import front.meaning.sigs
+import front.meaning.signing
 import front.check.matrix
-import back.lir.layout
+import middle.lower.mir
+import back.lir.laying
 
 -- What layout reads of each constructor: the text of its name, its number in the program, its
 -- parts, the word of a constructor of a primitive type, whether its type is mutable, and which of its
@@ -29,13 +30,7 @@ fn :: ctor facts Rows Signed Catalog (KeyMap Int [Bool]) => (Sym => Maybe CtorFa
       ctor facts r sd cat parts =
         places = numbers of ((key map pairs (cat_variants cat)) fold (acc tv => ctors numbered acc tv) (MapEmpty, 0))
         mutable = mutable types r sd
-        (s => ctor fact r cat places (owned in sd mutable s) (marks found parts s) s)
-
--- Whether each part of a constructor is a real, from those with one; none for any other.
-fn :: marks found (KeyMap Int [Bool]) Sym => [Bool]
-      marks found parts s =  (key map find parts (sym number s)) ->
-        | Some reals => reals
-        | Nothing => []
+        (s => ctor fact r cat places (owned in sd mutable s) (key map group parts (sym number s)) s)
 
 -- Whether the type a constructor is of is in the table; False for a symbol of no type.
 fn :: owned in Signed (KeyMap Int A) Sym => Bool
@@ -57,6 +52,7 @@ fn :: ctor fact Rows Catalog (KeyMap Int Int) Bool [Bool] Sym => Maybe CtorFact
         | (Some d, Some k, Some what) => Some (CtorFact (slots as text (decl_words d)) k (ctor width what) (truth word (decl_written d)) changes reals)
         | otherwise => Nothing
 
+-- The word of a constructor that is a truth; nothing for any other row.
 fn :: truth word Written => Maybe Int
       truth word w =  w ->
         | WrittenMember c => (prim ctor truth c) ->

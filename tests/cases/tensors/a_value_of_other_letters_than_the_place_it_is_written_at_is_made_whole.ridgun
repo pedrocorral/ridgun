@@ -1,0 +1,63 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours, targets
+-- case: a tensor in scope written at letters its value does not have: one dimension with another letter, two with two others, the tensor itself read by the value, its diagonal; beside the same write with the letters of the value, turned and not
+-- source: FR-COMP-031 points 2, 16 and 17; FINDINGS E1043
+-- expect-output:
+--   [4, 7, 10]
+--   [3, 5, 7, 9]
+--   [3, 7, 5, 9]
+--   [2, 5, 8, 11]
+--   [2, 1, 1, 3]
+--   [4, 9, 16]
+
+fn :: other letter Tensor[Int * n] => [Int]
+      other letter t =
+        s_b = t_b + 1
+        s_c = (s_b + t_b) + t_b
+        tensor to list s
+
+fn :: other letters Tensor[Int * n * m] => [Int]
+      other letters t =
+        s_ij = t_ij * 0
+        s_kl = (t_ij * 2) + 1
+        tensor to list (s_ij * 1)
+
+fn :: turned Tensor[Int * n * n] => [Int]
+      turned t =
+        s_ij = t_ij * 0
+        s_ji = (t_ij * 2) + 1
+        tensor to list (s_ij * 1)
+
+fn :: itself Tensor[Int * n * m] => [Int]
+      itself t =
+        s_ij = (t_ij * 0) + 1
+        s_ij = (t_ij * 2) + s_ij
+        s_kl = (s_ij + t_ij) - 2
+        tensor to list (s_ij * 1)
+
+fn :: diagonal Tensor[Int * n] Tensor[Int * n * n] => [Int]
+      diagonal x t =
+        s_ij = (t_ij * 0) + 1
+        s_ii = x_b + 1
+        tensor to list (s_ij * 1)
+
+fn :: squared Tensor[Int * n] => [Int]
+      squared t =
+        s_b = t_b + 1
+        s_c = s_b * s_b
+        tensor to list s
+
+fn :: main => ()
+      main =
+        one = list len (cli args)
+        t = tensor from list [one, one + 1, one + 2]
+        m = Tensor[Int * 2 * 2] with one
+        m_(0, 1) = one + 1
+        m_(1, 0) = one + 2
+        m_(1, 1) = one + 3
+        echo (other letter t)
+        echo (other letters m)
+        echo (turned m)
+        echo (itself m)
+        echo (diagonal (tensor from list [one, one + 1]) m)
+        echo (squared t)

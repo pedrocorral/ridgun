@@ -81,6 +81,7 @@ fn :: local of TExpr => Maybe Local
       local of (TExpr _ _ _ (TELocal l)) =  Some l
       local of _ =  Nothing
 
+-- What is wrong with the arms of a choice: a value none of them takes, and an arm no value reaches.
 fn :: check match TFn Catalog Naming (TExpr, MatchKind) => [Diag]
       check match f cat nm (e, kind) =  (tx_is e) ->
         | TEMatch es arms and arms != [] and not (written in error es arms) =>
@@ -122,29 +123,7 @@ fn :: check match TFn Catalog Naming (TExpr, MatchKind) => [Diag]
 
 -- A match whose patterns or values hold what could not be read was said where it was read.
 fn :: written in error [TExpr] [TArm] => Bool
-      written in error es arms =  list any es (x => (tx_ty x) == TError) or list any arms (a => list any (flat (tarm_ways a)) (p => pat in error p))
-
-fn :: pat in error TPat => Bool
-      pat in error p =  (tp_is p) ->
-        | TPError => True
-        | otherwise => list any (p kids p) (x => pat in error x)
-
--- The rows of the arms of a match of n values: one for each way to take each arm, in the order they
--- are tried, numbered so.
-fn :: arm rows Catalog Int [TArm] => [Row]
-      arm rows cat n arms =  (with places (arm ways arms)) map (kw => arm row cat n (place item kw) (place index kw))
-
-fn :: arm row Catalog Int ArmWay Int => Row
-      arm row cat n w k =  Row ((of columns n (way_pats w)) map (p => plain pat cat p)) ((tarm_cond (way_of w)) != Nothing) k (way_arm w) (way span w)
-
--- The patterns of an arm, one for each value matched: one pattern over several values (a sequence
--- of parameters bound at once) is the pattern of the tuple of those values.
-fn :: of columns Int [TPat] => [TPat]
-      of columns n (p:[]) =  (n, tp_is p) ->
-        | (1, _) => [p]
-        | (_, TPTuple ps) => ps
-        | otherwise => (int range 0 n []) map (_ => any of p)
-      of columns _ ps =  ps
+      written in error es arms =  list any es (x => (tx_ty x) == TError) or list any arms (a => list any (flat (tarm_ways a)) (p => has error pat p))
 
 -- ── A value no arm takes ──
 -- A guard block writes `otherwise`, a rule of its form that stage 4 says; the clauses are said at the

@@ -32,6 +32,7 @@ automated_in:
   - tests/runtime/run-dependents.sh
   - tests/runtime/run-stable.sh
   - tests/toolchain/so_refuses_arch_and_idem_errors.sh
+  - tests/cases/tensors/a_group_read_at_a_width_its_bytes_do_not_fill_fails.ridgun
 ---
 # TS-COMP-034 — Processor operations (`arch ::`)
 

@@ -69,6 +69,7 @@ fn :: format said (String, String) => FormatDone
 
 -- ── `stable info` ──
 
+-- What `stable info` prints of a project; it changes nothing and ends with 0.
 fn :: show project Project => Int
       show project p =
         log section "Project Info (build.ridgun)"

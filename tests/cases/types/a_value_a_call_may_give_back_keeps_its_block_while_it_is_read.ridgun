@@ -1,0 +1,78 @@
+-- @tests TS-COMP-070
+-- aspect: memory
+-- A value a built-in may give back, or hold in what it gives, has more than one holder after the call: its block is not used again for the next value of its size
+-- while the one given back is read (16 R13, FR-COMP-047). The value given for a list too short, by `list nth or` and `list last or`, in the function that makes it and
+-- through one that is only lent it; the item put before a list; a list joined to an empty one.
+-- expect-output:
+--   spare [3, 4] next [8]
+--   spare [3, 4] next [8]
+--   spare [3, 4] next [8]
+--   spare [3, 4] next [8]
+--   spare [3, 4] next [8]
+--   0 of 5000 otherwise
+
+type Box = Box [Int] String
+
+fn :: main => ()
+      main =
+        none = boxes 0
+        ways = [(k => by place none k), (k => by end none k), (k => through none k), (k => put first none k), (k => joined none k)]
+        ways map (w => echo (shown (w 3))) -> ()
+        wrong = ways map (w => list len ((upto 1000 []) filter (k => (shown (w k)) != "spare [{k}, {k + 1}] next [{k + 5}]")))
+        echo "{wrong fold (acc n => acc + n) 0} of {1000 * (list len ways)} otherwise"
+
+fn :: upto Int [Int] => [Int]
+      upto 0 acc =  acc
+      upto n acc =  upto (n - 1) ([n] :: acc)
+
+fn :: boxes Int => [Box]
+      boxes n =
+        | n <= 0 => []
+        | otherwise => [Box [n] "here"] :: (boxes (n - 1))
+
+fn :: shown [Box] => String
+      shown bs =  str join (bs map (b => told b)) " "
+
+fn :: told Box => String
+      told (Box xs s) =  "{s} {xs}"
+
+-- The box made last is of the size of the one let go before it: were the block of that one taken for free, both would be this one.
+fn :: by place [Box] Int => [Box]
+      by place bs k =
+        spare = Box [k, k + 1] "spare"
+        kept = list nth or bs 0 spare
+        next = Box [k + 5] "next"
+        [kept, next]
+
+fn :: by end [Box] Int => [Box]
+      by end bs k =
+        spare = Box [k, k + 1] "spare"
+        kept = list last or bs spare
+        next = Box [k + 5] "next"
+        [kept, next]
+
+fn :: through [Box] Int => [Box]
+      through bs k =
+        spare = Box [k, k + 1] "spare"
+        kept = found bs 3 spare
+        next = Box [k + 5] "next"
+        [kept, next]
+
+fn :: found [Box] Int Box => Box
+      found bs n d =
+        | n <= 0 => list nth or bs n d
+        | otherwise => found bs (n - 1) d
+
+fn :: put first [Box] Int => [Box]
+      put first bs k =
+        spare = Box [k, k + 1] "spare"
+        row = spare : bs
+        next = Box [k + 5] "next"
+        row :: [next]
+
+fn :: joined [Box] Int => [Box]
+      joined bs k =
+        spare = Box [k, k + 1] "spare"
+        row = [spare] :: bs
+        next = Box [k + 5] "next"
+        row :: [next]

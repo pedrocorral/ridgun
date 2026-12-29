@@ -20,12 +20,6 @@ import common.compose
 import common.target
 import middle.lower.mir
 import middle.lower.mprogram
-import middle.opt.callgraph
-
--- The forms a body may have and still be opened at its calls (16 OPT-001: a leaf, a tuple given
--- back, the step of a list): the one number this pass reads.
-fn :: open bound => Int
-      open bound =  32
 
 -- What a copy reads: the number of its site, the join its result goes to (none at a call in the
 -- last place), and the type of that result.
@@ -39,11 +33,6 @@ type OpenEnv = oe_open: KeyMap Int (), oe_set: Maybe [FeatureMask]
 -- The function f with each call that may be opened replaced by a copy of what it calls.
 fn :: calls opened MProgram OpenEnv MFn => MFn
       calls opened p e f =  f with mfn_body = first of pair (copies made p e (mfn_body f) (free site f))
-
--- Whether a call of a function may be opened, by its row: it is in no cycle, with others or alone, its body is
--- small, and it is not the entry of a round that knows what was asked (16 R19).
-fn :: openable row Bool FnNames => Bool
-      openable row cyclic row =  not cyclic and (fnn_size row) <= (open bound) and not (fnn_asks row)
 
 -- One walk of a body: each call that may be opened becomes its copy; `n` numbers the sites.
 fn :: copies made MProgram OpenEnv MBody Int => MBody Int
@@ -86,6 +75,10 @@ fn :: copies of other MProgram OpenEnv (Maybe MBody) Int => (Maybe MBody) Int
         inside, k = copies made p e x n
         (Some inside, k)
       copies of other _ _ Nothing n =  (Nothing, n)
+
+-- Whether function f still calls one that may be opened: a function value given to a function opened is called by its name from then on.
+fn :: calls left MProgram OpenEnv MFn => Bool
+      calls left p e f =  list any (m sites (mfn_body f) (b => calls here b)) (m => list len (maybe list (may open p e m)) > 0)
 
 -- The function of a name, when a call of it may be opened.
 fn :: may open MProgram OpenEnv MName => Maybe MFn
@@ -138,4 +131,3 @@ fn :: copied under Copy Instead MBody => MBody
 
 fn :: copy param Copy (MPlace, MType) => MPlace MType
       copy param c (q, t) =  (place under (cp_site c) q, t)
-

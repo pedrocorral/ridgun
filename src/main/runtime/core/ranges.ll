@@ -33,6 +33,8 @@
 ; range it waits for after it took what it runs, so along such a ring each range would be younger than the one before.
 ; ============================================================
 
+declare i64 @rg_at_oldest_turns()
+declare i64 @rg_at_ranges()
 declare i64 @rg_alloc(i64)
 declare i64 @rg_ld(i64)
 declare void @rg_st(i64, i64)
@@ -70,12 +72,14 @@ declare void @rg_wait_end()
 declare void @rg_places_called()
 declare i64 @rg_look_ns()
 declare i64 @rg_word_place(ptr)
+declare i64 @rg_limit_here()
+declare void @rg_limit_set(i64)
 
 ; The threads that may have ranges on their lists (threads.ll, "Lists of threads").
 @rg_offering = global [4 x i64] zeroinitializer
 
-; The bytes of a range: the count of its holders, which lies before the first word of every value, and its words 0 to 104.
-define internal i64 @rg_range_bytes() alwaysinline { ret i64 120 }
+; The bytes of a range: the count of its holders, which lies before the first word of every value, and its words 0 to 112.
+define internal i64 @rg_range_bytes() alwaysinline { ret i64 128 }
 
 ; The words of the record of a take, 0 to 64: whoever runs one has room for them in its own call.
 define i64 @rg_take_words() alwaysinline { ret i64 9 }
@@ -114,7 +118,8 @@ define internal i64 @rg_ranges_lock(i64 %r) alwaysinline {
 define internal void @rg_oldest_changed(i64 %r, i64 %c) alwaysinline {
   %oa = add i64 %r, 152
   call void @rg_put_seen(i64 %oa, i64 %c)
-  %wa = add i64 %r, 496
+  %at1 = call i64 @rg_at_oldest_turns()
+  %wa = add i64 %r, %at1
   %wp = inttoptr i64 %wa to ptr
   %w = load atomic i64, ptr %wp monotonic, align 8
   %odd = or i64 %w, 1
@@ -222,13 +227,17 @@ entry:
   %w = icmp eq i64 %wv, %yes
   %wx = zext i1 %w to i64
   call void @rg_st(i64 %xa, i64 %wx)
+  %lima = add i64 %c, 112
+  %lim = call i64 @rg_limit_here()
+  call void @rg_st(i64 %lima, i64 %lim)
   call void @rg_live_add(i64 1)
   %me = call i64 @rg_record_here()
   %lock = call i64 @rg_ranges_lock(i64 %me)
   call void @rg_lock(i64 %lock)
   call void @rg_range_linked(i64 %me, i64 %c)
   call void @rg_unlock(i64 %lock)
-  call void @rg_records_put(ptr @rg_offering, i64 136, i64 %me, i1 false)
+  %at2 = call i64 @rg_at_ranges()
+  call void @rg_records_put(ptr @rg_offering, i64 %at2, i64 %me, i1 false)
   call void @rg_places_shown(i64 %me)
   ret i64 %c
 }
@@ -490,7 +499,8 @@ done:
   ret void
 }
 
-; The places of the take t are done: the function of its range runs on them. The function is the range's, which lives until the take has ended.
+; The places of the take t are done: the function of its range runs on them. The function is the range's, which lives until the take has ended. While they are
+; done the limit in force is that of the thread of the range (word 112), whose `with timeout` they stand in; then that of this thread is again.
 define void @rg_take_run(i64 %t) {
   %c = call i64 @rg_ld(i64 %t)
   %fa = add i64 %c, 8
@@ -501,7 +511,12 @@ define void @rg_take_run(i64 %t) {
   %e = call i64 @rg_ld(i64 %ea)
   %av = call i64 @rg_int(i64 %a)
   %ev = call i64 @rg_int(i64 %e)
+  %own = call i64 @rg_limit_here()
+  %lima = add i64 %c, 112
+  %lim = call i64 @rg_ld(i64 %lima)
+  call void @rg_limit_set(i64 %lim)
   %r = call i64 @rg_apply2(i64 %f, i64 %av, i64 %ev)
+  call void @rg_limit_set(i64 %own)
   %d = call i64 @rg_drop(i64 %r)
   ret void
 }
@@ -601,8 +616,8 @@ no:
 
 ; range ended (r): every place of the range r is done, and r may go (borrowed). Its thread, which has taken places of it until none was left,
 ; waits here for those others took. Until then it does what they have offered since; with none of that on offer it looks, as a worker does
-; (`rg_look_ns`), for as long as a sleep and a wake cost and a processor is left for it, its processor given at each turn to any thread that waits for one, and then sleeps: places
-; done sooner end before it would have slept, and others cost it no more than twice the least. While it looks it is at work no more, so the word of the pool tells those threads that somebody would take.
+; (`rg_look_ns`), for a bounded time and while a processor is left for it, its processor given at each turn to any thread that waits for one, and then sleeps: places
+; done sooner end before it would have slept. While it looks it is at work no more, so the word of the pool tells those threads that somebody would take.
 define i64 @rg_range_ended(i64 %c) {
 entry:
   %words = call i64 @rg_take_words()
@@ -764,7 +779,8 @@ no:
 
 ; Whether any thread has: asked of each on the list of those with ranges, under the lock of that list, which a thread with ranges is always on.
 define i1 @rg_places_on_offer() {
-  %r = call i64 @rg_records_find(ptr @rg_offering, i64 136, ptr @rg_shows_places)
+  %at3 = call i64 @rg_at_ranges()
+  %r = call i64 @rg_records_find(ptr @rg_offering, i64 %at3, ptr @rg_shows_places)
   %some = icmp ne i64 %r, 0
   ret i1 %some
 }

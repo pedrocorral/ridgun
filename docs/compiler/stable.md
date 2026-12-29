@@ -106,7 +106,6 @@ What a project builds: its programs and its library, for this machine or for ano
 | `programs in folders` | 33 | The programs of the folders below the sources that have a `main`. |
 | `program named` | 36 | The program of a name: its entry is `<sources>/<name>/main`. |
 | `BuildFor` | 42 | Where a build is for: this machine, or another by its name. |
-| `machines` | 45 | The machines `stable build all-targets` builds for. |
 | `ending for` | 48 | The end of the name of a program on the machine it is for: `.exe` for Windows. |
 | `words for` | 54 | The words of `ridgunc build` that say the machine. |
 | `said machine` | 58 | The machine as a message says it; nothing for this one. |
@@ -132,7 +131,6 @@ What a project builds: its programs and its library, for this machine or for ano
 | `install` | 200 | Every program of the output folder goes to `bin/`, and to `~/.local/bin` unless a link has its name there. |
 | `is program` | 210 | Whether a file may be run by its owner. |
 | `install file` | 213 | A program put in `bin/`, and in the folder of programs of the user unless a link has its name there. |
-| `file put in place` | 220 | The old file goes first: a program that runs cannot be written over. |
 | `clean` | 227 | Takes away what a build leaves in the output folder. |
 | `is left by build` | 233 | Whether the name of a file is one of those a build leaves. |
 
@@ -220,7 +218,6 @@ The packages of a project (ADR-0003): `build.ridgun` lists their names, `omni` i
 | `is newest` | 131 | Whether a bundle is the newest of its name beside it. |
 | `bundle name` | 135 | The name of a bundle without its ending. |
 | `add package` | 141 | The build file takes the name once the package is ready, so an addition that fails leaves it as it was. |
-| `package added` | 149 | A package put in the list of the build file. |
 | `write packages` | 156 | Only the bytes of the list change, where the compiler read it (FR-TOOL-007 point 4); a file without the list gets its declaration at the end. |
 | `packages declaration` | 168 | The declaration of a list of packages, for a build file that has none. |
 | `DevLink` | 176 | A link of a developer: the package and the folder it is built from. |

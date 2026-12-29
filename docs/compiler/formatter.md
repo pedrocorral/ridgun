@@ -8,4 +8,4 @@ Up to 1.1.68.57 the file was a formatter of its own (97 functions): a scanner of
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `format ridgun source` | 20 | The formatted text of a source, read as the file of number 0 (`File 0`), with the diagnostics of its reading (`Out String`, `give`). | Linear: the reader and the print are each one pass (tests/runtime/run-print.sh measures them by the rule of growth). |
+| `format ridgun source` | 20 | The formatted text of a source read alone, as the entry (`entry file`), with the diagnostics of its reading. | Linear: the reader and the print are each one pass (tests/runtime/run-print.sh measures them by the rule of growth). |

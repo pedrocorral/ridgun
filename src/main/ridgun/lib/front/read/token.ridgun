@@ -13,6 +13,7 @@
 module :: token
 
 import common.span
+import common.names
 
 -- `TWord`: a word that starts with a small letter or `_` (`map`, `x1`, `m.name`); `TName`: one that
 -- starts with a capital (`Some`, `True`). `TNum v`: a whole number and its value, its unit applied
@@ -26,7 +27,29 @@ import common.span
 -- starts, where its next element starts, where it ends. `TCut`: made by the layout where a line
 -- cuts a group: the line before ends where the group could end, and its closer does not come
 -- (FR-COMP-041 point 10); it ends what is read there, as the next element of a part does.
-type TokKind = TWord | TName | TNum Int | TNumMin | TReal | TRaw | TTextOpen | TTextPart String | TCodeOpen | TCodeClose | TTextClose | TMark Int | TOpenParen | TCloseParen | TOpenBracket | TCloseBracket | TNewLine | TComment | TBad | TOpen | TNext | TCut | TClose
+type TokKind = TWord
+             | TName
+             | TNum Int
+             | TNumMin
+             | TReal
+             | TRaw
+             | TTextOpen
+             | TTextPart String
+             | TCodeOpen
+             | TCodeClose
+             | TTextClose
+             | TMark Int
+             | TOpenParen
+             | TCloseParen
+             | TOpenBracket
+             | TCloseBracket
+             | TNewLine
+             | TComment
+             | TBad
+             | TOpen
+             | TNext
+             | TCut
+             | TClose
 
 type Token = tok_kind: TokKind, tok_span: Span
 
@@ -53,6 +76,7 @@ fn :: closes kind TokKind TokKind => Bool
       closes kind TCodeOpen TCodeClose =  True
       closes kind _ _ =  False
 
+-- Whether a token opens or closes something, for the off-side rule.
 fn :: nest of TokKind => Nest
       nest of k =  k ->
         | TWord => Flat
@@ -79,6 +103,7 @@ fn :: nest of TokKind => Nest
         | TCut => NextPart
         | TClose => ClosesPart
 
+-- What each token is to the lines of its file.
 fn :: line part of TokKind => LinePart
       line part of k =  k ->
         | TWord => Code
@@ -105,6 +130,7 @@ fn :: line part of TokKind => LinePart
         | TCut => Code
         | TClose => Code
 
+-- The row of a mark in the table of marks.
 fn :: mark row of TokKind => Maybe Int
       mark row of k =  k ->
         | TWord => Nothing
@@ -131,6 +157,7 @@ fn :: mark row of TokKind => Maybe Int
         | TCut => Nothing
         | TClose => Nothing
 
+-- What each token is inside a text in double quotes.
 fn :: text part of TokKind => InText
       text part of k =  k ->
         | TWord => NotOfText
@@ -156,3 +183,42 @@ fn :: text part of TokKind => InText
         | TNext => NotOfText
         | TCut => NotOfText
         | TClose => NotOfText
+
+-- The bytes of the token `t` of the source `src`.
+fn :: bytes of String Token => String
+      bytes of src t =  source at src (tok_span t)
+
+-- Whether the token `t` of the source is written `w`: read in the source, where most words differ in
+-- their length, with no text made of it.
+fn :: is written String Token String => Bool
+      is written src t w =
+        from = span_from (tok_span t)
+        (span_to (tok_span t)) - from == (str len w) and written from src from w 0 (str len w)
+
+-- The bytes between the first and the last byte of a token: a text in single quotes, without them.
+fn :: inside quotes String Token => String
+      inside quotes src t =  source at src ((tok_span t) with span_from = (span_from (tok_span t)) + 1, span_to = (span_to (tok_span t)) - 1)
+
+-- True when the last part of a word, after its last `.`, starts with a capital: `d.Config` is a
+-- name written with its module. A word has a letter after each of its points (`word end`).
+fn :: spells a type String Token => Bool
+      spells a type src t =  last part capital src (span_from (tok_span t)) ((span_to (tok_span t)) - 1)
+
+-- The questions of nesting, each read from the nest of the kind (front/read/token, `nest of`).
+fn :: is end kind TokKind => Bool
+      is end kind k =  (nest of k) ->
+        | OpensGroup => False
+        | ClosesGroup => True
+        | OpensPart => False
+        | NextPart => True
+        | ClosesPart => True
+        | Flat => False
+
+fn :: is open kind TokKind => Bool
+      is open kind k =  (nest of k) ->
+        | OpensGroup => True
+        | ClosesGroup => False
+        | OpensPart => True
+        | NextPart => False
+        | ClosesPart => False
+        | Flat => False

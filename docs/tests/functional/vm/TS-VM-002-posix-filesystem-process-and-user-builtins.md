@@ -14,6 +14,7 @@ automated_in:
   - tests/cases/runtime/sys_hasenv_tells_an_empty_variable_from_an_unset_one.ridgun
   - tests/runtime/run-hasenv.sh
   - tests/cases/runtime/users_groups_shell_and_ids.ridgun
+  - tests/cases/files/an_error_of_a_path_has_one_number_on_every_target.ridgun
 ---
 # TS-VM-002 — POSIX filesystem, process and user builtins
 
@@ -47,6 +48,8 @@ automated_in:
 - beyond the criteria → the cases prove behaviour of the "Functional Specification" of FR-VM-002 that no criterion states: `sys mkdir` makes parent folders (`sys_mkdir_makes_the_parent_folders.ridgun`); the exit codes of `sys exec` (signal, 127, `PATH`, environment), `sys pipe`, `sys waitpid`, `sys chmod` (`processes_exec_wait_pipe_kill_and_chmod.ridgun`); `sys execve` gives `-errno` for a missing program (`execve_passes_the_whole_argv.ridgun`); the user and group builtins of section 3 and `shell exec` (`users_groups_shell_and_ids.ridgun`).
 
 Not proven by an automated test of this TS (builtins of the Statement that no case calls): `file lstat`, `sys chdir`, `sys getcwd`, `sys setgroups`, `sys read pass`.
+
+- beyond the criteria → the files of users, groups, hosts and servers of names are read whole, however long: `tests/runtime/run-system-files.sh`, at three sizes, the last over 1 MiB.
 
 ## Not covered here (to avoid duplication)
 - see TS-VM-003 for TCP sockets (FR-VM-003).

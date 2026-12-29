@@ -15,12 +15,14 @@ import common.id
 import common.span
 
 -- The kind of an error of the program: of its writing, of what a name may see, of its types.
-type ErrKind = ErrSyntax | ErrVisibility | ErrType
+-- The kinds of an error of the program. `ErrSize`: it asks more than its target has.
+type ErrKind = ErrSyntax | ErrVisibility | ErrType | ErrSize
 
 -- Every diagnostic stops the build: no stage gives a warning. `Internal`: an internal error of the stage
 -- named. `Breaks`: the source breaks a rule the compiler
 -- keeps for its own code (01 §9, read by `ridgunc lint`); `diag_code` names the rule.
-type Severity = Error ErrKind | Breaks | Internal String
+-- `ByTool`: a tool outside the compiler, named, was not found, failed, or gave what cannot be taken.
+type Severity = Error ErrKind | Breaks | Internal String | ByTool String
 
 -- A place and what it adds to a diagnostic ("the other definition is here").
 type Note = Note Span String
@@ -57,6 +59,14 @@ fn :: breaks at String Span String => Diag
 fn :: ice String Span String => Diag
       ice stage at msg =  Diag (Internal stage) "" at "" msg []
 
+-- A program that asks more than its target has. The program as a whole is at fault, so it stands at no place of a source.
+fn :: too large String => Diag
+      too large msg =  error at ErrSize nowhere "" msg
+
+-- What a tool outside the compiler did, or did not: its name, then what is wrong.
+fn :: tool fault String String => Diag
+      tool fault name msg =  Diag (ByTool name) "" nowhere "" msg []
+
 -- The most items of a list a diagnostic writes for a person. Each list of names or words a diagnostic writes is the first
 -- of them, in their order, up to this number, then how many more there are (02, "Diagnostics"): its line can be read, and
 -- does not grow with the program.
@@ -87,8 +97,14 @@ fn :: in quotes String => String
 -- A span whose file is not in the table is itself an internal error, and is said as one.
 fn :: lines (KeyMap Int SourceText) Diag => [String]
       lines files d =
-        head = (severity words (diag_severity d)) + (code words (diag_code d)) + " at " + (place said files (diag_span d)) + (holder words (diag_holder d)) + ": " + (diag_text d)
+        head = (severity words (diag_severity d)) + (code words (diag_code d)) + (spot words files (diag_span d)) + (holder words (diag_holder d)) + ": " + (diag_text d)
         [head] :: ((diag_notes d) map (n => note line files n))
+
+-- Where it stands; nothing of what stands at no place of a source.
+fn :: spot words (KeyMap Int SourceText) Span => String
+      spot words files at =
+        | at == nowhere => ""
+        | otherwise => " at " + (place said files at)
 
 fn :: note line (KeyMap Int SourceText) Note => String
       note line files (Note at msg) =  "  note at " + (place said files at) + ": " + msg
@@ -97,8 +113,10 @@ fn :: severity words Severity => String
       severity words (Error ErrSyntax) =  "syntax error"
       severity words (Error ErrVisibility) =  "visibility error"
       severity words (Error ErrType) =  "type error"
+      severity words (Error ErrSize) =  "size error"
       severity words Breaks =  "breaks rule"
       severity words (Internal stage) =  "internal error of the compiler in " + stage
+      severity words (ByTool name) =  "error outside the compiler in " + name
 
 fn :: code words String => String
       code words "" =  ""

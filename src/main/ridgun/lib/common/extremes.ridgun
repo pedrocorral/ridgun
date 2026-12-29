@@ -15,3 +15,6 @@ fn :: greater of Int Int => Int
       greater of a b =
         | a < b => b
         | otherwise => a
+
+fn :: hashed [Int] => Int
+      hashed xs =  xs fold (h x => (h * 1000003 + x) % 1073741789) 17

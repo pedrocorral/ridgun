@@ -1,0 +1,13 @@
+-- @tests TS-COMP-017
+-- aspect: errors
+-- In a pattern a constructor stands before its parts (FR-COMP-014 AC-5): one written after a part is refused where it stands.
+-- expect-build-error: a constructor stands before its parts: 'Has' is written after a value
+
+type Probe = Has Int | Lacks
+
+fn :: kind Probe => Int
+      kind (1 Has) =  1
+      kind _ =  0
+
+fn :: main => ()
+      main =  echo (kind (Has 1))

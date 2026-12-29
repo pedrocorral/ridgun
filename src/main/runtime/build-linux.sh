@@ -5,9 +5,9 @@
 #   sh src/main/runtime/build-linux.sh x86_64|arm64 [out.o]
 #   sh src/main/runtime/build-linux.sh --module
 #   sh src/main/runtime/build-linux.sh --check
-# With --module it writes, for each processor, the object as text in a generated module of src/main/ridgun/lib/back/runtime: the build
-# by LLVM gives that of x86-64 to `ld`, and the compiler reads the others as objects and links them itself (back/out/relocatable,
-# back/out/link). With --check it writes nothing in the tree and fails when a module is not the one the IR gives.
+# With --module it writes, for each processor, the object as text in a generated module of src/main/ridgun/lib/back/runtime: the
+# compiler reads it as an object and links it with the parts of the program itself (back/out/relocatable, back/out/link).
+# With --check it writes nothing in the tree and fails when a module is not the one the IR gives.
 set -eu
 here=$(dirname "$0")
 tmp=$(mktemp -d)

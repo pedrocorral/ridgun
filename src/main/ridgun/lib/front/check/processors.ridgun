@@ -20,15 +20,15 @@ import common.builtins
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.types
-import front.meaning.sigs
 import front.check.typed
-import front.meaning.dump
 import front.meaning.spelling
+import front.meaning.signing
 import common.target
 
 -- The words of the elements of a group, as the symbols of their types, each with its bits.
 type Groups = groups_elements: [(Sym, Int)], groups_int: Maybe Sym
 
+-- What is said of the functions written for one processor.
 fn :: arch faults Rows Signed SymNames [TFn] => [Diag]
       arch faults r sd name fs =
         gs = Groups (flat ((group elements) map (w => group typed r w))) (int type of r)
@@ -163,6 +163,7 @@ fn :: portable faults SymNames TFn Decl [Variant] => [Diag]
 fn :: instruction faults Rows Groups SymNames TFn [Variant] => [Diag]
       instruction faults r gs name f vs =  t sites (tfn_body f) (e => instruction fault r gs name f vs e)
 
+-- A processor instruction written outside a variant, or in one that does not have it.
 fn :: instruction fault Rows Groups SymNames TFn [Variant] TExpr => [Diag]
       instruction fault r gs name f vs e =  (tx_is e) ->
         | TECall s _ args => (called instruction r s) ->
@@ -240,6 +241,7 @@ fn :: called instruction Rows Sym => Maybe String
 fn :: lack faults Rows SymNames (TFn => String) RTarget [TFn] => [Diag]
       lack faults r words holder tg fs =  fs fold (acc f => acc :: (t sites (tfn_body f) (e => call lacked r words (holder f) tg e))) []
 
+-- A use of a built-in the target does not have.
 fn :: call lacked Rows SymNames String RTarget TExpr => [Diag]
       call lacked r words holder tg e =  (tx_is e) ->
         | TECall s _ _ => row lacked r words holder tg e s

@@ -7,7 +7,7 @@ The types of the language as the compiler holds them (03 §3): `Type`, `Dim`, `S
 | Function | Line | What it does | Notes |
 |---|---|---|---|
 | `Type` | 26 | `TCon`: a type symbol and its arguments (`Int`, `[A]` by the symbol of lists, `Maybe Int`, a record, a union). `TFun`: the parameters and the result. `TTensor`: the tensor type (`Tensor`, `Tensor_GPU`), the element and the shape. `TVar k`: variable k of the signature in hand, fixed in its body. `TMeta`: an unknown, solved at stage 5. `TError`: the type of what could not be read, said once where it was made. |  |
-| `with args` | 30 | A type of a declaration of a type with its variables the arguments given: variable j is argument j; one past them, written in the declaration with no argument, is what `past` gives. | 1.1.68.165 |
+| `with args` | 30 | A type of a declaration of a type with its variables the arguments given: variable j is argument j; one past them, written in the declaration with no argument, is what `past` gives. | — |
 | `inner types` | 45 | The types directly inside a type, in the order they are written: the `kids` of the walk of a type (03 §9). The dimensions of a tensor are no types; `sizes in` reads them. | |
 | `is tensor type` | 57 | Whether a type is a tensor. | Here, the home of `Type`, since the solver (`values met`) and the typed tree both read it; it was in front/check/typed.ridgun. |
 | `Dim` | 71 | A dimension of a tensor: a size, variable k of the signature (`Tensor[U32 * n]`), an unknown size, solved at stage 5 as a type is (05, Shapes), or a size the program knows only when it runs (what stage 5 leaves of an unknown size nothing fixes). |  |
@@ -19,5 +19,16 @@ The types of the language as the compiler holds them (03 §3): `Type`, `Dim`, `S
 | `dim at` | 103 | The size of the axis at a place; one the run knows where the type writes no axis there. | 1.1.68.174 |
 | `shape mapped` | 108 | — |  |
 | `Sig` | 118 | A signature: the types of the parameters, the type of a last parameter that takes all that follows (`T...`), the result (several results are one tuple), the number of its variables, and the types a variable may be when the registry writes that its place is one of several types (a variable with no set may be any type). |  |
+| `common sets` | 121 | The common part of two sets of types; with no set on the other unknown, the first set. | — |
+| `holds error` | 125 | Whether a type holds the error type at any depth. | — |
+| `crossing part` | 138 | A part that a value that crosses does not share: a tensor; and one whose type does not say what it holds, a parameter or a function (what it captured). | — |
+| `is function` | 151 | A function the body cannot see: one held by a local, given to it or made by it, may be called where it goes. | — |
+| `meta here` | 156 | The unknown a type is. | — |
+| `written sizes` | 167 | The sizes a tensor type writes, when it writes them all. | — |
+| `dim written` | 172 | — | — |
+| `local type` | 176 | The type variable that stands for the type of a local. | — |
+| `message params` | 179 | — | — |
+| `result twice` | 184 | — | — |
+| `type of parts` | 189 | Whether every value of a type has parts, `every` the declared types that say so. | — |
 
 Tests: src/test/ridgun/test core.ridgun (types checks), tests/runtime/run-core.sh.

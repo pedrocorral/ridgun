@@ -1,0 +1,92 @@
+-- @tests TS-COMP-070
+-- aspect: memory, neighbours
+-- case: a constructor with no parts, of a type where others have some, and a function that holds nothing are one block for the whole program: let go 60 times by the one owner of each value, and with them an empty list and an empty text, that block is not given to a value made after. A block let go is given again to a value of its size, the last first; so 100 texts of each size up to 2 100 bytes are made and kept, more of each than all that was let go, and then the value of no parts, the function, the empty list and the empty text are read
+-- source: FR-COMP-047; FINDINGS E1044
+-- expect-output:
+--   30 1890 60 60
+--   26300 27562400
+--   0 Bare 6 7 0 0
+--   26300 27562400
+
+module :: main
+
+type Held = Bare | Full Int String
+
+-- It calls itself, so it stays a call and its result is known to have one owner: it ends at n = 0 or 1.
+fn :: made Int => Held
+      made n =
+        | n > 1 => made (n - 2)
+        | n == 0 => Bare
+        | otherwise => Full 1 "{n}"
+
+fn :: weight Held => Int
+      weight Bare = 0
+      weight (Full n _) = n
+
+-- As `made`: it ends at n = 0 or 1.
+fn :: chosen Int => (Int => Int)
+      chosen n =
+        | n > 1 => chosen (n - 2)
+        | n == 0 => (x => x + 1)
+        | otherwise => (x => x + n)
+
+-- A value made and let go in each round: it ends at n = 0.
+fn :: values gone Int Int => Int
+      values gone 0 acc = acc
+      values gone n acc =
+        h = made n
+        values gone (n - 1) (acc + (weight h))
+
+-- A function made and let go in each round: it ends at n = 0.
+fn :: functions gone Int Int => Int
+      functions gone 0 acc = acc
+      functions gone n acc =
+        f = chosen n
+        functions gone (n - 1) (acc + (f n))
+
+-- An empty list got from a built-in, let go in each round: it ends at n = 0.
+fn :: lists gone Int Int => Int
+      lists gone 0 acc = acc
+      lists gone n acc =
+        xs = list drop [n] (1 + (n % 2))
+        lists gone (n - 1) (acc + (list len xs) + 1)
+
+-- An empty text got from a built-in, let go in each round: it ends at n = 0.
+fn :: texts gone Int Int => Int
+      texts gone 0 acc = acc
+      texts gone n acc =
+        t = str slice "ab" (n % 2) (n % 2)
+        texts gone (n - 1) (acc + (str len t) + 1)
+
+-- A text of n bytes: it ends when the text is long enough.
+fn :: grown String Int => String
+      grown t n =
+        | (str len t) >= n => str slice t 0 n
+        | otherwise => grown (t + t) n
+
+-- One hundred texts of each length from n down to 0 by 8, put before those kept: it ends at a length below 0.
+fn :: kept texts String Int Int [String] => [String]
+      kept texts big n k acc =
+        | n < 0 => acc
+        | k == 0 => kept texts big (n - 8) 100 acc
+        | otherwise => kept texts big n (k - 1) ([str slice big 0 n] :: acc)
+
+fn :: lengths [String] => Int
+      lengths ts = ts fold (acc t => acc + (str len t)) 0
+
+fn :: main => ()
+      main =
+        vs = values gone 60 0
+        fs = functions gone 60 0
+        ls = lists gone 60 0
+        ts = texts gone 60 0
+        echo vs fs ls ts
+        kept = kept texts (grown "abcdefgh" 2100) 2096 100 []
+        echo (list len kept) (lengths kept)
+        bare = made 2
+        same = chosen 2
+        other = chosen 1
+        none = list drop [1] 1
+        empty = str slice "ab" 1 1
+        echo (weight bare) bare (same 5) (other 6) (list len none) (str len empty)
+        echo (list len kept) (lengths kept)

@@ -10,19 +10,16 @@ module :: wording
 import common.id
 import common.span
 import common.map
+import common.names
 import front.meaning.declare
 import front.meaning.spelling
-import front.read.lexer
 import front.check.unify
 import front.check.typed
 import front.check.cover
 
--- A function as a diagnostic says what it stands in.
-fn :: written holder Rows Sym => String
-      written holder r s =  "function '{sym spelled (SymNames r AsWords) s}'"
-
+-- How the diagnostics of a function write its symbols, its locals and its holder.
 fn :: naming of Rows (KeyMap Int String) TFn => Naming
-      naming of r texts f =  Naming (SymNames r AsTemplate) (l => local written texts f l) (written holder r (tfn_sym f))
+      naming of r texts f =  Naming (SymNames r AsTemplate) (l => local written texts f l) (written holder (SymNames r AsWords) (tfn_sym f))
 
 -- A node as it is written in its file.
 fn :: source shown (KeyMap Int String) TExpr => String

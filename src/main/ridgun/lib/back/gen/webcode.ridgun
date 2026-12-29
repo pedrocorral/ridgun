@@ -1,0 +1,54 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/gen/webcode.ridgun
+-- The code of a program for WebAssembly as stage 10 hands it to stage 11 (07): its functions, and their places in the module of the runtime. It is to
+-- wasm what `object` is to a processor.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: webcode
+
+import common.map
+import back.gen.symbols
+import back.runtime.entries
+
+-- What the code of a function reads from the module it goes into: the index of each function by
+-- its symbol, the place in the table of each function by its symbol, the address of each datum by
+-- its symbol, the index of the type of a function of n words, the index of the global that holds the
+-- end of the stack in memory, which the runtime and the program share; the address of the record of the one thread, which is a
+-- datum of the runtime (pal/wasm32.ll); the table of the entries, which gives a name its text; and the rows of the words of
+-- marks of its functions (common/repr, `kinds row word`): the address place 0 of the table would have
+-- its row at, and the words of a row.
+type WasmNames =
+  wn_fns: KeyMap String Int
+  wn_table: KeyMap String Int
+  wn_data: KeyMap String Int
+  wn_types: KeyMap Int Int
+  wn_stack: Int
+  wn_record: Int
+  wn_marks: Int
+  wn_row: Int
+  wn_entries: Entries
+
+-- What the module of the runtime offers to the code of a program, whose places come after its own: how many types and how many functions
+-- it has, the index of each function it exports by a name, the first place of its table that is free, where its heap starts, the address of
+-- the record of the one thread, and the index of the global that holds the end of the stack.
+type WebOffer = wbo_types: Int, wbo_fns: Int, wbo_named: [(String, Int)], wbo_slots: Int, wbo_heap: Int, wbo_record: Int, wbo_stack: Int
+
+-- The places of a program in that module: what its code reads by name, how many words each type it adds takes, and its data with the
+-- address of the first.
+type WebPlaces = wbp_names: WasmNames, wbp_arities: [Int], wbp_data: [LinkData], wbp_base: Int
+
+-- What stage 10 gives of a program: its functions in their order, the start last, and the places they were written for.
+type WebCode = wbc_fns: [WasmFn], wbc_places: WebPlaces
+
+-- A function written: its name, the index of its type, its body; or the names it reaches that the
+-- module does not have.
+type WasmFn = WasmFn CodeName Int [Int] | WasmFault String
+
+-- The value of a symbol as a word: the place in the table of a function, the address of a datum.
+fn :: symbol value WasmNames CodeName => Maybe Int
+      symbol value wn n =
+        s = symbol text (wn_entries wn) n
+        (text map find (wn_table wn) s, text map find (wn_data wn) s) ->
+          | (Some k, _) => Some k
+          | (Nothing, found) => found

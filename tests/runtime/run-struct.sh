@@ -157,11 +157,11 @@ before=$(md5sum < order.ridgun)
 timeout 60 "$ridgunc" struct order.ridgun > order.out 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && cmp -s order.out order.expected; then ok "the fixture gives the expected order (shared functions before the first branch)"; else bad "fixture: status $rc, diff: $(diff order.expected order.out)"; fi
 if [ "$(md5sum < order.ridgun)" = "$before" ]; then ok "the file is the same after struct"; else bad "struct changed the file"; fi
-timeout 60 "$ridgunc" struct "$repo/src/main/ridgun/ridgunc/main.ridgun" > main.out 2>&1; rc=$?
+timeout 60 "$ridgunc" struct "$repo/src/main/ridgun/lib/driver/commandline.ridgun" > main.out 2>&1; rc=$?
 a=$(grep -n "^fn :: is ridgunc script " main.out | cut -d: -f1)
 b=$(grep -n "^fn :: strip script prefix " main.out | cut -d: -f1)
 c=$(grep -n "^fn :: strip runner args " main.out | cut -d: -f1)
-if [ "$rc" -eq 0 ] && [ -n "$a" ] && [ -n "$b" ] && [ -n "$c" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ]; then ok "main.ridgun: is ridgunc script, strip script prefix, strip runner args"; else bad "main.ridgun: status $rc, lines $a $b $c"; fi
+if [ "$rc" -eq 0 ] && [ -n "$a" ] && [ -n "$b" ] && [ -n "$c" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ]; then ok "commandline.ridgun: is ridgunc script, strip script prefix, strip runner args"; else bad "commandline.ridgun: status $rc, lines $a $b $c"; fi
 
 # ── errors: a `module ::` after a function, or two of them ──
 cat > modules.ridgun <<'RIDGUN_MODULES'

@@ -25,7 +25,7 @@ type Generator = ByLlvm | ByEncoder Processor | ByWasm
 -- their entries in the runtime (back/runtime/entries), and why.
 type Lack = Lack [String] String
 
--- Bits of one of the words of features the runtime finds (`cpu word`, found once at start): the
+-- Bits of one of the words of features the runtime finds (`rg_cpu_word`, found once at start): the
 -- mask holds when every one of its bits is set in that word. Word 0 is the same on every processor:
 -- bit 0, the variants of `arch` functions may run (not under `RIDGUN_CPU=2`, FR-COMP-034 point 4);
 -- bit k, the code of level k may run (FR-COMP-031 point 8: the levels of x86-64, 2 to 4, at most the
@@ -46,7 +46,17 @@ type CpuVersion = ver_level: Int, ver_needs: [FeatureMask], ver_features: [Strin
 -- WebAssembly), which the lanes of a group cross a call in (A189), and the rows it keeps in flight,
 -- which bound the width of a turn of a round over rows where no variant says `by` (16 R18,
 -- `turn width`; a target that runs no variant: one), and whether a program of it has threads.
-type RTarget = tg_name: String, tg_triple: String, tg_layout: String, tg_generators: [Generator], tg_lacks: [Lack], tg_versions: [CpuVersion], tg_processor: Maybe Processor, tg_part_bits: Int, tg_turn_rows: Int, tg_threads: Bool
+type RTarget =
+  tg_name: String
+  tg_triple: String
+  tg_layout: String
+  tg_generators: [Generator]
+  tg_lacks: [Lack]
+  tg_versions: [CpuVersion]
+  tg_processor: Maybe Processor
+  tg_part_bits: Int
+  tg_turn_rows: Int
+  tg_threads: Bool
 
 -- How a generator holds the lanes of a group (ASSUMPTIONS A186): LLVM as one value of a vector
 -- type, its instructions on all the lanes at once; the encoder and the WebAssembly writer as one
@@ -58,6 +68,16 @@ fn :: lanes held Generator => LanesHeld
         | ByLlvm => InVectors
         | ByEncoder _ => InWordSlots
         | ByWasm => InWordSlots
+
+-- Who reads the code of a generator before the machine runs it: a tool that works out what its words are worth, or nobody. `opt` does it for
+-- LLVM; a module of WebAssembly is compiled by the engine that runs it. The code of an encoder runs as it is written.
+type CodeReader = ReadByTool | ReadByNone
+
+fn :: code reader Generator => CodeReader
+      code reader g =  g ->
+        | ByLlvm => ReadByTool
+        | ByEncoder _ => ReadByNone
+        | ByWasm => ReadByTool
 
 -- What a register holds: a whole word, or the bits of a Real, which its operations read there.
 type RegKind = ForWord | ForReal
@@ -185,29 +205,44 @@ fn :: wasi wasm => RTarget
 -- A target as the command line names it: the name it is shown by, its other names, and its row, or
 -- none for a target not completed yet ("not supported yet"). One table: the rows a name stands for
 -- and the names a refusal lists are read from it.
-type TargetName = TargetName String [String] (Maybe RTarget)
+-- `system`: the one a program for it runs on, when the target is how programs of that system are built; none for a second way of one
+-- (x86_64-elf) and for no system of its own (wasm32).
+type TargetName = TargetName String [String] (Maybe SysOs) (Maybe RTarget)
 
 fn :: names table => [TargetName]
-      names table =  [TargetName "x86_64-linux" ["x86_64", "linux"] (Some (linux x86)), TargetName "x86_64-elf" ["x86_64-linux-pure"] (Some (linux x86 encoder)), TargetName "wasm32" ["wasm"] (Some (wasi wasm)), TargetName "arm64-linux" ["arm64", "aarch64", "aarch64-linux"] Nothing, TargetName "x86_64-macos" ["macos-x86_64", "macos", "darwin"] Nothing, TargetName "arm64-macos" ["macos-arm64", "aarch64-macos", "apple-silicon"] Nothing, TargetName "x86_64-windows" ["windows-x86_64", "windows", "win64", "pe64"] Nothing, TargetName "arm64-windows" ["windows-arm64", "aarch64-windows"] Nothing]
+      names table =  [TargetName "x86_64-linux" ["x86_64", "linux"] (Some Linux) (Some (linux x86)), TargetName "x86_64-elf" ["x86_64-linux-pure"] Nothing (Some (linux x86 encoder)), TargetName "wasm32" ["wasm"] Nothing (Some (wasi wasm)), TargetName "arm64-linux" ["arm64", "aarch64", "aarch64-linux"] (Some Linux) Nothing, TargetName "x86_64-macos" ["macos-x86_64", "macos", "darwin"] (Some MacOS) Nothing, TargetName "arm64-macos" ["macos-arm64", "aarch64-macos", "apple-silicon"] (Some MacOS) Nothing, TargetName "x86_64-windows" ["windows-x86_64", "windows", "win64", "pe64"] (Some Windows) Nothing, TargetName "arm64-windows" ["windows-arm64", "aarch64-windows"] (Some Windows) Nothing]
 
 -- The targets a name stands for: one, or none.
 fn :: named by String => [TargetName]
       named by w =  names table filter (t => answers to t w)
 
 fn :: answers to TargetName String => Bool
-      answers to (TargetName n others _) w =  n == w or list contains others w
+      answers to (TargetName n others _ _) w =  n == w or list contains others w
 
 fn :: name row TargetName => Maybe RTarget
-      name row (TargetName _ _ row) =  row
+      name row (TargetName _ _ _ row) =  row
 
 fn :: shown name TargetName => String
-      shown name (TargetName n _ _) =  n
+      shown name (TargetName n _ _ _) =  n
 
 -- The row a name stands for.
 fn :: row named String => Maybe RTarget
       row named w =  (named by w) ->
         | (t:_) => name row t
         | [] => Nothing
+
+fn :: name system TargetName => Maybe SysOs
+      name system (TargetName _ _ os _) =  os
+
+-- The system a program built for a name runs on.
+fn :: system named String => Maybe SysOs
+      system named w =  (named by w) ->
+        | (t:_) => name system t
+        | [] => Nothing
+
+-- The names a program is built for once for each system and processor.
+fn :: machine names => [String]
+      machine names =  (names table filter (t => name system t != Nothing)) map (t => shown name t)
 
 -- What the build says of a name no row stands for: a target not completed yet, or no target.
 fn :: refusal String => String
@@ -256,6 +291,33 @@ fn :: part rights LoadPart => Int
 fn :: stack rights => Int
       stack rights =  6
 
+-- The types of the sections of a file (the ELF specification): bytes, names with their places, texts, places where an address goes, zeros
+-- the file does not hold.
+fn :: progbits type => Int
+      progbits type =  1
+
+fn :: symtab type => Int
+      symtab type =  2
+
+fn :: strtab type => Int
+      strtab type =  3
+
+fn :: rela type => Int
+      rela type =  4
+
+fn :: nobits type => Int
+      nobits type =  8
+
+-- What a section says of itself: it is written, it is in memory when the program runs, it is run.
+fn :: write flag => Int
+      write flag =  1
+
+fn :: alloc flag => Int
+      alloc flag =  2
+
+fn :: exec flag => Int
+      exec flag =  4
+
 -- How far apart the parts of an executable stand, so that no page of the system holds two of them, which rights are given to
 -- whole: the largest page a system of the processor has. That is 4096 bytes on x86-64; on ARM64 the system is built for pages of
 -- 4, 16 or 64 KiB, and loads no file whose parts stand closer than its own.
@@ -263,3 +325,9 @@ fn :: page bytes Processor => Int
       page bytes c =  c ->
         | OnX64 => 4096
         | OnArm64 => 65536
+
+-- The number of a condition that holds when a comparison is what `truth` says: a condition and its opposite differ in the low
+-- bit, on x86-64 and on ARM64.
+fn :: condition said Int Bool => Int
+      condition said cc True =  cc
+      condition said cc False =  cc xor 1

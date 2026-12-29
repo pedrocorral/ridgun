@@ -44,7 +44,7 @@ import front.meaning.types
 import middle.lower.mir
 import middle.lower.lowering
 import middle.lower.holding
-import middle.lower.reals
+import readout
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -53,7 +53,7 @@ fn :: check Bool String => Int
         1
 
 -- A world of one file, `main.ridgun`, whose text is src.
-fn :: world of String => RgWorld
+fn :: world of String => Out Diag RgWorld
       world of src =  rg world (p => text at p src) (d => []) "/t" "/h" Nothing
 
 fn :: text at String String => Maybe String
@@ -63,8 +63,8 @@ fn :: text at String String => Maybe String
 
 -- The dump of stage k of src: what its printer writes, with the diagnostics of the stages before.
 fn :: stage of String String => Out Diag String
-      stage of k src =  (printer of k (stage dumps)) ->
-        | Some f => dumped_out (f (world of src) "/t/main.ridgun" src)
+      stage of k src =  (listed for k (stage dumps)) ->
+        | Some f => (f (world of src) "/t/main.ridgun" src) give (d => dumped_text d)
         | Nothing => faults [ice "test" (Span (File 0) 0 0) "no dump of stage {k}"] ""
 
 fn :: lines [String] => String
@@ -98,7 +98,7 @@ fn :: truth type => Type
       truth type =  TCon (Sym 5) []
 
 fn :: truth words => WordsHeld
-      truth words =  WordsHeld [(truth type, WordBool)] [] [] MapEmpty MapEmpty MapEmpty MapEmpty Nothing []
+      truth words =  WordsHeld [(truth type, WordBool)] [] [] MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty Nothing Nothing []
 
 fn :: main => ()
       main =
@@ -134,30 +134,34 @@ fn :: main => ()
         fixedsized = lines ["fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        c_i = a_i + 1", "        echo c_(0)"]
         opened = lines ["fn :: add Int Int => Int", "      add a b =  a + b", "", "fn :: main => ()", "      main =", "        p = (1, 2)", "        echo (add p)"]
         e6 = shows "7" walker "switch l2 (0 => (jump arm3.0 [l3]) else => (jump arm3.1 [l2 l3]))" "E319: alternatives on a tuple written in place choose on its elements, no tuple made"
-        e7 = shows "7" fielded "fn main/lambda16 (s16.1: counted) int = let s16.2: int = part 0 s16.1; ret s16.2" "E327: a field given as a value is a function of its own that reads its part"
-        e8 = shows "7" fielded "fn main/lambda19 (s19.1: int s19.2: int) counted = let s19.3: counted = make Pt [s19.1 s19.2]" "E327: a constructor given fewer operands makes its value in a function of its own"
+        e7 = shows "7" fielded "fn main/lambda16 (s16.1: own) int = let s16.2: int = part 0 s16.1; ret s16.2" "E327: a field given as a value is a function of its own that reads its part"
+        e8 = shows "7" fielded "fn main/lambda19 (s19.1: int s19.2: int) own = let s19.3: own = make Pt [s19.1 s19.2]" "E327: a constructor given fewer operands makes its value in a function of its own"
+        -- A text is `counted` and not `own`: a row may give it back, so it may have two holders (16 R13).
         e9 = shows "7" fielded "fn main/lambda23 (s23.1: int) counted = let s23.2: counted = prim int_to_str [s23.1]" "E327: a row of the registry given as a value runs its row"
+        -- A text is `counted` and not `own`: a row may give it back, so it may have two holders (16 R13).
         e10 = shows "7" severed "TText => (let l1.TText.0: counted = part 0 tested l1; jump arm2.0 [l1.TText.0])" "E333: the part of one constructor has a place of its own"
         e11 = shows "7" severed "TNum => (let l1.TNum.0: int = part 0 tested l1;" "E333: the part of another constructor has another place"
         e12 = shows "7" folder "let n7: int = call prl fold _ _ _/kinds 0=i64, 0=free, 1=i64, 1=free [n2 n9 0]" "E335, E397: fold, a function of the prelude written in Ridgun (f2e031b0), takes its first value, carried by M"
-        e13 = shows "7" folder "let s18.4: counted = tuple [s18.3 s18.3]; ret s18.4" "E366: the one value of a step is the state and the reply"
+        e13 = shows "7" folder "let s18.4: own = tuple [s18.3 s18.3]; ret s18.4" "E366: the one value of a step is the state and the reply"
         e14 = clean "7" (case text "functions/a_built_in_given_fewer_operands_is_a_function_of_the_rest") "E346: built-ins given fewer operands"
-        e15 = shows "7" (case text "functions/a_built_in_given_fewer_operands_is_a_function_of_the_rest") "fn main/lambda30 (s30.1: counted s30.2: counted s30.3: int) int = tail prl fold _ _ _/kinds 0=i64, 0=free, 1=i64, 1=free [s30.1 s30.2 s30.3]" "E346: fold given its list alone is a function of the rest"
+        e15 = shows "7" (case text "functions/a_built_in_given_fewer_operands_is_a_function_of_the_rest") "fn main/lambda30 (s30.1: own s30.2: counted s30.3: int) int = tail prl fold _ _ _/kinds 0=i64, 0=free, 1=i64, 1=free [s30.1 s30.2 s30.3]" "E346: fold given its list alone is a function of the rest"
+        -- A text is `counted` and not `own`: a row may give it back, so it may have two holders (16 R13).
         e16 = shows "7" (case text "functions/a_built_in_given_fewer_operands_is_a_function_of_the_rest") "fn main/lambda60 (s60.1: counted s60.2: int s60.3: int) counted = let s60.4: counted = prim str_slice [s60.1 s60.2 s60.3]" "E346: str slice given its text alone is a function of the rest"
         e17 = clean "7" (case text "adts/a_union_holds_the_values_of_its_member_types") "E348: values of members of a union"
         e18 = shows "7" (case text "adts/a_union_holds_the_values_of_its_member_types") "fn wait err () counted = join arm0.0() = (let n1: counted = make Timeout []; ret n1)" "E348: a value of a member is the value itself"
         e19 = shows "7" (case text "adts/a_union_holds_the_values_of_its_member_types") "switch l0 (Timeout of a union =>" "a value of a union is tested by its constructor, through whatever member it came (head test)"
-        e20 = shows "7" (case text "functions/a_variadic_parameter_takes_every_operand_up_to_the_next_mark") "let s3.0: counted = list [1 2 3]; let n3: int = call total _... [s3.0]" "E349: the operands of a parameter that takes any number are one list"
+        e20 = shows "7" (case text "functions/a_variadic_parameter_takes_every_operand_up_to_the_next_mark") "let s3.0: own = list [1 2 3]; let n3: int = call total _... [s3.0]" "E349: the operands of a parameter that takes any number are one list"
         e21 = shows "7" defaults "let s2.0: bool = false; let n2: tensor counted = tensor counted filled [s2.0 2]" "E351: a tensor of truth values made with no value holds False"
+        -- A text is `counted` and not `own`: a row may give it back, so it may have two holders (16 R13).
         e22 = shows "7" defaults "let s5.0: counted = \"\"; let n5: tensor counted = tensor counted filled [s5.0 2]" "E351: a tensor of texts made with no value holds the empty text"
-        e23 = shows "7" (case text "agents/agent_of_a_function_of_four_parameters") "fn main/pack3 (s3.0: counted s3.1: counted) int = let s3.1.0: int = part 0 tuple s3.1;" "E359: the step of three parameters opens the message"
+        e23 = shows "7" (case text "agents/agent_of_a_function_of_four_parameters") "fn main/pack3 (s3.0: counted s3.1: own) int = let s3.1.0: int = part 0 tuple s3.1;" "E359: the step of three parameters opens the message"
         e24 = shows "7" (case text "tensors/real_tensor_contraction") " folding sum real" "a product at letters is a loop whose new tensor is at the letters of the result and folds by a sum the letter it lacks (06, an index the result lacks is folded)"
         e25 = lacks "7" (case text "tensors/real_tensor_contraction") "entry184" "a product at letters calls no routine of the runtime (06)"
         known = lines ["fn :: mul Tensor[Int * 2 * 3] Tensor[Int * 3 * 2] => Tensor[Int * 2 * 2]", "      mul a b =  a @ b", "", "fn :: main => ()", "      main =  echo (mul (Tensor[Int * 2 * 3] with 1) (Tensor[Int * 3 * 2] with 2))"]
         e80 = shows "7" known " folding sum i64" "a product without letters of two tensors whose types write their ranks is the product at letters, the last axis of the first with the first of the second: the same loop (06, ASSUMPTIONS A192)"
         e81 = lacks "7" known "prim @ [" "a product without letters whose ranks the types write calls no operator of the runtime"
         e82 = shows "7" (case text "tensors/a_product_without_indices_is_the_matrix_product") "prim @ [" "a product with an operand whose type writes no rank (the value of an `@`) keeps the operator of the runtime, which reads the ranks (A192)"
-        e26 = shows "7" (case text "agents/a_stateless_agent_of_two_operands_takes_a_pair_by_any_form") "fn main/pack12 (s12.0: counted s12.1: counted) int" "E365: the packing of node 12 has a name of its own"
+        e26 = shows "7" (case text "agents/a_stateless_agent_of_two_operands_takes_a_pair_by_any_form") "fn main/pack12 (s12.0: counted s12.1: own) int" "E365: the packing of node 12 has a name of its own"
         e27 = shows "7" (case text "agents/a_stateless_agent_of_two_operands_takes_a_pair_by_any_form") "fn main/lambda12 (l0: int l3: int l4: int) int" "E365: the lambda of node 12 keeps its name"
         e28 = shows "7" (case text "tensors/arch_loop_over_a_flat_tensor_by_rows") "lanes 16 u8 = lanes read [l6 0 l8 shape0(s16.0)]" "E372, A186: a row of a table given to an operation is its lanes read at the row, below the rows the tensor has"
         e29 = shows "7" (case text "tensors/arch_loop_over_a_flat_tensor_by_rows") "lanes 2 i64 = lanes read [l5 0 l6 shape0(s13.0)]" "E372, A186: a row of two of a flat tensor read as two lanes"
@@ -181,14 +185,15 @@ fn :: main => ()
         e42 = shows "7" mixed "fn mix _ _/variant0 (in(l0): lanes 16 u8 in(l1): lanes 16 u8) lanes 16 u8" "units of: a variant for a processor is a unit of its own, which takes and gives its groups as lanes (A189)"
         e43 = shows "7" cached "fn sq _/code (l0: int) int" "idem wrapper: the code of an idem function under its own name"
         e44 = shows "7" cached "let s0.2: int = call sq _/code [l0]" "idem wrapper: the wrapper runs the code when no result is kept"
-        e45 = shows "7" paired "let s1.0: counted = list [n2 n5]; let s1.1: counted = call prp lines _ [s1.0]; let s1.2: counted = call entry183 [s1.1]; let s1.2.0: int = part 0 tuple s1.2" "run together: the lines of a group are closures given as a list to `prp lines` of the runtime library (16 R15), and the list of their results the tuple their patterns take"
+        e45 = shows "7" paired "let s1.0: own = list [n2 n5]; let s1.1: counted = call prp lines _ [s1.0]; let s1.2: counted = call entry183 [s1.1]; let s1.2.0: int = part 0 tuple s1.2" "run together: the lines of a group are closures given as a list to `prp lines` of the runtime library (16 R15), and the list of their results the tuple their patterns take"
         e46 = shows "7" timed "let s2.0: unit = call entry84 [50]; let n4: int = call slow []; let n2: int = call entry85 [50 n4]" "quota code: entered, the body, left with its value"
         e47 = shows "7" scoped "let s1.1: bool = call entry182 [4096]; switch s1.1 (true => (let s1.2: counted = make Ok [n3]; ret s1.2) else => (let s1.3: counted = make QuotaExceeded []; ret s1.3))" "quota left: the program makes Ok or QuotaExceeded by what the runtime says"
         e48 = shows "7" crossing "let s13.1: tensor i64 = call entry185 [n8 1]; let n13: unit = call pra send _ _/kinds 0=block, 0=free, 1=word, 1=free, 2=i64, 2=free [s13.1 n2]" "crossed: a tensor sent to an agent is copied before the call"
         e49 = shows "7" boxes "let n2: tensor counted = call entry186 [n3 2]" "fills copies: a tensor filled from a value of a mutable type"
+        -- A text is `counted` and not `own`: a row may give it back, so it may have two holders (16 R13).
         e50 = shows "7" mutpart "let l0.Box.0: int = part 0 mut l0; let l0.Box.1: counted = part 1 l0" "head changes: a part of a mut field may change, another part cannot"
         e51 = shows "7" guarded "let n4: bool = prim Int_Int_< [l1 0]; switch n4 (true => (jump arm2.0 [l1]) else => (jump arm2.1 []))" "guarded: the condition of an arm decides between the arm and the rows below"
-        e52 = shows "7" tupled "let n4: counted = tuple [l2 l3]; join arm3.1(l4: counted)" "with values: a pattern that names several values makes their tuple first"
+        e52 = shows "7" tupled "let n4: own = tuple [l2 l3]; join arm3.1(l4: own)" "with values: a pattern that names several values makes their tuple first"
         e53 = shows "7" partial "let n3: counted = closure twice _/lambda3 [l1 1]; tail value n3 [2]" "partial unit: a function value given fewer arguments"
         e54 = shows "7" partial "fn twice _/lambda3 (s3.0: counted s3.1: int s3.2: int) int = tail value s3.0 [s3.1 s3.2]" "partial unit: the unit applies the function to all of them"
         patterned = lines ["fn :: main => ()", "      main =", "        ps, _ = [5, 6] fold ((done i) x => (done :: [(x, i)], i + 1)) ([], 0)", "        echo ps"]
@@ -228,7 +233,7 @@ fn :: main => ()
         e183 = lacks "7" told "call pra sent _ _/kinds 0=i64, 0=free, 1=i64, 1=free, 2=word, 2=free [1 " "line asked: and no call makes one for it"
         readx = Var (InLocal 1)
         thrice = [(readx, Num 5), (Var (InLocal 2), Num 6), (readx, Num 5)] fold (acc xy => put beside acc xy) MapEmpty
-        e186 = check (list len (key map group thrice (atom key readx)) == 1 and (atom beside thrice readx) == (Num 5) and (atom beside thrice (Num 9)) == (Num 9)) "crossed: a value read many times in one loop is one row of what is given in its place, and a value given nothing stays (E796)"
+        e186 = check ((key map size thrice 0) == 2 and (atom beside thrice readx) == (Num 5) and (atom beside thrice (Num 9)) == (Num 9)) "crossed: a value read many times in one loop is one row of what is given in its place, and a value given nothing stays (E796)"
         added = Loop (MLoop [Num 8] [0] [StepOp SAdd ElemReal [ArgAtom readx, ArgAtom (Var (InLocal 2))], StepOp SAdd ElemReal [ArgStep 0, ArgAtom readx]] [])
         crossedsum = Loop (MLoop [Num 8] [0] [StepOp SAdd ElemReal [ArgAtom (Fraction "5"), ArgAtom (Fraction "6")], StepOp SAdd ElemReal [ArgStep 0, ArgAtom (Fraction "5")]] [])
         spot = InLocal 1

@@ -24,11 +24,12 @@ import front.meaning.sigs
 import front.meaning.types
 import front.meaning.core
 import front.meaning.locals
-import front.meaning.reader
 import front.meaning.targets
 import front.meaning.results
 import front.meaning.reading
+import front.meaning.piecing
 
+-- The value of guards whose last written is e; it says nothing when an arm takes every other value, else what is missing.
 fn :: ended guards [NArm] NExpr => Out Saying NExpr
       ended guards arms e =
         | list any arms (a => (narm_cond a) == Nothing) => plain e
@@ -61,15 +62,20 @@ fn :: tuple parts each Int [NPat] => Maybe [NPat]
         | ((NPat at PWild):[]) => Some (wild patterns at n [])
         | otherwise => Nothing
 
+-- `| _ =>` where `| otherwise =>` is meant.
 fn :: wild option Span => Diag
       wild option at =  error at ErrSyntax at "" "the alternative that takes every other value is written `| otherwise => result`, not `| _ => result` (FR-COMP-038)"
 
 -- A parameter read: one kept stays with what its reading says; any other is the one fault said, its
 -- names bound as written so that the body says nothing more about them. `at`: the lambda.
 fn :: parameter checked Span SExpr (Out Saying Bound) => Out Saying Bound
-      parameter checked at p r =
-        | kept parameter p (bound_pat (value r)) => r
-        | otherwise => says [parameter fault at p (bound_pat (value r))] (value r)
+      parameter checked at p r =  judged whole r (b => parameter refused at p b) (b => plain b)
+
+-- The fault of a parameter that is not kept, with its names.
+fn :: parameter refused Span SExpr Bound => Maybe (Saying, Bound)
+      parameter refused at p b =
+        | kept parameter p (bound_pat b) => Nothing
+        | otherwise => Some (Said (parameter fault at p (bound_pat b)), b)
 
 -- Names, `_` and tuples of them are kept, and a word whose reading refused it (a keyword): what the
 -- reading said is the fault.
@@ -145,7 +151,3 @@ fn :: names lacking (KeyMap String Local) (KeyMap String Local) Bound => [Diag]
 fn :: lambda node Span Bool Bounds NExpr => NExpr
       lambda node at True b x =  NExpr at 0 (NLambda (bounds_pats b) x)
       lambda node at False _ _ =  NExpr at 0 NError
-
--- The option every value takes: it binds nothing.
-fn :: wild bound SExpr Env => Bound
-      wild bound p env =  Bound (NPat (sx_at p) PWild) (binding at (env_locals env) ForPattern)

@@ -44,8 +44,8 @@ declare i1 @__rg_pal_has_threads()
 ;   0 next record     8 alive (i32; the system clears it when the thread has ended)
 ;  12 worker (i32: 1 a thread `rg_thread_start` started, 0 the first thread)
 ;  16 and 24 its place on the list of the ended (`@rg_ended`)
-; the words of its heap others share (heap.ll): 64 the large blocks they freed, 72 the runs they
-;     freed small ones of, 80 whether it has waited past its grace (i32: they read it)
+; the words of its heap others share (heap.ll): 64 the large blocks they freed, and in its
+;     lowest bit whether the thread has waited past its grace, 72 the runs they freed small ones of
 ; 128 the word a worker with nothing to do sleeps on (i32): 1 once it was called, 0 from before it is parked (agents.ll)
 ; 136 and 144 its place on the list of the threads with ranges (ranges.ll), 168 and 176 on that of the workers parked (agents.ll)
 ; 152 the oldest of its ranges on offer, 160 the newest, 184 the lock of its ranges (ranges.ll)
@@ -57,7 +57,7 @@ declare i1 @__rg_pal_has_threads()
 ; 352 the three words of the features of the processor, kept by the PAL before the thread runs any
 ;     code of the program, read by the choice of a version (common/repr `record features offset`)
 ; 376 the values let go at their last holder, 384 those with a holder left (entries.ll)
-; 392 which units have free memory, or had some in its two periods; 400 the oldest and 408 the newest free region; 416 not used; 424 the bytes it will have asked when the
+; 392 which units have free memory, or had some in its two periods; 400 the oldest and 408 the newest free region; 416 the limit in force of its `with timeout`s, 0 for none (system.ll); 424 the bytes it will have asked when the
 ;     older of its two periods ends; 432 not used; 440 the nanoseconds the thread has waited since the
 ;     younger began; 448 the bytes cut of its closed runs that no list gives, 456 those of them that are free (heap.ll)
 ; 464 how many ranges it has offered, 472 the last take it began and has not ended, 480 the range it waits for at its end, one more while it sleeps, 488 the bell
@@ -66,6 +66,20 @@ declare i1 @__rg_pal_has_threads()
 ; 512 the free lists of the small blocks (to 656); 1024 the counts kept by the regions open (tensor.ll), to the end of
 ;     the page
 @rg_records = global i64 0
+
+; The words of a record that another file asks for by their place in it.
+; the word a worker with nothing to do sleeps on
+define i64 @rg_at_called() alwaysinline { ret i64 128 }
+; its place on the list of the threads with ranges
+define i64 @rg_at_ranges() alwaysinline { ret i64 136 }
+; its place on that of the workers parked
+define i64 @rg_at_parked() alwaysinline { ret i64 168 }
+; the values let go at their last holder
+define i64 @rg_at_let_go() alwaysinline { ret i64 376 }
+; those with a holder left
+define i64 @rg_at_kept() alwaysinline { ret i64 384 }
+; the word another each time its oldest range is
+define i64 @rg_at_oldest_turns() alwaysinline { ret i64 496 }
 
 ; The slot of the calling thread: the address of its record in pages.
 define i64 @rg_slot() alwaysinline {
@@ -98,11 +112,6 @@ define ptr @rg_rec_remote(i64 %s) alwaysinline {
 define ptr @rg_rec_told(i64 %s) alwaysinline {
   %r = call ptr @rg_record_of(i64 %s)
   %p = getelementptr inbounds i8, ptr %r, i64 72
-  ret ptr %p
-}
-define ptr @rg_rec_rested(i64 %s) alwaysinline {
-  %r = call ptr @rg_record_of(i64 %s)
-  %p = getelementptr inbounds i8, ptr %r, i64 80
   ret ptr %p
 }
 define ptr @rg_rec_units(i64 %s) alwaysinline {
@@ -203,6 +212,11 @@ define ptr @rg_rec_region_depth(i64 %s) alwaysinline {
 define ptr @rg_rec_idem_pending(i64 %s) alwaysinline {
   %r = call ptr @rg_record_of(i64 %s)
   %p = getelementptr inbounds i8, ptr %r, i64 320
+  ret ptr %p
+}
+define ptr @rg_rec_limit(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 416
   ret ptr %p
 }
 define ptr @rg_rec_idem_hit(i64 %s) alwaysinline {
@@ -533,6 +547,17 @@ define i64 @rg_idle_wait(i64 %a, i64 %v, i64 %ns) {
 declare void @rg_wait_begin()
 declare void @rg_wait_end()
 
+; The nanoseconds of a time in milliseconds: none for one below 0, and at most what a word holds, 292 years.
+define i64 @rg_ms_ns(i64 %ms) {
+  %m0 = call i64 @llvm.smax.i64(i64 %ms, i64 0)
+  %m = call i64 @llvm.smin.i64(i64 %m0, i64 9223372036854)
+  %ns = mul i64 %m, 1000000
+  ret i64 %ns
+}
+
+declare i64 @llvm.smax.i64(i64, i64)
+declare i64 @llvm.smin.i64(i64, i64)
+
 ; File fd ready for the events (1 to read, 4 to write), `ms` milliseconds at most (below 0: no limit;
 ; 0 only asks). A limit is cut to the longest the system takes, 24 days.
 define i64 @rg_idle_poll(i64 %fd, i64 %events, i64 %ms) {
@@ -540,7 +565,7 @@ entry:
   %over = icmp sgt i64 %ms, 2147483647
   %m = select i1 %over, i64 2147483647, i64 %ms
   %free = icmp slt i64 %ms, 0
-  %ns0 = mul i64 %m, 1000000
+  %ns0 = call i64 @rg_ms_ns(i64 %m)
   %ns = select i1 %free, i64 -1, i64 %ns0
   %asks = icmp eq i64 %ns, 0
   br i1 %asks, label %ask, label %wait

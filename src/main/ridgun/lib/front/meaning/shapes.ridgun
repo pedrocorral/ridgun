@@ -21,13 +21,12 @@ import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.template
 import front.meaning.scope
-import front.meaning.sigs
 import front.meaning.types
 import front.meaning.core
 import front.meaning.locals
-import front.meaning.reader
 import front.meaning.reading
 import front.meaning.results
+import front.meaning.piecing
 
 -- A call: a constructor of a type with a shape form makes the literal of that tensor (ASSUMPTIONS
 -- A106), any other is a call. No spelling is compared here: the type of the constructor is asked.
@@ -107,13 +106,7 @@ fn :: pattern callee Callee Span Env => Out Saying Callee
         | Some _ => says [error at ErrSyntax at "" "a tensor is matched by its shape, `(Tensor[T * n] t)`: its literal is no pattern (FR-COMP-020)"] c
         | Nothing => plain c
 
--- The head of a shape form written in a body, read by the one reader of written types of 3d with
--- the variables of the signature (ASSUMPTIONS A103): the tensor and the type of its element.
-fn :: shape head SShape Span Env => Out Saying (Maybe (Sym, Type))
-      shape head sh at env =
-        h, vs = tensor head (env_sight env) (env_vars env) at sh
-        says (list reverse (vars_said vs)) h
-
+-- The pattern of a tensor whose element and shape are read; one that says nothing more where they are not.
 fn :: shaped of (Maybe (Sym, Type)) [NPat] => PKind
       shaped of (Some (s, e)) ps =  PTensor s e ps
       shaped of Nothing _ =  PError []
@@ -127,14 +120,17 @@ fn :: size pattern SExpr Binding => Out Saying Bound
         | SizeWord w => word pattern b w (sx_at e)
         | SizeOther => says [error at ErrType (sx_at e) "" "a size of a pattern is a number, `_` or a name (FR-COMP-010 point 1)"] (Bound (NPat (sx_at e) (PError [])) b)
 
+-- Where a run of patterns begins.
 fn :: place of run [SExpr] => Span
       place of run (e:es) =  place from (sx_at e) to (sx_at (last among e es))
       place of run [] =  nowhere
 
+-- The shape form e is, where it is one.
 fn :: shape written SExpr => Maybe SShape
       shape written (SExpr _ (SWrittenType sh)) =  Some sh
       shape written _ =  Nothing
 
+-- A constructor with its patterns; what stands after them is read as more of them, or said.
 fn :: ctor pattern Callee Bounds [SExpr] [SExpr] => Out Saying Bound
       ctor pattern c s [] them =  plain (Bound (NPat (place of run them) (PCtor c (bounds_pats s))) (bounds_by s))
       ctor pattern c s (x:_) them =  says [error at ErrSyntax (sx_at x) "" "a constructor and its parts end before this: a pattern names each part of a constructor once"] (Bound (NPat (place of run them) (PCtor c (bounds_pats s))) (bounds_by s))
@@ -173,10 +169,6 @@ fn :: whole name Span Callee Int => NExpr
       whole name at c 0 =  NExpr at 0 (NCall c [])
       whole name at c _ =  NExpr at 0 (NRef c)
 
-fn :: made of (Sym Type => TensorForm) (Maybe (Sym, Type)) [NExpr] Span => NExpr
-      made of form (Some (s, e)) es at =  NExpr at 0 (NTensor (form s e) es)
-      made of _ Nothing _ at =  NExpr at 0 NError
-
 -- The patterns of the sizes, in order; a rank `k` is k patterns of any size at it.
 fn :: size patterns SSizes Binding => Out Saying Bounds
       size patterns (SizesEach es) b =  bounds read es b (q k => size pattern q k)
@@ -190,16 +182,34 @@ fn :: rest fill [Fill] => Maybe Int
       rest fill ((FillRest i):_) =  Some i
       rest fill (_:fs) =  rest fill fs
 
-fn :: rest operands Span Callee [NExpr] Operands Env => Out Saying Segment
-      rest operands at c fixed (Operands ops parts items) env =  made call (spans from at (fixed :: ops)) c (fixed :: ops) env give (v => Segment v parts items)
+-- The call of c with what it holds and the operands read, and the rest of the row.
+fn :: rest operands Span Callee [NExpr] (Along NExpr) Env => Out Saying Segment
+      rest operands at c fixed (Along ops parts items) env =
+        all = fixed :: (list reverse ops)
+        made call (spans from at all) c all env give (v => Segment v parts items Value)
+
+-- The settings of a quota before the first that could not be read, each with its place, its kind and its value, and what was said of that one;
+-- `ks`: those before, the last first. Each step takes one.
+fn :: settings before fault [SSetting] [(Span, ScopeKind, SExpr)] => [(Span, ScopeKind, SExpr)] (Maybe Diag)
+      settings before fault ((SSetting at k v):sts) ks =  settings before fault sts ([(at, k, v)] :: ks)
+      settings before fault ((SSettingError _ d):_) ks =  (list reverse ks, Some d)
+      settings before fault [] ks =  (list reverse ks, Nothing)
+
+-- A block in the scope of each setting, the first the outermost.
+fn :: scopes around [(Span, ScopeKind, NExpr)] NExpr => NExpr
+      scopes around vs x =  (list reverse vs) fold (inner (at, k, a) => fresh node at (NScope k a inner)) x
 
 -- A name and its operands, read, with `k` holes left open: what the name says, what they say, and the call, whether it heads an
 -- expression or fills a hole. Of the type of a tensor written in parentheses only that is said: what its operands say comes
 -- from the same fault. `touched`: whether the part after the name touches it.
 fn :: called with Span Bool (Out Saying Callee) (Out Saying [NExpr]) Int Env => Out Saying NExpr
-      called with at touched c ops k env =  (brackets asked at touched (value c) (value ops) env) ->
-        | Some d => says [d] (NExpr at 0 NError)
-        | Nothing => c then (f => ops then (vs => made or whole at f vs k env))
+      called with at touched c ops k env =  judged whole (c then (f => ops give (vs => (f, vs)))) (fv => call refused at touched fv env) (fv => made or whole at (first of pair fv) (second of pair fv) k env)
+
+-- What is said of a call and its operands together, and the error that stands for it.
+fn :: call refused Span Bool (Callee, [NExpr]) Env => Maybe (Saying, NExpr)
+      call refused at touched (f, vs) env =  (brackets asked at touched f vs env) ->
+        | Some d => Some (Said d, NExpr at 0 NError)
+        | Nothing => Nothing
 
 -- The fault of a tensor made whose type writes a rank and no sizes.
 fn :: rank made SExpr => Diag

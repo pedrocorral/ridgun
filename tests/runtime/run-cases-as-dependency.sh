@@ -146,11 +146,15 @@ for g in "$@"; do
       if most_of_three held again; then cp "$w/want" "$w/got"; st=0; fi
     fi
     ms=$b_ms; cpu=$b_cpu; rss=$b_rss; limits_held
-    if cmp -s "$w/want" "$w/got" && [ "$st" -eq 0 ] && [ -z "$over" ]; then
+    # each thing that is wrong is said by itself: a line known to fail for its memory lets no other text by
+    wrong=; cmp -s "$w/want" "$w/got" || wrong="; prints another text"
+    [ "$st" -eq 0 ] || wrong="$wrong; ends with status $st (124: the $secs s ran out; over 128: a signal)"
+    [ -z "$over" ] || wrong="$wrong; over its limits:$over"
+    if [ -z "$wrong" ]; then
       passed=$((passed + 1))
     else
       failed=$((failed + 1))
-      echo "FAIL  $name: prints another text as a dependency, or ends with status $st (124: the $secs s ran out; over 128: a signal)${over:+; over its limits:$over}"
+      echo "FAIL  $name, as a dependency: ${wrong#; }"
       diff "$w/want" "$w/got" | head -8
       { echo "--- status"; echo "$st"; echo "--- want"; cat "$w/want"; echo "--- got (output and errors)"; cat "$w/got"; } > "$log"
     fi

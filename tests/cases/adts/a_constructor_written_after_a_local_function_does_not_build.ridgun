@@ -1,0 +1,20 @@
+-- @tests TS-COMP-017
+-- aspect: errors, neighbours
+-- A constructor after a local is after a value (FR-COMP-014 point 1), a function among them: in parentheses it is given to that function,
+-- bare it is refused where it stands.
+-- expect-build-error: a constructor stands before its parts: 'Has' is written after a value
+
+type Probe = Has Int | Lacks
+
+fn :: held Probe => Int
+      held (Has n) =  n
+      held Lacks =  0
+
+fn :: with three (Int => Probe) => Probe
+      with three g =  g 3
+
+fn :: used ((Int => Probe) => Probe) => Int
+      used k =  (held (k (Has))) + (held (k Has))
+
+fn :: main => ()
+      main =  echo (used (g => with three g))

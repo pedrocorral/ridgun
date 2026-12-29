@@ -36,22 +36,11 @@ import common.id
 import common.map
 import common.compose
 import common.graph
-import common.builtins
 import front.meaning.spelling
 import middle.lower.mir
 import middle.lower.mprogram
 import middle.opt.callgraph
-
--- How a variable is read: as the function of an application, as the argument of a slot (a
--- parameter of a function, called or built as a value), or otherwise.
-type ParamUse = AppliedHere | HandedTo MName Int | ReadElse
-
--- For each function, by its number, whether each parameter is a slot that may be copied for.
-type Slots = Slots (KeyMap Int [Bool])
-
--- What the slots ask of the body of a function, read once for as long as the body stays as it is: how each
--- parameter is read, and the slots it gives a variable that is none of its parameters.
-type FnUses = fnu_params: [[ParamUse]], fnu_gives: [(MName, Int)]
+import middle.opt.slotting
 
 -- A copy asked for: the function, and what the call fixes of it.
 type CopyAsk = ask_callee: MName, ask_fixed: CopyFixes
@@ -72,24 +61,6 @@ fn :: slots found MProgram (KeyMap Int FnNames) (KeyMap Int FnUses) Slots => Slo
 
 fn :: slots known Slots Slots => Slots
       slots known (Slots was) (Slots now) =  Slots (key map union was now (_ row => row))
-
--- The slots with those of function k as it is made, when it is a copy for a value: those of the function it is a
--- copy of, and in the place of the one given those of the function given, for the values that one took.
-fn :: slots born MProgram Slots Int => Slots
-      slots born p was k =  (maybe list (fn at p k)) fold (acc f => born from p acc k (mfn_name f)) was
-
--- The row of function k by its name m, when that is the name of a copy for a value.
-fn :: born from MProgram Slots Int MName => Slots
-      born from p (Slots t) k m =  m ->
-        | ForFunction g j v n =>
-          row = open row p t g
-          taken = (maybe list (given row p v)) fold (acc gv => acc :: (open row p t (gvf_name gv))) []
-          Slots (key map put t k ((list take row j) :: (list take taken n) :: (list drop row (j + 1))))
-        | otherwise => Slots t
-
--- The slots known of the function named m; none when none are.
-fn :: open row MProgram (KeyMap Int [Bool]) MName => [Bool]
-      open row p t m =  (maybe list (number of p m)) fold (acc k => acc :: (key map group t k)) []
 
 -- Each function of one part of the graph of calls, under the first of the part.
 fn :: part numbered (KeyMap Int Int) [Int] => KeyMap Int Int
@@ -228,101 +199,11 @@ fn :: one part MProgram (KeyMap Int Int) Int MName => Bool
           | otherwise => False
         | Nothing => False
 
--- The slots a body gives a variable that is not among `own`, its parameters.
-fn :: given slot Places (MPlace, ParamUse) => [(MName, Int)]
-      given slot own (q, u) =  u ->
-        | HandedTo m j and not (places has own q) => [(m, j)]
-        | otherwise => []
-
 -- The slots fed so, by the number of their function and their place in its row.
 fn :: slot fed MProgram (KeyMap Int (KeyMap Int ())) (MName, Int) => KeyMap Int (KeyMap Int ())
       slot fed p fed (m, j) =  (number of p m) ->
         | Some k => key map grown fed k (key map put MapEmpty j ()) (js => key map put js j ())
         | Nothing => fed
-
-fn :: slot open Slots Int Int => Bool
-      slot open (Slots t) k j =  list holds at (key map group t k) j (b => b)
-
--- What the slots ask of a body. A parameter read otherwise than a slot may be is no slot, whatever else reads it:
--- one such use says it.
-fn :: uses in MFn => FnUses
-      uses in f =
-        found = m sites (mfn_body f) (x => form uses x)
-        seen = (list reverse found) fold (acc au => listed put acc (used place au) (use of pair au)) MapEmpty
-        own = places added places none ((mfn_params f) map (pt => place of held pt))
-        FnUses ((mfn_params f) map (pt => uses kept (listed at seen (place of held pt)))) (found fold (acc au => acc :: (given slot own au)) [])
-
-fn :: uses kept [ParamUse] => [ParamUse]
-      uses kept us =
-        | list any us (u => u == ReadElse) => [ReadElse]
-        | otherwise => us
-
--- Whether function k has a slot that it had not before.
-fn :: slot gained Slots Slots Int => Bool
-      slot gained was now k =  list any (int range 0 (slot count now k) []) (j => slot open now k j and not (slot open was k j))
-
-fn :: slot count Slots Int => Int
-      slot count (Slots t) k =  list len (key map group t k)
-
-fn :: used place (MPlace, ParamUse) => MPlace
-      used place (q, _) =  q
-
-fn :: use of pair (MPlace, ParamUse) => ParamUse
-      use of pair (_, u) =  u
-
-fn :: form uses MBody => [(MPlace, ParamUse)]
-      form uses b =  b ->
-        | Let _ _ r _ => rhs uses r
-        | Join _ _ _ _ => []
-        | Jump _ xs => read else xs
-        | Switch a _ _ => read else [a]
-        | Ret a => read else [a]
-        | TailCall (Declared m) xs => handed uses m xs 0
-        | TailCall (Through (Var g) _) xs => [(g, AppliedHere)] :: (read else xs)
-        | TailCall c xs => read else ((callee atoms c) :: xs)
-        | Stop _ => []
-
-fn :: rhs uses MRhs => [(MPlace, ParamUse)]
-      rhs uses r =  r ->
-        | Call (Through (Var g) _) xs => [(g, AppliedHere)] :: (read else xs)
-        | Call (Declared m) xs => handed uses m xs 0
-        | Prim (RowOp k _) ((Var g):[]) and row asks waits k => [(g, AppliedHere)]
-        | Closure m xs => handed uses m xs 0
-        | Use _ => read else (rhs atoms r)
-        | Call _ _ => read else (rhs atoms r)
-        | Prim _ _ => read else (rhs atoms r)
-        | Make _ _ => read else (rhs atoms r)
-        | MakeList _ => read else (rhs atoms r)
-        | PartOf _ _ _ _ => read else (rhs atoms r)
-        | SetPart _ _ _ _ => read else (rhs atoms r)
-        | TensorRead _ _ _ => read else (rhs atoms r)
-        | TensorWrite _ _ _ _ => read else (rhs atoms r)
-        | Shape _ _ => read else (rhs atoms r)
-        | OnLanes _ _ => read else (rhs atoms r)
-        | RegionMade _ _ _ _ _ => read else (rhs atoms r)
-        | Unlowered _ => read else (rhs atoms r)
-        | TensorMade _ _ _ => read else (rhs atoms r)
-        | Loop _ => read else (rhs atoms r)
-        | AtWidth _ _ => read else (rhs atoms r)
-        | Inc _ => read else (rhs atoms r)
-        | Dec _ => read else (rhs atoms r)
-        | Reuse _ _ _ _ => read else (rhs atoms r)
-        | Unpack _ _ _ _ _ => read else (rhs atoms r)
-        | ItemTaken _ _ _ => read else (rhs atoms r)
-        | BlockFor _ _ _ _ => read else (rhs atoms r)
-        | ItemsEnd _ _ _ => read else (rhs atoms r)
-
-fn :: handed uses MName [MAtom] Int => [(MPlace, ParamUse)]
-      handed uses _ [] _ =  []
-      handed uses m ((Var q):xs) j =  [(q, HandedTo m j)] :: (handed uses m xs (j + 1))
-      handed uses m (_:xs) j =  handed uses m xs (j + 1)
-
-fn :: read else [MAtom] => [(MPlace, ParamUse)]
-      read else xs =  xs fold (acc a => acc :: (read place a)) []
-
-fn :: read place MAtom => [(MPlace, ParamUse)]
-      read place (Var q) =  [(q, ReadElse)]
-      read place _ =  []
 
 -- ── The sites ──
 -- One walk of a function with the function values built in view: a call or a value built that gives
@@ -337,8 +218,9 @@ type SiteKind = ValueSites | FormSites
 
 -- What a walk has in view: which sites it sends, the function values built, and the regions made of every axis of their
 -- tensor, with their forms and atoms (the tensor, then the parts).
-type SiteView = sw_asks: SiteKind, sw_built: KeyMap Int [(MPlace, (MName, [MAtom]))], sw_regions: KeyMap Int [(MPlace, ([AxisWay], [MAtom]))]
+type SiteView = sw_asks: SiteKind, sw_built: KeyMap MPlace (MName, [MAtom]), sw_regions: KeyMap MPlace ([AxisWay], [MAtom])
 
+-- A body with each call that gives a known function sent to the copy made for it, and the program with the copies asked for.
 fn :: sent walk MProgram Slots SiteView MBody => Sent
       sent walk p s sv b =  b ->
         | Let q t r rest =>
@@ -366,6 +248,7 @@ fn :: sent walk MProgram Slots SiteView MBody => Sent
 
 type SentRhs = sent_rhs: MRhs, sent_with: MProgram
 
+-- An operation sent so.
 fn :: rhs sent MProgram Slots SiteView MRhs => SentRhs
       rhs sent p s sv r =  r ->
         | Call (Declared m) xs => (call sent p s sv m xs) ->
@@ -381,7 +264,7 @@ fn :: rhs sent MProgram Slots SiteView MRhs => SentRhs
         | MakeList _ => SentRhs r p
         | PartOf _ _ _ _ => SentRhs r p
         | SetPart _ _ _ _ => SentRhs r p
-        | TensorRead _ _ _ => SentRhs r p
+        | TensorRead _ _ _ _ => SentRhs r p
         | TensorWrite _ _ _ _ => SentRhs r p
         | Shape _ _ => SentRhs r p
         | OnLanes _ _ => SentRhs r p
@@ -391,19 +274,19 @@ fn :: rhs sent MProgram Slots SiteView MRhs => SentRhs
         | Loop _ => SentRhs r p
         | AtWidth _ _ => SentRhs r p
         | Inc _ => SentRhs r p
-        | Dec _ => SentRhs r p
+        | Dec _ _ => SentRhs r p
         | Reuse _ _ _ _ => SentRhs r p
         | Unpack _ _ _ _ _ => SentRhs r p
         | ItemTaken _ _ _ => SentRhs r p
         | BlockFor _ _ _ _ => SentRhs r p
         | ItemsEnd _ _ _ => SentRhs r p
 
-fn :: region seen (KeyMap Int [(MPlace, ([AxisWay], [MAtom]))]) MPlace MRhs => KeyMap Int [(MPlace, ([AxisWay], [MAtom]))]
+fn :: region seen (KeyMap MPlace ([AxisWay], [MAtom])) MPlace MRhs => KeyMap MPlace ([AxisWay], [MAtom])
       region seen seen q r =  r ->
         | RegionMade _ ws True t xs => put at place seen q (ws, [t] :: xs)
         | otherwise => seen
 
-fn :: closure seen (KeyMap Int [(MPlace, (MName, [MAtom]))]) MPlace MRhs => KeyMap Int [(MPlace, (MName, [MAtom]))]
+fn :: closure seen (KeyMap MPlace (MName, [MAtom])) MPlace MRhs => KeyMap MPlace (MName, [MAtom])
       closure seen seen q (Closure m xs) =  put at place seen q (m, xs)
       closure seen seen _ _ =  seen
 
@@ -455,7 +338,7 @@ fn :: argument given (KeyMap Int ([AxisWay], [MAtom])) (Int, MAtom) => [MAtom]
 -- the arguments of the copy (what the value took from around it, in the place of the value). A
 -- site is sent only to a copy that can be made: the value is a function of the program (a field
 -- read as a function value has none to copy, `copy put`) and lies apart from what is above it.
-fn :: known slot MProgram Slots (KeyMap Int [(MPlace, (MName, [MAtom]))]) MName [MAtom] Int => Maybe (CopyAsk, [MAtom])
+fn :: known slot MProgram Slots (KeyMap MPlace (MName, [MAtom])) MName [MAtom] Int => Maybe (CopyAsk, [MAtom])
       known slot p s seen m xs j =  (list at xs j, number of p m) ->
         | (Nothing, _) => Nothing
         | (Some (Var x), Some k) and slot open s k j => (found at place seen x) ->
@@ -482,9 +365,6 @@ fn :: number given MProgram MName => Maybe Int
       number given p v =  ((key map group (gvn_numbers (mp_given p)) (mname key v)) filter (nk => named as nk v)) ->
         | ((_, k):_) => Some k
         | [] => Nothing
-
-fn :: given row MProgram Int => Maybe GivenFn
-      given row p v =  key map find (gvn_rows (mp_given p)) v
 
 -- The number of the value v for parameter j of m, function k, when a copy can be made for it.
 fn :: number to give MProgram MName Int Int MName => Maybe Int
@@ -558,7 +438,7 @@ fn :: written members WrittenFns => [MName]
 -- has, and for those given to that value.
 fn :: given lines MProgram SymNames => [String]
       given lines p name =
-        seen = closure from ((fns of p) fold (acc f => acc :: (values in name (mfn_name f))) []) (v => v) (number before) (_ v => v) (v => values under p v)
+        seen = closure from ((fns of p) fold (acc f => acc :: (values in name (mfn_name f))) []) (v => v) (number order) (_ v => v) (v => values under p v)
         seen fold (acc v => acc :: ((maybe list (given row p v)) map (gv => "given #{v}: {mname text name (gvf_name gv)}"))) []
 
 fn :: values under MProgram Int => [Int]
@@ -591,12 +471,6 @@ fn :: copy counted CopyFixes MFn MProgram => MProgram
 fn :: grouped rows MFn => Bool
       grouped rows f =  list any (m sites (mfn_body f) (b => place set b)) (q => lanes of row q)
 
--- The place a statement gives a value.
-fn :: place set MBody => [MPlace]
-      place set b =  b ->
-        | Let q _ _ _ => [q]
-        | otherwise => []
-
 -- Whether a place holds the lanes of a row, in the function that read it or opened into another.
 fn :: lanes of row MPlace => Bool
       lanes of row q =  q ->
@@ -625,26 +499,11 @@ fn :: forms copy MName [(Int, [AxisWay])] MFn => MFn
         params = (with places (mfn_params g)) fold (acc jp => acc :: (form params fixed jp)) []
         MFn name params (mfn_result g) (regions remade (mfn_params g) fs (mfn_body g)) (mfn_operation g) (known kept (mfn_known g) params)
 
--- The forms of a copy by the number of the parameter each is of.
-fn :: forms by number [(Int, [AxisWay])] => KeyMap Int [AxisWay]
-      forms by number fs =  fs fold (m jw => key map put m (first of pair jw) (second of pair jw)) MapEmpty
-
--- The regions of the parameters ps that the forms fs take apart, made again from their parts before a body.
-fn :: regions remade [(MPlace, MType)] [(Int, [AxisWay])] MBody => MBody
-      regions remade ps fs b =
-        fixed = forms by number fs
-        (list reverse (with places ps)) fold (inner jp => region remade fixed jp inner) b
-
 -- The parameters in the place of parameter j, `fs` the forms a copy fixes by the number of the parameter.
 fn :: form params (KeyMap Int [AxisWay]) (Int, (MPlace, MType)) => [(MPlace, MType)]
       form params fs (j, (q, t)) =  (key map find fs j, t) ->
         | (Some ws, RegionOf el) => [(MadeAt RegionPart q 0, TensorOf el)] :: ((int range 1 ((way parts ws) + 1) []) map (i => (MadeAt RegionPart q i, WordInt)))
         | otherwise => [(q, t)]
-
-fn :: region remade (KeyMap Int [AxisWay]) (Int, (MPlace, MType)) MBody => MBody
-      region remade fs (j, (q, t)) b =  (key map find fs j, t) ->
-        | (Some ws, RegionOf el) => Let q t (RegionMade el ws True (Var (MadeAt RegionPart q 0)) ((int range 1 ((way parts ws) + 1) []) map (i => Var (MadeAt RegionPart q i)))) b
-        | otherwise => b
 
 -- The copy of g for a function value v of f that took n values: slot j is replaced by the values the
 -- function value took (parameters of their own, `HeldIn`, under a site no place of g uses), and the slot is
@@ -656,11 +515,8 @@ fn :: value copy MProgram CopyAsk Int MName Int MFn MFn => MProgram MFn
           over = above place p (ask_callee a) (place of held slot)
           held = list take (mfn_params f) n
           b = gvn_way_count (mp_given p)
-          taken = (with places held) map (ip => (HeldIn z (place index ip) (b + place index ip), type of held (place item ip)))
+          taken = (with places held) map (ip => (HeldIn z (place index ip) (b + place index ip), second of pair (place item ip)))
           params = (list take (mfn_params g) j) :: taken :: (list drop (mfn_params g) (j + 1))
-          copy = MFn (asked name a) params (mfn_result g) (Let (place of held slot) (type of held slot) (Closure v (taken map (pt => Var (place of held pt)))) (mfn_body g)) (mfn_operation g) (known kept (mfn_known g) params)
+          copy = MFn (asked name a) params (mfn_result g) (Let (place of held slot) (second of pair slot) (Closure v (taken map (pt => Var (place of held pt)))) (mfn_body g)) (mfn_operation g) (known kept (mfn_known g) params)
           (held fold (acc pt => way numbered acc over (above place p v (place of held pt))) p, copy)
         | Nothing => (p, g with mfn_name = asked name a, mfn_body = Let Unread WordUnit (Unlowered "a copy is made for parameter {j} of a function that has {list len (mfn_params g)}") (mfn_body g))
-
-fn :: type of held (MPlace, MType) => MType
-      type of held (_, t) =  t

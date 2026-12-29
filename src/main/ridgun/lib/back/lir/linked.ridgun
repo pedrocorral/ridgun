@@ -37,6 +37,7 @@ fn :: link sym Rows (KeyMap Int String) Sym => Sym
 
 -- A module is one by its key in the rows (stage 3b, `module key`), not by its words: two files of one
 -- stem in two folders are two modules of the same words (A45), told apart by their keys.
+-- A symbol with no declaration is said by its number behind `?`, a text no key spells: no function has that name, and the link refuses the call of it by it (`names missing`).
 fn :: sym link text Rows (KeyMap Int String) Sym => String
       sym link text r keys s =  (decl at r s) ->
         | Some d => (key text of keys (decl_module d)) + "|" + (slots as text (decl_words d)) + "|" + (written key (decl_written d))
@@ -93,6 +94,7 @@ fn :: link renamed Rows (KeyMap Int String) (KeyMap Int Int) LinkName => LinkNam
         | PoolLink k => PoolLink (renumbered entry pool k)
         | Unlaid w => Unlaid w
 
+-- A name of a function of M with each symbol in it as the link knows it, by its text and not by its number.
 fn :: mname renamed Rows (KeyMap Int String) MName => MName
       mname renamed r keys m =  m ->
         | OfSym s => OfSym (link sym r keys s)

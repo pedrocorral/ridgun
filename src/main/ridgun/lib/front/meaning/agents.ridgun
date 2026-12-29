@@ -24,7 +24,6 @@ import front.meaning.sigs
 import front.meaning.types
 import front.meaning.core
 import front.meaning.locals
-import front.meaning.reader
 import front.meaning.reading
 import front.meaning.results
 
@@ -86,6 +85,7 @@ fn :: sink settings [SSinkOption] Int Int Span => Out Saying [NExpr]
       sink settings ((SDrain _ d):os) box _ at =  sink settings os box d at
       sink settings ((SOptionError _ _):_) _ _ at =  plain [NExpr at 0 NError]
 
+-- The function of the row an agent of this kind calls.
 fn :: agent row sym AgentKind FormSyms => Sym
       agent row sym AgentOfStep fs =  agent_step fs
       agent row sym AgentOfSink fs =  agent_sink fs

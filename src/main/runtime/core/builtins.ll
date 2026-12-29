@@ -21,7 +21,6 @@ declare i64 @rg_clone(i64)
 declare void @__rg_pal_exit(i64)
 declare void @rg_buf_init(i64, i64)
 declare void @rg_buf_byte(i64, i64)
-declare void @rg_buf_u64(i64, i64)
 declare i64 @rg_buf_str(i64)
 
 ; ── Strings ──────────────────────────────────────────────────
@@ -388,13 +387,13 @@ define i64 @rg_item(i64 %xs, i64 %i) {
 @rg_msg_nb1 = private constant [23 x i8] c"runtime error: builtin "
 @rg_msg_nb2 = private constant [30 x i8] c" not available on this target\0A"
 
-; A builtin this runtime does not have: name its number in the entries table on stderr, exit 1.
-define void @rg_no_builtin(i64 %id) noreturn {
+; A builtin this runtime does not have: its name, of n bytes, on stderr, exit 1.
+define void @rg_no_builtin(ptr %name, i64 %n) noreturn {
   %buf = alloca [3 x i64], align 8
   %b = ptrtoint ptr %buf to i64
   call void @rg_buf_init(i64 %b, i64 64)
   call void @rg_buf_lit(i64 %b, ptr @rg_msg_nb1, i64 23)
-  call void @rg_buf_u64(i64 %b, i64 %id)
+  call void @rg_buf_lit(i64 %b, ptr %name, i64 %n)
   call void @rg_buf_lit(i64 %b, ptr @rg_msg_nb2, i64 30)
   call void @rg_buf_write(i64 %b, i64 2)
   call void @__rg_pal_exit(i64 1)

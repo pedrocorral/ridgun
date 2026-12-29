@@ -34,6 +34,7 @@ import front.meaning.verify
 import front.meaning.dump
 import front.meaning.spelling
 import common.compose
+import readout
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -95,9 +96,9 @@ fn :: typing checks => Int
         e = same texts [type as text (numbered (nm)) (TMeta (At 3 1)), type as text (numbered (nm)) (TMeta (OfLocal (Local 2)))] ["?3.1", "?l2"] "the two unknowns"
         f = same text (sig text (numbered (nm)) (Sig [tint, TCon (Sym 1) [tint]] (Some tint) tint 0 MapEmpty)) "Int (Maybe Int) Int... => Int" "a signature with a rest"
         g = same text (sig text (numbered (nm)) (Sig [] Nothing tint 0 MapEmpty)) "=> Int" "a signature with no parameter"
-        plus = (key map pairs (rows_decls (builtin rows))) filter (kd => (decl_words (second of pair kd)) == [] and (decl_kind (second of pair kd)) == IsFn)
+        plus = (key map pairs (rows_decls (value (builtin rows)))) filter (kd => (decl_words (second of pair kd)) == [] and (decl_kind (second of pair kd)) == IsFn)
         told = (plus) ->
-          | ((k, d):_) => (sym spelled (SymNames (builtin rows) AsWords) (Sym k)) == (written row name d) and (written row name d) != ""
+          | ((k, d):_) => (sym spelled (SymNames (value (builtin rows)) AsWords) (Sym k)) == (written row name d) and (written row name d) != ""
           | [] => False
         h = check told "a row of the registry with no words of its own is said by the name of the row"
         i = same texts [sym spelled (SymNames table AsWords) (Sym 0), sym spelled (SymNames table AsTemplate) (Sym 0), sym spelled (SymNames table AsNumbered) (Sym 0)] ["add to", "add _ to _", "add _ to _#0"] "a symbol by its words, by its template, by its template and its number"

@@ -9,9 +9,12 @@
 module :: relocatable
 
 import common.compose
+import common.span
+import common.diag
 import common.builtins
 import common.map
 import common.extremes
+import common.target
 import common.packed
 import back.gen.object
 
@@ -39,22 +42,19 @@ fn :: elf shdr Bytes Bytes Int => Maybe ElfShdr
         | Some s => Some (ElfShdr s (little at bs (h + 4) 4) (little at bs (h + 8) 8) (little at bs (h + 24) 8) (little at bs (h + 32) 8) (little at bs (h + 40) 4) (little at bs (h + 44) 4) (little at bs (h + 48) 8))
         | Nothing => Nothing
 
--- The headers of the sections of a file, or why they cannot be read.
-type ShdrsRead = ShdrsGot [ElfShdr] | ShdrsFault String
-
 -- The headers of the sections of the file, each read where the file holds it: a file that is not an
 -- ELF64 relocatable file for the processor written least significant byte first, or that ends before what
 -- its header names, is said.
-fn :: elf shdrs Processor Bytes => ShdrsRead
+fn :: elf shdrs Processor Bytes => Out Diag [ElfShdr]
       elf shdrs c bs =
-        | by_len bs < 64 => ShdrsFault "it is shorter than the header of an ELF64 file"
-        | not (elf header holds c bs) => ShdrsFault ("it is not an ELF64 relocatable file for " + (processor spelling c))
+        | by_len bs < 64 => unread object "it is shorter than the header of an ELF64 file"
+        | not (elf header holds c bs) => unread object ("it is not an ELF64 relocatable file for " + (processor spelling c))
         | otherwise => elf table of bs (little at bs 40 8) (little at bs 60 2) (little at bs 62 2)
 
-fn :: elf table of Bytes Int Int Int => ShdrsRead
+fn :: elf table of Bytes Int Int Int => Out Diag [ElfShdr]
       elf table of bs table n strs =
-        | table + 64 * n > (by_len bs) => ShdrsFault "it ends before the table of its sections"
-        | strs >= n => ShdrsFault "it names a table of section names it does not have"
+        | table + 64 * n > (by_len bs) => unread object "it ends before the table of its sections"
+        | strs >= n => unread object "it names a table of section names it does not have"
         | otherwise => elf named bs table n (names held bs (table + 64 * strs))
 
 -- The bytes of the table of names whose header is at a place, or Nothing when the file ends before
@@ -66,71 +66,52 @@ fn :: names held Bytes Int => Maybe Bytes
         | start + size > (by_len bs) => Nothing
         | otherwise => Some (bytes part bs start size)
 
-fn :: elf named Bytes Int Int (Maybe Bytes) => ShdrsRead
+fn :: elf named Bytes Int Int (Maybe Bytes) => Out Diag [ElfShdr]
       elf named bs table n held =  held ->
-        | Some names => (int range 0 n []) fold (acc k => shdr added acc (elf shdr bs names (table + 64 * k))) (ShdrsGot [])
-        | Nothing => ShdrsFault "it ends before the table of the names of its sections"
+        | Some names => (int range 0 n []) folded along [] (hs k => shdr added hs (elf shdr bs names (table + 64 * k)))
+        | Nothing => unread object "it ends before the table of the names of its sections"
 
-fn :: shdr added ShdrsRead (Maybe ElfShdr) => ShdrsRead
-      shdr added acc mh =  (acc, mh) ->
-        | (ShdrsGot hs, Some h) => ShdrsGot (hs :: [h])
-        | (ShdrsGot _, Nothing) => ShdrsFault "it names a section past the table of the names of its sections"
-        | (ShdrsFault f, _) => ShdrsFault f
+fn :: shdr added [ElfShdr] (Maybe ElfShdr) => Out Diag [ElfShdr]
+      shdr added hs (Some h) =  plain (hs :: [h])
+      shdr added _ Nothing =  unread object "it names a section past the table of the names of its sections"
+
+-- An object that cannot be read, and the first reason: nothing of it is given.
+fn :: unread object String => Out Diag A
+      unread object why =  no value (ice "object" nowhere why) []
 
 -- The magic number, 64 bits, least significant byte first, relocatable, the processor (read in the first
 -- 64 bytes, which the file holds).
 fn :: elf header holds Processor Bytes => Bool
       elf header holds c bs =  (little at bs 0 4) == 0x464c457f and (little at bs 4 1) == 2 and (little at bs 5 1) == 1 and (little at bs 16 2) == 1 and (little at bs 18 2) == (machine number c)
 
--- The types and flags of sections the reader knows (the ELF specification).
-fn :: progbits type => Int
-      progbits type =  1
-
-fn :: symtab type => Int
-      symtab type =  2
-
-fn :: rela type => Int
-      rela type =  4
-
-fn :: nobits type => Int
-      nobits type =  8
-
-fn :: alloc flag => Int
-      alloc flag =  2
-
-fn :: write flag => Int
-      write flag =  1
-
-fn :: exec flag => Int
-      exec flag =  4
-
 -- The object of a relocatable file: every section the program holds when it runs, the names the
 -- file offers, and every address of a kept section. A section of a type the link does not know, a
 -- name in a section of zeros the file shares (`COMMON`), and a kind of address the link does not
 -- write are said, never left out.
-fn :: parsed elf object Processor Bytes => ObjectRead
-      parsed elf object c bs =  (elf shdrs c bs) ->
-        | ShdrsFault fault => ObjectFaults [fault]
-        | ShdrsGot hs => (hs fold (acc h => acc :: (range fault bs h)) []) ->
-          | [] => elf object of c bs hs (kept sections hs)
-          | faults => ObjectFaults faults
+fn :: parsed elf object Processor Bytes => Out Diag Object
+      parsed elf object c bs =  (elf shdrs c bs) then (hs => sections kept of c bs hs)
+
+fn :: sections kept of Processor Bytes [ElfShdr] => Out Diag Object
+      sections kept of c bs hs =  (hs fold (acc h => acc :: (range fault bs h)) []) ->
+        | [] => elf object of c bs hs (kept sections hs)
+        | (d:ds) => no value d ds
 
 -- A section whose bytes the file does not hold: said, so no byte is read past the end of the file.
-fn :: range fault Bytes ElfShdr => [String]
+fn :: range fault Bytes ElfShdr => [Diag]
       range fault bs h =
-        | (sh_type h) != nobits type and (sh_offset h) + (sh_size h) > (by_len bs) => ["it ends before the bytes of its section '" + (sh_name h) + "'"]
+        | (sh_type h) != nobits type and (sh_offset h) + (sh_size h) > (by_len bs) => [ice "object" nowhere ("it ends before the bytes of its section '" + (sh_name h) + "'")]
         | otherwise => []
 
-fn :: elf object of Processor Bytes [ElfShdr] (KeyMap Int Int) => ObjectRead
+fn :: elf object of Processor Bytes [ElfShdr] (KeyMap Int Int) => Out Diag Object
       elf object of c bs hs km =
         secs = ((with places hs) filter (kh => key map has km (place index kh))) map (kh => section kept bs (place item kh))
         tables = hs filter (h => (sh_type h) == symtab type)
-        faults = (hs filter (h => kind fault h)) map (h => "it holds the section '" + (sh_name h) + "' of type " + (int to str (sh_type h)) + ", which the link does not know")
-        (tables, faults) ->
+        unknown = (hs filter (h => kind fault h)) map (h => ice "object" nowhere ("it holds the section '" + (sh_name h) + "' of type " + (int to str (sh_type h)) + " and flags " + (int to str (sh_flags h)) + ", which the link does not know"))
+        (tables, unknown) ->
           | (t:[], []) => symbols and relocs c bs hs km t secs
-          | (_, f:fs) => ObjectFaults ([f] :: fs)
-          | ([], []) => ObjectFaults ["it has no table of symbols"]
-          | (_, []) => ObjectFaults ["it has more than one table of symbols"]
+          | (_, d:ds) => no value d ds
+          | ([], []) => unread object "it has no table of symbols"
+          | (_, []) => unread object "it has more than one table of symbols"
 
 -- The sections of the file the program holds when it runs, each by its place in the file with its place
 -- in the object: in the order of the file. A section with none is not kept.
@@ -143,10 +124,16 @@ fn :: kept fold [(Int, ElfShdr)] (KeyMap Int Int) Int => KeyMap Int Int
         | is kept h => kept fold rest (key map put acc k n) (n + 1)
         | otherwise => kept fold rest acc n
 
-fn :: is kept ElfShdr => Bool
-      is kept h =  ((sh_flags h) and (alloc flag)) != 0 and ((sh_type h) == progbits type or (sh_type h) == nobits type)
+-- The flags of a section the link has a rule for: written, held by the program, run, and those that say something of its bytes and
+-- change none: equal items may be one (16, 32), it names another section (64), it is one of a group (512).
+fn :: flags known => Int
+      flags known =  (write flag) or (alloc flag) or (exec flag) or 16 or 32 or 64 or 512
 
--- A section the program would hold that is not code, data or zeros.
+fn :: is kept ElfShdr => Bool
+      is kept h =  ((sh_flags h) and (alloc flag)) != 0 and ((sh_flags h) or (flags known)) == flags known and ((sh_type h) == progbits type or (sh_type h) == nobits type)
+
+-- A section the program would hold that is not code, data or zeros, or that has a flag the link has no rule for, as one each thread
+-- has for itself.
 fn :: kind fault ElfShdr => Bool
       kind fault h =  ((sh_flags h) and (alloc flag)) != 0 and not (is kept h)
 
@@ -166,8 +153,9 @@ fn :: section bytes Bytes ElfShdr => Bytes
         | otherwise => bytes part bs (sh_offset h) (sh_size h)
 
 -- An entry of the table of symbols: its name, its binding (0 its file's own), its type (3 a
--- section), the section it is in (0 none: defined elsewhere; 0xfff2 the shared zeros), its value.
-type ElfSym = es_name: String, es_bind: Int, es_type: Int, es_shndx: Int, es_value: Int
+-- section), the section it is in (0 none: defined elsewhere; 0xfff2 the shared zeros), its value, how many
+-- bytes it names.
+type ElfSym = es_name: String, es_bind: Int, es_type: Int, es_shndx: Int, es_value: Int, es_size: Int
 
 -- Entry k of a table of symbols, named from its table of names; a name past that table gives
 -- Nothing.
@@ -176,7 +164,7 @@ fn :: elf sym Bytes ElfShdr Bytes Int => Maybe ElfSym
         e = (sh_offset t) + 24 * k
         info = little at bs (e + 4) 1
         (name at names (little at bs e 4)) ->
-          | Some s => Some (ElfSym s (info shr 4) (info and 15) (little at bs (e + 6) 2) (little at bs (e + 8) 8))
+          | Some s => Some (ElfSym s (info shr 4) (info and 15) (little at bs (e + 6) 2) (little at bs (e + 8) 8) (little at bs (e + 16) 8))
           | Nothing => Nothing
 
 fn :: sym kept [ElfSym] (Maybe ElfSym) => [ElfSym]
@@ -184,72 +172,151 @@ fn :: sym kept [ElfSym] (Maybe ElfSym) => [ElfSym]
         | Some s => acc :: [s]
         | Nothing => acc
 
-fn :: symbols and relocs Processor Bytes [ElfShdr] (KeyMap Int Int) ElfShdr [ObjSection] => ObjectRead
+fn :: symbols and relocs Processor Bytes [ElfShdr] (KeyMap Int Int) ElfShdr [ObjSection] => Out Diag Object
       symbols and relocs c bs hs km t secs =  (list drop hs (sh_link t)) ->
         | (names:_) => symbols named c bs hs km t secs (section bytes bs names)
-        | [] => ObjectFaults ["the table of symbols of the runtime names a table of names it does not have"]
+        | [] => unread object "its table of symbols names a table of names it does not have"
 
-fn :: symbols named Processor Bytes [ElfShdr] (KeyMap Int Int) ElfShdr [ObjSection] Bytes => ObjectRead
+-- The object read from the table of its names: the names kept, the places the link fills, and a fault for what the link has no rule for.
+fn :: symbols named Processor Bytes [ElfShdr] (KeyMap Int Int) ElfShdr [ObjSection] Bytes => Out Diag Object
       symbols named c bs hs km t secs names =
         found = (int range 0 ((sh_size t) / 24) []) map (k => elf sym bs t names k)
         syms = found fold (acc ms => sym kept acc ms) []
         named = syms fold (acc s => acc :: (symbol defined km s)) []
         common = (syms filter (s => (es_shndx s) == 0xfff2)) map (s => "it puts '" + (es_name s) + "' in the zeros a file shares (COMMON), which the link does not lay out")
+        strange = (syms filter (s => name fault s)) map (s => "it holds the name '" + (es_name s) + "' of type " + (int to str (es_type s)) + " and binding " + (int to str (es_bind s)) + ", which the link does not know")
         tables = hs filter (h => (sh_type h) == rela type and key map has km (sh_info h))
-        rows = tables fold (acc h => acc :: ((int range 0 ((sh_size h) / 24) []) map (k => elf rela c bs h k syms km))) []
+        numbered = key map of places syms
+        rows = tables fold (acc h => acc :: (relas of table c bs hs numbered km h)) []
+        direct = loads by section rows
         relocs = rows fold (acc r => acc :: (reloc got r)) []
-        bad = common :: (rows fold (acc r => acc :: (reloc fault r)) [])
-        | list len syms < list len found => ObjectFaults ["it names a symbol past its table of names"]
-        | list len bad > 0 => ObjectFaults bad
-        | otherwise => ObjectGot (Object secs named relocs)
+        bad = (common :: strange :: (rows fold (acc r => acc :: (reloc fault r)) [])) map (w => ice "object" nowhere w)
+        (list len syms < list len found, bad) ->
+          | (True, _) => unread object "it names a symbol past its table of names"
+          | (False, d:ds) => no value d ds
+          | (False, []) => plain (Object ((with places secs) map (ks => loads straight (key map group direct (place index ks)) (place item ks))) named (relocs fold (acc r => symbol asked acc numbered r) MapEmpty) relocs)
 
--- A name the file offers: bound outside its file (global or weak), no section or file name, and in a
--- kept section.
+-- The names the addresses refer to, each with its text, by its number in the table of symbols.
+fn :: symbol asked (KeyMap Int String) (KeyMap Int ElfSym) ObjReloc => KeyMap Int String
+      symbol asked acc syms r =  (or_to r) ->
+        | ToSection _ _ => acc
+        | ToName k => (key map find syms k) ->
+          | Some s => key map put acc k (es_name s)
+          | Nothing => acc
+
+-- A name of a type past those of a value, a function, a section and a file (0 to 4), as one each thread has for itself or one whose
+-- address is asked as the program starts; or bound otherwise than to its file, to all, or weakly to all (0 to 2).
+fn :: name fault ElfSym => Bool
+      name fault s =  (es_type s) > 4 or (es_bind s) > 2
+
+-- A name the file gives to something of a kept section: no section or file name. One bound outside its file (global or weak) is for all.
 fn :: symbol defined (KeyMap Int Int) ElfSym => [ObjSymbol]
       symbol defined km s =  (key map find km (es_shndx s)) ->
-        | Some sec and (es_bind s) != 0 and (es_shndx s) != 0 and (es_type s) != 3 and (es_type s) != 4 => [ObjSymbol (es_name s) sec (es_value s)]
+        | Some sec and (es_shndx s) != 0 and (es_type s) != 3 and (es_type s) != 4 => [ObjSymbol (es_name s) sec (es_value s) (es_size s) (reach bound (es_bind s))]
         | Some _ => []
         | Nothing => []
 
--- An address read: the reloc, or what it holds that the link cannot write.
-type RelaRead = RelaGot ObjReloc | RelaFault String
+fn :: reach bound Int => NameReach
+      reach bound bind =
+        | bind == 0 => ForOwn
+        | otherwise => ForAll
+
+-- An address read: the reloc, that of a load that becomes the address itself, or what it holds that the link cannot write.
+type RelaRead = RelaGot ObjReloc | RelaLoad ObjReloc LoadWritten | RelaFault String
 
 fn :: reloc got RelaRead => [ObjReloc]
       reloc got r =  r ->
         | RelaGot x => [x]
+        | RelaLoad x _ => [x]
         | RelaFault _ => []
+
+-- The loads that become an address, by the section they are in: the bytes written in each, with their place.
+fn :: loads by section [RelaRead] => KeyMap Int [(Int, [Int])]
+      loads by section rs =  rs fold (acc r => load listed acc r) MapEmpty
+
+fn :: load listed (KeyMap Int [(Int, [Int])]) RelaRead => KeyMap Int [(Int, [Int])]
+      load listed acc r =  r ->
+        | RelaLoad x w => key map grouped acc (or_section x) ((or_offset x) - (list len (lwr_reads w)), lwr_puts w)
+        | RelaGot _ => acc
+        | RelaFault _ => acc
 
 fn :: reloc fault RelaRead => [String]
       reloc fault r =  r ->
         | RelaGot _ => []
+        | RelaLoad _ _ => []
         | RelaFault s => [s]
 
-fn :: elf rela Processor Bytes ElfShdr Int [ElfSym] (KeyMap Int Int) => RelaRead
-      elf rela c bs h k syms km =
+-- The addresses of a table, each beside the bytes of the section it is written in.
+fn :: relas of table Processor Bytes [ElfShdr] (KeyMap Int ElfSym) (KeyMap Int Int) ElfShdr => [RelaRead]
+      relas of table c bs hs syms km h =  (list drop hs (sh_info h)) ->
+        | (s:_) => (int range 0 ((sh_size h) / 24) []) map (k => elf rela c bs h (section bytes bs s) k syms km)
+        | [] => []
+
+fn :: elf rela Processor Bytes ElfShdr Bytes Int (KeyMap Int ElfSym) (KeyMap Int Int) => RelaRead
+      elf rela c bs h code k syms km =
         e = (sh_offset h) + 24 * k
         info = little at bs (e + 8) 8
-        (list drop syms (info shr 32)) ->
-          | (s:_) => rela of (rel kind of c (info and 0xffffffff)) (key map find km (sh_info h)) (little at bs e 8) (rela target s km) (little at bs (e + 16) 8)
-          | [] => RelaFault ("it has an address of symbol " + (int to str (info shr 32)) + ", past its table of symbols")
+        n = info and 0xffffffff
+        pos = little at bs e 8
+        addend = little at bs (e + 16) 8
+        (key map find syms (info shr 32)) ->
+          | Some s => rela of (rel kind of c n) (key map find km (sh_info h)) pos (rela target (info shr 32) s km) addend code
+          | Nothing => RelaFault ("it has an address of symbol " + (int to str (info shr 32)) + ", past its table of symbols")
+
+-- A kind of address as the specification of ELF for a processor numbers them: what the link writes, and how a load through a word of the table is written
+-- as the address itself. `kr_load` is `Nothing` for a kind whose address no word stands before, so there is no load to write.
+type KindRead = kr_kind: RelKind, kr_load: Maybe LoadWritten
+
+-- Such a load: how each byte before the address reads, from the first (the bits asked, and what they are), and the number the address has
+-- added; then the bytes put in their place, from the first, and what is written of the address. Every address of an image is within the
+-- four bytes from every other, so the address itself is had with no read of memory. An operation other than a load works on the word, and reads it.
+type LoadWritten = lwr_reads: [(Int, Int)], lwr_addend: Int, lwr_puts: [Int], lwr_kind: RelKind
+
+fn :: only read RelKind => Maybe KindRead
+      only read k =  Some (KindRead k Nothing)
+
+-- The load written as the address, when the bytes of the section before the address at `pos` are those of one.
+fn :: load written Bytes Int Int (Maybe LoadWritten) => Maybe LoadWritten
+      load written _ _ _ Nothing =  Nothing
+      load written code pos addend (Some w) =
+        from = pos - (list len (lwr_reads w))
+        | from < 0 or pos > (by_len code) or addend != (lwr_addend w) => Nothing
+        | list every (with places (lwr_reads w)) (kr => bits read (byte of code (from + (place index kr))) (place item kr)) => Some w
+        | otherwise => Nothing
+
+fn :: bits read Int (Int, Int) => Bool
+      bits read b (mask, want) =  (b and mask) == want
+
+-- A section with its loads of an address made the address, in bytes of its own.
+fn :: loads straight [(Int, [Int])] ObjSection => ObjSection
+      loads straight [] s =  s
+      loads straight (w:ws) s =
+        all = bytes gathered [os_bytes s]
+        numbers spread all (w:ws)
+        s with os_bytes = all
 
 -- The kinds of address the link writes, by the number the specification of ELF for the processor gives each.
-fn :: rel kind of Processor Int => Maybe RelKind
+fn :: rel kind of Processor Int => Maybe KindRead
       rel kind of OnX64 n =  x64 kind n
       rel kind of OnArm64 n =  arm64 kind n
 
 -- Of x86-64: 1 (64 bits), 2 and 4 (32 bits from the place after it, to data and to code), 9, 41 and 42 (the same to the word
 -- that holds the address), 10 (32 bits without sign), 11 (32 bits signed).
-fn :: x64 kind Int => Maybe RelKind
+fn :: x64 kind Int => Maybe KindRead
       x64 kind n =  n ->
-        | 1 => Some (address whole)
-        | 2 => Some (four away)
-        | 4 => Some (four away)
-        | 9 => Some (word away)
-        | 41 => Some (word away)
-        | 42 => Some (word away)
-        | 10 => Some (RelKind AimWhole AimStraight (whole field 4 HoldsUnsigned))
-        | 11 => Some (RelKind AimWhole AimStraight (whole field 4 HoldsSigned))
+        | 1 => only read (address whole)
+        | 2 => only read (four away)
+        | 4 => only read (four away)
+        | 9 => only read (word away)
+        | 41 => Some (KindRead (word away) (Some address loaded))
+        | 42 => Some (KindRead (word away) (Some address loaded))
+        | 10 => only read (RelKind AimWhole AimStraight (whole field 4 HoldsUnsigned))
+        | 11 => only read (RelKind AimWhole AimStraight (whole field 4 HoldsSigned))
         | otherwise => Nothing
+
+-- On x86-64 the load is a `mov` (0x8b) whose word is named by its distance, which is written `lea` (0x8d).
+fn :: address loaded => LoadWritten
+      address loaded =  LoadWritten [(0xff, 0x8b), (0xc7, 5)] (0 - 4) [0x8d] (four away)
 
 -- The four bytes that hold how far a place is.
 fn :: word away => RelKind
@@ -258,42 +325,41 @@ fn :: word away => RelKind
 -- Of ARM64: 257 (64 bits), 261 (32 bits from its place), 273 and 280 (a load and a jump within a megabyte), 274 (an address
 -- within a megabyte), 279 (a jump on one bit), 282 and 283 (a jump and a call), 275 (a page), 277 to 299 (a place in a page,
 -- in the units of the access: one byte in an addition and in a load of a byte, then 2, 4, 8 and 16), 311 and 312 (the page of
--- the word that holds the address, and its place there).
-fn :: arm64 kind Int => Maybe RelKind
+-- the word that holds the address, and its place there). A load of an address takes two instructions, and stays as it is.
+fn :: arm64 kind Int => Maybe KindRead
       arm64 kind n =  n ->
-        | 257 => Some (address whole)
-        | 261 => Some (four away)
-        | 273 => Some (branch away)
-        | 274 => Some (RelKind AimAway AimStraight (Field 4 [BitRun 29 2, BitRun 5 19] 0 HoldsSigned))
-        | 275 => Some (page away AimStraight)
-        | 277 => Some (place in page AimStraight 0)
-        | 278 => Some (place in page AimStraight 0)
-        | 279 => Some (RelKind AimAway AimStraight (jump field 5 14))
-        | 280 => Some (branch away)
-        | 282 => Some (jump away)
-        | 283 => Some (jump away)
-        | 284 => Some (place in page AimStraight 1)
-        | 285 => Some (place in page AimStraight 2)
-        | 286 => Some (place in page AimStraight 3)
-        | 299 => Some (place in page AimStraight 4)
-        | 311 => Some (page away AimByWord)
-        | 312 => Some (place in page AimByWord 3)
+        | 257 => only read (address whole)
+        | 261 => only read (four away)
+        | 273 => only read (branch away)
+        | 274 => only read (RelKind AimAway AimStraight (Field 4 [BitRun 29 2, BitRun 5 19] 0 HoldsSigned))
+        | 275 => only read (page away AimStraight)
+        | 277 => only read (place in page AimStraight 0)
+        | 278 => only read (place in page AimStraight 0)
+        | 279 => only read (RelKind AimAway AimStraight (jump field 5 14))
+        | 280 => only read (branch away)
+        | 282 => only read (jump away)
+        | 283 => only read (jump away)
+        | 284 => only read (place in page AimStraight 1)
+        | 285 => only read (place in page AimStraight 2)
+        | 286 => only read (place in page AimStraight 3)
+        | 299 => only read (place in page AimStraight 4)
+        | 311 => only read (page away AimByWord)
+        | 312 => only read (place in page AimByWord 3)
         | otherwise => Nothing
 
--- What an address refers to: a name of the file's own, or a section, is a place in a section of the
--- object (its value added); a name bound outside is a name.
-type TargetAt = TargetAt RelTarget Int
-
--- What an address refers to, or nothing for a section of the file the object does not keep.
-fn :: rela target ElfSym (KeyMap Int Int) => Maybe TargetAt
-      rela target s km =
+-- What an address of symbol k refers to: one of the file's own, or a section, is a place in a section of the object, one bound outside is a name;
+-- nothing for a section of the file the object does not keep.
+fn :: rela target Int ElfSym (KeyMap Int Int) => Maybe RelTarget
+      rela target k s km =
         | (es_bind s) == 0 => (key map find km (es_shndx s)) ->
-          | Some n => Some (TargetAt (ToSection n) (es_value s))
+          | Some n => Some (ToSection n (es_value s))
           | Nothing => Nothing
-        | otherwise => Some (TargetAt (ToName (es_name s)) 0)
+        | otherwise => Some (ToName k)
 
-fn :: rela of (Maybe RelKind) (Maybe Int) Int (Maybe TargetAt) Int => RelaRead
-      rela of Nothing _ pos _ _ =  RelaFault ("it has an address of a kind the link does not write, at byte " + (int to str pos) + " of a section")
-      rela of (Some _) Nothing pos _ _ =  RelaFault ("it has an address in a section the program does not hold, at byte " + (int to str pos))
-      rela of (Some _) (Some _) pos Nothing _ =  RelaFault ("it has an address of a section the program does not hold, at byte " + (int to str pos))
-      rela of (Some rk) (Some sec) pos (Some (TargetAt aim v)) addend =  RelaGot (ObjReloc sec pos rk aim (addend + v))
+fn :: rela of (Maybe KindRead) (Maybe Int) Int (Maybe RelTarget) Int Bytes => RelaRead
+      rela of Nothing _ pos _ _ _ =  RelaFault ("it has an address of a kind the link does not write, at byte " + (int to str pos) + " of a section")
+      rela of (Some _) Nothing pos _ _ _ =  RelaFault ("it has an address in a section the program does not hold, at byte " + (int to str pos))
+      rela of (Some _) (Some _) pos Nothing _ _ =  RelaFault ("it has an address of a section the program does not hold, at byte " + (int to str pos))
+      rela of (Some kr) (Some sec) pos (Some aim) addend code =  (load written code pos addend (kr_load kr)) ->
+        | Some w => RelaLoad (ObjReloc sec pos (lwr_kind w) aim addend) w
+        | Nothing => RelaGot (ObjReloc sec pos (kr_kind kr) aim addend)

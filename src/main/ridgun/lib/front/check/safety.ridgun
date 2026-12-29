@@ -21,8 +21,8 @@ import common.graph
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.types
-import front.meaning.sigs
 import front.meaning.spelling
+import front.meaning.signing
 import front.check.typed
 import front.check.captures
 
@@ -49,6 +49,7 @@ fn :: env asked FlowKinds (KeyMap Int Flow) TFn => FlowEnv
         | changes any ks => flow env ks by f
         | otherwise => FlowEnv ks by f MapEmpty MapEmpty
 
+-- What is unsafe in an expression itself: a field written that others may hold, a value that crosses to another thread, lines that wait for each other.
 fn :: node safety Safety FlowEnv String TExpr => [Diag]
       node safety sf env holder e =  (tx_is e) ->
         | TEFieldSet _ fl _ => field written sf env holder e fl
@@ -168,7 +169,7 @@ fn :: branch taken Safety FlowEnv String TBind => [Diag]
 
 -- ── The lines of a `||` in a cycle ──
 -- A line waits for the lines whose names its value uses; lines that wait for each other in a cycle
--- never start (12 §6, `par conflicts`): said once for each cycle, with the names its lines bind.
+-- never start (12 §6): said once for each cycle, with the names its lines bind.
 -- The lines each line waits for and the names each binds are groups by the number of the line: a
 -- number that is no line has none.
 fn :: par cycles Safety FlowEnv String TExpr [TBind] => [Diag]
@@ -177,10 +178,6 @@ fn :: par cycles Safety FlowEnv String TExpr [TBind] => [Diag]
         waits = key map of places (binds map (b => waited lines bound b))
         binders = key map of places (binds map (b => pat binds (tbind_pat b)))
         ((components (list len binds) waits) filter (p => in cycle waits p)) map (p => cycle said sf env holder e binders p)
-
--- The line that binds each local, with the names of one more line.
-fn :: binder lines (KeyMap Int Int) (Int, TBind) => KeyMap Int Int
-      binder lines acc (j, b) =  (pat binds (tbind_pat b)) fold (m l => key map put m l j) acc
 
 -- The lines whose names the value of a line reads, each once.
 fn :: waited lines (KeyMap Int Int) TBind => [Int]

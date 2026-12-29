@@ -10,6 +10,11 @@ automated_in:
   - tests/cases/guards/rg114_guards_without_otherwise_do_not_build.ridgun
   - tests/cases/adts/a_name_in_parentheses_inside_a_pattern_is_that_name.ridgun
   - tests/cases/adts/a_name_in_parentheses_inside_an_alternative_is_that_name.ridgun
+  - tests/cases/adts/a_constructor_before_its_parts_is_read_wherever_it_stands.ridgun
+  - tests/cases/adts/a_value_built_with_its_constructor_after_a_part_does_not_build.ridgun
+  - tests/cases/adts/a_constructor_written_after_the_name_a_pipe_gave_its_value_to_does_not_build.ridgun
+  - tests/cases/adts/a_constructor_written_after_a_local_function_does_not_build.ridgun
+  - tests/cases/adts/a_constructor_written_after_its_part_in_a_pattern_does_not_build.ridgun
 ---
 # TS-COMP-017 — Constructor patterns inside tuples, and the runtime error when no clause matches
 
@@ -30,6 +35,7 @@ automated_in:
 - FR-COMP-017 AC-2 → `clauses_that_leave_a_value_do_not_build.ridgun` (no pattern for a value: a build error since 1.1.56), `rg114_guards_without_otherwise_do_not_build.ridgun` (a guard block without `otherwise` is refused by the build since 1.1.0)
 
 - A name in parentheses inside a pattern (1.1.62, FINDINGS A169) → `a_name_in_parentheses_inside_a_pattern_is_that_name` (result, neighbours, targets: `(rest)` inside a constructor and the tail of a cons pattern is that name; a clause whose whole list is `(s)` binds its arguments as one sequence, for a function named with several words too); `a_name_in_parentheses_inside_an_alternative_is_that_name` (context, result: inside an alternative, on a constructor of another module, inside a tuple; a sequence binding read by the template of a name of several words and by a name of one word). Not covered: a tensor pattern in parentheses.
+- A constructor stands before its parts (FR-COMP-014 AC-5; the owner, 2026-12-27; FINDINGS E1037) → `a_constructor_before_its_parts_is_read_wherever_it_stands` (result, neighbours: matched as a parameter, in a tuple, at the head of a list, inside another constructor and in alternatives; built in a call; given its first part by a pipe; a function, a field and `map` after a value as before); `a_constructor_written_after_its_part_in_a_pattern_does_not_build` and `a_value_built_with_its_constructor_after_a_part_does_not_build` (errors: refused where it stands); `a_constructor_written_after_the_name_a_pipe_gave_its_value_to_does_not_build` and `a_constructor_written_after_a_local_function_does_not_build` (errors, neighbours: `x -> low Has` and `k Has` are refused, never read as something else)
 
 ## Not covered here (to avoid duplication)
 - Algebraic data types and pattern matching in general (FR-COMP-005): not here. `rg114_constructor_in_tuple_pattern.ridgun` names FR-COMP-005 as a source, but this TS does not claim a criterion of FR-COMP-005. TS-COMP-005 and TS-COMP-007 hold the tests of names that carry a marker and name FR-COMP-005; the other tests that name FR-COMP-005 have no marker yet.

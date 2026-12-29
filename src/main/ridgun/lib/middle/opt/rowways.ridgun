@@ -1,0 +1,353 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/rowways.ridgun
+-- How each tensor of a round moves from a turn to the next (16 R18): a row, a step of so many, or not at all; and how many turns are left.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: rowways
+
+import common.compose
+import common.map
+import common.builtins
+import common.target
+import common.binary
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.opt.turnlines
+import middle.opt.viewing
+
+-- A value of a turn, for its rows: one atom, the same in every row, with the lanes it holds if it
+-- holds lanes; one word for each row; or the place of one value of lanes holding the lanes of every
+-- row side by side, n lanes of the element each (the vector values of M, 06).
+type RowValue = InEveryRow MAtom (Maybe (MElem, Int)) | WordPerRow [MAtom] | RowsSideBySide MPlace MElem Int
+
+-- What a parameter of a round is from one row to the next: the same, or a number that goes up or down
+-- by a number written, above 0.
+type RowStep = StaysSame | MovesBy RowsWay Int
+
+-- Which way a number goes from row to row.
+type RowsWay = RowsUp | RowsDown
+
+-- A number moved by another that way.
+fn :: way moved RowsWay [MAtom] => MRhs
+      way moved RowsUp xs =  carried row SAdd xs
+      way moved RowsDown xs =  carried row SSub xs
+
+-- A round as a turn reads it: the statements before its test, the test and its arms, and the
+-- statements of the arm that calls round, before its call of the round.
+type RoundParts = rp_before: [TurnLine], rp_test: MAtom, rp_cases: [MCase], rp_made: [TurnLine]
+
+-- What a turn is written from: the program, which of its operations reach a choice, the target, the set of the version, the rows of a turn
+-- (before the width is worked out, the largest `by`); and what it has written: the next site no place is under, the value of each place
+-- for the rows, the parts of lanes cut out for one row, and the statements, the last first.
+type Widening =
+  wd_program: MProgram
+  wd_choosers: KeyMap Int ()
+  wd_target: RTarget
+  wd_set: [FeatureMask]
+  wd_rows: Int
+  wd_site: Int
+  wd_values: KeyMap MPlace RowValue
+  wd_cut: KeyMap MPlace Bool
+  wd_lines: [TurnLine]
+
+-- The parameters of a round that change from row to row.
+fn :: places moving MFn [RowStep] => [MPlace]
+      places moving f steps =  ((zipped (mfn_params f) steps) filter (qs => (second of pair qs) != StaysSame)) map (qs => place of held (first of pair qs))
+
+-- The parts of a round of that shape, and what its call of itself gives.
+fn :: round parts MFn => Maybe (RoundParts, [MAtom])
+      round parts f =  (lines before (mfn_body f) []) ->
+        | (before, Switch t cases other) => (arm going (mfn_name f) cases other) ->
+          | Some go => (lines before go []) ->
+            | (made, TailCall (Declared m) xs) and m == (mfn_name f) => Some (RoundParts before t cases made, xs)
+            | otherwise => Nothing
+          | Nothing => Nothing
+        | otherwise => Nothing
+
+-- What a parameter is from one row to the next, by what the call of the round gives it: itself, or
+-- itself moved by a number written (`number beside`) that is not 0 and at most `word margin`.
+fn :: param by row (KeyMap MPlace MRhs) ((MPlace, MType), MAtom) => Maybe RowStep
+      param by row made qx =
+        q = place of held (first of pair qx)
+        (second of pair qx) ->
+          | Var y and y == q => Some StaysSame
+          | Var y and word number (second of pair (first of pair qx)) => (found at place made y) ->
+            | Some r => counter moves q r
+            | Nothing => Nothing
+          | otherwise => Nothing
+
+fn :: counter moves MPlace MRhs => Maybe RowStep
+      counter moves q r =  (number beside r) ->
+        | Some (z, d) and z == q and d != 0 and (0 - (word margin)) <= d and d <= word margin => Some (moved by d)
+        | otherwise => Nothing
+
+-- Up by a number above 0, down by one below.
+fn :: moved by Int => RowStep
+      moved by d =
+        | d > 0 => MovesBy RowsUp d
+        | otherwise => MovesBy RowsDown (0 - d)
+
+-- What the statements of a turn name: the first place of each number made (`FirstMade`), the numbers beside those that move, the type of
+-- each place, the atoms named other than for a shape with their rows, where each block came from (`block origins`), and what makes each place.
+type TurnNames =
+  tnm_near: KeyMap MPlace (MPlace, Int)
+  tnm_types: KeyMap MPlace MType
+  tnm_rows: KeyMap MAtom [Maybe RowNamed]
+  tnm_from: KeyMap MPlace BlockFrom
+  tnm_made: KeyMap MPlace MRhs
+  tnm_stays: Places
+
+-- What the entry of the round asks so that the statements of a turn may run for all its rows each, one statement after the other: a
+-- tensor of write is named by one statement alone but for its shape, or by each at the row of the
+-- counter (16 R18): one that moves, or beside one, the same in all of them. Then no row of the turn reads what another
+-- writes, as each number of a row is another row of the tensor (`LanesRead`), and in one row the statements keep their order. A row whose
+-- number stays is every row's, so what one row wrote the next reads: such a round goes one row a turn. The same holds of another
+-- tensor the statements name, which may be the same block under another name: it is known here to be another (`known apart`), or
+-- named at that same row, or asked at the entry to be another (`TwoBlocks`). None when a tensor can be neither.
+fn :: blocks asked MFn [RowStep] [TurnLine] => Maybe [Known]
+      blocks asked f steps ls =
+        tm = turn names f steps ls
+        written = ordered once (atom order) (flat (ls map (l => tensor of write (line_rhs l)))) (x => x) (x => x)
+        others = (ordered once (place order) (flat (ls map (l => tensors touched tm (line_rhs l)))) (y => y) (y => y))
+        alone = list every written (x => one row named (tnm_near tm) (rows of atom tm x))
+        (alone) ->
+          | True => flat asked (all given (flat (written map (x => (others filter (y => x != Var y)) map (y => told apart tm x y)))))
+          | False => Nothing
+
+-- What the statements ls of a round of f name: the row each place holds, the type of each, and the places that stay through the rounds.
+fn :: turn names MFn [RowStep] [TurnLine] => TurnNames
+      turn names f steps ls =
+        moving = places moving f steps
+        firsts = ls fold (acc l => number noted acc l) (FirstMade MapEmpty MapEmpty)
+        near = ls fold (acc l => beside noted acc (line_place l, line_rhs l)) (moving fold (acc q => put at place acc q (q, 0)) MapEmpty)
+        given = (mfn_params f) fold (acc qt => put at place acc (place of held qt) (second of pair qt)) MapEmpty
+        types = ls fold (acc l => put at place acc (line_place l) (line_type l)) given
+        rows = ls fold (acc l => line names firsts types acc l) MapEmpty
+        stays = ((zipped (mfn_params f) steps) filter (qs => (second of pair qs) == StaysSame)) fold (acc qs => places add acc (place of held (first of pair qs))) (places none)
+        TurnNames near types rows (block origins f) (lines by place ls) stays
+
+-- The facts of every pair, each once; none when a pair has none.
+fn :: flat asked (Maybe [[Known]]) => Maybe [Known]
+      flat asked asks =  asks ->
+        | Some ks => Some (ordered once (known order) (flat ks) (k => k) (k => k))
+        | Nothing => Nothing
+
+-- The rows of an atom the statements name.
+fn :: rows of atom TurnNames MAtom => [Maybe RowNamed]
+      rows of atom tm x =  ordered group (atom order) (tnm_rows tm) x
+
+-- What is asked of tensor x, written, and of tensor y, so that no row reads or writes in y what another row writes in x: nothing where
+-- they are known to be two blocks, where both are named at one row of the counter, or where y is what a statement gives of the tensors it
+-- names, each asked in its turn; else that they are two, when both are given to the round and stay. None when it cannot be asked.
+fn :: told apart TurnNames MAtom MPlace => Maybe [Known]
+      told apart tm x y =  x ->
+        | Var w and known apart (tnm_from tm) w y => Some []
+        | Var w and rows beside (tnm_near tm) (rows of atom tm x) (rows of atom tm (Var y)) => Some []
+        | Var w and tensor staying tm w and tensor staying tm y => Some [two blocks w y]
+        | Var _ and gives operands (tnm_made tm) y => Some []
+        | otherwise => Nothing
+
+-- The fact of two tensors, one for both orders: each may be written, and asked beside the other.
+fn :: two blocks MPlace MPlace => Known
+      two blocks a b =
+        | (place order b a) < 0 => TwoBlocks b a
+        | otherwise => TwoBlocks a b
+
+-- Whether q holds one tensor through all the rounds, so that asking of it before the first is asking of it in each.
+fn :: tensor staying TurnNames MPlace => Bool
+      tensor staying tm q =  (found at place (tnm_types tm) q) ->
+        | Some (TensorOf _) => places has (tnm_stays tm) q
+        | otherwise => False
+
+-- Whether a place is what a statement of the turn gives of its operands alone: an operation on groups, a name for a value, or a tensor given
+-- other axes.
+fn :: gives operands (KeyMap MPlace MRhs) MPlace => Bool
+      gives operands made y =  (found at place made y) ->
+        | Some (Call _ _) => True
+        | Some (Use _) => True
+        | Some (TensorMade _ (MadeShaped _) _) => True
+        | otherwise => False
+
+-- Whether two tensors are both named at one row of the counter, of as many lanes.
+fn :: rows beside (KeyMap MPlace (MPlace, Int)) [Maybe RowNamed] [Maybe RowNamed] => Bool
+      rows beside near xs ys =  xs ->
+        | ((Some a):_) => row of counter near (rnm_row a) and list every (xs :: ys) (r => row like a r)
+        | otherwise => False
+
+-- Whether a row lies where another does in a tensor on the same data: whatever count each is checked below.
+fn :: row like RowNamed (Maybe RowNamed) => Bool
+      row like a r =  r ->
+        | Some b => (rnm_from a) == (rnm_from b) and (rnm_row a) == (rnm_row b) and (rnm_lanes a) == (rnm_lanes b)
+        | Nothing => False
+
+-- The places whose blocks a statement reads or writes: every value on the heap it names, but for a shape, and for a list of which it
+-- reads an item that is no block.
+fn :: tensors touched TurnNames MRhs => [MPlace]
+      tensors touched tm r =  r ->
+        | Shape _ _ => []
+        | TensorRead _ _ t axes and (axes_of axes) == OfList => blocks among tm ((rhs atoms r) filter (x => x != t))
+        | otherwise => blocks among tm (rhs atoms r)
+
+-- The places of some atoms that hold a value on the heap.
+fn :: blocks among TurnNames [MAtom] => [MPlace]
+      blocks among tm xs =  flat (xs map (x => block place tm x))
+
+-- The place of an atom that names a block; a number, and a place that holds none, give nothing.
+fn :: block place TurnNames MAtom => [MPlace]
+      block place tm x =  x ->
+        | Var q and block held tm q => [q]
+        | otherwise => []
+
+-- Whether what q holds lies on the heap.
+fn :: block held TurnNames MPlace => Bool
+      block held tm q =  (found at place (tnm_types tm) q) ->
+        | Some t => on heap t
+        | Nothing => False
+
+-- What a number is worked out from: an operation of the table of scalars on atoms, or a size read. Two of one make are one number.
+type NumberMake = WorkedBy Int [MAtom] | SizedBy AxisAsked MAtom
+
+-- The makes met so far, each with the place first made so, and that place for each place made so again.
+type FirstMade = fmd_makes: KeyMap NumberMake MPlace, fmd_first: KeyMap MPlace MPlace
+
+-- The makes with that of one statement more, its operands each by the first place made as it was: so a number is met once, however
+-- many are worked out from it.
+fn :: number noted FirstMade TurnLine => FirstMade
+      number noted fm l =  (number make fm (line_rhs l)) ->
+        | Nothing => fm
+        | Some m => (ordered find (make order) (fmd_makes fm) m) ->
+          | Some q => fm with fmd_first = put at place (fmd_first fm) (line_place l) q
+          | Nothing => fm with fmd_makes = ordered with (make order) (fmd_makes fm) m (line_place l)
+
+-- What a right side works out, when it is a number two places may have been worked out alike.
+fn :: number make FirstMade MRhs => Maybe NumberMake
+      number make fm r =  r ->
+        | Prim (RowOp k _) xs and (row scalar k) != Nothing => Some (WorkedBy k (atoms instead (PlacesFor (fmd_first fm)) xs))
+        | Shape (AxisSize j) a => Some (SizedBy j a)
+        | otherwise => Nothing
+
+-- The order of the table of the makes.
+fn :: make order NumberMake NumberMake => Int
+      make order (WorkedBy k xs) (WorkedBy j ys) =  (number order k j) ->
+        | 0 => lists order (atom order) xs ys
+        | d => d
+      make order (SizedBy i a) (SizedBy j b) =  (number order (axis rank i) (axis rank j)) ->
+        | 0 => atom order a b
+        | d => d
+      make order (WorkedBy _ _) (SizedBy _ _) =  (-1)
+      make order (SizedBy _ _) (WorkedBy _ _) =  1
+
+-- A row of a tensor a statement reads or writes: where its rows lie, its number, their count, each by the first place made as it was; and
+-- the lanes of a row.
+type RowNamed = rnm_from: MAtom, rnm_row: MAtom, rnm_count: MAtom, rnm_lanes: Maybe (MElem, Int)
+
+-- The atoms statement l names other than for a shape, each once more in its row of the table, with the row of it the
+-- statement reads or writes when it is a tensor of rows.
+fn :: line names FirstMade (KeyMap MPlace MType) (KeyMap MAtom [Maybe RowNamed]) TurnLine => KeyMap MAtom [Maybe RowNamed]
+      line names fm types acc l =  (line_rhs l) ->
+        | Shape _ _ => acc
+        | r => (ordered once (atom order) (rhs atoms r) (x => x) (x => x)) fold (inner x => ordered grouped (atom order) inner x (row met fm (lanes of line types l) r x)) acc
+
+-- The lanes of the row a statement reads, which are its value, or writes, which are its last operand; none of any other statement.
+fn :: lanes of line (KeyMap MPlace MType) TurnLine => Maybe (MElem, Int)
+      lanes of line types l =  (line_rhs l) ->
+        | OnLanes LanesRead _ => lanes shape (line_type l)
+        | OnLanes LanesWritten (_:_:_:_:(Var v):[]) => (found at place types v) ->
+          | Some t => lanes shape t
+          | Nothing => Nothing
+        | otherwise => Nothing
+
+-- The row of x a right side reads or writes; none when it takes x another way.
+fn :: row met FirstMade (Maybe (MElem, Int)) MRhs MAtom => Maybe RowNamed
+      row met fm lanes r x =  r ->
+        | OnLanes LanesRead (t:lo:j:n:[]) and t == x => Some (RowNamed (atom instead (PlacesFor (fmd_first fm)) lo) (atom instead (PlacesFor (fmd_first fm)) j) (atom instead (PlacesFor (fmd_first fm)) n) lanes)
+        | OnLanes LanesWritten (t:lo:j:n:v:[]) and t == x and v != x => Some (RowNamed (atom instead (PlacesFor (fmd_first fm)) lo) (atom instead (PlacesFor (fmd_first fm)) j) (atom instead (PlacesFor (fmd_first fm)) n) lanes)
+        | otherwise => Nothing
+
+-- Whether the statements that name a tensor are one, or all name one row of it, the row of the counter.
+fn :: one row named (KeyMap MPlace (MPlace, Int)) [Maybe RowNamed] => Bool
+      one row named near ns =  ns ->
+        | (_:[]) => True
+        | ((Some a):rest) => row of counter near (rnm_row a) and list every rest (x => x == Some a)
+        | otherwise => False
+
+-- Whether a row is that of the counter: a number that moves, or one beside it.
+fn :: row of counter (KeyMap MPlace (MPlace, Int)) MAtom => Bool
+      row of counter near j =  j ->
+        | Var q => (found at place near q) != Nothing
+        | otherwise => False
+
+-- What the rows left are (16 R18, "while g or more are left"): the test of the round compares a
+-- number that moves with a value that stays, and the arm that calls round is taken while the
+-- comparison holds. The number (`left_moves`) goes to the value (`left_goal`) by `left_step` a row, up or
+-- down (`left_way`), and one more (`left_slack`) for a comparison that holds at the value itself; so g or
+-- more rows are left when the way between them is above g - 1 steps.
+-- The place of the test names the statements the turn asks with.
+type RowsLeft = left_way: RowsWay, left_moves: MAtom, left_goal: MAtom, left_slack: Int, left_place: MPlace, left_step: Int
+
+fn :: count left MFn RoundParts [((MPlace, MType), RowStep)] => Maybe RowsLeft
+      count left f rp ps =  (rp_test rp, arm taken when (mfn_name f) (rp_cases rp)) ->
+        | (Var t, Some on) => ((rp_before rp) filter (l => (line_place l) == t)) ->
+          | (l:_) => (line_rhs l) ->
+            | Prim (RowOp k _) (a:b:[]) => (row scalar k) ->
+              | Some (SOrder o) => left of order ps (order held on o) a b t
+              | otherwise => Nothing
+            | otherwise => Nothing
+          | [] => Nothing
+        | otherwise => Nothing
+
+-- The truth the arm that calls round is taken on: the test of its case; the other truth when it is
+-- the arm that no case names and one case names the other.
+fn :: arm taken when MName [MCase] => Maybe Bool
+      arm taken when me cases =  (cases filter (c => calls round me (mcase_body c)), cases) ->
+        | ((c:_), _) => case truth (mcase_test c)
+        | ([], (c:[])) => truth turned (case truth (mcase_test c))
+        | otherwise => Nothing
+
+fn :: case truth MTest => Maybe Bool
+      case truth t =  t ->
+        | OnBool b => Some b
+        | otherwise => Nothing
+
+fn :: truth turned (Maybe Bool) => Maybe Bool
+      truth turned b =  b ->
+        | Some x => Some (not x)
+        | Nothing => Nothing
+
+fn :: left of order [((MPlace, MType), RowStep)] OrderKind MAtom MAtom MPlace => Maybe RowsLeft
+      left of order ps o a b t =  (number moved ps a, number moved ps b) ->
+        | (Some (w, s), Nothing) and stays at entry ps b => left by order w s o a b t
+        | (Nothing, Some (w, s)) and stays at entry ps a => left by order w s (order swapped o) b a t
+        | otherwise => Nothing
+
+-- The way an atom that is a parameter moves, up when its row adds, and by how much; nothing for one that does not.
+fn :: number moved [((MPlace, MType), RowStep)] MAtom => Maybe (RowsWay, Int)
+      number moved ps x =  (x, step of param ps x) ->
+        | (Var _, Some (MovesBy k s)) => Some (k, s)
+        | otherwise => Nothing
+
+fn :: step of param [((MPlace, MType), RowStep)] MAtom => Maybe RowStep
+      step of param ps x =  (ps filter (qs => (Var (place of held (first of pair qs))) == x)) ->
+        | (qs:_) => Some (second of pair qs)
+        | [] => Nothing
+
+-- A value the round has when it starts and never changes: a constant, or a parameter that stays.
+fn :: stays at entry [((MPlace, MType), RowStep)] MAtom => Bool
+      stays at entry ps x =
+        | is constant x => True
+        | otherwise => (step of param ps x) == (Some StaysSame)
+
+-- The rows left for a number q going by s up while below n (n − q), or down while above it (q − n); one
+-- more when the comparison holds at n itself, and as many when it holds until q is n: a number that goes
+-- by more than one may pass n and go on, so of that one the rows are not known.
+fn :: left by order RowsWay Int OrderKind MAtom MAtom MPlace => Maybe RowsLeft
+      left by order RowsUp s OrderLt q n t =  Some (RowsLeft RowsUp q n 0 t s)
+      left by order RowsUp s OrderLe q n t =  Some (RowsLeft RowsUp q n 1 t s)
+      left by order RowsDown s OrderGt q n t =  Some (RowsLeft RowsDown q n 0 t s)
+      left by order RowsDown s OrderGe q n t =  Some (RowsLeft RowsDown q n 1 t s)
+      left by order w 1 OrderNe q n t =  Some (RowsLeft w q n 0 t 1)
+      left by order _ _ _ _ _ _ =  Nothing
+
+fn :: line at Widening MPlace MType MRhs => Widening
+      line at w q t r =  w with wd_lines = [TurnLine q t r] :: (wd_lines w)

@@ -13,13 +13,16 @@ module :: asm
 import common.compose
 import common.map
 import common.packed
+import common.binary
+import common.target
 import back.gen.object
+import back.gen.symbols
 
--- An item of code: an instruction of the target, or a label placed.
-type CodeItem T = Emit T | PlaceLabel Int
+-- An item of code: an instruction of the target, a label placed, or that what comes next is at the start of a line of code.
+type CodeItem T = Emit T | PlaceLabel Int | StartLine
 
 -- What a reference reaches: a label of the function, or a name the link gives an address.
-type CodeRef = RefLabel Int | RefName String | RefLost Int
+type CodeRef = RefLabel Int | RefName CodeName | RefLost Int
 
 -- A reference in the bytes of one instruction: where its field starts, what it reaches, how it is written, the number added.
 type EncRef = er_at: Int, er_to: CodeRef, er_kind: RelKind, er_addend: Int
@@ -28,7 +31,7 @@ type EncRef = er_at: Int, er_to: CodeRef, er_kind: RelKind, er_addend: Int
 type Encoded = enc_bytes: [Int], enc_refs: [EncRef]
 
 -- A name a function refers to: where the field starts, the name, how it is written, the number added.
-type NameRef = nr_at: Int, nr_name: String, nr_kind: RelKind, nr_addend: Int
+type NameRef = nr_at: Int, nr_name: CodeName, nr_kind: RelKind, nr_addend: Int
 
 -- A function assembled: its bytes, the names it refers to, and what could not be written.
 type Assembled = asm_bytes: Bytes, asm_names: [NameRef], asm_faults: [String]
@@ -37,10 +40,11 @@ type Assembled = asm_bytes: Bytes, asm_names: [NameRef], asm_faults: [String]
 type AsmWalk = aw_chunks: [[Int]], aw_len: Int, aw_labels: KeyMap Int Int, aw_refs: [EncRef]
 
 -- The items of a function to its bytes, with the names left to the link: one walk places every label, and then every
--- reference to a label is written.
-fn :: assembled [CodeItem T] (T => Encoded) => Assembled
-      assembled items encode =
-        w = items fold (acc it => item placed acc encode it) (AsmWalk [] 0 MapEmpty [])
+-- reference to a label is written. `idle` gives as many bytes as asked of instructions that do nothing, which the run goes over to a line of
+-- code. A function starts at one, so a line of the function is a line of the program.
+fn :: assembled [CodeItem T] (T => Encoded) (Int => [Int]) => Assembled
+      assembled items encode idle =
+        w = items fold (acc it => item placed acc encode idle it) (AsmWalk [] 0 MapEmpty [])
         inside = (aw_refs w) filter (r => is given here (er_to r))
         unplaced = inside fold (acc r => acc :: (ref lost (aw_labels w) r)) []
         Assembled (code bytes w inside) ((aw_refs w) fold (acc r => acc :: (name ref of r)) []) unplaced
@@ -68,9 +72,12 @@ fn :: labels put Bytes (KeyMap Int Int) [EncRef] => ()
         label put all placed r
         labels put all placed rs
 
-fn :: item placed AsmWalk (T => Encoded) (CodeItem T) => AsmWalk
-      item placed w encode it =  it ->
+fn :: item placed AsmWalk (T => Encoded) (Int => [Int]) (CodeItem T) => AsmWalk
+      item placed w encode idle it =  it ->
         | PlaceLabel l => w with aw_labels = key map put (aw_labels w) l (aw_len w)
+        | StartLine =>
+          here = aligned up (aw_len w) (1 shl code line bits)
+          w with aw_chunks = (aw_chunks w) :: [idle (here - (aw_len w))], aw_len = here
         | Emit i =>
           e = encode i
           moved = (enc_refs e) map (r => r with er_at = (er_at r) + (aw_len w))
@@ -103,7 +110,7 @@ fn :: label away (KeyMap Int Int) EncRef => Maybe Int
 -- too far, a slot with no home.
 fn :: ref lost (KeyMap Int Int) EncRef => [String]
       ref lost placed r =  (er_to r, label away placed r) ->
-        | (RefLabel l, Some v) => (maybe list (field fault (rk_field (er_kind r)) v)) map (why => "the way to label {l} {why}: {v}")
+        | (RefLabel l, Some v) => (maybe list (field fault (rk_field (er_kind r)) v)) map (why => "the way to label {l} " + (fault wording why) + ": {v}")
         | (RefLabel l, Nothing) => ["label {l} is referred to and never placed"]
         | (RefLost k, _) => ["an instruction reads or sets s{k}, which has no home"]
         | (RefName _, _) => []

@@ -17,7 +17,6 @@ import common.diag
 import common.graph
 import common.compose
 import common.builtins
-import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.declaring
 import front.meaning.core
@@ -31,17 +30,16 @@ fn :: functions asked RowsLined [Loaded] => [FnRow]
         checked = (files filter (l => loaded_checked l)) fold (m l => key map put m (file number (loaded_file l)) ()) MapEmpty
         (function rows r ls 0 []) filter (f => list any (fnrow_items f) (i => not (key map has checked (file number (span_file (item_at i))))))
 
--- The rows asked and those they reach, each read once by `read`, in the order of the rows.
-fn :: read reached RowsLined [FnRow] (FnRow => Out Saying NFn) => [Out Saying NFn]
+-- The rows asked and those they reach, each read once by `read`, in the order of the rows. What is said of a function is said in the order
+-- they are read.
+fn :: read reached RowsLined [FnRow] (FnRow => Out Saying NFn) => Out Saying [NFn]
       read reached (RowsLined r ls) asked read =
         by = (function rows r ls 0 []) fold (m f => key map put m (fnrow_sym f) f) MapEmpty
-        first = asked map read
-        seen = asked fold (m f => key map put m (fnrow_sym f) ()) MapEmpty
-        next = (o => rows named r by (value o))
-        named = first fold (m o => (next o) fold (acc f => key map put acc (fnrow_sym f) f) m) MapEmpty
-        rest = closure beyond ((key map pairs named) map (kf => second of pair kf)) (f => fnrow_sym f) (number before) (_ f => read f) next seen 0
-        placed = (first :: rest) fold (m o => key map put m (sym number (nfn_sym (value o))) o) MapEmpty
-        (key map pairs placed) map (ko => second of pair ko)
+        (closure learning asked (f => fnrow_sym f) (number order) (_ f _ => (read f) give (nf => Learnt nf ())) (nf => rows named r by nf) MapEmpty 0 ()) give (l => in row order (learnt_value l))
+
+-- The functions in the order of their rows, whatever the order they were reached in.
+fn :: in row order [NFn] => [NFn]
+      in row order fs =  sort by ints fs (fs map (f => sym number (nfn_sym f)))
 
 -- The rows of the functions one function names.
 fn :: rows named Rows (KeyMap Int FnRow) NFn => [FnRow]
@@ -68,20 +66,15 @@ fn :: lines carried NExpr => [LibraryCall]
       lines carried (NExpr _ _ (NPar _ _)) =  [parallel lines]
       lines carried _ =  []
 
--- The calls of the library that carry a symbol: for one that is a row of the registry, those of its
--- row, and with fewer operands used than it gives (`lc_left`), those of that name too.
-fn :: library of sym Rows Sym => [LibraryCall]
-      library of sym r s =  (decl at r s) ->
-        | Some d => (calls of body (decl_body d)) fold (acc c => acc :: [c] :: (left form c)) []
-        | Nothing => []
+fn :: function rows Rows (KeyMap Int [SItem]) Int [FnRow] => [FnRow]
+      function rows r ls k acc =
+        | k >= (rows_next r) => list reverse acc
+        | otherwise => function rows r ls (k + 1) (row of function r ls k acc)
 
-fn :: calls of body Body => [LibraryCall]
-      calls of body BodySource =  []
-      calls of body (BodyRow k) =  library of row k
-      calls of body (BodyMap k _) =  library of row k
-
--- The call of a row whose value nothing takes, when it is another function.
-fn :: left form LibraryCall => [LibraryCall]
-      left form c =  (lc_left c) ->
-        | Some words => [c with lc_fn = words]
-        | Nothing => []
+-- Row k before those given, when it is of a function of the source.
+fn :: row of function Rows (KeyMap Int [SItem]) Int [FnRow] => [FnRow]
+      row of function r ls k acc =  (decl at r (Sym k)) ->
+        | Some d => (decl_written d) ->
+          | WrittenFn => [FnRow k d (list reverse (key map group ls k))] :: acc
+          | otherwise => acc
+        | Nothing => acc

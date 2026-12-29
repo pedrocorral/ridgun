@@ -14,6 +14,8 @@ import common.span
 import common.diag
 import common.compose
 import front.meaning.template
+import front.meaning.core
+import front.read.surface
 
 type Saying = Said Diag | Waits Unread
 
@@ -21,7 +23,16 @@ type Saying = Said Diag | Waits Unread
 -- and its first word; the word after it, when names begin with the first and none goes on so; the first word after the head
 -- that is no name of the scope; the names whose words are all there, as the text says them; and what is said of a word written
 -- with `_`. It is of what a name may see, so it says its place and no holder (ADR-0035 point 5).
-type Unread = unr_at: Span, unr_section: Int, unr_names: Trie, unr_text: String, unr_word: String, unr_next: Maybe String, unr_stray: Maybe String, unr_order: String, unr_spaced: String
+type Unread =
+  unr_at: Span
+  unr_section: Int
+  unr_names: Trie
+  unr_text: String
+  unr_word: String
+  unr_next: Maybe String
+  unr_stray: Maybe String
+  unr_order: String
+  unr_spaced: String
 
 -- A value with diagnostics of the reader, whose texts are written.
 fn :: says [Diag] A => Out Saying A
@@ -55,3 +66,15 @@ fn :: text here Unread => Diag
 fn :: said now Saying => Diag
       said now (Said d) =  d
       said now (Waits u) =  text here u
+
+-- A part of an expression that does not read: the one fault said, and a node in error at its place.
+fn :: refused Span Diag => Out Saying NExpr
+      refused at d =  says [d] (fresh node at NError)
+
+-- A literal of S as a literal of N. 9223372036854775808 with no minus before it is no Int: the minus
+-- makes it the smallest (`signed numbers`).
+fn :: literal Span SLiteral => Out Saying NExpr
+      literal at (LInt v) =  plain (NExpr at 0 (NLit (LitInt v)))
+      literal at LMinInt =  says (literal faults LMinInt at) (NExpr at 0 NError)
+      literal at (LReal s) =  plain (NExpr at 0 (NLit (LitReal s)))
+      literal at (LRaw s) =  plain (NExpr at 0 (NLit (LitRaw s)))

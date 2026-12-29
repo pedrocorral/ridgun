@@ -22,8 +22,10 @@ import front.meaning.types
 import front.meaning.core
 import front.meaning.spelling
 import front.meaning.sigs
+import front.meaning.declare
+import front.meaning.symbols
+import front.meaning.signing
 import front.check.unify
-import front.check.equations
 
 type TFn = tfn_sym: Sym, tfn_params: [Local], tfn_body: TExpr, tfn_locals: Int, tfn_local_types: KeyMap Int Type, tfn_places: KeyMap Int Int
 
@@ -41,7 +43,37 @@ type TExpr = tx_at: Span, tx_id: Int, tx_ty: Type, tx_is: TKind
 -- result (FR-COMP-010 point 2, the algebra of indices). `TEError`: a node stage 5 could not type,
 -- with the operands it was written with, typed: every check of T walks them, so a fault under a
 -- call no row was chosen for is said at its own place (FR-COMP-010 point 2; law 5).
-type TKind = TELit Literal | TELocal Local | TERef Sym [Inst] | TECall Sym [Inst] [TExpr] | TEApply TExpr [TExpr] | TELambda [TPat] TExpr | TELet TPat TExpr TExpr | TELetMut Local TExpr TExpr | TESet Local TExpr | TEThen TExpr TExpr | TEMatch [TExpr] [TArm] | TEPar [TBind] TExpr | TETuple [TExpr] | TEList [TExpr] | TEUpdate TExpr [TField] | TEFieldOf TExpr Sym | TEFieldSet TExpr Sym TExpr | TERead TExpr [TAxis] Algebra | TEWrite TExpr [TAxis] TExpr | TETensor TensorForm [TExpr] | TEDiscard TExpr | TEScope ScopeKind TExpr TExpr | TEWidth TExpr | TEInject Sym TExpr | TESpread TExpr | TEPack Int Bool TExpr | TEDrop TExpr | TESized TExpr | TEEach [Int] TExpr | TEIndexed [Int] TExpr | TEError [TExpr]
+type TKind = TELit Literal
+           | TELocal Local
+           | TERef Sym [Inst]
+           | TECall Sym [Inst] [TExpr]
+           | TEApply TExpr [TExpr]
+           | TELambda [TPat] TExpr
+           | TELet TPat TExpr TExpr
+           | TELetMut Local TExpr TExpr
+           | TESet Local TExpr
+           | TEThen TExpr TExpr
+           | TEMatch [TExpr] [TArm]
+           | TEPar [TBind] TExpr
+           | TETuple [TExpr]
+           | TEList [TExpr]
+           | TEUpdate TExpr [TField]
+           | TEFieldOf TExpr Sym
+           | TEFieldSet TExpr Sym TExpr
+           | TERead TExpr [TAxis] Algebra
+           | TEWrite TExpr [TAxis] TExpr
+           | TETensor TensorForm [TExpr]
+           | TEDiscard TExpr
+           | TEScope ScopeKind TExpr TExpr
+           | TEWidth TExpr
+           | TEInject Sym TExpr
+           | TESpread TExpr
+           | TEPack Int Bool TExpr
+           | TEDrop TExpr
+           | TESized TExpr
+           | TEEach [Int] TExpr
+           | TEIndexed [Int] TExpr
+           | TEError [TExpr]
 
 type TArm = tarm_ways: [[TPat]], tarm_cond: Maybe TExpr, tarm_result: TExpr
 
@@ -58,7 +90,17 @@ type TPat = tp_at: Span, tp_ty: Type, tp_is: TPKind
 -- `TPAmong`: a member of a union written with a pattern that takes every value of the member's type,
 -- as the constructors those values may have, each with the number of its parts, and that pattern.
 -- Stage 6 and the lowering write it when they read a match by heads (`plain pat`); T never holds it.
-type TPKind = TPWild | TPBind Local | TPLit Literal | TPCtor Sym [Inst] [TPat] | TPTuple [TPat] | TPCons TPat TPat | TPEmpty | TPAs Local TPat | TPTensor Sym [TPat] | TPAmong Sym [(Sym, Int)] TPat | TPError
+type TPKind = TPWild
+            | TPBind Local
+            | TPLit Literal
+            | TPCtor Sym [Inst] [TPat]
+            | TPTuple [TPat]
+            | TPCons TPat TPat
+            | TPEmpty
+            | TPAs Local TPat
+            | TPTensor Sym [TPat]
+            | TPAmong Sym [(Sym, Int)] TPat
+            | TPError
 
 -- What the typed core asks of the table of rows: the scalar operation a symbol is carried out by, and
 -- the rows of each operator, each with the type of its operands and its result, and whether a symbol
@@ -73,7 +115,7 @@ fn :: t written Solve RowsAsked (KeyMap Int Algebra) NFn Bool => Out Diag TFn
         body = written node s sc al (nfn_body f)
         lts = (int range 0 (nfn_locals f) []) fold (acc l => key map put acc l (resolved s (local type (Local l)))) MapEmpty
         tf = TFn (nfn_sym f) (nfn_params f) body (nfn_locals f) lts (nfn_places f)
-        faults ((sv_said s) :: (verify t sc tf (((sv_said s) map (d => diag_span d)) :: (read in error tf) :: (signature said (broken or (uses broken s)) (nx_at (nfn_body f)))))) tf
+        faults ((all said s) :: (verify t sc tf (((all said s) map (d => diag_span d)) :: (read in error tf) :: (signature said (broken or (uses broken s)) (nx_at (nfn_body f)))))) tf
 
 -- A function that uses a declaration whose signature holds the type of an error rests on what was
 -- said where that signature is written.
@@ -102,23 +144,27 @@ fn :: written node Solve RowsAsked (KeyMap Int Algebra) NExpr => TExpr
 -- a read with a letter for each axis it reads (`a_ij`), or an element-wise expression; every other
 -- operand is one number for all the elements. It is written `TEEach` from the leaves up: those under
 -- it are opened into its body, and its letters are those of its read with the most letters, of which
--- every other read has some, in any order (point 2; FR-COMP-010 point 2, one rule of indices). Any
--- other combination is not one: the operation takes its operands as whole tensors.
+-- every other read has some, in any order (point 2; FR-COMP-010 point 2, one rule of indices). That is
+-- asked of the whole expression, where it stands (`letters fault`), and not of each operation in it:
+-- in `m_ij + (b_i + c_j)` the reads of the inner one have letters of `m_ij`. The letters a write is made
+-- at are of the place and not of the value: where the two are not letters of one space (`s_c = s_b + t_b`)
+-- the value is an expression of its own, made whole and then written (`one space`).
 fn :: each wrapped RowsAsked TExpr => TExpr
       each wrapped sc e =  (each body sc e) ->
         | Some body => eached e (TExpr (tx_at e) (tx_id e) (tx_ty e) body)
         | Nothing => e
 
+-- An operation between whole tensors read as one on their elements, the operands opened; none where it is not one.
 fn :: each body RowsAsked TExpr => Maybe TKind
       each body sc e =  (tx_is e) ->
-        | TECall s inst args and is tensor type (tx_ty e) and is scalar row ((ra_scalar sc) s) and list any args (a => goes over a) and list every args (a => one or each a) => Some (TECall s inst (args map (a => opened each a)))
+        | TECall s inst args and is tensor type (tx_ty e) and ((ra_scalar sc) s) != Nothing and list any args (a => goes over a) and list every args (a => one or each a) => Some (TECall s inst (args map (a => opened each a)))
         | TEWidth x and goes over x => Some (TEWidth (opened each x))
         | TERead t ((TAxisAt i):[]) u and goes over i => Some (TERead t [TAxisAt (opened each i)] u)
-        | TEWrite t axes v and (letters written axes) != Nothing and one or each v => Some (TEWrite t axes (opened each v))
+        | TEWrite t axes v and (letters written axes) != Nothing and one or each v and one space e => Some (TEWrite t axes (opened each v))
         | TEWrite t axes v and goes diagonal axes => (letters written axes) ->
           | Some ls => Some (TEWrite t axes (TExpr (tx_at v) (tx_id v) (tx_ty v) (TERead v (ls map (l => TAxisKept (RunsAs l) Nothing)) Outside)))
           | Nothing => Nothing
-        | TEWrite t ((TAxisAt i):[]) v and goes over i and one or each v => Some (TEWrite t [TAxisAt (opened each i)] (opened each v))
+        | TEWrite t ((TAxisAt i):[]) v and goes over i and one or each v and one space e => Some (TEWrite t [TAxisAt (opened each i)] (opened each v))
         | TECall _ _ _ => Nothing
         | TEWidth _ => Nothing
         | TERead _ _ _ => Nothing
@@ -150,6 +196,10 @@ fn :: each body RowsAsked TExpr => Maybe TKind
         | TEEach _ _ => Nothing
         | TEIndexed _ _ => Nothing
         | TEError _ => Nothing
+
+-- Whether the letters a write is made at and those of its value are all letters of the longest of them: one loop does both.
+fn :: one space TExpr => Bool
+      one space e =  (letters beside (letters longest e) e) == []
 
 -- An operand of an element-wise expression goes over the elements, or is one number for all of them.
 fn :: one or each TExpr => Bool
@@ -190,25 +240,18 @@ fn :: each opened TExpr => Maybe ([Int], TExpr)
         | TEDrop _ => Nothing
         | TEError _ => Nothing
 
-fn :: is scalar row (Maybe ScalarOp) => Bool
-      is scalar row (Some _) =  True
-      is scalar row Nothing =  False
-
--- The node `e` as an element-wise expression of the body, when the letters of its reads fit; else
--- `e` as it was, its operands whole. The letters are asked of `e` and not of the body: an operand that
--- is an expression itself has the letters of all its reads, so none is gone over again at each
--- operation around it.
+-- The node `e` as an element-wise expression of the body, over the letters of its read with the most.
+-- They are asked of `e` and not of the body: an operand that is an expression itself has those of its
+-- own longest read, so none is gone over again at each operation around it.
 fn :: eached TExpr TExpr => TExpr
-      eached e body =
-        lists = leaf letters e
-        space = lists fold (acc ls => longer letters acc ls) []
-        | list every lists (ls => letters fit space ls) => TExpr (tx_at e) (tx_id e) (tx_ty e) (TEEach space body)
-        | otherwise => e
+      eached e body =  TExpr (tx_at e) (tx_id e) (tx_ty e) (TEEach (letters longest e) body)
 
-fn :: longer letters [Int] [Int] => [Int]
-      longer letters a b =
-        | list len b > list len a => b
-        | otherwise => a
+fn :: letters longest TExpr => [Int]
+      letters longest e =  (leaf letters e) fold (acc ls => longest of acc ls) []
+
+-- The letters of the reads of a body that are none of the space it goes over, each once.
+fn :: letters beside [Int] TExpr => [Int]
+      letters beside space body =  numbers once (flat ((leaf letters body) map (ls => ls filter (l => not (letters fit space [l])))))
 
 -- The letters of a read are letters of the space, in any order: one rule of indices for the
 -- element-wise expression, the product and the transpose (FR-COMP-010 point 2), a read at axes of
@@ -220,7 +263,7 @@ fn :: letters fit [Int] [Int] => Bool
 -- none, and a read that keeps an axis with no letter, or none, has no letters.
 fn :: kept read letters [TAxis] [Int] => Maybe [Int]
       kept read letters [] [] =  Nothing
-      kept read letters [] acc =  Some (letters once (list reverse acc))
+      kept read letters [] acc =  Some (numbers once (list reverse acc))
       kept read letters ((TAxisKept (RunsAs k) _):rest) acc =  kept read letters rest ([k] :: acc)
       kept read letters ((TAxisKept (Indexed lt) _):rest) acc =  kept read letters rest ([lt_letter lt] :: acc)
       kept read letters ((TAxisKept GoesAlong _):_) _ =  Nothing
@@ -305,7 +348,7 @@ fn :: goes over TExpr => Bool
 fn :: goes diagonal [TAxis] => Bool
       goes diagonal axes =
         ls = flat (axes map (a => axis run a))
-        list len (letters once ls) < list len ls
+        list len (numbers once ls) < list len ls
 
 -- The letter an axis runs with.
 fn :: axis run TAxis => [Int]
@@ -324,7 +367,7 @@ fn :: letters written [TAxis] => Maybe [Int]
 -- The letters of the axes of a read, each once, when every axis runs with a letter.
 fn :: lettered axes [TAxis] [Int] => Maybe [Int]
       lettered axes [] [] =  Nothing
-      lettered axes [] acc =  Some (letters once (list reverse acc))
+      lettered axes [] acc =  Some (numbers once (list reverse acc))
       lettered axes ((TAxisKept (RunsAs l) Nothing):rest) acc =  lettered axes rest ([l] :: acc)
       lettered axes ((TAxisKept (Indexed lt) Nothing):rest) acc =  lettered axes rest ([lt_letter lt] :: acc)
       lettered axes ((TAxisKept _ _):_) _ =  Nothing
@@ -397,6 +440,7 @@ fn :: whole function Type => Type
         | otherwise => TFun ps r
       whole function t =  t
 
+-- The kind of a typed expression from that of N, with what the solver found for its unknowns.
 fn :: written kind Solve RowsAsked (KeyMap Int Algebra) NExpr => TKind
       written kind s sc al n =
         p = At (nx_id n) 0
@@ -496,15 +540,6 @@ fn :: packed fn Int Bool Type => Type
       packed fn _ _ TError =  TError
       packed fn _ _ TLeftOut =  TLeftOut
 
-fn :: message params Int [Type] => [Type]
-      message params k ps =
-        | list len ps > k + 1 => (list take ps k) :: [TTuple (list drop ps k)]
-        | otherwise => ps
-
-fn :: result twice Bool Type => Type
-      result twice True r =  TTuple [r, r]
-      result twice False r =  r
-
 fn :: twice word Bool => String
       twice word True =  " twice"
       twice word False =  ""
@@ -576,12 +611,13 @@ fn :: literal typed RowsAsked Literal Type => Literal
         | otherwise => LitText r
       literal typed _ l _ =  l
 
--- Where the equations of a pattern put the type of its literal (`pattern equations`): apart from that of
+-- Where the equations of a pattern put the type of its literal: apart from that of
 -- the value matched, which may be a union the literal is a member of.
 fn :: literal place Meta => Meta
       literal place (At n k) =  Within n k 0
       literal place m =  m
 
+-- A pattern with its types known: of a constructor, the one that was chosen.
 fn :: written pat kind Solve RowsAsked Meta PKind [TPat] => TPKind
       written pat kind s sc p kind parts =  kind ->
         | PWild => TPWild
@@ -709,6 +745,7 @@ fn :: t pats TExpr => [TPat]
 fn :: p sites [TPat] (TPat => [A]) => [A]
       p sites ps pick =  gathered ps (q => p kids q) pick
 
+-- The patterns right under a pattern.
 fn :: p kids TPat => [TPat]
       p kids (TPat _ _ k) =  k ->
         | TPCtor _ _ ps => ps
@@ -746,9 +783,10 @@ fn :: tns SymNames [TExpr] [String] => [String]
       tns name (e:[]) acc =  tn name e acc
       tns name (e:es) acc =  tns name es ([" "] :: (tn name e acc))
 
+-- The words of the dump of T for an expression, put before those given.
 fn :: tk SymNames TKind [String] => [String]
       tk name k acc =  k ->
-        | TELit l => ["lit {literal text l}"] :: acc
+        | TELit l => ["lit {literal written l}"] :: acc
         | TELocal (Local l) => ["var l{l}"] :: acc
         | TERef s ts => ["ref {sym spelled name s}{inst text name ts}"] :: acc
         | TECall s ts args => tns name args (["call {sym spelled name s}{inst text name ts} "] :: acc)
@@ -847,7 +885,7 @@ fn :: pat kind text SymNames TPKind => String
       pat kind text name k =  k ->
         | TPWild => "_"
         | TPBind (Local l) => "l{l}"
-        | TPLit l => literal text l
+        | TPLit l => literal written l
         | TPCtor s _ ps => "({sym spelled name s} {pats text name ps})"
         | TPTuple ps => "(tuple {pats text name ps})"
         | TPCons h t => "({pat text name h} : {pat text name t})"
@@ -856,13 +894,6 @@ fn :: pat kind text SymNames TPKind => String
         | TPTensor s ps => "({sym spelled name s} {pats text name ps})"
         | TPAmong s _ p => "({sym spelled name s} {pat text name p})"
         | TPError => "error"
-
-fn :: literal text Literal => String
-      literal text (LitInt n) =  int to str n
-      literal text (LitReal r) =  r
-      literal text (LitRaw r) =  "'" + r + "'"
-      literal text (LitChar c) =  "'" + (char from code c) + "'"
-      literal text (LitText t) =  "\"" + t + "\""
 
 -- The locals a pattern binds, by their numbers.
 fn :: pat binds TPat => [Int]
@@ -972,6 +1003,7 @@ fn :: size fault Span Inst => [Diag]
         | otherwise => []
       size fault _ (InstType _) =  []
 
+-- What the signature of the function an expression names was made with.
 fn :: insts of TExpr => [Inst]
       insts of e =  (tx_is e) ->
         | TECall _ is _ => is
@@ -1045,6 +1077,7 @@ fn :: inst of TExpr => [Type]
 fn :: pat faults [Span] TPat => [Diag]
       pat faults places p =  ([tp_ty p] :: (pat inst p)) fold (ds t => ds :: (type faults (tp_at p) t places)) []
 
+-- The types the constructor of a pattern was made with.
 fn :: pat inst TPat => [Type]
       pat inst p =  (tp_is p) ->
         | TPCtor _ ts _ => inst types ts
@@ -1068,9 +1101,9 @@ fn :: type faults Span Type [Span] => [Diag]
 fn :: has meta Type => Bool
       has meta t =  t ->
         | TMeta _ => True
-        | TCon _ ts => any type ts (x => has meta x)
-        | TFun ps r => (any type ps (x => has meta x)) or (has meta r)
-        | TTuple ts => any type ts (x => has meta x)
+        | TCon _ ts => list any ts (x => has meta x)
+        | TFun ps r => (list any ps (x => has meta x)) or (has meta r)
+        | TTuple ts => list any ts (x => has meta x)
         | TTensor _ e sh => (has meta e) or (shape meta sh)
         | TVar _ => False
         | TLeftOut => False
@@ -1089,23 +1122,184 @@ fn :: any dim meta [Dim] => Bool
       any dim meta ((DimVar _):ds) =  any dim meta ds
       any dim meta (DimRun:ds) =  any dim meta ds
 
-fn :: any type [Type] (Type => Bool) => Bool
-      any type [] _ =  False
-      any type (x:xs) f =
-        | f x => True
-        | otherwise => any type xs f
-
--- A signature that holds the type of an error: it was said where it was written, and the function
--- rests on it.
-fn :: signature in error Signed Sym => Bool
-      signature in error sd k =  (key map find (signed_rows sd) (sym number k)) ->
-        | Some g => list any ([sig_result (sign_sig g)] :: (sig_params (sign_sig g))) (t => holds error t)
-        | Nothing => False
-
 -- The functions whose signature was read whole.
 fn :: functions signed Signed [TFn] => [TFn]
       functions signed sd fs =  fs filter (f => not (signature in error sd (tfn_sym f)))
 
--- The functions whose bodies are read, by the number of their symbol.
-fn :: bodies read [NFn] => KeyMap Int ()
-      bodies read fs =  fs fold (m f => key map put m (sym number (nfn_sym f)) ()) MapEmpty
+-- The type of an argument, or of what a call of it gives.
+fn :: type given TExpr Bool => Type
+      type given a applied =  (tx_ty a) ->
+        | TFun _ r and applied => r
+        | t => t
+
+-- The line before another, whose value nothing takes; none where the program drops it (`-> ()`).
+fn :: as kept TExpr => [TExpr]
+      as kept e =  (tx_is e) ->
+        | TEThen (TExpr _ _ _ (TEDiscard _)) _ => []
+        | TEThen x _ => [x]
+        | TELit _ => []
+        | TELocal _ => []
+        | TERef _ _ => []
+        | TECall _ _ _ => []
+        | TEApply _ _ => []
+        | TELambda _ _ => []
+        | TELet _ _ _ => []
+        | TELetMut _ _ _ => []
+        | TESet _ _ => []
+        | TEMatch _ _ => []
+        | TEPar _ _ => []
+        | TETuple _ => []
+        | TEList _ => []
+        | TEUpdate _ _ => []
+        | TEFieldOf _ _ => []
+        | TEFieldSet _ _ _ => []
+        | TERead _ _ _ => []
+        | TEWrite _ _ _ => []
+        | TETensor _ _ => []
+        | TEDiscard _ => []
+        | TEScope _ _ _ => []
+        | TEWidth _ => []
+        | TEInject _ _ => []
+        | TESized _ => []
+        | TESpread _ => []
+        | TEPack _ _ _ => []
+        | TEDrop _ => []
+        | TEEach _ _ => []
+        | TEIndexed _ _ => []
+        | TEError _ => []
+
+-- A pattern that takes every value of a part.
+fn :: any of TPat => TPat
+      any of (TPat at ty _) =  TPat at ty TPWild
+
+-- The parts a pattern with this head gives, in order.
+fn :: pat parts TPat => [TPat]
+      pat parts (TPat _ _ k) =  k ->
+        | TPAs _ p => pat parts p
+        | TPCtor _ _ ps => ps
+        | TPTuple ps => ps
+        | TPCons h t => [h, t]
+        | TPTensor _ ps => ps
+        | TPWild => []
+        | TPBind _ => []
+        | TPLit _ => []
+        | TPEmpty => []
+        | TPAmong _ _ _ => []
+        | TPError => []
+
+-- A pattern as it was written: a local by the name `local` gives it, a constructor with parts in
+-- parentheses when it stands inside another pattern, a tensor with `_` for its element and its
+-- name after it.
+fn :: pattern written SymNames (Local => String) Bool TPat => String
+      pattern written name local inner (TPat _ _ k) =  k ->
+        | TPWild => "_"
+        | TPBind l => local l
+        | TPLit l => literal written l
+        | TPCtor c _ [] => sym spelled name c
+        | TPCtor c _ ps and inner => "(" + (sym spelled name c) + " " + (str join (ps map (p => pattern written name local True p)) " ") + ")"
+        | TPCtor c _ ps => (sym spelled name c) + " " + (str join (ps map (p => pattern written name local True p)) " ")
+        | TPTuple ps => "(" + (str join (ps map (p => pattern written name local False p)) ", ") + ")"
+        | TPCons h t => "(" + (pattern written name local True h) + ":" + (pattern written name local True t) + ")"
+        | TPEmpty => "[]"
+        | TPAs l (TPat _ _ (TPTensor _ ps)) => tensor written name local ps (local l)
+        | TPAs l p => (local l) + " as " + (pattern written name local True p)
+        | TPTensor _ ps => tensor written name local ps "_"
+        | TPAmong m _ p and inner => "(" + (sym spelled name m) + " " + (pattern written name local True p) + ")"
+        | TPAmong m _ p => (sym spelled name m) + " " + (pattern written name local True p)
+        | TPError => "_"
+
+fn :: tensor written SymNames (Local => String) [TPat] String => String
+      tensor written name local ps whole =  "(Tensor[_" + (str join (ps map (p => " * " + (pattern written name local True p))) "") + "] " + whole + ")"
+
+-- The locals a tree reads and does not bind, each once.
+fn :: free locals TExpr => [Int]
+      free locals e =
+        inside = (bound in e) fold (m l => key map put m l ()) MapEmpty
+        once by ((t sites e (x => local read x)) filter (l => not (key map has inside l))) (l => l) (l => l)
+
+fn :: local read TExpr => [Int]
+      local read (TExpr _ _ _ (TELocal (Local l))) =  [l]
+      local read _ =  []
+
+fn :: bound in TExpr => [Int]
+      bound in e =  t sites e (x => node binds x)
+
+fn :: node binds TExpr => [Int]
+      node binds x =  (tx_is x) ->
+        | TELetMut (Local l) _ _ => [l]
+        | TEPar binds _ => p sites (binds map (b => tbind_pat b)) (q => pat bound q)
+        | otherwise => p sites (t pats x) (q => pat bound q)
+
+-- The line as a diagnostic names it: by the name it calls as the program writes it in module k,
+-- with its module in front when it is of another (`tools.ping`).
+-- The line said by what it calls: the call it is, or the call of each element it is.
+fn :: line said Rows (Maybe Sym) TExpr => String
+      line said r k l =  (tx_is l) ->
+        | TECall s _ _ => (decl at r s) ->
+          | Some d => "the line that calls `{callee written r k d}`"
+          | Nothing => "a line"
+        | TEEach _ x => line said r k x
+        | otherwise => "a line"
+
+fn :: callee written Rows (Maybe Sym) Decl => String
+      callee written r k d =
+        name = str join (slot words (decl_words d) []) " "
+        | k == (Some (decl_module d)) => name
+        | otherwise => (decl at r (decl_module d)) ->
+          | Some m => module dotted (str join (slot words (decl_words m) []) " ") name
+          | Nothing => name
+
+-- A name after the name of its module; the module of the registry and of the prelude has none.
+fn :: module dotted String String => String
+      module dotted "" name =  name
+      module dotted m name =  m + "." + name
+
+-- One pattern over several values is the pattern of the tuple of those values (as cover reads it).
+fn :: names the values [TPat] => Bool
+      names the values ps =  ps ->
+        | (p:[]) => whole pattern p
+        | otherwise => False
+
+-- Whether a pattern binds the whole value.
+fn :: whole pattern TPat => Bool
+      whole pattern p =  (tp_is p) ->
+        | TPBind _ => True
+        | TPAs _ _ => True
+        | TPWild => False
+        | TPLit _ => False
+        | TPCtor _ _ _ => False
+        | TPTuple _ => False
+        | TPCons _ _ => False
+        | TPEmpty => False
+        | TPTensor _ _ => False
+        | TPAmong _ _ _ => False
+        | TPError => False
+
+-- The line that binds each local, with the names of one more line.
+fn :: binder lines (KeyMap Int Int) (Int, TBind) => KeyMap Int Int
+      binder lines acc (j, b) =  (pat binds (tbind_pat b)) fold (m l => key map put m l j) acc
+
+-- Under the value of a left side with letters, with the letters of the result; under an operand of
+-- `@`, with none; or out of it. What each letter of a read is follows from it: a letter alone is an
+-- index under the algebra and names nothing out of it, a letter that names a local is a name read
+-- out of it. One walk of N decides it, and stage 5 writes it once into each read of T (`TERead`):
+-- its equations ask it before the solution, where a left side with letters holds the algebra when
+-- its value may be a tensor, and T asks it after, when its value is one (`meant`); stage 6 reads
+-- the read and decides nothing of it. The value of a write at letters stands under those letters
+-- (`written algebra`). The algebra goes down through what makes the value (calls, widths, the value
+-- written at places); the tensor read, the values inside a place, and every other node are out of it.
+type Algebra = Outside | Indexing (Maybe [Int])
+
+fn :: algebra at (KeyMap Int Algebra) Int => Algebra
+      algebra at al k =  (key map find al k) ->
+        | Some u => u
+        | Nothing => Outside
+
+-- The patterns of an arm, one for each value matched: one pattern over several values (a sequence
+-- of parameters bound at once) is the pattern of the tuple of those values.
+fn :: of columns Int [TPat] => [TPat]
+      of columns n (p:[]) =  (n, tp_is p) ->
+        | (1, _) => [p]
+        | (_, TPTuple ps) => ps
+        | otherwise => (int range 0 n []) map (_ => any of p)
+      of columns _ ps =  ps

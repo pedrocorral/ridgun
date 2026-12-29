@@ -10,6 +10,8 @@ automated_in:
   - tests/cases/numbers/real_special_values_follow_ieee.ridgun
   - tests/cases/tensors/elementwise_operators_match_the_scalar_ones.ridgun
   - tests/cases/reals/a_function_of_any_type_finds_a_value_with_no_number_inside_equal_to_nothing.ridgun
+  - tests/cases/tensors/an_operator_between_elements_and_a_whole_tensor_is_refused.ridgun
+  - tests/cases/tensors/an_operator_on_a_product_with_no_name_is_refused.ridgun
 ---
 # TS-COMP-030 — `Real` special values and element-wise operators
 

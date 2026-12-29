@@ -20,6 +20,8 @@ import common.map
 import common.compose
 import common.builtins
 import common.extremes
+import common.repr
+import common.binary
 import middle.lower.mir
 
 -- The lowest and the highest number a place has.
@@ -27,7 +29,11 @@ type Extent = ext_low: Int, ext_high: Int
 
 -- What the layout knows of the numbers of a function: what the entry of a bounded round asked, the
 -- numbers beside those it asked (`numbers beside`), the sizes the body reads (`sizes read`), and the extent of each place that has one.
-type NumberFacts = nf_asked: MetItems Known, nf_beside: KeyMap Int [(MPlace, (MPlace, Int))], nf_sizes: KeyMap Int [(MPlace, SizeAsked)], nf_extents: KeyMap Int [(MPlace, Extent)]
+type NumberFacts =
+  nf_asked: KeyMap Known ()
+  nf_beside: KeyMap MPlace (MPlace, Int)
+  nf_sizes: KeyMap MPlace SizeAsked
+  nf_extents: KeyMap MPlace Extent
 
 -- The facts of a function, its statements read in the order they run: a place is bound before it is
 -- read, so one walk is enough. A parameter of a join takes a value on each way in and has none.
@@ -38,20 +44,16 @@ fn :: facts told MFn => NumberFacts
         (m sites (mfn_body f) (b => [b])) fold (acc b => extent noted acc b) begun
 
 -- A parameter asked a word is `word margin` from both ends of the words. The ends of a range of items are places of a list, or its count.
-fn :: word asked (KeyMap Int [(MPlace, Extent)]) Known => KeyMap Int [(MPlace, Extent)]
+fn :: word asked (KeyMap MPlace Extent) Known => KeyMap MPlace Extent
       word asked acc k =  k ->
-        | StaysWord q => put at place acc q (Extent (word margin - words end) (words end - 1 - word margin))
+        | StaysWord q => put at place acc q (Extent (word margin - (word bit 62)) ((word bit 62) - 1 - word margin))
         | OwnsItems _ lo (SizeIs hi) _ _ => [lo, hi] fold (t x => place counted t x) acc
         | otherwise => acc
 
 -- A place that holds how many items a list has: a number no address reaches.
-fn :: place counted (KeyMap Int [(MPlace, Extent)]) MAtom => KeyMap Int [(MPlace, Extent)]
-      place counted acc (Var q) =  put at place acc q (Extent 0 (words end - 1))
+fn :: place counted (KeyMap MPlace Extent) MAtom => KeyMap MPlace Extent
+      place counted acc (Var q) =  put at place acc q (Extent 0 ((word bit 62) - 1))
       place counted acc _ =  acc
-
--- The first number above the words, 2 to the 62: a word is from its negative to one below it.
-fn :: words end => Int
-      words end =  4611686018427387904
 
 fn :: extent noted NumberFacts MBody => NumberFacts
       extent noted nf b =  b ->
@@ -98,9 +100,9 @@ fn :: within size NumberFacts MAtom (Maybe Int) => Bool
 fn :: extent given NumberFacts MRhs => Maybe Extent
       extent given nf r =  r ->
         | Use a => extent of nf a
-        | Shape (AxisSize _) _ => Some (Extent 0 (words end - 1))
-        | Shape ElementCount _ => Some (Extent 0 (words end - 1))
-        | TensorRead el _ _ => element extent el
+        | Shape (AxisSize _) _ => Some (Extent 0 ((word bit 62) - 1))
+        | Shape ElementCount _ => Some (Extent 0 ((word bit 62) - 1))
+        | TensorRead el _ _ _ => element extent el
         | AtWidth el _ => element extent el
         | Prim (RowOp k _) (a:b:[]) and (row over k) == OverInts => pair extent nf (row scalar k) a b
         | otherwise => Nothing
@@ -108,8 +110,8 @@ fn :: extent given NumberFacts MRhs => Maybe Extent
 -- The numbers of an element of fewer bytes than a word; one of eight bytes may be past the words.
 fn :: element extent MElem => Maybe Extent
       element extent el =  el ->
-        | ElemWord b True and b < 8 => Some (Extent (0 - (two power (8 * b - 1))) ((two power (8 * b - 1)) - 1))
-        | ElemWord b False and b < 8 => Some (Extent 0 ((two power (8 * b)) - 1))
+        | ElemWord b True and b < 8 => Some (Extent (0 - (word bit (8 * b - 1))) ((word bit (8 * b - 1)) - 1))
+        | ElemWord b False and b < 8 => Some (Extent 0 ((word bit (8 * b)) - 1))
         | otherwise => Nothing
 
 -- Whether an element of kind el holds every number of an extent, as it is.
@@ -124,12 +126,12 @@ fn :: element holds MElem Extent => Bool
 -- words; of any other, what the ends of the two give.
 fn :: pair extent NumberFacts (Maybe ScalarOp) MAtom MAtom => Maybe Extent
       pair extent nf o a b =  (o, extent of nf a, extent of nf b) ->
-        | (Some op, _, _) and sum asked (nf_asked nf) op a b => Some (Extent (0 - words end) (words end - 1))
+        | (Some op, _, _) and sum asked (nf_asked nf) op a b => Some (Extent (0 - (word bit 62)) ((word bit 62) - 1))
         | (Some op, Some x, Some y) => ends worked op x y
         | otherwise => Nothing
 
 -- Whether the entry asked the sum or the difference of a number and a word (`SumStaysWord`).
-fn :: sum asked (MetItems Known) ScalarOp MAtom MAtom => Bool
+fn :: sum asked (KeyMap Known ()) ScalarOp MAtom MAtom => Bool
       sum asked ks SAdd (Var x) (Var y) =  (knows so ks (SumStaysWord x y)) or (knows so ks (SumStaysWord y x))
       sum asked ks SSub (Var x) (Var y) =  knows so ks (SumStaysWord x y)
       sum asked _ _ _ _ =  False
@@ -147,8 +149,8 @@ fn :: ends worked ScalarOp Extent Extent => Maybe Extent
         | SXor => Some (bits either x y)
         | SDiv and is fixed y and (ext_low y) != 0 => corners [(ext_low x) / (ext_low y), (ext_high x) / (ext_low y)]
         | SRem and is fixed y and (ext_low y) != 0 => Some (rest extent x (size without sign (ext_low y)))
-        | SShl and is shift y => products between x (Extent (two power (ext_low y)) (two power (ext_low y)))
-        | SShr and is shift y and (ext_low x) >= 0 => Some (Extent ((ext_low x) / (two power (ext_low y))) ((ext_high x) / (two power (ext_low y))))
+        | SShl and is shift y => products between x (Extent (word bit (ext_low y)) (word bit (ext_low y)))
+        | SShr and is shift y and (ext_low x) >= 0 => Some (Extent ((ext_low x) / (word bit (ext_low y))) ((ext_high x) / (word bit (ext_low y))))
         | otherwise => Nothing
 
 fn :: is fixed Extent => Bool
@@ -160,7 +162,7 @@ fn :: is shift Extent => Bool
 -- An extent, when both its ends are words.
 fn :: in words Int Int => Maybe Extent
       in words low high =
-        | low >= (0 - words end) and high < words end => Some (Extent low high)
+        | low >= (0 - (word bit 62)) and high < (word bit 62) => Some (Extent low high)
         | otherwise => Nothing
 
 -- What the products of two extents go between: their corners, when each is a number of its own.
@@ -175,7 +177,7 @@ fn :: products between Extent Extent => Maybe Extent
 fn :: times in words Int Int => Maybe Int
       times in words a b =
         | b == 0 => Some 0
-        | (size without sign a) <= (words end) / (size without sign b) => Some (a * b)
+        | (size without sign a) <= (word bit 62) / (size without sign b) => Some (a * b)
         | otherwise => Nothing
 
 -- The extent from the least to the greatest of some numbers.
@@ -218,6 +220,3 @@ fn :: power above Int Int => Int
       power above n p =
         | p > n => p
         | otherwise => power above n (2 * p)
-
-fn :: two power Int => Int
-      two power n =  1 shl n

@@ -19,12 +19,16 @@ sh "$tmp/runtime/build-linux.sh" x86_64 "$tmp/rt.o" >/dev/null
 at_rest_made "$tmp/at_rest.o"
 llc -O2 -filetype=obj tests/runtime/threads.ll -o "$tmp/threads.o"
 ld -T tests/runtime/program.lds "$tmp/threads.o" "$tmp/at_rest.o" "$tmp/rt.o" -o "$tmp/threads"
+# a program that outlasts its time is said to, with what its thread was at
+late=$(python3 -I tests/runtime/within.py 1 sleep 9) && { echo "FAIL  within.py lets a program outlast its time"; exit 1; }
+case $late in "it had not ended after 1 s; "*"
+  thread "*" sleeps: "*) ;; *) echo "FAIL  within.py does not say what the thread of a program was at: $late"; exit 1 ;; esac
 # held <what> <the command that holds it to its processors…>
 held() {
   what=$1; shift; i=1
   while [ "$i" -le "$rounds" ]; do
-    out=$(timeout 120 "$@" "$tmp/threads" 2>&1) || {
-      said=$?; [ "$said" -ne 124 ] || said="124: it had not ended after 120 s"
+    out=$(python3 -I tests/runtime/within.py 120 --words "$counts" "$@" "$tmp/threads" 2>&1) || {
+      said=$?
       echo "$what: round $i failed, status $said"; echo "$out"; exit 1; }
     i=$((i + 1))
   done

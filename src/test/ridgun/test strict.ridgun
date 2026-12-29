@@ -20,6 +20,7 @@ import common.builtins
 import front.read.compose
 import front.read.surface
 import front.check.strictness
+import readout
 
 fn :: check Bool String => Int
       check True _ =  0

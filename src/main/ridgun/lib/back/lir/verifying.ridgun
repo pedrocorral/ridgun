@@ -1,0 +1,32 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/lir/verifying.ridgun
+-- What a function of L breaks of the rules of L (07 stage 9), and its faults, each at the declaration the function comes from.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: verifying
+
+import common.span
+import common.map
+import common.diag
+import common.compose
+import front.meaning.spelling
+import middle.lower.mir
+import back.runtime.entries
+import back.lir.lir
+import back.lir.tracing
+
+fn :: verify l (RuntimeSym => Maybe EntryUse) LFn => [String]
+      verify l used f =
+        seen = stmts seen (LScope f used False MapEmpty MapEmpty) (seen from (params set f)) (lfn_body f)
+        list reverse (ls_faults seen)
+
+-- The faults of a function of L, each an internal error of stage 9 at the place of the declaration
+-- its function comes from; a function named as data of the pool is itself the fault.
+fn :: l faults SymNames LFn [String] => [Diag]
+      l faults name f texts =  (lfn_name f) ->
+        | FnLink m => texts map (t => ice "lir" (sym place name (name sym m)) "L of '{link text name (lfn_name f)}': {t}")
+        | ClosureLink m _ => texts map (t => ice "lir" (sym place name (name sym m)) "L of '{link text name (lfn_name f)}': {t}")
+        | LoopIn g _ => l faults name (f with lfn_name = g) texts
+        | PoolLink k => [ice "lir" nowhere "a function of L is named as the data {k} of the pool"]
+        | Unlaid w => [ice "lir" nowhere "a function of L is named as {w}, which layout could not lay"]

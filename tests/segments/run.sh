@@ -94,7 +94,7 @@ build_cmd() { ms_of "${RIDGUNC:-bin/ridgunc}" build "$1" -o "$2" --quiet; }
 
 # front end: lexer, parser, analyzer and type checker (`check`)
 seg_compiler_frontend() { scaling check_cmd 1500; }
-# the whole pipeline: front end, lowering, LLVM IR, opt, llc, ld (`build`)
+# the whole pipeline: front end, lowering, LLVM IR, opt, llc, link (`build`)
 seg_compiler_build() { scaling build_cmd 300; }
 
 # The LLVM IR the compiler writes is a function of the source: two builds of

@@ -20,11 +20,12 @@ module :: alike
 import common.id
 import common.map
 import common.compose
+import common.extremes
+import common.repr
 import common.builtins
 import middle.lower.mir
 import middle.lower.mprogram
 import middle.opt.callgraph
-import middle.opt.loops
 
 -- The program; by the key of a name, the functions left out and the one that stands for each; and by the number
 -- of their code, those that may stand for another; and the roots, which are kept under their own names.
@@ -32,7 +33,7 @@ type OneCode = onc_program: MProgram, onc_stands: KeyMap Int [(MName, MName)], o
 
 -- The program with one function for each code its functions have.
 fn :: one for each code MProgram => MProgram
-      one for each code p =  onc_program ((named parts p (rows of names p)) fold (acc ks => part coded acc ks) (OneCode p MapEmpty MapEmpty (names together (mp_roots p))))
+      one for each code p =  onc_program ((named parts p (rows of names p)) fold (acc ks => part coded acc ks) (OneCode p MapEmpty MapEmpty (set of names (mp_roots p))))
 
 -- The functions of one part of the graph of calls, each with what it calls named by those that stand.
 fn :: part coded OneCode [Int] => OneCode
@@ -76,22 +77,22 @@ fn :: code noted (KeyMap Int [Int]) Int MFn => KeyMap Int [Int]
 -- the same, a call f makes of itself being one of j.
 fn :: same code MProgram Int Int MFn => Bool
       same code p j k f =  (fn at p j) ->
-        | Some g => taken alike f g and (key map find (mp_modes p) j) == (key map find (mp_modes p) k) and (callees renamed (mfn_body f) (key map grouped MapEmpty (mname key (mfn_name f)) (mfn_name f, mfn_name g))) == (mfn_body g)
+        | Some g => taken alike f g and (key map find (mp_modes p) j) == (key map find (mp_modes p) k) and (functions renamed (mfn_body f) (m => put for (mfn_name f) (mfn_name g) m)) == (mfn_body g)
         | Nothing => False
+
+-- The name m, or b when m is a.
+fn :: put for MName MName MName => MName
+      put for a b m =
+        | m == a => b
+        | otherwise => m
 
 -- Whether two functions have the same parameters and result, and know the same of what they are given.
 fn :: taken alike MFn MFn => Bool
       taken alike f g =  (mfn_params f) == (mfn_params g) and (mfn_result f) == (mfn_result g) and (mfn_operation f) == (mfn_operation g) and (mfn_known f) == (mfn_known g)
 
--- The program without function k, which is f.
-fn :: function left out MProgram Int MFn => MProgram
-      function left out p k f =
-        n = mname key (mfn_name f)
-        p with mp_fns = key map without (mp_fns p) k, mp_names = key map put (mp_names p) n ((key map group (mp_names p) n) filter (nk => (second of pair nk) != k))
-
 -- A function with each one it calls, or makes a value of, named by the one that stands for it.
 fn :: callees named OneCode MFn => MFn
-      callees named o f =  f with mfn_body = callees renamed (mfn_body f) (onc_stands o)
+      callees named o f =  f with mfn_body = functions renamed (mfn_body f) (m => standing for (onc_stands o) m)
 
 -- The name of the function that stands for the one named m: its own, when that one was kept.
 fn :: standing for (KeyMap Int [(MName, MName)]) MName => MName
@@ -99,34 +100,42 @@ fn :: standing for (KeyMap Int [(MName, MName)]) MName => MName
         | ((_, n):_) => n
         | [] => m
 
--- A body with the name of each function it calls, or makes a value of, changed for the one the table has for it.
-fn :: callees renamed MBody (KeyMap Int [(MName, MName)]) => MBody
-      callees renamed b names =  b ->
-        | Let q t (Call (Declared m) xs) rest => Let q t (Call (Declared (standing for names m)) xs) (callees renamed rest names)
-        | Let q t (Closure m xs) rest => Let q t (Closure (standing for names m) xs) (callees renamed rest names)
-        | TailCall (Declared m) xs => TailCall (Declared (standing for names m)) xs
-        | otherwise => m map kids b (x => callees renamed x names)
-
 -- ── The number of a code ──
--- It is made of all a program can write many of: names, atoms, numbers of parts, operations and their kinds. The
--- names in `own` are told as the function itself. That two codes of one number are the same `same code` says.
+-- It is made of what a program writes many of: names, constants, numbers of parts, operations and their kinds. The places are not in
+-- it, only that an atom is one. The names in `own` are told as the function itself. That two codes of one number are the same `same code` says.
 fn :: code number MFn [MName] => Int
       code number f own =  hashed ([list len (mfn_params f)] :: (m sites (mfn_body f) (b => [site number own b])))
 
 -- A statement by what it says, without the bodies inside it, which `m sites` goes over.
 fn :: site number [MName] MBody => Int
       site number own b =  b ->
-        | Let q _ r _ => hashed [1, mplace key q, rhs number own r]
-        | Join l _ _ _ => hashed [2, label key l]
-        | Jump l xs => hashed ([3, label key l] :: (atoms numbered xs))
-        | Switch a cs _ => hashed ([4, atom key a] :: (cs map (c => case number (mcase_test c))))
-        | Ret a => hashed [5, atom key a]
+        | Let _ _ r _ => hashed [1, rhs number own r]
+        | Join _ ps _ _ => hashed [2, list len ps]
+        | Jump _ xs => hashed ([3] :: (atoms numbered xs))
+        | Switch a cs _ => hashed ([4, atom number a] :: (cs map (c => case number (mcase_test c))))
+        | Ret a => hashed [5, atom number a]
         | TailCall c xs => hashed ([6, callee number own c] :: (atoms numbered xs))
         | Stop t => hashed [7, text hashed t]
 
+-- An atom by its constant; every place alike.
+fn :: atom number MAtom => Int
+      atom number a =  a ->
+        | Var _ => 1
+        | Num n => hashed [2, n]
+        | Fraction t => hashed [3, text hashed t]
+        | RealBlock t => hashed [4, text hashed t]
+        | Text t => hashed [5, text hashed t]
+        | Glyph c => hashed [6, c]
+        | Truth x => hashed [7, bool word x]
+        | NoValue => 8
+
+-- The number of a text: a hash of every byte of it. Its length would give one number to all the texts of one length.
+fn :: text hashed String => Int
+      text hashed t =  (siphash13 range "ridgun atom key." t 0 (str len t)) % 1073741789
+
 -- The numbers of some atoms, in their order.
 fn :: atoms numbered [MAtom] => [Int]
-      atoms numbered xs =  xs map (a => atom key a)
+      atoms numbered xs =  xs map (a => atom number a)
 
 -- An operation by its kind, what it names and its atoms.
 fn :: rhs number [MName] MRhs => Int
@@ -134,21 +143,22 @@ fn :: rhs number [MName] MRhs => Int
         | Call c xs => hashed ([1, callee number own c] :: (atoms numbered xs))
         | Closure m xs => hashed ([2, name number own m] :: (atoms numbered xs))
         | Make m xs => hashed ([3, made number m] :: (atoms numbered xs))
-        | PartOf sh k _ a => hashed [4, shape number sh, k, atom key a]
-        | SetPart s k a x => hashed [5, sym number s, k, atom key a, atom key x]
-        | Reuse _ a m xs => hashed ([6, atom key a, made number m] :: (atoms numbered xs))
-        | Unpack _ a sh qs ks => hashed ([7, atom key a, shape number sh] :: (qs map (q => mplace key q)) :: ks)
+        | PartOf sh k _ a => hashed [4, shape number sh, k, atom number a]
+        | SetPart s k a x => hashed [5, sym number s, k, atom number a, atom number x]
+        | Reuse _ a m xs => hashed ([6, atom number a, made number m] :: (atoms numbered xs))
+        | Unpack _ a sh _ ks => hashed ([7, atom number a, shape number sh] :: ks)
         | Prim (RowOp n _) xs => hashed ([8, n] :: (atoms numbered xs))
         | Loop lp => hashed ([9] :: (flat ((loop_steps lp) map (st => step numbered st))) :: (atoms numbered (rhs atoms r)))
-        | TensorRead el _ _ => hashed ([10, kind code el] :: (atoms numbered (rhs atoms r)))
+        | TensorRead el _ _ _ => hashed ([10, kind code el] :: (atoms numbered (rhs atoms r)))
         | TensorWrite el _ _ _ => hashed ([11, kind code el] :: (atoms numbered (rhs atoms r)))
         | otherwise => hashed ([12] :: (atoms numbered (rhs atoms r)))
 
--- A step of a loop by what it reads and where, and by the row of its operation.
+-- A step of a loop by its kind, that of its values, and the row of its operation.
 fn :: step numbered LoopStep => [Int]
       step numbered st =  st ->
-        | StepOp op _ _ => [(step key st)] :: (maybe list (row carrying op))
-        | otherwise => [(step key st)]
+        | StepRead _ el _ => [1, kind code el]
+        | StepOp op el _ => [2, kind code el] :: (maybe list (row carrying op))
+        | StepCut el _ => [3, kind code el]
 
 -- What a block is made as: its constructor, or a tuple.
 fn :: made number MadeAs => Int
@@ -176,7 +186,7 @@ fn :: callee number [MName] MCallee => Int
       callee number own c =  c ->
         | Declared m => hashed [1, name number own m]
         | Entry n => hashed [2, n]
-        | Through a _ => hashed [3, atom key a]
+        | Through a _ => hashed [3, atom number a]
 
 -- The number of a name; none of its own for one of `own`.
 fn :: name number [MName] MName => Int

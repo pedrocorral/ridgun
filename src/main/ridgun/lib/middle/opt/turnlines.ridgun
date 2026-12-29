@@ -1,0 +1,197 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/turnlines.ridgun
+-- The lines of a round and the ways out of it (16 R18): what a turn makes before it goes on, where it leaves, and what each way asks.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: turnlines
+
+import common.map
+import common.compose
+import common.builtins
+import middle.lower.mir
+
+-- A statement: its place, its type, its right side.
+type TurnLine = line_place: MPlace, line_type: MType, line_rhs: MRhs
+
+-- The statements a body starts with, in order, and the rest.
+fn :: lines before MBody [TurnLine] => [TurnLine] MBody
+      lines before b acc =  b ->
+        | Let q t r rest => lines before rest ([TurnLine q t r] :: acc)
+        | otherwise => (list reverse acc, b)
+
+-- Statements in order before a body.
+fn :: lines body [TurnLine] MBody => MBody
+      lines body ls end =  (list reverse ls) fold (acc l => Let (line_place l) (line_type l) (line_rhs l) acc) end
+
+-- The ways out of a round after its count, on the way to its call: a tree of choices by a truth value, each with the statements before it, its
+-- test, and what each truth of the test leads to. It leaves there, or stays in the round; a choice of which no arm leaves is one that stays.
+type WaysOut = LeavesHere | StaysHere | LeavesBy [TurnLine] MAtom [(Bool, WaysOut)]
+
+-- The arm that calls the round, read along the way to that call: the statements up to its last way out, its ways out, what it does
+-- after them, and the arm with another body in place of that.
+type ArmRead = ar_made: [TurnLine], ar_leaves: [WaysOut], ar_rest: MBody, ar_with: (MBody => MBody)
+
+-- The arm b read, when it calls round me: statements, then a second choice by a truth value, of which one arm goes on to the call
+-- and the other leaves; or the code that goes on to it written as a join, and before it the choices that lead there or
+-- leave (`ways leaving`); and so on. From the first thing on that is neither, it is what the round does when it does not leave. Nothing when
+-- b never calls it. What calls the round is known from what is read inside, so each body is read once, however many ways out there are.
+fn :: arm read MName MBody => Maybe ArmRead
+      arm read me b =
+        made, end = lines before b []
+        whole = (list any made (l => calls itself me (line_rhs l))) ->
+          | True => Some (arm whole b)
+          | False => Nothing
+        end ->
+          | Join l ps code rest => (arm read me rest, arm read me code) ->
+            | (Nothing, Nothing) => whole
+            | (Nothing, Some a) => (ps, ways leaving l rest) ->
+              | ([], Some w) => Some (ways ahead made w (x => Join l [] x rest) a)
+              | otherwise => Some (arm whole b)
+            | otherwise => Some (arm whole b)
+          | Switch t cases other => (truth arms cases other) ->
+            | Some arms => (arms map (xb => (xb, arm read me (second of pair xb)))) ->
+              | ((_, Nothing):(_, Nothing):[]) => whole
+              | (((on, _), Some a):((off, stop), Nothing):[]) => Some (ways ahead made (LeavesBy [] t [(off, LeavesHere)]) (x => Switch t [MCase (OnBool on) x] (Some stop)) a)
+              | (((off, stop), Nothing):((_, _), Some a):[]) => Some (ways ahead made (LeavesBy [] t [(off, LeavesHere)]) (x => Switch t [MCase (OnBool off) stop] (Some x)) a)
+              | otherwise => Some (arm whole b)
+            | Nothing => (list any (m kids end) (x => arm read me x != Nothing)) ->
+              | True => Some (arm whole b)
+              | False => whole
+          | TailCall (Declared m) _ and m == me => Some (arm whole b)
+          | TailCall _ _ => whole
+          | Let _ _ _ _ => whole
+          | Jump _ _ => whole
+          | Ret _ => whole
+          | Stop _ => whole
+
+-- Whether a right side is a call of the round.
+fn :: calls itself MName MRhs => Bool
+      calls itself me r =  r ->
+        | Call (Declared m) _ => m == me
+        | otherwise => False
+
+-- An arm with no way out.
+fn :: arm whole MBody => ArmRead
+      arm whole b =  ArmRead [] [] b (x => x)
+
+-- An arm read further on, with the statements and the ways out before it, and what `around` puts around its code.
+fn :: ways ahead [TurnLine] WaysOut (MBody => MBody) ArmRead => ArmRead
+      ways ahead made out around a =
+        inner = ar_with a
+        a with ar_made = made :: (ar_made a), ar_leaves = (way kept out) :: (ar_leaves a), ar_with = (x => lines body made (around (inner x)))
+
+-- The ways out of an arm, as an item of those of the round: none when every path of it stays.
+fn :: way kept WaysOut => [WaysOut]
+      way kept w =  w ->
+        | StaysHere => []
+        | LeavesHere => [w]
+        | LeavesBy _ _ _ => [w]
+
+-- The ways a body leaves by without going to join l: the body itself when nothing in it goes there; else, of a choice by a truth value, those
+-- of each arm. None when what it does with values chooses the way; and none when a statement on the way
+-- to l does more than work out a value: the round would go on without it.
+fn :: ways leaving Label MBody => Maybe WaysOut
+      ways leaving l b =
+        made, end = lines before b []
+        end ->
+          | Jump k _ and k == l => (list every made (x => one for places (line_rhs x))) ->
+            | True => Some StaysHere
+            | False => Nothing
+          | Switch t cases other => (truth arms cases other) ->
+            | Some arms => choice leaving made t (arms map (xb => (first of pair xb, ways leaving l (second of pair xb))))
+            | Nothing => kids leaving l end
+          | Join _ _ _ _ => kids leaving l end
+          | Let _ _ _ _ => Some LeavesHere
+          | Jump _ _ => Some LeavesHere
+          | Ret _ => Some LeavesHere
+          | TailCall _ _ => Some LeavesHere
+          | Stop _ => Some LeavesHere
+
+-- A body whose way is no choice by a truth value: it leaves when nothing inside it goes to l.
+fn :: kids leaving Label MBody => Maybe WaysOut
+      kids leaving l b =
+        | list every (m kids b) (x => ways leaving l x == (Some LeavesHere)) => Some LeavesHere
+        | otherwise => Nothing
+
+-- A choice by t after some statements, with the ways of each arm: all one way when both arms are.
+fn :: choice leaving [TurnLine] MAtom [(Bool, Maybe WaysOut)] => Maybe WaysOut
+      choice leaving made t arms =
+        | list every arms (xw => (second of pair xw) == (Some LeavesHere)) => Some LeavesHere
+        | not (list every made (x => one for places (line_rhs x))) => Nothing
+        | otherwise => (all given (arms map (xw => second of pair xw))) ->
+          | Some ws and list every ws (w => w == StaysHere) => Some StaysHere
+          | Some ws => Some (LeavesBy made t (zipped (arms map (xw => first of pair xw)) ws))
+          | Nothing => Nothing
+
+-- What a round asks before some of its places in the stead of its ways out: the statements the tests are worked out by, and the tests, each with the truth a way
+-- is taken on.
+type WaysAsked = wya_made: [TurnLine], wya_tests: [(MAtom, Bool)]
+
+-- The first test on each way out that is the same at every place, the values of `staying` being so, `before` the statements of the round before its
+-- ways. None when a way has no such test: a round may then leave at a place where it did not at the one before. The ways are gone down once for the tests,
+-- and once for the statements, each of which reads only what lies before it.
+fn :: ways asked Places [TurnLine] [WaysOut] => Maybe WaysAsked
+      ways asked staying before ws =
+        same = before fold (known l => line alike known l) staying
+        (ws fold (acc w => way asked same acc w) (Some [])) ->
+          | Some tests =>
+            back = ws fold (acc w => way lines acc w) (list reverse before)
+            Some (WaysAsked (first of pair (back fold (got l => line wanted got l) ([], tests fold (acc tb => atom place added acc (first of pair tb)) places none))) (list reverse tests))
+          | Nothing => Nothing
+
+-- The tests asked so far, the last first, with those of one tree more.
+fn :: way asked Places (Maybe [(MAtom, Bool)]) WaysOut => Maybe [(MAtom, Bool)]
+      way asked _ Nothing _ =  Nothing
+      way asked same (Some got) w =  w ->
+        | StaysHere => Some got
+        | LeavesHere => Nothing
+        | LeavesBy ls t arms =>
+          known = ls fold (acc l => line alike acc l) same
+          | atom varies known t => Some (arms fold (acc xw => truth asked acc t xw) got)
+          | otherwise => arms fold (acc xw => way asked known acc (second of pair xw)) (Some got)
+
+-- The tests so far, and that of one arm of a choice: the round leaves when t is the truth value the arm is of, unless every path of the arm stays.
+fn :: truth asked [(MAtom, Bool)] MAtom (Bool, WaysOut) => [(MAtom, Bool)]
+      truth asked got t (on, w) =  w ->
+        | StaysHere => got
+        | LeavesHere => [(t, on)] :: got
+        | LeavesBy _ _ _ => [(t, on)] :: got
+
+-- The statements of a tree of ways after those so far, the last first.
+fn :: way lines [TurnLine] WaysOut => [TurnLine]
+      way lines acc w =  w ->
+        | StaysHere => acc
+        | LeavesHere => acc
+        | LeavesBy ls _ arms => arms fold (got xw => way lines got (second of pair xw)) (ls fold (got l => [l] :: got) acc)
+
+-- The values that are the same at every place, with that of a statement whose operands are.
+fn :: line alike Places TurnLine => Places
+      line alike same l =
+        | one for places (line_rhs l) and list every (rhs atoms (line_rhs l)) (x => is constant x or atom varies same x) => places add same (line_place l)
+        | otherwise => same
+
+-- Walking back over statement l: the statements kept to work out some places, and those places, with l and what it reads when it makes one of them.
+fn :: line wanted ([TurnLine], Places) TurnLine => [TurnLine] Places
+      line wanted (kept, asked) l =
+        | places has asked (line_place l) => ([l] :: kept, (rhs atoms (line_rhs l)) fold (acc x => atom place added acc x) asked)
+        | otherwise => (kept, asked)
+
+fn :: let as line (MPlace, MType, MRhs) => TurnLine
+      let as line (q, t, r) =  TurnLine q t r
+
+-- Body b where every test holds, else label l.
+fn :: tests held [TurnLine] Label MBody => MBody
+      tests held xs l b =  (list reverse xs) fold (acc t => Switch (Var (line_place t)) [MCase (OnBool True) acc] (Some (Jump l []))) b
+
+-- Whether a statement does nothing but work out a value, count the places of a region, or make a region or a function value.
+fn :: works out TurnLine => Bool
+      works out l =  (line_rhs l) ->
+        | RegionMade _ _ _ _ _ => True
+        | Closure _ _ => True
+        | Prim (RowOp k _) _ and (row region k) == (Some RegionPlaces) => True
+        | otherwise => one for places (line_rhs l)
+
+-- The right side that makes each place.
+fn :: lines by place [TurnLine] => KeyMap MPlace MRhs
+      lines by place ls =  ls fold (acc l => put at place acc (line_place l) (line_rhs l)) MapEmpty

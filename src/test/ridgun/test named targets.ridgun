@@ -1,0 +1,286 @@
+-- ============================================================
+-- @tests TS-COMP-066
+-- src/test/ridgun/test named targets.ridgun
+-- The leaves of stage 4 that read the left of a statement, a run, a shape and a declaration (front/meaning; 10 §4), each alone and by its
+-- name, over parts written here.
+-- aspect: result, errors, neighbours, targets
+--   result:     the form of a left side, of a statement, of a pattern and of a mask, and the node or the arms each gives;
+--   errors:     what each says of a part that does not read, once and at its place;
+--   neighbours: the part of another kind beside it, which it leaves as it is;
+--   targets:    tests/runtime/run-units.sh builds these checks for LLVM and for the x86-64 encoder.
+-- ============================================================
+import common.id
+import common.map
+import common.span
+import common.diag
+import common.compose
+import common.builtins
+import front.read.surface
+import front.meaning.symbols
+import front.meaning.template
+import front.meaning.scope
+import front.meaning.sigs
+import front.meaning.types
+import front.meaning.core
+import front.meaning.declare
+import front.meaning.declaring
+import front.meaning.locals
+import front.meaning.paths
+import front.meaning.results
+import front.meaning.reader
+import front.meaning.reading
+import front.meaning.runs
+import front.meaning.shapes
+import front.meaning.targets
+import front.meaning.piecing
+import front.meaning.signing
+import readout
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- ── What the checks are written with ──
+fn :: spot Int Int => Span
+      spot i j =  Span (span_file nowhere) i j
+
+fn :: word Int String => SExpr
+      word i w =  SExpr (spot i (i + (str len w))) (SWord w)
+
+fn :: number Int Int => SExpr
+      number i v =  SExpr (spot i (i + 1)) (SLit (LInt v))
+
+fn :: mark Int Int => SExpr
+      mark i k =  SExpr (spot i (i + 1)) (SMark k)
+
+fn :: row [SExpr] => SExpr
+      row es =  SExpr (spot 0 9) (SRow es)
+
+fn :: subscript Int => SExpr
+      subscript i =  SExpr (spot i (i + 4)) (SSub (word i "t") (SubLetters ["i", "j"]))
+
+fn :: element Int => SExpr
+      element i =  SExpr (spot i (i + 4)) (SIndex (word i "t") [number (i + 2) 0])
+
+fn :: value of Int => NExpr
+      value of v =  NExpr nowhere 0 (NLit (LitInt v))
+
+fn :: local at Int => NExpr
+      local at k =  NExpr nowhere 0 (NVar (Local k))
+
+fn :: binds Int => NPat
+      binds k =  NPat nowhere (PBind (Local k))
+
+fn :: oper String => Operator
+      oper w =
+        held = maybe list (operator spelled w)
+        held[0]
+
+fn :: places of [Diag] => [Int]
+      places of ds =  ds map (d => span_from (diag_span d))
+
+fn :: places said (Out Saying A) => [Int]
+      places said o =  places of ((sayings o) map (s => said now s))
+
+fn :: silent of (Out Saying A) => Bool
+      silent of o =  (sayings o) == []
+
+fn :: some locals => Locals
+      some locals =  bind local (bind local (no locals) "a" 1) "b" 2
+
+-- Two answers of the types: the elements of `a`, or a new name.
+fn :: either way => Choice Giving
+      either way =  IfHeld HoldsTensor [Local 1] (Sure GivesElements) (Sure (GivesName False))
+
+-- ── The left of `=` ──
+fn :: lefts read => Int
+      lefts read =
+        pair = SExpr (spot 4 9) (STuple [word 5 "a", word 7 "b"])
+        bare = SExpr (spot 5 8) (STuple [word 5 "a", word 7 "b"])
+        x1 = check ((tuple written pair) == (Some [word 5 "a", word 7 "b"]) and (tuple written (word 0 "a")) == Nothing) "tuple written"
+        x2 = check ((places of (parenthesized left pair)) == [4] and (parenthesized left bare) == [] and (parenthesized left (word 0 "a")) == []) "parenthesized left"
+        x3 = check (place written (element 0) and not (place written (subscript 0)) and not (place written (word 0 "t"))) "place written"
+        x4 = check ((index written (element 0)) == (Some (element 0)) and (index written (subscript 0)) == Nothing) "index written"
+        x5 = check ((sub written "t" (word 0 "t")) == (word 0 "t") and (sub written "t_ij" (word 0 "t_ij")) != (word 0 "t_ij")) "sub written"
+        form = (p => assign form p (some locals))
+        changing = row [word 0 "mut", word 4 "c"]
+        x6 = check ((form (word 0 "c")) == (ToWord "c") and (form changing) == (NewMutable "c" (spot 4 5)) and (form (word 0 "a.f")) == (FieldWrite "a" "f" (spot 0 3)) and (form (word 0 "z.f")) == Fresh and (form (element 0)) == (ElementWrite (element 0)) and (form (row [word 0 "mut", element 4])) == (MutableSubscript (element 4)) and (form bare) == Fresh) "assign form"
+        x7 = check ((left spelled (subscript 0)) == (SExpr (spot 0 4) (SWord "t_ij")) and (left spelled (row [word 0 "mut", subscript 4])) == (row [word 0 "mut", SExpr (spot 4 8) (SWord "t_ij")]) and (left spelled (word 0 "a")) == (word 0 "a")) "left spelled"
+        x8 = check (reads nothing bare (some locals) and reads nothing changing (some locals) and not (reads nothing (word 0 "c") (some locals)) and not (reads nothing (element 0) (some locals)) and not (reads nothing (SExpr (spot 0 8) (STuple [element 0, element 4])) (some locals))) "reads nothing"
+        x9 = check ((places of [unread binding (spot 4 5), rebound "a" (spot 4 5), mutable written (element 4)]) == [4, 4, 4] and (diag_text (rebound "a" nowhere)) != (diag_text (rebound "b" nowhere)) and (diag_text (mutable written (element 0))) != (diag_text (mutable written (subscript 0)))) "unread binding, rebound, mutable written"
+        x10 = check (silent of (mutable checked "c" nowhere) and (value (mutable checked "c" nowhere)) and (places said (mutable checked "or" (spot 4 5))) == [4] and not (value (mutable checked "or" nowhere))) "mutable checked"
+        x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10
+
+-- ── What the value does there ──
+fn :: values given => Int
+      values given =
+        ax = Axed (local at 1) []
+        at = spot 3 4
+        written = NExpr at 0 (NWrite (local at 1) [] (NExpr at 0 (NVar (Local (place key at)))))
+        x1 = check ((writes before [PlaceWrite at ax] (value of 2)) == (NExpr at 0 (NThen written (value of 2))) and (writes before [] (value of 2)) == (value of 2)) "writes before"
+        x2 = check ((then done (word 3 "a") (NTuple []) (value of 2)) == (NExpr at 0 (NThen (NExpr at 0 (NTuple [])) (value of 2)))) "then done"
+        x3 = check ((nx_is (value there at True ax (value of 2) (value of 5))) == (NDone (NExpr at 0 (NWrite (local at 1) [] (value of 2)))) and (value there at False ax (value of 2) (value of 5)) == (value of 5)) "value there"
+        meant = (k => Meaning (value of (number of k)) [])
+        x4 = check ((node by types at (Sure (GivesName False)) meant) == (value of 0) and (nx_is (node by types at (either way) meant)) == (NByType HoldsTensor [Local 1] (Meaning (value of 2) []) (Meaning (value of 0) []))) "node by types"
+        plainly = let given (word 3 "c") 7 (Sure (GivesName False)) (value of 1) (value of 2)
+        setting = let given (word 3 "a") 7 (Sure (GivesValue (Local 1))) (value of 1) (value of 2)
+        x5 = check ((nx_is plainly) == (NLet (NPat at (PBind (Local 7))) (value of 1) (value of 2)) and (list len (bound in setting)) == 2 and (bound in setting) != (bound in plainly)) "let given"
+        note = (k => word said (word 3 "a") "a" at [] k)
+        x6 = check ((said by types at (Sure (GivesName False)) note (value of 2)) == (value of 2) and (said by types at (either way) (_ => Nothing) (value of 2)) == (value of 2) and (after in (said by types at (either way) note (value of 2))) == (Some (value of 2))) "said by types"
+        told = (ss k => places of ((maybe list (word said (word 3 "a") "a" (spot 4 5) ss k)) fold (acc m => acc :: (mg_said m)) []))
+        x7 = check ((told [] (GivesName False)) == [4] and (told [word 0 "x"] (GivesName True)) == [3] and (told [word 0 "x"] (GivesName False)) == [] and (told [] (GivesValue (Local 1))) == [] and (told [] GivesElements) == []) "word said"
+        x8 = check (((maybe list (mutable settled (element 4) GivesElements)) map (m => places of (mg_said m))) == [[4]] and (mutable settled (element 4) (GivesName False)) == Nothing and (mutable settled (element 4) (GivesValue (Local 1))) == Nothing) "mutable settled"
+        some = [word 0 "x"]
+        x9 = check ([use of word (Sure GivesElements) [], use of word (Sure (GivesValue (Local 1))) [], use of word (Sure (GivesName True)) [], use of word (Sure (GivesName True)) some, use of word (Sure (GivesName False)) some, use of word (either way) some] == [ElementsWritten, LocalSet (Local 1), NameUnread, NameAgain, NameNew, TypesDecide]) "use of word"
+        x10 = check ((writes by types (Sure GivesElements)) == Nothing and (writes by types (either way)) == (Some (IfHeld HoldsTensor [Local 1] (Sure True) (Sure False)))) "writes by types"
+        d = error at ErrType at "" "no"
+        x11 = check ((meaning told nowhere (says [d] (value of 1))) == (Meaning (value of 1) [d]) and (mg_node (meaning told at (no value (Said d) []))) == (NExpr at 0 NError)) "meaning told"
+        x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 + x11
+
+fn :: number of Giving => Int
+      number of (GivesName _) =  0
+      number of (GivesValue _) =  1
+      number of GivesElements =  2
+
+-- The names a chain of `=` binds, the first written first.
+fn :: bound in NExpr => [NPat]
+      bound in (NExpr _ _ (NLet p _ rest)) =  [p] :: (bound in rest)
+      bound in _ =  []
+
+-- What stands after the first of two statements.
+fn :: after in NExpr => Maybe NExpr
+      after in (NExpr _ _ (NThen _ b)) =  Some b
+      after in _ =  Nothing
+
+-- ── The items of a row and of a line ──
+fn :: rows read => Int
+      rows read =
+        x1 = check ((dotted pieces (word 0 "g.area")) == (Some ["g", "area"]) and (dotted pieces (word 0 "area")) == Nothing and (dotted pieces (number 0 1)) == Nothing) "dotted pieces"
+        arm = SExpr nowhere (SArms [])
+        x2 = check ((arms written arm) == (Some []) and (arms written (word 0 "x")) == Nothing) "arms written"
+        x3 = check (is otherwise (word 0 (otherwise word)) and is otherwise (row [word 0 (otherwise word)]) and not (is otherwise (word 0 "x")) and not (is otherwise (number 0 1))) "is otherwise"
+        both = patterns and condition (row [number 0 1, word 2 (pattern word), number 4 2, word 5 (condition word), word 7 "c"])
+        lone = patterns and condition (number 0 1)
+        x4 = check ((list len (first of pair both)) == 2 and ((maybe list (second of pair both)) map (c => sx_is c)) == [SRow [word 7 "c"]] and (first of pair lone) == [number 0 1] and (second of pair lone) == Nothing) "patterns and condition"
+        lines = SExpr nowhere (SPar [word 0 "p", word 2 "q"])
+        x5 = check ((par written lines) == (Some [word 0 "p", word 2 "q"]) and (par written (row [lines])) == (Some [word 0 "p", word 2 "q"]) and (par written (word 0 "p")) == Nothing) "par written"
+        x6 = check ((row items (row [word 0 "a"])) == (Some [word 0 "a"]) and (row items (word 0 "a")) == Nothing) "row items"
+        x7 = check ((row parts (row [word 0 "a", word 2 "b"])) == [word 0 "a", word 2 "b"] and (row parts (word 0 "a")) == [word 0 "a"]) "row parts"
+        below = SExpr nowhere (SBlock [row [word 4 "g", word 6 "x"]])
+        x8 = check ((line whole [word 0 "f", mark 2 1, below]) == [word 0 "f", mark 2 1, word 4 "g", word 6 "x"] and (line whole [word 0 "f", word 2 "x"]) == [word 0 "f", word 2 "x"] and (line whole [word 0 "f", SExpr nowhere (SBlock [row [word 4 "g"], row [word 8 "h"]])]) == [word 0 "f", SExpr nowhere (SBlock [row [word 4 "g"], row [word 8 "h"]])]) "line whole"
+        x9 = check ((word item (word 0 "a") (some locals)) == (Some (Bare "a" True)) and (word item (word 0 "z") (some locals)) == (Some (Bare "z" False)) and (word item (word 0 "g.z") (some locals)) == Nothing and (word item (number 0 1) (some locals)) == Nothing) "word item"
+        x10 = check ((pattern item (SExpr nowhere (SName "Some"))) == (Bare "Some" False) and (pattern item (word 0 "x")) == Value) "pattern item"
+        at = spot 4 5
+        x11 = check ((value (text pattern at [SPiece "a", SPiece "b"])) == (NPat at (PLit (LitText "ab"))) and (places said (text pattern at [SPiece "a", SCode (word 0 "x")])) == [4]) "text pattern"
+        x12 = check ((list pattern at [binds 1, binds 2]) == (NPat at (PCons (binds 1) (NPat at (PCons (binds 2) (NPat at PEmpty)))))) "list pattern"
+        joins = Applied (oper ":") at [One (binds 1), One (binds 2)]
+        x13 = check ((np_is (value (joint pattern joins))) == (PCons (binds 1) (binds 2)) and (value (joint pattern (One (binds 1)))) == (binds 1) and (places said (joint pattern (Applied (oper "+") at [One (binds 1), One (binds 2)]))) == [4] and (np_is (value (joint pattern (Missing at)))) == (PError [])) "joint pattern"
+        read = bounds read ["c", "d"] (binding at (some locals) ForPattern) (w b => word pattern b w (spot (str char at w 0) 200))
+        x14 = check ((list len (bounds_pats (value read))) == 2 and has local (binding_locals (bounds_by (value read))) "c" and has local (binding_locals (bounds_by (value read))) "d" and silent of read) "bounds read"
+        x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 + x11 + x12 + x13 + x14
+
+-- ── Runs, masks and selectors ──
+fn :: masks and runs => Int
+      masks and runs =
+        hole = word 4 (placeholder word)
+        x1 = check (is placeholder hole and not (is placeholder (word 0 "x")) and not (is placeholder (number 0 1))) "is placeholder"
+        x2 = check ((held part hole (Some (value of 1))) == (InN (value of 1)) and (held part (word 0 "x") (Some (value of 1))) == (InS (word 0 "x")) and (held part hole Nothing) == (InS hole)) "held part"
+        x3 = check ((value held (lead operand (value of 1))) == (Some (value of 1))) "lead operand"
+        at = spot 6 9
+        x4 = check ((mask of (InS (SExpr at (SMask [True, False])))) == (Some ([True, False], at)) and (mask of (InS (word 0 "x"))) == Nothing and (mask of (InN (value of 1))) == Nothing) "mask of"
+        x5 = check ((patterns in (masked (value of 1) [True, False, True] at)) == [1, 0, 1] and (patterns in (masked (value of 1) [False, True] at)) == [0, 1]) "masked"
+        x6 = check ((places of [mask alone (spot 4 5)]) == [4]) "mask alone"
+        chosen = selected (value of 1) 3 [2, 0] at
+        x7 = check ((patterns in (value chosen)) == [1, 0, 1] and silent of chosen and (places said (selected (value of 1) 3 [3, 0] at)) == [6]) "selected"
+        wide = oper "as"
+        as = width suffix wide (spot 3 5) (spot 6 8) TError
+        plus = Oper (oper "+") nowhere
+        left = suffixes ended [Operand (spot 1 2) (value of 1), as, Operand (spot 4 5) (value of 1), Operand (spot 8 9) (value of 1), plus]
+        x8 = check ((places said left) == [4, 8] and (list len (value left)) == 3 and silent of (suffixes ended [Operand (spot 1 2) (value of 1), as, plus])) "suffixes ended"
+        made = widened (width suffix wide (spot 3 5) (spot 6 8) TError) (NExpr (spot 1 2) 0 NError)
+        x9 = check (made == (Some (NExpr (spot 1 8) 0 (NWidth (NExpr (spot 1 2) 0 NError) TError)))) "width suffix"
+        x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9
+
+fn :: value held (Joined NExpr) => Maybe NExpr
+      value held (Operand _ v) =  Some v
+      value held _ =  Nothing
+
+-- What a suffix makes of the value before it.
+fn :: widened (Joined NExpr) NExpr => Maybe NExpr
+      widened (Suffix _ _ f) v =  Some (f v)
+      widened _ _ =  Nothing
+
+-- The tuple a match of one arm takes apart: 1 for each place it binds, 0 for each it lets go.
+fn :: patterns in NExpr => [Int]
+      patterns in (NExpr _ _ (NMatch _ ((NArm (((NPat _ (PTuple ps)):[]):[]) _ _):[]))) =  ps map (p => binding in p)
+      patterns in _ =  []
+
+fn :: binding in NPat => Int
+      binding in (NPat _ (PBind _)) =  1
+      binding in _ =  0
+
+-- ── Shapes ──
+fn :: tensor shapes => Int
+      tensor shapes =
+        them = [word 2 "a", word 4 "b", word 7 "c"]
+        ps = [0, 1, 2] fold (acc i => key map put acc i (them[i])) MapEmpty
+        x1 = check ((place of run them) == (spot 2 8) and (place of run []) == nowhere) "place of run"
+        x2 = check ((value (run item at ps 1 nowhere)) == (word 4 "b") and silent of (run item at ps 1 nowhere) and (places said (run item at ps 5 (spot 4 5))) == [4]) "run item at"
+        x3 = check ((value (item span ps 0 2 nowhere)) == (spot 2 5) and (value (item span ps 1 2 nowhere)) == (spot 4 5)) "item span"
+        x4 = check ((rest fill [FillItem 0, FillRest 2]) == (Some 2) and (rest fill [FillItem 0]) == Nothing) "rest fill"
+        b = binding at (some locals) ForPattern
+        called = CallOne (Sym 3)
+        whole = ctor pattern called (Bounds [binds 1] b) [] them
+        x5 = check ((bound_pat (value whole)) == (NPat (spot 2 8) (PCtor called [binds 1])) and silent of whole and (places said (ctor pattern called (Bounds [binds 1] b) [word 4 "b"] them)) == [4]) "ctor pattern"
+        x6 = check ((nx_is (made of (s e => TensorZeros s e) (Some (Sym 3, TError)) [value of 1] nowhere)) == (NTensor (TensorZeros (Sym 3) TError) [value of 1]) and (nx_is (made of (s e => TensorZeros s e) Nothing [] nowhere)) == NError) "made of"
+        x7 = check ((places of [rank made (number 4 2), shape pattern ended (spot 5 6)]) == [4, 5]) "rank made, shape pattern ended"
+        sh = SShape "Tensor" [] (SizesRank (number 4 2))
+        x8 = check ((shape written (SExpr nowhere (SWrittenType sh))) == (Some sh) and (shape written (word 0 "x")) == Nothing) "shape written"
+        x9 = check ((shaped of (Some (Sym 3, TError)) [binds 1]) == (PTensor (Sym 3) TError [binds 1]) and (shaped of Nothing [binds 1]) == (PError [])) "shaped of"
+        ranked = size patterns (SizesRank (number 4 2)) b
+        sizes = size patterns (SizesEach [number 4 3, number 6 0, word 8 "n"]) b
+        x10 = check (((bounds_pats (value ranked)) map (p => np_is p)) == [PWild, PWild] and ((bounds_pats (value sizes)) map (p => np_is p)) == [PLit (LitInt 3), PWild, PBind (Local (place key (spot 8 9)))] and has local (binding_locals (bounds_by (value sizes))) "n" and (places said (size patterns (SizesRank (word 4 "n")) b)) == [4]) "size patterns"
+        x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10
+
+-- ── Names written with dots, and the functions of a program ──
+fn :: dotted names => Int
+      dotted names =
+        at = spot 4 5
+        x1 = check ((part pieces (InS (word 0 "g.area"))) == (Some ["g", "area"]) and (part pieces (InN (value of 1))) == Nothing) "part pieces"
+        told = [SeveralModules ["g", "h"], NoModuleBefore ["g", "x", "area"], NoConstructorOf "g" "area" [], NoNameAfter ["g"] Nothing, NoConstructorOf "g" "area" ["Shut", "On"]] map (m => misled said m at)
+        texts = told map (d => diag_text d)
+        x2 = check ((places of told) == [4, 4, 4, 4, 4] and list every (int range 0 5 []) (i => list every (int range 0 i []) (j => texts[i] != texts[j])) and (diag_text (misled said (NoNameAfter ["g"] (Some "; so")) at)) == (texts[3] + "; so")) "misled said"
+        ps = [InS (word 2 "area"), InS (number 7 1)]
+        is = [Bare "area" False, Value]
+        x3 = check ((past module ["geo"] ps is) == (Some (InS (word 2 "area"), [InS (number 7 1)], Bare "area" False, [Value])) and (past module ["geo", "inner"] ps is) == (Some (InS (number 7 1), [], Value, [])) and (past module ["a", "b", "c"] ps is) == Nothing) "past module"
+        x4 = check ((param places (Some [3, 5])) == [Local 3, Local 5] and (param places Nothing) == []) "param places"
+        lost = unread function (Sym 3) at
+        x5 = check ((nfn_sym lost) == (Sym 3) and (nfn_params lost) == [] and (nx_is (nfn_body lost)) == NError and (nx_at (nfn_body lost)) == at) "unread function"
+        x6 = check ((vars_closed (clause vars Nothing)) and (vars_next (clause vars Nothing)) == 0 and (vars_next (clause vars (Some (Signature [] (Sig [] Nothing TError 2 MapEmpty) (text map put MapEmpty "A" 1))))) == 2) "clause vars"
+        x1 + x2 + x3 + x4 + x5 + x6
+
+-- An arm of one pattern, with the number of its declaration, its value the number given.
+fn :: declared Int Int PKind => DeclaredArm
+      declared d v p =  DeclaredArm d (spot (10 * d) (10 * d + 1)) (NArm [[NPat nowhere p]] Nothing (value of v))
+
+fn :: joined declarations => Int
+      joined declarations =
+        ctor = (k => PCtor (CallOne (Sym k)) [])
+        arms = [declared 0 1 (ctor 1), declared 0 2 PWild, declared 1 3 (ctor 2), declared 2 4 (ctor 3)]
+        values = (as => as map (a => nx_is (narm_result a)))
+        x1 = check ((values (arms merged arms)) == [NLit (LitInt 1), NLit (LitInt 3), NLit (LitInt 4), NLit (LitInt 2)] and (values (arms merged [declared 0 1 PWild, declared 0 2 (ctor 1)])) == [NLit (LitInt 1), NLit (LitInt 2)]) "arms merged"
+        again = arms :: [declared 3 5 (ctor 2)]
+        out = duplicates said "f" (_ => []) again
+        x2 = check (silent of (duplicates said "f" (_ => []) arms) and (places said out) == [30] and (value out) == arms) "duplicates said"
+        x1 + x2
+
+fn :: main => ()
+      main =  report ((lefts read) + (values given) + (rows read) + (masks and runs) + (tensor shapes) + (dotted names) + (joined declarations))
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test named targets"
+      report n =
+        echo "{n} checks failed"
+        sys exit 1

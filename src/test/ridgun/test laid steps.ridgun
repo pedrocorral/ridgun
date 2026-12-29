@@ -1,0 +1,391 @@
+-- ============================================================
+-- @tests TS-COMP-085
+-- src/test/ridgun/test laid steps.ridgun
+-- The steps of stage 9 that its joins call (back/lir/compose; 14 §3 and §6), each alone: a right-hand side of M and the slots of a function
+-- in, the statements of L and the next free slot out.
+-- aspect: result, errors, neighbours, targets
+--   result:     a value made, one made in the block of another, one taken apart; an element read and written; a list, a tensor and a region
+--               made; the size of an axis; a group of lanes; a loop, from its plan to its value; a choice, from what it reads to its last
+--               way; a function, its entry as a value, and the words of a program;
+--   errors:     a join with no number, an item and a block with no name, lanes into what holds none, a part of what is no loop: each a
+--               fault of L that the verifier says;
+--   neighbours: beside each step the case it adds nothing for: a value nobody reads, a truth value with no holders, a tensor whose rank is
+--               known and one whose rank is asked, a function with no block of the frame;
+--   targets:    tests/runtime/run-units.sh builds these checks for LLVM and for the x86-64 encoder.
+-- ============================================================
+import common.id
+import common.map
+import common.repr
+import common.compose
+import common.builtins
+import front.meaning.files
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.spelling
+import front.meaning.alternatives
+import front.check.matrix
+import middle.lower.mir
+import middle.lower.mprogram
+import back.runtime.entries
+import back.lir.lir
+import back.lir.layout
+import back.lir.described
+import back.lir.compose
+import back.lir.hoisting
+import back.lir.printing
+import back.lir.laying
+import driver.stages
+import readout
+import readout
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- ── what the steps are given ──
+-- Two constructors: 1 held as the word 4, 2 a block of two parts, the second a real.
+fn :: facts Sym => Maybe CtorFact
+      facts (Sym 1) =  Some (CtorFact "Small" 0 0 (Some 4) False [])
+      facts (Sym 2) =  Some (CtorFact "Pair" 1 2 Nothing False [False, True])
+      facts _ =  Nothing
+
+fn :: placed Int => MAtom
+      placed n =  Var (InLocal n)
+
+fn :: signed word => MElem
+      signed word =  ElemWord 8 True
+
+fn :: octet => MElem
+      octet =  ElemWord 1 False
+
+-- A loop over the axis of the tensor at 3 that gives as many new tensors of its elements as are said.
+fn :: copying Int => MLoop
+      copying k =  MLoop [placed 5] [] [StepRead (placed 3) (signed word) (AtAxes [WholeOf 0])] ((int range 0 k []) map (_ => LoopOut (MOut Fresh (AtAxes [WholeOf 0]) Nothing) (signed word) (ArgStep 0)))
+
+-- The block of the pair at 2, taken apart; and the values of a loop that gives two.
+fn :: apart => MPlace
+      apart =  MadeOf BlockOf (InLocal 2)
+
+fn :: twofold => MPlace
+      twofold =  OfNode 9
+
+-- `f7 1 2 3 4 5`: an `Int`, a counted value, a tensor read by rows, a real and an `Int`.
+fn :: sample MBody => MFn
+      sample last =  MFn (OfSym (Sym 7)) [(InLocal 1, WordInt), (InLocal 2, Counted), (InLocal 3, TensorOf (signed word)), (InLocal 4, RealWord), (InLocal 5, WordInt)] Counted (Join (ExitOf 5) [(OfNode 5, WordInt)] (Ret (placed 2)) (held around last)) False []
+
+fn :: held around MBody => MBody
+      held around last =  Let (OfNode 6) (Lanes (octet) 16) (mir.OnLanes LanesRead [placed 3, Num 0, placed 1, placed 5]) (Let (apart) BlockWord (Unpack Sole (placed 2) (InTuple 2) [] []) (Let (twofold) Counted (Loop (copying 2)) (Let (OfNode 7) Counted (Closure (OfSym (Sym 7)) []) (Let (OfNode 8) Counted (Closure (within) [placed 1]) (Let (OfNode 10) Counted (Closure (OfSym (Sym 7)) [placed 1]) last)))))
+
+-- A function written inside `f7`, which takes its `Int` from around it and waits for one more.
+fn :: within => MName
+      within =  LambdaIn (Sym 7) 8
+
+fn :: inner fn => MFn
+      inner fn =  MFn (within) [(InLocal 1, WordInt), (InLocal 6, WordInt)] WordInt (Ret (placed 1)) False []
+
+fn :: jumping => MFn
+      jumping =  sample (Jump (ExitOf 5) [placed 1])
+
+fn :: program one => MProgram
+      program one =  program of [jumping, inner fn] [] (key map put MapEmpty 2 [False, True])
+
+fn :: env => LayEnv
+      env =  lay env (program one) (s => facts s) (table of rows MapEmpty)
+
+fn :: me => MName
+      me =  OfSym (Sym 7)
+
+-- ── what a piece of L says ──
+-- The entries of the runtime a piece calls, in order, those of the lists inside it too.
+fn :: called in [LStmt] => [RuntimeSym]
+      called in ss =  l sites ss (s => call in s)
+
+fn :: call in LStmt => [RuntimeSym]
+      call in (CallRt k _ _) =  [k]
+      call in _ =  []
+
+fn :: faults in [LStmt] => [String]
+      faults in ss =  l sites ss (s => fault in s)
+
+fn :: fault in LStmt => [String]
+      fault in (Fault text) =  [text]
+      fault in _ =  []
+
+fn :: rounds in [LStmt] => Int
+      rounds in ss =  list len (l sites ss (s => round in s))
+
+fn :: round in LStmt => [Int]
+      round in (Repeat _ _) =  [1]
+      round in _ =  []
+
+fn :: ends with [LStmt] LStmt => Bool
+      ends with ss s =  (list drop ss ((list len ss) - 1)) == [s]
+
+fn :: tagged Int Int => [LStmt]
+      tagged from to =  [Set to (Op ShiftLeft (FromSlot from) (Imm int tag shift)), Set to (Op BitOr (FromSlot to) (Imm int tag mask))]
+
+fn :: unit in Int => LStmt
+      unit in k =  Set k (Plain (Imm unit word))
+
+-- ── slots, joins and the frame ──
+fn :: slots asked LayEnv FnSlots => Int
+      slots asked ly fs =
+        a1 = check ((set to (Some 3) (Plain (Imm 1))) == [Set 3 (Plain (Imm 1))] and (set to Nothing (Plain (Imm 1))) == []) "a value nobody reads is set nowhere"
+        a2 = check ((slot aimed fs (InLocal 2)) == (Some 1) and (slot aimed fs Unread) == Nothing) "a place has its slot, and the place nobody reads none"
+        rows = maybe list (found at place (fs_rows fs) (InLocal 3))
+        a3 = check ((row given fs (InLocal 3) (Laid [Trap 0] 9)) == (Laid ([Trap 0] :: (rows map (d => Set d (Load (Fixed EveryValue) (LAddr (FromSlot 2) tensor data offset))))) 9) and (list len rows) == 1) "the address of the data of a tensor read by rows is laid once, where the tensor is given"
+        a4 = check ((row given fs (InLocal 2) (Laid [Trap 0] 9)) == (Laid [Trap 0] 9)) "a value read by no row has none"
+        a5 = check ((words then (Laid [Trap 0] 4) (n => Laid [Trap n] (n + 1))) == (Laid [Trap 0, Trap 4] 5)) "what follows begins at the next free slot"
+        a6 = check ((join words fs (ExitOf 5) 20 (Laid [Trap 1] 20) (Laid [Trap 2] 23)) == (Laid [Block (LLabel 1) [Trap 1], Trap 2] 23)) "the way to a join is a block with its number, and its code follows"
+        a7 = check ((join words fs (ExitOf 6) 20 (Laid [Trap 1] 20) (Laid [Trap 2] 23)) == (Laid [Fault "a join the function did not number"] 20)) "a join with no number is said"
+        a8 = check ((rows map (d => (first free fs (jumping)) == (d + 1))) == [True]) "the first free slot is after those of the rows, the last a function has"
+        asks = [Set 3 (FrameBlock 2), If (Cond IsEq (FromSlot 3) (Imm 0)) [Set 4 (FrameBlock 5)] []]
+        once = LFn (FnLink (me)) 1 6 MapEmpty MapEmpty asks Nothing [] []
+        shared = frame shared once
+        a9 = check ((lfn_slots shared) == 7 and (lfn_body shared) == [Set 6 (FrameBlock 5), Set 3 (Plain (FromSlot 6)), If (Cond IsEq (FromSlot 3) (Imm 0)) [Set 4 (Plain (FromSlot 6))] []]) "the blocks of the frame are one, as wide as the widest"
+        none = once with lfn_body = [Trap 0]
+        a10 = check ((lfn_slots (frame shared none)) == 6 and (lfn_body (frame shared none)) == [Trap 0]) "a function that asks no block takes no slot for one"
+        a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10
+
+-- ── a choice ──
+fn :: choice asked LayEnv FnSlots => Int
+      choice asked ly fs =
+        three = MCase (OnInt 3) (Ret NoValue)
+        numeral = choice begun ly fs 20 (placed 1) [three]
+        a1 = check (numeral == (ChoiceAt (FromSlot 0) WordInt Nothing [] 20)) "a choice on a number reads nothing first"
+        paired = MCase (OnCtor (Sym 2) 2 OfItsType) (Ret NoValue)
+        boxed = choice begun ly fs 20 (placed 2) [paired]
+        a2 = check ((cho_place boxed) == (Some 21) and (cho_next boxed) == 22 and (cho_read boxed) == [Set 20 (Load (Fixed EveryValue) (LAddr (FromSlot 1) 0)), Set 21 (Op ShiftRight (FromSlot 20) (Imm alternative shift))]) "one on the constructor of a block reads its place once"
+        a3 = check ((case tested ly fs numeral 20 three) == (WayTested [] (Cond IsEq (FromSlot 0) (operand of ly fs (Num 3))) 20)) "a number is compared in place"
+        tried = case tested ly fs boxed 22 (MCase (OnEmpty True) (Ret NoValue))
+        a4 = check ((wyt_cond tried) == (Cond IsEq (FromSlot 22) (Imm 0)) and (wyt_next tried) == 24 and (list len (wyt_words tried)) == 4) "whether a list is empty is asked of its length, read before the test"
+        c1 = Cond IsEq (FromSlot 0) (Imm 1)
+        a5 = check ((way ended (WayTested [Trap 1] c1 24) (Laid [Trap 2] 30)) == ((WayLaid [Trap 1] c1 [Trap 2]), 30)) "a way is its test and its body, and the next begins after its slots"
+        c2 = Cond IsEq (FromSlot 0) (Imm 2)
+        shut = choice closed (ChoiceAt (FromSlot 0) WordInt Nothing [Trap 9] 20) [WayLaid [] c1 [Trap 1], WayLaid [Trap 2] c2 [Trap 3]] (Laid [Trap 4] 31)
+        a6 = check (shut == (Laid [Trap 9, If c1 [Trap 1] [Trap 2, If c2 [Trap 3] [Trap 4]]] 31)) "each way is tried when the one before it did not hold, and what follows them all is last"
+        a7 = check ((no way words 20) == (Laid [Trap 1] 20)) "a value no way takes ends the run"
+        a1 + a2 + a3 + a4 + a5 + a6 + a7
+
+-- ── values made and taken apart ──
+fn :: values asked LayEnv FnSlots => Int
+      values asked ly fs =
+        a1 = check ((value words ly fs 20 (AsCtor (Sym 1)) [] (Some 19)) == (Laid [Set 19 (Plain (Imm 4))] 20)) "a constructor with no part is its word"
+        pair = value words ly fs 20 AsTuple [placed 1, placed 2] (Some 19)
+        parts = [Store (LAddr (FromSlot 19) (tuple part offset 0)) (FromSlot 0), Store (LAddr (FromSlot 19) (tuple part offset 1)) (FromSlot 1)]
+        a2 = check ((called in (laid_words pair)) == [entry number NewBlock] and (list drop (laid_words pair) 2) == parts) "a tuple is one block, its header and its parts at their places"
+        again = reuse words ly fs 20 Sole (Var (apart)) AsTuple [placed 1, placed 2] (Some 19)
+        a3 = check ((called in (laid_words again)) == [] and (list drop (laid_words again) 1) == (list drop (laid_words pair) 1) and (laid_next again) == 21) "one made in the block of another asks none, and is written the same"
+        asking = reuse words ly fs 20 mir.Asked (Var (apart)) AsTuple [placed 1, placed 2] (Some 19)
+        a4 = check ((called in (laid_words asking)) == [entry number NewBlock] and (list len (laid_words asking)) == (list len (laid_words again)) + 1) "where the block may have another holder, one is asked when none was given up"
+        a5 = check ((faults in (laid_words (reuse words ly fs 20 Sole (placed 2) AsTuple [placed 1] (Some 19)))) == ["a value is made in the block of one that was not taken apart"]) "a value still whole gives no block"
+        severed = unpack words ly fs 20 Sole (placed 2) (InTuple 2) [0] (Some 19)
+        letting = [Set 20 (Load (Changing AfterTest) (LAddr (FromSlot 1) (tuple part offset 1))), CallRt (entry number DecValue) [FromSlot 20] Nothing]
+        a6 = check (severed == (Laid (letting :: [Set 19 (Plain (FromSlot 1))]) 21)) "the part no place takes loses its holder, and the block goes to the place that waits for it"
+        a7 = check ((called in (laid_words (unpack words ly fs 20 Sole (placed 2) (InCtor (Sym 2) 2 AfterTest) [] Nothing))) == [entry number DecValue, entry number FreeBlock]) "a part that is a real has no holder to lose"
+        a8 = check ((unpack words ly fs 20 Sole (placed 2) InList [0] (Some 19)) == (Laid [CallRt (entry number RestTaken) [FromSlot 1, Imm 1] (Some 19)] 20)) "a list gives up its first item by one call, told that a place takes it"
+        a9 = check ((unpack words ly fs 20 Sole (placed 3) InTensor [] Nothing) == (Laid [Fault "a tensor gives up its parts as a block"] 20)) "a tensor is no block"
+        a10 = check ((part read words ly fs 20 WordInt (InTuple 2) 1 CannotChange (placed 2) (Some 19)) == (Laid [Set 19 (Load (Fixed AfterTest) (LAddr (FromSlot 1) (tuple part offset 1)))] 21)) "a part of a tuple is read in its block"
+        base = maybe list (found at place (fs_slots fs) (twofold))
+        a11 = check ((base map (s => (part read words ly fs 20 Counted (InLoop [IsValue, IsValue]) 1 CannotChange (Var (twofold)) (Some 19)) == (Laid [Set 19 (Plain (FromSlot (s + 1)))] 21))) == [True]) "a value of a loop is read in its slot"
+        a12 = check ((part read words ly fs 20 Counted (InLoop [IsValue, IsValue]) 1 CannotChange (Num 1) (Some 19)) == (Laid [Fault "the values of a loop read where they have no slots"] 21)) "of what is no loop it is said"
+        a13 = check ((base map (s => (holder words ly fs 20 (Var (twofold)) OneMore) == (Laid [CallRt (entry number IncValue) [FromSlot s] Nothing, CallRt (entry number IncValue) [FromSlot (s + 1)] Nothing] 20))) == [True]) "each value of a loop takes a holder"
+        a14 = check ((holder words ly fs 20 (placed 2) OneMore) == (Laid [CallRt (entry number IncValue) [FromSlot 1] Nothing] 20) and (holder words ly fs 20 (Truth True) OneMore) == (Laid [] 20)) "any other value takes one, and a truth value none"
+        block = operand of ly fs (Var (apart))
+        a15 = check ((let go words ly fs 20 mir.Asked (Var (apart))) == (Laid [If (Cond IsNe block (Imm 0)) [CallRt (entry number FreeBlock) [block] Nothing] []] 20) and (let go words ly fs 20 mir.Asked (placed 2)) == (Laid [CallRt (entry number DecValue) [FromSlot 1] Nothing] 20)) "a block nothing took is freed; a value loses a holder"
+        a18 = check ((let go words ly fs 20 Sole (placed 2)) == (Laid [CallRt (entry number EndValue) [FromSlot 1] Nothing] 20) and (let go words ly fs 20 Sole (Truth True)) == (Laid [] 20)) "a value of one holder is ended, and its holders not counted (16 R13)"
+        every = [WordInt, WordBool, WordChar, WordUnit, PlainWord, Counted, OwnBlock, AnyValue, BlockWord, ItemsOf, Lanes (octet) 16, TensorOf (octet), RegionOf (octet), RealWord]
+        ending = (c => every filter (t => list contains (called in (laid_words (kind count words t 20 (FromSlot 1) NoneLeft))) (entry number c)))
+        a19 = check ((ending EndBlock) == [OwnBlock, TensorOf (octet)]) "only a type none of whose values is without parts is let go with nothing read"
+        a20 = check ((ending EndValue) == [Counted, AnyValue, BlockWord, RegionOf (octet)]) "any other block is asked whether it is of the pool"
+        a21 = check ((kind count words WordInt 20 (FromSlot 1) NoneLeft) == (kind count words WordInt 20 (FromSlot 1) OneLess)) "an `Int` its word does not hold is let go as before"
+        stored = written words ly fs 20 1 (FromSlot 1) (Truth True) (Some 19)
+        spot = LAddr (FromSlot 1) (ctor part offset 1)
+        a16 = check (stored == (Laid [Set 20 (Load (Changing AfterTest) spot), Store spot (operand of ly fs (Truth True)), unit in 19] 21)) "a part that may change is written at its place, and its value is unit"
+        a17 = check ((called in (laid_words (written words ly fs 20 0 (FromSlot 1) (placed 2) Nothing))) == [entry number DecValue]) "the value that was there loses its holder, after the write"
+        a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + a13 + a14 + a15 + a16 + a17 + a18 + a19 + a20 + a21
+
+-- ── lists, tensors and regions ──
+fn :: elements asked LayEnv FnSlots => Int
+      elements asked ly fs =
+        listed = list words ly fs 20 [placed 1, placed 2] (Some 19)
+        a1 = check ((laid_next listed) == 21 and (list take (laid_words listed) 1) == [CallRt (entry number NewList) [Imm 2] (Some 19)] and (list drop (laid_words listed) 3) == [Store (LAddr (FromSlot 20) 0) (FromSlot 0), Store (LAddr (FromSlot 20) word bytes) (FromSlot 1)]) "a list is asked with its length, and each item stored at its place"
+        e = signed word
+        got = entry number (GetElem e)
+        one = [AtIndex (Num 0) Nothing]
+        known = element read words ly fs 20 e MayChange WordInt (placed 3) (MAxes (OfTensor (Some 1)) one) (Some 19)
+        a2 = check (not (list contains (called in (laid_words known)) got) and (laid_next known) == 29) "an element of a tensor of known rank is read in place"
+        unsaid = element read words ly fs 20 e MayChange WordInt (placed 3) (MAxes (OfTensor Nothing) one) (Some 19)
+        a3 = check (((called in (laid_words unsaid)) filter (k => k == got)) == [got]) "one whose rank no type says has the entry beside, for another rank"
+        kept = element read words ly fs 20 e MayChange (TensorOf e) (placed 3) (MAxes (OfTensor (Some 1)) [KeptAxis True Nothing Nothing]) (Some 19)
+        a4 = check (((called in (laid_words kept)) filter (k => k == got)) == [got]) "an axis kept is read by the entry"
+        put = entry number (SetElem (ElemCounted Nothing))
+        direct = element written words ly fs 20 (ElemCounted Nothing) (placed 3) (MAxes (OfTensor (Some 1)) one) (placed 2) (Some 19)
+        a5 = check (not (list contains (called in (laid_words direct)) put) and list contains (called in (laid_words direct)) (entry number DecValue) and ends with (laid_words direct) (unit in 19) and (laid_next direct) == 28) "a value is written in place, and the one before it loses its holder"
+        handed = element written words ly fs 20 (ElemCounted Nothing) (placed 3) (MAxes (OfTensor (Some 1)) one) (placed 4) (Some 19)
+        a6 = check (list contains (called in (laid_words handed)) put) "a real written among values goes by the entry"
+        zeros = made words ly fs 20 e MadeZeros [Num 4] (Some 19)
+        a7 = check (ends with (laid_words zeros) (CallRt (entry number (ZerosTensor e)) [FromSlot 20] (Some 19)) and (laid_next zeros) == 21) "a tensor of zeros is asked with its sizes in one tuple"
+        literal = made words ly fs 20 e (MadeLiteral [2]) [placed 1, placed 5] (Some 19)
+        a8 = check ((called in (laid_words literal)) == [entry number NewBlock, entry number (LiteralTensor e), entry number FreeBlock] and (laid_next literal) == 23) "the items of one written out are a tuple, freed after"
+        a9 = check ((made words ly fs 20 e MadeLanes [placed 1] (Some 19)) == (Laid [Fault "a tensor made of lanes from what holds no lanes"] 20)) "a tensor of lanes from a number is said"
+        region = region made words ly fs 20 e [FixedOne] (FromSlot 2) [Num 1] (Some 19)
+        a10 = check (ends with (laid_words region) (CallRt (entry number RegionNew) [Imm (element number e), FromSlot 2, FromSlot 20] (Some 19)) and (laid_next region) == 21) "a region is asked with the kind of its elements, its tensor and its axes"
+        sized = shape words ly fs 20 (AxisSize (OfAxis 0)) (FromSlot 2) (Some 19)
+        a11 = check (sized == (Laid ([Set 21 (Load (Fixed EveryValue) (LAddr (FromSlot 2) tensor sizes offset))] :: (tagged 21 19)) 23)) "the size of an axis is read where the tensor keeps it"
+        counting = shape words ly fs 20 ElementCount (FromSlot 2) (Some 19)
+        a12 = check ((rounds in (laid_words counting)) == 1 and (called in (laid_words counting)) == [] and (laid_next counting) == 26) "the elements are counted over its axes, with no call"
+        ranging = shape words ly fs 20 (RangeWithin 0 (Num 1) (Num 2)) (FromSlot 2) (Some 19)
+        a13 = check (ends with (laid_words ranging) (unit in 19) and (laid_next ranging) == 25) "a range asked to lie in an axis gives unit"
+        a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + a13 + (items asked ly fs)
+
+-- The items of a list given up one by one.
+fn :: items asked LayEnv FnSlots => Int
+      items asked ly fs =
+        gone = FromSlot 4
+        yes = Imm true word
+        near = LAddr (FromSlot 1) (2 * word bytes - items word offset)
+        a1 = check ((item taken ly fs 20 WordBool (placed 2) (Num 2) gone (Some 19)) == (Laid [Set 19 (Load (Changing AfterTest) near)] 21)) "an item with no holders is read at its place"
+        a2 = check ((item taken ly fs 20 Counted (placed 2) (Num 2) gone (Some 19)) == (Laid [Set 19 (Load (Changing AfterTest) near), If (Cond IsEq gone yes) [] [CallRt (entry number IncValue) [FromSlot 19] Nothing]] 21)) "one of a list that is kept takes a holder"
+        a3 = check ((item taken ly fs 20 Counted (placed 2) (Num 2) gone Nothing) == (Laid [Fault "an item is taken and given no name"] 20)) "an item nobody names is said"
+        rows = (int range 0 (list len (registry rows)) []) filter (k => (row count k) == (Some TextBytes))
+        fresh = [Set 20 (Load (Fixed EveryValue) (LAddr (FromSlot 1) text length offset))] :: (tagged 20 19)
+        a4 = check ((rows map (k => (block found ly fs 20 (FromSlot 0) gone k (placed 2) (Some 19)) == (Laid [If (Cond IsEq gone yes) [Set 19 (Plain (FromSlot 0))] fresh] 22))) == [True]) "the block of the list when its items are given up, else what the row makes"
+        a5 = check ((rows map (k => (block found ly fs 20 (FromSlot 0) gone k (placed 2) Nothing) == (Laid [Fault "a block for the values of a list is given no name"] 20))) == [True]) "a block nobody names is said"
+        a6 = check ((items ended (FromSlot 1) gone Emptied (Some 19)) == [CallRt (entry number ListEnded) [FromSlot 1, gone] Nothing, unit in 19]) "a list emptied is ended by the runtime"
+        a7 = check ((items ended (FromSlot 1) gone (Filled (placed 2)) Nothing) == [If (Cond IsEq gone yes) [] [CallRt (entry number DecValue) [FromSlot 1] Nothing]]) "one filled again is kept, and one that was not given up loses a holder"
+        a1 + a2 + a3 + a4 + a5 + a6 + a7
+
+-- ── operations, lanes and loops ──
+fn :: operations asked LayEnv FnSlots => Int
+      operations asked ly fs =
+        a1 = check ((operation words ly fs 20 WordBool (Apart) [placed 3] (Some 19)) == (Laid [Fault "a test of two tensors apart is not given two"] 20)) "a test of two asked of one is said"
+        a2 = check ((operation words ly fs 20 WordBool (ListAsked HeldWhole) [placed 2] (Some 19)) == (Laid [CallRt (entry number ListOwned) [FromSlot 1, Imm 1] (Some 19)] 21)) "whether a list may be given up is one call"
+        a3 = check ((operation words ly fs 20 Counted (RealHeld IsReal) [placed 4] (Some 19)) == (Laid [CallRt (entry number ElementValue) [Imm (element number ElemReal), FromSlot 3] (Some 19)] 20)) "a real held in a block is a block of its bits"
+        a4 = check ((operation words ly fs 20 Counted (ListGrown AtFront OperandGiven) [] (Some 19)) == (Laid [Fault "items are put on no list"] 20)) "items put on no list are said"
+        a5 = check ((width words fs 20 ElemReal (placed 4) (FromSlot 3) (Some 19)) == (Laid [Set 19 (Plain (FromSlot 3))] 20)) "a real at the width of a real is itself"
+        cut = width words fs 20 (octet) (placed 1) (FromSlot 0) (Some 19)
+        widened = entry number (WidenTo (octet))
+        a6 = check ((called in (laid_words cut)) == [widened] and (list len ((laid_words cut) filter (s => is aside call s))) == 1 and (laid_next cut) == 25) "a number is cut in place, and the entry stands aside for one past 63 bits"
+        a7 = check ((width words fs 20 (octet) (placed 2) (FromSlot 1) (Some 19)) == (Laid [CallRt widened [FromSlot 1] (Some 19)] 20)) "any other value goes by the entry"
+        rows = maybe list (found at place (fs_rows fs) (InLocal 3))
+        group = lanes words ly fs 20 (Lanes (octet) 16) LanesRead [placed 3, Num 0, Num 1, Num 4] (Some 19)
+        a8 = check ((rows map (d => group == (Laid [Set 19 (lir.OnLanes LanesRead [FromSlot d, Imm 16])] 24))) == [True]) "a row of lanes known to lie within is read from the data of the tensor"
+        a9 = check ((lanes words ly fs 20 WordInt LanesRead [placed 3, Num 0, Num 1, Num 4] (Some 19)) == (Laid [Fault "an operation on lanes into what holds no lanes"] 20)) "lanes into a number are said"
+        a10 = check ((lanes words ly fs 20 WordUnit LanesWritten [placed 3, Num 0, Num 1, Num 4, placed 1] (Some 19)) == (Laid [Fault "a write of lanes stores what holds no lanes"] 20)) "a number written as lanes is said"
+        a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + (loop asked ly fs)
+
+fn :: is aside call LStmt => Bool
+      is aside call (If _ _ ((Aside _):[])) =  True
+      is aside call _ =  False
+
+fn :: loop asked LayEnv FnSlots => Int
+      loop asked ly fs =
+        lp = copying 1
+        ns = nest planned fs 20 lp
+        a1 = check ((ns_base ns) == 20 and (ns_axes ns) == 1 and (ns_steps ns) == 1 and (ns_outs ns) == 1 and (ns_order ns) == [0] and ((ns_out_to ns) map (o => block of out o)) == [Fresh]) "the plan of a loop has its axes, its steps and its outputs, and the order of the axes when none is said"
+        laid = nest written ly fs ns lp
+        a2 = check ((rounds in laid) >= 1 and (faults in laid) == []) "a loop of one axis is written with a round of its own"
+        shut = loop ended ns lp (Some 19) [Trap 0]
+        a3 = check ((laid_words shut) == [Trap 0, Set 19 (Plain (FromSlot (out slot ns 0 OutValue)))] and (laid_next shut) == (nest next ns) + 10) "its value is that of its one output, and the next slot is after those of the loop"
+        a4 = check ((laid_words (loop ended (nest planned fs 20 (copying 0)) (copying 0) (Some 19) [])) == [unit in 19]) "a loop that gives no value gives unit"
+        a1 + a2 + a3 + a4
+
+-- ── functions, and the words of a program ──
+fn :: functions asked LayEnv FnSlots => Int
+      functions asked ly fs =
+        a1 = check ((number under (ly_params ly) (me)) == (Some 5) and (pi_count (ly_pool ly)) >= 1) "what layout is told of a program: the parameters of each function, and the values its code names"
+        one = function words ly fs 20 (within) [placed 1] (Some 19)
+        a2 = check ((called in (laid_words one)) == [entry number NewBlock] and list contains (laid_words one) (Store (LAddr (FromSlot 19) closure code offset) (AddrOf (ClosureLink (within) 1)))) "a function value with a part taken is a block that names its code"
+        a3 = check (list any (laid_words (function words ly fs 20 (me) [] (Some 19))) (s => is pooled s)) "one that takes nothing is the block of the program"
+        a4 = check ((list len (faults in (laid_words (function words ly fs 20 (OfSym (Sym 8)) [placed 1] (Some 19))))) == 1) "one of a function the program does not have is said"
+        f = function laid fs (jumping) (Laid [Return (FromSlot 1)] 40)
+        a5 = check ((lfn_name f) == (FnLink (me)) and (lfn_params f) == 5 and (lfn_slots f) == 40 and (lfn_gives f) == Nothing) "a function has its name, its parameters and as many slots as its words reached"
+        a6 = check ((list len (lfn_body f)) == 2 and ends with (lfn_body f) (Return (FromSlot 1))) "the data of a tensor given is laid before its words"
+        a7 = check (([0, 1, 2, 3] map (k => key map has (lfn_ptrs f) k)) == [False, True, True, False]) "the slots that hold an address are those of values and tensors"
+        looped = sample (TailCall (Declared (me)) [placed 1, placed 2, placed 3, placed 4, placed 5])
+        g = function laid (slots of looped) looped (Laid [Again (LLabel 0)] 40)
+        a8 = check ((rounds in (lfn_body f)) == 0 and (rounds in (lfn_body g)) == 1) "one that calls itself in the last place is a round"
+        starts = value entries (program one)
+        a9 = check ((starts map (v => (lfn_name v, lfn_params v))) == [(ClosureLink (me) 0, 6), (ClosureLink (within) 1, 2), (ClosureLink (me) 1, 5)]) "a function made a value has an entry that takes the value and what its code waits for"
+        a12 = check ((flat (starts map (v => list drop (lfn_body v) ((list len (lfn_body v)) - 1)))) == [TailTo (FnLink (me)) ([1, 2, 3, 4, 5] map (k => FromSlot k)), TailTo (FnLink (within)) [FromSlot 2, FromSlot 1], TailTo (FnLink (me)) [FromSlot 5, FromSlot 1, FromSlot 2, FromSlot 3, FromSlot 4]]) "and calls the function last, what the value took before what it is given"
+        ws = program words ly [f] starts
+        a10 = check (((words_fns ws) map (v => lfn_name v)) == ([FnLink (me)] :: (starts map (v => lfn_name v)))) "the functions of a program, then their entries"
+        a11 = check (((words_pool ws) map (ki => first of pair ki)) == (int range 0 (pi_count (ly_pool ly)) [])) "each value of the pool has its number"
+        a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + (frames asked ly fs)
+
+-- What the verifier, the printer and the frame ask of a function that is laid.
+fn :: frames asked LayEnv FnSlots => Int
+      frames asked ly fs =
+        bare = LFn (FnLink (me)) 1 2 MapEmpty MapEmpty [Set 1 (Plain (FromSlot 0)), Return (FromSlot 1)] Nothing [] []
+        a1 = check ((laid parts bare) == [bare]) "a function with no loop over elements is read whole"
+        looping = LFn (FnLink (me)) 5 80 MapEmpty MapEmpty (nest written ly fs (nest planned fs 20 (copying 1)) (copying 1)) Nothing [] []
+        split = laid parts looping
+        a2 = check ((list take split 1) == [looping] and (list len split) == 3) "one with a loop is read whole, then without its loop, then the loop"
+        table = table of rows (key map put (key map put MapEmpty 3 (EntryRow "stays" [NoHolder, HolderTaken] False Nothing LeavesKept)) 4 (EntryRow "goes" [NoHolder] False Nothing LeavesChanged))
+        a3 = check ((entry use table (EntryAt 3)) == (Some (EntryUse 2 True)) and (entry use table (EntryAt 4)) == (Some (EntryUse 1 False)) and (entry use table (EntryAt 5)) == Nothing) "an entry is called with the operands of its row, aside when it leaves the registers; one the table has not is not known"
+        framed = homed table [] bare
+        a4 = check ((list every (lfn_homes framed) (h => is framed h)) and (list len (lfn_homes framed)) == (lfn_slots framed) and (lfn_params framed) == 1) "with no register offered every slot is a word of the frame"
+        text = words text (SymNames (empty rows) AsNumbered) (e => "call {e}") (Words [] [(0, PoolText "abc"), (1, PoolNumber 7)])
+        a5 = check (text == (str join ["pool0 = text 3 bytes", "pool1 = number 7"] (char from code 10))) "the pool is printed an entry a line"
+        a1 + a2 + a3 + a4 + a5
+
+fn :: is framed lir.Home => Bool
+      is framed (InFrame _) =  True
+      is framed _ =  False
+
+fn :: is pooled LStmt => Bool
+      is pooled (Set 19 (Plain (AddrOf (PoolLink _)))) =  True
+      is pooled _ =  False
+
+-- ── what layout reads of the constructors of a program ──
+fn :: source => String
+      source =  str join ["type Spot = across: Int, upward: Real", "", "type Tally = mut total: Int, label: String", "", "type Shade = Darkened | Lightened", "", "fn :: main => ()", "      main =", "        echo 1", ""] (char from code 10)
+
+fn :: text at String => Maybe String
+      text at "/t/main.ridgun" =  Some source
+      text at _ =  Nothing
+
+fn :: begun by Rows Int String => Bool
+      begun by r k w =  (decl at r (Sym k)) ->
+        | Some d => (decl_words d) ->
+          | ((Word x):_) => x == w
+          | otherwise => False
+        | Nothing => False
+
+fn :: kinds asked => Int
+      kinds asked =
+        got = front line (rg world (p => text at p) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" (source) False
+        tl = value got
+        r = fl_rows tl
+        cat = catalog of r (fl_signed tl)
+        numbers = (w => (key map pairs (cat_ctors cat)) map (kc => first of pair kc) filter (k => begun by r k w))
+        marked = (numbers "Spot") fold (acc k => key map put acc k [False, True]) MapEmpty
+        told = ctor facts r (fl_signed tl) cat marked
+        what = (w => flat ((numbers w) map (k => maybe list (told (Sym k)))))
+        a1 = check (((what "Spot") map (c => (cf_parts c, cf_word c, cf_mutable c, cf_reals c))) == [(2, Nothing, False, [False, True])]) "a record: its parts, and which of them are reals"
+        a2 = check (((what "Tally") map (c => (cf_parts c, cf_mutable c, cf_reals c))) == [(2, True, [])]) "one with a part that may change"
+        a3 = check ((((what "Darkened") map (c => cf_place c + 1)) == ((what "Lightened") map (c => cf_place c))) and ((what "Darkened") map (c => cf_parts c)) == [0]) "the constructors of a type are numbered in the order written"
+        a4 = check ((told (Sym 1000000)) == Nothing) "a symbol that is no constructor has no facts"
+        a1 + a2 + a3 + a4
+
+fn :: main => ()
+      main =
+        ly = env
+        fs = slots of (jumping)
+        e1 = slots asked ly fs
+        e2 = choice asked ly fs
+        e3 = values asked ly fs
+        e4 = elements asked ly fs
+        e5 = operations asked ly fs
+        e6 = functions asked ly fs
+        e7 = kinds asked
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7)
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test laid steps"
+      report n =
+        echo "{n} checks failed"
+        sys exit 1

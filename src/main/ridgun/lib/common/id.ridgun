@@ -22,6 +22,15 @@ type Local = Local Int
 -- function's own signature stands for when a type written alone made it (`OfAlone`, ASSUMPTIONS A128).
 type Meta = At Int Int | Within Int Int Int | OfLocal Local | OfAlone Int
 
+-- The files are numbered in the order they are first reached, and two of the numbers are known before any is read: the file the compiler
+-- brings with it, the prelude, and the one after it, the entry of a program or a text read with no other beside it.
+fn :: compiler file => File
+      compiler file =  File 0
+
+-- The file the program starts from, or a text read alone: the second root of the graph.
+fn :: entry file => File
+      entry file =  File 1
+
 fn :: file number File => Int
       file number (File n) =  n
 

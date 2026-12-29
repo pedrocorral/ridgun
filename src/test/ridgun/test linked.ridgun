@@ -1,0 +1,152 @@
+-- ============================================================
+-- @tests TS-COMP-084
+-- src/test/ridgun/test linked.ridgun
+-- What an object names and holds that does not move from one build to the next: the numbers of its names (back/lir/linked), what layout
+-- reads of a constructor (back/lir/described), the file of numbers of the runtime (back/lir/numbered), and what a program is reached
+-- from (middle/opt/roots).
+-- aspect: result, errors, neighbours, targets
+--   result:     a function keeps its link number when another is written before it, and its number in the rows does not; a name made from
+--               another keeps its form and changes the symbol alone; an entry of the pool is numbered by its content, wherever it stands;
+--               the constructors numbered in the order declared, type after type; the text of a constructor with parts, of one with none,
+--               and none of one that is a word; the `main` a program starts from, and every function of its file;
+--   neighbours: two modules of one stem in two folders have two numbers for one word; a text and a real of the same letters are two
+--               entries; a hash with a sign is kept to digits; `main` of another module is no start;
+--   errors:     a symbol with no row is said behind `?`, and is no key; two things of one link number are said at the place of the second,
+--               and one thing met twice is not; an entry the pool does not hold keeps its place;
+--   targets:    tests/runtime/run-units.sh builds these checks for LLVM and for the x86-64 encoder.
+-- ============================================================
+import common.id
+import common.span
+import common.diag
+import common.map
+import common.compose
+import common.repr
+import common.names
+import front.meaning.files
+import front.meaning.symbols
+import front.meaning.declare
+import front.check.matrix
+import middle.lower.mir
+import middle.opt.roots
+import back.lir.lir
+import back.lir.linked
+import back.lir.described
+import back.lir.numbered
+import back.lir.laying
+import readout
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+fn :: text at (KeyMap String String) String => String
+      text at m p =  (text map find m p) ->
+        | Some t => t
+        | Nothing => ""
+
+-- The rows of a program of files given with their texts, the entry `main.ridgun`.
+fn :: rows of [(String, String)] => Rows
+      rows of pairs =
+        m = pairs fold (acc pt => text map put acc (first of pair pt) (second of pair pt)) MapEmpty
+        rln_rows (value ((rg world (p => text map find m p) (_ => []) "/p" "/home/u" Nothing) then (w => load sources w "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")) then (ts => rows of files ts)))
+
+-- The functions of a program with these words, each by its number in the rows, in their order.
+fn :: rows named Rows String => [Int]
+      rows named r words =  ((key map pairs (rows_decls r)) filter (kd => (decl_kind (second of pair kd)) == IsFn and (slots as text (decl_words (second of pair kd))) == words)) map (kd => first of pair kd)
+
+-- The link numbers of those.
+fn :: links named Rows String => [Int]
+      links named r words =
+        keys = module keys r
+        (rows named r words) map (n => sym number (link sym r keys (Sym n)))
+
+fn :: said (KeyMap Int (Int, String), [Diag]) => Int
+      said (_, ds) =  list len ds
+
+fn :: digits [Int] => Bool
+      digits ns =  list every ns (n => n >= 0 and n < 2305843009213693952)
+
+fn :: main => ()
+      main =  report ((spellings checked) + (pool checked) + (constructors checked) + (starts checked))
+
+fn :: spellings checked => Int
+      spellings checked =
+        alone = rows of [("main.ridgun", "fn :: f Int => Int\n      f x =  x\n")]
+        later = rows of [("main.ridgun", "fn :: g Int => Int\n      g x =  x\nfn :: f Int => Int\n      f x =  x\n")]
+        e1 = check ((list len (links named alone "f _")) == 1 and (links named alone "f _") == (links named later "f _")) "a function keeps its link number when another is written before it"
+        e2 = check ((rows named alone "f _") != (rows named later "f _")) "its number in the rows does not stay"
+        folders = rows of [("main.ridgun", "import a/m\nimport b/m\nfn :: main => ()\n"), ("a/m.ridgun", "fn :: get => Int\n      get =  1\n"), ("b/m.ridgun", "fn :: get => Int\n      get =  2\n")]
+        two = links named folders "get"
+        e3 = check ((list len two) == 2 and (list take two 1) != (list drop two 1)) "two modules of one stem in two folders: two numbers for one word"
+        e4 = check ((links named alone "f _") != (links named later "g _")) "two words of one module: two numbers"
+        keys = module keys alone
+        e5 = check ((sym link text alone keys (Sym 999999)) == "?999999") "a symbol with no row is said behind `?`"
+        own = Sym (first number (rows named alone "f _"))
+        out = link sym alone keys own
+        e6 = check ((mname renamed alone keys (TakenOf (RoundOf (LambdaIn own 3)) 2)) == (TakenOf (RoundOf (LambdaIn out 3)) 2)) "a name made from another keeps its form: the symbol alone changes"
+        e7 = check ((link renamed alone keys MapEmpty (LoopIn (FnLink (OfSym own)) 4)) == (LoopIn (FnLink (OfSym out)) 4)) "a loop is named by its function"
+        e8 = check ((hash kept (-1)) == 2305843009213693951 and (digits [hash kept (-9223372036854775807), hash kept 9223372036854775807, hash kept 0])) "a hash is kept to digits, whatever its sign"
+        e9 = check ((functions met alone keys) == [] and (functions met folders (module keys folders)) == []) "no two functions meet"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9
+
+-- The first of some numbers; a number no row has when there is none, which the checks then refuse.
+fn :: first number [Int] => Int
+      first number (n:_) =  n
+      first number [] =  999998
+
+fn :: pool checked => Int
+      pool checked =
+        r = rows of [("main.ridgun", "fn :: f Int => Int\n      f x =  x\n")]
+        keys = module keys r
+        here = Words [] [(0, PoolText "a"), (1, PoolReal "a"), (2, PoolForm 0 [])]
+        there = Words [] [(0, PoolReal "a"), (1, PoolNumber 7), (2, PoolText "a"), (3, PoolForm 2 [])]
+        mine = pool numbers r keys here
+        its = pool numbers r keys there
+        e1 = check ((key map find mine 0) == (key map find its 2) and (key map find mine 1) == (key map find its 0) and (key map has mine 0)) "an entry is numbered by what it holds, not by where it stands"
+        e2 = check ((key map find mine 2) == (key map find its 3)) "one that points at another is numbered by the number of that one"
+        e3 = check ((key map find mine 0) != (key map find mine 1)) "a text and a real of the same letters are two entries"
+        placed = pool linked r keys mine here
+        e4 = check ((list len placed) == 3 and (list every (placed map (kp => first of pair kp)) (n => list any (key map pairs mine) (kv => (second of pair kv) == n)))) "each entry stands under its link number"
+        e5 = check ((renumbered entry mine 9) == 9) "an entry the pool does not hold keeps its place, which names nothing"
+        e6 = check ((pool met r keys mine (Words [] [(0, PoolText "a"), (1, PoolText "a")])) == []) "one content met twice is one name"
+        at = Span (entry file) 5 6
+        none = (MapEmpty, [])
+        e7 = check ((said (met (met none 5 1 "one" [at]) 5 2 "two" [at])) == 1) "two functions of one link number are said at the second"
+        e8 = check ((said (met (met none 5 1 "one" [at]) 5 1 "one" [at])) == 0 and (said (met (met none 5 1 "one" [at]) 6 2 "two" [at])) == 0) "one met twice, and two of two numbers, are not"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8
+
+fn :: constructors checked => Int
+      constructors checked =
+        given = numbers of (ctors numbered (ctors numbered (MapEmpty, 0) (7, [(12, CtorParts 1), (11, CtorParts 0)])) (9, [(4, CtorParts 2)]))
+        e1 = check ((key map pairs given) == [(4, 2), (11, 0), (12, 1)]) "the constructors in the order declared, those of the first type first"
+        e2 = check ((truth word (WrittenMember "True")) == (Some (bool word True)) and (truth word (WrittenMember "Some")) == Nothing and (truth word WrittenFn) == Nothing) "`True` is a word, a constructor of blocks is none"
+        reals = key map put MapEmpty 3 [True, False]
+        e3 = check (([0, 1, 2] map (k => part kind reals (Sym 3) k)) == [IsReal, IsValue, IsValue] and (part kind MapEmpty (Sym 3) 0) == IsValue) "which parts are reals, none for a constructor with none"
+        pair = CtorFact "Pt" 4 2 Nothing False []
+        dot = CtorFact "Dot" 5 0 Nothing False []
+        e4 = check ((list len (ctor lines pair)) == 4 and (list len (ctor lines dot)) == 6) "a constructor with no part has its one block too"
+        e5 = check ((ctor lines (CtorFact "True" 1 0 (Some 6) False [])) == []) "a constructor that is a word has no block"
+        e6 = check (list any (ctor lines pair) (l => str contains l "i64 2, [8 x i8] c\"Pt\\00")) "the name with its length, and zeros to the end of its word"
+        e7 = check (list any (ctor lines pair) (l => str contains l "ret i64 {ctor header word 2 4 False} ")) "the header of its blocks"
+        e8 = check ((list len (address stores pair)) == 1 and (list len (address stores dot)) == 2) "the block with no part holds the address of its form"
+        none = text parts 10 (values text (Catalog MapEmpty MapEmpty Nothing MapEmpty MapEmpty) (_ => Nothing))
+        e9 = check ((list len (none filter (l => str contains l "@rg_repr_"))) == (list len (numbers of values)) + 1 and (list any none (l => l == "define i64 @rg_repr_word_bytes() alwaysinline " + (in braces "ret i64 8")))) "one function for each number, and the one that writes the addresses"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9
+
+fn :: starts checked => Int
+      starts checked =
+        two = rows of [("main.ridgun", "import a/m\nfn :: f Int => Int\n      f x =  x\nfn :: main => ()\n      main =  ()\n"), ("a/m.ridgun", "fn :: main => ()\n      main =  ()\n")]
+        none = rows of [("main.ridgun", "import a/m\nfn :: f Int => Int\n      f x =  x\n"), ("a/m.ridgun", "fn :: main => ()\n      main =  ()\n")]
+        starts = rows named two "main"
+        e1 = check ((list len starts) == 2 and (entry roots two) == [OfSym (Sym (first number starts))]) "a program starts at the `main` of its own file"
+        e2 = check ((entry roots none) == [] and (roots.main of none) == Nothing) "the `main` of another module is no start"
+        e3 = check ((file roots two) == (((rows named two "f _") :: (list take starts 1)) map (n => OfSym (Sym n)))) "every function of the file, called or not, and none of another"
+        e1 + e2 + e3
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test linked"
+      report n =
+        echo "{n} checks failed"
+        sys exit 1

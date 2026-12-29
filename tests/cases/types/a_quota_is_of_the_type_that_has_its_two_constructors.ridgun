@@ -1,0 +1,28 @@
+-- @tests TS-COMP-012
+-- aspect: result, context
+-- case: two types have a constructor `Ok`, and one of them has `QuotaExceeded` too: a quota is of that one, though its value is only printed and no annotation says its type
+-- source: FR-COMP-007; ASSUMPTIONS A127; FINDINGS E1083
+-- expect-output:
+--   10 bytes in hand
+--   an answer of 7
+--   no answer
+
+module :: main
+
+type Answer = Ok Int | Failed
+
+type Result = Ok Int | QuotaExceeded
+
+fn :: said Answer => String
+      said (Ok n) =  "an answer of {n}"
+      said Failed =  "no answer"
+
+fn :: main => ()
+      main =
+        r = with region 64_KB do
+          str len "ten  bytes"
+        r ->
+          | Ok n => echo "{n} bytes in hand"
+          | otherwise => echo "too much"
+        echo (said (Answer.Ok 7))
+        echo (said Failed)

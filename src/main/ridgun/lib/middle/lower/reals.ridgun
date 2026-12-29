@@ -26,7 +26,13 @@ import middle.lower.mprogram
 -- What is known where the walk of a function stands: the symbol it is written under; the type of each place bound; the place that
 -- holds each crossing seen from here, by the place it would have in the code of no join; the join
 -- whose code it is; the types of the parameters of each join; and the type of the result.
-type CrossView = cr_symbol: Sym, cr_types: KeyMap Int [(MPlace, MType)], cr_seen: KeyMap Int [(MPlace, MPlace)], cr_in: Maybe Label, cr_joins: KeyMap Int [(Label, [MType])], cr_result: MType
+type CrossView =
+  cr_symbol: Sym
+  cr_types: KeyMap MPlace MType
+  cr_seen: KeyMap MPlace MPlace
+  cr_in: Maybe Label
+  cr_joins: KeyMap Label [MType]
+  cr_result: MType
 
 fn :: crossed program MProgram => MProgram
       crossed program p =  program again p ((fns of p) map (f => crossed fn p f))
@@ -37,7 +43,7 @@ fn :: crossed fn MProgram MFn => MFn
 fn :: view of fn MFn => CrossView
       view of fn f =  CrossView (name sym (mfn_name f)) (types bound MapEmpty (mfn_params f)) MapEmpty Nothing MapEmpty (mfn_result f)
 
-fn :: types bound (KeyMap Int [(MPlace, MType)]) [(MPlace, MType)] => KeyMap Int [(MPlace, MType)]
+fn :: types bound (KeyMap MPlace MType) [(MPlace, MType)] => KeyMap MPlace MType
       types bound m pts =  pts fold (acc pt => put at place acc (first of pair pt) (second of pair pt)) m
 
 -- ── What a statement asks and gives ──
@@ -48,6 +54,7 @@ fn :: way held MType => Maybe PlaceKind
         | RealWord => Some IsReal
         | Standing k => Some (IsKindOf k)
         | Counted => Some IsValue
+        | OwnBlock => Some IsValue
         | AnyValue => Some IsValue
         | otherwise => Nothing
 
@@ -117,7 +124,7 @@ fn :: kind given [(Int, SaidOf)] PlaceKind => PlaceKind
 -- `Real`; a row for several types takes values.
 fn :: registry ways Int Int => MSig
       registry ways k n =  (registry row k) ->
-        | Some b => MSig ((int range 0 n []) map (j => where real (bi_types b) (t => list holds at (fun words t) j (w => w == WReal)))) (where real (bi_types b) (t => fun gives t == WReal))
+        | Some b => MSig ((int range 0 n []) map (j => where real (bi_types b) (t => list holds at (operands written t) j (w => w == WReal)))) (where real (bi_types b) (t => fun gives t == WReal))
         | Nothing => values sig n
 
 -- How a row takes and gives reals given its operands: one that reads or writes an element of a region
@@ -142,10 +149,6 @@ fn :: where real [RowType] (RowType => Bool) => PlaceKind
       where real ts says =
         | list len ts > 0 and list every ts (t => says t) => IsReal
         | otherwise => IsValue
-
-fn :: fun words RowType => [RowType]
-      fun words (WFun ts _) =  ts
-      fun words _ =  []
 
 fn :: fun gives RowType => RowType
       fun gives (WFun _ r) =  r
@@ -227,7 +230,7 @@ fn :: rhs gives MProgram CrossView MRhs => PlaceKind
         | Prim (RealRead k) _ => k
         | PartOf (InCtor s _ _) k _ _ => part kind (mp_parts p) s k
         | PartOf (InLoop held) k _ _ => loop kind held k
-        | TensorRead el _ _ => element place el
+        | TensorRead el _ _ _ => element place el
         | Loop lp => (loop_outs lp) ->
           | (o:[]) => out held o
           | otherwise => IsValue
@@ -271,7 +274,7 @@ fn :: crossed place MAtom => [(PlaceKind, MPlace)]
 -- The body `after` with each place its atoms cross to bound before it, unless it is seen from here.
 fn :: with crossings CrossView [MAtom] (CrossView => MBody) => MBody
       with crossings v xs after =
-        news = (once by (flat (xs map (x => crossed place x))) (kq => kq) (kq => mplace key (second of pair kq))) filter (kq => new crossing v kq)
+        news = (ordered once (place order) (flat (xs map (x => crossed place x))) (kq => kq) (kq => second of pair kq)) filter (kq => new crossing v kq)
         inside = v with cr_seen = news fold (acc kq => put at place acc (Crossed (first of pair kq) Nothing (second of pair kq)) (crossing place v (first of pair kq) (second of pair kq))) (cr_seen v)
         (list reverse news) fold (inner kq => Let (crossing place v (first of pair kq) (second of pair kq)) (kind held (first of pair kq)) (crossing made v (first of pair kq) (second of pair kq)) inner) (after inside)
 
@@ -283,6 +286,7 @@ fn :: new crossing CrossView (PlaceKind, MPlace) => Bool
 fn :: atoms crossed CrossView [PlaceKind] [MAtom] => [MAtom]
       atoms crossed v ks xs =  (zipped ks xs) map (ka => atom crossed v (first of pair ka) (second of pair ka))
 
+-- A body with a real held as one wherever its place asks it, and as a value of any type elsewhere.
 fn :: crossed body MProgram CrossView MBody => MBody
       crossed body p v b =  b ->
         | Let q t (Use a) rest => (way held t, a) ->
@@ -292,7 +296,7 @@ fn :: crossed body MProgram CrossView MBody => MBody
         | Let q t r rest =>
           xs = atoms crossed v (rhs wants p v r) (rhs atoms r)
           with crossings v xs (w => given crossed p w q t (rhs given r xs) rest)
-        | Join l ps code rest => Join l ps (crossed body p (v with cr_types = types bound (cr_types v) ps, cr_in = Some l) code) (crossed body p (v with cr_joins = key map grouped (cr_joins v) (label key l) (l, ps map (pt => second of pair pt))) rest)
+        | Join l ps code rest => Join l ps (crossed body p (v with cr_types = types bound (cr_types v) ps, cr_in = Some l) code) (crossed body p (v with cr_joins = put at label (cr_joins v) l (ps map (pt => second of pair pt))) rest)
         | Jump l xs =>
           ys = atoms crossed v ((join types v l) map (t => place kind t)) xs
           with crossings v ys (_ => Jump l ys)
@@ -312,9 +316,9 @@ fn :: bound here CrossView MPlace MType => CrossView
       bound here v q t =  v with cr_types = put at place (cr_types v) q t
 
 fn :: join types CrossView Label => [MType]
-      join types v l =  ((key map group (cr_joins v) (label key l)) filter (lt => (first of pair lt) == l)) ->
-        | ((_, ts):_) => ts
-        | [] => []
+      join types v l =  (found at label (cr_joins v) l) ->
+        | Some ts => ts
+        | Nothing => []
 
 -- The value of a right side at place q of type t: what is given the other way is bound first at a
 -- place of its own, and crossed.
@@ -339,33 +343,6 @@ fn :: given last CrossView MCallee [MAtom] PlaceKind => MBody
         at = crossing place v want got
         Let got AnyValue (Call c xs) (Let at (kind held want) (crossing made v want got) (Ret (Var at)))
 
--- The right side with the atoms given for its own, in the order of `rhs atoms`. The atoms of a form
--- that takes each at one kind only are put by what they were.
-fn :: rhs given MRhs [MAtom] => MRhs
-      rhs given r xs =  r ->
-        | Call (Through _ sig) _ => (xs) ->
-          | (g:ys) => Call (Through g sig) ys
-          | [] => r
-        | Call c _ => Call c xs
-        | Prim op _ => Prim op xs
-        | Make m _ => Make m xs
-        | MakeList _ => MakeList xs
-        | Closure m _ => Closure m xs
-        | TensorMade el how _ => TensorMade el how xs
-        | SetPart s k _ _ => (xs) ->
-          | (a:w:[]) => SetPart s k a w
-          | otherwise => r
-        | otherwise =>
-          given = (zipped (rhs atoms r) xs) fold (acc xy => put beside acc xy) MapEmpty
-          rhs mapped r (EachFor given)
-
--- The table with an atom given in the place of another. An atom read n times is one row, not n: the
--- row of a key is as long as the atoms that share the key.
-fn :: put beside (KeyMap Int [(MAtom, MAtom)]) (MAtom, MAtom) => KeyMap Int [(MAtom, MAtom)]
-      put beside given (a, y) =
-        k = atom key a
-        key map put given k ([(a, y)] :: ((key map group given k) filter (xy => (first of pair xy) != a)))
-
 -- ── The verifier ──
 -- What a function holds one way and gives the other: an atom, the value of a statement, the arguments
 -- of a jump, the value given back.
@@ -376,7 +353,7 @@ fn :: body ways SymNames MProgram CrossView MBody [String] => [String]
       body ways name p v b said =  b ->
         | Let q t (Use a) rest => body ways name p (bound here v q t) rest (said :: (atom told name v (place kind t) a))
         | Let q t r rest => body ways name p (bound here (places unpacked p v r) q t) rest (said :: (atoms told name v (rhs wants p v r) (rhs atoms r)) :: (value told name q t (rhs gives p v r)))
-        | Join l ps code rest => body ways name p (v with cr_joins = key map grouped (cr_joins v) (label key l) (l, ps map (pt => second of pair pt))) rest (body ways name p (v with cr_types = types bound (cr_types v) ps) code said)
+        | Join l ps code rest => body ways name p (v with cr_joins = put at label (cr_joins v) l (ps map (pt => second of pair pt))) rest (body ways name p (v with cr_types = types bound (cr_types v) ps) code said)
         | Jump l xs => said :: (atoms told name v ((join types v l) map (t => place kind t)) xs)
         | Switch _ _ _ => (m kids b) fold (acc x => body ways name p v x acc) said
         | Ret a => said :: (atom told name v (place kind (cr_result v)) a)
@@ -392,8 +369,13 @@ fn :: places unpacked MProgram CrossView MRhs => CrossView
         | Unpack _ _ (InLoop held) qs ks => v with cr_types = types bound (cr_types v) ((zipped qs ks) map (qk => (first of pair qk, kind held (loop kind held (second of pair qk)))))
         | otherwise => v
 
+-- Each atom against the way it is asked; and that as many are given as are asked, for the crossings are written pair by pair.
 fn :: atoms told SymNames CrossView [PlaceKind] [MAtom] => [String]
-      atoms told name v ks xs =  (zipped ks xs) fold (acc ka => acc :: (atom told name v (first of pair ka) (second of pair ka))) []
+      atoms told name v ks xs =
+        asked, given = (list len ks, list len xs)
+        told = (zipped ks xs) fold (acc ka => acc :: (atom told name v (first of pair ka) (second of pair ka))) []
+        | asked == given => told
+        | otherwise => told :: ["{given} values are given where {asked} are asked"]
 
 fn :: atom told SymNames CrossView PlaceKind MAtom => [String]
       atom told name v want a =  (atom way v a) ->

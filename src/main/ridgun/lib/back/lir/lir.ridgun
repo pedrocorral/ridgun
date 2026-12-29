@@ -5,26 +5,23 @@
 -- by `Leave` and ends where it is written, a `Repeat` starts again by `Again` and ends when its last
 -- statement is done, an `If` takes one of two lists. L knows no type, constructor or built-in name:
 -- a value is a word, a word in memory is an address and a number of bytes, the runtime is an entry
--- of its table by number (back/runtime/entries). With its printer (`ridgunc dump --stage 9`) and its
--- verifier.
+-- of its table by number (back/runtime/entries). Its printer is back/lir/printing and its verifier
+-- back/lir/verifying.
 -- @implements FR-COMP-047
 -- ============================================================
 
 module :: lir
 
-import common.id
-import common.span
 import common.map
-import common.names
-import common.diag
 import common.compose
 import common.builtins
 import common.repr
 import common.target
 import common.extremes
-import front.meaning.declare
+import common.binary
 import front.meaning.spelling
 import middle.lower.mir
+import back.runtime.entries
 
 -- The name of code or data in the output file, made into text at stage 10 (`link name`): a
 -- function of M, the second entry of a function reached through a function value that took k values
@@ -52,8 +49,34 @@ type Hold = Fixed Lying | Changing Lying | Shared Lying
 -- first, so no generator meets them).
 type WordOp = Add | Sub | Mul | BitAnd | BitOr | BitXor | ShiftLeft | ShiftRight | ShiftRightSigned | Quot | Rem
 
+-- Whether the operands of an operation may change places.
+fn :: either order WordOp => Bool
+      either order o =  o ->
+        | Add => True
+        | Mul => True
+        | BitAnd => True
+        | BitOr => True
+        | BitXor => True
+        | Sub => False
+        | ShiftLeft => False
+        | ShiftRight => False
+        | ShiftRightSigned => False
+        | Quot => False
+        | Rem => False
+
 -- The comparisons of two words: signed, and `IsBelow` unsigned.
 type CondOp = IsEq | IsNe | IsLt | IsLe | IsGt | IsGe | IsBelow
+
+-- The comparison of the two operands in the other order. `IsBelow` has none in L: who turns it has an answer of its own first.
+fn :: turned round CondOp => CondOp
+      turned round c =  c ->
+        | IsEq => IsEq
+        | IsNe => IsNe
+        | IsLt => IsGt
+        | IsLe => IsGe
+        | IsGt => IsLt
+        | IsGe => IsLe
+        | IsBelow => IsBelow
 
 -- What a `Set` gives its slot: an operand, an operation, a word read, a comparison (1 or 0), an
 -- element of a tensor read, an operation of the table of scalar operations at an element kind, the
@@ -77,9 +100,13 @@ type CondOp = IsEq | IsNe | IsLt | IsLe | IsGt | IsGe | IsBelow
 -- which lives until it returns; set at the start of the function, once for the words handed to the
 -- entries of the runtime (`frame shared`) and once for the slots handed to its loops taken out
 -- (`loops apart`).
--- Which blocks an element read or written may be (16 R9): any block; the block loop k of the
--- function makes, which nobody else holds (`fresh`); or any block but that one.
-type Reach = AnyBlock | MadeBy Int | BesideMade Int
+-- Which blocks an element read or written may lie in (16 R9): the block it is in, by the output of a loop that writes it; and the
+-- outputs whose blocks it is not in. An output has the number of its slot in the function as it was laid out, which no other output has.
+type Reach = Reach (Maybe Int) [Int]
+
+-- An element of which nothing is known.
+fn :: any block => Reach
+      any block =  Reach Nothing []
 
 -- What two Reals can be asked (FR-COMP-031 point 3).
 type RealRow = RealAdd | RealSub | RealMul | RealDiv | RealOrder OrderKind
@@ -105,7 +132,17 @@ fn :: real row ScalarOp => Maybe RealRow
         | SClMul => Nothing
         | SClMulHi => Nothing
 
-type LExpr = Plain LOperand | Op WordOp LOperand LOperand | Load Hold LAddr | Compared CondOp LOperand LOperand | LoadElem MElem LAddr LOperand Reach | Scalar ScalarOp Int Bool LOperand LOperand | OnReals RealRow LOperand LOperand | RecordHere | KindsOf LOperand Int | FrameBlock Int | OnLanes LaneOp [LOperand]
+type LExpr = Plain LOperand
+           | Op WordOp LOperand LOperand
+           | Load Hold LAddr
+           | Compared CondOp LOperand LOperand
+           | LoadElem MElem LAddr LOperand Reach
+           | Scalar ScalarOp Int Bool LOperand LOperand
+           | OnReals RealRow LOperand LOperand
+           | RecordHere
+           | KindsOf LOperand Int
+           | FrameBlock Int
+           | OnLanes LaneOp [LOperand]
 
 -- An operation on two words, as every stage that writes L makes it: when both words are known, its
 -- value, computed by the build as the machine computes it (an `Int` of Ridgun is the same word: 64
@@ -118,6 +155,7 @@ fn :: worded WordOp LOperand LOperand => LExpr
         | Nothing => Op o (Imm a) (Imm b)
       worded o a b =  Op o a b
 
+-- What an operation on two known words gives; nothing for a division by 0 or by -1, which the program does.
 fn :: word value WordOp Int Int => Maybe Int
       word value o a b =  o ->
         | Add => Some (a + b)
@@ -131,30 +169,6 @@ fn :: word value WordOp Int Int => Maybe Int
         | ShiftRightSigned => Some (signed shift a (b and 63))
         | Quot => divided a b True
         | Rem => divided a b False
-
--- A shift to the right that copies the sign: of a negative word, the complement of the shift of its
--- complement.
-fn :: signed shift Int Int => Int
-      signed shift a k =
-        | a >= 0 => a shr k
-        | otherwise => 0 - ((((0 - a) - 1) shr k) + 1)
-
--- The quotient (True) or the remainder (False) of a divisor that is neither 0 nor -1.
-fn :: divided Int Int Bool => Maybe Int
-      divided a b quotient =
-        | b == 0 or b == 0 - 1 => Nothing
-        | quotient => Some (a / b)
-        | otherwise => Some (a % b)
-
--- The place of the one bit of a number that is a power of two above 1; any other number has none.
-fn :: power place Int => Maybe Int
-      power place n =
-        | n > 1 and (n and (n - 1)) == 0 => Some (bits below n 0)
-        | otherwise => Nothing
-
-fn :: bits below Int Int => Int
-      bits below 1 k =  k
-      bits below n k =  bits below (n shr 1) (k + 1)
 
 -- What an `If` tests: a comparison of two words.
 type LCond = Cond CondOp LOperand LOperand
@@ -174,7 +188,25 @@ type LLabel = LLabel Int
 -- nothing of what ss do, but the straight code pays nothing for them (07): a call in it is of an entry that keeps the
 -- registers of who calls it, no read in it counts for a register, and a generator puts it after the straight code. The
 -- `rest` of a `SetOr`, a `Trap` and a `Fault` are aside by their form.
-type LStmt = Aside [LStmt] | Set Int LExpr | SetOr Int FitOp LOperand LOperand [LStmt] | Store LAddr LOperand | StoreElem MElem LAddr LOperand LOperand Reach | StoreLanes LAddr LOperand | CallRt Int [LOperand] (Maybe Int) | CallFn LinkName [LOperand] (Maybe Int) | CallPtr LOperand [LOperand] (Maybe Int) | Block LLabel [LStmt] | Repeat LLabel [LStmt] | If LCond [LStmt] [LStmt] | Leave LLabel | Again LLabel | Return LOperand | TailTo LinkName [LOperand] | TailPtr LOperand [LOperand] | Trap Int | Fault String
+type LStmt = Aside [LStmt]
+           | Set Int LExpr
+           | SetOr Int FitOp LOperand LOperand [LStmt]
+           | Store LAddr LOperand
+           | StoreElem MElem LAddr LOperand LOperand Reach
+           | StoreLanes LAddr LOperand
+           | CallRt RuntimeSym [LOperand] (Maybe Int)
+           | CallFn LinkName [LOperand] (Maybe Int)
+           | CallPtr LOperand [LOperand] (Maybe Int)
+           | Block LLabel [LStmt]
+           | Repeat LLabel [LStmt]
+           | If LCond [LStmt] [LStmt]
+           | Leave LLabel
+           | Again LLabel
+           | Return LOperand
+           | TailTo LinkName [LOperand]
+           | TailPtr LOperand [LOperand]
+           | Trap Int
+           | Fault String
 
 -- Whether statements run on few runs only: those of one `Aside`, or a stop.
 fn :: stand aside [LStmt] => Bool
@@ -236,7 +268,16 @@ fn :: in frame Home => Bool
 -- of marks beside its code when it is the code of a function value (`KindsOf`; none for any other),
 -- and the home of each slot, which the last pass gives for the registers of a generator
 -- (back/lir/homes): none before it.
-type LFn = lfn_name: LinkName, lfn_params: Int, lfn_slots: Int, lfn_ptrs: KeyMap Int (), lfn_lanes: KeyMap Int (MElem, Int), lfn_body: [LStmt], lfn_gives: Maybe (MElem, Int), lfn_kinds: [Int], lfn_homes: [Home]
+type LFn =
+  lfn_name: LinkName
+  lfn_params: Int
+  lfn_slots: Int
+  lfn_ptrs: KeyMap Int ()
+  lfn_lanes: KeyMap Int (MElem, Int)
+  lfn_body: [LStmt]
+  lfn_gives: Maybe (MElem, Int)
+  lfn_kinds: [Int]
+  lfn_homes: [Home]
 
 -- An entry of the pool of constants: the bytes of a text, a real, an `Int` outside the 63 bits of a
 -- word (a number block), the form of a constructor (the entry of the text of its name and its words of
@@ -255,33 +296,6 @@ fn :: pool words PoolItem => String
         | PoolCtor h j => "c{h}.{j}"
         | PoolForm j ms => "m" + (str join ((ms :: [j]) map (w => "{w}")) ".")
         | PoolValue h m => "f{h}." + (mname code m)
-
--- A name of M as a code, one for each name: a letter for its constructor, its numbers each closed by a
--- dot, then the codes of the names it holds.
-fn :: mname code MName => String
-      mname code m =  m ->
-        | OfSym s => "o{sym number s}."
-        | LambdaIn s n => "l{sym number s}.{n}."
-        | PackedIn s n => "p{sym number s}.{n}."
-        | IdemCode s => "c{sym number s}."
-        | VariantOf s k _ _ => "v{sym number s}.{k}."
-        | ForFunction g j v n => "f{j}.{n}.{v}." + (mname code g)
-        | RoundOf g => "r" + (mname code g)
-        | ValueOf g => "w" + (mname code g)
-        | VersionOf g fs => "u" + (str join (fs map (m => "{mask_word m}x{mask_bits m}")) "_") + "." + (mname code g)
-        | RowOf g => "t" + (mname code g)
-        | RowsOf g fs n => "g{n}." + (str join (fs map (m => "{mask_word m}x{mask_bits m}")) "_") + "." + (mname code g)
-        | BoundedOf g => "b" + (mname code g)
-        | CheckedOf g => "y" + (mname code g)
-        | ApartOf g => "a" + (mname code g)
-        | UnmetOf g => "z" + (mname code g)
-        | StretchOf g => "s" + (mname code g)
-        | LentOf g js n => "n{n}." + (str join (js map (j => "{j}")) "_") + "." + (mname code g)
-        | TakenOf g j => "e{j}." + (mname code g)
-        | FilledOf g j b => "f{j}x{b}." + (mname code g)
-        | OpenOf g j => "o{j}." + (mname code g)
-        | ForKinds g ks => "k" + (str join (ks map (kp => "{first of pair kp}x{made for (second of pair kp)}")) "_") + "." + (mname code g)
-        | ForForms g fs => "q" + (str join (fs map (kf => "{first of pair kf}x" + (str join ((second of pair kf) map (w => way letter w)) ""))) "_") + "." + (mname code g)
 
 -- What stage 9 gives (14 §2): the functions and the pool.
 type Words = words_fns: [LFn], words_pool: [(Int, PoolItem)]
@@ -334,16 +348,6 @@ fn :: l map lists LStmt ([LStmt] => [LStmt]) => LStmt
         | Trap _ => s
         | Fault _ => s
 
--- One block of the frame for every call of the function that hands words to an entry of the runtime,
--- as large as the largest asks, set once at its start (03 §8): the words of a call are read before
--- the next is laid, so no two calls hold it at once.
-fn :: frame shared LFn => LFn
-      frame shared f =  (frame words f) ->
-        | 0 => f
-        | most =>
-          b = lfn_slots f
-          (f with lfn_body = [Set b (FrameBlock most)] :: ((lfn_body f) map (s => frame named b s))) with lfn_slots = b + 1
-
 -- The words of the widest block of the frame a function sets; 0 for none.
 fn :: frame words LFn => Int
       frame words f =  (l sites (lfn_body f) (s => frame asked s)) fold (acc n => greater of acc n) 0
@@ -353,12 +357,6 @@ fn :: frame asked LStmt => [Int]
         | Set _ (FrameBlock n) => [n]
         | otherwise => []
 
--- A statement, and those inside it, with the block of the frame read from slot b.
-fn :: frame named Int LStmt => LStmt
-      frame named b s =  s ->
-        | Set k (FrameBlock _) => Set k (Plain (FromSlot b))
-        | otherwise => l map lists s (ss => ss map (x => frame named b x))
-
 -- What `pick` gives for every statement of a list and of the lists inside it.
 fn :: l sites [LStmt] (LStmt => [A]) => [A]
       l sites ss pick =  gathered ss (x => flat (l kids x)) pick
@@ -366,6 +364,18 @@ fn :: l sites [LStmt] (LStmt => [A]) => [A]
 -- What is wrong with a function, as its statements say it: a generator writes none that holds such a statement.
 fn :: faults told LFn => [String]
       faults told f =  l sites (lfn_body f) (s => fault told s)
+
+-- What a function holds that LLVM alone has instructions for: lanes, and numbers of their own widths, which are written in words for an encoder and for
+-- WebAssembly (back/lir/expansion). One left there is a fault of the function, which neither writes.
+fn :: lanes left LFn => [String]
+      lanes left f =  l sites (lfn_body f) (s => lanes held in s)
+
+fn :: lanes held in LStmt => [String]
+      lanes held in s =  s ->
+        | StoreLanes _ _ => ["lanes are written to memory, which only the code of LLVM does"]
+        | Set k (Scalar _ _ _ _ _) => ["s{k} is set to a number of its own width, which only the code of LLVM makes"]
+        | Set k (OnLanes _ _) => ["s{k} is set to lanes, which only the code of LLVM makes"]
+        | otherwise => []
 
 -- What one statement says is wrong, when that is what it is.
 fn :: fault told LStmt => [String]
@@ -381,9 +391,9 @@ fn :: stmt slots LStmt => [Int]
         | Store a v => (addr slots a) :: (operand slots v)
         | StoreElem _ a i v _ => (addr slots a) :: (operand slots i) :: (operand slots v)
         | StoreLanes a v => (addr slots a) :: (operand slots v)
-        | CallRt _ xs r => (xs fold (acc x => acc :: (operand slots x)) []) :: (result slots r)
-        | CallFn _ xs r => (xs fold (acc x => acc :: (operand slots x)) []) :: (result slots r)
-        | CallPtr g xs r => (([g] :: xs) fold (acc x => acc :: (operand slots x)) []) :: (result slots r)
+        | CallRt _ xs r => (xs fold (acc x => acc :: (operand slots x)) []) :: (maybe list r)
+        | CallFn _ xs r => (xs fold (acc x => acc :: (operand slots x)) []) :: (maybe list r)
+        | CallPtr g xs r => (([g] :: xs) fold (acc x => acc :: (operand slots x)) []) :: (maybe list r)
         | Aside _ => []
         | Block _ _ => []
         | Repeat _ _ => []
@@ -396,6 +406,7 @@ fn :: stmt slots LStmt => [Int]
         | Trap _ => []
         | Fault _ => []
 
+-- The slots an expression reads, each as often as it reads it.
 fn :: expr slots LExpr => [Int]
       expr slots e =  e ->
         | Plain a => operand slots a
@@ -419,90 +430,6 @@ fn :: operand slots LOperand => [Int]
         | Imm _ => []
         | AddrOf _ => []
 
-fn :: result slots (Maybe Int) => [Int]
-      result slots r =  r ->
-        | Some k => [k]
-        | Nothing => []
-
--- ── The printer ──
-fn :: printed l SymNames (Int => String) LFn => String
-      printed l name entry f =  "fn {link text name (lfn_name f)} ({lfn_params f} of {lfn_slots f}{ptrs text (lfn_ptrs f)}{lanes slots text (lfn_lanes f)}{gives text (lfn_gives f)}) = " + (text of tree (lfn_body f) (ss => stmts written name entry ss))
-
-fn :: ptrs text (KeyMap Int ()) => String
-      ptrs text ks =
-        | key map pairs ks == [] => ""
-        | otherwise => (key map pairs ks) fold (acc kb => acc + " p{ptr slot kb}") ", addresses"
-
-fn :: ptr slot (Int, ()) => Int
-      ptr slot (k, _) =  k
-
-fn :: lanes slots text (KeyMap Int (MElem, Int)) => String
-      lanes slots text ks =
-        | key map pairs ks == [] => ""
-        | otherwise => (key map pairs ks) fold (acc kl => acc + " " + (lane slot text kl)) ", lanes"
-
-fn :: lane slot text (Int, (MElem, Int)) => String
-      lane slot text (k, (el, n)) =  "s{k}:{n}x{elem text el}"
-
--- The lanes a function gives back, when it gives back a group (A189).
-fn :: gives text (Maybe (MElem, Int)) => String
-      gives text g =  g ->
-        | Some (el, n) => ", gives {n}x{elem text el}"
-        | Nothing => ""
-
--- A function with every link name it holds given by `to`: its own, those it calls and jumps to,
--- and the addresses its operands take (`names linked`, back/lir/compose).
-fn :: l named (LinkName => LinkName) LFn => LFn
-      l named to f =  (f with lfn_name = to (lfn_name f)) with lfn_body = (lfn_body f) map (s => stmt named to s)
-
-fn :: stmt named (LinkName => LinkName) LStmt => LStmt
-      stmt named to s =  s ->
-        | Set n e => Set n (expr named to e)
-        | SetOr k o a b rest => SetOr k o (operand named to a) (operand named to b) (rest map (x => stmt named to x))
-        | Store a v => Store (addr named to a) (operand named to v)
-        | StoreElem el a i v r => StoreElem el (addr named to a) (operand named to i) (operand named to v) r
-        | StoreLanes a v => StoreLanes (addr named to a) (operand named to v)
-        | CallRt k xs r => CallRt k (xs map (x => operand named to x)) r
-        | CallFn l xs r => CallFn (to l) (xs map (x => operand named to x)) r
-        | CallPtr g xs r => CallPtr (operand named to g) (xs map (x => operand named to x)) r
-        | Aside ss => Aside (ss map (x => stmt named to x))
-        | Block b ss => Block b (ss map (x => stmt named to x))
-        | Repeat b ss => Repeat b (ss map (x => stmt named to x))
-        | If c yes no => If (cond named to c) (yes map (x => stmt named to x)) (no map (x => stmt named to x))
-        | Leave b => Leave b
-        | Again b => Again b
-        | Return v => Return (operand named to v)
-        | TailTo l xs => TailTo (to l) (xs map (x => operand named to x))
-        | TailPtr g xs => TailPtr (operand named to g) (xs map (x => operand named to x))
-        | Trap k => Trap k
-        | Fault w => Fault w
-
-fn :: expr named (LinkName => LinkName) LExpr => LExpr
-      expr named to e =  e ->
-        | Plain v => Plain (operand named to v)
-        | Op w a b => Op w (operand named to a) (operand named to b)
-        | Load h a => Load h (addr named to a)
-        | Compared c a b => Compared c (operand named to a) (operand named to b)
-        | LoadElem el a i r => LoadElem el (addr named to a) (operand named to i) r
-        | Scalar o n s a b => Scalar o n s (operand named to a) (operand named to b)
-        | OnReals r a b => OnReals r (operand named to a) (operand named to b)
-        | RecordHere => RecordHere
-        | KindsOf a w => KindsOf (operand named to a) w
-        | FrameBlock n => FrameBlock n
-        | OnLanes o xs => OnLanes o (xs map (x => operand named to x))
-
-fn :: cond named (LinkName => LinkName) LCond => LCond
-      cond named to (Cond c a b) =  Cond c (operand named to a) (operand named to b)
-
-fn :: addr named (LinkName => LinkName) LAddr => LAddr
-      addr named to (LAddr v k) =  LAddr (operand named to v) k
-
-fn :: operand named (LinkName => LinkName) LOperand => LOperand
-      operand named to v =  v ->
-        | FromSlot n => FromSlot n
-        | Imm k => Imm k
-        | AddrOf l => AddrOf (to l)
-
 fn :: link text SymNames LinkName => String
       link text name l =  l ->
         | FnLink m => mname text name m
@@ -511,406 +438,14 @@ fn :: link text SymNames LinkName => String
         | PoolLink k => "pool{k}"
         | Unlaid w => "unlaid {w}"
 
--- What a list of statements is written as, with the lists inside it in their places (`text of tree`).
-fn :: stmts written SymNames (Int => String) [LStmt] => [TextPart [LStmt]]
-      stmts written name entry ss =  spelt between "; " (ss map (s => stmt written name entry s))
-
-fn :: stmt written SymNames (Int => String) LStmt => [TextPart [LStmt]]
-      stmt written name entry s =  s ->
-        | Aside ss => [Spelt "aside (", Inside ss, Spelt ")"]
-        | Block l ss => [Spelt "block {label word l} (", Inside ss, Spelt ")"]
-        | Repeat l ss => [Spelt "repeat {label word l} (", Inside ss, Spelt ")"]
-        | If c yes no => [Spelt "if {cond text name c} (", Inside yes, Spelt ") else (", Inside no, Spelt ")"]
-        | Set k e => [Spelt "s{k} = {expr text name e}"]
-        | SetOr k o a b rest => [Spelt "s{k} = {word op text (fit op o)} {operand text name a} {operand text name b}, or (", Inside rest, Spelt ")"]
-        | Store a v => [Spelt "{addr text name a} := {operand text name v}"]
-        | StoreElem el a i v r => [Spelt "{elem addr text name a i} := {elem text el} {operand text name v}{reach text r}"]
-        | StoreLanes a v => [Spelt "{addr text name a} := lanes {operand text name v}"]
-        | CallRt e xs r => [Spelt "{result text r}rt {entry e} [{operands text name xs}]"]
-        | CallFn l xs r => [Spelt "{result text r}call {link text name l} [{operands text name xs}]"]
-        | CallPtr g xs r => [Spelt "{result text r}call at {operand text name g} [{operands text name xs}]"]
-        | Leave l => [Spelt "leave {label word l}"]
-        | Again l => [Spelt "again {label word l}"]
-        | Return v => [Spelt "return {operand text name v}"]
-        | TailTo l xs => [Spelt "tail {link text name l} [{operands text name xs}]"]
-        | TailPtr g xs => [Spelt "tail ptr {operand text name g} [{operands text name xs}]"]
-        | Trap k => [Spelt "trap {k}"]
-        | Fault t => [Spelt "fault ({t})"]
-
-fn :: result text (Maybe Int) => String
-      result text (Some k) =  "s{k} = "
-      result text Nothing =  ""
-
-fn :: label word LLabel => String
-      label word (LLabel k) =  "b{k}"
-
-fn :: operands text SymNames [LOperand] => String
-      operands text name xs =  str join (xs map (x => operand text name x)) " "
-
-fn :: operand text SymNames LOperand => String
-      operand text name x =  x ->
-        | FromSlot k => "s{k}"
-        | Imm n => "{n}"
-        | AddrOf l => "&{link text name l}"
-
-fn :: addr text SymNames LAddr => String
-      addr text name (LAddr base off) =  "[{operand text name base} + {off}]"
-
--- The blocks an element read or written may be: the block of a loop the loop's own words are
--- given, by the number of the loop; that one only to an element of it, none else to an element
--- beside it.
-fn :: reach text Reach => String
-      reach text r =  r ->
-        | AnyBlock => ""
-        | MadeBy k => " made {k}"
-        | BesideMade k => " beside {k}"
-
--- The place of an element: its address, then the index of the element past it when one is given.
-fn :: elem addr text SymNames LAddr LOperand => String
-      elem addr text name a i =
-        | i == (Imm 0) => addr text name a
-        | otherwise => "{addr text name a}[{operand text name i}]"
-
-fn :: expr text SymNames LExpr => String
-      expr text name e =  e ->
-        | Plain x => operand text name x
-        | Op o a b => "{word op text o} {operand text name a} {operand text name b}"
-        | Load (Fixed EveryValue) a => "fixed {addr text name a}"
-        | Load (Fixed AfterTest) a => "fixed tested {addr text name a}"
-        | Load (Changing EveryValue) a => addr text name a
-        | Load (Changing AfterTest) a => "tested {addr text name a}"
-        | Load (Shared EveryValue) a => "shared {addr text name a}"
-        | Load (Shared AfterTest) a => "shared tested {addr text name a}"
-        | Compared c a b => "{operand text name a} {cond op text c} {operand text name b}"
-        | LoadElem el a i r => "{elem text el} {elem addr text name a i}{reach text r}"
-        | Scalar o n s a b => "{scalar op text o} {elem text (ElemWord n s)} {operand text name a} {operand text name b}"
-        | OnReals r a b => "{scalar op text (real scalar r)} {elem text ElemReal} {operand text name a} {operand text name b}"
-        | RecordHere => "record here"
-        | KindsOf a w => "kinds of {operand text name a} word {w}"
-        | FrameBlock n => "frame block {n}"
-        | OnLanes o xs => "lanes {lane op text o} [{operands text name xs}]"
-
-fn :: cond text SymNames LCond => String
-      cond text name (Cond c a b) =  "{operand text name a} {cond op text c} {operand text name b}"
-
-fn :: word op text WordOp => String
-      word op text o =  o ->
-        | Add => "add"
-        | Sub => "sub"
-        | Mul => "mul"
-        | BitAnd => "and"
-        | BitOr => "or"
-        | BitXor => "xor"
-        | ShiftLeft => "shl"
-        | ShiftRight => "shr"
-        | ShiftRightSigned => "sar"
-        | Quot => "quot"
-        | Rem => "rem"
-
--- The row of the table an operation on Reals is.
-fn :: real scalar RealRow => ScalarOp
-      real scalar r =  r ->
-        | RealAdd => SAdd
-        | RealSub => SSub
-        | RealMul => SMul
-        | RealDiv => SDiv
-        | RealOrder k => SOrder k
-
-fn :: scalar op text ScalarOp => String
-      scalar op text o =  o ->
-        | SAdd => "+"
-        | SSub => "-"
-        | SMul => "*"
-        | SDiv => "/"
-        | SRem => "%"
-        | SAnd => "and"
-        | SOr => "or"
-        | SXor => "xor"
-        | SNot => "not"
-        | SShl => "shl"
-        | SShr => "shr"
-        | SRotl => "rotl"
-        | SRotr => "rotr"
-        | SMulHi => "mulhi"
-        | SClMul => "clmul"
-        | SClMulHi => "clmulhi"
-        | SOrder OrderEq => "=="
-        | SOrder OrderNe => "!="
-        | SOrder OrderLt => "<"
-        | SOrder OrderGt => ">"
-        | SOrder OrderLe => "<="
-        | SOrder OrderGe => ">="
-
-fn :: cond op text CondOp => String
-      cond op text c =  c ->
-        | IsEq => "=="
-        | IsNe => "!="
-        | IsLt => "<"
-        | IsLe => "<="
-        | IsGt => ">"
-        | IsGe => ">="
-        | IsBelow => "<u"
-
-fn :: pool text SymNames PoolItem => String
-      pool text name p =  p ->
-        | PoolValue h m => "block {h} code {link text name (ClosureLink m 0)}"
-        | PoolText t => "text {str len t} bytes"
-        | PoolReal r => "real {r}"
-        | PoolNumber n => "number {n}"
-        | PoolForm k ms => "form name pool{k} marks [" + (str join (ms map (m => "{m}")) " ") + "]"
-        | PoolCtor h k => "block {h} form pool{k}"
-
--- The text of L: every function, then the pool, an entry a line.
-fn :: words text SymNames (Int => String) Words => String
-      words text name entry ws =  str join (((words_fns ws) map (f => printed l name entry f)) :: ((words_pool ws) map (ki => "pool{place index ki} = {pool text name (place item ki)}"))) (char from code 10)
-
--- ── The verifier of L (07) ──
--- Every label is bound by one statement of its function; every `Leave` names a `Block`, and every
--- `Again` a `Repeat`, around it; every slot is below the
--- size of the frame and is set before it is read on every path; every call of the runtime has the
--- operands its row takes; a call that stands aside, in an `Aside` or in the `rest` of a `SetOr`, is of an entry of the
--- runtime that keeps the registers of who calls it or ends the run (`eu_aside`); the slot of a `SetOr` held nothing before it, and its `rest` sets the slot on every way to its
--- end. What a path holds is the set of slots set on it; an `If` goes on with the
--- slots both arms set, a `Block` with those of every way out of it, a `Repeat` with those its body
--- sets when it ends. A path that ends (`Return`, `TailTo`, `TailPtr`, `Trap`, `Leave`, `Again`) holds every slot.
--- A path keeps the slots it set in their order (`SetPath`), so where paths meet only what they set
--- since they parted is compared, and it costs that, not every slot of the path. Every label is bound by one
--- statement of its function (`ls_labels`, the labels bound so far on the walk, both arms of each
--- `If` included): a back end names a block by its label. `ls_unset`: every slot read on a path that
--- has not set it, the slots a statement needs from what runs before it (`slots handed`).
--- `ls_before`: the slots set before each statement that holds others, by its number in the order the walk
--- meets all of them (`ls_count` the next), which is the order `loops apart` meets them in. Only such a
--- statement can hold a loop, so a run of n statements keeps no set for each of them. `ls_links`: the number of the next link of a trail.
-type LSeen = ls_path: SetPath, ls_ends: Bool, ls_faults: [String], ls_leaves: KeyMap Int [SetPath], ls_labels: KeyMap Int (), ls_unset: KeyMap Int (), ls_before: KeyMap Int (KeyMap Int ()), ls_count: Int, ls_links: Int
-
--- A path of a function: the slots set on it, the same in the order it set them, the last first, and how many.
-type SetPath = sph_set: KeyMap Int (), sph_trail: SetTrail, sph_count: Int
-
--- The slots a path set, the last first, as a chain of links, each with a number no other link of the function has: the
--- paths that part at a statement go on from one trail, so what a path holds is shared, and a list shared is copied when
--- it grows; a chain shares what is before and grows in one step. Two trails are one from the first link of one number on.
-type SetTrail = TrailStart | TrailOn Int Int SetTrail
-
 -- How an entry of the runtime is called: how many operands it takes, and whether a call of it may stand aside.
 type EntryUse = eu_operands: Int, eu_aside: Bool
-
--- What is around a statement: its function, how each entry of the runtime is called, whether the statement stands
--- aside, and the labels of the `Block`s and of the `Repeat`s it is in.
-type LScope = lc_fn: LFn, lc_entry: (Int => Maybe EntryUse), lc_aside: Bool, lc_blocks: KeyMap Int (), lc_repeats: KeyMap Int ()
-
-fn :: verify l (Int => Maybe EntryUse) LFn => [String]
-      verify l used f =
-        seen = stmts seen (LScope f used False MapEmpty MapEmpty) (seen from (params set f)) (lfn_body f)
-        list reverse (ls_faults seen)
 
 -- The slots a function holds at its start: its parameters.
 fn :: params set LFn => KeyMap Int ()
       params set f =  (int range 0 (lfn_params f) []) fold (acc k => key map put acc k ()) MapEmpty
 
--- A walk that starts with the slots of `start` set.
-fn :: seen from (KeyMap Int ()) => LSeen
-      seen from start =  LSeen (SetPath start TrailStart 0) False [] MapEmpty MapEmpty MapEmpty MapEmpty 0 0
-
--- The faults of a function of L, each an internal error of stage 9 at the place of the declaration
--- its function comes from; a function named as data of the pool is itself the fault.
-fn :: l faults SymNames LFn [String] => [Diag]
-      l faults name f texts =  (lfn_name f) ->
-        | FnLink m => texts map (t => ice "lir" (sym place name (name sym m)) "L of '{link text name (lfn_name f)}': {t}")
-        | ClosureLink m _ => texts map (t => ice "lir" (sym place name (name sym m)) "L of '{link text name (lfn_name f)}': {t}")
-        | LoopIn g _ => l faults name (f with lfn_name = g) texts
-        | PoolLink k => [ice "lir" nowhere "a function of L is named as the data {k} of the pool"]
-        | Unlaid w => [ice "lir" nowhere "a function of L is named as {w}, which layout could not lay"]
-
-fn :: stmts seen LScope LSeen [LStmt] => LSeen
-      stmts seen sc st ss =  ss fold (acc s => stmt seen sc acc s) st
-
--- A statement met, given its number, then walked.
-fn :: stmt seen LScope LSeen LStmt => LSeen
-      stmt seen sc st s =  stmt walked sc ((st with ls_before = slots noted st s) with ls_count = (ls_count st) + 1) s
-
--- The slots set before each statement that holds others, with those before s when it is one.
-fn :: slots noted LSeen LStmt => KeyMap Int (KeyMap Int ())
-      slots noted st s =  (l kids s) ->
-        | [] => ls_before st
-        | (_:_) => key map put (ls_before st) (ls_count st) (sph_set (ls_path st))
-
-fn :: stmt walked LScope LSeen LStmt => LSeen
-      stmt walked sc st s =  s ->
-        | Set k e => slot given sc (lanes set sc (operands read sc st (expr reads e)) k e) k
-        | SetOr k o a b rest =>
-          read = lanes set sc (operands read sc st [a, b]) k (Op (fit op o) a b)
-          before = way of read
-          given = slot given sc (held before read k) k
-          fits = way of given
-          arms met before fits (rest seen (stmts seen (sc with lc_aside = True) (given with ls_path = way_path before) rest) k)
-        | Store a v => operands read sc st [addr base a, v]
-        | StoreElem _ a i v _ => operands read sc st [addr base a, i, v]
-        | StoreLanes a v => lanes form read sc (operands read sc st [addr base a, v]) [v]
-        | CallRt e xs r => result given sc (rt count sc (operands read sc st xs) e (list len xs)) r
-        | CallFn _ xs r => result given sc (operands read sc (straight call sc st) xs) r
-        | CallPtr g xs r => result given sc (operands read sc (straight call sc st) ([g] :: xs)) r
-        | Aside ss => stmts seen (sc with lc_aside = True) st ss
-        | Block (LLabel l) ss => block seen sc (label bound st l) l ss
-        | Repeat (LLabel l) ss => stmts seen (sc with lc_repeats = key map put (lc_repeats sc) l ()) (label bound st l) ss
-        | If c yes no =>
-          read = operands read sc st (cond reads c)
-          before = way of read
-          first = stmts seen sc read yes
-          one = way of first
-          arms met before one (stmts seen sc (first with ls_path = way_path before, ls_ends = way_ends before) no)
-        | Leave (LLabel l) => path ended (leave noted sc st l)
-        | Again (LLabel l) => path ended (named in st (lc_repeats sc) l "again")
-        | Return v => path ended (return checked sc (operands read sc st [v]) v)
-        | TailTo _ xs => path ended (operands read sc st xs)
-        | TailPtr g xs => path ended (operands read sc st ([g] :: xs))
-        | Trap _ => path ended st
-        | Fault t => path ended (st with ls_faults = [t] :: (ls_faults st))
-
--- The slot of a `SetOr` that held a value: a way out of its `rest` would leave that value to be read, which the
--- operation may have written over.
-fn :: held before LSeen Int => LSeen
-      held before st k =
-        | not (ls_ends st) and key map has (sph_set (ls_path st)) k => st with ls_faults = ["s{k} holds a value before an operation that may not fit it"] :: (ls_faults st)
-        | otherwise => st
-
--- The walk at the end of the `rest` of a `SetOr`, which has set its slot when a path comes here.
-fn :: rest seen LSeen Int => LSeen
-      rest seen st k =
-        | ls_ends st or key map has (sph_set (ls_path st)) k => st
-        | otherwise => st with ls_faults = ["s{k} is set by no statement of what runs when it does not fit"] :: (ls_faults st)
-
-fn :: block seen LScope LSeen Int [LStmt] => LSeen
-      block seen sc st l ss =
-        before = way of st
-        inside = stmts seen (sc with lc_blocks = key map put (lc_blocks sc) l ()) (st with ls_leaves = key map put (ls_leaves st) l []) ss
-        outs = (falls out inside) :: (key map group (ls_leaves inside) l)
-        paths met inside (way_path before) outs
-
--- A path that reaches the end of a block goes on after it.
-fn :: falls out LSeen => [SetPath]
-      falls out st =
-        | ls_ends st => []
-        | otherwise => [ls_path st]
-
-fn :: leave noted LScope LSeen Int => LSeen
-      leave noted sc st l =
-        named = named in st (lc_blocks sc) l "leave"
-        named with ls_leaves = key map grouped (ls_leaves named) l (ls_path st)
-
-fn :: named in LSeen (KeyMap Int ()) Int String => LSeen
-      named in st around l word =
-        | key map has around l => st
-        | otherwise => st with ls_faults = ["{word} b{l} is in no statement of that label around it"] :: (ls_faults st)
-
-fn :: path ended LSeen => LSeen
-      path ended st =  st with ls_ends = True
-
--- Label l bound by a statement: a fault when another statement of the function bound it before.
-fn :: label bound LSeen Int => LSeen
-      label bound st l =
-        | key map has (ls_labels st) l => st with ls_faults = ["b{l} is the label of two statements of the function"] :: (ls_faults st)
-        | otherwise => st with ls_labels = key map put (ls_labels st) l ()
-
--- What goes on after an `If`: the slots both arms set; an arm that ended adds nothing. The second arm
--- started from what the first found, so it holds the faults and the ways out of both.
-fn :: arms met WayOn WayOn LSeen => LSeen
-      arms met before a b =
-        | way_ends a => b
-        | ls_ends b => b with ls_path = way_path a, ls_ends = False
-        | otherwise => paths met b (way_path before) [ls_path b, way_path a]
-
--- The path a walk is on, and whether it ended: all that is asked of the walk before a statement that holds
--- others once they are walked. It is taken out before, and the walk goes on whole with nobody else
--- on it: its lists and maps grow in place, where a walk kept for after would have each copied inside.
-type WayOn = way_path: SetPath, way_ends: Bool
-
-fn :: way of LSeen => WayOn
-      way of st =  WayOn (ls_path st) (ls_ends st)
-
--- The walk that goes on where paths meet, the one that came last in front: with the slots every one of them set. With no path
--- nothing goes on, and what follows is walked from `base`. The walk goes from the inside out and back, so a path that came
--- before parted from what is met so far where that path went on alone: each link is left behind once, however many paths meet.
-fn :: paths met LSeen SetPath [SetPath] => LSeen
-      paths met st base outs =  outs ->
-        | [] => st with ls_path = base, ls_ends = True
-        | (p:rest) => rest fold (acc q => path joined acc q) (st with ls_path = p, ls_ends = False)
-
--- The path of the walk met by another: of the slots it set since the two parted, those the other set too. What stands before
--- that point is of both.
-fn :: path joined LSeen SetPath => LSeen
-      path joined st q =
-        p = ls_path st
-        since, shared = trail parted (sph_trail p) (sph_count p) (sph_trail q) (sph_count q) []
-        kept = since filter (k => key map has (sph_set q) k)
-        alone = since filter (k => not (key map has (sph_set q) k))
-        parting = SetPath (alone fold (acc k => key map without acc k) (sph_set p)) shared ((sph_count p) - (list len since))
-        kept fold (acc k => trail grown acc k) (st with ls_path = parting)
-
--- The slots of trail a, of n links, that stand after the last link it shares with trail b, of m, the first of them set first; and
--- the trail the two share.
-fn :: trail parted SetTrail Int SetTrail Int [Int] => [Int] SetTrail
-      trail parted a n b m since =  (a, b) ->
-        | (TrailOn _ k before, _) and n > m => trail parted before (n - 1) b m ([k] :: since)
-        | (_, TrailOn _ _ before) and m > n => trail parted a n before (m - 1) since
-        | (TrailOn i k one, TrailOn j _ other) and i != j => trail parted one (n - 1) other (m - 1) ([k] :: since)
-        | otherwise => (since, a)
-
--- One link more on the trail of the walk, for slot k, which its set holds from here on.
-fn :: trail grown LSeen Int => LSeen
-      trail grown st k =
-        p = ls_path st
-        st with ls_path = SetPath (key map put (sph_set p) k ()) (TrailOn (ls_links st) k (sph_trail p)) ((sph_count p) + 1), ls_links = (ls_links st) + 1
-
--- The slots of one set put into another.
-fn :: added onto (KeyMap Int ()) (KeyMap Int ()) => KeyMap Int ()
-      added onto base more =  (key map pairs more) fold (acc kv => key map put acc (set key kv) ()) base
-
--- The slots of a set that another holds too.
-fn :: both set (KeyMap Int ()) (KeyMap Int ()) => KeyMap Int ()
-      both set a b =  ((key map pairs a) filter (kv => key map has b (set key kv))) fold (acc kv => key map put acc (set key kv) ()) MapEmpty
-
-fn :: set key (Int, ()) => Int
-      set key (k, _) =  k
-
-fn :: operands read LScope LSeen [LOperand] => LSeen
-      operands read sc st xs =  xs fold (acc x => operand read sc acc x) st
-
-fn :: operand read LScope LSeen LOperand => LSeen
-      operand read sc st x =  x ->
-        | FromSlot k and k < 0 => st with ls_faults = ["a place of M is read that has no slot"] :: (ls_faults st)
-        | FromSlot k and k >= lfn_slots (lc_fn sc) => st with ls_faults = ["s{k} is read and the frame has {lfn_slots (lc_fn sc)} slots"] :: (ls_faults st)
-        | FromSlot k and not (ls_ends st) and not (key map has (sph_set (ls_path st)) k) => (st with ls_faults = ["s{k} is read on a path that has not set it"] :: (ls_faults st)) with ls_unset = key map put (ls_unset st) k ()
-        | FromSlot _ => st
-        | Imm _ => st
-        | AddrOf (Unlaid w) => st with ls_faults = ["layout could not lay {w}"] :: (ls_faults st)
-        | AddrOf _ => st
-
-fn :: slot given LScope LSeen Int => LSeen
-      slot given sc st k =
-        | k < 0 => st with ls_faults = ["a place of M is set that has no slot"] :: (ls_faults st)
-        | k >= lfn_slots (lc_fn sc) => st with ls_faults = ["s{k} is set and the frame has {lfn_slots (lc_fn sc)} slots"] :: (ls_faults st)
-        | key map has (sph_set (ls_path st)) k => st
-        | otherwise => trail grown st k
-
-fn :: result given LScope LSeen (Maybe Int) => LSeen
-      result given sc st (Some k) =  slot given sc st k
-      result given _ st Nothing =  st
-
--- A call of a function of the program where the statement stands aside: such a call keeps no register of its caller's.
-fn :: straight call LScope LSeen => LSeen
-      straight call sc st =
-        | lc_aside sc => st with ls_faults = ["a function of the program is called aside, where a call keeps the registers"] :: (ls_faults st)
-        | otherwise => st
-
--- A call of entry e given n operands: the number its row takes, and where it stands aside an entry that keeps the
--- registers.
-fn :: rt count LScope LSeen Int Int => LSeen
-      rt count sc st e n =  ((lc_entry sc) e) ->
-        | Some u and eu_operands u != n => st with ls_faults = ["entry {e} of the runtime is given {n} operands and takes {eu_operands u}"] :: (ls_faults st)
-        | Some u and lc_aside sc and not (eu_aside u) => st with ls_faults = ["entry {e} of the runtime is called aside and keeps no register"] :: (ls_faults st)
-        | Some _ => st
-        | Nothing => st with ls_faults = ["entry {e} is called, and the runtime has no entry {e}"] :: (ls_faults st)
-
+-- The operands an expression reads; of an address, its base.
 fn :: expr reads LExpr => [LOperand]
       expr reads e =  e ->
         | Plain x => [x]
@@ -949,120 +484,17 @@ fn :: stmt operands LStmt => [LOperand]
         | Trap _ => []
         | Fault _ => []
 
--- The form of lanes (ASSUMPTIONS A186): an operation on lanes sets a slot that holds lanes; any other
--- value sets a slot that holds none, but a slot of lanes copied into one of the same lanes; the
--- operands an operation reads as groups are slots that hold lanes, the lanes stored are a slot that
--- holds them.
-fn :: lanes set LScope LSeen Int LExpr => LSeen
-      lanes set sc st k e =
-        lz = lfn_lanes (lc_fn sc)
-        (e, key map find lz k) ->
-          | (OnLanes LanesRead _, Some _) => st
-          | (OnLanes LanesLooked xs, Some _) => lanes form read sc st (list drop xs 2)
-          | (OnLanes LanesGiven _, Some _) => st
-          | (OnLanes (LanesEach _) _, Some _) => st
-          | (OnLanes (LanesCpu _) _, Some _) => st
-          | (OnLanes _ xs, Some _) => lanes form read sc st xs
-          | (OnLanes _ _, Nothing) => st with ls_faults = ["s{k} is set to lanes and holds none"] :: (ls_faults st)
-          | (Plain (FromSlot j), Some l) and (key map find lz j) == Some l => st
-          | (_, Some _) => st with ls_faults = ["s{k} holds lanes and is set to a word"] :: (ls_faults st)
-          | (Plain (FromSlot j), Nothing) and key map has lz j => st with ls_faults = ["s{k} holds no lanes and is set to the lanes of s{j}"] :: (ls_faults st)
-          | otherwise => st
-
--- What a function gives back (A189): the lanes it says, from a slot of those lanes; a word when
--- it says none.
-fn :: return checked LScope LSeen LOperand => LSeen
-      return checked sc st v =  (lfn_gives (lc_fn sc), v) ->
-        | (Some l, FromSlot k) and (key map find (lfn_lanes (lc_fn sc)) k) == Some l => st
-        | (Some _, _) => st with ls_faults = ["the function gives back lanes and returns what is not a slot of them"] :: (ls_faults st)
-        | (Nothing, FromSlot k) and key map has (lfn_lanes (lc_fn sc)) k => st with ls_faults = ["the function gives back a word and returns the lanes of s{k}"] :: (ls_faults st)
-        | (Nothing, _) => st
-
-fn :: lanes form read LScope LSeen [LOperand] => LSeen
-      lanes form read sc st xs =  xs fold (acc x => lane operand read sc acc x) st
-
-fn :: lane operand read LScope LSeen LOperand => LSeen
-      lane operand read sc st x =  x ->
-        | FromSlot j and key map has (lfn_lanes (lc_fn sc)) j => st
-        | otherwise => st with ls_faults = ["an operand read as lanes holds none"] :: (ls_faults st)
-
 fn :: cond reads LCond => [LOperand]
       cond reads (Cond _ a b) =  [a, b]
 
 fn :: addr base LAddr => LOperand
       addr base (LAddr base _) =  base
 
--- ── Slots renamed ──
--- Where the slots of a code go: each to its row of a table, one with no row being its own; or each some places on.
-type SlotsTo = SlotsBy (KeyMap Int Int) | SlotsOn Int
-
--- Where slot k goes.
-fn :: slot sent SlotsTo Int => Int
-      slot sent (SlotsOn n) k =  k + n
-      slot sent (SlotsBy table) k =  (key map find table k) ->
-        | Some n => n
-        | Nothing => k
-
--- The statements with every slot sent where `to` says: those they set and those they read.
-fn :: slots renamed [LStmt] SlotsTo => [LStmt]
-      slots renamed ss to =  ss map (s => stmt renamed s to)
-
-fn :: stmt renamed LStmt SlotsTo => LStmt
-      stmt renamed s to =  s ->
-        | Set k e => Set (slot sent to k) (expr renamed e to)
-        | SetOr k o a b rest => SetOr (slot sent to k) o (operand renamed a to) (operand renamed b to) (slots renamed rest to)
-        | Store a v => Store (addr renamed a to) (operand renamed v to)
-        | StoreElem el a i v r => StoreElem el (addr renamed a to) (operand renamed i to) (operand renamed v to) r
-        | StoreLanes a v => StoreLanes (addr renamed a to) (operand renamed v to)
-        | CallRt e xs d => CallRt e (xs map (x => operand renamed x to)) (result renamed d to)
-        | CallFn n xs d => CallFn n (xs map (x => operand renamed x to)) (result renamed d to)
-        | CallPtr p xs d => CallPtr (operand renamed p to) (xs map (x => operand renamed x to)) (result renamed d to)
-        | Aside ss => Aside (slots renamed ss to)
-        | Block l body => Block l (slots renamed body to)
-        | Repeat l body => Repeat l (slots renamed body to)
-        | If c yes no => If (cond renamed c to) (slots renamed yes to) (slots renamed no to)
-        | Leave l => Leave l
-        | Again l => Again l
-        | Return v => Return (operand renamed v to)
-        | TailTo n xs => TailTo n (xs map (x => operand renamed x to))
-        | TailPtr g xs => TailPtr (operand renamed g to) (xs map (x => operand renamed x to))
-        | Trap k => Trap k
-        | Fault t => Fault t
-
-fn :: expr renamed LExpr SlotsTo => LExpr
-      expr renamed e to =  e ->
-        | Plain x => Plain (operand renamed x to)
-        | Op o a b => Op o (operand renamed a to) (operand renamed b to)
-        | Load h a => Load h (addr renamed a to)
-        | Compared c a b => Compared c (operand renamed a to) (operand renamed b to)
-        | LoadElem el a i r => LoadElem el (addr renamed a to) (operand renamed i to) r
-        | Scalar o n s a b => Scalar o n s (operand renamed a to) (operand renamed b to)
-        | OnReals r a b => OnReals r (operand renamed a to) (operand renamed b to)
-        | RecordHere => RecordHere
-        | KindsOf a w => KindsOf (operand renamed a to) w
-        | FrameBlock n => FrameBlock n
-        | OnLanes o xs => OnLanes o (xs map (x => operand renamed x to))
-
-fn :: cond renamed LCond SlotsTo => LCond
-      cond renamed (Cond c a b) to =  Cond c (operand renamed a to) (operand renamed b to)
-
-fn :: addr renamed LAddr SlotsTo => LAddr
-      addr renamed (LAddr base off) to =  LAddr (operand renamed base to) off
-
-fn :: operand renamed LOperand SlotsTo => LOperand
-      operand renamed x to =  x ->
-        | FromSlot k => FromSlot (slot sent to k)
-        | Imm _ => x
-        | AddrOf _ => x
-
-fn :: result renamed (Maybe Int) SlotsTo => Maybe Int
-      result renamed (Some k) to =  Some (slot sent to k)
-      result renamed Nothing _ =  Nothing
-
 -- Whether statements hold a loop over the elements of tensors.
 fn :: holds loop [LStmt] => Bool
       holds loop ss =  list len (l sites ss (s => loop site s)) > 0
 
+-- One mark for a round that holds a loop over elements.
 fn :: loop site LStmt => [Bool]
       loop site s =  s ->
         | Repeat _ body and holds elements body => [True]
@@ -1086,191 +518,13 @@ fn :: loop site LStmt => [Bool]
         | Trap _ => []
         | Fault _ => []
 
--- ── Loops taken out ──
--- A function of L with each statement that holds a loop over elements and can run alone taken out
--- (the smallest such statement around each loop), and the functions of those statements. A
--- statement taken out becomes a call of loop k of the function: the slots it reads before it sets
--- them go to a block of words, the function of the loop reads them into its own slots (each one
--- higher: its slot 0 holds the block), runs the statement, and writes back those it sets on every
--- way out, which the caller reads again (`slots handed`). The statement runs on the same values in
--- the same order as in place. The block lies in the frame of the function (`FrameBlock`, set at its
--- start, `frame set`), as large as its largest call: a call of a loop reserves nothing, also in a
--- round (16 R12) that calls a loop each time.
-type LoopsTaken = ap_fn: LFn, ap_loops: [LFn]
-
--- What the walk knows of the statements of a list once it has met them, so that a statement asks
--- nothing again of the statements inside it and each statement is met once (FR-COMP-047 point 11):
--- as made, whether they write an element (`lf_elems`) and hold a loop that writes elements
--- (`lf_loop`); as written, the least depth of a statement that binds a label one of them leaves or
--- goes back to (`lf_reach`), whether one returns (`lf_returns`) and whether one touches a
--- slot of lanes (`lf_lanes`).
-type LoopFacts = lf_elems: Bool, lf_loop: Bool, lf_reach: Maybe Int, lf_returns: Bool, lf_lanes: Bool
-
--- The walk that takes loops out: the functions of the loops, the words of the widest call, the
--- number of the next statement met (as the verifier numbers them), the slots set before each that holds
--- others (`ls_before`), the depth of the list it is in, the depth of the statement that binds each label
--- around it, and what it knows of the statements met so far in that list. The statements made are
--- not in it: they go with it, apart, so that each is put after those before it in place.
-type Taking = tk_loops: [LFn], tk_words: Int, tk_count: Int, tk_before: KeyMap Int (KeyMap Int ()), tk_depth: Int, tk_labels: KeyMap Int Int, tk_facts: LoopFacts
-
-fn :: loops apart LFn => LoopsTaken
-      loops apart f =
-        seen = stmts seen (LScope f (e => Nothing) False MapEmpty MapEmpty) (seen from (params set f)) (lfn_body f)
-        body, done = stmts apart f (Taking [] 0 0 (ls_before seen) 0 MapEmpty (loop facts none)) (lfn_body f)
-        LoopsTaken (LFn (lfn_name f) (lfn_params f) ((lfn_slots f) + 1) (lfn_ptrs f) (lfn_lanes f) ((frame set f done) :: body) (lfn_gives f) (lfn_kinds f) (lfn_homes f)) (tk_loops done)
-
--- The block of words the calls of the loops taken out hand their slots through, in the slot after
--- those of the function, set at its start: one block for every call, as wide as the widest.
-fn :: frame set LFn Taking => [LStmt]
-      frame set f done =
-        | list len (tk_loops done) == 0 => []
-        | otherwise => [Set (lfn_slots f) (FrameBlock (tk_words done))]
-
--- The statements of a list with the loops taken out of them, in their order, and the walk after
--- them, which knows of this list alone.
-fn :: stmts apart LFn Taking [LStmt] => [LStmt] Taking
-      stmts apart f from ss =  ss fold (acc s => stmt apart f acc s) ([], from with tk_facts = (loop facts none))
-
--- A statement met: one that holds no statements is put after those made, with what it is; one that
--- holds them has its insides walked one level deeper, then is settled (`statement settled`).
-fn :: stmt apart LFn ([LStmt], Taking) LStmt => [LStmt] Taking
-      stmt apart f (done, tk) s =
-        met = (tk with tk_count = (tk_count tk) + 1) with tk_depth = (tk_depth tk) + 1
-        s ->
-          | Aside ss =>
-            inner, after = stmts apart f met ss
-            statement settled f done tk after s (Aside inner) (tk_facts after)
-          | Block (LLabel l) ss =>
-            inner, after = stmts apart f (met with tk_labels = key map put (tk_labels tk) l (tk_depth tk)) ss
-            statement settled f done tk after s (Block (LLabel l) inner) (tk_facts after)
-          | Repeat (LLabel l) ss =>
-            inner, after = stmts apart f (met with tk_labels = key map put (tk_labels tk) l (tk_depth tk)) ss
-            statement settled f done tk after s (Repeat (LLabel l) inner) (loop facts repeated (tk_facts after))
-          | If c yes no =>
-            first, mid = stmts apart f met yes
-            other, after = stmts apart f mid no
-            statement settled f done tk after s (If c first other) (loop facts joined (loop facts joined (tk_facts mid) (tk_facts after)) (loop facts of (lfn_lanes f) tk s))
-          | SetOr k o a b rest =>
-            inner, after = stmts apart f met rest
-            statement settled f done tk after s (SetOr k o a b inner) (loop facts joined (tk_facts after) (loop facts of (lfn_lanes f) tk s))
-          | otherwise => (done :: [s], (tk with tk_count = (tk_count tk) + 1) with tk_facts = loop facts joined (tk_facts tk) (loop facts of (lfn_lanes f) tk s))
-
--- A statement whose insides are done (`tk` the walk before it, `after` the walk after its insides,
--- with the loops taken out of them, `made` the statement with them, `own` what the walk knows of
--- it): when `made` still holds a loop and the statement as written can run alone (`loop stands
--- alone`), the statement as written is taken out whole, the loops inside it with it, and is a call
--- that writes no element. The function of a loop has a version for each level, so a loop inside it
--- has them too: taken out again it would be a call at each turn, and a call it holds would hand
--- over the block of words of the caller, a slot the function of the loop does not have. Both walks
--- number the statements in one order, so one with no number of the verifier is a fault of stage 9,
--- said by the verifier of L.
-fn :: statement settled LFn [LStmt] Taking Taking LStmt LStmt LoopFacts => [LStmt] Taking
-      statement settled f done tk after whole made own =
-        onward = Taking (tk_loops after) (tk_words after) (tk_count after) (tk_before tk) (tk_depth tk) (tk_labels tk) (loop facts joined (tk_facts tk) own)
-        (lf_loop own and loop stands alone (tk_depth tk) own, key map find (tk_before tk) (tk_count tk)) ->
-          | (True, Some before) =>
-            k = list len (tk_loops tk)
-            ways = slots handed f whole before
-            (done :: (loop call f k ways), Taking ((tk_loops tk) :: [loop fn f k ways whole]) (greater of (tk_words tk) (list len (block places ways))) (tk_count after) (tk_before tk) (tk_depth tk) (tk_labels tk) (loop facts joined (tk_facts tk) ((own with lf_elems = False) with lf_loop = False)))
-          | (True, Nothing) => (done :: [Fault "a statement that holds a loop has no number of the walk of the verifier"], onward)
-          | otherwise => (done :: [made], onward)
-
--- Whether a statement of depth d can run as a function of its own, by what the walk knows of it: it
--- returns from nothing, every label it leaves or goes back to is bound by it or by a statement
--- inside it, and it touches no slot of lanes (the block it is handed holds words).
-fn :: loop stands alone Int LoopFacts => Bool
-      loop stands alone d own =  not (lf_returns own) and not (lf_lanes own) and loop reach within d (lf_reach own)
-
-fn :: loop reach within Int (Maybe Int) => Bool
-      loop reach within _ Nothing =  True
-      loop reach within d (Some r) =  r >= d
-
-fn :: loop facts none => LoopFacts
-      loop facts none =  LoopFacts False False Nothing False False
-
--- What one statement is by itself, not the statements inside it: whether it writes an element, the
--- depth of the statement that binds the label it leaves or goes back to, whether it leaves the
--- function (a return, or a label no statement around it binds, which leaves every statement as a
--- return does), and whether a slot it reads or sets holds lanes.
-fn :: loop facts of (KeyMap Int (MElem, Int)) Taking LStmt => LoopFacts
-      loop facts of lz tk s =  LoopFacts (list len (elem site s) > 0) False (loop label reach tk s) ((list len (return site s) > 0) or (loop label unbound tk s)) (list any (stmt slots s) (k => key map has lz k))
-
--- The depth of the statement that binds the label a statement leaves or goes back to; none for any
--- other statement and for a label nothing binds.
-fn :: loop label reach Taking LStmt => Maybe Int
-      loop label reach tk s =  s ->
-        | Leave (LLabel l) => key map find (tk_labels tk) l
-        | Again (LLabel l) => key map find (tk_labels tk) l
-        | otherwise => Nothing
-
-fn :: loop label unbound Taking LStmt => Bool
-      loop label unbound tk s =  s ->
-        | Leave (LLabel l) => not (key map has (tk_labels tk) l)
-        | Again (LLabel l) => not (key map has (tk_labels tk) l)
-        | otherwise => False
-
--- What the walk knows of two lists met one after the other, or of the two arms of an `If`.
-fn :: loop facts joined LoopFacts LoopFacts => LoopFacts
-      loop facts joined a b =  LoopFacts (lf_elems a or lf_elems b) (lf_loop a or lf_loop b) (loop reach least (lf_reach a) (lf_reach b)) (lf_returns a or lf_returns b) (lf_lanes a or lf_lanes b)
-
-fn :: loop reach least (Maybe Int) (Maybe Int) => Maybe Int
-      loop reach least Nothing b =  b
-      loop reach least (Some a) Nothing =  Some a
-      loop reach least (Some a) (Some c) =
-        | c < a => Some c
-        | otherwise => Some a
-
--- A loop: what its body is, and a loop that writes elements when its body writes one.
-fn :: loop facts repeated LoopFacts => LoopFacts
-      loop facts repeated a =  a with lf_loop = (lf_loop a) or (lf_elems a)
-
-fn :: return site LStmt => [Bool]
-      return site s =  s ->
-        | Return _ => [True]
-        | TailTo _ _ => [True]
-        | TailPtr _ _ => [True]
-        | Aside _ => []
-        | Block _ _ => []
-        | Repeat _ _ => []
-        | Set _ _ => []
-        | SetOr _ _ _ _ _ => []
-        | Store _ _ => []
-        | StoreElem _ _ _ _ _ => []
-        | StoreLanes _ _ => []
-        | CallRt _ _ _ => []
-        | CallFn _ _ _ => []
-        | CallPtr _ _ _ => []
-        | If _ _ _ => []
-        | Leave _ => []
-        | Again _ => []
-        | Trap _ => []
-        | Fault _ => []
-
--- What the call of a loop hands over (`slots handed`), given the slots set before the statement:
--- in, the slots it reads on a path that has not set them (walked from nothing set by the rules of
--- the verifier), and those set before it that it sets, which keep their value on a way that does
--- not set them; out, of the slots it sets, those set on every way out when it starts with the
--- slots in. The caller hands in no slot it has not set, the function of the loop writes
--- back none it has not; a slot the statement sets on some ways only and nothing set before it, no
--- statement after it reads (the verifier holds the function to that).
-type LoopWays = hd_in: KeyMap Int (), hd_out: KeyMap Int ()
-
-fn :: slots handed LFn LStmt (KeyMap Int ()) => LoopWays
-      slots handed f s before =
-        sc = LScope f (e => Nothing) False MapEmpty MapEmpty
-        sets = (l sites [s] (x => stmt sets x)) fold (acc k => key map put acc k ()) MapEmpty
-        needed = ls_unset (stmts seen sc (seen from MapEmpty) [s])
-        ins = added onto needed (both set sets before)
-        after = stmts seen sc (seen from ins) [s]
-        LoopWays ins (both set (sph_set (ls_path after)) sets)
-
 -- The slots a statement sets itself (not those of the statements inside it).
 fn :: stmt sets LStmt => [Int]
       stmt sets s =  s ->
         | Set k _ => [k]
-        | CallRt _ _ r => result slots r
-        | CallFn _ _ r => result slots r
-        | CallPtr _ _ r => result slots r
+        | CallRt _ _ r => maybe list r
+        | CallFn _ _ r => maybe list r
+        | CallPtr _ _ r => maybe list r
         | SetOr k _ _ _ _ => [k]
         | Store _ _ => []
         | StoreElem _ _ _ _ _ => []
@@ -1286,27 +540,6 @@ fn :: stmt sets LStmt => [Int]
         | TailPtr _ _ => []
         | Trap _ => []
         | Fault _ => []
-
--- The places of the block of words of a call of a loop: every slot handed in or out, in order.
-fn :: block places LoopWays => [(Int, Int)]
-      block places ways =  with places ((key map pairs (added onto (hd_in ways) (hd_out ways))) map (kb => set key kb))
-
--- In the caller: the slots handed in written into the block of words (its address in the slot after
--- the others), the call of the loop, the slots handed out read back.
-fn :: loop call LFn Int LoopWays => [LStmt]
-      loop call f k ways =
-        io = lfn_slots f
-        held = block places ways
-        ((held filter (p => key map has (hd_in ways) (place item p))) map (p => Store (LAddr (FromSlot io) ((place index p) * word bytes)) (FromSlot (place item p)))) :: [CallFn (LoopIn (lfn_name f) k) [FromSlot io] Nothing] :: ((held filter (p => key map has (hd_out ways) (place item p))) map (p => Set (place item p) (Load (Changing EveryValue) (LAddr (FromSlot io) ((place index p) * word bytes)))))
-
--- The function of loop k: the block in its slot 0, each slot of the caller one higher; it reads the
--- slots handed in and writes back those handed out.
-fn :: loop fn LFn Int LoopWays LStmt => LFn
-      loop fn f k ways s =
-        held = block places ways
-        reads = (held filter (p => key map has (hd_in ways) (place item p))) map (p => Set ((place item p) + 1) (Load (Changing EveryValue) (LAddr (FromSlot 0) ((place index p) * word bytes))))
-        writes = (held filter (p => key map has (hd_out ways) (place item p))) map (p => Store (LAddr (FromSlot 0) ((place index p) * word bytes)) (FromSlot ((place item p) + 1)))
-        LFn (LoopIn (lfn_name f) k) 1 ((lfn_slots f) + 1) MapEmpty MapEmpty (reads :: [stmt renamed s (SlotsOn 1)] :: writes :: [Return (Imm unit word)]) Nothing [] []
 
 fn :: holds elements [LStmt] => Bool
       holds elements ss =  list len (l sites ss (s => elem site s)) > 0
@@ -1342,12 +575,81 @@ fn :: elem site LStmt => [Bool]
         | Trap _ => []
         | Fault _ => []
 
--- A function of L and, when it holds a loop over elements, the functions a back end makes of it by
--- taking its loops apart (`loops apart`): the verifier reads each, so a function of a loop that
--- reads or sets a slot it does not have is refused here, whatever the back end.
-fn :: laid parts LFn => [LFn]
-      laid parts f =
-        | holds loop (lfn_body f) =>
-          apart = loops apart f
-          [f, ap_fn apart] :: (ap_loops apart)
-        | otherwise => [f]
+-- The highest label of the statements (0 when there is none).
+fn :: label top [LStmt] => Int
+      label top ss =  (l sites ss (s => label of s)) fold (acc l => greater of acc l) 0
+
+-- The label a statement opens.
+fn :: label of LStmt => [Int]
+      label of s =  s ->
+        | Block (LLabel l) _ => [l]
+        | Repeat (LLabel l) _ => [l]
+        | Aside _ => []
+        | Set _ _ => []
+        | SetOr _ _ _ _ _ => []
+        | Store _ _ => []
+        | StoreElem _ _ _ _ _ => []
+        | StoreLanes _ _ => []
+        | CallRt _ _ _ => []
+        | CallFn _ _ _ => []
+        | CallPtr _ _ _ => []
+        | If _ _ _ => []
+        | Leave _ => []
+        | Again _ => []
+        | Return _ => []
+        | TailTo _ _ => []
+        | TailPtr _ _ => []
+        | Trap _ => []
+        | Fault _ => []
+
+-- Row o of the table of scalar operations on two elements of a kind, into slot d.
+fn :: element worked ScalarOp MElem Int LOperand LOperand => [LStmt]
+      element worked o el d a b =  el ->
+        | ElemWord n s => [Set d (Scalar o n s a b)]
+        | ElemReal => (real row o) ->
+          | Some r => [Set d (OnReals r a b)]
+          | Nothing => [Fault "`{scalar op text o}` is no operation on Reals"]
+        | ElemCounted _ => [Fault "`{scalar op text o}` is no operation on counted values"]
+
+-- The run ended by an entry that tells what went wrong and never comes back: the path ends there, so
+-- what is read after it needs no second reading. It stands aside: at most one run in a program comes to it.
+fn :: run ended LayoutCall => [LStmt]
+      run ended c =  [Aside [CallRt (entry number c) [] Nothing, Trap 0]]
+
+-- The symbol of code or data of L. A name of M is written as its code (`mname code`), one for each
+-- name, so two names never give one symbol; no symbol of the runtime holds a dot (`entry symbol`). Loop k of a function is its symbol and `w{k}.`
+-- (no code of a name starts with `w`).
+fn :: symbol of link LinkName => String
+      symbol of link l =  l ->
+        | FnLink m => "rg_p_" + (mname code m)
+        | ClosureLink m k => "rg_v{k}_" + (mname code m)
+        | LoopIn g k => (symbol of link g) + "w{k}."
+        | PoolLink k => "rg_pool.{k}"
+        | Unlaid _ => "rg_unlaid"
+
+-- The bytes after the start of the data where the value lies: a block of the pool lies after its
+-- count of holders. A word layout could not lay reaches no back end (the verifier of L refuses it);
+-- its symbol names nothing, so a link given it refuses the program.
+fn :: link offset LinkName => Int
+      link offset l =  l ->
+        | FnLink _ => 0
+        | ClosureLink _ _ => 0
+        | LoopIn _ _ => 0
+        | PoolLink _ => word bytes
+        | Unlaid _ => 0
+
+-- The comparison of words of an order of the table.
+fn :: order cond OrderKind => CondOp
+      order cond k =  k ->
+        | OrderEq => IsEq
+        | OrderNe => IsNe
+        | OrderLt => IsLt
+        | OrderGt => IsGt
+        | OrderLe => IsLe
+        | OrderGe => IsGe
+
+-- The entry of the pool found for a constant, or the constant it lacks.
+fn :: pool link (Maybe Int) String => LinkName
+      pool link found what =  found ->
+        | Some k => PoolLink k
+        | Nothing => Unlaid what

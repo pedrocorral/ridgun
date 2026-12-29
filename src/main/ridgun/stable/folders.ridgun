@@ -9,6 +9,8 @@ module :: folders
 
 import strlib
 import io
+import common.compose
+import common.specs
 import driver.paths
 import console
 import pathnames
@@ -28,16 +30,16 @@ fn :: host ending => String
 -- Source and library files (ADR-0010): `.ridgun` and `.ridgunlib`; the names before 1.0.10, `.rg` and `.rglib`,
 -- are still read, after the new ones.
 fn :: is source file String => Bool
-      is source file name =  (ends with name ".ridgun") or (ends with name ".rg")
+      is source file name =  list any (source exts) (e => ends with name e)
 
 fn :: is library file String => Bool
-      is library file name =  (ends with name ".ridgunlib") or (ends with name ".rglib")
+      is library file name =  list any (library exts) (e => ends with name e)
 
 -- The source file of a path written without its ending: the one there, and `.ridgun` when there is none.
 fn :: source path of String => String
-      source path of stem =
-        | (is file (stem + ".rg")) and not (is file (stem + ".ridgun")) => stem + ".rg"
-        | otherwise => stem + ".ridgun"
+      source path of stem =  ((source exts) filter (e => is file (stem + e))) ->
+        | (e:_) => stem + e
+        | [] => stem + source ext
 
 -- The build definition of a folder.
 fn :: build file in String => String

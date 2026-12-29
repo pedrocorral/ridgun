@@ -14,9 +14,8 @@ module :: together
 import common.compose
 import common.map
 import middle.lower.mir
-import middle.lower.mprogram
 import back.lir.lir
-import back.lir.expansion
+import back.lir.renaming
 
 -- The functions, each of those named laid where it is called and not on its own.
 fn :: functions joined [MName] [LFn] => [LFn]
@@ -96,7 +95,5 @@ fn :: numbers raised LStmt Int Int => LStmt
         | otherwise => l map lists s (ss => ss map (x => numbers raised x labels slots))
 
 fn :: reach raised Reach Int => Reach
-      reach raised r n =  r ->
-        | AnyBlock => AnyBlock
-        | MadeBy k => MadeBy (k + n)
-        | BesideMade k => BesideMade (k + n)
+      reach raised (Reach (Some k) others) n =  Reach (Some (k + n)) (others map (j => j + n))
+      reach raised (Reach Nothing others) n =  Reach Nothing (others map (j => j + n))

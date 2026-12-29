@@ -1,0 +1,67 @@
+-- @tests TS-COMP-045
+-- aspect: result, neighbours, context, targets
+-- case: a module has two types that share `On` and `Shut`, with and without parts; the program has a type `Door` of its own with the same two words and one more type with `On`. Written after the word of the module and its type, a constructor is of that type of that module: as a value first, between and last among others, given to a function, with its parts, after a pipe, as a part of another, in a list and beside `==`; as a pattern alone, with its parts, as a part of another and in the arms of a match. Given as a function, and of a type with parameters, it has its own case
+-- source: FR-COMP-012 AC-3; FR-COMP-014 points 1 and 2; ADR-0028 rules 7 and 9; ASSUMPTIONS A97; FINDINGS E1053
+-- expect-output:
+--   On a 3
+--   b On 3 Shut
+--   yard on yard shut
+--   own on own 3 lamp 3
+--   rail 3 rail 4 x
+--   rail 3 rail 3 y
+--   some on some shut none
+--   [On, Shut] True False
+--   3 -3
+
+module :: yard
+
+type Door = Shut | On
+
+type Rail = On Int | Shut Int String
+
+module :: main
+
+import yard as y
+
+type Lamp = Off | On Int
+
+type Door = Shut Int | On
+
+fn :: lit Lamp => String
+      lit Lamp.Off =  "off"
+      lit (Lamp.On k) =  "lamp {k}"
+
+fn :: mine Door => String
+      mine Door.On =  "own on"
+      mine (Door.Shut k) =  "own {k}"
+
+fn :: said y.Door => String
+      said y.Door.On =  "yard on"
+      said y.Door.Shut =  "yard shut"
+
+fn :: told y.Rail => String
+      told (y.Rail.On k) =  "rail {k}"
+      told (y.Rail.Shut k w) =  "rail {k} {w}"
+
+fn :: within (Maybe y.Door) => String
+      within (Some y.Door.On) =  "some on"
+      within (Some y.Door.Shut) =  "some shut"
+      within Nothing =  "none"
+
+fn :: held y.Rail => Int
+      held g =  (g) ->
+        | y.Rail.On k => k
+        | y.Rail.Shut k _ => 0 - k
+
+fn :: main => ()
+      main =
+        n = 2 + (list len (cli args))
+        echo y.Door.On "a" n
+        echo "b" y.Door.On n y.Door.Shut
+        echo (said y.Door.On) (said y.Door.Shut)
+        echo (mine Door.On) (mine (Door.Shut n)) (lit (Lamp.On n))
+        echo (told (y.Rail.On n)) (told (y.Rail.Shut (n + 1) "x"))
+        echo (told (n -> y.Rail.On)) (told (n -> y.Rail.Shut "y"))
+        echo (within (Some y.Door.On)) (within (Some y.Door.Shut)) (within Nothing)
+        echo [y.Door.On, y.Door.Shut] (y.Door.On == y.Door.On) (y.Door.On == y.Door.Shut)
+        echo (held (y.Rail.On n)) (held (y.Rail.Shut n "z"))

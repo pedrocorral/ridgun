@@ -16,6 +16,7 @@
 -- (tests/runtime/run-struct.sh measures its growth).
 import common.compose
 import tools.structure
+import readout
 
 fn :: check Bool String => Int
       check True _ =  0

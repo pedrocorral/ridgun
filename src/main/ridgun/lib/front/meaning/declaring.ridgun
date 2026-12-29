@@ -27,23 +27,11 @@ import front.meaning.core
 import front.meaning.locals
 import front.meaning.reader
 import front.meaning.results
+import front.meaning.signing
 
 -- A row of a function: its number, its declaration, the items it writes, in the order written (3b
 -- holds them the last written first: the order of the clauses is the order they are tried).
 type FnRow = fnrow_sym: Int, fnrow_decl: Decl, fnrow_items: [SItem]
-
-fn :: function rows Rows (KeyMap Int [SItem]) Int [FnRow] => [FnRow]
-      function rows r ls k acc =
-        | k >= (rows_next r) => list reverse acc
-        | otherwise => function rows r ls (k + 1) (row of function r ls k acc)
-
--- Row k before those given, when it is of a function of the source.
-fn :: row of function Rows (KeyMap Int [SItem]) Int [FnRow] => [FnRow]
-      row of function r ls k acc =  (decl at r (Sym k)) ->
-        | Some d => (decl_written d) ->
-          | WrittenFn => [FnRow k d (list reverse (key map group ls k))] :: acc
-          | otherwise => acc
-        | Nothing => acc
 
 -- The trie of the names of each section, made once (`section trie`).
 fn :: section trie put (KeyMap Int Trie) Templates (KeyMap Int [SharedName]) (Int, Scope) => KeyMap Int Trie
@@ -52,8 +40,8 @@ fn :: section trie put (KeyMap Int Trie) Templates (KeyMap Int [SharedName]) (In
 -- The variables of the signature of a function, closed: a type written in a clause names those of
 -- its signature (ASSUMPTIONS A103); a function with no signature has none.
 fn :: clause vars (Maybe Signature) => Vars
-      clause vars (Some sg) =  Vars (sign_vars sg) (sig_vars (sign_sig sg)) True MapEmpty []
-      clause vars Nothing =  Vars MapEmpty 0 True MapEmpty []
+      clause vars (Some sg) =  Vars (sign_vars sg) (sig_vars (sign_sig sg)) True MapEmpty
+      clause vars Nothing =  Vars MapEmpty 0 True MapEmpty
 
 -- A clause as written: the row left of `=`, the body, the number of the declaration of the function
 -- it is written under (0 for the first signature, 1 for the one written again, …) and the place of
@@ -137,11 +125,6 @@ fn :: arm ctors NArm [Callee] => [Callee]
       arm ctors a group =  (arm ctor a) ->
         | Some c => [c] :: group
         | Nothing => group
-
--- The symbols a callee may be: one, or those among which the scope did not choose.
-fn :: callee candidates Callee => [Sym]
-      callee candidates (CallOne s) =  [s]
-      callee candidates (CallAmong ss) =  ss
 
 -- Whether an earlier declaration names a constructor the callee may be: a callee the scope did not
 -- choose among is named when any of its symbols is, for the clause may take that one.

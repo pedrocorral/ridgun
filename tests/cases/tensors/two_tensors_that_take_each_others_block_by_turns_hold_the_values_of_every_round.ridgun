@@ -1,0 +1,79 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours
+-- case: what an element says of the block it lies in holds for one run of its loop: two tensors each written over the other's last value by turns, a table multiplied by itself round after round, whose block is let go and taken again, two tensors made in one loop from two that end there, and a tensor written that may be the one it is read from, at sizes under, at and over a register
+-- source: FR-COMP-031 points 7 and 16; design 16 R9
+-- expect-output:
+--   1 144 89
+--   7 1008 623
+--   64 9216 5696
+--   1000 144000 89000
+--   1 1 1
+--   512 8 32768
+--   19683 27 14348907
+--   1 7 -3
+--   33 231 -99
+--   1000 7000 -3000
+--   [8, 8, 8, 8, 8, 8, 8, 8, 8] [14, 14, 14, 14, 14, 14, 14, 14, 14]
+
+fn :: turns Int Tensor[Int * n] Tensor[Int * n] => Tensor[Int * n] Tensor[Int * n]
+      turns k a b =
+        | k == 0 => (a, b)
+        | otherwise =>
+          c = a_i + b_i
+          turns (k - 1) c a
+
+fn :: powers Int Tensor[Int * n * n] Tensor[Int * n * n] => Tensor[Int * n * n]
+      powers k p q =
+        | k == 0 => p
+        | otherwise => powers (k - 1) (p_ij @ q_jk) q
+
+fn :: both ways Tensor[Int * n] Tensor[Int * n] => Tensor[Int * n] Tensor[Int * n]
+      both ways a b =
+        s = a_i + b_i
+        d = a_i - b_i
+        (s, d)
+
+fn :: added to Tensor[Int * n] Tensor[Int * n] => ()
+      added to a b =
+        b_i = a_i + b_i
+
+fn :: turned Int => ()
+      turned n =
+        a = Tensor[Int * n] with 1
+        b = Tensor[Int * n] with 0
+        x, y = turns 11 a b
+        echo n (tensor sum x) (tensor sum y)
+
+fn :: raised Int Int => ()
+      raised n k =
+        p = Tensor[Int * n * n] with 1
+        q = Tensor[Int * n * n] with 1
+        r = powers k p q
+        echo (r_(0, 0)) (n) (tensor sum r)
+
+fn :: parted by Int => ()
+      parted by n =
+        a = Tensor[Int * n] with 2
+        b = Tensor[Int * n] with 5
+        s, d = both ways a b
+        echo n (tensor sum s) (tensor sum d)
+
+fn :: main => ()
+      main =
+        turned 1
+        turned 7
+        turned 64
+        turned 1000
+        raised 1 3
+        raised 8 3
+        raised 27 3
+        parted by 1
+        parted by 33
+        parted by 1000
+        e = Tensor[Int * 9] with 7
+        g = Tensor[Int * 9] with 1
+        added to g e
+        first = tensor to list e
+        h = Tensor[Int * 9] with 7
+        added to h h
+        echo first (tensor to list h)

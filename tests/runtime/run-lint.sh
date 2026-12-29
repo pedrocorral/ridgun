@@ -9,7 +9,7 @@
 #   targets:   the unit checks on LLVM (x86_64-linux) and on the pure x86-64 encoder (x86_64-elf);
 #   context:   the compiler itself (src/main/ridgun/lib, ridgunc/main.ridgun and stable): every finding is one that tests/known-lint.txt
 #              holds by the rule, the folder and what it is of, and every line of the list is found; no version of the list is
-#              longer than the one before (tests/runtime/known.py; FINDINGS E76, E990, E992, E993, E995, E1001);
+#              longer than the one before (tests/runtime/known.py; FINDINGS E76, E990, E992, E993, E994, E995, E1001);
 #   errors:    a tree with an import to the right is refused with the file, line and column, status 1;
 #              a line without `--root` is refused with the form of the command, status 2;
 #   speed:     n lines of items, each with a call that acts, are linted in time that grows as n,

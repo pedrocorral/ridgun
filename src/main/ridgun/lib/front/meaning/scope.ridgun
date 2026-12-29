@@ -18,10 +18,10 @@ module :: scope
 import common.id
 import common.span
 import common.map
-import common.builtins
 import common.diag
 import common.compose
 import common.graph
+import common.specs
 import front.meaning.symbols
 import front.meaning.core
 import front.meaning.files
@@ -32,15 +32,21 @@ import front.meaning.template
 type Tier = TierOwn | TierDirect | TierExported | TierBuiltin
 
 -- The scope of a section: the tier of each module it sees, by the number of the module; the module
--- each word in front of a name names, and how many modules it sees; what each of those modules
+-- each word in front of a name names (several when two of its imports have one word), and how many modules it sees; what each of those modules
 -- reaches, itself and what it offers with `export` to the end (ADR-0031 rule 6). The templates of
 -- the program are one value beside the scopes (`trie for`).
-type Scope = scope_tiers: KeyMap Int Tier, scope_seen: KeyMap Int (), scope_words: KeyMap String Int, scope_count: Int, scope_reach: KeyMap Int Outlook
+type Scope = scope_tiers: KeyMap Int Tier, scope_seen: KeyMap Int (), scope_words: KeyMap String [Int], scope_count: Int, scope_reach: KeyMap Int Outlook
 
 -- What 3c knows of the program while it makes the scopes: the imports by their place, the number
 -- of each file by its path, the module of each file, the imports of each module, the modules each
 -- module offers with `export`.
-type Known = known_imports: KeyMap String Imported, known_files: KeyMap String Int, known_modules: KeyMap Int (Sym, Bool), known_brought: KeyMap Int [Brought], known_offers: KeyMap Int [Sym], known_outlooks: KeyMap Int Outlook
+type Known =
+  known_imports: KeyMap String Imported
+  known_files: KeyMap String Int
+  known_modules: KeyMap Int (Sym, Bool)
+  known_brought: KeyMap Int [Brought]
+  known_offers: KeyMap Int [Sym]
+  known_outlooks: KeyMap Int Outlook
 
 -- The modules a section or a module sees: the tier of each, the set of them, and how many. A module
 -- keeps the nearest tier it is put with (`outlook put`).
@@ -55,13 +61,18 @@ type Numbered = numbered_node: KeyMap Int Int, numbered_module: KeyMap Int Int, 
 -- The scope of every section, by its number, and what was said of the imports and the exports.
 fn :: scopes of [Loaded] Rows => Out Diag (KeyMap Int Scope)
       scopes of files r =
-        k0 = Known (imports by place files) (numbers by path files) (file modules r) (brought by module r) MapEmpty MapEmpty
-        offers = offers of r k0
-        k1 = k0 with known_offers = value offers
-        k = k1 with known_outlooks = outlooks of k1
-        made = (sections in order r) map (sec => section scope r k sec)
-        scopes = made fold (acc o => put acc (value o)) MapEmpty
-        faults ((sayings offers) :: (made fold (acc o => acc :: (sayings o)) []) :: (names led by modules r scopes 0 [])) scopes
+        k = Known (imports by place files) (numbers by path files) (file modules r) (brought by module r) MapEmpty MapEmpty
+        (offers of r k) then (offers => scopes offered r (k with known_offers = offers))
+
+-- The scopes, when the modules each module offers are known.
+fn :: scopes offered Rows Known => Out Diag (KeyMap Int Scope)
+      scopes offered r k =
+        seen = k with known_outlooks = outlooks of k
+        (gather ((sections in order r) map (sec => section scope r seen sec))) then (made => scopes named r (made fold (acc ns => put acc ns) MapEmpty))
+
+-- The scope of each section, once what each module offers is known.
+fn :: scopes named Rows (KeyMap Int Scope) => Out Diag (KeyMap Int Scope)
+      scopes named r scopes =  faults (names led by modules r scopes 0 []) scopes
 
 fn :: put (KeyMap Int Scope) (Int, Scope) => KeyMap Int Scope
       put acc (n, s) =  key map put acc n s
@@ -132,16 +143,16 @@ fn :: import at Known Brought => Maybe Imported
 -- The modules each module offers with `export`: an export names a module as an import of its
 -- module writes it (FR-COMP-032 point 2); one that names no import of its module is said.
 fn :: offers of Rows Known => Out Diag (KeyMap Int [Sym])
-      offers of r k =  (sections in order r) fold (acc ns => section offers r k acc ns) (faults [] MapEmpty)
+      offers of r k =  (sections in order r) fold (acc ns => acc then (o => section offers r k o ns)) (plain MapEmpty)
 
-fn :: section offers Rows Known (Out Diag (KeyMap Int [Sym])) (Int, Section) => Out Diag (KeyMap Int [Sym])
-      section offers r k acc (_, sec) =  (section_offered sec) fold (o x => offer one r k sec o x) acc
+fn :: section offers Rows Known (KeyMap Int [Sym]) (Int, Section) => Out Diag (KeyMap Int [Sym])
+      section offers r k offers (_, sec) =  (section_offered sec) fold (acc x => acc then (o => offer one r k sec o x)) (plain offers)
 
-fn :: offer one Rows Known Section (Out Diag (KeyMap Int [Sym])) Offered => Out Diag (KeyMap Int [Sym])
-      offer one r k sec acc x =  (offered module r k (section_module sec) x) ->
-        | NamedModule m => faults (sayings acc) (offer put (value acc) (section_module sec) m)
-        | NamedPrelude => acc
-        | NamedNone => faults ([no offer x] :: (sayings acc)) (value acc)
+fn :: offer one Rows Known Section (KeyMap Int [Sym]) Offered => Out Diag (KeyMap Int [Sym])
+      offer one r k sec o x =  (offered module r k (section_module sec) x) ->
+        | NamedModule m => plain (offer put o (section_module sec) m)
+        | NamedPrelude => plain o
+        | NamedNone => faults [no offer x] o
 
 fn :: offer put (KeyMap Int [Sym]) Sym Sym => KeyMap Int [Sym]
       offer put acc (Sym m) to =  key map grouped acc m to
@@ -277,14 +288,14 @@ fn :: section scope Rows Known (Int, Section) => Out Diag (Int, Scope)
         direct = named fold (acc nb => direct of acc nb) []
         offered = outlook union (direct map (m => outlook of k m))
         put = ([(sym number (section_module sec), TierOwn)] :: (direct map (m => (sym number m, TierDirect))) :: ((builtin modules r (section_sees sec)) map (m => (sym number m, TierBuiltin)))) fold (acc p => outlook put acc p) offered
-        words = named fold (acc nb => word put r acc nb) (module word put r MapEmpty (section_module sec) Nothing)
+        words = own word put r (section_module sec) (named fold (acc nb => word put r acc nb) MapEmpty)
         said = (list take named (list len (section_brought sec))) fold (acc nb => brought said acc nb) []
-        reach = (key map pairs words) fold (acc p => reach put k acc p) MapEmpty
+        reach = (flat ((key map pairs words) map (p => second of pair p))) fold (acc m => reach put k acc m) MapEmpty
         faults said (n, Scope (outlook_tiers put) (outlook_seen put) words (outlook_count put) reach)
 
 -- What the module a word names reaches: the module, and the modules it offers to the end.
-fn :: reach put Known (KeyMap Int Outlook) (String, Int) => KeyMap Int Outlook
-      reach put k acc (_, m) =  key map put acc m (outlook put (outlook of k (Sym m)) (m, TierOwn))
+fn :: reach put Known (KeyMap Int Outlook) Int => KeyMap Int Outlook
+      reach put k acc m =  key map put acc m (outlook put (outlook of k (Sym m)) (m, TierOwn))
 
 -- An import of a section with the module it names, and where stage 3a found the module when the
 -- project cannot see it (a package build.ridgun does not list): the text said when it names none.
@@ -314,27 +325,31 @@ fn :: offers by Known Sym => [Sym]
         | Some ms => ms
         | Nothing => []
 
--- The modules every scope ends with: the built-ins of every program and the prelude; in the file of the runtime library,
--- also the built-ins and the modules only the library may name (`RowSeen`).
-fn :: builtin modules Rows RowSeen => [Sym]
-      builtin modules r SeenByLibrary =  [registry module SeenByAll, registry module SeenByLibrary] :: (library modules r)
-      builtin modules r SeenByAll =  [registry module SeenByAll] :: ((library modules r) filter (m => not (list contains (rows_library r) m)))
-
 -- The word of an import: its alias, else the name of the module it names.
-fn :: word put Rows (KeyMap String Int) BroughtModule => KeyMap String Int
-      word put r acc (BroughtModule b (NamedModule m) _) =  module word put r acc m (brought_alias b)
+fn :: word put Rows (KeyMap String [Int]) BroughtModule => KeyMap String [Int]
+      word put r acc (BroughtModule b (NamedModule m) _) =  (import word r m (brought_alias b)) fold (t w => word leading t w m) acc
       word put _ acc _ =  acc
 
-fn :: module word put Rows (KeyMap String Int) Sym (Maybe String) => KeyMap String Int
-      module word put r acc (Sym m) Nothing =  (decl at r (Sym m)) ->
-        | Some d => named word acc (decl_words d) m
-        | Nothing => acc
-      module word put _ acc (Sym m) (Some alias) =  text map put acc alias m
+fn :: import word Rows Sym (Maybe String) => [String]
+      import word _ _ (Some alias) =  [alias]
+      import word r m Nothing =  own words r m
 
--- The words of a module name it; the module of the built-ins has none.
-fn :: named word (KeyMap String Int) [Slot] Int => KeyMap String Int
-      named word acc [] _ =  acc
-      named word acc words m =  text map put acc (slots as text words) m
+-- The words of a module as they are written before a name; the module of the built-ins has none.
+fn :: own words Rows Sym => [String]
+      own words r m =  (row slots r m) ->
+        | [] => []
+        | ws => [slots as text ws]
+
+-- One more module a word names: once, however many imports name it.
+fn :: word leading (KeyMap String [Int]) String Sym => KeyMap String [Int]
+      word leading acc w (Sym m) =  (text map find acc w) ->
+        | Some ms and list contains ms m => acc
+        | Some ms => text map put acc w (ms :: [m])
+        | Nothing => text map put acc w [m]
+
+-- The words of the section's own module, which name it where none of its imports has them: its names need no word.
+fn :: own word put Rows Sym (KeyMap String [Int]) => KeyMap String [Int]
+      own word put r m acc =  ((own words r m) filter (w => (text map find acc w) == Nothing)) fold (t w => word leading t w m) acc
 
 -- ── Names led by a module ─────────────────────────────────────
 
@@ -399,7 +414,7 @@ fn :: section trie Templates (KeyMap Int [SharedName]) Scope => Trie
       section trie t shared s =
         seen = flat ((key map pairs (scope_tiers s)) map (mt => ranked names shared mt))
         near = seen fold (acc x => nearest put acc x) MapEmpty
-        seen alike t (TrieSight (scope_seen s) (scope_count s) (seen fold (acc x => farther put acc near x) MapEmpty))
+        seen alike t (TrieSight (scope_seen s) (scope_count s) (AllBut (seen fold (acc x => farther put acc near x) MapEmpty)))
 
 -- The symbols of a group a nearer tier of the scope hides: a body sees a name in the first tier that
 -- has it (ADR-0031 rule 1), whatever template each tier gives it. A module that declares its own
@@ -434,38 +449,28 @@ fn :: farther put (KeyMap Int ()) (KeyMap Int Int) RankedName => KeyMap Int ()
 -- the first tier that has it (`declarations of`) is the whole rule there; a section reads the names
 -- of a body through `section trie`.
 fn :: trie for Templates Scope (Maybe Sym) => Trie
-      trie for t s Nothing =  seen alike t (TrieSight (scope_seen s) (scope_count s) MapEmpty)
+      trie for t s Nothing =  seen alike t (TrieSight (scope_seen s) (scope_count s) (AllBut MapEmpty))
       trie for t s (Some (Sym m)) =  (key map find (scope_reach s) m) ->
-        | Some o => seen alike t (TrieSight (outlook_seen o) (outlook_count o) MapEmpty)
-        | Nothing => seen alike t (TrieSight (key map put MapEmpty m ()) 1 MapEmpty)
+        | Some o => seen alike t (TrieSight (outlook_seen o) (outlook_count o) (AllBut MapEmpty))
+        | Nothing => seen alike t (TrieSight (key map put MapEmpty m ()) 1 (AllBut MapEmpty))
 
 -- The type a local alias stands for (FR-COMP-012 point 2): the one its words name in the scope of its section. Nothing when there is none.
-fn :: alias target Rows Scope Decl => Maybe Sym
+fn :: alias target Rows Scope Decl => Led Sym
       alias target r s d =  (decl_written d) ->
-        | WrittenAlias ws => (last apart ws) ->
+        | WrittenAlias written => (last apart written) ->
           | Some (mods, w) => (module of word r s mods) ->
-            | Some m => decl keyed r (declared key "t" m [Word w])
-            | Nothing => Nothing
-          | Nothing => Nothing
-        | WrittenFn => Nothing
-        | WrittenType _ _ _ => Nothing
-        | WrittenParts _ => Nothing
-        | WrittenRecord _ => Nothing
-        | WrittenRow _ => Nothing
-        | WrittenMember _ => Nothing
-        | WrittenField _ => Nothing
-        | WrittenModule => Nothing
-
--- The constructor of each type that has the name of the type, the first of its rows, by the number of the type.
-fn :: ctors of own name Rows => KeyMap Int Sym
-      ctors of own name r =  (int range 0 (rows_next r) []) fold (acc k => own name noted r acc k (decl at r (Sym k))) MapEmpty
-
--- The table with row k, when it is such a constructor and its type has none yet.
-fn :: own name noted Rows (KeyMap Int Sym) Int (Maybe Decl) => KeyMap Int Sym
-      own name noted r acc k (Some d) =  (decl_kind d, decl_owner d) ->
-        | (IsCtor, OwnerSym (Sym t)) and not (key map has acc t) and (row slots r (Sym t)) == (decl_words d) => key map put acc t (Sym k)
-        | otherwise => acc
-      own name noted _ acc _ Nothing =  acc
+            | LedTo m => module led (decl worded r KeyType m [Word w])
+            | LedTwice ws => LedTwice ws
+            | NotLed => NotLed
+          | Nothing => NotLed
+        | WrittenFn => NotLed
+        | WrittenType _ _ _ => NotLed
+        | WrittenParts _ => NotLed
+        | WrittenRecord _ => NotLed
+        | WrittenRow _ => NotLed
+        | WrittenMember _ => NotLed
+        | WrittenField _ => NotLed
+        | WrittenModule => NotLed
 
 -- The templates of the types, in the order of the rows, then those of their local aliases: the template
 -- of a type is its name, whole at 3b, and stage 3d reads the names of types by them. Every other row
@@ -489,34 +494,70 @@ fn :: type name Int (Maybe Decl) => [NameRow]
 fn :: alias names Rows (KeyMap Int Scope) SymKind (Sym => Maybe Sym) (Sym => [Slot]) => [NameRow]
       alias names r scopes role meant slots =  (int range 0 (rows_next r) []) fold (acc k => acc :: (alias name r scopes role meant slots (decl at r (Sym k)))) []
 
+-- The row an alias adds to the names of its kind: its own words, with the holes of the name it stands for.
 fn :: alias name Rows (KeyMap Int Scope) SymKind (Sym => Maybe Sym) (Sym => [Slot]) (Maybe Decl) => [NameRow]
       alias name r scopes role meant slots (Some d) =  (decl_written d, key map find scopes (decl_section d)) ->
         | (WrittenAlias _, Some s) and (decl_kind d) == role => (alias target r s d) ->
-          | Some t => (meant t) ->
+          | LedTo t => (meant t) ->
             | Some aim => name entered aim role (decl_module d) ((decl_words d) :: ((slots aim) filter (w => slot is hole w)))
             | Nothing => []
-          | Nothing => []
+          | LedTwice _ => []
+          | NotLed => []
         | otherwise => []
       alias name _ _ _ _ _ Nothing =  []
 
--- The template a symbol's row writes.
-fn :: row slots Rows Sym => [Slot]
-      row slots r s =  (decl at r s) ->
-        | Some d => decl_words d
-        | Nothing => []
+-- What the words before a name lead to: one thing; several modules that have those words, given; or nothing.
+type Led A = LedTo A | LedTwice [String] | NotLed
 
--- The module a word in front of a name names in the scope, if any.
-fn :: module of word Rows Scope [String] => Maybe Sym
-      module of word r s ws =  (text map find (scope_words s) (str join ws " ")) ->
-        | Some m => Some (Sym m)
-        | Nothing => program module r ws
+-- The module the words in front of a name lead to in the scope, else in the program.
+fn :: module of word Rows Scope [String] => Led Sym
+      module of word r s ws =  (module in sight s ws) ->
+        | NotLed => module led (program module r ws)
+        | found => found
 
--- A module of the program by its words: from another module its names are written with its word in
--- front, where no import of the section brings it (FR-COMP-012 point 3).
-fn :: program module Rows [String] => Maybe Sym
-      program module r ws =  (module line of (str join ws "/")) ->
-        | ModNotWords => Nothing
-        | line => decl keyed r (module key line)
+-- The module of those the section sees that its words name.
+fn :: module in sight Scope [String] => Led Sym
+      module in sight s ws =  (text map find (scope_words s) (str join ws " ")) ->
+        | Some (m:[]) => LedTo (Sym m)
+        | Some _ => LedTwice ws
+        | Nothing => NotLed
+
+fn :: module led (Maybe Sym) => Led Sym
+      module led (Some m) =  LedTo m
+      module led Nothing =  NotLed
+
+-- Why the words before a name lead to nothing.
+--   SeveralModules ws      they name two modules: no order of the imports chooses
+--   NoModuleBefore ws      a path with dots, `ws` its pieces, that names no module, constructor or function
+--   SeveralTypes w         a word before a constructor names two types of one tier
+--   NoConstructorOf w q cs `w.q`, where w is no module seen here and no constructor of a type w reads from q; `cs`: those the types w seen here have
+--   NoNameAfter ws hint    the words of a module with no name of it after them, and what more is known
+type Misled = SeveralModules [String] | NoModuleBefore [String] | SeveralTypes String | NoConstructorOf String String [String] | NoNameAfter [String] (Maybe String)
+
+-- That, said where the words are written.
+fn :: misled said Misled Span => Diag
+      misled said (SeveralModules ws) at =  error at ErrVisibility at "" "'{str join ws "."}' is more than one of the modules this one uses; {told apart by}"
+      misled said (NoModuleBefore ws) at =  error at ErrVisibility at "" ("'{str join ws "."}': " + dotted said + "; the pieces before its last two name no module")
+      misled said (SeveralTypes w) at =  error at ErrVisibility at "" "'{w}' is more than one of the types this file sees; write the module first, as in 'module.{w}', or {told apart by}"
+      misled said (NoConstructorOf w q (c:cs)) at =  error at ErrVisibility at "" "the type '{w}' has no constructor '{q}': it has {some listed ([c] :: cs) (x => in quotes x) ", "}"
+      misled said (NoConstructorOf w q []) at =  error at ErrVisibility at "" ("'{w}.{q}': no module '{w}' is seen here and no constructor of a type '{w}' reads from '{q}': " + dotted said)
+      misled said (NoNameAfter ws hint) at =
+        m = str join ws " "
+        further = str join (maybe list hint) ""
+        error at ErrVisibility at "" "'{m}' is a module, and no name of '{m}' reads from what follows it: a name of the module after its word, or an operator of the module after its first operand (ADR-0028 rules 4 to 6){further}"
+
+-- What tells apart two imports of one word (ADR-0028 rule 6).
+fn :: told apart by => String
+      told apart by =  "import one of them `as` a word of its own"
+
+-- The declarations a reading ends on: of the kinds asked, by the tiers of the scope; or, after a type written with a dot, the constructors
+-- of that type, of every tier: a constructor written with its type is that one, wherever a nearer tier has a name of the same words
+-- (FR-COMP-045 point 7); none is said at its place.
+fn :: looked up Rows Lookup Scope TrieEnd [SymKind] Span => Out Diag Callee
+      looked up r (Lookup t AnyOwner) s e kinds sp =  declarations of r t s e kinds sp
+      looked up r (Lookup t (OwnedBy o w q)) _ e _ sp =  (constructors at t e) ->
+        | [] => faults [misled said (none so named r t o w q) sp] (CallAmong [])
+        | ps => chosen r ps sp
 
 -- The declarations of a name where a walk of trie t ended: of the kinds the reader takes, of the
 -- modules the trie sees, in the first tier that has one.
@@ -524,10 +565,13 @@ fn :: program module Rows [String] => Maybe Sym
 -- several types, fields of several records), else two declarations of one name in one tier: said
 -- at the name (ADR-0031 rule 4).
 fn :: declarations of Rows Trie Scope TrieEnd [SymKind] Span => Out Diag Callee
-      declarations of r t s e kinds sp =
+      declarations of r t s e kinds sp =  chosen r (nearest declared t s e kinds) sp
+
+fn :: nearest declared Trie Scope TrieEnd [SymKind] => [Placed]
+      nearest declared t s e kinds =
         here = own kind first ((seen ends t e) filter (p => wanted kind kinds (placed_kind p)))
         first = tier order fold (acc tier => first tier s here tier acc) []
-        chosen r (tiered or named first here) sp
+        tiered or named first here
 
 -- Fields are names of their own kind (ADR-0031 rule 5): where the kinds asked hold a function or a
 -- constructor of the words, a field of those words is not the name; the field is read by `x.f`.
@@ -543,32 +587,40 @@ fn :: tiered or named [Placed] [Placed] => [Placed]
       tiered or named [] here =  here
       tiered or named first _ =  first
 
--- The constructors a reading ends on whose type is named `w`, of every tier: a constructor written
--- with its type is that one, wherever a nearer tier has a name of the same words (FR-COMP-045
--- point 7); none is said at its place.
-fn :: constructors of type Trie Rows String String TrieEnd Span => Out Diag Callee
-      constructors of type t r w q e sp =  ((seen ends t e) filter (p => (placed_kind p) == IsCtor and owned by type r w (placed_sym p))) ->
-        | [] => faults [no constructor of type w q sp] (CallAmong [])
-        | ps => chosen r ps sp
-
-fn :: no constructor of type String String Span => Diag
-      no constructor of type w q at =  error at ErrVisibility at "" ("'{w}.{q}': no module '{w}' is seen here and no constructor of a type '{w}' reads from '{q}': " + dotted said)
-
 -- What a name written with dots is, said after each fault of one (FR-COMP-032 point 1).
 fn :: dotted said => String
       dotted said =  "a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`)"
 
--- Whether the row `s` is a constructor of a type named `w`.
-fn :: owned by type Rows String Sym => Bool
-      owned by type r w s =  (decl at r s) ->
-        | Some d => type of owner r w (decl_owner d)
-        | Nothing => False
+-- The type a word written before a dot names, among the templates `types` of the types: in the module given, or by the tiers of the scope, as the
+-- word of any type is read. It is not said here, for the words may name no type at all.
+fn :: type led Templates Scope (Maybe Sym) String => Led Sym
+      type led types s m w =
+        t = trie for types s m
+        (flat ((maybe list (type end t w)) map (e => nearest declared t s e [IsType]))) ->
+          | [] => NotLed
+          | p:[] => LedTo (placed_sym p)
+          | otherwise => LedTwice [w]
 
-fn :: type of owner Rows String Owner => Bool
-      type of owner r w (OwnerSym t) =  (decl at r t) ->
-        | Some d => (decl_words d) == [Word w]
-        | Nothing => False
-      type of owner _ _ _ =  False
+-- Where a constructor written with its type is read: among the constructors `owned` of the type the word w names and no other, of every tier; its
+-- operands are written by the scope, as they are everywhere. So where the name ends and how many of its
+-- holes are open is said by that type, whatever other type has the word (FR-COMP-045 point 7).
+fn :: lookup of type (Led [Sym]) String String Trie => Lookup
+      lookup of type owned w q t =
+        them = (ctors led owned) fold (acc s => key map put acc (sym number s) ()) MapEmpty
+        Lookup (t with trie_sight = ((trie_sight t) with tsg_shown = Only them)) (OwnedBy owned w q)
+
+fn :: ctors led (Led [Sym]) => [Sym]
+      ctors led (LedTo ss) =  ss
+      ctors led (LedTwice _) =  []
+      ctors led NotLed =  []
+
+-- Why a word after a type reads nothing: the constructors that type has, of the modules the trie sees, in the order they are declared; or that
+-- its own word names several types, or none.
+fn :: none so named Rows Trie (Led [Sym]) String String => Misled
+      none so named r t owned w q =  owned ->
+        | LedTo ss => NoConstructorOf w q (flat ((list reverse ss) map (s => (maybe list (decl at r s)) filter (d => sees module t (decl_module d)) map (d => str join (slot words (decl_words d) []) " "))))
+        | LedTwice _ => SeveralTypes w
+        | NotLed => NoConstructorOf w q []
 
 fn :: wanted kind [SymKind] SymKind => Bool
       wanted kind ks k =  list len (ks filter (x => x == k)) > 0
@@ -590,24 +642,23 @@ fn :: chosen Rows [Placed] Span => Out Diag Callee
       chosen _ (p:[]) _ =  faults [] (CallOne (placed_sym p))
       chosen r (p:ps) sp =
         | shared kind (p:ps) => faults [] (CallAmong ((p:ps) map (x => placed_sym x)))
-        | otherwise => faults [error at ErrVisibility sp "" "'{placed words r p}' is in more than one of the modules this one uses; write the module first, as in 'module.{placed words r p}'"] (CallAmong ((p:ps) map (x => placed_sym x)))
+        | otherwise => faults [error at ErrVisibility sp "" "'{placed words r p}' is in more than one of the modules this one uses; write the module first, as in 'module.{placed words r p}'{alike said r (p:ps)}"] (CallAmong ((p:ps) map (x => placed_sym x)))
 
--- The words of the name a declaration has, as a program writes them.
-fn :: placed words Rows Placed => String
-      placed words r p =  str join (slot words (words of sym r (placed_sym p)) []) " "
+-- Modules of one word are not told apart by it: then the message goes on with what does.
+fn :: alike said Rows [Placed] => String
+      alike said r ps =
+        | word shared (flat (ps map (p => own words r (placed_module p)))) => " (" + (told apart by) + ", when they have the same word)"
+        | otherwise => ""
+
+fn :: word shared [String] => Bool
+      word shared ws =  list any ws (w => (list len (ws filter (x => x == w))) > 1)
 
 -- Constructors and fields may share a name; functions and types may not.
 fn :: shared kind [Placed] => Bool
       shared kind ps =  list len (ps filter (p => (placed_kind p) == IsFn or (placed_kind p) == IsType or (placed_kind p) == IsModule)) == 0
 
--- Every module a file could import seen, none hidden: where no name of the scope reads, the names of the modules a
--- section does not see (FR-COMP-032 point 5). A module of the runtime library is none: no import names it.
-fn :: program trie Templates Rows => Trie
-      program trie t r =
-        seen = (key map pairs (rows_sections r)) fold (acc ns => module seen acc (second of pair ns)) MapEmpty
-        seen alike t (TrieSight seen (list len (key map pairs seen)) MapEmpty)
+-- Where the head of a segment is read: a trie, and what is written before a constructor with a
+-- dot (`Result.Ok`), when something is: the constructors of the type it names, the last first, with that word and the one after it.
+type Owned = AnyOwner | OwnedBy (Led [Sym]) String String
 
-fn :: module seen (KeyMap Int ()) Section => KeyMap Int ()
-      module seen acc sec =
-        | (section_sees sec) == SeenByLibrary => acc
-        | otherwise => key map put acc (sym number (section_module sec)) ()
+type Lookup = lookup_trie: Trie, lookup_owner: Owned

@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/lib/back/runtime/entries.ridgun
--- The table of the runtime entries the runtime (07, `back/runtime/entries`): one row for each entry,
+-- The table of the entries of the runtime (07, `back/runtime/entries`): one row for each entry,
 -- its name, what it does with the holder of each operand, the kind of its result, and whether it may wait, may take
 -- memory, and gives memory nobody else holds (16 R9). One entry does one operation (ADR-0032 rule
 -- 3): no operand is a code that chooses another. Every operand is given by value (16 R8). L names
@@ -26,18 +26,17 @@ import middle.lower.reals
 import front.meaning.types
 import front.meaning.symbols
 import front.meaning.declare
-import front.meaning.sigs
-import front.meaning.dump
+import front.meaning.signing
 
 -- What the result of an entry is: a word (any value of the language), or the address of a block the entry made.
 type EntryKind = EntryWord | EntryBlock
 
--- What an entry does with the holder of an operand: it leaves it to who calls (`HolderLeft`; what it keeps it gives a
--- holder of its own), or it takes it (`HolderTaken`; of a block of items, those of the items): the value goes into
+-- What an entry does with the holder of an operand: it leaves it to who calls (`HolderLeft`), and may make one more for what it
+-- keeps or gives (`HolderShared`: after the call the value may have two), or it takes it (`HolderTaken`; of a block of items, those of the items): the value goes into
 -- what the entry makes, or it is let go. The row says it from the rule stage 8 gives the holder by (`part take`,
 -- `element take`, the takes of a row of the registry), and the runtime does what the row says (tests/runtime/takes.py).
 -- A number of the machine, which is no value, has none (`NoHolder`): a count, a kind of element, a real in its 64 bits.
-type OperandHolder = NoHolder | HolderLeft | HolderTaken
+type OperandHolder = NoHolder | HolderLeft | HolderShared | HolderTaken
 
 -- What a way of taking an operand does with its holder.
 fn :: holder by Take => OperandHolder
@@ -57,8 +56,21 @@ type EntryRow = entry_name: String, entry_operands: [OperandHolder], entry_rest:
 type AfterCall = LeavesChanged | LeavesKept | NeverBack
 
 -- The table: the runtime entries layout, the calls of the compiler from `own base`, the rows of the
--- registry from `registry base`.
-type Entries = en_rows: KeyMap Int EntryRow, en_registry: Int
+-- registry from `registry base`; and the symbol of each in the object of the runtime, made once with the table.
+type Entries = en_rows: KeyMap Int EntryRow, en_symbols: KeyMap Int String
+
+-- An entry of the runtime, by the number of its row in the table: how L and the code of a program name it.
+type RuntimeSym = EntryAt Int
+
+fn :: place in table RuntimeSym => Int
+      place in table (EntryAt k) =  k
+
+-- The entry of a call the compiler makes itself, and that of a row of the registry, by their numbers.
+fn :: own entry Int => RuntimeSym
+      own entry k =  EntryAt (own base + k)
+
+fn :: registry entry Int => RuntimeSym
+      registry entry k =  EntryAt (registry base + k)
 
 -- ── The entries layout calls itself ──
 -- A block of n words with one holder; one more holder; one less, and at none the block is freed and
@@ -82,47 +94,91 @@ type Entries = en_rows: KeyMap Int EntryRow, en_registry: Int
 -- at its last use, told whether its first item was given a holder (16 R4). An item put before a list or after it,
 -- both given (16 R6). A tensor with the axes of a tuple: itself, or a new one on the same
 -- data (`TensorShaped`, FR-COMP-034 point 13).
+-- One holder less of a value: `DecValue`, which reads how many there are; of a value the build knows to have this one alone (16 R13), `EndValue`,
+-- which asks whether its block is the one of the pool that every value of no parts is, and `EndBlock`, of a type that has no such value.
 -- Beside a form written inline: one more holder of an `Int`, and one less, asked where its word is no number (`IncNumber`,
 -- `DecNumber`), and the block of a number of 64 bits its word does not hold (`BoxNumber`). They do what `IncValue`,
 -- `DecValue` and `ElementValue` do, which the straight code calls for any other value: an entry of their own, so that
 -- the straight code does not pay for the registers they keep.
-type LayoutCall = NewBlock | IncValue | DecValue | FreeBlock | NewList | RestOfList | EqualTexts | StopRun | TensorSized | CpuWord | TensorLike | ElementWord | ElementValue | ShapesDiffer | IndexOutside | TensorOfList | TensorShaped | RegionNew | RegionLike | RegionStacked | RegionRead | RegionWrite | RestTaken | ItemBefore | ItemAfter | IncNumber | DecNumber | BoxNumber | TensorOfValues | ListOwned | ListEnded | GetElem MElem | SetElem MElem | LiteralTensor MElem | ZerosTensor MElem | FilledTensor MElem | WidenTo MElem
+type LayoutCall = NewBlock
+                | IncValue
+                | DecValue
+                | EndValue
+                | EndBlock
+                | FreeBlock
+                | NewList
+                | RestOfList
+                | StopRun
+                | TensorSized
+                | CpuWord
+                | TensorLike
+                | ElementWord
+                | ElementValue
+                | ShapesDiffer
+                | IndexOutside
+                | TensorOfList
+                | TensorShaped
+                | RegionNew
+                | RegionLike
+                | RegionStacked
+                | RegionRead
+                | RegionWrite
+                | RestTaken
+                | ItemBefore
+                | ItemAfter
+                | IncNumber
+                | DecNumber
+                | BoxNumber
+                | TensorOfValues
+                | ListOwned
+                | ListEnded
+                | GetElem MElem
+                | SetElem MElem
+                | LiteralTensor MElem
+                | ZerosTensor MElem
+                | FilledTensor MElem
+                | WidenTo MElem
 
 -- The number of an entry in the table: those of every program first, then those of each
 -- kind of element (`elem calls`), in the order of the numbers of the kinds.
-fn :: entry number LayoutCall => Int
-      entry number c =  c ->
+fn :: entry number LayoutCall => RuntimeSym
+      entry number c =  EntryAt (place of call c)
+
+-- The place in the table of each entry layout calls itself; the entries of an element follow, by its kind.
+fn :: place of call LayoutCall => Int
+      place of call c =  c ->
         | NewBlock => 0
         | IncValue => 1
         | DecValue => 2
         | FreeBlock => 3
         | NewList => 4
         | RestOfList => 5
-        | EqualTexts => 6
-        | StopRun => 7
-        | TensorSized => 8
-        | CpuWord => 9
-        | TensorLike => 10
-        | ElementWord => 11
-        | ElementValue => 12
-        | ShapesDiffer => 13
-        | IndexOutside => 14
-        | TensorOfList => 15
-        | TensorShaped => 16
-        | RegionNew => 17
-        | RegionLike => 18
-        | RegionStacked => 19
-        | RegionRead => 20
-        | RegionWrite => 21
-        | RestTaken => 22
-        | ItemBefore => 23
-        | ItemAfter => 24
-        | IncNumber => 25
-        | DecNumber => 26
-        | BoxNumber => 27
-        | TensorOfValues => 28
-        | ListOwned => 29
-        | ListEnded => 30
+        | StopRun => 6
+        | TensorSized => 7
+        | CpuWord => 8
+        | TensorLike => 9
+        | ElementWord => 10
+        | ElementValue => 11
+        | ShapesDiffer => 12
+        | IndexOutside => 13
+        | TensorOfList => 14
+        | TensorShaped => 15
+        | RegionNew => 16
+        | RegionLike => 17
+        | RegionStacked => 18
+        | RegionRead => 19
+        | RegionWrite => 20
+        | RestTaken => 21
+        | ItemBefore => 22
+        | ItemAfter => 23
+        | IncNumber => 24
+        | DecNumber => 25
+        | BoxNumber => 26
+        | TensorOfValues => 27
+        | ListOwned => 28
+        | ListEnded => 29
+        | EndValue => 30
+        | EndBlock => 31
         | GetElem e => elem entry e 0
         | SetElem e => elem entry e 1
         | LiteralTensor e => elem entry e 2
@@ -138,12 +194,13 @@ fn :: elem entry MElem Int => Int
 fn :: entry row LayoutCall => EntryRow
       entry row c =  c ->
         | NewBlock => EntryRow "block_new" [NoHolder] False (Some EntryBlock) LeavesChanged
-        | IncValue => EntryRow "value_inc" [HolderLeft] False Nothing LeavesChanged
+        | IncValue => EntryRow "value_inc" [HolderShared] False Nothing LeavesChanged
+        | EndValue => EntryRow "value_end" [HolderTaken] False Nothing LeavesChanged
+        | EndBlock => EntryRow "value_own_end" [HolderTaken] False Nothing LeavesChanged
         | DecValue => EntryRow "value_dec" [HolderTaken] False Nothing LeavesChanged
         | FreeBlock => EntryRow "block_free" [HolderTaken] False Nothing LeavesChanged
         | NewList => EntryRow "list_new" [NoHolder] False (Some EntryBlock) LeavesChanged
         | RestOfList => EntryRow "list_rest" [HolderLeft] False (Some EntryWord) LeavesChanged
-        | EqualTexts => EntryRow "texts_equal" [HolderLeft, HolderLeft] False (Some EntryWord) LeavesChanged
         | StopRun => EntryRow "run_stops" [HolderLeft] False Nothing NeverBack
         | TensorSized => EntryRow "tensor_sized" [NoHolder, HolderLeft] False (Some EntryBlock) LeavesChanged
         | CpuWord => EntryRow "cpu_word" [NoHolder] False (Some EntryWord) LeavesChanged
@@ -165,7 +222,7 @@ fn :: entry row LayoutCall => EntryRow
         | ListEnded => EntryRow "list_ended" [HolderTaken, NoHolder] False Nothing LeavesChanged
         | ItemBefore => EntryRow "list_item_before" [HolderTaken, holder by (part take)] False (Some EntryWord) LeavesChanged
         | ItemAfter => EntryRow "list_item_after" [HolderTaken, holder by (part take)] False (Some EntryWord) LeavesChanged
-        | IncNumber => EntryRow "number_inc" [HolderLeft] False Nothing LeavesKept
+        | IncNumber => EntryRow "number_inc" [HolderShared] False Nothing LeavesKept
         | DecNumber => EntryRow "number_dec" [HolderTaken] False Nothing LeavesKept
         | BoxNumber => EntryRow "number_boxed" [NoHolder] False (Some EntryWord) LeavesKept
         | GetElem e => EntryRow "tensor_get_{element word e}" [HolderLeft, HolderLeft] False (Some EntryWord) LeavesChanged
@@ -173,11 +230,11 @@ fn :: entry row LayoutCall => EntryRow
         | LiteralTensor e => EntryRow "tensor_literal_{element word e}" [HolderLeft, holder by (element take e)] False (Some EntryBlock) LeavesChanged
         | ZerosTensor e => EntryRow "tensor_zeros_{element word e}" [HolderLeft] False (Some EntryBlock) LeavesChanged
         | FilledTensor e => EntryRow "tensor_filled_{element word e}" [holder by (element take e), HolderLeft] False (Some EntryBlock) LeavesChanged
-        | WidenTo e => EntryRow "at_width_{element word e}" [HolderLeft] False (Some EntryWord) (after width e)
+        | WidenTo e => EntryRow "at_width_{element word e}" [HolderShared] False (Some EntryWord) (after width e)
 
 -- The entries of the table that are not one for each kind of element, in the order of their numbers.
 fn :: plain layout calls => [LayoutCall]
-      plain layout calls =  [NewBlock, IncValue, DecValue, FreeBlock, NewList, RestOfList, EqualTexts, StopRun, TensorSized, CpuWord, TensorLike, ElementWord, ElementValue, ShapesDiffer, IndexOutside, TensorOfList, TensorShaped, RegionNew, RegionLike, RegionStacked, RegionRead, RegionWrite, RestTaken, ItemBefore, ItemAfter, IncNumber, DecNumber, BoxNumber, TensorOfValues, ListOwned, ListEnded]
+      plain layout calls =  [NewBlock, IncValue, DecValue, FreeBlock, NewList, RestOfList, StopRun, TensorSized, CpuWord, TensorLike, ElementWord, ElementValue, ShapesDiffer, IndexOutside, TensorOfList, TensorShaped, RegionNew, RegionLike, RegionStacked, RegionRead, RegionWrite, RestTaken, ItemBefore, ItemAfter, IncNumber, DecNumber, BoxNumber, TensorOfValues, ListOwned, ListEnded, EndValue, EndBlock]
 
 -- The entries of a kind of element, in the order of their numbers.
 fn :: elem calls MElem => [LayoutCall]
@@ -218,27 +275,38 @@ fn :: own rows => KeyMap Int EntryRow
       own rows =  own calls fold (acc c => own row acc (own call row c)) MapEmpty
 
 fn :: own row (KeyMap Int EntryRow) OwnRow => KeyMap Int EntryRow
-      own row acc r =  key map put acc (own base + (own_number r)) (EntryRow (own_spelling r) (all left (own_takes r)) ((own_takes r) == Nothing) (Some EntryWord) LeavesChanged)
+      own row acc r =  key map put acc (own base + (own_number r)) (EntryRow (own_spelling r) (all shared (own_takes r)) ((own_takes r) == Nothing) (Some EntryWord) LeavesChanged)
 
--- k operands, or one tuple when the number is not fixed: a call the compiler makes itself reads them (`rhs positions`).
-fn :: all left (Maybe Int) => [OperandHolder]
-      all left k =  k ->
-        | Some n => (int range 0 n []) map (i => HolderLeft)
-        | Nothing => [HolderLeft]
+-- k operands, or one tuple when the number is not fixed: a call the compiler makes itself may keep or give back what it is given, as
+-- stage 8 takes it (`runtime held`).
+fn :: all shared (Maybe Int) => [OperandHolder]
+      all shared k =  k ->
+        | Some n => (int range 0 n []) map (i => HolderShared)
+        | Nothing => [HolderShared]
 
 -- ── The table ──
 fn :: runtime entries Rows Signed => Entries
       runtime entries r sd =
-        first = (layout calls) fold (acc c => key map put acc (entry number c) (entry row c)) (own rows)
-        Entries ((key map pairs (rows_decls r)) fold (acc kd => entry put sd acc kd) first) (registry base)
+        first = (layout calls) fold (acc c => key map put acc (place of call c) (entry row c)) (own rows)
+        table of rows ((key map pairs (rows_decls r)) fold (acc kd => entry put sd acc kd) first)
+
+-- A table of the rows given, with the symbol of each.
+fn :: table of rows (KeyMap Int EntryRow) => Entries
+      table of rows rs =  Entries rs ((key map pairs rs) fold (acc ke => key map put acc (place index ke) (entry symbol (entry_name (place item ke)))) MapEmpty)
 
 -- A declaration whose body is a row of the registry gives that row its entry: its name, a word for
 -- each parameter and one for the rest.
 fn :: entry put Signed (KeyMap Int EntryRow) (Int, Decl) => KeyMap Int EntryRow
       entry put sd acc (s, d) =  (decl_body d) ->
-        | BodyRow k => key map put acc (registry base + k) (row entry sd s k d (beside words k))
-        | BodyMap k _ => key map put acc (registry base + k) (row entry sd s k d (beside words k))
+        | BodyRow k => row put sd acc s k d
+        | BodyMap k _ => row put sd acc s k d
         | BodySource => acc
+
+-- A row with no signature, of which stage 3d said why, has no entry, so a call of it is refused as one of no entry is.
+fn :: row put Signed (KeyMap Int EntryRow) Int Int Decl => KeyMap Int EntryRow
+      row put sd acc s k d =  (row sig sd s) ->
+        | Some sig => key map put acc (registry base + k) (row entry sig k d (beside words k))
+        | Nothing => acc
 
 -- Row k stands beside the form layout writes on the words of its operands, when it writes one (`int words`).
 fn :: beside words Int => AfterCall
@@ -246,9 +314,8 @@ fn :: beside words Int => AfterCall
         | (Some _, OverInts) => LeavesKept
         | otherwise => LeavesChanged
 
-fn :: row entry Signed Int Int Decl AfterCall => EntryRow
-      row entry sd s k d after =
-        sig = row sig sd s
+fn :: row entry Sig Int Decl AfterCall => EntryRow
+      row entry sig k d after =
         rest = (sig_rest sig) ->
           | Some _ => [HolderLeft]
           | Nothing => []
@@ -259,46 +326,56 @@ fn :: row entry Signed Int Int Decl AfterCall => EntryRow
 -- has none (`registry ways`), and one the template does not name is read, as stage 8 reads it (`row positions`).
 fn :: row holders Int Int => [OperandHolder]
       row holders k n =
-        takes = (registry row k) ->
-          | Some b => template takes (bi_template b)
-          | Nothing => []
-        (with places (msig_takes (registry ways k n))) map (p => operand holder (place item p) (list at takes (place index p)))
+        takes, more = (registry row k) ->
+          | Some b => (template takes (bi_template b), shared operands b n)
+          | Nothing => ([], [])
+        (with places (msig_takes (registry ways k n))) map (p => operand holder (place item p) (list at takes (place index p)) (list contains more (place index p)))
 
--- What a row does with the holder of one operand, by how it is held in the call and how the template takes it.
-fn :: operand holder PlaceKind (Maybe Take) => OperandHolder
-      operand holder IsReal _ =  NoHolder
-      operand holder _ (Some t) =  holder by t
-      operand holder _ Nothing =  HolderLeft
+-- What a row does with the holder of one operand, by how it is held in the call, how the template takes it, and whether it may have one
+-- holder more after the call.
+fn :: operand holder PlaceKind (Maybe Take) Bool => OperandHolder
+      operand holder kind take more =  (kind, take) ->
+        | (IsReal, _) => NoHolder
+        | (_, Some Reused) => holder by Reused
+        | (_, Some Stored) => holder by Stored
+        | otherwise =>
+          more ->
+            | True => HolderShared
+            | False => HolderLeft
 
 -- The signature of a row: its own, or the first of its choices (an operator has one for each kind
 -- of operands; all take as many).
-fn :: row sig Signed Int => Sig
+fn :: row sig Signed Int => Maybe Sig
       row sig sd s =  (key map find (signed_rows sd) s) ->
-        | Some g => sign_sig g
+        | Some g => Some (sign_sig g)
         | Nothing => (key map group (signed_choices sd) s) ->
-          | (g:_) => g
-          | [] => Sig [] Nothing TError 0 MapEmpty
+          | (g:_) => Some g
+          | [] => Nothing
+
+-- The row of entry e; none for one the table has not, which the verifier of L refuses.
+fn :: row of entry Entries RuntimeSym => Maybe EntryRow
+      row of entry t e =  key map find (en_rows t) (place in table e)
 
 -- The number of operands entry e takes; none for an entry the table has not.
-fn :: operands of Entries Int => Maybe Int
-      operands of t e =  (key map find (en_rows t) e) ->
+fn :: operands of Entries RuntimeSym => Maybe Int
+      operands of t e =  (row of entry t e) ->
         | Some row => Some (list len (entry_operands row))
         | Nothing => Nothing
 
 -- What entry e leaves of the registers of who calls it; one the table has not may change them.
-fn :: entry leaves Entries Int => AfterCall
-      entry leaves t e =  (key map find (en_rows t) e) ->
+fn :: entry leaves Entries RuntimeSym => AfterCall
+      entry leaves t e =  (row of entry t e) ->
         | Some row => entry_after row
         | Nothing => LeavesChanged
 
-fn :: entry name of Entries Int => String
-      entry name of t e =  (key map find (en_rows t) e) ->
+fn :: entry name of Entries RuntimeSym => String
+      entry name of t e =  (row of entry t e) ->
         | Some row => entry_name row
-        | Nothing => "entry{e}"
+        | Nothing => "entry{place in table e}"
 
 -- Whether entry e takes the rest of its operands as one tuple, after the others.
-fn :: takes rest Entries Int => Bool
-      takes rest t e =  (key map find (en_rows t) e) ->
+fn :: takes rest Entries RuntimeSym => Bool
+      takes rest t e =  (row of entry t e) ->
         | Some row => entry_rest row
         | Nothing => False
 
@@ -307,12 +384,18 @@ fn :: takes rest Entries Int => Bool
 fn :: entry symbol String => String
       entry symbol name =  "rg_" + (str join ((text bytes name) map (b => symbol part b)) "")
 
+-- The symbol of entry e; one the table has not has a symbol the runtime does not have, so a link given it refuses the program.
+fn :: entry spelled Entries RuntimeSym => String
+      entry spelled t e =  (key map find (en_symbols t) (place in table e)) ->
+        | Some s => s
+        | Nothing => entry symbol (entry name of t e)
+
 fn :: symbol part Int => String
       symbol part c =
         | (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or (c >= 48 and c <= 57) or c == 95 => char from code c
         | otherwise => "x" + (byte in hex c)
 
--- What the line of an entry says of its operands: those it takes and those with no holder, by their places.
+-- What the line of an entry says of its operands: those it takes, those it may share and those with no holder, by their places.
 fn :: taken text [OperandHolder] => String
       taken text hs =  str join ((with places hs) map (p => taken at p)) ""
 
@@ -320,6 +403,7 @@ fn :: taken text [OperandHolder] => String
 fn :: taken at (Int, OperandHolder) => String
       taken at (j, h) =  h ->
         | HolderTaken => " takes {j}"
+        | HolderShared => " shares {j}"
         | NoHolder => " number {j}"
         | HolderLeft => ""
 

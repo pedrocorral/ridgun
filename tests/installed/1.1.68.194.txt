@@ -1,0 +1,352 @@
+check ec71ff2e3b6272b1f7507a26a4eb5ac7054229dbc9fc2b495b22fecaf8665b12 image-names 0 3 2026-12-28T03:22:51
+check a00a39cc79ab9cc72eb09d1c9346a2b078813a8e135ce7c9bb21c6d18a8f4a28 image-names 0 2 2026-12-28T04:04:07
+check a00a39cc79ab9cc72eb09d1c9346a2b078813a8e135ce7c9bb21c6d18a8f4a28 units 1 1296 2026-12-28T04:25:43
+fails a00a39cc79ab9cc72eb09d1c9346a2b078813a8e135ce7c9bb21c6d18a8f4a28 units FAIL  unit encoder does not build
+fails a00a39cc79ab9cc72eb09d1c9346a2b078813a8e135ce7c9bb21c6d18a8f4a28 units FAIL  unit encoder ended with 127
+fails a00a39cc79ab9cc72eb09d1c9346a2b078813a8e135ce7c9bb21c6d18a8f4a28 units [FAIL] a block given up is reused, a new one taken when the run finds more holders (reuse words, given up words): stage 9 does not print 'if s5 == 1 (s4 = s8) else (s5 = fixed tested [s8 + 16]; rt value_inc [s5]; s5 = fixed tested [s8 + 24]; rt value_inc [s5]; rt value_dec [s8]; s4 = 0); s3 = s4; if s3 == 0 (s3 = rt block_new [4]) else ()'
+fails a00a39cc79ab9cc72eb09d1c9346a2b078813a8e135ce7c9bb21c6d18a8f4a28 units [FAIL] the read of a_ik stands before the loop of j, which does not move it (16 R14)
+fails a00a39cc79ab9cc72eb09d1c9346a2b078813a8e135ce7c9bb21c6d18a8f4a28 units [FAIL] the element of the product folded is read and written in the block the loop makes (16 R9): stage 9 does not print ' made '
+fails a00a39cc79ab9cc72eb09d1c9346a2b078813a8e135ce7c9bb21c6d18a8f4a28 units [FAIL] test laid words: 3
+fails a00a39cc79ab9cc72eb09d1c9346a2b078813a8e135ce7c9bb21c6d18a8f4a28 units FAIL  unit llvm codegen does not build
+fails a00a39cc79ab9cc72eb09d1c9346a2b078813a8e135ce7c9bb21c6d18a8f4a28 units FAIL  unit llvm codegen ended with 127
+fails a00a39cc79ab9cc72eb09d1c9346a2b078813a8e135ce7c9bb21c6d18a8f4a28 units [FAIL] parts in another order make a new value, in the block given up (rebuilt from, reused): stage 8 does not print 'reuse asked block(n11) Two [given(i3.l0.Two.1) given(i3.l0.Two.0)]'
+fails a00a39cc79ab9cc72eb09d1c9346a2b078813a8e135ce7c9bb21c6d18a8f4a28 units [FAIL] test optimiser: 1
+fails a00a39cc79ab9cc72eb09d1c9346a2b078813a8e135ce7c9bb21c6d18a8f4a28 units FAIL  unit owning ended with 1
+fails a00a39cc79ab9cc72eb09d1c9346a2b078813a8e135ce7c9bb21c6d18a8f4a28 units [FAIL] one a jump gives a value of two may have two, and a holder taken of another value on a way does not matter
+fails a00a39cc79ab9cc72eb09d1c9346a2b078813a8e135ce7c9bb21c6d18a8f4a28 units [FAIL] test owning: 1
+check 57c87fcd764db411776d1b2c051da897ada47af43e860e7aca31269eccb83bdb newcases 1 69 2026-12-28T04:45:55
+fails 57c87fcd764db411776d1b2c051da897ada47af43e860e7aca31269eccb83bdb newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 2 rc=0: same: True
+fails 57c87fcd764db411776d1b2c051da897ada47af43e860e7aca31269eccb83bdb newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 level 1 rc=0: same: True
+fails 57c87fcd764db411776d1b2c051da897ada47af43e860e7aca31269eccb83bdb newcases FAIL texts_of_threads_ended_between_calls_are_used_again x86_64-linux level 1 rc=139: runtime error: memory was read or written where the program has no right to it: a fault of the compiler or of the runtime
+fails 57c87fcd764db411776d1b2c051da897ada47af43e860e7aca31269eccb83bdb newcases FAIL texts_of_threads_ended_between_calls_are_used_again x86_64-linux level 2 rc=139: runtime error: memory was read or written where the program has no right to it: a fault of the compiler or of the runtime
+fails 57c87fcd764db411776d1b2c051da897ada47af43e860e7aca31269eccb83bdb newcases FAIL texts_of_threads_ended_between_calls_are_used_again x86_64-linux level 3 rc=139: runtime error: memory was read or written where the program has no right to it: a fault of the compiler or of the runtime
+fails 57c87fcd764db411776d1b2c051da897ada47af43e860e7aca31269eccb83bdb newcases FAIL texts_of_threads_ended_between_calls_are_used_again x86_64-linux level 4 rc=139: runtime error: memory was read or written where the program has no right to it: a fault of the compiler or of the runtime
+fails 57c87fcd764db411776d1b2c051da897ada47af43e860e7aca31269eccb83bdb newcases FAIL texts_of_threads_ended_between_calls_are_used_again x86_64-elf level 1 rc=139: runtime error: memory was read or written where the program has no right to it: a fault of the compiler or of the runtime
+fails 57c87fcd764db411776d1b2c051da897ada47af43e860e7aca31269eccb83bdb newcases FAIL texts_of_threads_kept_between_calls_take_a_chunk_a_thread x86_64-linux level 1 rc=139: runtime error: memory was read or written where the program has no right to it: a fault of the compiler or of the runtime
+fails 57c87fcd764db411776d1b2c051da897ada47af43e860e7aca31269eccb83bdb newcases FAIL texts_of_threads_kept_between_calls_take_a_chunk_a_thread x86_64-linux level 2 rc=139: runtime error: memory was read or written where the program has no right to it: a fault of the compiler or of the runtime
+fails 57c87fcd764db411776d1b2c051da897ada47af43e860e7aca31269eccb83bdb newcases FAIL texts_of_threads_kept_between_calls_take_a_chunk_a_thread x86_64-linux level 3 rc=139: runtime error: memory was read or written where the program has no right to it: a fault of the compiler or of the runtime
+fails 57c87fcd764db411776d1b2c051da897ada47af43e860e7aca31269eccb83bdb newcases FAIL texts_of_threads_kept_between_calls_take_a_chunk_a_thread x86_64-linux level 4 rc=139: runtime error: memory was read or written where the program has no right to it: a fault of the compiler or of the runtime
+fails 57c87fcd764db411776d1b2c051da897ada47af43e860e7aca31269eccb83bdb newcases FAIL texts_of_threads_kept_between_calls_take_a_chunk_a_thread x86_64-elf level 1 rc=139: runtime error: memory was read or written where the program has no right to it: a fault of the compiler or of the runtime
+fails 57c87fcd764db411776d1b2c051da897ada47af43e860e7aca31269eccb83bdb newcases FAIL two_tensors_that_take_each_others_block_by_turns_hold_the_values_of_every_round x86_64-linux: not built: !id.scope.list must point to a list with a single scope
+ended 57c87fcd764db411776d1b2c051da897ada47af43e860e7aca31269eccb83bdb newcases 23 13
+check 57c87fcd764db411776d1b2c051da897ada47af43e860e7aca31269eccb83bdb examples 1 5 2026-12-28T04:46:01
+fails 57c87fcd764db411776d1b2c051da897ada47af43e860e7aca31269eccb83bdb examples FAIL  08_agents ended with 139 on x86_64-linux
+fails 57c87fcd764db411776d1b2c051da897ada47af43e860e7aca31269eccb83bdb examples FAIL  08_agents ended with 139 on x86_64-elf
+check 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 newcases 1 133 2026-12-28T05:02:56
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 2 rc=0: same: True
+ended 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 newcases 11 1
+check 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 examples 0 5 2026-12-28T05:03:01
+check 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 image-names 0 3 2026-12-28T05:03:04
+check 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 threads 0 156 2026-12-28T05:05:40
+check 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 range-rows 0 4 2026-12-28T05:05:44
+check 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges 1 100 2026-12-28T05:07:24
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  a function still held: 1048575 1048576
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  ranges, all processors: ended with 1
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  R18 a turn still held: 1048176 1048576
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  ranges, one processor: ended with 1
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  a function still held: 1048575 1048576
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  ranges, two processors: ended with 1
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  R8 alone does not hold with nothing left out:
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  a function still held: 1048575 1048576
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  R12 alone does not hold with nothing left out:
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  a function still held: 1048575 1048576
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  R15 alone does not hold with nothing left out:
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  R15 a turn still held: 1048476 1048576
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  R16 alone does not hold with nothing left out:
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  a function still held: 1048575 1048576
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  R16 does not see that this is left out: the step out of the count of who takes a turn:
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  a function still held: 1048575 1048576
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  R17 alone does not hold with nothing left out:
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  R17 a turn still held: 1048575 1048576
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  R18 alone does not hold with nothing left out:
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  R18 a turn still held: 1048076 1048576
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  R20 alone does not hold with nothing left out:
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges FAIL  R20 a turn still held: 1048476 1048576
+check 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 ranges 0 107 2026-12-28T05:11:54
+check 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 units 1 1316 2026-12-28T05:33:50
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 units [FAIL] a value may be the one block of no parts where its type has such a value, a union by its members, and a function; a list, a text, a tuple and a type whose constructors all have parts are blocks of their own (held as): stage 7 does not print '(l0: own l1: counted l2: counted l3: own l4: own l5: counted l6: own) int'
+fails 788841b174807d6f1d419f2feb01996cfe6d677b1500705532181773a7242e44 units [FAIL] test laid words: 1
+check 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 newcases 1 135 2026-12-28T06:17:44
+fails 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 2 rc=0: same: True
+fails 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 3 rc=0: same: True
+fails 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 4 rc=0: same: True
+ended 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 newcases 13 3
+check 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 lint 1 45 2026-12-28T06:18:29
+fails 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 lint FAIL  lint: the compiler breaks a rule, or the list of what is known is not true:
+check 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 examples 0 4 2026-12-28T06:18:40
+check 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 image-names 0 3 2026-12-28T06:18:43
+check 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 threads 0 145 2026-12-28T06:21:08
+check 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 lint 1 45 2026-12-28T06:22:03
+fails 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 lint FAIL  lint: the compiler breaks a rule, or the list of what is known is not true:
+check 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 lint 0 44 2026-12-28T06:30:20
+check 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 design-names 0 4 2026-12-28T06:30:24
+check 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 modules 0 15 2026-12-28T06:30:39
+check 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 ratchets 0 11 2026-12-28T06:30:50
+check 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 newcases 1 133 2026-12-28T06:34:48
+fails 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 1 rc=0: same: True
+fails 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 2 rc=0: same: True
+fails 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux level 3 rc=0: same: True
+fails 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 level 1 rc=0: same: True
+ended 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 newcases 14 4
+check 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 examples 0 3 2026-12-28T06:34:51
+check 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 image-names 0 3 2026-12-28T06:34:54
+check 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 threads 0 159 2026-12-28T06:37:33
+check 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 range-rows 0 5 2026-12-28T06:37:38
+check 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 ranges 0 103 2026-12-28T06:39:21
+check 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 trial 1 1120 2026-12-28T07:02:17
+fails 472c4fec3cb8e32c4677e92e344e459fdfb7e605dce8cc5bcc980fbddc52eae4 trial FAIL  no text of tree b
+check 619b9da268b2c1a8a8d204c88bbc0e5d87a4ebff6f954ce8abef2aebce2e6216 lint 0 44 2026-12-28T07:56:48
+check 619b9da268b2c1a8a8d204c88bbc0e5d87a4ebff6f954ce8abef2aebce2e6216 design-names 0 5 2026-12-28T07:56:53
+check 619b9da268b2c1a8a8d204c88bbc0e5d87a4ebff6f954ce8abef2aebce2e6216 modules 0 14 2026-12-28T07:57:07
+check 619b9da268b2c1a8a8d204c88bbc0e5d87a4ebff6f954ce8abef2aebce2e6216 ratchets 0 10 2026-12-28T07:57:17
+check 619b9da268b2c1a8a8d204c88bbc0e5d87a4ebff6f954ce8abef2aebce2e6216 newcases 1 121 2026-12-28T08:00:51
+fails 619b9da268b2c1a8a8d204c88bbc0e5d87a4ebff6f954ce8abef2aebce2e6216 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux machine (AVX-512) rc=0: same: True
+fails 619b9da268b2c1a8a8d204c88bbc0e5d87a4ebff6f954ce8abef2aebce2e6216 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux AVX2 rc=0: same: True
+fails 619b9da268b2c1a8a8d204c88bbc0e5d87a4ebff6f954ce8abef2aebce2e6216 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux SSE rc=0: same: True
+fails 619b9da268b2c1a8a8d204c88bbc0e5d87a4ebff6f954ce8abef2aebce2e6216 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-elf machine rc=0: same: True
+ended 619b9da268b2c1a8a8d204c88bbc0e5d87a4ebff6f954ce8abef2aebce2e6216 newcases 14 4
+check 619b9da268b2c1a8a8d204c88bbc0e5d87a4ebff6f954ce8abef2aebce2e6216 examples 0 4 2026-12-28T08:00:55
+check 619b9da268b2c1a8a8d204c88bbc0e5d87a4ebff6f954ce8abef2aebce2e6216 image-names 0 3 2026-12-28T08:00:58
+check 619b9da268b2c1a8a8d204c88bbc0e5d87a4ebff6f954ce8abef2aebce2e6216 threads 0 154 2026-12-28T08:03:32
+check 619b9da268b2c1a8a8d204c88bbc0e5d87a4ebff6f954ce8abef2aebce2e6216 range-rows 0 4 2026-12-28T08:03:36
+check 619b9da268b2c1a8a8d204c88bbc0e5d87a4ebff6f954ce8abef2aebce2e6216 ranges 0 107 2026-12-28T08:05:23
+check 619b9da268b2c1a8a8d204c88bbc0e5d87a4ebff6f954ce8abef2aebce2e6216 trial 1 2084 2026-12-28T08:40:07
+fails 619b9da268b2c1a8a8d204c88bbc0e5d87a4ebff6f954ce8abef2aebce2e6216 trial FAIL  a function added changes the text of others
+check 78fd6e98a391781831afec8bd0563592ed9aac0cccb4e688a9c2ca02d89762b3 lint 0 43 2026-12-28T09:32:55
+check 78fd6e98a391781831afec8bd0563592ed9aac0cccb4e688a9c2ca02d89762b3 design-names 0 5 2026-12-28T09:33:00
+check 78fd6e98a391781831afec8bd0563592ed9aac0cccb4e688a9c2ca02d89762b3 modules 0 14 2026-12-28T09:33:14
+check 78fd6e98a391781831afec8bd0563592ed9aac0cccb4e688a9c2ca02d89762b3 design-names 0 4 2026-12-28T09:33:31
+check 78fd6e98a391781831afec8bd0563592ed9aac0cccb4e688a9c2ca02d89762b3 ratchets 0 11 2026-12-28T09:33:42
+check cf7cf62e5af2d4c784a5a74a1bd565a097c1906c667bb9491b45c9209a8ee494 lint 0 44 2026-12-28T09:44:48
+check cf7cf62e5af2d4c784a5a74a1bd565a097c1906c667bb9491b45c9209a8ee494 design-names 0 4 2026-12-28T09:44:53
+check cf7cf62e5af2d4c784a5a74a1bd565a097c1906c667bb9491b45c9209a8ee494 modules 0 14 2026-12-28T09:45:07
+check cf7cf62e5af2d4c784a5a74a1bd565a097c1906c667bb9491b45c9209a8ee494 ratchets 0 11 2026-12-28T09:45:18
+check ea2488bfbfe88e8d493f7d58c460db9252df7feb621050ad1e8c90e71da03bbb lint 0 43 2026-12-28T09:55:34
+check ea2488bfbfe88e8d493f7d58c460db9252df7feb621050ad1e8c90e71da03bbb design-names 0 4 2026-12-28T09:55:38
+check ea2488bfbfe88e8d493f7d58c460db9252df7feb621050ad1e8c90e71da03bbb modules 0 15 2026-12-28T09:55:53
+check ea2488bfbfe88e8d493f7d58c460db9252df7feb621050ad1e8c90e71da03bbb ratchets 0 11 2026-12-28T09:56:04
+check 3a49ca3c00ac8bf6048795157262336c7beb76a6eb1e2d68fda1b73e3cde975e lint 0 43 2026-12-28T10:08:36
+check 3a49ca3c00ac8bf6048795157262336c7beb76a6eb1e2d68fda1b73e3cde975e design-names 0 4 2026-12-28T10:08:40
+check 3a49ca3c00ac8bf6048795157262336c7beb76a6eb1e2d68fda1b73e3cde975e modules 0 14 2026-12-28T10:08:54
+check 3a49ca3c00ac8bf6048795157262336c7beb76a6eb1e2d68fda1b73e3cde975e ratchets 0 11 2026-12-28T10:09:05
+check 3a49ca3c00ac8bf6048795157262336c7beb76a6eb1e2d68fda1b73e3cde975e newcases 1 140 2026-12-28T10:14:29
+fails 3a49ca3c00ac8bf6048795157262336c7beb76a6eb1e2d68fda1b73e3cde975e newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux SSE rc=0: same: True
+fails 3a49ca3c00ac8bf6048795157262336c7beb76a6eb1e2d68fda1b73e3cde975e newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 machine rc=0: same: True
+ended 3a49ca3c00ac8bf6048795157262336c7beb76a6eb1e2d68fda1b73e3cde975e newcases 14 2
+check 3a49ca3c00ac8bf6048795157262336c7beb76a6eb1e2d68fda1b73e3cde975e examples 0 5 2026-12-28T10:14:34
+check 3a49ca3c00ac8bf6048795157262336c7beb76a6eb1e2d68fda1b73e3cde975e image-names 0 2 2026-12-28T10:14:36
+check 3a49ca3c00ac8bf6048795157262336c7beb76a6eb1e2d68fda1b73e3cde975e threads 0 151 2026-12-28T10:17:07
+check 3a49ca3c00ac8bf6048795157262336c7beb76a6eb1e2d68fda1b73e3cde975e range-rows 0 5 2026-12-28T10:17:12
+check 3a49ca3c00ac8bf6048795157262336c7beb76a6eb1e2d68fda1b73e3cde975e ranges 0 107 2026-12-28T10:18:59
+check 3a49ca3c00ac8bf6048795157262336c7beb76a6eb1e2d68fda1b73e3cde975e trial 0 2087 2026-12-28T10:53:46
+check 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 lint 0 52 2026-12-28T12:45:39
+check 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 design-names 0 4 2026-12-28T12:45:43
+check 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 modules 0 17 2026-12-28T12:46:00
+check 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 ratchets 0 10 2026-12-28T12:46:10
+check 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 newcases 1 180 2026-12-28T12:51:41
+fails 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux machine (AVX-512) rc=0: same: True
+fails 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux AVX2 rc=0: same: True
+fails 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux SSE rc=0: same: True
+fails 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 newcases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 machine rc=0: same: True
+ended 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 newcases 16 4
+check 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 units 1 1717 2026-12-28T13:26:26
+fails 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 units FAIL  unit checked leaves ended with 1
+fails 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 units [FAIL] what is said is there once, in the order of the places, and two of one start with other words or another end are two: a b c b
+fails 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 units [FAIL] e19 a name written with dots, in an expression: Maybe.Ok 3: got '? said: the type 'Maybe' has no constructor 'Ok': it has 'Nothing', 'Some'', want '? said: 'Maybe.Ok': no module 'Maybe' is seen here and no constructor of a type 'Maybe' reads from 'Ok': a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`)'
+fails 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 units [FAIL] e19 a name written with dots, in an expression: Result.Nope 3: got '? said: the type 'Result' has no constructor 'Nope': it has 'Ok', 'Err'', want '? said: 'Result.Nope': no module 'Result' is seen here and no constructor of a type 'Result' reads from 'Nope': a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`)'
+fails 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 units [FAIL] e19 a constructor written with its type, in a pattern: probe (Opt.Some v) =  v: got '? => v said: the type 'Opt' has no constructor 'Some': it has 'Nope', 'Has'', want '(among v) => v said: 'Opt.Some': no module 'Opt' is seen here and no constructor of a type 'Opt' reads from 'Some': a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`)'
+fails 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 units [FAIL] e19 a constructor written with its type, in a pattern: probe (Opt.Nada v) =  v: got '? => v said: the type 'Opt' has no constructor 'Nada': it has 'Nope', 'Has'', want '? => v said: 'Opt.Nada': no module 'Opt' is seen here and no constructor of a type 'Opt' reads from 'Nada': a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`)'
+fails 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 units [FAIL] test reader compose: 4
+check 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 units 0 1722 2026-12-28T14:03:20
+check 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 install-record 0 2 2026-12-28T14:10:58
+check 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 examples 0 7 2026-12-28T14:12:21
+check 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 image-names 0 3 2026-12-28T14:12:24
+check 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 threads 1 183 2026-12-28T14:15:27
+check 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 changed-cases 1 165 2026-12-28T14:18:15
+fails 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux machine (AVX-512) rc=0: < at four times the size: ok > at four times the size: 622491 ns, the bound 463416 ns 
+fails 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux AVX2 rc=0: < at four times the size: ok > at four times the size: 553109 ns, the bound 415866 ns 
+ended 3c635cefba99c440d9394e605e85b51cb972c1736387947954a384969f29cb42 changed-cases 120 2
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 lint 0 62 2026-12-28T16:21:27
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 design-names 0 5 2026-12-28T16:21:32
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 modules 0 22 2026-12-28T16:21:55
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 ratchets 0 15 2026-12-28T16:22:10
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 limits 0 6 2026-12-28T16:22:17
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 heap 0 13 2026-12-28T16:22:30
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 ranges 1 166 2026-12-28T16:25:16
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 ranges FAIL  R19 does not see that this is left out: the processor held for the time of a watch:
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 threads 0 131 2026-12-28T16:27:27
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 ranges 0 128 2026-12-28T16:29:35
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-cases 1 168 2026-12-28T16:35:15
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-cases FAIL a_type_before_a_constructor_is_the_one_the_file_reads_as_a_type x86_64-linux machine (AVX-512) rc=0: < own on [On, Shut 4] > own on [On, (Shut 4)] 
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-cases FAIL a_type_before_a_constructor_is_the_one_the_file_reads_as_a_type x86_64-linux AVX2 rc=0: < own on [On, Shut 4] > own on [On, (Shut 4)] 
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-cases FAIL a_type_before_a_constructor_is_the_one_the_file_reads_as_a_type x86_64-linux SSE rc=0: < own on [On, Shut 4] > own on [On, (Shut 4)] 
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-cases FAIL a_type_before_a_constructor_is_the_one_the_file_reads_as_a_type x86_64-elf machine rc=0: < own on [On, Shut 4] > own on [On, (Shut 4)] 
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-cases FAIL a_type_before_a_constructor_is_the_one_the_file_reads_as_a_type wasm32 machine rc=0: < own on [On, Shut 4] > own on [On, (Shut 4)] 
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux machine (AVX-512) rc=0: < at four times the size: ok > at four times the size: 635155 ns, the bound 554670 ns 
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux SSE rc=0: < at four times the size: ok > at four times the size: 971813 ns, the bound 489324 ns 
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-elf machine rc=0: < at four times the size: ok > at four times the size: 820546 ns, the bound 616404 ns 
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 machine rc=0: < at four times the size: ok > at four times the size: 1876659 ns, the bound 1873632 ns 
+ended e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-cases 134 9
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-cases 1 157 2026-12-28T16:44:27
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux machine (AVX-512) rc=0: < at four times the size: ok > at four times the size: 547960 ns, the bound 541086 ns 
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux SSE rc=0: < at four times the size: ok > at four times the size: 578927 ns, the bound 553710 ns 
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 machine rc=0: < at four times the size: ok > at four times the size: 2353484 ns, the bound 1839186 ns 
+ended e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-cases 134 3
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-units 1 1773 2026-12-28T17:14:03
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-units FAIL  test driver ended with 0, 2 lines, 2 of a failure: [FAIL] a line that does not run a program has its options at any place|[FAIL] test driver (1 error(s))|
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-units FAIL  test encoder ended with 1, 2 lines, 2 of a failure: [FAIL] lanes and numbers of their own widths are said, as no encoder has instructions for them: an operation on lanes into a slot that holds none|[FAIL] test encoder (1 error(s))|
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-units FAIL  test wasm ended with 1, 2 lines, 2 of a failure: [FAIL] a body is written when the places have a type for as many words as it is given; what it reaches and the module does not have is said with the name of the function: rg_p_o1. reaches what the module does not have: rg_p_o9.|[FAIL] test wasm (1 error(s))|
+ended e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 changed-units 47 3
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 install-record 0 2 2026-12-28T17:24:59
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 examples 0 5 2026-12-28T17:27:06
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 image-names 0 3 2026-12-28T17:27:09
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 one-function 0 228 2026-12-28T17:30:57
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts 1 662 2026-12-28T17:41:59
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/adts/a_constructor_of_parts_with_its_type_after_a_value_does_not_build.ridgun gives another text, and no line of tests/installed/1.1.68.194.texts says why; the lines that differ:
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/adts/a_constructor_written_after_a_local_function_does_not_build.ridgun gives another text, and no line of tests/installed/1.1.68.194.texts says why; the lines that differ:
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/adts/a_constructor_written_after_its_part_in_a_pattern_does_not_build.ridgun was taken and is refused: fn kind _ (l0: Probe) = (match [(var l0)^1: Probe] (arm error: Probe => (lit 1)^2: Int) (arm _: Probe => (lit 0)^3: Int))^0: Int
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/adts/a_constructor_written_after_the_name_a_pipe_gave_its_value_to_does_not_build.ridgun was taken and is refused: fn twice _ (l0: Int) = (match [(var l0)^1: Int] (arm l1: Int => (call Int_Int_* (var l1)^3: Int (lit 2)^4: Int)^2: Int))^0: Int
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/adts/a_name_after_a_type_that_is_no_constructor_of_it_is_said_at_the_name.ridgun gives another text, and no line of tests/installed/1.1.68.194.texts says why; the lines that differ:
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/adts/a_type_before_a_constructor_that_two_modules_have_is_said.ridgun gives another text, and no line of tests/installed/1.1.68.194.texts says why; the lines that differ:
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/adts/a_value_built_with_its_constructor_after_a_part_does_not_build.ridgun was taken and is refused: fn kind _ (l0: Probe) = (match [(var l0)^1: Probe] (arm (Has l1: Int): Probe => (var l1)^2: Int) (arm (Lacks ): Probe => (lit 0)^3: Int))^0: Int
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/files/write_then_read_bytes.ridgun reads as it did before, and tests/installed/1.1.68.194.texts gives a reason for another text: E1008: the same lines in another order, that of the words of a place
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/strings/stdlib_imports_outside_project.ridgun reads as it did before, and tests/installed/1.1.68.194.texts gives a reason for another text: E1008: the same lines in another order, that of the words of a place
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/tensors/a_group_read_at_a_width_its_bytes_do_not_fill_fails.ridgun was taken and is refused: fn main () = (match [] (arm  => (let l0: Tensor[U8 * 5] (tensor (lit 3)^3: Int (lit 5)^4: Int)^2: Tensor[U8 * 5] (let l1: Tensor[U32 * 1] (call group as u32 _[U8, size * 5, size * 1] (var l0)^7: Tensor[U8 * 5])^6: Tensor[U32 * 1] (call echo _...[String] (call text_join (call text_of_value[[Int]] (call tensor to list _[U32, Int] (var l1)^12: Tensor[U32 * 1])^11: [Int])^10: String)^9: String)^8: ())^5: ())^1: ()))^0: ()
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/tensors/a_sum_over_a_shared_letter_written_with_a_star_is_refused_and_named.ridgun was taken and is refused: fn product _ _ (l0: Tensor[Real * v0 * v1] l1: Tensor[Real * v1 * v2]) = (match [(var l0)^1: Tensor[Real * v0 * v1] (var l1)^2: Tensor[Real * v1 * v2]] (arm l2: Tensor[Real * v0 * v1] l3: Tensor[Real * v1 * v2] => (sized (each ij (call _ * _ (read (var l2)^5: Tensor[Real * v0 * v1])^4: Tensor[Real * v0 * v1] (read (var l3)^7: Tensor[Real * v1 * v2])^6: Tensor[Real * v1 * v2])^3: Tensor[Real])^3: Tensor[Real])^3: Tensor[Real * v0 * v2]))^0: Tensor[Real * v0 * v2]
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/tensors/a_tensor_against_a_number_is_refused_with_what_there_is.ridgun gives another text, and no line of tests/installed/1.1.68.194.texts says why; the lines that differ:
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/tensors/a_value_of_other_letters_than_the_place_it_is_written_at_is_made_whole.ridgun gives another text, and no line of tests/installed/1.1.68.194.texts says why; the lines that differ:
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/tensors/a_width_of_a_whole_tensor_is_refused.ridgun was taken and is refused: fn main () = (match [] (arm  => (let l0: Tensor[Int] (call tensor from list _[Int] (list (lit 1)^4: Int (lit 2)^5: Int (lit 3)^6: Int)^3: [Int])^2: Tensor[Int] (let l1: Tensor[Int] (width (var l0)^9: Tensor[Int])^8: Tensor[Int] (call echo _...[Int] (read (var l1)^12: Tensor[Int] (lit 0)^13: Int)^11: Int)^10: ())^7: ())^1: ()))^0: ()
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/tensors/an_operator_between_elements_and_a_whole_tensor_is_refused.ridgun was taken and is refused: fn main () = (match [] (arm  => (let l0: Tensor[Int] (call tensor from list _[Int] (list (lit 1)^4: Int (lit 2)^5: Int (lit 3)^6: Int)^3: [Int])^2: Tensor[Int] (let l1: Tensor[Int] (call tensor from list _[Int] (list (lit 4)^10: Int (lit 5)^11: Int (lit 6)^12: Int)^9: [Int])^8: Tensor[Int] (let l2: Tensor[Int * _] (call _ + _ (read (var l0)^16: Tensor[Int])^15: Tensor[Int * _] (var l1)^17: Tensor[Int])^14: Tensor[Int * _] (call echo _...[Int] (read (var l2)^20: Tensor[Int * _] (lit 0)^21: Int)^19: Int)^18: ())^13: ())^7: ())^1: ()))^0: ()
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/tensors/an_operator_on_a_product_with_no_name_is_refused.ridgun was taken and is refused: fn main () = (match [] (arm  => (let l0: Tensor[Real * 2 * 2] (tensor (lit 0.5)^3: Real (lit 2)^4: Int (lit 2)^5: Int)^2: Tensor[Real * 2 * 2] (let l1: Tensor[Real * 2 * 2] (tensor (lit 0.25)^8: Real (lit 2)^9: Int (lit 2)^10: Int)^7: Tensor[Real * 2 * 2] (let l2: Tensor[Real] (call _ + _ (call _ @ _ (read (var l0)^15: Tensor[Real * 2 * 2] under @)^14: Tensor[Real * 2 * 2] (read (var l1)^17: Tensor[Real * 2 * 2] under @)^16: Tensor[Real * 2 * 2])^13: Tensor[Real] (read (var l0)^19: Tensor[Real * 2 * 2])^18: Tensor[Real * 2 * 2])^12: Tensor[Real] (call echo _...[Real] (read (var l2)^22: Tensor[Real] (lit 0)^23: Int (lit 0)^24: Int)^21: Real)^20: ())^11: ())^6: ())^1: ()))^0: ()
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/tensors/an_order_between_tensors_is_refused_with_what_there_is.ridgun gives another text, and no line of tests/installed/1.1.68.194.texts says why; the lines that differ:
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/tensors/the_letters_of_an_expression_are_those_of_all_its_reads.ridgun gives another text, and no line of tests/installed/1.1.68.194.texts says why; the lines that differ:
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/types/a_quota_with_no_type_of_both_constructors_is_said.ridgun gives another text, and no line of tests/installed/1.1.68.194.texts says why; the lines that differ:
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stage-texts FAIL  stage texts: tests/cases/types/an_opaque_record_is_given_no_field_by_another_module.ridgun gives another text, and no line of tests/installed/1.1.68.194.texts says why; the lines that differ:
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 range-rows 0 5 2026-12-28T17:42:04
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 fuse-levels 0 14 2026-12-28T17:42:34
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 blocks-apart 1 1 2026-12-28T17:42:35
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 blocks-apart FAIL  blocks apart, over_the_last: 12 loops of several lanes, 12 tests at run time that two blocks are apart, expected none
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 blocks-apart FAIL  blocks apart, over_its_own: 12 loops of several lanes, 12 tests at run time that two blocks are apart, expected none
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 optimise 1 328 2026-12-28T17:48:03
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 optimise FAIL  optimise: a list at its last use gives its first item and the list after it, a value is let go after its last use: no line matches 'let l0\.0: own = part 0 list l0; let given\(l0\.0\): own = l0\.0; let given\(l0\.1\): own = unpack list sole l0 \[given\(l0\.0\)\] parts \[0\]; let n[0-9]+: own = call firsts _ \[given\(l0\.1\)\]'
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 optimise FAIL  optimise: the compiler copies 74 values where it changes them and reads them no more, over 68:
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 lowering 1 72 2026-12-28T17:49:39
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 lowering FAIL  lowering: a record made again keeps its parts in the order of its fields and expansions: no line matches 'let [a-z][0-9]+\.ServerConfig\.2: bool = part 2 n[0-9]+; let [a-z][0-9]+\.ServerConfig\.0: own = part 0 n[0-9]+; let n[0-9]+: own = make ServerConfig \[[a-z][0-9]+\.ServerConfig\.0 8443 [a-z][0-9]+\.ServerConfig\.2 200\]'
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 system-numbers 0 1 2026-12-28T17:56:24
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 system-files 0 2 2026-12-28T17:56:26
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 points 0 14 2026-12-28T17:56:40
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 processors 1 51 2026-12-28T17:57:31
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 processors FAIL  `||map` of 65536 rows by item on 1 processors (x86_64-elf): 491201 ns, `map` 438031 ns, at most 1.1 times
+fails e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 processors FAIL  `||map` of 262144 rows by item on 1 processors (x86_64-elf): 1980857 ns, `map` 1755800 ns, at most 1.1 times
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 struct 0 15 2026-12-28T17:57:47
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 cli 0 9 2026-12-28T17:57:56
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 driver 0 147 2026-12-28T18:00:23
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 dump 0 60 2026-12-28T18:01:38
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 texts 0 2 2026-12-28T18:01:40
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stable 0 2 2026-12-28T18:01:50
+check e25a1fc956817b3c25ba261562643f3d76a145fea0ecc275ff7f7501839a59b4 stable-history 0 28 2026-12-28T18:02:18
+check c907e4c20e783286a73fd8a24713a8b42ffb5bba8a96f5f3fbcf43a1ecb0feff processors 1 53 2026-12-28T18:37:43
+fails c907e4c20e783286a73fd8a24713a8b42ffb5bba8a96f5f3fbcf43a1ecb0feff processors FAIL  `||map` of 65536 rows by item on 1 processors (x86_64-elf): 502514 ns, `map` 416400 ns, at most 1.1 times
+fails c907e4c20e783286a73fd8a24713a8b42ffb5bba8a96f5f3fbcf43a1ecb0feff processors FAIL  `||map` of 262144 rows by item on 1 processors (x86_64-elf): 2914227 ns, `map` 2325040 ns, at most 1.1 times
+check c907e4c20e783286a73fd8a24713a8b42ffb5bba8a96f5f3fbcf43a1ecb0feff instruction-counts 1 5 2026-12-28T18:37:53
+fails c907e4c20e783286a73fd8a24713a8b42ffb5bba8a96f5f3fbcf43a1ecb0feff instruction-counts FAIL  perf/the_records_of_a_list_read_again_are_only_read (x86_64-linux): 115.73 instructions a turn, at most 115.3
+check c907e4c20e783286a73fd8a24713a8b42ffb5bba8a96f5f3fbcf43a1ecb0feff blocks-apart 0 1 2026-12-28T18:37:54
+check c907e4c20e783286a73fd8a24713a8b42ffb5bba8a96f5f3fbcf43a1ecb0feff optimise 0 304 2026-12-28T18:42:58
+check c907e4c20e783286a73fd8a24713a8b42ffb5bba8a96f5f3fbcf43a1ecb0feff lowering 0 66 2026-12-28T18:44:04
+check c438a16e08ca8821dbe266a09f512091d3c7b7baae5f263bec1b1cb55fba7974 processors 1 57 2026-12-28T19:40:30
+fails c438a16e08ca8821dbe266a09f512091d3c7b7baae5f263bec1b1cb55fba7974 processors FAIL  200 000 ranges of eight light pieces on 2 processors (x86_64-linux): 17771775 ns, on one 9869328 ns, at most 1.1 times
+fails c438a16e08ca8821dbe266a09f512091d3c7b7baae5f263bec1b1cb55fba7974 processors FAIL  200 000 ranges of eight light pieces on 4 processors (x86_64-linux): 11527863 ns, on one 9869328 ns, at most 1.1 times
+fails c438a16e08ca8821dbe266a09f512091d3c7b7baae5f263bec1b1cb55fba7974 processors FAIL  light pieces nothing weighs (deep), ranges and pieces 200000 8, on 2 processors (x86_64-elf): 37711090 ns, `map` 15741153 ns, at most 1.1 times, 100 ns a call and 0 ns a place
+fails c438a16e08ca8821dbe266a09f512091d3c7b7baae5f263bec1b1cb55fba7974 processors FAIL  light pieces nothing weighs (deep), ranges and pieces 200000 8, on 4 processors (x86_64-elf): 36653775 ns, `map` 14326280 ns, at most 1.1 times, 100 ns a call and 0 ns a place
+fails c438a16e08ca8821dbe266a09f512091d3c7b7baae5f263bec1b1cb55fba7974 processors FAIL  light pieces nothing weighs (deep), ranges and pieces 200000 8, on 8 processors (x86_64-elf): 42088282 ns, `map` 16281178 ns, at most 1.1 times, 100 ns a call and 0 ns a place
+check c438a16e08ca8821dbe266a09f512091d3c7b7baae5f263bec1b1cb55fba7974 instruction-counts 0 5 2026-12-28T19:40:35
+check c438a16e08ca8821dbe266a09f512091d3c7b7baae5f263bec1b1cb55fba7974 changed-cases 1 180 2026-12-28T19:45:19
+fails c438a16e08ca8821dbe266a09f512091d3c7b7baae5f263bec1b1cb55fba7974 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux machine (AVX-512) rc=0: < at four times the size: ok > at four times the size: 581302 ns, the bound 524796 ns 
+fails c438a16e08ca8821dbe266a09f512091d3c7b7baae5f263bec1b1cb55fba7974 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux AVX2 rc=0: < at four times the size: ok > at four times the size: 567897 ns, the bound 549684 ns 
+fails c438a16e08ca8821dbe266a09f512091d3c7b7baae5f263bec1b1cb55fba7974 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux SSE rc=0: < at four times the size: ok > at four times the size: 710338 ns, the bound 513192 ns 
+fails c438a16e08ca8821dbe266a09f512091d3c7b7baae5f263bec1b1cb55fba7974 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-elf machine rc=0: < at four times the size: ok > at four times the size: 687143 ns, the bound 681390 ns 
+fails c438a16e08ca8821dbe266a09f512091d3c7b7baae5f263bec1b1cb55fba7974 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 machine rc=0: < at four times the size: ok > at four times the size: 1970717 ns, the bound 1923228 ns 
+ended c438a16e08ca8821dbe266a09f512091d3c7b7baae5f263bec1b1cb55fba7974 changed-cases 149 5
+check c438a16e08ca8821dbe266a09f512091d3c7b7baae5f263bec1b1cb55fba7974 heap 0 9 2026-12-28T19:45:28
+check c438a16e08ca8821dbe266a09f512091d3c7b7baae5f263bec1b1cb55fba7974 live-blocks 0 20 2026-12-28T19:45:48
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c optimise 0 300 2026-12-28T20:04:16
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c design-names 0 5 2026-12-28T20:04:21
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c instruction-counts 0 5 2026-12-28T20:04:26
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c changed-units 0 1456 2026-12-28T20:28:45
+ended 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c changed-units 47 0
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c changed-cases 1 168 2026-12-28T20:31:44
+fails 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux machine (AVX-512) rc=0: < at four times the size: ok > at four times the size: 582835 ns, the bound 528882 ns 
+fails 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux SSE rc=0: < at four times the size: ok > at four times the size: 605559 ns, the bound 537840 ns 
+fails 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-elf machine rc=0: < at four times the size: ok > at four times the size: 669941 ns, the bound 619956 ns 
+fails 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 machine rc=0: < at four times the size: ok > at four times the size: 2304490 ns, the bound 1825662 ns 
+ended 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c changed-cases 149 4
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c heap 0 9 2026-12-28T20:31:53
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c live-blocks 0 20 2026-12-28T20:32:13
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c blocks-apart 0 1 2026-12-28T20:38:32
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c lowering 0 67 2026-12-28T20:39:39
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c lint 0 53 2026-12-28T20:46:53
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c modules 0 23 2026-12-28T20:47:16
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c ratchets 0 12 2026-12-28T20:47:28
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c limits 0 5 2026-12-28T20:47:33
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c ranges 0 120 2026-12-28T20:49:33
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c threads 0 149 2026-12-28T20:52:02
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c install-record 0 2 2026-12-28T21:01:42
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c examples 0 5 2026-12-28T21:03:19
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c image-names 0 3 2026-12-28T21:03:22
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c one-function 0 201 2026-12-28T21:06:43
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c range-rows 0 5 2026-12-28T21:06:48
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c fuse-levels 0 10 2026-12-28T21:07:15
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c system-numbers 0 1 2026-12-28T21:07:16
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c system-files 0 3 2026-12-28T21:07:19
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c points 1 14 2026-12-28T21:07:33
+fails 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c points FAIL  points: point 14, step_there (x86_64-linux): 644.0 instructions a round, by hand 76.0: over 130 hundredths of it
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c struct 0 20 2026-12-28T21:07:53
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c cli 0 9 2026-12-28T21:08:02
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c driver 0 167 2026-12-28T21:10:49
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c dump 0 70 2026-12-28T21:14:17
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c texts 0 3 2026-12-28T21:14:20
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c stable 0 2 2026-12-28T21:14:32
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c stable-history 0 29 2026-12-28T21:15:01
+check 1ab6c53648ab55bdf56347641c6a840be34861ab91fcc55c47f670e740d6222c stage-texts 0 660 2026-12-28T21:41:19
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 optimise 0 422 2026-12-28T22:00:12
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 design-names 0 5 2026-12-28T22:00:17
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 instruction-counts 0 6 2026-12-28T22:00:23
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 points 0 18 2026-12-28T22:00:41
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 changed-units 0 1993 2026-12-28T22:33:57
+ended c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 changed-units 47 0
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 changed-cases 1 262 2026-12-28T22:38:36
+fails c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux machine (AVX-512) rc=0: < at four times the size: ok > at four times the size: 1334010 ns, the bound 420798 ns 
+fails c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux AVX2 rc=0: < at four times the size: ok > at four times the size: 1068556 ns, the bound 759060 ns 
+fails c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-linux SSE rc=0: < at four times the size: ok > at four times the size: 970020 ns, the bound 554970 ns 
+fails c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes x86_64-elf machine rc=0: < at four times the size: ok > at four times the size: 1018401 ns, the bound 497682 ns 
+fails c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes wasm32 machine rc=0: < at four times the size: ok > at four times the size: 2269203 ns, the bound 1830774 ns 
+ended c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 changed-cases 149 5
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 heap 0 12 2026-12-28T22:38:48
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 live-blocks 0 28 2026-12-28T22:39:17
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 blocks-apart 0 1 2026-12-28T22:47:29
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 lowering 0 83 2026-12-28T22:48:52
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 lint 0 47 2026-12-28T22:50:51
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 modules 0 20 2026-12-28T22:51:11
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 ratchets 0 11 2026-12-28T22:51:22
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 limits 0 4 2026-12-28T22:51:26
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 ranges 0 128 2026-12-28T22:53:34
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 threads 0 140 2026-12-28T22:55:54
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 install-record 0 4 2026-12-28T23:04:50
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 examples 0 5 2026-12-28T23:06:13
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 image-names 0 3 2026-12-28T23:06:16
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 one-function 0 221 2026-12-28T23:09:57
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 range-rows 0 4 2026-12-28T23:10:01
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 fuse-levels 0 9 2026-12-28T23:10:24
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 system-numbers 0 0 2026-12-28T23:10:24
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 system-files 0 2 2026-12-28T23:10:26
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 struct 0 16 2026-12-28T23:10:42
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 cli 0 9 2026-12-28T23:10:51
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 driver 0 148 2026-12-28T23:13:19
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 dump 0 62 2026-12-28T23:14:21
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 texts 0 2 2026-12-28T23:14:23
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 stable 0 2 2026-12-28T23:14:33
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 stable-history 0 28 2026-12-28T23:15:01
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 processors 0 48 2026-12-28T23:37:46
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 stage-texts 0 539 2026-12-28T23:59:44
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 trial 0 1012 2026-12-29T00:29:32
+check c5f31b9c7cb1070d49b989f8bdcd4de6787b8c59e5d5df9cb8a67fec9a3eb161 selfbuild 0 2053 2026-12-29T01:03:45

@@ -1,0 +1,102 @@
+-- ============================================================
+-- @tests TS-COMP-085
+-- src/test/ridgun/test lowered leaves.ridgun
+-- The leaves of stage 7 that the join of a function calls (middle/lower/lowering; 13 §3), each alone: a node of T and where its value
+-- goes in, a body of M out.
+-- aspect: result, neighbours, targets
+--   result:     a value delivered to each place it can go to (back, a join, code that takes it, code that does not, a join that takes
+--               none); a call in the last place and one whose caller still has work; the way out of a node, written once; a lambda as code;
+--               the function kept by its arguments; the locals a node sets; the right-hand sides of a tuple, a list and a value joined;
+--   neighbours: a value that is an atom is given with no `Let`; the `mut` locals set inside go with the value; a lambda takes what it
+--               reads from around it first, and what it binds itself never;
+--   targets:    tests/runtime/run-units.sh builds these checks for LLVM and for the x86-64 encoder.
+-- ============================================================
+import common.id
+import common.map
+import common.span
+import front.meaning.types
+import front.meaning.template
+import front.meaning.declare
+import front.meaning.signing
+import front.check.typed
+import front.check.matrix
+import middle.lower.mir
+import middle.lower.holding
+import middle.lower.lowering
+import middle.lower.environs
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- Type 1 is held as a word; every other as a value.
+fn :: small => Type
+      small =  TCon (Sym 1) []
+
+fn :: held rows => WordsHeld
+      held rows =  WordsHeld [(small, WordInt)] [] [] MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty Nothing Nothing []
+
+fn :: node Int TKind => TExpr
+      node n is =  TExpr nowhere n (small) is
+
+fn :: local Int => TExpr
+      local n =  node (100 + n) (TELocal (Local n))
+
+-- A function of the locals 1 and 2, whose body is node 9.
+fn :: around => TFn
+      around =  TFn (Sym 7) [Local 1, Local 2] (node 9 (TELocal (Local 1))) 2 (key map put (key map put MapEmpty 1 (small)) 2 (small)) MapEmpty
+
+fn :: env Crossing => LEnv
+      env back =  LEnv (empty rows) (Signed MapEmpty MapEmpty MapEmpty MapEmpty (no templates) MapEmpty MapEmpty (no templates)) (catalog made MapEmpty Nothing MapEmpty) MapEmpty (held rows) (CallsTold MapEmpty MapEmpty) (around) (OfSym (Sym 7)) MapEmpty [] back
+
+fn :: called => MRhs
+      called =  Call (Declared (OfSym (Sym 8))) [Num 1]
+
+fn :: main => ()
+      main =
+        here = env AsHeld
+        e = node 5 (TETuple [])
+        value = Var (OfNode 5)
+        kept = (rest => Let (OfNode 5) WordInt (called) rest)
+        e1 = check ((deliver KRet (called) e here) == (TailCall (Declared (OfSym (Sym 8))) [Num 1])) "a call in the last place is the last call"
+        e2 = check ((deliver KRet (called) e (env (AsJoined (ElemWord 32 False) [4, 4]))) == (kept (Ret value))) "one whose value its function still turns into another is not"
+        e3 = check ((deliver KRet (Use (Num 3)) e here) == (Ret (Num 3))) "an atom is given with no `Let`"
+        e4 = check ((deliver (KJump (ExitOf 4) [2]) (called) e here) == (kept (Jump (ExitOf 4) [value, Var (InLocal 2)]))) "a jump takes the value, then the `mut` locals"
+        e5 = check ((deliver (KBind (a _ => Ret a)) (called) e here) == (kept (Ret value)) and (deliver (KLeft (_ => Ret NoValue)) (Use (Num 3)) e here) == (Ret NoValue)) "code that takes the value, and code that does not"
+        e6 = check ((deliver (KPass (ExitOf 4) [2]) (called) e here) == (kept (Jump (ExitOf 4) [Var (InLocal 2)]))) "a join that takes no value is given the `mut` locals alone"
+        sets = node 6 (TESet (Local 2) (local 1))
+        e7 = check ((set local sets) == [2] and (set local e) == []) "the local a node sets"
+        out = with exit 5 (small) [sets] (KBind (a _ => Ret a)) here (k => way inside k)
+        e8 = check (out == (Join (ExitOf 5) [(OfNode 5, WordInt), (OfJoin 5 2, WordInt)] (Ret value) (Jump (ExitOf 5) [Num 1, Var (InLocal 2)]))) "the code after a node is written once, and the ways inside jump to it with the value and the `mut` locals they set"
+        e9 = check ((with exit 5 (small) [sets] KRet here (k => way inside k)) == (Ret (Num 1))) "where the value goes back, no join is made"
+        lambda = node 6 (TELambda [TPat nowhere (small) (TPBind (Local 3))] (node 8 (TETuple [local 1, local 3])))
+        units = as lambda (held rows) (around) lambda
+        e10 = check ((units map (u => (piece_name u, piece_params u))) == [(LambdaIn (Sym 7) 6, [(InLocal 1, WordInt), (InLocal 3, WordInt)])] and (list len (as lambda (held rows) (around) e)) == 0) "a lambda is a function of what it takes from around it, then of its own parameters; another node is none"
+        cached = idem wrapper (held rows) (around)
+        e11 = check ((mfn_name cached) == (OfSym (Sym 7)) and (mfn_params cached) == [(InLocal 1, WordInt), (InLocal 2, WordInt)] and (made codes (mfn_body cached)) == [IdemCode (Sym 7)]) "the function kept by its arguments has their places, and asks under the code of its body"
+        e12 = check ((nm_rhs (rhs of here e [Num 1, Num 2])) == (Make AsTuple [Num 1, Num 2]) and (nm_rhs (rhs of here (node 5 (TEList [])) [Num 1])) == (MakeList [Num 1]) and (nm_rhs (rhs of here (node 5 (TESpread e)) [Num 1])) == (Use (Num 1))) "a tuple, a list and a value joined, of the atoms given"
+        e950 = check ((place set (Let (OfNode 1) WordInt (Shape ElementCount (Num 1)) (Ret NoValue))) == [OfNode 1] and (place set (Ret (Num 1))) == []) "the place a statement gives a value, and none for one that ends"
+        e951 = check ((statement put (OfNode 1, WordInt, Shape ElementCount (Num 1)) (Ret (Num 2))) == (Let (OfNode 1) WordInt (Shape ElementCount (Num 1)) (Ret (Num 2)))) "a statement is put before a body, its place, type and value as they are"
+        e952 = check ((lies plain (ElemWord 1 False)) and (lies plain ElemReal) and (not (lies plain (ElemCounted Nothing)))) "a number lies in a tensor with no holder to count, a value does not"
+        e953 = check (((kind bits (ElemWord 1 False)), (kind bits (ElemWord 4 True)), (kind bits ElemReal), (kind bits (ElemCounted Nothing))) == (8, 32, 64, 64)) "the bits of an element are eight for each byte it lies in"
+        report (e950 + e951 + e952 + e953 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12)
+
+-- What a way inside a node does with where its value goes: the number 1 goes there.
+fn :: way inside Goes => MBody
+      way inside k =  deliver k (Use (Num 1)) (node 5 (TETuple [])) (env AsHeld)
+
+-- The codes a body makes function values of.
+fn :: made codes MBody => [MName]
+      made codes b =  m sites b (x => code made x)
+
+fn :: code made MBody => [MName]
+      code made (Let _ _ (Closure m _) _) =  [m]
+      code made _ =  []
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test lowered leaves"
+      report n =
+        echo "{n} checks failed"
+        sys exit 1

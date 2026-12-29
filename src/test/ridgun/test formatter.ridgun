@@ -16,12 +16,14 @@
 -- Not covered here: `stable format` through the `stable` program, which cannot be built while a
 -- library of .stable/deps fails ADR-0040 (ASSUMPTIONS A6); tests/runtime/run-stable.sh checks it
 -- when the gate builds `stable`.
+import common.names
 import common.compose
 import common.map
 import common.span
 import common.diag
 import front.read.lexer
 import tools.formatter
+import readout
 
 fn :: check Bool String => Int
       check True _ =  0

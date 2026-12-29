@@ -142,14 +142,9 @@ fn :: add package [String] => Int
       add package [] =  refused "Usage: stable add <package>[@<version>]"
       add package (said:_) =
         | (package ready said) == 0 =>
-          write packages (package added (declared packages) said)
+          write packages (put once (declared packages) said)
           well done "Added dependency '{said}'."
         | otherwise => 1
-
-fn :: package added [String] String => [String]
-      package added names said =
-        | list contains names said => names
-        | otherwise => names :: [said]
 
 -- Only the bytes of the list change, where the compiler read it (FR-TOOL-007 point 4); a file without the list gets
 -- its declaration at the end.

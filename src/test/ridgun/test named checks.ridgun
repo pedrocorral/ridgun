@@ -1,0 +1,263 @@
+-- ============================================================
+-- @tests TS-COMP-066
+-- src/test/ridgun/test named checks.ridgun
+-- The leaves of stages 5 and 6 that their joins call (front/check; 11 §4, 12), each alone and by its name: those of stage 5 over the functions of
+-- a small program and constraints written here, those of stage 6 over a program with nothing to say and over a case that has the fault.
+-- aspect: result, errors, neighbours, context
+--   result:     what is asked of a node, what is known once it is met, and how a function and a local are named;
+--   errors:     each check says its own fault of a program that has it, and once;
+--   neighbours: a program without that fault, of which the same check says nothing;
+--   context:    a function of a library beside one of the project, and a signature read in error.
+-- ============================================================
+import common.id
+import common.map
+import common.span
+import common.diag
+import common.compose
+import common.builtins
+import front.read.surface
+import front.meaning.files
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.types
+import front.meaning.core
+import front.meaning.spelling
+import front.meaning.signing
+import front.check.typed
+import front.check.unify
+import front.check.equations
+import front.check.solve
+import front.check.givens
+import front.check.matrix
+import front.check.marks
+import front.check.cover
+import front.check.safety
+import front.check.processors
+import front.check.strictness
+import front.check.declarations
+import front.check.tensors
+import front.check.texts
+import front.check.wording
+import front.check.deeds
+import front.check.offering
+import driver.stages
+import readout
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- ── The programs ──
+fn :: text at String String => Maybe String
+      text at p src =
+        | p == "/t/main.ridgun" => Some src
+        | otherwise => Nothing
+
+fn :: sources of String => Out Diag [FileTree]
+      sources of src =  program files (rg world (p => text at p src) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" src
+
+fn :: tidy => String
+      tidy =  str join ["type Shape = Round Int | Square Int", "", "fn :: level Int Int => Int", "      level p n =  p + n", "", "fn :: side Shape => Int", "      side s =  s ->", "        | Round n or Square n => n", "", "fn :: same A => A", "      same x =  x", "", "fn :: counted => Int", "      counted =", "        mut n = 1", "        n = 2", "        n", "", "fn :: telling Int => Int", "      telling n =", "        level n 1", "        n", "", "fn :: main => ()", "      main =  echo (level 1 (side (Round 2)))", ""] (char from code 10)
+
+fn :: product text => String
+      product text =  kept case "tensors/the_order_of_the_letters_of_the_result_is_the_transpose"
+
+fn :: kept case String => String
+      kept case name =  read file "tests/cases/{name}.ridgun"
+
+fn :: started Rows Sym String => Bool
+      started r s w =  (decl at r s) ->
+        | Some d => (list take (decl_words d) 1) == [Word w]
+        | Nothing => False
+
+fn :: untyped ReadN String => NFn
+      untyped rn w =
+        held = (readn_fns rn) filter (f => started (readn_rows rn) (nfn_sym f) w)
+        held[0]
+
+fn :: one typed FrontLine String => TFn
+      one typed tl w =
+        held = (fl_fns tl) filter (f => started (fl_rows tl) (tfn_sym f) w)
+        held[0]
+
+-- ── Stage 5: what is asked of a node ──
+fn :: nothing settled => Solve
+      nothing settled =  fresh solve [] [] (no metas) (Namer (SymNames (empty rows) AsTemplate) MapEmpty MetaBlank)
+
+fn :: literal node Int Int => NExpr
+      literal node k n =  NExpr nowhere k (NLit (LitInt n))
+
+fn :: nodes stated ReadN Known => Int
+      nodes stated rn kn =
+        r = readn_rows rn
+        level = untyped rn "level"
+        ids = int range 1 (rows_next r) []
+        products = ids filter (k => contraction called r (CallOne (Sym k)))
+        x1 = check ((list len products) > 0 and list every products (k => (row word r (Sym k)) == (Some (contraction word))) and not (contraction called r (CallOne (nfn_sym level)))) "contraction called"
+        x2 = check (((maybe list (meta find (fn sites kn level) (At (nx_id (nfn_body level)) 0))) map (st => si_span st)) == [nx_at (nfn_body level)]) "fn sites"
+        nodes = (w => spanned nodes (nfn_body (untyped rn w)))
+        x3 = check ((list len (mutable equations (nodes "counted"))) == 1 and (mutable equations (nodes "level")) == []) "mutable equations"
+        x4 = check ((list len (same name equations (nodes "side"))) == 1 and (same name equations (nodes "level")) == []) "same name equations"
+        three = literal node 3 7
+        asked = Wanted (kn_int kn)
+        x5 = check ((node equations kn MapEmpty MapEmpty (three, asked)) == ((value equations three asked) :: (kind equations kn MapEmpty MapEmpty three)) and (node equations kn MapEmpty MapEmpty (three, asked)) != []) "node equations"
+        x6 = check ((key map pairs (letter reads kn (nfn_body level))) == []) "letter reads: none"
+        x7 = check ((under letters (read algebras (c => contraction called r c) (_ => Nothing) (nfn_body level))) == 0) "read algebras: none"
+        x8 = check (((key map pairs (signed letters kn (untyped rn "same"))) map (kw => second of pair kw)) == ["A"] and (key map pairs (signed letters kn level)) == []) "signed letters"
+        x9 = check ((key map pairs (operators typed r (readn_signed rn))) != []) "operators typed"
+        x10 = check (key map has (bodies read (readn_fns rn)) (sym number (nfn_sym level)) and not (key map has (bodies read []) (sym number (nfn_sym level)))) "bodies read"
+        x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10
+
+fn :: under letters (KeyMap Int Algebra) => Int
+      under letters m =  list len ((key map pairs m) filter (ka => (second of pair ka) != Outside))
+
+-- The same two questions of a program that computes with letters.
+fn :: product stated ReadN Known => Int
+      product stated rn kn =
+        r = readn_rows rn
+        own = (readn_fns rn) filter (f => (span_file (nx_at (nfn_body f))) == (ftr file rn))
+        x1 = check (list any own (f => (key map pairs (letter reads kn (nfn_body f))) != [])) "letter reads"
+        x2 = check (list any own (f => (under letters (read algebras (c => contraction called r c) (_ => Nothing) (nfn_body f))) > 0)) "read algebras"
+        x1 + x2
+
+fn :: ftr file ReadN => File
+      ftr file rn =
+        held = ((readn_files rn) map (t => ftr_file t)) filter (l => (loaded_path l) == "/t/main.ridgun")
+        loaded_file (held[0])
+
+-- ── Stage 5: what is known once it is met ──
+fn :: constraints met Rows Known => Int
+      constraints met r kn =
+        int = kn_int kn
+        one = At 1 0
+        eq = Eq one (TMeta one) int AsGiven
+        s = nothing settled
+        ps, after = posed s [eq, eq]
+        x1 = check ((ps map (p => po_asks p)) == [eq, eq] and (list len (key map pairs (ps fold (m p => key map put m (po_id p) ()) MapEmpty))) == 2 and (sv_posed after) == (sv_posed s) + 2) "posed"
+        done = ps fold (q c => constraint met kn q c) after
+        x2 = check ((find done (TMeta one)) == int and (all said done) == []) "constraint met"
+        x3 = check ((progress done) > (progress s) and (progress s) == (progress after)) "progress"
+        x4 = check ((find (round (asked now s [eq]) kn) (TMeta one)) == int and (find (round s kn) (TMeta one)) == (TMeta one)) "round"
+        x5 = check ((algebra meant s 1) == Nothing and (algebra meant (s with sv_meant = meta put (no metas) one True) 1) == (Some True)) "algebra meant"
+        three = NFn (Sym 1) [] (literal node 1 7) 0 MapEmpty
+        rows = RowsAsked (_ => False) (kn_string kn) (k => scalar of r k) MapEmpty
+        tf = t written done rows MapEmpty three False
+        x6 = check ((tx_ty (tfn_body (value tf))) == int and (tfn_sym (value tf)) == (Sym 1) and (sayings tf) == []) "t written"
+        x1 + x2 + x3 + x4 + x5 + x6
+
+-- ── Stage 6: the names it says things by ──
+fn :: names told FrontLine => Int
+      names told tl =
+        r = fl_rows tl
+        wrote = fl_texts tl
+        f = one typed tl "level"
+        x1 = check ((written holder (SymNames r AsWords) (tfn_sym f)) == "function 'level'") "written holder"
+        nm = naming of r wrote f
+        x2 = check ((naming_fn nm) == (written holder (SymNames r AsWords) (tfn_sym f))) "naming of"
+        bound = [Local 0, Local 1, Local 2, Local 3]
+        x3 = check ((bound map (l => local written wrote f l)) == ["Int", "Int", "p", "n"] and (bound map (l => (naming_local nm) l)) == ["Int", "Int", "p", "n"] and (local written wrote f (Local 99999)) == "l99999") "local written: {bound map (l => local written wrote f l)}"
+        x4 = check ((source shown wrote (tfn_body f)) == "fn :: level Int Int => Int\n      level p n =  p + n" and (source shown MapEmpty (tfn_body f)) == "...") "source shown: {source shown wrote (tfn_body f)}"
+        all = fl_fns tl
+        sd = fl_signed tl
+        broken = sd with signed_rows = key map put (signed_rows sd) (sym number (tfn_sym f)) (Signature [] (Sig [] Nothing TError 0 MapEmpty) MapEmpty)
+        x5 = check (signature in error broken (tfn_sym f) and not (signature in error sd (tfn_sym f)) and not (signature in error broken (Sym 0))) "signature in error"
+        x6 = check ((functions signed sd all) == all and (list len (functions signed broken all)) == (list len all) - 1) "functions signed"
+        own = own functions (fl_files tl) all
+        x7 = check ((list len (own filter (g => started r (tfn_sym g) "level"))) == 1 and (own functions [] all) == []) "own functions"
+        x1 + x2 + x3 + x4 + x5 + x6 + x7
+
+-- ── Stage 6: what each check says ──
+-- Everything one check says of a program, by its word.
+fn :: said by String FrontLine => [Diag]
+      said by which tl =
+        r = fl_rows tl
+        sd = fl_signed tl
+        wrote = fl_texts tl
+        all = fl_fns tl
+        fs = functions signed sd all
+        cat = catalog of r sd
+        name = SymNames r AsWords
+        said = (t => type as text (Namer (SymNames r AsTemplate) MapEmpty MetaBlank) t)
+        holder = (f => written holder (SymNames r AsWords) (tfn_sym f))
+        local = (f l => local written wrote f l)
+        facts = program facts r all
+        which ->
+          | "declarations" => declaration rules r sd cat name
+          | "opaque" => opaque rules r sd cat name fs
+          | "clauses" => clauseless rules r name fs
+          | "tensors" => tensor faults r said holder local (x => source shown wrote x) fs
+          | "processors" => arch faults r sd name fs
+          | "texts" => text faults r sd said holder fs
+          | "threads" => thread faults r sd all name said local fs
+          | "matches" => flat (fs map (f => match faults f cat (naming of r wrote f) []))
+          | "idle" => flat (fs map (f => idle lines r facts f (holder f)))
+          | "untold" => flat (fs map (f => untold lines r facts said f (holder f)))
+          | otherwise => [error at ErrType nowhere "" "no check of that word"]
+
+fn :: fronted String => FrontLine
+      fronted src =  value (front of loaded (sources of src) False)
+
+-- The check of that word says the piece once of the case, and nothing of the tidy program.
+fn :: found String String String FrontLine => Int
+      found which name piece quiet =
+        said = said by which (fronted (kept case name))
+        a = check (list any said (d => str contains (diag_text d) piece)) "{which}: '{piece}' is not said of {name}: {str join (said map (d => diag_text d)) " | "}"
+        b = check ((said by which quiet) == []) "{which}: something is said of a program that has no such fault"
+        a + b
+
+fn :: faults found FrontLine => Int
+      faults found quiet =
+        x1 = found "declarations" "adts/two_constructors_of_one_name_in_a_union_do_not_build" "holds two constructors" quiet
+        x2 = found "opaque" "opaque/opaque_constructor_call_is_private" "of opaque type" quiet
+        x3 = found "clauses" "functions/a_signature_without_a_clause_does_not_build" "has no clause" quiet
+        x4 = found "tensors" "tensors/a_product_without_indices_of_rank_three_fails" "takes two tensors of rank 2" quiet
+        x5 = found "processors" "tensors/arch_result_that_is_not_a_group_fails" "a parameter is a group" quiet
+        x6 = found "texts" "functions/idem_a_parameter_that_cannot_be_compared_is_said_at_its_declaration" "cannot be compared by value" quiet
+        x7 = found "threads" "mutfields/a_field_that_is_not_mut_cannot_be_written" "is not mut" quiet
+        x8 = found "matches" "alternatives/alternatives_that_leave_a_value_do_not_build" "do not take every value" quiet
+        dropped = (said by "idle" quiet) :: (said by "untold" quiet)
+        x9 = check ((list len dropped) == 1 and list every dropped (d => str contains (diag_text d) "level")) "idle lines, untold lines: {str join (dropped map (d => diag_text d)) " | "}"
+        x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9
+
+-- The rules of writing of strict mode, over the tree of a file.
+fn :: writing asked => Int
+      writing asked =
+        crossed = str join ["fn :: pick Int Int => Int", "      pick a b =  (a, b) ->", "        | (0, _) => 1", "        | (_, c) => c", "", "fn :: main => ()", "      main =  echo (pick 1 2)", ""] (char from code 10)
+        ask = (src => flat ((value (sources of src)) filter (t => (loaded_path (ftr_file t)) == "/t/main.ridgun") map (t => strict faults (rows_marks (readn_rows (value (read n of (sources of src))))) t)))
+        check ((ask crossed) != [] and (ask (tidy)) == []) "strict faults"
+
+-- ── Stage 6: what the joins of the lowering read ──
+fn :: steps that wait => Int
+      steps that wait =
+        src = str join ["fn :: slow Int => Int", "      slow n =", "        sys sleep ms n -> ()", "        n", "", "fn :: quick Int => Int", "      quick n =  n + 1", "", "fn :: late => Agent Int Int", "      late =  agent slow", "", "fn :: eager => Agent Int Int", "      eager =  agent quick", "", "fn :: main => ()", "      main =  echo ((receive from (send 3 to (late))) + (receive from (send 3 to (eager))))", ""] (char from code 10)
+        tl = fronted src
+        r = fl_rows tl
+        fs = fl_fns tl
+        asked = (w => (key map pairs (step waits (program graph r fs) (program facts r fs) (one typed tl w))) map (kw => second of pair kw))
+        check ((asked "late") == [True] and (asked "eager") == [False] and (asked "quick") == []) "step waits"
+
+-- ── The files of the project, of which strict mode is asked ──
+fn :: trees of the project => Int
+      trees of the project =
+        held = value (sources of (tidy))
+        first = held[0]
+        lent = first with ftr_file = ((ftr_file first) with loaded_lib = True)
+        ours = first with ftr_file = ((ftr_file first) with loaded_lib = False)
+        check ((list len (own trees [lent, ours, lent])) == 1 and (list len (own trees [lent])) == 0 and list every (own trees held) (t => not (loaded_lib (ftr_file t)))) "own trees"
+
+fn :: main => ()
+      main =
+        rn = value (read n of (sources of (tidy)))
+        kn = value (known of (readn_rows rn) (readn_signed rn))
+        ln = value (read n of (sources of (product text)))
+        lk = value (known of (readn_rows ln) (readn_signed ln))
+        tl = fronted (tidy)
+        report ((nodes stated rn kn) + (product stated ln lk) + (constraints met (readn_rows rn) kn) + (names told tl) + (faults found tl) + (writing asked) + (steps that wait) + (trees of the project))
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test named checks"
+      report n =
+        echo "{n} checks failed"
+        sys exit 1

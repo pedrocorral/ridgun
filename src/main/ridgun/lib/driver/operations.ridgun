@@ -50,15 +50,18 @@ fn :: place in file Span => Int
       place in file (Span _ from _) =  from
 
 -- The operations with a variant a file declares, in their order: its own items, with no import read.
-fn :: variants declared RgWorld String String => Out Diag [String]
+fn :: variants declared (Out Diag RgWorld) String String => Out Diag [String]
       variants declared w path text =
-        roots = entering w (folders known w) [plain found path text False (Span (File 1) 0 0)]
-        ins = (entered_files roots) map (e => declaring file (ent_home e) (ent_key e) text)
-        (read surface text (File 1) (mark spellings)) give (f => flat (ins map (d => (sfile_items f) fold (acc it => acc :: (item operations d it)) [])))
+        roots = w then (x => entering x (folders known x) [plain found path text False (Span (entry file) 0 0)])
+        roots then (ent => (read surface text (entry file) (mark spellings)) give (f => flat ((entered_files ent) map (e => variants in (declaring file (ent_home e) (ent_key e) text) f))))
+
+-- The operations with a variant among the items of a file.
+fn :: variants in DeclaredIn SFile => [String]
+      variants in d f =  flat ((sfile_items f) map (it => item operations d it))
 
 -- The operation an item declares, when it is one with a variant.
 fn :: item operations DeclaredIn SItem => [String]
-      item operations d (SItem sp (SSignature KindArch slots _ nested)) =  (arch variants nested [], slots template (marks by number (mark spellings) 0 MapEmpty) slots []) ->
+      item operations d (SItem sp (SSignature KindArch slots _ nested)) =  (arch variants nested [], slots template (places put (mark spellings) 0 MapEmpty) slots []) ->
         | ((_:_), Some template) => [operation told "declared" d sp template]
         | otherwise => []
       item operations _ _ =  []
@@ -73,7 +76,7 @@ fn :: variants used ReadN => [String]
 -- The operations a function of the entry names; none for a function of another file.
 fn :: calls of entry (KeyMap Int DeclaredIn) Rows NFn => [String]
       calls of entry ins rows f =  (decl at rows (nfn_sym f)) ->
-        | Some d and (file of span (decl_span d)) == 1 => flat ((n named (nfn_body f)) map (k => operation called ins (decl at rows (Sym k))))
+        | Some d and (file of span (decl_span d)) == (file number (entry file)) => flat ((n named (nfn_body f)) map (k => operation called ins (decl at rows (Sym k))))
         | otherwise => []
 
 -- The line of a symbol that is an operation with a variant.

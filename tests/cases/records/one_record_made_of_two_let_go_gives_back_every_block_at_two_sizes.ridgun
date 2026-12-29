@@ -1,0 +1,53 @@
+-- @tests TS-COMP-047
+-- aspect: memory, result
+-- case: a record made of the parts of two at their last use, one after the other, in the two ways of a choice, and after a choice that read one of them: it is made in the block of one, and the other is given back; the same with one of the two still held by the caller, whose block nobody may take. No block is left over after 100 rounds nor after 10 000
+-- source: FR-COMP-047 points 3 and 13 (06, own, step 5)
+-- expect-output:
+--   100 950 0
+--   10000 131302 0
+--   kept seen
+
+type Pair = pair_left: String, pair_right: String
+
+fn :: both Pair Pair => Pair
+      both (Pair a b) (Pair c d) =  Pair (a + c) (b + d)
+
+fn :: picked Int Pair Pair => Pair
+      picked k (Pair a b) (Pair c d) =  (k % 2 == 0) ->
+        | True => Pair (a + d) c
+        | False => Pair (b + c) a
+
+fn :: joined Int Pair Pair => Pair
+      joined k p q =
+        t = (k % 3 == 0) ->
+          | True => pair_left p
+          | False => pair_right p
+        Pair (t + (pair_left q)) (pair_right q)
+
+fn :: rounds Int Pair Int => Int
+      rounds 0 _ total =  total
+      rounds n held total =
+        r = both (Pair "a{n}" "b{n}") (Pair "c" "d{n}")
+        s = picked n r held
+        u = joined n s (Pair "x" "y{n}")
+        rounds (n - 1) held (total + (str len (pair_left u)) + (str len (pair_right u)))
+
+fn :: told Int Pair => ()
+      told n held =
+        before = cmm live blocks
+        total = rounds n held 0
+        left = (cmm live blocks) - before
+        echo n total left
+
+-- The same pair after n rounds: it is given whole, so after the last count it is what keeps the pair alive until then.
+fn :: handed on Int Pair => Pair
+      handed on 0 p =  p
+      handed on n p =  handed on (n - 1) p
+
+fn :: main => ()
+      main =
+        held = Pair "kept" "seen"
+        told 100 held
+        told 10000 held
+        last = handed on 3 held
+        echo (pair_left last) (pair_right last)

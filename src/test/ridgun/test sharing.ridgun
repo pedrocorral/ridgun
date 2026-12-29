@@ -6,6 +6,7 @@
 --   result:     slots named one after another share a number: in a row, in the two arms of a choice, inside one round of a repeat, and after a repeat;
 --   errors:     one named again after the other took its number, one carried round a repeat that gives its number away, two parameters under one number;
 --   targets:    what the pass gives, for a generator with registers and for one with none, breaks nothing;
+--               what is found broken is said before all the function does, and a function with nothing broken is as it was;
 --   neighbours: a repeat in a repeat, with the slot set outside both, between them and inside; a statement that says what is wrong is told.
 -- ============================================================
 
@@ -14,7 +15,7 @@ import common.compose
 import common.target
 import middle.lower.mir
 import back.lir.lir
-import back.lir.homes
+import back.lir.compose
 import back.lir.sharing
 import back.runtime.entries
 
@@ -75,21 +76,23 @@ fn :: main => ()
         e10 = check (between == carried) "made in the outer round and carried round the inner: {said between}"
         outer = broken [round of 1 [set to 1, round of 2 [read of 1], set to 2, read of 2], back]
         e11 = check (outer == []) "made again in each outer round, before the number is asked for: {said outer}"
-        sum = broken [set to 1, SetOr 2 SumOf (FromSlot 1) (Imm 1) [CallRt 3 [FromSlot 0] (Some 2)], read of 2, back]
+        sum = broken [set to 1, SetOr 2 SumOf (FromSlot 1) (Imm 1) [CallRt (EntryAt 3) [FromSlot 0] (Some 2)], read of 2, back]
         e12 = check (sum == []) "a sum made in the number of what it adds: {said sum}"
-        lost = broken [set to 1, SetOr 2 SumOf (FromSlot 1) (Imm 1) [CallRt 3 [FromSlot 1] (Some 2)], read of 2, back]
+        lost = broken [set to 1, SetOr 2 SumOf (FromSlot 1) (Imm 1) [CallRt (EntryAt 3) [FromSlot 1] (Some 2)], read of 2, back]
         e13 = check (lost == again :: ["s2 is named again after s1, which has the number they share"]) "a sum that may not fit, and what runs then reads what it wrote over: {said lost}"
         params = turns broken (small fn 2 2 [Set 0 (Op Add (FromSlot 0) (FromSlot 1)), back]) (key map put (key map put MapEmpty 0 0) 1 0)
         e14 = check (params == ["s0 is named again after s1, which has the number they share", "s1 is named again after s0, which has the number they share", "s0 is named again after s1, which has the number they share"]) "two parameters under one number: {said params}"
         -- twelve values, made in a round and read in it, of which three at most are alive at once
         many = small fn 1 13 [round of 1 (flat ((int range 1 11 []) map (k => [set to k, set to (k + 1), read of k, read of (k + 1)]))), back]
-        bare = homed (Entries MapEmpty 0) [] many
-        some = homed (Entries MapEmpty 0) [RegFile ForWord [7, 6] [3] [0, 1, 2] [7]] many
+        bare = homed (table of rows MapEmpty) [] many
+        some = homed (table of rows MapEmpty) [RegFile ForWord [7, 6] [3] [0, 1, 2] [7]] many
         e15 = check (faults told bare == [] and lfn_slots bare < 6) "what the pass gives where no register is offered: {said (faults told bare)}, {lfn_slots bare} slots"
         e16 = check (faults told some == []) "and beside registers: {said (faults told some)}"
         told = faults told (small fn 1 1 [round of 1 [If (Cond IsLe (FromSlot 0) (Imm 0)) [Fault "one"] []], Fault "two"])
         e17 = check (told == ["one", "two"]) "what a function says is wrong with it, wherever it stands: {said told}"
-        bad = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17
+        fine = small fn 1 1 [back]
+        e18 = check ((lfn_body (faults first ["one", "two"] fine)) == [Fault "one", Fault "two", back] and (faults first [] fine) == fine) "what is broken stands first in the function"
+        bad = e18 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17
         report bad
 
 fn :: report Int => ()

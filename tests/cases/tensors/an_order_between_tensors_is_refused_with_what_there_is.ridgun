@@ -1,0 +1,11 @@
+-- @tests TS-COMP-020
+-- aspect: errors
+-- case: `<` between two tensors does not build, and the message says how tensors are compared and not that a declaration is missing
+-- source: FR-COMP-020 point 10
+-- expect-build-error: tensors are compared with `==` and `!=` only, each with another tensor
+
+fn :: main => ()
+      main =
+        a = Tensor[Int * 2] with 1
+        b = Tensor[Int * 2] with 2
+        echo (a_i < b_i)

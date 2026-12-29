@@ -48,9 +48,16 @@ automated_in:
   - tests/cases/tensors/writes_in_place_repeated_by_a_counter.ridgun
   - tests/cases/perf/sixteen_writes_in_place_against_sixteen_new_names.ridgun
   - tests/cases/tensors/the_question_whether_written_tensors_are_apart_finds_a_shared_block_anywhere.ridgun
+  - tests/runtime/run-blocks-apart.sh
   - tests/runtime/run-fuse-levels.sh
   - tests/cases/tensors/a_part_of_a_value_of_two_shapes_is_checked_where_a_shape_is_written.ridgun
   - tests/cases/tensors/a_field_of_two_shapes_is_checked_where_a_rank_is_written.ridgun
+  - tests/cases/lists/the_block_of_a_map_is_its_list_and_goes_with_it.ridgun
+  - tests/cases/tensors/a_sum_over_a_shared_letter_written_with_a_star_is_refused_and_named.ridgun
+  - tests/cases/tensors/a_value_of_other_letters_than_the_place_it_is_written_at_is_made_whole.ridgun
+  - tests/cases/tensors/a_width_of_a_whole_tensor_is_refused.ridgun
+  - tests/cases/tensors/the_letters_of_an_expression_are_those_of_all_its_reads.ridgun
+  - tests/cases/tensors/two_tensors_that_take_each_others_block_by_turns_hold_the_values_of_every_round.ridgun
 ---
 # TS-COMP-031 — Element-wise expressions on tensors
 
@@ -176,6 +183,8 @@ Not proven by an automated test of this TS (points of the Statement that no crit
 - Point 5 (one pass, no call and no allocation per operator) and point 8 (three versions of the loop in the program): the cases compare results only.
 
 - FR-COMP-031 point 15 → a part of a value comes down with its type (FINDINGS E711): `a_part_of_a_value_of_two_shapes_is_checked_where_a_shape_is_written.ridgun` (a field, an element of a list, what a function gives), `a_field_of_two_shapes_is_checked_where_a_rank_is_written.ridgun` (the run stops where the rank is written) and `functions_of_a_choice_that_give_tensors_of_two_shapes_are_checked_where_a_rank_is_written.ridgun`.
+
+- FR-COMP-031 point 16 → `tests/runtime/run-blocks-apart.sh`: a loop over tensors the build knows to be two blocks is written for several lanes with no test of it, and one over two it does not know keeps the test; `two_tensors_that_take_each_others_block_by_turns_hold_the_values_of_every_round.ridgun`: what is known holds for one run of the loop.
 
 ## Not covered here (to avoid duplication)
 - see TS-COMP-030 for the value of each element-wise operator on `U64` and `Real` tensors against the scalar operator, and for `Real` special values.

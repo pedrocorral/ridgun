@@ -7,15 +7,12 @@
 -- @implements FR-COMP-047
 -- ============================================================
 
-module :: compose
-
 import common.map
 import common.diag
 import common.compose
 import front.meaning.symbols
 import front.meaning.types
 import front.meaning.declare
-import front.meaning.sigs
 import front.meaning.core
 import front.check.unify
 import front.check.equations
@@ -30,23 +27,25 @@ import front.check.safety
 import front.check.tensors
 import front.check.processors
 import front.check.strictness
-import front.check.constructors
 import front.check.wording
 import front.check.givens
+import front.check.deeds
+import front.check.offering
 import front.meaning.files
 import front.meaning.reached
 import front.meaning.spelling
+import front.meaning.signing
 
 -- The typed core of every function, with what each said.
 fn :: type program Rows Signed [NFn] => Out Diag [TFn]
       type program r sd fs =
         read = bodies read fs
         ops = operators typed r sd
-        (known of r sd) then (kn => fs each (f => checked in r f (type function kn (SymNames r AsTemplate) (RowsAsked (s => unread sym r read s) (kn_string kn) (s => scalar of r s) ops) (c => contraction called r c) f)) -> gather)
+        (known of r sd) then (kn => fs each (f => checked in kn (SymNames r AsTemplate) (RowsAsked (s => unread sym r read s) (kn_string kn) (s => scalar of r s) ops) (c => contraction called r c) f) -> gather)
 
 -- What typing a function says is said in that function: a type error names it (ADR-0035 point 5).
-fn :: checked in Rows NFn (Out Diag TFn) => Out Diag TFn
-      checked in r f o =  o retold (d => held by (written holder r (nfn_sym f)) d)
+fn :: checked in Known SymNames RowsAsked (Callee => Bool) NFn => Out Diag TFn
+      checked in kn name asked contracts f =  (type function kn name asked contracts f) retold (d => held by (written holder (name with names_way = AsWords) (nfn_sym f)) d)
 
 fn :: type function Known SymNames RowsAsked (Callee => Bool) NFn => Out Diag TFn
       type function kn name asked contracts f =
@@ -80,8 +79,9 @@ fn :: strict program Rows [FileTree] => [Diag]
 
 -- What strict mode says of the values dropped in the functions of the project.
 fn :: strict values Rows [Loaded] Facts [TFn] => [Diag]
-      strict values r files facts all =  flat ((own functions files all) map (f => dropped values r facts f))
+      strict values r files facts all =  flat ((own functions files all) map (f => dropped values r facts (written holder (SymNames r AsWords) (tfn_sym f)) f))
 
+-- All that is said of one function once its types are known.
 fn :: function faults Rows Catalog Facts (Type => String) Naming TFn => [Diag]
       function faults r cat facts said nm f =  (match faults f cat nm ((attr_variants (decl attrs r (tfn_sym f))) map (v => variant_at v))) :: (idle lines r facts f (naming_fn nm)) :: (untold lines r facts said f (naming_fn nm))
 
@@ -96,6 +96,7 @@ fn :: function faults Rows Catalog Facts (Type => String) Naming TFn => [Diag]
 fn :: solved Known [Constraint] [Constraint] Solve => Solve
       solved kn cs alike s0 =  (asked now s0 cs) -> run kn -> met last kn alike -> settle kn -> leftover kn
 
+-- The equations that wait for the others, asked one after another.
 fn :: met last Solve Known [Constraint] => Solve
       met last s kn alike =
         ps, s1 = posed s alike

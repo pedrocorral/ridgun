@@ -1,0 +1,46 @@
+-- @tests TS-COMP-031
+-- aspect: memory, result, neighbours
+-- case: a map, a parallel map, a parallel filter and the lines of a group each make a block, the only owner of which gives it as the list that is read after; in 3 000 rounds of 4 000 numbers and 300 of 400 texts every list is right, lists made before the rounds are read after the last, and the program holds at most 48 MB
+-- source: design 16 R13; FINDINGS E1044
+-- expect-output:
+--   numbers: 36018000000
+--   texts: 1200 400
+--   kept: 1999 text 399 4
+-- max-rss-mb: 48
+
+fn :: upto Int [Int] => [Int]
+      upto n acc =
+        | n <= 0 => acc
+        | otherwise => upto (n - 1) (acc :: [n])
+
+fn :: total [Int] => Int
+      total xs =  xs fold (acc x => acc + x) 0
+
+fn :: numbers [Int] Int Int => Int
+      numbers _ 0 acc =  acc
+      numbers xs k acc =
+        ys = xs map (x => x + 1)
+        zs = ys ||map (y => y - 1)
+        es = zs ||filter (z => (z % 2) == 0)
+        a = total es
+        b = list len ys
+        numbers xs (k - 1) (acc + (3 * a) + (b - 4000))
+
+fn :: texts [Int] Int Int => Int
+      texts _ 0 acc =  acc
+      texts xs k acc =
+        ts = xs map (x => "text {x}")
+        ls = ts ||map (t => str len t)
+        texts xs (k - 1) (acc + ((list len ls) / 100))
+
+fn :: main => ()
+      main =
+        xs = upto 4000 []
+        ys = upto 400 []
+        first = xs ||map (x => x / 2)
+        words = ys map (y => "text {y - 1}")
+        || total first -> t
+        || list len words -> n
+        echo "numbers: {numbers xs 3000 0}"
+        echo "texts: {texts ys 300 0} {n}"
+        echo "kept: {first[1]} {words[0]} {(t % 13)}"

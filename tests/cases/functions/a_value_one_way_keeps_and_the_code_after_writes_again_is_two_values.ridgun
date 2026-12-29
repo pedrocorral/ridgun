@@ -1,0 +1,93 @@
+-- @tests TS-COMP-070
+-- aspect: result, memory
+-- case: a record, a list and a tensor, each kept by one way of a choice and let go by the other, then written after the two ways meet, in many rounds: the value kept is read a round later and has what it held. And a record that comes back from a function which gives it as it got it on one of its ways, kept by who called it in every second round; and one its caller still holds, and reads in the next round, after what came back was written
+-- source: FR-COMP-047; FINDINGS E1042
+-- expect-output:
+--   cards kept: 1500000 1000000
+--   cards passed: 3500001 1000007
+--   cards both: 2000012 1000007
+--   rows kept: 27999998 1
+--   grids kept: 150000 100000
+-- max-rss-mb: 60
+-- max-ms: 30000
+
+module :: main
+
+type Card = card_left: Int, card_right: Int
+
+fn :: left of [Card] => Int
+      left of (c:_) = card_left c
+      left of [] = 0
+
+-- A record kept in every second round, then written with another value: it ends at n = 0.
+fn :: cards kept Int Card [Card] Int => Int Int
+      cards kept 0 c _ s = (s, card_left c)
+      cards kept n c old s =
+        held = (n % 2) ->
+          | 0 => [c]
+          | otherwise => old
+        after = (c) with card_left = (card_left c) + 1
+        cards kept (n - 1) after held (s + (card_left after) - (left of held))
+
+-- The record as it came, or its two numbers the other way round in every third round: it calls itself k times.
+fn :: passed on Int Int Card => Card
+      passed on 0 n c =
+        | n % 3 == 0 => Card (card_right c) (card_left c)
+        | otherwise => c
+      passed on k n c = passed on (k - 1) n c
+
+-- One that comes back from a call, kept in every second round and then written: it ends at n = 0.
+fn :: cards passed Int Card [Card] Int => Int Int
+      cards passed 0 c _ s = (s, card_left c)
+      cards passed n c old s =
+        got = passed on (n % 2) n c
+        held = (n % 2) ->
+          | 0 => [got]
+          | otherwise => old
+        after = (got) with card_left = (card_left got) + 2
+        cards passed (n - 1) after held (s + (card_left after) - (left of held))
+
+-- One its caller holds on to: what comes back is written while the value given is kept for the next round, which reads it: it ends at n = 0.
+fn :: cards both Int Card Card Int => Int Int
+      cards both 0 c _ s = (s, card_left c)
+      cards both n c old s =
+        got = passed on (n % 2) n c
+        after = (got) with card_left = (card_left got) + 2
+        cards both (n - 1) after c (s + (card_left after) - (card_left old))
+
+-- A list kept in every second round and then made one longer, cut again at 50 items: it ends at n = 0.
+fn :: rows kept Int [Int] [Int] Int => Int Int
+      rows kept 0 xs _ s = (s, list len xs)
+      rows kept n xs old s =
+        held = (n % 2) ->
+          | 0 => xs
+          | otherwise => old
+        more = [n] :: xs
+        after = ((list len more) > 50) ->
+          | True => [n]
+          | False => more
+        rows kept (n - 1) after held (s + (list len held) + held[0] % 7)
+
+-- A tensor kept in every second round and then written at each place: it ends at n = 0.
+fn :: grids kept Int Tensor[Int * 100] Tensor[Int * 100] Int => Int Int
+      grids kept 0 g _ s = (s, g[99])
+      grids kept n g old s =
+        held = (n % 2) ->
+          | 0 => g
+          | otherwise => old
+        after_i = g_i + 1
+        grids kept (n - 1) after held (s + after[99] - held[0])
+
+fn :: main => ()
+      main =
+        a, b = cards kept 1000000 (Card 0 5) [] 0
+        echo "cards kept: {a} {b}"
+        c, d = cards passed 1000000 (Card 0 5) [] 0
+        echo "cards passed: {c} {d}"
+        i, j = cards both 1000000 (Card 0 5) (Card 0 5) 0
+        echo "cards both: {i} {j}"
+        e, f = rows kept 1000000 [3] [4] 0
+        echo "rows kept: {e} {f}"
+        zero = Tensor[Int * 100] with 0
+        g, h = grids kept 100000 zero zero 0
+        echo "grids kept: {g} {h}"

@@ -1,0 +1,330 @@
+-- ============================================================
+-- @tests TS-COMP-066
+-- src/test/ridgun/test named scopes.ridgun
+-- The leaves of stage 4 that ask the names of a program (front/meaning; 10 §4), each alone and by its name, in the section of `main` of the
+-- probe program with some names more.
+-- aspect: result, errors, neighbours, context
+--   result:     what a word, a path, a call and a clause are read as, with the names the section sees;
+--   errors:     a module with no name after it, a field no record has, a tensor written as a call, a type no name has;
+--   neighbours: the name beside it, of another module, of another kind or of no name at all;
+--   context:    the same word with a local of its spelling, and with none.
+-- ============================================================
+import common.id
+import common.map
+import common.span
+import common.diag
+import common.compose
+import common.builtins
+import front.read.surface
+import front.read.compose
+import front.meaning.symbols
+import front.meaning.template
+import front.meaning.scope
+import front.meaning.sigs
+import front.meaning.types
+import front.meaning.core
+import front.meaning.declare
+import front.meaning.declaring
+import front.meaning.reached
+import front.meaning.locals
+import front.meaning.spelling
+import front.meaning.agents
+import front.meaning.forms
+import front.meaning.guarding
+import front.meaning.letters
+import front.meaning.lines
+import front.meaning.paths
+import front.meaning.results
+import front.meaning.reader
+import front.meaning.reading
+import front.meaning.runs
+import front.meaning.shapes
+import front.meaning.targets
+import front.meaning.compose
+import front.meaning.piecing
+import probe
+import readout
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- ── What the checks are written with ──
+fn :: spot Int Int => Span
+      spot i j =  Span (span_file nowhere) i j
+
+fn :: word Int String => SExpr
+      word i w =  SExpr (spot i (i + (str len w))) (SWord w)
+
+fn :: number Int Int => SExpr
+      number i v =  SExpr (spot i (i + 1)) (SLit (LInt v))
+
+fn :: row [SExpr] => SExpr
+      row es =  SExpr (spot 0 9) (SRow es)
+
+fn :: lettered Int String String => SExpr
+      lettered i w l =  SExpr (spot i (i + 4)) (SSub (word i w) (SubLetters [l]))
+
+fn :: value of Int => NExpr
+      value of v =  NExpr nowhere 0 (NLit (LitInt v))
+
+fn :: oper String => Operator
+      oper w =
+        held = maybe list (operator spelled w)
+        held[0]
+
+fn :: places of [Diag] => [Int]
+      places of ds =  ds map (d => span_from (diag_span d))
+
+fn :: places said (Out Saying A) => [Int]
+      places said o =  places of ((sayings o) map (s => said now s))
+
+fn :: silent of (Out Saying A) => Bool
+      silent of o =  (sayings o) == []
+
+-- The probe program with the names these checks add, its `main` the row given.
+fn :: named program String => Program
+      named program body =  program from (decls + "type Opt = Nope | Has Int\nfn :: agent alive Int => Int\n      agent alive a =  a\nop :: Int hollow Int => Int\n      a hollow b =  a\nfn :: top_k Int => Int\n      top_k a =  a\n" + lead + body + "\n" + geo)
+
+fn :: env from Program => Env
+      env from pg =
+        held = maybe list (env of pg)
+        held[0]
+
+-- The body of `main`, as it was read.
+fn :: body read Program => SExpr
+      body read pg =
+        held = maybe list (body of (sfile_items (value (read surface (prog_text pg) (File 1) (mark spellings)))))
+        held[0]
+
+fn :: loose [String] => [Item]
+      loose ws =  ws map (w => Bare w False)
+
+fn :: first reading Trie String [Item] => Reading
+      first reading t w rest =
+        held = readings from t (Bare w False) rest
+        held[0]
+
+-- The declaration a name of the scope ends on.
+fn :: callee named String [Item] [SymKind] Env => Callee
+      callee named w rest kinds env =  value (lookup callee (Lookup (env_trie env) AnyOwner) env (end (first reading (env_trie env) w rest)) kinds nowhere)
+
+fn :: number called [Slot] Rows Int => Int
+      number called ws r k =
+        | k >= (rows_next r) => 0 - 1
+        | otherwise => (decl at r (Sym k)) ->
+          | Some d and (decl_words d) == ws and (decl_kind d) == IsFn => k
+          | otherwise => number called ws r (k + 1)
+
+fn :: declared as [Slot] Rows => Decl
+      declared as ws r =
+        held = maybe list (decl at r (Sym (number called ws r 0)))
+        held[0]
+
+-- ── Agents ──
+fn :: read agents Env => Int
+      read agents env =
+        at = spot 4 9
+        form = SExpr at (SAgent AgentOfStep [word 10 "alive", word 16 "x"] [])
+        other = SExpr at (SAgent AgentOfStep [word 10 "f", word 12 "x"] [])
+        x1 = check (agent named AgentOfStep [word 10 "alive", word 16 "x"] [] env and not (agent named AgentOfStep [word 10 "f", word 12 "x"] [] env)) "agent named"
+        x2 = check ((unformed [form] env []) == [SExpr at (SWord "agent"), word 10 "alive", word 16 "x"] and (unformed [other, word 1 "y"] env []) == [other, word 1 "y"]) "unformed"
+        x3 = check ((value (agent options read AgentOfStep [] at)) == [] and ((value (agent options read AgentOfSink [SDrain at 7] at)) map (v => nx_is v)) == [NLit (LitInt (sink mailbox default)), NLit (LitInt 7)]) "agent options read"
+        fs = env_forms env
+        x4 = check ((agent row sym AgentOfStep fs) == (agent_step fs) and (agent row sym AgentOfSink fs) == (agent_sink fs) and (agent_step fs) != (agent_sink fs)) "agent row sym"
+        parts = agent parts [word 0 "stage", word 6 "dumps", word 12 "x"] at env
+        x5 = check ((second of pair parts) == [word 12 "x"] and (second of pair (agent parts [word 0 "x", word 2 "y"] at env)) == [word 2 "y"]) "agent parts"
+        x1 + x2 + x3 + x4 + x5
+
+-- ── Words and the readings that start from them ──
+fn :: words read Env => Int
+      words read env =
+        t = env_trie env
+        x1 = check (in scope "x" env and in scope "double" env and not (in scope "nowhere" env)) "in scope"
+        alone = env with locals env (no locals)
+        x2 = check (has local (env_locals env) "x" and not (has local (env_locals alone) "x") and in scope "double" alone) "env with locals"
+        rs = readings from t (Bare "stage" False) [Bare "kind" False, Bare "x" True]
+        x3 = check ((list len (fullest rs)) > 0 and list every (fullest rs) (r => (words r) == 2) and (fullest []) == []) "fullest"
+        added = first reading t "add" [Value, Bare "to" False, Value]
+        packed = first reading t "total" [Value, Value]
+        x4 = check ((list len (given fills added)) == (list len (fills added)) and list every (given fills packed) (f => not (is rest f))) "given fills"
+        x5 = check ((sub named (lettered 0 "top" "k") env) == (SExpr (spot 0 4) (SWord "top_k")) and (sub named (word 0 "x") env) == (word 0 "x")) "sub named"
+        x6 = check ((sub as name (word 0 "top") (SubLetters ["k"]) env) == (Some "top_k") and (sub as name (word 0 "top") (SubPlaces []) env) == Nothing) "sub as name"
+        x7 = check ((names_way (templates of env)) == AsTemplate) "templates of"
+        x8 = check ((list len (readings from (operand trie t) (Bare "double" False) [Value])) > 0) "operand trie"
+        tries = section trie put MapEmpty (trie_templates t) (shared by module (trie_templates t)) (7, env_scope env)
+        x9 = check (((key map pairs tries) map (p => first of pair p)) == [7] and list every (maybe list (key map find tries 7)) (u => (list len (readings from u (Bare "double" False) [Value])) > 0)) "section trie put"
+        x10 = check ((places of [word unpiped (word 4 "nowhere") t]) == [4] and (diag_text (word unpiped (word 4 "nowhere") t)) != (diag_text (word unpiped (word 4 "double") t))) "word unpiped"
+        x11 = check (list every [Value, AfterPipe, Bare "x" True] (i => (readings from t i []) == []) and (list len (readings from t (Bare "double" False) [])) > 0) "a value or a local with nothing after it begins no reading, and a name does"
+        x12 = check ((list len (readings from t Value [Bare "clamp" False])) == (list len (readings from t (Bare "x" True) [Bare "clamp" False]))) "a value and a local before the same words are read alike"
+        x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 + x11 + x12
+
+-- ── Names written with dots, and names of a module ──
+fn :: dotted paths Env => Int
+      dotted paths env =
+        at = spot 4 5
+        area = path of ["geo", "area"] env
+        x1 = check (((led to area) map (p => (path_last p, path_words p))) == [("area", ["geo"])] and ((led to (path of ["Result", "Ok"] env)) map (p => path_words p)) == [[]] and (path of [] env) == NotLed) "path of"
+        inner = module named by InProgram (Bare "geo" False) (loose ["inner", "deep"]) env
+        x2 = check (((led to inner) map (m => second of pair m)) == [["geo", "inner"]] and (module named by InScope (Bare "geo" False) [] env) == NotLed and (module named by InProgram (Bare "double" False) [] env) == NotLed) "module named by"
+        under = (led to inner) map (m => module trie (first of pair m) env)
+        x3 = check (list every under (u => (list len (readings from u (Bare "deep" False) [Value])) > 0 and (readings from u (Bare "double" False) [Value]) == [])) "module trie"
+        x4 = check (((led to area) map (p => places of [dotted unread p at (env_rows env)])) == [[4]]) "dotted unread"
+        dotted = Segment (value of 1) [InS (word 2 "geo.area")] [Value, Value] Value
+        x5 = check (((led to (path taken dotted env)) map (hl => second of pair hl)) == [[Value]] and (path taken (Segment (value of 1) [InS (word 2 "x")] [Value] Value) env) == NotLed) "path taken"
+        far = first reading (env_program env) "area" [Value, Value]
+        near = first reading (env_trie env) "double" [Value]
+        x6 = check ((places of (arrives not far (env_program env) (InS (word 4 "area")) [InS (number 9 1), InS (number 11 2)] env)) == [4]) "arrives not"
+        x7 = check ((nx_is (value (named value (end (first reading (env_trie env) "greeting" [])) 0 (env_trie env) at env))) == (NCall (callee named "greeting" [] [IsFn] env) []) and (nx_is (value (named value (end near) 1 (env_trie env) at env))) == (NRef (callee named "double" [Value] [IsFn] env))) "named value"
+        x8 = check ((places said (field named "nothing" at env)) == [4] and ((value (field named "title" at env)) != (FieldAmong [])) and silent of (field named "title" at env)) "field named"
+        late = maybe list (misplaced constructor (SExpr (spot 9 12) (SName "Has")) env)
+        x9 = check ((places of late) == [9] and (misplaced constructor (word 9 "double") env) == Nothing and (misplaced constructor (number 9 1) env) == Nothing) "misplaced constructor"
+        x13 = check (needs parts (env_trie env) "Has" and not (needs parts (env_trie env) "Nope") and not (needs parts (env_trie env) "double")) "a constructor of parts needs them, and one of none, or a function, does not (needs parts)"
+        its = (w => ctors owned (type led (sight_types (env_sight env)) (env_scope env) Nothing w) env)
+        owns = (w => lookup_trie (lookup of type (its w) w "Has" (env_trie env)))
+        x14 = check (needs parts (owns "Opt") "Has" and not (needs parts (owns "Result") "Has")) "a constructor is asked of the type written before it (lookup of type)"
+        x15 = check ((list len (readings from (owns "Opt") (Bare "Has" False) [Value])) > 0 and (list len (readings from (owns "Opt") (Bare "Has" False) [])) > 0 and (readings from (owns "Result") (Bare "Has" False) [Value]) == [] and (operand trie (owns "Opt")) == (operand trie (env_trie env))) "after a type only its constructors are read, whole or with their holes open, and their operands are read in the scope"
+        typed = (i => path taken (Segment (value of 1) [InS (word 2 "Opt.Has")] [Value] i) env)
+        x16 = check ((list len (led to (typed AfterPipe))) == 1 and (typed Value) == NotLed) "the value of a pipe goes before a constructor written with its type, and a value written there does not (taker path)"
+        x17 = check ((none so named (env_rows env) (env_trie env) (its "Nowhere") "Nowhere" "Has") == (NoConstructorOf "Nowhere" "Has" []) and (none so named (env_rows env) (env_trie env) (its "Opt") "Opt" "Nope") != (NoConstructorOf "Opt" "Nope" [])) "a type that is seen says its constructors, and one that is not has none to say (none so named)"
+        t = env_trie env
+        owned = (w => value (looked up (env_rows env) (Lookup (owns w) (OwnedBy (its w) w "Has")) (env_scope env) (end (first reading t "Has" [Value])) [] at))
+        x10 = check ((owned "Opt") == (value (looked up (env_rows env) (Lookup t AnyOwner) (env_scope env) (end (first reading t "Has" [Value])) [IsCtor] at)) and (owned "Opt") != (CallAmong []) and (owned "Nowhere") == (CallAmong [])) "looked up"
+        written = (w => SType at (SNamed [w]))
+        elem = (w => first of pair (value (element type (env_sight env) (env_vars env) at [written w])))
+        x11 = check (((maybe list (type of word (env_rows env) "Int")) map (s => TCon s [])) == [elem "Int"] and (elem "U8") != (elem "Int") and (elem "U8") != (elem "U16")) "element type: a packed one is the row of its width"
+        headed = (w => tensor head (env_sight env) (env_vars env) at (SShape w [written "U8"] (SizesRank (number 4 1))))
+        x12 = check (((maybe list (first of pair (value (headed "Tensor")))) map (p => second of pair p)) == [elem "U8"] and (first of pair (value (headed "Int"))) == Nothing and (places said (stage said (headed "Int"))) == [4]) "tensor head"
+        x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 + x11 + x12 + x13 + x14 + x15 + x16 + x17
+
+-- ── Calls ──
+fn :: calls read Env => Int
+      calls read env =
+        at = spot 4 9
+        twice = callee named "double" [Value] [IsFn] env
+        tensor = callee named "Tensor" [Value] [IsCtor] env
+        x1 = check ((twice) != (CallAmong [])) "lookup callee"
+        called = (touched c k ops => called with at touched (says [] c) (says [] ops) k env)
+        x2 = check ((nx_is (value (called False twice 0 [value of 1]))) == (NCall twice [value of 1]) and (nx_is (value (called False twice 1 []))) == (NRef twice) and (places said (called True tensor 0 [value of 1])) == [4]) "called with"
+        x3 = check ((nx_is (value (called whole at False (says [] twice) (says [] [value of 1]) env))) == (NCall twice [value of 1])) "called whole"
+        left = rest operands at twice [value of 1] (Along [value of 3, value of 2] [InS (word 7 "x")] [Value]) env
+        x4 = check ((nx_is (seg_value (value left))) == (NCall twice [value of 1, value of 2, value of 3]) and (seg_items (value left)) == [Value]) "rest operands"
+        x5 = check (silent of (pattern callee twice at env) and (value (pattern callee twice at env)) == twice and (places said (pattern callee tensor at env)) == [4]) "pattern callee"
+        plus = oper "+"
+        added = joint value (Applied plus at [One (value of 1), One (value of 2)]) env
+        x6 = check ((operands in (value added)) == [value of 1, value of 2] and (value (joint value (One (value of 1)) env)) == (value of 1) and (nx_is (value (joint value (Missing at) env))) == NError) "joint value"
+        x7 = check ((places of (closed tie (oper "not") (Closed ["not"]) [Bare "hollow" False, Value] at env)) == [4] and (closed tie (oper "not") (Closed ["not"]) [Bare "double" False, Value] at env) == []) "closed tie"
+        x8 = check ((run starts (Bare "double" False) [Value] [] env) == StartsSegment and (run starts (Bare "as" False) [Value] [InS (SExpr nowhere (SName "U8"))] env) == (StartsTyped (oper "as")) and (run starts (Bare "as" False) [Value] [InS (word 0 "x")] env) != (StartsTyped (oper "as"))) "run starts"
+        whole = Segment (value of 1) [] [] Value
+        x9 = check ((value (subject unread whole env)) == whole and silent of (subject unread whole env)) "subject unread"
+        many = env with locals env (sequence held (env_locals env) 11 3)
+        run = operands applied (value of 1) (Along [value of 3, value of 2] [InS (word 7 "x")] [Value]) [Oper plus at]
+        x11 = check (((al_made run) map (j => applied in j)) == [[value of 1, value of 2, value of 3], []] and (al_parts run) == [InS (word 7 "x")] and (al_items run) == [Value]) "operands applied"
+        x12 = check ((settings before fault [SSetting at ScopeTimeout (word 0 "x"), SSettingError at (error at ErrSyntax at "" "no"), SSetting at ScopeRegion (word 1 "y")] []) == ([(at, ScopeTimeout, word 0 "x")], Some (error at ErrSyntax at "" "no"))) "settings before fault"
+        x13 = check ((nx_is (scopes around [(at, ScopeTimeout, value of 1), (at, ScopeRegion, value of 2)] (value of 3))) == (NScope ScopeTimeout (value of 1) (fresh node at (NScope ScopeRegion (value of 2) (value of 3)))) and (scopes around [] (value of 3)) == (value of 3)) "scopes around"
+        x14 = check ((fills under (FillCall 0 2 (end (first reading (env_trie env) "double" [Value])) [FillItem 1, FillRest 2])) == [FillItem 1, FillRest 2] and (fills under (FillItem 1)) == []) "fills under"
+        group = SExpr (spot 6 11) (SParen (row [number 7 0, number 9 2]))
+        x10 = check ((selector of (InS (word 4 "s")) (InS group) many) == (Some (3, [0, 2], spot 6 11)) and (selector of (InS (word 4 "s")) (InS group) env) == Nothing and (selector of (InS (word 4 "s")) (InS (word 6 "x")) many) == Nothing) "selector of"
+        x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 + x11 + x12 + x13 + x14
+
+-- A value applied and what it is applied to, of a part of a run.
+fn :: applied in (Joined NExpr) => [NExpr]
+      applied in (Operand _ (NExpr _ _ (NApply v ops))) =  [v] :: ops
+      applied in _ =  []
+
+fn :: operands in NExpr => [NExpr]
+      operands in (NExpr _ _ (NCall _ vs)) =  vs
+      operands in _ =  []
+
+-- ── Types, places and what a word is given ──
+fn :: written targets Env => Int
+      written targets env =
+        at = spot 4 6
+        x1 = check (silent of (width of "U8" at env) and (value (width of "U8" at env)) != TError and (places said (width of "Zz" at env)) == [4]) "width of"
+        l = sight_list (env_sight env)
+        element = value (width of "U8" at env)
+        x2 = check ((first of pair (value (type applied (env_sight env) (env_vars env) l [element]))) == (TCon l [element])) "type applied"
+        sh = (w => SShape w [SType at (SNamed ["Int"])] (SizesRank (number 8 2)))
+        x3 = check (((maybe list (value (shape head (sh "Tensor") at env))) map (st => second of pair st)) == [value (width of "Int" at env)] and (value (shape head (sh "Int") at env)) == Nothing) "shape head"
+        x4 = check ((elements given "c" False (word 0 "x") env) == (Sure (GivesName False)) and (elements given "x_i" True (number 0 1) env) == (Sure (GivesName False)) and (elements given "x_i" True (lettered 0 "y" "i") env) != (Sure (GivesName False))) "elements given"
+        x5 = check ((mutable gives "c" (number 0 1) env) == (Some (Sure (GivesName False))) and (mutable gives "x" (number 0 1) env) == (Some (Sure (GivesName False)))) "mutable gives"
+        place = (e => place selected e env)
+        x6 = check ((place (row [])) == WholePlace and (place (word 0 "x")) == (NamedPlace (Lettered 120 (spot 0 1) False)) and (place (word 0 "j")) == (LetterPlace (Lettered 106 (spot 0 1) False)) and (place (number 0 1)) == IndexPlace) "place selected"
+        within = SExpr at (SArg (spot 1 2) (SExpr at (SArg (spot 3 4) (word 0 "x"))))
+        x8 = check ((args apart within []) == ([spot 3 4, spot 1 2], word 0 "x") and (args apart (word 0 "x") []) == (([at] filter (s => s == nowhere)), word 0 "x")) "args apart"
+        free = wild bound (word 4 "p") env
+        x7 = check ((bound_pat free) == (NPat (spot 4 5) PWild) and has local (binding_locals (bound_by free)) "x") "wild bound"
+        inner = Bound (NPat nowhere PWild) (binding at (bind local (env_locals env) "fresh" 90) ForPattern)
+        x9 = check (has local (env_locals (option scope [inner] env)) "fresh" and not (has local (env_locals (option scope [] env)) "fresh")) "option scope"
+        x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9
+
+-- ── Declarations ──
+fn :: clauses declared Program Env => Int
+      clauses declared pg env =
+        r = prog_rows pg
+        d = declared as [Word "main"] r
+        k = number called [Word "main"] r 0
+        items = list reverse (key map group (prog_lines pg) k)
+        x1 = check ((decl spelled d) == "main") "decl spelled"
+        x2 = check (((clauses of decl d items) map (c => clause_decl c)) == [0]) "clauses of decl"
+        x3 = check ((items of decl d (row [word 0 "a", word 2 "b"])) == [word 0 "a", word 2 "b"]) "items of decl"
+        at = spot 4 5
+        lost = says [error at ErrType at "" "no"] (unread function (Sym k) at)
+        x4 = check (((sayings (held in lost d)) map (s => diag_holder (said now s))) == ["function 'main'"]) "held in"
+        kit = r with rows_unnamed = key map put MapEmpty (file number (span_file at)) "kit"
+        x5 = check ((bundle notes r at) == [] and (list len (bundle notes kit at)) == 1) "bundle notes"
+        lined = RowsLined r (prog_lines pg)
+        asked = (function rows r (prog_lines pg) 0 []) filter (f => (fnrow_sym f) == k)
+        one = read reached lined asked (f => says [] (unread function (Sym (fnrow_sym f)) at))
+        x6 = check (((value one) map (f => sym number (nfn_sym f))) == [k] and (value (read reached lined [] (f => says [] (unread function (Sym (fnrow_sym f)) at)))) == []) "read reached"
+        x7 = check ((line to (body read (named program "x -> w")) env) == [ParNamed (word 0 "w")] and (line to (body read (named program "double x")) env) == [ParNone]) "par line parts"
+        x1 + x2 + x3 + x4 + x5 + x6 + x7
+
+-- Where a line of `||` puts its value, its name at place 0 wherever it was written.
+fn :: line to SExpr Env => [ParTarget]
+      line to l env =  [at zero (par_to (value (par line parts l [] env)))]
+
+fn :: at zero ParTarget => ParTarget
+      at zero (ParNamed (SExpr _ (SWord w))) =  ParNamed (word 0 w)
+      at zero (ParNamed e) =  ParNamed e
+      at zero (ParPlace e) =  ParPlace e
+      at zero ParNone =  ParNone
+
+-- What a path or the words of a module lead to, as a list: nothing when they lead nowhere or to several.
+fn :: led to (Led A) => [A]
+      led to (LedTo x) =  [x]
+      led to (LedTwice _) =  []
+      led to NotLed =  []
+
+-- ── What the joins of other stages read of the tree, of N and of the rows ──
+fn :: read by others Env => Int
+      read by others env =
+        r = env_rows env
+        x = word 1 "x"
+        block = (e => SExpr (spot 0 9) (SBlock [e]))
+        y1 = check ((unwrapped (block (row [x]))) == x and (unwrapped x) == x and (unwrapped (block (row [x, number 3 1]))) == (row [x, number 3 1])) "unwrapped"
+        pair = NExpr nowhere 9 (NMatch [value of 1, value of 2] [])
+        deep = NExpr nowhere 8 (NMatch [pair] [])
+        steps = n hand down deep 10 (n v => (n kids n) map (_ => v + 1))
+        y2 = check (steps == [(deep, 10), (pair, 11), (value of 1, 12), (value of 2, 12)]) "n hand down"
+        written = declared as [Word "top_k", Hole] r
+        noted = add decl r (written with decl_attrs = (no attrs) with attr_idem = True)
+        y3 = check ((decl attrs noted (Sym (rows_next r))) == ((no attrs) with attr_idem = True) and (decl attrs r (Sym (rows_next r))) == (no attrs)) "decl attrs"
+        k = number called [Word "top_k", Hole] r 0
+        kinds = (int range 1 (rows_next r) []) filter (i => decl kind is r (Sym i) IsType)
+        y4 = check (unread sym r MapEmpty (Sym k) and not (unread sym r (key map put MapEmpty k ()) (Sym k)) and (list len kinds) > 0 and not (unread sym r MapEmpty (Sym (kinds[0])))) "unread sym"
+        y1 + y2 + y3 + y4
+
+fn :: main => ()
+      main =
+        pg = named program "double x"
+        env = env from pg
+        report ((read agents env) + (words read env) + (dotted paths env) + (calls read env) + (written targets env) + (clauses declared pg env) + (read by others env))
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test named scopes"
+      report n =
+        echo "{n} checks failed"
+        sys exit 1

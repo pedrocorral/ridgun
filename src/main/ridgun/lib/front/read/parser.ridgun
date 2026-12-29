@@ -21,8 +21,8 @@ import common.span
 import common.diag
 import common.compose
 import common.builtins
+import common.names
 import front.read.token
-import front.read.lexer
 import front.read.surface
 import front.read.cursor
 
@@ -519,6 +519,7 @@ fn :: type atom Cursor => Parsed SType
         | at mark (rest one) MDots => Parsed (SType (taken since (take (rest one)) from) (SRest (got one))) (take (rest one))
         | otherwise => one
 
+-- A type without what may follow it: a name, a list, a tuple, a tensor or one in parentheses.
 fn :: type core Cursor => Parsed SType
       type core p =
         from = hand span p
@@ -617,7 +618,7 @@ fn :: list type of [[SType]] => STypeKind
 fn :: parts span [[SType]] => Span
       parts span parts =  (flat parts) ->
         | (a:more) => Span (span_file (st_at a)) (span_from (st_at a)) (span_to (st_at (last among a more)))
-        | [] => Span (File 0) 0 0
+        | [] => nowhere
 
 -- `()`, `(A B)`, `(A, B)`, `(A B => C)`.
 fn :: paren type Cursor Span => Parsed SType
@@ -675,6 +676,7 @@ fn :: row of Cursor Bool => Parsed SExpr
         items = row items p expression []
         Parsed (SExpr (taken since (rest items) from) (SRow (got items))) (rest items)
 
+-- The items of a row until one that begins nothing; the walk ends with the tokens.
 fn :: row items Cursor Bool [SExpr] => Parsed [SExpr]
       row items p expression acc =
         | expression and update start p => update of p acc
@@ -837,6 +839,7 @@ fn :: atom start Cursor => AtomStart
         | Some t => atom start of p t
         | Nothing => ANone
 
+-- What a token begins where an expression is read; nothing for a token that begins none.
 fn :: atom start of Cursor Token => AtomStart
       atom start of p t =  (tok_kind t) ->
         | TWord => AWord
@@ -968,11 +971,7 @@ fn :: range written Cursor Span [SExpr] Span [SExpr] => Parsed SExpr
       range written p at [] _ [] =  Parsed (SExpr at (SRow [])) p
       range written p at [] _ _ =  Parsed (SExpr at (SError (range end at))) (noted p (range end at))
       range written p at _ _ [] =  Parsed (SExpr at (SError (range end at))) (noted p (range end at))
-      range written p at (a:as) mk (b:bs) =  Parsed (SExpr at (SRange (row run a as) mk (row run b bs))) p
-
--- Items side by side as one row, from the start of the first to the end of the last.
-fn :: row run SExpr [SExpr] => SExpr
-      row run e es =  SExpr (Span (span_file (sx_at e)) (span_from (sx_at e)) (span_to (sx_at (last among e es)))) (SRow ([e] :: es))
+      range written p at (a:as) mk (b:bs) =  Parsed (SExpr at (SRange (items row ([a] :: as) at) mk (items row ([b] :: bs) at))) p
 
 fn :: range end Span => Diag
       range end at =  error at ErrSyntax at "" "a range of an axis is written with its two ends: `a..b` (FR-COMP-010 point 2)"
@@ -1008,6 +1007,7 @@ fn :: indexed Cursor SExpr => Parsed SExpr
 fn :: atom core Cursor => Parsed SExpr
       atom core p =  core started p (atom start p)
 
+-- An atom by the mark it starts with, before what may follow it.
 fn :: core started Cursor AtomStart => Parsed SExpr
       core started p lead =
         from = hand span p
@@ -1228,6 +1228,7 @@ fn :: statement read Cursor => Parsed SExpr
 fn :: quota start Cursor => Bool
       quota start p =  at word p "with" and do ahead (cur_toks p) p 0
 
+-- Whether `do` stands ahead in this row, outside what the row opens; the walk ends with the tokens.
 fn :: do ahead [Token] Cursor Int => Bool
       do ahead [] _ _ =  False
       do ahead (t:ts) p depth =  (nest of (tok_kind t)) ->
@@ -1277,3 +1278,20 @@ fn :: setting read Span [SExpr] => SSetting
 
 fn :: no quota kind Span => Diag
       no quota kind at =  error at ErrSyntax at "" "a setting of `with … do` is {str join ((quota kinds) map (k => "`" + (quota word k) + " <value>`")) " or "} (FR-COMP-007)"
+
+-- The kinds of item a version took out of the language: the words written before `::`, and what the
+-- reader says after them, with what is written now. The words stay known so that the reader says so.
+fn :: removed kinds => [([String], String)]
+      removed kinds =  [(["agent"], "was removed in 1.0.54: write the agent as the body of a function without arguments declared with 'idem ::', as in 'idem :: audit => SinkAgent Int [Int]' (FR-COMP-035 point 6)"), (["hardware"], "was removed in 1.0.52: write each address as a function that gives a number, as in 'fn :: uart0 => Int'"), (["cpu", "op"], "is 'arch ::' from 1.0.52, and from 1.0.53 a variant is written 'on x64' and an instruction 'cpu aesenc', without quotes (ADR-0017)"), (["global"], "was removed in 0.9.18: a program writes explicit parameters, and an agent for state of its own (FR-COMP-009 point 5)"), (["context"], "is not in the language: a program writes explicit parameters (FR-COMP-009 point 5)"), (["shared"], "is not in the language: a program writes explicit parameters, and an agent for state of its own (FR-COMP-009 point 5)")]
+
+-- The forms of a row of a block a version took out of the language: the words it starts with, and
+-- what the reader says after them. The row and the block under it are read no further.
+fn :: removed rows => [([String], String)]
+      removed rows =  [(["with", "agent"], "was removed in 1.0.54 with 'agent ::': give the agent to the function that sends to it, as an argument (FR-COMP-035 point 6)")]
+
+-- What the reader says of the words of a removed kind, nothing for words no version removed.
+fn :: removed said [String] [([String], String)] => Maybe String
+      removed said _ [] =  Nothing
+      removed said ws ((rs, said):rest) =
+        | rs == ws => Some ("'" + (str join ws " ") + " ::' " + said)
+        | otherwise => removed said ws rest

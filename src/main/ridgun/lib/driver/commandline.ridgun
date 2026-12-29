@@ -1,0 +1,59 @@
+-- ============================================================
+-- src/main/ridgun/lib/driver/commandline.ridgun
+-- The command line of ridgunc, read once into what it asks: the options that may stand anywhere, and the words that are left. The words after
+-- the file of `run` are the program's, whatever they say: no option of ridgunc is looked for among them.
+-- ============================================================
+
+module :: commandline
+
+import common.names
+
+-- line_options: the options of any place that were given; line_words: every other word, in order.
+type CommandLine = line_options: [String], line_words: [String]
+
+-- Which word of the line comes next: its command; the file of `run`, the last word of ridgunc's own; or any other.
+type LineAt = AtCommand | AtProgram | AtWords
+
+fn :: free options => [String]
+      free options =  ["--strict", "--quiet", "--timings"]
+
+fn :: command read => CommandLine
+      command read =  line apart (strip runner args (cli args)) AtCommand (CommandLine [] [])
+
+fn :: option given String => Bool
+      option given w =  list contains (line_options command read) w
+
+-- `had` holds the words in the order opposite to the line's. Each round takes a word.
+fn :: line apart [String] LineAt CommandLine => CommandLine
+      line apart [] _ had =  had with line_words = list reverse (line_words had)
+      line apart (w:ws) at had =
+        kept = had with line_words = [w] :: (line_words had)
+        | list contains (free options) w => line apart ws at (had with line_options = [w] :: (line_options had))
+        | at == AtProgram => had with line_words = (list reverse (line_words kept)) :: ws
+        | otherwise => line apart ws (after word at w) kept
+
+-- What comes after a word that is no option of any place.
+fn :: after word LineAt String => LineAt
+      after word AtCommand "run" =  AtProgram
+      after word _ _ =  AtWords
+
+-- The source of ridgunc itself, by the end of its path: `ridgunc.ridgun` or `ridgunc/main.ridgun`, after
+-- a `/` or alone.
+fn :: is ridgunc script String => Bool
+      is ridgunc script p =  (path ends with file p "ridgunc.ridgun") or (path ends with file p "ridgunc/main.ridgun") or (path ends with file p "ridgunc.rg") or (path ends with file p "ridgunc/main.rg")
+
+fn :: path ends with file String String => Bool
+      path ends with file p f =  p == f or (text ends p ("/" + f))
+
+fn :: strip script prefix [String]     => [String]
+      strip script prefix []           =  []
+      strip script prefix ("run":script:rest) =
+        | is ridgunc script script => rest
+        | otherwise => ["run", script] :: rest
+      strip script prefix (first:rest) =
+        | is ridgunc script first => rest
+        | otherwise => [first] :: rest
+
+fn :: strip runner args [String] => [String]
+      strip runner args []       =  []
+      strip runner args (_:rest) =  strip script prefix rest

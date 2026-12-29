@@ -1,8 +1,6 @@
 ; ============================================================
 ; src/main/runtime/core/fuse.ll
-; The elements of a numeric tensor by their size: 1, 2 or 4 bytes (lg 0 to 2) or a 64-bit word (lg 3). Up to stage 9 this file also held the
-; interpreter of fused element-wise programs; the new line computes an element-wise expression in
-; the program itself, so only the accessors are left.
+; The elements of a numeric tensor by their size: 1, 2 or 4 bytes (lg 0 to 2) or a 64-bit word (lg 3).
 ; ============================================================
 
 declare i1 @rg_has_tag(i64, i64)

@@ -52,7 +52,7 @@
 #                        alone (ASSUMPTIONS A107).
 #   instructions RUN n   the instructions `RUN n` runs in user mode, as the processor counts
 #                        them, with every thread it starts and none of the programs it starts
-#                        (ASSUMPTIONS A36: the compiler alone, not opt, llc and ld), by the
+#                        (ASSUMPTIONS A36: the compiler alone, not opt and llc), by the
 #                        counter of the kernel (tests/runtime/counted.py); one run, for the count of
 #                        the same run does not move (416 922 939 and 416 922 855 for `seq 1
 #                        5000000`), as the threads of the program share one processor (FINDINGS

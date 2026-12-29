@@ -18,13 +18,16 @@
 ; of the call named beside it: assembly reads no function, so it is written here
 ; (tests/runtime/run-system-numbers.sh asks the headers for each).
 module asm ".globl _start"
+module asm ".type _start, @function"
 module asm "_start:"
 module asm "  mov %rsp, %rdi"
 module asm "  and $-16, %rsp"
 module asm "  call __rg_linux_start"
 module asm "  ud2"
+module asm ".size _start, . - _start"
 
 module asm ".globl __rg_switch_stack"
+module asm ".type __rg_switch_stack, @function"
 module asm "__rg_switch_stack:"
 module asm "  mov %rsp, %rax"
 module asm "  and $-16, %rdi"
@@ -35,8 +38,10 @@ module asm "  mov %rdx, %rdi"
 module asm "  call *%rsi"
 module asm "  mov (%rsp), %rsp"
 module asm "  ret"
+module asm ".size __rg_switch_stack, . - __rg_switch_stack"
 
 module asm ".globl __rg_clone_thread"
+module asm ".type __rg_clone_thread, @function"
 module asm "__rg_clone_thread:"
 module asm "  and $-16, %rdx"
 module asm "  sub $16, %rdx"
@@ -73,13 +78,16 @@ module asm "  xor %edi, %edi"
 module asm "  syscall"
 module asm "1:"
 module asm "  ret"
+module asm ".size __rg_clone_thread, . - __rg_clone_thread"
 
 
 module asm ".globl __rg_sig_return"
+module asm ".type __rg_sig_return, @function"
 module asm "__rg_sig_return:"
 module asm "  mov $15, %eax # rt_sigreturn"
 module asm "  syscall"
 module asm "  ud2"
+module asm ".size __rg_sig_return, . - __rg_sig_return"
 
 ; The raw system call: the number in rax, the operands in rdi, rsi, rdx, r10, r8 and r9, the answer in
 ; rax; rcx and r11 are lost.
@@ -211,12 +219,17 @@ define i64 @rg_nr_futex() alwaysinline { ret i64 202 }
 define i64 @rg_nr_getcwd() alwaysinline { ret i64 79 }
 define i64 @rg_nr_getdents64() alwaysinline { ret i64 217 }
 define i64 @rg_nr_getgid() alwaysinline { ret i64 104 }
+define i64 @rg_nr_getpeername() alwaysinline { ret i64 52 }
 define i64 @rg_nr_getpid() alwaysinline { ret i64 39 }
+define i64 @rg_nr_getsockname() alwaysinline { ret i64 51 }
 define i64 @rg_nr_getsockopt() alwaysinline { ret i64 55 }
 define i64 @rg_nr_getuid() alwaysinline { ret i64 102 }
 define i64 @rg_nr_ioctl() alwaysinline { ret i64 16 }
 define i64 @rg_nr_kill() alwaysinline { ret i64 62 }
 define i64 @rg_nr_listen() alwaysinline { ret i64 50 }
+; The smallest length the system gives back or takes by itself: one page. A processor of x86-64 has pages of 4 096.
+define i64 @__rg_pal_page_unit() alwaysinline { ret i64 4096 }
+
 define i64 @rg_nr_madvise() alwaysinline { ret i64 28 }
 define i64 @rg_nr_mkdirat() alwaysinline { ret i64 258 }
 define i64 @rg_nr_mmap() alwaysinline { ret i64 9 }

@@ -12,8 +12,8 @@ import common.id
 import common.span
 import common.diag
 import common.compose
+import common.names
 import front.read.surface
-import front.read.lexer
 import front.meaning.symbols
 import front.meaning.template
 import front.meaning.scope
@@ -21,18 +21,9 @@ import front.meaning.sigs
 import front.meaning.core
 import front.meaning.locals
 import front.meaning.reader
-import front.meaning.paths
 import front.meaning.reading
 import front.meaning.results
-import front.meaning.letters
-
--- The places of tensors a tuple writes (`t_(0), u_(1) = two 4`): each takes the value of its item
--- through a local at its place, written after the binding and before the statements after it.
-type PlaceWrite = pw_at: Span, pw_axed: Axed
-
-fn :: tuple written SExpr => Maybe [SExpr]
-      tuple written (SExpr _ (STuple es)) =  Some es
-      tuple written _ =  Nothing
+import front.meaning.piecing
 
 -- The names of a result of several values are bound without parentheses (ADR-0025): `a, b = e`.
 fn :: parenthesized left SExpr => [Diag]
@@ -45,21 +36,29 @@ fn :: parenthesized left SExpr => [Diag]
 fn :: in parentheses Span Span => Bool
       in parentheses whole first =  (span_from whole) < (span_from first)
 
--- A literal as written.
-fn :: literal written SLiteral => String
-      literal written (LInt v) =  int to str v
-      literal written LMinInt =  "9223372036854775808"
-      literal written (LReal t) =  t
-      literal written (LRaw t) =  t
+-- A block whose last line binds a name.
+fn :: unread binding Span => Diag
+      unread binding at =  error at ErrSyntax at "" "the last line of a block gives its value: this line binds a name that no line after it reads"
 
--- The place of the first byte of a node: the opener of a group.
-fn :: opening Span => Span
-      opening sp =  Span (span_file sp) (span_from sp) ((span_from sp) + 1)
+-- A name that is not `mut`, written.
+fn :: mutable written SExpr => Diag
+      mutable written e =  error at ErrSyntax (sx_at e) "" "'{sub spelling e} = ...' writes the elements of the tensor '{sub tensor word e}': `mut` binds a name, and a left side with an index writes the content of a tensor (FR-COMP-031 point 16)"
 
-fn :: writes before [PlaceWrite] NExpr => NExpr
-      writes before [] r =  r
-      writes before ((PlaceWrite at ax):ws) r =  NExpr at 0 (NThen (NExpr at 0 (NWrite (axed_tensor ax) (axed_axes ax) (NExpr at 0 (NVar (Local (place key at)))))) (writes before ws r))
+-- A subscript as written, and the word of its tensor.
+fn :: sub spelling SExpr => String
+      sub spelling (SExpr _ (SSub t (SubLetters ls))) =  (sub tensor word (SExpr (sx_at t) (SSub t (SubLetters ls)))) + "_" + (str join ls "")
+      sub spelling e =  (sub tensor word e) + "_( )"
 
+fn :: sub tensor word SExpr => String
+      sub tensor word (SExpr _ (SSub t _)) =  (sub head t) ->
+        | Some h => h
+        | Nothing => "?"
+      sub tensor word (SExpr _ (SIndex t _)) =  (sub head t) ->
+        | Some h => h
+        | Nothing => "?"
+      sub tensor word _ =  "?"
+
+-- A name bound twice.
 fn :: rebound String Span => Diag
       rebound w at =  error at ErrSyntax at "" "'{w}' is bound already: a name takes a new value only after `mut {w} = …` (docs/lang/spec.md, immutable by default)"
 
@@ -72,9 +71,10 @@ fn :: field named String Span Env => Out Saying FieldRef
         | Some pcs => field on path (path of pcs env) pcs f at env
         | Nothing => field in f (env_trie env) f at env
 
-fn :: field on path (Maybe Path) [String] String Span Env => Out Saying FieldRef
-      field on path (Some h) _ f at env =  field in (path_last h) (lookup_trie (path_in h)) f at env
-      field on path Nothing pcs _ at _ =  says [no dotted path pcs at] (FieldAmong [])
+fn :: field on path (Led Path) [String] String Span Env => Out Saying FieldRef
+      field on path (LedTo h) _ f at env =  field in (path_last h) (lookup_trie (path_in h)) f at env
+      field on path (LedTwice ws) _ _ at _ =  says [misled said (SeveralModules ws) at] (FieldAmong [])
+      field on path NotLed pcs _ at _ =  says [misled said (NoModuleBefore pcs) at] (FieldAmong [])
 
 -- The field of word w in the trie t (`f`: the field as written, for the message).
 fn :: field in String Trie String Span Env => Out Saying FieldRef
@@ -90,19 +90,11 @@ fn :: field of callee Callee => FieldRef
       field of callee (CallOne s) =  FieldOne s
       field of callee (CallAmong ss) =  FieldAmong ss
 
-fn :: place written SExpr => Bool
-      place written q =  (index written (unwrapped q)) ->
-        | Some _ => True
-        | Nothing => False
-
 -- A left side of places alone (`v_(0), v_(5) = …`): it writes them, and binds no name.
 fn :: all places SExpr => Bool
       all places p =  (tuple written (unwrapped p)) ->
         | Some es => (list len (es filter (q => not (place written q)))) == 0
         | Nothing => False
-
-fn :: then done SExpr NKind NExpr => NExpr
-      then done p k rest =  NExpr (sx_at p) 0 (NThen (NExpr (sx_at p) 0 k) rest)
 
 -- What a value given to a word that reads no local does. A word with letters writes the elements of
 -- the tensor of the word before its `_` when the value reads elements and that word reads a local
@@ -117,25 +109,12 @@ fn :: elements give Bool (Maybe Local) => Giving
       elements give True (Some _) =  GivesElements
       elements give _ _ =  GivesName False
 
--- A word with letters as the subscript it is written as; any other expression as it is.
-fn :: sub written String SExpr => SExpr
-      sub written w e =  (lettered subscript w (sx_at e)) ->
-        | Some x => x
-        | Nothing => e
-
+-- The value of a block that ends by writing an element: `()` where that is what was asked, else the value named.
 fn :: value there Span Bool Axed NExpr NExpr => NExpr
       value there at True ax x _ =  done there at (NWrite (axed_tensor ax) (axed_axes ax) x)
       value there _ False _ _ named =  named
 
--- The node of a choice, with the meaning each answer has.
-fn :: node by types Span (Choice A) (A => Meaning) => NExpr
-      node by types _ (Sure k) f =  mg_node (f k)
-      node by types at (IfHeld h ls a b) f =  NExpr at 0 (NByType h ls (meaning by types at a f) (meaning by types at b f))
-
-fn :: meaning by types Span (Choice A) (A => Meaning) => Meaning
-      meaning by types _ (Sure k) f =  f k
-      meaning by types at (IfHeld h ls a b) f =  Meaning (node by types at (IfHeld h ls a b) f) []
-
+-- The value x given the name or the pattern p, then the rest.
 fn :: let given SExpr Int (Choice Giving) NExpr NExpr => NExpr
       let given p place g x rest =
         | list any (each answer g) (k => sets local k) =>
@@ -157,25 +136,11 @@ fn :: set there Span NExpr Giving => NExpr
 fn :: done there Span NKind => NExpr
       done there at k =  NExpr at 0 (NDone (NExpr at 0 k))
 
-fn :: names given below Locals String Int (Choice Giving) => Locals
-      names given below ls w place g =  (word letters w) ->
+-- The locals the lines after `w = …` see.
+fn :: given names below Locals String Int (Choice Giving) => Locals
+      given names below ls w place g =  (word letters w) ->
         | Some (h, _) => after lettered ls h w place g
         | Nothing => after given ls w place g
-
--- What the answers say of the word, before the statements after it; nothing is written when none says
--- anything, or there is one answer, whose statement said it.
-fn :: said by types Span (Choice Giving) (Giving => Maybe Meaning) NExpr => NExpr
-      said by types at g f rest =  (g) ->
-        | IfHeld _ _ _ _ and list any (each answer g) (k => is given (f k)) => NExpr at 0 (NThen (node by types at g (k => some meaning (f k) at)) rest)
-        | otherwise => rest
-
-fn :: some meaning (Maybe Meaning) Span => Meaning
-      some meaning (Some m) _ =  m
-      some meaning Nothing at =  Meaning (NExpr at 0 (NTuple [])) []
-
-fn :: is given (Maybe Meaning) => Bool
-      is given (Some _) =  True
-      is given Nothing =  False
 
 -- What is said of a word given a value: a name bound already, and one that no line after it reads.
 fn :: word said SExpr String Span [SExpr] Giving => Maybe Meaning
@@ -196,6 +161,7 @@ fn :: mutable give (Maybe Local) (Choice Giving) => Choice Giving
       mutable give (Some _) _ =  Sure (GivesName False)
       mutable give Nothing none =  none
 
+-- What a block gives that ends with the elements of a name written.
 fn :: mutable settled SExpr Giving => Maybe Meaning
       mutable settled e k =  k ->
         | GivesElements => Some (Meaning (NExpr (sx_at e) 0 (NTuple [])) [mutable written e])
@@ -234,7 +200,12 @@ fn :: writes by types (Choice Giving) => Maybe (Choice Bool)
         | IfHeld h ls a b => Some (IfHeld h ls a b)
 
 -- One meaning of a word, read: the node and what reading it said, which waits there and is said when the types keep this meaning.
-fn :: meaning told (Out Saying NExpr) => Meaning
-      meaning told o =
-        x, ds = parted o
-        Meaning x (ds map (s => said now s))
+fn :: meaning told Span (Out Saying NExpr) => Meaning
+      meaning told at o =
+        read, ds = parted o
+        Meaning (node read at read) (ds map (s => said now s))
+
+-- The node a reading gave; of one that gave none, the node of an error at the place of the word.
+fn :: node read Span (Maybe NExpr) => NExpr
+      node read _ (Some x) =  x
+      node read at Nothing =  NExpr at 0 NError

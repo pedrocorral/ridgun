@@ -23,7 +23,6 @@ import common.names
 import common.diag
 import common.compose
 import front.read.surface
-import front.meaning.reader
 import front.meaning.alternatives
 import front.meaning.files
 import front.meaning.symbols
@@ -31,8 +30,9 @@ import front.meaning.declare
 import front.meaning.types
 import front.meaning.spelling
 import front.check.typed
-import front.check.marks
 import front.check.wording
+import front.check.deeds
+import front.check.marks
 
 -- The strict rules of a file of S: its signatures, and the bodies of the clauses of each function.
 -- `marks`: the spellings of the marks of the program; `src`: the text of the file.
@@ -52,6 +52,7 @@ fn :: written body faults (KeyMap Int String) String SItem => [Diag]
         | SModule _ => []
         | SItemError _ => []
 
+-- What strict mode says of one clause: its choices, and its alternatives. What is no clause has none.
 fn :: clause faults (KeyMap Int String) String [SSlot] SItem => [Diag]
       clause faults marks src slots c =
         name = name text (name of slots []) []
@@ -155,17 +156,13 @@ fn :: param of SExpr => Maybe String
 -- `(a, b) -> | …`: the elements of the tuple and the alternatives.
 fn :: tuple piped (KeyMap Int String) SExpr => Maybe ([SExpr], [SArm])
       tuple piped marks e =  (row items e) ->
-        | Some (t:(m:(x:[]))) and pipe mark marks m => (parts of tuple t, arms written (unwrapped x)) -> (pair => tuple and arms pair)
+        | Some (t:(m:(x:[]))) and pipe mark marks m => (tuple written t, arms written (unwrapped x)) -> (pair => tuple and arms pair)
         | Some _ => Nothing
         | Nothing => Nothing
 
 fn :: tuple and arms (Maybe [SExpr], Maybe [SArm]) => Maybe ([SExpr], [SArm])
       tuple and arms (Some es, Some arms) =  Some (es, arms)
       tuple and arms _ =  Nothing
-
-fn :: parts of tuple SExpr => Maybe [SExpr]
-      parts of tuple (SExpr _ (STuple ps)) =  Some ps
-      parts of tuple _ =  Nothing
 
 -- An alternative of one pattern that takes the tuple apart, element by element, or takes it whole
 -- (`otherwise`, `_`). One of several patterns is no clause: a clause takes one for each parameter.
@@ -175,7 +172,7 @@ fn :: spread on Int SArm => Bool
         | otherwise => False
 
 fn :: pattern spread Int SExpr => Bool
-      pattern spread n p =  (parts of tuple (unwrapped p)) ->
+      pattern spread n p =  (tuple written (unwrapped p)) ->
         | Some ps => (list len ps) == n
         | Nothing => is otherwise p or (word spelled (unwrapped p)) == Some wildcard word
 
@@ -199,7 +196,7 @@ fn :: arm shape (SExpr, Maybe SExpr) SExpr Int String [AlternativeShape] [String
         ([AlternativeShape slots (cond != Nothing) (words used ((maybe list cond) :: [body]))] :: shapes, after)
 
 fn :: pattern slots of SExpr Int String [String] => [AlternativeSlot] [String]
-      pattern slots of p n src seen =  (parts of tuple (unwrapped p)) ->
+      pattern slots of p n src seen =  (tuple written (unwrapped p)) ->
         | Some ps => ps fold (acc q => slot written q src acc) ([], seen) -> (r => slots in order r)
         | Nothing => (wild slots n [], seen)
 
@@ -263,10 +260,10 @@ fn :: result diags [SType] String => [Diag]
 -- after it: strict mode asks the program to say that it drops the value. A line that does not act
 -- is the error of point 2 (`idle lines`), which `-> ()` would not mend. A value every build asks a word for was said
 -- there (`untold lines`).
-fn :: dropped values Rows Facts TFn => [Diag]
-      dropped values r t f =
+-- `holder`: the function as a diagnostic says it.
+fn :: dropped values Rows Facts String TFn => [Diag]
+      dropped values r t holder f =
         said = (ty => type as text (Namer (SymNames r AsTemplate) MapEmpty MetaBlank) ty)
-        holder = written holder r (tfn_sym f)
         (t sites (tfn_body f) (e => as kept e)) fold (acc l => acc :: (dropped value r t said holder (module of sym r (tfn_sym f)) l)) []
 
 -- A call of a row with a form of its own for a value nothing takes (`lc_left`): a `send` whose reply

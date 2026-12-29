@@ -64,9 +64,16 @@ and files of n lines, five to an item, each item with a call that acts, at n = 1
 | AC-28 | result | e64 to e67: outside common/compose, the value of an outcome read by its name, what was said read by its name, an outcome built, one taken apart by a pattern | K9 at the function, naming the part or the type |
 | AC-29 | neighbours | e68, e69: a longer name that begins with the name of a part; a file that does not import the outcomes | nothing |
 | AC-30 | context | the compiler, with the knots of the design | as AC-9, for K2, K3, K5 and K9; the design gives at least one knot |
+| AC-32 | result, errors | e84, e86, e87, e90, e91: a leaf two joins call; one the design lists as shared in another stage; a leaf that calls a leaf of another file; a function of a file of types that takes and gives none of them; a file of types that calls a leaf, a shared one too | K3 and K4, at the function, naming who calls it |
+| AC-33 | neighbours | e83, e85, e88, e89: a leaf with one caller; one the design lists as shared, called by two joins and by a leaf; a folder with no joins | nothing |
+| AC-37 | result, neighbours | e92, e93, e94, e187: a leaf one join calls twice; a word the registry gives a name, which is no call of the leaf of that name; that leaf called by its own name; a function of the prelude whose last word is the name of a function the file imports, which is no call of it | nothing; nothing; K3; nothing |
+| AC-34 | result, neighbours | e183 to e186: one module name said in two folders; in two files of one folder, by a file with no module line, outside the library | K13 in both files; nothing |
+| AC-35 | result, neighbours | e960, e961: a file `compose` in a folder that is no stage and in one that is | nothing; K2 |
+| AC-36 | result, errors, neighbours | e970 to e972: the one text of a file a script made of its source; the same text in a file no script made; a file a script made that holds a second function | nothing; D8; D8 |
 | AC-31 | errors | `--design` with a file that is not there | status 1 and the name of the file |
 | AC-12 | memory | the peak resident memory | the peak at n, 2n and 3n grows by two steps, the second under 1.2 times the first and the first at least 4 096 KB (growth.sh), n = 20 000 |
 
 Not covered here: none of the rules of 01 §9 (rows of the lint still to write, TASK-0183); the
-second half of S1, entries offered by `export` (no file has one, A28); the second half of K3 (only the joins call a leaf) and K4, which
+second half of S1, entries offered by `export` (no file has one, A28); a value of a type that comes to a file by a function of a third file
+whose signature does not name the type (K9); the second half of K3 (only the joins call a leaf) and K4, which
 wait for the design to say which files hold types and which parts are shared (FINDINGS E993, E994).

@@ -145,6 +145,18 @@ got=$(cd "$tmp" && timeout 20 "$ridgunc" dump a.ridgun 2>&1); rc=$?
 case $got in *'ridgunc dump --stage <n> <file.ridgun>'*) said=1 ;; *) said=0 ;; esac
 if [ "$rc" -eq 2 ] && [ "$said" -eq 1 ]; then ok "a line without its stage is refused with the form of the command, status 2"; else bad "no stage: status $rc, got '$got'"; fi
 
+# neighbours: an entry of the runtime that has no work for a target stops the program with its own name, as a program writes it
+awk '/^@rg_lack_/ { n = $1; sub(/^@/, "", n); v = $0; sub(/^[^"]*"/, "", v); sub(/"$/, "", v); told[n] = v }
+  /^define / { name = $0; sub(/^[^@]*@rg_/, "", name); sub(/\(.*/, "", name); gsub(/_/, " ", name) }
+  /call void @rg_no_builtin\(/ { k = $0; sub(/.*ptr @/, "", k); sub(/,.*/, "", k); n = $0; sub(/.* /, "", n); sub(/\)/, "", n); many++
+    if (told[k] != name || length(name) != n + 0) { print name " says it is " told[k]; wrong++ } }
+  END { print many + 0 " told"; exit many == 0 || wrong > 0 }' src/main/runtime/core/entries.ll > "$tmp/told" 2>&1; rc=$?
+if [ "$rc" -eq 0 ]; then ok "each entry with no work for a target says its own name: $(tail -n 1 "$tmp/told")"; else bad "entries of the runtime say another name: $(cat "$tmp/told")"; fi
+# neighbours: a switch of LLVM takes numbers alone, so the runtime writes those of the kinds of block (`%t`, `%ta`) by hand: these
+got=$(sed -n 's/^define i64 @rg_repr_\([a-z]*\)_tag() .*ret i64 \([0-9]*\) }/\1 \2/p' src/main/runtime/core/repr.ll | sort | tr '\n' ' ')
+want='closure 6 ctor 4 list 2 number 0 tensor 5 text 1 tuple 3 '
+if [ "$got" = "$want" ]; then ok "the kinds of block have the numbers the switches of the runtime are written with"; else bad "the kinds of block are '$got' and the switches of the runtime are written for '$want': $(grep -n 'switch i64 %ta\{0,1\},' src/main/runtime/core/*.ll)"; fi
+
 # neighbours: the table the runtime is built with
 printf 'fn :: main => ()\n      main =  echo 1\n' > "$tmp/one.ridgun"
 (cd "$tmp" && timeout 60 "$ridgunc" dump --stage repr one.ridgun) > "$tmp/repr.ll" 2> "$tmp/repr.err"; rc=$?

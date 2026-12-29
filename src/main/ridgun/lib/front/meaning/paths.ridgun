@@ -1,118 +1,43 @@
 -- ============================================================
 -- src/main/ridgun/lib/front/meaning/paths.ridgun
--- A leaf of stage 4, the reader of names: Paths of names (FR-COMP-014 point 1): the module a path
--- names, the callee looked up, and the parts of a dotted path. Each function decides or says a
--- fault from what it reads; front/meaning/compose joins them.
+-- A leaf of stage 4, the reader of names: Paths of names (FR-COMP-014 point 1): the word a constructor may be written with and the
+-- names it is read in, the fault of a constructor written after a value, and the names a reading ends in that the file does not see.
+-- Each function decides or says a fault from what it reads; front/meaning/compose joins them.
 -- @implements FR-COMP-014
 -- ============================================================
 
-module :: paths
-
-import common.id
 import common.span
-import common.map
 import common.diag
-import common.compose
 import common.builtins
 import front.read.surface
 import front.read.lexer
-import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.template
 import front.meaning.scope
 import front.meaning.sigs
 import front.meaning.types
-import front.meaning.core
 import front.meaning.locals
-import front.meaning.reader
 import front.meaning.reading
-import front.meaning.results
+import front.meaning.piecing
 
-fn :: part pieces Part => Maybe [String]
-      part pieces (InS e) =  dotted pieces e
-      part pieces (InN _) =  Nothing
+-- The word a constructor may be written with, and the names it is read in: a name, or the last piece of a path.
+fn :: constructor word SExpr Env => Maybe (Trie, String)
+      constructor word e env =  (dotted pieces e, pattern item e) ->
+        | (Some pcs, _) => (path of pcs env) ->
+          | LedTo h => Some (lookup_trie (path_in h), path_last h)
+          | LedTwice _ => Nothing
+          | NotLed => Nothing
+        | (_, Bare w _) => Some (env_trie env, w)
+        | otherwise => Nothing
 
--- Where a name written with dots is read: the longest run of its first pieces that names a module
--- (ADR-0028 rules 7 and 9; any module of the program, as ASSUMPTIONS A73), in the trie of that
--- module, else of the scope; then its last piece alone, or a type and a constructor of that type
--- (FR-COMP-045 point 7; ASSUMPTIONS A97), read with the names a nearer tier hides: the type says
--- which (`Timeout.Timeout` beside a `Timeout Int` of the program).
-fn :: path of [String] Env => Maybe Path
-      path of (a:bs) env =  (module named by InProgram (Bare a False) (bs map (x => Bare x False)) env) ->
-        | Some (m, ws) => path left (list drop ([a] :: bs) (list len ws)) (names under m env) ws
-        | Nothing => path left ([a] :: bs) (env_trie env) []
-      path of [] _ =  Nothing
+-- The fault of a constructor that takes parts, written after a value (FR-COMP-014 point 1); none for anything else, a constructor of no
+-- parts among them, whatever other type has the same word with parts (FR-COMP-045 point 7).
+fn :: misplaced constructor SExpr Env => Maybe Diag
+      misplaced constructor e env =  (constructor word e env) ->
+        | Some (t, w) and needs parts t w => Some (error at ErrSyntax (sx_at e) "" "a constructor stands before its parts: '{w}' is written after a value")
+        | otherwise => Nothing
 
--- The trie a name is read in after the words of module m: the names of m, given operands the scope writes.
-fn :: names under Sym Env => Trie
-      names under m env =  (trie for (trie_templates (env_trie env)) (env_scope env) (Some m)) with trie_inner = trie_inner (env_trie env)
-
-fn :: path left [String] Trie [String] => Maybe Path
-      path left (q:[]) t ws =  Some (Path (Lookup t AnyOwner) q ws)
-      path left (y:(q:[])) t ws =  Some (Path (Lookup (t with trie_sight = ((trie_sight t) with tsg_hidden = MapEmpty)) (OwnedBy y q)) q ws)
-      path left _ _ _ =  Nothing
-
-fn :: no dotted path [String] Span => Diag
-      no dotted path pcs at =
-        w = str join pcs "."
-        error at ErrVisibility at "" ("'{w}': " + dotted said + "; the pieces before its last two name no module")
-
--- The declarations a reading ends on, of the kinds asked: by the tiers of the scope; or, after a
--- type written with a dot, the constructors of that type (`constructors of type`).
-fn :: lookup callee Lookup Env TrieEnd [SymKind] Span => Out Saying Callee
-      lookup callee (Lookup t AnyOwner) env e kinds at =  stage said (declarations of (env_rows env) t (env_scope env) e kinds at)
-      lookup callee (Lookup t (OwnedBy w q)) env e _ at =  stage said (constructors of type t (env_rows env) w q e at)
-
--- The module the words at the front of a segment name: the longest run of bare words, none a local,
--- that names one, a module word after a module word being its submodule (ADR-0028 rules 1, 3, 7);
--- with those words.
-fn :: module named by Reach Item [Item] Env => Maybe (Sym, [String])
-      module named by reach (Bare w False) rest env =  longest module reach [w] rest Nothing env
-      module named by _ _ _ _ =  Nothing
-
-fn :: longest module Reach [String] [Item] (Maybe (Sym, [String])) Env => Maybe (Sym, [String])
-      longest module reach ws rest found env =  (module by words reach ws found env) ->
-        | Some m => longer module reach ws rest (Some (m, ws)) env
-        | Nothing => found
-
-fn :: longer module Reach [String] [Item] (Maybe (Sym, [String])) Env => Maybe (Sym, [String])
-      longer module reach ws ((Bare w False):more) found env =  longest module reach (ws :: [w]) more found env
-      longer module _ _ _ found _ =  found
-
--- A module by its words: one the section sees (its own, an import, an alias: ADR-0028 rule 2), a
--- submodule of the module the words before named (rule 7), or any module of the program.
-fn :: module by words Reach [String] (Maybe (Sym, [String])) Env => Maybe Sym
-      module by words reach ws found env =  (text map find (scope_words (env_scope env)) (str join ws " ")) ->
-        | Some m => Some (Sym m)
-        | Nothing => found ->
-          | Some _ => program module (env_rows env) ws
-          | Nothing => reach ->
-            | InProgram => program module (env_rows env) ws
-            | InScope => Nothing
-
-fn :: module unread [String] Span String => Diag
-      module unread ws at hint =
-        m = str join ws " "
-        error at ErrVisibility at "" "'{m}' is a module, and no name of '{m}' reads from what follows it: a name of the module after its word, or an operator of the module after its first operand (ADR-0028 rules 4 to 6){hint}"
-
--- The path of a name written with the words of its module, at the first of the parts; none for a
--- part with no dot and for a constructor after its type.
-fn :: module path of parts [Part] Env => Maybe Path
-      module path of parts (p:_) env =  (part pieces p) ->
-        | Some pcs => module path (path of pcs env)
-        | Nothing => Nothing
-      module path of parts [] _ =  Nothing
-
-fn :: module path (Maybe Path) => Maybe Path
-      module path (Some (Path (Lookup t AnyOwner) q (w:ws))) =  Some (Path (Lookup t AnyOwner) q (w:ws))
-      module path _ =  Nothing
-
--- A name written with dots from whose last piece no reading starts: no such constructor of its
--- type, or no such name of its module.
-fn :: dotted unread Path Span => Diag
-      dotted unread (Path (Lookup _ (OwnedBy w q)) _ _) at =  no constructor of type w q at
-      dotted unread (Path _ _ ws) at =  module alone ws at
-
+-- The reading ends in names the file does not see: the first of them, and the module that has it.
 fn :: arrives not Reading Trie Part [Part] Env => [Diag]
       arrives not r t p ps env =  (names read r) filter (n => not (sees end (env_trie env) (named_end n))) ->
         | (n:_) => names unseen (seen ends t (named_end n)) (part span (nth part p ps (named_at n))) env
@@ -147,7 +72,3 @@ fn :: past module [String] [Part] [Item] => Maybe (Part, [Part], Item, [Item])
           | ((q:qs), (j:js)) => Some (q, qs, j, js)
           | ([], _) => Nothing
           | (_, []) => Nothing
-
--- The words of a module with no name of it after them.
-fn :: module alone [String] Span => Diag
-      module alone ws at =  module unread ws at ""

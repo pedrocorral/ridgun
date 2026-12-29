@@ -18,10 +18,11 @@
 module :: print
 
 import common.span
+import common.compose
 import common.builtins
+import common.names
 import front.read.surface
-import front.read.lexer
-import front.read.layout
+import front.read.roles
 
 -- A piece of the print: the bytes of a span of the source; a text of the print (`=`, `(`); one
 -- space between two atoms; a new line at a column, before the source byte its first token stands
@@ -276,18 +277,14 @@ fn :: head matches String [SSlot] [[SExpr]] => Bool
 -- takes any cell.
 fn :: slot fits String SSlot [SExpr] => Bool
       slot fits src s c =  s ->
-        | SlotWord at _ => (cell source src c) == (source between src (span_from at) (span_to at))
-        | SlotNumber at _ => (cell source src c) == (source between src (span_from at) (span_to at))
-        | SlotMark at _ => (cell source src c) == (source between src (span_from at) (span_to at))
+        | SlotWord at _ => (cell source src c) == (str slice src (span_from at) (span_to at))
+        | SlotNumber at _ => (cell source src c) == (str slice src (span_from at) (span_to at))
+        | SlotMark at _ => (cell source src c) == (str slice src (span_from at) (span_to at))
         | SlotType _ => True
 
 fn :: cell source String [SExpr] => String
       cell source _ [] =  ""
-      cell source src (x:xs) =  source between src (span_from (sx_at x)) (span_to (sx_at (last atom x xs)))
-
-fn :: last atom SExpr [SExpr] => SExpr
-      last atom x [] =  x
-      last atom _ (y:ys) =  last atom y ys
+      cell source src (x:xs) =  str slice src (span_from (sx_at x)) (span_to (sx_at (last among x xs)))
 
 -- Cells at their columns: the first where the line has it, each other at its column or one space
 -- after the cell before when that one is wider (a cell past the columns too); then the column of
@@ -398,12 +395,8 @@ fn :: part at SPart => Span
 
 fn :: p part String SPart [Piece] => [Piece]
       p part src q acc =  q ->
-        | SVariant _ n tys => p types src tys " " (mark n acc)
-        | SField _ words n colon tys => p types src tys " " (mark ((str join (words :: [n]) " ") + (colon text colon)) acc)
-
-fn :: colon text Bool => String
-      colon text True =  ":"
-      colon text False =  ""
+        | SVariant _ _ tys => p types src tys " " (mark (part head q) acc)
+        | SField _ _ _ _ tys => p types src tys " " (mark (part head q) acc)
 
 -- Types told apart by a space; `before`, the text before the first.
 fn :: p types String [SType] String [Piece] => [Piece]
@@ -587,7 +580,7 @@ fn :: p agent options [SSinkOption] [Piece] => [Piece]
 
 -- True for a mark that asks for a body, by the table of the layout.
 fn :: mark opens String Span => Bool
-      mark opens src at =  opens body (role of spelling (source between src (span_from at) (span_to at)) structural marks)
+      mark opens src at =  opens body (line role of (str slice src (span_from at) (span_to at)) structural marks)
 
 -- ── The writer ──
 
@@ -604,7 +597,7 @@ fn :: write String Pen Piece => Pen
         | Bytes at _ =>
           further = (pen_col q) + 4
           placed = notes before src q (span_from at) further
-          inside dropped (text (source between src (span_from at) (span_to at)) placed) (span_to at)
+          inside dropped (text (str slice src (span_from at) (span_to at)) placed) (span_to at)
         | Mark s _ => text s q
         | Gap => text " " q
         | Line c at =>
@@ -679,7 +672,7 @@ fn :: after first [Span] => [Span]
 
 fn :: note String Pen Span Int => Pen
       note src (Pen out notes last col fresh owed _) n c =
-        words = source between src (span_from n) (span_to n)
+        words = str slice src (span_from n) (span_to n)
         | nothing written out => Pen ([words, indent (note column src n c)] :: out) notes (span_to n) col False True ""
         | (breaks between src last (span_from n)) == 0 and not owed and not fresh => Pen ([words, " "] :: out) notes (span_to n) col False True ""
         | otherwise => Pen ([words, indent (note column src n c), line breaks src last (span_from n)] :: out) notes (span_to n) col False True ""

@@ -1,0 +1,85 @@
+-- ============================================================
+-- src/main/ridgun/lib/common/binary.ridgun
+-- Whole numbers as a machine holds them: a run of low bits, the bytes of a number in their order, the next
+-- multiple of a power of two. What writes code or a file of the machine asks them, and so do both back ends.
+-- @implements FR-COMP-014
+-- ============================================================
+
+module :: binary
+
+import common.compose
+
+-- A word whose low n bits are 1, n from 1 to 64.
+fn :: low ones Int => Int
+      low ones n =
+        | n >= 64 => (-1)
+        | otherwise => (1 shl n) - 1
+
+-- The bytes of a number, least significant first.
+fn :: little bytes Int Int => [Int]
+      little bytes v n =  (int range 0 n []) map (i => (v shr (8 * i)) and 255)
+
+-- A number up to the next multiple of a power of two.
+fn :: aligned up Int Int => Int
+      aligned up v a =  ((v + a - 1) / a) * a
+
+-- A shift to the right that copies the sign: of a negative word, the complement of the shift of its
+-- complement.
+fn :: signed shift Int Int => Int
+      signed shift a k =
+        | a >= 0 => a shr k
+        | otherwise => 0 - ((((0 - a) - 1) shr k) + 1)
+
+-- A truth as a bit: 1 or 0.
+fn :: bit of Bool => Int
+      bit of True =  1
+      bit of False =  0
+
+-- The place of the one bit of a number that is a power of two above 1; any other number has none.
+fn :: power place Int => Maybe Int
+      power place n =
+        | n > 1 and (n and (n - 1)) == 0 => Some (bits below n 0)
+        | otherwise => Nothing
+
+fn :: bits below Int Int => Int
+      bits below 1 k =  k
+      bits below n k =  bits below (n shr 1) (k + 1)
+
+fn :: int max => Int
+      int max =  (4611686018427387903 * 2) + 1
+
+fn :: int min => Int
+      int min =  (0 - (int max)) - 1
+
+-- How far a number beside another may be from it: a parameter known a word is this far from both ends
+-- of the words, so each number at most this far from it is a word with no question of its own.
+fn :: word margin => Int
+      word margin =  4294967296
+
+-- w for 2^w bytes.
+fn :: width rank Int => Int
+      width rank n =
+        | n <= 1 => 0
+        | otherwise => 1 + (width rank (n / 2))
+
+-- The quotient (True) or the remainder (False) of a divisor that is neither 0 nor -1.
+fn :: divided Int Int Bool => Maybe Int
+      divided a b quotient =
+        | b == 0 or b == 0 - 1 => Nothing
+        | quotient => Some (a / b)
+        | otherwise => Some (a % b)
+
+-- An unsigned number in LEB128.
+fn :: uleb Int => [Int]
+      uleb v =
+        | v < 128 => [v]
+        | otherwise => [(v and 127) or 128] :: (uleb (v shr 7))
+
+-- A signed number in LEB128: seven bits at a time, until what is left is all sign. The low seven
+-- bits are taken away before the division, so it is exact for a negative number too.
+fn :: sleb Int => [Int]
+      sleb v =
+        low = v and 127
+        rest = (v - low) / 128
+        | (rest == 0 and (low and 64) == 0) or (rest == (-1) and (low and 64) != 0) => [low]
+        | otherwise => [low or 128] :: (sleb rest)

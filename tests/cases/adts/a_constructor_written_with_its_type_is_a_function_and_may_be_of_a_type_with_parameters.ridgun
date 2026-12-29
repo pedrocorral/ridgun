@@ -1,0 +1,65 @@
+-- @tests TS-COMP-045
+-- aspect: result, neighbours, context, targets
+-- case: a constructor written with its type is known as one written alone: given to `map` as the function of its fields, bound to a name, given in parentheses to a function of two arguments; of a type with parameters, one of the program, one of a module and the built-in `Maybe` and `Result`, as a value, after a pipe and as a pattern; each with a word another type of the program has with other parts
+-- source: FR-COMP-012 AC-3; FR-COMP-014 point 2; FINDINGS E1053
+-- expect-output:
+--   [3, 4]
+--   9 gate 3 x
+--   3 13 4
+--   [3, 3] 0 3
+--   3 0 [3, 4]
+--   3 -1 3
+
+module :: yard
+
+type Box A = Full A | Empty
+
+type Crate = Full Int Int | Empty Int
+
+module :: main
+
+import yard as y
+
+type Lamp = Off | On Int
+
+type Gate = On Int String | Shut
+
+type Pair A B = Both A B | On A
+
+fn :: power Lamp => Int
+      power Lamp.Off =  0
+      power (Lamp.On k) =  k
+
+fn :: told Gate => String
+      told (Gate.On k w) =  "gate {k} {w}"
+      told Gate.Shut =  "gate shut"
+
+fn :: made (Int String => Gate) Int String => Gate
+      made f a b =  f a b
+
+fn :: leading (Pair Int String) => Int
+      leading (Pair.On a) =  a
+      leading (Pair.Both a _) =  a + 10
+
+fn :: held (y.Box Int) => Int
+      held (y.Box.Full k) =  k
+      held y.Box.Empty =  0
+
+fn :: kept (Maybe Int) => Int
+      kept (Maybe.Some k) =  k
+      kept Maybe.Nothing =  0
+
+fn :: got (Result Int String) => Int
+      got (Result.Ok k) =  k
+      got (Result.Err _) =  0 - 1
+
+fn :: main => ()
+      main =
+        n = 2 + (list len (cli args))
+        echo ([n, n + 1] map Lamp.On -> map (l => power l))
+        g = Lamp.On
+        echo (power (g 9)) (told (made (Gate.On) n "x"))
+        echo (leading (Pair.On n)) (leading (Pair.Both n "z")) (leading (n + 1 -> Pair.On))
+        echo ([n, n] map y.Box.Full -> map (b => held b)) (held y.Box.Empty) (held (n -> y.Box.Full))
+        echo (kept (Maybe.Some n)) (kept Maybe.Nothing) ([n, n + 1] map Maybe.Some -> map (m => kept m))
+        echo (got (Result.Ok n)) (got (Result.Err "e")) (got (n -> Result.Ok))

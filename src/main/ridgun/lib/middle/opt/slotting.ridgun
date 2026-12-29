@@ -1,0 +1,134 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/slotting.ridgun
+-- What a function does with each function value it is given (16 R4): the slots of its parameters and the calls that fill them.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: slotting
+
+import common.map
+import common.compose
+import common.builtins
+import middle.lower.mir
+import middle.lower.mprogram
+
+-- How a variable is read: as the function of an application, as the argument of a slot (a
+-- parameter of a function, called or built as a value), or otherwise.
+type ParamUse = AppliedHere | HandedTo MName Int | ReadElse
+
+-- For each function, by its number, whether each parameter is a slot that may be copied for.
+type Slots = Slots (KeyMap Int [Bool])
+
+-- What the slots ask of the body of a function, read once for as long as the body stays as it is: how each
+-- parameter is read, and the slots it gives a variable that is none of its parameters.
+type FnUses = fnu_params: [[ParamUse]], fnu_gives: [(MName, Int)]
+
+-- The slots with those of function k as it is made, when it is a copy for a value: those of the function it is a
+-- copy of, and in the place of the one given those of the function given, for the values that one took.
+fn :: slots born MProgram Slots Int => Slots
+      slots born p was k =  (maybe list (fn at p k)) fold (acc f => born from p acc k (mfn_name f)) was
+
+-- The row of function k by its name m, when that is the name of a copy for a value.
+fn :: born from MProgram Slots Int MName => Slots
+      born from p (Slots t) k m =  m ->
+        | ForFunction g j v n =>
+          row = open row p t g
+          taken = (maybe list (given row p v)) fold (acc gv => acc :: (open row p t (gvf_name gv))) []
+          Slots (key map put t k ((list take row j) :: (list take taken n) :: (list drop row (j + 1))))
+        | otherwise => Slots t
+
+-- The slots known of the function named m; none when none are.
+fn :: open row MProgram (KeyMap Int [Bool]) MName => [Bool]
+      open row p t m =  (maybe list (number of p m)) fold (acc k => acc :: (key map group t k)) []
+
+-- The slots a body gives a variable that is not among `own`, its parameters.
+fn :: given slot Places (MPlace, ParamUse) => [(MName, Int)]
+      given slot own (q, u) =  u ->
+        | HandedTo m j and not (places has own q) => [(m, j)]
+        | otherwise => []
+
+fn :: slot open Slots Int Int => Bool
+      slot open (Slots t) k j =  list holds at (key map group t k) j (b => b)
+
+-- What the slots ask of a body. A parameter read otherwise than a slot may be is no slot, whatever else reads it:
+-- one such use says it.
+fn :: uses in MFn => FnUses
+      uses in f =
+        found = m sites (mfn_body f) (x => form uses x)
+        seen = (list reverse found) fold (acc au => listed put acc (used place au) (use of pair au)) MapEmpty
+        own = places added places none ((mfn_params f) map (pt => place of held pt))
+        FnUses ((mfn_params f) map (pt => uses kept (listed at seen (place of held pt)))) (found fold (acc au => acc :: (given slot own au)) [])
+
+fn :: uses kept [ParamUse] => [ParamUse]
+      uses kept us =
+        | list any us (u => u == ReadElse) => [ReadElse]
+        | otherwise => us
+
+-- Whether function k has a slot that it had not before.
+fn :: slot gained Slots Slots Int => Bool
+      slot gained was now k =  list any (int range 0 (slot count now k) []) (j => slot open now k j and not (slot open was k j))
+
+fn :: slot count Slots Int => Int
+      slot count (Slots t) k =  list len (key map group t k)
+
+fn :: used place (MPlace, ParamUse) => MPlace
+      used place (q, _) =  q
+
+fn :: use of pair (MPlace, ParamUse) => ParamUse
+      use of pair (_, u) =  u
+
+-- How the operands of one form use each value: given on to a function by its place, applied, or only read. What is inside a join is not of it.
+fn :: form uses MBody => [(MPlace, ParamUse)]
+      form uses b =  b ->
+        | Let _ _ r _ => rhs uses r
+        | Join _ _ _ _ => []
+        | Jump _ xs => read else xs
+        | Switch a _ _ => read else [a]
+        | Ret a => read else [a]
+        | TailCall (Declared m) xs => handed uses m xs 0
+        | TailCall (Through (Var g) _) xs => [(g, AppliedHere)] :: (read else xs)
+        | TailCall c xs => read else ((callee atoms c) :: xs)
+        | Stop _ => []
+
+-- The places an operation reads, each with what it does with a function held there: applies it, hands it on, or something else.
+fn :: rhs uses MRhs => [(MPlace, ParamUse)]
+      rhs uses r =  r ->
+        | Call (Through (Var g) _) xs => [(g, AppliedHere)] :: (read else xs)
+        | Call (Declared m) xs => handed uses m xs 0
+        | Prim (RowOp k _) ((Var g):[]) and row asks waits k => [(g, AppliedHere)]
+        | Closure m xs => handed uses m xs 0
+        | Use _ => read else (rhs atoms r)
+        | Call _ _ => read else (rhs atoms r)
+        | Prim _ _ => read else (rhs atoms r)
+        | Make _ _ => read else (rhs atoms r)
+        | MakeList _ => read else (rhs atoms r)
+        | PartOf _ _ _ _ => read else (rhs atoms r)
+        | SetPart _ _ _ _ => read else (rhs atoms r)
+        | TensorRead _ _ _ _ => read else (rhs atoms r)
+        | TensorWrite _ _ _ _ => read else (rhs atoms r)
+        | Shape _ _ => read else (rhs atoms r)
+        | OnLanes _ _ => read else (rhs atoms r)
+        | RegionMade _ _ _ _ _ => read else (rhs atoms r)
+        | Unlowered _ => read else (rhs atoms r)
+        | TensorMade _ _ _ => read else (rhs atoms r)
+        | Loop _ => read else (rhs atoms r)
+        | AtWidth _ _ => read else (rhs atoms r)
+        | Inc _ => read else (rhs atoms r)
+        | Dec _ _ => read else (rhs atoms r)
+        | Reuse _ _ _ _ => read else (rhs atoms r)
+        | Unpack _ _ _ _ _ => read else (rhs atoms r)
+        | ItemTaken _ _ _ => read else (rhs atoms r)
+        | BlockFor _ _ _ _ => read else (rhs atoms r)
+        | ItemsEnd _ _ _ => read else (rhs atoms r)
+
+fn :: handed uses MName [MAtom] Int => [(MPlace, ParamUse)]
+      handed uses _ [] _ =  []
+      handed uses m ((Var q):xs) j =  [(q, HandedTo m j)] :: (handed uses m xs (j + 1))
+      handed uses m (_:xs) j =  handed uses m xs (j + 1)
+
+fn :: read else [MAtom] => [(MPlace, ParamUse)]
+      read else xs =  xs fold (acc a => acc :: (read place a)) []
+
+fn :: read place MAtom => [(MPlace, ParamUse)]
+      read place (Var q) =  [(q, ReadElse)]
+      read place _ =  []

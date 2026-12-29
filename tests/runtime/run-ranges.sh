@@ -5,9 +5,9 @@
 # The ranges and the turns of parallel work alone (tests/runtime/ranges.c says what of them): the runtime built of the sources of the tree and linked with that one file, so that a
 # fault of it is seen with no compiler and no program between. Held to one processor, to two and with all of them. The runtime is a copy with calls put in, by which the file holds a
 # thread between two of its steps. In `agents.ll`: beside the reading of the ranges in `rg_none_awake`; in `rg_worker_main` when a look has ended with nothing, after the step by
-# which the worker is counted no more, before the sleep, and where a worker has slept for its grace; in `rg_worker_comes` before a worker is woken; in `rg_start`
+# which the worker is counted no more, before the sleep, and where a worker has slept for its grace; in `rg_work_ended` after the step by which a turn has ended; in `rg_worker_comes` before a worker is woken; in `rg_start`
 # before the turn lies in the queue and after. In `ranges.ll`: in `rg_places_taken` when places are set apart for a worker, before it is at work, and where nothing was found; in `rg_range_offered` before the range is offered and after; when the last take is off the list of its
-# range, when its thread has let the lock go, and at each turn of the look at the end of a range. In `rg_rc_dec` after the reading of a count. R8 to R22 run once more, each
+# range, when its thread has let the lock go, and at each turn of the look at the end of a range. In `rg_rc_dec` after the reading of a count. R8 to R23 run once more, each
 # alone: on the runtime as it is, where it must hold, and on one with what it is there for left out, or two steps of it turned, where it must fail.
 # Run from the repository root:  sh tests/runtime/run-ranges.sh      ends with 77 when cc is not here
 set -u
@@ -20,6 +20,7 @@ cp -r src/main/runtime "$tmp/runtime"
 awk '/^define / { on = $0; sub(/^[^@]*@/, "", on); sub(/\(.*/, "", on) }
   on == "rg_none_awake" && /call i1 @rg_places_on_offer/ { print "  call void @unit_before()"; print; print "  call void @unit_after()"; put++; next }
   on == "rg_worker_main" && /call void @rg_pool_moved\(i64 1\)/ { print; print "  call void @unit_left()"; left++; next }
+  on == "rg_work_ended" && /atomicrmw sub ptr @rg_jobs_active/ { print; print "  call void @unit_turn_ended()"; turns++; next }
   on == "rg_worker_main" && /@rg_idle_first\(i64 0, i64 %wa, i64 0,/ { print "  call void @unit_sleeps()"; sleeps++ }
   on == "rg_start" && /call void @rg_turn_put\(/ { print "  call void @unit_offers(i64 1)"; print; print "  call void @unit_offers(i64 2)"; offers++; next }
   { print }
@@ -28,8 +29,8 @@ awk '/^define / { on = $0; sub(/^[^@]*@/, "", on); sub(/\(.*/, "", on) }
   on == "rg_worker_comes" && /^entry:/ { print "  call void @unit_comes()"; comes++ }
   END { print "declare extern_weak void @unit_before()"; print "declare extern_weak void @unit_after()"; print "declare extern_weak void @unit_looked()"; print "declare extern_weak void @unit_left()"
         print "declare extern_weak void @unit_sleeps()"; print "declare extern_weak void @unit_grace(i64)"; print "declare extern_weak void @unit_comes()"
-        print "declare extern_weak void @unit_offers(i64)"
-        if (put != 1 || left != 1 || sleeps != 1 || offers != 1 || looked != 1 || graces != 1 || comes != 1) exit 1 }' src/main/runtime/core/agents.ll > "$tmp/runtime/core/agents.ll" || {
+        print "declare extern_weak void @unit_offers(i64)"; print "declare extern_weak void @unit_turn_ended()"
+        if (turns != 1 || put != 1 || left != 1 || sleeps != 1 || offers != 1 || looked != 1 || graces != 1 || comes != 1) exit 1 }' src/main/runtime/core/agents.ll > "$tmp/runtime/core/agents.ll" || {
   echo "FAIL  a worker looks, is called or sleeps otherwise than this test knows"; exit 1; }
 awk '/^define i64 @rg_rc_dec\(/ { on = 1 }
   { print }
@@ -63,7 +64,7 @@ failed=0
 held() {  # held <text> <command to hold it>
   what=$1; shift
   echo "      $what"
-  timeout 90 "$@" "$tmp/ranges"; said=$?
+  python3 -I tests/runtime/within.py 90 --words "$counts" "$@" "$tmp/ranges"; said=$?
   [ "$said" -eq 0 ] || { echo "FAIL  ranges, $what: ended with $said"; failed=1; }
 }
 allowed=$(sed -n 's/^Cpus_allowed_list:[[:space:]]*//p' /proc/self/status | tr ',' '\n' | awk -F- '{ for (i = $1; i <= (NF > 1 ? $2 : $1); i++) print i }')
@@ -158,6 +159,10 @@ if [ -n "$two" ]; then
     { print }
     END { exit n != 1 }'
   broken 22 "that a ring is a call" ranges.ll 'on == "rg_places_shown" && /call void @rg_bell_rung/ { print; print "  call void @rg_places_called()"; n++; next }
+    { print }
+    END { exit n != 1 }'
+  broken 23 "the one step that says whether the last turn ended and whether somebody waits" agents.ll 'on == "rg_work_ended" && /%last = icmp eq i64 %o, 3/ { print "  %left = icmp ult i64 %o, 4"
+      print "  %later = load atomic i64, ptr @rg_jobs_active seq_cst, align 8"; print "  %b = and i64 %later, 1"; print "  %waits = icmp ne i64 %b, 0"; print "  %last = and i1 %left, %waits"; n++; next }
     { print }
     END { exit n != 1 }'
 fi

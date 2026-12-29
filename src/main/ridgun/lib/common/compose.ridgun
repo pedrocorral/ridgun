@@ -7,19 +7,20 @@
 --   each          `xs each f`                      one function on every item
 --   fold          `xs fold f start`                (the language) a state through the items
 --   until stable  `x until stable step by size`    a step repeated while it changes the size
+--   until done    `x until done step`              a step again, until it says that it has ended
+--                 `x until settled step`           the same, where what a step gives is an outcome
 --   walk          `fold tree n start kids f`       a state through every node of a tree (03 §9)
 --                 `gathered roots kids pick`       what `pick` gives of every node, in walk order
 --                 `hand down roots kids pick`      the same, each node with what its parent hands it
+--                 `built up n kids step`           what `step` makes of a node and of what it made of those under it
 --   beside        `||` lines, then one function    (the language)
--- `Out S T` is a value with what was said of it while it was made: `then` hands the value on and keeps
+-- `Out S T` is a value with what was said of it while it was made, or, where a stage has none to give, what was said alone: `then` hands the value on and keeps
 -- what both sides say, so no function takes an `Out` apart by hand. The stages say `Diag`; the reader of
 -- names says `Saying` (front/meaning/results).
 -- ============================================================
 
-module :: compose
-
--- A value and what was said of it while it was made, in the order it was found.
-type Out S T = value: T, sayings: [S]
+-- A value and what was said of it while it was made, in the order it was found; or, of a stage that could not give its value, what was said alone.
+type Out S T = Out T [S] | Lacks [S]
 
 -- A value made with nothing to say.
 fn :: plain A => Out S A
@@ -29,42 +30,133 @@ fn :: plain A => Out S A
 fn :: faults [S] A => Out S A
       faults ds v =  Out v ds
 
--- The value of `x` given to `f`; what `x` says, then what `f` does.
+-- No value, and why: the type asks for the first thing said, so it is never without a word. What comes after it hands it on and does not run.
+fn :: no value S [S] => Out S A
+      no value d ds =  Lacks ([d] :: ds)
+
+-- The value of `x` given to `f`; what `x` says, then what `f` does. The first outcome is taken apart by its pattern, so nothing of
+-- it stands while `f` runs: `f` is the last to hold the value, may change it in place, and lets go what it reads for the last time.
 op :: (Out S A) then (A => Out S B) => Out S B
-      x       then f            =
-        f (value x) -> y
-        Out (value y) ((sayings x) :: (sayings y))
+      (Out v ds) then f         =  saying joined ds (f v)
+      (Lacks ds) then _         =  Lacks ds
+
+-- What was said before, then an outcome with what it says.
+fn :: saying joined [S] (Out S T) => Out S T
+      saying joined before (Out v ds) =  Out v (before :: ds)
+      saying joined before (Lacks ds) =  Lacks (before :: ds)
 
 -- A function that cannot fail, on the value; what was said kept.
 op :: (Out S A) give (A => B) => Out S B
-      x       give f        =  Out (f (value x)) (sayings x)
+      (Out v ds) give f        =  Out (f v) ds
+      (Lacks ds) give _        =  Lacks ds
 
 -- The same value, with each thing said of it told in the words of `f`: as many, in the same order.
 op :: (Out S A) retold (S => R) => Out R A
-      x       retold f        =  Out (value x) ((sayings x) map f)
+      (Out v ds) retold f        =  Out v (ds map f)
+      (Lacks ds) retold f        =  Lacks (ds map f)
 
--- The same, where the words of one ask what was found for those before it: `f` gives, of what was found so far and a saying, what
--- is found now and the saying told.
-op :: (Out S A) told along T (T S => T R) => Out R A
-      x       told along k f        =  Out (value x) (second of pair ((sayings x) fold (acc s => told next acc s f) (k, [])))
+-- The same, where the words of one ask what was found for those before it: `f` gives, of what was found so far and a saying, the saying told and what
+-- is found now.
+op :: (Out S A) told along T (T S => R T) => Out R A
+      (Out v ds) told along k f        =  Out v (first of pair (ds handed along k f))
+      (Lacks ds) told along k f        =  Lacks (first of pair (ds handed along k f))
 
--- One step of `told along`: the state handed on, and what this item gave.
-fn :: told next (T, [R]) S (T S => T R) => T [R]
-      told next (k, done) s f =
-        now, r = f k s
-        (now, done :: [r])
+-- Items in their order, each given what the one before passed on: what is made of each, in the order of the items, and what the last passed on.
+op :: [A] handed along T (T A => B T) => [B] T
+      xs  handed along k f        =  xs fold (acc x => given along acc x f) ([], k)
 
--- The value and what was said of it, apart: the one function that opens an outcome. Who may call it is written in 09 §7.
-fn :: parted (Out S A) => A [S]
-      parted x =  (value x, sayings x)
+-- One step of `handed along`: what this item made, and the state for the next.
+fn :: given along ([B], T) A (T A => B T) => [B] T
+      given along (made, k) x f =
+        one, left = f k x
+        (made :: [one], left)
 
--- Whether nothing was said of it.
+-- One state through items in their order, as `fold` takes it, where each step gives its next state in an outcome: the last state, with what
+-- each step said in the order of the items.
+op :: [A] folded along T (T A => Out S T) => Out S T
+      xs  folded along k f        =  xs fold (o x => o then (at => f at x)) (plain k)
+
+-- Items in their order, each given what the one before passed on, where what is made of one is an outcome: the values and what the last
+-- passed on, with what was said of each. The values made are a part of the state of `folded along`.
+op :: [A] passed along T (T A => Out S (B, T)) => Out S ([B], T)
+      xs  passed along k f        =  xs folded along ([], k) (mk x => (f (second of pair mk) x) give (r => making joined mk r))
+
+-- What was made before, then what was made of this one, with what is passed on.
+fn :: making joined ([B], T) (B, T) => [B] T
+      making joined (made, _) (one, k) =  (made :: [one], k)
+
+-- Items not all known beforehand: `f` gives of each what is made of it, if anything, the items it leads to, which go before those left,
+-- and what it passes on. The values are in the order they were made. It ends when no item is left: `f` gives each item once, by what
+-- it passes on (the set of those seen), and nothing here asks it.
+op :: [A] led along T (T A => (Maybe B) [A] T) => [B] T
+      xs  led along k f        =  leading on xs k f []
+
+-- The items left, the first of them given to `f`; the values made, the last first.
+fn :: leading on [A] T (T A => (Maybe B) [A] T) [B] => [B] T
+      leading on [] k _ made =  (list reverse made, k)
+      leading on (x:xs) k f made =
+        one, more, next = f k x
+        leading on (more :: xs) next f ((maybe list one) :: made)
+
+-- The same, where what is made of an item is an outcome: what is passed on is the outcome so far, and once it has no value no item left is given to `f`. It
+-- ends as `led along` does: `f` gives each item once.
+op :: [A] followed along T (T A => Out S ((Maybe B), [A], T)) => Out S ([B], T)
+      xs  followed along k f        =  outcome over (xs led along (plain k) (o x => leading said o x f))
+
+-- The values made, in the outcome of what was passed on.
+fn :: outcome over ([B], Out S T) => Out S ([B], T)
+      outcome over (made, o) =  o give (k => (made, k))
+
+-- One item, given what the ones before passed on, when they did.
+fn :: leading said (Out S T) A (T A => Out S ((Maybe B), [A], T)) => (Maybe B) [A] (Out S T)
+      leading said (Out k before) x f =  leading joined (saying joined before (f k x))
+      leading said (Lacks ds) _ _ =  (Nothing, [], Lacks ds)
+
+-- What was made of an item and what it leads to, beside the outcome of what it passes on.
+fn :: leading joined (Out S ((Maybe B), [A], T)) => (Maybe B) [A] (Out S T)
+      leading joined (Out (one, more, left) ds) =  (one, more, Out left ds)
+      leading joined (Lacks ds) =  (Nothing, [], Lacks ds)
+
+-- The value, where there is one, and what was said, apart: the one function that opens an outcome, and the one place that learns there is no
+-- value. Who may call it is written in 09 §7.
+fn :: parted (Out S A) => (Maybe A) [S]
+      parted (Out v ds) =  (Some v, ds)
+      parted (Lacks ds) =  (Nothing, ds)
+
+-- Whether nothing was said of it. An outcome with no value says why, so it is never silent.
 fn :: silent (Out S A) => Bool
-      silent x =  (list len (sayings x)) == 0
+      silent x =  not (any said x (_ => True))
 
--- A list of results as one result: the values in order, what was said in the order of the list.
+-- An outcome whose value may be wrong as a whole: then that one fault is said, with the value to go on with, in place of what was said of
+-- its parts, which comes from the same fault; else as `then`. It asks for the fault, so nothing said is let go for nothing.
+fn :: judged whole (Out S A) (A => Maybe (S, B)) (A => Out S B) => Out S B
+      judged whole (Out x ds) wrong next =  (wrong x) ->
+        | Some (d, y) => faults [d] y
+        | Nothing => saying joined ds (next x)
+      judged whole (Lacks ds) _ _ =  Lacks ds
+
+-- Whether `f` answers yes to anything said of it; neither the value nor a saying is given out.
+fn :: any said (Out S A) (S => Bool) => Bool
+      any said (Out _ ds) f =  list any ds f
+      any said (Lacks ds) f =  list any ds f
+
+-- The value, when nothing was said of it; that something was said is all a caller learns else.
+fn :: clean value (Out S A) => Maybe A
+      clean value (Out v []) =  Some v
+      clean value (Out _ (_:_)) =  Nothing
+      clean value (Lacks _) =  Nothing
+
+-- A list of results as one result: the values in order, what was said in the order of the list. Where one has no value there is none, with all that
+-- was said.
 fn :: gather [Out S A] => Out S [A]
-      gather outs =  Out (outs map (o => value o)) (outs fold (acc o => acc :: (sayings o)) [])
+      gather outs =  outs fold (acc o => gathering on acc o) (plain [])
+
+-- One result after those before it.
+fn :: gathering on (Out S [A]) (Out S A) => Out S [A]
+      gathering on (Out xs before) (Out x ds) =  Out (xs :: [x]) (before :: ds)
+      gathering on (Out _ before) (Lacks ds) =  Lacks (before :: ds)
+      gathering on (Lacks before) (Out _ ds) =  Lacks (before :: ds)
+      gathering on (Lacks before) (Lacks ds) =  Lacks (before :: ds)
 
 -- One function on every item; the items do not depend on each other.
 op :: [A] each (A => B) => [B]
@@ -116,6 +208,32 @@ op :: A until stable (A => A) by (A => Int) => A
         step x -> y
         | size y == before => y
         | otherwise            => y until stable step by size
+
+-- What a step gives: a state to go on from, or the last one.
+type Stepping A = Further A | Ended A
+
+-- A step done again on what it gave, until it says that it has ended: what it gave then. No step is done after it. Each step is the last use of what the one
+-- before gave, so it may change it in place. That it ends is for the step to say why; `until stable` is for one that does not know when.
+op :: A until done (A => Stepping A) => A
+      x until done step =  (step x) ->
+        | Further y => y until done step
+        | Ended y => y
+
+-- The same, where what a step gives is an outcome: the state it ended with, with what each stepping said in their order. A step
+-- that gives no value is the last.
+op :: A until settled (A => Out S (Stepping A)) => Out S A
+      x until settled step =  (plain x) until done (o => stepping said o step)
+
+-- One step on what the ones before gave, when they did, after what they said.
+fn :: stepping said (Out S A) (A => Out S (Stepping A)) => Stepping (Out S A)
+      stepping said (Out x before) f =  stepping joined (saying joined before (f x))
+      stepping said (Lacks ds) _ =  Ended (Lacks ds)
+
+-- Whether a step was the last, beside the outcome of what it gave.
+fn :: stepping joined (Out S (Stepping A)) => Stepping (Out S A)
+      stepping joined (Out (Further x) ds) =  Further (Out x ds)
+      stepping joined (Out (Ended x) ds) =  Ended (Out x ds)
+      stepping joined (Lacks ds) =  Ended (Lacks ds)
 
 -- The list with y at its end, when it does not hold y yet.
 fn :: put once [A] A => [A]
@@ -203,6 +321,11 @@ fn :: gathered [N] (N => [N]) (N => [A]) => [A]
 fn :: hand down [(N, W)] (N W => [(N, W)]) (N W => [A]) => [A]
       hand down roots kids pick =  gathered roots ((x, v) => kids x v) ((x, v) => pick x v)
 
+-- What `step` makes of a node and of what it made of the nodes under it, those in the order `kids` gives them: the walk that
+-- goes from the ends of a tree to its root.
+fn :: built up N (N => [N]) (N [A] => A) => A
+      built up n kids step =  step n ((kids n) map (k => built up k kids step))
+
 -- The two items of a pair.
 fn :: first of pair (A, B) => A
       first of pair (x, _) =  x
@@ -212,11 +335,8 @@ fn :: second of pair (A, B) => B
 
 -- The items of two lists side by side, as many as the shorter has. Linear.
 fn :: zipped [A] [B] => [(A, B)]
-      zipped xs ys =  zipped onto xs ys []
-
-fn :: zipped onto [A] [B] [(A, B)] => [(A, B)]
-      zipped onto (x:xr) (y:yr) acc =  zipped onto xr yr ([(x, y)] :: acc)
-      zipped onto _ _ acc =  list reverse acc
+      zipped (x:xr) (y:yr) =  [(x, y)] :: (zipped xr yr)
+      zipped _ _ =  []
 
 -- Every item of the first list with the item of the second at its place, or the one given where
 -- the second is shorter. Linear.
@@ -232,3 +352,63 @@ fn :: padded onto [A] [B] B [(A, B)] => [(A, B)]
 -- written by their codes since a text of the source holds none.
 fn :: in braces String => String
       in braces t =  (char from code 123) + " " + t + " " + (char from code 125)
+
+-- The first k items of a list.
+fn :: first items [A] Int [A] => [A]
+      first items [] _ acc =  list reverse acc
+      first items (x:xs) k acc =
+        | k <= 0 => list reverse acc
+        | otherwise => first items xs (k - 1) ([x] :: acc)
+
+-- The place of letter r among the letters ls, when it is one of them (stages 5 and 7 read the axes of
+-- the algebra of indices by it).
+fn :: number place [Int] Int => Maybe Int
+      number place ls r =  number place from ls r 0
+
+fn :: number place from [Int] Int Int => Maybe Int
+      number place from [] _ _ =  Nothing
+      number place from (l:more) r k =
+        | l == r => Some k
+        | otherwise => number place from more r (k + 1)
+
+fn :: longest of [Int] [Int] => [Int]
+      longest of a b =
+        | list len b > list len a => b
+        | otherwise => a
+
+-- The sum of two counts, when both are known.
+fn :: both summed (Maybe Int) (Maybe Int) => Maybe Int
+      both summed (Some a) (Some b) =  Some (a + b)
+      both summed _ _ =  Nothing
+
+-- What a table written as pairs has for a key; none for a key it has not.
+fn :: listed for K [(K, V)] => Maybe V
+      listed for _ [] =  Nothing
+      listed for k ((j, v):rest) =
+        | j == k => Some v
+        | otherwise => listed for k rest
+
+-- A list with the first item that is x taken out.
+fn :: without one [A] A => [A]
+      without one [] _ =  []
+      without one (y:ys) x =
+        | y == x => ys
+        | otherwise => [y] :: (without one ys x)
+
+-- What stands from the place n of a run on, `xs` those after its head, which is at the place 0.
+fn :: items past [A] Int => [A]
+      items past xs n =  list drop xs (n - 1)
+
+-- The place of a value among the values met, counted from i, if it was met.
+fn :: slot place [A] A Int => Maybe Int
+      slot place [] _ _ =  Nothing
+      slot place (x:xs) y i =
+        | x == y => Some i
+        | otherwise => slot place xs y (i + 1)
+
+-- The number of a value and the values met with it: a value met before keeps its number, a new one
+-- takes the next. Every value has a number, so a slot never needs one that names no pattern.
+fn :: slot number [A] A => Int [A]
+      slot number seen x =  (slot place seen x 0) ->
+        | Some i => (i, seen)
+        | Nothing => (list len seen, seen :: [x])

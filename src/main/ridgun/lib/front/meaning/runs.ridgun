@@ -20,14 +20,16 @@ import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.template
 import front.meaning.scope
-import front.meaning.sigs
 import front.meaning.types
 import front.meaning.core
 import front.meaning.locals
 import front.meaning.reader
 import front.meaning.reading
+import front.meaning.paths
 import front.meaning.targets
 import front.meaning.results
+import front.meaning.piecing
+import front.meaning.spelling
 
 -- What is said of a word after a pipe that takes nothing: a word that starts no name of the scope and
 -- follows no operand is no name of it; any other is a word of names that do not take the value.
@@ -43,36 +45,12 @@ fn :: takes no pipe => String
 fn :: pipe bound => String
       pipe bound =  ", and a value is bound by `->` only at the end of a line of a block (FR-COMP-014 point 3)"
 
--- Whether what follows a pipe starts with a function value, a local, a lambda or options in
--- parentheses: the value is its first operand (FR-COMP-001 §1, ADR-0043), so it goes after it, as
--- at a `_` written there.
-fn :: function first [RowPiece] Locals => Bool
-      function first ((Run (e:_)):_) ls =  function written e ls
-      function first _ _ =  False
-
-fn :: placeholder after first [RowPiece] => [RowPiece]
-      placeholder after first ((Run (e:xs)):ps) =  [Run ([e, SExpr (sx_at e) (SWord placeholder word)] :: xs)] :: ps
-      placeholder after first ps =  ps
-
-fn :: placeholders [RowPiece] Int => Int
-      placeholders [] n =  n
-      placeholders ((Run xs):ps) n =  placeholders ps (n + (list len (xs filter (x => is placeholder x))))
-      placeholders ((Marked _ _):ps) n =  placeholders ps n
-
-fn :: is placeholder SExpr => Bool
-      is placeholder (SExpr _ (SWord w)) =  w == placeholder word
-      is placeholder _ =  False
-
+-- A part of a row, with the value before the pipe in the place of its word.
 fn :: held part SExpr (Maybe NExpr) => Part
       held part x (Some v) =
         | is placeholder x => InN v
         | otherwise => InS x
       held part x Nothing =  InS x
-
--- The value of the pipe before, standing before an operator.
-fn :: lead operand Part => Joined NExpr
-      lead operand (InN v) =  Operand (nx_at v) v
-      lead operand (InS e) =  Operand (sx_at e) (NExpr (sx_at e) 0 NError)
 
 -- The tree of operators as nodes of N: an operator with its operands is a call of the symbols
 -- declared for it; with none, the operator as a value.
@@ -133,9 +111,11 @@ fn :: first taken [Int] Int Int Span => Local
         | otherwise => first taken ks j (i + 1) at
       first taken [] _ i at =  Local ((place key at) + 1 + i)
 
+-- The mask a part is, with where it is written.
 fn :: mask of Part => Maybe ([Bool], Span)
       mask of (InS (SExpr at (SMask bs))) =  Some (bs, at)
       mask of (InS _) =  Nothing
+      mask of (InPipe _) =  Nothing
       mask of (InN _) =  Nothing
 
 -- A value matched against a tuple of the places of the mask: a local for each place kept, `_` for
@@ -162,44 +142,23 @@ fn :: kept value [NExpr] Span => NExpr
       kept value (v:[]) _ =  v
       kept value vs at =  NExpr at 0 (NTuple vs)
 
+-- A mask with no value before it.
 fn :: mask alone Span => Diag
       mask alone at =  error at ErrSyntax at "" "a mask takes the value written just before it: `s(+ _)`, or `-> (+ _) ->` after a pipe (docs/lang/spec.md, sequence masks)"
 
--- What follows a suffix and its type: an operator, or the end of the expression.
-fn :: suffix ended Operator [Joined NExpr] => Out Saying [Joined NExpr]
-      suffix ended o ((Operand sp _):rest) =  says [error at ErrSyntax sp "" "a value stands after '{op_spelling o}' and its type: join the two with an operator, or write parentheses"] rest
-      suffix ended _ js =  plain js
+-- What follows a suffix and its type is an operator, or the end of the run: a value there is said, and is no part of the run. Each step
+-- takes what it reads from the list.
+fn :: suffixes ended [Joined NExpr] => Out Saying [Joined NExpr]
+      suffixes ended ((Suffix o at f):((Operand sp _):rest)) =  says [error at ErrSyntax sp "" "a value stands after '{op_spelling o}' and its type: join the two with an operator, or write parentheses"] () then (_ => suffixes ended ([Suffix o at f] :: rest))
+      suffixes ended (j:rest) =  suffixes ended rest give (js => [j] :: js)
+      suffixes ended [] =  plain []
 
--- The type after `as`, read as a written type is.
-fn :: width of String Span Env => Out Saying Type
-      width of w sp env =
-        t, vs = element type (env_sight env) (env_vars env) sp [SType sp (SNamed [w])]
-        says (list reverse (vars_said vs)) t
-
--- A word operator where its form starts: one written after its operand with a type after it
--- (`as`) is the keyword only before a capital word; anywhere else its word is a name
--- (docs/lang/spec.md, keywords and names).
-fn :: form starts (Maybe Operator) [Part] => Maybe Operator
-      form starts (Some o) ps =
-        | (op_join o) == JoinTyped and not (type first ps) => Nothing
-        | otherwise => Some o
-      form starts Nothing _ =  Nothing
-
-fn :: type first [Part] => Bool
-      type first ((InS (SExpr _ (SName _))):_) =  True
-      type first _ =  False
-
--- A word operator at the front of a run when no reading from it takes its word (ASSUMPTIONS A77);
--- one written before its operand, alone in parentheses (ADR-0031 rule 4: `(not)` is a word of no name).
-fn :: word operator first Item [Item] Env => Maybe Operator
-      word operator first (Bare w False) rest env =  (operator spelled w) ->
-        | Some o => word operator unread o (readings from (env_trie env) (Bare w False) rest)
-        | Nothing => Nothing
-      word operator first (Closed (w:[])) _ _ =  (operator spelled w) ->
-        | Some o and (op_join o) == JoinPrefix => Some o
-        | Some _ => Nothing
-        | Nothing => Nothing
-      word operator first _ _ _ =  Nothing
+-- A value given its operands, as one more operand of its run, whose parts go on where they end.
+fn :: operands applied NExpr (Along NExpr) [Joined NExpr] => Along (Joined NExpr)
+      operands applied v (Along ops parts items) js =
+        given = list reverse ops
+        applied = apply (place from (nx_at v) to (nx_at (last among v given))) (Valued v) given
+        Along ([Operand (nx_at applied) applied] :: js) parts items
 
 -- An operator written before its operand, in parentheses at the front of a run, where a template
 -- declared with a hole first takes it as its first operand too: two readings of one length, said
@@ -210,23 +169,25 @@ fn :: closed tie Operator Item [Item] Span Env => [Diag]
         | [] => []
         | (r:_) => [error at ErrVisibility at "" "two readings of one length: the operator '{op_spelling o}' before its operand, and '{end named (env_trie env) (templates of env) (end r)}' with it as its first operand; write `{op_spelling o} (…)` (ADR-0031 rule 4)"]
 
-fn :: word operator unread Operator [Reading] => Maybe Operator
-      word operator unread o [] =  (op_written o) ->
-        | ByWord => Some o
-        | ByMark => Nothing
-      word operator unread _ _ =  Nothing
-
 -- A value no reading takes as the first operand of the name after it. When a name of the scope takes
 -- a value written before the word that follows, that value is its operand whatever follows the name
 -- (ADR-0031 rule 2): a reading of that name from its word, of its own, is not given the value, and
 -- its words stand out of their places, which is said (`no reading`, design 10 §6), and the rest of
 -- the expression is read no further: it is a node in error. A word that reads nothing as a head is
--- said where it is read. Before anything else the value stands alone.
+-- said where it is read. A constructor that takes parts is said at its place, and the rest is read no further. Before
+-- anything else the value stands alone.
 fn :: subject unread Segment Env => Out Saying Segment
-      subject unread (Segment v (p:ps) ((Bare w False):later)) env =
-        | takes subject (env_trie env) w and (list len (readings from (env_trie env) (Bare w False) later)) > 0 => no reading (Bare w False) later (env_section env) (env_trie env) (part span p) (templates of env) give (_ => Segment (NExpr (nx_at v) 0 NError) [] [])
-        | otherwise => plain (Segment v ([p] :: ps) ([Bare w False] :: later))
-      subject unread s _ =  plain s
+      subject unread (Segment v ((InS e):ps) is Value) env =  (misplaced constructor e env) ->
+        | Some d => segment refused (sx_at e) [d]
+        | Nothing => name unread (Segment v ([InS e] :: ps) is Value) env
+      subject unread s env =  name unread s env
+
+-- The same before a name that is no constructor with parts.
+fn :: name unread Segment Env => Out Saying Segment
+      name unread (Segment v (p:ps) ((Bare w False):later) i) env =
+        | takes subject (env_trie env) w and (list len (readings from (env_trie env) (Bare w False) later)) > 0 => no reading (Bare w False) later (env_section env) (env_trie env) (part span p) (templates of env) give (_ => Segment (NExpr (nx_at v) 0 NError) [] [] Value)
+        | otherwise => plain (Segment v ([p] :: ps) ([Bare w False] :: later) i)
+      name unread s _ =  plain s
 
 -- A word after the last pipe that no statement reads and that names no local.
 fn :: word unpiped SExpr Trie => Diag
@@ -235,3 +196,15 @@ fn :: word unpiped SExpr Trie => Diag
 -- An operator with the type written after it: the value before it at that width (FR-COMP-031 point 13). `to`: where the type ends.
 fn :: width suffix Operator Span Span Type => Joined NExpr
       width suffix o at to t =  Suffix o at (v => fresh node (place from (nx_at v) to to) (NWidth v t))
+
+-- The symbols declared for an operator that the scope sees, of every tier: the built-in one and
+-- every overload. Stage 5 chooses among them by the types (FR-COMP-030); this leaf chooses none.
+fn :: operator callee Operator Trie Span => Out Saying Callee
+      operator callee o t at =  (operator slots o) ->
+        | Some slots => callee of placed (operator ends t slots) o at
+        | Nothing => says [ice "reader" at "the pipe is no call: it is cut before the operators are joined"] (CallAmong [])
+
+fn :: callee of placed [Placed] Operator Span => Out Saying Callee
+      callee of placed [] o at =  says [ice "reader" at "no row of the scope declares the operator '{op_spelling o}'"] (CallAmong [])
+      callee of placed (p:[]) _ _ =  plain (CallOne (placed_sym p))
+      callee of placed ps _ _ =  plain (CallAmong (ps map (p => placed_sym p)))

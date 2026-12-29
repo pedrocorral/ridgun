@@ -19,6 +19,7 @@
 ; function, so it is written here (tests/runtime/run-system-numbers.sh asks the headers for each).
 ; The first frame of a thread has no caller: its frame pointer and its return address are 0.
 module asm ".globl _start"
+module asm ".type _start, %function"
 module asm "_start:"
 module asm "  mov x0, sp"
 module asm "  mov x29, xzr"
@@ -27,10 +28,12 @@ module asm "  and x9, x0, #-16"
 module asm "  mov sp, x9"
 module asm "  bl __rg_linux_start"
 module asm "  brk #1"
+module asm ".size _start, . - _start"
 
 ; __rg_switch_stack(top, fn, arg) calls fn(arg) with the stack pointer at top and comes back to the
 ; old stack, whose pointer lies in the first word of the new one.
 module asm ".globl __rg_switch_stack"
+module asm ".type __rg_switch_stack, %function"
 module asm "__rg_switch_stack:"
 module asm "  stp x29, x30, [sp, #-16]!"
 module asm "  mov x9, sp"
@@ -43,10 +46,12 @@ module asm "  ldr x9, [sp]"
 module asm "  mov sp, x9"
 module asm "  ldp x29, x30, [sp], #16"
 module asm "  ret"
+module asm ".size __rg_switch_stack, . - __rg_switch_stack"
 
 ; __rg_clone_thread(entry, arg, stack_top, alive, record), as pal/linux.ll says it. `clone` takes here
 ; the thread pointer before the word written as the thread ends; on x86-64 it is the other way round.
 module asm ".globl __rg_clone_thread"
+module asm ".type __rg_clone_thread, %function"
 module asm "__rg_clone_thread:"
 module asm "  and x9, x2, #-16"
 module asm "  stp x0, x1, [x9, #-16]!"
@@ -85,12 +90,15 @@ module asm "  mov x8, #93 // exit"
 module asm "  svc #0"
 module asm "1:"
 module asm "  ret"
+module asm ".size __rg_clone_thread, . - __rg_clone_thread"
 
 module asm ".globl __rg_sig_return"
+module asm ".type __rg_sig_return, %function"
 module asm "__rg_sig_return:"
 module asm "  mov x8, #139 // rt_sigreturn"
 module asm "  svc #0"
 module asm "  brk #1"
+module asm ".size __rg_sig_return, . - __rg_sig_return"
 
 ; The raw system call: the number in x8, the operands in x0 to x5, the answer in x0; the system leaves
 ; every other register as it was.
@@ -192,12 +200,17 @@ define i64 @rg_nr_futex() alwaysinline { ret i64 98 }
 define i64 @rg_nr_getcwd() alwaysinline { ret i64 17 }
 define i64 @rg_nr_getdents64() alwaysinline { ret i64 61 }
 define i64 @rg_nr_getgid() alwaysinline { ret i64 176 }
+define i64 @rg_nr_getpeername() alwaysinline { ret i64 205 }
 define i64 @rg_nr_getpid() alwaysinline { ret i64 172 }
+define i64 @rg_nr_getsockname() alwaysinline { ret i64 204 }
 define i64 @rg_nr_getsockopt() alwaysinline { ret i64 209 }
 define i64 @rg_nr_getuid() alwaysinline { ret i64 174 }
 define i64 @rg_nr_ioctl() alwaysinline { ret i64 29 }
 define i64 @rg_nr_kill() alwaysinline { ret i64 129 }
 define i64 @rg_nr_listen() alwaysinline { ret i64 201 }
+; The smallest length the system gives back or takes by itself: one page. A Linux of ARM64 has pages of 4, 16 or 64 KiB, and this is whole ones of each.
+define i64 @__rg_pal_page_unit() alwaysinline { ret i64 65536 }
+
 define i64 @rg_nr_madvise() alwaysinline { ret i64 233 }
 define i64 @rg_nr_mkdirat() alwaysinline { ret i64 34 }
 define i64 @rg_nr_mmap() alwaysinline { ret i64 222 }

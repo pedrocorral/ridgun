@@ -23,38 +23,17 @@ import front.meaning.declare
 import front.meaning.sigs
 import front.meaning.core
 import front.meaning.spelling
+import front.meaning.signing
 import front.check.unify
+import front.check.offering
+import front.check.typed
 
--- What stage 5 reads of the symbols: the signatures; the type symbols of lists and tensors; the
--- types `Bool`, `String`, `Int` and `()`; the types a literal with digits may be, and with a point;
--- each element type of a tensor that is read as another, with it (a whole number is read as `Int`);
--- the agent forms; for each type with constructors, which of its parameters follow a member
--- (ADR-0039 rule 4); for each kind of quota whose value is made of two constructors, the
--- constructors of those names (`scope wraps`); the rows of the built-in that lists the elements of
--- a tensor (`elements listed`);
--- the members of each union, by the union; the types some member holds; how each map of the
--- registry maps (`kn_maps`); what it says where two built-in types meet.
-type Known = kn_signed: Signed, kn_list: Sym, kn_tensor: Sym, kn_bool: Type, kn_string: Type, kn_int: Type, kn_unit: Type, kn_wholes: [Type], kn_reals: [Type], kn_chars: [Type], kn_reads: [(Type, Type)], kn_makers: [Maker], kn_members: KeyMap Int UnionMembers, kn_held: KeyMap Int (), kn_follows: KeyMap Int [Bool], kn_wraps: [(ScopeKind, Callee, Callee)], kn_listed: [Sym], kn_sized_by: [(Sym, Int)], kn_lanes: [(Type, Int)], kn_regroups: [(Sym, Type)], kn_rows: Rows, kn_maps: KeyMap Int Mapping, kn_notes: [MetNote]
-
--- The members of a union: the one that holds each type, by the number of the type; those that hold a
--- union; and all of them, in the order they are declared.
-type UnionMembers = um_held: KeyMap Int Int, um_unions: [Int], um_all: [Int]
-
--- What the place of a node asks (11 §2): the result of a function, a declared place, nothing.
-type Want = Returned Type | Wanted Type | Free
+-- What the place of a node asks (11 §2): the result of a function, a declared place, an operand of `==` or `!=` (a type, and no size
+-- of a tensor), nothing.
+type Want = Returned Type | Wanted Type | Compared Type | Free
 
 -- ── Where a read stands for the algebra of indices (FR-COMP-010 point 2) ──
--- Under the value of a left side with letters, with the letters of the result; under an operand of
--- `@`, with none; or out of it. What each letter of a read is follows from it: a letter alone is an
--- index under the algebra and names nothing out of it, a letter that names a local is a name read
--- out of it. One walk of N decides it, and stage 5 writes it once into each read of T (`TERead`):
--- its equations ask it before the solution, where a left side with letters holds the algebra when
--- its value may be a tensor, and T asks it after, when its value is one (`meant`); stage 6 reads
--- the read and decides nothing of it. The value of a write at letters stands under those letters
--- (`written algebra`). The algebra goes down through what makes the value (calls, widths, the value
--- written at places); the tensor read, the values inside a place, and every other node are out of it.
-type Algebra = Outside | Indexing (Maybe [Int])
-
+-- What each node of an expression does to the axes, by its number.
 fn :: read algebras (Callee => Bool) (Int => Maybe Bool) NExpr => KeyMap Int Algebra
       read algebras contracts meant e =  algebra put contracts meant Outside MapEmpty e
 
@@ -74,7 +53,7 @@ fn :: algebra put (Callee => Bool) (Int => Maybe Bool) Algebra (KeyMap Int Algeb
 -- of a tensor made with them; the value of any other write, under that of the write.
 fn :: written algebra [NAxis] Algebra => Algebra
       written algebra axes u =  (letters of axes axes []) ->
-        | Some ls => Indexing (Some (letters once ls))
+        | Some ls => Indexing (Some (numbers once ls))
         | Nothing => u
 
 -- An operand of `@` stands under the algebra: under that of its product when it has one, else with
@@ -83,11 +62,6 @@ fn :: operand algebra Algebra => Algebra
       operand algebra u =  u ->
         | Indexing _ => u
         | Outside => Indexing Nothing
-
-fn :: algebra at (KeyMap Int Algebra) Int => Algebra
-      algebra at al k =  (key map find al k) ->
-        | Some u => u
-        | Nothing => Outside
 
 -- A read out of the algebra with a letter alone that names nothing: it reads no tensor that a type
 -- could say, so it is of the type of an error and nothing is said of it here; stage 6 says the one
@@ -104,249 +78,20 @@ fn :: lone letter NAxis => Bool
       lone letter (AxisNamed _ _) =  False
 
 -- ── The places ──
--- The type of a node. A variable read has the type of its local: they are one unknown, so nothing
--- has to say that they are equal, and what does not fit is said at the use, by what asks it there.
-fn :: node type NExpr => Type
-      node type n =  (nx_is n) ->
-        | NVar l => local type l
-        | otherwise => TMeta (At (nx_id n) 0)
-
-fn :: local type Local => Type
-      local type l =  TMeta (OfLocal l)
-
 -- The patterns of a node, numbered from 1 in the order of the walk, each before its parts: every
 -- pattern (`all pats`), and the patterns the node binds with their numbers (`top pats`).
 fn :: all pats NExpr => [(Int, NPat)]
       all pats n =  numbered pats (gathered (bound pats n) (q => pattern kids q) (q => [q])) 1 []
 
-fn :: top pats NExpr => [(Int, NPat)]
-      top pats n =  with numbers (bound pats n) 1 []
-
-fn :: bound pats NExpr => [NPat]
-      bound pats (NExpr _ _ k) =  k ->
-        | NLambda ps _ => ps
-        | NLet p _ _ => [p]
-        | NMatch _ arms => arms fold (acc a => acc :: (flat (narm_ways a))) []
-        | NPar binds _ => binds map (b => nbind_pat b)
-        | NLit _ => []
-        | NVar _ => []
-        | NRef _ => []
-        | NCall _ _ => []
-        | NApply _ _ => []
-        | NLetMut _ _ _ => []
-        | NSet _ _ => []
-        | NThen _ _ => []
-        | NTuple _ => []
-        | NList _ => []
-        | NUpdate _ _ => []
-        | NFieldOf _ _ => []
-        | NFieldSet _ _ _ => []
-        | NRead _ _ => []
-        | NWrite _ _ _ => []
-        | NTensor _ _ => []
-        | NDiscard _ => []
-        | NScope _ _ _ => []
-        | NWidth _ _ => []
-        | NIndexed _ _ => []
-        | NByType _ _ _ _ => []
-        | NDone _ => []
-        | NError => []
-
 fn :: numbered pats [NPat] Int [(Int, NPat)] => [(Int, NPat)]
       numbered pats [] _ acc =  list reverse acc
       numbered pats (p:ps) k acc =  numbered pats ps (k + 1) ([(k, p)] :: acc)
-
--- Patterns side by side, the first numbered k, each after all the parts of the one before.
-fn :: with numbers [NPat] Int [(Int, NPat)] => [(Int, NPat)]
-      with numbers [] _ acc =  list reverse acc
-      with numbers (p:ps) k acc =  with numbers ps (k + (pat size p)) ([(k, p)] :: acc)
-
-fn :: pat size NPat => Int
-      pat size p =  (pattern kids p) fold (acc x => acc + (pat size x)) 1
 
 fn :: numbered type Int (Int, NPat) => Type
       numbered type n (k, _) =  TMeta (At n k)
 
 fn :: numbered place Int (Int, NPat) => Meta
       numbered place n (k, _) =  At n k
-
--- ── Candidates ──
--- The signatures of a symbol: of its row, or each type the registry writes for it.
-fn :: row sigs Signed Sym => [Sig]
-      row sigs sd (Sym k) =  (key map find (signed_rows sd) k) ->
-        | Some sgn => [sign_sig sgn]
-        | Nothing => key map group (signed_choices sd) k
-
-fn :: callee syms of Callee => [Sym]
-      callee syms of (CallOne s) =  [s]
-      callee syms of (CallAmong ss) =  ss
-
--- The candidates of a callee at place (n, k) with `argc` operands: each signature of each symbol,
--- its variables made unknowns of the place, numbered one after another so no two candidates share
--- one.
-fn :: candidates Known Int Int Int Callee => [Candidate]
-      candidates kn n k argc c =  made candidates (callee sigs kn c) n k argc 0 []
-
--- Each signature a callee may be of, with its symbol.
-fn :: callee sigs Known Callee => [(Sym, Sig)]
-      callee sigs kn c =  (callee syms of c) fold (acc s => acc :: (sym sigs kn s)) []
-
-fn :: sym sigs Known Sym => [(Sym, Sig)]
-      sym sigs kn s =  (row sigs (kn_signed kn) s) map (g => (s, result decided kn s g))
-
--- A size variable of a result that no parameter writes is decided by the function when it runs: at
--- a call it is a size known at run (FR-COMP-010 point 1, ASSUMPTIONS A187). A row whose result size
--- stage 5 states from the call (the groups a list makes and those seen at another width: `picked
--- size`, `Regroup`; A188, the build knows the size of every group) keeps it an unknown the call fixes.
-fn :: result decided Known Sym Sig => Sig
-      result decided kn s g =
-        | result stated kn s => g
-        | otherwise => g with sig_result = callee sized g (sig_result g)
-
-fn :: result stated Known Sym => Bool
-      result stated kn s =  (list any (kn_sized_by kn) (pk => (first of pair pk) == s)) or (list any (kn_regroups kn) (sw => (first of pair sw) == s))
-
-fn :: made candidates [(Sym, Sig)] Int Int Int Int [Candidate] => [Candidate]
-      made candidates [] _ _ _ _ acc =  list reverse acc
-      made candidates ((s, g):rest) n k argc base acc =  made candidates rest n k argc (base + (sig_vars g) + argc) ((list reverse (forms at n k argc base s g)) :: acc)
-
--- The ways a declaration takes argc operands: all its parameters; fewer, a function of the rest
--- (FR-COMP-014); one operand for several parameters, their tuple or the first of them.
-fn :: forms at Int Int Int Int Sym Sig => [Candidate]
-      forms at n k argc base s g =
-        c = candidate at n k argc base s g
-        m = list len (cand_params c)
-        | (cand_rest c) == Nothing and argc > 0 and argc < m and argc == 1 => [c, partial of c argc]
-        | (cand_rest c) == Nothing and argc > 0 and argc < m => [partial of c argc]
-        | otherwise => [c]
-
-fn :: partial of Candidate Int => Candidate
-      partial of c argc =  c with cand_params = list take (cand_params c) argc, cand_result = TFun (list drop (cand_params c) argc) (cand_result c)
-
-fn :: candidate at Int Int Int Int Sym Sig => Candidate
-      candidate at n k argc base s g =
-        inst = (int range 0 (sig_vars g) []) map (j => inst at g n k base j)
-        ps = (sig_params g) map (t => put vars n k base t)
-        rest = maybe put (sig_rest g) n k base
-        rests = rest types g rest n k (base + (sig_vars g)) (argc - (list len ps))
-        sets = (key map pairs (sig_sets g)) map (pr => set at n k base pr)
-        (sig_rest g) ->
-          | Some (TVar j) =>
-            m = Within n k (base + j)
-            pk = packed rest rests
-            Candidate s (ps map (t => meta replaced t m pk)) rest rests (meta replaced (put vars n k base (sig_result g)) m pk) (inst map (i => inst replaced i m pk)) sets
-          | Some _ => Candidate s ps rest rests (put vars n k base (sig_result g)) inst sets
-          | Nothing => Candidate s ps rest rests (put vars n k base (sig_result g)) inst sets
-
--- The result of a signature with each size variable no parameter writes a size known at run.
-fn :: callee sized Sig Type => Type
-      callee sized g t =  t ->
-        | TTensor c e sh => TTensor c (callee sized g e) (shape mapped sh (d => dim decided g d))
-        | TCon c ts => TCon c (ts map (x => callee sized g x))
-        | TFun ps r => TFun (ps map (x => callee sized g x)) (callee sized g r)
-        | TTuple ts => TTuple (ts map (x => callee sized g x))
-        | otherwise => t
-
-fn :: dim decided Sig Dim => Dim
-      dim decided g (DimVar j) =
-        | list any ((sig_params g) :: (maybe list (sig_rest g))) (t => dim var in j t) => DimVar j
-        | otherwise => DimRun
-      dim decided _ d =  d
-
--- Whether size variable j is written among the dimensions of a type.
-fn :: dim var in Int Type => Bool
-      dim var in j t =  t ->
-        | TTensor _ e sh => (list any (shape dims sh) (d => d == (DimVar j))) or (dim var in j e)
-        | TCon _ ts => list any ts (x => dim var in j x)
-        | TFun ps r => (list any ps (x => dim var in j x)) or (dim var in j r)
-        | TTuple ts => list any ts (x => dim var in j x)
-        | otherwise => False
-
--- A variable a rest is written as stands for the operands it takes, packed as a message is: of one,
--- its type; of several, their tuple; of none, `()` (FR-COMP-009 point 2: `ask r 7`, `echo a b`).
-fn :: packed rest [Type] => Type
-      packed rest (t:[]) =  t
-      packed rest ts =  TTuple ts
-
-fn :: inst replaced Inst Meta Type => Inst
-      inst replaced (InstType t) m by =  InstType (meta replaced t m by)
-      inst replaced (InstSize d) _ _ =  InstSize d
-
--- A type with an unknown of it replaced by a type.
-fn :: meta replaced Type Meta Type => Type
-      meta replaced t m by =  t ->
-        | TMeta x and x == m => by
-        | TMeta _ => t
-        | TCon c ts => TCon c (ts map (x => meta replaced x m by))
-        | TFun ps r => TFun (ps map (x => meta replaced x m by)) (meta replaced r m by)
-        | TTuple ts => TTuple (ts map (x => meta replaced x m by))
-        | TTensor c e ds => TTensor c (meta replaced e m by) ds
-        | TVar _ => t
-        | TLeftOut => t
-        | TError => t
-
--- Variable j as the unknown it became: a size when the signature writes it only among dimensions.
-fn :: inst at Sig Int Int Int Int => Inst
-      inst at g n k base j =
-        | list any ([sig_result g] :: (sig_params g) :: (maybe list (sig_rest g))) (t => var as type j t) => InstType (TMeta (Within n k (base + j)))
-        | otherwise => InstSize (DimMeta (Within n k (base + j)))
-
-fn :: set at Int Int Int (Int, [Type]) => Type [Type]
-      set at n k base (j, ts) =  (TMeta (Within n k (base + j)), ts map (t => put vars n k base t))
-
-fn :: maybe put (Maybe Type) Int Int Int => Maybe Type
-      maybe put (Some t) n k base =  Some (put vars n k base t)
-      maybe put Nothing _ _ _ =  Nothing
-
--- The type of each operand the rest takes: an unknown of its own when the rest's type is a variable;
--- else the rest's type, one for each.
-fn :: rest types Sig (Maybe Type) Int Int Int Int => [Type]
-      rest types g (Some t) n k base count =  (sig_rest g) ->
-        | Some (TVar _) => (int range 0 count []) map (i => TMeta (Within n k (base + i)))
-        | Some _ => (int range 0 count []) map (_ => t)
-        | Nothing => (int range 0 count []) map (_ => t)
-      rest types _ Nothing _ _ _ _ =  []
-
--- Whether variable j is written as a type, not only as a size.
-fn :: var as type Int Type => Bool
-      var as type j t =  t ->
-        | TVar k => k == j
-        | TLeftOut => False
-        | TCon _ ts => list any ts (x => var as type j x)
-        | TFun ps r => (list any ps (x => var as type j x)) or (var as type j r)
-        | TTuple ts => list any ts (x => var as type j x)
-        | TTensor _ e _ => var as type j e
-        | TMeta _ => False
-        | TError => False
-
--- A type of a signature with its variables made the unknowns of the candidate.
-fn :: put vars Int Int Int Type => Type
-      put vars n k base t =  t ->
-        | TVar j => TMeta (Within n k (base + j))
-        | TLeftOut => TLeftOut
-        | TCon c ts => TCon c (ts map (x => put vars n k base x))
-        | TFun ps r => TFun (ps map (x => put vars n k base x)) (put vars n k base r)
-        | TTuple ts => TTuple (ts map (x => put vars n k base x))
-        | TTensor c e sh => TTensor c (put vars n k base e) (shape mapped sh (d => put dim n k base d))
-        | TMeta m => TMeta m
-        | TError => TError
-
-fn :: put dim Int Int Int Dim => Dim
-      put dim n k base (DimVar j) =  DimMeta (Within n k (base + j))
-      put dim _ _ _ (DimSize s) =  DimSize s
-      put dim _ _ _ (DimMeta m) =  DimMeta m
-      put dim _ _ _ DimRun =  DimRun
-
--- The type each operand is wanted as by a candidate: its parameters, then the rest; one tuple of the
--- parameters when one operand stands for several (`Spread`). Nothing when the count does not fit.
-fn :: operand types Candidate Int => Maybe [Type]
-      operand types c argc =
-        m = list len (cand_params c)
-        | argc == m => Some (cand_params c)
-        | (cand_rest c) != Nothing and argc > m => Some ((cand_params c) :: (cand_rests c))
-        | (cand_rest c) != Nothing and argc == m => Some (cand_params c)
-        | argc == 1 and m > 1 => Some [TTuple (cand_params c)]
-        | otherwise => Nothing
 
 -- ── Signature equations ──
 -- Each parameter's local is its parameter type; a last parameter that takes the rest is a list of it.
@@ -375,12 +120,8 @@ fn :: alone key (Int, ()) => Int
 fn :: alone vars Sig Signature => KeyMap Int ()
       alone vars g sgn =
         named = (key map pairs (sign_vars sgn)) fold (acc (_, v) => key map put acc v ()) MapEmpty
-        (int range 0 (sig_vars g) []) fold (acc v => alone if unnamed named acc v) MapEmpty
-
-fn :: alone if unnamed (KeyMap Int ()) (KeyMap Int ()) Int => KeyMap Int ()
-      alone if unnamed named acc v =
-        | key map has named v => acc
-        | otherwise => key map put acc v ()
+        every = (int range 0 (sig_vars g) []) fold (acc v => key map put acc v ()) MapEmpty
+        key map less every named (_ _ => Nothing)
 
 fn :: alone opened Sig (KeyMap Int ()) => Sig
       alone opened g alone =  g with sig_params = (sig_params g) map (t => alone put alone t), sig_rest = alone rest alone (sig_rest g), sig_result = alone put alone (sig_result g)
@@ -389,6 +130,7 @@ fn :: alone rest (KeyMap Int ()) (Maybe Type) => Maybe Type
       alone rest alone (Some t) =  Some (alone put alone t)
       alone rest _ Nothing =  Nothing
 
+-- A type in which each variable that stands alone is the one to be found for it.
 fn :: alone put (KeyMap Int ()) Type => Type
       alone put alone t =  t ->
         | TVar j and key map has alone j => TMeta (OfAlone j)
@@ -467,26 +209,22 @@ fn :: kid wants Known NExpr Want => [Want]
 fn :: call wants Known NExpr Callee [NExpr] => [Want]
       call wants kn n c args =  (map of kn c, callee cands kn n c args) ->
         | (Some _, _) => args map (_ => Free)
-        | (Nothing, cs) => one call wants args cs
+        | (Nothing, cs) => one call wants kn args cs
+
+-- What an operand of declaration s asks, whose parameter is of type t.
+fn :: operand asks Known Sym Type => Want
+      operand asks kn s t =
+        | sameness row kn s => Compared t
+        | otherwise => Wanted t
 
 -- An operand of a call with one candidate gets that parameter; else nothing is wanted of it.
-fn :: one call wants [NExpr] [Candidate] => [Want]
-      one call wants args cands =  (cands) ->
+fn :: one call wants Known [NExpr] [Candidate] => [Want]
+      one call wants kn args cands =  (cands) ->
         | (one:[]) => (operand types one (list len args)) ->
-          | Some ts and (list len ts) == (list len args) => ts map (t => Wanted t)
+          | Some ts and (list len ts) == (list len args) => ts map (t => operand asks kn (cand_sym one) t)
           | Some _ => args map (_ => Free)
           | Nothing => args map (_ => Free)
         | otherwise => args map (_ => Free)
-
--- The candidates of a call of one signature, the only one that hands its parameters down: a call of
--- several has its candidates made once, where its constraint is first met. An agent form has none: its
--- rule reads its operands.
-fn :: callee cands Known NExpr Callee [NExpr] => [Candidate]
-      callee cands kn n c args =  (maker of kn c) ->
-        | Some _ => []
-        | Nothing => (callee sigs kn c) ->
-          | (one:[]) => made candidates [one] (nx_id n) 0 (list len args) 0 []
-          | otherwise => []
 
 fn :: lambda want Want NExpr => Want
       lambda want (Returned (TFun _ r)) _ =  Returned r
@@ -522,9 +260,6 @@ fn :: stored one Type Type (Type, Type) => Type
         | ty == e => n
         | otherwise => acc
 
-fn :: owner sym Known Sym => Maybe Int
-      owner sym kn (Sym k) =  key map find (signed_owners (kn_signed kn)) k
-
 -- ── Value equations ──
 -- A node with value parts: equal to what is wanted, or, when nothing is, to each value part. A node
 -- with none and wanted: a value of its type where the type wanted is asked.
@@ -532,8 +267,10 @@ fn :: value equations NExpr Want => [Constraint]
       value equations n w =  (value parts n, w) ->
         | ([], Free) => []
         | ([], Wanted t) => [Member (At (nx_id n) 0) (node type n) t AtOperand AsGiven]
+        | ([], Compared t) => [Member (At (nx_id n) 0) (node type n) t AtOperand AsCompared]
         | ([], Returned t) => [Member (At (nx_id n) 0) (node type n) t AtResult AsResult]
         | (parts, Free) => [Meet (At (nx_id n) 0) (node type n) (parts map (x => (At (nx_id x) 0, node type x))) AsArm]
+        | (_, Compared t) => (value equations n Free) :: [Member (At (nx_id n) 0) (node type n) t AtOperand AsCompared]
         | (_, Wanted t) => [Eq (At (nx_id n) 0) (node type n) t AsGiven]
         | (_, Returned t) => [Eq (At (nx_id n) 0) (node type n) t AsResult]
 
@@ -653,7 +390,7 @@ fn :: call equations Known (KeyMap Int [LetterReads]) NExpr Callee [NExpr] => [C
 -- What gives the function of an application.
 fn :: what gave NExpr => Applied
       what gave f =  (nx_is f) ->
-        | NCall c args => CallGave (callee syms of c) (list len args)
+        | NCall c args => CallGave (callee candidates c) (list len args)
         | otherwise => ValueGave
 
 fn :: call asks [LetterReads] => Asking
@@ -672,28 +409,7 @@ fn :: reads taken LetterReads => [LetterReads]
 
 -- Whether a call may be of an operation on elements: a row of the table of scalar operations.
 fn :: is scalar Known Callee => Bool
-      is scalar kn c =  list any (callee syms of c) (s => (scalar of (kn_rows kn) s) != Nothing)
-
--- An offer read, when it is first met: the choice of its candidates, written for its place. The offers of a
--- function are met one after the other, each narrowed to the one that fits as soon as its operands tell, so
--- few are written at once.
--- An operation on elements read at letters gives a tensor of the shape of its operands, which its row
--- does not hold: the shape is an unknown of the node (`RankMeta`, one for all its rows), told by
--- `OnLetters`.
-fn :: offer opened Known Meta Offer [Meta] [Type] Type => Constraint
-      offer opened kn p o argps args res =
-        n = of_node o
-        made = candidates kn n (of_place o) (list len args) (of_callee o)
-        (of_asks o) ->
-          | AskedCall => Choose p made argps args res (one or many made)
-          | AskedOnElements => Choose p (made map (c => c with cand_result = shape told n (cand_result c))) argps args res (one or many made)
-          | AskedPattern => Choose p made argps args res FitPattern
-          | AskedName => ChooseRef p made res
-
-fn :: shape told Int Type => Type
-      shape told n t =  t ->
-        | TTensor s e AnyRank => TTensor s e (RankMeta (Within n 3 0))
-        | otherwise => t
+      is scalar kn c =  list any (callee candidates c) (s => (scalar of (kn_rows kn) s) != Nothing)
 
 fn :: operation sized NExpr [LetterReads] => [Constraint]
       operation sized n reads =  reads ->
@@ -778,14 +494,9 @@ fn :: lettered kids NExpr => [NExpr]
         | NByType _ _ x _ => [mg_node x]
         | otherwise => []
 
-fn :: longest of [Int] [Int] => [Int]
-      longest of a b =
-        | list len b > list len a => b
-        | otherwise => a
-
 -- The letters of the axes a read keeps, when each has one, each once.
 fn :: kept letters [NAxis] [Int] => Maybe [Int]
-      kept letters [] acc =  Some (letters once (list reverse acc))
+      kept letters [] acc =  Some (numbers once (list reverse acc))
       kept letters ((AxisKept (RunsAs k) _):rest) acc =  kept letters rest ([k] :: acc)
       kept letters ((AxisKept (Indexed lt) _):rest) acc =  kept letters rest ([lt_letter lt] :: acc)
       kept letters ((AxisKept GoesAlong _):_) _ =  Nothing
@@ -817,7 +528,7 @@ fn :: reads made Known (KeyMap Int [LetterReads]) NExpr => [LetterReads]
         beneath = flat ((lettered kids v) map (x => operand reads lr x))
         (nx_is v, beneath) ->
           | (NRead _ axes, _) => (letters of axes axes []) ->
-            | Some ls => [LettersAt (letters once ls) (node type v)]
+            | Some ls => [LettersAt (numbers once ls) (node type v)]
             | Nothing => []
           | (NCall c _, (_:_)) and is scalar kn c => [LettersOf (nx_id v) beneath]
           | otherwise => beneath
@@ -877,25 +588,11 @@ fn :: picked from [NKind] Known NExpr => [Constraint]
       picked from ((NList (e:es)):_) kn n =  [Eq (At (nx_id n) 0) (node type n) (TTensor (kn_tensor kn) (TMeta (Within (nx_id n) 1 0)) (Ranked [DimSize (list len (e:es))])) AsSize]
       picked from _ _ _ =  []
 
--- A group seen at another width (`group conversions`) keeps the bytes of the group it takes: the
+-- A group seen at another width (`regroups of`) keeps the bytes of the group it takes: the
 -- size of the group it gives is said once that of its argument is known (`Regroup`).
 fn :: regrouped size Known NExpr Callee [NExpr] => [Constraint]
       regrouped size kn n (CallOne f) (x:[]) =  ((kn_regroups kn) filter (sw => (first of pair sw) == f)) map (sw => Regroup (At (nx_id n) 0) (node type x) (second of pair sw) (node type n))
       regrouped size _ _ _ _ =  []
-
--- The agent form a callee is, if it is one.
-fn :: maker of Known Callee => Maybe Maker
-      maker of kn (CallOne f) =  (kn_makers kn) fold (acc mk => maker is f acc mk) Nothing
-      maker of _ (CallAmong _) =  Nothing
-
-fn :: maker is Sym (Maybe Maker) Maker => Maybe Maker
-      maker is f acc mk =
-        | (mk_sym mk) == f => Some mk
-        | otherwise => acc
-
-fn :: one or many [Candidate] => Fit
-      one or many (_:[]) =  FitWanted
-      one or many _ =  FitMember
 
 fn :: field syms FieldRef => [Sym]
       field syms (FieldOne f) =  [f]
@@ -1007,7 +704,7 @@ fn :: kept letter NAxis => Maybe Int
 fn :: kept again [NAxis] => Bool
       kept again axes =
         ls = flat (axes map (a => maybe list (kept letter a)))
-        list len (letters once ls) < list len ls
+        list len (numbers once ls) < list len ls
 
 -- The size of the axis a range keeps (FR-COMP-010 point 2: `a..b` is that axis from a to b, b not
 -- read): b - a when both ends are numbers written, else a size known when the program runs. Never
@@ -1147,7 +844,7 @@ fn :: pat site Int (MetaMap Site) (Int, NPat) => MetaMap Site
 
 -- Whether a call is one of `@`, the product of the algebra of indices.
 fn :: contraction called Rows Callee => Bool
-      contraction called r c =  list any (callee syms of c) (s => (row word r s) == Some contraction word)
+      contraction called r c =  list any (callee candidates c) (s => is contraction r s)
 
 -- The letters written for the variables of the function's signature, by number, for what is said.
 fn :: signed letters Known NFn => KeyMap Int String

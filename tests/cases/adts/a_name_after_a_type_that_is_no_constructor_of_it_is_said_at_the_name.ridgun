@@ -1,0 +1,31 @@
+-- @tests TS-COMP-045
+-- aspect: errors, neighbours, context
+-- case: after a type written with a dot, a word that is no constructor of that type: one no name has, a function of the program, a constructor of another type with no part and with one, and one of a type of the last tier; as a pattern, first, after another value, after a pipe and given as a function. Each is said at the name, with the type and the word, and none is read as the name the scope has
+-- source: FR-COMP-012 AC-3; ADR-0028 rule 9; FINDINGS E1053
+-- expect-build-error: the type 'Door' has no constructor 'Off': it has 'Shut', 'On'
+-- expect-build-error: the type 'Door' has no constructor 'Open': it has 'Shut', 'On'
+-- expect-build-error: the type 'Door' has no constructor 'low': it has 'Shut', 'On'
+-- expect-build-error: the type 'Door' has no constructor 'Off': it has 'Shut', 'On'
+-- expect-build-error: the type 'Door' has no constructor 'Dim': it has 'Shut', 'On'
+-- expect-build-error: the type 'Door' has no constructor 'Some': it has 'Shut', 'On'
+
+type Lamp = Off | On Int | Dim Int
+
+type Door = Shut | On
+
+fn :: low Int => Int
+      low n =  n - 1
+
+fn :: said Door => Int
+      said Door.Off =  1
+      said _ =  2
+
+fn :: main => ()
+      main =
+        n = list len (cli args)
+        echo Door.Open
+        echo "a" (Door.low n)
+        echo "b" Door.Off n
+        echo (n -> Door.Dim)
+        echo ([n] map Door.Some)
+        echo (said Door.On)

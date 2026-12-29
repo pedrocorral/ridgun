@@ -1,8 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/lib/front/meaning/refusing.ridgun
--- A leaf of stage 4, the reader of names: What becomes of a part that does not read: one fault said, and a
--- node, a pattern or a segment in error, of which nothing more is said (01-rules E2); and what an earlier
--- stage gives always, whose absence is an internal error (`Unmet`).
+-- What an earlier stage gives always, whose absence is an internal error (`Unmet`), and how it is said.
 -- @implements FR-COMP-047
 -- ============================================================
 
@@ -11,11 +9,6 @@ module :: refusing
 import common.id
 import common.span
 import common.diag
-import common.compose
-import front.meaning.core
-import front.meaning.reader
-import front.meaning.reading
-import front.meaning.results
 
 -- What the parser and the earlier stages hold and a part given to the reader does not: each is an internal error, never a
 -- fault of the program.
@@ -26,7 +19,19 @@ import front.meaning.results
 --   NoPart        a run of a pattern has a part           NoTypeAfter   an operator read as a suffix has a type after it
 --   RestInCtor    no hole of a constructor takes the rest, PackInCtor   nor several operands
 --   RestAlone     the hole that takes the rest is read with the operands after it
-type Unmet = NoListType | NoFormRow | NoScope | NoStatement | RangeAlone | ArgAlone | NoAxis | NoPlace | NoPart | NoTypeAfter String | RestInCtor | PackInCtor | RestAlone
+type Unmet = NoListType
+           | NoFormRow
+           | NoScope
+           | NoStatement
+           | RangeAlone
+           | ArgAlone
+           | NoAxis
+           | NoPlace
+           | NoPart
+           | NoTypeAfter String
+           | RestInCtor
+           | PackInCtor
+           | RestAlone
 
 -- What did not hold, in words: the text of an internal error.
 fn :: unmet text Unmet => String
@@ -50,16 +55,4 @@ fn :: broken promise Span Unmet => Diag
 
 -- The same of the whole program, which has no place.
 fn :: broken program Unmet => Diag
-      broken program u =  broken promise (Span (File 0) 0 0) u
-
--- A part of an expression that does not read: the one fault said, and a node in error at its place.
-fn :: refused Span Diag => Out Saying NExpr
-      refused at d =  says [d] (fresh node at NError)
-
--- The same of a pattern: it binds nothing more.
-fn :: pattern refused Span Diag Binding => Out Saying Bound
-      pattern refused at d b =  says [d] (Bound (NPat at (PError [])) b)
-
--- The same of the head of a segment: what follows it, whose words it would have read, is read no further.
-fn :: segment refused Span [Diag] => Out Saying Segment
-      segment refused at ds =  says ds (Segment (fresh node at NError) [] [])
+      broken program u =  broken promise nowhere u

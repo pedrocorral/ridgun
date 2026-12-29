@@ -1,0 +1,84 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/gen/compose.ridgun
+-- Stage 10 (02, 07, 14 §4): the words of a program as code, by one of three generators, each with an entry of its own, as what each gives has
+-- a type of its own: an encoder an object (`machine code`), LLVM the text of one part after another (`ll modules`), WebAssembly bodies whose
+-- numbers are places in the module of the runtime (`web bodies`). Each gives every slot a home first, in the registers it offers.
+-- @implements FR-COMP-047
+-- ============================================================
+
+import common.compose
+import common.diag
+import common.builtins
+import common.target
+import back.lir.lir
+import back.lir.compose
+import back.lir.hoisting
+import back.lir.homes
+import back.lir.occupied
+import back.runtime.entries
+import back.gen.symbols
+import back.gen.object
+import back.gen.asm
+import back.gen.select
+import back.gen.encoding
+import back.gen.x86
+import back.gen.arm64
+import back.gen.cutting
+import back.gen.llvm
+import back.gen.wasm32
+import back.gen.webcode
+
+-- The object of a program that starts at `m`, by the encoder of a processor: the one place that asks which.
+fn :: machine code Processor Entries Words LinkName => Out Diag Object
+      machine code c t ws m =  c ->
+        | OnX64 => coded program (x64 encoder) t ws m
+        | OnArm64 => coded program (a64 encoder) t ws m
+
+-- The data are taken out first, so each function is let go as soon as it is in bytes.
+fn :: coded program (NativeCode T) Entries Words LinkName => Out Diag Object
+      coded program na t ws m =
+        data = pool data ws
+        program object t (code held na ((words_fns ws) map (f => function code na t f)) m) data
+
+-- A function in bytes, its slots in the registers of the encoder.
+fn :: function code (NativeCode T) Entries LFn => CodedFn
+      function code na t f =  (housed t (ByEncoder (nat_on na)) f) -> (g => items assembled na g (faults of homes na t g) (native items na t g))
+
+-- What the homes of a function break: what the verifier of L finds in them, then what the pass that gave them asks of itself.
+fn :: faults of homes (NativeCode T) Entries LFn => [String]
+      faults of homes na t f =  (housing faults t (encoder files na) f) :: (walk faults t f)
+
+-- The instructions of a function whose slots have homes.
+fn :: native items (NativeCode T) Entries LFn => [CodeItem T]
+      native items na t f =  selected fn (nat_target na) t (frame held na t f) f
+
+-- The text of stage 10 by an encoder, a function after another.
+fn :: native text (NativeCode T) Entries Words => [String]
+      native text na t ws =  (words_fns ws) map (f => (housed t (ByEncoder (nat_on na)) f) -> (g => items shown na t g (native items na t g)))
+
+-- The texts of a program for LLVM, one for each part and then the start, which makes the choices of them all. Each is given to `hand` with its number as
+-- soon as it is written and the functions of its part are let go, so one text is held at a time; what `hand` gives of each is given, the start first.
+fn :: ll modules RTarget Entries Words LinkName (Int String => A) => Out Diag [A]
+      ll modules tg t ws m hand =
+        wh = whole told t tg ws
+        data = pool data ws
+        made = spent each (program parts (words_fns ws)) ((k, fs) => (part written wh fs [] (x => x)) give (w => (hand k (ptw_text w), ptw_chosen w)))
+        (gather made) then (ps => (part written wh [] data (x => start held wh x m (flat (ps map (p => second of pair p))))) give (w => [hand (start part) (ptw_text w)] :: (ps map (p => first of pair p))))
+
+-- The text of a part: these functions and these data, and what `more` puts to the module they make.
+fn :: part written LlWhole [LFn] [LinkData] (LlModule => LlModule) => Out Diag PartWritten
+      part written wh fs data more =  module written (more (ll module wh (fs map (f => function housed wh f)) data))
+
+-- A function and those made of its loops, when they stand apart.
+fn :: loops taken LlWhole LFn => LoopsTaken
+      loops taken wh f =  (loops stay wh f) ->
+        | True => LoopsTaken f []
+        | False => loops apart f
+
+-- A function as LLVM writes it: its loops taken out, then a home for every slot of each; LLVM offers no register, so each is a word of the frame.
+fn :: function housed LlWhole LFn => LoopsTaken
+      function housed wh f =  (loops taken wh f) -> (a => LoopsTaken (housed (lwh_entries wh) ByLlvm (ap_fn a)) ((ap_loops a) map (g => housed (lwh_entries wh) ByLlvm g)))
+
+-- The functions of a program for WebAssembly, at their places in the module of the runtime, the start last.
+fn :: web bodies WebOffer Entries Words LinkName => WebCode
+      web bodies offer t ws m =  (places given offer t ws) -> (wp => WebCode (((words_fns ws) map (f => web function (wbp_names wp) t (housed t ByWasm f))) :: [start function (wbp_names wp) m]) wp)

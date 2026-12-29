@@ -13,7 +13,6 @@ module :: structure
 import common.map
 import common.names
 
-
 import common.id
 
 import common.span
@@ -126,13 +125,10 @@ fn :: struct head run [StructNote] Int => Int
 fn :: struct range of StructUnit => StructRange
       struct range of (StructUnit k _ _ top last) =  StructRange k top last
 
-fn :: struct top of (Maybe Int) Int => Int
-      struct top of (Some top) _ =  top
-      struct top of Nothing first =  first
-
 -- An item opens its block: the comments that wait above it are its own.
 fn :: struct opened StructUnit (Maybe Int) [StructRange] => StructCut
-      struct opened (StructUnit k from to first last) wait ranges =  StructCut (Some (StructUnit k from to (struct top of wait first) last)) Nothing ranges 0
+      struct opened (StructUnit k from to _ last) (Some top) ranges =  StructCut (Some (StructUnit k from to top last)) Nothing ranges 0
+      struct opened here Nothing ranges =  StructCut (Some here) Nothing ranges 0
 
 fn :: struct is clause StructKind => Bool
       struct is clause (UnitFn _) =  False
@@ -249,11 +245,7 @@ fn :: struct module faults [SItem] Bool Bool => [Diag]
 -- The blocks of a file read as the file of number 1, with the diagnostics of its reading and of
 -- its modules.
 fn :: struct file blocks String => Out Diag StructFile
-      struct file blocks text =  (read surface text (File 1) (mark spellings)) then (s => faults (struct module faults (sfile_items s) False False) (struct cut file text s))
-
-fn :: struct own set [Int] (KeyMap Int ()) => KeyMap Int ()
-      struct own set [] acc =  acc
-      struct own set (n:ns) acc =  struct own set ns (key map put acc n ())
+      struct file blocks text =  (read surface text (entry file) (mark spellings)) then (s => faults (struct module faults (sfile_items s) False False) (struct cut file text s))
 
 -- The places a function names: the functions it names, in the order of its body; none for a place
 -- the program does not have.
@@ -295,14 +287,9 @@ fn :: struct unused [Int] (KeyMap Int ()) => [Int]
         | key map has used n => struct unused ns used
         | otherwise => [n] :: (struct unused ns used)
 
-fn :: struct out of (KeyMap Int [Int]) Int => [Int]
-      struct out of edges n =  (key map find edges n) ->
-        | Some ns => ns
-        | Nothing => []
-
 fn :: struct used [Int] (KeyMap Int [Int]) (KeyMap Int ()) => KeyMap Int ()
       struct used [] _ acc =  acc
-      struct used (n:ns) edges acc =  struct used ns edges (struct mark all (struct out of edges n) acc)
+      struct used (n:ns) edges acc =  struct used ns edges (struct mark all (key map list edges n) acc)
 
 -- The functions a branch reaches, not placed yet and not being placed, in the order of a walk
 -- in depth that takes the calls in the order of the body.
@@ -315,7 +302,7 @@ fn :: struct walk Int (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) => [Int
 fn :: struct visit (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) (KeyMap Int (), [Int]) Int => (KeyMap Int ()) [Int]
       struct visit edges placed vis (seen, acc) n =
         | (key map has seen n) or (key map has placed n) or (key map has vis n) => (seen, acc)
-        | otherwise => (struct out of edges n) fold (st m => struct visit edges placed vis st m) (key map put seen n (), [n] :: acc)
+        | otherwise => (key map list edges n) fold (st m => struct visit edges placed vis st m) (key map put seen n (), [n] :: acc)
 
 fn :: struct walks [Int] (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) => [[Int]]
       struct walks [] _ _ _ =  []
@@ -345,7 +332,7 @@ fn :: struct put in order Int StructState => StructState
 
 fn :: struct order new Int (KeyMap Int [Int]) (KeyMap Int ()) StructState => StructState
       struct order new f edges vis (StructState placed out) =
-        branch_list = struct free (struct out of edges f) placed vis
+        branch_list = struct free (key map list edges f) placed vis
         struct put in order f (struct order kids branch_list edges vis (StructState placed out))
 
 -- Place `f`: first what it uses, branch by branch, then `f`. `vis` holds the functions being
@@ -435,7 +422,7 @@ fn :: struct proposal StructFile StructCalls => [String]
       struct proposal (StructFile head written tail) calls =
         blocks = written map (b => struct block at calls b)
         own_names = struct fn names blocks MapEmpty []
-        own = struct own set own_names MapEmpty
+        own = struct mark all own_names MapEmpty
         edges = struct edges own_names calls own MapEmpty
         roots = struct unused own_names (struct used own_names edges MapEmpty)
         st = struct order kids roots edges MapEmpty (StructState MapEmpty [])
@@ -485,14 +472,14 @@ fn :: struct add caller Int [Int] (KeyMap Int [Int]) => KeyMap Int [Int]
 -- Who calls each function: the edges turned round. The callers stand last first.
 fn :: struct callers [Int] (KeyMap Int [Int]) (KeyMap Int [Int]) => KeyMap Int [Int]
       struct callers [] _ acc =  acc
-      struct callers (n:ns) edges acc =  struct callers ns edges (struct add caller n (struct out of edges n) acc)
+      struct callers (n:ns) edges acc =  struct callers ns edges (struct add caller n (key map list edges n) acc)
 
 -- The functions out of the part that some function calls and only the part calls.
 fn :: struct joiners [Int] (KeyMap Int [Int]) (KeyMap Int ()) => [Int]
       struct joiners [] _ _ =  []
       struct joiners (n:ns) callers members =
-        | (key map has members n) or ((list len (struct out of callers n)) == 0) => struct joiners ns callers members
-        | (struct outside (struct out of callers n) members) == [] => [n] :: (struct joiners ns callers members)
+        | (key map has members n) or ((list len (key map list callers n)) == 0) => struct joiners ns callers members
+        | (struct outside (key map list callers n) members) == [] => [n] :: (struct joiners ns callers members)
         | otherwise => struct joiners ns callers members
 
 -- The part and the helpers only it calls, again and again until nothing joins.
@@ -504,14 +491,8 @@ fn :: struct grow [Int] (KeyMap Int [Int]) (KeyMap Int ()) => KeyMap Int ()
 
 fn :: struct line counts [StructBlock] (KeyMap Int Int) => KeyMap Int Int
       struct line counts [] acc =  acc
-      struct line counts ((Moves n lines):rest) acc =  struct line counts rest (key map put acc n ((struct count at acc n) + (list len lines)))
+      struct line counts ((Moves n lines):rest) acc =  struct line counts rest (key map put acc n ((key map count acc n) + (list len lines)))
       struct line counts ((Stays _):rest) acc =  struct line counts rest acc
-
--- The lines counted for a function so far: none before its first block.
-fn :: struct count at (KeyMap Int Int) Int => Int
-      struct count at counts n =  (key map find counts n) ->
-        | Some c => c
-        | Nothing => 0
 
 fn :: struct file counts [StructFile] StructCalls (KeyMap Int Int) => KeyMap Int Int
       struct file counts [] _ acc =  acc
@@ -525,26 +506,26 @@ fn :: struct outside [Int] (KeyMap Int ()) => [Int]
 fn :: struct with outside [Int] (KeyMap Int [Int]) (KeyMap Int ()) => [Int]
       struct with outside [] _ _ =  []
       struct with outside (n:ns) callers members =
-        | (list len (struct outside (struct out of callers n) members)) > 0 => [n] :: (struct with outside ns callers members)
+        | (list len (struct outside (key map list callers n) members)) > 0 => [n] :: (struct with outside ns callers members)
         | otherwise => struct with outside ns callers members
 
 fn :: struct mark outside [Int] (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) => KeyMap Int ()
       struct mark outside [] _ _ acc =  acc
-      struct mark outside (n:ns) edges members acc =  struct mark outside ns edges members (struct mark all (struct outside (struct out of edges n) members) acc)
+      struct mark outside (n:ns) edges members acc =  struct mark outside ns edges members (struct mark all (struct outside (key map list edges n) members) acc)
 
 fn :: struct sum lines [Int] (KeyMap Int Int) Int => Int
       struct sum lines [] _ acc =  acc
-      struct sum lines (n:ns) counts acc =  struct sum lines ns counts (acc + (struct count at counts n))
+      struct sum lines (n:ns) counts acc =  struct sum lines ns counts (acc + (key map count counts n))
 
 -- The number of pairs (function of `ns`, function out of the part) in `graph`.
 fn :: struct count outside [Int] (KeyMap Int [Int]) (KeyMap Int ()) Int => Int
       struct count outside [] _ _ acc =  acc
-      struct count outside (n:ns) graph members acc =  struct count outside ns graph members (acc + (list len (struct outside (struct out of graph n) members)))
+      struct count outside (n:ns) graph members acc =  struct count outside ns graph members (acc + (list len (struct outside (key map list graph n) members)))
 
 fn :: struct interface lines [Int] StructCalls (KeyMap Int [Int]) (KeyMap Int ()) => [String]
       struct interface lines [] _ _ _ =  []
       struct interface lines (n:ns) calls callers members =
-        ["  " + (struct name of calls n) + " <- " + (str join ((list reverse (struct outside (struct out of callers n) members)) map (c => struct name of calls c)) ", ")] :: (struct interface lines ns calls callers members)
+        ["  " + (struct name of calls n) + " <- " + (str join ((list reverse (struct outside (key map list callers n) members)) map (c => struct name of calls c)) ", ")] :: (struct interface lines ns calls callers members)
 
 fn :: struct indented lines [Int] StructCalls => [String]
       struct indented lines [] _ =  []
@@ -555,7 +536,7 @@ fn :: struct indented lines [Int] StructCalls => [String]
 fn :: struct part lines String StructCalls [StructFile] => [String]
       struct part lines prefix calls files =
         names = struct program names (calls_order calls) MapEmpty []
-        edges = struct edges names calls (struct own set names MapEmpty) MapEmpty
+        edges = struct edges names calls (struct mark all names MapEmpty) MapEmpty
         callers = struct callers names edges MapEmpty
         seeds = struct seed names calls prefix MapEmpty
         members = struct grow names callers seeds

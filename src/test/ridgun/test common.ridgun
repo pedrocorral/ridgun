@@ -11,6 +11,8 @@
 --   neighbours: the map by number and the map by text are one map: the same functions, the same
 --               answers for the same order of keys; the diagnostics of the combiners keep the order
 --               of the steps that gave them.
+--   no value:   an outcome with none is handed on by every combiner with what was said, in order, and no step
+--               after it runs; an error of size, a fault of a tool and an internal error with no place.
 --   built-in types: the types with parameters, the type and the fields of each constructor, the
 --               names of the types that are not primitive, all from the declarations; a constructor
 --               of a primitive type (`True`) has fields and no declared type; a member (`Timeout`
@@ -41,7 +43,9 @@ import common.span
 import common.diag
 import common.graph
 import common.compose
+import common.binary
 import common.builtins
+import readout
 
 fn :: assert true Bool String => Int
       assert true True _ = 0
@@ -84,6 +88,35 @@ fn :: sorted parts [[Int]] => [[Int]]
 -- components of a cycle of n nodes; without: the unit checks.
 fn :: node walked (Int, Int, Int) => Int
       node walked (_, n, _) =  n
+
+-- A text with what was counted before it, put after those made, and the count with it.
+fn :: added on ([String], Int) String => [String] Int
+      added on (made, n) s =  (made :: ["{s}{n}"], n + (str len s))
+
+-- Half of an even number to go on from; an odd one ends it.
+fn :: halved Int => Stepping Int
+      halved n =
+        | (n % 2) == 0 => Further (n / 2)
+        | otherwise => Ended n
+
+-- The same, each step saying the number it was given; for 3 there is no value.
+fn :: halved aloud Int => Out String (Stepping Int)
+      halved aloud 3 =  no value "no 3" []
+      halved aloud n =  faults ["{n}"] (halved n)
+
+-- One less at each step, down to 0, with nothing said.
+fn :: down once Int => Out String (Stepping Int)
+      down once 0 =  plain (Ended 0)
+      down once n =  plain (Further (n - 1))
+
+-- The numbers under a number: the two before it, down to 1.
+fn :: under number Int => [Int]
+      under number n =  [n - 1, n - 2] filter (k => k > 0)
+
+-- An item that leads to the one below it, down to 0, of which nothing is made.
+fn :: counted down Int Int => (Maybe Int) [Int] Int
+      counted down k 0 =  (Nothing, [], k)
+      counted down k x =  (Some (x * 10), [x - 1], k + 1)
 
 fn :: main => ()
       main =  (cli args) ->
@@ -165,6 +198,8 @@ fn :: unit checks => ()
         fa = error at ErrSyntax place "" "one"
         fb = error at ErrSyntax place "" "two"
         e21 = assert true ((value (plain 5)) == 5 and (sayings (plain 5)) == [] and (texts of (sayings (faults [fa] 5))) == ["one"]) "plain holds no diagnostic, faults holds its own"
+        -- The first outcome is taken apart by its pattern, so that nothing of it stands while the second step runs: the step is the last
+        -- to hold the value (FINDINGS E989). Written with `value` and `sayings` it gives the same, and keeps the trees of a file for its whole build
         chained = (faults [fa] 2) then (x => faults [fb] (x * 10))
         e22 = assert true ((value chained) == 20 and (texts of (sayings chained)) == ["one", "two"]) "then gives the value of the second step, with the diagnostics of both in their order"
         given = (faults [fa] 2) give (x => x + 1)
@@ -173,11 +208,43 @@ fn :: unit checks => ()
         e24 = assert true ((value all) == [1, 2, 3] and (texts of (sayings all)) == ["one", "two"]) "gather keeps the values and the diagnostics in the order of the list"
         spoken = (faults ["a", "bb"] 7) retold (s => str len s)
         e905 = assert true ((value spoken) == 7 and (sayings spoken) == [1, 2] and (sayings ((plain 7) retold (s => str len s))) == []) "retold tells each saying in other words, as many and in their order, and leaves the value"
-        tallied = (faults ["a", "bb", "c"] 7) told along 10 (n s => (n + (str len s), "{s}{n}"))
-        e906 = assert true ((value tallied) == 7 and (sayings tallied) == ["a10", "bb11", "c13"] and (value ((plain 7) told along 10 (n s => (n + (str len s), s)))) == 7) "told along hands each saying what was found for those before it"
+        tallied = (faults ["a", "bb", "c"] 7) told along 10 (n s => ("{s}{n}", n + (str len s)))
+        e906 = assert true ((value tallied) == 7 and (sayings tallied) == ["a10", "bb11", "c13"] and (value ((plain 7) told along 10 (n s => (s, n + (str len s))))) == 7) "told along hands each saying what was found for those before it"
+        spelled, reached = ["a", "bb", "c"] handed along 10 (n s => ("{s}{n}", n + (str len s)))
+        nothing, start = (["a"] filter (s => s == "")) handed along 10 (n s => (s, n + 1))
+        e909 = assert true (spelled == ["a10", "bb11", "c13"] and reached == 14 and nothing == [] and start == 10) "items are made in their order, each given what the one before passed on, and the last says what it passed on"
+        carry = ["a", "bb", "c"] passed along 10 (n s => faults [s + "!"] ("{s}{n}", n + (str len s)))
+        e910 = assert true ((value carry) == (["a10", "bb11", "c13"], 14) and (sayings carry) == ["a!", "bb!", "c!"]) "passed along makes the items in their order, each given what the one before passed on, and says of the whole what was said of each"
+        gone = ["a", "bb", "c"] folded along ([], 10) (mk s => faults [s + "!"] (added on mk s))
+        e915 = assert true ((value gone) == (value carry) and (sayings gone) == (sayings carry)) "folded along and passed along come to the same last state and the same sayings over the same items"
+        e916 = assert true ((value (([1] filter (x => x == 0)) folded along 5 (k x => faults ["no"] (k + x)))) == 5 and ([3, 4] folded along 1 (k x => faults ["{k}"] (k * x))) == (faults ["1", "3"] 12)) "folded along gives each step the state the one before left, and the start where there is no item"
+        e926 = assert true (((low ones 1) + (low ones 4)) == 16 and (low ones 64) == (-1) and (low ones 63) + 1 < 0) "a run of low bits, up to all of a word"
+        e927 = assert true ((little bytes 258 4) == [2, 1, 0, 0] and (little bytes (-2) 8) == [254, 255, 255, 255, 255, 255, 255, 255] and (little bytes 511 1) == [255]) "the bytes of a number, the least first, as many as are asked"
+        e928 = assert true ((aligned up 0 8) == 0 and (aligned up 1 8) == 8 and (aligned up 16 16) == 16 and (aligned up 17 16) == 32) "a number up to the next multiple, one that is a multiple as it is"
+        e925 = assert true ((10 until done (n => halved n)) == 5 and (7 until done (n => halved n)) == 7) "a step is done again until it says it has ended, and none after it"
+        e929 = assert true ((parted (20 until settled (n => halved aloud n))) == (Some 5, ["20", "10", "5"]) and (parted (6 until settled (n => halved aloud n))) == (Nothing, ["6", "no 3"])) "a step that is an outcome goes on until it says it has ended, says what each said in order, and does not go on from none"
+        e930 = assert true ((parted (100000 until settled (n => down once n))) == (Some 0, [])) "until settled takes 100 000 steps in a loop of constant depth"
+        e931 = assert true ((built up 4 (n => under number n) (n vs => "{n}(" + (str join vs " ") + ")")) == "4(3(2(1()) 1()) 2(1()))" and (built up 1 (n => under number n) (_ vs => list len vs)) == 0) "built up makes a node of what was made of those under it, in the order of the kids"
+        e911 = assert true (([3, 1] led along 0 (k x => counted down k x)) == ([30, 20, 10, 10], 4) and (([1] filter (x => x == 0)) led along 5 (k x => counted down k x)) == ([], 5)) "led along makes an item, then those it leads to, before those left; one nothing is made of leaves no value"
+        trail = [2, 1] followed along 0 (k x => faults ["{x}"] (counted down k x))
+        e912 = assert true ((value trail) == ([20, 10, 10], 3) and (sayings trail) == ["2", "1", "0", "1", "0"]) "followed along goes the same way, and says of the whole what was said of each item, those nothing is made of too"
+        e913 = assert true ((any said (faults [1, 2] "x") (n => n == 2)) and not (any said (faults [1, 2] "x") (n => n == 3)) and not (any said (faults ([1] filter (n => n > 1)) "x") (n => n == 1))) "any said asks each saying; of nothing said, no"
+        e914 = assert true ((clean value (plain 7)) == (Some 7) and (clean value (faults ["a"] 7)) == Nothing) "the value of an outcome of which nothing was said, and nothing when something was"
+        wrong = judged whole (faults ["part"] 3) (v => Some ("whole {v}", 0)) (v => faults ["after"] (v + 1))
+        right = judged whole (faults ["part"] 3) (_ => Nothing) (v => faults ["after"] (v + 1))
+        e917 = assert true ((value wrong) == 0 and (sayings wrong) == ["whole 3"] and (value right) == 4 and (sayings right) == ["part", "after"]) "a value wrong as a whole: its one fault in place of those of its parts; else both, in order"
         e907 = assert true ((silent (plain 7)) and not (silent (faults ["a"] 7))) "silent asks whether anything was said"
         whole, heard = parted (faults ["a", "bb"] 7)
-        e908 = assert true (whole == 7 and heard == ["a", "bb"]) "parted gives the value and all that was said"
+        neither, told = parted (lacking ["a", "bb"])
+        e908 = assert true (whole == (Some 7) and heard == ["a", "bb"] and neither == Nothing and told == ["a", "bb"]) "parted gives the value, or none, and all that was said"
+        -- an outcome with no value
+        e918 = assert true ((parted ((lacking ["x", "y"]) then (v => faults ["z"] (v + 1)))) == (Nothing, ["x", "y"]) and (parted ((faults ["a"] 1) then (_ => lacking ["x"]))) == (Nothing, ["a", "x"])) "then hands on no value with what was said, and does not run the step after it"
+        e919 = assert true ((parted ((lacking ["x"]) give (v => v + 1))) == (Nothing, ["x"]) and (parted ((lacking ["x", "yy"]) retold (s => str len s))) == (Nothing, [1, 2]) and (parted ((lacking ["x", "yy"]) told along 5 (n s => (n + (str len s), n + 1)))) == (Nothing, [6, 8])) "give runs nothing; what was said of no value is told in other words as of any other"
+        e920 = assert true ((parted (["a", "b", "c"] folded along 0 (k x => counted but k x))) == (Nothing, ["a", "no b"]) and (parted (["a", "b", "c"] passed along 0 (k x => (counted but k x) give (n => (x, n))))) == (Nothing, ["a", "no b"])) "an item with no value ends the states: no item after it is given to the step"
+        e921 = assert true ((parted (["a", "b", "c"] followed along 0 (k x => (counted but k x) give (n => (Some x, ([x] filter (y => y == "")), n))))) == (Nothing, ["a", "no b"]) and (parted (["a", "c"] followed along 0 (k x => (counted but k x) give (n => (Some x, ([x] filter (y => y == "")), n))))) == (Some (["a", "c"], 2), ["a", "c"])) "the same where an item leads to others; with none lacking, every value"
+        e922 = assert true ((parted (gather [faults ["a"] 1, lacking ["x"], faults ["c"] 3])) == (Nothing, ["a", "x", "c"]) and (parted (gather [lacking ["x"], plain 2, lacking ["y"]])) == (Nothing, ["x", "y"])) "gather has no value where one has none, and says all that was said, in the order of the list"
+        e923 = assert true ((parted (judged whole (lacking ["x"]) (v => Some ("whole {v}", 0)) (v => plain v))) == (Nothing, ["x"]) and (clean value (lacking ["x"])) == Nothing and not (silent (lacking ["x"])) and (any said (lacking ["x"]) (s => s == "x")) and not (any said (lacking ["x"]) (s => s == "y"))) "no value is judged by nobody, is never silent, and its sayings are asked as any other"
+        e924 = assert true ((diag.lines files (too large "m")) == ["size error: m"] and (diag.lines files (tool fault "llc" "m")) == ["error outside the compiler in llc: m"] and (diag.lines files (ice "link" nowhere "m")) == ["internal error of the compiler in link: m"]) "what stands at no place of a source names none, and a program too large and a tool that failed are no fault of the compiler"
         e25 = assert true (([1, 2, 3] each (x => x * 2)) == [2, 4, 6] and (flat [[1], [], [2, 3]]) == [1, 2, 3] and (flat []) == []) "each applies to every item; flat joins the lists in order"
         e26 = assert true ((0 until stable toward five by (x => x)) == 5 and (9 until stable toward five by (x => x)) == 9) "until stable steps until the measure stays, and a value already stable is given back"
         e27 = assert true ((0 until stable toward many by (x => x)) == 100000) "until stable takes 100 000 steps in a loop of constant depth"
@@ -198,9 +265,9 @@ fn :: unit checks => ()
         e43 = assert true ((zipped [1, 2, 3] ["a", "b"]) == [(1, "a"), (2, "b")] and (zipped [1] ["a", "b"]) == [(1, "a")]) "E321: two lists side by side, as many as the shorter has"
         e44 = assert true ((padded zip [1, 2, 3] ["a"] "z") == [(1, "a"), (2, "z"), (3, "z")]) "E321: the second list padded with the item given where it is shorter"
         -- the order of the keys is given (FINDINGS E323): a map kept by the greater key first
-        down = ordered with (a b => number before b a) (ordered with (a b => number before b a) (ordered with (a b => number before b a) MapEmpty 1 "a") 3 "c") 2 "b"
+        down = ordered with (a b => number order b a) (ordered with (a b => number order b a) (ordered with (a b => number order b a) MapEmpty 1 "a") 3 "c") 2 "b"
         e45 = assert true ((key map pairs down) == [(3, "c"), (2, "b"), (1, "a")]) "E323: a walk gives the keys in the order the map was given"
-        e46 = assert true ((ordered find (a b => number before b a) down 2) == (Some "b") and (ordered find (a b => number before b a) down 4) == Nothing) "E323: a search by the order given finds what was put and nothing else"
+        e46 = assert true ((ordered find (a b => number order b a) down 2) == (Some "b") and (ordered find (a b => number order b a) down 4) == Nothing) "E323: a search by the order given finds what was put and nothing else"
         e47 = assert true ((text map has t "c") and not (text map has t "d")) "the map by text: whether it has a key"
         e48 = assert true ((text map find (text map put first t "a" 9) "a") == (Some 1) and (text map find (text map put first t "d" 9) "d") == (Some 9)) "the map by text: put first keeps a value and adds a key not there"
         bunch = key map grouped (key map grouped (key map grouped MapEmpty 1 "x") 1 "y") 2 "z"
@@ -212,7 +279,6 @@ fn :: unit checks => ()
         e72 = assert true ((key map size odds 0) == 2048 and (key map height odds) <= 13 and not (key map has odds 0) and not (key map has odds 2048) and (key map find odds 2049) == (Some "v2049")) "half the keys taken out leave the other half, in a level tree"
         e73 = assert true ((list len ((key map pairs odds) filter (kv => ((first of pair kv) % 2) == 0))) == 0 and (first of pair (list nth or (key map pairs odds) 0 (0, ""))) == 1) "the walk of a map gives no key taken out"
         e74 = assert true ((key map pairs (key map without spots 5)) == (key map pairs spots) and (key map size (key map without (key map without spots 0) 1) 0) == 0 and (key map size (key map without MapEmpty 1) 0) == 0) "a key a map has not leaves it as it was; the last key taken out leaves none"
-        e75 = assert true ((key map pairs (key map row put bunch 1 [])) == [(2, ["z"])] and (key map group (key map row put bunch 1 ["w"]) 1) == ["w"]) "a row that holds nothing is no entry"
         -- how a row takes each operand (FINDINGS E335, E397)
         e51 = assert true ((template takes (Pieces [PieceWord "send", PiecePacked, PieceWord "to", PieceOperand Borrowed])) == [Borrowed, Borrowed] and (template takes (NameThen [Reused, Borrowed])) == [Reused, Borrowed] and (template takes (Pieces [PieceOperand Reused, PieceRest])) == [Reused]) "E335: a packed hole is one operand read; the words and the rest take none"
         e52 = assert true ((named takes "send_to") == [[Borrowed, Borrowed]] and (spelled takes "+") == [Reused, Borrowed]) "E335: the row of `send _ to _` and the operator `+` say how they take each operand"
@@ -233,9 +299,9 @@ fn :: unit checks => ()
         e71 = assert true ((feat_level (need feature NeedPclmul)) == (Some 3) and (feat_level (need feature NeedAes)) == Nothing and (feat_level (need feature NeedSha)) == Nothing and (row lanes 0) == Nothing) "pclmul belongs to level 3, as the versions of the loops of level 3 hold it; AES-NI and SHA to no level; a row that is no operation on groups is carried on no lanes"
         -- a graph where 1 leads to 2 and 3, and each to 4: the walk knows the sum of the nodes made before
         nexts = (n => edges in [(1, [2, 3]), (2, [4]), (3, [4])] n)
-        walked = closure learning [1, 5] (n => n) (a b => a < b) (i n known => Learnt (i, n, known) (known + n)) (v => nexts (node walked v)) (key map put MapEmpty 5 ()) 10 100
-        e76 = assert true (((learnt_value walked) map (v => node walked v)) == [1, 2, 4, 3]) "a walk that learns makes each node once, in the order it is first reached, and none of those seen before (closure learning)"
-        e77 = assert true ((learnt_value walked) == [(10, 1, 100), (11, 2, 101), (12, 4, 103), (13, 3, 107)] and (learnt_state walked) == 110) "each node is made with its number, from the count given, and what was learnt from those before it"
+        walked = closure learning [1, 5] (n => n) (number order) (i n known => faults [n] (Learnt (i, n, known) (known + n))) (v => nexts (node walked v)) (key map put MapEmpty 5 ()) 10 100
+        e76 = assert true (((learnt_value (value walked)) map (v => node walked v)) == [1, 2, 4, 3] and (sayings walked) == [1, 2, 4, 3]) "a walk that learns makes each node once, in the order it is first reached, none of those seen before, and says in that order what is said of each (closure learning)"
+        e77 = assert true ((learnt_value (value walked)) == [(10, 1, 100), (11, 2, 101), (12, 4, 103), (13, 3, 107)] and (learnt_state (value walked)) == 110) "each node is made with its number, from the count given, and what was learnt from those before it"
         e127 = assert true ((components 3 (key map put MapEmpty 0 [1])) == [[1], [0], [2]]) "a node with no row in the table of the edges leads to none"
         e78 = assert true ((keyed place (place key (Span (File 3) 70 90))) == (Span (File 3) 70 70) and (place key (Span (File 1) 5 6)) != (place key (Span (File 2) 5 6))) "the key of a place gives back its file and its byte, and one byte of two files is two keys (keyed place)"
         -- two maps put together
@@ -264,9 +330,9 @@ fn :: unit checks => ()
         e97 = assert true ((text parts 47 "/a//b") == ["", "a", "", "b"] and (text parts 47 "") == [""] and (ident words "_str__len_") == ["str", "len"] and (ident words "") == []) "the parts of a text between its marks, the empty ones too; the words of a name, none empty"
         e98 = assert true ((bytes taken "abcdef" 2 3) == "cde" and (bytes taken "abc" 2 9) == "c" and (first byte "") == Nothing and (first byte "a") == (Some 97) and (line written "a\nbc\nd" 2 6) == "bc" and (line written "a\nbc" 2 4) == "bc") "bytes of a text by their place and their number, no more than there are; the line of a place"
         e99 = assert true (((text bytes "\t~") map (b => byte in hex b)) == ["09", "7e"]) "a byte by its two hex digits"
-        ua, ub, uc = ordered split (number before) big 1000
+        ua, ub, uc = ordered split (number order) big 1000
         e82 = assert true ((key map size ua 0) == 1000 and ub == (Some "v1000") and (key map size uc 0) == 3095 and (is level ua) and (is level uc)) "a map is parted at a key in two level maps and the value of the key (ordered split)"
-        ud, ue, uf = ordered split (number before) m 4
+        ud, ue, uf = ordered split (number order) m 4
         e83 = assert true ((key map pairs ud) == [(1, "v1"), (3, "v3")] and ue == Nothing and (key map size uf 0) == 3) "a key the map has not parts it with no value"
         kept = [7, 3, 7, 9, 3] fold (acc x => placed put acc x x) none placed
         e84 = assert true ((placed items kept) == [7, 3, 9] and (placed count kept) == 3 and (placed at kept 9 9) == (Some 2) and (placed at kept 4 4) == Nothing) "items kept once in the order they are met, each place found by its number, and past the last for one not met"
@@ -294,7 +360,12 @@ fn :: unit checks => ()
         none = [ToldAt, OnRegion RegionPlaces, OnRegion RegionPartWritten]
         unsaid = [ByEntry, ByCopy, MakesTensor, WaitsAsked, OnRanges GivesPart, OnRanges OffersRange, OnRegion RegionTensor, OnRegion RegionStacked]
         e904 = assert true (list every one (c => (carried steps c) == (Some 1)) and list every none (c => (carried steps c) == (Some 0)) and list every unsaid (c => (carried steps c) == Nothing)) "the steps of a row are said by how it is carried: one done in place, none that only names a place or reads a word of the runtime, and no number where an entry does the work"
-        report (e905 + e906 + e907 + e908 + e904 + e127 + e901 + e902 + e903 + e126 + e125 + e124 + e123 + e122 + e121 + e120 + e99 + e98 + e97 + e96 + e95 + e94 + e93 + e92 + e91 + e90 + e89 + e88 + e87 + e86 + e85 + e84 + e83 + e82 + e81 + e80 + e79 + e78 + e77 + e76 + e72 + e73 + e74 + e75 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71)
+        e950 = assert true ((listed for "b" [("a", 1), ("b", 2), ("b", 3)]) == (Some 2) and (listed for "c" [("a", 1)]) == Nothing) "a table written as pairs gives what its key has first, and nothing for a key it has not"
+        e951 = assert true ((without one [3, 1, 3] 3) == [1, 3] and (without one [1, 2] 3) == [1, 2] and (without one ([1] filter (x => x == 0)) 3) == []) "one item is taken out of a list, the first that is it, and none where none is"
+        e952 = assert true ((both summed (Some 2) (Some 3)) == (Some 5) and (both summed (Some 2) Nothing) == Nothing and (both summed Nothing (Some 3)) == Nothing) "two counts are summed only when both are known"
+        e953 = assert true ([pair order (1, 9) (2, 0), pair order (1, 2) (1, 3), pair order (1, 3) (1, 3), pair order (2, 0) (1, 9)] == [(-1), (-1), 0, 1]) "pairs are in the order of their first number, then of their second, and one pair is of one place"
+        e954 = assert true ((key map list (key map put MapEmpty 1 ["a"]) 1) == ["a"] and (key map list (key map put MapEmpty 1 ["a"]) 2) == []) "a number a table of lists has not gives the empty list"
+        report (e929 + e930 + e931 + e950 + e951 + e952 + e953 + e954 + e926 + e927 + e928 + e925 + e918 + e919 + e920 + e921 + e922 + e923 + e924 + e917 + e915 + e916 + e910 + e911 + e912 + e913 + e914 + e909 + e905 + e906 + e907 + e908 + e904 + e127 + e901 + e902 + e903 + e126 + e125 + e124 + e123 + e122 + e121 + e120 + e99 + e98 + e97 + e96 + e95 + e94 + e93 + e92 + e91 + e90 + e89 + e88 + e87 + e86 + e85 + e84 + e83 + e82 + e81 + e80 + e79 + e78 + e77 + e76 + e72 + e73 + e74 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71)
 
 -- Whether every feature an instruction and its forms need is a bit of a word the runtime of its
 -- processor gives.
@@ -341,6 +412,17 @@ fn :: toward many Int => Int
       toward many x =
         | x < 100000 => x + 1
         | otherwise => x
+
+-- No value, and these said of it.
+fn :: lacking [String] => Out String Int
+      lacking [] =  plain 0
+      lacking (d:ds) =  no value d ds
+
+-- One more for each item, which is said; for "b" there is no value.
+fn :: counted but Int String => Out String Int
+      counted but k x =  (x == "b") ->
+        | True => no value "no b" []
+        | False => faults [x] (k + 1)
 
 fn :: texts of [Diag] => [String]
       texts of ds =  ds map (d => diag_text d)

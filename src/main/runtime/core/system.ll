@@ -17,6 +17,7 @@ declare void @rg_st(i64, i64)
 declare i64 @rg_ldb(i64)
 declare i64 @rg_alloc(i64)
 declare void @rg_free(i64)
+declare void @rg_fatal_count(ptr, i64, i64, ptr, i64) noreturn
 declare void @rg_stb(i64, i64)
 declare void @rg_copy(i64, i64, i64)
 declare i64 @rg_str_from(i64, i64)
@@ -529,7 +530,10 @@ no:
 
 ; ── Files ────────────────────────────────────────────────────
 
-; The whole content of the open file fd as a String.
+@rg_msg_short = private constant [69 x i8] c"a file could not be read to its end: the system refused it, by error "
+
+; The whole content of the open file fd as a String. A file whose first read is refused, as a folder's is, cannot be read: "", as one that cannot be opened. One
+; refused after some of it came would be taken for a shorter file, so the program ends there and says why.
 define internal i64 @rg_read_all(i64 %fd) {
 entry:
   %buf = alloca [3 x i64], align 8
@@ -547,11 +551,20 @@ loop:
   call void @rg_st(i64 %la, i64 %l1)
   br i1 %got, label %loop, label %done
 done:
+  %failed = icmp slt i64 %n, 0
+  %some = icmp sgt i64 %l0, 0
+  %short = and i1 %failed, %some
+  br i1 %short, label %stop, label %whole
+stop:
+  %why = sub i64 0, %n
+  call void @rg_fatal_count(ptr @rg_msg_short, i64 69, i64 %why, ptr @rg_msg_short, i64 0)
+  unreachable
+whole:
   %s = call i64 @rg_buf_str(i64 %b)
   ret i64 %s
 }
 
-; read file (path): the content, or "" when the file cannot be read.
+; read file (path): the content, or "" when the file cannot be read (`rg_read_all`).
 ; @implements FR-VM-001
 define i64 @rg_read_file_text(i64 %path) {
 entry:
@@ -608,33 +621,50 @@ end:
   ret { i64, i64 } %r
 }
 
-; The flags of a `sys open mode` text: "r", "w", "a", "rw", "w+", "a+".
+; The flags of a `sys open mode` text, by its bytes as a number, the first the lowest: "r", "w", "a", "rw", "w+" and "a+" are the modes (FR-COMP-007 point 1), and -22, "no such argument",
+; is the answer to any other text. A flag is 1 to write, 2 to read and write, 64 to make the file, 512 to empty it, 1024 to write at its end.
 define i64 @rg_mode_flags(i64 %m) {
 entry:
-  %d = call i64 @rg_str_data(i64 %m)
   %l = call i64 @rg_slen(i64 %m)
-  %c0 = call i64 @rg_ldb(i64 %d)
-  %two = icmp sge i64 %l, 2
-  %d1 = add i64 %d, 1
-  %c1r = call i64 @rg_ldb(i64 %d1)
-  %c1 = select i1 %two, i64 %c1r, i64 0
-  %plus = icmp eq i64 %c1, 43
-  %w2 = icmp eq i64 %c1, 119
-  %rw = and i1 %plus, true
-  %isr = icmp eq i64 %c0, 114
-  %isw = icmp eq i64 %c0, 119
-  %isa = icmp eq i64 %c0, 97
-  %both = or i1 %plus, %w2
-  %acc_w = select i1 %both, i64 2, i64 1
-  %acc_r = select i1 %both, i64 2, i64 0
-  %wf = or i64 %acc_w, 576
-  %af = or i64 %acc_w, 1088
-  %r1 = select i1 %isa, i64 %af, i64 %acc_r
-  %r2 = select i1 %isw, i64 %wf, i64 %r1
-  ret i64 %r2
+  switch i64 %l, label %none [ i64 1, label %one
+                               i64 2, label %two ]
+one:
+  %d = call i64 @rg_str_data(i64 %m)
+  %c = call i64 @rg_ldb(i64 %d)
+  br label %known
+two:
+  %e = call i64 @rg_str_data(i64 %m)
+  %c0 = call i64 @rg_ldb(i64 %e)
+  %e1 = add i64 %e, 1
+  %c1 = call i64 @rg_ldb(i64 %e1)
+  %high = shl i64 %c1, 8
+  %both = or i64 %c0, %high
+  br label %known
+known:
+  %word = phi i64 [ %c, %one ], [ %both, %two ]
+  switch i64 %word, label %none [ i64 114, label %read
+                                  i64 119, label %write
+                                  i64 97, label %append
+                                  i64 30578, label %change
+                                  i64 11127, label %renew
+                                  i64 11105, label %extend ]
+read:
+  ret i64 0
+write:
+  ret i64 577
+append:
+  ret i64 1089
+change:
+  ret i64 2
+renew:
+  ret i64 578
+extend:
+  ret i64 1090
+none:
+  ret i64 -22
 }
 
-; read fd (fd, max): a String of at most max bytes; "" at the end or on error.
+; read fd (fd, max): a String of at most max bytes; "" at the end or on error (FR-COMP-007 point 1).
 define i64 @rg_read_fd_text(i64 %fd, i64 %max) {
 entry:
   %pos = icmp sgt i64 %max, 0
@@ -786,10 +816,26 @@ build:
 }
 
 ; ── Deadlines (`with timeout`, FR-COMP-007) ──────────────────
-; A stack of absolute deadlines in monotonic ms; a nested block keeps the
-; earlier of its own deadline and the one around it.
-@rg_deadlines = internal global [64 x i64] zeroinitializer
-@rg_ndeadlines = internal global i64 0
+; The limit in force of a thread lies in its record (416): the block of the innermost `with timeout` the thread is in, 0 outside every one. The block has two
+; words: when the limit ends, in monotonic ms, the earlier of its own end and of the one around it; and the block of the one around it. So there is no
+; bound on how deep they nest, and a thread sees no limit of another, but of a range: who takes places of one has, while it does
+; them, the limit of the thread that offered it (`rg_take_run`, ranges.ll), which leaves its `with timeout` after its range has ended.
+declare i64 @rg_slot()
+declare ptr @rg_rec_limit(i64)
+
+define i64 @rg_limit_here() {
+  %s = call i64 @rg_slot()
+  %p = call ptr @rg_rec_limit(i64 %s)
+  %l = load i64, ptr %p, align 8
+  ret i64 %l
+}
+
+define void @rg_limit_set(i64 %l) {
+  %s = call i64 @rg_slot()
+  %p = call ptr @rg_rec_limit(i64 %s)
+  store i64 %l, ptr %p, align 8
+  ret void
+}
 
 define i64 @rg_now_ms() {
   %ns = call i64 @__rg_pal_clock_ns(i64 0)
@@ -797,66 +843,66 @@ define i64 @rg_now_ms() {
   ret i64 %ms
 }
 
+; When the limit in force ends, in monotonic ms; 0 where none is (`sys deadline ms`).
 define i64 @rg_deadline() {
 entry:
-  %n = load i64, ptr @rg_ndeadlines, align 8
-  %has = icmp sgt i64 %n, 0
-  br i1 %has, label %top, label %none
-top:
-  %n1 = sub i64 %n, 1
-  %p = getelementptr inbounds [64 x i64], ptr @rg_deadlines, i64 0, i64 %n1
-  %d = load i64, ptr %p, align 8
-  ret i64 %d
-none:
+  %l = call i64 @rg_limit_here()
+  %none = icmp eq i64 %l, 0
+  br i1 %none, label %free, label %held
+held:
+  %end = call i64 @rg_ld(i64 %l)
+  ret i64 %end
+free:
   ret i64 0
 }
 
 define i64 @rg_timeout_enter(i64 %ms) {
 entry:
   %now = call i64 @rg_now_ms()
-  %d0 = add i64 %now, %ms
-  %cur = call i64 @rg_deadline()
-  %hascur = icmp sgt i64 %cur, 0
-  %earlier = icmp slt i64 %cur, %d0
-  %keep = and i1 %hascur, %earlier
-  %d = select i1 %keep, i64 %cur, i64 %d0
-  %n = load i64, ptr @rg_ndeadlines, align 8
-  %room = icmp slt i64 %n, 64
-  br i1 %room, label %push, label %done
-push:
-  %p = getelementptr inbounds [64 x i64], ptr @rg_deadlines, i64 0, i64 %n
-  store i64 %d, ptr %p, align 8
-  %n1 = add i64 %n, 1
-  store i64 %n1, ptr @rg_ndeadlines, align 8
-  br label %done
-done:
+  %own = call i64 @llvm.sadd.sat.i64(i64 %now, i64 %ms)
+  %outer = call i64 @rg_limit_here()
+  %none = icmp eq i64 %outer, 0
+  br i1 %none, label %put, label %nested
+nested:
+  %oe = call i64 @rg_ld(i64 %outer)
+  %first = call i64 @llvm.smin.i64(i64 %oe, i64 %own)
+  br label %put
+put:
+  %end = phi i64 [ %own, %entry ], [ %first, %nested ]
+  %l = call i64 @rg_alloc(i64 16)
+  call void @rg_st(i64 %l, i64 %end)
+  %oa = add i64 %l, 8
+  call void @rg_st(i64 %oa, i64 %outer)
+  call void @rg_limit_set(i64 %l)
   ret i64 0
 }
 
+; The limit in force ends with its `with timeout`, and the one around it is in force: the compiler writes one exit for each entry (middle/lower).
 define void @rg_timeout_exit() {
-entry:
-  %n = load i64, ptr @rg_ndeadlines, align 8
-  %has = icmp sgt i64 %n, 0
-  br i1 %has, label %pop, label %done
-pop:
-  %n1 = sub i64 %n, 1
-  store i64 %n1, ptr @rg_ndeadlines, align 8
-  br label %done
-done:
+  %l = call i64 @rg_limit_here()
+  %oa = add i64 %l, 8
+  %outer = call i64 @rg_ld(i64 %oa)
+  call void @rg_limit_set(i64 %outer)
+  call void @rg_free(i64 %l)
   ret void
 }
+
+declare i64 @llvm.sadd.sat.i64(i64, i64)
+declare i64 @llvm.ssub.sat.i64(i64, i64)
+declare i64 @llvm.smin.i64(i64, i64)
+declare i64 @llvm.smax.i64(i64, i64)
 
 ; The ms left before the active deadline (at least 0), or -1 without one.
 define i64 @rg_remaining_ms() {
 entry:
-  %d = call i64 @rg_deadline()
-  %has = icmp sgt i64 %d, 0
-  br i1 %has, label %left, label %none
+  %in = call i64 @rg_limit_here()
+  %free = icmp eq i64 %in, 0
+  br i1 %free, label %none, label %left
 left:
+  %d = call i64 @rg_ld(i64 %in)
   %now = call i64 @rg_now_ms()
-  %l = sub i64 %d, %now
-  %neg = icmp slt i64 %l, 0
-  %r = select i1 %neg, i64 0, i64 %l
+  %l = call i64 @llvm.ssub.sat.i64(i64 %d, i64 %now)
+  %r = call i64 @llvm.smax.i64(i64 %l, i64 0)
   ret i64 %r
 none:
   ret i64 -1

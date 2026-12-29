@@ -6,11 +6,11 @@ N in a short form: the dump of stage 4 (01 §7, T1), complete. A node is `(<form
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `function text` | 24 | A function: `fn <symbol> (<params>) locals <n> = <body>`. | Linear in the size of the tree. |
-| `local texts` | 27 | The parameters as `l<k>`. |  |
-| `dn` | 32 | A node: its form, its parts, its number and its place. |  |
+| `function text` | 23 | A function: `fn <symbol> (<params>) locals <n> = <body>`. | Linear in the size of the tree. |
+| `local texts` | 26 | The parameters as `l<k>`. |  |
+| `dn` | 31 | A node: its form, its parts, its number and its place. |  |
 | `dk` | 35 | Each kind of N as its form and parts. | Names every kind. |
-| `held word` | 65 | The word of what a question asks of its locals. | 1.1.68.165 |
+| `held word` | 65 | The word of what a question asks of its locals. | — |
 | `letters word` | 69 | — |  |
 | `daxes` | 74 | Each axis after a space: the value it is taken at, or `(kept` with how it goes (`along`, `whole`, `runs i`) and its range (`range a b`) when it has one, and `)`. |
 | `going word` | 80 | — |
@@ -24,11 +24,9 @@ N in a short form: the dump of stage 4 (01 §7, T1), complete. A node is `(<form
 | `dfields` | 119 | Each field: ` <field> = <value>`. |  |
 | `dps` | 124 | Each pattern after a space. |  |
 | `dp` | 128 | One pattern. | Names every kind of pattern. |
-| `literal text` | 140 | A literal: a number as written, a raw text in `'`, a text in `"`. |  |
-| `callee text` | 147 | A callee: its symbol, or the symbols it shares in `< | >`. |  |
-| `field text` | 151 | A field the same way. |  |
-| `sym texts` | 155 | The symbols as texts, in order. |  |
-| `written row name` | 161 | The name a row is written with in the registry (`written name`), else its spelling: the one home of this rule, read by the table of entries and by the lack check (E407). |  |
-| `tensor form text` | 167 | The form of a tensor: a literal with its tensor and dimensions (`literal Tensor[2 * 2]`), its values after it; zeros with the tensor and its element as written, its sizes after it; filled the same, its value and sizes after it (1.1.68.127). | 1.1.68.102 |
+| `callee text` | 140 | A callee: its symbol, or the symbols it shares in `< | >`. |  |
+| `field text` | 144 | A field the same way. |  |
+| `sym texts` | 148 | The symbols as texts, in order. |  |
+| `tensor form text` | 153 | The form of a tensor: a literal with its tensor and dimensions (`literal Tensor[2 * 2]`), its values after it; zeros with the tensor and its element as written, its sizes after it; filled the same, its value and sizes after it (1.1.68.127). | 1.1.68.102 |
 
 Tests: src/test/ridgun/test core.ridgun (dump checks), tests/runtime/run-core.sh (the dump of a chain of n lets: linear).

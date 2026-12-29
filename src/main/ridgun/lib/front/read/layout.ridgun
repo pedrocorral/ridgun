@@ -30,22 +30,14 @@
 -- @implements FR-COMP-048
 -- ============================================================
 
-module :: layout
-
 import common.id
 import common.span
 import common.diag
 import common.map
 import common.compose
+import common.names
 import front.read.token
-import front.read.lexer
-
--- What a mark of the table of marks, or a word of `body words`, does to the lines: it asks for a
--- body on the next line (`=`, `=>`, `do`); it asks for a body at the end of a line and goes on with the line before at its start
--- (`->`); it starts an option of the list of `|` (1) or of `||` (2); it is no part of the language
--- (`|.`, `||.`, FR-COMP-041 point 9); it stands alone (`,`, `...`, `@`: a line does not go on after
--- it); or it is an operator, which waits for its right operand.
-type Role = AsksBody | Pipes | StartsOption Int Bool | Removed String | Alone | Waits
+import front.read.roles
 
 -- A level and its column: the items of the file; the clauses of an item; the lines of a block (of
 -- statements: options may follow them, FR-COMP-041 point 8); a list of options of the mark 1 (`|`)
@@ -128,21 +120,12 @@ fn :: no levels String [String] => Levels
 -- other mark of the table (`mark spellings`) is an operator.
 fn :: mark roles [String] Int (KeyMap Int Role) => KeyMap Int Role
       mark roles [] _ m =  m
-      mark roles (s:ss) k m =  mark roles ss (k + 1) (key map put m k (role of spelling s structural marks))
-
-fn :: structural marks => [(String, Role)]
-      structural marks =  [("=", AsksBody), ("=>", AsksBody), ("->", Pipes), ("|", StartsOption 1 True), ("||", StartsOption 2 False), ("|.", Removed "|."), ("||.", Removed "||."), (",", Alone), ("...", Alone), ("@", Alone)]
+      mark roles (s:ss) k m =  mark roles ss (k + 1) (key map put m k (line role of s structural marks))
 
 -- The words that ask for a body at the end of a line: `with timeout 100 do` (FR-COMP-007), whose
 -- body is the block on the lines after it (docs/compiler/ASSUMPTIONS.md A12).
 fn :: body words => [(String, Role)]
       body words =  [("do", AsksBody)]
-
-fn :: role of spelling String [(String, Role)] => Role
-      role of spelling _ [] =  Waits
-      role of spelling s ((w, r):rest) =
-        | s == w => r
-        | otherwise => role of spelling s rest
 
 -- The place of a line: the first line opens the items; a line after one that asks for a body opens
 -- a block; any other line is placed by its column.
@@ -480,17 +463,6 @@ fn :: asks body Levels Token => Bool
       asks body st t =  (mark role st t) ->
         | Some r => opens body r
         | Nothing => False
-
--- True for a role that asks for a body (`=`, `=>`, `do`, `->`): after it a `|` or `||` starts a list
--- of options inside the line (the printer reads the same rule to write such a list on its line).
-fn :: opens body Role => Bool
-      opens body r =  r ->
-        | AsksBody => True
-        | Pipes => True
-        | StartsOption _ _ => False
-        | Removed _ => False
-        | Alone => False
-        | Waits => False
 
 fn :: starts any option Levels Token => Bool
       starts any option st t =  (option of (mark role st t)) != Nothing

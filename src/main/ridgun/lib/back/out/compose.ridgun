@@ -1,0 +1,43 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/out/compose.ridgun
+-- Stage 11 (02, 07, 14 §4): the file of a program from what stage 10 gives, by one of two ways, each asked by the build of its
+-- generator: put together by addresses (`linked file`) or by numbers (`web module`).
+-- @implements FR-COMP-047
+-- ============================================================
+
+import common.compose
+import common.diag
+import common.builtins
+import common.packed
+import back.gen.object
+import back.gen.webcode
+import back.out.relocatable
+import back.out.link
+import back.out.elf
+import back.out.wasm
+
+-- The executable of some objects for a processor, in the order given.
+fn :: linked file Processor [ObjectGiven] => Out Diag Bytes
+      linked file c gs =  ((objects read gs) then (os => image linked (executable loading c) os)) give (img => file as elf c img)
+
+-- The file of an image, one block: the image in its place and what stands around it.
+fn :: file as elf Processor Image => Bytes
+      file as elf c img =  (file around c img) -> (fa => around put fa (image bytes img (fia_size fa)))
+
+-- The objects, with what is said of every one that cannot be read.
+fn :: objects read [ObjectGiven] => Out Diag [Object]
+      objects read gs =  gather (gs map (g => given read g))
+
+-- An object as the link takes it: one made here, or the bytes of one, read; a fault says whose it is.
+fn :: given read ObjectGiven => Out Diag Object
+      given read g =  g ->
+        | ObjectMade o => plain o
+        | ObjectHeld c bs w => (parsed elf object c bs) retold (d => whose fault w d)
+
+-- The objects as one program in memory, loaded as `w` says.
+fn :: image linked LoadedAs [Object] => Out Diag Image
+      image linked w objs =  (sections placed w (words added objs)) -> (ps => (names placed ps) then (table => image of w ps table))
+
+-- The module of a program: that of the runtime, with the program put into it.
+fn :: web module RuntimeRead WebCode => Out Diag Bytes
+      web module rr code =  (additions held rr code) give (ad => module bytes rr ad)

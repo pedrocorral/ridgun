@@ -22,16 +22,23 @@ import front.meaning.spelling
 import front.check.matrix
 import middle.lower.mir
 import middle.lower.mprogram
-import middle.opt.counts
+import middle.opt.handling
 
 -- What one function is read with: its facts, its nodes in the graph of the parameters, the first node of every
 -- function, the nodes an operation changes, and what the code of each join around reads, and holds.
-type CopyEnv = cye_name: MName, cye_facts: VarFacts, cye_nodes: Nodes, cye_firsts: KeyMap Int [(MName, Int)], cye_changed: KeyMap Int (), cye_joins: KeyMap Int [(Label, Ahead)], cye_held: KeyMap Int [(Label, Ahead)]
+type CopyEnv =
+  cye_name: MName
+  cye_facts: VarFacts
+  cye_nodes: Nodes
+  cye_firsts: KeyMap Int [(MName, Int)]
+  cye_changed: KeyMap Int ()
+  cye_joins: KeyMap Label Ahead
+  cye_held: KeyMap Label Ahead
 
 -- Of the code from a point on: what it reads; the values something in it holds, to read them or to let them go;
 -- the values it changes and does not read again, each with what is held after its change: those of the next operation,
 -- whose holders are made just before it, and all of them, for a part read with a holder of its own; and those copied.
-type CopiesBelow = cyb_reads: Ahead, cyb_holds: Ahead, cyb_next: KeyMap Int [(MPlace, Ahead)], cyb_changes: KeyMap Int [(MPlace, Ahead)], cyb_copied: [MPlace]
+type CopiesBelow = cyb_reads: Ahead, cyb_holds: Ahead, cyb_next: KeyMap MPlace Ahead, cyb_changes: KeyMap MPlace Ahead, cyb_copied: [MPlace]
 
 -- Each value copied where it is changed and not read again, with the function that changes it.
 fn :: copied unread MProgram => [(MName, MPlace)]
@@ -74,6 +81,8 @@ fn :: changing spot (MAtom, Position) => [(MAtom, Position)]
         | Kept => []
         | RuntimeKeeps => []
         | GivesRest => []
+        | AskedAlone => []
+        | WrittenIn => []
         | OnlyRead => []
 
 -- One function: its copies, and the graph past its nodes, whose numbers follow those of the functions before.
@@ -101,7 +110,7 @@ fn :: copies above CopyEnv CopiesBelow RunLet => CopiesBelow
         (rl_rhs l) ->
           | Inc (Var v) => near with cyb_copied = (copy standing (cyb_next below) v (h => still held env h (source of (cye_facts env) v))) :: (cyb_copied below)
           | Inc _ => near
-          | Dec a => let go before near a
+          | Dec _ a => let go before near a
           | Unpack _ a _ _ _ => let go before near a
           | PartOf sh j MayChange (Var r) => copies reading env (near with cyb_copied = (copy standing (cyb_changes below) (rl_place l) (h => still held env h (Some r))) :: (cyb_copied below)) l
           | otherwise => copies reading env near l
@@ -117,7 +126,7 @@ fn :: still held CopyEnv Ahead (Maybe MPlace) => Bool
       still held _ _ Nothing =  True
 
 -- The value at v when one of these changes is of it, and a second holder stands there by what is held after it.
-fn :: copy standing (KeyMap Int [(MPlace, Ahead)]) MPlace (Ahead => Bool) => [MPlace]
+fn :: copy standing (KeyMap MPlace Ahead) MPlace (Ahead => Bool) => [MPlace]
       copy standing changes v stands =  (found at place changes v) ->
         | Some held and stands held => [v]
         | otherwise => []
@@ -142,7 +151,7 @@ fn :: copies told CopyEnv CopiesBelow [(MAtom, Position)] Ahead => CopiesBelow
         below with cyb_reads = reads, cyb_next = changes put MapEmpty near (cyb_holds below), cyb_changes = changes put (cyb_changes below) near (cyb_holds below), cyb_copied = (lent map (vs => first of pair vs)) :: (cyb_copied below)
 
 -- Values changed by an operation, each with what is held after it, put among the changes.
-fn :: changes put (KeyMap Int [(MPlace, Ahead)]) [(MPlace, Bool)] Ahead => KeyMap Int [(MPlace, Ahead)]
+fn :: changes put (KeyMap MPlace Ahead) [(MPlace, Bool)] Ahead => KeyMap MPlace Ahead
       changes put changes near held =  near fold (acc vs => put at place acc (first of pair vs) held) changes
 
 -- The value at a place of an operation that changes it, when what is read around it, at the other places of the
@@ -175,6 +184,8 @@ fn :: is changed CopyEnv Position => Bool
         | Kept => False
         | RuntimeKeeps => False
         | GivesRest => False
+        | AskedAlone => False
+        | WrittenIn => False
         | OnlyRead => False
 
 -- Whether a place is given its value lent, so that what changes it copies it.
@@ -187,6 +198,8 @@ fn :: is lent there Position => Bool
         | Kept => False
         | RuntimeKeeps => False
         | GivesRest => False
+        | AskedAlone => False
+        | WrittenIn => False
         | OnlyRead => False
 
 -- Whether the code after reads the value at v again: by its name, as the same part read once more, or with a value
@@ -236,7 +249,7 @@ fn :: copies ending CopyEnv MBody => CopiesBelow
           inside = copies below env code
           within = without places (cyb_reads inside) ps
           keeps = without places (cyb_holds inside) ps
-          after = copies below (env with cye_joins = key map grouped (cye_joins env) (label key l) (l, within), cye_held = key map grouped (cye_held env) (label key l) (l, keeps)) rest
+          after = copies below (env with cye_joins = put at label (cye_joins env) l within, cye_held = put at label (cye_held env) l keeps) rest
           CopiesBelow (ahead past (cye_joins env) (cyb_reads after) l within) (ahead past (cye_held env) (cyb_holds after) l keeps) MapEmpty MapEmpty ((cyb_copied inside) :: (cyb_copied after))
         | Switch a cases other =>
           arms = ((cases map (c => mcase_body c)) :: (maybe list other)) map (x => copies below env x)

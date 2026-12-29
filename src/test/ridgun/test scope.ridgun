@@ -43,6 +43,8 @@ import front.meaning.declare
 import front.meaning.template
 import front.meaning.scope
 import front.meaning.sigs
+import front.meaning.signing
+import readout
 
 -- Every reading of some items from the first of them.
 fn :: all readings Trie [Item] => [Reading]
@@ -73,12 +75,13 @@ type Read = read_rows: Rows, read_scopes: KeyMap Int Scope, read_templates: Temp
 fn :: read in [(String, String)] => Read
       read in pairs =
         m = map of pairs MapEmpty
-        loaded = load sources (rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun")
-        rl = rows of files (value loaded)
+        loaded = (rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) then (w => load sources w "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun"))
+        lined = rows of files (value loaded)
+        rl = value lined
         r = rln_rows rl
         s = scopes of (bare files (value loaded)) r
         sd = signatures of rl (value s)
-        Read r (value s) (signed_templates (value sd)) ((sayings loaded) :: (rows_diags r) :: (sayings s))
+        Read r (value s) (signed_templates (value sd)) ((sayings loaded) :: (sayings lined) :: (sayings s))
 
 -- The scope of the section a row of a function was declared in.
 fn :: fn scope of Read [Slot] => Maybe Scope
@@ -205,7 +208,7 @@ fn :: alias world => [(String, String)]
 
 fn :: word in Read [Slot] String => String
       word in rd words x =  (fn scope of rd words) ->
-        | Some s => (module of word (read_rows rd) s [x]) -> | Some m => module text (read_rows rd) m | Nothing => "none"
+        | Some s => (module of word (read_rows rd) s [x]) -> | LedTo m => module text (read_rows rd) m | LedTwice _ => "several" | NotLed => "none"
         | Nothing => "no scope"
 
 fn :: e14 => Int

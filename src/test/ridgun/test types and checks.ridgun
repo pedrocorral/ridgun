@@ -68,6 +68,7 @@ import common.map
 import front.check.matrix
 import front.meaning.declare
 import front.meaning.spelling
+import readout
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -76,7 +77,7 @@ fn :: check Bool String => Int
         1
 
 -- A world of one file, `main.ridgun`, whose text is src.
-fn :: world of String => RgWorld
+fn :: world of String => Out Diag RgWorld
       world of src =  rg world (p => text at p src) (d => []) "/t" "/h" Nothing
 
 fn :: text at String String => Maybe String
@@ -86,8 +87,8 @@ fn :: text at String String => Maybe String
 
 -- The dump of stage k of src: what its printer writes, with the diagnostics of the stages before.
 fn :: stage of String String => Out Diag String
-      stage of k src =  (printer of k (stage dumps)) ->
-        | Some f => dumped_out (f (world of src) "/t/main.ridgun" src)
+      stage of k src =  (listed for k (stage dumps)) ->
+        | Some f => (f (world of src) "/t/main.ridgun" src) give (d => dumped_text d)
         | Nothing => faults [ice "test" (Span (File 0) 0 0) "no dump of stage {k}"] ""
 
 fn :: lines [String] => String
@@ -121,7 +122,7 @@ fn :: four words => Type
       four words =  TTensor (Sym 9) whole int (Ranked [DimSize 4])
 
 fn :: a by letter => TExpr
-      a by letter =  TExpr no span 1 whole int (TERead (TExpr no span 2 four words (TELocal (Local 1))) [TAxisKept (RunsAs 1) Nothing] Outside)
+      a by letter =  TExpr nowhere 1 whole int (TERead (TExpr nowhere 2 four words (TELocal (Local 1))) [TAxisKept (RunsAs 1) Nothing] Outside)
 
 -- Where a read stands, by value: the place of none is out of the algebra; an operand of `@` stands
 -- under it with no letters of a result, or under the algebra of its product; a letter alone is what
@@ -136,14 +137,14 @@ fn :: letters under Algebra => [Int]
       letters under (Indexing (Some ls)) =  ls
 
 fn :: letter j => Lettered
-      letter j =  Lettered 106 no span False
+      letter j =  Lettered 106 nowhere False
 
 -- An operand read by whole operand with the nodes of its own tree that go over elements.
 fn :: whole alone TExpr => Bool
       whole alone x =  whole operand empty fn (over ids of x) x
 
 fn :: empty fn => TFn
-      empty fn =  TFn (Sym 1) [] (TExpr no span 0 whole int (TETuple [])) 0 MapEmpty MapEmpty
+      empty fn =  TFn (Sym 1) [] (TExpr nowhere 0 whole int (TETuple [])) 0 MapEmpty MapEmpty
 
 fn :: whole int => Type
       whole int =  TCon (Sym 3) []
@@ -236,8 +237,8 @@ fn :: main => ()
         e54 = refuses "6" (case text "alternatives/alternatives_that_leave_a_value_do_not_build") "the alternatives do not take every value: no alternative takes" "cover: alternatives"
         e55 = refuses "6" (case text "alternatives/an_alternative_after_one_that_takes_every_value_does_not_build") "as an alternative that takes every value does" "cover: after a name"
         e56 = refuses "6" (case text "functions/a_clause_after_those_that_take_its_values_does_not_build") "is never reached: the clauses before it take every value it takes" "cover: a clause after some values"
-        eclause = refuses "6" (case text "functions/a_second_clause_of_a_function_without_parameters_does_not_build") "this clause is never reached: the function has no parameters" "cover: a second clause of a function without parameters is a clause, not a guard (as match)"
-        eguard = refuses "6" (lines ["fn :: f => Int", "      f =", "        | otherwise => 1", "        | 1 > 0 => 2", "", "fn :: main => ()", "      main =  echo (f)"]) "`| otherwise =>` ends the block" "cover: a guard after `otherwise` in one, is a guard"
+        e209 = refuses "6" (case text "functions/a_second_clause_of_a_function_without_parameters_does_not_build") "this clause is never reached: the function has no parameters" "cover: a second clause of a function without parameters is a clause, not a guard (as match)"
+        e210 = refuses "6" (lines ["fn :: f => Int", "      f =", "        | otherwise => 1", "        | 1 > 0 => 2", "", "fn :: main => ()", "      main =  echo (f)"]) "`| otherwise =>` ends the block" "cover: a guard after `otherwise` in one, is a guard"
         e57 = refuses "6" (case text "alternatives/an_alternative_after_those_that_take_its_values_does_not_build") "is never reached: the alternatives before it take every value it takes" "cover: an alternative after some values"
         e58 = refuses "6" (case text "adts/a_union_with_type_parameters_does_not_build") "has type parameters (A): a union has none" "a union with parameters"
         e59 = refuses "6" (case text "adts/a_member_with_type_parameters_does_not_build") "is a type with parameters" "a member with parameters"
@@ -298,12 +299,12 @@ fn :: main => ()
         e114 = check ((named value (TCon (Sym 1) [])) and not (named value (TTensor (Sym 1) (TCon (Sym 1) []) AnyRank)) and not (named value TError) and not (named value (TVar 0))) "stage 6, by value: a named type is a number for `whole fault`; a tensor, an error and a type variable are not (named value)"
         e115 = check (str contains (form note settled none (TFun [whole int, whole int] whole int) (TFun [TTuple [whole int, whole int]] whole int)) "use '((a b) => ...)' to destructure a tuple") "stage 6, by value: a function of two values against one of a tuple has the note of the two forms of a lambda (form note)"
         e116 = check ((form note settled none (TFun [whole int] whole int) (TFun [whole int] whole int)) == "" and (form note settled none (TFun [whole int, whole int] whole int) (TFun [whole int, whole int, whole int] whole int)) == "") "stage 6, by value: two functions of one arity, or of two arities above one, have no note (form note)"
-        e117 = check (whole alone (TExpr no span 5 four words (TELocal (Local 1)))) "stage 6, by value: a tensor named whole is a whole operand (whole operand)"
-        e118 = check (not (whole alone (TExpr no span 3 four words (TECall (Sym 5) [] [a by letter, a by letter])))) "stage 6, by value: a_i * a_i, of a tensor type, reads by subscripts below its top, so it is no whole operand; the first form asked only the top and refused 36 cases (whole operand)"
-        e119 = check (not (whole alone (TExpr no span 4 four words (TECall (Sym 6) [] [(TExpr no span 3 four words (TECall (Sym 5) [] [a by letter, a by letter])), a by letter])))) "stage 6, by value: a_i * a_i + a_i reads by subscripts two nodes down: no whole operand, at any depth (whole operand)"
-        e120 = check (not (whole alone (TExpr no span 6 whole int (TELocal (Local 2))))) "stage 6, by value: a number is no whole operand (whole operand)"
+        e117 = check (whole alone (TExpr nowhere 5 four words (TELocal (Local 1)))) "stage 6, by value: a tensor named whole is a whole operand (whole operand)"
+        e118 = check (not (whole alone (TExpr nowhere 3 four words (TECall (Sym 5) [] [a by letter, a by letter])))) "stage 6, by value: a_i * a_i, of a tensor type, reads by subscripts below its top, so it is no whole operand; the first form asked only the top and refused 36 cases (whole operand)"
+        e119 = check (not (whole alone (TExpr nowhere 4 four words (TECall (Sym 6) [] [(TExpr nowhere 3 four words (TECall (Sym 5) [] [a by letter, a by letter])), a by letter])))) "stage 6, by value: a_i * a_i + a_i reads by subscripts two nodes down: no whole operand, at any depth (whole operand)"
+        e120 = check (not (whole alone (TExpr nowhere 6 whole int (TELocal (Local 2))))) "stage 6, by value: a number is no whole operand (whole operand)"
         e121 = check (list len (first of pair (take woken (answered (answered settled none (In (OfAlone 1) whole int [whole int])) (In (OfAlone 2) whole int [whole int])))) == 2) "stage 6, by value: two answers of agents keep both constraints to wake; the first form set the list to its own and lost the one before (answered)"
-        e122 = check ((key map has (over ids of (TExpr no span 4 four words (TECall (Sym 6) [] [(TExpr no span 3 four words (TECall (Sym 5) [] [a by letter, a by letter])), (TExpr no span 7 four words (TELocal (Local 1)))]))) 4) and (key map has (over ids of (TExpr no span 4 four words (TECall (Sym 6) [] [(TExpr no span 3 four words (TECall (Sym 5) [] [a by letter, a by letter])), (TExpr no span 7 four words (TELocal (Local 1)))]))) 3) and not (key map has (over ids of (TExpr no span 4 four words (TECall (Sym 6) [] [(TExpr no span 3 four words (TECall (Sym 5) [] [a by letter, a by letter])), (TExpr no span 7 four words (TELocal (Local 1)))]))) 7)) "stage 6, by value: the nodes under which a read by subscripts goes over elements are found from the leaves up, the operator and its operand of `a_i * a_i`, not the whole tensor beside them (over ids of)"
+        e122 = check ((key map has (over ids of (TExpr nowhere 4 four words (TECall (Sym 6) [] [(TExpr nowhere 3 four words (TECall (Sym 5) [] [a by letter, a by letter])), (TExpr nowhere 7 four words (TELocal (Local 1)))]))) 4) and (key map has (over ids of (TExpr nowhere 4 four words (TECall (Sym 6) [] [(TExpr nowhere 3 four words (TECall (Sym 5) [] [a by letter, a by letter])), (TExpr nowhere 7 four words (TELocal (Local 1)))]))) 3) and not (key map has (over ids of (TExpr nowhere 4 four words (TECall (Sym 6) [] [(TExpr nowhere 3 four words (TECall (Sym 5) [] [a by letter, a by letter])), (TExpr nowhere 7 four words (TELocal (Local 1)))]))) 7)) "stage 6, by value: the nodes under which a read by subscripts goes over elements are found from the leaves up, the operator and its operand of `a_i * a_i`, not the whole tensor beside them (over ids of)"
         e123 = check (outside of (algebra at MapEmpty 7)) "algebra: a read the walk did not reach stands out of the algebra"
         e124 = check (not (outside of (operand algebra Outside)) and letters under (operand algebra Outside) == []) "algebra: an operand of `@` out of every product stands under the algebra, with no letters of a result"
         e125 = check (letters under (operand algebra (Indexing (Some [106, 105]))) == [106, 105]) "algebra: an operand of `@` under a left side with letters keeps the letters of that result"
@@ -342,7 +343,7 @@ fn :: main => ()
         e144 = refuses "5" (rankless + "fn :: corner (Int => Tensor[U8 * 4 * 4]) => Int\n      corner f =\n        t = f 1\n        t_(3, 3)\n\nfn :: main => ()\n      main =  echo (corner (i => loose Tensor[U8 * i]))\n") "a tensor inside this value ((Int => Tensor[U8]))" "a function that gives a tensor of no rank known, where one of a written rank is wanted (E592, kept shapes)"
         e145 = refuses "5" (rankless + "fn :: given [Tensor[U8]] => [Tensor[U8 * 4]]\n      given ts =  ts\n\nfn :: main => ()\n      main =  echo (list len (given []))\n") "a tensor inside this value ([Tensor[U8]])" "a list reached through a local waits until its own type is known (E592, part untold)"
         e146 = clean "5" (rankless + "fn :: total [Tensor[U8 * 4]] Int => Int\n      total [] n =  n\n      total (t:ts) n =  total ts (n + t_(3))\n\nfn :: main => ()\n      main =\n        xs = []\n        ys = [1, 2] map (k => Tensor[U8 * 4] with k)\n        a = loose Tensor[U8 * 4]\n        echo (total xs 0) (total ys 0) (total [Tensor[U8 * 4]] 0) (a_(0))\n") "an empty list, a list a map makes and one written, whose shapes are told"
-        e147 = check ((letter place [7, 9] 9) == (Some 1) and (letter place [7, 9] 8) == Nothing and (letter place [] 7) == Nothing) "a letter has a place among the letters it is one of, and none among others (`letter place`)"
+        e147 = check ((number place [7, 9] 9) == (Some 1) and (number place [7, 9] 8) == Nothing and (number place [] 7) == Nothing) "a letter has a place among the letters it is one of, and none among others (`number place`)"
         twoplaces = asked now (asked now (settled none) [In (At 7 0) whole int []]) [In (At 3 0) whole int [], In (At 3 1) whole int []]
         e148 = check (list len (first of pair (take woken twoplaces)) == 2) "of the rules woken those of the least node are taken first, whichever woke first (`asked now`, FR-COMP-009 AC-11)"
         fromagent = lines ["fn :: twice Int => Int", "      twice n =  n * 2", "", "fn :: main => ()", "      main =", "        ag = agent twice", "        echo (receive from ag)"]
@@ -372,7 +373,7 @@ fn :: main => ()
         shapes = catalog made (key map put (key map put MapEmpty 1 [(12, CtorParts 0), (11, CtorParts 2)]) 2 [(22, CtorHolds (TCon (Sym 1) [])), (21, CtorHolds whole int)]) Nothing MapEmpty
         e161 = check ((leaves shapes 2) == [(Sym 21, 1), (Sym 11, 2), (Sym 12, 0)]) "the heads of a union: a member that is no union of its own is one head of one part, and the constructors of the type another member holds, each with its number of parts (variant heads)"
         e162 = check ((holds members shapes (TCon (Sym 2) [])) and not (holds members shapes (TCon (Sym 1) [])) and (held in member shapes 21) == (Some whole int) and (held in member shapes 11) == Nothing and (held in member shapes 99) == Nothing) "what a constructor is, is said by its one entry: the type a member holds, none for one of parts (held in member)"
-        loose = TExpr no span 9 whole int (TELocal (Local 3))
+        loose = TExpr nowhere 9 whole int (TELocal (Local 3))
         e163 = check ((list len (untyped local empty fn loose)) == 1 and (untyped local (empty fn with tfn_local_types = key map put MapEmpty 3 whole int) loose) == []) "a local read that the function gives no type is an internal error of T, and one with a type is none (untyped local)"
         awaits = Posed 0 (In (At 5 0) whole int [])
         alike = Posed 1 (In (At 5 0) whole int [])
@@ -391,6 +392,20 @@ fn :: main => ()
         e170 = check (list len (first of pair (take woken (waiters woken (waiters woken twowaits (OfAlone 1)) (OfAlone 2)))) == 1) "a constraint two unknowns woke before its run is run once and reads both (`take woken`)"
         e193 = check ((sv_posed twoplaces) == 3 and ((first of pair (take woken twoplaces)) map (c => po_id c)) == [1, 2]) "each constraint posed has the next number, whoever poses it (`posed`)"
         e194 = check ((list len (first of pair (take woken (waiters woken (wait on awaited (OfAlone 1) alike) (OfAlone 1))))) == 2) "a constraint is known by its number and not by what it asks: two that ask the same are two (`constraint kept`)"
+        e195 = refuses "6" (case text "tensors/a_sum_over_a_shared_letter_written_with_a_star_is_refused_and_named") "the longest has `i`, `j`, and `k` is of another" "letters: no read has them all (letters fault)"
+        e196 = refuses "6" (case text "tensors/an_operator_between_elements_and_a_whole_tensor_is_refused") "between the elements of a tensor and a whole tensor" "an operand whole beside one read by subscripts (whole fault)"
+        e197 = refuses "6" (case text "tensors/an_operator_on_a_product_with_no_name_is_refused") "is a whole tensor that another operation or a call gives" "an operand that is a product (gives elements)"
+        e198 = refuses "6" (case text "tensors/a_width_of_a_whole_tensor_is_refused") "gives another width to elements, and this is a whole tensor" "a width of a tensor with no subscripts (tensor fault)"
+        e199 = clean "6" (case text "tensors/the_letters_of_an_expression_are_those_of_all_its_reads") "letters: a part with fewer, in parentheses"
+        e200 = check (list len (said of (stage of "6" (lines ["fn :: main => ()", "      main =", "        m = Tensor[Int * 2 * 2] with 1", "        b = tensor from list [1, 2]", "        r = ((m_ij * m_jk) + 1) * 2", "        echo (r_(0, 0))"]))) == 1) "letters: said once, of the whole expression, not of each operation in it"
+        e207 = clean "6" (case text "tensors/a_value_of_other_letters_than_the_place_it_is_written_at_is_made_whole") "letters: a write at letters its value has not (one space)"
+        e208 = refuses "6" (lines ["fn :: main => ()", "      main =", "        a = tensor from list [1, 2]", "        b = tensor from list [3, 4]", "        s = Tensor[Int * 2] with 0", "        s_k = a_i + b_j", "        echo (tensor to list s)"]) "no tensor here has every letter of the others" "letters: a value whose own reads do not meet is refused wherever it is written"
+        e201 = clean "6" (case text "tensors/tensors_of_two_sizes_are_not_equal_however_they_are_read") "sizes: two tensors compared are asked none"
+        e202 = check (not (str contains (value (stage of "6" (lines ["fn :: main => ()", "      main =", "        m = Tensor[Int * 2 * 2] with 1", "        b = tensor from list [1, 2]", "        echo (m_ij == b_i)"]))) "(sized ")) "sizes: no operand of a comparison is checked to have those of the other"
+        e203 = shows "6" (lines ["fn :: main => ()", "      main =", "        m = Tensor[Int * 2 * 2] with 1", "        b = tensor from list [1, 2]", "        echo ([b] map (t => t == m))"]) "Tensor[Int]" "sizes: an operand of a type not known yet takes none from the other"
+        e204 = refuses "5" (case text "tensors/an_order_between_tensors_is_refused_with_what_there_is") "tensors are compared with `==` and `!=` only" "an order asked of tensors (unfit text)"
+        e205 = refuses "5" (case text "tensors/a_tensor_against_a_number_is_refused_with_what_there_is") "tensors are compared with `==` and `!=` only" "a tensor against a number (value compared)"
+        e206 = refuses "6" (lines ["fn :: main => ()", "      main =", "        m = Tensor[Int * 2 * 2] with 1", "        b = tensor from list [1, 2]", "        echo (m == 7)"]) "tensors are compared with `==` and `!=` only" "a whole tensor against a number written (whole fault)"
         lowers = lowered to twowaits (OfAlone 2) whole int
         e171 = check (list len (first of pair (take woken lowers)) == 1 and (find lowers (TMeta (OfAlone 2))) == whole int) "a type that comes down wakes what reads it (`lowered to`)"
         e172 = check (list len (first of pair (take woken (lowered to twowaits (OfAlone 3) whole int))) == 0) "what does not read a type is not asked again when it comes down"
@@ -412,6 +427,6 @@ fn :: main => ()
         e182 = check (not (list any (said of (stage of "6" (lines ring))) (t => str contains t "union 'Outer' holds itself"))) "and not at the union that leads to it"
         twolike = (n m => letter clash [DimSize n, DimSize m])
         e192 = check ((twolike 4 4) == [] and (twolike 4 5) == ["4", "5"] and (letter clash [DimRun, DimSize 4, DimRun]) == []) "two axes under one letter: their sizes said once each and equal, or different; beside one known in the run nothing is said (`letter clash`)"
-        fails = e193 + e194 + e192 + e190 + e191 + e179 + e180 + e181 + e182 + e170 + e171 + e172 + e173 + e174 + e175 + e176 + e177 + e178 + e164 + e165 + e166 + e167 + e168 + e169 + e163 + e162 + e161 + e160 + e158 + e159 + e157 + e156 + e155 + e154 + e153 + e152 + e151 + e150 + e149 + e148 + e147 + e146 + e145 + e144 + e143 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + eclause + eguard + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142
+        fails = e207 + e208 + e201 + e202 + e203 + e204 + e205 + e206 + e195 + e196 + e197 + e198 + e199 + e200 + e193 + e194 + e192 + e190 + e191 + e179 + e180 + e181 + e182 + e170 + e171 + e172 + e173 + e174 + e175 + e176 + e177 + e178 + e164 + e165 + e166 + e167 + e168 + e169 + e163 + e162 + e161 + e160 + e158 + e159 + e157 + e156 + e155 + e154 + e153 + e152 + e151 + e150 + e149 + e148 + e147 + e146 + e145 + e144 + e143 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e209 + e210 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142
         | fails == 0 => echo "[PASS] test types and checks"
         | otherwise => echo "[FAIL] test types and checks: {fails}"

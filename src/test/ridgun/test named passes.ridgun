@@ -1,0 +1,339 @@
+-- ============================================================
+-- @tests TS-COMP-066
+-- src/test/ridgun/test named passes.ridgun
+-- The passes of stage 8 that its joins call (middle/opt; 13 §4, 16), each alone and by its name: over functions written by hand, and over M of
+-- small programs as the passes before each one leave it. The leaf of stage 7 that says the parts of a call is here too.
+-- aspect: result, neighbours, memory, targets
+--   result:     what each pass makes of a function that is its own: loops joined, tensors made once, rounds bounded and turned;
+--   neighbours: a function that is not, which the same pass leaves as it was;
+--   memory:     a tensor made only to be filled is not made twice, and the lists and rooms a function owns;
+--   targets:    versions for the features of x86-64, and the program of a target that has none.
+-- ============================================================
+import common.id
+import common.map
+import common.span
+import common.diag
+import common.compose
+import common.builtins
+import common.target
+import front.meaning.files
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.spelling
+import front.meaning.sigs
+import front.check.typed
+import front.check.matrix
+import middle.lower.holding
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.lower.lowering
+import middle.lower.reals
+import middle.lower.environs
+import middle.opt.compose
+import middle.opt.bounding
+import middle.opt.callgraph
+import middle.opt.chosen
+import middle.opt.counts
+import middle.opt.identities
+import middle.opt.instancing
+import middle.opt.loops
+import middle.opt.opening
+import middle.opt.owning
+import middle.opt.ranges
+import middle.opt.specialising
+import middle.opt.taking
+import middle.opt.turns
+import middle.opt.rangefacts
+import middle.opt.slotting
+import driver.stages
+import readout
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- ── The programs ──
+fn :: text at String String => Maybe String
+      text at p src =
+        | p == "/t/main.ridgun" => Some src
+        | otherwise => Nothing
+
+fn :: joined text [String] => String
+      joined text xs =  str join (xs :: [""]) (char from code 10)
+
+fn :: read whole [String] => Out Diag CheckedLine
+      read whole src =  program checked (rg world (p => text at p (joined text src)) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" (joined text src) False
+
+fn :: programs read => Int
+      programs read =
+        said = flat ([(squares), (filled), (mixing), (totalled)] map (src => (sayings (read whole src)) map (d => diag_text d)))
+        check (said == []) "the programs of this unit are read: {str join said "; "}"
+
+fn :: lowered [String] => MProgram
+      lowered src =
+        line = value (read whole src)
+        entry lowered (ckl_front line) (ckl_facts line)
+
+-- Two loops of one space, the second over what the first made, and a value worked out twice in one.
+fn :: squares => [String]
+      squares =  ["fn :: worked Tensor[U32 * 4] => Tensor[U32 * 4]", "      worked a =", "        b_i = a_i * a_i + a_i * a_i", "        c_i = b_i + a_i", "        c", "", "fn :: main => ()", "      main =", "        t = worked (Tensor[U32 * 4] with 3)", "        echo t"]
+
+-- A tensor of zeros, and the loop that writes the whole of it.
+fn :: filled => [String]
+      filled =  ["fn :: worked Tensor[U32 * 4] => Tensor[U32 * 4]", "      worked a =", "        b = Tensor[U32 * 4]", "        b_i = a_i + a_i", "        b", "", "fn :: main => ()", "      main =", "        t = worked (Tensor[U32 * 4] with 3)", "        echo t"]
+
+-- A round of an operation with a variant for one row and one for two, over the rows of a tensor.
+fn :: mixing => [String]
+      mixing =  ["arch :: mix Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]", "        mix a b              =  a_i xor b_i", "        mix a b on x64       =  group as u8 (cpu aesenc (group as u64 a) (group as u64 b))", "        mix a b on x64 by 2  =  group as u8 (cpu aesenc (group as u64 a) (group as u64 b))", "", "fn :: mixed Tensor[U8 * n * 16] Tensor[U8 * 16] Int Int => ()", "      mixed s k i m =", "        | i >= m => ()", "        | otherwise =>", "          s_(i,) = mix (s_(i,)) k", "          mixed s k (i + 1) m", "", "fn :: main => ()", "      main =", "        s = Tensor[U8 * 8 * 16] with 1", "        n = str to int \"8\"", "        mixed s (Tensor[U8 * 16] with 2) 0 n", "        echo s"]
+
+-- A list of records at its last use, given to a function that goes over it by its places.
+fn :: totalled => [String]
+      totalled =  ["type Held = held_count: Int, held_name: String", "", "fn :: held to Int [Held] => [Held]", "      held to 0 acc =  acc", "      held to n acc =  held to (n - 1) ([Held n \"a\"] :: acc)", "", "fn :: weigh [Held] Int Int => Int", "      weigh xs i acc =", "        | i >= list len xs => acc", "        | otherwise => weigh xs (i + 1) (acc + (held_count (xs[i])))", "", "fn :: main => ()", "      main =", "        n = str to int \"4\"", "        echo (weigh (held to n []) 0 0)"]
+
+-- ── What a program has ──
+fn :: every loop MFn => [MLoop]
+      every loop f =  m sites (mfn_body f) (b => loop of b)
+
+fn :: loop of MBody => [MLoop]
+      loop of (Let _ _ (Loop lp) _) =  [lp]
+      loop of _ =  []
+
+fn :: tensors made MFn => Int
+      tensors made f =  list len (m sites (mfn_body f) (b => tensor made here b))
+
+fn :: tensor made here MBody => [Bool]
+      tensor made here (Let _ _ (TensorMade _ _ _) _) =  [True]
+      tensor made here _ =  []
+
+fn :: steps in MFn => Int
+      steps in f =  (every loop f) fold (n lp => n + (list len (loop_steps lp))) 0
+
+fn :: fns named MProgram => [MName]
+      fns named p =  (fns of p) map (f => mfn_name f)
+
+fn :: counted of MProgram (MName => Bool) => Int
+      counted of p which =  list len ((fns named p) filter (m => which m))
+
+fn :: bodies in MProgram => [MBody]
+      bodies in p =  (fns of p) map (f => mfn_body f)
+
+fn :: widest MProgram => MFn
+      widest p =
+        held = (fns of p) fold (acc f => wider f acc) []
+        held[0]
+
+fn :: wider MFn [MFn] => [MFn]
+      wider f [] =  [f]
+      wider f (g:_) =
+        | (list len (every loop f)) > (list len (every loop g)) => [f]
+        | otherwise => [g]
+
+-- ── Loops ──
+fn :: spaces worked => Int
+      spaces worked =
+        f = widest (lowered (squares))
+        bare = worded (Ret (Num 0))
+        x1 = check (has loops f and not (has loops bare)) "has loops"
+        zeroed = widest (lowered (filled))
+        fresh = fresh loops f
+        x2 = check ((tensors made (fresh loops zeroed)) < (tensors made zeroed) and fresh == f and (fresh loops bare) == bare) "fresh loops: {tensors made zeroed} tensors made before, {tensors made (fresh loops zeroed)} after"
+        joined = joined loops fresh
+        x3 = check ((list len (every loop joined)) < (list len (every loop fresh)) and (joined loops bare) == bare) "joined loops: {list len (every loop fresh)} before, {list len (every loop joined)} after"
+        once = once loops joined
+        x4 = check ((steps in once) < (steps in joined) and (once loops once) == once) "once loops: {steps in joined} steps before, {steps in once} after"
+        x5 = check ((laned fn once) == once and not (has loops (laned fn (once with mfn_operation = True)))) "laned fn"
+        writing = lowered (mixing)
+        guarded = guarded program writing
+        x6 = check ((fns named guarded) == (fns named writing) and (bodies in (guarded program (alone of bare))) == [mfn_body bare]) "guarded program"
+        x1 + x2 + x3 + x4 + x5 + x6
+
+-- A function of one word with the body given, and a program of it.
+fn :: worded MBody => MFn
+      worded body =  MFn (OfSym (Sym 1)) [(InLocal 0, WordInt)] WordInt body False []
+
+fn :: alone of MFn => MProgram
+      alone of f =  program of [f] [mfn_name f] MapEmpty
+
+-- A copy for a form that makes its region anew each round goes back to the function it was made of.
+fn :: forms returned => Int
+      forms returned =
+        table = OfSym (Sym 7)
+        formed = ForForms table [(0, [GoneWhole])]
+        passed = [(InLocal 1, TensorOf ElemReal), (InLocal 2, WordInt), (InLocal 3, WordInt)]
+        again = (r => MFn formed passed WordUnit (Let (InLocal 4) (RegionOf ElemReal) r (TailCall (Declared formed) (passed map (pt => Var (first of pair pt))))) False [])
+        made = again (RegionMade ElemReal [GoneWhole] True (Var (InLocal 1)) [Var (InLocal 2), Var (InLocal 3)])
+        whole = MFn table [(InLocal 0, RegionOf ElemReal)] WordUnit (Ret NoValue) False []
+        sent = forms sent back (program of [made, whole] [] MapEmpty)
+        calls = (m => list len (flat ((bodies in sent) map (b => m sites b (x => loops.self called m x)))))
+        x1 = check ((calls table) == 1 and (calls formed) == 0) "forms sent back"
+        x2 = check ((bodies in (forms sent back (program of [whole] [] MapEmpty))) == [Ret NoValue]) "forms sent back: a function of no form"
+        x3 = check ((range left made) == table and (range left whole) == table) "range left"
+        x1 + x2 + x3
+
+-- In the copy for blocks, a value got as any and read some lines on as one of the variable is a block under both names, and so is a name
+-- between the two; one whose move stands behind a choice is not, for the choice may have told its values apart.
+fn :: names of values => Int
+      names of values =
+        got = (rest => Let (InLocal 1) AnyValue (Prim (RowOp 7 []) [Var (InLocal 0)]) (Let (InLocal 2) WordInt (Use (Num 5)) rest))
+        asked = (q => Prim (RealRead (IsKindOf 1)) [Var (InLocal q)])
+        coded = (body => mfn_body (kinds put [(1, LiesAs (KindLies BlockWay))] (MFn (OfSym (Sym 7)) [(InLocal 0, Counted)] (Standing 1) body False [])))
+        found = (body => m sites (coded body) (b => place typed b))
+        far = got (Let (InLocal 3) (Standing 1) (asked 1) (Ret (Var (InLocal 3))))
+        twice = got (Let (InLocal 4) AnyValue (Use (Var (InLocal 1))) (Let (InLocal 3) (Standing 1) (asked 4) (Ret (Var (InLocal 3)))))
+        chosen = got (Switch (Var (InLocal 2)) [MCase (OnInt 5) (Let (InLocal 3) (Standing 1) (asked 1) (Ret (Var (InLocal 3))))] (Some (Stop "none")))
+        x1 = check ((found far) == [(InLocal 1, Counted), (InLocal 2, WordInt), (InLocal 3, Counted)]) "names agreed: another line between the two"
+        x2 = check ((found twice) == [(InLocal 1, Counted), (InLocal 2, WordInt), (InLocal 4, Counted), (InLocal 3, Counted)]) "names agreed: a move of a move"
+        x3 = check ((found chosen) == [(InLocal 1, AnyValue), (InLocal 2, WordInt), (InLocal 3, Counted)]) "names agreed: a move behind a choice"
+        x1 + x2 + x3
+
+fn :: place typed MBody => [(MPlace, MType)]
+      place typed b =  b ->
+        | Let q t _ _ => [(q, t)]
+        | otherwise => []
+
+-- ── Rounds of an operation, in the order of the join ──
+fn :: rounds turned => Int
+      rounds turned =
+        tg = linux x86
+        opened = (lowered mixing) -> kinds written -> (p => variants run p tg) -> (p => simplified program p) -> (p => group code laned p) -> (p => opened program p)
+        behind = choices reached opened
+        possible = (f fs => turn possible opened behind tg f fs)
+        never = versions given opened tg (_ _ _ => False)
+        given = versions given opened tg (_ f fs => possible f fs)
+        x1 = check ((counted of opened (m => is version m)) == 0 and (counted of never (m => is version m)) > 0) "versions given: {counted of never (m => is version m)} versions"
+        rounds = (fns of opened) filter (f => possible f [])
+        x2 = check (not (turn possible opened behind tg (worded (Ret (Num 0))) [])) "turn possible: a function that is no round"
+        x3 = check ((rounds != []) or (list any (fns of given) (f => is version (mfn_name f)))) "turn possible"
+        edged = bounded rounds given
+        x4 = check ((counted of edged (m => is bounded m)) > (counted of given (m => is bounded m))) "bounded rounds"
+        broad = wide turns edged tg
+        x5 = check ((counted of edged (m => is turned m)) == 0 and (counted of broad (m => is turned m)) > 0) "wide turns: {counted of broad (m => is turned m)} rounds of rows"
+        still = alone of (worded (Ret (Num 0)))
+        x6 = check ((fns named (bounded rounds still)) == (fns named still) and (fns named (wide turns still tg)) == (fns named still) and (fns named (versions given still tg (_ f fs => possible f fs))) == (fns named still)) "a function that is no round, by the three"
+        x1 + x2 + x3 + x4 + x5 + x6
+
+fn :: is version MName => Bool
+      is version m =  m ->
+        | VersionOf _ _ => True
+        | otherwise => False
+
+fn :: is bounded MName => Bool
+      is bounded m =  m ->
+        | BoundedOf _ => True
+        | otherwise => False
+
+fn :: is turned MName => Bool
+      is turned m =  m ->
+        | RowsOf _ _ _ => True
+        | RowOf _ => True
+        | otherwise => False
+
+-- ── The program and its functions ──
+fn :: functions reached => Int
+      functions reached =
+        one = OfSym (Sym 1)
+        two = OfSym (Sym 2)
+        three = OfSym (Sym 3)
+        param = [(InLocal 0, Counted)]
+        gives = (m to => MFn m param Counted (TailCall (Declared to) [Var (InLocal 0)]) False [])
+        ends = (m => MFn m param Counted (Ret (Var (InLocal 0))) False [])
+        p = program of [gives one two, ends two, ends three] [one] MapEmpty
+        x1 = check ((fns named (reached program p ByRun)) == [one, two] and (fns named (reached program (p with mp_roots = [three]) ByRun)) == [three]) "reached program"
+        x2 = check ((flat ((fns of p) map (f => mode faults p f))) == []) "mode faults: none"
+        five = (m w => MFn m ((int range 0 4 []) map (k => (InLocal k, Counted))) Counted (Ret (Var (InLocal 0))) False [OwnsItems (InLocal 0) (Var (InLocal 1)) (SizeIs (Var (InLocal 2))) w Emptied])
+        owns = program of [five two (Var (InLocal 3)), five three (Num 0)] [two] MapEmpty
+        x3 = check ((list len (fni_owned (named items owns two))) == 1 and (named items owns three) == (no items) and (named items owns one) == (no items)) "named items"
+        name = SymNames (empty rows) AsNumbered
+        says = (e => range fault text name e)
+        lost = program of [gives one two, ends three] [one] MapEmpty
+        x8 = check ((flat ((fns of p) map (f => callees missing name p f))) == [] and (list len (flat ((fns of lost) map (f => callees missing name lost f)))) == 1) "a call of a function the program lacks is said, once, and no other"
+        x4 = check ((says (ListUnasked (InLocal 7))) != (says (ListUnasked (InLocal 8))) and (says (ListUnasked (InLocal 7))) != (says (PieceMisused (InLocal 7)))) "range fault text"
+        x5 = check (not (sites known ValueSites p (Slots MapEmpty) 0) and not (sites known FormSites p (Slots MapEmpty) 9)) "sites known: none"
+        handed = program of [MFn one param Counted (Let (InLocal 1) Counted (Closure three []) (TailCall (Declared two) [Var (InLocal 1)])) False [], ends two, ends three] [one] MapEmpty
+        x6 = check (sites known ValueSites handed (Slots (key map put MapEmpty 1 [True])) 0) "sites known"
+        before = gives one two
+        after = opening.calls opened p (OpenEnv (key map put MapEmpty 1 ()) Nothing) before
+        x7 = check ((callees (mfn_body after)) == [] and (mfn_name after) == one and (opening.calls opened p (OpenEnv MapEmpty Nothing) before) == before) "calls opened"
+        x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8
+
+-- ── The items of a list a function takes ──
+fn :: lists taken => Int
+      lists taken =
+        low = lowered (totalled)
+        p = optimised up to low
+        spare = lists owned p
+        named = lists named p spare
+        x1 = check (named != [] and list every named (mj => list contains (fns named p) (first of pair mj))) "lists owned, lists named"
+        x2 = check ((lists owned (alone of (worded (Ret (Num 0))))) == MapEmpty) "lists owned: none"
+        wanted = (f => rooms asked p spare f)
+        x3 = check (list every (fns of p) (f => (list len (wanted f)) >= (list len (rooms of f))) and list any (fns of p) (f => (list len (wanted f)) > (list len (rooms of f)))) "rooms of, rooms asked"
+        x5 = check (list every (fns of p) (f => (rooms asked p spare f) == ((rooms of f) :: (rooms owned p spare f))) and list any (fns of p) (f => (rooms owned p spare f) != []) and list every (fns of p) (f => (rooms owned p MapEmpty f) == [])) "rooms owned: none where no list is owned"
+        q = program taking p
+        x4 = check ((counted of q (m => is taken m)) > 0 and (counted of p (m => is taken m)) == 0) "program taking"
+        x1 + x2 + x3 + x4 + x5
+
+fn :: is taken MName => Bool
+      is taken m =  m ->
+        | TakenOf _ _ => True
+        | FilledOf _ _ _ => True
+        | OpenOf g _ => is taken g
+        | otherwise => False
+
+-- The program as stage 8 has it before it asks who owns what.
+fn :: optimised up to MProgram => MProgram
+      optimised up to p =
+        tg = linux x86
+        p -> kinds written -> (q => variants run q tg) -> (q => simplified program q) -> (q => open calls q tg) -> guarded program
+
+-- ── Stage 7: the parts of a call ──
+fn :: parts of calls => Int
+      parts of calls =
+        src = ["fn :: added Int Int => Int", "      added a b =  a + b", "", "fn :: main => ()", "      main =  echo (added 2 3)"]
+        whole = program checked (rg world (p => text at p (joined text src)) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" (joined text src) False
+        tl = ckl_front (value whole)
+        r = fl_rows tl
+        sd = fl_signed tl
+        env = (f => LEnv r sd (catalog of r sd) (record layouts r sd) (words of r sd) (CallsTold MapEmpty MapEmpty) f (OfSym (tfn_sym f)) MapEmpty [] AsHeld)
+        found = flat ((fl_fns tl) map (f => (t sites (tfn_body f) (e => call here e)) map (sa => (env f, sa))))
+        numbers = found filter (esa => (list len (second of pair (second of pair esa))) == 2)
+        check (numbers != [] and list every numbers (esa => (parts by esa) == (second of pair (second of pair esa)))) "call parts"
+
+fn :: parts by (LEnv, (Sym, [TExpr])) => [TExpr]
+      parts by (env, (s, args)) =  lowering.call parts env s args
+
+fn :: call here TExpr => [(Sym, [TExpr])]
+      call here e =  (tx_is e) ->
+        | TECall s _ args => [(s, args)]
+        | otherwise => []
+
+-- ── M as the joins of stages 7 and 8 make it again ──
+fn :: programs made again => Int
+      programs made again =
+        one = OfSym (Sym 1)
+        two = OfSym (Sym 2)
+        param = [(InLocal 0, Counted)]
+        ends = (m => MFn m param Counted (Ret (Var (InLocal 0))) False [])
+        parts = key map put MapEmpty 1 [True]
+        p = program of [ends one, ends two] [one] parts
+        shown = each fn p (f => f with mfn_operation = True)
+        x1 = check (((fns of p) map (f => mfn_operation f)) == [False, False] and ((fns of shown) map (f => mfn_operation f)) == [True, True] and (fns named shown) == [one, two] and (mp_roots shown) == [one]) "each fn"
+        copied = p with mp_copies = ((mp_copies p) with cpm_values = 3)
+        anew = program again copied [ends two]
+        x2 = check ((fns named anew) == [two] and (mp_roots anew) == [one] and (mp_parts anew) == parts and (cpm_values (mp_copies anew)) == 3 and (mp_count anew) == 1) "program again"
+        name = SymNames (empty rows) AsNumbered
+        says = (gives body => list len (real faults name p (MFn one param gives body False [])))
+        back = Ret (Var (InLocal 0))
+        x3 = check ((says Counted back) == 0 and (says RealWord back) == 1 and (says Counted (Let (InLocal 1) RealWord (Use (Var (InLocal 0))) back)) == 1) "real faults"
+        x4 = check ((says Counted (TailCall (Declared one) [Var (InLocal 0)])) == 0 and (says Counted (TailCall (Declared one) [])) == 1 and (says Counted (TailCall (Declared one) [Var (InLocal 0), Num 1])) == 1) "a call gives as many values as the function takes"
+        x1 + x2 + x3 + x4
+
+fn :: main => ()
+      main =  report ((programs read) + (spaces worked) + (forms returned) + (rounds turned) + (functions reached) + (lists taken) + (parts of calls) + (programs made again) + (names of values))
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test named passes"
+      report n =
+        echo "{n} checks failed"
+        sys exit 1

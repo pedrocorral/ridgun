@@ -40,9 +40,7 @@ import common.builtins
 import common.extremes
 import middle.lower.mir
 import back.lir.lir
-import back.lir.expansion
-import back.lir.settled
-import back.lir.sharing
+import back.lir.renaming
 import back.runtime.entries
 
 -- The walk: the point it is at, the span of each slot so far (its first and last point), for each
@@ -51,7 +49,22 @@ import back.runtime.entries
 -- sets do; what the statement at the point counts, and each one after it, in their order; the last point each slot was named at,
 -- the points of the jumps that have not landed, those of the jumps to each label, the point the innermost branch started after,
 -- and the gaps of each slot, the last point of each by its first.
-type Spans = sn_point: Int, sn_span: KeyMap Int (Int, Int), sn_open: [KeyMap Int Bool], sn_closed: [Region], sn_moves: [Move], sn_calls: CallPoints, sn_reads: KeyMap Int Int, sn_sets: KeyMap Int Int, sn_weight: Int, sn_ahead: [Int], sn_last: KeyMap Int Int, sn_jumps: KeyMap Int (), sn_ways: KeyMap Int [Int], sn_list: Int, sn_gaps: KeyMap Int (KeyMap Int Int)
+type Spans =
+  sn_point: Int
+  sn_span: KeyMap Int (Int, Int)
+  sn_open: [KeyMap Int Bool]
+  sn_closed: [Region]
+  sn_moves: [Move]
+  sn_calls: CallPoints
+  sn_reads: KeyMap Int Int
+  sn_sets: KeyMap Int Int
+  sn_weight: Int
+  sn_ahead: [Int]
+  sn_last: KeyMap Int Int
+  sn_jumps: KeyMap Int ()
+  sn_ways: KeyMap Int [Int]
+  sn_list: Int
+  sn_gaps: KeyMap Int (KeyMap Int Int)
 
 -- The calls that keep the registers a call keeps, and those that keep more (`LeavesKept`): the point of each, with what it and
 -- those before it count.
@@ -94,11 +107,6 @@ type RegAsked = rga_reg: Int, rga_slots: [Int], rga_least: Int, rga_reads: Int
 -- kept registers the function uses, which it saves.
 type RegSweep = rs_held: [HeldReg], rs_home: KeyMap Int Home, rs_saved: KeyMap Int ()
 
--- The function, whose calls of the runtime are of the entries of table t, with a home for each slot, its slots numbered again: the parameters, the words of the
--- frame, then those of the registers, each a number of its own.
-fn :: homed Entries [RegFile] LFn => LFn
-      homed t files f =  calls saved t files (slots housed t files f)
-
 -- The function with the slot a move sets and the one it reads made one, where that may be (`move joined`), and those moves gone.
 fn :: moves joined Entries [RegFile] LFn => LFn
       moves joined t files f =
@@ -108,10 +116,14 @@ fn :: moves joined Entries [RegFile] LFn => LFn
         alias = jn_alias knit
         f with lfn_body = self moves dropped (slots renamed (lfn_body f) (SlotsBy ((key map pairs alias) fold (acc ks => key map put acc (first of pair ks) (aliased slot alias (first of pair ks))) MapEmpty)))
 
--- The same before a call saves anything. What the numbers slots share break (back/lir/sharing) stands first in the function, and no generator writes it.
-fn :: slots housed Entries [RegFile] LFn => LFn
-      slots housed t files given =
-        f = moves joined t files given
+-- A function with its slots in their homes: as it was, the number each slot of it got, and it by those numbers. The first two are what a
+-- check of the numbers reads (back/lir/sharing).
+type SlotsHoused = shd_was: LFn, shd_numbers: KeyMap Int Int, shd_fn: LFn
+
+-- A home for each slot of a function whose calls of the runtime are of the entries of table t, its slots numbered again: the parameters, the words of
+-- the frame, then those of the registers, each a number of its own. No call has saved anything yet.
+fn :: slots housed Entries [RegFile] LFn => SlotsHoused
+      slots housed t files f =
         n = lfn_params f
         walked = spans walked t f
         floats = reals held files f
@@ -130,8 +142,8 @@ fn :: slots housed Entries [RegFile] LFn => LFn
         numbered = paint with pa_slot = numbers
         ptrs = (key map pairs (lfn_ptrs f)) fold (acc kb => ptr painted numbered acc kb) MapEmpty
         lz = (key map pairs (lfn_lanes f)) fold (acc kl => lanes painted numbered acc kl) MapEmpty
-        body = ((turns broken f (pa_slot numbered)) map (what => Fault what)) :: (self moves dropped (slots renamed (lfn_body f) (SlotsBy (pa_slot numbered))))
-        LFn (lfn_name f) n (size + (list len held)) ptrs lz body (lfn_gives f) (lfn_kinds f) (numbers housed n size (rs_home swept) held)
+        body = self moves dropped (slots renamed (lfn_body f) (SlotsBy (pa_slot numbered)))
+        SlotsHoused f (pa_slot numbered) (LFn (lfn_name f) n (size + (list len held)) ptrs lz body (lfn_gives f) (lfn_kinds f) (numbers housed n size (rs_home swept) held))
 
 -- The home of each number, from 0: a parameter its register or a word of the frame, the words of the
 -- frame in their order, then the registers of the slots `held`. `given` is by the slots as the walk met
@@ -147,13 +159,6 @@ fn :: home listed Int (KeyMap Int Home) ([Home], Int) Int => [Home] Int
         | Some h and k < n => ([h] :: hs, words)
         | otherwise => ([InFrame words] :: hs, words + 1)
 
--- A function written for a generator, its slots in the homes that generator offers. One that offers
--- registers has no tool after it, so what its words are worth is settled first (back/lir/settled).
-fn :: housed Entries Generator LFn => LFn
-      housed t g f =  (registers offered g) ->
-        | [] => homed t [] (written for g f)
-        | files => homed t files (words settled (written for g f))
-
 -- ── What the slots hold ──
 -- The slots a register of Reals holds: those an operation on Reals gives or reads and none on words
 -- reads. Nothing is asked where no register is offered.
@@ -162,12 +167,8 @@ fn :: reals held [RegFile] LFn => KeyMap Int ()
         | files == [] => MapEmpty
         | otherwise =>
           words = (l sites (lfn_body f) (s => word uses s)) fold (acc k => key map put acc k ()) MapEmpty
-          (l sites (lfn_body f) (s => real uses s)) fold (acc k => real noted words acc k) MapEmpty
-
-fn :: real noted (KeyMap Int ()) (KeyMap Int ()) Int => KeyMap Int ()
-      real noted words acc k =
-        | key map has words k => acc
-        | otherwise => key map put acc k ()
+          reals = (l sites (lfn_body f) (s => real uses s)) fold (acc k => key map put acc k ()) MapEmpty
+          key map less reals words (_ _ => Nothing)
 
 -- The slots a statement gives a Real or reads as one.
 fn :: real uses LStmt => [Int]

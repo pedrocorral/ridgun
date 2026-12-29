@@ -2,7 +2,8 @@
 # Whether a compiler may be installed: an install is of a binary, so every check asked for ran on those very bytes (FINDINGS E983).
 #   sh tests/may-install.sh <version> <binary> <record> <asked> <known> <changed>
 # <record> is what tests/checked.sh writes. <asked> holds the checks, one a line: its name, then why it is asked. <known> holds the lines that are known to fail,
-# each with the row of docs/compiler/FINDINGS.md that says why: `<row> <check> <regular expression of the line, from its beginning>`.
+# each with the row of docs/compiler/FINDINGS.md that says why: `<row> <check> <regular expression of the line, from its beginning to its end>`. It ends in `$` and has no `.*` nor
+# `.+`: a part of the line that may be anything may be another failure, and the row speaks of one (FINDINGS E1058).
 # A line `none <list> <regular expression>` of <asked> asks for no check: <list>, a path from the root of the repository, is to hold no line that
 # matches, comments apart. What stands in a list of what is known (tests/runtime/known.py) is work still open, and this is how a version says that it is to be done.
 # <changed> holds the paths of the files the version changes, one a line. Each group tests/before-install.sh gives for them is a check of <asked>, or stands in a line
@@ -29,6 +30,7 @@ while read -r row check text; do
   [ -n "$row" ] || continue
   [ -n "$check" ] && [ -n "$text" ] || no "the known line of $row names no check or no text"
   grep -q "^| $row |" "$rows" || no "the known line of $row has no row in FINDINGS"
+  case $text in *'.*'*|*'.+'*) no "the known line of $row leaves a part of the line to be anything" ;; *'$') ;; *) no "the known line of $row does not say how the line ends" ;; esac
 done < "$tmp/known"
 # later ONE OTHER: whether ONE is a later version than OTHER
 later() { [ "$1" != "$2" ] && [ "$(printf '%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]; }

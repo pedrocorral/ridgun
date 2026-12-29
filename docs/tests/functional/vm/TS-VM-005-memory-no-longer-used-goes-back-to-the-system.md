@@ -28,6 +28,8 @@ automated_in:
   - tests/cases/runtime/small_blocks_in_use_do_not_hide_larger_ones_let_go.ridgun
   - tests/cases/runtime/two_sizes_by_turns_ask_the_system_for_nothing.ridgun
   - tests/runtime/run-heap.sh
+  - tests/cases/runtime/texts_of_threads_ended_between_calls_are_used_again.ridgun
+  - tests/cases/runtime/texts_of_threads_kept_between_calls_take_a_chunk_a_thread.ridgun
 ---
 # TS-VM-005 — Memory no longer used goes back to the system
 

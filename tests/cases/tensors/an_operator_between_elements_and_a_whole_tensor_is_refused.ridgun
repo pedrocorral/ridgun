@@ -1,0 +1,12 @@
+-- @tests TS-COMP-030
+-- aspect: errors
+-- case: an operator with one tensor read by its letters and the other whole does not build, on any target
+-- source: FR-COMP-030 points 1 and 5
+-- expect-build-error: operator + between the elements of a tensor and a whole tensor: read both with subscripts, as in a_ij + b_ij
+
+fn :: main => ()
+      main =
+        a = tensor from list [1, 2, 3]
+        b = tensor from list [4, 5, 6]
+        c = a_i + b
+        echo (c_(0))

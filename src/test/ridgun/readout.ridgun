@@ -1,0 +1,23 @@
+-- ============================================================
+-- src/test/ridgun/readout.ridgun
+-- What a unit reads of an outcome (09 §7): its value, or what was said of it. The compiler opens one in two places alone; a unit asks the value
+-- it expects, and stops at the first that is not there, at the place that asked.
+-- ============================================================
+
+import common.compose
+
+-- The value of an outcome that has one; of one that has none the list below is empty, so the unit stops there and no check is made of a made-up value.
+fn :: value (Out S A) => A
+      value o =
+        held = maybe list (first of pair (parted o))
+        held[0]
+
+-- All that was said, whether there is a value or none.
+fn :: sayings (Out S A) => [S]
+      sayings o =  second of pair (parted o)
+
+-- Whether there is no value.
+fn :: valueless (Out S A) => Bool
+      valueless o =  (parted o) ->
+        | (Nothing, _) => True
+        | (Some _, _) => False

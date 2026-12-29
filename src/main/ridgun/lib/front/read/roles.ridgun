@@ -1,0 +1,35 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/read/roles.ridgun
+-- The role of a mark at the end of a line and at the start of the next (04 stage 1b): what the layout reads to place a line, and the printer to write a list of options
+-- on the line it had. A file of types (09 §9).
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: roles
+
+-- What a mark of the table of marks, or a word of `body words`, does to the lines: it asks for a
+-- body on the next line (`=`, `=>`, `do`); it asks for a body at the end of a line and goes on with the line before at its start
+-- (`->`); it starts an option of the list of `|` (1) or of `||` (2); it is no part of the language
+-- (`|.`, `||.`, FR-COMP-041 point 9); it stands alone (`,`, `...`, `@`: a line does not go on after
+-- it); or it is an operator, which waits for its right operand.
+type Role = AsksBody | Pipes | StartsOption Int Bool | Removed String | Alone | Waits
+
+fn :: structural marks => [(String, Role)]
+      structural marks =  [("=", AsksBody), ("=>", AsksBody), ("->", Pipes), ("|", StartsOption 1 True), ("||", StartsOption 2 False), ("|.", Removed "|."), ("||.", Removed "||."), (",", Alone), ("...", Alone), ("@", Alone)]
+
+fn :: line role of String [(String, Role)] => Role
+      line role of _ [] =  Waits
+      line role of s ((w, r):rest) =
+        | s == w => r
+        | otherwise => line role of s rest
+
+-- True for a role that asks for a body (`=`, `=>`, `do`, `->`): after it a `|` or `||` starts a list
+-- of options inside the line (the printer reads the same rule to write such a list on its line).
+fn :: opens body Role => Bool
+      opens body r =  r ->
+        | AsksBody => True
+        | Pipes => True
+        | StartsOption _ _ => False
+        | Removed _ => False
+        | Alone => False
+        | Waits => False

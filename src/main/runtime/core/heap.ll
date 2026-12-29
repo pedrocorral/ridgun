@@ -3,7 +3,7 @@
 ; The heap allocator (ADR-0013, ADR-0022). Blocks come in size classes: from
 ; 16 to 4 096 bytes a size at each power of two and one half way to the next
 ; (16, 24, 32, 48, 64, 96, ... 3 072, 4 096), above that the powers of two up
-; to 2^40; each block starts with one word that holds its class, and the
+; to 2^47; each block starts with one word that holds its class, and the
 ; caller gets the address after it. A freed block goes to the free list of its
 ; class and is reused for the next request of that class. The memory they are cut from
 ; is taken from the system in stretches ("Regions", below).
@@ -25,6 +25,7 @@
 declare i64 @__rg_pal_alloc_chunk(i64)
 declare i64 @__rg_pal_alloc_stretch(i64)
 declare i64 @__rg_pal_give_back(i64, i64)
+declare i64 @__rg_pal_page_unit()
 declare i64 @__rg_pal_sparse(i64, i64)
 declare void @rg_fatal(ptr, i64)
 declare void @rg_fatal_count(ptr, i64, i64, ptr, i64) noreturn
@@ -72,7 +73,6 @@ declare ptr @rg_rec_newest(i64)
 declare ptr @rg_rec_told(i64)
 declare ptr @rg_rec_waited(i64)
 declare ptr @rg_rec_period_ends(i64)
-declare ptr @rg_rec_rested(i64)
 declare ptr @rg_rec_small_reserved(i64)
 declare i1 @__rg_pal_has_pages()
 declare ptr @rg_rec_hot(i64)
@@ -124,7 +124,8 @@ define internal i64 @rg_block_size(i64 %c) alwaysinline {
   %lg = sub i64 %c, 5
   %lgs = and i64 %lg, 63
   %large = shl i64 1, %lgs
-  %isl = icmp ugt i64 %c, 17
+  %smalls = call i64 @rg_small_classes()
+  %isl = icmp ugt i64 %c, %smalls
   %r = select i1 %isl, i64 %large, i64 %small
   ret i64 %r
 }
@@ -185,6 +186,23 @@ define internal i64 @rg_small_size(i64 %c) alwaysinline {
 ; gives back the rest: taking a page of 4 KiB again costs 1.6 microseconds (0.4 s for 1 GB), so one
 ; that gets work ten times a second or more never pays it, and one that is idle holds its peak a
 ; tenth of a second longer.
+; (The classes of small blocks are the first; a run they are cut from is one region of 1 MiB, that of its class, and lies at a multiple of its size.
+; From the class of the largest page on, 2 MiB, a region is of whole pages.)
+define internal i64 @rg_small_classes() alwaysinline { ret i64 17 }
+define internal i64 @rg_run_class() alwaysinline { ret i64 25 }
+define internal i64 @rg_page_class() alwaysinline { ret i64 26 }
+define internal i64 @rg_run_bytes() alwaysinline {
+  %c = call i64 @rg_run_class()
+  %n = call i64 @rg_block_size(i64 %c)
+  ret i64 %n
+}
+; The run the small block at p lies in.
+define internal i64 @rg_run_of(i64 %p) alwaysinline {
+  %n = call i64 @rg_run_bytes()
+  %m = sub i64 0, %n
+  %r = and i64 %p, %m
+  ret i64 %r
+}
 define internal i64 @rg_heap_chunk() alwaysinline {
   ret i64 4194304
 }
@@ -872,9 +890,10 @@ entry:
   %k56 = or i64 %kind, 56
   %sp = call ptr @rg_note_word(i64 %s, i64 %k56)
   %least = call i64 @rg_size_from(ptr %sp, i64 %k)
-  %page = icmp uge i64 %least, 26
+  %pc = call i64 @rg_page_class()
+  %page = icmp uge i64 %least, %pc
   %whole = and i1 %any, %page
-  %kp = call i64 @llvm.umax.i64(i64 %k, i64 26)
+  %kp = call i64 @llvm.umax.i64(i64 %k, i64 %pc)
   %t = select i1 %whole, i64 %kp, i64 %k
   %n0 = call i64 @rg_note_take(i64 %s, i64 %t, i64 %kind)
   %has = icmp ne i64 %n0, 0
@@ -923,7 +942,7 @@ define internal i64 @rg_heap_over(i64 %s) {
   %cp = call ptr @rg_rec_cur_run(i64 %s)
   %run = load i64, ptr %cp, align 8
   %cuts = icmp ne i64 %run, 0
-  %size = call i64 @rg_block_size(i64 25)
+  %size = call i64 @rg_run_bytes()
   %has = select i1 %cuts, i64 %size, i64 0
   %chunk = call i64 @rg_heap_chunk()
   %keep = sub i64 %chunk, %has
@@ -1301,9 +1320,19 @@ done:
 ;   what is free of each unit  three rows of 35 (`rg_unit_word`)                 `rg_table_amounts`
 ; 23 208 bytes, asked as six pages.
 define internal i64 @rg_table_notes() alwaysinline {
-  %n = mul i64 17, 72
+  %c = call i64 @rg_small_classes()
+  %w = call i64 @rg_kept_words()
+  %n = mul i64 %c, %w
   ret i64 %n
 }
+; The words of the last blocks freed of one class, and their bytes; the bytes of the whole table, in pages.
+define internal i64 @rg_kept_words() alwaysinline { ret i64 72 }
+define internal i64 @rg_kept_bytes() alwaysinline {
+  %w = call i64 @rg_kept_words()
+  %n = mul i64 %w, 8
+  ret i64 %n
+}
+define internal i64 @rg_table_bytes() alwaysinline { ret i64 24576 }
 define internal i64 @rg_table_first_notes() alwaysinline {
   %b = call i64 @rg_table_notes()
   %n = add i64 %b, 128
@@ -1328,7 +1357,8 @@ define internal i64 @rg_table_amounts() alwaysinline {
 
 define internal i64 @rg_hot_table(i64 %s) noinline {
 entry:
-  %t = call i64 @__rg_pal_alloc_chunk(i64 24576)
+  %all = call i64 @rg_table_bytes()
+  %t = call i64 @__rg_pal_alloc_chunk(i64 %all)
   %none = icmp eq i64 %t, 0
   br i1 %none, label %oom, label %ok
 oom:
@@ -1577,8 +1607,11 @@ free:
   store i64 2, ptr %w10, align 8
   call void @rg_run_weighed(i64 %s, i64 %r)
   %resp = call ptr @rg_rec_small_reserved(i64 %s)
-  call void @rg_word_add(ptr %resp, i64 -1048576)
-  call void @rg_region_in(i64 %s, i64 %r, i64 25, i64 25)
+  %run = call i64 @rg_run_bytes()
+  %less = sub i64 0, %run
+  call void @rg_word_add(ptr %resp, i64 %less)
+  %rc = call i64 @rg_run_class()
+  call void @rg_region_in(i64 %s, i64 %r, i64 %rc, i64 %rc)
   ret void
 }
 
@@ -1614,7 +1647,8 @@ done:
 ; The slot cuts from region r, of 1 MiB, from now on: its header says a run with no block.
 define internal void @rg_run_install(i64 %s, i64 %r) {
   %resp = call ptr @rg_rec_small_reserved(i64 %s)
-  call void @rg_word_add(ptr %resp, i64 1048576)
+  %whole = call i64 @rg_run_bytes()
+  call void @rg_word_add(ptr %resp, i64 %whole)
   %w0 = call ptr @rg_word(i64 %r, i64 0)
   %hdr = load i64, ptr %w0, align 8
   %run = and i64 %hdr, -64
@@ -1640,7 +1674,8 @@ define internal void @rg_run_install(i64 %s, i64 %r) {
   %first = add i64 %r, 128
   %bumpp = call ptr @rg_rec_sbump(i64 %s)
   store i64 %first, ptr %bumpp, align 8
-  %end = add i64 %r, 1048576
+  %long = call i64 @rg_run_bytes()
+  %end = add i64 %r, %long
   %bendp = call ptr @rg_rec_sbump_end(i64 %s)
   store i64 %end, ptr %bendp, align 8
   ret void
@@ -1738,7 +1773,8 @@ ask:
   %swept = call i1 @rg_runs_swept(i64 %s, i64 %c)
   br i1 %swept, label %out, label %held
 held:
-  %own = call i64 @rg_region_take(i64 %s, i64 25)
+  %rc = call i64 @rg_run_class()
+  %own = call i64 @rg_region_take(i64 %s, i64 %rc)
   %has = icmp ne i64 %own, 0
   br i1 %has, label %install, label %none
 none:
@@ -1752,7 +1788,7 @@ fresh:
   %res = load i64, ptr %resp, align 8
   %chunk = call i64 @rg_heap_chunk()
   %little = icmp ult i64 %res, %chunk
-  %f = call i64 @rg_region_fresh(i64 %s, i64 25, i1 %little)
+  %f = call i64 @rg_region_fresh(i64 %s, i64 %rc, i1 %little)
   br label %install
 install:
   %x = phi i64 [ %own, %held ], [ %f, %fresh ]
@@ -1837,32 +1873,42 @@ no:
 ;   ended (`rg_heap_leave`); the others stay with the record till then (FR-VM-005 point 4).
 ; A large block.
 ; A block goes to the slot that made it, which alone changes its heap. A slot whose thread has waited
-; past its grace says so in a word others read (`rested`): a large block freed for it then goes back
-; to the system before it is handed over, while no other thread can reach it. Its first page stays,
-; for the words of the region. A thread that wakes just after finds a free region like any other,
+; past its grace says so in the lowest bit of the word its list hangs on: a large block freed for it then goes back
+; to the system before it is handed over, while no other thread can reach it. Who hands it over reads the bit and puts the block there by one exchange, so a rest that
+; begins between the two makes it read again; and a block handed over before the bit is seen by the look with which the rest begins. Its first page stays,
+; for the words of the region, and so does all of it where the system refuses. A thread that wakes just after finds a free region like any other,
 ; whose pages the system gives again when they are written.
 
 ; Large block r of `size` bytes, freed by a thread that is not its owner, goes on the remote list of
 ; the owner, linked by its second word.
 define internal void @rg_remote_push(i64 %r, i64 %owner, i64 %size) noinline {
 entry:
-  %ap = call ptr @rg_rec_rested(i64 %owner)
-  %a = load atomic i32, ptr %ap seq_cst, align 4
-  %rested = icmp ne i32 %a, 0
-  br i1 %rested, label %back, label %hand
-back:
-  %from = add i64 %r, 4096
-  %n = sub i64 %size, 4096
-  %g = call i64 @__rg_pal_give_back(i64 %from, i64 %n)
-  br label %hand
-hand:
   %hp = call ptr @rg_rec_remote(i64 %owner)
   %np = call ptr @rg_word(i64 %r, i64 1)
   br label %loop
 loop:
+  %whole = phi i1 [ true, %entry ], [ %left, %hand ]
   %old = load atomic i64, ptr %hp seq_cst, align 8
-  store i64 %old, ptr %np, align 8
-  %x = cmpxchg ptr %hp, i64 %old, i64 %r seq_cst seq_cst
+  %bit = and i64 %old, 1
+  %rests = icmp ne i64 %bit, 0
+  %gives = and i1 %whole, %rests
+  br i1 %gives, label %back, label %hand
+back:
+  %page = call i64 @__rg_pal_page_unit()
+  %from = add i64 %r, %page
+  %n = sub i64 %size, %page
+  %more = icmp sgt i64 %n, 0
+  br i1 %more, label %asks, label %hand
+asks:
+  %g = call i64 @__rg_pal_give_back(i64 %from, i64 %n)
+  %stays = icmp ne i64 %g, 0
+  br label %hand
+hand:
+  %left = phi i1 [ %whole, %loop ], [ false, %back ], [ %stays, %asks ]
+  %older = and i64 %old, -2
+  store i64 %older, ptr %np, align 8
+  %new = or i64 %r, %bit
+  %x = cmpxchg ptr %hp, i64 %old, i64 %new seq_cst seq_cst
   %ok = extractvalue { i64, i1 } %x, 1
   br i1 %ok, label %done, label %loop
 done:
@@ -1874,10 +1920,11 @@ define internal void @rg_remote_take(i64 %s) noinline {
 entry:
   %hp = call ptr @rg_rec_remote(i64 %s)
   %peek = load atomic i64, ptr %hp monotonic, align 8
-  %none = icmp eq i64 %peek, 0
+  %none = icmp ult i64 %peek, 2
   br i1 %none, label %done, label %take
 take:
-  %first = atomicrmw xchg ptr %hp, i64 0 seq_cst
+  %word = atomicrmw and ptr %hp, i64 1 seq_cst
+  %first = and i64 %word, -2
   br label %loop
 loop:
   %r = phi i64 [ %first, %take ], [ %next, %one ]
@@ -1915,10 +1962,12 @@ entry:
   br i1 %none, label %done, label %class
 class:
   %c = phi i64 [ 0, %entry ], [ %c1, %next ]
-  %all = icmp eq i64 %c, 17
+  %smalls = call i64 @rg_small_classes()
+  %all = icmp eq i64 %c, %smalls
   br i1 %all, label %done, label %ring
 ring:
-  %off = mul i64 %c, 576
+  %kept = call i64 @rg_kept_bytes()
+  %off = mul i64 %c, %kept
   %base = add i64 %t, %off
   %headp = call ptr @rg_word(i64 %base, i64 0)
   %cntp = call ptr @rg_word(i64 %base, i64 1)
@@ -1943,21 +1992,27 @@ done:
   ret void
 }
 
-; The thread has waited with no work for its grace. It says so before its heap is settled, so that a
-; large block another thread frees from then on goes back by that thread.
+; The thread has waited with no work for its grace. It says so before its heap is settled: a large block another thread
+; hands over before that is seen as the heap is settled, one after it goes back by that thread.
 define void @rg_heap_rest() {
   %s = call i64 @rg_slot()
-  %ap = call ptr @rg_rec_rested(i64 %s)
-  store atomic i32 1, ptr %ap seq_cst, align 4
+  call void @rg_slot_rests(i64 %s)
   call void @rg_heap_settle(i64 %s)
+  ret void
+}
+
+; Slot s rests from now on.
+define internal void @rg_slot_rests(i64 %s) alwaysinline {
+  %hp = call ptr @rg_rec_remote(i64 %s)
+  %o = atomicrmw or ptr %hp, i64 1 seq_cst
   ret void
 }
 
 ; The thread goes on after such a wait.
 define void @rg_heap_wake() {
   %s = call i64 @rg_slot()
-  %ap = call ptr @rg_rec_rested(i64 %s)
-  store atomic i32 0, ptr %ap seq_cst, align 4
+  %hp = call ptr @rg_rec_remote(i64 %s)
+  %o = atomicrmw and ptr %hp, i64 -2 seq_cst
   ret void
 }
 
@@ -1984,8 +2039,7 @@ define void @rg_heap_enter() {
 ; All that is unused goes back. The slot stays rested: a large block of it freed later goes back too.
 define void @rg_heap_leave() {
   %s = call i64 @rg_slot()
-  %ap = call ptr @rg_rec_rested(i64 %s)
-  store atomic i32 1, ptr %ap seq_cst, align 4
+  call void @rg_slot_rests(i64 %s)
   call void @rg_rings_flush(i64 %s)
   call void @rg_run_close(i64 %s)
   call void @rg_heap_settle(i64 %s)
@@ -2004,7 +2058,8 @@ entry:
   br i1 %hnotbl, label %slist, label %hlook
 hlook:
   %c4 = sub i64 %c, 1
-  %hoff = mul i64 %c4, 576
+  %kept = call i64 @rg_kept_bytes()
+  %hoff = mul i64 %c4, %kept
   %hbase = add i64 %ht, %hoff
   %hheadp = inttoptr i64 %hbase to ptr
   %hcntp = getelementptr inbounds i64, ptr %hheadp, i64 1
@@ -2034,7 +2089,7 @@ spop:
   store i64 %snext, ptr %lp, align 8
   %shp = call ptr @rg_word(i64 %shead, i64 0)
   store i64 %c, ptr %shp, align 8
-  %srun = and i64 %shead, -1048576
+  %srun = call i64 @rg_run_of(i64 %shead)
   %sr7 = call ptr @rg_word(i64 %srun, i64 7)
   %ssize = call i64 @rg_small_size(i64 %c)
   %sless = sub i64 0, %ssize
@@ -2082,8 +2137,8 @@ entry:
   %has = icmp ne i64 %h, 0
   br i1 %has, label %give, label %unheld
 unheld:
-  ; class 26 is of 2 MiB, the largest page
-  %shares = icmp ult i64 %c, 26
+  %pc = call i64 @rg_page_class()
+  %shares = icmp ult i64 %c, %pc
   %f = call i64 @rg_region_fresh(i64 %s, i64 %c, i1 %shares)
   br label %give
 give:
@@ -2107,7 +2162,8 @@ period:
   %rp = tail call i64 @rg_period_over(i64 %s, i64 %n)
   ret i64 %rp
 take:
-  %is_small = icmp ule i64 %c, 17
+  %smalls = call i64 @rg_small_classes()
+  %is_small = icmp ule i64 %c, %smalls
   br i1 %is_small, label %small, label %large
 small:
   %rs = tail call i64 @rg_small_take(i64 %s, i64 %c)
@@ -2150,7 +2206,7 @@ entry:
   %hdr = load i64, ptr %w0, align 8
   %c = and i64 %hdr, 63
   %marked = or i64 %c, 256
-  %run = and i64 %blk, -1048576
+  %run = call i64 @rg_run_of(i64 %blk)
   %w13 = call ptr @rg_word(i64 %run, i64 13)
   %own = load i64, ptr %w13, align 8
   %mine = icmp eq i64 %own, %s
@@ -2201,7 +2257,8 @@ entry:
   %hdr = load i64, ptr %bp0, align 8
   %c = and i64 %hdr, 63
   %s = call i64 @rg_slot()
-  %is_small = icmp ule i64 %c, 17
+  %smalls = call i64 @rg_small_classes()
+  %is_small = icmp ule i64 %c, %smalls
   br i1 %is_small, label %small, label %large
 small:
   %htp = call ptr @rg_rec_hot(i64 %s)
@@ -2213,7 +2270,8 @@ mktbl:
   ret void
 ring:
   %c4 = sub i64 %c, 1
-  %hoff = mul i64 %c4, 576
+  %kept = call i64 @rg_kept_bytes()
+  %hoff = mul i64 %c4, %kept
   %hbase = add i64 %ht, %hoff
   %hheadp = inttoptr i64 %hbase to ptr
   %hcntp = getelementptr inbounds i64, ptr %hheadp, i64 1

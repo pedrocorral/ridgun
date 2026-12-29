@@ -1,0 +1,20 @@
+-- ============================================================
+-- @tests TS-COMP-076
+-- src/test/ridgun/facts of one place.ridgun N
+-- N facts of one index and one tensor, each at its own offset, are put into the table of what a round knows (middle/lower/mir,
+-- `knowns found`) and each is asked for once; it prints how many are found, N. tests/runtime/run-growth.sh counts its instructions at
+-- three sizes: facts that share a key are walked, and N questions of N facts are the square of N.
+-- ============================================================
+import common.compose
+import common.map
+import middle.lower.mir
+
+fn :: main => ()
+      main =
+        facts = (int range 0 (asked size (cli args)) []) map (k => PlaceInside (InLocal 1) k (SizeIs (Var (InLocal 2))))
+        held = knowns found facts
+        echo (list len (facts filter (f => knows so held f)))
+
+fn :: asked size [String] => Int
+      asked size (_:n:_) =  str to int n
+      asked size _ =  8

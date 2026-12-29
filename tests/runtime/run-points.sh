@@ -363,7 +363,7 @@ cat > "$tmp/table" <<'END'
 END
 if [ "${1:-}" = --program ]; then cp "$tmp/points.ridgun" "$2" && cp "$tmp/table" "$3"; exit; fi
 
-# The copy of the runtime that counts, and an `ld` that puts it where the compiler hands its own.
+# The copy of the runtime that counts, linked with the objects of the program in the place of the runtime of the compiler.
 cp -r src/main/runtime "$tmp/runtime"
 awk '{ print }
   /^define i64 @rg_alloc\(i64 %n\)/ { made = 1 }
@@ -384,21 +384,11 @@ awk '{ print }
   echo "FAIL  points: a program ends otherwise than this test knows"; exit 1; }
 sh "$tmp/runtime/build-linux.sh" x86_64 "$tmp/counting.o" > "$tmp/log" 2>&1
 [ -s "$tmp/counting.o" ] || { echo "FAIL  points: the runtime that counts is not built: $(cat "$tmp/log")"; exit 1; }
-mkdir -p "$tmp/tools"; ld=$(command -v ld) || exit 1
-cat > "$tmp/tools/ld" <<END
-#!/bin/sh
-for a in "\$@"; do
-  shift
-  case \$a in */runtime.o) a="$tmp/counting.o"; echo put >> "$tmp/swapped" ;; esac
-  set -- "\$@" "\$a"
-done
-exec "$ld" "\$@"
-END
-chmod +x "$tmp/tools/ld"; : > "$tmp/swapped"
-if ! PATH="$tmp/tools:$PATH" RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build "$tmp/points.ridgun" -o "$tmp/seen" --quiet --target x86_64-linux > "$tmp/log" 2>&1; then
+. tests/runtime/objects-kept.sh
+if ! objects_kept "$tmp/points.ridgun" "$tmp/parts" > "$tmp/log" 2>&1; then
   echo "FAIL  points: the program is refused: $(cat "$tmp/log")"; exit 1
 fi
-[ "$(wc -l < "$tmp/swapped")" -eq 1 ] || { echo "FAIL  points: the runtime is linked otherwise than this test knows"; exit 1; }
+ld -T tests/runtime/program.lds "$tmp"/parts/*.o "$tmp/counting.o" -o "$tmp/seen" > "$tmp/log" 2>&1 || { echo "FAIL  points: the runtime that counts does not link: $(cat "$tmp/log")"; exit 1; }
 # seen <form> <rounds>: the blocks made and the counts moved in that run
 seen() { timeout 10 "$tmp/seen" "$1" "$2" 2>&1 > /dev/null | od -An -t d8 | awk 'NF == 2 { print $1, $2 }'; }
 if [ $# -eq 0 ]; then

@@ -1,0 +1,78 @@
+-- ============================================================
+-- src/main/ridgun/lib/common/specs.ridgun
+-- What an import says of a file, by its text alone: the folder path of a module, the name of the module a path ends in, and the word
+-- of the prelude. Of level 1 (09 §1): it reads no file and knows no table.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: specs
+
+import common.names
+
+-- `import prelude` names the prelude, which every program has already (FR-COMP-024): it reads no
+-- file and does nothing.
+fn :: is prelude spec String => Bool
+      is prelude spec s =  s == prelude module
+
+-- The module of the prelude, file 0 of the graph: an import names it so, and it is no file.
+fn :: prelude module => String
+      prelude module =  "prelude"
+
+-- The module an import names, as a module line writes it: its words joined by `/`, with no extension.
+fn :: spec module String => String
+      spec module spec =  norm spec path (strip module ext spec)
+
+fn :: mod name of spec String => String
+      mod name of spec spec =  after last slash (norm spec path (strip module ext spec))
+
+-- What stands before the extension of a name, the first of the list it ends with; none when it ends with
+-- none of them, or is no more than one.
+fn :: stem of [String] String => Maybe String
+      stem of [] _ =  Nothing
+      stem of (e:es) s =  (text without tail s e) ->
+        | Some stem and stem != "" => Some stem
+        | otherwise => stem of es s
+
+fn :: library exts => [String]
+      library exts =  [".ridgunlib", ".rglib"]
+
+-- Source and library file extensions, newest first. `.rg` and `.rglib` are
+-- the names before 1.0.10 (ADR-0010): they are still read, after the new
+-- names, so projects that have not renamed their files keep building.
+fn :: source exts => [String]
+      source exts =  [source ext, ".rg"]
+
+-- The extension a source file is written with.
+fn :: source ext => String
+      source ext =  ".ridgun"
+
+-- The path without its source or library extension.
+fn :: strip module ext String => String
+      strip module ext s =  stem or whole (module exts) s
+
+fn :: module exts => [String]
+      module exts =  (library exts) :: (source exts)
+
+-- A name without its extension, when it has one of the list; else the name.
+fn :: stem or whole [String] String => String
+      stem or whole exts s =  (stem of exts s) ->
+        | Some stem => stem
+        | Nothing => s
+
+fn :: norm spec path String => String
+      norm spec path spec =
+        | has module ext spec => spec
+        | otherwise => chars replaced spec 46 "/"
+
+fn :: has module ext String => Bool
+      has module ext spec =  (stem of (module exts) spec) != Nothing
+
+-- The text after the last `/` of a path, all of it when it has none.
+fn :: after last slash String => String
+      after last slash s =  (split at last 47 s) ->
+        | Some (_, name) => name
+        | Nothing => s
+
+-- A path names a bundle by its extension: a folder held in one file (ADR-0036 point 2).
+fn :: is library spec String => Bool
+      is library spec spec =  (stem of (library exts) spec) != Nothing

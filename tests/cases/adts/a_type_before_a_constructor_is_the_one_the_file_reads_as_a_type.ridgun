@@ -1,0 +1,61 @@
+-- @tests TS-COMP-045
+-- aspect: result, neighbours, context, targets
+-- case: a module the program imports has a type `Door` with the constructors `Open` and `On`, and the program has a type `Door` of its own with `Shut` and `On`: `Door.On` is the own one wherever it stands, and the one of the module is written with its module. A constructor that `expand type` adds is written with the type as those of its declaration; and one written after another name of the type (`type Gate = yard.Rail`) is of that type
+-- source: FR-COMP-012 AC-3, point 2; FR-COMP-005 point 2; FINDINGS E1063
+-- expect-output:
+--   own on own shut 3
+--   yard on yard open 3
+--   own on [On, (Shut 4)]
+--   lamp off lamp 3 lamp dim 4
+--   lit 3
+--   rail 3 rail x
+
+module :: yard
+
+type Door = Open Int | On
+
+type Rail = Bar Int | End String
+
+fn :: walked Door => String
+      walked Door.On =  "yard on"
+      walked (Door.Open k) =  "yard open {k}"
+
+module :: main
+
+import yard
+
+type Door = Shut Int | On
+
+type Lamp = Off | Lit Int
+
+type Gate = yard.Rail
+
+expand type Lamp = Dim Int
+
+fn :: said Door => String
+      said Door.On =  "own on"
+      said (Door.Shut k) =  "own shut {k}"
+
+fn :: lamp Lamp => String
+      lamp Lamp.Off =  "lamp off"
+      lamp (Lamp.Lit k) =  "lamp {k}"
+      lamp (Lamp.Dim k) =  "lamp dim {k}"
+
+fn :: rail Rail => String
+      rail (Gate.Bar k) =  "rail {k}"
+      rail (Gate.End w) =  "rail {w}"
+
+fn :: held Lamp => Int
+      held Lamp.Off =  0
+      held (Lamp.Lit k) =  k
+      held (Lamp.Dim k) =  k
+
+fn :: main => ()
+      main =
+        n = 2 + (list len (cli args))
+        echo (said Door.On) (said (Door.Shut n))
+        echo (walked yard.Door.On) (walked (yard.Door.Open n))
+        echo (Door.On -> said) [Door.On, Door.Shut (n + 1)]
+        echo (lamp Lamp.Off) (lamp (Lamp.Lit n)) (lamp (Lamp.Dim (n + 1)))
+        echo "lit" (held (n -> Lamp.Dim))
+        echo (rail (Gate.Bar n)) (rail (Gate.End "x"))

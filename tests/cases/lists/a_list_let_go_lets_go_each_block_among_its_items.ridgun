@@ -1,0 +1,77 @@
+-- @tests TS-COMP-079
+-- aspect: memory, result
+-- case: a list let go lets go each block among its items, wherever it lies: lists of 1 to 40 items, one of them past 63 bits (a block), at each place, the others numbers a word holds; and the same of a union, one text among characters and numbers. The walk asks many items at once, so a block is put on each side of every edge of a group, and the sizes go to 40 to have lists shorter than a group, lists of several, and every number of items over. 3 000 rounds of 820 lists of each sort: 2 460 000 blocks, more than 75 MB when they stay behind, and the program stays inside 40 MB. In each list the item is read before the list goes
+-- source: FR-COMP-047; FINDINGS E1046
+-- expect-output:
+--   numbers: 2460000 of 2460000
+--   members: 2460000 of 2460000
+-- max-rss-mb: 40
+-- max-ms: 30000
+
+module :: main
+
+type Item = Int | String | Char
+
+-- n numbers from place i on, that at place p past 63 bits, a new block of this list alone: it ends at i = n.
+fn :: numbered Int Int Int Int [Int] => [Int]
+      numbered i n p large acc =
+        | i >= n => acc
+        | i == p => numbered (i + 1) n p large (acc :: [large + i])
+        | otherwise => numbered (i + 1) n p large (acc :: [i])
+
+-- n members from place i on: it ends at i = n.
+fn :: membered Int Int Int String [Item] => [Item]
+      membered i n p word acc =
+        | i >= n => acc
+        | otherwise => membered (i + 1) n p word (acc :: [member i p word])
+
+-- The member at place i: a text at place p, characters and numbers by turns at the others.
+fn :: member Int Int String => Item
+      member i p word =
+        | i == p => word
+        | i % 2 == 0 => 'x'
+        | otherwise => i
+
+fn :: length Item => Int
+      length v =  v ->
+        | String s => str len s
+        | Int _ => 0
+        | Char _ => 0
+
+-- Every place of every size up to 40, in turn: it ends past size 40.
+fn :: places numbers Int Int Int Int => Int
+      places numbers n p large s =
+        | n > 40 => s
+        | p >= n => places numbers (n + 1) 0 large s
+        | otherwise =>
+          xs = numbered 0 n p large []
+          one = truth (xs[p] == large + p)
+          places numbers n (p + 1) large (s + one)
+
+fn :: places members Int Int Int Int => Int
+      places members n p k s =
+        | n > 40 => s
+        | p >= n => places members (n + 1) 0 k s
+        | otherwise =>
+          xs = membered 0 n p "text {k}" []
+          one = truth ((length xs[p]) >= 6)
+          places members n (p + 1) k (s + one)
+
+fn :: truth Bool => Int
+      truth True = 1
+      truth False = 0
+
+-- k rounds: they end at k = 0.
+fn :: rounds numbers Int Int => Int
+      rounds numbers 0 s = s
+      rounds numbers k s =  rounds numbers (k - 1) (s + (places numbers 1 0 (4611686018427387904 + k) 0))
+
+fn :: rounds members Int Int => Int
+      rounds members 0 s = s
+      rounds members k s =  rounds members (k - 1) (s + (places members 1 0 k 0))
+
+fn :: main => ()
+      main =
+        k = 3000
+        echo "numbers: {rounds numbers k 0} of {k * 820}"
+        echo "members: {rounds members k 0} of {k * 820}"

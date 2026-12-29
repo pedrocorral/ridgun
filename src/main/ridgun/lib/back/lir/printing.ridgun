@@ -1,0 +1,222 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/lir/printing.ridgun
+-- The text of L: each statement of a function on a line, for `ridgunc dump --stage 9` (07 stage 9).
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: printing
+
+import common.map
+import common.names
+import common.compose
+import common.builtins
+import front.meaning.declare
+import front.meaning.spelling
+import middle.lower.mir
+import back.runtime.entries
+import back.lir.lir
+
+fn :: printed l SymNames (RuntimeSym => String) LFn => String
+      printed l name entry f =  "fn {link text name (lfn_name f)} ({lfn_params f} of {lfn_slots f}{ptrs text (lfn_ptrs f)}{lanes slots text (lfn_lanes f)}{gives text (lfn_gives f)}) = " + (text of tree (lfn_body f) (ss => stmts written name entry ss))
+
+fn :: ptrs text (KeyMap Int ()) => String
+      ptrs text ks =
+        | key map pairs ks == [] => ""
+        | otherwise => (key map pairs ks) fold (acc kb => acc + " p{ptr slot kb}") ", addresses"
+
+fn :: ptr slot (Int, ()) => Int
+      ptr slot (k, _) =  k
+
+fn :: lanes slots text (KeyMap Int (MElem, Int)) => String
+      lanes slots text ks =
+        | key map pairs ks == [] => ""
+        | otherwise => (key map pairs ks) fold (acc kl => acc + " " + (lane slot text kl)) ", lanes"
+
+fn :: lane slot text (Int, (MElem, Int)) => String
+      lane slot text (k, (el, n)) =  "s{k}:{n}x{elem text el}"
+
+-- The lanes a function gives back, when it gives back a group (A189).
+fn :: gives text (Maybe (MElem, Int)) => String
+      gives text g =  g ->
+        | Some (el, n) => ", gives {n}x{elem text el}"
+        | Nothing => ""
+
+-- A function with every link name it holds given by `to`: its own, those it calls and jumps to,
+-- and the addresses its operands take (`names linked`, back/lir/compose).
+fn :: l named (LinkName => LinkName) LFn => LFn
+      l named to f =  (f with lfn_name = to (lfn_name f)) with lfn_body = (lfn_body f) map (s => stmt named to s)
+
+-- A statement with each name of the link in it as `to` gives it.
+fn :: stmt named (LinkName => LinkName) LStmt => LStmt
+      stmt named to s =  s ->
+        | Set n e => Set n (expr named to e)
+        | SetOr k o a b rest => SetOr k o (operand named to a) (operand named to b) (rest map (x => stmt named to x))
+        | Store a v => Store (addr named to a) (operand named to v)
+        | StoreElem el a i v r => StoreElem el (addr named to a) (operand named to i) (operand named to v) r
+        | StoreLanes a v => StoreLanes (addr named to a) (operand named to v)
+        | CallRt k xs r => CallRt k (xs map (x => operand named to x)) r
+        | CallFn l xs r => CallFn (to l) (xs map (x => operand named to x)) r
+        | CallPtr g xs r => CallPtr (operand named to g) (xs map (x => operand named to x)) r
+        | Aside ss => Aside (ss map (x => stmt named to x))
+        | Block b ss => Block b (ss map (x => stmt named to x))
+        | Repeat b ss => Repeat b (ss map (x => stmt named to x))
+        | If c yes no => If (cond named to c) (yes map (x => stmt named to x)) (no map (x => stmt named to x))
+        | Leave b => Leave b
+        | Again b => Again b
+        | Return v => Return (operand named to v)
+        | TailTo l xs => TailTo (to l) (xs map (x => operand named to x))
+        | TailPtr g xs => TailPtr (operand named to g) (xs map (x => operand named to x))
+        | Trap k => Trap k
+        | Fault w => Fault w
+
+-- An expression with each name of the link in it given by `to`.
+fn :: expr named (LinkName => LinkName) LExpr => LExpr
+      expr named to e =  e ->
+        | Plain v => Plain (operand named to v)
+        | Op w a b => Op w (operand named to a) (operand named to b)
+        | Load h a => Load h (addr named to a)
+        | Compared c a b => Compared c (operand named to a) (operand named to b)
+        | LoadElem el a i r => LoadElem el (addr named to a) (operand named to i) r
+        | Scalar o n s a b => Scalar o n s (operand named to a) (operand named to b)
+        | OnReals r a b => OnReals r (operand named to a) (operand named to b)
+        | RecordHere => RecordHere
+        | KindsOf a w => KindsOf (operand named to a) w
+        | FrameBlock n => FrameBlock n
+        | OnLanes o xs => OnLanes o (xs map (x => operand named to x))
+
+fn :: cond named (LinkName => LinkName) LCond => LCond
+      cond named to (Cond c a b) =  Cond c (operand named to a) (operand named to b)
+
+fn :: addr named (LinkName => LinkName) LAddr => LAddr
+      addr named to (LAddr v k) =  LAddr (operand named to v) k
+
+fn :: operand named (LinkName => LinkName) LOperand => LOperand
+      operand named to v =  v ->
+        | FromSlot n => FromSlot n
+        | Imm k => Imm k
+        | AddrOf l => AddrOf (to l)
+
+-- What a list of statements is written as, with the lists inside it in their places (`text of tree`).
+fn :: stmts written SymNames (RuntimeSym => String) [LStmt] => [TextPart [LStmt]]
+      stmts written name entry ss =  spelt between "; " (ss map (s => stmt written name entry s))
+
+-- A statement as text, in the parts that are spelt and the statements inside it.
+fn :: stmt written SymNames (RuntimeSym => String) LStmt => [TextPart [LStmt]]
+      stmt written name entry s =  s ->
+        | Aside ss => [Spelt "aside (", Inside ss, Spelt ")"]
+        | Block l ss => [Spelt "block {label word l} (", Inside ss, Spelt ")"]
+        | Repeat l ss => [Spelt "repeat {label word l} (", Inside ss, Spelt ")"]
+        | If c yes no => [Spelt "if {cond text name c} (", Inside yes, Spelt ") else (", Inside no, Spelt ")"]
+        | Set k e => [Spelt "s{k} = {expr text name e}"]
+        | SetOr k o a b rest => [Spelt "s{k} = {word op text (fit op o)} {operand text name a} {operand text name b}, or (", Inside rest, Spelt ")"]
+        | Store a v => [Spelt "{addr text name a} := {operand text name v}"]
+        | StoreElem el a i v r => [Spelt "{elem addr text name a i} := {elem text el} {operand text name v}{reach text r}"]
+        | StoreLanes a v => [Spelt "{addr text name a} := lanes {operand text name v}"]
+        | CallRt e xs r => [Spelt "{result text r}rt {entry e} [{operands text name xs}]"]
+        | CallFn l xs r => [Spelt "{result text r}call {link text name l} [{operands text name xs}]"]
+        | CallPtr g xs r => [Spelt "{result text r}call at {operand text name g} [{operands text name xs}]"]
+        | Leave l => [Spelt "leave {label word l}"]
+        | Again l => [Spelt "again {label word l}"]
+        | Return v => [Spelt "return {operand text name v}"]
+        | TailTo l xs => [Spelt "tail {link text name l} [{operands text name xs}]"]
+        | TailPtr g xs => [Spelt "tail ptr {operand text name g} [{operands text name xs}]"]
+        | Trap k => [Spelt "trap {k}"]
+        | Fault t => [Spelt "fault ({t})"]
+
+fn :: result text (Maybe Int) => String
+      result text (Some k) =  "s{k} = "
+      result text Nothing =  ""
+
+fn :: label word LLabel => String
+      label word (LLabel k) =  "b{k}"
+
+fn :: operands text SymNames [LOperand] => String
+      operands text name xs =  str join (xs map (x => operand text name x)) " "
+
+fn :: operand text SymNames LOperand => String
+      operand text name x =  x ->
+        | FromSlot k => "s{k}"
+        | Imm n => "{n}"
+        | AddrOf l => "&{link text name l}"
+
+fn :: addr text SymNames LAddr => String
+      addr text name (LAddr base off) =  "[{operand text name base} + {off}]"
+
+-- The blocks an element read or written may lie in: the output whose block it is in, then those whose blocks it is not in.
+fn :: reach text Reach => String
+      reach text (Reach inside others) =  str join (((maybe list inside) map (k => " in {k}")) :: (others map (k => " not {k}"))) ""
+
+-- The place of an element: its address, then the index of the element past it when one is given.
+fn :: elem addr text SymNames LAddr LOperand => String
+      elem addr text name a i =
+        | i == (Imm 0) => addr text name a
+        | otherwise => "{addr text name a}[{operand text name i}]"
+
+-- An expression, as `ridgunc dump` writes it.
+fn :: expr text SymNames LExpr => String
+      expr text name e =  e ->
+        | Plain x => operand text name x
+        | Op o a b => "{word op text o} {operand text name a} {operand text name b}"
+        | Load (Fixed EveryValue) a => "fixed {addr text name a}"
+        | Load (Fixed AfterTest) a => "fixed tested {addr text name a}"
+        | Load (Changing EveryValue) a => addr text name a
+        | Load (Changing AfterTest) a => "tested {addr text name a}"
+        | Load (Shared EveryValue) a => "shared {addr text name a}"
+        | Load (Shared AfterTest) a => "shared tested {addr text name a}"
+        | Compared c a b => "{operand text name a} {cond op text c} {operand text name b}"
+        | LoadElem el a i r => "{elem text el} {elem addr text name a i}{reach text r}"
+        | Scalar o n s a b => "{scalar op text o} {elem text (ElemWord n s)} {operand text name a} {operand text name b}"
+        | OnReals r a b => "{scalar op text (real scalar r)} {elem text ElemReal} {operand text name a} {operand text name b}"
+        | RecordHere => "record here"
+        | KindsOf a w => "kinds of {operand text name a} word {w}"
+        | FrameBlock n => "frame block {n}"
+        | OnLanes o xs => "lanes {lane op text o} [{operands text name xs}]"
+
+fn :: cond text SymNames LCond => String
+      cond text name (Cond c a b) =  "{operand text name a} {cond op text c} {operand text name b}"
+
+fn :: word op text WordOp => String
+      word op text o =  o ->
+        | Add => "add"
+        | Sub => "sub"
+        | Mul => "mul"
+        | BitAnd => "and"
+        | BitOr => "or"
+        | BitXor => "xor"
+        | ShiftLeft => "shl"
+        | ShiftRight => "shr"
+        | ShiftRightSigned => "sar"
+        | Quot => "quot"
+        | Rem => "rem"
+
+-- The row of the table an operation on Reals is.
+fn :: real scalar RealRow => ScalarOp
+      real scalar r =  r ->
+        | RealAdd => SAdd
+        | RealSub => SSub
+        | RealMul => SMul
+        | RealDiv => SDiv
+        | RealOrder k => SOrder k
+
+fn :: cond op text CondOp => String
+      cond op text c =  c ->
+        | IsEq => "=="
+        | IsNe => "!="
+        | IsLt => "<"
+        | IsLe => "<="
+        | IsGt => ">"
+        | IsGe => ">="
+        | IsBelow => "<u"
+
+fn :: pool text SymNames PoolItem => String
+      pool text name p =  p ->
+        | PoolValue h m => "block {h} code {link text name (ClosureLink m 0)}"
+        | PoolText t => "text {str len t} bytes"
+        | PoolReal r => "real {r}"
+        | PoolNumber n => "number {n}"
+        | PoolForm k ms => "form name pool{k} marks [" + (str join (ms map (m => "{m}")) " ") + "]"
+        | PoolCtor h k => "block {h} form pool{k}"
+
+-- The text of L: every function, then the pool, an entry a line.
+fn :: words text SymNames (RuntimeSym => String) Words => String
+      words text name entry ws =  str join (((words_fns ws) map (f => printed l name entry f)) :: ((words_pool ws) map (ki => "pool{place index ki} = {pool text name (place item ki)}"))) (char from code 10)

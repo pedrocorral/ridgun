@@ -15,9 +15,11 @@ import common.span
 import common.map
 import common.compose
 import common.builtins
+import common.diag
 import front.meaning.types
 import front.meaning.symbols
 import front.meaning.declare
+import front.meaning.template
 
 -- ── Symbols ───────────────────────────────────────────────────
 
@@ -43,12 +45,6 @@ fn :: sym spelled SymNames Sym => String
 fn :: words spelled [String] Decl => String
       words spelled [] d =  row spelling [] (decl_written d)
       words spelled ws _ =  str join ws " "
-
--- The spelling of a row: its template; a row no name reaches has none, and prints the spelling the
--- registry writes for it (`text_join`).
-fn :: row spelling [Slot] Written => String
-      row spelling [] (WrittenRow b) =  bi_name b
-      row spelling words _ =  slots as text words
 
 -- Where a symbol is declared; nowhere for one no row declares.
 fn :: sym place SymNames Sym => Span
@@ -159,3 +155,11 @@ fn :: set text Namer (Int, [Type]) => String
 fn :: rest texts Namer (Maybe Type) => [String]
       rest texts _ Nothing =  []
       rest texts name (Some t) =  [(arg text name t) + "..."]
+
+-- What a reading ends on, by its names: one, or those declared alike.
+fn :: end named Trie SymNames TrieEnd => String
+      end named t names e =  some listed (seen ends t e) (p => sym spelled names (placed_sym p)) " / "
+
+-- A function as a diagnostic says what it stands in.
+fn :: written holder SymNames Sym => String
+      written holder named s =  "function '{sym spelled named s}'"

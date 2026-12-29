@@ -15,11 +15,11 @@ module :: core
 import common.id
 import common.span
 import common.map
-import common.names
 import common.diag
 import common.compose
 import common.builtins
 import front.meaning.types
+import front.read.surface
 
 -- A function: its symbol, its parameters, its body, the number of its locals, and the place where
 -- each local is bound, by its number (`place key`: a word written, or the place stage 4 made it at), so
@@ -47,7 +47,33 @@ type NExpr = nx_at: Span, nx_id: Int, nx_is: NKind
 -- value of the new local of such a statement in the answers that name no value: what the statement does,
 -- and the local holds nothing. `NError`: what could not be read, said in
 -- a diagnostic where it was found.
-type NKind = NLit Literal | NVar Local | NRef Callee | NCall Callee [NExpr] | NApply NExpr [NExpr] | NLambda [NPat] NExpr | NLet NPat NExpr NExpr | NLetMut Local NExpr NExpr | NSet Local NExpr | NThen NExpr NExpr | NMatch [NExpr] [NArm] | NPar [NBind] NExpr | NTuple [NExpr] | NList [NExpr] | NUpdate NExpr [NField] | NFieldOf NExpr FieldRef | NFieldSet NExpr FieldRef NExpr | NRead NExpr [NAxis] | NWrite NExpr [NAxis] NExpr | NTensor TensorForm [NExpr] | NDiscard NExpr | NScope ScopeKind NExpr NExpr | NWidth NExpr Type | NIndexed [Int] NExpr | NByType Held [Local] Meaning Meaning | NDone NExpr | NError
+type NKind = NLit Literal
+           | NVar Local
+           | NRef Callee
+           | NCall Callee [NExpr]
+           | NApply NExpr [NExpr]
+           | NLambda [NPat] NExpr
+           | NLet NPat NExpr NExpr
+           | NLetMut Local NExpr NExpr
+           | NSet Local NExpr
+           | NThen NExpr NExpr
+           | NMatch [NExpr] [NArm]
+           | NPar [NBind] NExpr
+           | NTuple [NExpr]
+           | NList [NExpr]
+           | NUpdate NExpr [NField]
+           | NFieldOf NExpr FieldRef
+           | NFieldSet NExpr FieldRef NExpr
+           | NRead NExpr [NAxis]
+           | NWrite NExpr [NAxis] NExpr
+           | NTensor TensorForm [NExpr]
+           | NDiscard NExpr
+           | NScope ScopeKind NExpr NExpr
+           | NWidth NExpr Type
+           | NIndexed [Int] NExpr
+           | NByType Held [Local] Meaning Meaning
+           | NDone NExpr
+           | NError
 
 -- What a question of the types asks of a local: whether it holds a tensor, or nothing, its statement
 -- having named no value (`NDone`).
@@ -61,25 +87,6 @@ type Meaning = mg_node: NExpr, mg_said: [Diag]
 -- (`LitRaw`) of one character is a `Char` or a `String`, as its type says: stage 5 writes which in T,
 -- the character by its number in Unicode (`LitChar`) or the text (`LitText`), so T holds no `LitRaw`.
 type Literal = LitInt Int | LitReal String | LitRaw String | LitText String | LitChar Int
-
--- The number in Unicode of the one character a text is, when its bytes are that character in UTF-8
--- (FR-COMP-020 point 6 writes `Tensor[Char * 8 * 8] with '.'`; spec: a `String` is a sequence of `Char`).
-fn :: one character String => Maybe Int
-      one character t =  (text bytes (bytes taken t 0 4)) ->
-        | (b:bs) =>
-          n = bs fold (acc x => acc * 64 + (x % 64)) (lead bits b)
-          | (char from code n) == t => Some n
-          | otherwise => Nothing
-        | [] => Nothing
-
--- The bits of the number in the first byte: all those of a byte alone, those after its marks in a byte
--- others follow. Each of these has six bits more, and a character has four bytes at most.
-fn :: lead bits Int => Int
-      lead bits b =
-        | b < 128 => b
-        | b < 224 => b % 32
-        | b < 240 => b % 16
-        | otherwise => b % 8
 
 -- A name one declaration has, or the declarations a name shares (stage 5 chooses by types).
 type Callee = CallOne Sym | CallAmong [Sym]
@@ -132,7 +139,16 @@ type NPat = np_at: Span, np_is: PKind
 -- `PTensor`: a shape pattern (FR-COMP-020): which tensor, the type of its elements as written, a
 -- pattern for each dimension written (ASSUMPTIONS A102, A103). `PError`: a pattern said, with the
 -- patterns of the parts read after it, whose names stand bound.
-type PKind = PWild | PBind Local | PLit Literal | PCtor Callee [NPat] | PTuple [NPat] | PCons NPat NPat | PEmpty | PAs Local NPat | PTensor Sym Type [NPat] | PError [NPat]
+type PKind = PWild
+           | PBind Local
+           | PLit Literal
+           | PCtor Callee [NPat]
+           | PTuple [NPat]
+           | PCons NPat NPat
+           | PEmpty
+           | PAs Local NPat
+           | PTensor Sym Type [NPat]
+           | PError [NPat]
 
 -- ── The walk of N (03 §9) ──
 -- `n kids`: the direct children of a node, in the order they are evaluated; `n map kids`: the node
@@ -151,6 +167,7 @@ fn :: wild patterns Span Int [NPat] => [NPat]
         | n <= 0 => acc
         | otherwise => wild patterns at (n - 1) ([NPat at PWild] :: acc)
 
+-- The expressions right under an expression.
 fn :: n kids NExpr => [NExpr]
       n kids (NExpr _ _ k) =  k ->
         | NLit _ => []
@@ -222,26 +239,27 @@ fn :: callee syms Callee => [Int]
 fn :: n map kids NExpr (NExpr => NExpr) => NExpr
       n map kids (NExpr at id k) f =  NExpr at id (n map kind k f)
 
+-- An expression with `f` done to each one right under it.
 fn :: n map kind NKind (NExpr => NExpr) => NKind
       n map kind k f =  k ->
         | NLit l => NLit l
         | NVar l => NVar l
         | NRef c => NRef c
-        | NCall c args => NCall c (n map all args f [])
-        | NApply g args => NApply (f g) (n map all args f [])
+        | NCall c args => NCall c (args map f)
+        | NApply g args => NApply (f g) (args map f)
         | NLambda ps b => NLambda ps (f b)
         | NLet p v rest => NLet p (f v) (f rest)
         | NLetMut l v rest => NLetMut l (f v) (f rest)
         | NSet l v => NSet l (f v)
         | NThen a b => NThen (f a) (f b)
-        | NMatch es arms => NMatch (n map all es f []) (n map arms arms f [])
+        | NMatch es arms => NMatch (es map f) (n map arms arms f [])
         | NPar binds r => NPar (n map binds binds f []) (f r)
-        | NTuple es => NTuple (n map all es f [])
-        | NList es => NList (n map all es f [])
+        | NTuple es => NTuple (es map f)
+        | NList es => NList (es map f)
         | NUpdate r fields => NUpdate (f r) (n map fields fields f [])
         | NFieldOf r fr => NFieldOf (f r) fr
         | NFieldSet r fr v => NFieldSet (f r) fr (f v)
-        | NTensor form parts => NTensor form (n map all parts f [])
+        | NTensor form parts => NTensor form (parts map f)
         | NRead t axes => NRead (f t) (axes map (x => n map axis x f))
         | NWrite t axes v => NWrite (f t) (axes map (x => n map axis x f)) (f v)
         | NDiscard e => NDiscard (f e)
@@ -257,10 +275,6 @@ fn :: n map axis NAxis (NExpr => NExpr) => NAxis
       n map axis (AxisKept l (Some r)) f =  AxisKept l (Some (NRange (f (range_from r)) (f (range_to r))))
       n map axis (AxisKept l Nothing) _ =  AxisKept l Nothing
       n map axis (AxisNamed lt e) f =  AxisNamed lt (f e)
-
-fn :: n map all [NExpr] (NExpr => NExpr) [NExpr] => [NExpr]
-      n map all [] _ acc =  list reverse acc
-      n map all (x:xs) f acc =  n map all xs f ([f x] :: acc)
 
 fn :: n map arms [NArm] (NExpr => NExpr) [NArm] => [NArm]
       n map arms [] _ acc =  list reverse acc
@@ -356,6 +370,7 @@ fn :: number node NExpr Numbering => NExpr Numbering
         nk, fin = number kind k (st with num_nodes = id + 1)
         (NExpr at id nk, fin)
 
+-- An expression with its locals numbered from 0 in the order they are met, for two readings to be compared.
 fn :: number kind NKind Numbering => NKind Numbering
       number kind (NLit l) st =  (NLit l, st)
       number kind (NVar l) st =
@@ -457,6 +472,7 @@ fn :: number nodes [NExpr] Numbering [NExpr] => [NExpr] Numbering
         n, af = number node e st
         number nodes es af ([n] :: acc)
 
+-- The axes of a read or a write with the locals in them numbered so.
 fn :: number axes [NAxis] Numbering [NAxis] => [NAxis] Numbering
       number axes [] st acc =  (list reverse acc, st)
       number axes ((AxisAt e):xs) st acc =
@@ -552,6 +568,7 @@ fn :: number pats [NPat] Numbering [NPat] => [NPat] Numbering
         np, af = number pat p st
         number pats ps af ([np] :: acc)
 
+-- A pattern with its locals numbered so.
 fn :: number pat NPat Numbering => NPat Numbering
       number pat (NPat at PWild) st =  (NPat at PWild, st)
       number pat (NPat at (PBind l)) st =
@@ -579,3 +596,96 @@ fn :: number pat NPat Numbering => NPat Numbering
       number pat (NPat at (PError ps)) st =
         nps, af = number pats ps st []
         (NPat at (PError nps), af)
+
+-- What a call takes in the source, from its head, whose span is given, to its last operand.
+fn :: spans from Span [NExpr] => Span
+      spans from head [] =  head
+      spans from head (v:vs) =  place from head to (nx_at (last among v vs))
+
+-- From the first of the values to the last; `at` where there is none.
+fn :: spans of [NExpr] Span => Span
+      spans of [] at =  at
+      spans of (v:vs) _ =  place from (nx_at v) to (nx_at (last among v vs))
+
+fn :: top pats NExpr => [(Int, NPat)]
+      top pats n =  with numbers (bound pats n) 1 []
+
+-- Patterns side by side, the first numbered k, each after all the parts of the one before.
+fn :: with numbers [NPat] Int [(Int, NPat)] => [(Int, NPat)]
+      with numbers [] _ acc =  list reverse acc
+      with numbers (p:ps) k acc =  with numbers ps (k + (pat size p)) ([(k, p)] :: acc)
+
+fn :: pat size NPat => Int
+      pat size p =  (pattern kids p) fold (acc x => acc + (pat size x)) 1
+
+-- The patterns an expression binds itself.
+fn :: bound pats NExpr => [NPat]
+      bound pats (NExpr _ _ k) =  k ->
+        | NLambda ps _ => ps
+        | NLet p _ _ => [p]
+        | NMatch _ arms => arms fold (acc a => acc :: (flat (narm_ways a))) []
+        | NPar binds _ => binds map (b => nbind_pat b)
+        | NLit _ => []
+        | NVar _ => []
+        | NRef _ => []
+        | NCall _ _ => []
+        | NApply _ _ => []
+        | NLetMut _ _ _ => []
+        | NSet _ _ => []
+        | NThen _ _ => []
+        | NTuple _ => []
+        | NList _ => []
+        | NUpdate _ _ => []
+        | NFieldOf _ _ => []
+        | NFieldSet _ _ _ => []
+        | NRead _ _ => []
+        | NWrite _ _ _ => []
+        | NTensor _ _ => []
+        | NDiscard _ => []
+        | NScope _ _ _ => []
+        | NWidth _ _ => []
+        | NIndexed _ _ => []
+        | NByType _ _ _ _ => []
+        | NDone _ => []
+        | NError => []
+
+fn :: literal written Literal => String
+      literal written (LitInt n) =  int to str n
+      literal written (LitReal r) =  r
+      literal written (LitRaw r) =  "'" + r + "'"
+      literal written (LitChar c) =  "'" + (char from code c) + "'"
+      literal written (LitText t) =  "\"" + t + "\""
+
+-- The type of a node. A variable read has the type of its local: they are one unknown, so nothing
+-- has to say that they are equal, and what does not fit is said at the use, by what asks it there.
+fn :: node type NExpr => Type
+      node type n =  (nx_is n) ->
+        | NVar l => local type l
+        | otherwise => TMeta (At (nx_id n) 0)
+
+-- The symbols a callee may be: one, or those among which the scope did not choose.
+fn :: callee candidates Callee => [Sym]
+      callee candidates (CallOne s) =  [s]
+      callee candidates (CallAmong ss) =  ss
+
+-- The step k at the place p, then the rest.
+fn :: then done SExpr NKind NExpr => NExpr
+      then done p k rest =  NExpr (sx_at p) 0 (NThen (NExpr (sx_at p) 0 k) rest)
+
+fn :: is given (Maybe Meaning) => Bool
+      is given (Some _) =  True
+      is given Nothing =  False
+
+-- A tensor made of the values es, by the form given; what was said of its shape stands where it could not be read.
+fn :: made of (Sym Type => TensorForm) (Maybe (Sym, Type)) [NExpr] Span => NExpr
+      made of form (Some (s, e)) es at =  NExpr at 0 (NTensor (form s e) es)
+      made of _ Nothing _ at =  NExpr at 0 NError
+
+-- Each pattern with its value, one after another.
+fn :: par binds [NPat] [NExpr] [NBind] => [NBind]
+      par binds (p:ps) (v:vs) acc =  par binds ps vs ([NBind p v] :: acc)
+      par binds _ _ acc =  list reverse acc
+
+-- The functions whose bodies are read, by the number of their symbol.
+fn :: bodies read [NFn] => KeyMap Int ()
+      bodies read fs =  fs fold (m f => key map put m (sym number (nfn_sym f)) ()) MapEmpty

@@ -4,9 +4,11 @@
 -- aspect: result, speed, neighbours, context
 -- What the words of a function are worth (back/lir/settled): statements of L in, statements out.
 -- ============================================================
+import back.runtime.entries
 import common.compose
 import common.map
 import common.builtins
+import common.binary
 import middle.lower.mir
 import back.lir.lir
 import back.lir.settled
@@ -43,14 +45,14 @@ fn :: main => ()
         e5 = check (left by 1 quartered == [op at 2 Rem s0 (Imm 4), Return s2]) "a divisor written is not asked whether it is 0"
         counted = [Set 1 (Plain (Imm 0)), Repeat (LLabel 1) [If (Cond IsGe s1 s0) [Return s1] [], op at 1 Add s1 one, Again (LLabel 1)]]
         e6 = check (left by 1 counted == counted) "what a repeat sets is unknown from its start"
-        e7 = check (left by 2 [op at 2 ShiftLeft s1 (Imm 3), op at 3 Add s0 s2, Set 4 (Load (Changing EveryValue) (LAddr s3 16)), Return (FromSlot 4)] == [Set 4 (LoadElem (ElemWord 8 False) (LAddr s0 16) s1 AnyBlock), Return (FromSlot 4)]) "a word at an address made of another and an index is read at the two"
+        e7 = check (left by 2 [op at 2 ShiftLeft s1 (Imm 3), op at 3 Add s0 s2, Set 4 (Load (Changing EveryValue) (LAddr s3 16)), Return (FromSlot 4)] == [Set 4 (LoadElem (ElemWord 8 False) (LAddr s0 16) s1 (any block)), Return (FromSlot 4)]) "a word at an address made of another and an index is read at the two"
         e8 = check (left by 2 [Set 2 (Plain (Imm 0)), Repeat (LLabel 1) [op at 3 ShiftLeft s1 (Imm 3), op at 2 Add s2 s3, If (Cond IsGe s2 s0) [Return s2] [], Again (LLabel 1)]] == [Set 2 (Plain (Imm 0)), op at 9 ShiftLeft s1 (Imm 3), Repeat (LLabel 1) [op at 2 Add s2 (FromSlot 9), If (Cond IsGe s2 s0) [Return s2] [], Again (LLabel 1)]]) "an operation on what a repeat does not set is done before it"
         e9 = check (left by 1 [op at 2 Add s0 one, Set 0 (Plain (Imm 5)), op at 3 Add s2 one, Store (LAddr s3 0) s0, Return s3] == [op at 2 Add s0 one, op at 3 Add s2 one, Store (LAddr s3 0) (Imm 5), Return s3]) "a value whose slot was set again is not read there"
         masked = op at 1 BitAnd s0 (Imm 15)
         e10 = check (left by 1 [masked, If (Cond IsBelow s1 (Imm 16)) [] [Trap 0], Return s1] == [masked, Return s1]) "a place below the size by its bits is not asked"
         doubtful = [rest, If (Cond IsBelow s1 (Imm 4)) [] [Trap 0], Return s1]
         e11 = check (left by 1 doubtful == doubtful) "the rest of a number that may be below 0 is asked"
-        e12 = check (left by 1 [op at 1 Add s0 one, op at 1 Add s1 one, CallRt 3 [s0] (Some 2), Return s0] == [CallRt 3 [s0] (Some 2), Return s0]) "a slot nothing needs is not set; a call is made"
+        e12 = check (left by 1 [op at 1 Add s0 one, op at 1 Add s1 one, CallRt (EntryAt 3) [s0] (Some 2), Return s0] == [CallRt (EntryAt 3) [s0] (Some 2), Return s0]) "a slot nothing needs is not set; a call is made"
         e13 = check (left by 2 [If (Cond IsEq s0 one) [Set 2 (Plain (Imm 7))] [Set 2 (Plain s1)], Return s2] == [If (Cond IsEq s0 one) [Set 2 (Plain (Imm 7))] [Set 2 (Plain s1)], Return s2]) "a slot two arms set differently is worth neither after them"
         round = (ss => [Repeat (LLabel 2) (ss :: [If (Cond IsGe s2 s0) [Return s2] [], Again (LLabel 2)])])
         nested = [Set 2 (Plain (Imm 0)), Repeat (LLabel 1) ([Store (LAddr s0 0) s2] :: (round [op at 3 ShiftLeft s1 (Imm 3), op at 2 Add s2 s3]))]
@@ -79,10 +81,10 @@ fn :: main => ()
         e23 = check (list len crossed == 50 and list every crossed (pks => place item pks == [2])) "of 50 choices, each in the one before, only the slot read after them all crosses their ends"
         lowbyte = op at 1 BitAnd s0 (Imm 255)
         e24 = check (left by 1 [lowbyte, SetOr 2 SumOf s1 (Imm 5) [Trap 0], Return s2] == [lowbyte, op at 2 Add s1 (Imm 5), Return s2]) "a sum of two numbers whose ends are known to fit is the operation alone"
-        unsure = [SetOr 2 SumOf s0 s1 [CallRt 3 [s0, s1] (Some 2)], Return s2]
+        unsure = [SetOr 2 SumOf s0 s1 [CallRt (EntryAt 3) [s0, s1] (Some 2)], Return s2]
         e25 = check (left by 2 unsure == unsure) "one of two words nothing is known of keeps what runs when it does not fit"
-        followed = [Set 3 (Plain s0), SetOr 2 DiffOf s3 one [CallRt 3 [s3, one] (Some 2)], Store (LAddr s1 0) s2, Return s2]
-        e26 = check (left by 2 followed == [SetOr 2 DiffOf s0 one [CallRt 3 [s0, one] (Some 2)], Store (LAddr s1 0) s2, Return s2]) "its operands, inside what runs then too, are read where their values lie, and the slot it sets is of no known worth after it"
+        followed = [Set 3 (Plain s0), SetOr 2 DiffOf s3 one [CallRt (EntryAt 3) [s3, one] (Some 2)], Store (LAddr s1 0) s2, Return s2]
+        e26 = check (left by 2 followed == [SetOr 2 DiffOf s0 one [CallRt (EntryAt 3) [s0, one] (Some 2)], Store (LAddr s1 0) s2, Return s2]) "its operands, inside what runs then too, are read where their values lie, and the slot it sets is of no known worth after it"
         renamed = [Set 3 (Plain (Imm 4)), SetOr 2 ProductOf s0 s1 [Set 3 (Plain (Imm 9)), Set 2 (Plain s3)], Return s3]
         e27 = check (left by 2 renamed == [Set 3 (Plain (Imm 4)), SetOr 2 ProductOf s0 s1 [Set 3 (Plain (Imm 9)), Set 2 (Plain (Imm 9))], Return s3]) "what is known of a slot in what runs then is read there, and is not known after it"
         asides = [Set 2 (Plain (Imm 0)), Repeat (LLabel 1) [If (Cond IsEq s2 (Imm 7)) [Aside [op at 3 ShiftLeft s1 (Imm 3), Store (LAddr s0 0) s3]] [], op at 2 Add s2 one, If (Cond IsGe s2 s0) [Return s2] [], Again (LLabel 1)]]

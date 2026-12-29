@@ -1,0 +1,368 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/piecing.ridgun
+-- The pieces of a row and of a pattern (10 §2): a row cut at its marks and at its pipes, the parts of a run, how a statement, a pipe and the left
+-- of `=` are written, and the names a pattern binds as it is read. Each function takes one of these or gives one; the leaves of the stage read them.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: piecing
+
+import common.id
+import common.span
+import common.map
+import common.diag
+import common.compose
+import common.builtins
+import front.read.surface
+import front.meaning.declare
+import front.meaning.template
+import front.meaning.core
+import front.meaning.locals
+import front.meaning.results
+
+-- A row cut at the marks of its operators: a run of items with no such mark between them, or the
+-- operator of a mark and where it is written.
+type RowPiece = Run [SExpr] | Marked Operator Span
+
+-- A row cut at its pipes: the pieces before the first, then each pipe with the pieces after it, up
+-- to the next.
+type Piped = piped_first: [RowPiece], piped_after: [(Span, [RowPiece])]
+
+-- An operand already read, or an operator, in the order of the row: what `join operators` joins.
+-- `Suffix`: an operator written after its operand with the type after it, read (`as U8`), as what it
+-- makes of its operand.
+type Joined A = Operand Span A | Oper Operator Span | Suffix Operator Span (A => A)
+
+-- A part of a run: an item as written, in S; or a value already read, in N: the one a pipe gives, or any other (the head
+-- read before the rest of its segment, the value a mask makes).
+type Part = InS SExpr | InPipe NExpr | InN NExpr
+
+-- What follows a pipe: a call the value enters, a word the value is bound to, a drop, or options
+-- matched against the value.
+type PipeForm = Into | Bind SExpr | Drop | Alternatives [SArm]
+
+-- A statement of a block: a value bound to a pattern (`v = e`), a value given, or a value whose row
+-- ends in a pipe to one item, which `pipe form` says is bound to it or is a call (`e -> v`): the row
+-- before that pipe, the pieces after it, the whole statement.
+type Statement = Binds SExpr SExpr | Gives SExpr | EndsInPipe SExpr [RowPiece] SExpr
+
+-- The value of a head: a call of its callee with the operands of its holes, or its first part.
+type Called = Calls Callee [NExpr] | Valued NExpr
+
+-- The items of a row, cut at each mark the table of operators has; a mark it has not (`||map`, a
+-- word of a name written with marks) stays an item of its run. `marks`: the table of marks by
+-- number, as the lexer numbered them.
+fn :: cut at marks [SExpr] (KeyMap Int String) => Out Saying [RowPiece]
+      cut at marks items marks =  pieces of items marks [] []
+
+fn :: pieces of [SExpr] (KeyMap Int String) [SExpr] [RowPiece] => Out Saying [RowPiece]
+      pieces of [] _ run acc =  plain (list reverse (run piece run acc))
+      pieces of (e:es) marks run acc =  (mark number e) ->
+        | Some k => (key map find marks k) ->
+          | Some w => (operator spelled w) ->
+            | Some o => pieces of es marks [] ([Marked o (sx_at e)] :: (run piece run acc))
+            | Nothing => pieces of es marks ([e] :: run) acc
+          | Nothing => says [ice "reader" (sx_at e) "a mark of a row is not in the table of marks"] []
+        | Nothing => pieces of es marks ([e] :: run) acc
+
+fn :: run piece [SExpr] [RowPiece] => [RowPiece]
+      run piece [] acc =  acc
+      run piece run acc =  [Run (list reverse run)] :: acc
+
+-- A mark of `sign marks` written against the number after it is the sign of that number (`-1`), as
+-- the language writes a negative number: at the front of a row or after an operator (`x + -2`), and
+-- after an operand it does not touch (`low -3`, `f x -1`), where the number joins the run before it.
+-- Else it is the operator (`x - 1`, `x-1`). `LMinInt`, 9223372036854775808, is a number only so.
+fn :: signed numbers [RowPiece] => [RowPiece]
+      signed numbers ps =  list reverse (signed from ps [])
+
+fn :: signed from [RowPiece] [RowPiece] => [RowPiece]
+      signed from [] acc =  acc
+      signed from ((Marked o sp):ps) acc =  signed mark o sp ps acc
+      signed from ((Run xs):ps) acc =  signed from ps ([Run xs] :: acc)
+
+-- A mark before a run: the sign of its number, or the mark.
+fn :: signed mark Operator Span [RowPiece] [RowPiece] => [RowPiece]
+      signed mark o sp ((Run xs):ps) acc =  (negative first o sp xs, signs here sp acc) ->
+        | (Some run, True) => signed from ps (joined run run acc)
+        | otherwise => signed from ps ([Run xs, Marked o sp] :: acc)
+      signed mark o sp ps acc =  signed from ps ([Marked o sp] :: acc)
+
+-- Whether a mark at `sp` may be a sign: at the front, after an operator, or after an operand it does
+-- not touch. `acc`: the pieces before it, the last first.
+fn :: signs here Span [RowPiece] => Bool
+      signs here sp ((Run (x:rest)):_) =  (span_to (sx_at (last among x rest))) != (span_from sp)
+      signs here _ _ =  True
+
+-- The run of the number, joined to the run before it when an operand stands there.
+fn :: joined run [SExpr] [RowPiece] => [RowPiece]
+      joined run run ((Run xs):acc) =  [Run (xs :: run)] :: acc
+      joined run run acc =  [Run run] :: acc
+
+-- The pieces of a row told apart at the marks of the operator that joins as the pipe, the lowest:
+-- what is before the first pipe, and what each pipe gives its form to (FR-COMP-014 point 3, `pipe
+-- form`). A pipe with nothing before it or after it is said there.
+fn :: pipe pieces [RowPiece] => Out Saying Piped
+      pipe pieces ps =  piped of ps [] -> said sides
+
+fn :: piped of [RowPiece] [RowPiece] => Piped
+      piped of [] cur =  Piped (list reverse cur) []
+      piped of ((Marked o sp):ps) cur =
+        | is pipe o => Piped (list reverse cur) (afters of ps sp [] [])
+        | otherwise => piped of ps ([Marked o sp] :: cur)
+      piped of ((Run xs):ps) cur =  piped of ps ([Run xs] :: cur)
+
+fn :: afters of [RowPiece] Span [RowPiece] [(Span, [RowPiece])] => [(Span, [RowPiece])]
+      afters of [] at cur acc =  list reverse ([(at, list reverse cur)] :: acc)
+      afters of ((Marked o sp):ps) at cur acc =
+        | is pipe o => afters of ps sp [] ([(at, list reverse cur)] :: acc)
+        | otherwise => afters of ps at ([Marked o sp] :: cur) acc
+      afters of ((Run xs):ps) at cur acc =  afters of ps at ([Run xs] :: cur) acc
+
+fn :: is pipe Operator => Bool
+      is pipe o =  (op_join o) == JoinPipe
+
+-- A side of a pipe with no piece, said at the pipe.
+fn :: said sides Piped => Out Saying Piped
+      said sides p =  says ((first side (piped_first p) (piped_after p)) :: ((piped_after p) fold (acc a => acc :: (after side a)) [])) p
+
+fn :: first side [RowPiece] [(Span, [RowPiece])] => [Diag]
+      first side [] ((sp, _):_) =  [error at ErrSyntax sp "" "nothing stands before this pipe: `->` gives the value on its left to what follows it"]
+      first side _ _ =  []
+
+fn :: after side (Span, [RowPiece]) => [Diag]
+      after side (sp, []) =  [error at ErrSyntax sp "" "nothing stands after this pipe: `->` gives the value on its left to what follows it"]
+      after side _ =  []
+
+-- What follows a pipe, the one home of FR-COMP-014 point 3: a list of options is matched against
+-- the value; `()` drops it; a bare word alone (on the line or below) is bound to the value when it is a local or when no
+-- name of the scope takes a value written before it (a template that begins with a hole and that
+-- word, by `takes subject`: a function, an operator, a field); anything else is a call the value
+-- enters. Whether the call would be whole, and whether the word is written again, do not count.
+-- The word bound is the item as written, so `e -> b_ji` is `b_ji = e` (FR-COMP-010 point 2).
+fn :: pipe form [RowPiece] Locals Trie => PipeForm
+      pipe form ((Run (e:[])):[]) ls t =  one after pipe (unwrapped e) ls t
+      pipe form _ _ _ =  Into
+
+fn :: one after pipe SExpr Locals Trie => PipeForm
+      one after pipe e ls t =  (arms written e, unit written e, word item (named whole e) ls) ->
+        | (Some arms, _, _) => Alternatives arms
+        | (_, True, _) => Drop
+        | (_, _, Some (Bare w local)) => word after pipe e w local t
+        | otherwise => Into
+
+fn :: word after pipe SExpr String Bool Trie => PipeForm
+      word after pipe e _ True _ =  Bind e
+      word after pipe e w False t =
+        | takes subject t w => Into
+        | takes piped t w => Into
+        | otherwise => Bind e
+
+fn :: unit written SExpr => Bool
+      unit written (SExpr _ (STuple [])) =  True
+      unit written _ =  False
+
+-- How the left side of `=`, or the word after the last pipe of a line, gives a value its place: a word,
+-- whose reading says what the value does (`giving`); a pattern of new locals; `mut x`, a new local
+-- whose value may change; `x.f`, the field `f` of the record the word `x` reads; elements of a tensor
+-- by an index in parentheses (docs/lang/spec.md, immutable by default; FR-COMP-031, mutable fields).
+type Assign = ToWord String | Fresh | NewMutable String Span | FieldWrite String String Span | ElementWrite SExpr | MutableSubscript SExpr
+
+-- What the left of `=` asks for: a name bound, a name made anew, a field, an element.
+fn :: assign form SExpr Locals => Assign
+      assign form p ls =  (mutable named p, mutable sub p, lone spelled p, dotted pieces (unwrapped p), index written (unwrapped p)) ->
+        | (Some (w, at), _, _, _, _) => NewMutable w at
+        | (_, Some e, _, _, _) => MutableSubscript e
+        | (_, _, Some w, _, _) => ToWord w
+        | (_, _, _, Some (a:(f:[])), _) and has local ls a => FieldWrite a f (sx_at p)
+        | (_, _, _, _, Some e) => ElementWrite e
+        | otherwise => Fresh
+
+-- `mut a_(i)`: `mut` binds a name, and a left side with an index writes the content of a tensor
+-- (FR-COMP-031 point 16).
+fn :: mutable sub SExpr => Maybe SExpr
+      mutable sub p =  (row items p) ->
+        | Some (m:(x:[])) and is mutable word m => index written (unwrapped x)
+        | Some _ => Nothing
+        | Nothing => Nothing
+
+fn :: mutable named SExpr => Maybe (String, Span)
+      mutable named p =  (row items p) ->
+        | Some (m:(x:[])) => mutable pair m x
+        | Some _ => Nothing
+        | Nothing => Nothing
+
+fn :: mutable pair SExpr SExpr => Maybe (String, Span)
+      mutable pair m x =  (word spelled m, word spelled x) ->
+        | (Some k, Some w) and k == mutable word => Some (w, sx_at x)
+        | otherwise => Nothing
+
+-- One statement of a block: `p = e` binds; a row whose last pipe is followed by one item ends in a
+-- pipe, and `pipe form` says whether that item is bound (FR-COMP-014 point 3: only the last pipe of
+-- a line may bind); any other statement gives its value. The value is not read.
+fn :: statement form SExpr (KeyMap Int String) => Statement
+      statement form e marks =  (bind parts e, row items e) ->
+        | (Some (p, v), _) => Binds p v
+        | (_, Some written) =>
+          items = line whole written
+          piped statement e items (last pipe at items marks 0 Nothing)
+        | otherwise => Gives e
+
+fn :: bind parts SExpr => Maybe (SExpr, SExpr)
+      bind parts (SExpr _ (SBind p v)) =  Some (p, v)
+      bind parts _ =  Nothing
+
+-- The place of the last pipe among the items of a row.
+fn :: last pipe at [SExpr] (KeyMap Int String) Int (Maybe Int) => Maybe Int
+      last pipe at [] _ _ found =  found
+      last pipe at (e:es) marks k found =
+        | is pipe mark e marks => last pipe at es marks (k + 1) (Some k)
+        | otherwise => last pipe at es marks (k + 1) found
+
+fn :: is pipe mark SExpr (KeyMap Int String) => Bool
+      is pipe mark e marks =  (mark number e) ->
+        | Some n => spelled pipe (key map find marks n)
+        | Nothing => False
+
+fn :: spelled pipe (Maybe String) => Bool
+      spelled pipe (Some w) =  (operator spelled w) ->
+        | Some o => is pipe o
+        | Nothing => False
+      spelled pipe Nothing =  False
+
+-- A row whose last pipe is followed by one item: the items before that pipe as a row of their own.
+fn :: piped statement SExpr [SExpr] (Maybe Int) => Statement
+      piped statement e items (Some k) =  (list drop items (k + 1)) ->
+        | (x:[]) and k >= 1 => EndsInPipe (items row (first items items k []) (sx_at e)) [Run [x]] e
+        | otherwise => Gives e
+      piped statement e _ Nothing =  Gives e
+
+-- The head of a segment with the operands written after it: its value alone, or that value applied
+-- to them. Whether the value can be applied is for stage 5 to judge.
+fn :: apply Span Called [NExpr] => NExpr
+      apply at c [] =  called value at c
+      apply at c rest =  NExpr at 0 (NApply (called value at c) rest)
+
+fn :: called value Span Called => NExpr
+      called value at (Calls c ops) =  NExpr at 0 (NCall c ops)
+      called value _ (Valued v) =  v
+
+-- The words a group of patterns binds (those of a clause, of an alternative, of a lambda), the
+-- locals the group sees, those around it and its own, and the place the group stands.
+type Binding = binding_locals: Locals, binding_here: KeyMap String Local, binding_place: BindPlace
+
+-- Where a group of patterns stands: the patterns of a clause or of an alternative, the parameters
+-- of a lambda, the left of `=`, the names of the lines of `||`.
+type BindPlace = ForPattern | ForParameter | ForLeft | ForLine
+
+-- The place of a group as what is said of a word bound there says it.
+fn :: place words BindPlace => String
+      place words ForPattern =  "a pattern"
+      place words ForParameter =  "a parameter"
+      place words ForLeft =  "the left of '='"
+      place words ForLine =  "the name of a line"
+
+-- What is said of a word that names nothing (`unbindable`), bound at a place.
+fn :: keyword bound String Span BindPlace => Diag
+      keyword bound w at place =
+        | w == pattern word and place == ForPattern => error at ErrSyntax at "" "`or` joins whole patterns of an alternative and stands inside none: write `| Some 1 or Some 2 => result`, not `| Some (1 or 2) => result`; a clause takes one pattern for each parameter (FR-COMP-038)"
+        | otherwise => error at ErrSyntax at "" (nothing named w (place words place))
+
+-- The words bound nowhere yet, for a group at a place.
+fn :: binding at Locals BindPlace => Binding
+      binding at ls place =  Binding ls MapEmpty place
+
+-- A pattern read, and the words bound once it is read.
+type Bound = bound_pat: NPat, bound_by: Binding
+
+-- The patterns of a group, in the order written, and the words bound by them.
+type Bounds = bounds_pats: [NPat], bounds_by: Binding
+
+-- Items read one after another into patterns, each with the binding those before it left. Every item is read; what is said is in the
+-- order of the items.
+fn :: bounds read [A] Binding (A Binding => Out Saying Bound) => Out Saying Bounds
+      bounds read xs b f =  (xs passed along b (k x => (f x k) give (o => (bound_pat o, bound_by o)))) give (r => Bounds (first of pair r) (second of pair r))
+
+-- A word where a pattern stands: `_` matches anything; any other word binds a new local at
+-- its place, seen from there on. A word this group already bound is said at the second place.
+fn :: word pattern Binding String Span => Out Saying Bound
+      word pattern b w at =
+        | w == wildcard word => plain (Bound (NPat at PWild) b)
+        | unbindable w => says [keyword bound w at (binding_place b)] (Bound (NPat at (PError [])) b)
+        | otherwise => bound word b w at
+
+fn :: bound word Binding String Span => Out Saying Bound
+      bound word b w at =
+        | text map has (binding_here b) w => says [error at ErrSyntax at "" "'{w}' is bound twice by these patterns: each word of a pattern names a part of its own"] (Bound (NPat at (PError [])) b)
+        | otherwise => plain (Bound (NPat at (PBind (Local (place key at)))) (Binding (bind local (binding_locals b) w (place key at)) (text map put (binding_here b) w (Local (place key at))) (binding_place b)))
+
+-- The part k places from the first, or the last when the run is shorter.
+fn :: nth part Part [Part] Int => Part
+      nth part p [] _ =  p
+      nth part p (q:qs) k =
+        | k <= 0 => p
+        | otherwise => nth part q qs (k - 1)
+
+-- Where a part of a row is written.
+fn :: part span Part => Span
+      part span (InS e) =  sx_at e
+      part span (InPipe v) =  nx_at v
+      part span (InN v) =  nx_at v
+
+-- The same of a pattern: it binds nothing more.
+fn :: pattern refused Span Diag Binding => Out Saying Bound
+      pattern refused at d b =  says [d] (Bound (NPat at (PError [])) b)
+
+-- The value of the pipe before, standing before an operator.
+fn :: lead operand NExpr => Joined NExpr
+      lead operand v =  Operand (nx_at v) v
+
+-- The first n parts of a run whose first part is read apart, by their places from 0: the rest of
+-- the run is walked, never copied with the first in front of it.
+fn :: parts placed Part [Part] Int => KeyMap Int Part
+      parts placed p ps n =  places put (first items ps (n - 1) []) 1 (key map put MapEmpty 0 p)
+
+-- The place of the first n parts: from the start of the first to the end of the last.
+fn :: parts span Part [Part] Int => Span
+      parts span p ps n =  place from (part span p) to (part span (nth part p ps (n - 1)))
+
+-- Whether the head of a run and the part after it touch.
+fn :: first touching (KeyMap Int Part) => Bool
+      first touching parts =  touching parts 0
+
+-- Whether the part at a place and the one after it touch, as `Tensor(Int)` and never `Tensor (Int)`. It is asked of the parts and not of
+-- what they are read as: the value of a group in parentheses stands where what it holds does.
+fn :: touching (KeyMap Int Part) Int => Bool
+      touching ps i =  (key map find ps i, key map find ps (i + 1)) ->
+        | (Some p, Some q) => (span_to (part span p)) == (span_from (part span q))
+        | (_, _) => False
+
+-- The part at a place of a segment; one the reading gives is always there, so its absence is an
+-- internal error at the segment.
+fn :: part at (KeyMap Int Part) Int Span => Out Saying Part
+      part at ps i at =  (key map find ps i) ->
+        | Some q => plain q
+        | Nothing => says [ice "reader" at "a fill names a part the segment does not have"] (InN (NExpr at 0 NError))
+
+-- The place of a name written in several parts: from the part at i to the one before the part at j.
+fn :: part span between (KeyMap Int Part) Int Int Span => Out Saying Span
+      part span between parts i j at =  part at parts i at then (q => part at parts (j - 1) at give (z => place from (part span q) to (part span z)))
+
+-- The words of a dotted path, where a part of a row is one.
+fn :: part pieces Part => Maybe [String]
+      part pieces (InS e) =  dotted pieces e
+      part pieces (InPipe _) =  Nothing
+      part pieces (InN _) =  Nothing
+
+-- The item a part is to a name written after it, once its value is read.
+fn :: value item Part => Item
+      value item (InPipe _) =  AfterPipe
+      value item (InS _) =  Value
+      value item (InN _) =  Value
+
+-- The patterns of a clause: one local where the template has two holes or more binds them all as one
+-- sequence, and holds their number (`sequence held`).
+fn :: sequence bound Bounds Int => Bounds
+      sequence bound b n =  (bounds_pats b) ->
+        | ((NPat _ (PBind (Local place))):[]) and n > 1 => b with bounds_by = (bounds_by b) with binding_locals = sequence held (binding_locals (bounds_by b)) place n
+        | otherwise => b

@@ -53,83 +53,93 @@ compiler was not faster than with the text alone, for any number, also one numbe
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `KeyMap` | 25 | A map as a tree in the order of its keys, each node with its level. | |
-| `number before` | 33 | The order of `Int` keys: `<`. | The order is given to the generic descents, for a type variable has no `<` in its own body (ADR-0029; FINDINGS E323). |
-| `text before` | 36 | The order of `String` keys: `<` of texts. | |
-| `ordered find` | 42 | Gives `Some` the value of the key, or `Nothing`, in a map kept by the order given. The one search of the map. | At each node `==`, then the order, then one side; tail call. |
-| `ordered at most` | 51 | `Some` the entry with the greatest key not above the one given, or `Nothing`. | |
-| `key map below or` | 59 | The entry found on the right side, or the node itself when none was found. | |
-| `ordered has` | 66 | True when the map has the key. | One search. |
-| `key map find` | 172 | `ordered find` of a map by `Int`. | |
-| `key map at most` | 175 | `ordered at most` of a map by `Int`. | |
-| `key map has` | 178 | `ordered has` of a map by `Int`. | |
-| `text map find` | 234 | `ordered find` of a map by `String`. | |
-| `text map has` | 237 | `ordered has` of a map by `String`. | |
-| `key map size` | 258 | Gives the number of names of the map added to the number `n` (give 0 for the size). | Walks every node. Waits on the left side; the call on the right side is a tail call. |
+| `number order` | 36 | The searches and the additions read the order of the keys, and a variable of a signature is fixed in its own body (ADR-0029 point 1): `<` has a row for `Int` and one for `String`, none for `K`. So each is written once, over the order it is given (`ordered …`), and named once for each kind of key: `key map …` for a table by number, `text map …` for a table by text (03 §1). The order is a known function, so the optimiser copies the descent for it (06, `specialise`) and the call of the order becomes the comparison itself. An order says which of two is first: less than 0 where the first is, 0 where they are one, more where the second is. So a descent asks it once at a node and goes by the sign; and the order of a key made of several is that of its first parts that are not one, and asks the parts after them of none. | — |
+| `text order` | 42 | — | — |
+| `numbers order` | 49 | Two pairs of numbers, (a, i) and (b, j). | — |
+| `pair order` | 54 | — | — |
+| `parts order` | 59 | What is told apart by several parts, from the order of each: that of the first two parts that are not one. It ends, for each call has a part less. | — |
+| `lists order` | 66 | Two lists by the order of their items: by the first two that are not one, and a list before those it begins. It ends, for each call has an item less of both. | — |
+| `maybe order` | 75 | What may be missing, by the order of what is there: none is before every one there is. | — |
+| `ordered find` | 84 | Gives `Some` the value of the key, or `Nothing`, in a map kept by the order given. The one search of the map. | At each node `==`, then the order, then one side; tail call. |
+| `ordered at most` | 93 | `Some` the entry with the greatest key not above the one given, or `Nothing`. | |
+| `key map below or` | 101 | The entry found on the right side, or the node itself when none was found. | |
+| `ordered has` | 108 | True when the map has the key. | One search. |
+| `key map find` | 214 | `ordered find` of a map by `Int`. | |
+| `key map at most` | 217 | `ordered at most` of a map by `Int`. | |
+| `key map has` | 220 | `ordered has` of a map by `Int`. | |
+| `text map find` | 270 | `ordered find` of a map by `String`. | |
+| `text map has` | 273 | `ordered has` of a map by `String`. | |
+| `key map size` | 294 | Gives the number of names of the map added to the number `n` (give 0 for the size). | Walks every node. Waits on the left side; the call on the right side is a tail call. |
 
 ## Writing
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `ordered with` | 74 | Gives the map with the key set to the value, in the order given. A key already there gets the new value, in a node with the same height. | Copies the path to the key. |
-| `ordered first` | 93 | Gives the map as it is when it has the key; else `ordered with`. | |
-| `ordered grown` | 101 | `grown` changes the value of a key where it stands: a key the map has not gets `first`. The value is taken out of its node on the way down, as `with` takes the one it changes, and not found first and put after: a list the map still held would be copied whole for each item put in it, a square in its size. | 1.1.68.176 |
-| `ordered without` | 83 | Gives the map without the key, in the order given; as it was when it has not the key. A map that keys enter and leave is as large as what it holds. | Copies the path to the key. |
-| `ordered grouped` | 109 | Puts a value first in the group (a list) of its key; a key with no group starts one. | |
-| `ordered group` | 115 | The group of a key: the values put in it, none when none was. A table of groups holds the empty group for every key it has no entry of, so a key with no entry is no made-up value (01 §9) and the reader names no value for it. | |
-| `ordered split` | 121 | `split` parts a map at a key: what is under it, the value it has, what is over it. | 1.1.68.172 |
-| `ordered union` | 137 | `union` puts two maps together, the value of a key both have made of the two by `both`, that of the first given first. The second is parted at the top of the first, and each side joined with its own; a side with nothing gives the other as it is. So a map of m keys and one of n cost m log (n / m), whichever is given first: to put the keys of one in the other costs the keys of the one walked, and the reader would have to know which is the small one. | 1.1.68.172 |
-| `ordered less` | 151 | `less` is the first map without the keys of the second: of a key both have stays what `left` leaves of the first value, if anything. The first is parted at the top of the second, and each side is taken with its own; a side with nothing to take from, or nothing to take, is given as it is. So it costs what `union` does, whichever is the small one. | 1.1.68.176 |
-| `key map union` | 166 | — | 1.1.68.172 |
-| `key map less` | 169 | The first table without the keys of the second (`ordered less`). | 1.1.68.176 |
-| `key map put` | 181 | `ordered with` of a map by `Int`. | |
-| `key map put first` | 193 | `ordered first` of a map by `Int`. | |
-| `key map without` | 184 | `ordered without` of a map by `Int`. | |
-| `key map row put` | 188 | Puts the row of a key; a row that holds nothing is no entry, so the key leaves the map. | |
-| `key map grouped` | 196 | `ordered grouped` of a map by `Int`. | |
-| `key map grown` | 199 | `ordered grown` of a map by `Int`. | 1.1.68.176 |
-| `key map group` | 202 | The values under a key of whole numbers, the last put first; none for a key not there. | |
-| `key map table` | 207 | The table a key leads to in a table of tables: the empty one when nothing was put under the key, which is what a key with no entry means there, as in a table of groups. | 1.1.68.173 |
-| `key map put under` | 213 | A table of tables with a value put at key j of the table key k leads to. | 1.1.68.173 |
-| `key map count` | 219 | The count of a key in a table of counts: the times it was counted, none when it never was. A table of counts holds 0 for every key it has no entry of, so a key with no entry is no made-up value (01 §9). | |
-| `key map counted` | 225 | The table of counts with key k counted once more. | |
-| `key map counted by` | 229 | The same with its count raised by `more`. | 1.1.68.173 |
-| `text map put` | 240 | `ordered with` of a map by `String`. | |
-| `text map counted` | 244 | The table of counts with key k counted once more (`key map counted`). | 1.1.68.173 |
-| `text map put first` | 249 | `ordered first` of a map by `String`. | |
-| `text map grouped` | 252 | `ordered grouped` of a map by `String`. | |
-| `text map group` | 255 | The same by text. | |
-| `key map of places` | 341 | The items of a list by their place from 0: a run read by its places reads each in log n. | 1.1.68.102 |
-| `places put` | 344 | Each item put at its place, counting from a given place. | 1.1.68.102 |
+| `ordered with` | 116 | Gives the map with the key set to the value, in the order given. A key already there gets the new value, in a node with the same height. | Copies the path to the key. |
+| `ordered first` | 135 | Gives the map as it is when it has the key; else `ordered with`. | |
+| `ordered grown` | 143 | `grown` changes the value of a key where it stands: a key the map has not gets `first`. The value is taken out of its node on the way down, as `with` takes the one it changes, and not found first and put after: a list the map still held would be copied whole for each item put in it, a square in its size. | 1.1.68.176 |
+| `ordered without` | 125 | Gives the map without the key, in the order given; as it was when it has not the key. A map that keys enter and leave is as large as what it holds. | Copies the path to the key. |
+| `ordered grouped` | 151 | Puts a value first in the group (a list) of its key; a key with no group starts one. | |
+| `ordered group` | 157 | The group of a key: the values put in it, none when none was. A table of groups holds the empty group for every key it has no entry of, so a key with no entry is no made-up value (01 §9) and the reader names no value for it. | |
+| `ordered split` | 163 | `split` parts a map at a key: what is under it, the value it has, what is over it. | 1.1.68.172 |
+| `ordered union` | 179 | `union` puts two maps together, the value of a key both have made of the two by `both`, that of the first given first. The second is parted at the top of the first, and each side joined with its own; a side with nothing gives the other as it is. So a map of m keys and one of n cost m log (n / m), whichever is given first: to put the keys of one in the other costs the keys of the one walked, and the reader would have to know which is the small one. | 1.1.68.172 |
+| `ordered less` | 193 | `less` is the first map without the keys of the second: of a key both have stays what `left` leaves of the first value, if anything. The first is parted at the top of the second, and each side is taken with its own; a side with nothing to take from, or nothing to take, is given as it is. So it costs what `union` does, whichever is the small one. | 1.1.68.176 |
+| `key map union` | 208 | — | 1.1.68.172 |
+| `key map less` | 211 | The first table without the keys of the second (`ordered less`). | 1.1.68.176 |
+| `key map put` | 223 | `ordered with` of a map by `Int`. | |
+| `key map put first` | 229 | `ordered first` of a map by `Int`. | |
+| `key map without` | 226 | `ordered without` of a map by `Int`. | |
+| `key map grouped` | 232 | `ordered grouped` of a map by `Int`. | |
+| `key map grown` | 235 | `ordered grown` of a map by `Int`. | 1.1.68.176 |
+| `key map group` | 238 | The values under a key of whole numbers, the last put first; none for a key not there. | |
+| `key map table` | 243 | The table a key leads to in a table of tables: the empty one when nothing was put under the key, which is what a key with no entry means there, as in a table of groups. | 1.1.68.173 |
+| `key map put under` | 249 | A table of tables with a value put at key j of the table key k leads to. | 1.1.68.173 |
+| `key map count` | 255 | The count of a key in a table of counts: the times it was counted, none when it never was. A table of counts holds 0 for every key it has no entry of, so a key with no entry is no made-up value (01 §9). | |
+| `key map counted` | 261 | The table of counts with key k counted once more. | |
+| `key map counted by` | 265 | The same with its count raised by `more`. | 1.1.68.173 |
+| `text map put` | 276 | `ordered with` of a map by `String`. | |
+| `text map counted` | 280 | The table of counts with key k counted once more (`key map counted`). | 1.1.68.173 |
+| `text map put first` | 285 | `ordered first` of a map by `String`. | |
+| `text map grouped` | 288 | `ordered grouped` of a map by `String`. | |
+| `text map group` | 291 | The same by text. | |
+| `key map of places` | 377 | The items of a list by their place from 0: a run read by its places reads each in log n. | 1.1.68.102 |
+| `places put` | 380 | Each item put at its place, counting from a given place. | 1.1.68.102 |
 
 ## Keeping the tree level
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `key map height` | 266 | Gives the height kept in a node; 0 for the empty map. | Reads one field. |
-| `key map node` | 271 | Builds a node over two sides: its height is 1 + the height of the higher side. | Does not turn anything: the caller gives two sides that are level with each other. |
-| `key map level` | 298 | Builds a node over two sides of which one grew by one: takes the height of the left side minus the height of the right side and goes on with `key map level by`. | |
-| `key map between` | 304 | A node over two sides of any heights, every key of the one under k and of the other over it: where the higher side comes down to the height of the other, the node goes in, and the sides above it are kept level. It costs the difference of the heights. | 1.1.68.172 |
-| `key map level by` | 290 | With a difference above 1: `key map turn right`. Below -1: `key map turn left`. Else `key map node`. | |
-| `key map turn right` | 276 | The left side is two higher. When the right side of the left node is higher than its left side, that inner node becomes the top (a double turn). Otherwise the left node becomes the top (a single turn). A left side that is empty gives a plain `key map node`. | Builds two or three nodes. |
-| `key map turn left` | 283 | The mirror of `key map turn right`: the right side is two higher. When the left side of the right node is higher than its right side, that inner node becomes the top. Otherwise the right node becomes the top. A right side that is empty gives a plain `key map node`. | Builds two or three nodes. |
-| `key map sides` | 312 | Two sides of any heights, every key of the first under those of the second, as one tree: the first pair of the right side is the node between the left side and the rest of the right one. | Copies the path to that pair. |
-| `key map least` | 319 | The first pair of a node, and the node without it, level again. | |
-| `key map shifted` | 326 | What the least key of a map holds, and the map without that key; nothing of a map with no key. | 1.1.68.172 |
-| `key map each` | 334 | The map with what `f` makes of each value under its key: each value is given up as the new one takes its place, so the two are never whole at one time. | 1.1.68.165 |
-| `key map pairs` | 349 | The pairs of a map, by their keys in order: each node once. | 1.1.68.67: the dump of stage 3c prints the scopes and their tiers by it. |
-| `key map pairs onto` | 352 | The pairs of a map put before a list: the left side, the node, the right side. | |
-| `MetItems` | 359 | Each item once, the last met first, and by the number it is found by, its place in the order they were met. An item is met again, and its place found, in the steps of a search of the map. | 1.1.68.173 |
-| `none placed` | 361 | — | 1.1.68.173 |
-| `placed count` | 364 | — | 1.1.68.173 |
-| `placed items` | 367 | — | 1.1.68.173 |
-| `placed put` | 371 | Item x, found by number k: put last, unless it was met before. | 1.1.68.173 |
-| `was placed` | 376 | Whether an item was met | 1.1.68.175 |
-| `place of number` | 382 | The place of the item found by number k, where a number names one item, when it was met. | 1.1.68.173 |
-| `placed at` | 388 | The place of item x, found by number k, when it was met. | 1.1.68.175 |
-| `once by` | 396 | The items of a list each once, the first of those of which one thing is told, in their order: what is told of an item is found by its number, so n items take n searches of a map and never a walk of those kept before. | 1.1.68.175 |
-| `texts once` | 402 | Each text of a list once, where it first is. | 1.1.68.175 |
-| `text met` | 407 | A text put among those kept, when it was not met. | 1.1.68.175 |
-| `once met` | 412 | One more item kept, when what is told of it was not told of one before | 1.1.68.175 |
+| `key map height` | 302 | Gives the height kept in a node; 0 for the empty map. | Reads one field. |
+| `key map node` | 307 | Builds a node over two sides: its height is 1 + the height of the higher side. | Does not turn anything: the caller gives two sides that are level with each other. |
+| `key map level` | 334 | Builds a node over two sides of which one grew by one: takes the height of the left side minus the height of the right side and goes on with `key map level by`. | |
+| `key map between` | 340 | A node over two sides of any heights, every key of the one under k and of the other over it: where the higher side comes down to the height of the other, the node goes in, and the sides above it are kept level. It costs the difference of the heights. | 1.1.68.172 |
+| `key map level by` | 326 | With a difference above 1: `key map turn right`. Below -1: `key map turn left`. Else `key map node`. | |
+| `key map turn right` | 312 | The left side is two higher. When the right side of the left node is higher than its left side, that inner node becomes the top (a double turn). Otherwise the left node becomes the top (a single turn). A left side that is empty gives a plain `key map node`. | Builds two or three nodes. |
+| `key map turn left` | 319 | The mirror of `key map turn right`: the right side is two higher. When the left side of the right node is higher than its right side, that inner node becomes the top. Otherwise the right node becomes the top. A right side that is empty gives a plain `key map node`. | Builds two or three nodes. |
+| `key map sides` | 348 | Two sides of any heights, every key of the first under those of the second, as one tree: the first pair of the right side is the node between the left side and the rest of the right one. | Copies the path to that pair. |
+| `key map least` | 355 | The first pair of a node, and the node without it, level again. | |
+| `key map shifted` | 362 | What the least key of a map holds, and the map without that key; nothing of a map with no key. | 1.1.68.172 |
+| `key map each` | 370 | The map with what `f` makes of each value under its key: each value is given up as the new one takes its place, so the two are never whole at one time. | — |
+| `key map pairs` | 385 | The pairs of a map, by their keys in order: each node once. | 1.1.68.67: the dump of stage 3c prints the scopes and their tiers by it. |
+| `key map pairs onto` | 388 | The pairs of a map put before a list: the left side, the node, the right side. | |
+| `MetItems` | 396 | Each item once, the last met first, and by the key it is found by, its place in the order they were met: items of one key are told apart by being compared. An item is met again, and its place found, in the steps of a search of the map. As the map itself, each is written once over the order of its keys, and named once more for keys that are numbers. | 1.1.68.173 |
+| `none placed` | 398 | — | 1.1.68.173 |
+| `placed count` | 401 | — | 1.1.68.173 |
+| `placed items` | 404 | — | 1.1.68.173 |
+| `ordered placed put` | 408 | Item x, found by key k: put last, unless it was met before. | — |
+| `ordered placed at` | 414 | The place of item x, found by key k, when it was met. | — |
+| `ordered once` | 422 | The items of a list each once, the first of those of which one thing is told, in their order: what is told of an item is found by its key, so n items take n searches of a map and never a walk of those kept before. | — |
+| `placed put` | 432 | Item x, found by number k: put last, unless it was met before. | 1.1.68.173 |
+| `place of number` | 439 | The place of the item found by number k, where a number names one item, when it was met. | 1.1.68.173 |
+| `placed at` | 435 | The place of item x, found by number k, when it was met. | 1.1.68.175 |
+| `once by` | 444 | The items of a list each once, the first of those of which one thing is told, in their order: what is told of an item is found by its number, so n items take n searches of a map and never a walk of those kept before. | 1.1.68.175 |
+| `texts once` | 448 | Each text of a list once, where it first is. | 1.1.68.175 |
+| `text met` | 453 | A text put among those kept, when it was not met. | 1.1.68.175 |
+| `numbers once` | 460 | The letters of a read or a write, in the order they first stand: one that stands at two axes is one letter, which goes along the two together (FR-COMP-031 point 17). | — |
+| `added onto` | 464 | The slots of one set put into another. | — |
+| `both set` | 468 | The slots of a set that another holds too. | — |
+| `key map list` | 472 | The list a table has at a number; the empty one where it has none. | — |
+| `once met` | 427 | One more item kept, when what is told of it was not told of one before | 1.1.68.175 |
 
 The same holds of a list asked for a place it may not have (compose.md, 1.1.68.174).
 

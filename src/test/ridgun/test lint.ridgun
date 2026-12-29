@@ -10,13 +10,15 @@
 --               with one digit, also in a file outside the library (F5); a value no clause reads, a
 --               place every clause leaves with `_`, a clause at the level of the file (F6); three
 --               kinds of a tree matched in clauses and in options with no walk (F7); a call of the
---               function itself with `xs :: [n]` (A3); a text of 201 characters (D8); a part of
+--               function itself with `xs :: [n]` (A3); a text of 201 characters, one in a file
+--               a script made that holds more (D8); a part of
 --               level 1 that imports a file of level 2 (F3); two functions that call only one another
 --               and no program calls, a name a longer one starts with (L7); in the file of the joins
 --               of a stage, a clause and an option for what is not named, an operator, options with no
 --               value before them, a condition after a pattern, a number, a text, a function that calls
 --               none of its stage, and several of these in one function, each said once (K2); a leaf that
---               calls a join of its stage (K3); two joins that call one another, one that calls itself, and
+--               calls a join of its stage or a leaf of another file, a file of types that calls a leaf (K3); a leaf two joins call,
+--               a function of a file of types with no type of it (K4); two joins that call one another, one that calls itself, and
 --               the same with a knot of another stage (K5); the value of an outcome read by its name, what was
 --               said read by its name, an outcome built, and one taken apart by a pattern (K9);
 --   neighbours: imports to the left, of common/, inside the folder, of no folder of the library;
@@ -25,7 +27,8 @@
 --               not import itself; `fnv1a 32`, `step count`, `finished`, an operator (F5); a place
 --               one clause matches and another reads, a head that does not line up with the slots,
 --               a value read in the code of a text (F6); every kind matched, a walk called (F7);
---               `[n] :: xs`, the call of another function (A3); 200 characters, a table (D8); a part
+--               `[n] :: xs`, the call of another function (A3); 200 characters, a table, the
+--               one text of a file a script made (D8); a part
 --               of level 1 that imports one of level 1, a file of level 2 that imports one of
 --               level 2 (F3); a function given as a value, one called after `or`, a walk of a tree, one
 --               called by a function whose name starts with a hole, a library without a program (L7);
@@ -33,9 +36,12 @@
 --               constructor named, two patterns joined by `or`, the parts of a pair named by the only
 --               option, lists put together, a name that holds `and` and one that holds a number; the
 --               same function in another file and in common/compose (K2); a function of the same name in a
---               file that is not imported (K3); a ring through a knot, a leaf that calls itself, lines of
+--               file that is not imported, a leaf listed as shared, a name of the registry that ends with that of a
+--               leaf, a folder with no joins (K3); a leaf with one caller, one a join calls twice, a
+--               function of a file of types that takes one (K4); a ring through a knot, a leaf that calls itself, lines of
 --               knots with none (K5); a longer name that begins with the name of a part, a file that does
 --               not import the outcomes, the file that declares them (K9);
+--               a type that holds a diagnostic, itself or through another, read from another folder, its own folder, a tree (K9);
 --   errors:     the place of a file: under the root with and without its last `/`, a folder
 --               module, outside the root, not a source;
 --   context:    the compiler itself is read in tests/runtime/run-lint.sh.
@@ -48,6 +54,7 @@ import front.read.surface
 import front.read.compose
 import driver.lints
 import tools.lint
+import readout
 
 fn :: assert true Bool String => Int
       assert true True _ = 0
@@ -73,7 +80,11 @@ fn :: found [(Maybe [String], String)] => String
 
 -- The same, with what the design declares as lines of text.
 fn :: knotted String [(Maybe [String], String)] => String
-      knotted text files =  str join ((rule faults (read files files 1 []) (read design text)) map (d => said d)) " | "
+      knotted text files =  prefaced "" text files
+
+-- The same, with the source of a prelude: what every file sees of it.
+fn :: prefaced String String [(Maybe [String], String)] => String
+      prefaced prelude text files =  str join ((rule faults (value (read surface prelude compiler file (mark spellings))) (read files files 1 []) (read design text)) map (d => said d)) " | "
 
 fn :: said Diag => String
       said d =  (diag_code d) + "@" + (int to str (from span (diag_span d))) + " " + (diag_text d)
@@ -126,6 +137,11 @@ fn :: main => ()
         e35 = same (found [(Some ["common", "a"], "fn :: r [Int] Int => [Int]\n      r xs 0 =  xs\n      r xs n =  r ([n] :: xs) (n - 1)\nfn :: q [Int] Int => [Int]\n      q xs n =  r (xs :: [n]) n\n")]) "" "A3: put in front; the call of another function"
         e36 = same (found [(Some ["common", "a"], "fn :: x => String\n      x =  \"" + (letters 201) + "\"\n")]) "D8@29 `x` holds a text of 201 characters outside a table (01 D8)" "D8: a text of 201 characters"
         e37 = same (found [(Some ["common", "a"], "fn :: x => String\n      x =  \"" + (letters 200) + "\"\nfn :: y => [String]\n      y =  [\"" + (letters 300) + "\"]\n")]) "" "D8: 200 characters; a table"
+        carried = (Some ["front", "read", "a"], "fn :: x => String\n      x =  \"" + (letters 300) + "\"\n")
+        beside = (Some ["front", "read", "a"], "fn :: x => String\n      x =  \"" + (letters 300) + "\"\nfn :: y => Int\n      y =  1\n")
+        e970 = same (knotted "carried front/read/a\n" [carried]) "" "D8: the one text of a file a script made of its source"
+        e971 = same (knotted "carried front/read/b\n" [carried]) "D8@29 `x` holds a text of 300 characters outside a table (01 D8)" "D8: a file no script made"
+        e972 = same (knotted "carried front/read/a\n" [beside]) "D8@29 `x` holds a text of 300 characters outside a table (01 D8)" "D8: a file a script made that holds more than its text"
         e38 = same (found [(Some ["common", "graph"], "import common.diag\n")]) "F3@0 common/graph is of level 1 and imports common.diag, which is not (01 F3)" "F3: a part of level 1 that imports a file of level 2"
         e39 = same (found [(Some ["common", "graph"], "import common.map\n"), (Some ["common", "diag"], "import common.span\n")]) "" "F3: level 1 imports level 1; level 2 imports level 2"
         e40 = same (found [(Some ["common", "a"], "fn :: f Int => Int\n      f x =  g x\nfn :: g Int => Int\n      g x =  x\nfn :: h Int => Int\n      h x =  k x\nfn :: k Int => Int\n      k x =  h x\n"), (Nothing, "fn :: main => Int\n      main =  f 1\n")]) "L7@70 `h` is reached from no program: delete it (STONE law 7) | L7@106 `k` is reached from no program: delete it (STONE law 7)" "L7: two functions that call only one another; `g`, called by a function a program calls, stands"
@@ -159,31 +175,73 @@ fn :: main => ()
         lw = "fn :: low Int => Int\n      low x =  top x\n"
         e62 = same (found [(Some ["front", "read", "leaves"], "import front.read.compose\n" + lw), tp]) "K3@26 `low` is a leaf and calls `top`, which stands among the joins (09 K3)" "K3: a leaf that calls a join"
         e63 = same (found [(Some ["front", "read", "leaves"], lw), tp]) "" "K3: a name of a file that is not imported"
-        oc = (Some ["common", "compose"], "type Out S T = value: T, sayings: [S]\nfn :: faults [S] A => Out S A\n      faults ds v =  Out v ds\nfn :: both (Out S A) => A\n      both o =  value o\n")
+        oc = (Some ["common", "compose"], "type Out S T = Out T [S] | Lacks [S]\nfn :: faults [S] A => Out S A\n      faults ds v =  Out v ds\n")
         im = "import common.compose\n"
         oh = "fn :: take Int => Int\n      take "
         ot = " takes an outcome apart or builds one, by "
         oe = ": only common/compose does (09 K9)"
-        e64 = same (found [oc, (Some ["front", "read", "leaves"], im + oh + "o =  value o\n")]) ("K9@22 `take`" + ot + "`value`" + oe) "K9: the value read"
-        e65 = same (found [oc, (Some ["front", "read", "leaves"], im + oh + "o =  sayings o\n")]) ("K9@22 `take`" + ot + "`sayings`" + oe) "K9: what was said read"
-        e66 = same (found [oc, (Nothing, im + oh + "o =  Out (both (faults [] o)) []\n")]) ("K9@22 `take`" + ot + "`Out`" + oe) "K9: an outcome built, outside the library"
+        e64 = same (found [oc, (Some ["front", "read", "leaves"], im + oh + "(Lacks _) =  1\n")]) ("K9@22 `take`" + ot + "`Lacks`" + oe) "K9: an outcome with no value taken apart by a pattern"
+        e65 = same (found [oc, (Some ["front", "read", "leaves"], im + oh + "o =  Lacks [o]\n")]) ("K9@22 `take`" + ot + "`Lacks`" + oe) "K9: no value given by its constructor"
+        e66 = same (found [oc, (Nothing, im + oh + "o =  Out (faults [] o) []\n")]) ("K9@22 `take`" + ot + "`Out`" + oe) "K9: an outcome built, outside the library"
         e67 = same (found [oc, (Some ["front", "read", "leaves"], im + oh + "(Out v _) =  v\n")]) ("K9@22 `take`" + ot + "`Out`" + oe) "K9: an outcome taken apart by a pattern"
-        e68 = same (found [oc, (Some ["front", "read", "leaves"], im + "fn :: value parts Int => Int\n      value parts x =  x\n" + oh + "o =  value parts o\n")]) "" "K9: a longer name"
-        e69 = same (found [oc, (Some ["front", "read", "leaves"], oh + "o =  value o\n")]) "" "K9: a file that does not import the outcomes"
-        ou = (Some ["common", "compose"], "type Out S T = value: T, sayings: [S]\nfn :: parted (Out S A) => A [S]\n      parted x =  (value x, sayings x)\n")
+        e68 = same (found [oc, (Some ["front", "read", "leaves"], im + "type Outer = Outer Int\n" + oh + "o =  Outer o\n")]) "" "K9: a constructor whose name begins with it"
+        e69 = same (found [oc, (Some ["front", "read", "leaves"], oh + "o =  Out o []\n")]) "" "K9: a file that does not import the outcomes"
+        ou = (Some ["common", "compose"], "type Out S T = Out T [S] | Lacks [S]\nfn :: parted (Out S A) => (Maybe A) [S]\n      parted (Out v ds) =  (Some v, ds)\n      parted (Lacks ds) =  (Nothing, ds)\n")
         ov = im + oh + "o =  parted o\n"
         op = "K9@22 `take`" + ot + "`parted`" + oe
         e70 = same (found [ou, (Some ["front", "read", "leaves"], ov)]) op "K9: an outcome opened by a function the design does not name"
         e71 = same (knotted "opens parted front/read take\nopens parted driver\n" [ou, (Some ["front", "read", "leaves"], ov)]) "" "K9: opened by one it names"
         e72 = same (knotted "opens parted front/read other\nopens parted front/meaning take\nopens parted driver\n" [ou, (Some ["front", "read", "leaves"], ov)]) op "K9: the name of another function, and the same name in another folder"
         e73 = same (knotted "opens parted driver\n" [ou, (Some ["driver", "report"], ov)]) "" "K9: opened in a folder whose every function may"
-        e74 = same (knotted "opens parted driver\n" [ou, (Some ["driver", "report"], im + oh + "o =  value o\n")]) ("K9@22 `take`" + ot + "`value`" + oe) "K9: such a folder reads no part by its name"
+        e74 = same (knotted "opens parted driver\n" [ou, (Some ["driver", "report"], im + oh + "(Out v _) =  v\n")]) ("K9@22 `take`" + ot + "`Out`" + oe) "K9: such a folder takes none apart by a pattern"
         e75 = same (str join (lines unread (read design "knot front/read\nopens parted driver\nknot front/read pick\nrings\n")) " | ") "knot front/read | rings" "the lines that declare nothing"
-        ow = (Some ["common", "compose"], "type Out S T = value: T, sayings: [S]\nfn :: parted (Out S A) => A [S]\n      parted x =  (value x, sayings x)\nfn :: clean value (Out S A) => Maybe A\n      clean value x =  Some (value x)\n")
+        dg = (Some ["common", "diag"], "type Diag = diag_text: String\n")
+        tl = "import common.diag\ntype Rows = rows_next: Int, rows_diags: [Diag]\n"
+        gv = "fn :: rows of Int => Rows\n      rows of x =  Rows x []\n"
+        rd = "import front.meaning.declare\nfn :: pick Int => Int\n      pick x =  rows_next (rows of x)\n"
+        why = " reads it: what is said of a value goes in its outcome, or at a node of a tree (09 K9)"
+        e78 = same (found [dg, (Some ["front", "meaning", "declare"], tl + gv), (Some ["front", "check", "a"], rd)]) ("K9@19 `Rows` holds a diagnostic and front/check/a" + why) "K9: a table with its list of diagnostics, read by a call from another folder"
+        e79 = same (found [dg, (Some ["front", "meaning", "declare"], tl + "type Lined = lined_rows: Rows\n"), (Some ["front", "check", "a"], "import front.meaning.declare\nfn :: pick Lined => Int\n      pick x =  known x\n")]) ("K9@66 `Lined` holds a diagnostic and front/check/a" + why) "K9: a type that holds one through another, read by its name; the inner one is read by none"
+        e187 = same (prefaced "fn :: list pick [Int] => Int\n      list pick xs =  1\n" "" [dg, (Some ["front", "meaning", "declare"], tl + "fn :: pick Rows => Int\n      pick x =  rows_next x\n"), (Some ["front", "check", "a"], "import front.meaning.declare\nfn :: first [Int] => Int\n      first xs =  list pick xs\n")]) "" "K9: a function of the prelude whose last word is the name of a function that takes the type is no call of it"
+        e80 = same (found [dg, (Some ["front", "meaning", "declare"], tl + gv), (Some ["front", "meaning", "a"], rd)]) "" "K9: read in its own folder, the state of one pass"
+        e81 = same (knotted "holds front/meaning/declare\n" [dg, (Some ["front", "meaning", "declare"], tl + gv), (Some ["front", "check", "a"], rd)]) "" "K9: the types of a tree hold what was said at a node"
+        e82 = same (found [dg, (Some ["front", "meaning", "declare"], "type Diag = Dot\ntype Rows = rows_diags: [Diag]\n" + gv), (Some ["front", "check", "a"], rd)]) "" "K9: another type of the same name is no diagnostic"
+        ow = (Some ["common", "compose"], "type Out S T = Out T [S] | Lacks [S]\nfn :: parted (Out S A) => (Maybe A) [S]\n      parted (Out v ds) =  (Some v, ds)\n      parted (Lacks ds) =  (Nothing, ds)\nfn :: clean value (Out S A) => Maybe A\n      clean value x =  held x\n")
         ox = im + oh + "o =  clean value o\n"
         e76 = same (knotted "opens parted front/read take\nopens parted driver\n" [ow, (Some ["front", "read", "leaves"], ox)]) ("K9@22 `take`" + ot + "`clean value`" + oe) "K9: who may open one by one function may not by another"
         e77 = same (knotted "opens clean_value front/read take\n" [ow, (Some ["front", "read", "leaves"], ox)]) "" "K9: the value alone, by one the design names for it"
-        report (e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e46 + e45 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44)
+        ml = "module :: far\n"
+        om = " too, and a module lies in one folder: without the line the file is a module of its own (09 K13)"
+        e183 = same (found [(Some ["front", "read", "far"], ml), (Some ["back", "lir", "far"], ml)]) ("K13@0 the module `far` is said in back/lir/far" + om + " | K13@0 the module `far` is said in front/read/far" + om) "K13: one name in two folders, said in both files"
+        e184 = same (found [(Some ["front", "read", "far"], ml), (Some ["front", "read", "near"], ml)]) "" "K13: two files of one folder that say one name"
+        e185 = same (found [(Some ["front", "read", "far"], ml), (Some ["back", "lir", "far"], "import common.a\n")]) "" "K13: a file with no module line is the module of its own file"
+        e186 = same (found [(Some ["front", "read", "far"], ml), (Nothing, ml)]) "" "K13: a file outside the library"
+        lf = (Some ["front", "read", "leaves"], "fn :: low Int => Int\n      low x =  x\n")
+        jn = (Some ["front", "read", "compose"], "import front.read.leaves\nfn :: top Int => Int\n      top x =  low x\n")
+        jt = (Some ["front", "read", "compose"], "import front.read.leaves\nfn :: top Int => Int\n      top x =  low x\nfn :: tip Int => Int\n      tip x =  low x\n")
+        nr = (Some ["front", "read", "cursor"], "import front.read.leaves\nfn :: near Int => Int\n      near x =  low x\n")
+        kd = (Some ["front", "read", "words"], "type Word = word_held: Int\nfn :: held in Word => Int\n      held in w =  word_held w\nfn :: twice Int => Int\n      twice x =  x\nfn :: inside Int => Int\n      inside x =  x\n")
+        e83 = same (found [lf, jn]) "" "K4: a leaf with one caller"
+        e84 = same (found [lf, jt]) "K4@0 `low` is called by `top`, `tip`: a leaf has one caller, or the design lists it as shared (09 K4)" "K4: a leaf two joins call"
+        e85 = same (knotted "shared front/read low\n" [lf, jt]) "" "K4: one the design lists as shared"
+        e86 = same (knotted "shared front/meaning low\n" [lf, jt]) "K4@0 `low` is called by `top`, `tip`: a leaf has one caller, or the design lists it as shared (09 K4)" "K4: one of that name shared in another stage"
+        e87 = same (found [lf, jn, nr]) "K3@25 `near` calls `low` of front/read/leaves: only the joins call a leaf that is not listed as shared (09 K3)" "K3: a leaf that calls a leaf of another file"
+        e88 = same (knotted "shared front/read low\n" [lf, jn, nr]) "" "K3: a shared one"
+        e89 = same (found [lf, nr]) "" "K3: a folder with no joins is no stage"
+        e90 = same (knotted "types front/read/words\n" [kd, jn, lf, (Some ["front", "read", "cursor"], "import front.read.words\nfn :: near Int => Int\n      near x =  twice (held in x)\n")]) "K4@84 `twice` is called from another file and neither takes nor gives a type of front/read/words, a file of types (09 K4)" "K4: a function of a file of types that has none of them; one that has, and one no other file calls"
+        e91 = same (knotted "types front/read/words\nshared front/read low\n" [lf, jn, (Some ["front", "read", "words"], "import front.read.leaves\ntype Word = word_held: Int\nfn :: held in Word => Int\n      held in w =  low w\n")]) "K3@52 `held in` calls `low` of front/read/leaves: a file of types calls no leaf (09 K3)" "K3: a file of types that calls a leaf, a shared one too"
+        jd = (Some ["front", "read", "compose"], "import front.read.leaves\nfn :: top Int => Int\n      top x =  low (low x)\n")
+        e92 = same (found [lf, jd]) "" "K4: a leaf one join calls twice has one caller"
+        fd = (Some ["front", "read", "leaves"], "fn :: find Int => Int\n      find x =  x\n")
+        ft = (Some ["front", "read", "compose"], "import front.read.leaves\nfn :: top Int => Int\n      top x =  find x\n")
+        fs = (Some ["front", "read", "leaves"], "fn :: sum Int => Int\n      sum x =  x\n")
+        js = (Some ["front", "read", "compose"], "import front.read.leaves\nfn :: top Int => Int\n      top x =  sum x\n")
+        kf = (Some ["front", "read", "cursor"], "import front.read.leaves\nfn :: near Tensor[Int * 4] => Int\n      near t =  tensor sum t\n")
+        e93 = same (found [fs, js, kf]) "" "K3: a name of the registry that ends with the name of a leaf"
+        e94 = assert true (str contains (found [fd, ft, (Some ["front", "read", "cursor"], "import front.read.leaves\nfn :: near Int => Int\n      near m =  find m\n")]) "`near` calls `find`") "K3: that leaf, called by its name"
+        e960 = same (found [(Some ["back", "runtime", "compose"], fr), (Some ["driver", "compose"], fr), (Some ["tools", "compose"], fr)]) (found [(Nothing, fr), (Nothing, fr), (Nothing, fr)]) "K2: a file of that name in a folder that is no stage"
+        e961 = assert true (str contains (found [(Some ["back", "out", "compose"], fr)]) "K2@") "K2: the same file in the folder of a stage"
+        report (e970 + e971 + e972 + e960 + e961 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e183 + e184 + e185 + e186 + e187 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e78 + e79 + e80 + e81 + e82 + e76 + e77 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e46 + e45 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44)
 
 -- A text of n letters.
 fn :: letters Int => String

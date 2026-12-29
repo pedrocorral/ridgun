@@ -13,7 +13,7 @@ automated_in:
 
 Step 1 of `docs/compiler/design/08-migration.md` (TASK-0183) and 01 §7 T1: `ridgunc dump --stage N
 FILE` reads the file to stage N, prints it by the printer of that stage's type and then its
-diagnostics, sorted by file and place, once (02, the driver, points 1 and 2). Stage 2 prints S in
+diagnostics, sorted by file, place and words, once (02, the driver, points 1 and 2). Stage 2 prints S in
 the dump of `front/read/dump`, each node followed by the bytes of its span and the file by the
 places of its comments. It is the only path to a stage under work (08 principle 3).
 

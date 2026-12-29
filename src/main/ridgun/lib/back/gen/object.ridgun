@@ -10,10 +10,11 @@
 
 module :: object
 
+import common.map
 import common.compose
-import common.builtins
 import common.target
 import common.packed
+import common.binary
 
 -- What a section holds: code, data that is only read, data that is written, or n bytes of zeros
 -- that the file does not hold.
@@ -30,13 +31,16 @@ fn :: part of kind SecKind => LoadPart
 -- A section: its kind, the power of two its start is a multiple of, its bytes (none for zeros).
 type ObjSection = os_kind: SecKind, os_align: Int, os_bytes: Bytes
 
--- A name the object defines: its text, its section (by place in the object) and the bytes after
--- the start of the section.
-type ObjSymbol = osym_name: String, osym_section: Int, osym_offset: Int
+-- Who may refer to a name: every object of a program, or its own object alone, which refers to it by its place.
+type NameReach = ForAll | ForOwn
 
--- What an address in a section refers to: a name some object defines, or a place in a section of
--- the same object (a name the object keeps to itself).
-type RelTarget = ToName String | ToSection Int
+-- A name the object defines: its text, its section (by place in the object), the bytes after the start of
+-- the section, how many bytes it names, and who may refer to it.
+type ObjSymbol = osym_name: String, osym_section: Int, osym_offset: Int, osym_size: Int, osym_reach: NameReach
+
+-- What an address in a section refers to: a name some object defines, by its number among those the object asks (`obj_asked`), or
+-- a place in a section of the same object, the section and the bytes after its start (a name the object keeps to itself).
+type RelTarget = ToName Int | ToSection Int Int
 
 -- What is written of an address, S the address with the number added to it and P the place it is written at: S; how far S is
 -- from P; how far the page of S is from the page of P; where in its page S lies. The pages are those the instructions of ARM64
@@ -103,13 +107,20 @@ fn :: aim value AimWay Int Int => Int
         | AimInPage => s and 4095
 
 -- Why a field cannot hold a value, or Nothing when it does.
-fn :: field fault Field Int => Maybe String
+fn :: field fault Field Int => Maybe FieldFault
       field fault f v =
         n = (fld_runs f) fold (acc r => acc + (run bits r)) 0
         unit = 1 shl (fld_drops f)
-        | (v and (unit - 1)) != 0 => Some "is no multiple of {unit}"
-        | not (is held by (fld_holds f) n (v / unit)) => Some "does not fit in {n} bits"
+        | (v and (unit - 1)) != 0 => Some (NoMultiple unit)
+        | not (is held by (fld_holds f) n (v / unit)) => Some (TooFar n)
         | otherwise => Nothing
+
+-- Why a field cannot hold a value: it is no multiple of what the field counts in, or it needs more bits than the field has.
+type FieldFault = NoMultiple Int | TooFar Int
+
+fn :: fault wording FieldFault => String
+      fault wording (NoMultiple unit) =  "is no multiple of {unit}"
+      fault wording (TooFar n) =  "does not fit in {n} bits"
 
 -- How many bits a run holds.
 fn :: run bits BitRun => Int
@@ -133,38 +144,9 @@ fn :: runs put [BitRun] Int Int => Int
         m = low ones n
         runs put rest ((held and ((m shl at) xor (-1))) or ((v and m) shl at)) (v shr n)
 
--- A word whose low n bits are 1, n from 1 to 64.
-fn :: low ones Int => Int
-      low ones n =
-        | n >= 64 => (-1)
-        | otherwise => (1 shl n) - 1
-
--- The number of a processor in the header of an ELF file.
-fn :: machine number Processor => Int
-      machine number c =  c ->
-        | OnX64 => 62
-        | OnArm64 => 183
-
 -- A place in a section where an address goes, and the number added to it.
 type ObjReloc = or_section: Int, or_offset: Int, or_kind: RelKind, or_to: RelTarget, or_addend: Int
 
--- An object: its sections, the names it defines, the addresses the link writes into it.
-type Object = obj_sections: [ObjSection], obj_symbols: [ObjSymbol], obj_relocs: [ObjReloc]
-
--- An object made or read, or what could not be made or what its file holds that the link cannot
--- take, each said.
-type ObjectRead = ObjectGot Object | ObjectFaults [String]
-
--- ── Bytes ──
-
--- The bytes of a number, least significant first.
-fn :: little bytes Int Int => [Int]
-      little bytes v n =  (int range 0 n []) map (i => (v shr (8 * i)) and 255)
-
--- A number up to the next multiple of a power of two.
-fn :: aligned up Int Int => Int
-      aligned up v a =  ((v + a - 1) / a) * a
-
--- The bytes of chunks, one after another.
-fn :: list concat [[Int]] => [Int]
-      list concat xss =  xss fold (acc xs => acc :: xs) []
+-- An object: its sections, the names it defines, the text of each name its addresses refer to, by its number, and the addresses
+-- the link writes into it.
+type Object = obj_sections: [ObjSection], obj_symbols: [ObjSymbol], obj_asked: KeyMap Int String, obj_relocs: [ObjReloc]

@@ -1,0 +1,56 @@
+-- @tests TS-COMP-079
+-- aspect: memory, result, context, neighbours
+-- case: records read by their number out of a list that whoever called holds: only read, put into another list, given back after the list went, a text of a list of one of them given back, read by threads, and put after a list they came from: each is what it was, and nothing is let go twice or left
+-- source: FR-COMP-002 point 2, FR-COMP-047 point 15
+-- expect-output:
+--   20
+--   [it4, it2]
+--   b1
+--   it1
+--   [it4, it3, it2, it1]
+--   5 it4 it4
+
+type Item = item_name: String, item_parts: [String]
+
+fn :: made Int [Item] => [Item]
+      made 0 acc =  acc
+      made n acc =  made (n - 1) (acc :: [Item "it{n}" ["a{n}", "b{n}"]])
+
+fn :: total [Item] Int Int => Int
+      total xs i acc =
+        | i >= (list len xs) => acc
+        | otherwise => total xs (i + 1) (acc + (str len (item_name xs[i])) + (list len (item_parts xs[i])))
+
+fn :: picked [Item] Int [Item] => [Item]
+      picked xs i acc =
+        | i >= (list len xs) => acc
+        | otherwise => picked xs (i + 2) (acc :: [xs[i]])
+
+fn :: second text [Item] Int => String
+      second text xs i =
+        parts = item_parts xs[i]
+        parts[1]
+
+fn :: at place [Item] Int => Item
+      at place xs i =  xs[i]
+
+fn :: outlives Int => Item
+      outlives n =
+        xs = made n []
+        at place xs (n - 1)
+
+fn :: longer [Item] => [Item]
+      longer xs =
+        x = xs[0]
+        xs :: [x]
+
+fn :: main => ()
+      main =
+        xs = made (3 + (list len (cli args))) []
+        echo (total xs 0 0)
+        echo ((picked xs 0 []) map (x => item_name x))
+        echo (second text xs 3)
+        echo (item_name (outlives (2 + (list len (cli args)))))
+        echo ([0, 1, 2, 3] ||map (i => item_name xs[i]))
+        ys = longer xs
+        echo (list len ys) (item_name ys[4]) (item_name xs[0])

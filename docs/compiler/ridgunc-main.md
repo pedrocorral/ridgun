@@ -17,7 +17,7 @@ Source: `src/main/ridgun/ridgunc/main.ridgun`, brought up to 1.1.68.175 on 2026-
 | `lint --root <dir> [--design <file>] <file>...` | What breaks the rules of 01 §9 and 09 §9, by rule and place. `--design`: what the design declares, one a line: its knots, for K5, and who may open an outcome, for K9. A line that declares neither is refused. | 1; 2 for a line that cannot be read |
 | `prelude`, `version`, `help` | The prelude as text, the version, the commands. | |
 
-`--strict`, `--quiet` and `--timings` may stand anywhere on the line. A word that is no command is said with status 2.
+`--strict`, `--quiet` and `--timings` may stand anywhere on the line up to the file of `run`; what comes after that file is for the program. A word that is no command is said with status 2.
 
 ## Why
 A command that cannot do what it is asked says why on one line, `[ridgunc <command>] Error: <why>`, by one function (`refused`); up to 1.1.68.174 each command wrote its own. What a line leaves out is `Nothing` (`BuildWords`), never an empty text, so `-o ""` is a name that cannot be written and not the name nobody gave.
@@ -25,12 +25,6 @@ A command that cannot do what it is asked says why on one line, `[ridgunc <comma
 ## Before the commands
 | Function | Line | What it does |
 |---|---|---|
-| `is ridgunc script` | 38 | The source of ridgunc itself, by the end of its path: `ridgunc.ridgun` or `ridgunc/main.ridgun`, after a `/` or alone. |
-| `path ends with file` | 41 | Whether a path is a file name or ends with `/` and it. |
-| `strip script prefix` | 44 | Drops a leading `run <script of ridgunc>` or `<script of ridgunc>`, so that ridgunc started as a script sees only its own arguments. |
-| `strip runner args` | 53 | The arguments without the name of the program. |
-| `has strict flag` | 57 | Whether `--strict` is among the arguments. |
-| `strip strict flag` | 62 | The arguments without `--strict`. |
 | `run cli help` | 67 | Prints the commands and their options. |
 | `host os` | 91 | The system ridgunc runs on. |
 | `host cpu` | 95 | The processor ridgunc runs on, as a triple names it. |
@@ -67,7 +61,6 @@ A command that cannot do what it is asked says why on one line, `[ridgunc <comma
 |---|---|---|
 | `struct calls of` | 200 | The program as `struct` reads it (ASSUMPTIONS A40): each function of N by the place of its signature (`place key`), with its words and the places of the functions it names, in the order of its body; the functions in the order of N. |
 | `signatures at` | 207 | Each signature of a function by its place, to the place of the function: its first signature. |
-| `sig item` | 220 | Whether an item is a signature. |
 | `placed fn` | 231 | The place of the declaration of each function of N and its words, by the number of its symbol. |
 | `calls of fn` | 238 | A function of N in the program `struct` reads: its place, its words, the places it names (after those of another function of the same symbol, a variant). |
 | `places named` | 244 | The places of the symbols that are functions of N, in their order; a built-in has none. |
@@ -87,7 +80,6 @@ A command that cannot do what it is asked says why on one line, `[ridgunc <comma
 | `run cli values` | 309 | `ridgunc values <file> [-o <out>]` (FR-TOOL-007, ADR-0038): the values the file declares, read by stage 2 (`file values`), one line each: `<start>-<end> <name> = <literal>`, the bytes of the file the value takes, its name with its words apart, its literal as the lexer reads it back; a body that is code, not a literal, is `<start>-<end> <name> is code at <place>`. They go to `<out>` when it is given (`stable` reads them there: `sys exec` gives it the status of a program, not what it prints), else to standard output; no other file is written. A file that does not read stops it with each diagnostic and status 1. |
 | `values of file` | 312 | The values of a file that is there; else it is refused. |
 | `values report` | 316 | The errors with status 1, or the lines of the values. |
-| `value fault` | 323 | The diagnostic of a value that does not read; none for the others. |
 | `values written` | 329 | The lines to the file given, or to standard output. |
 | `file value line` | 336 | The line of a value; none for an error, which `values report` says before any line. |
 | `code place` | 343 | The place of a byte of a file as the diagnostics write it: the path, the line and the column. |

@@ -19,13 +19,14 @@ import common.builtins
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.types
-import front.meaning.sigs
+import front.meaning.signing
 import front.check.typed
 
 -- What the rule reads: the rows, the declared types whose parts have no text, and the text of a
 -- type for what is said.
 type Shown = shown_rows: Rows, shown_none: KeyMap Int (), shown_type: (Type => String)
 
+-- What is said of values a text is asked of and that have none.
 fn :: text faults Rows Signed (Type => String) (TFn => String) [TFn] => [Diag]
       text faults r sd said holder fs =
         sh = Shown r (textless types r sd) said
@@ -79,6 +80,7 @@ fn :: shown fault Shown String [Int] TExpr => [Diag]
         | TEIndexed _ _ => []
         | TEError _ => []
 
+-- Whether a type holds a tensor whose elements are a variable not among those that can be written as text.
 fn :: holds unwritten [Int] Type => Bool
       holds unwritten ks t =  t ->
         | TTensor _ (TVar k) _ => not (list contains ks k)

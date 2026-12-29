@@ -36,6 +36,7 @@ import common.diag
 import common.map
 import common.compose
 import common.builtins
+import front.read.surface
 import front.meaning.files
 import front.meaning.symbols
 import front.meaning.types
@@ -45,6 +46,8 @@ import front.meaning.scope
 import front.meaning.core
 import front.meaning.sigs
 import front.meaning.spelling
+import front.meaning.signing
+import readout
 
 -- Every reading of some items from the first of them.
 fn :: all readings Trie [Item] => [Reading]
@@ -75,12 +78,13 @@ type Read = read_rows: Rows, read_scopes: KeyMap Int Scope, read_signed: Signed,
 fn :: read in [(String, String)] => Read
       read in pairs =
         m = map of pairs MapEmpty
-        loaded = load sources (rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun")
-        rl = rows of files (value loaded)
+        loaded = (rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) then (w => load sources w "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun"))
+        lined = rows of files (value loaded)
+        rl = value lined
         r = rln_rows rl
         s = scopes of (bare files (value loaded)) r
         sd = signatures of rl (value s)
-        Read r (value s) (value sd) ((sayings loaded) :: (rows_diags r) :: (sayings s) :: (sayings sd))
+        Read r (value s) (value sd) ((sayings loaded) :: (sayings lined) :: (sayings s) :: (sayings sd))
 
 fn :: program source String => Read
       program source text =  read in [("main.ridgun", text + "fn :: main => ()\n      main =  ()\n")]
@@ -396,6 +400,15 @@ fn :: e25 => Int
         b = same text (str join (said texts bad) " / ") "a size of a type is a number, `_` or a name (FR-COMP-010 point 1) / a rank is a number above 0: `Tensor[Byte^4]` (FR-COMP-010 point 1) / a rank is a number above 0: `Tensor[Byte^4]` (FR-COMP-010 point 1)" "a size that is no number nor name, and a rank that is no number above 0, each said at it"
         a + b + (says none rd "sizes and a rank in a signature")
 
+-- What is left of a row of types is one item to go on from, in the order written, and none when nothing is left.
+fn :: e29 => Int
+      e29 =
+        st = SType (Span (File 0) 0 3) (SNamed ["Int"])
+        su = SType (Span (File 0) 4 8) (SNamed ["Bool"])
+        a = check ((unread types []) == []) "an empty rest is no item to go on from"
+        b = check ((unread types [st]) == [[st]] and (unread types [st, su]) == [[st, su]]) "what is left is one item, in its order"
+        a + b
+
 -- ── the growth ──────────────────────────────────────────────
 
 fn :: many source Int Int String => String
@@ -410,6 +423,6 @@ fn :: main => ()
           mine = (key map pairs (signed_rows (read_signed rd))) filter (p => not (list contains [registry module SeenByAll, registry module SeenByLibrary] (module of row (read_rows rd) (pair row p))))
           echo "{list len mine}"
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29
           | fails == 0 => echo "[PASS] test sigs"
           | otherwise => echo "[FAIL] test sigs: {fails}"

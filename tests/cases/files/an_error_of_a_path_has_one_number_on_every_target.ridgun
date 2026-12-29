@@ -1,0 +1,33 @@
+-- @tests TS-VM-002
+-- aspect: targets, errors
+-- case: what is wrong with a path has the number of Linux on every target: a name longer than a file may have, a path longer than the system takes, a file where a folder is asked, a file named as if it were a folder, a folder that is not there
+-- source: FR-VM-002; FINDINGS E868
+-- expect-output:
+--   a name of 300 letters: -36 -36 -36
+--   a path of 5000 letters: -36 -36 []
+--   a file for a folder: -20 -20
+--   a folder that is not there: -2 -2
+--   kept True
+
+fn :: main => ()
+      main =
+        f = "a_file_of_the_case_of_errors.txt"
+        name = repeated "n" 300
+        far = repeated "a/" 2500
+        write file f "kept" -> was written
+        echo "a name of {str len name} letters:" (remove file name) (remove dir name) (rename path f name)
+        echo "a path of {str len far} letters:" (remove file far) (remove dir far) (list dir far)
+        echo "a file for a folder:" (remove dir f) (remove file (f + "/x"))
+        echo "a folder that is not there:" (remove file "no_such_folder_here/x") (rename path f "no_such_folder_here/x")
+        echo "kept" ((read file f) == "kept")
+        remove file f -> ()
+
+-- A text n times.
+fn :: repeated String Int => String
+      repeated s n =
+        | n < 1 => ""
+        | otherwise => s + (repeated s (n - 1))
+
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _) =  ()
+      was written (Err e) =  echo "'{path e}' was not written: {reason e} ({errno e})"

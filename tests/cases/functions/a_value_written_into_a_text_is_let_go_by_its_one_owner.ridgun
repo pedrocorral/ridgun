@@ -1,0 +1,69 @@
+-- @tests TS-COMP-070
+-- aspect: memory, result
+-- case: a value written into a text by the row that may give a text back: a list, a record, a tensor, one that may be none, a text, one of any type, and a union with a text among its members
+-- max-rss-mb: 60
+-- max-ms: 30000
+-- expect-output:
+--   list: [4, 3]
+--   record: (Card 3 [3, 5])
+--   tensor: Tensor(shape=[3], data=[3, 3, 3])
+--   maybe: (Some [3, 1]) Nothing
+--   text: text 3 text 3
+--   any: <[3, 6]> <text 3> <3> <(Card 1 [3])>
+--   union: (Said w4) (Counted [3, 4])
+--   members: (Card 3 [3]) w4
+--   after: [4, 3] (Card 3 [3, 5]) text 3
+--   rounds: 20003477795
+
+type Card = Card Int [Int]
+type Word = Said String | Counted [Int]
+type Held = String | Card
+
+fn :: shown A Int => String
+      shown x n =
+        | n <= 0 => "<{x}>"
+        | otherwise => shown x (n - 1)
+
+fn :: seen [Int] Int => Maybe [Int]
+      seen xs n =
+        | n > 2 => Some (n : xs)
+        | otherwise => Nothing
+
+fn :: words Int => Word
+      words n =
+        | n > 3 => Said "w{n}"
+        | otherwise => Counted [n, n + 1]
+
+fn :: either Int => Held
+      either n =
+        | n > 3 => "w{n}"
+        | otherwise => Card n [n]
+
+fn :: rounds Int Int => Int
+      rounds 0 total =  total
+      rounds n total =
+        xs = [n, n + 1]
+        text = "{xs}"
+        ys = [n + 2, n + 3]
+        (ys) ->
+          | (a:_) => rounds (n - 1) (total + (str len text) + a)
+          | [] => total
+
+fn :: main => ()
+      main =
+        k = str to int "3"
+        ys = [4, k]
+        echo "list: {ys}"
+        card = Card k [k, 5]
+        echo "record: {card}"
+        t = Tensor[Int * 3] with k
+        echo "tensor: {t}"
+        echo "maybe: {seen [1] k} {seen [1] 1}"
+        said = "text {k}"
+        again = "{said}"
+        echo "text: {again} {said}"
+        echo "any: {shown [k, 6] k} {shown said k} {shown k k} {shown (Card 1 [k]) k}"
+        echo "union: {words 4} {words k}"
+        echo "members: {either k} {either (k + 1)}"
+        echo "after: {ys} {card} {said}"
+        echo "rounds: {rounds 200000 0}"

@@ -20,6 +20,8 @@ declare i64 @rg_nr_fchmodat()
 declare i64 @rg_nr_fcntl()
 declare i64 @rg_nr_getgid()
 declare i64 @rg_nr_getpid()
+declare i64 @rg_nr_getpeername()
+declare i64 @rg_nr_getsockname()
 declare i64 @rg_nr_getsockopt()
 declare i64 @rg_nr_getuid()
 declare i64 @rg_nr_ioctl()
@@ -73,6 +75,9 @@ define internal i64 @rgp_sc(i64 %nr, i64 %a, i64 %b, i64 %c) {
 ; work (threads.ll), unless the call only asks. The end of a program is waited for as a file of its
 ; own (pidfd_open); a system that does not have it waits with the heap as it is.
 declare i64 @rg_idle_poll(i64, i64, i64)
+declare void @rg_buf_init(i64, i64)
+declare void @rg_buf_byte(i64, i64)
+declare i64 @rg_buf_str(i64)
 declare void @rg_wait_begin()
 declare void @rg_wait_end()
 define internal i64 @rgp_ended(i64 %pid, i64 %status, i64 %options) {
@@ -95,6 +100,9 @@ wait:
 take:
   %nr3 = call i64 @rg_nr_wait4()
   %r = call i64 @rgp_sc(i64 %nr3, i64 %pid, i64 %status, i64 %options)
+  %intr = icmp eq i64 %r, -4
+  br i1 %intr, label %take, label %told
+told:
   ret i64 %r
 }
 
@@ -506,7 +514,10 @@ wait:
   %sa = ptrtoint ptr %st to i64
   %w = call i64 @rgp_ended(i64 %pid, i64 %sa, i64 0)
   %s = load i64, ptr %st, align 8
-  %code = call i64 @rgp_code(i64 %s)
+  ; a wait the system refuses (a program that ignores SIGCHLD keeps no end of its children) tells no end: -1, as when no program was started
+  %ended = call i64 @rgp_code(i64 %s)
+  %lost = icmp slt i64 %w, 0
+  %code = select i1 %lost, i64 -1, i64 %ended
   call void @rg_free(i64 %places)
   call void @rg_free(i64 %argv)
   call void @rg_free(i64 %envp)
@@ -827,6 +838,27 @@ groups:
   ret i64 %gr
 }
 
+; Whether a number names a user or a group. The system reads 32 bits of it, and takes those of -1 for "leave it as it is": either would give
+; 0, the answer of who has become another, to a program that is still who it was.
+define internal i1 @rgu_names_one(i64 %id) {
+  %r = icmp ult i64 %id, 4294967295
+  ret i1 %r
+}
+
+; The three ids of a program changed by the call `nr`: 0, or -1 when they stay as they were.
+define internal i64 @rgu_become(i64 %nr, i64 %id) {
+entry:
+  %one = call i1 @rgu_names_one(i64 %id)
+  br i1 %one, label %ask, label %stay
+ask:
+  %r = call i64 @__rg_pal_syscall(i64 %nr, i64 %id, i64 %id, i64 %id, i64 0, i64 0, i64 0)
+  %bad = icmp slt i64 %r, 0
+  %a = select i1 %bad, i64 -1, i64 0
+  ret i64 %a
+stay:
+  ret i64 -1
+}
+
 define i64 @rg_sys_setresgid(i64 %op0) {
 start:
   %args = alloca [1 x i64], align 8
@@ -837,9 +869,7 @@ start:
 setresgid:
   %sg = call i64 @rgn_iarg(i64 %slots, i64 0)
   %nr14 = call i64 @rg_nr_setresgid()
-  %sgr = call i64 @__rg_pal_syscall(i64 %nr14, i64 %sg, i64 %sg, i64 %sg, i64 0, i64 0, i64 0)
-  %sgn = icmp slt i64 %sgr, 0
-  %sgv = select i1 %sgn, i64 -1, i64 0
+  %sgv = call i64 @rgu_become(i64 %nr14, i64 %sg)
   %sgi = call i64 @rg_int(i64 %sgv)
   ret i64 %sgi
 }
@@ -859,18 +889,25 @@ setgroups:
   %hbuf = call i64 @rg_alloc(i64 %hb1)
   br label %hloop
 hloop:
-  %hi = phi i64 [ 0, %setgroups ], [ %hi1, %hbody ]
+  %hi = phi i64 [ 0, %setgroups ], [ %hi1, %hput ]
   %hm = icmp slt i64 %hi, %hn
   br i1 %hm, label %hbody, label %hdone
 hbody:
   %ha = call i64 @rg_list_at(i64 %hl, i64 %hi)
   %hv = call i64 @rg_ld(i64 %ha)
   %hint = call i64 @rg_int_of(i64 %hv)
+  %hone = call i1 @rgu_names_one(i64 %hint)
+  br i1 %hone, label %hput, label %hbad
+hput:
   %ho = shl i64 %hi, 2
   %hp = add i64 %hbuf, %ho
   call void @rg_st32x(i64 %hp, i64 %hint)
   %hi1 = add i64 %hi, 1
   br label %hloop
+hbad:
+  call void @rg_free(i64 %hbuf)
+  %hno = call i64 @rg_int(i64 -1)
+  ret i64 %hno
 hdone:
   %nr15 = call i64 @rg_nr_setgroups()
   %hr = call i64 @__rg_pal_syscall(i64 %nr15, i64 %hn, i64 %hbuf, i64 0, i64 0, i64 0, i64 0)
@@ -891,9 +928,7 @@ start:
 setresuid:
   %su = call i64 @rgn_iarg(i64 %slots, i64 0)
   %nr16 = call i64 @rg_nr_setresuid()
-  %sur = call i64 @__rg_pal_syscall(i64 %nr16, i64 %su, i64 %su, i64 %su, i64 0, i64 0, i64 0)
-  %sun = icmp slt i64 %sur, 0
-  %suv = select i1 %sun, i64 -1, i64 0
+  %suv = call i64 @rgu_become(i64 %nr16, i64 %su)
   %sui = call i64 @rg_int(i64 %suv)
   ret i64 %sui
 }
@@ -2438,7 +2473,9 @@ entry:
   %lena = ptrtoint ptr %len to i64
   call void @rg_fill(i64 %saa, i8 0, i64 16)
   %isp = icmp ne i64 %peer, 0
-  %nr = select i1 %isp, i64 52, i64 51
+  %here = call i64 @rg_nr_getsockname()
+  %there = call i64 @rg_nr_getpeername()
+  %nr = select i1 %isp, i64 %there, i64 %here
   %r = call i64 @rgp_sc(i64 %nr, i64 %fd, i64 %saa, i64 %lena)
   %neg = icmp slt i64 %r, 0
   br i1 %neg, label %fail, label %fam
@@ -2926,32 +2963,28 @@ raw:
   br label %read
 read:
   %rfd = phi i64 [ 0, %entry ], [ %fd, %raw ]
-  %buf = call i64 @rg_alloc(i64 4096)
-  %n = alloca i64, align 8
-  store i64 0, ptr %n, align 8
+  %hold = alloca [3 x i64], align 8
+  %buf = ptrtoint ptr %hold to i64
+  call void @rg_buf_init(i64 %buf, i64 256)
   %ch = alloca i64, align 8
   %cha = ptrtoint ptr %ch to i64
-  br label %loop
-loop:
-  %nv = load i64, ptr %n, align 8
-  %full = icmp sge i64 %nv, 4095
-  br i1 %full, label %fin, label %rd
+  br label %rd
 rd:
   store i64 0, ptr %ch, align 8
   %nr51 = call i64 @rg_nr_read()
   %r = call i64 @rgp_sc(i64 %nr51, i64 %rfd, i64 %cha, i64 1)
   %got = icmp eq i64 %r, 1
-  br i1 %got, label %chk, label %fin
+  br i1 %got, label %chk, label %nogot
+nogot:
+  %again = icmp eq i64 %r, -4
+  br i1 %again, label %rd, label %fin
 chk:
   %c = call i64 @rg_ldb(i64 %cha)
   %nl = icmp eq i64 %c, 10
   br i1 %nl, label %fin, label %put
 put:
-  %a = add i64 %buf, %nv
-  call void @rg_stb(i64 %a, i64 %c)
-  %n1 = add i64 %nv, 1
-  store i64 %n1, ptr %n, align 8
-  br label %loop
+  call void @rg_buf_byte(i64 %buf, i64 %c)
+  br label %rd
 fin:
   br i1 %hastty, label %restore, label %str
 restore:
@@ -2964,9 +2997,7 @@ restore:
   %cl = call i64 @rgp_sc(i64 %nr54, i64 %fd, i64 0, i64 0)
   br label %str
 str:
-  %nf = load i64, ptr %n, align 8
-  %s2 = call i64 @rg_str_from(i64 %buf, i64 %nf)
-  call void @rg_free(i64 %buf)
+  %s2 = call i64 @rg_buf_str(i64 %buf)
   ret i64 %s2
 }
 

@@ -1,0 +1,11 @@
+-- @tests TS-COMP-020
+-- aspect: errors
+-- case: `==` between a tensor read with letters and a number does not build, and the message says how tensors are compared and not that two types must be one
+-- source: FR-COMP-020 point 10
+-- expect-build-error: tensors are compared with `==` and `!=` only, each with another tensor
+
+fn :: main => ()
+      main =
+        a = Tensor[Int * 2] with 1
+        n = 3
+        echo (a_i == n)

@@ -56,6 +56,13 @@ fn :: held copied Tensor[U8 * n] Int Int Tensor[U8 * m] Int => ()
 fn :: numbers put Bytes Int [Int] => ()
       numbers put into at bs =  numbers run (by_held into) ((by_from into) + at) bs
 
+-- Lists of bytes put into others, each at its place.
+fn :: numbers spread Bytes [(Int, [Int])] => ()
+      numbers spread _ [] =  ()
+      numbers spread into ((at, bs):rest) =
+        numbers put into at bs
+        numbers spread into rest
+
 fn :: numbers run Tensor[U8 * n] Int [Int] => ()
       numbers run _ _ [] =  ()
       numbers run t k (b:bs) =

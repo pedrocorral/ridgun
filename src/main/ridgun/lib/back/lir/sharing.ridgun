@@ -36,17 +36,11 @@ fn :: turns walked (KeyMap Int Int) Turns [LStmt] => Turns
 fn :: turn walked (KeyMap Int Int) Turns LStmt => Turns
       turn walked numbers tu s =
         here = tu with trn_point = (trn_point tu) + 1
-        read = (flat ((stmt operands s) map (x => slot read x))) fold (acc k => name met numbers acc k) here
+        read = (flat ((stmt operands s) map (x => operand slots x))) fold (acc k => name met numbers acc k) here
         set = (stmt sets s) fold (acc k => name met numbers acc k) read
         s ->
           | Repeat _ body => (turns walked numbers (set with trn_repeats = key map put (trn_repeats set) (trn_point set) ()) body) with trn_repeats = trn_repeats set
           | otherwise => (l kids s) fold (acc ss => turns walked numbers acc ss) set
-
-fn :: slot read LOperand => [Int]
-      slot read x =  x ->
-        | FromSlot k => [k]
-        | Imm _ => []
-        | AddrOf _ => []
 
 -- Slot k named at the point of the walk: in its own turn, or first of a turn that ends the one of another slot of its number.
 fn :: name met (KeyMap Int Int) Turns Int => Turns
@@ -75,3 +69,7 @@ fn :: carried round Turns Int => Bool
       carried round tu j =  (key map find (trn_first tu) j, key map find (trn_last tu) j) ->
         | (Some start, Some end) => list any (maybe list (key map at most (trn_repeats tu) end)) (r => (place index r) >= start)
         | otherwise => False
+
+-- A function with what was found broken in it said before all it does: no generator writes such a statement, so the build stops there.
+fn :: faults first [String] LFn => LFn
+      faults first told f =  f with lfn_body = (told map (what => Fault what)) :: (lfn_body f)

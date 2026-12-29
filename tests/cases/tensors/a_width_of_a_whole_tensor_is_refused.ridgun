@@ -1,0 +1,11 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: `as` on a tensor with no subscripts does not build: the program that did ended by reading memory it had no right to
+-- source: FR-COMP-031 points 1 and 3, FR-COMP-030 point 1
+-- expect-build-error: `as` gives another width to elements, and this is a whole tensor: read it with subscripts, as in a_ij as U8
+
+fn :: main => ()
+      main =
+        m = tensor from list [1, 2, 3]
+        r = m as I32
+        echo (r_(0))

@@ -14,9 +14,11 @@ import common.id
 import common.map
 import common.diag
 import common.compose
+import common.builtins
 import front.meaning.symbols
 import front.meaning.template
 import front.meaning.results
+import front.meaning.declare
 
 -- The words that go on from the first word of a name, by the modules whose names they are. `ons_own`: by the first word and
 -- the module, the words no other module has there and that a name no other module declares leads to: a section sees them
@@ -42,8 +44,8 @@ type Texts = txt_tables: Maybe NameTables, txt_sections: KeyMap Int (KeyMap Stri
 fn :: texts asked Templates (Out Saying A) => Out Diag A
       texts asked tt o =  o told along (Texts Nothing MapEmpty) (found s => one said tt found s)
 
-fn :: one said Templates Texts Saying => Texts Diag
-      one said _ found (Said d) =  (found, d)
+fn :: one said Templates Texts Saying => Diag Texts
+      one said _ found (Said d) =  (d, found)
       one said tt found (Waits u) =
         tables = (txt_tables found) ->
           | Some x => x
@@ -51,7 +53,7 @@ fn :: one said Templates Texts Saying => Texts Diag
         here = (key map find (txt_sections found) (unr_section u)) ->
           | Some x => x
           | Nothing => words shared (ntb_onward tables) (trie_sight (unr_names u))
-        (Texts (Some tables) (key map put (txt_sections found) (unr_section u) here), text whole u (out of place u (ntb_words tables)) (going on u (ntb_onward tables) here))
+        (text whole u (out of place u (ntb_words tables)) (going on u (ntb_onward tables) here), Texts (Some tables) (key map put (txt_sections found) (unr_section u) here))
 
 -- Where the reading fails after the head: at the first word that is no name of the scope and no
 -- local. A word of no name at all is said so; a word some name has, with the words of names all in the
@@ -144,7 +146,7 @@ fn :: words shared Onwards TrieSight => KeyMap String Onward
 -- One shared word, when a symbol it leads to is not hidden.
 fn :: shared told (KeyMap String (KeyMap String ())) SharedWord TrieSight => KeyMap String (KeyMap String ())
       shared told acc (SharedWord w x syms) sight =
-        | list every syms (s => key map has (tsg_hidden sight) (sym number s)) => acc
+        | not (list any syms (s => shows (tsg_shown sight) s)) => acc
         | otherwise => (text map find acc w) ->
           | Some xs => text map put acc w (text map put xs x ())
           | Nothing => text map put acc w (text map put MapEmpty x ())
@@ -154,3 +156,15 @@ fn :: onward of (KeyMap String ()) => Onward
       onward of xs =
         words = (key map pairs xs) map (xu => first of pair xu)
         Onward (list take words (most listed)) (list len words)
+
+-- Every module a file could import seen, none hidden: where no name of the scope reads, the names of the modules a
+-- section does not see (FR-COMP-032 point 5). A module of the runtime library is none: no import names it.
+fn :: program trie Templates Rows => Trie
+      program trie t r =
+        seen = (key map pairs (rows_sections r)) fold (acc ns => module seen acc (second of pair ns)) MapEmpty
+        seen alike t (TrieSight seen (list len (key map pairs seen)) (AllBut MapEmpty))
+
+fn :: module seen (KeyMap Int ()) Section => KeyMap Int ()
+      module seen acc sec =
+        | (section_sees sec) == SeenByLibrary => acc
+        | otherwise => key map put acc (sym number (section_module sec)) ()

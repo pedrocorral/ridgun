@@ -16,7 +16,6 @@ import common.id
 import common.span
 import common.builtins
 import front.meaning.symbols
-import front.meaning.declare
 import front.meaning.core
 import front.meaning.types
 import front.meaning.spelling
@@ -32,8 +31,9 @@ fn :: local texts [Local] [String] => [String]
 fn :: dn SymNames NExpr [String] => [String]
       dn t (NExpr at id k) acc =  [")^{id}@{span_from at}-{span_to at}"] :: (dk t k (["("] :: acc))
 
+-- The words of the dump of N for an expression, put before those given.
 fn :: dk SymNames NKind [String] => [String]
-      dk t (NLit l) acc =  [literal text l] :: (["lit "] :: acc)
+      dk t (NLit l) acc =  [literal written l] :: (["lit "] :: acc)
       dk t (NVar (Local l)) acc =  ["var l{l}"] :: acc
       dk t (NRef c) acc =  [callee text t c] :: (["ref "] :: acc)
       dk t (NCall c args) acc =  dns t args ([callee text t c] :: (["call "] :: acc))
@@ -128,7 +128,7 @@ fn :: dps SymNames [NPat] [String] => [String]
 fn :: dp SymNames NPat [String] => [String]
       dp t (NPat _ PWild) acc =  ["_"] :: acc
       dp t (NPat _ (PBind (Local l))) acc =  ["l{l}"] :: acc
-      dp t (NPat _ (PLit l)) acc =  [literal text l] :: acc
+      dp t (NPat _ (PLit l)) acc =  [literal written l] :: acc
       dp t (NPat _ (PCtor c ps)) acc =  [")"] :: (dps t ps ([callee text t c] :: (["("] :: acc)))
       dp t (NPat _ (PTuple ps)) acc =  [")"] :: (dps t ps (["(tuple"] :: acc))
       dp t (NPat _ (PCons h r)) acc =  [")"] :: (dp t r ([" : "] :: (dp t h (["("] :: acc))))
@@ -136,13 +136,6 @@ fn :: dp SymNames NPat [String] => [String]
       dp t (NPat _ (PTensor s e ps)) acc =  [")"] :: (dps t ps ([type as text (numbered t) (TTensor s e AnyRank)] :: (["(shape "] :: acc)))
       dp t (NPat _ (PAs (Local l) p)) acc =  dp t p (["l{l}@"] :: acc)
       dp t (NPat _ (PError _)) acc =  ["!"] :: acc
-
-fn :: literal text Literal => String
-      literal text (LitInt n) =  int to str n
-      literal text (LitReal r) =  r
-      literal text (LitRaw r) =  "'" + r + "'"
-      literal text (LitChar c) =  "'" + (char from code c) + "'"
-      literal text (LitText s) =  "\"" + s + "\""
 
 fn :: callee text SymNames Callee => String
       callee text t (CallOne s) =  sym spelled t s
@@ -156,16 +149,8 @@ fn :: sym texts SymNames [Sym] [String] => [String]
       sym texts _ [] acc =  list reverse acc
       sym texts t (s:ss) acc =  sym texts t ss ([sym spelled t s] :: acc)
 
--- The name a row is written with in the registry, the name of its entry in the table of the entries
--- of the runtime and in the lacks of a target: the name of its built-in, else its words.
-fn :: written row name Decl => String
-      written row name d =  (written name (decl_written d)) ->
-        | Some w => w
-        | Nothing => row spelling (decl_words d) (decl_written d)
-
 -- The form of a tensor made; zeros with the tensor and its element as written, its sizes after it.
 fn :: tensor form text SymNames TensorForm => String
       tensor form text t (TensorLiteral s ds) =  "literal " + (sym spelled t s) + "[" + (str join (ds map (d => int to str d)) " * ") + "]"
       tensor form text t (TensorZeros s e) =  "zeros " + (type as text (numbered t) (TTensor s e AnyRank))
       tensor form text t (TensorFilled s e) =  "filled " + (type as text (numbered t) (TTensor s e AnyRank))
-

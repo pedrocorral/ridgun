@@ -1,0 +1,61 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/lower/environs.ridgun
+-- What the code of a function is lowered in (13 §2): the rows, how each word is held, what each local is now, and the path of the code in a tree of
+-- decisions.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: environs
+
+import common.id
+import common.map
+import common.diag
+import front.meaning.declare
+import front.meaning.signing
+import front.check.typed
+import front.check.matrix
+import middle.lower.mir
+import middle.lower.holding
+
+-- What a call of the runtime library is told besides its operands: for each node that makes an agent,
+-- whether its step may wait (stage 6), and the files whose places a call may have to say, each as a
+-- diagnostic names it (`sources told`).
+type CallsTold = told_waits: KeyMap Int Bool, told_sources: KeyMap Int SourceText
+
+-- What the lowering of a function reads: the rows, the signatures, the constructors of each type
+-- (the catalog cover reads), the constructor and the fields in order of each record type, how
+-- values are held, the function, the name of the unit being lowered, the atom that holds each
+-- local where the code stands, and the path of the decision tree the code is on (`pathed`).
+type LEnv =
+  le_rows: Rows
+  le_signed: Signed
+  le_catalog: Catalog
+  le_records: KeyMap Int (Sym, [Sym])
+  le_words: WordsHeld
+  le_told: CallsTold
+  le_fn: TFn
+  le_unit: MName
+  le_held: KeyMap Int MAtom
+  le_path: [Int]
+  le_back: Crossing
+
+-- How a value crosses a call of an operation (the portable definition and every variant of an
+-- `arch` function, one calling rule for one symbol): a group as its lanes; the groups an operation
+-- gives back, two or more of one kind of lane, as one group of their lanes joined in order; any
+-- other value as it is held (a tensor that is no group, a tuple, a record: a block). Read from the
+-- signature of the function, so its operations and every call of it read one fact.
+type Crossing = AsLanes MElem Int | AsJoined MElem [Int] | AsHeld
+
+fn :: set held LEnv Local MAtom => LEnv
+      set held env (Local l) a =  env with le_held = key map put (le_held env) l a
+
+fn :: place held as LEnv MPlace => MType
+      place held as env p =  local held (le_words env) (le_fn env) p
+
+-- The locals the patterns of an arm bind: as the parameters of its join, and as its code holds them.
+fn :: arm params LEnv TArm => [(MPlace, MType)]
+      arm params env a =  (arm locals a) map (l => (InLocal l, place held as env (InLocal l)))
+
+-- What the code of an arm knows: each local its patterns bind is the parameter of its join.
+fn :: arm entered LEnv TArm => LEnv
+      arm entered env a =  (arm locals a) fold (ev l => set held ev (Local l) (Var (InLocal l))) env

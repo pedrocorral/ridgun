@@ -6,15 +6,12 @@
 
 module :: buildfile
 
-import common.id
 import common.span
-import common.diag
 import common.compose
 import common.names
 import common.filevalues
 import common.builtins
 import front.read.surface
-import front.read.compose
 
 -- ── The values of a build file (FR-TOOL-007, ADR-0038) ──────────────
 -- A build file (`build.ridgun`, a plugin file, `omni.lock`) is read once, by stage 2, as any Ridgun
@@ -24,19 +21,14 @@ import front.read.compose
 -- `FileValue name literal start end`: the name with its words apart (`project name`), and the bytes
 -- where the value starts and where it ends (the byte after it). `FileCode name start end`: a
 -- declaration without operands whose body is code, not a literal (a plugin file holds functions); the
--- tool that needs it as a value says so, with its place. `FileValueError`: what stage 2 said of the
--- file, which does not read.
-type RFileValue = FileValue String FileLiteral Int Int | FileCode String Int Int | FileValueError Diag
+-- tool that needs it as a value says so, with its place. What stage 2 says of a file stands beside its values (`file values` of
+-- front/read/compose).
+type RFileValue = FileValue String FileLiteral Int Int | FileCode String Int Int
 
+-- The values a build file declares, in the order written; an attribute belongs to the item after it.
 -- @implements FR-TOOL-007
-fn :: file values String => [RFileValue]
-      file values src =
-        got = read surface src (File 1) (mark spellings)
-        | list len (sayings got) > 0 => (sayings got) map (d => FileValueError d)
-        | otherwise => values made ((sfile_items (value got)) fold (acc it => item values acc it) ([], Nothing))
-
-fn :: values made ([RFileValue], Maybe String) => [RFileValue]
-      values made (out, _) =  out
+fn :: declared values SFile => [RFileValue]
+      declared values tree =  first of pair ((sfile_items tree) fold (acc it => item values acc it) ([], Nothing))
 
 -- The values so far, and the name of the declaration a clause gives its value to: none after an
 -- item that declares no value. A clause at the level of the file belongs to the signature before
@@ -49,7 +41,7 @@ fn :: item values ([RFileValue], Maybe String) SItem => [RFileValue] (Maybe Stri
         | SImport _ _ => (out, Nothing)
         | SExport _ => (out, Nothing)
         | SModule _ => (out, Nothing)
-        | SItemError d => (out :: [FileValueError d], Nothing)
+        | SItemError _ => (out, Nothing)
 
 -- A declaration of a value: a signature with no type among its slots, under any header that
 -- declares a function (`fn ::`, `op ::`, `idem ::`; ADR-0038). An `arch ::` declaration is no
@@ -106,6 +98,7 @@ fn :: value expr SExpr => SExpr
         | SAgent _ _ _ => e
         | SError _ => e
 
+-- The value of a literal of a build file; none for an expression that is no literal.
 fn :: file literal of SExpr => Maybe FileLiteral
       file literal of e =  (sx_is (value expr e)) ->
         | SText parts => text literal parts ""

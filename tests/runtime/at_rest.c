@@ -38,7 +38,7 @@ static int counted(I own, int say) {
   ok &= same("workers parked and called", called, 0, say);
   ok &= same("turns in the queue", rg_turns_count, 0, say);
   ok &= same("threads awake", rg_live & LOW, 1 + own, say);
-  return ok & same("turns that have not ended", rg_jobs_active, 0, say);
+  return ok & same("twice the turns that have not ended, and one while the end of the program waits", rg_jobs_active, 0, say);
 }
 /* how many records of workers there are: a span each, kept for the next thread when its own ends */
 I rg_unit_spans(void) {

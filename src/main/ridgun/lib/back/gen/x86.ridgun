@@ -25,6 +25,7 @@ import common.builtins
 import common.target
 import common.repr
 import common.extremes
+import common.binary
 import middle.lower.mir
 import back.lir.lir
 import back.gen.symbols
@@ -32,6 +33,8 @@ import back.gen.asm
 import back.gen.select
 import back.gen.object
 import back.gen.encoding
+import back.gen.frames
+import back.runtime.entries
 
 -- ── Instructions ──
 -- The registers are numbers: rax 0, rcx 1, rdx 2, rbx 3, rsp 4, rbp 5, rsi 6, rdi 7, r8 to r15.
@@ -56,7 +59,47 @@ import back.gen.encoding
 -- slot k, which lies nowhere (`home at`): it has no bytes, and the assembler refuses the function.
 type X86At = InR Int | AtWord Int Int | AtPlace Int Int Int Int
 
-type X86Ins = MovImm Int Int | StoreImm X86At Int Int | LeaName Int String Int | LoadFrom Int X86At | StoreTo X86At Int | Alu Int Int X86At | AluImm Int X86At Int | AluInto Int X86At Int | IMul Int X86At | IMulImm Int X86At Int | Shift Int Int | ShiftImm Int Int Int | SetCond Int Int | JumpTo Int | JumpCond Int Int | CallSym String | CallReg Int | JumpName String | JumpReg Int | PushReg Int | PopReg Int | AddRsp Int | LeaFrom Int X86At | AndRsp16 | Enter | Leave | Ret Int | Trap | NoHome Int | SignWiden | IDiv X86At | LoadPart Int X86At Int Bool | StorePart X86At Int Int | RealFrom Int X86At | RealInto X86At Int | RealOfWord Int Int | WordOfReal Int Int | RealZero Int | RealOp Int Int X86At | RealCompare Int X86At | LoadRecord Int
+type X86Ins = MovImm Int Int
+            | StoreImm X86At Int Int
+            | LeaName Int CodeName Int
+            | LoadFrom Int X86At
+            | StoreTo X86At Int
+            | Alu Int Int X86At
+            | AluImm Int X86At Int
+            | AluInto Int X86At Int
+            | IMul Int X86At
+            | IMulImm Int X86At Int
+            | Shift Int Int
+            | ShiftImm Int Int Int
+            | SetCond Int Int
+            | JumpTo Int
+            | JumpCond Int Int
+            | CallSym CodeName
+            | CallReg Int
+            | JumpName CodeName
+            | JumpReg Int
+            | PushReg Int
+            | PopReg Int
+            | AddRsp Int
+            | LeaFrom Int X86At
+            | AndRsp16
+            | Enter
+            | Leave
+            | Ret Int
+            | Trap
+            | NoHome Int
+            | SignWiden
+            | IDiv X86At
+            | LoadPart Int X86At Int Bool
+            | StorePart X86At Int Int
+            | RealFrom Int X86At
+            | RealInto X86At Int
+            | RealOfWord Int Int
+            | WordOfReal Int Int
+            | RealZero Int
+            | RealOp Int Int X86At
+            | RealCompare Int X86At
+            | LoadRecord Int
 
 fn :: rax => Int
       rax =  0
@@ -148,6 +191,7 @@ fn :: cond code CondOp => Int
         | IsGe => 13
         | IsBelow => 2
 
+-- The bytes of an instruction, with the places in them the link fills.
 fn :: encoded ins X86Ins => Encoded
       encoded ins i =  i ->
         | MovImm r v and v >= 0 and v <= 4294967295 => plain bytes ([rex 0 0 r, 0xB8 + (r and 7)] :: (little bytes v 4))
@@ -259,7 +303,7 @@ fn :: word into Frame Int LOperand => [X86Ins]
         | LiesReal y => [WordOfReal r y]
         | LiesFrame j => [LoadFrom r (framed at j)]
         | LiesNumber v => [MovImm r v]
-        | LiesName l => [LeaName r (symbol of link l) (link offset l)]
+        | LiesName l => [LeaName r (OfLink l) (link offset l)]
         | LiesNowhere k => [NoHome k]
 
 -- An operand in a register: its own, else `spare` once it is put there.
@@ -286,7 +330,7 @@ fn :: held number LOperand => Maybe Int
 fn :: address placed Frame Int LAddr => [X86Ins] X86At
       address placed fr spare (LAddr b off) =  (lies in fr b) ->
         | LiesWord a => ([], AtWord a off)
-        | LiesName l => ([LeaName spare (symbol of link l) ((link offset l) + off)], AtWord spare 0)
+        | LiesName l => ([LeaName spare (OfLink l) ((link offset l) + off)], AtWord spare 0)
         | otherwise => (word into fr spare b, AtWord spare off)
 
 -- The place of the element at index i past an address: rax holds the address and rcx the index, where
@@ -354,6 +398,7 @@ fn :: memory given Frame X86At Int Int LOperand => [X86Ins]
         | (LiesWord a, _) => [StorePart p a n]
         | otherwise => (word into fr spare v) :: [StorePart p spare n]
 
+-- The instructions that put the value of an expression in the home of slot k.
 fn :: set code Frame Int LExpr => [X86Ins]
       set code fr k e =
         d = made in fr k
@@ -370,13 +415,13 @@ fn :: set code Frame Int LExpr => [X86Ins]
             before, p = element placed fr el a i
             before :: (loaded fr k d p (element bytes el) (elem signed el))
           | OnReals r a b => real set fr k d r a b
-          | Scalar _ _ _ _ _ => [Trap]
+          | Scalar _ _ _ _ _ => []                    -- a fault of the function (`lanes left`)
           | RecordHere => [LoadRecord d] :: (home given fr k d)
           | KindsOf g w =>
             before, p = address placed fr (rax) (LAddr g (code kinds offset w))
             before :: (loaded fr k d p 8 False)
           | FrameBlock _ => [LeaFrom d (AtWord (rbp) (frame block at fr))] :: (home given fr k d)
-          | OnLanes _ _ => [Trap]
+          | OnLanes _ _ => []                         -- the same
 
 -- The slot given the n bytes at a place: a Real straight into its register.
 fn :: loaded Frame Int Int X86At Int Bool => [X86Ins]
@@ -395,6 +440,7 @@ fn :: plain set Frame Int LOperand => [X86Ins]
 -- a shift, a division whose quotient or remainder is wanted.
 type WordWay = InAlu Int | InProduct | InShift Int | InDivision Int
 
+-- How an operation on words is made on this processor, with the number its instruction carries.
 fn :: word way WordOp => WordWay
       word way o =  o ->
         | Add => InAlu 0
@@ -445,7 +491,7 @@ fn :: power divided Frame Int Int LOperand Int => [X86Ins]
 fn :: changes places Frame Int WordOp LOperand LOperand => Bool
       changes places fr d o a b =
         first = held number a != Nothing or (lies in fr b == LiesWord d and lies in fr a != LiesWord d)
-        first and held number b == Nothing and o != Sub
+        first and held number b == Nothing and either order o
 
 -- A sum, a difference or a product into slot k, then the jump on the overflow flag (condition 0, its opposite 1), which
 -- the operation of the machine sets and no move changes; so the operation is never an address (`lea`), which sets none.
@@ -517,8 +563,8 @@ fn :: words compared Frame CondOp LOperand LOperand => [X86Ins] Int
       words compared fr c a b =  (lies in fr a, lies in fr b, held number a, held number b) ->
         | (LiesWord r, _, _, Some v) => ([AluImm 7 (InR r) v], cond code c)
         | (LiesFrame j, _, _, Some v) => ([AluImm 7 (framed at j) v], cond code c)
-        | (_, LiesWord r, Some v, Nothing) => ([AluImm 7 (InR r) v], turned code (cond code c))
-        | (_, LiesFrame j, Some v, Nothing) => ([AluImm 7 (framed at j) v], turned code (cond code c))
+        | (_, LiesWord r, Some v, Nothing) => ([AluImm 7 (InR r) v], turned code c)
+        | (_, LiesFrame j, Some v, Nothing) => ([AluImm 7 (framed at j) v], turned code c)
         | (LiesFrame j, LiesWord r, _, _) => ([AluInto 7 (framed at j) r], cond code c)
         | otherwise =>
           first, r = word read fr (rax) a
@@ -527,14 +573,10 @@ fn :: words compared Frame CondOp LOperand LOperand => [X86Ins] Int
 
 -- The condition of two operands in the other order: "less" is "greater", "below" is "above", equal and
 -- not equal are themselves.
-fn :: turned code Int => Int
-      turned code cc =  cc ->
-        | 12 => 15
-        | 15 => 12
-        | 13 => 14
-        | 14 => 13
-        | 2 => 7
-        | otherwise => cc
+fn :: turned code CondOp => Int
+      turned code c =  c ->
+        | IsBelow => 7
+        | otherwise => cond code (turned round c)
 
 -- A jump taken when the comparison is what `truth` says; a condition and its opposite differ in the low
 -- bit.
@@ -633,7 +675,7 @@ fn :: move code Frame RegMove => [X86Ins]
 -- none by the C rule.
 fn :: taken back LinkConv Int => Int
       taken back c n =  c ->
-        | TailConv => stack area (args stacked 6 n)
+        | TailConv => stack area (greater of (n - 6) 0)
         | CConv => 0
         | KeepConv => 0
 
@@ -674,7 +716,7 @@ fn :: words off Frame => Int
 fn :: call code Frame Callee [LOperand] (Maybe Int) => [X86Ins]
       call code fr c xs r =
         n = list len xs
-        m = args stacked 6 n
+        m = greater of (n - 6) 0
         lent = registers lent fr (callee conv c) n
         pad = call pad (callee conv c) (m + (list len lent) + (words off fr))
         pushed = (list reverse (list drop xs 6)) fold (acc x => acc :: (pushed operand fr x)) []
@@ -713,7 +755,7 @@ fn :: return code Frame LOperand => [X86Ins]
 -- area moves (`jump code`). A call from or to the C rule in the last place is a call and a return.
 fn :: tail code Frame Callee [LOperand] => [X86Ins]
       tail code fr c xs =  (fr_conv fr, callee conv c) ->
-        | (TailConv, TailConv) and (stack area (args stacked 6 (list len xs))) == (stack area (args stacked 6 (fr_params fr))) => (args laid fr c xs) :: (frame closed fr) :: [aim of c]
+        | (TailConv, TailConv) and (stack area (greater of ((list len xs) - 6) 0)) == (stack area (greater of ((fr_params fr) - 6) 0)) => (args laid fr c xs) :: (frame closed fr) :: [aim of c]
         | (TailConv, TailConv) => jump code fr c xs
         | otherwise => (call code fr c xs Nothing) :: (frame closed fr) :: [Ret (taken back (fr_conv fr) (fr_params fr))]
 
@@ -755,8 +797,8 @@ fn :: aim of Callee => X86Ins
 fn :: jump code Frame Callee [LOperand] => [X86Ins]
       jump code fr c xs =
         n = list len xs
-        k = args stacked 6 (fr_params fr)
-        m = args stacked 6 n
+        k = greater of ((fr_params fr) - 6) 0
+        m = greater of (n - 6) 0
         dest = 8 + (stack area k) - (stack area m)
         top = lesser of (0 - (frame bytes fr) - 16) dest
         low = top - 8 * (n + 2)
@@ -781,13 +823,27 @@ fn :: element stored Frame MElem LAddr LOperand LOperand => [X86Ins]
         before, p = element placed fr el a i
         before :: (memory given fr p (element bytes el) (rdx) v)
 
--- The start the runtime calls (C, no operand): it calls the program's `main`, by its symbol, and returns.
-fn :: start code String => [X86Ins]
+-- The start the runtime calls (C, no operand): it calls the program's `main`, by its name, and returns.
+fn :: start code CodeName => [X86Ins]
       start code s =  [Enter, AndRsp16, CallSym s, Leave, Ret 0]
 
 -- The encoder of x86-64. The bytes between two functions are stops of one byte.
 fn :: x64 encoder => NativeCode X86Ins
-      x64 encoder =  NativeCode OnX64 (arg regs) (native target code) (_ i => encoded ins i) (i => instruction text i) (s => start code s) 0xCC
+      x64 encoder =  NativeCode OnX64 (arg regs) (native target code) (_ i => encoded ins i) (t i => instruction text t i) (s => start code s) 0xCC (n => idle bytes n)
+
+-- As many bytes as asked of instructions that do nothing, in the forms the processor's book gives for each length, of nine at the most.
+-- Each is written out whole or after one byte of prefix, so what is left to write grows less.
+fn :: idle bytes Int => [Int]
+      idle bytes n =
+        | n <= 0 => []
+        | n > 9 => (idle bytes 9) :: (idle bytes (n - 9))
+        | n == 9 or n == 6 or n == 2 => [0x66] :: (idle bytes (n - 1))
+        | n == 8 => [0x0F, 0x1F, 0x84, 0, 0, 0, 0, 0]
+        | n == 7 => [0x0F, 0x1F, 0x80, 0, 0, 0, 0]
+        | n == 5 => [0x0F, 0x1F, 0x44, 0, 0]
+        | n == 4 => [0x0F, 0x1F, 0x40, 0]
+        | n == 3 => [0x0F, 0x1F, 0]
+        | otherwise => [0x90]
 
 -- ── The text of an instruction ──
 
@@ -809,11 +865,12 @@ fn :: real text X86At => String
         | AtWord _ _ => shown place p
         | AtPlace _ _ _ _ => shown place p
 
-fn :: instruction text X86Ins => String
-      instruction text i =  i ->
+-- An instruction as text, for `dump --stage 10e`.
+fn :: instruction text Entries X86Ins => String
+      instruction text t i =  i ->
         | MovImm r v => "mov {register name r}, {v}"
         | StoreImm p v n => "store{n} {shown place p}, {v}"
-        | LeaName r s a => "lea {register name r}, [{s} + {a}]"
+        | LeaName r s a => "lea {register name r}, [{symbol text t s} + {a}]"
         | LoadFrom r p => "mov {register name r}, {shown place p}"
         | StoreTo p r => "mov {shown place p}, {register name r}"
         | Alu k r p => "alu{k} {register name r}, {shown place p}"
@@ -826,10 +883,10 @@ fn :: instruction text X86Ins => String
         | SetCond c r => "set{c} {register name r}"
         | JumpTo l => "jmp L{l}"
         | JumpCond c l => "j{c} L{l}"
-        | CallSym s => "call {s}"
+        | CallSym s => "call {symbol text t s}"
         | CallReg r => "call {register name r}"
         | JumpReg r => "jmp {register name r}"
-        | JumpName s => "jmp {s}"
+        | JumpName s => "jmp {symbol text t s}"
         | PushReg r => "push {register name r}"
         | PopReg r => "pop {register name r}"
         | AddRsp n => "add rsp, {n}"

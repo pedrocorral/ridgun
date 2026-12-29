@@ -17,7 +17,6 @@ import common.diag
 import common.map
 import common.names
 import front.read.token
-import front.read.lexer
 
 -- The role of a mark in the grammar: the marks it reads by their place. Every other mark is an
 -- operator, which stage 4 applies.
@@ -28,7 +27,15 @@ type MarkRole = MEquals | MArrow | MComma | MBar | MBars | MColons | MColon | MD
 -- left open; `cur_diags`: the diagnostics said;
 -- `cur_src`: the source (the spelling of a word is its bytes); `cur_roles`: the role of each mark row of
 -- the table of marks; `cur_file`: the file.
-type Cursor = cur_toks: [Token], cur_at: Int, cur_last: Int, cur_groups: OpenGroups, cur_diags: Said, cur_src: String, cur_roles: KeyMap Int MarkRole, cur_file: File
+type Cursor =
+  cur_toks: [Token]
+  cur_at: Int
+  cur_last: Int
+  cur_groups: OpenGroups
+  cur_diags: Said
+  cur_src: String
+  cur_roles: KeyMap Int MarkRole
+  cur_file: File
 
 -- The openers of the groups open, the innermost first, as a chain: the parser reads a cursor it
 -- kept a second time, so what a cursor holds is shared, and a list shared is copied when it grows
@@ -189,16 +196,6 @@ fn :: ends here Cursor TokKind => Bool
       ends here p k =
         | is group closer k => (og_count (cur_groups p)) > 0
         | otherwise => is end kind k
-
--- The questions of nesting, each read from the nest of the kind (front/read/token, `nest of`).
-fn :: is end kind TokKind => Bool
-      is end kind k =  (nest of k) ->
-        | OpensGroup => False
-        | ClosesGroup => True
-        | OpensPart => False
-        | NextPart => True
-        | ClosesPart => True
-        | Flat => False
 
 fn :: is group closer TokKind => Bool
       is group closer k =  (nest of k) == ClosesGroup
@@ -366,15 +363,6 @@ fn :: skip by kind Cursor Int TokKind => Cursor
         | (is end kind k) and k == TNext => skip level (take p) depth
         | (is end kind k) => skip level (take p) (depth - 1)
         | otherwise => skip level (take p) depth
-
-fn :: is open kind TokKind => Bool
-      is open kind k =  (nest of k) ->
-        | OpensGroup => True
-        | ClosesGroup => False
-        | OpensPart => True
-        | NextPart => False
-        | ClosesPart => False
-        | Flat => False
 
 -- The token in hand is taken when `pick` says yes of it; else the diagnostic that `what` is
 -- missing, and on to the end of the level. True when it was taken. `before`: the diagnostics said

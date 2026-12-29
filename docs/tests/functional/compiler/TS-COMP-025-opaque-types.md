@@ -12,6 +12,7 @@ automated_in:
   - tests/cases/opaque/opaque_record_by_position_is_private.ridgun
   - tests/cases/opaque/opaque_record_with_is_private.ridgun
   - tests/cases/opaque/opaque_values_pass_through_other_modules.ridgun
+  - tests/cases/types/an_opaque_record_is_given_no_field_by_another_module.ridgun
 ---
 # TS-COMP-025 — Opaque types
 

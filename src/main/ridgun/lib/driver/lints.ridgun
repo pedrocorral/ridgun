@@ -12,16 +12,22 @@ import common.id
 import common.compose
 import common.diag
 import common.builtins
-import front.read.lexer
+import common.names
+import common.specs
 import front.read.surface
 import front.read.compose
 
 -- Each file read to S and numbered from n, in order, with its place under the root.
-fn :: read for lint String [(String, String)] Int [(Maybe [String], SFile)] [Diag] => Out Diag [(Maybe [String], SFile)]
-      read for lint _ [] _ acc ds =  faults ds (list reverse acc)
-      read for lint root ((path, src):rest) n acc ds =
-        got = read surface src (File n) (mark spellings)
-        read for lint root rest (n + 1) ([(place under root path, value got)] :: acc) ((sayings got) :: ds)
+fn :: read for lint String [(String, String)] Int => Out Diag [(Maybe [String], SFile)]
+      read for lint root sources n =  gather ((with places sources) map (jp => one for lint root (n + (place index jp)) (place item jp)))
+
+-- The prelude read to S: what every file sees of it with no import.
+fn :: seen for lint String => Out Diag SFile
+      seen for lint src =  read surface src compiler file (mark spellings)
+
+-- One file read to S.
+fn :: one for lint String Int (String, String) => Out Diag (Maybe [String], SFile)
+      one for lint root n (path, src) =  (read surface src (File n) (mark spellings)) give (t => (place under root path, t))
 
 -- Where a file stands under the root: the words of its folders and its name, a folder module
 -- (`x/mod.ridgun`) by its folder. Nothing for a file outside the root or not of Ridgun. The root
@@ -29,9 +35,9 @@ fn :: read for lint String [(String, String)] Int [(Maybe [String], SFile)] [Dia
 fn :: place under String String => Maybe [String]
       place under root path =
         lead = (no last slash root) + "/"
-        n = str len path
-        | n > (str len lead) + 7 and str starts with path lead and (str slice path (n - 7) n) == ".ridgun" => Some (folder module (pieces between (str slice path (str len lead) (n - 7)) 47) [])
-        | otherwise => Nothing
+        (stem of (source exts) path) ->
+          | Some s and (str len s) > (str len lead) and str starts with s lead => Some (folder module (text parts 47 (str slice s (str len lead) (str len s))) [])
+          | otherwise => Nothing
 
 fn :: no last slash String => String
       no last slash root =

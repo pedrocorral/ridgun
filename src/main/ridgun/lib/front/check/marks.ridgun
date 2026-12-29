@@ -18,34 +18,19 @@ import common.map
 import common.diag
 import common.compose
 import common.graph
+import common.binary
 import common.builtins
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.types
-import front.meaning.sigs
 import front.check.typed
-
--- The facts for one function: whether it acts, and whether it may wait.
-type Marks = mark_acts: Bool, mark_waits: Bool
-
--- The facts for every function of the program, by its symbol.
-type Facts = facts_of: KeyMap Int Marks
-
--- What the marks read of the program: the functions by their place in the graph, the place of each
--- by its symbol, and the rows.
-type CallGraph = cg_fns: KeyMap Int TFn, cg_at: KeyMap Int Int, cg_rows: Rows
-
-fn :: no marks => Marks
-      no marks =  Marks False False
+import front.check.deeds
 
 -- ── The facts for the program ──
 fn :: program facts Rows [TFn] => Facts
       program facts r fs =
         g = program graph r fs
         settle over (components (list len fs) (edges read (list len fs) (k => calls of g k))) (Facts MapEmpty) with (k t => mark function g k t) by (t nodes => component count g t nodes)
-
-fn :: program graph Rows [TFn] => CallGraph
-      program graph r fs =  CallGraph (key map of places fs) (places of symbols fs) r
 
 -- ── Where the step of an agent may run (06: the mark `waits` of the step decides it) ──
 -- For each node of f that makes an agent, whether its step may wait: the marks of the nodes of the
@@ -59,7 +44,7 @@ fn :: agent kinds => [AgentKind]
       agent kinds =  [AgentOfStep, AgentOfSink]
 
 fn :: maker sym Rows AgentKind => [Int]
-      maker sym r k =  (decl keyed r (form row key (AgentRow k))) ->
+      maker sym r k =  (form declared r (AgentRow k)) ->
         | Some s => [sym number s]
         | Nothing => []
 
@@ -75,57 +60,6 @@ fn :: node waits put (KeyMap Int Bool) (Int, Bool) => KeyMap Int Bool
 fn :: value marks CallGraph Facts TExpr => Marks
       value marks g t e =  (t sites e (x => node marks g t x)) fold (acc m => joined acc m) no marks
 
--- The place of each function by its symbol.
-fn :: places of symbols [TFn] => KeyMap Int Int
-      places of symbols fs =  first of (fs fold (acc f => place put acc f) (MapEmpty, 0))
-
-fn :: place put (KeyMap Int Int, Int) TFn => (KeyMap Int Int) Int
-      place put (m, k) f =  (key map put m (sym number (tfn_sym f)) k, k + 1)
-
-fn :: first of (KeyMap Int Int, Int) => KeyMap Int Int
-      first of (m, _) =  m
-
--- The edges of the call graph from the function at place k: the functions of the program it
--- calls, takes as a value, or calls in a closure it makes.
-fn :: calls of CallGraph Int => [Int]
-      calls of g k =  (key map find (cg_fns g) k) ->
-        | Some f => t sites (tfn_body f) (e => callee place g e)
-        | Nothing => []
-
-fn :: callee place CallGraph TExpr => [Int]
-      callee place g e =  (tx_is e) ->
-        | TECall s _ _ => maybe list (key map find (cg_at g) (sym number s))
-        | TERef s _ => maybe list (key map find (cg_at g) (sym number s))
-        | TELit _ => []
-        | TELocal _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEError _ => []
-
 -- How many marks are set for the functions of one component, by their places in the call graph: the
 -- measure that ends the settling.
 fn :: component count CallGraph Facts [Int] => Int
@@ -139,10 +73,6 @@ fn :: set count CallGraph Facts Int => Int
 fn :: set size Marks => Int
       set size m =  (bit of (mark_acts m)) + (bit of (mark_waits m))
 
-fn :: bit of Bool => Int
-      bit of True =  1
-      bit of False =  0
-
 -- The facts for the function at place k: what its own body does, joined with what it had.
 fn :: mark function CallGraph Int Facts => Facts
       mark function g k t =  (key map find (cg_fns g) k) ->
@@ -152,13 +82,6 @@ fn :: mark function CallGraph Int Facts => Facts
           s = sym number (tfn_sym f)
           Facts (key map put (facts_of t) s (own fold (acc m => joined acc m) (joined start (facts for t (tfn_sym f)))))
         | Nothing => t
-
--- What is found so far of a function: the settling starts from nothing found, and a table has no entry
--- for a function of which nothing is.
-fn :: facts for Facts Sym => Marks
-      facts for t (Sym s) =  (key map find (facts_of t) s) ->
-        | Some m => m
-        | Nothing => no marks
 
 fn :: joined Marks Marks => Marks
       joined a b =  Marks ((mark_acts a) or (mark_acts b)) ((mark_waits a) or (mark_waits b))
@@ -220,6 +143,7 @@ fn :: taken marks CallGraph Facts Sym => Marks
 fn :: idle lines Rows Facts TFn String => [Diag]
       idle lines r t f holder =  (t sites (tfn_body f) (e => as dropped e)) fold (acc l => acc :: (idle line r t holder (module of sym r (tfn_sym f)) l)) []
 
+-- The value an expression lets drop: what stands before the rest of a block.
 fn :: as dropped TExpr => [TExpr]
       as dropped e =  (tx_is e) ->
         | TEThen (TExpr _ _ _ (TEDiscard x)) _ => [x]
@@ -326,111 +250,3 @@ fn :: type spelled Rows Sym => Maybe String
       type spelled r c =  (type of row r c) ->
         | Some ty => typed_spelling ty
         | Nothing => Nothing
-
--- The line before another, whose value nothing takes; none where the program drops it (`-> ()`).
-fn :: as kept TExpr => [TExpr]
-      as kept e =  (tx_is e) ->
-        | TEThen (TExpr _ _ _ (TEDiscard _)) _ => []
-        | TEThen x _ => [x]
-        | TELit _ => []
-        | TELocal _ => []
-        | TERef _ _ => []
-        | TECall _ _ _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEError _ => []
-
--- The line as a diagnostic names it: by the name it calls as the program writes it in module k,
--- with its module in front when it is of another (`tools.ping`).
--- The line said by what it calls: the call it is, or the call of each element it is.
-fn :: line said Rows (Maybe Sym) TExpr => String
-      line said r k l =  (tx_is l) ->
-        | TECall s _ _ => (decl at r s) ->
-          | Some d => "the line that calls `{callee written r k d}`"
-          | Nothing => "a line"
-        | TEEach _ x => line said r k x
-        | otherwise => "a line"
-
-fn :: callee written Rows (Maybe Sym) Decl => String
-      callee written r k d =
-        name = str join (slot words (decl_words d) []) " "
-        | k == (Some (decl_module d)) => name
-        | otherwise => (decl at r (decl_module d)) ->
-          | Some m => module dotted (str join (slot words (decl_words m) []) " ") name
-          | Nothing => name
-
--- A name after the name of its module; the module of the registry and of the prelude has none.
-fn :: module dotted String String => String
-      module dotted "" name =  name
-      module dotted m name =  m + "." + name
-
--- Whether one node acts by itself: a call of what acts, a function that acts given as a value, a
--- function held by a local, a call of a value, a write.
-fn :: acts here Rows Facts TExpr => [Bool]
-      acts here r t e =  (tx_is e) ->
-        | TECall s _ _ => [callee acts r t s]
-        | TERef s _ => [mark_acts (facts for t s)]
-        | TEApply _ _ => [True]
-        | TELocal _ => [is function (tx_ty e)]
-        | TEFieldSet _ _ _ => [True]
-        | TEWrite _ _ _ => [True]
-        | TESet _ _ => [True]
-        | TELit _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TERead _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEError _ => []
-
--- A function the body cannot see: one held by a local, given to it or made by it, may be called
--- where it goes.
-fn :: is function Type => Bool
-      is function (TFun _ _) =  True
-      is function _ =  False
-
-fn :: callee acts Rows Facts Sym => Bool
-      callee acts r t s =  (decl at r s) ->
-        | Some (Decl _ _ _ _ _ attrs _ (WrittenRow b) _) => does_acts (bi_does b) or attr_idem attrs
-        | Some d => mark_acts (facts for t s) or attr_idem (decl_attrs d)
-        | Nothing => False

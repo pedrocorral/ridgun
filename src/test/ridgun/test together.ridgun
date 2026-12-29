@@ -18,11 +18,12 @@ import common.names
 import common.target
 import middle.lower.mir
 import middle.lower.mprogram
-import middle.opt.callgraph
 import back.lir.lir
-import back.lir.homes
+import back.lir.compose
 import back.lir.together
+import back.lir.verifying
 import back.runtime.entries
+import middle.opt.entering
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -43,7 +44,7 @@ fn :: up by Int Int => LStmt
 -- What the verifier of L finds in each function, and in it once its slots have homes, with registers and with none.
 fn :: found in [LFn] => [String]
       found in fs =
-        table = Entries MapEmpty 0
+        table = table of rows MapEmpty
         homes = flat (fs map (f => [f, homed table [] f, homed table [RegFile ForWord [7, 6] [3] [0, 1, 2] [7]] f]))
         flat (homes map (f => (verify l (e => Nothing) f) :: (faults told f)))
 

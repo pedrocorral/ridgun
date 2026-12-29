@@ -47,5 +47,7 @@ and the components of a cycle of n nodes.
 | AC-19 | speed | k diagnostics of one file of n lines printed with their lines (`ridgunc lint`, TS-COMP-060 AC-11) | grows as n: one search for each diagnostic, not a walk of the lines (FINDINGS B42) |
 | AC-20 | result, neighbours, errors | the built-in types of common/builtins (e31–e37), on LLVM and on the x86-64 encoder | the types with parameters, the type and the fields of each constructor and the names of the runtime types are read from `builtin typedefs`; `True` has fields and no declared type; a member (`Timeout` of `ReplyErr`) is no constructor of the union; a name that is none gives `Nothing` (E95) |
 
+| AC-21 | result, errors | `folded along`, `passed along`, `led along`, `followed along` (e910 to e916) | the last state and what was said in the order of the items; `passed along` and `folded along` over the same items give one last state and one list of sayings |
+
 Not covered here: the use of these types by the stages (step 0.2b and later carry their own
 cases); other targets than the two above.

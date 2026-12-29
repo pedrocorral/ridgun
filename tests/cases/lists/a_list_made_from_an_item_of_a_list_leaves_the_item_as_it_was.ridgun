@@ -1,0 +1,63 @@
+-- @tests TS-COMP-079
+-- aspect: memory, result, context, neighbours
+-- case: a list made from each item of a list of lists by map, filter, both in one line and fold, in a function lent the outer list, in one that owns it, three lists deep, and out of a field of a record: the outer list reads as it was after each, and an item nobody else holds gives its block
+-- source: FR-COMP-002 point 2, FR-COMP-047 point 15
+-- expect-output:
+--   [[n11, n12, n13], [n14, n11, n16]]
+--   [[1, 2, 3], [4, 1, 6]]
+--   [[2, 3], [4, 6]]
+--   [[1, 2, 3], [4, 1, 6]]
+--   [[20, 30], [40, 60]]
+--   [[1, 2, 3], [4, 1, 6]]
+--   [6, 11]
+--   [[1, 2, 3], [4, 1, 6]]
+--   [[[t1, t2], [t3]], [[t4]]]
+--   [[[1, 2], [3]], [[4]]]
+--   [[q1, q2], [q2, q3]]
+--   [[1, 2], [2, 3]]
+--   [[w7, w8], [w9]]
+
+type Row = row_name: String, row_cells: [Int]
+
+fn :: named [[Int]] Int => [[String]]
+      named xss n =  xss map (xs => xs map (x => "n{x + n}"))
+
+fn :: over one [[Int]] => [[Int]]
+      over one xss =  xss map (xs => xs filter (x => x > 1))
+
+fn :: tens [[Int]] => [[Int]]
+      tens xss =  xss map (xs => (xs filter (x => x > 1)) map (x => x * 10))
+
+fn :: sums [[Int]] => [Int]
+      sums xss =  xss map (xs => (xs map (x => x + 0)) fold (acc x => acc + x) 0)
+
+fn :: deep [[[Int]]] => [[[String]]]
+      deep xsss =  xsss map (xss => xss map (xs => xs map (x => "t{x}")))
+
+fn :: cells [Row] => [[String]]
+      cells rows =  rows map (r => (row_cells r) map (x => "q{x}"))
+
+fn :: made here Int => [[String]]
+      made here n =
+        xss = [[n, n + 1], [n + 2]]
+        xss map (xs => xs map (x => "w{x}"))
+
+fn :: main => ()
+      main =
+        one = str to int "1"
+        xss = [[one, 2, 3], [4, one, 6]]
+        echo (named xss 10)
+        echo xss
+        echo (over one xss)
+        echo xss
+        echo (tens xss)
+        echo xss
+        echo (sums xss)
+        echo xss
+        ysss = [[[one, 2], [3]], [[4]]]
+        echo (deep ysss)
+        echo ysss
+        rows = [Row "a" [one, 2], Row "b" [2, 3]]
+        echo (cells rows)
+        echo (rows map (r => row_cells r))
+        echo (made here 7)

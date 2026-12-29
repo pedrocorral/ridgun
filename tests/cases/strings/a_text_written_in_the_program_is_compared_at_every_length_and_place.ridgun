@@ -1,0 +1,82 @@
+-- @tests TS-COMP-011
+-- aspect: result, targets, neighbours
+-- case: a text written in the program, of 0 to 17 bytes, letters past 127 among them, is told from a text made at run time that differs in one byte at each place, that lacks its last byte or has one more, by `==` on either side, by `!=` and by a clause.
+-- source: FINDINGS E894
+-- expect-output:
+--   0 bytes, 1 others: 0 wrong
+--   1 bytes, 3 others: 0 wrong
+--   7 bytes, 9 others: 0 wrong
+--   8 bytes, 10 others: 0 wrong
+--   9 bytes, 11 others: 0 wrong
+--   15 bytes, 17 others: 0 wrong
+--   16 bytes, 18 others: 0 wrong
+--   17 bytes, 19 others: 0 wrong
+--   8 bytes, 10 others: 0 wrong
+
+type Asked = whole: String, same: (String => Bool), turned: (String => Bool), apart: (String => Bool), told: (String => Bool)
+
+fn :: named String => Int
+      named "" =  0
+      named "a" =  1
+      named "INTEGER" =  7
+      named "eight by" =  8
+      named "nine byte" =  9
+      named "fifteen letters" =  15
+      named "sixteen letters!" =  16
+      named "seventeen letters" =  17
+      named "añ€ÿ" =  18
+      named _ =  -1
+
+-- The text again, made byte by byte, with another byte at one place.
+fn :: remade String Int Int String => String
+      remade t i at acc =
+        | i >= (str len t) => acc
+        | i == at => remade t (i + 1) at (acc + (other (str slice t i (i + 1))))
+        | otherwise => remade t (i + 1) at (acc + (str slice t i (i + 1)))
+
+fn :: other String => String
+      other c =
+        | c == "~" => "}"
+        | otherwise => "~"
+
+fn :: wrong Bool Bool => Int
+      wrong got want =
+        | got == want => 0
+        | otherwise => 1
+
+-- How many of the four ways of asking say another thing than `want` of text t.
+fn :: faults Asked String Bool => Int
+      faults q t want =  (wrong ((same q) t) want) + (wrong ((turned q) t) want) + (wrong ((apart q) t) (not want)) + (wrong ((told q) t) want)
+
+fn :: places Asked Int Int => Int
+      places q at acc =
+        | at >= (str len (whole q)) => acc
+        | otherwise => places q (at + 1) (acc + (faults q (remade (whole q) 0 at "") False))
+
+-- The text without its last byte, when it has one; and how many that is.
+fn :: shorter Asked => Int Int
+      shorter q =
+        n = str len (whole q)
+        | n == 0 => (0, 0)
+        | otherwise => (faults q (remade (str slice (whole q) 0 (n - 1)) 0 (-1) "") False, 1)
+
+fn :: judged Asked => ()
+      judged q =
+        w = whole q
+        n = str len w
+        less, some = shorter q
+        alike = faults q (remade w 0 (-1) "") True
+        longer = faults q (remade (w + "z") 0 (-1) "") False
+        echo "{n} bytes, {n + some + 1} others: {alike + longer + less + (places q 0 0)} wrong"
+
+fn :: main => ()
+      main =
+        judged (Asked "" (t => t == "") (t => "" == t) (t => t != "") (t => (named t) == 0))
+        judged (Asked "a" (t => t == "a") (t => "a" == t) (t => t != "a") (t => (named t) == 1))
+        judged (Asked "INTEGER" (t => t == "INTEGER") (t => "INTEGER" == t) (t => t != "INTEGER") (t => (named t) == 7))
+        judged (Asked "eight by" (t => t == "eight by") (t => "eight by" == t) (t => t != "eight by") (t => (named t) == 8))
+        judged (Asked "nine byte" (t => t == "nine byte") (t => "nine byte" == t) (t => t != "nine byte") (t => (named t) == 9))
+        judged (Asked "fifteen letters" (t => t == "fifteen letters") (t => "fifteen letters" == t) (t => t != "fifteen letters") (t => (named t) == 15))
+        judged (Asked "sixteen letters!" (t => t == "sixteen letters!") (t => "sixteen letters!" == t) (t => t != "sixteen letters!") (t => (named t) == 16))
+        judged (Asked "seventeen letters" (t => t == "seventeen letters") (t => "seventeen letters" == t) (t => t != "seventeen letters") (t => (named t) == 17))
+        judged (Asked "añ€ÿ" (t => t == "añ€ÿ") (t => "añ€ÿ" == t) (t => t != "añ€ÿ") (t => (named t) == 18))

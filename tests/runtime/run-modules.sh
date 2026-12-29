@@ -131,6 +131,55 @@ fn :: main => ()
 EOF
 refuses "is in more than one of the modules this one uses"
 
+# Two imported modules of one word: the word leads to neither, in either order of the imports, and `as` tells them apart.
+two_words_files() {
+  mkdir -p left right
+  printf 'fn :: high Int => Int\n      high n =  n + 1\n' > left/tall.ridgun
+  printf 'fn :: high Int => Int\n      high n =  n + 2\n\ntype Size = Size Int\n' > right/tall.ridgun
+}
+new a_word_of_two_imported_modules_leads_to_neither
+two_words_files
+printf 'import left/tall\nimport right/tall\n\nfn :: main => ()\n      main =  echo (tall.high 1)\n' > main.ridgun
+refuses "'tall' is more than one of the modules this one uses; import one of them \`as\` a word of its own"
+
+new nor_in_the_other_order_of_the_imports
+two_words_files
+printf 'import right/tall\nimport left/tall\n\nfn :: main => ()\n      main =  echo (tall.high 1)\n' > main.ridgun
+refuses "'tall' is more than one of the modules this one uses"
+
+new nor_with_the_word_apart_from_the_name
+two_words_files
+printf 'import left/tall\nimport right/tall\n\nfn :: main => ()\n      main =  echo (tall high 1)\n' > main.ridgun
+refuses "'tall' is more than one of the modules this one uses"
+
+new nor_in_front_of_a_type
+two_words_files
+printf 'import left/tall\nimport right/tall\n\nfn :: told tall.Size => Int\n      told _ =  1\n\nfn :: main => ()\n      main =  echo 1\n' > main.ridgun
+refuses "'tall' is more than one of the modules this one uses"
+
+new the_bare_name_of_two_modules_of_one_word_says_as
+two_words_files
+printf 'import left/tall\nimport right/tall\n\nfn :: main => ()\n      main =  echo (high 1)\n' > main.ridgun
+refuses "import one of them \`as\` a word of its own"
+
+new two_modules_of_one_word_are_told_apart_by_as
+two_words_files
+printf 'import left/tall\nimport right/tall as far\n\nfn :: main => ()\n      main =  echo (tall.high 1) (far.high 1)\n' > main.ridgun
+runs "2 3"
+
+# The word of an import that is the module's own too is that of the import: its own names need no word.
+new an_import_of_the_own_word_is_named_by_it
+two_words_files
+printf 'import left/tall\n\nfn :: up Int => Int\n      up n =  (tall.high n) * 10\n' > tall.ridgun
+printf 'import tall\n\nfn :: main => ()\n      main =  echo (up 1)\n' > main.ridgun
+runs "20"
+
+# One module imported twice, by two paths to it, is one: its word leads to it.
+new one_module_imported_twice_keeps_its_word
+two_words_files
+printf 'import left/tall\nimport left.tall\n\nfn :: main => ()\n      main =  echo (tall.high 1)\n' > main.ridgun
+runs "2"
+
 # ── Two files of one base name ───────────────────────────────
 
 new two_files_of_one_name_in_two_folders_are_two_modules
@@ -2115,6 +2164,23 @@ runs "5"
 cd 6
 refuses "'import pu.upm' names no module"
 HOME=$home; export HOME
+
+# errors, context: a `build.ridgun` that does not read stops the build, said once at the place that asked for it with its own place: the
+# entry for the working folder, the import for the folder of a package (FR-COMP-029, FINDINGS E1009).
+new a_build_file_that_does_not_read_is_said
+torn='fn :: project name => String\n      project name =  "app"\n\nfn :: dependencies => [String]\n      dependencies =  ["pk"] ]\n'
+printf "$torn" > build.ridgun
+printf 'fn :: main => ()\n      main =  echo 1\n' > main.ridgun
+refuses "syntax error at main.ridgun:1:1: the \`build.ridgun\` of a project does not read, at build.ridgun:5:"
+new the_build_file_of_a_package_that_does_not_read_is_said_once_at_the_import
+printf 'fn :: project name => String\n      project name =  "app"\n\nfn :: dependencies => [String]\n      dependencies =  ["pk"]\n' > build.ridgun
+mkdir -p .stable/deps/pk
+printf "$torn" > .stable/deps/pk/build.ridgun
+printf 'fn :: one => Int\n      one =  1\n' > .stable/deps/pk/onem.ridgun
+printf 'fn :: two => Int\n      two =  2\n' > .stable/deps/pk/twom.ridgun
+printf 'import pk.onem\nimport pk.twom\n\nfn :: main => ()\n      main =  echo one two\n' > main.ridgun
+refuses "/.stable/deps/pk/build.ridgun:5:"
+if [ "$(grep -c 'does not read, at' build.log)" -eq 1 ] && grep -q '^syntax error at main.ridgun:1:' build.log; then echo "ok    $name (once)"; else echo "FAIL  $name: said more than once, or not at the import"; cat build.log; failed=1; fi
 
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"

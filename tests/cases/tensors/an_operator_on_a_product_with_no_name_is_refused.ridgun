@@ -1,0 +1,12 @@
+-- @tests TS-COMP-030
+-- aspect: errors
+-- case: an operator on elements with an operand that is the tensor a product gives does not build: that tensor has no subscripts to be read by
+-- source: FR-COMP-030 points 1 and 5
+-- expect-build-error: operator + works on elements, and an operand here is a whole tensor that another operation or a call gives
+
+fn :: main => ()
+      main =
+        a = Tensor[Real * 2 * 2] with 0.5
+        b = Tensor[Real * 2 * 2] with 0.25
+        c = (a_ij @ b_jk) + a_ik
+        echo (c_(0, 0))

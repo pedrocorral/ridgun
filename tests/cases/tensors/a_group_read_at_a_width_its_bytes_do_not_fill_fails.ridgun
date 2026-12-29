@@ -1,0 +1,11 @@
+-- @tests TS-COMP-034
+-- aspect: errors
+-- case: five bytes are no whole number of lanes of 32 bits: the build says so, where a program of before gave the first four and lost the fifth
+-- source: FR-COMP-034 point 11; FINDINGS E1065
+-- expect-build-error: the 40 bits of the group are not whole lanes of 32 bits, which it is read as
+
+fn :: main => ()
+      main =
+        bytes = Tensor[U8 * 5] with 3
+        words = group as u32 bytes
+        echo "{tensor to list words}"

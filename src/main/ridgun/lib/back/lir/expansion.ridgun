@@ -25,6 +25,7 @@ import common.repr
 import common.builtins
 import common.target
 import common.extremes
+import common.binary
 import middle.lower.mir
 import back.lir.lir
 import back.runtime.entries
@@ -45,15 +46,6 @@ fn :: lanes as held Generator LFn => LFn
       lanes as held g f =  (lanes held g) ->
         | InVectors => f
         | InWordSlots => lanes expanded f
-
--- Row o of the table of scalar operations on two elements of a kind, into slot d.
-fn :: element worked ScalarOp MElem Int LOperand LOperand => [LStmt]
-      element worked o el d a b =  el ->
-        | ElemWord n s => [Set d (Scalar o n s a b)]
-        | ElemReal => (real row o) ->
-          | Some r => [Set d (OnReals r a b)]
-          | Nothing => [Fault "`{scalar op text o}` is no operation on Reals"]
-        | ElemCounted _ => [Fault "`{scalar op text o}` is no operation on counted values"]
 
 -- ── Lanes as words (ASSUMPTIONS A186) ──
 -- For a generator that holds lanes as words: each slot of lanes becomes one word slot for each
@@ -168,6 +160,7 @@ fn :: lanes placed (KeyMap Int LaneRun, Int) (Int, (MElem, Int)) => (KeyMap Int 
 fn :: lanes stmts LaneSlots [LStmt] => [LStmt]
       lanes stmts ws ss =  ss fold (acc s => acc :: (lanes stmt ws s)) []
 
+-- A statement on lanes as statements on one element each. What holds no lanes there is a fault of the stage, said where it stands.
 fn :: lanes stmt LaneSlots LStmt => [LStmt]
       lanes stmt ws s =  s ->
         | Set d (OnLanes o xs) => (key map find (lw_lanes ws) d) ->
@@ -177,7 +170,7 @@ fn :: lanes stmt LaneSlots LStmt => [LStmt]
           | (Some hr, Some jr) => (int range 0 (lh_count hr) []) map (i => Set (lane slot hr i) (Plain (FromSlot (lane slot jr i))))
           | otherwise => [Fault "lanes copied from a slot that holds none"]
         | StoreLanes (LAddr a off) (FromSlot g) => (key map find (lw_lanes ws) g) ->
-          | Some hr => (int range 0 (lh_count hr) []) map (i => StoreElem (lh_el hr) (LAddr a (off + i * (kind bits (lh_el hr)) / 8)) (Imm 0) (FromSlot (lane slot hr i)) AnyBlock)
+          | Some hr => (int range 0 (lh_count hr) []) map (i => StoreElem (lh_el hr) (LAddr a (off + i * (kind bits (lh_el hr)) / 8)) (Imm 0) (FromSlot (lane slot hr i)) (any block))
           | Nothing => [Fault "lanes stored from a slot that holds none"]
         | StoreLanes _ _ => [Fault "lanes stored from what is no slot"]
         | Return (FromSlot k) and key map has (lw_lanes ws) k => (lanes into block ws k (lw_hand ws)) :: [Return (FromSlot (lw_hand ws))]
@@ -207,6 +200,7 @@ fn :: lane kind LaneSlots LOperand => Maybe (MElem, Int)
           | Nothing => Nothing
         | otherwise => Nothing
 
+-- An operation on lanes as statements on words, one lane after another, for a generator that holds lanes as words.
 fn :: lane op words LaneSlots LaneRun LaneOp [LOperand] => [LStmt]
       lane op words ws hr o xs =
         t = lw_temp ws
@@ -215,8 +209,8 @@ fn :: lane op words LaneSlots LaneRun LaneOp [LOperand] => [LStmt]
         bytes = (kind bits el) / 8
         ks = int range 0 n []
         (o, xs) ->
-          | (LanesRead, (a:j:[])) => ks map (i => Set (lane slot hr i) (LoadElem el (LAddr a (i * bytes)) j AnyBlock))
-          | (LanesLooked, (a:c:g:[])) => flat (ks map (i => (place checked (lane kind ws g) c (lane at ws g i)) :: [Set t (worded Mul (lane at ws g i) (Imm bytes)), Set t (worded Add (FromSlot t) a), Set (lane slot hr i) (LoadElem el (LAddr (FromSlot t) 0) (Imm 0) AnyBlock)]))
+          | (LanesRead, (a:j:[])) => ks map (i => Set (lane slot hr i) (LoadElem el (LAddr a (i * bytes)) j (any block)))
+          | (LanesLooked, (a:c:g:[])) => flat (ks map (i => (place checked (lane kind ws g) c (lane at ws g i)) :: [Set t (worded Mul (lane at ws g i) (Imm bytes)), Set t (worded Add (FromSlot t) a), Set (lane slot hr i) (LoadElem el (LAddr (FromSlot t) 0) (Imm 0) (any block))]))
           | (LanesPicked ps, (g:rest)) => (with places ps) map (ip => Set (lane slot hr (place index ip)) (Plain (picked lane ws g rest (place item ip))))
           | (LanesAs, (g:[])) => (lane kind ws g) ->
             | Some (from, _) => flat (ks map (i => (width read ws g (kind bits from) (8 * bytes) i t) :: (cut words el (FromSlot t) (lane slot hr i))))
@@ -227,11 +221,6 @@ fn :: lane op words LaneSlots LaneRun LaneOp [LOperand] => [LStmt]
           | (LanesGiven, _) => flat ((with places xs) map (ix => cut words el (place item ix) (lane slot hr (place index ix))))
           | (LanesCpu _, _) => [Fault "an instruction of a processor for a generator that holds lanes as words"]
           | otherwise => [Fault "an operation on lanes with operands it does not take"]
-
--- The run ended by an entry that tells what went wrong and never comes back: the path ends there, so
--- what is read after it needs no second reading. It stands aside: at most one run in a program comes to it.
-fn :: run ended LayoutCall => [LStmt]
-      run ended c =  [Aside [CallRt (entry number c) [] Nothing, Trap 0]]
 
 -- The check of place x of a look-up below count c: none when the count is past every place the
 -- kind of the places holds (a kind without sign of w bits holds places below 2^w).
@@ -271,38 +260,13 @@ fn :: walked body ([LStmt], Taken) => [LStmt]
 fn :: walked taken ([LStmt], Taken) => Taken
       walked taken (_, t) =  t
 
--- The highest label of the statements (0 when there is none).
-fn :: label top [LStmt] => Int
-      label top ss =  (l sites ss (s => label of s)) fold (acc l => greater of acc l) 0
-
-fn :: label of LStmt => [Int]
-      label of s =  s ->
-        | Block (LLabel l) _ => [l]
-        | Repeat (LLabel l) _ => [l]
-        | Aside _ => []
-        | Set _ _ => []
-        | SetOr _ _ _ _ _ => []
-        | Store _ _ => []
-        | StoreElem _ _ _ _ _ => []
-        | StoreLanes _ _ => []
-        | CallRt _ _ _ => []
-        | CallFn _ _ _ => []
-        | CallPtr _ _ _ => []
-        | If _ _ _ => []
-        | Leave _ => []
-        | Again _ => []
-        | Return _ => []
-        | TailTo _ _ => []
-        | TailPtr _ _ => []
-        | Trap _ => []
-        | Fault _ => []
-
 fn :: stmts expanded Int Taken [LStmt] => [LStmt] Taken
       stmts expanded base tk ss =  ss fold (acc s => stmt joined acc (stmt expanded base (walked taken acc) s)) ([], tk)
 
 fn :: stmt joined ([LStmt], Taken) ([LStmt], Taken) => [LStmt] Taken
       stmt joined (before, _) (next, tk) =  (before :: next, tk)
 
+-- A statement with each scalar row written in the words the generator has, and the slots taken for it.
 fn :: stmt expanded Int Taken LStmt => [LStmt] Taken
       stmt expanded base tk s =  s ->
         | Set d (Scalar o n s a b) => row written o n s d a b base tk
@@ -337,15 +301,8 @@ fn :: stmt expanded Int Taken LStmt => [LStmt] Taken
         | Trap _ => ([s], tk)
         | Fault _ => ([s], tk)
 
--- The bits of an element kind of whole numbers.
-fn :: kind bits MElem => Int
-      kind bits el =  el ->
-        | ElemWord n _ => 8 * n
-        | ElemReal => 64
-        | ElemCounted _ => 64
-
 fn :: width mask Int => Int
-      width mask w =  (word bit w) - 1
+      width mask w =  low ones w
 
 -- `Scalar o n s a b` into slot d, in words: the work in the slots from base, then d.
 fn :: row written ScalarOp Int Bool Int LOperand LOperand Int Taken => [LStmt] Taken
@@ -354,37 +311,27 @@ fn :: row written ScalarOp Int Bool Int LOperand LOperand Int Taken => [LStmt] T
         t = base
         el = ElemWord n s
         o ->
-          | SAdd => used (fitted el t [Set t (worded Add a b)] d) 1 tk
-          | SSub => used (fitted el t [Set t (worded Sub a b)] d) 1 tk
-          | SMul => used (fitted el t [Set t (worded Mul a b)] d) 1 tk
-          | SAnd => used (fitted el t [Set t (worded BitAnd a b)] d) 1 tk
-          | SOr => used (fitted el t [Set t (worded BitOr a b)] d) 1 tk
-          | SXor => used (fitted el t [Set t (worded BitXor a b)] d) 1 tk
-          | SNot => used (fitted el t [Set t (worded BitXor a (Imm (-1)))] d) 1 tk
-          | SShl => used (fitted el t [Set t (worded BitAnd b (Imm (w - 1))), Set t (worded ShiftLeft a (FromSlot t))] d) 1 tk
-          | SShr => used (fitted el t ((unsigned bits w a (t + 1)) :: [Set t (worded BitAnd b (Imm (w - 1))), Set t (worded ShiftRight (FromSlot (t + 1)) (FromSlot t))]) d) 2 tk
-          | SRotl => used (fitted el t (rotated w ShiftLeft ShiftRight a b t) d) 4 tk
-          | SRotr => used (fitted el t (rotated w ShiftRight ShiftLeft a b t) d) 4 tk
-          | SMulHi => used (fitted el t (high product w a b t) d) 9 tk
+          | SAdd => slots used (fitted el t [Set t (worded Add a b)] d) 1 tk
+          | SSub => slots used (fitted el t [Set t (worded Sub a b)] d) 1 tk
+          | SMul => slots used (fitted el t [Set t (worded Mul a b)] d) 1 tk
+          | SAnd => slots used (fitted el t [Set t (worded BitAnd a b)] d) 1 tk
+          | SOr => slots used (fitted el t [Set t (worded BitOr a b)] d) 1 tk
+          | SXor => slots used (fitted el t [Set t (worded BitXor a b)] d) 1 tk
+          | SNot => slots used (fitted el t [Set t (worded BitXor a (Imm (-1)))] d) 1 tk
+          | SShl => slots used (fitted el t [Set t (worded BitAnd b (Imm (w - 1))), Set t (worded ShiftLeft a (FromSlot t))] d) 1 tk
+          | SShr => slots used (fitted el t ((unsigned bits w a (t + 1)) :: [Set t (worded BitAnd b (Imm (w - 1))), Set t (worded ShiftRight (FromSlot (t + 1)) (FromSlot t))]) d) 2 tk
+          | SRotl => slots used (fitted el t (rotated w ShiftLeft ShiftRight a b t) d) 4 tk
+          | SRotr => slots used (fitted el t (rotated w ShiftRight ShiftLeft a b t) d) 4 tk
+          | SMulHi => slots used (fitted el t (high product w a b t) d) 9 tk
           | SClMul => carryless el d a b t tk False
           | SClMulHi => carryless el d a b t tk True
-          | SDiv => used (fitted el t [If (Cond IsEq b (Imm 0)) [Set t (Plain (Imm 0))] [If (Cond IsEq b (Imm (-1))) [Set t (worded Sub (Imm 0) a)] [Set t (worded Quot a b)]]] d) 1 tk
-          | SRem => used (fitted el t [If (Cond IsEq b (Imm 0)) [Set t (Plain (Imm 0))] [If (Cond IsEq b (Imm (-1))) [Set t (Plain (Imm 0))] [Set t (worded Rem a b)]]] d) 1 tk
+          | SDiv => slots used (fitted el t [If (Cond IsEq b (Imm 0)) [Set t (Plain (Imm 0))] [If (Cond IsEq b (Imm (-1))) [Set t (worded Sub (Imm 0) a)] [Set t (worded Quot a b)]]] d) 1 tk
+          | SRem => slots used (fitted el t [If (Cond IsEq b (Imm 0)) [Set t (Plain (Imm 0))] [If (Cond IsEq b (Imm (-1))) [Set t (Plain (Imm 0))] [Set t (worded Rem a b)]]] d) 1 tk
           | SOrder k => ([Set d (Compared (order cond k) a b)], tk)
 
 -- The statements of an expansion that used n slots.
-fn :: used [LStmt] Int Taken => [LStmt] Taken
-      used ss n tk =  (ss, tk with tk_slots = greater of (tk_slots tk) n)
-
--- The comparison of words of an order of the table.
-fn :: order cond OrderKind => CondOp
-      order cond k =  k ->
-        | OrderEq => IsEq
-        | OrderNe => IsNe
-        | OrderLt => IsLt
-        | OrderGt => IsGt
-        | OrderLe => IsLe
-        | OrderGe => IsGe
+fn :: slots used [LStmt] Int Taken => [LStmt] Taken
+      slots used ss n tk =  (ss, tk with tk_slots = greater of (tk_slots tk) n)
 
 -- The work, then its result in slot t cut to the width of the kind into d.
 fn :: fitted MElem Int [LStmt] Int => [LStmt]

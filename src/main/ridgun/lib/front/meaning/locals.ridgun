@@ -12,7 +12,9 @@ module :: locals
 import common.id
 import common.map
 import common.compose
+import common.span
 import front.meaning.core
+import front.read.surface
 
 -- What the types decide: one answer, or one of two by what one of some locals holds, a tensor or
 -- nothing (`Held`). Stage 4, which knows no type, writes the question; stage 5 keeps one of the two
@@ -27,6 +29,7 @@ type Choice A = Sure A | IfHeld Held [Local] (Choice A) (Choice A)
 -- seq binding).
 type Locals = locals_by: KeyMap String (Choice (Maybe Local)), locals_mut: KeyMap Int (), locals_here: KeyMap Int (), locals_seq: KeyMap Int Int
 
+-- The locals of a body before any is bound.
 fn :: no locals => Locals
       no locals =  Locals MapEmpty MapEmpty MapEmpty MapEmpty
 
@@ -187,3 +190,34 @@ fn :: given reads Local (Choice Giving) (Choice (Maybe Local)) => Choice (Maybe 
 
 fn :: here put Locals Int => Locals
       here put ls place =  ls with locals_here = key map put (locals_here ls) place ()
+
+-- The node of a choice, with the meaning each answer has.
+fn :: node by types Span (Choice A) (A => Meaning) => NExpr
+      node by types _ (Sure k) f =  mg_node (f k)
+      node by types at (IfHeld h ls a b) f =  NExpr at 0 (NByType h ls (meaning by types at a f) (meaning by types at b f))
+
+fn :: meaning by types Span (Choice A) (A => Meaning) => Meaning
+      meaning by types _ (Sure k) f =  f k
+      meaning by types at (IfHeld h ls a b) f =  Meaning (node by types at (IfHeld h ls a b) f) []
+
+-- What the answers say of the word, before the statements after it; nothing is written when none says
+-- anything, or there is one answer, whose statement said it.
+fn :: said by types Span (Choice Giving) (Giving => Maybe Meaning) NExpr => NExpr
+      said by types at g f rest =  (g) ->
+        | IfHeld _ _ _ _ and list any (each answer g) (k => is given (f k)) => NExpr at 0 (NThen (node by types at g (k => some meaning (f k) at)) rest)
+        | otherwise => rest
+
+fn :: some meaning (Maybe Meaning) Span => Meaning
+      some meaning (Some m) _ =  m
+      some meaning Nothing at =  Meaning (NExpr at 0 (NTuple [])) []
+
+-- A word, or a variable letter a pattern bound (A102), that may name a local.
+fn :: local word SExpr Locals => Maybe String
+      local word (SExpr _ (SWord w)) ls =  local spelled w ls
+      local word (SExpr _ (SName w)) ls =  local spelled w ls
+      local word _ _ =  Nothing
+
+fn :: local spelled String Locals => Maybe String
+      local spelled w ls =
+        | has local ls w => Some w
+        | otherwise => Nothing

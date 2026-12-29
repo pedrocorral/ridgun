@@ -22,13 +22,12 @@ import common.builtins
 import front.meaning.spelling
 import middle.lower.mir
 import middle.lower.mprogram
-import middle.opt.callgraph
-import middle.opt.identities
 
 -- What each self call gives a parameter: the parameter itself, a value of it and constants alone,
 -- or a value the body makes.
 type ParamRole = Same | Counter | State
 
+-- Each recursive function as its entry and its round.
 fn :: fused program MProgram => MProgram
       fused program p =  program again p ((fns of p) fold (acc f => acc :: (entry and round f (recursion shape f))) [])
 
@@ -39,7 +38,7 @@ fn :: recursion shape MFn => [ParamRole]
         made = lets by place (mfn_body f)
         (with places (mfn_params f)) map (iqt => role at made calls iqt)
 
-fn :: role at (KeyMap Int [(MPlace, MRhs)]) [[MAtom]] (Int, (MPlace, MType)) => ParamRole
+fn :: role at (KeyMap MPlace MRhs) [[MAtom]] (Int, (MPlace, MType)) => ParamRole
       role at made calls (i, qt) =
         q = place of held qt
         | list every calls (xs => (list at xs i) == (Some (Var q))) => Same
@@ -49,7 +48,7 @@ fn :: role at (KeyMap Int [(MPlace, MRhs)]) [[MAtom]] (Int, (MPlace, MType)) => 
 -- A value of q and constants alone: q, a part of it, or, for a word, an operation whose operands
 -- are such values or constants. An operation on a counted value gives a new value (every result of
 -- the runtime is new): a state.
-fn :: counted from (KeyMap Int [(MPlace, MRhs)]) (MPlace, MType) MAtom => Bool
+fn :: counted from (KeyMap MPlace MRhs) (MPlace, MType) MAtom => Bool
       counted from made (q, t) a =  a ->
         | Var v and v == q => True
         | Var v => (found at place made v) ->
@@ -65,33 +64,6 @@ fn :: counted from (KeyMap Int [(MPlace, MRhs)]) (MPlace, MType) MAtom => Bool
         | Truth _ => is constant a
         | NoValue => is constant a
 
-fn :: is constant MAtom => Bool
-      is constant a =  a ->
-        | Num _ => True
-        | Fraction _ => True
-        | RealBlock _ => True
-        | Text _ => True
-        | Glyph _ => True
-        | Truth _ => True
-        | NoValue => True
-        | Var _ => False
-
--- Whether every self call is the last act, and no value of the function itself is made in it.
-fn :: only tail MFn => Bool
-      only tail f =  list len (m sites (mfn_body f) (b => not last self (mfn_name f) b)) == 0
-
-fn :: not last self MName MBody => [Int]
-      not last self n b =  b ->
-        | Let _ _ (Call (Declared m) _) _ and m == n => [1]
-        | Let _ _ (Closure m _) _ and m == n => [1]
-        | Let _ _ _ _ => []
-        | Join _ _ _ _ => []
-        | Jump _ _ => []
-        | Switch _ _ _ => []
-        | Ret _ => []
-        | TailCall _ _ => []
-        | Stop _ => []
-
 -- The function, or its entry and its round when every self call is last and a state is counted, a
 -- part can be read once, or whether two tensors are apart can be asked once (`guards kept`); the
 -- round carries as lanes the groups it reads so (`lanes carried`), and has a copy with no guard
@@ -100,20 +72,16 @@ fn :: entry and round MFn [ParamRole] => [MFn]
       entry and round f roles =
         once = read once (mfn_body f) (same places f roles) []
         pairs = guards kept f (same places f roles)
-        gain = list any (paired roles roles (mfn_params f)) (rp => state counted rp) or list len once > 0 or list len pairs > 0
+        gain = list any (zipped roles (mfn_params f)) (rp => state counted rp) or list len once > 0 or list len pairs > 0
         | list len (self calls f) > 0 and only tail f and gain => apart entered (ApartOf (mfn_name f)) pairs (lanes carried (entry of f once) (round of f once))
         | otherwise => [f]
-
-fn :: paired roles [ParamRole] [(MPlace, MType)] => [(ParamRole, (MPlace, MType))]
-      paired roles (r:rs) (pt:ps) =  [(r, pt)] :: (paired roles rs ps)
-      paired roles _ _ =  []
 
 fn :: state counted (ParamRole, (MPlace, MType)) => Bool
       state counted (State, (_, t)) =  on heap t
       state counted _ =  False
 
 fn :: same places MFn [ParamRole] => Places
-      same places f roles =  (paired roles roles (mfn_params f)) fold (acc rp => places added acc (same place rp)) (places none)
+      same places f roles =  (zipped roles (mfn_params f)) fold (acc rp => places added acc (same place rp)) (places none)
 
 fn :: same place (ParamRole, (MPlace, MType)) => [MPlace]
       same place (Same, (q, _)) =  [q]
@@ -144,6 +112,7 @@ fn :: round of MFn [(MPlace, MType)] => MFn
         ps = (mfn_params f) :: once
         MFn (RoundOf (mfn_name f)) ps (mfn_result f) (calls sent (mfn_name f) (RoundOf (mfn_name f)) once (without reads (mfn_body f) (places added (places none) (once map (qt => place of held qt))))) (mfn_operation f) (known kept (mfn_known f) ps)
 
+-- The statements in a run without those that bind a place of the set; what comes after the run stays as it is.
 fn :: without reads MBody Places => MBody
       without reads b taken =  b ->
         | Let q _ _ rest and places has taken q => without reads rest taken
@@ -154,16 +123,6 @@ fn :: without reads MBody Places => MBody
         | Ret _ => b
         | TailCall _ _ => b
         | Stop _ => b
-
--- The round f under name m, its calls of itself calls of that name.
-fn :: round named MName MFn => MFn
-      round named m f =  f with mfn_name = m, mfn_body = calls sent (mfn_name f) m [] (mfn_body f)
-
--- Every self call of n sent to `to`, with the parts read once after its arguments.
-fn :: calls sent MName MName [(MPlace, MType)] MBody => MBody
-      calls sent n to once b =  b ->
-        | TailCall (Declared m) xs and m == n => TailCall (Declared to) (xs :: (once map (qt => Var (place of held qt))))
-        | otherwise => m map kids b (x => calls sent n to once x)
 
 -- ── A round whose writes ask nothing (16 R12, FR-COMP-036 AC-20) ──
 -- A loop that writes a tensor where it lies and reads at another place one that may be its block
@@ -179,18 +138,18 @@ fn :: guards kept MFn Places => [(Int, Int)]
         at = kept fold (acc jp => put at place acc (place of held (place item jp)) (place index jp)) MapEmpty
         once by (m sites (mfn_body f) (b => guards let at b)) (ij => ij) (ij => first of pair ij)
 
-fn :: guards let (KeyMap Int [(MPlace, Int)]) MBody => [(Int, Int)]
+fn :: guards let (KeyMap MPlace Int) MBody => [(Int, Int)]
       guards let at b =  b ->
         | Let _ _ (Loop lp) _ => flat ((loop_outs lp) map (o => guards out at o))
         | otherwise => []
 
-fn :: guards out (KeyMap Int [(MPlace, Int)]) LoopOut => [(Int, Int)]
+fn :: guards out (KeyMap MPlace Int) LoopOut => [(Int, Int)]
       guards out at (LoopOut o _ _) =  o ->
         | MOut (Into a gs) _ _ => flat ((param holding at a) map (i => ((flat (gs map (g => param holding at g))) filter (j => j != i)) map (j => (i, j))))
         | otherwise => []
 
 -- The place among the parameters of the one an atom is.
-fn :: param holding (KeyMap Int [(MPlace, Int)]) MAtom => [Int]
+fn :: param holding (KeyMap MPlace Int) MAtom => [Int]
       param holding at (Var q) =  maybe list (found at place at q)
       param holding _ _ =  []
 
@@ -224,21 +183,21 @@ fn :: calls parted MName MName [MPlace] MBody => MBody
         | otherwise => m map kids b (x => calls parted r to asked x)
 
 -- The tensors of each pair, as the round names them.
-fn :: guards named [(MPlace, MType)] [(Int, Int)] => MetItems (MAtom, MAtom)
+fn :: guards named [(MPlace, MType)] [(Int, Int)] => MetItems MAtom (MAtom, MAtom)
       guards named ps pairs =  pairs fold (acc ij => guard named acc (param atom ps (first of pair ij)) (param atom ps (second of pair ij))) (none placed)
 
-fn :: guard named (MetItems (MAtom, MAtom)) MAtom MAtom => MetItems (MAtom, MAtom)
-      guard named acc a g =  placed put acc (atom key a) (a, g)
+fn :: guard named (MetItems MAtom (MAtom, MAtom)) MAtom MAtom => MetItems MAtom (MAtom, MAtom)
+      guard named acc a g =  ordered placed put (atom order) acc a (a, g)
 
 -- A body whose loops make no tensor apart from one its pair says it is apart from.
-fn :: guards left (MetItems (MAtom, MAtom)) MBody => MBody
+fn :: guards left (MetItems MAtom (MAtom, MAtom)) MBody => MBody
       guards left known b =  b ->
         | Let q t (Loop lp) rest => Let q t (Loop (lp with loop_outs = (loop_outs lp) map (o => out parted known o))) (guards left known rest)
         | otherwise => m map kids b (x => guards left known x)
 
-fn :: out parted (MetItems (MAtom, MAtom)) LoopOut => LoopOut
+fn :: out parted (MetItems MAtom (MAtom, MAtom)) LoopOut => LoopOut
       out parted known (LoopOut o el x) =  o ->
-        | MOut (Into a gs) place r => LoopOut (MOut (Into a (gs filter (g => not (was placed known (atom key a) (a, g))))) place r) el x
+        | MOut (Into a gs) place r => LoopOut (MOut (Into a (gs filter (g => (ordered placed at (atom order) known a (a, g)) == Nothing))) place r) el x
         | otherwise => LoopOut o el x
 
 -- ── Groups a round carries as lanes (FR-COMP-047 points 5 and 14, ASSUMPTIONS A186) ──
@@ -261,7 +220,7 @@ type TensorUse = tu_reaches: Bool, tu_read: Bool
 -- What handing the groups to a call of the round reads: the round, the groups carried, the value
 -- and the type of each variable of the body, and the variables a statement other than a call of the
 -- round may change or share.
-type HandEnv = he_round: MName, he_kept: KeyMap Int CarriedGroup, he_made: KeyMap Int [(MPlace, MRhs)], he_typed: KeyMap Int [(MPlace, MType)], he_changed: Places
+type HandEnv = he_round: MName, he_kept: KeyMap Int CarriedGroup, he_made: KeyMap MPlace MRhs, he_typed: KeyMap MPlace MType, he_changed: Places
 
 fn :: lanes carried MFn MFn => [MFn]
       lanes carried entry round =
@@ -280,7 +239,7 @@ fn :: hand env MName [CarriedGroup] MBody => HandEnv
 
 -- A counted parameter the round reads as the whole lanes of one group, that every call of the round
 -- hands as a tensor made of such lanes, and that no path going on reads as a tensor.
-fn :: group param HandEnv MFn (KeyMap Int [(MPlace, [(MElem, Int)])]) (Int, (MPlace, MType)) => [CarriedGroup]
+fn :: group param HandEnv MFn (KeyMap MPlace [(MElem, Int)]) (Int, (MPlace, MType)) => [CarriedGroup]
       group param he round wholes (i, (q, t)) =  (t, group kind (listed at wholes q)) ->
         | (u, Some (el, n)) and on heap u => carried if (CarriedGroup i q el n) he round
         | otherwise => []
@@ -303,21 +262,21 @@ fn :: whole read kind MBody => [(MPlace, (MElem, Int))]
         | otherwise => []
 
 -- `joins` holds the joins the walk is inside whose code goes on to a call of the round.
-fn :: going read MName CarriedGroup (KeyMap Int ()) MBody => TensorUse
+fn :: going read MName CarriedGroup (KeyMap Label ()) MBody => TensorUse
       going read rn c joins b =  b ->
         | Let _ _ r rest =>
           after = going read rn c joins rest
           TensorUse (tu_reaches after) (tu_read after or (tu_reaches after and tensor read c r))
         | Join l _ code rest =>
           inside = going read rn c joins code
-          after = going read rn c (join reaching joins (label key l) (tu_reaches inside)) rest
+          after = going read rn c (join reaching joins l (tu_reaches inside)) rest
           TensorUse (tu_reaches after) (tu_read after or tu_read inside)
         | Switch a cases fallback =>
           arms = ((cases map (x => mcase_body x)) :: (maybe list fallback)) map (x => going read rn c joins x)
           reaches = list any arms (x => tu_reaches x)
           TensorUse reaches (list any arms (x => tu_read x) or (reaches and a == Var (cr_place c)))
         | Jump l xs =>
-          reaches = key map has joins (label key l)
+          reaches = has label joins l
           TensorUse reaches (reaches and list any xs (x => x == Var (cr_place c)))
         | TailCall (Declared m) xs and m == rn => TensorUse True (list any xs (x => x == Var (cr_place c)))
         | TailCall _ _ => TensorUse False False
@@ -350,21 +309,21 @@ fn :: whole reads laned MPlace MBody => MBody
 fn :: tensor where read CarriedGroup MBody => MBody
       tensor where read c b =  tensor put c (cdr_joins (codes reading (cr_place c) b MapEmpty)) b
 
-fn :: tensor put CarriedGroup (KeyMap Int [Label]) MBody => MBody
+fn :: tensor put CarriedGroup (KeyMap Label ()) MBody => MBody
       tensor put c joins b =
         | list any (site atoms b) (x => x == Var (cr_place c)) or code reads joins b => Let (cr_place c) (TensorOf (cr_elem c)) (TensorMade (cr_elem c) MadeLanes [Var (MadeOf LanesIn (cr_place c))]) b
         | otherwise => m map kids b (x => tensor put c joins x)
 
-fn :: code reads (KeyMap Int [Label]) MBody => Bool
+fn :: code reads (KeyMap Label ()) MBody => Bool
       code reads joins b =  b ->
-        | Join l _ _ _ => list contains (key map group joins (label key l)) l
+        | Join l _ _ _ => has label joins l
         | otherwise => False
 
 -- Whether a body reads a place anywhere, and the joins met so far whose code does: found in one walk, so
 -- no code is read again for each join around it.
-type CodesReading = cdr_reads: Bool, cdr_joins: KeyMap Int [Label]
+type CodesReading = cdr_reads: Bool, cdr_joins: KeyMap Label ()
 
-fn :: codes reading MPlace MBody (KeyMap Int [Label]) => CodesReading
+fn :: codes reading MPlace MBody (KeyMap Label ()) => CodesReading
       codes reading q b joins =  b ->
         | Join l _ code rest =>
           inside = codes reading q code joins
@@ -377,9 +336,9 @@ fn :: kid reading MPlace CodesReading MBody => CodesReading
         here = codes reading q x (cdr_joins acc)
         CodesReading (cdr_reads acc or cdr_reads here) (cdr_joins here)
 
-fn :: join noted Label CodesReading => KeyMap Int [Label]
+fn :: join noted Label CodesReading => KeyMap Label ()
       join noted l inside =
-        | cdr_reads inside => key map grouped (cdr_joins inside) (label key l) l
+        | cdr_reads inside => put at label (cdr_joins inside) l ()
         | otherwise => cdr_joins inside
 
 -- The calls of the round in a body of the entry or of the round, each group handed as the lanes its
@@ -426,7 +385,7 @@ fn :: group let HandEnv (Int, MAtom) => [HandLet]
 
 fn :: lanes read before CarriedGroup MAtom (Maybe MAtom) => [HandLet]
       lanes read before c a held =  held ->
-        | Nothing => [HandLet (MadeAt Handed Returned (cr_index c)) (Lanes (cr_elem c) (cr_lanes c)) (OnLanes LanesRead [a, Num 0, Num 0, Num 1])]
+        | Nothing => [HandLet (MadeAt Handed Returned (cr_index c)) (Lanes (cr_elem c) (cr_lanes c)) (lanes whole a)]
         | Some _ => []
 
 fn :: group atom HandEnv (Int, MAtom) => MAtom
@@ -518,23 +477,23 @@ fn :: costs of a round MFn => [RoundCost]
       costs of a round f =  rp_costs (round paid (mfn_name f) MapEmpty (mfn_body f))
 
 -- `joins` holds the joins the walk is inside whose code reaches the call.
-fn :: round paid MName (KeyMap Int ()) MBody => RoundPaid
+fn :: round paid MName (KeyMap Label ()) MBody => RoundPaid
       round paid n joins b =  b ->
         | Let q _ r rest => let paid (rhs paid n q r) (self called n r) (round paid n joins rest)
         | Join l _ code rest =>
           inside = round paid n joins code
-          after = round paid n (join reaching joins (label key l) (rp_reaches inside)) rest
+          after = round paid n (join reaching joins l (rp_reaches inside)) rest
           RoundPaid (rp_reaches after) ((rp_costs after) :: (rp_costs inside))
         | Switch _ cases fallback => paid arms (((cases map (c => mcase_body c)) :: (maybe list fallback)) map (x => round paid n joins x))
-        | Jump l _ => RoundPaid (key map has joins (label key l)) []
+        | Jump l _ => RoundPaid (has label joins l) []
         | TailCall (Declared m) _ and is self n m => RoundPaid True []
         | TailCall _ _ => RoundPaid False []
         | Ret _ => RoundPaid False []
         | Stop _ => RoundPaid False []
 
-fn :: join reaching (KeyMap Int ()) Int Bool => KeyMap Int ()
-      join reaching joins k reaches =
-        | reaches => key map put joins k ()
+fn :: join reaching (KeyMap Label ()) Label Bool => KeyMap Label ()
+      join reaching joins l reaches =
+        | reaches => put at label joins l ()
         | otherwise => joins
 
 -- A statement pays each round when the path it is on goes on to a call of the function itself, or
@@ -546,37 +505,6 @@ fn :: let paid [RoundCost] Bool RoundPaid => RoundPaid
 
 fn :: paid arms [RoundPaid] => RoundPaid
       paid arms xs =  RoundPaid (list any xs (x => rp_reaches x)) (xs fold (acc x => acc :: (rp_costs x)) [])
-
-fn :: is self MName MName => Bool
-      is self n m =  m == n or m == RoundOf n or m == ApartOf n
-
-fn :: self called MName MRhs => Bool
-      self called n r =  r ->
-        | Call (Declared m) _ => is self n m
-        | Call _ _ => False
-        | Use _ => False
-        | Prim _ _ => False
-        | Make _ _ => False
-        | MakeList _ => False
-        | PartOf _ _ _ _ => False
-        | SetPart _ _ _ _ => False
-        | Closure _ _ => False
-        | TensorRead _ _ _ => False
-        | TensorWrite _ _ _ _ => False
-        | Shape _ _ => False
-        | OnLanes _ _ => False
-        | RegionMade _ _ _ _ _ => False
-        | TensorMade _ _ _ => False
-        | Loop _ => False
-        | AtWidth _ _ => False
-        | Unlowered _ => False
-        | Inc _ => False
-        | Dec _ => False
-        | Reuse _ _ _ _ => False
-        | Unpack _ _ _ _ _ => False
-        | ItemTaken _ _ _ => False
-        | BlockFor _ _ _ _ => False
-        | ItemsEnd _ _ _ => False
 
 -- A function value applied: the place that holds it.
 fn :: applied value MAtom => [RoundCost]
@@ -610,7 +538,7 @@ fn :: rhs paid MName MPlace MRhs => [RoundCost]
         | Prim _ _ => []
         | PartOf _ _ _ _ => []
         | SetPart _ _ _ _ => []
-        | TensorRead _ _ _ => []
+        | TensorRead _ _ _ _ => []
         | TensorWrite _ _ _ _ => []
         | Shape _ _ => []
         | OnLanes _ _ => []
@@ -618,7 +546,7 @@ fn :: rhs paid MName MPlace MRhs => [RoundCost]
         | AtWidth _ _ => []
         | Unlowered _ => []
         | Inc _ => []
-        | Dec _ => []
+        | Dec _ _ => []
         | Reuse Sole _ _ _ => []
         | Unpack Sole _ _ _ _ => []
         | ItemTaken _ _ _ => []
@@ -757,210 +685,3 @@ fn :: cost text SymNames RoundCost => String
         | Applies q => "it applies {mplace text named q}, a function the build does not know: give the function where it is known"
         | Reserves q => "it makes {mplace text named q} in a new block each round"
         | Asks q => "it asks at run time whether {mplace text named q} has one holder"
-
--- ── The way a round goes on, and its ways out (16 R18) ──
-
--- A statement: its place, its type, its right side.
-type TurnLine = line_place: MPlace, line_type: MType, line_rhs: MRhs
-
--- The statements a body starts with, in order, and the rest.
-fn :: lines before MBody [TurnLine] => [TurnLine] MBody
-      lines before b acc =  b ->
-        | Let q t r rest => lines before rest ([TurnLine q t r] :: acc)
-        | otherwise => (list reverse acc, b)
-
--- Statements in order before a body.
-fn :: lines body [TurnLine] MBody => MBody
-      lines body ls end =  (list reverse ls) fold (acc l => Let (line_place l) (line_type l) (line_rhs l) acc) end
-
--- The one arm that calls the round; none when no arm, or more than one, does.
-fn :: arm going MName [MCase] (Maybe MBody) => Maybe MBody
-      arm going me cases other =  (((cases map (c => mcase_body c)) :: (maybe list other)) filter (b => calls round me b)) ->
-        | (b:[]) => Some b
-        | otherwise => Nothing
-
--- Whether a body calls the round, at its end.
-fn :: calls round MName MBody => Bool
-      calls round me b =  (list len (m sites b (x => self call at me x))) > 0
-
--- Whether an atom is one of some places.
-fn :: atom varies Places MAtom => Bool
-      atom varies vs x =  x ->
-        | Var q => places has vs q
-        | otherwise => False
-
--- The kind and the number of the lanes of a type of lanes.
-fn :: lanes shape MType => Maybe (MElem, Int)
-      lanes shape t =  t ->
-        | Lanes el n => Some (el, n)
-        | otherwise => Nothing
-
--- The ways out of a round after its count, on the way to its call: a tree of choices by a truth value, each with the statements before it, its
--- test, and what each truth of the test leads to. It leaves there, or stays in the round; a choice of which no arm leaves is one that stays.
-type WaysOut = LeavesHere | StaysHere | LeavesBy [TurnLine] MAtom [(Bool, WaysOut)]
-
--- The arm that calls the round, read along the way to that call: the statements up to its last way out, its ways out, what it does
--- after them, and the arm with another body in place of that.
-type ArmRead = ar_made: [TurnLine], ar_leaves: [WaysOut], ar_rest: MBody, ar_with: (MBody => MBody)
-
--- The arm b read, when it calls round me: statements, then a second choice by a truth value, of which one arm goes on to the call
--- and the other leaves; or the code that goes on to it written as a join, and before it the choices that lead there or
--- leave (`ways leaving`); and so on. From the first thing on that is neither, it is what the round does when it does not leave. Nothing when
--- b never calls it. What calls the round is known from what is read inside, so each body is read once, however many ways out there are.
-fn :: arm read MName MBody => Maybe ArmRead
-      arm read me b =
-        made, end = lines before b []
-        whole = (list any made (l => calls itself me (line_rhs l))) ->
-          | True => Some (arm whole b)
-          | False => Nothing
-        end ->
-          | Join l ps code rest => (arm read me rest, arm read me code) ->
-            | (Nothing, Nothing) => whole
-            | (Nothing, Some a) => (ps, ways leaving l rest) ->
-              | ([], Some w) => Some (ways ahead made w (x => Join l [] x rest) a)
-              | otherwise => Some (arm whole b)
-            | otherwise => Some (arm whole b)
-          | Switch t cases other => (truth arms cases other) ->
-            | Some arms => (arms map (xb => (xb, arm read me (second of pair xb)))) ->
-              | ((_, Nothing):(_, Nothing):[]) => whole
-              | (((on, _), Some a):((off, stop), Nothing):[]) => Some (ways ahead made (LeavesBy [] t [(off, LeavesHere)]) (x => Switch t [MCase (OnBool on) x] (Some stop)) a)
-              | (((off, stop), Nothing):((_, _), Some a):[]) => Some (ways ahead made (LeavesBy [] t [(off, LeavesHere)]) (x => Switch t [MCase (OnBool off) stop] (Some x)) a)
-              | otherwise => Some (arm whole b)
-            | Nothing => (list any (m kids end) (x => arm read me x != Nothing)) ->
-              | True => Some (arm whole b)
-              | False => whole
-          | TailCall (Declared m) _ and m == me => Some (arm whole b)
-          | TailCall _ _ => whole
-          | Let _ _ _ _ => whole
-          | Jump _ _ => whole
-          | Ret _ => whole
-          | Stop _ => whole
-
--- Whether a right side is a call of the round.
-fn :: calls itself MName MRhs => Bool
-      calls itself me r =  r ->
-        | Call (Declared m) _ => m == me
-        | otherwise => False
-
--- An arm with no way out.
-fn :: arm whole MBody => ArmRead
-      arm whole b =  ArmRead [] [] b (x => x)
-
--- An arm read further on, with the statements and the ways out before it, and what `around` puts around its code.
-fn :: ways ahead [TurnLine] WaysOut (MBody => MBody) ArmRead => ArmRead
-      ways ahead made out around a =
-        inner = ar_with a
-        a with ar_made = made :: (ar_made a), ar_leaves = (way kept out) :: (ar_leaves a), ar_with = (x => lines body made (around (inner x)))
-
--- The ways out of an arm, as an item of those of the round: none when every path of it stays.
-fn :: way kept WaysOut => [WaysOut]
-      way kept w =  w ->
-        | StaysHere => []
-        | LeavesHere => [w]
-        | LeavesBy _ _ _ => [w]
-
--- The ways a body leaves by without going to join l: the body itself when nothing in it goes there; else, of a choice by a truth value, those
--- of each arm. None when what it does with values chooses the way; and none when a statement on the way
--- to l does more than work out a value: the round would go on without it.
-fn :: ways leaving Label MBody => Maybe WaysOut
-      ways leaving l b =
-        made, end = lines before b []
-        end ->
-          | Jump k _ and k == l => (list every made (x => one for places (line_rhs x))) ->
-            | True => Some StaysHere
-            | False => Nothing
-          | Switch t cases other => (truth arms cases other) ->
-            | Some arms => choice leaving made t (arms map (xb => (first of pair xb, ways leaving l (second of pair xb))))
-            | Nothing => kids leaving l end
-          | Join _ _ _ _ => kids leaving l end
-          | Let _ _ _ _ => Some LeavesHere
-          | Jump _ _ => Some LeavesHere
-          | Ret _ => Some LeavesHere
-          | TailCall _ _ => Some LeavesHere
-          | Stop _ => Some LeavesHere
-
--- A body whose way is no choice by a truth value: it leaves when nothing inside it goes to l.
-fn :: kids leaving Label MBody => Maybe WaysOut
-      kids leaving l b =
-        | list every (m kids b) (x => ways leaving l x == (Some LeavesHere)) => Some LeavesHere
-        | otherwise => Nothing
-
--- A choice by t after some statements, with the ways of each arm: all one way when both arms are.
-fn :: choice leaving [TurnLine] MAtom [(Bool, Maybe WaysOut)] => Maybe WaysOut
-      choice leaving made t arms =
-        | list every arms (xw => (second of pair xw) == (Some LeavesHere)) => Some LeavesHere
-        | not (list every made (x => one for places (line_rhs x))) => Nothing
-        | otherwise => (all given (arms map (xw => second of pair xw))) ->
-          | Some ws and list every ws (w => w == StaysHere) => Some StaysHere
-          | Some ws => Some (LeavesBy made t (zipped (arms map (xw => first of pair xw)) ws))
-          | Nothing => Nothing
-
--- The two arms of a choice by a truth value, each with the truth it is taken on.
-fn :: truth arms [MCase] (Maybe MBody) => Maybe [(Bool, MBody)]
-      truth arms ((MCase (OnBool x) a):[]) (Some b) =  Some [(x, a), (not x, b)]
-      truth arms ((MCase (OnBool x) a):(MCase (OnBool _) b):[]) _ =  Some [(x, a), (not x, b)]
-      truth arms _ _ =  Nothing
-
--- What a round asks before some of its places in the stead of its ways out: the statements the tests are worked out by, and the tests, each with the truth a way
--- is taken on.
-type WaysAsked = wya_made: [TurnLine], wya_tests: [(MAtom, Bool)]
-
--- The first test on each way out that is the same at every place, the values of `staying` being so, `before` the statements of the round before its
--- ways. None when a way has no such test: a round may then leave at a place where it did not at the one before. The ways are gone down once for the tests,
--- and once for the statements, each of which reads only what lies before it.
-fn :: ways asked Places [TurnLine] [WaysOut] => Maybe WaysAsked
-      ways asked staying before ws =
-        same = before fold (known l => line alike known l) staying
-        (ws fold (acc w => way asked same acc w) (Some [])) ->
-          | Some tests =>
-            back = ws fold (acc w => way lines acc w) (list reverse before)
-            Some (WaysAsked (first of pair (back fold (got l => line wanted got l) ([], tests fold (acc tb => atom place added acc (first of pair tb)) places none))) (list reverse tests))
-          | Nothing => Nothing
-
--- The tests asked so far, the last first, with those of one tree more.
-fn :: way asked Places (Maybe [(MAtom, Bool)]) WaysOut => Maybe [(MAtom, Bool)]
-      way asked _ Nothing _ =  Nothing
-      way asked same (Some got) w =  w ->
-        | StaysHere => Some got
-        | LeavesHere => Nothing
-        | LeavesBy ls t arms =>
-          known = ls fold (acc l => line alike acc l) same
-          | atom varies known t => Some (arms fold (acc xw => truth asked acc t xw) got)
-          | otherwise => arms fold (acc xw => way asked known acc (second of pair xw)) (Some got)
-
--- The tests so far, and that of one arm of a choice: the round leaves when t is the truth value the arm is of, unless every path of the arm stays.
-fn :: truth asked [(MAtom, Bool)] MAtom (Bool, WaysOut) => [(MAtom, Bool)]
-      truth asked got t (on, w) =  w ->
-        | StaysHere => got
-        | LeavesHere => [(t, on)] :: got
-        | LeavesBy _ _ _ => [(t, on)] :: got
-
--- The statements of a tree of ways after those so far, the last first.
-fn :: way lines [TurnLine] WaysOut => [TurnLine]
-      way lines acc w =  w ->
-        | StaysHere => acc
-        | LeavesHere => acc
-        | LeavesBy ls _ arms => arms fold (got xw => way lines got (second of pair xw)) (ls fold (got l => [l] :: got) acc)
-
--- The values that are the same at every place, with that of a statement whose operands are.
-fn :: line alike Places TurnLine => Places
-      line alike same l =
-        | one for places (line_rhs l) and list every (rhs atoms (line_rhs l)) (x => is constant x or atom varies same x) => places add same (line_place l)
-        | otherwise => same
-
--- Whether one reading of a right side stands for many places when its operands are the same at all of them (16 R18): it works out a number,
--- or reads a size. So does a row that reads a word of the runtime that other threads write at any moment (`ToldAt`):
--- no program can rest on the moment such a word is read, and no statement of a stretch writes it, as each is of a kind whose work is known
--- (stretches, `rhs work`).
-fn :: one for places MRhs => Bool
-      one for places r =  r ->
-        | Use _ => True
-        | Shape (AxisSize _) _ => True
-        | Prim (RowOp k _) _ => (row scalar k) != Nothing or row told at k
-        | otherwise => False
-
--- Walking back over statement l: the statements kept to work out some places, and those places, with l and what it reads when it makes one of them.
-fn :: line wanted ([TurnLine], Places) TurnLine => [TurnLine] Places
-      line wanted (kept, asked) l =
-        | places has asked (line_place l) => ([l] :: kept, (rhs atoms (line_rhs l)) fold (acc x => atom place added acc x) asked)
-        | otherwise => (kept, asked)

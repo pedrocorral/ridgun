@@ -38,7 +38,7 @@ asked 1 "one check on other bytes refuses" "heap ran on another binary only" "$t
 grep -v " heap " "$tmp/held" > "$tmp/less"
 asked 1 "one check that never ran refuses" "heap never ran" "$tmp/less" "$list" "$none"
 # Lines that fail, known and not known.
-echo "E893 one FAIL this " > "$tmp/known"; echo one > "$tmp/one"
+echo 'E893 one FAIL this breaks$' > "$tmp/known"; echo one > "$tmp/one"
 cut() { printf '%s\n' "check $new one $1 1 -"; shift; for l in "$@"; do echo "fails $new one $l"; done; }
 run() { cut "$@"; echo "ended $new one $# $(($# - 1))"; }
 run 1 "FAIL that breaks" > "$tmp/r"; asked 1 "a line that fails and no row names refuses" "REFUSED  one: FAIL that breaks" "$tmp/r" "$tmp/one" "$tmp/known"
@@ -52,7 +52,11 @@ run 1 > "$tmp/r"; asked 1 "a check that ends with 1 and says no line refuses" "s
 run 124 "FAIL this breaks" > "$tmp/r"; asked 1 "a check that did not come to its end refuses, whatever it said" "ended with 124" "$tmp/r" "$tmp/one" "$tmp/known"
 { run 1 "FAIL that breaks"; run 0; } > "$tmp/r"; asked 0 "the last run counts: held after it failed" "none open" "$tmp/r" "$tmp/one" "$none"
 { run 0; run 1 "FAIL that breaks"; } > "$tmp/r"; asked 1 "the last run counts: failed after it held" "REFUSED  one: FAIL that breaks" "$tmp/r" "$tmp/one" "$none"
-run 0 > "$tmp/r"; echo "E0 one FAIL this" > "$tmp/k2"; asked 1 "a known line whose row is not in FINDINGS refuses" "has no row in FINDINGS" "$tmp/r" "$tmp/one" "$tmp/k2"
+run 0 > "$tmp/r"; echo 'E0 one FAIL this$' > "$tmp/k2"; asked 1 "a known line whose row is not in FINDINGS refuses" "has no row in FINDINGS" "$tmp/r" "$tmp/one" "$tmp/k2"
+# A known line says the whole of the line that fails (FINDINGS E1058).
+run 1 "FAIL this breaks, and that" > "$tmp/r"; asked 1 "a known line lets by no other failure said at its end" "REFUSED  one: FAIL this breaks, and that" "$tmp/r" "$tmp/one" "$tmp/known"
+run 0 > "$tmp/r"; echo 'E893 one FAIL this' > "$tmp/k2"; asked 1 "a known line with no end refuses" "does not say how the line ends" "$tmp/r" "$tmp/one" "$tmp/k2"
+for any in '.*' '.+'; do printf 'E893 one FAIL this%s$\n' "$any" > "$tmp/k2"; asked 1 "a known line of which a part may be anything ($any) refuses" "leaves a part of the line to be anything" "$tmp/r" "$tmp/one" "$tmp/k2"; done
 # What the table asks for the files a version changes (FINDINGS E1014).
 run 0 > "$tmp/r"; echo tests/checked.sh > "$tmp/path"; changed=$tmp/path
 asked 1 "a group the table gives for the change, neither asked nor left, refuses" "the change asks for install-record" "$tmp/r" "$tmp/one" "$none"
@@ -91,5 +95,7 @@ sh tests/checked.sh "$tmp/log" changed "$tmp/new" sh -c "echo more >> '$tmp/new'
 [ "$r" -eq 99 ] && grep -q "^check $new changed 99 " "$tmp/log" && ok "a binary that changes while it is checked fails the check" || bad "a binary that changes while it is checked: status $r"
 sh tests/checked.sh "$tmp/log" absent "$tmp/nowhere" true > /dev/null 2>&1; r=$?
 [ "$r" -eq 98 ] && ok "a binary that is not there fails the check" || bad "a binary that is not there: status $r"
+n=$(grep -v '^#' tests/gate.sh | grep -c 'run-editors.sh\|sh "$f"$'); m=$(grep -c '^ *group .*\(run-editors.sh\|sh "$f"\)$' tests/gate.sh)
+[ "$n" -eq 2 ] && [ "$m" -eq 2 ] && ok "the gate writes each group down as a check of the bytes it built" || bad "the gate runs $n kinds of group and writes $m of them down"
 [ "$failed" -eq 0 ] && echo "an install is of the bytes that were checked"
 exit "$failed"

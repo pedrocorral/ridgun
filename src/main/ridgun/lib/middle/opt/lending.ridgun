@@ -19,23 +19,36 @@ import common.id
 import common.map
 import common.graph
 import common.compose
+import common.extremes
 import middle.lower.mir
 import middle.lower.mprogram
-import middle.opt.callgraph
-import middle.opt.counts
+import middle.opt.handling
 
 -- What is asked of a call: the program with the calls that read a value after them named, how its
 -- functions take their parameters and those they keep whole; its loops, the functions that reach each
 -- other by calls, callers of others before them, with the loop of each function; and the nodes of its
 -- parameters with, as edges, what the calls inside each loop give of one to another, and the ones a loop
 -- does not keep lent, whoever enters it.
-type LendEnv = le_program: MProgram, le_modes: Modes, le_whole: KeptWhole, le_loops: KeyMap Int [Int], le_in: KeyMap Int Int, le_nodes: KeyMap Int FnNodes, le_flow: ModeFlow, le_lost: KeyMap Int ()
+type LendEnv =
+  le_program: MProgram
+  le_modes: Modes
+  le_whole: KeptWhole
+  le_loops: KeyMap Int [Int]
+  le_in: KeyMap Int Int
+  le_nodes: KeyMap Int FnNodes
+  le_flow: ModeFlow
+  le_lost: KeyMap Int ()
 
 -- What a loop keeps lent on every turn is a set: by the number of each function of it, the name of its
 -- code with those places lent; none for a function given nothing lent.
 -- The codes made so far, and what they ask for: the sets of each loop, the last found first; each set by
 -- the key of its places, and by the call that asks for it; the names given; the codes.
-type Lending = ln_sets: KeyMap Int [KeyMap Int MName], ln_known: KeyMap Int [([(Int, [Int])], KeyMap Int MName)], ln_asked: KeyMap Int [((Int, [Int]), KeyMap Int MName)], ln_named: KeyMap Int [MName], ln_codes: [MFn]
+type Lending =
+  ln_sets: KeyMap Int [KeyMap Int MName]
+  ln_known: KeyMap Int [([(Int, [Int])], KeyMap Int MName)]
+  ln_asked: KeyMap Int [((Int, [Int]), KeyMap Int MName)]
+  ln_named: KeyMap Int [MName]
+  ln_codes: [MFn]
 
 -- One code being made: its function; the set it is written for, and the one a call inside its loop that
 -- keeps a value goes to; how it holds its values.
@@ -273,11 +286,12 @@ fn :: may lend MProgram KeptWhole MName Int => Bool
 -- ── The values read after a call ──
 -- One walk from the end of each path, as that of the holders (middle/opt/counts, `counted body`): a
 -- `Jump` is followed by the code of its join.
-type AliveEnv = ae_program: MProgram, ae_whole: KeptWhole, ae_facts: VarFacts, ae_joins: KeyMap Int [(Label, Ahead)]
+type AliveEnv = ae_program: MProgram, ae_whole: KeptWhole, ae_facts: VarFacts, ae_joins: KeyMap Label Ahead
 
 fn :: alive named MProgram KeptWhole MFn => MFn
       alive named p whole f =  f with mfn_body = first of pair (alive body (AliveEnv p whole (var facts f) MapEmpty) (mfn_body f))
 
+-- A body with each call told the places whose value the body keeps past it, and the places the body reads.
 fn :: alive body AliveEnv MBody => MBody Ahead
       alive body env b =  b ->
         | Let q t r rest =>
@@ -286,7 +300,7 @@ fn :: alive body AliveEnv MBody => MBody Ahead
         | Join l ps code rest =>
           inside, entering = alive body env code
           into = ps fold (acc pt => ahead without acc (place of held pt)) entering
-          after, alive = alive body (env with ae_joins = key map grouped (ae_joins env) (label key l) (l, into)) rest
+          after, alive = alive body (env with ae_joins = put at label (ae_joins env) l into) rest
           (Join l ps inside after, ahead past (ae_joins env) alive l into)
         | Switch a cases fallback =>
           arms = cases map (c => alive case env c)

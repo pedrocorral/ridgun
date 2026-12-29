@@ -1,0 +1,223 @@
+-- ============================================================
+-- @tests TS-COMP-085
+-- src/test/ridgun/test checked leaves.ridgun
+-- The leaves of stages 5 and 6 that their joins call (front/check; 11 §3, 12 §2), each alone. What they ask of a program (its rows, its
+-- signatures, its functions) is read from the small program `source` by stages 1 to 5; the node or the constraint each is given is
+-- written here, and what it gives is compared.
+-- aspect: result, errors, neighbours, targets
+--   result:     what each part of a node is wanted as and the equations of a node; a set of types made smaller, the default of a set, a
+--               constraint held and let go, a field by the type of its record, one declaration of two by its operand; the marks of a
+--               function and what it calls; the kind of a match; the values a line drops;
+--   errors:     two sets with no type in common, a type that is not of its set, an unknown nothing types; a line that does nothing; an
+--               `idem` function that gives what can change; an `arch` function of texts;
+--   neighbours: a line that acts and one that does not; a set two times narrower; a function that is neither `idem` nor `arch`;
+--   targets:    tests/runtime/run-units.sh builds these checks for LLVM and for the x86-64 encoder.
+-- ============================================================
+import common.id
+import common.map
+import common.span
+import common.diag
+import common.compose
+import common.builtins
+import front.meaning.files
+import front.meaning.types
+import front.meaning.core
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.spelling
+import front.check.typed
+import front.check.unify
+import front.check.equations
+import front.check.solve
+import front.check.givens
+import front.check.captures
+import front.check.marks
+import front.check.cover
+import front.check.safety
+import front.check.processors
+import front.check.strictness
+import front.check.deeds
+import front.check.offering
+import driver.stages
+import readout
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- ── the program ──
+fn :: source => String
+      source =  str join ["type Spot = across: Int, upward: Int", "", "type Crate = mut inside: Int", "", "fn :: level Spot Int => Int", "      level p n =  (across p) + n", "", "fn :: bigger Int => Bool", "      bigger n =", "        | n > 3 => True", "        | otherwise => False", "", "fn :: shout Int => Int", "      shout n =", "        echo n", "        n", "", "fn :: telling Int => Int", "      telling n =", "        shout n", "        level (Spot 1 2) n", "        n", "", "idem :: squared Int => Int", "        squared n =  n * n", "", "idem :: crated Int => Crate", "        crated n =  Crate n", "", "arch :: mixed Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]", "        mixed a b =  a_i xor b_i", "", "arch :: lowered String => String", "        lowered s =  s", "", "fn :: main => ()", "      main =  echo (telling (squared 4))", ""] (char from code 10)
+
+fn :: text at String => Maybe String
+      text at "/t/main.ridgun" =  Some source
+      text at _ =  Nothing
+
+-- Stages 1 to 4 of it, and stage 5 of what they gave.
+fn :: program read => Out Diag ReadN
+      program read =  read n of (program files (rg world (p => text at p) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" (source))
+
+-- The symbols whose template begins with a word, those of a kind.
+fn :: syms begun Rows SymKind String => [Sym]
+      syms begun r kind w =  ((key map pairs (rows_decls r)) filter (kd => begins so (second of pair kd) kind w)) map (kd => Sym (first of pair kd))
+
+fn :: begins so Decl SymKind String => Bool
+      begins so d kind w =  (decl_words d) ->
+        | ((Word x):_) => x == w and (decl_kind d) == kind
+        | otherwise => False
+
+fn :: one of [A] A => A
+      one of (x:_) _ =  x
+      one of [] none =  none
+
+fn :: fns read [NFn] Rows String => [NFn]
+      fns read fs r w =  fs filter (f => list contains (syms begun r IsFn w) (nfn_sym f))
+
+fn :: fns typed [TFn] Rows String => [TFn]
+      fns typed fs r w =  fs filter (f => list contains (syms begun r IsFn w) (tfn_sym f))
+
+-- ── stage 5: a state with nothing settled, and two unknowns ──
+fn :: nothing settled => Solve
+      nothing settled =  fresh solve [] [] (no metas) (Namer (SymNames (empty rows) AsTemplate) MapEmpty MetaBlank)
+
+fn :: first unknown => Meta
+      first unknown =  At 1 0
+
+fn :: second unknown => Meta
+      second unknown =  At 2 0
+
+fn :: holding Constraint => Solve
+      holding c =  (nothing settled) with sv_held = meta put (no metas) (second unknown) (key map put MapEmpty 1 (Posed 1 c))
+
+fn :: value of Int => NExpr
+      value of n =  NExpr nowhere n (NLit (LitInt n))
+
+fn :: solving Known => Int
+      solving kn =
+        int = kn_int kn
+        text = kn_string kn
+        other = TMeta (second unknown)
+        s = nothing settled
+        narrowed = in set s (first unknown) other [int, text]
+        a1 = check ((meta find (sv_sets narrowed) (second unknown)) == (Some [int, text]) and (find narrowed other) == other) "an unknown keeps the set it may be of"
+        a2 = check ((find (in set narrowed (first unknown) other [text, TTuple []]) other) == text) "two sets with one type in common give it"
+        a3 = check ((list len (all said (in set narrowed (first unknown) other [TTuple []]))) == 1 and (list len (all said (in set s (first unknown) int [text]))) == 1) "two sets with none, and a type that is not of the set, are said"
+        a4 = check ((find (default narrowed) other) == int) "the default of a set is its first type"
+        member = Member (first unknown) int other AtOperand AsGiven
+        a5 = check ((find (release open (holding member)) other) == int) "a value given where nothing is wanted yet gives its type"
+        a6 = check ((find (release held (holding member) kn) other) == int) "and so does one held to the end"
+        a7 = check ((find (release open (hold kn s (Posed 1 member) (first unknown) int other AtOperand AsGiven)) other) == int) "a value given is held, or gives its type at once"
+        alone = (nothing settled) with sv_sites = meta put (no metas) (second unknown) (Site nowhere other)
+        ended = leftover alone kn
+        a8 = check ((list len (all said ended)) == 1 and (find ended other) == TError) "a place nothing types is said once, and is an error from there on"
+        a9 = check ((all said (leftover s kn)) == []) "where nothing is left, nothing is said"
+        ones = [Candidate (Sym 21) [int] Nothing [] int [] [], Candidate (Sym 22) [text] Nothing [] text [] []]
+        picked = narrow kn s (Posed 1 (Choose (first unknown) ones [At 3 0] [text] other FitWanted)) (first unknown) ones [At 3 0] [text] other FitWanted
+        a10 = check ((find picked other) == text and (maybe list (meta find (sv_chosen picked) (first unknown)) map (c => cand_sym c)) == [Sym 22]) "of two declarations the operand chooses one, and its result is known"
+        a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + (keeping s) + (ordering kn)
+
+-- A diagnostic of a text that stands from one place of the program to another.
+fn :: fault standing Int Int String => Diag
+      fault standing k stop text =  error at ErrType (Span (File 0) k stop) "" text
+
+-- What solving says is there once, by its place, and each thing said is a step of the work.
+fn :: keeping Solve => Int
+      keeping s =
+        said = [fault standing 9 10 "b", fault standing 4 5 "a", fault standing 9 10 "c", fault standing 9 12 "b", fault standing 9 10 "b", fault standing 4 5 "a"] fold (acc d => saying kept acc d) s
+        rows = (all said said) map (d => (span_from (diag_span d), (span_to (diag_span d), diag_text d)))
+        four = [(4, (5, "a")), (9, (10, "b")), (9, (10, "c")), (9, (12, "b"))]
+        -- the report orders those of one place by their words, so no order of them is asked here
+        a1 = check ((rows map (r => first of pair r)) == [4, 9, 9, 9] and list every four (r => list contains rows r)) "what is said is there once, in the order of the places, and two of one start with other words or another end are two: {rows}"
+        a2 = check (((progress said) - (progress s)) == 4) "what is said again is no step of the work"
+        a1 + a2
+
+-- The rows of the comparisons, read by the number of each: `==` and `!=` ask an order that ranks nothing, the four others one that does.
+fn :: ordering Known => Int
+      ordering kn =
+        orders = (key map pairs (kn_orders kn)) map (kd => second of pair kd)
+        a1 = check (([OrderEq, OrderNe, OrderLt, OrderGt, OrderLe, OrderGe] map (k => list contains orders k)) == [True, True, True, True, True, True]) "every comparison has its order"
+        a2 = check (([OrderEq, OrderNe, OrderLt, OrderGt, OrderLe, OrderGe] map (k => ranks values k)) == [False, False, True, True, True, True]) "an order ranks but for the same and the other"
+        a3 = check (not (ranking row kn (kn_list kn)) and not (sameness row kn (kn_list kn))) "what compares nothing asks no order"
+        a1 + a2 + a3
+
+fn :: nodes asked Known => Int
+      nodes asked kn =
+        int = kn_int kn
+        a = value of 3
+        b = value of 4
+        both = NExpr nowhere 5 (NTuple [a, b])
+        a1 = check ((kid wants kn both Free) == [Free, Free]) "the parts of a tuple are wanted as nothing"
+        a2 = check ((kid wants kn (NExpr nowhere 5 (NThen a b)) (Wanted int)) == [Free, Wanted int]) "the last line is wanted as the whole, the line before it as nothing"
+        a3 = check ((kid wants kn (NExpr nowhere 5 (NLambda [] b)) (Wanted (TFun [] int))) == [Returned int]) "the body of a function value is what its type gives"
+        a4 = check ((kind equations kn MapEmpty MapEmpty both) == [Eq (At 5 0) (TMeta (At 5 0)) (TTuple [TMeta (At 3 0), TMeta (At 4 0)]) AsResult]) "a tuple is of the types of its parts"
+        a5 = check ((value equations a Free) == [] and (value equations a (Wanted int)) == [Member (At 3 0) (TMeta (At 3 0)) int AtOperand AsGiven] and (value equations a (Returned int)) == [Member (At 3 0) (TMeta (At 3 0)) int AtResult AsResult]) "a value is asked to be what is wanted at its place"
+        a1 + a2 + a3 + a4 + a5
+
+fn :: function asked Known Rows NFn => Int
+      function asked kn r f =
+        int = kn_int kn
+        spot = TCon (one of (syms begun r IsType "Spot") (Sym 0)) []
+        a1 = check ((sig result kn f) == (Returned int)) "the body of a function is its result"
+        given = signature equations kn f
+        a2 = check ((given map (c => type asked c)) == [spot, int]) "each parameter is of the type its signature writes: {list len given}"
+        found = field of kn (nothing settled) (Posed 1 (HasField (first unknown) (syms begun r IsField "across") spot (TMeta (second unknown)) Nothing)) (first unknown) (syms begun r IsField "across") spot (TMeta (second unknown)) Nothing
+        a3 = check ((find found (TMeta (second unknown))) == int and (all said found) == []) "a field of a record is of the type written for it"
+        none = field of kn (nothing settled) (Posed 1 (HasField (first unknown) (syms begun r IsField "across") int (TMeta (second unknown)) Nothing)) (first unknown) (syms begun r IsField "across") int (TMeta (second unknown)) Nothing
+        a4 = check ((list len (all said none)) == 1) "a field of a value that has none is said"
+        a1 + a2 + a3 + a4
+
+-- The type an equation gives.
+fn :: type asked Constraint => Type
+      type asked (Eq _ _ t _) =  t
+      type asked _ =  TError
+
+-- ── stage 6: the functions of the program, each found by its first word ──
+fn :: checking FrontLine => Int
+      checking tl =
+        r = fl_rows tl
+        sd = fl_signed tl
+        fs = fl_fns tl
+        by = (w => fns typed fs r w)
+        facts = program facts r fs
+        a1 = check (((by "bigger") map (f => list contains (t sites (tfn_body f) (e => (as match f e) map (ek => second of pair ek))) OfGuards)) == [True]) "a choice by conditions is a match of guards"
+        a2 = check (((by "level") map (f => t sites (tfn_body f) (e => (as match f e) map (ek => second of pair ek)))) == [[OfClauses]]) "a function with no choice has one match, that of its clauses"
+        lines = flat ((by "telling") map (f => t sites (tfn_body f) (e => as dropped e)))
+        a3 = check ((list len lines) == 2) "the lines before the last are the values dropped: {list len lines}"
+        a4 = check ((lines map (l => list len (idle line r facts "" Nothing l))) == [0, 1]) "a line that prints is not idle; one that only gives a value is said"
+        a5 = check (((by "telling") map (f => list len (dropped values r facts "it" f))) == [1] and ((by "level") map (f => list len (dropped values r facts "it" f))) == [0]) "strict mode asks a word for the value of the line that acts"
+        g = program graph r fs
+        at = (w => ((with places fs) filter (kf => list contains (syms begun r IsFn w) (tfn_sym (place item kf)))) map (kf => place index kf))
+        a6 = check (((at "main") map (k => (list contains (calls of g k) (one of (at "telling") (-1))) and (list contains (calls of g k) (one of (at "squared") (-1))) and not (list contains (calls of g k) (one of (at "shout") (-1))))) == [True]) "a function calls those its body names, and not those they call"
+        marked = (w => (at w) map (k => (key map pairs (facts_of (mark function g k (Facts MapEmpty)))) map (sm => mark_acts (second of pair sm))))
+        a7 = check ((marked "shout") == [[True]] and (marked "level") == [[False]] and (marked "squared") == [[True]]) "printing acts, a sum does not, and an `idem` function acts by what it keeps"
+        kinds = flow kinds r sd
+        sf = Safety r sd (program flows kinds fs) (SymNames r AsWords) (_ => "a type") (_ _ => "a local")
+        ruled = (w => (by w) map (f => list len (idem rule sf (flow env kinds (flows_by (sf_flows sf)) f) "")))
+        a8 = check ((ruled "squared") == [0] and (ruled "crated") == [1] and (ruled "level") == [0]) "an `idem` function that gives a value that can change is refused"
+        gs = Groups (flat ((group elements) map (w => group typed r w))) (int type of r)
+        named = (w => (by w) map (f => list len (arch rule r sd (SymNames r AsWords) gs f)))
+        a9 = check ((named "mixed") == [0] and (named "level") == [0] and (named "lowered") != [0]) "an `arch` function is of groups of numbers, not of texts"
+        a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9
+
+fn :: main => ()
+      main =
+        got = program read
+        e1 = check (silent got) "stages 1 to 4 say nothing of the program: {str join ((sayings got) map (d => diag_text d)) " | "}"
+        rn = value got
+        knows = known of (readn_rows rn) (readn_signed rn)
+        kn = value knows
+        e2 = check (silent knows) "what stage 5 reads of the rows is there"
+        e3 = solving kn
+        e4 = nodes asked kn
+        e5 = ((fns read (readn_fns rn) (readn_rows rn) "level") map (f => function asked kn (readn_rows rn) f)) fold (acc n => acc + n) 0
+        e6 = check ((list len (fns read (readn_fns rn) (readn_rows rn) "level")) == 1) "the function asked is read once"
+        e7 = checking (value (front typed rn False))
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7)
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test checked leaves"
+      report n =
+        echo "{n} checks failed"
+        sys exit 1

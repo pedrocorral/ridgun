@@ -32,7 +32,6 @@ declare i64 @rg_t_lg(i64)
 declare i64 @rg_t_rank(i64)
 declare i1 @rg_t_sized_alike(i64, i64)
 declare i64 @rg_tag(i64)
-declare i64 @rg_text_compare(i64, i64)
 declare i1 @rg_text_equal(i64, i64)
 declare i64 @rg_w1(i64)
 declare i64 @rg_word_at(i64, i64)
@@ -114,48 +113,41 @@ done:
 }
 
 ; ── Two values read together ─────────────────────────────────
-; Whether two values are the same or equal, and which stands first, is one walk of both, part by part. A place it has
-; still to come back to is six words: the addresses of the next part of each value, how many parts are left, the address of the marks of the reals
-; among them (0: none), the number of the next part, and what the walk gives when they all agree (the one length less
-; the other). A value whose last part is being read has no place kept, so a chain linked by its last part takes no memory.
+; Whether two values are the same or equal is one walk of both, part by part. A place it has still to come back to is five words: the
+; addresses of the next part of each value, how many parts are left, the address of the marks of the reals among them (0: none) and
+; the number of the next part. A value whose last part is being read has no place kept, so a chain linked by its last part takes no memory.
 ;
 ; What is asked (how): 0, the same value, a real by its 64 bits; 1, equal as `==` says, where 0.0 is -0.0 and what is
-; no number is equal to nothing, itself included; 2, the order. For 0 and 2 one block is itself, and its parts are not read.
-; Gives 0 when they agree; else, for 2, a number below 0 when a stands first and above it when b does.
+; no number is equal to nothing, itself included. For 0 one block is itself, and its parts are not read. Gives 0 when they agree.
 define internal i64 @rg_read_together(i64 %a, i64 %b, i64 %how) noinline {
 entry:
   %first = alloca [2 x i64], align 8
-  %own = alloca [99 x i64], align 8
+  %own = alloca [83 x i64], align 8
   %pa0 = ptrtoint ptr %first to i64
   %pb0 = add i64 %pa0, 8
   call void @rg_st(i64 %pa0, i64 %a)
   call void @rg_st(i64 %pb0, i64 %b)
   %ps = ptrtoint ptr %own to i64
-  call void @rg_places_begun(i64 %ps, i64 6)
-  %ordered = icmp eq i64 %how, 2
+  call void @rg_places_begun(i64 %ps, i64 5)
   br label %part
 part:
   %pa = phi i64 [ %pa0, %entry ], [ %pa1, %agree ], [ %ka, %back ], [ %na, %enter ]
   %pb = phi i64 [ %pb0, %entry ], [ %pb1, %agree ], [ %kb, %back ], [ %nb, %enter ]
-  %left = phi i64 [ 1, %entry ], [ %left1, %agree ], [ %kl, %back ], [ %nl, %enter ]
+  %left = phi i64 [ 1, %entry ], [ %left1, %agree ], [ %kl, %back ], [ %ca, %enter ]
   %marks = phi i64 [ 0, %entry ], [ %marks, %agree ], [ %km, %back ], [ %nm, %enter ]
   %i = phi i64 [ 0, %entry ], [ %i1, %agree ], [ %ki, %back ], [ 0, %enter ]
-  %last = phi i64 [ 0, %entry ], [ %last, %agree ], [ %kd, %back ], [ %nd, %enter ]
   %over = icmp eq i64 %left, 0
   br i1 %over, label %ended, label %read
 ended:
-  %even = icmp eq i64 %last, 0
-  %k = call i64 @rg_place_back(i64 %ps, i64 6)
+  %k = call i64 @rg_place_back(i64 %ps, i64 5)
   %none = icmp eq i64 %k, 0
-  %all = select i1 %even, i1 %none, i1 true
-  br i1 %all, label %told, label %back
+  br i1 %none, label %told, label %back
 back:
   %ka = call i64 @rg_word_at(i64 %k, i64 0)
   %kb = call i64 @rg_word_at(i64 %k, i64 1)
   %kl = call i64 @rg_word_at(i64 %k, i64 2)
   %km = call i64 @rg_word_at(i64 %k, i64 3)
   %ki = call i64 @rg_word_at(i64 %k, i64 4)
-  %kd = call i64 @rg_word_at(i64 %k, i64 5)
   br label %part
 read:
   %va = call i64 @rg_ld(i64 %pa)
@@ -190,40 +182,29 @@ heads:
   %rh = call i64 @rg_heads_told(i64 %va, i64 %vb)
   %ca = call i64 @rg_things_n(i64 %va)
   %cb = call i64 @rg_things_n(i64 %vb)
-  %nd = sub i64 %ca, %cb
-  %long = icmp ne i64 %nd, 0
-  %off = xor i1 %ordered, true
-  %unlike = and i1 %long, %off
+  %long = icmp ne i64 %ca, %cb
   %headed = icmp ne i64 %rh, 0
-  %differ = or i1 %headed, %unlike
-  br i1 %differ, label %apart, label %within
-apart:
-  %rd = select i1 %headed, i64 %rh, i64 1
-  br label %told
+  %differ = or i1 %headed, %long
+  br i1 %differ, label %told, label %within
 within:
-  %less = icmp slt i64 %ca, %cb
-  %nl = select i1 %less, i64 %ca, i64 %cb
   %na = call i64 @rg_things_at(i64 %va)
   %nb = call i64 @rg_things_at(i64 %vb)
   %nm = call i64 @rg_marks(i64 %va)
-  ; the place is kept only when something of it is still to be read or said
-  %tail0 = icmp eq i64 %left1, 0
-  %tail1 = icmp eq i64 %last, 0
-  %tail = and i1 %tail0, %tail1
+  ; the place is kept only when something of it is still to be read
+  %tail = icmp eq i64 %left1, 0
   br i1 %tail, label %enter, label %keep
 keep:
-  %s = call i64 @rg_place_put(i64 %ps, i64 6)
+  %s = call i64 @rg_place_put(i64 %ps, i64 5)
   call void @rg_word_set(i64 %s, i64 0, i64 %pa1)
   call void @rg_word_set(i64 %s, i64 1, i64 %pb1)
   call void @rg_word_set(i64 %s, i64 2, i64 %left1)
   call void @rg_word_set(i64 %s, i64 3, i64 %marks)
   call void @rg_word_set(i64 %s, i64 4, i64 %i1)
-  call void @rg_word_set(i64 %s, i64 5, i64 %last)
   br label %enter
 enter:
   br label %part
 told:
-  %res = phi i64 [ %last, %ended ], [ %r, %one ], [ %rd, %apart ]
+  %res = phi i64 [ 0, %ended ], [ %r, %one ], [ 1, %heads ]
   call void @rg_places_ended(i64 %ps)
   ret i64 %res
 }
@@ -259,29 +240,17 @@ leaves:
   ret i64 %l
 }
 
-; The order of two reals: -1, 0 or 1 (0 too when one is no number).
-define internal i64 @rg_real_order(double %a, double %b) alwaysinline {
-  %lt = fcmp olt double %a, %b
-  %gt = fcmp ogt double %a, %b
-  %g = select i1 %gt, i64 1, i64 0
-  %r = select i1 %lt, i64 -1, i64 %g
-  ret i64 %r
-}
-
 ; Two reals held in their 64 bits, as `rg_read_together` is asked.
 define internal i64 @rg_reals_told(i64 %a, i64 %b, i64 %how) alwaysinline {
   %x = bitcast i64 %a to double
   %y = bitcast i64 %b to double
-  %o = call i64 @rg_real_order(double %x, double %y)
   %bits = icmp ne i64 %a, %b
   %unsame = zext i1 %bits to i64
   %oeq = fcmp oeq double %x, %y
   %ne = xor i1 %oeq, true
   %unequal = zext i1 %ne to i64
-  %is0 = icmp eq i64 %how, 0
-  %is1 = icmp eq i64 %how, 1
-  %r1 = select i1 %is1, i64 %unequal, i64 %o
-  %r = select i1 %is0, i64 %unsame, i64 %r1
+  %numbers = icmp eq i64 %how, 1
+  %r = select i1 %numbers, i64 %unequal, i64 %unsame
   ret i64 %r
 }
 
@@ -374,10 +343,8 @@ entry:
 whole:
   %x = call i64 @rg_int_of(i64 %a)
   %y = call i64 @rg_int_of(i64 %b)
-  %lt = icmp slt i64 %x, %y
-  %gt = icmp sgt i64 %x, %y
-  %g = select i1 %gt, i64 1, i64 0
-  %w = select i1 %lt, i64 -1, i64 %g
+  %apartw = icmp ne i64 %x, %y
+  %w = zext i1 %apartw to i64
   ret i64 %w
 notint:
   %ha = call i1 @rg_is_heap(i64 %a)
@@ -385,7 +352,7 @@ notint:
   %blocks = and i1 %ha, %hb
   br i1 %blocks, label %tags, label %words
 words:
-  ; two truths or two characters stand in the order of their words
+  ; two truths or two characters are one when their words are
   %d = sub i64 %a, %b
   ret i64 %d
 tags:
@@ -403,12 +370,6 @@ real:
   %r = call i64 @rg_reals_told(i64 %ra, i64 %rb, i64 %how)
   ret i64 %r
 text:
-  %ordered = icmp eq i64 %how, 2
-  br i1 %ordered, label %texts, label %texteq
-texts:
-  %to = call i64 @rg_text_compare(i64 %a, i64 %b)
-  ret i64 %to
-texteq:
   %te = call i1 @rg_text_equal(i64 %a, i64 %b)
   %tn = xor i1 %te, true
   %tr = zext i1 %tn to i64
@@ -466,13 +427,6 @@ define i1 @rg_equal(i64 %a, i64 %b) {
   %r = call i64 @rg_told(i64 %a, i64 %b, i64 1)
   %e = icmp eq i64 %r, 0
   ret i1 %e
-}
-
-; The order of two values: negative, 0 or positive. Numbers by value, characters by their numbers, texts by bytes, lists
-; and tuples part by part and then by length, values of constructors by their places and then their parts.
-define i64 @rg_compare(i64 %a, i64 %b) {
-  %r = call i64 @rg_told(i64 %a, i64 %b, i64 2)
-  ret i64 %r
 }
 
 ; ── A number for a value ─────────────────────────────────────

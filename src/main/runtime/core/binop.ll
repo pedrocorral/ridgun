@@ -445,20 +445,17 @@ no:
   ret i1 false
 }
 
-; 1 when a has 1 to 4 items and they are, one by one, the items of the vector of b
+; Whether the items of a, la of them, are, one by one, the items of the vector of b
 ; that sit just before the start of b: a clause took those items off a list (`(x:rest)` gives
 ; `rest` on the same vector, one step further) and a function puts them back (`[x] :: rest`).
 ; The items before the start of a List are values the vector holds, as the others are: they
-; were left by list_tail. Nothing writes to a vector with more than one holder.
+; were left by list_tail. Nothing writes to a vector with more than one holder. It reads no further than the first item that is another, and where all are
+; the same they need no copy, so to ask costs less than what follows.
 define i1 @rg_is_put_back(i64 %a, i64 %b, i64 %la) {
 entry:
-  %some = icmp sge i64 %la, 1
-  %few = icmp sle i64 %la, 4
   %s = call i64 @rg_w2(i64 %b)
   %room = icmp sge i64 %s, %la
-  %c0 = and i1 %some, %few
-  %c1 = and i1 %c0, %room
-  br i1 %c1, label %loop, label %no
+  br i1 %room, label %loop, label %no
 loop:
   %i = phi i64 [ 0, %entry ], [ %i1, %next ]
   %more = icmp slt i64 %i, %la

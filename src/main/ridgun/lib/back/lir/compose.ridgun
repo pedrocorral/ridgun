@@ -2,27 +2,37 @@
 -- src/main/ridgun/lib/back/lir/compose.ridgun
 -- Stage 9 (02, 07, 14 §5): M as stage 8 gives it becomes L. What layout reads of the program beside
 -- M is gathered here once: each constructor's name, place, parts and word, and the table of the
--- runtime entries the runtime. Nothing here prints.
+-- entries of the runtime. Beside it: the text of L, its verifier asked of every function, and the names the link sees.
 -- @implements FR-COMP-047
 -- ============================================================
-
-module :: compose
 
 import common.diag
 import common.map
 import common.compose
+import common.id
+import common.target
 import front.meaning.declare
-import front.meaning.sigs
 import front.meaning.spelling
+import front.meaning.signing
 import front.check.matrix
 import middle.lower.mprogram
+import middle.lower.mir
 import middle.opt.alike
+import middle.opt.entering
 import back.lir.lir
 import back.lir.layout
 import back.lir.homes
 import back.lir.described
 import back.lir.linked
 import back.lir.numbered
+import back.lir.together
+import back.lir.expansion
+import back.lir.settled
+import back.lir.sharing
+import back.lir.hoisting
+import back.lir.printing
+import back.lir.verifying
+import back.lir.laying
 import back.runtime.entries
 
 -- The words of the program: L for each function and the pool. Functions of one code are one from here on
@@ -30,9 +40,104 @@ import back.runtime.entries
 fn :: laid out Rows Signed Catalog MProgram => Words
       laid out r sd cat p =  p -> one for each code -> (q => to words q (ctor facts r sd cat (mp_parts q)) (runtime entries r sd))
 
+-- An `MFn` is let go when its `LFn` is made (`spent each`), so what else the program is asked is asked before.
+fn :: to words MProgram (Sym => Maybe CtorFact) Entries => Words
+      to words p ctor table =
+        ly = lay env p ctor table
+        alone = asked alone p
+        entries = value entries p
+        one = functions joined alone (spent each (fns of p) (f => laid function ly f))
+        program words ly (spent each one (f => read once (frame shared f))) entries
+
+-- A function: its slots, the words of its body, and both as an `LFn`.
+fn :: laid function LayEnv MFn => LFn
+      laid function ly f =
+        fs = slots of f
+        function laid fs f (node words ly fs (first free fs f) (mfn_body f))
+
+-- The words of a piece of M from slot n on, which no word of the function has taken, and the next that none has: the knot of the stage.
+fn :: node words LayEnv FnSlots Int MBody => Laid
+      node words ly fs n b =  b ->
+        | Let q t r rest => words then (bound words ly fs n q t r) (m => node words ly fs m rest)
+        | Join l _ code rest =>
+          before = node words ly fs n rest
+          join words fs l n before (node words ly fs (laid_next before) code)
+        | Jump l xs => Laid (jump words ly fs l xs) n
+        | Switch a cases other => choice words ly fs n a cases other
+        | Ret a => Laid [Return (operand of ly fs a)] n
+        | TailCall c xs => tail words ly fs n c xs
+        | Stop text => stop words ly fs n text
+
+-- The cases tested in order, each an `If`; when none holds, the case for the rest.
+fn :: choice words LayEnv FnSlots Int MAtom [MCase] (Maybe MBody) => Laid
+      choice words ly fs n a cases other =
+        at = choice begun ly fs n a cases
+        ways, m = cases handed along (cho_next at) (k c => way words ly fs at k c)
+        choice closed at ways (rest laid ly fs m other)
+
+-- A case: its test, then its body, from the slot the test left.
+fn :: way words LayEnv FnSlots ChoiceAt Int MCase => WayLaid Int
+      way words ly fs at n c =
+        tried = case tested ly fs at n c
+        way ended tried (node words ly fs (wyt_next tried) (mcase_body c))
+
+-- The case for the rest, or the stop where M has none.
+fn :: rest laid LayEnv FnSlots Int (Maybe MBody) => Laid
+      rest laid ly fs n other =  other ->
+        | Some b => node words ly fs n b
+        | Nothing => no way words n
+
+-- The value of a `Let` into the slots of its place.
+fn :: bound words LayEnv FnSlots Int MPlace MType MRhs => Laid
+      bound words ly fs n q t r =  row given fs q (rhs words ly fs n (slot aimed fs q) t r)
+
+-- A right side by its kind: its value into slot dst, when anybody reads it.
+fn :: rhs words LayEnv FnSlots Int (Maybe Int) MType MRhs => Laid
+      rhs words ly fs n dst t r =  r ->
+        | Use a => Laid (set to dst (Plain (operand of ly fs a))) n
+        | Call c xs => call words ly fs n c xs dst
+        | Prim op xs => operation words ly fs n t op xs dst
+        | Loop lp => loop words ly fs n lp dst
+        | Make m xs => value words ly fs n m xs dst
+        | MakeList xs => list words ly fs n xs dst
+        | PartOf sh k ch a => part read words ly fs n t sh k ch a dst
+        | SetPart _ k a v => written words ly fs n k (operand of ly fs a) v dst
+        | Closure m xs => function words ly fs n m xs dst
+        | TensorRead e ch x axes => element read words ly fs n e ch t x axes dst
+        | TensorWrite e x axes v => element written words ly fs n e x axes v dst
+        | RegionMade el ws _ x xs => region made words ly fs n el ws (operand of ly fs x) xs dst
+        | Unlowered text => Laid [Fault text] n
+        | TensorMade e m xs => made words ly fs n e m xs dst
+        | AtWidth e a => width words fs n e a (operand of ly fs a) dst
+        | Inc a => holder words ly fs n a OneMore
+        | Dec h a => let go words ly fs n h a
+        | Reuse h x m xs => reuse words ly fs n h x m xs dst
+        | Unpack h x sh _ ks => unpack words ly fs n h x sh ks dst
+        | ItemTaken xs a w => item taken ly fs n t xs a (operand of ly fs w) dst
+        | BlockFor x w k size => block found ly fs n (operand of ly fs x) (operand of ly fs w) k size dst
+        | ItemsEnd x w ends => Laid (items ended (operand of ly fs x) (operand of ly fs w) ends dst) n
+        | Shape k x => shape words ly fs n k (operand of ly fs x) dst
+        | OnLanes o xs => lanes words ly fs n t o xs dst
+
+-- A loop: its plan (the slots of its axes, steps and outputs, the order of the axes), the plan written, its value.
+fn :: loop words LayEnv FnSlots Int MLoop (Maybe Int) => Laid
+      loop words ly fs n lp dst =
+        ns = nest planned fs n lp
+        loop ended ns lp dst (nest written ly fs ns lp)
+
 -- The values file of the runtime (07).
 fn :: values ir Rows Signed Catalog (KeyMap Int [Bool]) => String
       values ir r sd cat parts =  values text cat (ctor facts r sd cat parts)
+
+-- A function as generator g is to write it: its operations those g has, its words settled where no tool after g does it, each slot in its home.
+fn :: housed Entries Generator LFn => LFn
+      housed t g f =  (code reader g) ->
+        | ReadByTool => homed t (registers offered g) (written for g f)
+        | ReadByNone => homed t (registers offered g) (words settled (written for g f))
+
+-- A home for each slot, among these registers and the words of the frame; where none is offered every slot is a word of the frame.
+fn :: homed Entries [RegFile] LFn => LFn
+      homed t files f =  f -> (g => moves joined t files g) -> (g => slots housed t files g) -> (h => faults first (turns broken (shd_was h) (shd_numbers h)) (shd_fn h)) -> (g => calls saved t files g)
 
 -- What the verifier of L finds in every function.
 fn :: laid faults Rows Signed Words SymNames => [Diag]
@@ -55,13 +160,12 @@ fn :: laid text Rows Signed Words SymNames => String
 -- the pool the hash of its content (`link sym`, `pool number`). Two of them whose hashes meet are
 -- refused (`link faults`), never one symbol for two things.
 fn :: names linked Rows Words => Words
-      names linked r ws =
-        keys = module keys r
-        pool = pool numbers r keys ws
-        Words (spent each (words_fns ws) (f => l named (l => link renamed r keys pool l) f)) (pool linked r keys pool ws)
+      names linked r ws =  (pool keyed r ws) -> ((keys, pool) => Words (spent each (words_fns ws) (f => l named (l => link renamed r keys pool l) f)) (pool linked r keys pool ws))
+
+-- The text each module is hashed by, and the number of each entry of the pool made with them.
+fn :: pool keyed Rows Words => (KeyMap Int String, KeyMap Int Int)
+      pool keyed r ws =  (module keys r) -> (keys => (keys, pool numbers r keys ws))
 
 -- Two functions of the program, or two entries of the pool, whose link numbers meet.
 fn :: link faults Rows Words => [Diag]
-      link faults r ws =
-        keys = module keys r
-        (functions met r keys) :: (pool met r keys (pool numbers r keys ws) ws)
+      link faults r ws =  (pool keyed r ws) -> ((keys, pool) => (functions met r keys) :: (pool met r keys pool ws))

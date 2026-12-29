@@ -5,7 +5,7 @@
 -- the heap. A Bool is 2 (False) or 6 (True): the two differ in `bool bit` alone. Unit, and a slot
 -- that holds nothing, is 0. A Char is 8c + 4, c its number in Unicode: the one word whose three low
 -- bits are `char mark`, so characters are compared, and put in order, as their words are. Any other
--- word has its three low bits clear (`heap pointer bits`) and is
+-- word has its three low bits clear (`heap pointer mask`) and is
 -- the address of a heap object whose first word holds its heap tag (ADR-0032). The lowering and every
 -- back end write these words, and the immediates that test them, by these functions; the runtime of
 -- IR reads them (src/main/runtime/core/value.ll). The codes the runtime routines read for each
@@ -22,10 +22,9 @@ import common.id
 -- stage 6 refuses in a union (`members untold`) and layout refuses again.
 type MemberKind = KindInt | KindBool | KindChar | KindText | KindReal | KindCtors [Sym] | KindOf [MemberKind] | KindUntold
 
--- 2^k.
+-- 2^k, k from 0 to 63.
 fn :: word bit Int => Int
-      word bit 0 =  1
-      word bit k =  2 * (word bit (k - 1))
+      word bit k =  1 shl k
 
 fn :: int tag bit => Int
       int tag bit =  0
@@ -125,7 +124,7 @@ fn :: count offset => Int
 fn :: record self offset => Int
       record self offset =  336
 
--- The words of the features of the processor the start found (pal/linux-x86_64.ll, `cpu find`),
+-- The words of the features of the processor the start found (pal/linux-x86_64.ll, `rg_cpu_find`),
 -- three from this byte of the record of every thread: they never change after the start, so the
 -- choice of a version (16 R18) reads its word with one load, a mask and a compare, and no call.
 fn :: record features offset => Int
@@ -245,6 +244,10 @@ fn :: closure part offset Int => Int
 fn :: text length offset => Int
       text length offset =  word bytes
 
+-- The first byte of a text, after its length.
+fn :: text start offset => Int
+      text start offset =  2 * word bytes
+
 -- A number block: its first word says which number it holds, the second holds it (the bits of a
 -- `Real`, or an `Int` outside the 63 bits of a word), the third is 0.
 fn :: real mark => Int
@@ -294,3 +297,7 @@ fn :: part first offset => Int
 -- The end of that part, such a number too.
 fn :: part end offset => Int
       part end offset =  6 * word bytes
+
+-- Whether an `Int` lies in its word, beside its tag: from -2^62 to 2^62 - 1. Any other is a block.
+fn :: in a word Int => Bool
+      in a word k =  k < word bit 62 and k >= 0 - (word bit 62)

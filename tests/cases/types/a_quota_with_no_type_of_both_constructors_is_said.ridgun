@@ -1,0 +1,17 @@
+-- @tests TS-COMP-012
+-- aspect: errors
+-- case: a type of the program has `Ok` and none has `QuotaExceeded` beside it: what a quota needs is said
+-- source: FR-COMP-007; ASSUMPTIONS A127; FINDINGS E1083
+-- expect-build-error: a quota gives one of two constructors of one type, and no type here has both 'Ok' and 'QuotaExceeded'
+
+module :: main
+
+type Answer = Ok Int | Failed
+
+fn :: main => ()
+      main =
+        r = with region 64_KB do
+          str len "ten  bytes"
+        r ->
+          | Ok n => echo "{n} bytes in hand"
+          | Failed => echo "none"

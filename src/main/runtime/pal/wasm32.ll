@@ -1263,6 +1263,9 @@ define i64 @__rg_pal_span() {
   ret i64 0
 }
 
+; The smallest length of memory by itself: one page of the module.
+define i64 @__rg_pal_page_unit() alwaysinline { ret i64 65536 }
+
 ; The page the memory of the module grows by. No other thread runs, so nobody asks.
 define i64 @__rg_pal_page_bytes() alwaysinline {
   ret i64 65536

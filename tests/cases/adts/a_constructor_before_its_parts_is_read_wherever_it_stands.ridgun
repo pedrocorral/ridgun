@@ -1,0 +1,66 @@
+-- @tests TS-COMP-017
+-- aspect: result, neighbours
+-- A constructor with its parts written after it (FR-COMP-014 point 1), matched as a parameter, in a tuple, at the head of a list, inside
+-- another constructor and in alternatives; built in a call; and given its first part by a pipe. A function, a field and `map`
+-- take the value written before them.
+-- expect-output:
+--   1 0 0
+--   2 0
+--   3 0 0
+--   4 0
+--   5 0
+--   7 8 9
+--   10 11
+--   6 4 12
+
+type Probe = Has Int | Lacks
+
+type Kept = Kept Probe Int
+
+type Doc = title: Int, pages: Int
+
+fn :: kind Probe => Int
+      kind (Has 1) =  1
+      kind _ =  0
+
+fn :: held Probe => Int
+      held (Has n) =  n
+      held Lacks =  0
+
+fn :: paired (Probe, Int) => Int
+      paired (Has 1, n) =  n
+      paired _ =  0
+
+fn :: leading [Probe] => Int
+      leading (Has 1 : _) =  3
+      leading _ =  0
+
+fn :: inside Kept => Int
+      inside (Kept (Has 1) n) =  n
+      inside _ =  0
+
+fn :: picked Probe => Int
+      picked o =  o ->
+        | Has 1 => 5
+        | otherwise => 0
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+fn :: built ((Int => Probe) => Probe) => Int
+      built k =  held (k (Has))
+
+fn :: main => ()
+      main =
+        echo (kind (Has 1)) (kind (Has 2)) (kind Lacks)
+        echo (paired (Has 1, 2)) (paired (Has 2, 2))
+        echo (leading [Has 1, Lacks]) (leading [Lacks, Has 1]) (leading [])
+        echo (inside (Kept (Has 1) 4)) (inside (Kept Lacks 4))
+        echo (picked (Has 1)) (picked (Has 3))
+        a = 7 -> Has
+        b = Has 1 -> Kept 8
+        c = Doc 4 9
+        d = 5 -> twice -> Has
+        echo (held a) (inside b) (c pages)
+        echo (held d) (built (g => g 11))
+        echo (3 twice) (c title) (([1, 5] map twice) fold (n m => n + m) 0)

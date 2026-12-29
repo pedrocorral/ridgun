@@ -115,15 +115,15 @@ shows "a small call is opened, and the choice and the part of a value built in v
 gone "a small call opened is gone, and so is a function nothing calls any more" "$tmp/open.ridgun" \
   'call area _ \[' '^fn area _ \(' '^fn twice _ \('
 shows "a list at its last use gives its first item and the list after it, a value is let go after its last use" "$tmp/open.ridgun" \
-  'let l0\.0: counted = part 0 list l0; let given\(l0\.0\): counted = l0\.0; let given\(l0\.1\): counted = unpack list sole l0 \[given\(l0\.0\)\] parts \[0\]; let n[0-9]+: counted = call firsts _ \[given\(l0\.1\)\]' \
+  'let l0\.0: counted = part 0 list l0; let given\(l0\.0\): counted = l0\.0; let given\(l0\.1\): own = unpack list sole l0 \[given\(l0\.0\)\] parts \[0\]; let n[0-9]+: own = call firsts _ \[given\(l0\.1\)\]' \
   'let n[0-9]+: int = prim list_len \[n2\]; let _: unit = dec n2;'
 # The entry asks once whether its count stays inside its bounds and calls the bounded or the checked
 # copy (16 R19); each copy is an entry and a round of its own.
 shows "a function that calls itself last and makes a counted state anew is an entry and a round" "$tmp/open.ridgun" \
-  '^fn grown _ _ \(l0: counted l1: int\) counted = join i0\.exit0\(\) = \(tail grown _ _/checked \[l0 l1\]\) in .*tail grown _ _/bounded \[l0 l1\]' \
-  '^fn grown _ _/bounded \(l0: counted l1: int\) counted known \[word l1\] = .*tail grown _ _/bounded/round \[n[0-9]+ n[0-9]+\]\)\)$' \
-  '^fn grown _ _/bounded/round \(l0: counted l1: int\) counted known \[word l1\] = .*tail grown _ _/bounded/round \[n[0-9]+ n[0-9]+\]\)\)$' \
-  '^fn grown _ _/checked/round \(l0: counted l1: int\) counted = .*tail grown _ _/checked/round \[n[0-9]+ n[0-9]+\]\)\)$'
+  '^fn grown _ _ \(l0: own l1: int\) own = join i0\.exit0\(\) = \(tail grown _ _/checked \[l0 l1\]\) in .*tail grown _ _/bounded \[l0 l1\]' \
+  '^fn grown _ _/bounded \(l0: own l1: int\) own known \[word l1\] = .*tail grown _ _/bounded/round \[n[0-9]+ n[0-9]+\]\)\)$' \
+  '^fn grown _ _/bounded/round \(l0: own l1: int\) own known \[word l1\] = .*tail grown _ _/bounded/round \[n[0-9]+ n[0-9]+\]\)\)$' \
+  '^fn grown _ _/checked/round \(l0: own l1: int\) own = .*tail grown _ _/checked/round \[n[0-9]+ n[0-9]+\]\)\)$'
 shows "context: a function of words alone gets no round" "$tmp/open.ridgun" \
   '^fn count down _ _ \(l0: int l1: int\) int = .*tail count down _ _ \[n[0-9]+ n[0-9]+\]' '!count down _ _/round'
 shows "every function that calls itself has a line of what a round pays" "$tmp/open.ridgun" \
@@ -147,7 +147,7 @@ fn :: main => ()
 PYEND
 shows "a function given a function value built in view gets a copy for it" "$tmp/copy.ridgun" \
   'call each add _ _/for1\.1 #[0-9]+ \[n[0-9]+ 3\]' '^given #[0-9]+: main/lambda' \
-  '^fn each add _ _/for1\.1 #[0-9]+ \(l0: counted held0\.0: int\) counted = .*prim Int_Int_\+ ((lends|takes) [0-9]+ )?\[given\(l0\.0\) held0\.0\]' \
+  '^fn each add _ _/for1\.1 #[0-9]+ \(l0: own held0\.0: int\) own = .*prim Int_Int_\+ ((lends|takes) [0-9]+ )?\[given\(l0\.0\) held0\.0\]' \
   'call sum by _ _ _/for1\.0 #[0-9]+ \[n[0-9]+ 0\]' \
   '^fn each add _ _/for1\.1 #'
 gone "the function value built in view, its apply and the function it was given to are gone" "$tmp/copy.ridgun" \
@@ -165,7 +165,7 @@ fn :: main => ()
       main =  echo (in order [1, 2, 3] (tens) (xs => xs))
 PYEND
 shows "context: a function that hands itself a new function value gets no copy for it" "$tmp/next.ridgun" \
-  '^given #[0-9]+: tens _ _$' '^fn in order _ _ _(/kinds [^/]+)?/for1\.0 #[0-9]+ \(l0: counted l2: counted\) [a-z]+ = ' '!in order _ _ _(/kinds [^/]+)?/for2\.'
+  '^given #[0-9]+: tens _ _$' '^fn in order _ _ _(/kinds [^/]+)?/for1\.0 #[0-9]+ \(l0: own l2: counted\) [a-z]+ = ' '!in order _ _ _(/kinds [^/]+)?/for2\.'
 # The copy for what its variables stand for (16 R17) may be named before the copy for the value.
 # `tens` hands its value to the lambda that calls `in order` again: a cycle of the graph of calls
 # (06, inlining; a recursion through a value is a cycle), so it is called, not opened.
@@ -207,12 +207,12 @@ fn :: main => ()
         echo (list len [q])
 PYEND
 shows "a value at its last use gives its parts and its block to the value of its size made next" "$tmp/blocks.ridgun" \
-  'let block\(l0\): block = unpack sole l0 \[given\(l2\.Two\.0\) given\(l2\.Two\.1\)\] parts \[0 1\]; let n[0-9]+: counted = reuse sole block\(l0\) Two \[given\(l2\.Two\.1\) given\(l2\.Two\.0\)\]' \
+  'let block\(l0\): block = unpack sole l0 \[given\(l2\.Two\.0\) given\(l2\.Two\.1\)\] parts \[0 1\]; let n[0-9]+: own = reuse sole block\(l0\) Two \[given\(l2\.Two\.1\) given\(l2\.Two\.0\)\]' \
   'reuse sole block\(n[0-9]+\) Pair \[1 n[0-9]+\]'
 shows "context: a value kept after a call gets a holder before it; the entry asks, the round knows" "$tmp/blocks.ridgun" \
-  'let _: unit = inc n[0-9]+; let n[0-9]+: counted = call settle _ _ \[n[0-9]+ 3\]' \
-  '^fn settle _ _ \(l0: counted l1: int\) counted = .*reuse asked block\(l0\) Pair' \
-  '^fn settle _ _/round \(l0: counted l1: int\) counted = .*reuse sole block\(l0\) Pair'
+  'let _: unit = inc n[0-9]+; let n[0-9]+: own = call settle _ _ \[n[0-9]+ 3\]' \
+  '^fn settle _ _ \(l0: own l1: int\) own = .*reuse asked block\(l0\) Pair' \
+  '^fn settle _ _/round \(l0: own l1: int\) own = .*reuse sole block\(l0\) Pair'
 shows "context: a round that writes its value in place is one loop" "$tmp/blocks.ridgun" '^round settle _ _/round: one loop$' '!^round settle _ _:'
 
 cat > "$tmp/value.ridgun" <<'PYEND'
@@ -233,7 +233,7 @@ fn :: main => ()
           | Pair a b => echo a b
 PYEND
 shows "context: a function reached only through a function value asks" "$tmp/value.ridgun" \
-  '^fn settle _ _ \(l0: counted l1: int\) counted = .*reuse asked block\(l0\) Pair' '^fn through _ _/round .*call value given\(l0\.0\) \[l1\]'
+  '^fn settle _ _ \(l0: own l1: int\) own = .*reuse asked block\(l0\) Pair' '^fn through _ _/round .*call value given\(l0\.0\) \[l1\]'
 
 # errors: a program stage 5 refuses.
 printf 'fn :: main => ()\n      main =  echo (1 + "a")\n' > "$tmp/e.ridgun"

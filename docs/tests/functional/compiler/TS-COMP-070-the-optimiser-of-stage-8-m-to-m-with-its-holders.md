@@ -8,6 +8,11 @@ automated_in:
   - tests/runtime/run-optimise.sh
   - tests/cases/functions/a_function_given_a_function_value_gives_what_the_value_gives.ridgun
   - tests/cases/adts/a_value_made_from_the_parts_of_one_at_its_last_use_gives_the_new_value.ridgun
+  - tests/cases/types/a_value_a_call_may_give_back_keeps_its_block_while_it_is_read.ridgun
+  - tests/cases/functions/a_block_that_is_always_its_own_is_let_go_by_its_only_owner.ridgun
+  - tests/cases/functions/a_value_one_way_keeps_and_the_code_after_writes_again_is_two_values.ridgun
+  - tests/cases/functions/a_value_with_no_parts_let_go_by_its_only_owner_stays.ridgun
+  - tests/cases/functions/a_value_written_into_a_text_is_let_go_by_its_one_owner.ridgun
 ---
 # TS-COMP-070 — The optimiser of stage 8
 
@@ -54,6 +59,10 @@ faults of the two verifiers of M: the form of M, and the holders of every value 
   place; a new block for a round that makes a counted state anew; "not its last act" for a call of
   itself that is not last; the entry of a round and a function that does not call itself have none
   (FR-COMP-047 point 14).
+- AC-12 (memory, errors, neighbours): a value a row may give back, or hold in what it gives, has more than one holder after the call
+  (`tests/cases/types/a_value_a_call_may_give_back_keeps_its_block_while_it_is_read.ridgun`; h13 to h18 of the unit `owning`); marked
+  `sole` all the same, the verifier of the holders refuses it, a text too (l5, l7 and l8 of the unit `optimiser`); the list an item is read from
+  keeps its one holder (h14, h15, l6) (FINDINGS E1039).
 
 Not covered here: the run of what stage 8 gives on a target, until the back end of step 5 builds
 from it (the cases of AC-10 then cover it); `ridgunc steps` prints `round costs` once the build

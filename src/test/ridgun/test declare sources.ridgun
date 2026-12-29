@@ -10,27 +10,29 @@ import common.span
 import common.diag
 import common.compose
 import front.meaning.files
-import front.meaning.prelude
 import front.meaning.declare
 import front.meaning.template
 import front.meaning.scope
 import front.meaning.sigs
 import driver.pipeline
+import driver.stages
+import readout
 
-fn :: one declared RgWorld String String => ()
-      one declared w stage path =  (world read w path) ->
+fn :: one declared (Out Diag RgWorld) String String => ()
+      one declared w stage path =  (disk text path) ->
         | Some text => text declared w stage path text
         | Nothing => echo "missing {path}"
 
 -- The rows, with `3c` the scopes too, with `3d` the signatures too: the diagnostics of 3b, then
 -- those of the stages after it.
-fn :: text declared RgWorld String String String => ()
+fn :: text declared (Out Diag RgWorld) String String String => ()
       text declared w stage path text =
-        loaded = value (load sources w (embedded text) path text)
-        rl = rows of files loaded
+        loaded = value (program files w path text)
+        lined = rows of files loaded
+        rl = value lined
         r = rln_rows rl
-        ds = (list reverse (rows_diags r)) :: (meaning diags stage (bare files loaded) rl)
-        echo "rows {path} {(rows_next r) - (rows_next (builtin rows))} {list len ds}"
+        ds = (sayings lined) :: (meaning diags stage (bare files loaded) rl)
+        echo "rows {path} {(rows_next r) - (rows_next (value (builtin rows)))} {list len ds}"
         ds map (d => said line path d) -> ()
 
 fn :: meaning diags String [Loaded] RowsLined => [Diag]

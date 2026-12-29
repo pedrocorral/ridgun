@@ -6,6 +6,7 @@
 --               comments and line breaks, each with the bytes it was written in;
 --               the class of a word (small, a variable letter, a type word) and the parts of a
 --               subscript (the word before its last `_`, each letter of an axis after it);
+--               each leaf alone (`class at`, `word token`, `number token`, `mark token`): the token it takes and the byte it leaves in hand;
 --   errors:     a number out of range, `0x` with no digit, a byte that is no part of the language,
 --               a text, its code or a text in single quotes not closed: each a diagnostic at its
 --               bytes, never a value made up; 9223372036854775808 is a token of its own;
@@ -19,8 +20,10 @@ import common.span
 import common.diag
 import common.compose
 import common.builtins
+import common.names
 import front.read.token
 import front.read.lexer
+import readout
 
 fn :: assert true Bool String => Int
       assert true True _ = 0
@@ -86,6 +89,16 @@ fn :: line list Int [String] => [String]
         | k == 0 => acc
         | otherwise => line list (k - 1) (["      f x{k} = g (x{k} + 12_KB) \"t {{{{x}}}} {{x{k}}}\" -- c"] :: acc)
 
+-- The lexer at the first byte of a source.
+fn :: begun String => Lex
+      begun src =  start lex src (File 3) (mark spellings)
+
+-- The kind of the one token a leaf took.
+fn :: first kind Lex => String
+      first kind s =  (lex_made s) ->
+        | (t:[]) => kind of tok (tok_kind t)
+        | otherwise => "not one token"
+
 fn :: main => ()
       main =  (cli args) ->
         | (_:n:_) => echo (int to str (list len (value (lexed (lines source (str to int n))))))
@@ -119,7 +132,17 @@ fn :: unit checks => ()
         e22 = assert true (((["x", "_i", "M", "Tensor", "Result.Ok", ""]) map (w => word class w)) == [SmallWord, SmallWord, VariableLetter, TypeWord, TypeWord, SmallWord]) "the class of a word: small, a variable letter, a type word of two letters or more"
         e23 = same (str join (["a_ij", "M_ij", "t_", "decl_span", "_i", "a__i", "x"] map (w => sub text w)) " ") "a_i.j M_i.j t_ decl_s.p.a.n - a__i -" "a subscript: the word before the last `_` and each letter of an axis after it"
         e24 = same (shown "f  \"  a {{ n }}  b\"  (  x  )  ") "w:f open:\" p[  a ]:  a  code:{{ w:n end:}} p[  b]:  b close:\" lp:( w:x rp:)" "the spaces after a token are passed with it, those of a text are its own"
-        report (e24 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23)
+        classes = ["", "a", "A", "7", "\"", "'", "+", "(", " ", "\n", "}}"] map (w => class at (begun w))
+        e25 = assert true (classes == [End, Letter, Capital, Digit, Quote, RawQuote, MarkByte, Bracket TOpenParen, Space, NewLine, Stray]) "the class of the byte in hand, and the end of the source"
+        inside = (begun "x") with lex_modes = [InText 0]
+        e26 = assert true ((class at inside) == TextByte and (class at ((begun "\"") with lex_modes = [InText 0])) == (TextEnd [])) "inside a text a letter is a byte of it, and a quote ends it"
+        worded = word token (begun "m.name  (3)") TWord
+        e27 = assert true ((lex_made worded) == [Token TWord (Span (File 3) 0 6)] and (lex_at worded) == 8) "a word with a dot is one token, and the spaces after it are passed"
+        counts = ["0x1F)", "12_000", "2.5e3", "3_KB", "9223372036854775808"] map (w => number token (begun w))
+        e28 = same (str join (counts map (s => first kind s)) " ") "n31 n12000 r n3072 min" "hexadecimal, with `_`, a real, with a unit, and the one number that only its sign makes a value"
+        marks = ["||mapper", "||map f", "-- note\nx"] map (w => mark token (begun w))
+        e29 = assert true ((str join (marks map (s => first kind s)) " ") == "m m c" and (marks map (s => lex_at s)) == [2, 6, 7]) "the longest mark that ends there, and a comment up to its line break"
+        report (e25 + e26 + e27 + e28 + e29 + e24 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23)
 
 -- A word read as a subscript, its letters joined by `.`; `-` for a word that is none.
 fn :: sub text String => String

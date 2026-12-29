@@ -1,0 +1,88 @@
+-- @tests TS-VM-005
+-- aspect: result, memory, neighbours
+-- case: forty agents make 10 000 texts each at one time and are called again 80 ms later, within what a worker is kept with nothing to do: all forty threads stay from round to round. After ten rounds, and after forty more, the program has held at most what it held at the start, the texts of one round, and one chunk of 4 MiB for each thread: a bound with no rounds in it, so what a round takes is what the round before let go
+-- source: FR-VM-005 points 3 and 4; docs/compiler/design/16-optimizations.md, What the grace costs in memory; FINDINGS E844
+-- needs-threads
+-- expect-output:
+--   10 rounds: 35557600, ok
+--   40 more: 142230400, ok
+-- targets: x86_64-linux x86_64-elf
+-- max-ms: 40000
+
+fn :: texts Int [String] => [String]
+      texts n acc =
+        | n <= 0 => acc
+        | otherwise => texts (n - 1) (acc :: ["text {n}"])
+
+-- The step waits, so every agent needs a thread of its own at one moment.
+fn :: made late Int => [String]
+      made late n =
+        xs = texts n []
+        sys sleep ms 40
+        xs
+
+fn :: lengths [String] => Int
+      lengths xs =  xs fold (acc s => acc + (str len s)) 0
+
+fn :: rounds [Agent Int [String]] Int Int => Int
+      rounds _ 0 acc =  acc
+      rounds ags n acc =
+        rs = ags map (a => send 10000 to a)
+        lists = rs map (r => receive from r)
+        sys sleep ms 40
+        rounds ags (n - 1) (acc + (lists fold (sum xs => sum + (lengths xs)) 0))
+
+fn :: upto Int [Int] => [Int]
+      upto n acc =
+        | n <= 0 => acc
+        | otherwise => upto (n - 1) (acc :: [n])
+
+-- The text of a line of the state of the program, from after its name to its end.
+fn :: line of String String => String
+      line of name s =  line at name s 0
+
+fn :: line at String String Int => String
+      line at name s i =
+        | i >= (str len s) => ""
+        | (str slice s i (i + (str len name))) == name => str slice s (i + (str len name)) (end from s i)
+        | otherwise => line at name s ((end from s i) + 1)
+
+fn :: end from String Int => Int
+      end from s i =
+        | i >= (str len s) or (str char at s i) == 10 => i
+        | otherwise => end from s (i + 1)
+
+-- The number written in a line: its digits, one after the other.
+fn :: digits String Int Int => Int
+      digits s i acc =
+        | i >= (str len s) => acc
+        | (str char at s i) >= 48 and (str char at s i) <= 57 => digits s (i + 1) (acc * 10 + (str char at s i) - 48)
+        | otherwise => digits s (i + 1) acc
+
+-- The state of the program under a name, in KB.
+fn :: held kb String => Int
+      held kb name =  digits (line of name (read file "/proc/self/status")) 0 0
+
+-- The texts of one round, in KB: each is a block of 48 bytes for its bytes and one of 48 for its place in the list.
+fn :: texts kb Int Int => Int
+      texts kb agents n =  agents * n * 96 / 1024
+
+fn :: told String [Agent Int [String]] Int Int => ()
+      told what ags n bound =
+        sum = rounds ags n 0
+        most = held kb "VmHWM:"
+        echo "measure: {what}: {most} KB, bound {bound} KB"
+        echo "{what}: {sum}, {verdict most bound}"
+
+fn :: verdict Int Int => String
+      verdict most bound =
+        | most <= bound => "ok"
+        | otherwise => "{most} KB, the bound {bound} KB"
+
+-- A thread for each agent, and the one that calls them.
+fn :: main => ()
+      main =
+        bound = (held kb "VmRSS:") + (texts kb 40 10000) + 4096 * (40 + 1)
+        ags = (upto 40 []) map (k => agent made late)
+        told "10 rounds" ags 10 bound
+        told "40 more" ags 40 bound

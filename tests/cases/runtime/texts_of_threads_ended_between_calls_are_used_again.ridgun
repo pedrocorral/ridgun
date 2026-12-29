@@ -1,0 +1,45 @@
+-- @tests TS-VM-005
+-- aspect: result, memory, neighbours
+-- case: forty agents make 10 000 texts each at one time, and are called again only after longer than a worker is kept with nothing to do: most threads have ended before their texts are read and dropped by the thread that asked; in ten rounds every text is read right and the program holds at most 160 MB, so a new thread uses again what others freed of one that ended
+-- source: FR-VM-005 point 4; docs/compiler/ASSUMPTIONS.md A176; FINDINGS E844
+-- needs-threads
+-- expect-output:
+--   3555760
+--   35557600
+-- targets: x86_64-linux x86_64-elf
+-- max-rss-mb: 160
+-- max-ms: 40000
+
+fn :: texts Int [String] => [String]
+      texts n acc =
+        | n <= 0 => acc
+        | otherwise => texts (n - 1) (acc :: ["text {n}"])
+
+-- The step waits, so every agent needs a thread of its own at one moment.
+fn :: made late Int => [String]
+      made late n =
+        xs = texts n []
+        sys sleep ms 40
+        xs
+
+fn :: lengths [String] => Int
+      lengths xs =  xs fold (acc s => acc + (str len s)) 0
+
+fn :: rounds [Agent Int [String]] Int Int => Int
+      rounds _ 0 acc =  acc
+      rounds ags n acc =
+        rs = ags map (a => send 10000 to a)
+        lists = rs map (r => receive from r)
+        sys sleep ms 600
+        rounds ags (n - 1) (acc + (lists fold (sum xs => sum + (lengths xs)) 0))
+
+fn :: upto Int [Int] => [Int]
+      upto n acc =
+        | n <= 0 => acc
+        | otherwise => upto (n - 1) (acc :: [n])
+
+fn :: main => ()
+      main =
+        ags = (upto 40 []) map (k => agent made late)
+        echo (rounds ags 1 0)
+        echo (rounds ags 10 0)

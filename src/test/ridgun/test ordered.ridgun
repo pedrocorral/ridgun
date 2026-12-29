@@ -1,0 +1,118 @@
+-- ============================================================
+-- @tests TS-COMP-047
+-- src/test/ridgun/test ordered.ridgun
+-- The order of places, labels, atoms and heads (middle/lower/mir, front/check/matrix; 03 §7), which every table by one of them is kept by.
+-- What a table asks of it: two are one key exactly when they are equal, and all of them stand in one line.
+-- aspect: result, errors, neighbours, targets
+--   result:     one of each kind, and of each kind two that differ in one thing alone, for each thing the kind holds; each head in the
+--               place of a part, each label in that of a way;
+--   errors:     a kind the order forgets has two that are not equal and stand at one place: it is said, with their numbers in the list;
+--   neighbours: a set put together in one order and in the other is the same set; the facts a round knows, two of the same places among them;
+--   targets:    tests/runtime/run-units.sh builds these checks for LLVM and for the x86-64 encoder.
+-- ============================================================
+import common.id
+import common.map
+import common.compose
+import front.meaning.core
+import front.check.matrix
+import middle.lower.mir
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- The pairs of a list that an order puts wrong, by their places in it: two that are not equal at one place, one that is not at its own, or
+-- two whose order hangs on which is asked first.
+fn :: pairs wrong [A] (A A => Int) => [(Int, Int)]
+      pairs wrong xs by =
+        ps = with places xs
+        flat (ps map (p => (ps filter (q => told wrong (by (place item p) (place item q)) (by (place item q) (place item p)) ((place item p) == (place item q)))) map (q => (place index p, place index q))))
+
+fn :: told wrong Int Int Bool => Bool
+      told wrong a b same =
+        | same => a != 0 or b != 0
+        | otherwise => a == 0 or b != 0 - a
+
+-- Whether each item of a list is before every item after it: then the order puts all of them in one line.
+fn :: in line [A] (A A => Int) => Bool
+      in line [] _ =  True
+      in line (x:rest) by =  (list every rest (y => (by x y) < 0)) and in line rest by
+
+-- A list put in an order, by its table.
+fn :: put in order [A] (A A => Int) => [A]
+      put in order xs by =  (key map pairs (xs fold (acc x => ordered with by acc x ()) MapEmpty)) map (xu => first of pair xu)
+
+-- The three questions of an order over a list of things no two of which are one.
+fn :: orders [A] (A A => Int) String => Int
+      orders xs by what =
+        wrong = pairs wrong xs by
+        line = put in order xs by
+        (check (wrong == []) "{what}: two are at one place of the order exactly when they are equal; not so for {pairs text wrong}") + (check ((list len line) == (list len xs) and in line line by) "{what}: they stand in one line")
+
+fn :: pairs text [(Int, Int)] => String
+      pairs text ps =  str join (ps map (p => "{first of pair p} and {second of pair p}")) ", "
+
+-- Of each kind, two for each thing it holds, which differ in that thing alone.
+fn :: every literal => [Literal]
+      every literal =  [LitInt 1, LitInt 2, LitReal "1", LitReal "2", LitRaw "1", LitRaw "2", LitText "1", LitText "2", LitChar 1, LitChar 2]
+
+fn :: every head => [Head]
+      every head =  [HeadCtor (Sym 1) 1, HeadCtor (Sym 1) 2, HeadCtor (Sym 2) 1, HeadTuple 1, HeadTuple 2, HeadCons, HeadEmpty, HeadRank 1, HeadRank 2, HeadAmong [(Sym 1, 1)], HeadAmong [(Sym 1, 2)], HeadAmong [(Sym 1, 1), (Sym 2, 1)]] :: (every literal map (l => HeadLit l))
+
+fn :: every label => [Label]
+      every label =  [ArmOf 1 1, ArmOf 1 2, ArmOf 2 1, ExitOf 1, ExitOf 2, BindOf 1, BindOf 2, PathLabel [1] (ExitOf 1), PathLabel [1] (ExitOf 2), PathLabel [2] (ExitOf 1), PathLabel [1, 1] (ExitOf 1), InlinedLabel 1 (ExitOf 1), InlinedLabel 1 (ExitOf 2), InlinedLabel 2 (ExitOf 1), CopyEnd 1, CopyEnd 2, WayOf (ExitOf 1) 1, WayOf (ExitOf 1) 2, WayOf (ExitOf 2) 1, BelowOf (ExitOf 1) 1, BelowOf (ExitOf 1) 2, BelowOf (ExitOf 2) 1]
+
+fn :: every whole => [Whole]
+      every whole =  [BlockOf, LoopsOf, Unpacked, Reread, LanesIn, GivenAs, EarlyRead, ItemsIn, ItemCount, HolderAsk, TakenBack, RangeEnded]
+
+fn :: every numbered => [Numbered]
+      every numbered =  [ShapeOf, LanesOf, CountOf, Handed, BackLanes, BackJoined, BackPart, RegionPart, TakenBy, SlotOf, TakenAt, RowTaken, AxisCount, AxisWithin]
+
+fn :: every place => [MPlace]
+      every place =
+        a = OfNode 1
+        b = OfNode 2
+        plain = [a, b, InLocal 1, InLocal 2, OfJoin 1 1, OfJoin 1 2, OfJoin 2 1, OfValues 1, OfValues 2, OfStep 1 1, OfStep 1 2, OfStep 2 1, OfConversion 1 1, OfConversion 1 2, OfConversion 2 1, Unread, EndValue, Returned, UpdatedAt 1, UpdatedAt 2]
+        within = [Inlined 1 a, Inlined 1 b, Inlined 2 a, HeldIn 1 1 1, HeldIn 1 1 2, HeldIn 1 2 1, HeldIn 2 1 1, OfPart b HeadCons 0, OfPart a HeadCons 1, MadeOf BlockOf b, MadeAt ShapeOf a 2, MadeAt ShapeOf b 1, WayPlace (ExitOf 1) b]
+        crossed = [Crossed IsReal Nothing a, Crossed IsReal Nothing b, Crossed IsValue Nothing a, Crossed IsAsked Nothing a, Crossed (IsKindOf 0) Nothing a, Crossed (IsKindOf 1) Nothing a, Crossed IsReal (Some (ExitOf 1)) a, Crossed IsReal (Some (ExitOf 2)) a]
+        plain :: within :: crossed :: (every head map (h => OfPart a h 0)) :: (every whole map (w => MadeOf w a)) :: (every numbered map (w => MadeAt w a 1)) :: (every label map (l => WayPlace l a))
+
+fn :: every atom => [MAtom]
+      every atom =  [Var (OfNode 1), Var (OfNode 2), Num 1, Num 2, Fraction "1", Fraction "2", RealBlock "1", RealBlock "2", Text "1", Text "2", Glyph 1, Glyph 2, Truth True, Truth False, NoValue]
+
+-- One of each kind of fact, and of each more than one that differ in one thing alone.
+fn :: every known => [Known]
+      every known =
+        p, q = InLocal 1, InLocal 2
+        words = [StaysWord p, StaysWord q, SumStaysWord p q, SumStaysWord q p, SumStaysWord p p]
+        inside = [PlaceInside p 0 (SizeIs (Num 8)), PlaceInside p 1 (SizeIs (Num 8)), PlaceInside p 1 (SizeIs (Num 9)), PlaceInside q 0 (SizeIs (Num 8)), PlaceInside p 0 (SizeIs (Var q))]
+        blocks = [TwoBlocks p q, TwoBlocks q p, HoldsPart p q, HoldsPart q p]
+        eight, nine = SizeIs (Num 8), SizeIs (Num 9)
+        owned = [OwnsItems p (Num 0) eight (Num 1) Emptied, OwnsItems p (Num 0) nine (Num 1) Emptied, OwnsItems p (Num 0) eight (Num 2) Emptied, OwnsItems p (Num 0) eight (Num 1) (Filled (Num 0)), OwnsItems q (Num 0) eight (Num 1) Emptied]
+        shared = [SharesItems p q (Num 1) Emptied, SharesItems p q (Num 2) Emptied, SharesItems p q (Num 1) (Filled (Num 0)), SharesItems q p (Num 1) Emptied]
+        words :: inside :: blocks :: owned :: shared
+
+fn :: main => ()
+      main =
+        six = orders (every known) (known order) "facts"
+        one = orders (every literal) (literal order) "literals"
+        two = orders (every head) (head order) "heads"
+        three = orders (every label) (label order) "labels"
+        four = orders (every place) (place order) "places"
+        five = orders (every atom) (atom order) "atoms"
+        there = places added places none (every place)
+        back = places added places none (list reverse (every place))
+        e1 = check ((places members there) == (places members back) and (list len (places members there)) == (list len (every place))) "a set is the same whichever of its places came first"
+        e2 = check ((places members (places less there (places added places none (list drop (every place) 1)))) == [OfNode 1]) "a set less another keeps what the other has not"
+        near = [PlaceInside (InLocal 1) 0 (SizeIs (Num 8)), PlaceInside (InLocal 1) 1 (SizeIs (Num 8)), TwoBlocks (InLocal 1) (InLocal 2)]
+        held = knowns found near
+        e3 = check ((list every near (k => knows so held k)) and not (knows so held (PlaceInside (InLocal 1) 2 (SizeIs (Num 8)))) and not (knows so held (TwoBlocks (InLocal 2) (InLocal 1)))) "facts of the same places are told apart by what each says"
+        report (one + two + three + four + five + six + e1 + e2 + e3)
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test ordered"
+      report n =
+        echo "{n} checks failed"
+        sys exit 1

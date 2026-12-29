@@ -47,6 +47,16 @@ none "findings and tasks cited in code" 'FINDINGS|RG-[0-9]+|TASK-[0-9]+'
 sources=$files; files=$(find src/main/runtime -name '*.ll' | sort)
 none "findings and tasks cited in the runtime" 'FINDINGS|RG-[0-9]+|TASK-[0-9]+'
 files=$sources
+# One function for one rule: none is written twice under two names (twins.py). A copy of one, under another name and with other names for what it binds, must be said.
+if said=$(python3 -I tests/runtime/twins.py $files); then echo "ok    ratchet a function written twice: none ($said)"
+else echo "FAIL  ratchet a function written twice: $(printf '%s\n' "$said" | grep -c .), where none is allowed:"; printf '%s\n' "$said"; failed=1; fi
+held=$(mktemp -d); trap 'rm -rf "$held"' EXIT
+printf 'fn :: first told [Int] Int => Int\n      first told (x:_) _ =  x\n      first told [] n =  n\n\nfn :: head or [Int] Int => Int\n      head or (k:_) _ =  k\n      head or [] other =  other\n\nfn :: last told [Int] Int => Int\n      last told (_:x) n =  last told x n\n      last told [] n =  n\n' > "$held/two.ridgun"
+said=$(python3 -I tests/runtime/twins.py "$held/two.ridgun")
+case $said in
+  "one function written twice: $held/two.ridgun:1 \`first told\`, $held/two.ridgun:5 \`head or\`") echo "ok    ratchet a function written twice: one with other names is said, and one that does something else is not";;
+  *) echo "FAIL  ratchet a function written twice: of three functions, two of them one, it says: $said"; failed=1;;
+esac
 # A group says a failure whole: what a line cuts off is what nobody can read after the run.
 cuts=$(grep -nE '(bad "|no "|echo "FAIL |echo "fault ).*(head -c ?[0-9]|head -n? ?[0-9]|cut -c ?1-[0-9])' tests/runtime/*.sh tests/editors/*.sh | grep -v '^tests/runtime/run-ratchets\.sh:')
 if [ -z "$cuts" ]; then echo "ok    ratchet a failure cut short: none"
@@ -61,4 +71,11 @@ for script in src/main/ridgun/prelude/embed.sh src/main/runtime/build-linux.sh s
   if said=$(sh "$script" --check 2>&1); then echo "ok    generated: what $script writes is what its source gives"
   else echo "FAIL  generated: $said"; failed=1; fi
 done
+# The check itself: a source with one line more than its module is said.
+mkdir -p "$held/prelude" "$held/lib/front/meaning"
+cp src/main/ridgun/prelude/embed.sh src/main/ridgun/prelude/prelude.ridgun "$held/prelude/"; cp src/main/ridgun/lib/front/meaning/prelude.ridgun "$held/lib/front/meaning/"
+sh "$held/prelude/embed.sh" --check > "$held/said" 2>&1 || { echo "FAIL  generated: a copy of the prelude as it stands is refused: $(cat "$held/said")"; failed=1; }
+echo '-- one line more' >> "$held/prelude/prelude.ridgun"
+if sh "$held/prelude/embed.sh" --check > "$held/said" 2>&1; then echo "FAIL  generated: a prelude its module does not hold is not said"; failed=1
+else echo "ok    generated: a prelude its module does not hold is said"; fi
 exit $failed

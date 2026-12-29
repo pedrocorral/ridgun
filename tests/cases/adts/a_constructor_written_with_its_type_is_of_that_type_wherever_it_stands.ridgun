@@ -1,0 +1,61 @@
+-- @tests TS-COMP-045
+-- aspect: result, neighbours, context, targets
+-- case: two words, `On` and `Shut`, each a constructor of two or three types with no part, one part and two; written with its type each is of that type: as a value first, between and last among others, given to a function, with its parts, after a pipe, as a part of another, in a list and beside `==`; as a pattern alone, with its parts, as a part of another and in the arms of a match. After the words of a module, given as a function and of a type with parameters it has its own cases
+-- source: FR-COMP-012 AC-3; FR-COMP-014 points 1 and 2; FINDINGS E1053
+-- expect-output:
+--   On a 3
+--   b On 3 Shut
+--   door on door shut
+--   off lamp 3
+--   gate 3 x gate shut 4
+--   lamp 3 gate 3 y
+--   both 3 not both
+--   some on some shut none
+--   [On, Shut] True False
+--   3 -3
+
+type Lamp = Off | On Int
+
+type Door = Shut | On
+
+type Gate = Shut Int | On Int String
+
+fn :: lit Lamp => String
+      lit Lamp.Off =  "off"
+      lit (Lamp.On k) =  "lamp {k}"
+
+fn :: said Door => String
+      said Door.On =  "door on"
+      said Door.Shut =  "door shut"
+
+fn :: told Gate => String
+      told (Gate.Shut k) =  "gate shut {k}"
+      told (Gate.On k w) =  "gate {k} {w}"
+
+fn :: both Door Lamp => String
+      both Door.On (Lamp.On k) =  "both {k}"
+      both _ _ =  "not both"
+
+fn :: within (Maybe Door) => String
+      within (Some Door.On) =  "some on"
+      within (Some Door.Shut) =  "some shut"
+      within Nothing =  "none"
+
+fn :: held Gate => Int
+      held g =  (g) ->
+        | Gate.On k _ => k
+        | Gate.Shut k => 0 - k
+
+fn :: main => ()
+      main =
+        n = 2 + (list len (cli args))
+        echo Door.On "a" n
+        echo "b" Door.On n Door.Shut
+        echo (said Door.On) (said Door.Shut)
+        echo (lit Lamp.Off) (lit (Lamp.On n))
+        echo (told (Gate.On n "x")) (told (Gate.Shut (n + 1)))
+        echo (lit (n -> Lamp.On)) (told (n -> Gate.On "y"))
+        echo (both Door.On (Lamp.On n)) (both Door.Shut (Lamp.On n))
+        echo (within (Some Door.On)) (within (Some Door.Shut)) (within Nothing)
+        echo [Door.On, Door.Shut] (Door.On == Door.On) (Door.On == Door.Shut)
+        echo (held (Gate.On n "z")) (held (Gate.Shut n))

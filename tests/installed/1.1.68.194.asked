@@ -1,0 +1,34 @@
+# What is asked of the bytes of 1.1.68.194 before they are installed: what a row of FINDINGS that this version writes or changes names, its units and its cases.
+changed-units the unit files that differ from the version before
+changed-cases the cases that differ, and those tests/known-to-fail.txt leaves open
+stage-texts E1003, E1008, E1045: what is read of each program, beside the version before
+one-function E1032
+selfbuild E1039, E1042, E1050: the instructions and the peak of the compiler building itself, beside the version before
+lint E990, E992, E993, E994, E995, E1003, E1026, E1034, E1035
+design-names E996, E997, E998, E1033
+modules E1009, E1027
+ratchets E1034
+cli E1016, E1070
+driver E1016, E1070, E1072
+dump E1000, E1021, E1071
+texts E894
+system-files E863, E1069
+image-names E975
+heap E1062, E1069, E1083
+limits E1069
+lowering E1044
+threads    E1044, E1061
+range-rows E1044
+ranges     E1044, E1061, E1084
+examples   E1044, the agents of its pages
+optimise E1042
+blocks-apart E1040
+points E1015
+processors E1015, E1085
+instruction-counts E1086
+install-record E1030
+stable a function of its sources has another name
+stable-history a function of its sources has another name
+# The groups the table gives for the files of this version and that nobody ran on these bytes. The whole gate runs once, right after the install (the order of the owner of
+# 2026-12-25 and 2026-12-27), so what is left here is seen there; 1.1.69.0 asks for each.
+left design-form check-aspects lir lowering-size growth memory-rights arch-functions arch-wide-turns arch-variants arch-speed loop-frames common struct sigs editors declare scope build-time types checks strict build-errors core files reader lexer layout parser print formatter parse-time live-blocks repeated-steps fuse-levels system-numbers block-cost memory-of-texts hasenv memory-asks rules case-runner cases-alone cases-as-dependency dependents desugar-scale module-names pattern-forms places type-values until 1.1.69.0: the gate asks each of this version, right after it is installed

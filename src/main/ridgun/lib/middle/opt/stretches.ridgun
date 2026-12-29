@@ -21,11 +21,11 @@ import common.builtins
 import common.extremes
 import middle.lower.mir
 import middle.lower.mprogram
-import middle.opt.identities
-import middle.opt.rounds
-import middle.opt.chosen
 import middle.opt.loops
-import middle.opt.ranges
+import middle.opt.rangeshape
+import middle.opt.roundseen
+import middle.opt.turnlines
+import middle.opt.viewing
 
 -- The scalar steps of a stretch, about (16 R18). A range longer than one is offered while a processor is free, so a stretch is the work of ten offers that
 -- nobody comes for, at least: the power of two next above ten such offers over the shortest step, that of an operation on a group. It stays short beside the
@@ -95,7 +95,7 @@ fn :: round asking MFn RangeShape PlaceWork WaysAsked WorkAt [Int] => MFn
         c = rsh_counter sh
         ns = names free f c
         site = pnm_site ns
-        kept = once by ((wya_made ways) :: (wka_made work)) (l => line_place l) (q => mplace key q)
+        kept = ordered once (place order) ((wya_made ways) :: (wka_made work)) (l => line_place l) (q => q)
         under = TheseUnder site (places added places none (kept map (l => line_place l)))
         said = (l => line copied site under l)
         asks = places told (wya_made ways)
@@ -149,7 +149,20 @@ fn :: line copied Int Instead TurnLine => TurnLine
 -- What the round that asks works out for its stretches, each at a place of its own: that its counter is 0 or more; the end of a stretch of one place and its run; the share
 -- of the steps one place takes, and the most places so; the end of so many, and whether the range goes on after it; the places left where it does not, the
 -- fewest of the two; how many places the stretch has, its end and its run; and the run of all that is left. The products and the axes tried take the places after them.
-type StretchPlace = StartsInside | EndOfOne | RunOfOne | ShareOfOne | MostPlaces | EndOfMost | MoreAfter | PlacesLeft | FewestPlaces | ManyPlaces | EndOfMany | RunOfMany | RunOfRest | WorkFrom
+type StretchPlace = StartsInside
+                  | EndOfOne
+                  | RunOfOne
+                  | ShareOfOne
+                  | MostPlaces
+                  | EndOfMost
+                  | MoreAfter
+                  | PlacesLeft
+                  | FewestPlaces
+                  | ManyPlaces
+                  | EndOfMany
+                  | RunOfMany
+                  | RunOfRest
+                  | WorkFrom
 
 -- One home for the numbers of those places.
 fn :: stretch number StretchPlace => Int
@@ -276,9 +289,10 @@ fn :: work known MProgram MFn MPlace PlaceWork => Maybe WorkAt
             | Some n => Some (WorkAt [] [Num (greater of n 1)])
             | Nothing => Nothing
 
-fn :: statement work MProgram MName (KeyMap Int [(MPlace, MRhs)]) (Maybe Int) MBody => Maybe Int
+-- The work of a statement added to what was counted, where it is known; a call or an end that leaves the round has none.
+fn :: statement work MProgram MName (KeyMap MPlace MRhs) (Maybe Int) MBody => Maybe Int
       statement work p me made acc b =  b ->
-        | Let _ _ r _ => work added acc (rhs work p made r)
+        | Let _ _ r _ => both summed acc (rhs work p made r)
         | TailCall (Declared m) _ and m == me => acc
         | TailCall _ _ => Nothing
         | Ret _ => Nothing
@@ -287,19 +301,15 @@ fn :: statement work MProgram MName (KeyMap Int [(MPlace, MRhs)]) (Maybe Int) MB
         | Switch _ _ _ => acc
         | Stop _ => acc
 
-fn :: work added (Maybe Int) (Maybe Int) => Maybe Int
-      work added (Some a) (Some b) =  Some (a + b)
-      work added _ _ =  Nothing
-
 -- The steps of a right side: none of one that names, reads a size, a region or a word of the record of the thread, or writes the row it is given; one of a scalar
 -- operation, of an element read or written, of a value put at a place of a block, of a row read as a group, and of an operation on a group, called or opened here; one of a part of a value, a real, a feature or a block asked; and those of a loop of a written space. Not known of any other.
-fn :: rhs work MProgram (KeyMap Int [(MPlace, MRhs)]) MRhs => Maybe Int
+fn :: rhs work MProgram (KeyMap MPlace MRhs) MRhs => Maybe Int
       rhs work p made r =  r ->
         | Use _ => Some 0
         | Shape (AxisSize _) _ => Some 0
         | RegionMade _ _ _ _ _ => Some 0
         | TensorMade _ MadeLanes _ => Some 0
-        | TensorRead _ _ _ => Some 1
+        | TensorRead _ _ _ _ => Some 1
         | TensorWrite _ _ _ _ => Some 1
         | OnLanes LanesWritten _ => Some 0
         | OnLanes _ _ => Some 1
@@ -315,13 +325,13 @@ fn :: rhs work MProgram (KeyMap Int [(MPlace, MRhs)]) MRhs => Maybe Int
           | Nothing => Nothing
         | otherwise => Nothing
 
-fn :: row work (KeyMap Int [(MPlace, MRhs)]) Int [MAtom] => Maybe Int
+fn :: row work (KeyMap MPlace MRhs) Int [MAtom] => Maybe Int
       row work made k xs =
         | list every (maybe list (row region k)) (g => region in view made g xs) => row steps k
         | otherwise => Nothing
 
 -- Whether the form of the region a row is given is in view as far as the steps of the row hang on it: where its elements lie, or its rows.
-fn :: region in view (KeyMap Int [(MPlace, MRhs)]) RegionRow [MAtom] => Bool
+fn :: region in view (KeyMap MPlace MRhs) RegionRow [MAtom] => Bool
       region in view made g xs =  g ->
         | RegionPlaces => True
         | RegionRead => list any (list take xs 1) (r => form in view made r)
@@ -332,8 +342,8 @@ fn :: region in view (KeyMap Int [(MPlace, MRhs)]) RegionRow [MAtom] => Bool
         | RegionStacked => True
 
 -- Whether a region is made in view, so its form is known: a round over the places of one it is only given says nothing of where a row of them ends. It is
--- cut once it is copied for the form (`forms given`).
-fn :: form in view (KeyMap Int [(MPlace, MRhs)]) MAtom => Bool
+-- cut once it is copied for the form (walks, `wholes tried`).
+fn :: form in view (KeyMap MPlace MRhs) MAtom => Bool
       form in view made a =  a ->
         | Var q => list any (maybe list (found at place made q)) (r => made region r)
         | otherwise => False

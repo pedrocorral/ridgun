@@ -21,79 +21,7 @@ import front.check.matrix
 import front.check.cover
 import middle.lower.mir
 
--- One pattern over several values is the pattern of the tuple of those values (as cover reads it).
-fn :: names the values [TPat] => Bool
-      names the values ps =  ps ->
-        | (p:[]) => whole pattern p
-        | otherwise => False
-
-fn :: whole pattern TPat => Bool
-      whole pattern p =  (tp_is p) ->
-        | TPBind _ => True
-        | TPAs _ _ => True
-        | TPWild => False
-        | TPLit _ => False
-        | TPCtor _ _ _ => False
-        | TPTuple _ => False
-        | TPCons _ _ => False
-        | TPEmpty => False
-        | TPTensor _ _ => False
-        | TPAmong _ _ _ => False
-        | TPError => False
-
 -- ── The locals the patterns of a way bind ──
-fn :: way bindings Catalog Int [MAtom] [TPat] => [(Int, MAtom)]
-      way bindings cat n atoms ps =
-        pats = (of columns (list len atoms) ps) map (p => plain pat cat p)
-        whole = (names the values ps) ->
-          | True and (list len atoms) > 1 => ps fold (acc p => acc :: (whole binds p (Var (OfValues n)))) []
-          | True => []
-          | False => []
-        whole :: (binds of (zipped pats atoms))
-
--- The name a pattern over several values gives to all of them.
-fn :: whole binds TPat MAtom => [(Int, MAtom)]
-      whole binds p a =  (tp_is p) ->
-        | TPBind (Local l) => [(l, a)]
-        | TPAs (Local l) _ => [(l, a)]
-        | TPWild => []
-        | TPLit _ => []
-        | TPCtor _ _ _ => []
-        | TPTuple _ => []
-        | TPCons _ _ => []
-        | TPEmpty => []
-        | TPTensor _ _ => []
-        | TPAmong _ _ _ => []
-        | TPError => []
-
--- The locals the patterns of a list bind, each pattern matched to its atom, each part of a pattern
--- handed the part of its atom.
-fn :: binds of [(TPat, MAtom)] => [(Int, MAtom)]
-      binds of pas =  hand down pas (q b => parts handed q b) (q b => bound atom q b)
-
--- The local a pattern binds itself, to its atom.
-fn :: bound atom TPat MAtom => [(Int, MAtom)]
-      bound atom p a =  (tp_is p) ->
-        | TPBind (Local l) => [(l, a)]
-        | TPAs (Local l) _ => [(l, a)]
-        | otherwise => []
-
--- The parts of a pattern, each with the part of the atom it binds: the pattern under a name and the one
--- of a member that takes every value of its type read the value itself (ADR-0039), the parts of a
--- pattern with a head the parts of the value with that head.
-fn :: parts handed TPat MAtom => [(TPat, MAtom)]
-      parts handed p a =  (tp_is p) ->
-        | TPAs _ q => [(q, a)]
-        | TPAmong _ _ q => [(q, a)]
-        | otherwise => (head of p) ->
-          | Some h => (with places (pat parts p)) map (jp => (place item jp, part atom a h (place index jp)))
-          | Nothing => []
-
--- The part j of the value in an atom with head h, as the place it is read into.
-fn :: part atom MAtom Head Int => MAtom
-      part atom (Var p) h j =  Var (OfPart p h j)
-      part atom a _ _ =  a
-
 -- ── The decision tree (Maranget 2008) ──
 -- The column tested is one the first row tests: the leftmost that every row tests, else the
 -- leftmost. A head that is every value of the column's type (a tuple, the one constructor of its
@@ -101,7 +29,12 @@ fn :: part atom MAtom Head Int => MAtom
 -- case each, those no row tells apart one case for all (`heads alike`), with the rows that do not test
 -- the column for the values no head names.
 -- `NoColumn`: a row tests a column the values matched do not have, which is a fault of this stage.
-type Decision = Leaf Int | Guard Int Decision | Test MAtom [(Head, MTest, [Type], Decision)] (Maybe Decision) | Expand MAtom Head [Type] Decision | NoArm | NoColumn
+type Decision = Leaf Int
+              | Guard Int Decision
+              | Test MAtom [(Head, MTest, [Type], Decision)] (Maybe Decision)
+              | Expand MAtom Head [Type] Decision
+              | NoArm
+              | NoColumn
 
 fn :: decision of Catalog [Row] [MAtom] => Decision
       decision of _ [] _ =  NoArm
@@ -138,6 +71,7 @@ fn :: row reached Catalog Row [Row] [MAtom] => Decision
         | row_cond r => Guard (row_number r) (decision of cat rest cols)
         | otherwise => Leaf (row_number r)
 
+-- The test of one column: open the value when its head is always the same, go on when no row asks of it, or else a way for each head.
 fn :: column test Catalog [Row] MAtom [MAtom] => Decision
       column test cat rows a rest =
         g = by head rows
@@ -169,9 +103,6 @@ fn :: parts told HeadsAlike Grouped => [Type]
       parts told x g =
         | (hal_rows x) == [] => part types (hal_first x) g
         | otherwise => []
-
-fn :: atoms of parts MAtom Head => [MAtom]
-      atoms of parts a h =  (int range 0 (arity of h) []) map (j => part atom a h j)
 
 -- Heads one of which the value surely has: one M has no test for, or every head of the values of its
 -- type.

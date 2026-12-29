@@ -1,0 +1,38 @@
+# Whose text of stage 6s is not that of 1.1.68.193, and why (tests/runtime/run-stage-texts.sh). Each was read beside the one before.
+tests/cases/adts/a_constructor_of_parts_with_its_type_after_a_value_does_not_build.ridgun E1037: refused, a constructor stands before its parts
+tests/cases/adts/a_constructor_written_after_a_local_function_does_not_build.ridgun E1037: refused, a constructor stands before its parts
+tests/cases/adts/a_constructor_written_after_its_part_in_a_pattern_does_not_build.ridgun E1037: refused, a constructor stands before its parts
+tests/cases/adts/a_constructor_written_after_the_name_a_pipe_gave_its_value_to_does_not_build.ridgun E1037: refused, a constructor stands before its parts
+tests/cases/adts/a_name_after_a_type_that_is_no_constructor_of_it_is_said_at_the_name.ridgun E1056: the word is said with its type and the constructors that type has
+tests/cases/adts/a_type_before_a_constructor_that_two_modules_have_is_said.ridgun E1063: the type before a constructor is read by module, and one two modules have is said
+tests/cases/adts/a_value_built_with_its_constructor_after_a_part_does_not_build.ridgun E1037: refused, a constructor stands before its parts
+tests/cases/alternatives/a_bar_between_two_patterns_does_not_build.ridgun E1008: the same lines in another order, that of the words of a place
+tests/cases/layout/a_written_closer_does_not_build.ridgun E1008: the same lines in another order, that of the words of a place
+tests/cases/literals/rg113_hex_literal_over_64_bits_fails.ridgun E1008: the same lines in another order, that of the words of a place
+tests/cases/literals/rg113_unit_suffix_overflow_fails.ridgun E1008: the same lines in another order, that of the words of a place
+tests/cases/mutfields/a_message_cannot_hold_a_mut_record.ridgun E1008: the same lines in another order, that of the words of a place
+tests/cases/syntax/a_constructor_pattern_as_a_lambda_parameter_is_said_at_it.ridgun E1003: the diagnostic says the same in at most 200 characters
+tests/cases/syntax/after_a_parameter_a_lambda_does_not_take_the_reading_goes_on.ridgun E1003: the diagnostic says the same in at most 200 characters
+tests/cases/syntax/an_unknown_character_after_a_tab_has_its_column.ridgun E1008: the same lines in another order, that of the words of a place
+tests/cases/syntax/unknown_character_fails.ridgun E1008: the same lines in another order, that of the words of a place
+tests/cases/tensors/a_function_called_on_an_element_read_with_letters_does_not_build.ridgun E1003: the diagnostic says the same in at most 200 characters
+tests/cases/tensors/a_group_read_at_a_width_its_bytes_do_not_fill_fails.ridgun E1065: refused, the bytes of the group are no whole lanes of that width, and the last was lost
+tests/cases/tensors/a_letter_over_two_ranges_does_not_build.ridgun E1003: the diagnostic says the same in at most 200 characters
+tests/cases/tensors/a_new_tensor_is_not_made_from_its_diagonal.ridgun E1003: the diagnostic says the same in at most 200 characters
+tests/cases/tensors/a_new_tensor_or_list_of_results_in_memory_used_before_holds_what_was_written_and_nothing_else.ridgun E1045: `==` of tensors is written with the type of the elements and no size
+tests/cases/tensors/a_sum_over_a_shared_letter_written_with_a_star_is_refused_and_named.ridgun E1043: refused, no read has every letter
+tests/cases/tensors/a_tensor_against_a_number_is_refused_with_what_there_is.ridgun E1045: refused as before, and how tensors are compared is said
+tests/cases/tensors/a_tensor_of_ints_shows_ints_at_any_depth.ridgun E1045: `==` of tensors is written with the type of the elements and no size
+tests/cases/tensors/a_tensor_of_values_of_three_dimensions_is_shown_compared_listed_and_sent.ridgun E1045: `==` of tensors is written with the type of the elements and no size
+tests/cases/tensors/a_value_of_other_letters_than_the_place_it_is_written_at_is_made_whole.ridgun E1043: a value of other letters than its place is made whole before it is read; the program stopped
+tests/cases/tensors/a_width_of_a_whole_tensor_is_refused.ridgun E1043: refused, a width of a whole tensor; the program read memory that is not its own
+tests/cases/tensors/an_element_read_given_to_a_function_of_the_program_is_named_as_such.ridgun E1003: the diagnostic says the same in at most 200 characters
+tests/cases/tensors/an_operator_between_elements_and_a_whole_tensor_is_refused.ridgun E1043: refused, elements beside a whole tensor
+tests/cases/tensors/an_operator_on_a_product_with_no_name_is_refused.ridgun E1043: refused, an operator on elements with a whole tensor that has no name
+tests/cases/tensors/an_order_between_tensors_is_refused_with_what_there_is.ridgun E1045: refused as before, and how tensors are compared is said
+tests/cases/tensors/gen_tensor_of_strings_reads_and_writes.ridgun E1045: `==` of tensors is written with the type of the elements and no size
+tests/cases/tensors/steps_that_repeat_by_what_they_are.ridgun E1045: `==` of tensors is written with the type of the elements and no size
+tests/cases/tensors/tables_of_three_axes_are_made_of_a_flat_tensor_by_their_last_two_sizes.ridgun E1045: `==` of tensors is written with the type of the elements and no size
+tests/cases/tensors/the_letters_of_an_expression_are_those_of_all_its_reads.ridgun E1043: one round over the letters of the whole expression and not one for each part
+tests/cases/types/a_quota_with_no_type_of_both_constructors_is_said.ridgun E1083: refused as before, and what a quota needs is said
+tests/cases/types/an_opaque_record_is_given_no_field_by_another_module.ridgun E1064: refused as before, at the field that was added

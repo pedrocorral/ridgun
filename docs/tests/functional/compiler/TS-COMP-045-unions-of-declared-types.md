@@ -9,6 +9,14 @@ automated_in:
   - tests/cases/mutfields/ (the two cases of unions)
   - tests/cases/agents/receive_from_timeout_gives_a_result_of_reply_err.ridgun
   - tests/runtime/run-build-time.sh
+  - tests/cases/adts/a_constructor_of_no_parts_after_a_value_is_an_operand_beside_one_of_another_type_with_parts.ridgun
+  - tests/cases/adts/a_constructor_of_parts_with_its_type_after_a_value_does_not_build.ridgun
+  - tests/cases/adts/a_constructor_written_with_its_module_and_its_type_is_of_that_type.ridgun
+  - tests/cases/adts/a_constructor_written_with_its_type_is_a_function_and_may_be_of_a_type_with_parameters.ridgun
+  - tests/cases/adts/a_constructor_written_with_its_type_is_of_that_type_wherever_it_stands.ridgun
+  - tests/cases/adts/a_name_after_a_type_that_is_no_constructor_of_it_is_said_at_the_name.ridgun
+  - tests/cases/adts/a_type_before_a_constructor_is_the_one_the_file_reads_as_a_type.ridgun
+  - tests/cases/adts/a_type_before_a_constructor_that_two_modules_have_is_said.ridgun
 ---
 # TS-COMP-045 — Unions of declared types
 

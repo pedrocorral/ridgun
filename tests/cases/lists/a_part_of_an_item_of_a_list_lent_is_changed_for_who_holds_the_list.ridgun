@@ -1,0 +1,53 @@
+-- @tests TS-COMP-079
+-- aspect: memory, result, context, neighbours
+-- case: a function that calls itself over a list it is given changes a `mut` part of each item it reads out of it, a number, a text and a list, and one does so in a list inside the list: whoever called reads the changes in its list, a second list that shares an item reads them too, and the items not reached are as they were
+-- source: FR-COMP-002 point 2; docs/lang/spec.md, immutable by default
+-- expect-output:
+--   3 a [x]
+--   3
+--   12 new [x, y]
+--   11 new [z, y]
+--   8 c []
+--   12 new [x, y]
+--   4
+--   [[1, 23], [22], [5]]
+
+type Cell = mut cell_n: Int, mut cell_text: String, mut cell_items: [String]
+
+fn :: said Cell => String
+      said c =  "{cell_n c} {cell_text c} {cell_items c}"
+
+fn :: changed [Cell] Int Int => Int
+      changed cs i n =
+        | i < 0 => n
+        | otherwise =>
+          c = cs[i]
+          c.cell_n = n + 10
+          c.cell_text = "new"
+          c.cell_items = (cell_items c) :: ["y"]
+          changed cs (i - 1) (n + 1)
+
+fn :: inner changed [[Cell]] Int Int => Int
+      inner changed css i n =
+        | i < 0 => n
+        | otherwise =>
+          cs = css[i]
+          c = cs[(list len cs) - 1]
+          c.cell_n = n + 20
+          inner changed css (i - 1) (n + 1)
+
+fn :: main => ()
+      main =
+        one = str to int "1"
+        first = Cell (one + 2) "a" ["x"]
+        cells = [first, Cell 5 "b" ["z"], Cell 8 "c" []]
+        beside = [first]
+        echo (said cells[0])
+        echo (changed cells one one)
+        echo (said cells[0])
+        echo (said cells[1])
+        echo (said cells[2])
+        echo (said beside[0])
+        nest = [[Cell one "p" [], Cell 2 "q" []], [Cell 4 "r" []], [Cell 5 "s" []]]
+        echo (inner changed nest one 2)
+        echo (nest map (cs => cs map (c => cell_n c)))

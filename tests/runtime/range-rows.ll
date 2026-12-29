@@ -10,7 +10,7 @@
 ;      and while another thread writes that same page; and on a block not set, which stays so
 ;   R5 block made: it has as many places as asked, is held once and begins where its vector does; nothing is let go when its
 ;      places are written, on memory where other values lay, and it goes with what they hold
-;   R6 block as list: the list given is the block, held once more
+;   R6 block as list: the list given is the block, with the one holder it came with
 ;   R7 the end of a list whose items were taken, for each place its vector may keep before it: those before go, those taken stay
 ;   R8 list owned: said of a list one holder has, with a vector of its own; not when either has another holder, nor of one that begins past the
 ;      first place of its vector when that is asked
@@ -610,17 +610,13 @@ define internal i1 @r6() {
   %b = call i64 @things(i64 9)
   %l = call i64 @rg_block_as_list(i64 %b)
   %same = icmp eq i64 %b, %l
-  %rc = call i64 @rg_rc(i64 %b)
-  %two = icmp eq i64 %rc, 2
-  %d1 = call i64 @rg_value_dec(i64 %b)
   %left = call i64 @rg_rc(i64 %l)
   %one = icmp eq i64 %left, 1
   %d2 = call i64 @rg_value_dec(i64 %l)
   %back = call i64 @rg_live_total()
   %gone = icmp eq i64 %back, %live0
-  %a = and i1 %same, %two
-  %c = and i1 %a, %one
-  %ok = and i1 %c, %gone
+  %a = and i1 %same, %one
+  %ok = and i1 %a, %gone
   ret i1 %ok
 }
 

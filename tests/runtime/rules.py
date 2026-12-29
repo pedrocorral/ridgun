@@ -3,15 +3,16 @@
 #   rules.py units              the unit files of the table, one a line
 #   rules.py judge TREE FOLDER  FOLDER holds each unit file built, UNIT.x: every check named holds with all rules there, and fails with the one it is named beside left out
 #   rules.py every TREE FOLDER  no judgement: beside each rule that names no check, every check that fails without it. It is how the checks of a rule just written are found
-# The table: a rule is its sentence (`rule`), the file of stage 8 it stands in (`in`), its text on one line (`text`), and what stands there where it can be left out (`left`, one or more
+# The table: a rule is its sentence (`rule`), the file of stage 8 it stands in (`in`; one of another folder by its path in lib/), its text on one line (`text`), and what stands there where it can be left out (`left`, one or more
 # lines). STANDS is true where the rule is there, GONE where it is left out, EITHER a b is a where it is there and b where it is not. Another `in` below a rule is the same
-# rule at a second place. `fails UNIT: CHECK` names a check that fails without the rule, by the beginning of its name; `units` the unit files that `every` runs.
+# rule at a second place. `fails UNIT: CHECK` names a check that fails without the rule, by the beginning of its name: the unit files are those the rules name so.
 import re, sys, os, subprocess, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 STAGE = '/src/main/ridgun/lib/middle/opt/%s.ridgun'
+LIBRARY = '/src/main/ridgun/lib/%s.ridgun'
 ASKS = '/src/main/ridgun/lib/common/compose.ridgun'
 UNIT = '/src/test/ridgun/test %s.ridgun'
-CHECK = re.compile(r'^        ([a-z]+[0-9]+) = (.*\b(?:check|clean|shows|lacks|takes|same|prints count|comes before) .*)$')
+CHECK = re.compile(r'^        ([a-z]+[0-9]+) = (.*\b(?:check|clean|refuses|shows|lacks|takes|same|prints count|comes before) .*)$')
 SECONDS = 600
 SAID = r'''
 -- Whether rule n stands: a test leaves one out by its number in the environment. Asked with `?` every rule stands, and each says when it is asked.
@@ -63,18 +64,17 @@ fn :: line told Int String => Bool
 '''
 
 def table():
-    rules, units = [], []
+    rules = []
     for at, line in enumerate(open(HERE + '/rules.txt', encoding='utf-8').read().split('\n'), 1):
         if not line.strip() or line.startswith('#'): continue
         word, rest = line[:7].strip(), line[7:]
-        if word == 'units': units = rest.split(', ')
-        elif word == 'rule': rules.append({'says': rest, 'places': [], 'fails': []})
+        if word == 'rule': rules.append({'says': rest, 'places': [], 'fails': []})
         elif word == 'in': rules[-1]['places'].append({'file': rest, 'text': None, 'left': []})
         elif word == 'text': rules[-1]['places'][-1]['text'] = rest
         elif word == 'left': rules[-1]['places'][-1]['left'].append(rest)
         elif word == 'fails': rules[-1]['fails'].append(tuple(rest.split(': ', 1)))
         else: sys.exit('FAIL  rules.txt:%d: no such word: %s' % (at, word))
-    return rules, units
+    return rules, list(dict.fromkeys(u for r in rules for u, _ in r['fails']))
 
 def number(text, n):
     for word, call in (('EITHER', 'rule between %d'), ('GONE', '(rule gone %d)'), ('STANDS', '(rule stands %d)')): text = re.sub(r'\b%s\b' % word, call % n, text)
@@ -90,10 +90,11 @@ def write(tree):
     held, bad = {}, 0
     for n, r in enumerate(rules, 1):
         for p in r['places']:
-            path = tree + STAGE % p['file']
+            path = tree + (LIBRARY if '/' in p['file'] else STAGE) % p['file']
             if path not in held: held[path] = read(path)
             times = held[path].count(p['text'])
             if times != 1: print('FAIL  the rule stands otherwise than this test knows (%d times in %s): %s: %s' % (times, p['file'], r['says'], p['text'])); bad = 1; continue
+            if not re.search(r'\b(STANDS|GONE|EITHER)\b', '\n'.join(p['left'])): print('FAIL  the rule is left out always, none of STANDS, GONE and EITHER stands in its place: %s: %s' % (r['says'], p['text'])); bad = 1; continue
             held[path] = held[path].replace(p['text'], number('\n'.join(p['left']), n))
     held[tree + ASKS] = read(tree + ASKS) + SAID
     for u in units:
@@ -113,10 +114,13 @@ def apart(lines, asked):
     tail = next(k for k in range(at, end) if re.match(r'        (fails = |report \()', lines[k]))
     held = []
     for k in range(at, tail):
-        bound = re.match(r'        ([a-z][a-z0-9]*(?:, [a-z][a-z0-9]*)*) = ', lines[k])
-        if bound: held.append((set(bound.group(1).split(', ')), [k]))
-        else: held[-1][1].append(k)
-    def words(k): return set(re.findall(r'[a-z][a-z0-9]*', ' '.join(p if p[:1] != '"' else ' '.join(re.findall(r'(?<!\\)\{[^}]*\}', p)) for p in re.findall(r'"(?:\\.|[^"\\])*"|[^"]+', lines[k]))))
+        bound = re.match(r'        ((?:_|[a-z]\w*)(?:, (?:_|[a-z]\w*))*) = ', lines[k])
+        if bound: held.append((set(bound.group(1).split(', ')) - {'_'}, [k]))
+        elif held and re.match(r'         |        --|$', lines[k]): held[-1][1].append(k)
+        else: sys.exit('FAIL  `main` has a line that binds nothing: ' + lines[k].strip())
+    # a word with `_` is a name of its own, or a value at the letters after it
+    def read_in(line): return set(n for w in re.findall(r'\b[a-z]\w*', ' '.join(p if p[:1] != '"' else ' '.join(re.findall(r'(?<!\\)\{[^}]*\}', p)) for p in re.findall(r'"(?:\\.|[^"\\])*"|[^"]+', line))) for n in (w, w.split('_')[0]))
+    def words(k): return read_in(lines[k])
     part = list(range(len(held)))
     def top(i):
         while part[i] != i: i = part[i]
@@ -142,7 +146,16 @@ def apart(lines, asked):
     last[0] = re.sub(r'(?<=[ (])([a-z][a-z0-9]*)(?= \+|\)$|$)', lambda m: '0' if m.group(1) in gone else m.group(1), last[0])
     last[0] = re.sub(r'(fails = |report \()', lambda m: m.group(1) + ''.join('(checks apart%d) + ' % n for n in sums), last[0], count=1)
     last[0] = re.sub(r' \+ 0(?= |\)|$)', '', last[0])
-    return at, end, last + [''] + out[:-1]
+    # a name of several words is no reader of the values called as its words are
+    names = sorted({m.group(1) for m in (re.match(r'fn :: ([a-z][a-z0-9]*(?: [a-z][a-z0-9]*)+)', l) for l in lines) if m}, key=len, reverse=True)
+    told = re.compile(r'\b(?:%s)\b' % '|'.join(names + [r'checks apart\d+']))
+    def handed(line): return read_in(told.sub('', line))
+    kept, read = [], set().union(*(handed(l) for l in last))
+    for own, ks in reversed(held):
+        if own & read:
+            kept = [lines[k] for k in ks] + kept
+            read |= set().union(*(handed(lines[k]) for k in ks))
+    return at, end, kept + last + [''] + out[:-1]
 
 # The functions that only add checks up, by their names: the lines each goes over, and the checks on them with those of the functions of this kind it calls.
 def groups(lines, asked):

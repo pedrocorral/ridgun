@@ -1,0 +1,34 @@
+-- @tests TS-COMP-020
+-- aspect: result, neighbours
+-- case: `==` and `!=` between two tensors ask no size of them: of two sizes they are not equal, known at the build or not, whole or read with letters, alone or inside a list or a tuple, and the program goes on; of one size they are equal when their elements are
+-- source: FR-COMP-020 point 10, FR-COMP-030 point 1
+-- expect-output:
+--   False True
+--   False True
+--   False True False
+--   False False True
+--   False True
+--   True False True
+--   True False
+--   2
+
+fn :: same Tensor[Int * n] Tensor[Int * m] => Bool
+      same a b =  a == b
+
+fn :: main => ()
+      main =
+        m = Tensor[Int * 2 * 2] with 7
+        b = tensor from list [7, 7]
+        four = tensor from list [7, 7, 7, 7]
+        echo (m_ij == b_i) (m_ij != b_i)
+        echo (b_i == m_ij) (four != m)
+        two = Tensor[Int * 2] with 7
+        three = Tensor[Int * 3] with 7
+        echo (two == three) (two_i != three_i) (same two three)
+        echo ([m] == [three]) ((1, two) == (1, three)) ([two] == [b])
+        t = Tensor[Real * 2 * 2] with 0.5
+        u = tensor from list [0.5, 0.5]
+        echo (t_ij == u_i) (t != u)
+        echo (m_ij == m_ji) (b == two_i + 1) (b == two)
+        echo (same b two) (same four two)
+        echo (list len ([two, b] filter (x => x != three)))

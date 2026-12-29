@@ -29,7 +29,8 @@
 --               a local (e26); a shape form in a body (the tensor of zeros) and in a pattern (a local
 --               for each size, the tensor by its name), and what is said of each written wrong (e27);
 --               a text with code, one join of its parts, a code the text of its value, the rows no
---               name of a program reaches (e28).
+--               name of a program reaches (e28);
+--               each leaf that reads one part, alone: a literal, a word of a pattern, the items of a head, a word operator (e54).
 -- Mode `sources <entry>...`, the context: each entry loaded as its program and read to stage 4
 -- (`read program`), every function of it numbered and given to the verifier of N; prints, for each
 -- file of its project that no entry before it read, the diagnostics of its functions, internal
@@ -62,14 +63,18 @@ import front.meaning.letters
 import front.meaning.reading
 import front.meaning.results
 import front.meaning.notfound
-import front.meaning.runs
-import front.meaning.declaring
 import front.meaning.targets
 import front.meaning.verify
 import front.meaning.dump
-import front.meaning.prelude
 import driver.pipeline
+import driver.stages
 import front.meaning.spelling
+import front.meaning.forms
+import front.meaning.piecing
+import front.meaning.reached
+import front.meaning.signing
+import probe
+import readout
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -79,89 +84,6 @@ fn :: check Bool String => Int
 
 fn :: same text String String String => Int
       same text got want what =  check (got == want) "{what}: got '{got}', want '{want}'"
-
--- ── the program ─────────────────────────────────────────────
-
-fn :: decls => String
-      decls =  "fn :: double Int => Int\n      double a =  a\nfn :: inc Int => Int\n      inc a =  a\nop :: Int plus Int => Int\n      a plus b =  a\nop :: Int holds Int => Int\n      a holds b =  a\nfn :: add Int to Int => Int\n      add a to b =  a + b\nfn :: add Int => Int\n      add a =  a\nfn :: low Int => Int\n      low a =  a\nfn :: up Int => Int\n      up a =  a\nfn :: f Int => Int\n      f a =  a\nfn :: g Int Int => Int\n      g a b =  a\nfn :: stage Int => Int\n      stage a =  a\nfn :: stage kind Int => Int\n      stage kind a =  a\nfn :: printer of Int Int => Int\n      printer of a b =  a\nfn :: stage dumps => Int\n      stage dumps =  1\nfn :: total Int... => Int\n      total xs =  0\nfn :: geo size Int => Int\n      geo size a =  a\nfn :: the answer => Int\n      the answer =  42\nfn :: greeting => Int\n      greeting =  1\nfn :: tagval Int => Int\n      tagval a =  a\nop :: Int scaled by Int => Int\n      a scaled by b =  a * b\nfn :: mask xor Int Int => Int\n      mask xor a b =  a\ntype Doc = title: Int\nfn :: net local port Int => Int\n      net local port a =  a\nfn :: digits Int Int Int => Int\n      digits a b c =  a\nfn :: digits end Int Int => Int\n      digits end a b =  a\nfn :: empty Int => Bool\n      empty a =  True\nfn :: not empty Int => Bool\n      not empty a =  False\nfn :: to upper Int => Int\n      to upper a =  a\n"
-
--- A module of the program after `main`, and a submodule of it, whose names `main` writes with
--- their words in front (ADR-0028).
-fn :: geo => String
-      geo =  "module :: geo\nfn :: area Int Int => Int\n      area a b =  a * b\nop :: Int clamp to Int => Int\n      a clamp to b =  a\nmodule :: geo inner\nfn :: deep Int => Int\n      deep a =  a\n"
-
-fn :: lead => String
-      lead =  "fn :: main => ()\n      main =  "
-
-type Program = prog_rows: Rows, prog_lines: KeyMap Int [SItem], prog_scopes: KeyMap Int Scope, prog_templates: Templates, prog_sigs: KeyMap Int Signature, prog_places: KeyMap Int [Int], prog_text: String
-
-fn :: program of String => Program
-      program of row =  program from (decls + lead + row + "\n" + geo)
-
--- The same program with `main`'s section importing `geo`.
-fn :: imported program String => Program
-      imported program row =  program from ("import geo\n" + decls + lead + row + "\n" + geo)
-
-fn :: program from String => Program
-      program from text =
-        m = text map put MapEmpty "main.ridgun" text
-        loaded = load sources (rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" text
-        rl = rows of files (value loaded)
-        r = rln_rows rl
-        sc = scopes of (bare files (value loaded)) r
-        sd = value (signatures of rl (value sc))
-        Program r (rln_lines rl) (value sc) (signed_templates sd) (signed_rows sd) (signed_places sd) text
-
-fn :: program decl Rows Int => Maybe Decl
-      program decl r k =
-        | k >= (rows_next r) => Nothing
-        | otherwise => (decl at r (Sym k)) ->
-          | Some d and (decl_kind d) == IsFn and (decl_words d) == [Word "main"] and (decl_module d) != (Sym 0) => Some d
-          | otherwise => program decl r (k + 1)
-
--- The locals of the checks, each at a place of its own.
-fn :: local words => [String]
-      local words =  ["x", "y", "w", "k", "on", "d", "a", "b", "port", "end", "s", "i", "xs", "stage"]
-
-fn :: with locals [String] Int Locals => Locals
-      with locals [] _ ls =  ls
-      with locals (w:ws) k ls =  with locals ws (k + 1) (bind local ls w k)
-
-fn :: env of Program => Maybe Env
-      env of pg =  (program decl (prog_rows pg) 0) ->
-        | Some d => env in pg (key map find (prog_scopes pg) (decl_section d))
-        | Nothing => Nothing
-
--- The Env of stage 4 for a clause of the probe: its locals, the sight of 3d for the section, no
--- variable of a signature.
-fn :: env at Program Scope Locals => Env
-      env at pg sc ls =  Env (prog_rows pg) (section trie (prog_templates pg) (shared by module (prog_templates pg)) sc) sc ls (rows_marks (prog_rows pg)) (sight checked pg sc) (Vars MapEmpty 0 True MapEmpty []) (texts checked pg) (program trie (prog_templates pg) (prog_rows pg)) 0
-
--- The rows a text with code is built of, as stage 4 finds them; row 0 for one missing, which the
--- verifier says.
-fn :: texts checked Program => FormSyms
-      texts checked pg =  (form syms (prog_rows pg)) ->
-        | Some ts => ts
-        | Nothing => FormSyms (Sym 0) (Sym 0) (Sym 0) (Sym 0)
-
-fn :: sight checked Program Scope => Sight
-      sight checked pg sc =  (list type of (prog_rows pg)) ->
-        | Some l => Sight (prog_rows pg) (type templates (prog_rows pg) (prog_scopes pg)) sc l
-        | Nothing => Sight (prog_rows pg) (type templates (prog_rows pg) (prog_scopes pg)) sc (Sym 0)
-
-fn :: env in Program (Maybe Scope) => Maybe Env
-      env in pg (Some sc) =  Some (env at pg sc (with locals local words 1 no locals))
-      env in _ Nothing =  Nothing
-
--- The body of `main`.
-fn :: body of [SItem] => Maybe SExpr
-      body of [] =  Nothing
-      body of ((SItem _ (SSignature _ sl _ nested)):rest) =  (body of nested) ->
-        | Some e => Some e
-        | Nothing => body of rest
-      body of ((SItem _ (SClause (SExpr _ (SRow ((SExpr _ (SWord "main")):[]))) e)):_) =  Some e
-      body of ((SItem _ (SClause (SExpr _ (SWord "main")) e)):_) =  Some e
-      body of (_:rest) =  body of rest
 
 -- ── the print of N ──────────────────────────────────────────
 
@@ -246,7 +168,7 @@ fn :: clause read String String => String
       clause read sig row =
         text = decls + "type Opt = Nope | Has Int\ntype Pt = px: Int, py: Int\n" + sig + "\n      " + row + "\n"
         pg = program from text
-        (probe decl (prog_rows pg) 0) ->
+        (first decl (prog_rows pg) 0) ->
           | Some (k, d) => clause print pg text d (clauses at (prog_rows pg) (prog_lines pg) k (prog_sigs pg) (span_file (decl_span d)) [])
           | Nothing => "no probe"
 
@@ -263,7 +185,7 @@ fn :: clause of params Int => String
         ws = param words 0 n []
         text = "fn :: probe " + (str join (ws map (_ => "Int")) " ") + " => Int\n      probe " + (str join ws " ") + " =  0\n"
         pg = program from text
-        (probe decl (prog_rows pg) 0) ->
+        (first decl (prog_rows pg) 0) ->
           | Some (k, d) => pats counted pg d (clauses at (prog_rows pg) (prog_lines pg) k (prog_sigs pg) (span_file (decl_span d)) [])
           | Nothing => "no probe"
 
@@ -274,7 +196,7 @@ fn :: block of statements Int => String
       block of statements n =
         text = "fn :: probe Int => Int\n      probe p0 =" + (str join (block lines 1 n []) "") + "\n        p{n - 1}\n"
         pg = program from text
-        (probe decl (prog_rows pg) 0) ->
+        (first decl (prog_rows pg) 0) ->
           | Some (k, d) => lets counted pg d (clauses at (prog_rows pg) (prog_lines pg) k (prog_sigs pg) (span_file (decl_span d)) [])
           | Nothing => "no probe"
 
@@ -288,7 +210,7 @@ fn :: text of codes Int => String
       text of codes n =
         text = "fn :: probe Int => String\n      probe p0 =  \"" + (str join (code pieces 0 n []) "") + "\"\n"
         pg = program from text
-        (probe decl (prog_rows pg) 0) ->
+        (first decl (prog_rows pg) 0) ->
           | Some (k, d) => parts counted pg d (clauses at (prog_rows pg) (prog_lines pg) k (prog_sigs pg) (span_file (decl_span d)) [])
           | Nothing => "no probe"
 
@@ -334,12 +256,12 @@ fn :: pats counted Program Decl [Clause] => String
 fn :: arm print Rows (Int => String) (Out Diag NArm) => String
       arm print r nm out =  (str join ((flat (narm_ways (value out))) map (p => pat text r nm p)) " ") + " => " + (n text r nm (narm_result (value out))) + (said text (sayings out))
 
-fn :: probe decl Rows Int => Maybe (Int, Decl)
-      probe decl r k =
+fn :: first decl Rows Int => Maybe (Int, Decl)
+      first decl r k =
         | k >= (rows_next r) => Nothing
         | otherwise => (decl at r (Sym k)) ->
           | Some d and (decl_kind d) == IsFn and (list len ((decl_words d) filter (w => w == Word "probe"))) > 0 and (decl_module d) != (Sym 0) => Some (k, d)
-          | otherwise => probe decl r (k + 1)
+          | otherwise => first decl r (k + 1)
 
 -- Each check: a signature, a clause, the print wanted.
 fn :: clause reads [(String, String, String)] String => Int
@@ -514,8 +436,10 @@ fn :: e17 => Int
 -- its type, in an expression and in a pattern (ADR-0028 rule 9; FR-COMP-045 point 7).
 fn :: e19 => Int
       e19 =
-        a = reads [("geo.area 3 4", "(area 3 4)"), ("geo.inner.deep 3", "(deep 3)"), ("low (geo.area 3 4)", "(low (area 3 4))"), ("geo.area 3 4 low", "(low (area 3 4))"), ("Result.Ok 3", "(Ok 3)"), ("Maybe.Some x", "(Some x)"), ("Maybe.Nothing", "(Nothing)"), ("low Maybe.Nothing", "(low (Nothing))"), ("Maybe.Ok 3", "? said: 'Maybe.Ok': no module 'Maybe' is seen here and no constructor of a type 'Maybe' reads from 'Ok': a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`)"), ("geo.x.y.z", "? said: 'geo.x.y.z': a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`); the pieces before its last two name no module"), ("geo.size 3", "? said: 'geo' is a module, and no name of 'geo' reads from what follows it: a name of the module after its word, or an operator of the module after its first operand (ADR-0028 rules 4 to 6)"), ("Result.Nope 3", "? said: 'Result.Nope': no module 'Result' is seen here and no constructor of a type 'Result' reads from 'Nope': a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`)")] "e19 a name written with dots, in an expression"
-        b = clause reads [("fn :: probe Maybe Int => Int", "probe (Maybe.Some y) =  y", "(Some y) => y"), ("fn :: probe Maybe Int => Int", "probe Maybe.Nothing =  0", "(Nothing) => 0"), ("fn :: probe Result Int Int => Int", "probe (Result.Ok v) =  v", "(Ok v) => v"), ("fn :: probe Opt => Int", "probe (Opt.Has v) =  v", "(Has v) => v"), ("fn :: probe Opt => Int", "probe (Opt.Some v) =  v", "(among v) => v said: 'Opt.Some': no module 'Opt' is seen here and no constructor of a type 'Opt' reads from 'Some': a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`)"), ("fn :: probe Opt => Int", "probe (Opt.Nada v) =  v", "? => v said: 'Opt.Nada': no module 'Opt' is seen here and no constructor of a type 'Opt' reads from 'Nada': a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`)")] "e19 a constructor written with its type, in a pattern"
+        -- a word after a type that is seen and has no constructor so named is refused at the name, and what the type has is said
+        a = reads [("geo.area 3 4", "(area 3 4)"), ("geo.inner.deep 3", "(deep 3)"), ("low (geo.area 3 4)", "(low (area 3 4))"), ("geo.area 3 4 low", "(low (area 3 4))"), ("Result.Ok 3", "(Ok 3)"), ("Maybe.Some x", "(Some x)"), ("Maybe.Nothing", "(Nothing)"), ("low Maybe.Nothing", "(low (Nothing))"), ("Maybe.Ok 3", "? said: the type 'Maybe' has no constructor 'Ok': it has 'Nothing', 'Some'"), ("geo.x.y.z", "? said: 'geo.x.y.z': a name written with dots is a name of a module after the words of the module (`geo.area`), or a constructor after its type (`Result.Ok`); the pieces before its last two name no module"), ("geo.size 3", "? said: 'geo' is a module, and no name of 'geo' reads from what follows it: a name of the module after its word, or an operator of the module after its first operand (ADR-0028 rules 4 to 6)"), ("Result.Nope 3", "? said: the type 'Result' has no constructor 'Nope': it has 'Ok', 'Err'")] "e19 a name written with dots, in an expression"
+        -- `Some` after `Opt` is a constructor of `Opt` or none, never the `Some` of another type, as this unit asked before (FR-COMP-012 AC-3): it reads as nothing, as `Nada` does
+        b = clause reads [("fn :: probe Maybe Int => Int", "probe (Maybe.Some y) =  y", "(Some y) => y"), ("fn :: probe Maybe Int => Int", "probe Maybe.Nothing =  0", "(Nothing) => 0"), ("fn :: probe Result Int Int => Int", "probe (Result.Ok v) =  v", "(Ok v) => v"), ("fn :: probe Opt => Int", "probe (Opt.Has v) =  v", "(Has v) => v"), ("fn :: probe Opt => Int", "probe (Opt.Some v) =  v", "? => v said: the type 'Opt' has no constructor 'Some': it has 'Nope', 'Has'"), ("fn :: probe Opt => Int", "probe (Opt.Nada v) =  v", "? => v said: the type 'Opt' has no constructor 'Nada': it has 'Nope', 'Has'")] "e19 a constructor written with its type, in a pattern"
         a + b
 
 -- The builders of blocks, `||` lines, guards, alternatives and lambdas (04, the builders of core).
@@ -551,20 +475,20 @@ fn :: e22 => Int
 -- The functions of a program (`read program`): each its parameters at the places of the types of its
 -- signature, its clauses as the arms of one match, its locals and nodes numbered; the verifier of N
 -- finds no fault in them (04, the end of stage 4).
-fn :: probe functions String => String
-      probe functions text =
+fn :: functions printed String => String
+      functions printed text =
         pg = program from (decls + "type Opt = Nope | Has Int\n" + text)
         r = prog_rows pg
-        got = read program (RowsLined r (prog_lines pg)) (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg) MapEmpty (type templates r (prog_scopes pg))) (function rows r (prog_lines pg) 0 [])
+        got = read program (RowsLined r (prog_lines pg)) (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty (prog_ctors pg) MapEmpty (prog_templates pg) (prog_places pg) MapEmpty (type templates r (prog_scopes pg))) (function rows r (prog_lines pg) 0 [])
         mine = (value got) filter (f => str starts with (sym spelled (SymNames r AsTemplate) (nfn_sym f)) "probe")
         str join (mine map (f => (unplaced (function text (SymNames r AsTemplate) f) 0 "") + (str join ((verify n r f) map (d => " fault: " + (diag_text d))) ""))) " / "
 
 -- The diagnostics of the functions of a program, that of the probe file only (file 1), in order.
-fn :: probe diags String => String
-      probe diags text =
+fn :: diags printed String => String
+      diags printed text =
         pg = program from (decls + "type Opt = Nope | Has Int\n" + text)
         r = prog_rows pg
-        got = read program (RowsLined r (prog_lines pg)) (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty MapEmpty (prog_templates pg) (prog_places pg) MapEmpty (type templates r (prog_scopes pg))) (function rows r (prog_lines pg) 0 [])
+        got = read program (RowsLined r (prog_lines pg)) (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty (prog_ctors pg) MapEmpty (prog_templates pg) (prog_places pg) MapEmpty (type templates r (prog_scopes pg))) (function rows r (prog_lines pg) 0 [])
         str join (((sayings got) filter (d => (span_file (diag_span d)) == (File 1))) map (d => diag_text d)) " / "
 
 -- The dump without the numbers of rows (`#12`) and the places (`@3-9`), which change with the
@@ -583,39 +507,39 @@ fn :: past digits String Int => Int
 
 fn :: e23 => Int
       e23 =
-        a = same text (probe functions "fn :: probe Opt Int => Int\n      probe Nope n =  n\n      probe (Has x) n =  low x\n") "fn probe _ _ (l0 l1) locals 5 = (match [ (var l0)^1 (var l1)^2] (arm (Nope) l2 => (var l2)^3) (arm (Has l3) l4 => (call low _ (var l3)^5)^4))^0" "e23 two clauses as the arms of one match of the parameters"
-        b = same text (probe functions "fn :: probe Int => Int\n      probe n =\n        a = n + 1\n        (x => x + a) n\n") "fn probe _ (l0) locals 4 = (match [ (var l0)^1] (arm l1 => (let l2 (call _ + _ (var l1)^4 (lit 1)^5)^3 (apply (lambda l3 (call _ + _ (var l3)^9 (var l2)^10)^8)^7 (var l1)^11)^6)^2))^0" "e23 a let and a lambda, their locals numbered in the order of the walk"
-        c = same text (probe functions "fn :: probe Int Int => Int\n      probe (s) =  s(_ +)\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 => (match [ (var l2)^4] (arm (tuple _ l3) => (var l3)^5))^3))^0" "e23 a seq binding and a mask"
-        d = same text (probe functions "type Box A = val: A\nfn :: probe Box Int => Int\n      probe b =  val b\n") "fn probe _ _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call val (var l1)^3)^2))^0" "e23 a type with parameters takes the type after it when the clause writes fewer patterns: one parameter (FR-COMP-013 point 1)"
-        e = same text (probe functions "type Box A = val: A\nfn :: probe Box Int Int => Int\n      probe b n =  n\n") "fn probe _ _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (var l3)^3))^0" "e23 a type that takes the type after it and one more piece: two parameters"
+        a = same text (functions printed "fn :: probe Opt Int => Int\n      probe Nope n =  n\n      probe (Has x) n =  low x\n") "fn probe _ _ (l0 l1) locals 5 = (match [ (var l0)^1 (var l1)^2] (arm (Nope) l2 => (var l2)^3) (arm (Has l3) l4 => (call low _ (var l3)^5)^4))^0" "e23 two clauses as the arms of one match of the parameters"
+        b = same text (functions printed "fn :: probe Int => Int\n      probe n =\n        a = n + 1\n        (x => x + a) n\n") "fn probe _ (l0) locals 4 = (match [ (var l0)^1] (arm l1 => (let l2 (call _ + _ (var l1)^4 (lit 1)^5)^3 (apply (lambda l3 (call _ + _ (var l3)^9 (var l2)^10)^8)^7 (var l1)^11)^6)^2))^0" "e23 a let and a lambda, their locals numbered in the order of the walk"
+        c = same text (functions printed "fn :: probe Int Int => Int\n      probe (s) =  s(_ +)\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 => (match [ (var l2)^4] (arm (tuple _ l3) => (var l3)^5))^3))^0" "e23 a seq binding and a mask"
+        d = same text (functions printed "type Box A = val: A\nfn :: probe Box Int => Int\n      probe b =  val b\n") "fn probe _ _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call val (var l1)^3)^2))^0" "e23 a type with parameters takes the type after it when the clause writes fewer patterns: one parameter (FR-COMP-013 point 1)"
+        e = same text (functions printed "type Box A = val: A\nfn :: probe Box Int Int => Int\n      probe b n =  n\n") "fn probe _ _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (var l3)^3))^0" "e23 a type that takes the type after it and one more piece: two parameters"
         a + b + c + d + e
 
 fn :: e27 => Int
       e27 =
-        a = same text (probe functions "fn :: probe Int => Tensor[U8]\n      probe n =  Tensor[U8 * 2 * n]\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (tensor zeros Tensor[U8] (lit 2)^3 (var l1)^4)^2))^0" "e27 a shape form in a body is the tensor of zeros it makes: its tensor and element, its sizes read as values"
-        b = same text (probe functions "fn :: probe Tensor[U8] => Int\n      probe (Tensor[U8 * r * c] g) =  r + c\n      probe (Tensor[U8 * 4] _) =  0\n      probe (Tensor[U8 * 0]) =  1\n") "fn probe _ (l0) locals 4 = (match [ (var l0)^1] (arm l1(shape Tensor[U8] l2 l3) => (call _ + _ (var l2)^3 (var l3)^4)^2) (arm (shape Tensor[U8] 4) => (lit 0)^5) (arm (shape Tensor[U8] _) => (lit 1)^6))^0" "e27 a shape pattern: a local for each size at its word, a number its literal, `0` any size, the tensor by its name or none"
-        c = same text (probe diags "fn :: probe Int => Tensor[U8]\n      probe n =  Tensor[U8 * _ * m]\n") "no name of the scope reads from '_' here / no name of the scope reads from 'm' here" "e27 `_` in a tensor made is said as a `_` that stands for nothing, and a size no name reads, each at it"
-        d = same text (probe diags "type Box A = Box A\nfn :: probe Tensor[U8] => Int\n      probe (Box[U8 * n] t) =  n\n      probe (Tensor[U8 * n * n] t) =  n\n      probe (Tensor[U8 * n] t u) =  n\n") "'Box' takes no shape: only a tensor type of the language is written with an element and sizes in brackets / 'n' is bound twice by these patterns: each word of a pattern names a part of its own / a shape pattern is followed by the name of its tensor or `_`, and nothing after it" "e27 a name with no shape form, a size written twice, a word too many after a shape pattern: each said"
-        e = same text (probe functions "fn :: probe Int => Tensor[U8]\n      probe n =  Tensor[U8 * 0 * (n + 1)]\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (tensor zeros Tensor[U8] (lit 0)^3 (call _ + _ (var l1)^5 (lit 1)^6)^4)^2))^0" "e27 a size of a tensor made is an expression: `0` the size zero, a group in parentheses its value"
-        f = same text (probe functions "fn :: probe Tensor[U8] => Int\n      probe (Tensor[U8^2] t) =  1\n      probe _ =  0\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1(shape Tensor[U8] _ _) => (lit 1)^2) (arm _ => (lit 0)^3))^0" "e27 a rank in a pattern is as many patterns of any size"
-        g = same text (probe diags "fn :: probe Tensor[U8] => Tensor[U8]\n      probe (Tensor[U8 * (n + 1)] t) =  t\n      probe _ =  Tensor[U8^2]\n") "a size of a pattern is a number, `_` or a name (FR-COMP-010 point 1) / a tensor made is written with each of its sizes, `Tensor[U8 * 4 * 4]`, not its rank" "e27 a size of a pattern that is no number nor name, and a rank in a tensor made, each said at it"
-        h = same text (probe functions "fn :: probe Int => Tensor[Int]\n      probe n =  Tensor [[1, n], [3, 4]]\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (tensor literal Tensor[2 * 2] (lit 1)^3 (var l1)^4 (lit 3)^5 (lit 4)^6)^2))^0" "e27 the literal is the constructor of the tensor: its dimensions from the lists written, its values in row order"
-        i = same text (probe functions "fn :: probe Int => Tensor[Int]\n      probe n =  Tensor [[1, 2], [n]]\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (tensor literal Tensor[2] (list (lit 1)^4 (lit 2)^5)^3 (list (var l1)^7)^6)^2))^0" "e27 lists of other lengths stop the dimensions: one dimension of two lists"
-        j = same text (probe diags "fn :: probe [Int] => Int\n      probe xs =  tensor sum (Tensor xs)\n      probe (Tensor [1]) =  0\n") "a tensor literal is the list of its values written after its name, `Tensor [1, 2, 3]`; a list value becomes a tensor by `tensor from list` (FR-COMP-020 point 3) / a tensor is matched by its shape, `(Tensor[T * n] t)`: its literal is no pattern (FR-COMP-020) / '[' cannot be a pattern" "e27 the constructor of a tensor with no list written, and in a pattern, each said at it"
-        k = same text (probe functions "type Tensor = Tensor [Real]\nfn :: probe Real => Tensor\n      probe x =  Tensor [x, 2.5]\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call Tensor (list (var l1)^4 (lit 2.5)^5)^3)^2))^0" "e27 a type of the program named Tensor is plain: its constructor is called, never a literal"
-        l = same text (probe functions "fn :: probe Int => Tensor_GPU[Int]\n      probe n =  Tensor [n]\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (tensor literal Tensor[1] (var l1)^3)^2))^0" "e27 the literal of the registry still a literal beside a shaped Tensor_GPU"
+        a = same text (functions printed "fn :: probe Int => Tensor[U8]\n      probe n =  Tensor[U8 * 2 * n]\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (tensor zeros Tensor[U8] (lit 2)^3 (var l1)^4)^2))^0" "e27 a shape form in a body is the tensor of zeros it makes: its tensor and element, its sizes read as values"
+        b = same text (functions printed "fn :: probe Tensor[U8] => Int\n      probe (Tensor[U8 * r * c] g) =  r + c\n      probe (Tensor[U8 * 4] _) =  0\n      probe (Tensor[U8 * 0]) =  1\n") "fn probe _ (l0) locals 4 = (match [ (var l0)^1] (arm l1(shape Tensor[U8] l2 l3) => (call _ + _ (var l2)^3 (var l3)^4)^2) (arm (shape Tensor[U8] 4) => (lit 0)^5) (arm (shape Tensor[U8] _) => (lit 1)^6))^0" "e27 a shape pattern: a local for each size at its word, a number its literal, `0` any size, the tensor by its name or none"
+        c = same text (diags printed "fn :: probe Int => Tensor[U8]\n      probe n =  Tensor[U8 * _ * m]\n") "no name of the scope reads from '_' here / no name of the scope reads from 'm' here" "e27 `_` in a tensor made is said as a `_` that stands for nothing, and a size no name reads, each at it"
+        d = same text (diags printed "type Box A = Box A\nfn :: probe Tensor[U8] => Int\n      probe (Box[U8 * n] t) =  n\n      probe (Tensor[U8 * n * n] t) =  n\n      probe (Tensor[U8 * n] t u) =  n\n") "'Box' takes no shape: only a tensor type of the language is written with an element and sizes in brackets / 'n' is bound twice by these patterns: each word of a pattern names a part of its own / a shape pattern is followed by the name of its tensor or `_`, and nothing after it" "e27 a name with no shape form, a size written twice, a word too many after a shape pattern: each said"
+        e = same text (functions printed "fn :: probe Int => Tensor[U8]\n      probe n =  Tensor[U8 * 0 * (n + 1)]\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (tensor zeros Tensor[U8] (lit 0)^3 (call _ + _ (var l1)^5 (lit 1)^6)^4)^2))^0" "e27 a size of a tensor made is an expression: `0` the size zero, a group in parentheses its value"
+        f = same text (functions printed "fn :: probe Tensor[U8] => Int\n      probe (Tensor[U8^2] t) =  1\n      probe _ =  0\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1(shape Tensor[U8] _ _) => (lit 1)^2) (arm _ => (lit 0)^3))^0" "e27 a rank in a pattern is as many patterns of any size"
+        g = same text (diags printed "fn :: probe Tensor[U8] => Tensor[U8]\n      probe (Tensor[U8 * (n + 1)] t) =  t\n      probe _ =  Tensor[U8^2]\n") "a size of a pattern is a number, `_` or a name (FR-COMP-010 point 1) / a tensor made is written with each of its sizes, `Tensor[U8 * 4 * 4]`, not its rank" "e27 a size of a pattern that is no number nor name, and a rank in a tensor made, each said at it"
+        h = same text (functions printed "fn :: probe Int => Tensor[Int]\n      probe n =  Tensor [[1, n], [3, 4]]\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (tensor literal Tensor[2 * 2] (lit 1)^3 (var l1)^4 (lit 3)^5 (lit 4)^6)^2))^0" "e27 the literal is the constructor of the tensor: its dimensions from the lists written, its values in row order"
+        i = same text (functions printed "fn :: probe Int => Tensor[Int]\n      probe n =  Tensor [[1, 2], [n]]\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (tensor literal Tensor[2] (list (lit 1)^4 (lit 2)^5)^3 (list (var l1)^7)^6)^2))^0" "e27 lists of other lengths stop the dimensions: one dimension of two lists"
+        j = same text (diags printed "fn :: probe [Int] => Int\n      probe xs =  tensor sum (Tensor xs)\n      probe (Tensor [1]) =  0\n") "a tensor literal is the list of its values written after its name, `Tensor [1, 2, 3]`; a list value becomes a tensor by `tensor from list` (FR-COMP-020 point 3) / a tensor is matched by its shape, `(Tensor[T * n] t)`: its literal is no pattern (FR-COMP-020) / '[' cannot be a pattern" "e27 the constructor of a tensor with no list written, and in a pattern, each said at it"
+        k = same text (functions printed "type Tensor = Tensor [Real]\nfn :: probe Real => Tensor\n      probe x =  Tensor [x, 2.5]\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call Tensor (list (var l1)^4 (lit 2.5)^5)^3)^2))^0" "e27 a type of the program named Tensor is plain: its constructor is called, never a literal"
+        l = same text (functions printed "fn :: probe Int => Tensor_GPU[Int]\n      probe n =  Tensor [n]\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (tensor literal Tensor[1] (var l1)^3)^2))^0" "e27 the literal of the registry still a literal beside a shaped Tensor_GPU"
         a + b + c + d + e + f + g + h + i + j + k + l
 
 -- A text with code: the join of its parts, a piece its text, a code the text of its value; the two
 -- rows are no names, so a program's own `show` and `text join` stay its own.
 fn :: e28 => Int
       e28 =
-        a = same text (probe functions "fn :: probe Int => String\n      probe n =  \"abc\"\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (lit \"abc\")^2))^0" "e28 a text with no code is the one text it writes"
-        b = same text (probe functions "fn :: probe Int => String\n      probe n =  \"n={{n}\"\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call text_join (lit \"n=\")^3 (call text_of_value (var l1)^5)^4)^2))^0" "e28 a text with one code: the join of its piece and the text of the value"
-        c = same text (probe functions "fn :: probe Int => String\n      probe n =  \"{{n} and {{n + 1}, {{n}\"\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call text_join (call text_of_value (var l1)^4)^3 (lit \" and \")^5 (call text_of_value (call _ + _ (var l1)^8 (lit 1)^9)^7)^6 (lit \", \")^10 (call text_of_value (var l1)^12)^11)^2))^0" "e28 a text with n codes: one join of all its parts, in order"
-        d = same text (probe functions "fn :: probe Int => String\n      probe n =  \"<{{Has n}>\"\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call text_join (lit \"<\")^3 (call text_of_value (call Has (var l1)^6)^5)^4 (lit \">\")^7)^2))^0" "e28 a code that makes a value of a constructor: the text of that value"
-        e = same text (probe functions "fn :: show Int => String\n      show x =  \"s\"\nfn :: text join Int => Int\n      text join x =  x\nfn :: probe Int => String\n      probe n =  show (text join \"{{n}\")\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call show _ (call text join _ (call text_join (call text_of_value (var l1)^6)^5)^4)^3)^2))^0" "e28 a program's own `show` and `text join` are its own; the text is built of the rows of the registry"
-        f = same text (probe functions "fn :: probe Int => String\n      probe n =  \"\"\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (lit \"\")^2))^0" "e28 an empty text is the empty text"
+        a = same text (functions printed "fn :: probe Int => String\n      probe n =  \"abc\"\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (lit \"abc\")^2))^0" "e28 a text with no code is the one text it writes"
+        b = same text (functions printed "fn :: probe Int => String\n      probe n =  \"n={{n}\"\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call text_join (lit \"n=\")^3 (call text_of_value (var l1)^5)^4)^2))^0" "e28 a text with one code: the join of its piece and the text of the value"
+        c = same text (functions printed "fn :: probe Int => String\n      probe n =  \"{{n} and {{n + 1}, {{n}\"\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call text_join (call text_of_value (var l1)^4)^3 (lit \" and \")^5 (call text_of_value (call _ + _ (var l1)^8 (lit 1)^9)^7)^6 (lit \", \")^10 (call text_of_value (var l1)^12)^11)^2))^0" "e28 a text with n codes: one join of all its parts, in order"
+        d = same text (functions printed "fn :: probe Int => String\n      probe n =  \"<{{Has n}>\"\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call text_join (lit \"<\")^3 (call text_of_value (call Has (var l1)^6)^5)^4 (lit \">\")^7)^2))^0" "e28 a code that makes a value of a constructor: the text of that value"
+        e = same text (functions printed "fn :: show Int => String\n      show x =  \"s\"\nfn :: text join Int => Int\n      text join x =  x\nfn :: probe Int => String\n      probe n =  show (text join \"{{n}\")\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call show _ (call text join _ (call text_join (call text_of_value (var l1)^6)^5)^4)^3)^2))^0" "e28 a program's own `show` and `text join` are its own; the text is built of the rows of the registry"
+        f = same text (functions printed "fn :: probe Int => String\n      probe n =  \"\"\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (lit \"\")^2))^0" "e28 an empty text is the empty text"
         a + b + c + d + e + f
 
 -- The clauses of a function are tried in the order written: at the level of the file after a
@@ -623,11 +547,11 @@ fn :: e28 => Int
 -- before the catch-alls of an earlier one (FR-COMP-005 point 3).
 fn :: e29 => Int
       e29 =
-        a = same text (probe functions "probe [Int] => Int\nprobe [] =  0\nprobe (_:xs) =  1\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm [] => (lit 0)^2) (arm (_ : l1) => (lit 1)^3))^0" "e29 clauses at the level of the file, in the order written"
-        b = same text (probe functions "fn :: probe Int => Int\n      probe 0 =  1\nfn :: probe Int => Int\n      probe 1 =  2\n      probe n =  n\n") "fn probe _ (l0) locals 1 = (match [ (var l0)^1] (arm 0 => (lit 1)^2))^0" "e29 a signature written again with no constructor of its own is refused, and its clauses are no part of the function"
-        c = same text (probe functions "type Fruit = Apple | Berry | Cherry\nfn :: probe Fruit => Int\n      probe Apple =  1\n      probe _ =  0\nfn :: probe Fruit => Int\n      probe Berry =  2\n") "fn probe _ (l0) locals 1 = (match [ (var l0)^1] (arm (Apple) => (lit 1)^2) (arm (Berry) => (lit 2)^3) (arm _ => (lit 0)^4))^0" "e29 merged: the arms of the later declaration before the catch-all of the earlier"
-        d = same text (probe functions "type Fruit = Apple | Berry\nfn :: probe Fruit Int => Int\n      probe Apple n =  n\n      probe x n =  n + 1\n      probe Berry n =  2\n") "fn probe _ _ (l0 l1) locals 6 = (match [ (var l0)^1 (var l1)^2] (arm (Apple) l2 => (var l2)^3) (arm l3 l4 => (call _ + _ (var l4)^5 (lit 1)^6)^4) (arm (Berry) l5 => (lit 2)^7))^0" "e29 one declaration: a catch-all before a constructor stays where written"
-        e = same text (probe functions "type Fruit = Apple | Berry | Cherry\nfn :: probe Fruit Int => Int\n      probe Apple n =  1\n      probe x n =\n        | n > 0 => 0\nfn :: probe Fruit Int => Int\n      probe Berry n =  2\n") "fn probe _ _ (l0 l1) locals 6 = (match [ (var l0)^1 (var l1)^2] (arm (Apple) l2 => (lit 1)^3) (arm l3 l4 => (match [] (arm if (call _ > _ (var l4)^6 (lit 0)^7)^5 => (lit 0)^8))^4) (arm (Berry) l5 => (lit 2)^9))^0" "e29 merged: an arm with guards does not take every value"
+        a = same text (functions printed "probe [Int] => Int\nprobe [] =  0\nprobe (_:xs) =  1\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm [] => (lit 0)^2) (arm (_ : l1) => (lit 1)^3))^0" "e29 clauses at the level of the file, in the order written"
+        b = same text (functions printed "fn :: probe Int => Int\n      probe 0 =  1\nfn :: probe Int => Int\n      probe 1 =  2\n      probe n =  n\n") "fn probe _ (l0) locals 1 = (match [ (var l0)^1] (arm 0 => (lit 1)^2))^0" "e29 a signature written again with no constructor of its own is refused, and its clauses are no part of the function"
+        c = same text (functions printed "type Fruit = Apple | Berry | Cherry\nfn :: probe Fruit => Int\n      probe Apple =  1\n      probe _ =  0\nfn :: probe Fruit => Int\n      probe Berry =  2\n") "fn probe _ (l0) locals 1 = (match [ (var l0)^1] (arm (Apple) => (lit 1)^2) (arm (Berry) => (lit 2)^3) (arm _ => (lit 0)^4))^0" "e29 merged: the arms of the later declaration before the catch-all of the earlier"
+        d = same text (functions printed "type Fruit = Apple | Berry\nfn :: probe Fruit Int => Int\n      probe Apple n =  n\n      probe x n =  n + 1\n      probe Berry n =  2\n") "fn probe _ _ (l0 l1) locals 6 = (match [ (var l0)^1 (var l1)^2] (arm (Apple) l2 => (var l2)^3) (arm l3 l4 => (call _ + _ (var l4)^5 (lit 1)^6)^4) (arm (Berry) l5 => (lit 2)^7))^0" "e29 one declaration: a catch-all before a constructor stays where written"
+        e = same text (functions printed "type Fruit = Apple | Berry | Cherry\nfn :: probe Fruit Int => Int\n      probe Apple n =  1\n      probe x n =\n        | n > 0 => 0\nfn :: probe Fruit Int => Int\n      probe Berry n =  2\n") "fn probe _ _ (l0 l1) locals 6 = (match [ (var l0)^1 (var l1)^2] (arm (Apple) l2 => (lit 1)^3) (arm l3 l4 => (match [] (arm if (call _ > _ (var l4)^6 (lit 0)^7)^5 => (lit 0)^8))^4) (arm (Berry) l5 => (lit 2)^9))^0" "e29 merged: an arm with guards does not take every value"
         a + b + c + d + e
 
 -- Alternatives on a tuple written in place (FR-COMP-038 point 9).
@@ -637,10 +561,10 @@ fn :: e29 => Int
 fn :: e31 => Int
       e31 =
         on = "fn :: on (Int => Int) Int => Int\n      on f x =  f x\n"
-        a = same text (probe functions (on + "fn :: probe Int => Int\n      probe n =\n        k = double\n        k n\n")) "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (ref double _)^3 (apply (var l2)^5 (var l1)^6)^4)^2))^0" "e31 a name alone at the head of a row is the name as a value"
-        b = same text (probe functions (on + "fn :: probe Int => Int\n      probe n =  on (double) n\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call on _ _ (ref double _)^3 (var l1)^4)^2))^0" "e31 a name in parentheses in a hole is the name as a value"
-        c = same text (probe functions (on + "fn :: probe Int => Int\n      probe n =  on double n\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call on _ _ (call double _ (var l1)^4)^3)^2))^0" "e31 a name at the head of its call takes the item after it"
-        d = same text (probe functions (on + "fn :: probe Int => Int\n      probe n =  [n] map double -> list len\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call list len _ (call _ map _ (list (var l1)^5)^4 (ref double _)^6)^3)^2))^0" "e31 a name in a hole with nothing after it is the name as a value"
+        a = same text (functions printed (on + "fn :: probe Int => Int\n      probe n =\n        k = double\n        k n\n")) "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (ref double _)^3 (apply (var l2)^5 (var l1)^6)^4)^2))^0" "e31 a name alone at the head of a row is the name as a value"
+        b = same text (functions printed (on + "fn :: probe Int => Int\n      probe n =  on (double) n\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call on _ _ (ref double _)^3 (var l1)^4)^2))^0" "e31 a name in parentheses in a hole is the name as a value"
+        c = same text (functions printed (on + "fn :: probe Int => Int\n      probe n =  on double n\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call on _ _ (call double _ (var l1)^4)^3)^2))^0" "e31 a name at the head of its call takes the item after it"
+        d = same text (functions printed (on + "fn :: probe Int => Int\n      probe n =  [n] map double -> list len\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call list len _ (call _ map _ (list (var l1)^5)^4 (ref double _)^6)^3)^2))^0" "e31 a name in a hole with nothing after it is the name as a value"
         a + b + c + d
 
 -- A guard block covers every case: its last option is `otherwise` (FR-COMP-038 "Guards" 5 and
@@ -648,9 +572,9 @@ fn :: e31 => Int
 fn :: e32 => Int
       e32 =
         msg = "a guard block covers every case: end it with `| otherwise => result`; to go on to another case when a condition fails, write alternatives: `v ->` then `| pattern and condition => result` (FR-COMP-038)"
-        a = same text (probe diags "fn :: probe Int => Int\n      probe n =\n        | n < 10 => 1\n      probe n =  2\n") msg "e32 a guard block of a clause without otherwise is said"
-        b = same text (probe diags "fn :: probe Int => Int\n      probe n =  n ->\n        | k and k > 0 =>\n          | k < 10 => 1\n        | otherwise => 0\n") msg "e32 a guard block under an option without otherwise is said"
-        c = same text (probe diags "fn :: probe Int => Int\n      probe n =  n ->\n        | k and k > 0 =>\n          | k < 10 => 1\n          | otherwise => 2\n        | otherwise => 0\n") "" "e32 guard blocks that end with otherwise say nothing"
+        a = same text (diags printed "fn :: probe Int => Int\n      probe n =\n        | n < 10 => 1\n      probe n =  2\n") msg "e32 a guard block of a clause without otherwise is said"
+        b = same text (diags printed "fn :: probe Int => Int\n      probe n =  n ->\n        | k and k > 0 =>\n          | k < 10 => 1\n        | otherwise => 0\n") msg "e32 a guard block under an option without otherwise is said"
+        c = same text (diags printed "fn :: probe Int => Int\n      probe n =  n ->\n        | k and k > 0 =>\n          | k < 10 => 1\n          | otherwise => 2\n        | otherwise => 0\n") "" "e32 guard blocks that end with otherwise say nothing"
         a + b + c
 
 -- A word the grammar reads wherever it stands names nothing (`unbindable`): bound by a pattern,
@@ -659,21 +583,21 @@ fn :: e32 => Int
 fn :: e33 => Int
       e33 =
         kw = "' is a keyword and names nothing: write another word for "
-        a = same text (probe diags "fn :: probe Int => Int\n      probe n =\n        and = 4\n        n\n") ("'and" + kw + "the left of '='") "e33 a local spelled with an operator is said"
-        b = same text (probe diags "fn :: probe Int => Int\n      probe n =\n        mut otherwise = 1\n        n\n") ("'otherwise" + kw + "the left of '='") "e33 the word after mut is said"
-        c = same text (probe diags "fn :: probe Int => [Int]\n      probe n =  [n] map (or => 1)\n") ("'or" + kw + "a parameter") "e33 a parameter of a lambda is said"
-        d = same text (probe diags "fn :: probe Int => Int\n      probe xor =  1\n") ("'xor" + kw + "a pattern") "e33 a pattern of a clause is said"
-        e = same text (probe diags "fn :: probe Opt => Int\n      probe o =  o ->\n        | Has not => 1\n        | otherwise => 0\n") ("'not" + kw + "a pattern") "e33 a word inside the pattern of an option is said, `otherwise` alone takes every value"
-        f = same text (probe diags "fn :: probe Int => Int\n      probe notable =\n        mut order = notable\n        order\n") "" "e33 words that start with a keyword are names"
+        a = same text (diags printed "fn :: probe Int => Int\n      probe n =\n        and = 4\n        n\n") ("'and" + kw + "the left of '='") "e33 a local spelled with an operator is said"
+        b = same text (diags printed "fn :: probe Int => Int\n      probe n =\n        mut otherwise = 1\n        n\n") ("'otherwise" + kw + "the left of '='") "e33 the word after mut is said"
+        c = same text (diags printed "fn :: probe Int => [Int]\n      probe n =  [n] map (or => 1)\n") ("'or" + kw + "a parameter") "e33 a parameter of a lambda is said"
+        d = same text (diags printed "fn :: probe Int => Int\n      probe xor =  1\n") ("'xor" + kw + "a pattern") "e33 a pattern of a clause is said"
+        e = same text (diags printed "fn :: probe Opt => Int\n      probe o =  o ->\n        | Has not => 1\n        | otherwise => 0\n") ("'not" + kw + "a pattern") "e33 a word inside the pattern of an option is said, `otherwise` alone takes every value"
+        f = same text (diags printed "fn :: probe Int => Int\n      probe notable =\n        mut order = notable\n        order\n") "" "e33 words that start with a keyword are names"
         a + b + c + d + e + f
 
 -- The option every other value takes is `otherwise`, never `_` alone (FR-COMP-038 "Alternatives" 3):
 -- said at the option; `_` inside a pattern, or with a condition, matches as anywhere.
 fn :: e34 => Int
       e34 =
-        a = same text (probe diags "fn :: probe Opt => Int\n      probe o =  o ->\n        | Has _ => 1\n        | _ => 0\n") "the alternative that takes every other value is written `| otherwise => result`, not `| _ => result` (FR-COMP-038)" "e34 an option of `_` alone is said"
-        b = same text (probe diags "fn :: probe Int => Int\n      probe n =  n ->\n        | _ and n > 0 => 1\n        | otherwise => 0\n") "" "e34 `_` with a condition is a pattern"
-        c = same text (probe diags "fn :: probe Opt => Int\n      probe o =  o ->\n        | Has _ => 1\n        | otherwise => 0\n") "" "e34 `_` inside a pattern says nothing"
+        a = same text (diags printed "fn :: probe Opt => Int\n      probe o =  o ->\n        | Has _ => 1\n        | _ => 0\n") "the alternative that takes every other value is written `| otherwise => result`, not `| _ => result` (FR-COMP-038)" "e34 an option of `_` alone is said"
+        b = same text (diags printed "fn :: probe Int => Int\n      probe n =  n ->\n        | _ and n > 0 => 1\n        | otherwise => 0\n") "" "e34 `_` with a condition is a pattern"
+        c = same text (diags printed "fn :: probe Opt => Int\n      probe o =  o ->\n        | Has _ => 1\n        | otherwise => 0\n") "" "e34 `_` inside a pattern says nothing"
         a + b + c
 
 -- A value before a name that takes a value before its word is its first operand whatever follows
@@ -682,9 +606,9 @@ fn :: e34 => Int
 fn :: e35 => Int
       e35 =
         op = "op :: put Int into Int => Int\n      put a into b =  a + b\n"
-        a = same text (probe diags (op + "fn :: probe Int => Int\n      probe n =  n put 3 into\n")) "no name of the scope reads from 'put' here; the words of 'put _ into _' are all here: a name is read with its words in the order of its declaration and an operand at each `_`" "e35 the words of a name out of their places after a value are said"
-        b = same text (probe diags (op + "fn :: probe Int => Int\n      probe n =  n put into 3\n")) "" "e35 a value before the name with its words in place is its first operand"
-        c = same text (probe diags (op + "fn :: probe (Int => Int) => Int\n      probe f =  f (put 3 into)\n")) "" "e35 a reading of the name in parentheses is a value the value before it is applied to"
+        a = same text (diags printed (op + "fn :: probe Int => Int\n      probe n =  n put 3 into\n")) "no name of the scope reads from 'put' here; the words of 'put _ into _' are all here: a name is read with its words in the order of its declaration and an operand at each `_`" "e35 the words of a name out of their places after a value are said"
+        b = same text (diags printed (op + "fn :: probe Int => Int\n      probe n =  n put into 3\n")) "" "e35 a value before the name with its words in place is its first operand"
+        c = same text (diags printed (op + "fn :: probe (Int => Int) => Int\n      probe f =  f (put 3 into)\n")) "" "e35 a reading of the name in parentheses is a value the value before it is applied to"
         a + b + c
 
 -- A declaration written again joins the first when each of its clauses takes a constructor the
@@ -693,13 +617,13 @@ fn :: e35 => Int
 fn :: e36 => Int
       e36 =
         t = "type Shade = Dark | Light | Grey\nfn :: tone Shade => Int\n      tone Dark =  1\n      tone _ =  0\n"
-        a = same text (probe diags (t + "fn :: tone Shade => Int\n      tone Light =  2\n      tone Grey =  3\n")) "" "e36 clauses of constructors not named before join"
-        b = same text (probe diags (t + "fn :: tone Shade => Int\n      tone s =  5\n")) "duplicate function definition 'tone': a declaration written again joins the first when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)" "e36 a new local in a declaration written again is a duplicate"
-        c = same text (probe diags (t + "fn :: tone Shade => Int\n      tone Light =  2\n      tone Dark =  4\n")) "duplicate function definition 'tone': a declaration written again joins the first when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)" "e36 a constructor taken before is a duplicate, said once"
-        d = same text (probe diags "fn :: twice Int => Int\n      twice 0 =  0\nfn :: twice Int => Int\n      twice 1 =  2\n") "duplicate function definition 'twice': a declaration written again joins the first when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)" "e36 a literal in a declaration written again is a duplicate"
+        a = same text (diags printed (t + "fn :: tone Shade => Int\n      tone Light =  2\n      tone Grey =  3\n")) "" "e36 clauses of constructors not named before join"
+        b = same text (diags printed (t + "fn :: tone Shade => Int\n      tone s =  5\n")) "duplicate function definition 'tone': a declaration written again joins the first when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)" "e36 a new local in a declaration written again is a duplicate"
+        c = same text (diags printed (t + "fn :: tone Shade => Int\n      tone Light =  2\n      tone Dark =  4\n")) "duplicate function definition 'tone': a declaration written again joins the first when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)" "e36 a constructor taken before is a duplicate, said once"
+        d = same text (diags printed "fn :: twice Int => Int\n      twice 0 =  0\nfn :: twice Int => Int\n      twice 1 =  2\n") "duplicate function definition 'twice': a declaration written again joins the first when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)" "e36 a literal in a declaration written again is a duplicate"
         -- a declaration refused skips its own clauses only: the one after it still joins, and one that
         -- takes a constructor the refused one named is no duplicate (what it names is not taken)
-        e = same text (probe diags (t + "fn :: tone Shade => Int\n      tone Light =  2\n      tone s =  5\nfn :: tone Shade => Int\n      tone Light =  6\n      tone Grey =  7\n")) "duplicate function definition 'tone': a declaration written again joins the first when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)" "e36 a refused declaration skips its own clauses only"
+        e = same text (diags printed (t + "fn :: tone Shade => Int\n      tone Light =  2\n      tone s =  5\nfn :: tone Shade => Int\n      tone Light =  6\n      tone Grey =  7\n")) "duplicate function definition 'tone': a declaration written again joins the first when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)" "e36 a refused declaration skips its own clauses only"
         a + b + c + d + e
 
 -- The agent form (FR-COMP-009 points 1 and 7): the call of the row of its kind with the step as a
@@ -709,11 +633,11 @@ fn :: e36 => Int
 fn :: e43 => Int
       e43 =
         t = "fn :: step Int Int => Int\n      step s m =  s + m\nfn :: big step Int Int => Int\n      big step s m =  s * m\nfn :: agent twice Int => Int\n      agent twice n =  n + n\n"
-        a = same text (probe functions (t + "fn :: probe Int => Int\n      probe n =\n        a = agent step n + 1\n        stop a\n        0\n")) "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (call _ + _ (call agent (ref step _ _)^5 (var l1)^6)^4 (lit 1)^7)^3 (then (call stop _ (var l2)^10)^9 (lit 0)^11)^8)^2))^0" "e43 an agent of a step and a state of one row, which ends at the first mark"
-        b = same text (probe functions (t + "fn :: probe Int => Int\n      probe n =\n        a = agent big step (n, 1)\n        stop a\n        0\n")) "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (call agent (ref big step _ _)^4 (tuple (var l1)^6 (lit 1)^7)^5)^3 (then (call stop _ (var l2)^10)^9 (lit 0)^11)^8)^2))^0" "e43 the step is the longest name written whole"
-        c = same text (probe functions (t + "fn :: probe Int => Int\n      probe n =\n        a = agent sink step n, mailbox 4 block, drain 10\n        stop a\n        0\n")) "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (call agent_sink (ref step _ _)^4 (var l1)^5 (lit -4)^6 (lit 10)^7)^3 (then (call stop _ (var l2)^10)^9 (lit 0)^11)^8)^2))^0" "e43 a sink with its mailbox and its drain"
-        d = same text (probe functions (t + "fn :: probe Int => Int\n      probe n =  agent twice n\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call agent twice _ (var l1)^3)^2))^0" "e43 a name that begins with `agent` is the name"
-        e = same text (probe functions (t + "fn :: big or agent like Int => Int\n      big or agent like x =  x\nfn :: probe Int => Int\n      probe n =  big or agent like n\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call big or agent like _ (var l1)^3)^2))^0" "e43 a name with `agent` inside reads the words around it"
+        a = same text (functions printed (t + "fn :: probe Int => Int\n      probe n =\n        a = agent step n + 1\n        stop a\n        0\n")) "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (call _ + _ (call agent (ref step _ _)^5 (var l1)^6)^4 (lit 1)^7)^3 (then (call stop _ (var l2)^10)^9 (lit 0)^11)^8)^2))^0" "e43 an agent of a step and a state of one row, which ends at the first mark"
+        b = same text (functions printed (t + "fn :: probe Int => Int\n      probe n =\n        a = agent big step (n, 1)\n        stop a\n        0\n")) "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (call agent (ref big step _ _)^4 (tuple (var l1)^6 (lit 1)^7)^5)^3 (then (call stop _ (var l2)^10)^9 (lit 0)^11)^8)^2))^0" "e43 the step is the longest name written whole"
+        c = same text (functions printed (t + "fn :: probe Int => Int\n      probe n =\n        a = agent sink step n, mailbox 4 block, drain 10\n        stop a\n        0\n")) "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (call agent_sink (ref step _ _)^4 (var l1)^5 (lit -4)^6 (lit 10)^7)^3 (then (call stop _ (var l2)^10)^9 (lit 0)^11)^8)^2))^0" "e43 a sink with its mailbox and its drain"
+        d = same text (functions printed (t + "fn :: probe Int => Int\n      probe n =  agent twice n\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call agent twice _ (var l1)^3)^2))^0" "e43 a name that begins with `agent` is the name"
+        e = same text (functions printed (t + "fn :: big or agent like Int => Int\n      big or agent like x =  x\nfn :: probe Int => Int\n      probe n =  big or agent like n\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call big or agent like _ (var l1)^3)^2))^0" "e43 a name with `agent` inside reads the words around it"
         a + b + c + d + e
 
 -- A constructor two types of one tier share with as many words and other numbers of values is the
@@ -738,37 +662,37 @@ fn :: e53 => Int
 
 fn :: e52 => Int
       e52 =
-        a = same text (probe diags "fn :: probe net.Cfg => net.Cfg\n      probe h =  h with net.port = 9090\nmodule :: net\ntype Cfg = port: Int, host: String\n") "" "e52 a field with the word of its module"
-        b = same text (probe diags "type Cfg = port: Int, host: String\nfn :: probe Cfg => Cfg\n      probe h =  h with port = 9090\n") "" "e52 a field of the scope"
+        a = same text (diags printed "fn :: probe net.Cfg => net.Cfg\n      probe h =  h with net.port = 9090\nmodule :: net\ntype Cfg = port: Int, host: String\n") "" "e52 a field with the word of its module"
+        b = same text (diags printed "type Cfg = port: Int, host: String\nfn :: probe Cfg => Cfg\n      probe h =  h with port = 9090\n") "" "e52 a field of the scope"
         a + b
 
 fn :: e51 => Int
       e51 =
-        a = same text (probe diags "fn :: calc Int Int => Int\n      calc x y =\n        || x * x -> a\n        || a + y -> sum_sq\n        sum_sq\n") "" "e51 the name a line of `||` binds"
-        b = same text (probe diags "fn :: total Int Bool => Int\n      total a b =  a\nfn :: probe Int => Int\n      probe x =\n        total x True -> final_total\n        final_total + x\n") "" "e51 the name a `->` binds at the end of a line"
-        c = same text (probe diags "fn :: page_default_size => Int\n      page_default_size =  25\nfn :: probe => Int\n      probe =  page_default_size + 1\n") "" "e51 the word of the row of a clause"
-        d = same text (probe diags "fn :: first word String => String\n      first word s =  s\nfn :: two Int => Int Int\n      two x =  (x, x)\nfn :: probe Int => [Int]\n      probe x =\n        first_ty, rest2 = two x\n        [first_ty, rest2]\n") "" "e51 a name of a tuple whose first word begins a name of more words"
+        a = same text (diags printed "fn :: calc Int Int => Int\n      calc x y =\n        || x * x -> a\n        || a + y -> sum_sq\n        sum_sq\n") "" "e51 the name a line of `||` binds"
+        b = same text (diags printed "fn :: total Int Bool => Int\n      total a b =  a\nfn :: probe Int => Int\n      probe x =\n        total x True -> final_total\n        final_total + x\n") "" "e51 the name a `->` binds at the end of a line"
+        c = same text (diags printed "fn :: page_default_size => Int\n      page_default_size =  25\nfn :: probe => Int\n      probe =  page_default_size + 1\n") "" "e51 the word of the row of a clause"
+        d = same text (diags printed "fn :: first word String => String\n      first word s =  s\nfn :: two Int => Int Int\n      two x =  (x, x)\nfn :: probe Int => [Int]\n      probe x =\n        first_ty, rest2 = two x\n        [first_ty, rest2]\n") "" "e51 a name of a tuple whose first word begins a name of more words"
         a + b + c + d
 
 fn :: e50 => Int
       e50 =
-        a = same text (probe diags "arch :: mix Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]\n        mix a b =  a xor b\n        mix a b on x64 =  group as u8 (cpu aesenc (group as u64 a) (group as u64 b))\n") "" "e50 an instruction of two operands"
-        b = same text (probe diags "arch :: mix Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]\n        mix a b =  a xor b\n        mix a b on x64 =  group as u8 (cpu aesnc (group as u64 a) (group as u64 b))\n") "no name of the scope reads from 'cpu' here; 'aesnc' is no name of the scope and no local; after 'cpu' a name of the scope goes on with 'aesd', 'aesdec', 'aesdeclast', 'aese', 'aesenc', 'aesenclast', 'aesimc', 'aesmc', 'pclmulqdq', 'pmull', 'sha256h', 'sha256h2', 'sha256msg1', 'sha256msg2', 'sha256rnds2', 'sha256su0', 'sha256su1', not 'aesnc'" "e50 a name the table of instructions has not"
+        a = same text (diags printed "arch :: mix Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]\n        mix a b =  a xor b\n        mix a b on x64 =  group as u8 (cpu aesenc (group as u64 a) (group as u64 b))\n") "" "e50 an instruction of two operands"
+        b = same text (diags printed "arch :: mix Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]\n        mix a b =  a xor b\n        mix a b on x64 =  group as u8 (cpu aesnc (group as u64 a) (group as u64 b))\n") "no name of the scope reads from 'cpu' here; 'aesnc' is no name of the scope and no local; after 'cpu' a name of the scope goes on with 'aesd', 'aesdec', 'aesdeclast', 'aese', 'aesenc', 'aesenclast', 'aesimc', 'aesmc', 'pclmulqdq', 'pmull', 'sha256h', 'sha256h2', 'sha256msg1', 'sha256msg2', 'sha256rnds2', 'sha256su0', 'sha256su1', not 'aesnc'" "e50 a name the table of instructions has not"
         a + b
 
 fn :: e49 => Int
       e49 =
-        a = same text (probe diags "type One = Error String\ntype Two = Error Int String\nfn :: probe => Two\n      probe =  Error 7 \"locked\"\n") "" "e49 the constructor of two values in an expression"
-        b = same text (probe diags "type One = Error String\ntype Two = Error Int String\nfn :: probe Two => Int\n      probe (Error c m) =  c\n") "" "e49 the constructor of two values in a pattern"
-        c = same text (probe diags "type One = Error String\ntype Two = Error Int String\nfn :: probe => One\n      probe =  Error \"x\"\n") "" "e49 the constructor of one value"
+        a = same text (diags printed "type One = Error String\ntype Two = Error Int String\nfn :: probe => Two\n      probe =  Error 7 \"locked\"\n") "" "e49 the constructor of two values in an expression"
+        b = same text (diags printed "type One = Error String\ntype Two = Error Int String\nfn :: probe Two => Int\n      probe (Error c m) =  c\n") "" "e49 the constructor of two values in a pattern"
+        c = same text (diags printed "type One = Error String\ntype Two = Error Int String\nfn :: probe => One\n      probe =  Error \"x\"\n") "" "e49 the constructor of one value"
         a + b + c
 
 -- A selector takes places of a sequence by number: a place past the last is said at the group; a
 -- group of numbers after a value that holds no sequence is no selector.
 fn :: e48 => Int
       e48 =
-        a = same text (probe diags "fn :: two Int Int => Int\n      two (s) =  s(0 5)\n") "a selector takes places of the sequence by number, from 0 to 1: this sequence holds 2 values" "e48 a place past the last"
-        b = same text (probe diags "fn :: two Int Int => Int Int\n      two (s) =  s(1 0)\n") "" "e48 two places in another order"
+        a = same text (diags printed "fn :: two Int Int => Int\n      two (s) =  s(0 5)\n") "a selector takes places of the sequence by number, from 0 to 1: this sequence holds 2 values" "e48 a place past the last"
+        b = same text (diags printed "fn :: two Int Int => Int Int\n      two (s) =  s(1 0)\n") "" "e48 two places in another order"
         a + b
 
 -- Any letter writes a subscript (the owner, 2026-12-17); whether a word with `_` is a name or the
@@ -776,9 +700,9 @@ fn :: e48 => Int
 -- before the `_`, makes it a name.
 fn :: e47 => Int
       e47 =
-        a = same text (probe diags "fn :: probe Tensor[Int * 3] Tensor[Int * 3] => Int\n      probe t v =  t_p @ v_p\n") "" "e47 a contraction along any letter"
-        b = same text (probe diags "fn :: probe Int => Int\n      probe max_len =  max_len + 1\n") "" "e47 a parameter with `_` and letters is a name"
-        c = same text (probe diags "fn :: probe Int => Int\n      probe n =\n        r_ij = n + 1\n        r_ij\n") "" "e47 a binding whose base names no tensor is a name"
+        a = same text (diags printed "fn :: probe Tensor[Int * 3] Tensor[Int * 3] => Int\n      probe t v =  t_p @ v_p\n") "" "e47 a contraction along any letter"
+        b = same text (diags printed "fn :: probe Int => Int\n      probe max_len =  max_len + 1\n") "" "e47 a parameter with `_` and letters is a name"
+        c = same text (diags printed "fn :: probe Int => Int\n      probe n =\n        r_ij = n + 1\n        r_ij\n") "" "e47 a binding whose base names no tensor is a name"
         a + b + c
 
 -- A name of a farther tier whose words a nearer tier declares is not seen, whatever its template
@@ -790,12 +714,12 @@ fn :: e47 => Int
 fn :: e46 => Int
       e46 =
         own = "type Status = Done | Timeout Int\n"
-        a = same text (probe diags (own + "fn :: probe Int => Status\n      probe n =  Timeout n\n")) "" "e46 a constructor of the program hides the built-in of its words"
-        b = same text (probe diags (own + "fn :: probe Int => Timeout\n      probe n =  Timeout.Timeout\n")) "" "e46 the built-in written with its type is read"
-        c = same text (probe diags "type Ea = Er Int | Okk\ntype Eb = Er Int Int\nfn :: probe Int => Ea\n      probe n =  Er n\n") "" "e46 two templates of one tier: the one that reads every item (FR-COMP-005 point 1)"
-        d = same text (probe diags "type Pair = size: Int, name: String\nfn :: size Pair => Int\n      size (Pair n _) =  n * 10\nfn :: probe Pair => Int\n      probe p =  size p\n") "" "e46 a function is the name where a field has its words"
-        e = same text (probe diags "op :: Int over Int not Int or glow => Int\n      a over b not c or glow =  a + b + c\nfn :: probe Int => Int\n      probe over =  over over 3 not 4 or glow\n") "" "e46 a local that is a word and an operand gives one reading"
-        f = same text (probe diags "fn :: probe Int => String\n      probe n =  n ->\n        | 0 => \"z\"\n        | k =>\n          limit = 10\n            | k < limit => \"small\"\n            | otherwise => \"big\"\n") "" "e46 guards after a statement are inside its block"
+        a = same text (diags printed (own + "fn :: probe Int => Status\n      probe n =  Timeout n\n")) "" "e46 a constructor of the program hides the built-in of its words"
+        b = same text (diags printed (own + "fn :: probe Int => Timeout\n      probe n =  Timeout.Timeout\n")) "" "e46 the built-in written with its type is read"
+        c = same text (diags printed "type Ea = Er Int | Okk\ntype Eb = Er Int Int\nfn :: probe Int => Ea\n      probe n =  Er n\n") "" "e46 two templates of one tier: the one that reads every item (FR-COMP-005 point 1)"
+        d = same text (diags printed "type Pair = size: Int, name: String\nfn :: size Pair => Int\n      size (Pair n _) =  n * 10\nfn :: probe Pair => Int\n      probe p =  size p\n") "" "e46 a function is the name where a field has its words"
+        e = same text (diags printed "op :: Int over Int not Int or glow => Int\n      a over b not c or glow =  a + b + c\nfn :: probe Int => Int\n      probe over =  over over 3 not 4 or glow\n") "" "e46 a local that is a word and an operand gives one reading"
+        f = same text (diags printed "fn :: probe Int => String\n      probe n =  n ->\n        | 0 => \"z\"\n        | k =>\n          limit = 10\n            | k < limit => \"small\"\n            | otherwise => \"big\"\n") "" "e46 guards after a statement are inside its block"
         a + b + c + d + e + f
 
 -- `out` is the operator `_ out` of the registry (docs/lang/spec.md): after a value it is that call; a
@@ -803,8 +727,8 @@ fn :: e46 => Int
 fn :: e45 => Int
       e45 =
         t = "fn :: total out => Int\n      total out =  42\n"
-        a = same text (probe functions (t + "fn :: probe String => String\n      probe s =  s out\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call _ out (var l1)^3)^2))^0" "e45 a value and `out` is the call of `_ out`"
-        b = same text (probe functions (t + "fn :: probe Int => Int\n      probe n =  total out\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call total out)^2))^0" "e45 a declared name that ends with `out` is the name"
+        a = same text (functions printed (t + "fn :: probe String => String\n      probe s =  s out\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call _ out (var l1)^3)^2))^0" "e45 a value and `out` is the call of `_ out`"
+        b = same text (functions printed (t + "fn :: probe Int => Int\n      probe n =  total out\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call total out)^2))^0" "e45 a declared name that ends with `out` is the name"
         a + b
 
 -- A name before a word that begins no name is a value: the word is one of a template around them
@@ -812,9 +736,9 @@ fn :: e45 => Int
 fn :: e44 => Int
       e44 =
         t = "op :: A again (A => A) by (A => Int) => A\n      x again f by g =  f x\nfn :: inc Int => Int\n      inc x =  x + 1\nfn :: plus Int Int => Int\n      plus a b =  a + b\n"
-        a = same text (probe functions (t + "fn :: probe Int => Int\n      probe n =  n again inc by inc\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call _ again _ by _ (var l1)^3 (ref inc _)^4 (ref inc _)^5)^2))^0" "e44 the step and the size of an operator of two words are names given as values"
-        b = same text (probe functions (t + "fn :: probe Int => Int\n      probe n =  plus n 2 again inc by inc\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call _ again _ by _ (call <plus _ _ | _ plus _> (var l1)^4 (lit 2)^5)^3 (ref inc _)^6 (ref inc _)^7)^2))^0" "e44 the value of a call is the first operand of the operator after it"
-        c = same text (probe functions (t + "fn :: probe Int => Int\n      probe n =  plus inc n 4\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call <plus _ _ | _ plus _> (call inc _ (var l1)^4)^3 (lit 4)^5)^2))^0" "e44 a name followed by an operand still takes it"
+        a = same text (functions printed (t + "fn :: probe Int => Int\n      probe n =  n again inc by inc\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call _ again _ by _ (var l1)^3 (ref inc _)^4 (ref inc _)^5)^2))^0" "e44 the step and the size of an operator of two words are names given as values"
+        b = same text (functions printed (t + "fn :: probe Int => Int\n      probe n =  plus n 2 again inc by inc\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call _ again _ by _ (call <plus _ _ | _ plus _> (var l1)^4 (lit 2)^5)^3 (ref inc _)^6 (ref inc _)^7)^2))^0" "e44 the value of a call is the first operand of the operator after it"
+        c = same text (functions printed (t + "fn :: probe Int => Int\n      probe n =  plus inc n 4\n")) "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call <plus _ _ | _ plus _> (call inc _ (var l1)^4)^3 (lit 4)^5)^2))^0" "e44 a name followed by an operand still takes it"
         a + b + c
 
 -- A word in parentheses is never a word of a longer name (ADR-0031 rule 3): written after a word of
@@ -828,26 +752,26 @@ fn :: e37 => Int
 fn :: e38 => Int
       e38 =
         t = "type Gone = Gone Int\ntype Later = Timeout\nexpand type Later = Gone\nfn :: say Later => String\n      say Timeout =  \"late\"\n      say (Gone n) =  \"gone\"\n"
-        a = same text (probe diags (t + "fn :: probe Int => String\n      probe n =  say Timeout\n")) "" "e38 a value of the registry given where a union of it is wanted"
-        b = same text (probe diags (t + "fn :: probe Int => String\n      probe n =  say (Gone n)\n")) "" "e38 a constructor of the program whose type is a member"
+        a = same text (diags printed (t + "fn :: probe Int => String\n      probe n =  say Timeout\n")) "" "e38 a value of the registry given where a union of it is wanted"
+        b = same text (diags printed (t + "fn :: probe Int => String\n      probe n =  say (Gone n)\n")) "" "e38 a constructor of the program whose type is a member"
         a + b
 
 -- `a_i = e` writes the elements of `a` only when `e` reads elements (FR-COMP-031 point 16); given any
 -- other value it binds the name of its whole spelling, whatever the scope holds.
 fn :: e39 => Int
       e39 =
-        a = same text (probe functions "fn :: probe Int => Int\n      probe a =\n        a_i = 5\n        a_i + a\n") "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (indexed i (lit 5)^4)^3 (call _ + _ (by type l2 (read (var l2)^8 (kept runs i))^7 (var l2)^9)^6 (by type l2 (var l2)^11 (var l1)^12)^10)^5)^2))^0" "e39 a subscript given a plain value is a name"
-        b = same text (probe functions "fn :: probe Tensor[Int * 3] => Tensor[Int * 3]\n      probe a =\n        a_i = a_i + 1\n        a\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (then (write (var l1)^4 (kept runs i) (call _ + _ (read (var l1)^7 (kept runs i))^6 (lit 1)^8)^5)^3 (var l1)^9)^2))^0" "e39 a subscript given elements writes them"
-        c = same text (probe functions "fn :: probe Int => Int\n      probe a =\n        a_i = 1\n        a_j = 2\n        a\n") "fn probe _ (l0) locals 4 = (match [ (var l0)^1] (arm l1 => (let l2 (indexed i (lit 1)^4)^3 (let l3 (indexed j (lit 2)^7)^6 (by type l3 (var l3)^9 (by type l2 (var l2)^11 (var l1)^12)^10)^8)^5)^2))^0" "e39 the word of two names reads what it read before both when neither is a tensor"
-        d = same text (probe functions "fn :: probe Int => Int\n      probe n =\n        mut a = n\n        a_i = 1\n        a = 3\n        a\n") "fn probe _ (l0) locals 6 = (match [ (var l0)^1] (arm l1 => (let mut l2 (var l1)^3 (let l3 (indexed i (lit 1)^6)^5 (let l4 (lit 3)^8 (let l5 (by type l3 (var l4)^11 (done (set l2 (var l4)^14)^13)^12)^10 (then (by type l3 (tuple)^17 (tuple)^18)^16 (by nothing l5 (by type l3 (var l3)^21 (var l2)^22)^20 (var l5)^23)^19)^15)^9)^7)^4)^2))^0" "e39 a new value of a word bound with mut is its own where the name with letters is no tensor, and what the statement did is what its new local holds"
+        a = same text (functions printed "fn :: probe Int => Int\n      probe a =\n        a_i = 5\n        a_i + a\n") "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (indexed i (lit 5)^4)^3 (call _ + _ (by type l2 (read (var l2)^8 (kept runs i))^7 (var l2)^9)^6 (by type l2 (var l2)^11 (var l1)^12)^10)^5)^2))^0" "e39 a subscript given a plain value is a name"
+        b = same text (functions printed "fn :: probe Tensor[Int * 3] => Tensor[Int * 3]\n      probe a =\n        a_i = a_i + 1\n        a\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (then (write (var l1)^4 (kept runs i) (call _ + _ (read (var l1)^7 (kept runs i))^6 (lit 1)^8)^5)^3 (var l1)^9)^2))^0" "e39 a subscript given elements writes them"
+        c = same text (functions printed "fn :: probe Int => Int\n      probe a =\n        a_i = 1\n        a_j = 2\n        a\n") "fn probe _ (l0) locals 4 = (match [ (var l0)^1] (arm l1 => (let l2 (indexed i (lit 1)^4)^3 (let l3 (indexed j (lit 2)^7)^6 (by type l3 (var l3)^9 (by type l2 (var l2)^11 (var l1)^12)^10)^8)^5)^2))^0" "e39 the word of two names reads what it read before both when neither is a tensor"
+        d = same text (functions printed "fn :: probe Int => Int\n      probe n =\n        mut a = n\n        a_i = 1\n        a = 3\n        a\n") "fn probe _ (l0) locals 6 = (match [ (var l0)^1] (arm l1 => (let mut l2 (var l1)^3 (let l3 (indexed i (lit 1)^6)^5 (let l4 (lit 3)^8 (let l5 (by type l3 (var l4)^11 (done (set l2 (var l4)^14)^13)^12)^10 (then (by type l3 (tuple)^17 (tuple)^18)^16 (by nothing l5 (by type l3 (var l3)^21 (var l2)^22)^20 (var l5)^23)^19)^15)^9)^7)^4)^2))^0" "e39 a new value of a word bound with mut is its own where the name with letters is no tensor, and what the statement did is what its new local holds"
         a + b + c + d
 
 -- `Tensor[T * dims] with v`: the tensor and the type of its elements, the value and then the sizes
 -- (FR-COMP-020 point 6); no pattern.
 fn :: e40 => Int
       e40 =
-        a = same text (probe functions "fn :: probe Int => Tensor[Int * 3]\n      probe n =  Tensor[Int * 3] with n + 1\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (tensor filled Tensor[Int] (call _ + _ (var l1)^4 (lit 1)^5)^3 (lit 3)^6)^2))^0" "e40 a tensor made with the value of every element"
-        b = same text (probe diags "fn :: probe Tensor[Int * 3] => Int\n      probe (Tensor[Int * 3] with 1) =  0\n") "`with` stands where a pattern stands: a pattern is a word, `_`, a literal, a constructor and its parts, a tuple, a list, or `head : rest`" "e40 a tensor made with a value is no pattern"
+        a = same text (functions printed "fn :: probe Int => Tensor[Int * 3]\n      probe n =  Tensor[Int * 3] with n + 1\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (tensor filled Tensor[Int] (call _ + _ (var l1)^4 (lit 1)^5)^3 (lit 3)^6)^2))^0" "e40 a tensor made with the value of every element"
+        b = same text (diags printed "fn :: probe Tensor[Int * 3] => Int\n      probe (Tensor[Int * 3] with 1) =  0\n") "`with` stands where a pattern stands: a pattern is a word, `_`, a literal, a constructor and its parts, a tuple, a list, or `head : rest`" "e40 a tensor made with a value is no pattern"
         a + b
 
 -- `e as U8`: the value at that width, joined at the level of the products from the left
@@ -855,11 +779,11 @@ fn :: e40 => Int
 -- a name, and a local may be named `as` (docs/lang/spec.md, keywords and names).
 fn :: e41 => Int
       e41 =
-        a = same text (probe functions "fn :: probe Int => Int\n      probe a =  (a as U8) + 1\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call _ + _ (width U8 (var l1)^4)^3 (lit 1)^5)^2))^0" "e41 a"
-        b = same text (probe functions "fn :: probe Int Int => Int\n      probe a b =  a * b as U16 + a\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (call _ + _ (width U16 (call _ * _ (var l2)^6 (var l3)^7)^5)^4 (var l2)^8)^3))^0" "e41 b"
-        c = same text (probe diags "fn :: probe Int => Int\n      probe a =  a as U8 a\n") "a value stands after 'as' and its type: join the two with an operator, or write parentheses" "e41 c"
-        d = same text (probe diags "fn :: probe Int => Int\n      probe a =  a as 3\n") "no name of the scope reads from 'as' here" "e41 d"
-        e = same text (probe functions "fn :: probe [Int] => [Int]\n      probe (x:as) =  as\n") "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm (l1 : l2) => (var l2)^2))^0" "e41 e"
+        a = same text (functions printed "fn :: probe Int => Int\n      probe a =  (a as U8) + 1\n") "fn probe _ (l0) locals 2 = (match [ (var l0)^1] (arm l1 => (call _ + _ (width U8 (var l1)^4)^3 (lit 1)^5)^2))^0" "e41 a"
+        b = same text (functions printed "fn :: probe Int Int => Int\n      probe a b =  a * b as U16 + a\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (call _ + _ (width U16 (call _ * _ (var l2)^6 (var l3)^7)^5)^4 (var l2)^8)^3))^0" "e41 b"
+        c = same text (diags printed "fn :: probe Int => Int\n      probe a =  a as U8 a\n") "a value stands after 'as' and its type: join the two with an operator, or write parentheses" "e41 c"
+        d = same text (diags printed "fn :: probe Int => Int\n      probe a =  a as 3\n") "no name of the scope reads from 'as' here" "e41 d"
+        e = same text (functions printed "fn :: probe [Int] => [Int]\n      probe (x:as) =  as\n") "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm (l1 : l2) => (var l2)^2))^0" "e41 e"
         a + b + c + d + e
 
 -- What binds where: the left of `=` takes a name or a pattern of every value, so a literal there is
@@ -868,53 +792,62 @@ fn :: e41 => Int
 -- matched by `[]` and `(x:xs)`, and a list written whole is said once, its names still bound.
 fn :: e42 => Int
       e42 =
-        a = same text (probe diags "fn :: probe Int => Int\n      probe n =\n        4 = n\n        n\n") "'4' cannot be the left of '='" "e42 a literal left of ="
-        b = same text (probe diags "fn :: probe Int => Int\n      probe n =\n        a, 4 = (n, n)\n        a\n") "'4' cannot be the left of '='" "e42 a literal in the names left of ="
-        c = same text (probe diags "fn :: probe Int => Int\n      probe n =\n        (a, b) = (n, n)\n        a + b\n") "the names of a result of several values are bound without parentheses: write `a, b = e`, not `(a, b) = e` (ADR-0025)" "e42 names in parentheses left of ="
-        d = same text (probe functions "fn :: probe Int => Int\n      probe n =\n        a, b = (n, n)\n        a + b\n") "fn probe _ (l0) locals 4 = (match [ (var l0)^1] (arm l1 => (let (tuple l2 l3) (tuple (var l1)^4 (var l1)^5)^3 (call _ + _ (var l2)^7 (var l3)^8)^6)^2))^0" "e42 names without parentheses"
-        e = same text (probe diags "fn :: probe [Opt] => [Int]\n      probe xs =  xs map ((Has x) => x)\n") "a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | otherwise => ...)'; a function type '(A => B)' is written in a signature" "e42 a constructor as a lambda parameter"
-        f = same text (probe diags "fn :: probe Int => Int\n      probe n =  [n] fold ((() => 3)) 0\n") "zero-parameter lambda uses '(=> expr)', not '(() => expr)'" "e42 () as a lambda parameter"
-        g = same text (probe diags "fn :: probe [Int] => Int\n      probe [a, b] =  a + b\n      probe _ =  0\n") "'[' cannot be a pattern" "e42 a list written whole as a pattern, said once"
-        h = same text (probe diags "fn :: probe [[Int]] => [Int]\n      probe xs =  xs map ([a] => a)\n") "a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | otherwise => ...)'; a function type '(A => B)' is written in a signature" "e42 a list as a lambda parameter is the one fault said, its name bound"
-        k = same text (probe diags "fn :: probe [(Int, Int)] => [Int]\n      probe xs =  xs map ((a, _) => a)\n") "" "e42 a tuple of a name and _ as a lambda parameter"
-        m = same text (probe diags "fn :: probe [Int] => [Int]\n      probe xs =  xs map (Conn => 1)\n") "a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | otherwise => ...)'; a function type '(A => B)' is written in a signature" "e42 a capital word no constructor has, as a lambda parameter, is the fault of the lambda"
-        n = same text (probe diags "fn :: probe Opt => Int\n      probe (Has x -> Nope) =  0\n") "a pipe stands where a pattern stands: a pattern names the parts of a value, it gives none on" "e42 a pipe in a pattern"
-        p = same text (probe diags "fn :: probe Opt => Int\n      probe (1 2) =  0\n") "a pattern applies only a constructor to its parts: this follows a part that is no constructor" "e42 a part after one that is no constructor"
-        a + b + c + d + e + f + g + h + k + m + n + p
+        a = same text (diags printed "fn :: probe Int => Int\n      probe n =\n        4 = n\n        n\n") "'4' cannot be the left of '='" "e42 a literal left of ="
+        b = same text (diags printed "fn :: probe Int => Int\n      probe n =\n        a, 4 = (n, n)\n        a\n") "'4' cannot be the left of '='" "e42 a literal in the names left of ="
+        c = same text (diags printed "fn :: probe Int => Int\n      probe n =\n        (a, b) = (n, n)\n        a + b\n") "the names of a result of several values are bound without parentheses: write `a, b = e`, not `(a, b) = e` (ADR-0025)" "e42 names in parentheses left of ="
+        d = same text (functions printed "fn :: probe Int => Int\n      probe n =\n        a, b = (n, n)\n        a + b\n") "fn probe _ (l0) locals 4 = (match [ (var l0)^1] (arm l1 => (let (tuple l2 l3) (tuple (var l1)^4 (var l1)^5)^3 (call _ + _ (var l2)^7 (var l3)^8)^6)^2))^0" "e42 names without parentheses"
+        e = same text (diags printed "fn :: probe [Opt] => [Int]\n      probe xs =  xs map ((Has x) => x)\n") "a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | otherwise => ...)'; '(A => B)' is a type" "e42 a constructor as a lambda parameter"
+        f = same text (diags printed "fn :: probe Int => Int\n      probe n =  [n] fold ((() => 3)) 0\n") "zero-parameter lambda uses '(=> expr)', not '(() => expr)'" "e42 () as a lambda parameter"
+        g = same text (diags printed "fn :: probe [Int] => Int\n      probe [a, b] =  a + b\n      probe _ =  0\n") "'[' cannot be a pattern" "e42 a list written whole as a pattern, said once"
+        h = same text (diags printed "fn :: probe [[Int]] => [Int]\n      probe xs =  xs map ([a] => a)\n") "a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | otherwise => ...)'; '(A => B)' is a type" "e42 a list as a lambda parameter is the one fault said, its name bound"
+        k = same text (diags printed "fn :: probe [(Int, Int)] => [Int]\n      probe xs =  xs map ((a, _) => a)\n") "" "e42 a tuple of a name and _ as a lambda parameter"
+        m = same text (diags printed "fn :: probe [Int] => [Int]\n      probe xs =  xs map (Conn => 1)\n") "a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | otherwise => ...)'; '(A => B)' is a type" "e42 a capital word no constructor has, as a lambda parameter, is the fault of the lambda"
+        n = same text (diags printed "fn :: probe Opt => Int\n      probe (Has x -> Nope) =  0\n") "a pipe stands where a pattern stands: a pattern names the parts of a value, it gives none on" "e42 a pipe in a pattern"
+        p = same text (diags printed "fn :: probe Opt => Int\n      probe (1 2) =  0\n") "a pattern applies only a constructor to its parts: this follows a part that is no constructor" "e42 a part after one that is no constructor"
+        q = same text (diags printed "fn :: probe Opt => Int\n      probe (1 Has) =  0\n      probe _ =  1\n") "a constructor stands before its parts: 'Has' is written after a value" "e42 a constructor after its part, in a pattern"
+        r = same text (diags printed "fn :: probe (Opt, Int) => Int\n      probe (1 Has, _) =  0\n      probe _ =  1\n") "a constructor stands before its parts: 'Has' is written after a value" "e42 the same in a tuple"
+        s = same text (diags printed "fn :: probe [Opt] => Int\n      probe (1 Has : _) =  0\n      probe _ =  1\n") "a constructor stands before its parts: 'Has' is written after a value" "e42 the same at the head of a list"
+        t = same text (diags printed "fn :: probe Opt => Int\n      probe (Has 1) =  0\n      probe _ =  1\n") "" "e42 a constructor before its part, in a pattern"
+        u = same text (diags printed "fn :: probe => Opt\n      probe =  1 Has\n") "a constructor stands before its parts: 'Has' is written after a value" "e42 a constructor after its part, as a value"
+        v = same text (diags printed "fn :: probe Int => Opt\n      probe x =  x Has\n") "a constructor stands before its parts: 'Has' is written after a value" "e42 the same after a local"
+        w = same text (diags printed "fn :: probe => Opt\n      probe =  Has 1\n") "" "e42 a constructor before its part, as a value"
+        x = same text (diags printed "fn :: probe => Opt\n      probe =  1 -> Has\n") "" "e42 the value of a pipe is the first part of a constructor"
+        y = same text (diags printed "fn :: probe Opt => Int\n      probe (1 Nope) =  0\n      probe _ =  1\n") "a pattern applies only a constructor to its parts: this follows a part that is no constructor" "e42 a constructor with no parts after a part"
+        a + b + c + d + e + f + g + h + k + m + n + p + q + r + s + t + u + v + w + x + y
 
 fn :: e30 => Int
       e30 =
-        a = same text (probe functions "fn :: probe Bool Bool => Int\n      probe a b =  (a, b) ->\n        | (True, _) => 1\n        | (_, True) => 2\n        | _ => 3\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (match [ (var l2)^4 (var l3)^5] (arm (True) _ => (lit 1)^6) (arm _ (True) => (lit 2)^7) (arm _ _ => (lit 3)^8))^3))^0" "e30 a tuple patterns of its width and `_`: a match of the elements, no tuple"
-        b = same text (probe functions "fn :: probe Int Int => Int\n      probe a b =  (a, b) ->\n        | (0, _) => 1\n        | t => 2\n") "fn probe _ _ (l0 l1) locals 5 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (match [ (tuple (var l2)^5 (var l3)^6)^4] (arm (tuple 0 _) => (lit 1)^7) (arm l4 => (lit 2)^8))^3))^0" "e30 b an option that binds the whole tuple: the tuple is made"
-        c = same text (probe functions "fn :: probe Int Int => Int\n      probe a b =  (a, b) ->\n        | (0, _) => 1\n        | (_, _, _) => 2\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (match [ (tuple (var l2)^5 (var l3)^6)^4] (arm (tuple 0 _) => (lit 1)^7) (arm (tuple _ _ _) => (lit 2)^8))^3))^0" "e30 c an option of another width: no spread"
+        a = same text (functions printed "fn :: probe Bool Bool => Int\n      probe a b =  (a, b) ->\n        | (True, _) => 1\n        | (_, True) => 2\n        | _ => 3\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (match [ (var l2)^4 (var l3)^5] (arm (True) _ => (lit 1)^6) (arm _ (True) => (lit 2)^7) (arm _ _ => (lit 3)^8))^3))^0" "e30 a tuple patterns of its width and `_`: a match of the elements, no tuple"
+        b = same text (functions printed "fn :: probe Int Int => Int\n      probe a b =  (a, b) ->\n        | (0, _) => 1\n        | t => 2\n") "fn probe _ _ (l0 l1) locals 5 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (match [ (tuple (var l2)^5 (var l3)^6)^4] (arm (tuple 0 _) => (lit 1)^7) (arm l4 => (lit 2)^8))^3))^0" "e30 b an option that binds the whole tuple: the tuple is made"
+        c = same text (functions printed "fn :: probe Int Int => Int\n      probe a b =  (a, b) ->\n        | (0, _) => 1\n        | (_, _, _) => 2\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (match [ (tuple (var l2)^5 (var l3)^6)^4] (arm (tuple 0 _) => (lit 1)^7) (arm (tuple _ _ _) => (lit 2)^8))^3))^0" "e30 c an option of another width: no spread"
         a + b + c
 
 fn :: e26 => Int
       e26 =
-        a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Tensor[Int * 4] => Int\n      probe M V =  M_ij * V_j\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (call _ * _ (read (var l2)^5 (kept runs i) (kept runs j))^4 (read (var l3)^7 (kept runs j))^6)^3))^0" "e26 a parameter of one capital letter is a local its uses read, also as the word of a subscript"
-        b = same text (probe functions "fn :: probe Int => Int\n      probe n =\n        H = n + 1\n        H * 2\n") "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (call _ + _ (var l1)^4 (lit 1)^5)^3 (call _ * _ (var l2)^7 (lit 2)^8)^6)^2))^0" "e26 `H = e` binds a local of one capital letter, read after it"
-        c = same text (probe diags "fn :: probe Int => Int\n      probe n =\n        Hx = n + 1\n        0\n") "no constructor of the scope reads from 'Hx' with these parts: a name with a capital letter in a pattern is a constructor" "e26 a capital word of two letters or more is never a local"
-        d = same text (probe diags "fn :: probe Int => Int\n      probe n =  N + 1\n") "no name of the scope reads from 'N' here" "e26 a capital letter that no pattern bound is read by the scope, and said there"
+        a = same text (functions printed "fn :: probe Tensor[Int * 4 * 4] Tensor[Int * 4] => Int\n      probe M V =  M_ij * V_j\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (call _ * _ (read (var l2)^5 (kept runs i) (kept runs j))^4 (read (var l3)^7 (kept runs j))^6)^3))^0" "e26 a parameter of one capital letter is a local its uses read, also as the word of a subscript"
+        b = same text (functions printed "fn :: probe Int => Int\n      probe n =\n        H = n + 1\n        H * 2\n") "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (call _ + _ (var l1)^4 (lit 1)^5)^3 (call _ * _ (var l2)^7 (lit 2)^8)^6)^2))^0" "e26 `H = e` binds a local of one capital letter, read after it"
+        c = same text (diags printed "fn :: probe Int => Int\n      probe n =\n        Hx = n + 1\n        0\n") "no constructor of the scope reads from 'Hx' with these parts: a name with a capital letter in a pattern is a constructor" "e26 a capital word of two letters or more is never a local"
+        d = same text (diags printed "fn :: probe Int => Int\n      probe n =  N + 1\n") "no name of the scope reads from 'N' here" "e26 a capital letter that no pattern bound is read by the scope, and said there"
         a + b + c + d
 
 fn :: e25 => Int
       e25 =
-        a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m c =\n        r = m_(0..2, c)\n        w = m_(i=1..c,)\n        m_ij\n") "fn probe _ _ (l0 l1) locals 6 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (kept along range (lit 0)^6 (lit 2)^7) (named c (var l3)^8))^4 (let l5 (read (var l2)^11 (kept index i= range (lit 1)^12 (var l3)^13) (kept along))^10 (read (var l2)^15 (kept runs i) (kept runs j))^14)^9)^3))^0" "e25 a range, gone along; a letter bound to a range, running; letters written without parentheses, running: each a kept axis"
-        b = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m i =\n        r = m_(i,)\n        m_(, arg)\n") "fn probe _ _ (l0 l1) locals 5 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (named i (var l3)^6) (kept along))^4 (read (var l2)^8 (kept along) (kept arg))^7)^3))^0" "e25 a word of a place is a value, the index; a place left empty is the whole axis, gone along by a map; after `arg` the function of a map takes it"
-        f = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m c =  m_(.., arg 1..c)\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (read (var l2)^4 (kept along) (kept arg range (lit 1)^5 (var l3)^6))^3))^0" "e25 `..` alone is the whole axis; `arg` stands before a range"
-        g = same text (probe diags "fn :: probe Tensor[Int * 4 * 4] => Int\n      probe m =  m_(arg 3,)\n") "`arg` stands before a range or the whole dimension, which the function of a map takes: `m_(, arg) map f` (FR-COMP-010 point 3)" "e25 `arg` before a value, which fixes the axis, is said at the word"
-        e = same text (probe diags "fn :: probe Tensor[Int * 4 * 4] => Int\n      probe m =  m_(j,)\n") "" "e25 a letter alone in parentheses that no local or declaration gives is left to stage 6, which knows from the types whether the read stands under the algebra of indices (A158; FR-COMP-010 point 2)"
-        c = same text (probe diags "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m c =\n        r = m_(xy=0..2,)\n        w = m_(i=3,)\n        m_(..2,)\n") "the left side of `=` in a place of a subscript is one letter, the letter of its axis: `m_(i=a..b, k)`, `a_(i, j=j)` (FR-COMP-010 point 2) / a range of an axis is written with its two ends: `a..b` (FR-COMP-010 point 2)" "e25 a left side of `=` that is no letter is said once, its right side not read; a value at a letter is left to stage 6; a range without an end is said"
-        d = same text (probe diags "fn :: probe Int => Int\n      probe n =\n        0..n\n") "no name of the scope reads from '..' here" "e25 `..` outside a place of a subscript is a mark no operator reads"
+        a = same text (functions printed "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m c =\n        r = m_(0..2, c)\n        w = m_(i=1..c,)\n        m_ij\n") "fn probe _ _ (l0 l1) locals 6 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (kept along range (lit 0)^6 (lit 2)^7) (named c (var l3)^8))^4 (let l5 (read (var l2)^11 (kept index i= range (lit 1)^12 (var l3)^13) (kept along))^10 (read (var l2)^15 (kept runs i) (kept runs j))^14)^9)^3))^0" "e25 a range, gone along; a letter bound to a range, running; letters written without parentheses, running: each a kept axis"
+        b = same text (functions printed "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m i =\n        r = m_(i,)\n        m_(, arg)\n") "fn probe _ _ (l0 l1) locals 5 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (named i (var l3)^6) (kept along))^4 (read (var l2)^8 (kept along) (kept arg))^7)^3))^0" "e25 a word of a place is a value, the index; a place left empty is the whole axis, gone along by a map; after `arg` the function of a map takes it"
+        f = same text (functions printed "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m c =  m_(.., arg 1..c)\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (read (var l2)^4 (kept along) (kept arg range (lit 1)^5 (var l3)^6))^3))^0" "e25 `..` alone is the whole axis; `arg` stands before a range"
+        g = same text (diags printed "fn :: probe Tensor[Int * 4 * 4] => Int\n      probe m =  m_(arg 3,)\n") "`arg` stands before a range or the whole dimension, which the function of a map takes: `m_(, arg) map f` (FR-COMP-010 point 3)" "e25 `arg` before a value, which fixes the axis, is said at the word"
+        e = same text (diags printed "fn :: probe Tensor[Int * 4 * 4] => Int\n      probe m =  m_(j,)\n") "" "e25 a letter alone in parentheses that no local or declaration gives is left to stage 6, which knows from the types whether the read stands under the algebra of indices (A158; FR-COMP-010 point 2)"
+        c = same text (diags printed "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m c =\n        r = m_(xy=0..2,)\n        w = m_(i=3,)\n        m_(..2,)\n") "the left side of `=` in a place of a subscript is one letter, the letter of its axis: `m_(i=a..b, k)`, `a_(i, j=j)` (FR-COMP-010 point 2) / a range of an axis is written with its two ends: `a..b` (FR-COMP-010 point 2)" "e25 a left side of `=` that is no letter is said once, its right side not read; a value at a letter is left to stage 6; a range without an end is said"
+        d = same text (diags printed "fn :: probe Int => Int\n      probe n =\n        0..n\n") "no name of the scope reads from '..' here" "e25 `..` outside a place of a subscript is a mark no operator reads"
         a + b + c + d + e + f + g
 
 fn :: e24 => Int
       e24 =
-        a = same text (probe functions "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m i =\n        r = m_(i,)\n        c = m_(,i)\n        w = m_\n        m_(i, 2)\n") "fn probe _ _ (l0 l1) locals 7 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (named i (var l3)^6) (kept along))^4 (let l5 (read (var l2)^9 (kept along) (named i (var l3)^10))^8 (let l6 (read (var l2)^13)^12 (read (var l2)^15 (named i (var l3)^16) (lit 2)^17)^14)^11)^7)^3))^0" "e24 a row, a column, every element, an element: the axes of a read"
-        b = same text (probe functions "fn :: probe Tensor[Int * 4] Tensor[Int * 4] => Int\n      probe t c =\n        c_i = t_i * 2\n        t_(1) = 7\n        0\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (then (write (var l3)^5 (kept runs i) (call _ * _ (read (var l2)^8 (kept runs i))^7 (lit 2)^9)^6)^4 (then (write (var l2)^12 (lit 1)^13 (lit 7)^14)^11 (lit 0)^15)^10)^3))^0" "e24 a write along a letter of a tensor in scope, and a write of one element"
-        c = same text (probe functions "fn :: probe Int => Int\n      probe n =\n        msg_i = n + 1\n        msg_i * 2\n") "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (indexed i (call _ + _ (var l1)^5 (lit 1)^6)^4)^3 (call _ * _ (by type l2 (read (var l2)^10 (kept runs i))^9 (var l2)^11)^8 (lit 2)^12)^7)^2))^0" "e24 a name with the letters of a subscript and no tensor of its word is a name of its own"
-        d = same text (probe functions "fn :: probe Tensor[Int * 4] Int => Int\n      probe t i =\n        t_(0), t_(i) = (i, 1)\n        t_(0)\n") "fn probe _ _ (l0 l1) locals 6 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let (tuple l4 l5) (tuple (var l3)^5 (lit 1)^6)^4 (then (write (var l2)^9 (lit 0)^10 (var l4)^11)^8 (then (write (var l2)^14 (named i (var l3)^15) (var l5)^16)^13 (read (var l2)^18 (lit 0)^19)^17)^12)^7)^3))^0" "e24 places written by a tuple: each through a local at its place, after the binding"
-        e = same text (probe diags "fn :: probe Tensor[Int * 4] => Int\n      probe a =\n        mut a_i = a_i + 1\n        0\n") "'a_i = ...' writes the elements of the tensor 'a': `mut` binds a name, and a left side with an index writes the content of a tensor (FR-COMP-031 point 16)" "e24 `mut` before a subscript of a tensor in scope is said at the subscript"
+        a = same text (functions printed "fn :: probe Tensor[Int * 4 * 4] Int => Int\n      probe m i =\n        r = m_(i,)\n        c = m_(,i)\n        w = m_\n        m_(i, 2)\n") "fn probe _ _ (l0 l1) locals 7 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let l4 (read (var l2)^5 (named i (var l3)^6) (kept along))^4 (let l5 (read (var l2)^9 (kept along) (named i (var l3)^10))^8 (let l6 (read (var l2)^13)^12 (read (var l2)^15 (named i (var l3)^16) (lit 2)^17)^14)^11)^7)^3))^0" "e24 a row, a column, every element, an element: the axes of a read"
+        b = same text (functions printed "fn :: probe Tensor[Int * 4] Tensor[Int * 4] => Int\n      probe t c =\n        c_i = t_i * 2\n        t_(1) = 7\n        0\n") "fn probe _ _ (l0 l1) locals 4 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (then (write (var l3)^5 (kept runs i) (call _ * _ (read (var l2)^8 (kept runs i))^7 (lit 2)^9)^6)^4 (then (write (var l2)^12 (lit 1)^13 (lit 7)^14)^11 (lit 0)^15)^10)^3))^0" "e24 a write along a letter of a tensor in scope, and a write of one element"
+        c = same text (functions printed "fn :: probe Int => Int\n      probe n =\n        msg_i = n + 1\n        msg_i * 2\n") "fn probe _ (l0) locals 3 = (match [ (var l0)^1] (arm l1 => (let l2 (indexed i (call _ + _ (var l1)^5 (lit 1)^6)^4)^3 (call _ * _ (by type l2 (read (var l2)^10 (kept runs i))^9 (var l2)^11)^8 (lit 2)^12)^7)^2))^0" "e24 a name with the letters of a subscript and no tensor of its word is a name of its own"
+        d = same text (functions printed "fn :: probe Tensor[Int * 4] Int => Int\n      probe t i =\n        t_(0), t_(i) = (i, 1)\n        t_(0)\n") "fn probe _ _ (l0 l1) locals 6 = (match [ (var l0)^1 (var l1)^2] (arm l2 l3 => (let (tuple l4 l5) (tuple (var l3)^5 (lit 1)^6)^4 (then (write (var l2)^9 (lit 0)^10 (var l4)^11)^8 (then (write (var l2)^14 (named i (var l3)^15) (var l5)^16)^13 (read (var l2)^18 (lit 0)^19)^17)^12)^7)^3))^0" "e24 places written by a tuple: each through a local at its place, after the binding"
+        e = same text (diags printed "fn :: probe Tensor[Int * 4] => Int\n      probe a =\n        mut a_i = a_i + 1\n        0\n") "'a_i = ...' writes the elements of the tensor 'a': `mut` binds a name, and a left side with an index writes the content of a tensor (FR-COMP-031 point 16)" "e24 `mut` before a subscript of a tensor in scope is said at the subscript"
         a + b + c + d + e
 
 fn :: e7 => Int
@@ -932,7 +865,7 @@ fn :: read entries [String] (KeyMap String ()) => ()
       read entries (p:ps) done =  read entries ps (read entry p done)
 
 fn :: read entry String (KeyMap String ()) => KeyMap String ()
-      read entry path done =  (world read (disk world) path) ->
+      read entry path done =  (disk text path) ->
         | Some text => read project path text done
         | Nothing => missing entry path done
 
@@ -943,9 +876,9 @@ fn :: missing entry String (KeyMap String ()) => KeyMap String ()
 
 fn :: read project String String (KeyMap String ()) => KeyMap String ()
       read project path text done =
-        trees = value (load sources (disk world) (embedded text) path text)
+        trees = value (program files (disk world) path text)
         files = bare files trees
-        rl = rows of files trees
+        rl = value (rows of files trees)
         r = rln_rows rl
         sc = value (scopes of files r)
         sd = value (signatures of rl sc)
@@ -991,6 +924,31 @@ fn :: is internal Diag => Bool
         | otherwise => False
 
 
+-- The leaves of the reader that read one part, each alone.
+fn :: e54 => Int
+      e54 =
+        at = Span (File 1) 3 4
+        a = check ((value (literal at (LInt 3))) == (NExpr at 0 (NLit (LitInt 3))) and silent (literal at (LReal "1.5"))) "e54 a literal is a node of its value"
+        b = check ((value (literal at LMinInt)) == (NExpr at 0 NError) and (list len (sayings (literal at LMinInt))) == 1) "e54 the number that only a minus makes is said without one"
+        c = check ((value (literal pattern at (LRaw "x"))) == (NPat at (PLit (LitRaw "x"))) and (value (literal pattern at LMinInt)) == (NPat at (PError []))) "e54 a literal of a pattern, and the same number there"
+        none = binding at (no locals) ForPattern
+        wild = word pattern none "_" at
+        once = word pattern none "x" at
+        d = check (silent wild and (np_is (bound_pat (value wild))) == PWild) "e54 `_` binds nothing"
+        e = check (silent once and (np_is (bound_pat (value once))) == (PBind (Local (place key at)))) "e54 a word binds a local at its place"
+        twice = word pattern (bound_by (value once)) "x" at
+        f = check ((np_is (bound_pat (value twice))) == (PError []) and (list len (sayings twice)) == 1 and not (silent (word pattern none "or" at))) "e54 a word bound twice, and one of the language, are said"
+        marks = rows_marks (empty rows)
+        items = [SExpr at (SWord "w"), SExpr at (SLit (LInt 3))]
+        g = check ((value (head items [Word "w", Hole] items marks at)) == [SExpr at (SLit (LInt 3))] and silent (head items [Word "w", Hole] items marks at)) "e54 what stands in the holes of a template, in order"
+        h = check (not (silent (head items [Word "v", Hole] items marks at)) and not (silent (head items [Word "w", Hole, Hole] items marks at)) and not (silent (head items [Word "w"] items marks at))) "e54 another word, a parameter missing and one more are said"
+        i = check (((maybe list (env of (program of "double x"))) map (v => [Closed ["not"], Closed ["and"], Bare "and" False, Bare "double" False] map (x => spelled first (word operator first x [] v)))) == [["not", "", "and", ""]]) "e54 a word operator at the front that no name reads"
+        a + b + c + d + e + f + g + h + i
+
+fn :: spelled first (Maybe Operator) => String
+      spelled first (Some o) =  op_spelling o
+      spelled first Nothing =  ""
+
 fn :: main => ()
       main =  (cli args) ->
         | (_:"sources":paths) => read entries paths MapEmpty
@@ -999,6 +957,6 @@ fn :: main => ()
         | (_:"text":n:_) => echo (text of codes (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53
+          fails = e54 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53
           | fails == 0 => echo "[PASS] test reader compose"
           | otherwise => echo "[FAIL] test reader compose: {fails}"

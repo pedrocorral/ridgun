@@ -85,14 +85,37 @@ fn :: is meta Solve Type => Bool
         | TError => False
 
 -- Why two types must be one: which rule of 05 stated it, for the words of a diagnostic.
-type Why = AsArgument Int | AsGiven | AsResult | AsArm | AsElement | AsCondition | AsField | AsBound | AsPattern | AsApplied | AsWritten | AsSize | AsIndex | AsStored | AsLettered | AsSameName
+type Why = AsArgument Int
+         | AsGiven
+         | AsResult
+         | AsArm
+         | AsElement
+         | AsCondition
+         | AsField
+         | AsBound
+         | AsPattern
+         | AsApplied
+         | AsWritten
+         | AsSize
+         | AsIndex
+         | AsStored
+         | AsLettered
+         | AsSameName
+         | AsCompared
 
 -- A declaration a call may be, its signature made unknowns of the place that asks: the symbol, the
 -- types of its parameters, the type of a last parameter that takes all that follows, its result,
 -- what its variables became, and the set of the unknowns the registry gives one (`Sig`).
 -- The type of each operand the rest takes is in `cand_rests` when its variable is used nowhere
 -- else (each operand of `echo` has a type of its own), else the rest's type for each.
-type Candidate = cand_sym: Sym, cand_params: [Type], cand_rest: Maybe Type, cand_rests: [Type], cand_result: Type, cand_inst: [Inst], cand_sets: [(Type, [Type])]
+type Candidate =
+  cand_sym: Sym
+  cand_params: [Type]
+  cand_rest: Maybe Type
+  cand_rests: [Type]
+  cand_result: Type
+  cand_inst: [Inst]
+  cand_sets: [(Type, [Type])]
 
 -- The type of a candidate as a value: a function of its parameters, or its result when it has none.
 fn :: ref type Candidate => Type
@@ -156,7 +179,23 @@ type Asking = AskedCall | AskedOnElements | AskedPattern | AskedName
 -- other value. The text of a fault reads it, and no type.
 type Applied = CallGave [Sym] Int | ValueGave
 
-type Constraint = Eq Meta Type Type Why | In Meta Type [Type] | Elements Meta Type Type | Choose Meta [Candidate] [Meta] [Type] Type Fit | ChooseRef Meta [Candidate] Type | ChooseOf Meta Offer [Meta] [Type] Type | HasField Meta [Sym] Type Type (Maybe Meta) | Member Meta Type Type Place Why | Read Meta Access Sym Type Type [Index] Type | MakeAgent Meta Maker [Meta] [Type] Type Type | Answers Meta Meta Type Type Type | Apply Meta Applied Type [Meta] [Type] Type | Widen Meta Type Type Type | OnTensor Meta [Type] Fork | Regroup Meta Type Type Type | OnLetters Meta Bool [LetterReads] Type | Meet Meta Type [(Meta, Type)] Why
+type Constraint = Eq Meta Type Type Why
+                | In Meta Type [Type]
+                | Elements Meta Type Type
+                | Choose Meta [Candidate] [Meta] [Type] Type Fit
+                | ChooseRef Meta [Candidate] Type
+                | ChooseOf Meta Offer [Meta] [Type] Type
+                | HasField Meta [Sym] Type Type (Maybe Meta)
+                | Member Meta Type Type Place Why
+                | Read Meta Access Sym Type Type [Index] Type
+                | MakeAgent Meta Maker [Meta] [Type] Type Type
+                | Answers Meta Meta Type Type Type
+                | Apply Meta Applied Type [Meta] [Type] Type
+                | Widen Meta Type Type Type
+                | OnTensor Meta [Type] Fork
+                | Regroup Meta Type Type Type
+                | OnLetters Meta Bool [LetterReads] Type
+                | Meet Meta Type [(Meta, Type)] Why
 
 -- A constraint as it was posed: its number, which no other has, and what it asks. It is known by its number: woken by n
 -- unknowns, or waiting on them, it is met by that number each time and never read whole. Two that ask the same
@@ -192,22 +231,6 @@ type LetterReads = LettersAt [Int] Type | LettersOf Int [LetterReads]
 -- each letter that any of them has; each size met at a letter, once, in the order the reads are written.
 type LetterSizes = lz_longest: [Int], lz_letters: [Int], lz_sizes: [(Int, Dim)]
 
--- The letters of a read or a write, in the order they first stand: one that stands at two axes is one letter, which goes along the two together
--- (FR-COMP-031 point 17).
-fn :: letters once [Int] => [Int]
-      letters once ls =  once by ls (l => l) (l => l)
-
--- The place of letter r among the letters ls, when it is one of them (stages 5 and 7 read the axes of
--- the algebra of indices by it).
-fn :: letter place [Int] Int => Maybe Int
-      letter place ls r =  letter from ls r 0
-
-fn :: letter from [Int] Int Int => Maybe Int
-      letter from [] _ _ =  Nothing
-      letter from (l:more) r k =
-        | l == r => Some k
-        | otherwise => letter from more r (k + 1)
-
 -- What a map makes, as its call says it (`MapResult`): the last value so far, from a first of this
 -- type; a new tensor; the tensor it goes along, written where it lies.
 type MapMakes = MakesFold Type | MakesNew | MakesInPlace
@@ -219,7 +242,19 @@ type MapMakes = MakesFold Type | MakesNew | MakesInPlace
 -- axes kept of the collection are gone along (`Some`, when it is a subscript: each but those after
 -- `arg`; no axis, when it has none), the whole tensor the collection is read from, and the unknown of
 -- what the function gives.
-type MapForm = mf_sym: Sym, mf_cands: [Candidate], mf_argps: [Meta], mf_args: [Type], mf_res: Type, mf_makes: MapMakes, mf_over: Meta, mf_fn: Int, mf_takes: Type, mf_marks: Maybe [Bool], mf_whole: Type, mf_gives: Type
+type MapForm =
+  mf_sym: Sym
+  mf_cands: [Candidate]
+  mf_argps: [Meta]
+  mf_args: [Type]
+  mf_res: Type
+  mf_makes: MapMakes
+  mf_over: Meta
+  mf_fn: Int
+  mf_takes: Type
+  mf_marks: Maybe [Bool]
+  mf_whole: Type
+  mf_gives: Type
 
 -- An agent form: the kind of agent, the symbol of the form and the type symbol of what it makes.
 type Maker = mk_kind: AgentKind, mk_sym: Sym, mk_type: Sym
@@ -252,12 +287,35 @@ type Conversion = Inject [(Sym, Type)] Type | Drop | Spread | Packs Int Bool | S
 -- read of the shape of a type (`shape read`); what the reads under an operation on elements tell of its letters, by
 -- its node, once each has its type (`reads sized`); the types of agents; what is said where two built-in types meet; the candidate chosen for each place; the conversion of
 -- each place; the meaning written of each place that waited on whether a type is a tensor (True:
--- of a tensor); each place written, with its span and its type (`Site`); what was said; how many unknowns are
--- bound and how many choices, meanings and conversions were written: the measure of every loop of 11; how many constraints were
+-- of a tensor); each place written, with its span and its type (`Site`); what was said, by where it stands in its file; how many unknowns are
+-- bound and how many choices, meanings and conversions were written and things said: the measure of every loop of 11; how many constraints were
 -- posed, which numbers the next (`posed`). The
 -- unknowns bound to unknowns are a union-find (05, step 4): each root keeps the size of its set, and
 -- a smaller set joins a larger, so a chain from any unknown to its root has at most log n links.
-type Solve = sv_binds: MetaMap Type, sv_sizes: MetaMap Int, sv_dims: MetaMap Dim, sv_ranks: MetaMap Shape, sv_sets: MetaMap [Type], sv_waiting: MetaMap (MetaMap (KeyMap Int Posed)), sv_woken: Woken, sv_held: MetaMap (KeyMap Int Posed), sv_shaped: MetaMap (KeyMap Int Posed), sv_marked: MetaMap Bool, sv_reads: MetaMap [ShapeRead], sv_lettered: KeyMap Int LetterSizes, sv_agents: [Sym], sv_notes: [MetNote], sv_chosen: MetaMap Candidate, sv_converts: MetaMap Conversion, sv_meant: MetaMap Bool, sv_sites: MetaMap Site, sv_namer: Namer, sv_said: [Diag], sv_bound: Int, sv_picked: Int, sv_posed: Int
+type Solve =
+  sv_binds: MetaMap Type
+  sv_sizes: MetaMap Int
+  sv_dims: MetaMap Dim
+  sv_ranks: MetaMap Shape
+  sv_sets: MetaMap [Type]
+  sv_waiting: MetaMap (MetaMap (KeyMap Int Posed))
+  sv_woken: Woken
+  sv_held: MetaMap (KeyMap Int Posed)
+  sv_shaped: MetaMap (KeyMap Int Posed)
+  sv_marked: MetaMap Bool
+  sv_reads: MetaMap [ShapeRead]
+  sv_lettered: KeyMap Int LetterSizes
+  sv_agents: [Sym]
+  sv_notes: [MetNote]
+  sv_chosen: MetaMap Candidate
+  sv_converts: MetaMap Conversion
+  sv_meant: MetaMap Bool
+  sv_sites: MetaMap Site
+  sv_namer: Namer
+  sv_said: KeyMap Int [Diag]
+  sv_bound: Int
+  sv_picked: Int
+  sv_posed: Int
 
 -- What the registry says where a type of the symbol given meets one of the symbol asked (`type notes`).
 type MetNote = mno_given: Sym, mno_asked: Sym, mno_words: String
@@ -307,13 +365,14 @@ fn :: place node Meta => Int
 -- A type whose shape a constraint read, what it was then, and the type that was made of it.
 type ShapeRead = sr_type: Type, sr_then: Type, sr_made: Type
 
+-- The state of a group before its first equation.
 fn :: fresh solve [Sym] [MetNote] (MetaMap Site) Namer => Solve
-      fresh solve agents notes sp nm =  Solve no metas no metas no metas no metas no metas no metas (none woken) no metas no metas no metas no metas MapEmpty agents notes no metas no metas no metas sp nm [] 0 0 0
+      fresh solve agents notes sp nm =  Solve no metas no metas no metas no metas no metas no metas (none woken) no metas no metas no metas no metas MapEmpty agents notes no metas no metas no metas sp nm MapEmpty 0 0 0
 
 -- How much is settled: the unknowns bound, the choices made and the constraints set aside or
 -- said. It grows with each step that does work, so a loop on it ends.
 fn :: progress Solve => Int
-      progress s =  (sv_bound s) + (sv_picked s) + (list len (sv_said s))
+      progress s =  (sv_bound s) + (sv_picked s)
 
 -- The type an unknown is bound to, followed to its end; a type that is not an unknown, as it is.
 fn :: find Solve Type => Type
@@ -366,7 +425,6 @@ fn :: occurs Solve Meta Type => Bool
         | TVar _ => False
         | TLeftOut => False
         | TError => False
-
 
 -- Two types made one, or nothing when they cannot be: the six cases of 05, after `find` on both.
 -- Nothing is said here; `equate` says it.
@@ -528,11 +586,6 @@ fn :: mark carried Solve Meta Type => Solve
         | (TMeta n, Some asked) => s with sv_marked = meta put (sv_marked s) n (asked or (is asked s (TMeta n)))
         | otherwise => s
 
--- The common part of two sets of types; with no set on the other unknown, the first set.
-fn :: common sets [Type] (Maybe [Type]) => [Type]
-      common sets a Nothing =  a
-      common sets a (Some b) =  a filter (x => list any b (y => x == y))
-
 -- Whether a type of a set and a type had have the same head: the same type symbol, the same
 -- constructor of a type; a set holds the types a literal or an operand may be.
 fn :: same head Solve Type Type => Bool
@@ -578,7 +631,7 @@ fn :: one of set Solve Type Type => Bool
 -- the two types still hold are then of the error type: what rests on them was said here. Two types
 -- of which one holds the error type rest on a fault said before, and nothing more is said.
 -- What the two say of a shape and one of them does not is said of neither (`values meet`), and as
--- one of them may lose a shape later, the equation is noted and holds again at the end (`come lower`).
+-- one of them may lose a shape later, the equation is noted and holds again at the end (`shape noted`).
 fn :: equate Solve Meta Type Type Why => Solve
       equate s n a b why =
         | bears shape s a or bears shape s b => equated (values meet (shapes noted s [Eq n a b why]) a b) n a b why
@@ -738,6 +791,7 @@ fn :: meet shapes Solve Meeting Bool Bool Shape Shape => Shape Shape
         | MeetAsked and gives => (a, b)
         | MeetAsked => (a, second of pair (both shapes meet s False a b))
 
+-- Two shapes as each reads once they have met: size by size when both have a rank; a rank against any rank goes the way asked.
 fn :: both shapes meet Solve Bool Shape Shape => Shape Shape
       both shapes meet s gives a b =  (a, b) ->
         | (Ranked ds, Ranked es) and (list len ds) == (list len es) =>
@@ -808,34 +862,12 @@ fn :: forms differ Int Int => Bool
 fn :: rests on fault Solve [Type] => Bool
       rests on fault s ts =  list any ts (t => holds error (resolved s t))
 
-fn :: holds error Type => Bool
-      holds error t =  t ->
-        | TError => True
-        | TCon _ args => list any args (x => holds error x)
-        | TFun ps res => list any ([res] :: ps) (x => holds error x)
-        | TTuple ts => list any ts (x => holds error x)
-        | TTensor _ e _ => holds error e
-        | TVar _ => False
-        | TLeftOut => False
-        | TMeta _ => False
-
 -- The unknowns a type still holds, after what is bound.
 fn :: free metas Solve Type => [Meta]
       free metas s t =  (resolved s t) -> metas in
 
 fn :: metas in Type => [Meta]
       metas in t =  gathered [t] (x => inner types x) (x => meta here x)
-
--- The unknown a type is.
-fn :: meta here Type => [Meta]
-      meta here (TMeta m) =  [m]
-      meta here (TCon _ _) =  []
-      meta here (TFun _ _) =  []
-      meta here (TTuple _) =  []
-      meta here (TTensor _ _ _) =  []
-      meta here (TVar _) =  []
-      meta here TError =  []
-      meta here TLeftOut =  []
 
 -- The unknowns of a type joined with the error type are of the error type too: the fault was
 -- said where the error is, and nothing that rests on it is said again.
@@ -904,29 +936,35 @@ fn :: take woken Solve => [Posed] Solve
         | Some (cs, rest) => (once by (list reverse cs) (c => po_id c) (k => k), s with sv_woken = Woken [] rest)
         | Nothing => ([], s with sv_woken = none woken)
 
--- A diagnostic at the span of a place.
 -- A diagnostic at a place, said once: a constraint woken again says nothing new.
 fn :: said at Solve Meta String => Solve
-      said at s n text =
-        d = error at ErrType (place span s n) "" text
-        | list contains (sv_said s) d => s
-        | otherwise => s with sv_said = (sv_said s) :: [d]
+      said at s n text =  saying kept s (error at ErrType (place span s n) "" text)
+
+-- The solution with a diagnostic more, when it is not there yet: it is looked for among those of its place.
+fn :: saying kept Solve Diag => Solve
+      saying kept s d =
+        k = span_from (diag_span d)
+        | list contains (key map group (sv_said s) k) d => s
+        | otherwise => s with sv_said = key map grouped (sv_said s) k d, sv_picked = (sv_picked s) + 1
+
+-- What solving said, in the order of the places. Those of one place are in no order that is promised: the report orders them by their words.
+fn :: all said Solve => [Diag]
+      all said s =  flat ((key map pairs (sv_said s)) map (kd => second of pair kd))
 
 -- The span of a place: written for a node and a pattern; a place a node asks for has its node's.
 fn :: place span Solve Meta => Span
       place span s m =  (meta find (sv_sites s) m, m) ->
         | (Some st, _) => si_span st
         | (Nothing, Within n _ _) => place span s (At n 0)
-        | (Nothing, At _ _) => no span
-        | (Nothing, OfLocal _) => no span
-        | (Nothing, OfAlone _) => no span
+        | (Nothing, At _ _) => nowhere
+        | (Nothing, OfLocal _) => nowhere
+        | (Nothing, OfAlone _) => nowhere
 
-fn :: no span => Span
-      no span =  Span (File 0) 0 0
-
+-- What asked for two types to be one, as a diagnostic says it.
 fn :: why words Why => String
       why words (AsArgument k) =  "argument {k + 1}"
       why words AsGiven =  "the value given"
+      why words AsCompared =  "an operand of a comparison"
       why words AsResult =  "the result"
       why words AsArm =  "the arms of a choice"
       why words AsElement =  "the elements of a list"
@@ -940,9 +978,8 @@ fn :: why words Why => String
       why words AsSize =  "a size"
       why words AsIndex =  "an index"
       why words AsStored =  "the value written"
-      why words AsLettered =  "a read with letters, which is every element at once, as a tensor (FR-COMP-031 point 1: an element-wise expression holds reads with letters, numbers and the operators of its table, not a call of a function; a function on each element is `map`)"
+      why words AsLettered =  "a read with letters, which is every element at once, as a tensor (FR-COMP-031 point 1: such an expression holds reads, numbers and operators, no call; a function on each element is `map`)"
 
--- A type as the words of a diagnostic, each symbol by the name of its row.
 -- A type as a diagnostic writes it; an unknown that a set holds is written as the types it may be.
 fn :: type text Solve Type => String
       type text s t =  (resolved s t) ->
@@ -954,3 +991,12 @@ fn :: type text Solve Type => String
 fn :: texts of types Solve [Type] => String
       texts of types s ts =  str join (ts map (t => type text s t)) ", "
 
+-- The type each operand is wanted as by a candidate: its parameters, then the rest; one tuple of the
+-- parameters when one operand stands for several (`Spread`). Nothing when the count does not fit.
+fn :: operand types Candidate Int => Maybe [Type]
+      operand types c argc =
+        m = list len (cand_params c)
+        | argc == m => Some (cand_params c)
+        | (cand_rest c) != Nothing and argc > m => Some ((cand_params c) :: (cand_rests c))
+        | argc == 1 and m > 1 and (cand_rest c) == Nothing => Some [TTuple (cand_params c)]
+        | otherwise => Nothing

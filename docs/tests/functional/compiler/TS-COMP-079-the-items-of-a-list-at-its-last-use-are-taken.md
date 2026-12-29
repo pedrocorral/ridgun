@@ -10,6 +10,7 @@ automated_in:
   - tests/cases/lists/texts_of_a_list_at_its_last_use_go_through_every_round.ridgun
   - tests/cases/lists/a_round_that_takes_the_records_of_a_list_leaves_none_behind.ridgun
   - tests/cases/lists/a_list_that_another_value_holds_is_not_given_up.ridgun
+  - tests/cases/lists/a_list_let_go_lets_go_each_block_among_its_items.ridgun
   - tests/cases/lists/a_map_that_writes_where_it_reads_gives_what_one_that_does_not_gives.ridgun
   - tests/cases/runtime/small_blocks_that_wait_are_at_most_a_quarter.ridgun
   - tests/cases/perf/the_records_of_a_list_at_its_last_use_are_taken_by_each_round_over_it.ridgun
@@ -19,6 +20,9 @@ automated_in:
   - tests/runtime/run-range-rows.sh
   - tests/runtime/run-growth.sh
   - tests/runtime/run-instruction-counts.sh
+  - tests/cases/lists/a_list_made_from_an_item_of_a_list_leaves_the_item_as_it_was.ridgun
+  - tests/cases/lists/a_part_of_an_item_of_a_list_lent_is_changed_for_who_holds_the_list.ridgun
+  - tests/cases/lists/an_item_of_a_list_another_holds_is_kept_past_it.ridgun
 ---
 # TS-COMP-079 — The items of a list at its last use are taken by the round that reads them
 
@@ -40,6 +44,7 @@ A list held once, at its last use, gives each of its items to the round that rea
 | context | the functions of the runtime behind the six facts a row says of a range, on threads and on wasm32 | Half way lies between its two numbers, past 63 bits too; what is offered runs once; it has ended when `finish` returns; a page is opened with every byte as it was, beside a thread that writes it; a new block has its places and lets nothing go when they are written; it is the list it is given as. And what is asked of a list before its items are given up, of lists held once, twice, by a part, and past their first place. |
 | speed | n functions in a row, each giving its range on to the next | Every stage grows as the program. |
 | speed | a record in lists at their last use, and one in a list read again, on both generators of x86-64 | The instructions of each are held to a line; the second takes what it took before the rule. |
+| memory | a list let go by its last holder: 1 to 40 items, one of them a block, at each place; numbers, and a union of numbers, characters and texts | Each block is let go, wherever it lies among the groups of eight the walk asks at once. |
 
 ## Expected results (map to acceptance criteria)
 - AC-14 → all rows.

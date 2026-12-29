@@ -33,6 +33,8 @@
 --               a pick a shuffle; a conversion of widths the same bits; a cut a truncation; words
 --               given in sixteen lanes each put once into pieces of 16 bytes, joined by halves, one
 --               shuffle setting each lane, never a lane put past the first 16 bytes;
+--   loops:      a function with a loop over elements is written with the loop taken out of it for a target that has versions, and whole for
+--               one that has none, for a variant and for a version; what has no form is said beside the text;
 --   registers (16 R18, A186, FINDINGS E533): a group wider than the registers of its level held as
 --               its registers: an instruction in its form for one register, once for each; each
 --               register read and stored at its place; two groups joined and a row taken out of a
@@ -49,16 +51,20 @@
 --               tensors group run them).
 -- ============================================================
 
+import back.lir.compose
 import common.compose
 import common.map
+import common.diag
 import common.id
 import common.target
 import common.repr
 import common.builtins
 import middle.lower.mir
 import back.lir.lir
+import back.lir.hoisting
 import back.gen.symbols
 import back.gen.llvm
+import back.gen.compose
 import back.runtime.entries
 
 fn :: assert true Bool String => Int
@@ -79,18 +85,18 @@ fn :: seen at String String Int => Int
 -- A table of entries: 3, `str_len`, one operand, one word given; and 4, `number_boxed`, the same and it keeps the registers of
 -- who calls it.
 fn :: one entry => Entries
-      one entry =  Entries (key map put (key map put MapEmpty 3 (EntryRow "str_len" [HolderLeft] False (Some EntryWord) LeavesChanged)) 4 (EntryRow "number_boxed" [HolderLeft] False (Some EntryWord) LeavesKept)) 0
+      one entry =  table of rows (key map put (key map put ([CpuWord, IndexOutside] fold (acc c => key map put acc (place of call c) (entry row c)) MapEmpty) 3 (EntryRow "str_len" [HolderLeft] False (Some EntryWord) LeavesChanged)) 4 (EntryRow "number_boxed" [HolderLeft] False (Some EntryWord) LeavesKept))
 
 fn :: fn named Int => LinkName
       fn named k =  FnLink (OfSym (Sym k))
 
 -- One function as text, as a module of it alone says it.
 fn :: fn text CallWidths Int LlFn => String
-      fn text cw origin f =  fn scoped (Some OnX64) cw origin (fn scopes f) f
+      fn text cw origin f =  fn scoped (one entry) (Some OnX64) cw origin (fn scopes f) f
 
 -- A function of the program of two parameters and four slots.
 fn :: written fn [LStmt] => String
-      written fn body =  fn text (CallWidths (tg_part_bits (linux x86)) MapEmpty) 0 (ll function (one entry) Nothing (tg_part_bits (linux x86)) (LFn (fn named 7) 2 4 MapEmpty MapEmpty body Nothing [] []))
+      written fn body =  fn text (CallWidths (tg_part_bits (linux x86)) MapEmpty) 0 (ll function (one entry) Nothing (tg_part_bits (linux x86)) (housed (one entry) ByLlvm (LFn (fn named 7) 2 4 MapEmpty MapEmpty body Nothing [] [])))
 
 fn :: statements checked => Int
       statements checked =
@@ -113,24 +119,29 @@ fn :: statements checked => Int
         e25 = assert true ((str contains others "load atomic i64, ptr %g") and (str contains others " monotonic, align 8") and not (str contains changing "atomic")) "a word other threads write is read as one, which LLVM moves over no branch, and no other word is"
         wrote = written fn [Store (LAddr (FromSlot 0) 16) (Imm 5), Return (Imm 1)]
         e9 = assert true ((str contains wrote "store i64 5, ptr %g") and (str contains wrote ", i64 16")) "a word is written 16 bytes after its address"
-        rt = written fn [CallRt 3 [FromSlot 0] (Some 2), Return (FromSlot 2)]
+        rt = written fn [CallRt (EntryAt 3) [FromSlot 0] (Some 2), Return (FromSlot 2)]
         e10 = assert true (str contains rt "= call i64 @rg_str_len(i64 %v") "a call of the runtime is C, by the symbol of its entry"
         last = written fn [TailTo (fn named 8) [FromSlot 1, Imm 7]]
         e11 = assert true ((str contains last ("= tail call tailcc i64 @" + (symbol of link (fn named 8)) + "(i64 %v")) and (str contains last ", i64 7)")) "a call in the last place is a tail call of the same convention"
         halt = written fn [Trap 0]
         e12 = assert true ((str contains halt "call void @llvm.trap()") and (str contains halt "unreachable")) "a stop traps"
-        stepped = written fn [Set 2 (LoadElem (ElemWord 4 False) (LAddr (FromSlot 0) 8) (FromSlot 1) AnyBlock), Set 3 (LoadElem (ElemWord 4 False) (LAddr (FromSlot 0) 8) (Imm 0) AnyBlock), Return (FromSlot 0)]
+        stepped = written fn [Set 2 (LoadElem (ElemWord 4 False) (LAddr (FromSlot 0) 8) (FromSlot 1) (any block)), Set 3 (LoadElem (ElemWord 4 False) (LAddr (FromSlot 0) 8) (Imm 0) (any block)), Return (FromSlot 0)]
         e13 = assert true ((str contains stepped "getelementptr inbounds i32, ptr %g") and (str contains stepped ", i64 %v")) "an element at an index is a step of elements of its kind from the address (16 R14)"
         e14 = assert true ((str contains stepped "%p0 = alloca ptr") and (str contains stepped "load ptr, ptr %p0") and (times in stepped "inttoptr" == 1)) "the address of the data is made a pointer once, where its slot is set, and no read turns a number into an address (16 R14)"
         e15 = assert true (str contains stepped "getelementptr inbounds i8, ptr %g") "an element at index 0 is the address itself"
-        scoped = written fn [Set 2 (LoadElem (ElemWord 8 False) (LAddr (FromSlot 0) 0) (FromSlot 1) (BesideMade 5)), StoreElem (ElemWord 8 False) (LAddr (FromSlot 1) 0) (FromSlot 2) (FromSlot 2) (MadeBy 5), Return (FromSlot 2)]
-        e16 = assert true ((str contains scoped ", !noalias !2") and (str contains scoped ", !alias.scope !2") and (str contains scoped ("!1 = distinct !" + (char from code 123) + "!1, !0" + (char from code 125))) and (str contains scoped ("!2 = !" + (char from code 123) + "!1" + (char from code 125)))) "the block a loop makes is a scope of LLVM: its elements in it, the reads beside it not (16 R9)"
+        word = ElemWord 8 False
+        read = (r => Set 2 (LoadElem word (LAddr (FromSlot 0) 0) (FromSlot 1) r))
+        put = (r => StoreElem word (LAddr (FromSlot 1) 0) (FromSlot 2) (FromSlot 2) r)
+        turning = (l ss => Repeat (LLabel l) (ss :: [Return (FromSlot 2)]))
+        braced = (x => "!" + (in braces x))
+        scoped = written fn [turning 1 [read (Reach Nothing [5]), put (Reach (Some 5) [])]]
+        e16 = assert true ((str contains scoped (", !noalias " + (braced "!1"))) and (str contains scoped (", !alias.scope " + (braced "!1"))) and (str contains scoped ("!1 = distinct " + (braced "!1, !0"))) and (times in scoped "scope.decl(metadata" == 1)) "the block an output writes is a scope of LLVM that begins once, before the loop: its elements in it, the reads beside it not (16 R9)"
         e17 = assert true ((not (str contains stepped "!noalias")) and (not (str contains stepped "!alias.scope")) and (not (str contains stepped "distinct"))) "an element of any block says nothing of scopes"
-        loose = written fn [Set 2 (LoadElem (ElemWord 8 False) (LAddr (FromSlot 0) 0) (FromSlot 1) (MadeBy 6)), StoreElem (ElemWord 8 False) (LAddr (FromSlot 1) 0) (FromSlot 2) (FromSlot 2) (MadeBy 5), Return (FromSlot 2)]
-        e18 = assert true ((str contains loose ", !alias.scope !2") and (str contains loose ", !alias.scope !4") and (str contains loose "!3 = distinct !") and (not (str contains loose "!5"))) "two loops are two scopes, numbered in the order they are met"
-        e19 = assert true ((reach meta 7 none placed (BesideMade 5)) == "" and (reach meta 7 none placed AnyBlock) == "") "an element beside a block that is no scope of the function says nothing of it"
+        both = written fn [turning 1 [read (Reach Nothing [5, 6]), put (Reach (Some 5) [6]), put (Reach (Some 6) [5])]]
+        e18 = assert true ((str contains both (", !noalias " + (braced "!1, !2"))) and (str contains both (", !alias.scope " + (braced "!1") + ", !noalias " + (braced "!2"))) and (str contains both (", !alias.scope " + (braced "!2") + ", !noalias " + (braced "!1"))) and (str contains both ("scope.decl(metadata " + (braced "!1") + ")")) and (str contains both ("scope.decl(metadata " + (braced "!2") + ")"))) "two outputs of a loop are two scopes, each apart from the other, and each begins by an instruction of its own: LLVM refuses one that names two"
+        e19 = assert true (not (str contains (written fn [read (Reach Nothing [5]), put (Reach (Some 5) []), Return (FromSlot 2)]) "alias")) "outside a loop nothing is said: no place is before every round of what holds them"
         s0 = FromSlot 0
-        boxed = [CallRt 4 [s0] (Some 2)]
+        boxed = [CallRt (EntryAt 4) [s0] (Some 2)]
         summed = written fn [SetOr 2 SumOf s0 (FromSlot 1) boxed, Return (FromSlot 2)]
         e20 = assert true ((str contains summed ", !prof !0") and (times in summed "!prof" == 1) and (str contains summed "= call preserve_mostcc i64 @rg_number_boxed(i64 %v")) "a sum says that few do not fit, and calls the entry for them by the rule of its row"
         early = written fn [If (Cond IsEq s0 (Imm 1)) [Aside [Trap 0]] [], Return s0]
@@ -142,15 +153,44 @@ fn :: statements checked => Int
         e23 = assert true (times in left ", !prof !0" == 2) "a jump to where what stands aside starts is a way few take, from each test that goes there"
         plain = written fn [Block (LLabel 2) [If (Cond IsEq s0 (Imm 0)) [Leave (LLabel 2)] [], Store (LAddr s0 0) (Imm 1)], Return s0]
         e24 = assert true (not (str contains plain "!prof")) "a jump to straight code is not"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + (scopes begin)
+
+-- Where the scopes of a function begin: at the innermost `Repeat` that holds every element that names them.
+fn :: scopes begin => Int
+      scopes begin =
+        put = (k r => Set k (LoadElem ElemReal (LAddr (FromSlot 0) 0) (FromSlot 1) r))
+        inner = Repeat (LLabel 2) [put 2 (Reach Nothing [5]), put 3 (Reach (Some 5) [])]
+        g1 = assert true ((key map pairs (scopes opened [Repeat (LLabel 1) [inner]])) == [(2, [5])]) "a loop in the rounds of another begins its scope in each round"
+        g2 = assert true ((key map pairs (scopes opened [Repeat (LLabel 1) [put 4 (Reach Nothing [5]), inner]])) == [(1, [5])]) "a read before the inner loop is of the same loop: the scope begins before both"
+        g3 = assert true ((key map pairs (scopes opened [put 4 (Reach Nothing [5]), inner])) == []) "one that stands in no loop leaves the scope with no place to begin"
+        g4 = assert true ((key map pairs (scopes opened [Block (LLabel 3) [inner], Repeat (LLabel 4) [put 2 (Reach Nothing [7, 8]), put 3 (Reach (Some 7) [8]), put 3 (Reach (Some 8) [7])]])) == [(2, [5]), (4, [7, 8])]) "each loop begins its own"
+        g1 + g2 + g3 + g4
+
+-- The text of every kind of name (03 par. 8): what stage 10 makes of a function is its symbol and what it is; one function with both choices has
+-- four names for them and no two alike; an entry is spelled as the object of the runtime spells it, and one the table has not is no name of it.
+fn :: names checked => Int
+      names checked =
+        own = fn named 7
+        sym = symbol of link own
+        shown = (names => names map (n => symbol text (one entry) n))
+        a = assert true ((shown [OfLink own, OfOption (AtLevel own 3), OfOption (PortableOf own)]) == [sym, sym + ".v3", sym + ".portable"]) "a function, its form for a level and the one every processor runs"
+        both = shown [ChoiceOf own AmongVariants, ChosenOf own AmongVariants, ChoiceOf own AmongLevels, ChosenOf own AmongLevels]
+        b = assert true (both == [sym + ".variants.choose", sym + ".variants.chosen", sym + ".levels.choose", sym + ".levels.chosen"]) "two choices of one function are apart: {both}"
+        c = assert true ((shown [OfEntry (EntryAt 3), OfEntry (EntryAt 9)]) == ["rg_str_len", "rg_entry9"]) "an entry by the text of its row, and one that is not there by its number: {shown [OfEntry (EntryAt 3), OfEntry (EntryAt 9)]}"
+        d = assert true ((shown [ProgramStart, MarkRows]) == ["rg_program_main", "rg_fn_marks"]) "the start and the words of marks"
+        a + b + c + d
+
+-- The module of some functions, their loops taken out and their slots in homes.
+fn :: ll held LlWhole [LFn] [LinkData] => LlModule
+      ll held wh fs data =  ll module wh (fs map (f => function housed wh f)) data
 
 fn :: module checked => Int
       module checked =
-        f = LFn (fn named 7) 1 2 MapEmpty MapEmpty [CallRt 3 [FromSlot 0] (Some 1), CallRt 3 [FromSlot 1] (Some 1), CallFn (fn named 9) [FromSlot 1] (Some 1), Return (FromSlot 1)] Nothing [] []
+        f = LFn (fn named 7) 1 2 MapEmpty MapEmpty [CallRt (EntryAt 3) [FromSlot 0] (Some 1), CallRt (EntryAt 3) [FromSlot 1] (Some 1), CallFn (fn named 9) [FromSlot 1] (Some 1), Return (FromSlot 1)] Nothing [] []
         g = LFn (fn named 9) 1 1 MapEmpty MapEmpty [Return (FromSlot 0)] Nothing [] []
-        ir = module text (ll module (whole told (one entry) (linux x86) (Words [f, g] [])) [f, g] [])
+        ir = module text (ll held (whole told (one entry) (linux x86) (Words [f, g] [])) [f, g] [])
         untold = LFn (fn named 9) 1 1 MapEmpty MapEmpty [Fault "a word is lost", Return (FromSlot 0)] Nothing [] []
-        saying = module faults (ll module (whole told (one entry) (linux x86) (Words [untold] [])) [untold] [])
+        saying = module faults (ll held (whole told (one entry) (linux x86) (Words [untold] [])) [untold] [])
         ewrong = assert true (list len saying == 1 and str contains (str join saying "") "a word is lost") "a statement that says what is wrong with its function is a fault of the module: {str join saying "; "}"
         e1 = assert true ((times in ir "declare i64 @rg_str_len(") == 1) "an entry called twice is declared once"
         e2 = assert true ((times in ir ("declare tailcc i64 @" + (symbol of link (fn named 9)) + "(")) == 0) "a function the module defines is not declared"
@@ -160,17 +200,23 @@ fn :: module checked => Int
         begin = fn text (CallWidths (tg_part_bits (linux x86)) MapEmpty) 0 (program start (fn named 7) [])
         e5 = assert true ((str contains begin "define i64 @rg_program_main() nounwind") and (str contains begin ("tail call tailcc i64 @" + (symbol of link (fn named 7)) + "()"))) "the start the runtime calls is C and calls main"
         wh = whole told (one entry) (linux x86) (Words [f, g] [])
-        apart = module text (start held wh (ll module wh [] []) (fn named 7) ["ways"])
-        beside = module text (start held wh (ll module wh [f, g] []) (fn named 7) [])
-        e6 = assert true (((times in apart ("declare tailcc i64 @" + (symbol of link (fn named 7)) + "(")) == 1) and ((times in apart ("declare i64 @" + (choice symbol "ways") + "(")) == 1) and ((times in apart "define i64 @rg_program_main()") == 1)) "the start in a module of its own declares main and the choices the other parts hold, each once"
+        apart = module text (start held wh (ll held wh [] []) (fn named 7) [(fn named 8, AmongLevels)])
+        beside = module text (start held wh (ll held wh [f, g] []) (fn named 7) [])
+        e6 = assert true (((times in apart ("declare tailcc i64 @" + (symbol of link (fn named 7)) + "(")) == 1) and ((times in apart ("declare i64 @" + (symbol of link (fn named 8)) + ".levels.choose" + "(")) == 1) and ((times in apart "define i64 @rg_program_main()") == 1)) "the start in a module of its own declares main and the choices the other parts hold, each once"
         e7 = assert true (((times in beside ("declare tailcc i64 @" + (symbol of link (fn named 7)) + "(")) == 0) and ((times in beside "define i64 @rg_program_main()") == 1)) "the start beside main declares no main"
-        h = LFn (fn named 7) 2 3 MapEmpty MapEmpty [SetOr 2 SumOf (FromSlot 0) (FromSlot 1) [CallRt 4 [FromSlot 0] (Some 2)], Return (FromSlot 2)] Nothing [] []
-        summed = module text (ll module (whole told (one entry) (linux x86) (Words [h] [])) [h] [])
+        h = LFn (fn named 7) 2 3 MapEmpty MapEmpty [SetOr 2 SumOf (FromSlot 0) (FromSlot 1) [CallRt (EntryAt 4) [FromSlot 0] (Some 2)], Return (FromSlot 2)] Nothing [] []
+        summed = module text (ll held (whole told (one entry) (linux x86) (Words [h] [])) [h] [])
         e8 = assert true ((times in summed "declare preserve_mostcc i64 @rg_number_boxed(" == 1) and (times in summed "branch_weights" == 2) and (str contains summed ", i32 1, i32 2000") and (str contains summed ", i32 2000, i32 1")) "an entry that keeps the registers is declared so, and the module says once what a rare way is, first or second"
         stored = (t => pool item data (0, PoolText t))
         e9 = assert true (((["", "a", "eight by", "nine byte"] map (t => str len (ld_bytes (stored t)))) == [0, 8, 8, 16]) and ((ld_words (stored "a")) == [WordIs immortal bit, WordIs text heap tag, WordIs 1])) "the data of a text holds the whole of its last word, and its length is that of the text"
-        e10 = assert true (str contains (data text (stored "eight")) ("[8 x i8] c" + (char from code 34) + "eight" + (char from code 92) + "00" + (char from code 92) + "00" + (char from code 92) + "00" + (char from code 34))) "what stands after the last byte is zeros"
-        ewrong + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10
+        pooled = pool data (Words [] [(3, PoolText "a"), (8, PoolText "eight by")])
+        e11 = assert true (pooled == [pool item data (3, PoolText "a"), pool item data (8, PoolText "eight by")] and pool data (Words [] []) == []) "each value of the pool is a datum of its own number, in the order given"
+        e10 = assert true (str contains (data text (one entry) (stored "eight")) ("[8 x i8] c" + (char from code 34) + "eight" + (char from code 92) + "00" + (char from code 92) + "00" + (char from code 92) + "00" + (char from code 34))) "what stands after the last byte is zeros"
+        placed = LFn (fn named 9) 1 2 MapEmpty MapEmpty [Set 1 RecordHere, Return (FromSlot 1)] Nothing [] []
+        whose = ll held (whole told (one entry) (linux x86) (Words [placed] [])) [placed] []
+        nobody = module faults (whose with llm_processor = Nothing)
+        e12 = assert true (module faults whose == [] and list len nobody == 1 and str contains (str join nobody "") "the target names no processor") "the record of the thread has no form for a target with no processor, and that is a fault of the module: {str join nobody "; "}"
+        ewrong + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12
 
 -- The number of the row of the registry spelled w.
 fn :: row spelled String => Int
@@ -195,7 +241,7 @@ fn :: variants checked => Int
         g = LFn (fn named 8) 1 2 MapEmpty MapEmpty [Return (FromSlot 0)] Nothing [] []
         polyprod = variant fn 8 0 OnX64 1 (on lanes (row spelled "cpu_pclmulqdq") [Imm 17])
         fs = [f, aes, bare, g, polyprod]
-        ir = module text (ll module (whole told (one entry) (linux x86) (Words fs [])) fs [])
+        ir = module text (ll held (whole told (one entry) (linux x86) (Words fs [])) fs [])
         e1 = assert true ((str contains ir ("define tailcc i64 @" + sym + ".portable(i64 %a0)")) and (str contains ir ("define tailcc i64 @" + sym + "(i64 %a0)"))) "the portable definition has its own symbol and the symbol is the choice"
         e2 = assert true ((str contains ir "@rg_cpu_word(i64 0)") and (str contains ir "@rg_cpu_word(i64 1)") and (str contains ir "33554432")) "the choice reads word 0 (variants may run) and word 1 for the bit of AES-NI (25)"
         e3 = assert true (((times in ir ("define tailcc i64 @" + (symbol of link (lfn_name aes)) + "(")) == 1) and ((times in ir ("define tailcc i64 @" + (symbol of link (lfn_name bare)) + "(")) == 1)) "each variant is written once, under its own symbol (stage 8 left only those the target runs, 16 R18)"
@@ -203,27 +249,47 @@ fn :: variants checked => Int
         e5 = assert true ((str contains ir "= call <2 x i64> @llvm.x86.aesni.aesenc(<2 x i64> %v") and ((times in ir "declare <2 x i64> @llvm.x86.aesni.aesenc(<2 x i64>, <2 x i64>)") == 1) and (not (str contains ir "rg_cpu_aesenc"))) "the instruction is the intrinsic that names it, on the vectors of its lanes, declared once, and no entry"
         e6 = assert true ((seen first ir (kept address (symbol of link (lfn_name aes)))) < (seen first ir (kept address (symbol of link (lfn_name bare)))) and (seen first ir (kept address (symbol of link (lfn_name bare)))) < (seen first ir (kept address (sym + ".portable")))) "the variants are tried in the order written, the portable definition last"
         e7 = assert true ((str contains ir ", i8 17)") and (not (str contains ir "switch i64")) and (str contains ir "declare <2 x i64> @llvm.x86.pclmulqdq(<2 x i64>, <2 x i64>, i8)")) "an immediate is the number written in the source, as an i8"
-        nowhere = module text (ll module (whole told (one entry) (wasi wasm) (Words [f, g] [])) [f, g] [])
+        nowhere = module text (ll held (whole told (one entry) (wasi wasm) (Words [f, g] [])) [f, g] [])
         e8 = assert true ((not (str contains nowhere ".portable")) and (not (str contains nowhere "rg_cpu_word")) and (str contains nowhere ("define tailcc i64 @" + sym + "(i64 %a0)"))) "a target with no processor gets no variant from stage 8 and writes no choice: the function is its portable definition"
         opened = seen first ir ("define tailcc i64 @" + (symbol of link (lfn_name aes)) + "(")
         defn = str slice ir opened (seen first ir ("define tailcc i64 @" + (symbol of link (lfn_name bare)) + "("))
         e9 = assert true ((not (str contains defn "call i64 @")) and (str contains defn "%l1 = alloca <2 x i64>, align 16") and (str contains defn "load <2 x i64>, ptr %h") and (str contains defn "store <2 x i64> %x")) "the variant reads its group as one vector, stores the lanes of the instruction as one, and calls nothing of the runtime"
         e10 = assert true (str contains ir (", 9" + (char from code 10))) "a variant of an instruction whose feature a level holds needs that level (pclmul, level 3)"
-        under = str slice ir (seen first ir ("define tailcc i64 @" + sym + "(i64 %a0)")) (seen first ir ("define i64 @" + sym + ".portable.choose()"))
-        e11 = assert true ((str contains under ("load i64, ptr ")) and (str contains under ("@" + sym + ".portable.chosen")) and (str contains under "tail call tailcc i64 %q") and (not (str contains under "rg_cpu_word"))) "a call of the symbol reads the address the start chose from its slot and calls it, with no call of the runtime (06)"
-        e12 = assert true ((str contains ir ("@" + sym + ".portable.chosen = internal global i64 0, align 8")) and (str contains ir ("define i64 @" + sym + ".portable.choose()"))) "the choice is a word of the module and a function that fills it"
-        started = fn text (CallWidths (tg_part_bits (linux x86)) MapEmpty) 0 (program start (fn named 9) [sym + ".portable"])
-        e13 = assert true ((seen first started ("call i64 @" + sym + ".portable.choose()")) < (seen first started ("tail call tailcc i64 @" + (symbol of link (fn named 9)) + "()"))) "the start makes the choice before it calls main"
+        under = str slice ir (seen first ir ("define tailcc i64 @" + sym + "(i64 %a0)")) (seen first ir ("define i64 @" + sym + ".variants.choose()"))
+        e11 = assert true ((str contains under ("load i64, ptr ")) and (str contains under ("@" + sym + ".variants.chosen")) and (str contains under "tail call tailcc i64 %q") and (not (str contains under "rg_cpu_word"))) "a call of the symbol reads the address the start chose from its slot and calls it, with no call of the runtime (06)"
+        e12 = assert true ((str contains ir ("@" + sym + ".variants.chosen = internal global i64 0, align 8")) and (str contains ir ("define i64 @" + sym + ".variants.choose()"))) "the choice is a word of the module and a function that fills it"
+        started = fn text (CallWidths (tg_part_bits (linux x86)) MapEmpty) 0 (program start (fn named 9) [(fn named 7, AmongVariants)])
+        e13 = assert true ((seen first started ("call i64 @" + sym + ".variants.choose()")) < (seen first started ("tail call tailcc i64 @" + (symbol of link (fn named 9)) + "()"))) "the start makes the choice before it calls main"
         held = [FeatureMask 0 9, FeatureMask 1 33554432]
         ver = LFn (FnLink (VersionOf (OfSym (Sym 9)) held)) 1 4 MapEmpty (key map put (key map put MapEmpty 1 (ElemWord 8 False, 2)) 2 (ElemWord 8 False, 2)) (on lanes (row spelled "cpu_aesenc") []) Nothing [] []
-        vir = module text (ll module (whole told (one entry) (linux x86) (Words [ver] [])) [ver] [])
+        vir = module text (ll held (whole told (one entry) (linux x86) (Words [ver] [])) [ver] [])
         e14 = assert true ((str contains vir "\"target-features\"=\"") and (str contains vir "+aes") and (str contains vir "+avx2") and (not (str contains vir "+avx512f")) and (not (str contains vir ".choose()")) and (str contains vir "@llvm.x86.aesni.aesenc(") and (not (str contains vir ("@llvm.trap()" + (char from code 10) + "  unreachable")))) "a version of a round is written once, told the features of the widest level its set holds (3, not 4) and of the instruction opened in it, which it writes as the instruction of the target's processor, never a trap (16 R18)"
         wide = [FeatureMask 0 17, FeatureMask 1 33554432, FeatureMask 2 2199023255552]
         zmm = LFn (FnLink (VersionOf (OfSym (Sym 9)) wide)) 1 4 MapEmpty (key map put (key map put MapEmpty 1 (ElemWord 8 False, 8)) 2 (ElemWord 8 False, 8)) (on lanes (row spelled "cpu_aesenc") []) Nothing [] []
-        zir = module text (ll module (whole told (one entry) (linux x86) (Words [zmm] [])) [zmm] [])
+        zir = module text (ll held (whole told (one entry) (linux x86) (Words [zmm] [])) [zmm] [])
         e15 = assert true ((str contains zir "@llvm.x86.aesni.aesenc.512(<8 x i64>") and (str contains zir "+vaes") and (str contains zir "+aes") and (str contains zir "+avx512f") and (not (str contains zir "@llvm.x86.aesni.aesenc(<2 x i64>"))) "aesenc on eight lanes of 64 bits, four groups, is the form of VAES of 512 bits, and the version that holds it is told VAES, AES-NI and level 4 (FR-COMP-034 point 6)"
         e16 = assert true ((instruction at OnX64 (row spelled "cpu_aesenc") 48) == Nothing and (instruction at OnX64 (row spelled "cpu_sha256rnds2") 32) == Nothing and ((instruction at OnX64 (row spelled "cpu_aesenc") 16) -> | Some i => (instr_code i) == "aesni.aesenc" and (instr_lanes i) == 2 | Nothing => False)) "an instruction on its own groups is itself; on three groups, or a form it does not list (sha256rnds2 on two), none"
         e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16
+
+-- How many functions are made of one with a loop over the elements of a tensor, by its name and its target.
+fn :: pieces of LinkName RTarget => Int
+      pieces of l tg =
+        body = [Block (LLabel 0) [Repeat (LLabel 1) [If (Cond IsBelow (FromSlot 1) (Imm 9)) [] [Leave (LLabel 0)], Set 2 (LoadElem (ElemWord 8 False) (LAddr (FromSlot 0) 0) (FromSlot 1) (any block)), Set 1 (Op Add (FromSlot 1) (FromSlot 2)), Again (LLabel 1)]], Return (FromSlot 1)]
+        f = LFn l 2 3 MapEmpty MapEmpty body Nothing [] []
+        wh = whole told (one entry) tg (Words [f] [])
+        e = assert true ((loops stay wh f) == ((ap_loops (loops taken wh f)) == [])) "a function is written as one when its loops stay in it"
+        (list len (ap_loops (loops taken wh f))) + e
+
+fn :: loops checked => Int
+      loops checked =
+        asked = FnLink (VersionOf (OfSym (Sym 9)) [FeatureMask 0 9])
+        told = [pieces of (fn named 7) (linux x86), pieces of (fn named 7) (wasi wasm), pieces of asked (linux x86)]
+        e1 = assert true (told == [1, 0, 0]) "a loop is taken out for a target with versions, and not for one without, nor from what is a version: {told}"
+        lone = LFn (fn named 7) 1 1 MapEmpty MapEmpty [Fault "a word is lost", Return (FromSlot 0)] Nothing [] []
+        wh = whole told (one entry) (linux x86) (Words [lone] [])
+        made, says = parted (module written (ll held wh [lone] []))
+        e2 = assert true (list len says == 1 and list every (maybe list made) (w => str contains (ptw_text w) "a word is lost")) "what has no form is said, and the text shows it where it stands: {says map (d => diag_text d)}"
+        e1 + e2
 
 -- The text that keeps the address of function s in the slot of a choice.
 fn :: kept address String => String
@@ -248,7 +314,7 @@ fn :: lanes checked => Int
         e1 = assert true ((str contains read "%l1 = alloca <4 x i32>, align 16") and (str contains read "= load <4 x i32>, ptr %h") and (str contains read "store <4 x i32> %x") and (str contains read ", i64 16")) "a slot of lanes is an alloca of its vector type; a row is read as one vector and stored as one"
         added = lanes fn [Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0]), Set 2 (OnLanes (LanesEach SAdd) [FromSlot 1, FromSlot 1]), Set 3 (OnLanes (LanesEach SRotr) [FromSlot 2, Imm 7])]
         e2 = assert true ((str contains added "= add <4 x i32> %v") and (str contains added "@llvm.fshr.v4i32(<4 x i32> %v") and (str contains added "shufflevector <4 x i32> %si")) "a row of the table on the vectors; a rotation is the funnel shift; a word is put in every lane"
-        ir = module text (ll module (whole told (one entry) (linux x86) (Words [] [])) [LFn (fn named 7) 1 4 MapEmpty (key map put (key map put MapEmpty 1 (ElemWord 4 False, 4)) 2 (ElemWord 4 False, 4)) [Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0]), Set 2 (OnLanes (LanesEach SRotr) [FromSlot 1, Imm 7]), Set 1 (OnLanes (LanesEach SRotr) [FromSlot 2, Imm 3]), Return (FromSlot 0)] Nothing [] []] [])
+        ir = module text (ll held (whole told (one entry) (linux x86) (Words [] [])) [LFn (fn named 7) 1 4 MapEmpty (key map put (key map put MapEmpty 1 (ElemWord 4 False, 4)) 2 (ElemWord 4 False, 4)) [Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0]), Set 2 (OnLanes (LanesEach SRotr) [FromSlot 1, Imm 7]), Set 1 (OnLanes (LanesEach SRotr) [FromSlot 2, Imm 3]), Return (FromSlot 0)] Nothing [] []] [])
         e3 = assert true ((times in ir "declare <4 x i32> @llvm.fshr.v4i32(<4 x i32>, <4 x i32>, <4 x i32>)") == 1) "the funnel shift on vectors is declared once"
         high = lanes fn [Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0]), Set 2 (OnLanes (LanesEach SMulHi) [FromSlot 1, FromSlot 1])]
         e4 = assert true ((str contains high "extractelement <4 x i32> %v") and (str contains high "insertelement <4 x i32> %pc") and (str contains high "shufflevector <4 x i32> %pc") and (str contains high "mul i64")) "a row LLVM has no operation on vectors for is written lane by lane"
@@ -299,7 +365,7 @@ fn :: crossing checked => Int
         e2 = assert true ((str contains called "<4 x i32> @{sym}(<4 x i32> %v") and (str contains called "store <4 x i32> %r") and (not (str contains called "i64 @{sym}("))) "a call hands a slot of lanes as a vector and keeps the vector it gives back in the slot of lanes of its value"
         tailed = fn text (CallWidths (tg_part_bits (linux x86)) MapEmpty) 0 (ll function (one entry) Nothing (tg_part_bits (linux x86)) tail)
         e3 = assert true ((str contains tailed "tail call ") and (str contains tailed "<4 x i32> @{sym}(<4 x i32> %v") and (str contains tailed "ret <4 x i32> %r")) "a call in the last place gives back the vector of the function that makes it"
-        ir = module text (ll module (whole told (one entry) (linux x86) (Words [op, caller] [])) [caller] [])
+        ir = module text (ll held (whole told (one entry) (linux x86) (Words [op, caller] [])) [caller] [])
         e4 = assert true (str contains ir "<4 x i32> @{sym}(<4 x i32>) nounwind") "a function of another module that takes and gives lanes is declared with its vectors"
         w = (ElemWord 4 False, 8)
         bits = tg_part_bits (linux x86)
@@ -315,7 +381,7 @@ fn :: crossing checked => Int
 fn :: aes alone (KeyMap Int (MElem, Int)) [LStmt] => String
       aes alone lz body =
         f = LFn (FnLink (VersionOf (OfSym (Sym 9)) [FeatureMask 1 33554432])) 1 6 MapEmpty lz (body :: [Return (FromSlot 0)]) Nothing [] []
-        module text (ll module (whole told (one entry) (linux x86) (Words [f] [])) [f] [])
+        module text (ll held (whole told (one entry) (linux x86) (Words [f] [])) [f] [])
 
 fn :: registers checked => Int
       registers checked =
@@ -344,7 +410,7 @@ fn :: forms checked => Int
         read = Set 1 (OnLanes LanesRead [FromSlot 0, Imm 0])
         said = (ss =>
           fs = [LFn (fn named 7) 1 4 MapEmpty held (ss :: [Return (Imm 0)]) Nothing [] []]
-          str join (module faults (ll module (whole told (one entry) (linux x86) (Words fs [])) fs [])) "; ")
+          str join (module faults (ll held (whole told (one entry) (linux x86) (Words fs [])) fs [])) "; ")
         e1 = assert true ((said [read, StoreLanes (LAddr (FromSlot 0) 0) (FromSlot 1)]) == "") "lanes read and stored have a form: no fault"
         e2 = assert true (str contains (said [StoreLanes (LAddr (FromSlot 0) 0) (FromSlot 3)]) "are stored, and it holds none") "lanes stored from a slot of words are a fault"
         e3 = assert true (str contains (said [read, Set 2 (OnLanes (LanesCpu 0) [FromSlot 1, FromSlot 1])]) "which has no form on its lanes for the features of the function") "an instruction where no processor is known is a fault, not a stop of the program"
@@ -371,7 +437,7 @@ fn :: widths checked => Int
         taken = fn text cw 0 (ll function (one entry) Nothing 512 g)
         called = fn text cw 0 (ll function (one entry) Nothing 512 c)
         e2 = assert true ((str contains taken (two + " @{sym}(<16 x i32> %a0.0, <16 x i32> %a0.1)")) and (not (str contains taken "<4 x i32>")) and (str contains called (two + " @{sym}(<16 x i32> %v")) and (str contains called "getelementptr i8, ptr %l1, i64 64") and (not (str contains called "<4 x i32>"))) "lanes cross a call between two functions of the set in its registers: two parts of 16 lanes, each loaded from its place"
-        ir = module text (ll module (whole told (one entry) (linux x86) (Words [g, c] [])) [c] [])
+        ir = module text (ll held (whole told (one entry) (linux x86) (Words [g, c] [])) [c] [])
         e3 = assert true (str contains ir (two + " @{sym}(<16 x i32>, <16 x i32>) nounwind")) "a copy of another module is declared in the width its calls cross in"
         tailed = fn text (call widths (linux x86) [g, c, plain]) 0 (ll function (one entry) Nothing 128 plain)
         e4 = assert true ((str contains tailed ("= tail call tailcc " + eight + " @{sym}(")) and (str contains tailed ("ret " + eight + " %r")) and (not (str contains tailed "shufflevector"))) "a function of no set that ends with a call of the copy takes what it gives in parts and gives it back as it comes"
@@ -403,7 +469,7 @@ fn :: fits checked => Int
 
 fn :: main => ()
       main =
-        n = (fits checked) + (statements checked) + (module checked) + (variants checked) + (lanes checked) + (crossing checked) + (registers checked) + (widths checked) + (forms checked)
+        n = (loops checked) + (fits checked) + (statements checked) + (names checked) + (module checked) + (variants checked) + (lanes checked) + (crossing checked) + (registers checked) + (widths checked) + (forms checked)
         report n
 
 fn :: report Int => ()

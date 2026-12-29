@@ -116,3 +116,83 @@ fn :: shape mapped Shape (Dim => Dim) => Shape
 -- the types a variable may be when the registry writes that its place is one of several types (a
 -- variable with no set may be any type).
 type Sig = sig_params: [Type], sig_rest: Maybe Type, sig_result: Type, sig_vars: Int, sig_sets: KeyMap Int [Type]
+
+-- The common part of two sets of types; with no set on the other unknown, the first set.
+fn :: common sets [Type] (Maybe [Type]) => [Type]
+      common sets a Nothing =  a
+      common sets a (Some b) =  a filter (x => list any b (y => x == y))
+
+fn :: holds error Type => Bool
+      holds error t =  t ->
+        | TError => True
+        | TCon _ args => list any args (x => holds error x)
+        | TFun ps res => list any ([res] :: ps) (x => holds error x)
+        | TTuple ts => list any ts (x => holds error x)
+        | TTensor _ e _ => holds error e
+        | TVar _ => False
+        | TLeftOut => False
+        | TMeta _ => False
+
+-- A part that a value that crosses does not share: a tensor; and one whose type does not say what it
+-- holds, a parameter or a function (what it captured).
+fn :: crossing part Type => Bool
+      crossing part t =  t ->
+        | TTensor _ _ _ => True
+        | TVar _ => True
+        | TLeftOut => True
+        | TFun _ _ => True
+        | TCon _ _ => False
+        | TTuple _ => False
+        | TMeta _ => False
+        | TError => False
+
+-- A function the body cannot see: one held by a local, given to it or made by it, may be called
+-- where it goes.
+fn :: is function Type => Bool
+      is function (TFun _ _) =  True
+      is function _ =  False
+
+-- The unknown a type is.
+fn :: meta here Type => [Meta]
+      meta here (TMeta m) =  [m]
+      meta here (TCon _ _) =  []
+      meta here (TFun _ _) =  []
+      meta here (TTuple _) =  []
+      meta here (TTensor _ _ _) =  []
+      meta here (TVar _) =  []
+      meta here TError =  []
+      meta here TLeftOut =  []
+
+-- The sizes a tensor type writes, when it writes them all.
+fn :: written sizes Type => Maybe [Int]
+      written sizes t =  t ->
+        | TTensor _ _ (Ranked ds) => ds fold (acc d => dim written acc d) (Some [])
+        | otherwise => Nothing
+
+fn :: dim written (Maybe [Int]) Dim => Maybe [Int]
+      dim written (Some ns) (DimSize n) =  Some (ns :: [n])
+      dim written _ _ =  Nothing
+
+fn :: local type Local => Type
+      local type l =  TMeta (OfLocal l)
+
+fn :: message params Int [Type] => [Type]
+      message params k ps =
+        | list len ps > k + 1 => (list take ps k) :: [TTuple (list drop ps k)]
+        | otherwise => ps
+
+fn :: result twice Bool Type => Type
+      result twice True r =  TTuple [r, r]
+      result twice False r =  r
+
+-- Whether every value of a type has parts, `every` the declared types that say so.
+fn :: type of parts (KeyMap Int ()) Type => Bool
+      type of parts every t =  t ->
+        | TCon (Sym c) _ => key map has every c
+        | TTuple ts => ts != []
+        | TTensor _ _ _ => True
+        | TFun _ _ => False
+        | TVar _ => False
+        | TMeta _ => False
+        | TLeftOut => False
+        | TError => False

@@ -1,0 +1,30 @@
+-- @tests TS-COMP-025
+-- aspect: errors, neighbours
+-- case: a module adds a field to an opaque record of another, and one to a record that is not opaque: the first is refused where the field is written, the second is no fault
+-- source: FR-COMP-025 point 3; FINDINGS E1064
+-- expect-build-error: 'expand type' on opaque type 'Session' is private to module 'store' (expanded in module 'main')
+
+module :: store
+
+opaque type Session = ss_user: String
+
+type Shelf = sh_name: String
+
+fn :: opened String => Session
+      opened u =  Session u
+
+fn :: user of Session => String
+      user of s =  ss_user s
+
+module :: main
+
+import store
+
+expand type Session = ss_more: Int
+
+expand type Shelf = sh_width: Int
+
+fn :: main => ()
+      main =
+        wide = Shelf "low" 40
+        echo (user of (opened "ann")) (sh_width wide)

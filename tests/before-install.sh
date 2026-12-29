@@ -2,7 +2,8 @@
 # The groups a change runs before it is installed, by what it touches (tests/before-install.txt).
 #   git diff --name-only HEAD | sh tests/before-install.sh      the groups for the paths read, one line; then the units and the
 #                                                               folders of cases the change itself holds
-#   sh tests/before-install.sh --whole                          whether every group is in the table, and every name in it is a group
+#   sh tests/before-install.sh --whole                          whether every group is in the table, every name in it is a group, and every
+#                                                               folder of sources has a line of its own
 # A source with no line of its own in the table takes every group. Exit status 1 when a group is in no line, or a name is no group.
 cd "$(dirname "$0")/.." || exit 1
 table=tests/before-install.txt
@@ -12,7 +13,10 @@ if [ "${1:-}" = --whole ]; then
   bad=0
   for g in $groups; do printf '%s\n' $named | grep -qxF -- "$g" || { echo "FAIL  before the install: no line of $table names the group $g"; bad=1; }; done
   for g in $named; do printf '%s\n' $groups | grep -qxF -- "$g" || { echo "FAIL  before the install: $table names $g, which is no group"; bad=1; }; done
-  [ "$bad" -eq 0 ] && echo "ok    before the install: every group is in the table"
+  for d in $(find src/main -type f ! -path '*/__pycache__/*' | sed 's|/[^/]*$|/|' | sort -u); do
+    [ "$(echo "$d" | sh tests/before-install.sh | sed -n 's/^groups//p' | wc -w)" -lt "$(echo $groups | wc -w)" ] || { echo "FAIL  before the install: $d has no line of its own in $table, so a change there asks every group"; bad=1; }
+  done
+  [ "$bad" -eq 0 ] && echo "ok    before the install: every group is in the table, and every folder of sources has its line"
   exit "$bad"
 fi
 awk -v every="$(echo $groups)" '

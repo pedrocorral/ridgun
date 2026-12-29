@@ -23,14 +23,21 @@ import common.extremes
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.types
-import front.meaning.sigs
 import front.meaning.spelling
+import front.meaning.signing
 import front.check.typed
 import front.check.matrix
 
 -- What the rules read: the rows, the signatures, the members of each union by its symbol with the
 -- type each holds, the name of a symbol, and the ways round of the unions that hold themselves.
-type Unions = un_rows: Rows, un_signed: Signed, un_members: KeyMap Int [(Int, Type)], un_ctors: KeyMap Int [Int], un_catalog: Catalog, un_name: SymNames, un_rounds: KeyMap Int [Int]
+type Unions =
+  un_rows: Rows
+  un_signed: Signed
+  un_members: KeyMap Int [(Int, Type)]
+  un_ctors: KeyMap Int [Int]
+  un_catalog: Catalog
+  un_name: SymNames
+  un_rounds: KeyMap Int [Int]
 
 -- The faults of every declaration of the program.
 fn :: declaration rules Rows Signed Catalog SymNames => [Diag]
@@ -146,13 +153,13 @@ fn :: constructors shared Unions Int => [Diag]
 -- The constructors a head of the union stands for, each with the type that declares it: itself, or, for
 -- a type held whole, those of that type.
 fn :: ctors standing Unions Int => [(Int, Int)]
-      ctors standing u k =  (member type u k) ->
+      ctors standing u k =  (type by member u k) ->
         | Some h => own ctors u h
         | Nothing => (maybe list (key map find (signed_owners (un_signed u)) k)) map (o => (k, o))
 
 -- The constructors of a type that are no member, each with that type.
 fn :: own ctors Unions Int => [(Int, Int)]
-      own ctors u o =  ((key map group (un_ctors u) o) filter (k => (member type u k) == Nothing)) map (k => (k, o))
+      own ctors u o =  ((key map group (un_ctors u) o) filter (k => (type by member u k) == Nothing)) map (k => (k, o))
 
 -- The constructors met by what a value of them shows: the name, and the number of fields.
 fn :: ctor under name Unions (KeyMap String [(Int, Int)]) (Int, Int) => KeyMap String [(Int, Int)]
@@ -164,8 +171,8 @@ fn :: shown as Unions Int Int => String
       shown as u k n =  "{sym spelled (un_name u) (Sym k)}/{int to str n}"
 
 -- The type a member holds, when `k` is a member.
-fn :: member type Unions Int => Maybe Int
-      member type u k =  (key map has (signed_members (un_signed u)) k, key map find (signed_rows (un_signed u)) k) ->
+fn :: type by member Unions Int => Maybe Int
+      type by member u k =  (key map has (signed_members (un_signed u)) k, key map find (signed_rows (un_signed u)) k) ->
         | (True, Some g) => (sig_params (sign_sig g)) ->
           | ((TCon (Sym h) _):_) => Some h
           | otherwise => Nothing
@@ -202,6 +209,7 @@ fn :: members untold Unions Int => [Diag]
 fn :: clauseless rules Rows SymNames [TFn] => [Diag]
       clauseless rules r name fs =  fs fold (acc f => acc :: (clauseless r name f)) []
 
+-- A function declared by its signature with no clause.
 fn :: clauseless Rows SymNames TFn => [Diag]
       clauseless r name f =  (tx_is (tfn_body f)) ->
         | TEMatch _ [] => (decl at r (tfn_sym f)) ->
@@ -255,20 +263,6 @@ fn :: expanded here Unions (Int, Int) => [Diag]
         | (Some d, Some m) and refused expansion (un_rows u) (k, t) => [error at ErrVisibility (decl_span d) "" "'expand type' on opaque type '{sym spelled (un_name u) (Sym t)}' is private to module '{sym spelled (un_name u) m}' (expanded in module '{sym spelled (un_name u) (decl_module d)}')"]
         | otherwise => []
 
--- A constructor `k` of the type `t` that an `expand type` of another module adds to an opaque
--- type: refused, so no other rule counts it among the constructors of the type.
-fn :: refused expansion Rows (Int, Int) => Bool
-      refused expansion r (k, t) =  (decl at r (Sym k), opaque module r (Sym t)) ->
-        | (Some d, Some m) => (decl_kind d) == IsCtor and (decl_module d) != m
-        | otherwise => False
-
--- The module of an opaque type, when the type is opaque.
-fn :: opaque module Rows Sym => Maybe Sym
-      opaque module r t =  (decl at r t) ->
-        | Some d and attr_opaque (decl_attrs d) => Some (decl_module d)
-        | Some _ => Nothing
-        | Nothing => Nothing
-
 -- The opaque type that owns a constructor or a field, with its module, when the function is in
 -- another module.
 fn :: private owner Unions TFn Sym => Maybe (Sym, Sym)
@@ -279,6 +273,7 @@ fn :: private owner Unions TFn Sym => Maybe (Sym, Sym)
           | Nothing => Nothing
         | Nothing => Nothing
 
+-- A use of a constructor or a field of a type whose inside its module does not show.
 fn :: opaque use Unions TFn TExpr => [Diag]
       opaque use u f e =  (tx_is e) ->
         | TECall s _ _ => member use u f (tx_at e) s

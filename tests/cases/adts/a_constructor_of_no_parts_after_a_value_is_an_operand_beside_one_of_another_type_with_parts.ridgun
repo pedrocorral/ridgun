@@ -1,0 +1,28 @@
+-- @tests TS-COMP-045
+-- aspect: neighbours, result, targets
+-- case: a constructor of no parts written with its type, after other values of a call, is one more value of the call, whatever other type of the program has the same word with parts; before a type that has it with parts, and after one
+-- source: FR-COMP-012 AC-3; FR-COMP-014 point 1; FINDINGS E1037, E1053
+-- expect-output:
+--   dim at 3 On
+--   On dim at 4
+--   door On 5
+--   list [On, Shut]
+
+type Lamp = Off | On Int
+
+type Door = Shut | On
+
+fn :: lit Lamp => String
+      lit Off =  "off"
+      lit (Lamp.On n) =  "at {n}"
+
+fn :: said String Door Int => String
+      said w d n =  "{w} {d} {n}"
+
+fn :: main => ()
+      main =
+        n = 2 + (list len (cli args))
+        echo "dim" (lit (Lamp.On n)) Door.On
+        echo Door.On "dim" (lit (Lamp.On (n + 1)))
+        echo (said "door" Door.On (n + 2))
+        echo "list" [Door.On, Door.Shut]

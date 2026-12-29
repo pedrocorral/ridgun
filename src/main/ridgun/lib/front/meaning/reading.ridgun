@@ -1,9 +1,7 @@
 -- ============================================================
 -- src/main/ridgun/lib/front/meaning/reading.ridgun
--- A leaf of stage 4, the reader of names: What every reading of stage 4 reads (10 §4): the
--- environment of the stage, a segment, the operands and joins a reading gives, the paths of names
--- looked up, and the parts of a row by their spans. Each function decides or says a fault from what
--- it reads; front/meaning/compose joins them.
+-- What every reading of stage 4 reads (10 §4): the environment of the stage, a segment, the operands and joins a reading gives, and the names
+-- looked up in it, by a word or by a path. A file of types: each function takes one of them or gives one.
 -- @implements FR-COMP-014
 -- ============================================================
 
@@ -17,7 +15,6 @@ import common.compose
 import common.builtins
 import front.read.surface
 import front.read.lexer
-import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.template
 import front.meaning.scope
@@ -25,32 +22,41 @@ import front.meaning.sigs
 import front.meaning.types
 import front.meaning.core
 import front.meaning.locals
-import front.meaning.reader
 import front.meaning.results
 import front.meaning.spelling
+import front.meaning.piecing
+import front.meaning.symbols
 
 -- What every function of the stage reads: the rows, the trie and the scope of the section, the
 -- locals, the table of marks, what 3d reads a written type with (its sight of the section, the
 -- variables of the signature of the function), the rows a text with code is built of, and the trie of every module of the
--- program, which is asked where no name of the scope reads (`program trie`, made once), and the number of the section.
-type Env = env_rows: Rows, env_trie: Trie, env_scope: Scope, env_locals: Locals, env_marks: KeyMap Int String, env_sight: Sight, env_vars: Vars, env_forms: FormSyms, env_program: Trie, env_section: Int
+-- program, which is asked where no name of the scope reads (`program trie`, made once), the number of the section, and the constructors of each type.
+type Env =
+  env_rows: Rows
+  env_trie: Trie
+  env_scope: Scope
+  env_locals: Locals
+  env_marks: KeyMap Int String
+  env_sight: Sight
+  env_vars: Vars
+  env_forms: FormSyms
+  env_program: Trie
+  env_section: Int
+  env_ctors: KeyMap Int [Sym]
 
 -- The rows a form of the grammar is built of (common/builtins, `FormRow`): the text of a value and
 -- the join, of a text with code; the agent and the sink, of the agent form.
 type FormSyms = text_value: Sym, text_join: Sym, agent_step: Sym, agent_sink: Sym
 
--- A segment read: its value, and the parts and their items after it.
-type Segment = seg_value: NExpr, seg_parts: [Part], seg_items: [Item]
+-- A segment read: its value, the parts and their items after it, and the item its value is to a name written after it: the
+-- value a pipe gives as long as no name has taken it.
+type Segment = seg_value: NExpr, seg_parts: [Part], seg_items: [Item], seg_item: Item
 
 -- The rows a form is built of, found once by their keys; nothing when one is missing.
 fn :: form syms Rows => Maybe FormSyms
-      form syms r =  (form sym r TextOfValue, form sym r TextJoin, form sym r (AgentRow AgentOfStep), form sym r (AgentRow AgentOfSink)) ->
+      form syms r =  (form declared r TextOfValue, form declared r TextJoin, form declared r (AgentRow AgentOfStep), form declared r (AgentRow AgentOfSink)) ->
         | (Some v, Some j, Some a, Some k) => Some (FormSyms v j a k)
         | otherwise => Nothing
-
--- The row of one form, by its key.
-fn :: form sym Rows FormRow => Maybe Sym
-      form sym r f =  decl keyed r (form row key f)
 
 -- The word of a tensor before its subscript: a word, or a name with a capital (`M_ij`).
 -- A tensor and its axes (04: the tensor and its index list; the answer of the design of 2026-12-16,
@@ -59,30 +65,10 @@ type Axed = axed_tensor: NExpr, axed_axes: [NAxis]
 
 type ParTarget = ParNamed SExpr | ParPlace SExpr | ParNone
 
--- The bare words that stand right before an item, in their order; the items before it come nearest
--- first.
-fn :: words before [SExpr] [String] => [String]
-      words before ((SExpr _ (SWord w)):es) out =  words before es ([w] :: out)
-      words before _ out =  out
+-- A run read as far as it goes: what was made of it, the last first, and the parts and their items still to read.
+type Along A = al_made: [A], al_parts: [Part], al_items: [Item]
 
--- The operands after a head: each a segment of its own, up to the end of the run or a word
--- operator no reading takes.
-type Operands = given_ops: [NExpr], given_parts: [Part], given_items: [Item]
-
--- A slot of a template that takes a value: a hole, or the rest.
-fn :: value slot Slot => Bool
-      value slot (Word _) =  False
-      value slot Hole =  True
-      value slot Pack =  True
-      value slot Rest =  True
-
--- The patterns of a clause: one local where the template has two holes or more binds them all as one
--- sequence, and holds their number (`sequence held`).
-fn :: sequence bound Bounds Int => Bounds
-      sequence bound b n =  (bounds_pats b) ->
-        | ((NPat _ (PBind (Local place))):[]) and n > 1 => b with bounds_by = (bounds_by b) with binding_locals = sequence held (binding_locals (bounds_by b)) place n
-        | otherwise => b
-
+-- The same surroundings with other locals.
 fn :: env with locals Env Locals => Env
       env with locals env ls =  env with env_locals = ls
 
@@ -93,100 +79,154 @@ type Joins = joins_list: [Joined NPat], joins_by: Binding
 -- the program.
 type Reach = InScope | InProgram
 
--- Where the head of a segment is read: a trie, and the type written before a constructor with a
--- dot (`Result.Ok`), when one is.
-type Owned = AnyOwner | OwnedBy String String
-
-type Lookup = lookup_trie: Trie, lookup_owner: Owned
-
 -- A name written with dots: where it is read, its last piece, and the words of the module its first
 -- pieces name (none when they name none).
 type Path = path_in: Lookup, path_last: String, path_words: [String]
-
--- A word, or a variable letter a pattern bound (A102), that may name a local.
-fn :: local word SExpr Locals => Maybe String
-      local word (SExpr _ (SWord w)) ls =  local spelled w ls
-      local word (SExpr _ (SName w)) ls =  local spelled w ls
-      local word _ _ =  Nothing
-
-fn :: local spelled String Locals => Maybe String
-      local spelled w ls =
-        | has local ls w => Some w
-        | otherwise => Nothing
-
-fn :: part span Part => Span
-      part span (InS e) =  sx_at e
-      part span (InN v) =  nx_at v
-
--- The part at a place of a segment; one the reading gives is always there, so its absence is an
--- internal error at the segment.
-fn :: part at (KeyMap Int Part) Int Span => Out Saying Part
-      part at ps i at =  (key map find ps i) ->
-        | Some q => plain q
-        | Nothing => says [ice "reader" at "a fill names a part the segment does not have"] (InN (NExpr at 0 NError))
-
--- Whether the part at a place and the one after it touch, as `Tensor(Int)` and never `Tensor (Int)`. It is asked of the parts and not of
--- what they are read as: the value of a group in parentheses stands where what it holds does.
-fn :: touching (KeyMap Int Part) Int => Bool
-      touching ps i =  (key map find ps i, key map find ps (i + 1)) ->
-        | (Some p, Some q) => (span_to (part span p)) == (span_from (part span q))
-        | (_, _) => False
-
--- The place of the first n parts: from the start of the first to the end of the last.
-fn :: parts span Part [Part] Int => Span
-      parts span p ps n =  place from (part span p) to (part span (nth part p ps (n - 1)))
-
--- The first n parts of a run whose first part is read apart, by their places from 0: the rest of
--- the run is walked, never copied with the first in front of it.
-fn :: parts placed Part [Part] Int => KeyMap Int Part
-      parts placed p ps n =  places put (first parts ps (n - 1) []) 1 (key map put MapEmpty 0 p)
-
--- The part k places from the first, or the last when the run is shorter.
-fn :: nth part Part [Part] Int => Part
-      nth part p [] _ =  p
-      nth part p (q:qs) k =
-        | k <= 0 => p
-        | otherwise => nth part q qs (k - 1)
-
-fn :: first parts [Part] Int [Part] => [Part]
-      first parts [] _ acc =  list reverse acc
-      first parts (p:ps) n acc =
-        | n <= 0 => list reverse acc
-        | otherwise => first parts ps (n - 1) ([p] :: acc)
-
-fn :: spans of [NExpr] Span => Span
-      spans of [] at =  at
-      spans of (v:vs) _ =  place from (nx_at v) to (nx_at (last among v vs))
-
--- What a call takes in the source, from its head, whose span is given, to its last operand.
-fn :: spans from Span [NExpr] => Span
-      spans from head [] =  head
-      spans from head (v:vs) =  place from head to (nx_at (last among v vs))
 
 -- The names of the scope as the diagnostics write them, by their templates.
 fn :: templates of Env => SymNames
       templates of env =  SymNames (env_rows env) AsTemplate
 
--- A literal of S as a literal of N. 9223372036854775808 with no minus before it is no Int: the minus
--- makes it the smallest (`signed numbers`).
-fn :: literal Span SLiteral => Out Saying NExpr
-      literal at (LInt v) =  plain (NExpr at 0 (NLit (LitInt v)))
-      literal at LMinInt =  says [unsigned least at] (NExpr at 0 NError)
-      literal at (LReal s) =  plain (NExpr at 0 (NLit (LitReal s)))
-      literal at (LRaw s) =  plain (NExpr at 0 (NLit (LitRaw s)))
+-- The declarations a reading ends on, of the kinds asked, for the section read.
+fn :: lookup callee Lookup Env TrieEnd [SymKind] Span => Out Saying Callee
+      lookup callee lk env e kinds at =  stage said (looked up (env_rows env) lk (env_scope env) e kinds at)
 
--- What stands from the place n of a run on, `xs` those after its head, which is at the place 0.
-fn :: items past [A] Int => [A]
-      items past xs n =  list drop xs (n - 1)
+-- The same of the head of a segment: what follows it, whose words it would have read, is read no further.
+fn :: segment refused Span [Diag] => Out Saying Segment
+      segment refused at ds =  says ds (Segment (fresh node at NError) [] [] Value)
 
--- Whether the head of a run and the part after it touch.
-fn :: first touching (KeyMap Int Part) => Bool
-      first touching parts =  touching parts 0
+-- The option every value takes: it binds nothing.
+fn :: wild bound SExpr Env => Bound
+      wild bound p env =  Bound (NPat (sx_at p) PWild) (binding at (env_locals env) ForPattern)
 
--- The place of a name written in several parts: from the part at i to the one before the part at j.
-fn :: part span between (KeyMap Int Part) Int Int Span => Out Saying Span
-      part span between parts i j at =  part at parts i at then (q => part at parts (j - 1) at give (z => place from (part span q) to (part span z)))
+-- Whether a word has a meaning here: a local, or the first word of a name.
+fn :: in scope String Env => Bool
+      in scope w env =  (has local (env_locals env) w) or (starts a name (env_trie env) w)
 
--- The places of the k parts from i on that one hole takes together.
-fn :: places packed Int Int => [Int]
-      places packed i k =  int range i (i + k) []
+-- The spelling of a subscript of letters that the scope reads as a name; a group of places is
+-- always a subscript.
+fn :: sub as name SExpr SubWritten Env => Maybe String
+      sub as name t w env =  (sub full t w, sub head t) ->
+        | (Some full, Some h) => named subscript full h env
+        | otherwise => Nothing
+
+fn :: named subscript String String Env => Maybe String
+      named subscript full h env =
+        | (in scope full env) or not (tensor in scope h env) => Some full
+        | otherwise => Nothing
+
+-- Whether a value reads elements, by the types where they decide it: some node of it does.
+fn :: reads elements SExpr Env => Choice Bool
+      reads elements v env =  fold tree v (Sure False) (y => kids y) (seen q => choice then seen (s => either read s q env))
+
+fn :: either read Bool SExpr Env => Choice Bool
+      either read True _ _ =  Sure True
+      either read False q env =  node elements q env
+
+-- Whether a node reads elements: a subscript of letters where its whole spelling is no name, or one
+-- with an index at one of its places in parentheses (`t_(j, i)`, `m_(i=0..2, 1)`).
+fn :: node elements SExpr Env => Choice Bool
+      node elements (SExpr _ (SSub t (SubLetters ls))) env =  (sub full t (SubLetters ls)) ->
+        | Some full => choice then (word reads (env_locals env) full) (r => Sure (r == Nothing and (sub as name t (SubLetters ls) (env with locals env (local put (env_locals env) full (Sure Nothing)))) == Nothing))
+        | Nothing => Sure True
+      node elements (SExpr _ (SSub _ (SubPlaces ps))) env =  Sure (list any ps (q => is index place q env))
+      node elements (SExpr _ (SIndex _ ps)) env =  Sure (list any ps (q => is index place q env))
+      node elements _ _ =  Sure False
+
+-- A place that is an index of the algebra (`place axis`): a letter alone that is no name of the
+-- scope, or a letter that runs over a range.
+fn :: is index place SExpr Env => Bool
+      is index place (SExpr _ (SBind _ (SExpr _ (SRange _ _ _)))) _ =  True
+      is index place q env =  (letter alone q) ->
+        | Some k => not (in scope (char from code k) env)
+        | Nothing => False
+
+-- A tensor of the scope by its word (FR-COMP-031 point 16, "a tensor in scope"): a local, or a name
+-- that is that word alone; a name of more words that begins with it (`first word _`) is none.
+fn :: tensor in scope String Env => Bool
+      tensor in scope w env =  (has local (env_locals env) w) or (is a name alone (env_trie env) [w])
+
+-- Where a name written with dots is read: the longest run of its first pieces that names a module
+-- (ADR-0028 rules 7 and 9; any module of the program, as ASSUMPTIONS A73), in the trie of that
+-- module, else of the scope; then its last piece alone, or a type and a constructor of that type
+-- (FR-COMP-045 point 7; ASSUMPTIONS A97), read with the names a nearer tier hides: the type says
+-- which (`Timeout.Timeout` beside a `Timeout Int` of the program).
+fn :: path of [String] Env => Led Path
+      path of (a:bs) env =  (module named by InProgram (Bare a False) (bs map (x => Bare x False)) env) ->
+        | LedTo (m, ws) => path left (list drop ([a] :: bs) (list len ws)) (module trie m env) ws (Some m) env
+        | LedTwice ws => LedTwice ws
+        | NotLed => path left ([a] :: bs) (env_trie env) [] Nothing env
+      path of [] _ =  NotLed
+
+-- The trie a name is read in after the words of module m: the names of m, given operands the scope writes.
+fn :: module trie Sym Env => Trie
+      module trie m env =  (trie for (trie_templates (env_trie env)) (env_scope env) (Some m)) with trie_inner = trie_inner (env_trie env)
+
+-- What is left of a path after the words of its module: a name, or a type and a constructor of it, read in that module, or in the scope with none.
+fn :: path left [String] Trie [String] (Maybe Sym) Env => Led Path
+      path left (q:[]) t ws _ _ =  LedTo (Path (Lookup t AnyOwner) q ws)
+      path left (y:(q:[])) t ws m env =  LedTo (Path (lookup of type (ctors owned (type led (sight_types (env_sight env)) (env_scope env) m y) env) y q t) q ws)
+      path left _ _ _ _ _ =  NotLed
+
+-- The constructors of the type a word leads to.
+fn :: ctors owned (Led Sym) Env => Led [Sym]
+      ctors owned (LedTo s) env =  LedTo (key map group (env_ctors env) (sym number s))
+      ctors owned (LedTwice ws) _ =  LedTwice ws
+      ctors owned NotLed _ =  NotLed
+
+-- The module the words at the front of a segment name: the longest run of bare words, none a local,
+-- that names one, a module word after a module word being its submodule (ADR-0028 rules 1, 3, 7);
+-- with those words. Words of several modules name none, unless a longer run names one.
+fn :: module named by Reach Item [Item] Env => Led (Sym, [String])
+      module named by reach (Bare w False) rest env =  longest module reach [w] rest NotLed env
+      module named by _ _ _ _ =  NotLed
+
+-- It ends: each turn adds one of the items after the first to the words.
+fn :: longest module Reach [String] [Item] (Led (Sym, [String])) Env => Led (Sym, [String])
+      longest module reach ws rest found env =  (module by words reach ws found env) ->
+        | LedTo m => longer module reach ws rest (LedTo (m, ws)) env
+        | LedTwice _ => longer module reach ws rest (LedTwice ws) env
+        | NotLed => found
+
+fn :: longer module Reach [String] [Item] (Led (Sym, [String])) Env => Led (Sym, [String])
+      longer module reach ws ((Bare w False):more) found env =  longest module reach (ws :: [w]) more found env
+      longer module _ _ _ found _ =  found
+
+-- A module by its words: one the section sees (its own, an import, an alias: ADR-0028 rule 2), a
+-- submodule of the module the words before named (rule 7), or any module of the program.
+fn :: module by words Reach [String] (Led (Sym, [String])) Env => Led Sym
+      module by words reach ws found env =  (module in sight (env_scope env) ws, found, reach) ->
+        | (NotLed, NotLed, InScope) => NotLed
+        | (NotLed, _, _) => module led (program module (env_rows env) ws)
+        | (seen, _, _) => seen
+
+-- The path of the name written with dots at the first of the parts, given the value before it (`i`): none for a part with no dot. After the
+-- value of a pipe it is of any name, a constructor with its type among them, whose first part that value is; after a value written there it
+-- is of a module alone, for a constructor stands before its parts (FR-COMP-014 points 1 and 2).
+fn :: taker path Item [Part] Env => Led Path
+      taker path i (p:_) env =  (part pieces p, i) ->
+        | (Some pcs, AfterPipe) => path of pcs env
+        | (Some pcs, _) => module path (path of pcs env)
+        | (Nothing, _) => NotLed
+      taker path _ [] _ =  NotLed
+
+-- A path that begins with the words of a module, or with those of several; a type before its constructor is none.
+fn :: module path (Led Path) => Led Path
+      module path (LedTo (Path (Lookup t AnyOwner) q (w:ws))) =  LedTo (Path (Lookup t AnyOwner) q (w:ws))
+      module path (LedTwice ws) =  LedTwice ws
+      module path _ =  NotLed
+
+-- A name written with dots from whose last piece no reading starts: no such constructor of its
+-- type, or no such name of its module.
+fn :: dotted unread Path Span Rows => Diag
+      dotted unread (Path (Lookup t (OwnedBy o w q)) _ _) at r =  misled said (none so named r t o w q) at
+      dotted unread (Path _ _ ws) at _ =  misled said (NoNameAfter ws Nothing) at
+
+-- The places of tensors a tuple writes (`t_(0), u_(1) = two 4`): each takes the value of its item
+-- through a local at its place, written after the binding and before the statements after it.
+type PlaceWrite = pw_at: Span, pw_axed: Axed
+
+-- The places written one after another, then r.
+fn :: writes before [PlaceWrite] NExpr => NExpr
+      writes before [] r =  r
+      writes before ((PlaceWrite at ax):ws) r =  NExpr at 0 (NThen (NExpr at 0 (NWrite (axed_tensor ax) (axed_axes ax) (NExpr at 0 (NVar (Local (place key at)))))) (writes before ws r))

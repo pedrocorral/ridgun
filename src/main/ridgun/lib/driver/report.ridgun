@@ -1,7 +1,7 @@
 -- ============================================================
 -- src/main/ridgun/lib/driver/report.ridgun
--- The diagnostics of a run as the driver prints them (02, the driver, point 2): sorted by file and
--- place, each with its lines (`lines`, ADR-0035), once. The table of the files read gives each
+-- The diagnostics of a run as the driver prints them (02, the driver, point 2): sorted by file,
+-- place and words, each with its lines (`lines`, ADR-0035), once. The table of the files read gives each
 -- span its path, line and column.
 -- @implements FR-COMP-041
 -- ============================================================
@@ -12,20 +12,32 @@ import common.map
 import common.id
 import common.span
 import common.diag
+import common.compose
 
 -- The table of the files read: the number of each, its path and where its lines start.
 fn :: source table [(String, String)] Int (KeyMap Int SourceText) => KeyMap Int SourceText
       source table [] _ m =  m
       source table ((path, src):rest) n m =  source table rest (n + 1) (key map put m n (source text path src))
 
--- The lines of the diagnostics, sorted by file and place.
+-- The lines of the diagnostics, sorted by file, place and words.
 fn :: lines (KeyMap Int SourceText) [Diag] => [String]
-      lines files ds =  lines of files (sort by ints ds (place keys ds [])) []
+      lines files ds =
+        standing = ds fold (acc d => ordered grouped (said order) acc (place key (diag_span d), saying words d) d) MapEmpty
+        lines of files (flat ((key map pairs standing) map (kd => second of pair kd))) []
 
--- The file of a diagnostic, then its place: one number, the file above every place of a source.
-fn :: place keys [Diag] [Int] => [Int]
-      place keys [] acc =  list reverse acc
-      place keys (d:ds) acc =  place keys ds ([place key (diag_span d)] :: acc)
+-- What is said at one place stands in the order of its words, a fact of the saying itself: the order in which the stages came to say
+-- it is no fact of the program, and changes with how a stage is written.
+fn :: said order (Int, [String]) (Int, [String]) => Int
+      said order (p, xs) (q, ys) =  (number order p q) ->
+        | 0 => lists order (text order) xs ys
+        | n => n
+
+-- The words of a diagnostic: what holds it, its text, its code, then what its notes add.
+fn :: saying words Diag => [String]
+      saying words d =  [diag_holder d, diag_text d, diag_code d] :: ((diag_notes d) map (n => note words n))
+
+fn :: note words Note => String
+      note words (Note _ t) =  t
 
 fn :: lines of (KeyMap Int SourceText) [Diag] [String] => [String]
       lines of _ [] acc =  acc
@@ -37,3 +49,22 @@ fn :: say each [String] => ()
       say each (l:ls) =
         echo l
         say each ls
+
+-- The diagnostics of a command printed, sorted, and how many they were, beside the value: the one place where what the stages say is
+-- taken from what they made (09 §7), once at the end of each line of a command. There is no value when a stage could not give one. `files` gives the
+-- table of the files the value was made of, asked for only when something is said; it is told when there is none.
+fn :: told out (Out Diag A) (Maybe A => KeyMap Int SourceText) => (Maybe A) Int
+      told out o files =
+        made, ds = parted o
+        said out made ds files
+
+-- The end of `told out`, once the value and what was said are apart.
+fn :: said out (Maybe A) [Diag] (Maybe A => KeyMap Int SourceText) => (Maybe A) Int
+      said out made [] _ =  (made, 0)
+      said out made ds files =
+        say each (lines (files made) ds)
+        (made, list len ds)
+
+-- One fault of a build that no stage says, printed as any other: it stands at no place of a source.
+fn :: fault said Diag => ()
+      fault said d =  say each (diag.lines MapEmpty d)

@@ -6,55 +6,30 @@ Stage 10, one table of selection (07): the statements of a function of L become 
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `Frame` | 32 | The frame of a function: its parameters, the home of each slot, the words of the frame its slots take, the registers of words its slots lie in, those of them it keeps for its caller, the words of its block (`FrameBlock` of L), the rule it is called by, whether it calls what may change the registers and goes on after, the most operands it hands to a call in the last place, and how many arguments come in registers. |
-| `Callee` | 36 | What a call reaches: a function by its symbol and its rule, or the code at the address a word holds (the second entry of a function value, by `value conv`). |
-| `TargetCode` | 44 | What a target gives, each in the frame of the function: a slot given the value of an expression; a word stored at an address; an element stored; a jump to a label; a jump to a label taken when a comparison is what the truth says; a slot given a sum, a difference or a product and a jump to a label taken when "it fits 64 bits" is what the truth says; and by its calling rule, the start of a function, a call, a return, a call in the last place; a stop. Each reads every operand before it sets a home, since the last value a home held may be one of them (back/lir/homes). |
-| `Selected` | 50 | The code made so far: the straight items, those written after them, and which of the two is being written; the number of the next `If`; whether what was written last goes on to what comes next; the jump that ends it, not written yet; the labels placed at this point, not written yet; and how many jumps go to each label: one nobody goes to is not placed, and what stands after it is reached by no path and is not written. |
-| `block end label` | 54 | The labels of a function: the end of a `Block` and the head of a `Repeat` by the number of their label of L, the second arm and the end of an `If` by its number; four numbers apart, so no two meet. |
-| `repeat head label` | 57 | — |
-| `if other label` | 60 | — |
-| `if end label` | 63 | — |
-| `frame of` | 68 | The frame of a function of L, its slots in their homes; `kept` are the registers a call keeps, `passed` how many arguments its rule passes in registers. |
-| `word register put` | 76 | The register of words a home is, put with those met so far. |
-| `call site` | 85 | A call the function goes on after, but one that keeps the registers, which needs no frame, as none does a call the run ends in: a call in the last place of a function of the C rule is one, as its frame cannot be handed on. |
-| `count handed` | 109 | — |
-| `home at` | 117 | The home of slot k. A slot with none lies nowhere: no instruction can name it, and the target refuses the function there, beside what the verifier of the homes says (back/lir/homes). |
-| `FrameWord` | 123 | A word of the frame of a function: one of its own, by its number, or the word a stack argument came in, by its place among the stack arguments. Where each lies in memory is the processor's. |
-| `Lies` | 127 | An operand as an instruction finds it: in a register of words, in one of Reals, in a word of the frame, a number, or the address of a name; a slot that lies nowhere, by its number. |
-| `lies in` | 129 | — |
-| `slot lies` | 137 | Where slot k lies: a word of the frame is one to the machine, the home of a value or what a call saves in. A parameter that comes on the stack and has a word of the frame for its home stays in the word it came in, which is the function's own. |
-| `args stacked` | 147 | How many of n arguments come on the stack when `passed` of them come in registers. |
-| `came read put` | 153 | The words of stack arguments operands are read from, by their places, with that of one more. |
-| `lies in words` | 164 | Whether slot k has a register of words for its home. |
-| `callee given` | 170 | The operand the code of a function value is read from. |
-| `callee conv` | 176 | The rule a callee is called by: its own, or that of every function value. |
-| `code asked` | 182 | The code of a function value as one more operand, of register r. |
-| `condition said` | 187 | The number of a condition that holds when a comparison is what `truth` says: a condition and its opposite differ in the low bit, on x86-64 and on ARM64. |
-| `selected fn` | 193 | The instructions of a function: its start, its statements, then those that stand aside. A path that comes to the end of the statements, which the verifier of L finds none has, stops there: what is written after is another path's. |
-| `stmts selected` | 200 | — |
-| `reached here` | 204 | Whether a path comes to this point: from what was written last, or from a jump to a label placed here. |
-| `items put` | 208 | Items put at the end of the code being written. |
-| `settled at` | 214 | The jump held back written, then the labels of this point: what comes next is written after them. |
-| `emitted` | 224 | — |
-| `placed label` | 251 | — |
-| `head placed` | 261 | The head of a `Repeat`: a label the jumps of its body go to after it is placed. |
-| `way closed` | 231 | Instructions no path goes on after: a return, a stop. |
-| `went to` | 235 | A jump to label l, held back: what comes next is written after it, unless that is where it goes. |
-| `aimed at` | 241 | One jump more that goes to label l. |
-| `asked at` | 245 | A test at this point, which jumps to label l on one of its ways. |
-| `stmt selected` | 266 | — |
-| `aside selected` | 291 | What stands aside, written by `made`. Where only jumps come to it, it goes after the straight code: the labels of this point are its own, and at its end it jumps back to a label placed here in their stead. Where the code before goes on to it, or in what is aside already, it stands where it is. |
-| `if selected` | 303 | An `If`. An arm that is one jump is no code of its own: the test jumps where it goes. Else the test jumps to the second arm, and the first goes on to what follows both; the arm written first is the one with something to run on the straight way. |
-| `fit selected` | 316 | A `SetOr`: when its `rest` is one jump, the operation jumps there when the result does not fit; else to `rest`, which stands aside. |
-| `ways selected` | 325 | Two ways of a test numbered n that went to the second or goes on to the first, both going on after them. |
-| `jump of` | 332 | Where the statements jump when they are one jump. |
-| `WordFrom` | 340 | A word on its way into a register: from a register, or from anything else, which no move changes. |
-| `RegMove` | 342 | — |
-| `move asked` | 345 | The operand of a call and the register its rule passes it in, as a move. |
-| `word home` | 351 | The register of words an operand lies in. |
-| `moves ordered` | 364 | The moves in an order in which none writes a register another still reads. One whose register no other reads goes next; when there is none, the moves left stand in rings, and one ring is opened: the register its first move writes is kept in `spare`, which those that read it read from then on. A ring opened is at its end before the next one is met, so one spare register is enough. Time: the square of the moves, which are no more than the registers of a calling rule. |
-| `moves taken` | 367 | — |
-| `spare read` | 373 | — |
+| `TargetCode` | 32 | What a target gives, each in the frame of the function: a slot given the value of an expression; a word stored at an address; an element stored; a jump to a label; a jump to a label taken when a comparison is what the truth says; a slot given a sum, a difference or a product and a jump to a label taken when "it fits 64 bits" is what the truth says; and by its calling rule, the start of a function, a call, a return, a call in the last place; a stop. Each reads every operand before it sets a home, since the last value a home held may be one of them (back/lir/homes). |
+| `Selected` | 49 | The code made so far: the straight items, those written after them, and which of the two is being written; the number of the next `If`; whether what was written last goes on to what comes next; the jump that ends it, not written yet; the labels placed at this point, not written yet; and how many jumps go to each label: one nobody goes to is not placed, and what stands after it is reached by no path and is not written. |
+| `block end label` | 61 | The labels of a function: the end of a `Block` and the head of a `Repeat` by the number of their label of L, the second arm and the end of an `If` by its number; four numbers apart, so no two meet. |
+| `repeat head label` | 64 | — |
+| `if other label` | 67 | — |
+| `if end label` | 70 | — |
+| `selected fn` | 76 | The instructions of a function: its start, its statements, then those that stand aside. A path that comes to the end of the statements, which the verifier of L finds none has, stops there: what is written after is another path's. |
+| `stmts selected` | 83 | — |
+| `reached here` | 87 | Whether a path comes to this point: from what was written last, or from a jump to a label placed here. |
+| `items put` | 91 | Items put at the end of the code being written. |
+| `settled at` | 97 | The jump held back written, then the labels of this point: what comes next is written after them. |
+| `emitted` | 107 | Instructions at this point; where no path comes none is written. |
+| `placed label` | 134 | Label l at this point: a jump to it held back is not written and falls here; it is placed when another goes to it. |
+| `head placed` | 145 | The head of a `Repeat`: a label the jumps of its body go to after it is placed, at the start of a line of code. The same loop then lies the same way in the lines wherever it stands, and costs the same (FR-COMP-047 point 12). |
+| `way closed` | 114 | Instructions no path goes on after: a return, a stop. |
+| `went to` | 118 | A jump to label l, held back: what comes next is written after it, unless that is where it goes. |
+| `aimed at` | 124 | One jump more that goes to label l. |
+| `asked at` | 128 | A test at this point, which jumps to label l on one of its ways. |
+| `stmt selected` | 151 | One statement of L as instructions of the target, after those selected so far. |
+| `aside selected` | 176 | What stands aside, written by `made`. Where only jumps come to it, it goes after the straight code: the labels of this point are its own, and at its end it jumps back to a label placed here in their stead. Where the code before goes on to it, or in what is aside already, it stands where it is. |
+| `if selected` | 188 | An `If`. An arm that is one jump is no code of its own: the test jumps where it goes. Else the test jumps to the second arm, and the first goes on to what follows both; the arm written first is the one with something to run on the straight way. |
+| `fit selected` | 201 | A `SetOr`: when its `rest` is one jump, the operation jumps there when the result does not fit; else to `rest`, which stands aside. |
+| `ways selected` | 210 | Two ways of a test numbered n that went to the second or goes on to the first, both going on after them. |
+| `jump of` | 217 | Where the statements jump when they are one jump. |
 
 When you change a function, change its row.
 
@@ -75,3 +50,51 @@ so): asked at each `If` of a chain of n, it reads the chain n times.
 **Why what stands aside is a second list of items.** `aside selected` writes an `Aside`, and a stop, to `sel_late`, which comes after the straight code of its function. The test before it jumps there, and it jumps back. The code every run goes over is then in one piece. Where the straight path itself goes on into it, it stands where it is: two jumps would be more than none. What is aside already goes no further. The arm of an `If` written first is the one that does not stand aside.
 
 **Why a call that keeps the registers makes no frame** (`call site`). A frame is made for what a call may change and for its arguments on the stack. This call does neither, so a function of one sum is its operation, a jump and its return.
+
+## `lib/back/gen/compose.ridgun` (85 lines)
+
+Stage 10 (02, 07, 14 §4): the words of a program as code, by one of three generators, each with an entry of its own, as what each gives has a type of its own: an encoder an object (`machine code`), LLVM the text of one part after another (`ll modules`), WebAssembly bodies whose numbers are places in the module of the runtime (`web bodies`). Each gives every slot a home first, in the registers it offers.
+
+| Function or type | Line | What it does |
+|---|---|---|
+| `machine code` | 32 | The object of a program that starts at `m`, by the encoder of a processor: the one place that asks which. |
+| `coded program` | 38 | The data are taken out first, so each function is let go as soon as it is in bytes. |
+| `function code` | 44 | A function in bytes, its slots in the registers of the encoder. |
+| `faults of homes` | 48 | What the homes of a function break: what the verifier of L finds in them, then what the pass that gave them asks of itself. |
+| `native items` | 52 | The instructions of a function whose slots have homes. |
+| `native text` | 56 | The text of stage 10 by an encoder, a function after another. |
+| `ll modules` | 61 | The texts of a program for LLVM, one for each part and then the start, which makes the choices of them all. Each is given to `hand` with its number as soon as it is written and the functions of its part are let go, so one text is held at a time; what `hand` gives of each is given, the start first. |
+| `part written` | 69 | The text of a part: these functions and these data, and what `more` puts to the module they make. |
+| `loops taken` | 73 | A function and those made of its loops, when they stand apart. |
+| `function housed` | 79 | A function as LLVM writes it: its loops taken out, then a home for every slot of each; LLVM offers no register, so each is a word of the frame. |
+| `web bodies` | 83 | The functions of a program for WebAssembly, at their places in the module of the runtime, the start last. |
+
+## `lib/back/gen/frames.ridgun` (189 lines)
+
+The frame of a function of L as a generator of machine code sees it (07): the home of each slot, where an operand lies, what a call reaches, and the moves that hand its arguments on, in an order that loses none. A file of types (09 §9): the selection and each target ask it, and it knows no instruction. The frame of a function: its parameters, the home of each slot, the words of the frame its slots take, the registers of words its slots lie in, those of them it keeps for its caller, the words of its block (`FrameBlock` of L), the rule it is called by, whether it calls what may change the registers and goes on after, the most operands it hands to a call in the last place, and how many arguments come in registers.
+
+| Function or type | Line | What it does |
+|---|---|---|
+| `Frame` | 23 | The frame of a function: its parameters, the home of each slot, the words of the frame its slots take, the registers of words its slots lie in, those of them it keeps for its caller, the words of its block (`FrameBlock` of L), the rule it is called by, whether it calls what may change the registers and goes on after, the most operands it hands to a call in the last place, and how many arguments come in registers. |
+| `Callee` | 37 | What a call reaches: a function by its name and its rule, or the code at the address a word holds (the second entry of a function value, by `value conv`). |
+| `frame of` | 41 | The frame of a function of L, its slots in their homes; `kept` are the registers a call keeps, `passed` how many arguments its rule passes in registers. |
+| `word register put` | 49 | The register of words a home is, put with those met so far. |
+| `call site` | 58 | A call the function goes on after, but one that keeps the registers, which needs no frame, as none does a call the run ends in: a call in the last place of a function of the C rule is one, as its frame cannot be handed on. |
+| `count handed` | 82 | — |
+| `home at` | 90 | The home of slot k. A slot with none lies nowhere: no instruction can name it, and the target refuses the function there, beside what the verifier of the homes says (back/lir/homes). |
+| `FrameWord` | 95 | A word of the frame of a function: one of its own, by its number, or the word a stack argument came in, by its place among the stack arguments. Where each lies in memory is the processor's. |
+| `Lies` | 99 | An operand as an instruction finds it: in a register of words, in one of Reals, in a word of the frame, a number, or the address of a name; a slot that lies nowhere, by its number. |
+| `lies in` | 101 | — |
+| `slot lies` | 109 | Where slot k lies: a word of the frame is one to the machine, the home of a value or what a call saves in. A parameter that comes on the stack and has a word of the frame for its home stays in the word it came in, which is the function's own. |
+| `came read put` | 119 | The words of stack arguments operands are read from, by their places, with that of one more. |
+| `lies in words` | 130 | Whether slot k has a register of words for its home. |
+| `callee given` | 136 | The operand the code of a function value is read from. |
+| `callee conv` | 142 | The rule a callee is called by: its own, or that of every function value. |
+| `code asked` | 148 | The code of a function value as one more operand, of register r. |
+| `WordFrom` | 152 | A word on its way into a register: from a register, or from anything else, which no move changes. |
+| `RegMove` | 154 | — |
+| `move asked` | 157 | The operand of a call and the register its rule passes it in, as a move. |
+| `word home` | 163 | The register of words an operand lies in. |
+| `moves ordered` | 176 | The moves in an order in which none writes a register another still reads. One whose register no other reads goes next; when there is none, the moves left stand in rings, and one ring is opened: the register its first move writes is kept in `spare`, which those that read it read from then on. A ring opened is at its end before the next one is met, so one spare register is enough. Time: the square of the moves, which are no more than the registers of a calling rule. |
+| `moves taken` | 179 | — |
+| `spare read` | 185 | — |

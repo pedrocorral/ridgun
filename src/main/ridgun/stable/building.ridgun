@@ -14,6 +14,7 @@ import io
 import clilib
 import driver.paths
 import common.compose
+import common.target
 import asking
 import console
 import folders
@@ -41,15 +42,11 @@ fn :: program named Project String => Program
 -- Where a build is for: this machine, or another by its name.
 type BuildFor = ThisMachine | Machine String
 
--- The machines `stable build all-targets` builds for.
-fn :: machines => [String]
-      machines =  ["x86_64-linux", "arm64-linux", "x86_64-macos", "arm64-macos", "x86_64-windows", "arm64-windows"]
-
 fn :: ending for BuildFor => String
       ending for ThisMachine =  (host ending)
-      ending for (Machine m) =
-        | str contains (" windows windows-x86_64 x86_64-windows win64 pe64 arm64-windows windows-arm64 aarch64-windows ") " {m} " => exe ending Windows
-        | otherwise => ""
+      ending for (Machine m) =  (system named m) ->
+        | Some os => exe ending os
+        | Nothing => ""
 
 fn :: words for BuildFor => [String]
       words for ThisMachine =  []
@@ -79,8 +76,9 @@ fn :: build program Project BuildFor String Program => Int
 fn :: build each Project BuildFor String [Program] => Int
       build each p to dir gs =  gs fold (n g => n + (build program p to dir g)) 0
 
+-- For every system and processor a target of the compiler is named for.
 fn :: build everywhere Project => Int
-      build everywhere p =  machines fold (n m => n + (build each p (Machine m) ((pj_output p) + "/dist/{m}") (programs p))) 0
+      build everywhere p =  machine names fold (n m => n + (build each p (Machine m) ((pj_output p) + "/dist/{m}") (programs p))) 0
 
 -- The library of a project, in one bundle.
 fn :: build library Project String => Int

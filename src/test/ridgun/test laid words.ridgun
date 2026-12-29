@@ -12,7 +12,7 @@
 -- The layout decisions of lir-layout.md, each on a small source (or a case) by the piece of L its
 -- contract promises: the parameters first and the Repeat of a function that calls itself last
 -- (`slots of`, `again wrapped`, `tail words`); a header read once before a Repeat, a word read after
--- a test left after it (`read once`); a choice on a constructor (`switch words`); a constructor of
+-- a test left after it (`read once`); a choice on a constructor (`choice words`); a constructor of
 -- no part in the pool, one of parts in a block (`make words`, `pooled`); `list words`, `part words`,
 -- `count words`, `rest words`; a block reused or a new one (`reuse words`); the counts of an Unpack
 -- written out (E334, `given up words`); the second entry of a function value (`value entry`; none
@@ -23,7 +23,7 @@
 -- pair`, `lent incs`); a product (`halves out`) and a division (`untagged words`); two Reals found
 -- blocks before their headers are read (E352) and let go once read (E399); a member of a union
 -- told by its kind (E348); a place defined on two paths has one slot (E344, `place numbered`); a
--- place with no slot is none (E339, `slot at`); an internal error of the verifier of L said at its
+-- place with no slot is none (E339, `found at place`); an internal error of the verifier of L said at its
 -- declaration (E320, `l faults`); a nest taken out as one function of a loop with no fault, and a
 -- function of a loop that hands over a slot past its frame refused by the verifier (E545,
 -- `loops apart`, `laid parts`); the table of the entries, a row of its own for each call the
@@ -51,18 +51,24 @@ import common.target
 import common.span
 import common.diag
 import common.compose
+import common.repr
 import front.meaning.files
 import middle.lower.mir
 import middle.lower.mprogram
 import back.lir.lir
+import back.lir.compose
 import back.lir.layout
-import back.lir.homes
 import back.lir.extents
+import back.lir.hoisting
+import back.lir.verifying
+import back.lir.laying
 import back.runtime.entries
 import driver.dumps
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.spelling
+import front.meaning.alternatives
+import readout
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -71,7 +77,7 @@ fn :: check Bool String => Int
         1
 
 -- A world of one file, `main.ridgun`, whose text is src.
-fn :: world of String => RgWorld
+fn :: world of String => Out Diag RgWorld
       world of src =  rg world (p => text at p src) (d => []) "/t" "/h" Nothing
 
 fn :: text at String String => Maybe String
@@ -81,8 +87,8 @@ fn :: text at String String => Maybe String
 
 -- The dump of stage k of src: what its printer writes, with the diagnostics of the stages before.
 fn :: stage of String String => Out Diag String
-      stage of k src =  (printer of k (stage dumps)) ->
-        | Some f => dumped_out (f (world of src) "/t/main.ridgun" src)
+      stage of k src =  (listed for k (stage dumps)) ->
+        | Some f => (f (world of src) "/t/main.ridgun" src) give (d => dumped_text d)
         | Nothing => faults [ice "test" (Span (File 0) 0 0) "no dump of stage {k}"] ""
 
 fn :: lines [String] => String
@@ -181,6 +187,10 @@ fn :: small opened => String
 
 fn :: small reused => String
       small reused =  lines ["type Tw = Two Int Int | One Int", "", "fn :: squash Tw => Tw", "      squash (Two a b) =  One (a + b)", "      squash (One a) =  One a", "", "fn :: flip Tw => Tw", "      flip (Two a b) =  Two b a", "      flip (One a) =  One a", "", "fn :: pick Int => Tw", "      pick n =", "        | n > 2 => Two n 1", "        | otherwise => One n", "", "fn :: main => ()", "      main =", "        n = str to int \"4\"", "        echo (squash (pick n))", "        echo (flip (pick n))"]
+
+-- The items of a list that is read after: each may be held twice, so the block of one is asked for.
+fn :: small asked => String
+      small asked =  lines ["type Tw = Two Int Int | One Int", "", "fn :: flip Tw => Tw", "      flip (Two a b) =  Two b a", "      flip (One a) =  One a", "", "fn :: turned Tw Int => Tw", "      turned t 0 =  t", "      turned t k =  turned (flip t) (k - 1)", "", "fn :: main => ()", "      main =", "        n = str to int \"4\"", "        t = Two n 1", "        echo (turned t 3)", "        echo t"]
 
 fn :: small guarded => String
       small guarded =  lines ["fn :: h Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Int", "      h a tab p k =", "        | k <= 0 => a_(0)", "        | otherwise =>", "          a_i = a_i + tab_(p_i)", "          h a tab p (k - 1)", "", "fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        t = Tensor[U32 * 4] with 2", "        p = Tensor[U32 * 4] with 3", "        echo (h a t p 2)"]
@@ -336,13 +346,14 @@ fn :: holders by tag => Int
         k2 = shows "7" source "fn kept _ _ (l0: of0 " "stage 7 says which variable of the signature the value has"
         k3 = shows "8" source "fn kept _ _ (l0: any " "stage 8 says that its type is not known"
         given = "fn :: over [A] (A => B) Int [B] => [B]\n      over xs f i acc =\n        | i >= (list len xs) => acc\n        | otherwise => over xs f (i + 1) (acc :: [(f (xs[i]))])\n\nfn :: main => ()\n      main =\n        ws = [1, 2, 3]\n        us = [\"a\", \"b\"]\n        ns = over ws (x => x + 1) 0 []\n        ts = over us (t => t) 0 []\n        echo ns ts ws us\n"
-        k4 = shows "8" given "let got(n22): any = read counted l0 [l2 of the items]" "what a list of any type gives is a value whose type is not known"
+        k4 = shows "8" given "let got(n22): any = read lent counted l0 [l2 of the items]" "what a list of any type gives is a value whose type is not known"
+        k8 = shows "8" given "let got(n22): counted = read lent counted l0 [l2 of the items]" "in the copy for texts an item read is known for a block, as the variable it is a value of"
         round = fn written "9" given "over _ _ _ _/for1.0 #0/round/lent 0"
-        k5 = check ((times in round "rt value_inc" 0) == 1 and (times in round "== 0 (rt value_inc" 0) == 1) "the holder of each item read is asked of its tag first: {round}"
+        k5 = check ((str len round) > 0 and (times in round "rt value_inc" 0) == 0) "an item only read takes no holder, whatever its type (items lent): {round}"
         k6 = shows "8" source "fn kept _ _/kinds 0=block (l0: counted " "the copy a call with a text calls knows that its every value is a block"
         texted = fn written "9" source "kept _ _/kinds 0=block/round"
         k7 = check ((times in texted "rt value_inc" 0) == 1 and (times in texted "== 0 (rt value_inc" 0) == 0) "the holder of a text is added with no question of its tag: {texted}"
-        k1 + k2 + k3 + k4 + k5 + k6 + k7
+        k1 + k2 + k3 + k4 + k5 + k6 + k7 + k8
 
 -- A text a clause names, asked of a text and of a value of a union that may be one; and a function that keeps a value of a union
 -- whose member is a word, and one of a union of two records.
@@ -351,16 +362,50 @@ fn :: texts asked => Int
         source = "type Item = Int | String | Real\n\nfn :: of text String => Int\n      of text \"one\" =  1\n      of text _ =  2\n\nfn :: of item Item => Int\n      of item \"one\" =  1\n      of item _ =  2\n\n"
         told = "{source}fn :: main => ()\n      main =  echo (of text \"one\") (of item (Int 5))\n"
         asked = "{source}fn :: main => ()\n      main =\n        n = list len (cli args)\n        xs = [Int 5, String \"one\"]\n        echo (of text (int to str n)) (of item (xs[n]))\n"
-        k1 = check ((times in (fn written "9" asked "main") "rt texts_equal" 0) == 2) "a text is compared as a text, that of a union too: {fn written "9" asked "main"}"
-        k0 = check ((times in (fn written "9" told "main") "rt texts_equal" 0) == 0) "a text written in the call is compared at the build: {fn written "9" told "main"}"
-        k2 = shows "9" asked "s2 = and s2 255; if s2 == 1 (s2 = 6) else (s2 = 2)) else (s2 = 2)) else (s2 = 2); if s2 == 6 (s2 = rt texts_equal [" "in a union the member is told first, and then the text compared as a text"
+        k1 = check ((times in (fn written "9" asked "main") " xor s" 0) == 2) "a text a clause names is compared by its word, that of a union too: {fn written "9" asked "main"}"
+        k0 = check ((times in (fn written "9" told "main") " xor s" 0) == 0) "a text written in the call is compared at the build: {fn written "9" told "main"}"
+        k2 = shows "9" asked "s2 = and s2 255; if s2 == 1 (s2 = 6) else (s2 = 2)) else (s2 = 2)) else (s2 = 2); if s2 == 6 (s2 = fixed [" "in a union the member is told first, and then the text compared as a text"
         pairs = "type Left = lefts: Int\n\ntype Right = rights: Int\n\ntype Side = Left | Right\n\ntype Item = Int | String\n\nfn :: twice Item => [Item]\n      twice x =  [x, x]\n\nfn :: both Side => [Side]\n      both x =  [x, x]\n\nfn :: main => ()\n      main =\n        echo (twice (Int 5))\n        echo (both (Left 1))\n"
         k3 = shows "7" pairs "fn twice _ (l0: any)" "a value of a union with a member held as a word is a word or a block"
-        k4 = shows "7" pairs "fn both _ (l0: counted)" "one of a union of records is always a block"
+        k4 = shows "7" pairs "fn both _ (l0: own)" "one of a union of records is always a block"
         through = "type Item = Int | String\n\nfn :: kept T [T] => [T] T\n      kept x xs =\n        | (list len xs) > 3 => (xs, x)\n        | otherwise => kept x ([x] :: xs)\n\nfn :: given => [Item]\n      given =  []\n\nfn :: main => ()\n      main =\n        xs, x = kept (Int 5) (given)\n        echo xs x\n"
         k5 = shows "9" through "== 0 (rt value_inc [s0]) else ()" "a number of a union goes through a function for every type, and no entry is called for its holders"
         k6 = lacks "8" through "kept _ _/kinds 0=block" "such a union is not one of the types whose every value is a block"
-        k0 + k1 + k2 + k3 + k4 + k5 + k6
+        sorts = "type Sure = One Int | Two Int Int\n\ntype Loose = Full Int | Bare\n\ntype Mixed = Sure | Loose\n\ntype Named = Sure | String\n\nfn :: taken Sure Loose Mixed [Int] String (Int => Int) (Int, Int) Named => Int\n      taken a b c d e f g h =  f 1\n\nfn :: main => ()\n      main =  echo (taken (One 1) Bare (Two 1 2) [] \"\" (x => x) (1, 2) (Two 3 4))\n"
+        -- l4 is a text, `counted` and not `own`: a row may give it back, so it may have two holders (16 R13). l7 is a union with a text among its members, held as the text is.
+        k7 = shows "7" sorts "(l0: own l1: counted l2: counted l3: own l4: counted l5: counted l6: own l7: counted) int" "a value may be the one block of no parts where its type has such a value, a union by its members, and a function; a list, a tuple and a type whose constructors all have parts are blocks of their own; a text is not held so, nor a union that has one (held as)"
+        ended = "fn :: main => ()\n      main =\n        a = Tensor[U32 * 4] with 2\n        echo a_(0)\n"
+        k8 = shows "9" ended "rt value_own_end [" "a tensor let go by its one owner: no word of its block is read"
+        k0 + k1 + k2 + k3 + k4 + k5 + k6 + k7 + k8
+
+-- A program that asks something of a text its arguments give.
+fn :: small texted String => String
+      small texted asked =  lines ["fn :: main => ()", "      main =", "        t = int to str (list len (cli args))", "        u = str concat t \"x\"", "        echo ({asked}) u"]
+
+-- A text the program writes is compared by its length and its words, whichever side it stands on and however long it is, in code that does
+-- not grow with it; two texts it does not write by the entry of the row.
+fn :: texts written => Int
+      texts written =
+        ways = [("t == \"INTEGER\"", 1), ("\"INTEGER\" == t", 1), ("t != \"INTEGER\"", 1), ("t == \"\"", 0), ("t == \"eight by\"", 1), ("t == \"nine byte\"", 1), ("t == \"añ€\"", 1)]
+        k1 = ways fold (acc w => acc + (compared words (first of pair w) (second of pair w))) 0
+        seven = fn written "9" (small texted "t == \"INTEGER\"") "main"
+        k2 = check (list every [" 7; if s", " 23157120498421321; s", " 8) else"] (p => str contains seven p)) "the length first, then the word, what lies after its last byte moved out: {seven}"
+        eight = fn written "9" (small texted "t == \"eight by\"") "main"
+        k3 = check (str contains eight " 8746589110646827365) else") "a word that is full is moved nowhere: {eight}"
+        k4 = shows "9" (small texted "t == u") "rt String_String_" "two texts not written are compared by the entry"
+        k5 = lacks "9" (small texted "t == \"INTEGER\"") "text 7 bytes" "a text that is only compared with has no block"
+        nine = fn written "9" (small texted "t == \"nine byte\"") "main"
+        k7 = check ((times in nine "again b" 0) == 1 and (str contains nine " < 1 (again b") and (str contains nine " 101; s")) "the words before the last are read in one round, which ends at the first that differs, and the last by its value: {nine}"
+        long = "t == \"" + (str join ((int range 0 4096 []) map (_ => "b")) "") + "\""
+        k8 = check ((str len (fn written "9" (small texted long) "main")) <= (str len nine) + 40) "the code of a comparison does not grow with the text written"
+        k6 = shows "9" (small texted "(t == \"INTEGER\") or (str contains u \"INTEGER\")") "text 7 bytes" "one that an entry reads too has its block"
+        k1 + k2 + k3 + k4 + k5 + k6 + k7 + k8
+
+-- That the program that asks this reads n words of the text by their value and calls no entry to compare two.
+fn :: compared words String Int => Int
+      compared words asked n =
+        body = fn written "9" (small texted asked) "main"
+        check ((times in body "fixed tested [" 0) == n and (times in body "rt String_String_" 0) == 0) "{asked} asks {n} words and no entry: {body}"
 
 fn :: slots after ways => Int
       slots after ways =
@@ -394,23 +439,23 @@ fn :: left to Int [String] String => Int
 fn :: loops apart checked => Int
       loops apart checked =
         el = ElemWord 8 True
-        inner = Block (LLabel 3) [Repeat (LLabel 4) [Set 2 (LoadElem el (LAddr (FromSlot 0) 0) (FromSlot 1) AnyBlock), Leave (LLabel 3)]]
-        outer = Block (LLabel 1) [Repeat (LLabel 2) [Set 1 (LoadElem el (LAddr (FromSlot 0) 0) (Imm 0) AnyBlock), inner, Leave (LLabel 1)]]
+        inner = Block (LLabel 3) [Repeat (LLabel 4) [Set 2 (LoadElem el (LAddr (FromSlot 0) 0) (FromSlot 1) (any block)), Leave (LLabel 3)]]
+        outer = Block (LLabel 1) [Repeat (LLabel 2) [Set 1 (LoadElem el (LAddr (FromSlot 0) 0) (Imm 0) (any block)), inner, Leave (LLabel 1)]]
         nest = LFn (Unlaid "nest") 1 3 MapEmpty MapEmpty [outer, Return (Imm 1)] Nothing [] []
         parts = loops apart nest
         found = flat (([ap_fn parts] :: (ap_loops parts)) map (g => verify l (k => no operands k) g))
         zero = key map put MapEmpty 0 ()
         inside = slots handed nest inner (key map put zero 1 ())
-        made = Block (LLabel 1) [Repeat (LLabel 2) ([Set 1 (LoadElem el (LAddr (FromSlot 0) 0) (Imm 0) AnyBlock)] :: (loop call nest 0 inside) :: [Leave (LLabel 1)])]
+        made = Block (LLabel 1) [Repeat (LLabel 2) ([Set 1 (LoadElem el (LAddr (FromSlot 0) 0) (Imm 0) (any block))] :: (loop call nest 0 inside) :: [Leave (LLabel 1)])]
         around = slots handed nest made zero
         old = verify l (k => no operands k) (loop fn nest 1 around made)
-        handed = (key map pairs (hd_in (slots handed nest outer zero))) map (kb => set key kb)
-        some = Block (LLabel 5) [Repeat (LLabel 6) [If (Cond IsEq (FromSlot 1) (Imm 0)) [Leave (LLabel 5)] [], Set 2 (LoadElem el (LAddr (FromSlot 0) 0) (FromSlot 1) AnyBlock), Leave (LLabel 5)]]
+        handed = (key map pairs (hd_in (slots handed nest outer zero))) map (kb => first of pair kb)
+        some = Block (LLabel 5) [Repeat (LLabel 6) [If (Cond IsEq (FromSlot 1) (Imm 0)) [Leave (LLabel 5)] [], Set 2 (LoadElem el (LAddr (FromSlot 0) 0) (FromSlot 1) (any block)), Leave (LLabel 5)]]
         kept = slots handed nest some (key map put (key map put zero 1 ()) 2 ())
         unset = slots handed nest some (key map put zero 1 ())
         a = (check (found == []) "the functions of a nest taken out as written are no fault of L: {str join found " | "}") + (check (list len (ap_loops parts) == 1) "a nest taken out as written is one function of a loop") + (check (list any old (t => str contains t "s4 is read and the frame has 4 slots")) "a function of a loop that holds the call of another, past its frame, is refused by the rule of the size of the frame: {str join old " | "}")
         b = (check (handed == [0]) "the call of the nest hands in only the slot it reads before it sets it: {str join (handed map (k => int to str k)) " "}") + (check (list contains (tk sets (ap_fn parts)) 3) "the caller sets the slot of its block of words at its start (frame block)")
-        c = (check (key map has (hd_in kept) 2 and ((key map pairs (hd_out kept)) map (kb => set key kb)) == [2]) "a slot set before a loop that sets it on one way only is handed in and back") + (check (not (key map has (hd_in unset) 2) and (key map pairs (hd_out unset)) == []) "a slot nothing set before a loop that sets it on one way only is handed neither in nor back")
+        c = (check (key map has (hd_in kept) 2 and ((key map pairs (hd_out kept)) map (kb => first of pair kb)) == [2]) "a slot set before a loop that sets it on one way only is handed in and back") + (check (not (key map has (hd_in unset) 2) and (key map pairs (hd_out unset)) == []) "a slot nothing set before a loop that sets it on one way only is handed neither in nor back")
         a + b + c
 
 -- A word set before a loop and read only in a loop inside it, on one of two ways: the other way sets
@@ -419,10 +464,10 @@ fn :: loops apart checked => Int
 fn :: nested read checked => Int
       nested read checked =
         el = ElemWord 8 True
-        inner = Block (LLabel 3) [Repeat (LLabel 4) [Set 2 (LoadElem el (LAddr (FromSlot 1) 0) (Imm 0) AnyBlock), Leave (LLabel 3)]]
+        inner = Block (LLabel 3) [Repeat (LLabel 4) [Set 2 (LoadElem el (LAddr (FromSlot 1) 0) (Imm 0) (any block)), Leave (LLabel 3)]]
         other = [Set 3 (Plain (Imm 7)), Set 4 (Plain (FromSlot 3)), Set 5 (Plain (Imm 8)), Store (LAddr (FromSlot 0) 0) (FromSlot 4), Store (LAddr (FromSlot 0) 8) (FromSlot 5)]
         body = [Set 1 (Load (Fixed EveryValue) (LAddr (FromSlot 0) 8)), Repeat (LLabel 2) [If (Cond IsEq (FromSlot 0) (Imm 1)) [inner] other, Again (LLabel 2)]]
-        shared = homed (Entries MapEmpty 0) [] (LFn (Unlaid "nested") 1 6 (key map put MapEmpty 0 ()) MapEmpty body Nothing [] [])
+        shared = homed (table of rows MapEmpty) [] (LFn (Unlaid "nested") 1 6 (key map put MapEmpty 0 ()) MapEmpty body Nothing [] [])
         (check (list len (lfn_body shared) == 2 and list len (sets of 1 (lfn_body shared)) == 1) "a word read only in a loop inside another keeps its number through the whole of the outer loop") + (check (lfn_slots shared == 4) "the words of the other way share the numbers that are free: {lfn_slots shared} slots")
 
 -- A word that may change, read in a repeat after its test: once before the repeat when no round writes,
@@ -434,7 +479,7 @@ fn :: quiet repeat checked => Int
         outer = Set 2 (Load (Fixed EveryValue) (LAddr (FromSlot 0) 8))
         inner = (r => Set 2 (Load (Changing r) (LAddr (FromSlot 2) 8)))
         ends = [Set 1 (Op Add (FromSlot 1) (FromSlot 2)), Again (LLabel 1)]
-        stops = If (Cond IsBelow (FromSlot 1) (Imm 9)) [] [CallRt 5 [] Nothing, Trap 0]
+        stops = If (Cond IsBelow (FromSlot 1) (Imm 9)) [] [CallRt (EntryAt 5) [] Nothing, Trap 0]
         writes = Store (LAddr (FromSlot 0) 16) (FromSlot 1)
         kept = (ss => lfn_body (read once (LFn (Unlaid "quiet") 2 3 MapEmpty MapEmpty [Repeat (LLabel 1) ss] Nothing [] [])))
         before = [Set 3 (Load (Fixed EveryValue) (LAddr (FromSlot 0) 8)), Set 4 (Load (Changing EveryValue) (LAddr (FromSlot 3) 8))]
@@ -478,6 +523,29 @@ fn :: frame slot LStmt => [Int]
 fn :: small product => String
       small product =  lines ["fn :: main => ()", "      main =", "        a = Tensor[Int * 4 * 4] with 3", "        b = Tensor[Int * 4 * 4] with 2", "        c = a_ik @ b_kj", "        echo c_(1, 2)"]
 
+-- What a turn of the product computes: a place that goes along an index by a step is moved by it at the end of each turn, not found again (16 R14).
+fn :: places stepped => Int
+      places stepped =
+        nest = str slice (value (stage of "9" small product)) (product at "repeat b") (product last at "again b")
+        p1 = check ((times in nest " = mul " 0) == 2) "in three loops only the number of the element is multiplied, by the two axes after its first"
+        p2 = check ((times in nest " = add " 0) == 11) "each index and each place that a loop steps is moved once, at the end of its turn"
+        p1 + p2
+
+-- Records read out of a list by a round that is only lent it, and one of them kept.
+fn :: small records => String
+      small records =  lines ["type Item = item_name: String, item_count: Int", "", "fn :: made Int [Item] => [Item]", "      made 0 acc =  acc", "      made n acc =  made (n - 1) (acc :: [Item \"it\" n])", "", "fn :: summed [Item] Int Int => Int", "      summed xs i acc =", "        | i >= (list len xs) => acc", "        | otherwise => summed xs (i + 1) (acc + (item_count xs[i]))", "", "fn :: chosen [Item] Int => Item", "      chosen xs i =", "        | i >= (list len xs) => Item \"none\" 0", "        | (item_count xs[i]) == 2 => xs[i]", "        | otherwise => chosen xs (i + 1)", "", "fn :: main => ()", "      main =", "        xs = made 3 []", "        echo (summed xs 0 0) (item_name (chosen xs 0)) (summed xs 1 0) (list len xs)"]
+
+-- An item of a list that is only lent is lent as well (16 R2): it takes a holder where it is kept, and nowhere else.
+fn :: items of lists lent => Int
+      items of lists lent =
+        sums = fn written "8" (small records) "summed _ _ _"
+        picks = fn written "8" (small records) "chosen _ _"
+        i1 = check ((times in sums "read lent counted l0 [" 0) == 1) "a record read by its number out of a list the function is lent takes no holder: {sums}"
+        i2 = check (not (str contains sums "unpack") and not (str contains sums "inc ")) "and what is read of it borrows: nothing is asked of its holders, given or taken back"
+        i3 = check ((times in picks "read lent counted l0 [" 0) > 0 and (times in picks "inc " 0) == 1) "one that is the result takes its holder there: {picks}"
+        i4 = (clean "8" (small records) "records read out of a list lent (held spot)") + (clean "9" (small records) "and laid with every slot set on each path")
+        i1 + i2 + i3 + i4
+
 -- Where the text of stage 9 of the product first says `piece`, or its length when it does not; and
 -- where it says it last, or -1.
 fn :: product at String => Int
@@ -509,17 +577,45 @@ fn :: steps checked => Int
         f = check (write misses Fresh (Num 1) and write misses Number (Num 1)) "a new tensor and one number are no block a read is"
         g = check (write misses (Into (Num 1) [Num 2]) (Num 2) and not (write misses (Into (Num 1) []) (Num 2))) "a tensor written where it lies misses a read only of a tensor it was made apart from"
         h = check (write misses (Renew Sole (Num 1)) (Num 2) and not (write misses (Renew Sole (Num 1)) (Num 1))) "the block taken at its last use is no other tensor's, but is its own"
-        a + b + c + d + e + f + g + h
+        nest = (ts => Nest 10 1 1 (list len ts) (none placed) 0 [0] (ts map (w => MOut w AtElement Nothing)))
+        slot = (ts k => out slot (nest ts) k OutWrites)
+        three = [Fresh, Number, Renew mir.Asked (Num 1)]
+        k = check ((read reach (nest three) (Num 2)) == (Reach Nothing [slot three 0, slot three 2]) and (read reach (nest three) (Num 1)) == (Reach Nothing [slot three 0])) "a read is in no block of an output that misses its tensor, and of the block taken it says nothing (16 R9)"
+        l = check ((out reach (nest three) 0) == (Reach (Some (slot three 0)) [slot three 2]) and (out reach (nest three) 2) == (Reach (Some (slot three 2)) [slot three 0])) "two outputs of a loop write two blocks"
+        same = [Into (Num 1) [], Into (Num 1) [Num 1]]
+        m = check ((out reach (nest same) 0) == (Reach (Some (slot same 0)) []) and (out reach (nest [Into (Num 1) [], Into (Num 2) []]) 0) == (Reach (Some (slot same 0)) [])) "two that write one tensor are not said apart, nor two of which nobody asked"
+        a + b + c + d + e + f + g + h + k + l + m + (reads over checked)
+
+-- Where an element of a tensor is read whose block an output of the loop takes (16 R9), by value.
+fn :: reads over checked => Int
+      reads over checked =
+        nest = (ts => Nest 10 1 1 (list len ts) (none placed) 0 [0] (ts map (w => MOut w AtElement Nothing)))
+        real = ElemReal
+        loads = (ts s => step within (nest ts) 0 (StepRead s real AtElement))
+        through = (ts => LoadElem real (LAddr (FromSlot (out slot (nest ts) 1 OutWrites)) 0) (element place (nest ts) 2 AtElement) (out reach (nest ts) 1))
+        direct = (ts s => LoadElem real (LAddr (FromSlot (data slot (nest ts) 0)) 0) (element place (nest ts) 0 AtElement) (read reach (nest ts) s))
+        ones = [Fresh, Renew Sole (Num 1)]
+        some = [Fresh, Renew mir.Asked (Num 1)]
+        lain = [Fresh, Into (Num 1) []]
+        asks = [Fresh, Into (Num 1) [Num 2]]
+        along = Nest 10 1 1 1 (none placed) 0 [0] [MOut (Into (Num 1) []) (AtAxes [WholeOf 0]) Nothing]
+        beside = Nest 10 1 1 1 (none placed) 0 [0] [MOut (Into (Num 1) []) (AtAxes [FixedAt (Num 3)]) Nothing]
+        a = check ((loads ones (Num 1)) == [Set (value slot (nest ones) 0) (through ones)]) "the element of a tensor written over is read where the output writes it, in its block"
+        b = check ((loads ones (Num 2)) == [Set (value slot (nest ones) 0) (direct ones (Num 2))]) "another tensor is read at its own address"
+        c = check ((loads some (Num 1)) == [Set (value slot (nest some) 0) (direct some (Num 1))] and (loads asks (Num 1)) == [Set (value slot (nest asks) 0) (direct asks (Num 1))]) "a tensor whose holders the run counts, or that may be made apart, is read at its own address"
+        d = check ((loads lain (Num 1)) == [Set (value slot (nest lain) 0) (through lain)]) "the element of a tensor written where it lies is read where the output writes it"
+        e = check ((output over along (Num 1) AtElement) == (Some (0, AtAxes [WholeOf 0])) and (output over beside (Num 1) AtElement) == Nothing) "a read is through an output only at the element that output writes, and at the place it writes it"
+        a + b + c + d + e
 
 -- No entry of the runtime has operands in the checks of the verifier.
-fn :: no operands Int => Maybe EntryUse
+fn :: no operands RuntimeSym => Maybe EntryUse
       no operands _ =  Nothing
 
 -- Two entries of one operand: 4 keeps the registers of who calls it, 5 does not.
-fn :: two entries Int => Maybe EntryUse
+fn :: two entries RuntimeSym => Maybe EntryUse
       two entries e =  e ->
-        | 4 => Some (EntryUse 1 True)
-        | 5 => Some (EntryUse 1 False)
+        | EntryAt 4 => Some (EntryUse 1 True)
+        | EntryAt 5 => Some (EntryUse 1 False)
         | otherwise => Nothing
 
 -- What stands aside calls entries that keep the registers, and nothing else.
@@ -530,11 +626,11 @@ fn :: calls aside => Int
         s2 = FromSlot 2
         beside = (e => [SetOr 2 SumOf s0 (FromSlot 1) [CallRt e [s0] (Some 2)], Return s2])
         few = (st => [If (Cond IsEq s0 (Imm 1)) [Aside [st]] [], Return s0])
-        a = check (read (beside 4) == []) "an entry that keeps the registers is called when a sum does not fit: {str join (read (beside 4)) " | "}"
-        b = check (read (beside 5) == ["entry 5 of the runtime is called aside and keeps no register"]) "one that keeps none is refused there: {str join (read (beside 5)) " | "}"
-        c = check (read (few (CallRt 5 [s0] Nothing)) == ["entry 5 of the runtime is called aside and keeps no register"] and read [CallRt 5 [s0] Nothing, Return s0] == []) "and in an `Aside`, but not in the straight code"
+        a = check (read (beside (EntryAt 4)) == []) "an entry that keeps the registers is called when a sum does not fit: {str join (read (beside (EntryAt 4))) " | "}"
+        b = check (read (beside (EntryAt 5)) == ["entry 5 of the runtime is called aside and keeps no register"]) "one that keeps none is refused there: {str join (read (beside (EntryAt 5))) " | "}"
+        c = check (read (few (CallRt (EntryAt 5) [s0] Nothing)) == ["entry 5 of the runtime is called aside and keeps no register"] and read [CallRt (EntryAt 5) [s0] Nothing, Return s0] == []) "and in an `Aside`, but not in the straight code"
         d = check (read (few (CallFn (Unlaid "other") [s0] Nothing)) == ["a function of the program is called aside, where a call keeps the registers"]) "nor is a function of the program: {str join (read (few (CallFn (Unlaid "other") [s0] Nothing))) " | "}"
-        e = check (read (few (CallRt 4 [s0, s0] Nothing)) == ["entry 4 of the runtime is given 2 operands and takes 1"] and read (few (CallRt 6 [s0] Nothing)) == ["entry 6 is called, and the runtime has no entry 6"]) "a call that stands aside is given what its row takes"
+        e = check (read (few (CallRt (EntryAt 4) [s0, s0] Nothing)) == ["entry 4 of the runtime is given 2 operands and takes 1"] and read (few (CallRt (EntryAt 6) [s0] Nothing)) == ["entry 6 is called, and the runtime has no entry 6"]) "a call that stands aside is given what its row takes"
         a + b + c + d + e
 
 -- A round that reads the item after its own only where there is one.
@@ -551,7 +647,7 @@ fn :: two ways => MProgram
 
 -- The entries of function values a program is laid with: the number of values each says its value took, its parameters, and the parts it reads of the value.
 fn :: held entries MProgram => [(Int, Int, Int)]
-      held entries p =  flat ((words_fns (to words p (_ => Nothing) (Entries MapEmpty 0))) map (f => entry shape f))
+      held entries p =  flat ((words_fns (to words p (_ => Nothing) (table of rows MapEmpty))) map (f => entry shape f))
 
 fn :: entry shape LFn => [(Int, Int, Int)]
       entry shape f =  (lfn_name f) ->
@@ -585,7 +681,8 @@ fn :: main => ()
         e16 = shows "9" (small opened) "s1 = and s2 1; if s1 == 0 (aside (rt number_dec [s2])) else ()" "an Int lets a holder go through the entry only when it is a block (count words)"
         e17 = shows "9" (small opened) "[s0 + 0] := 259; [s0 + 8] := s2; s0 = rt echo [s0]" "the operands an entry takes as the rest are one tuple in the frame (rest words)"
         e18 = shows "9" (small opened) "pool0 = text 1 bytes" "a text is an entry of the pool (pool of)"
-        e19 = shows "9" (small reused) "if s4 == 1 (s2 = s8) else (s4 = fixed tested [s8 + 16]; rt value_inc [s4]; s4 = fixed tested [s8 + 24]; rt value_inc [s4]; rt value_dec [s8]; s2 = 0); if s5 != 0 (rt block_free [s5]) else (); s3 = s2; if s3 == 0 (s3 = rt block_new [4]) else ()" "a block given up is reused, a new one taken when the run finds more holders (reuse words, given up words)"
+        e19 = shows "9" (small asked) "if s4 == 1 (s5 = s0) else (s4 = fixed tested [s0 + 16]; rt value_inc [s4]; s4 = fixed tested [s0 + 24]; rt value_inc [s4]; rt value_dec [s0]; s5 = 0); s6 = s5; if s6 == 0 (s6 = rt block_new [4]) else ()" "a block given up is reused, a new one taken when the run finds more holders (reuse words, given up words)"
+        e346 = shows "9" (small reused) "s5 = fixed tested [s8 + 24]; s6 = s8; s3 = s6; [s3 + 0] := " "the block of a value of one holder is written with no count read and no other block asked for (16 R13)"
         e20 = shows "9" (small fielded) "s7 = tested [s2 + -8]; if s7 == 1 (rt block_free [s2]) else (s7 = fixed [s2 + 16]; rt value_inc [s7]; rt value_dec [s2])" "the counts of an Unpack are written out: one test of the count, no text read at run time (E334, given up words)"
         e21 = shows "9" (small fielded) "fn ops _/lambda4/value1 (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = and s2 1; if s3 == 0 (aside (rt number_inc [s2])) else (); tail ops _/lambda4 [s2 s1]" "a function reached as a value gets its second entry (value entry)"
         e22 = lacks "9" (small opened) "/value" "a program that makes no function value has no second entry (valued fns)"
@@ -611,10 +708,10 @@ fn :: main => ()
         e42 = clean "9" (case text "adts/each_primitive_variant_is_told_by_its_own_test") "the members of a union told (E348)"
         e43 = shows "entries" (small tiny) "0 rg_block_new 1 number 0 gives" "an entry row keeps its name, its operands and whether it gives (E392)"
         e44 = lacks "entries" (small tiny) "allocates" "no field of a row says by hand what the entry does (E392)"
-        e45 = shows "entries" (small tiny) "{entry number ShapesDiffer} rg_shapes_differ 0" "a call the compiler makes itself is a row of its own (E339, own entry)"
-        e47 = check (slot is (slot at (fs_slots (slots of (two paths fn))) (InLocal 1)) 1) "a place defined on two paths keeps the one slot it has (E344, place numbered)"
-        e48 = check (slot is (slot at (fs_slots (slots of (two paths fn))) (InLocal 2)) 2) "the place defined after it takes the next slot (place numbered)"
-        e49 = check (no slot (slot at (fs_slots (slots of (two paths fn))) (InLocal 9))) "a place the function did not number has no slot, never one made up (E339, slot at)"
+        e45 = shows "entries" (small tiny) "{place in table (entry number ShapesDiffer)} rg_shapes_differ 0" "a call the compiler makes itself is a row of its own (E339, own entry)"
+        e47 = check (slot is (found at place (fs_slots (slots of (two paths fn))) (InLocal 1)) 1) "a place defined on two paths keeps the one slot it has (E344, place numbered)"
+        e48 = check (slot is (found at place (fs_slots (slots of (two paths fn))) (InLocal 2)) 2) "the place defined after it takes the next slot (place numbered)"
+        e49 = check (no slot (found at place (fs_slots (slots of (two paths fn))) (InLocal 9))) "a place the function did not number has no slot, never one made up (E339, found at place)"
         e50 = check (l fault place (LFn (ClosureLink (LambdaIn (Sym 1) 4) 0) 0 0 MapEmpty MapEmpty [] Nothing [] []) == 5) "an internal error of the verifier of L is said at the declaration of its function (E320, l faults)"
         e51 = shows "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "= tested [s1 + 24]; [s1 + 24] := " "a field written in place is read, then stored at its place, with no index read or checked (E449, written words)"
         e52 = lacks "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "field_put" "a field written in place calls no entry of the runtime (E449, written words)"
@@ -691,17 +788,19 @@ fn :: main => ()
         e106 = clean "9" (small bytes) "words copied between bytes and a tensor laid with no fault of M or of L"
         e107 = labels once
         e108 = steps checked
-        e109 = check ((product at " beside ") < (product last at "repeat b")) "the read of a_ik stands before the loop of j, which does not move it (16 R14)"
-        e110 = shows "9" small product " made " "the element of the product folded is read and written in the block the loop makes (16 R9)"
+        -- An element says the output it lies in, and by `not` those it is apart from, where it said `beside` (16 R9).
+        e109 = check ((product at " not ") < (product last at "repeat b")) "the read of a_ik stands before the loop of j, which does not move it (16 R14)"
+        -- An element says `in` and the output it lies in, where it said `made` (16 R9).
+        e110 = shows "9" small product "s9 = i64 [s17 + 0][s23] in " "the element of the product folded is read and written in the block the loop makes (16 R9)"
         e111 = check ((product last at "repeat b") > 0) "the product is a loop"
-        e112 = (loops apart checked) + (nested read checked) + (quiet repeat checked)
+        e112 = (loops apart checked) + (nested read checked) + (quiet repeat checked) + (places stepped) + (items of lists lent)
         e113 = shows "9" (small bumped) "fixed tested [" "an Int of a group past 63 bits gives its word by a read of its block after the test that told it one (lane word)"
         e114 = lacks "9" (small bumped) "rt element_word" "no entry of the runtime is called for the number of an operation on lanes: a call would empty the registers of lanes"
         e94 = clean "9" (small counted) "the count of the elements of a packed tensor and of a tensor of words, read in place before a write, after a copy and for a sum, laid with every slot set on each path and its labels apart from those of the loop (elements counted)"
         bytes = Extent 0 255
         signed = Extent (0 - 48) 207
         tiny = Extent 2 2
-        whole = Extent (0 - words end) (words end - 1)
+        whole = Extent (0 - (word bit 62)) ((word bit 62) - 1)
         e115 = check ((ends worked SSub bytes (Extent 48 48)) == (Some signed) and (ends worked SAdd whole tiny) == Nothing and (ends worked SAdd bytes bytes) == (Some (Extent 0 510))) "a sum and a difference go from the least to the greatest their operands give, and have no extent past the words (ends worked)"
         e116 = check ((ends worked SShl signed tiny) == (Some (Extent (0 - 192) 828)) and (ends worked SShr bytes tiny) == (Some (Extent 0 63)) and (ends worked SShr signed tiny) == Nothing and (ends worked SShl bytes bytes) == Nothing and (ends worked SShl bytes (Extent 56 56)) == Nothing and (ends worked SShl (Extent 0 1) (Extent 61 61)) == (Some (Extent 0 (1 shl 61)))) "a shift by a number written moves the ends; one to the right of a number that may be below 0 reads its bits, so it has no extent"
         e117 = check ((ends worked SAnd signed (Extent 15 15)) == (Some (Extent 0 15)) and (ends worked SOr bytes (Extent 0 256)) == (Some (Extent 0 511)) and (ends worked SOr signed tiny) == (Some (Extent (0 - 256) 255))) "the bits two numbers share are at most those of one not below 0, and the bits of either as many as the longest end has"
@@ -718,9 +817,9 @@ fn :: main => ()
         e129 = prints times "9" listed " code " 1 "a function that takes nothing from around it is one entry of the pool, and one that takes a value is none (value pooled)"
         e130 = prints times "9" listed "/value1; " 1 "only the one that takes a value is made as a block, with the address of its code (rhs words)"
         e136 = shows "9" (small opened) "aside (s2 = rt Int_Int_+ [s1 3])" "the entry beside a sum of two words stands aside (or apart)"
-        e137 = shows "entries" (small tiny) "{entry number BoxNumber} rg_number_boxed 1 number 0 gives keeps" "a row says that its entry keeps the registers of who calls it"
+        e137 = shows "entries" (small tiny) "{place in table (entry number BoxNumber)} rg_number_boxed 1 number 0 gives keeps" "a row says that its entry keeps the registers of who calls it"
         e138 = lacks "entries" (small tiny) "rg_value_inc 1 keeps" "and says nothing of one that straight code calls"
         e139 = check ((held entries (two ways)) == [(0, 3, 0), (1, 2, 1)]) "a function held whole and held with its first operand has two entries, and each reads the parts its value took (valued fns, value entry)"
-        fails = e139 + (names as symbols) + (texts asked) + (holders by tag) + (calls aside) + e138 + e137 + e136 + (slots after ways) + (fits asked) + e341 + e342 + e343 + e344 + e345 + e135 + e134 + e133 + e132 + e131 + e130 + e129 + e125 + e126 + e127 + e128 + e124 + e123 + e122 + e121 + e120 + e119 + e118 + e117 + e116 + e115 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114
+        fails = e139 + (names as symbols) + (texts asked) + (texts written) + (holders by tag) + (calls aside) + e138 + e137 + e136 + (slots after ways) + (fits asked) + e341 + e342 + e343 + e344 + e345 + e135 + e134 + e133 + e132 + e131 + e130 + e129 + e125 + e126 + e127 + e128 + e124 + e123 + e122 + e121 + e120 + e119 + e118 + e117 + e116 + e115 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e346 + e112 + e113 + e114
         | fails == 0 => echo "[PASS] test laid words"
         | otherwise => echo "[FAIL] test laid words: {fails}"

@@ -24,7 +24,22 @@
 #             that wait on pipes overlap), test core language (types, operators of several words,
 #             variadic parameters, agents and sinks, the drops of lists a branch chooses, and the
 #             compiler under test checking the file itself), test prelude (every function of the
-#             prelude read, typed and checked: a build reads only those its program reaches);
+#             prelude read, typed and checked: a build reads only those its program reaches),
+#             test checked leaves (the leaves of stages 5 and 6, each on a
+#             node, a constraint or a function of a small program),
+#             test laid leaves (the leaves of stage 9, each from a
+#             statement of M to the words of L),
+#             test laid steps (the steps of stage 9 that its joins call,
+#             each from a right-hand side of M to the words of L),
+#             test linked (the numbers of the names of an object, what layout
+#             reads of a constructor, what a program starts from),
+#             test lowered leaves (the leaves of stage 7, each from a
+#             node of T to a body of M),
+#             test lowered steps (the steps of stage 7 that its joins
+#             call, each on a node of a small program),
+#             test matching (the decision tree of a choice, run on values beside the
+#             rows it is made of),
+#             test ordered (the order of places, labels, atoms and heads);
 #   targets:  each built for LLVM (x86_64-linux) and for the x86-64 encoder (x86_64-elf).
 # Each runs from the root of the repository (test wasm backend runs tests/wasm/run-wasm.sh and
 # writes under target/, which git ignores) with RIDGUNC naming the compiler under test, which test
@@ -67,6 +82,14 @@ test homes	[PASS] test homes
 test settled	[PASS] test settled
 test prelude	[PASS] test prelude
 test file values	[PASS] test file values
+test checked leaves	[PASS] test checked leaves
+test laid leaves	[PASS] test laid leaves
+test laid steps	[PASS] test laid steps
+test linked	[PASS] test linked
+test lowered leaves	[PASS] test lowered leaves
+test lowered steps	[PASS] test lowered steps
+test matching	[PASS] test matching
+test ordered	[PASS] test ordered
 TABLE
 
 mkdir -p target

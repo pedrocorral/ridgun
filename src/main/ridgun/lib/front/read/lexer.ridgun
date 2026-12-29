@@ -23,6 +23,8 @@ import common.span
 import common.diag
 import common.compose
 import common.builtins
+import common.names
+import common.binary
 import front.read.token
 
 -- A text or the code of a text being read, with the byte where it opened.
@@ -30,12 +32,34 @@ type Mode = InText Int | InCode Int
 
 -- The class of the byte in hand, in the mode in hand. `Bracket` carries the token it is; `TextEnd`
 -- and `CodeEnd` (a `"` in a text, a `}` in its code) the modes left open after them.
-type Class = Letter | Capital | Digit | Quote | RawQuote | MarkByte | Bracket TokKind | Space | NewLine | BraceOpen | CodeEnd [Mode] | TextEnd [Mode] | TextByte | Stray | End
+type Class = Letter
+           | Capital
+           | Digit
+           | Quote
+           | RawQuote
+           | MarkByte
+           | Bracket TokKind
+           | Space
+           | NewLine
+           | BraceOpen
+           | CodeEnd [Mode]
+           | TextEnd [Mode]
+           | TextByte
+           | Stray
+           | End
 
 -- The state of the lexer: the byte in hand, the source and its length, its file, the marks by their
 -- first byte, each with its row in the table of marks, the tokens made (last first), the open modes (innermost first) and
 -- the diagnostics (last first).
-type Lex = lex_at: Int, lex_src: String, lex_len: Int, lex_file: File, lex_marks: KeyMap Int [(Int, String)], lex_made: [Token], lex_modes: [Mode], lex_bad: [Diag]
+type Lex =
+  lex_at: Int
+  lex_src: String
+  lex_len: Int
+  lex_file: File
+  lex_marks: KeyMap Int [(Int, String)]
+  lex_made: [Token]
+  lex_modes: [Mode]
+  lex_bad: [Diag]
 
 -- ── The combiner (15 §5) ──
 
@@ -104,6 +128,7 @@ fn :: class of Lex Int [Mode] => Class
         | otherwise => code class s b
       class of s b [] =  code class s b
 
+-- What a character begins, by its code.
 fn :: code class Lex Int => Class
       code class s b =
         | is small b                  => Letter
@@ -132,77 +157,17 @@ fn :: word end Lex Int => Int
         | has byte s i 46 and byte fits s (i + 1) (is letter)     => word end s (i + 1)
         | otherwise                                               => i
 
--- The words of a word with dots (`front.read.lexer`, a path of modules), in order, without the
--- dots: the lexer reads a `.` before a letter as part of the word (`word end`).
-fn :: word parts String => [String]
-      word parts w =  pieces between w 46
-
--- The class of a word by its spelling, its one home (ASSUMPTIONS A102, A103): a small word begins
--- with a small letter or `_`; a capital word of one letter is a variable, of types where a type
--- stands and of values in a body (FR-COMP-008 point 1); a capital word of two letters or more is a
--- type word, the name of a type or of a constructor, never a local.
-type WordClass = SmallWord | VariableLetter | TypeWord
-
-fn :: word class String => WordClass
-      word class w =
-        | (str len w) == 0 => SmallWord
-        | not (is capital (str char at w 0)) => SmallWord
-        | (str len w) == 1 => VariableLetter
-        | otherwise => TypeWord
-
--- A word written as a subscript (FR-COMP-010 point 2): the word before its last `_` and each letter
--- after it, when that word is not empty and does not begin with `_`, and every byte after the `_`
--- is a letter, any letter (the owner, 2026-12-17: "Cualquier letra se puede usar"; `a_ij`, `M_ij`,
--- `T_abcdefghmnop`; `t_` and `m_` have none). Any other word is none. Whether such a word is read as
--- a name or as the elements of a tensor is stage 4's (FR-COMP-031 point 16, ADR-0020).
-fn :: subscript parts String => Maybe (String, [String])
-      subscript parts w =  subscript at w (last byte place w 95 ((str len w) - 1))
-
-fn :: subscript at String (Maybe Int) => Maybe (String, [String])
-      subscript at w (Some u) =
-        | u > 0 and (str char at w 0) != 95 => head with (str slice w 0 u) (letters from w (u + 1) [])
-        | otherwise => Nothing
-      subscript at _ Nothing =  Nothing
-
-fn :: head with String (Maybe [String]) => Maybe (String, [String])
-      head with h (Some ls) =  Some (h, ls)
-      head with _ Nothing =  Nothing
-
--- The place of the last byte b of a text at or before k.
-fn :: last byte place String Int Int => Maybe Int
-      last byte place w b k =
-        | k < 0 => Nothing
-        | (str char at w k) == b => Some k
-        | otherwise => last byte place w b (k - 1)
-
--- Each byte of a text from k on, when every one is a letter.
-fn :: letters from String Int [String] => Maybe [String]
-      letters from w k acc =
-        | k >= (str len w) => Some (list reverse acc)
-        | is letter (str char at w k) => letters from w (k + 1) ([str slice w k (k + 1)] :: acc)
-        | otherwise => Nothing
-
--- The pieces of a text between the bytes b, in order: n bytes b give n + 1 pieces, empty ones kept.
-fn :: pieces between String Int => [String]
-      pieces between s b =  pieces from s b 0 0 (str len s) []
-
-fn :: pieces from String Int Int Int Int [String] => [String]
-      pieces from s b start i n acc =
-        | i >= n => list reverse ([str slice s start i] :: acc)
-        | (str char at s i) == b => pieces from s b (i + 1) (i + 1) n ([str slice s start i] :: acc)
-        | otherwise => pieces from s b start (i + 1) n acc
-
 -- A number: `0x` and hex digits; digits with a point and digits, or an exponent, is a real; else
 -- a whole number and a unit (`_KB`, `_ms`). A `_` between two digits is for the eye.
 fn :: number token Lex => Lex
       number token s =
         a = lex_at s
-        | has byte s a 48 and (has byte s (a + 1) 120 or has byte s (a + 1) 88) => hex token s (hex end s (a + 2))
-        | otherwise => decimal token s (digits end s a)
+        | has byte s a 48 and (has byte s (a + 1) 120 or has byte s (a + 1) 88) => hex token s (digits end s (a + 2) (is hex))
+        | otherwise => decimal token s (digits end s a (is digit))
 
 fn :: decimal token Lex Int => Lex
       decimal token s e =
-        | has byte s e 46 and byte fits s (e + 1) (is digit) => emit s TReal (exponent end s (digits end s (e + 1)))
+        | has byte s e 46 and byte fits s (e + 1) (is digit) => emit s TReal (exponent end s (digits end s (e + 1) (is digit)))
         | (exponent end s e) > e => emit s TReal (exponent end s e)
         | otherwise => whole token s e (unit at s e number units)
 
@@ -234,7 +199,7 @@ fn :: negated digit Lex Int Int Int Int => Maybe Int
 fn :: hex token Lex Int => Lex
       hex token s e =
         a = (lex_at s) + 2
-        | e == a                              => bad s e "a number written with `0x` needs a hex digit after it"
+        | e == a                              => bad token s e "a number written with `0x` needs a hex digit after it"
         | (significant hex s a e 0) > 16      => out of range s e
         | otherwise                           => emit s (TNum (hex value s a e 0)) e
 
@@ -260,24 +225,18 @@ fn :: hex digit Int => Int
 fn :: is hex Int => Bool
       is hex b =  (is digit b) or (b >= 65 and b <= 70) or (b >= 97 and b <= 102)
 
-fn :: hex end Lex Int => Int
-      hex end s i =
-        | byte fits s i (is hex)                              => hex end s (i + 1)
-        | has byte s i 95 and byte fits s (i + 1) (is hex)    => hex end s (i + 1)
-        | otherwise                                 => i
-
-fn :: digits end Lex Int => Int
-      digits end s i =
-        | byte fits s i (is digit)                            => digits end s (i + 1)
-        | has byte s i 95 and byte fits s (i + 1) (is digit)  => digits end s (i + 1)
-        | otherwise                                 => i
+fn :: digits end Lex Int (Int => Bool) => Int
+      digits end s i digit =
+        | byte fits s i digit => digits end s (i + 1) digit
+        | has byte s i 95 and byte fits s (i + 1) digit => digits end s (i + 1) digit
+        | otherwise => i
 
 -- `e` or `E`, a sign or none, and digits; `i` when no exponent starts there.
 fn :: exponent end Lex Int => Int
       exponent end s i =
         | not (has byte s i 101 or has byte s i 69) => i
-        | (has byte s (i + 1) 43 or has byte s (i + 1) 45) and byte fits s (i + 2) (is digit) => digits end s (i + 2)
-        | byte fits s (i + 1) (is digit) => digits end s (i + 1)
+        | (has byte s (i + 1) 43 or has byte s (i + 1) 45) and byte fits s (i + 2) (is digit) => digits end s (i + 2) (is digit)
+        | byte fits s (i + 1) (is digit) => digits end s (i + 1) (is digit)
         | otherwise => i
 
 -- The units a whole number may end with, and what each multiplies it by.
@@ -292,14 +251,8 @@ fn :: unit at Lex Int [(String, Int)] => Int Int
         | (spelled at s e u) and not (byte fits s (e + (str len u)) (is word byte)) => (m, str len u)
         | otherwise => unit at s e rest
 
-fn :: int max => Int
-      int max =  (4611686018427387903 * 2) + 1
-
-fn :: int min => Int
-      int min =  (0 - (int max)) - 1
-
 fn :: out of range Lex Int => Lex
-      out of range s to =  bad s to ("integer literal '" + (str slice (lex_src s) (lex_at s) to) + "' is out of range for Int (-9223372036854775808 .. 9223372036854775807)")
+      out of range s to =  bad token s to ("integer literal '" + (str slice (lex_src s) (lex_at s) to) + "' is out of range for Int (-9223372036854775808 .. 9223372036854775807)")
 
 -- In a text: `{{` is a brace of the text, any other `{` opens its code.
 fn :: brace in text Lex => Lex
@@ -335,7 +288,7 @@ fn :: escaped Int => String
 -- A text in single quotes, as written, up to the next `'`.
 fn :: raw close Lex Int => Lex
       raw close s i =
-        | i >= (lex_len s) => bad s i "this text in single quotes is not closed: write `'` at its end"
+        | i >= (lex_len s) => bad token s i "this text in single quotes is not closed: write `'` at its end"
         | has byte s i 39  => emit s TRaw (i + 1)
         | otherwise => raw close s (i + 1)
 
@@ -375,7 +328,7 @@ fn :: past spaces String Int Int => Int
 -- bad token, and the diagnostic the language gives for it, with the code of its first byte and the
 -- character itself when it prints (the words of `tokencheck`, which the reader of step 2 replaces).
 fn :: unknown byte Lex Int => Lex
-      unknown byte s to =  bad s to (unknown char text (str char at (lex_src s) (lex_at s)))
+      unknown byte s to =  bad token s to (unknown char text (str char at (lex_src s) (lex_at s)))
 
 fn :: unknown char text Int => String
       unknown char text code =  "unknown character " + (shown byte code) + "(code " + (int to str code) + "): it is not part of the language outside a text in quotes or a comment"
@@ -412,8 +365,8 @@ fn :: close mode Lex TokKind [Mode] => Lex
       close mode (Lex at src len f marks made _ bad) k rest =  Lex (at + 1) src len f marks ([Token k (Span f at (at + 1))] :: made) rest bad
 
 -- A `TBad` token from the byte in hand to `to`, and the diagnostic that says why.
-fn :: bad Lex Int String => Lex
-      bad (Lex at src len f marks made modes bads) to msg =  Lex to src len f marks ([Token TBad (Span f at to)] :: made) modes ([error at ErrSyntax (Span f at to) "" msg] :: bads)
+fn :: bad token Lex Int String => Lex
+      bad token (Lex at src len f marks made modes bads) to msg =  Lex to src len f marks ([Token TBad (Span f at to)] :: made) modes ([error at ErrSyntax (Span f at to) "" msg] :: bads)
 
 -- A diagnostic for each text and code still open at the end, at the byte that opened it.
 fn :: not closed Lex [Mode] => [Diag]
@@ -424,60 +377,6 @@ fn :: not closed Lex [Mode] => [Diag]
 -- ── The bytes of a token, for the stages after it ──
 -- This stage is the home of the bytes (01 §9, text surgery): the layout and the parser read a
 -- token through these questions, and no other stage reads a byte of the source.
-
--- The bytes of the token `t` of the source `src`.
-fn :: bytes of String Token => String
-      bytes of src t =  str slice src (span_from (tok_span t)) (span_to (tok_span t))
-
--- Whether the token `t` of the source is written `w`: read in the source, where most words differ in
--- their length, with no text made of it.
-fn :: is written String Token String => Bool
-      is written src t w =
-        from = span_from (tok_span t)
-        (span_to (tok_span t)) - from == (str len w) and written from src from w 0 (str len w)
-
--- The bytes between the first and the last byte of a token: a text in single quotes, without them.
-fn :: inside quotes String Token => String
-      inside quotes src t =  str slice src ((span_from (tok_span t)) + 1) ((span_to (tok_span t)) - 1)
-
--- The bytes from `from` to `to`.
-fn :: source between String Int Int => String
-      source between src from to =  str slice src from to
-
--- The number of line breaks between two places of the source (the printer keeps the blank lines).
-fn :: breaks between String Int Int => Int
-      breaks between src from to =  breaks from src from to 0
-
-fn :: breaks from String Int Int Int => Int
-      breaks from src i to n =
-        | i >= to => n
-        | (str char at src i) == 10 => breaks from src (i + 1) to (n + 1)
-        | otherwise => breaks from src (i + 1) to n
-
--- True when the byte at `i` is the first of its line.
-fn :: starts its line String Int => Bool
-      starts its line src i =
-        | i == 0 => True
-        | otherwise => (str char at src (i - 1)) == 10
-
--- True when the last part of a word, after its last `.`, starts with a capital: `d.Config` is a
--- name written with its module. A word has a letter after each of its points (`word end`).
-fn :: spells a type String Token => Bool
-      spells a type src t =  last part capital src (span_from (tok_span t)) ((span_to (tok_span t)) - 1)
-
-fn :: last part capital String Int Int => Bool
-      last part capital src from i =
-        | i <= from => False
-        | (str char at src i) == 46 => is capital (str char at src (i + 1))
-        | otherwise => last part capital src from (i - 1)
-
--- The column of the byte `at` of a line whose bytes from `i` on are spaces and tabs: a tab moves to
--- the next multiple of 8 (FR-COMP-041).
-fn :: column of indent String Int Int Int => Int
-      column of indent src i at w =
-        | i >= at => w
-        | (str char at src i) == 9 => column of indent src (i + 1) at (((w / 8) + 1) * 8)
-        | otherwise => column of indent src (i + 1) at (w + 1)
 
 -- Whether the source has a byte at `i` and it is `b`: past the end there is none to compare.
 fn :: has byte Lex Int Int => Bool
@@ -497,31 +396,3 @@ fn :: goes on a character Int => Bool
 -- Whether the bytes from `i` on are those of `w`.
 fn :: spelled at Lex Int String => Bool
       spelled at s i w =  i + (str len w) <= (lex_len s) and written from (lex_src s) i w 0 (str len w)
-
--- Whether the `n` bytes of `w` from `k` on stand in the source, its first at `i`; the source has them.
-fn :: written from String Int String Int Int => Bool
-      written from src i w k n =
-        | k >= n => True
-        | (str char at src (i + k)) == (str char at w k) => written from src i w (k + 1) n
-        | otherwise => False
-
-fn :: is small Int => Bool
-      is small b =  (b >= 97 and b <= 122) or b == 95
-
-fn :: is capital Int => Bool
-      is capital b =  b >= 65 and b <= 90
-
-fn :: is digit Int => Bool
-      is digit b =  b >= 48 and b <= 57
-
-fn :: is letter Int => Bool
-      is letter b =  (is small b) or (is capital b)
-
-fn :: is word byte Int => Bool
-      is word byte b =  (is letter b) or (is digit b)
-
--- The word a text writes from a place on: its bytes up to the first that is none of a word.
-fn :: word in text String Int Int => String
-      word in text src from at =
-        | at < (str len src) and is word byte (str char at src at) => word in text src from (at + 1)
-        | otherwise => str slice src from at

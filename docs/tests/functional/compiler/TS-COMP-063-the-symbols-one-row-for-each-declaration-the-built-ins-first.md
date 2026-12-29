@@ -37,6 +37,8 @@ rows yet (08 step 2i).
   the type it adds to (e12).
 - AC-5 (errors): a clause before any signature (e11); a type that mixes variants and fields (e13);
   the clause after a signature that could not be read says nothing more (e16).
+- AC-9 (errors): two files with a type declared twice in each: the two diagnostics in the order of the files and of the items, and the table without
+  the second rows (e24): what is said stands beside the table and not in it (09 §7, FINDINGS E990).
 - AC-6 (context): every source of tests/cases, src/test/ridgun and src/main/ridgun gives its rows
   over the files its graph reaches on the disk, with no diagnostic but in the cases that must not
   build and the sources of tests/runtime/declare-decided.txt.

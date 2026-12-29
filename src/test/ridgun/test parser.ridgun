@@ -38,6 +38,7 @@ import front.read.cursor
 import front.read.parser
 import front.read.compose
 import front.read.dump
+import readout
 
 -- A file as the tree it is read as, places apart.
 fn :: shown file SFile => String
@@ -56,6 +57,13 @@ fn :: assert true Bool String => Int
 -- The source read to S: lexed, laid out, parsed; the diagnostics of the three stages.
 fn :: parsed String => Out Diag SFile
       parsed src =  read surface src (File 3) (mark spellings)
+
+-- The source through the three passes one by one, what each says left aside.
+fn :: by itself String => String
+      by itself src =
+        marks = mark spellings
+        ts = value (lay out src marks (value (lex src (File 3) marks)))
+        shown file (value (parse file src marks (File 3) ts))
 
 fn :: shown String => String
       shown src =  shown file (value (parsed src))
@@ -294,6 +302,7 @@ fn :: unit checks => ()
         e83 = err is "fn :: main => ()\n      main =  echo (\"x\"" "the '(' is not closed: the file ends before its ')' (FR-COMP-041 point 10)" "a group open where the file ends"
         e84 = err is "fn :: main => ()\n      main =  echo [(1 + 2]\nfn :: g => Int\n      g =  1\n" "the '(' is not closed: ']' comes before its ')' (FR-COMP-041 point 10)" "a closer of an outer group closes the inner one left open with it"
         e85 = no errs (deep source 300) "a call nested 300 deep reads with no diagnostic: the groups open are counted as they open and close"
+        e104 = same (by itself "fn :: f Int => Int\n      f x =  x -- kept\n") (shown "fn :: f Int => Int\n      f x =  x\n") "the parser given the tokens laid out makes the tree the join makes, a comment no part of it"
         e86 = err is ("fn :: main => Int\n      main =  " + (str join (copies 300 "f (" []) "") + "1" + (str join (copies 300 ")" []) "") + ")\n") "')' stands after the end of the clause (FR-COMP-041 point 11)" "a closer after the 300 groups of a call is one too many, said once at its place"
         e87 = err is "fn :: a => [Int]\n      a =  [(1]\nfn :: b => [Int]\n      b =  [2, (3]\nfn :: c => [Int]\n      c =  [(4 + 5]\n" "the '(' is not closed: ']' comes before its ')' (FR-COMP-041 point 10) | the '(' is not closed: ']' comes before its ')' (FR-COMP-041 point 10) | the '(' is not closed: ']' comes before its ')' (FR-COMP-041 point 10)" "three faults are said in the order of the file"
         e88 = same (int to str (list len (sayings (parsed (str join (copies 2000 "fn :: a => [Int]\n      a =  [(1]\n" []) ""))))) "2000" "2000 faults in a file are 2000 diagnostics"
@@ -310,7 +319,7 @@ fn :: unit checks => ()
         unguarded = "fn :: sign Int => Int\n      sign n\n        | n < 0 => 0 - 1\n        | otherwise => 1\n"
         e95 = same (errs unguarded) "`=` and the body of the clause is missing: the line ends (FR-COMP-041 point 11)" "E367: a clause whose guards follow without `=`"
         e96 = same (str join ((sayings (parsed unguarded)) map (d => int to str (span_from (diag_span d)))) " ") "34" "E367: the fault is at the end of the line of the patterns, not where the next clause begins"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e48b + e48c + e48d + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96)
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e48b + e48c + e48d + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e104 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96)
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test parser"

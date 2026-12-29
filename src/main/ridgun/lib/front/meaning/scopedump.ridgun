@@ -11,6 +11,7 @@ module :: scopedump
 
 import common.id
 import common.map
+import common.compose
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.scope
@@ -24,7 +25,7 @@ fn :: printed scope Rows (Int, Scope) => String
       printed scope r (k, s) =
         pairs = key map pairs (scope_tiers s)
         tiers = str join ([(TierOwn, "own"), (TierDirect, "direct"), (TierExported, "exported"), (TierBuiltin, "builtin")] map (tw => printed tier r pairs tw)) ""
-        "scope {k}:" + tiers + " words " + (str join ((key map pairs (scope_words s)) map (p => printed word r p)) ", ")
+        "scope {k}:" + tiers + " words " + (str join ((flat ((key map pairs (scope_words s)) map (wm => (second of pair wm) map (m => (first of pair wm, m))))) map (p => printed word r p)) ", ")
 
 fn :: printed tier Rows [(Int, Tier)] (Tier, String) => String
       printed tier r pairs (tier, word) =  " " + word + " " + (str join ((pairs filter (p => (pair tier p) == tier)) map (p => sym spelled (SymNames r AsNumbered) (Sym (pair module p)))) ", ") + ";"

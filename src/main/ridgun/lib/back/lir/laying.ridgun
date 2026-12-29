@@ -1,0 +1,86 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/lir/laying.ridgun
+-- Where what a function names lies (14 §2): the slots of its places, the facts of the constructors, the numbers of the pool, and an atom of M as an
+-- operand of L.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: laying
+
+import common.id
+import common.map
+import common.compose
+import common.repr
+import middle.lower.mir
+import back.lir.lir
+import back.lir.extents
+import back.runtime.entries
+
+-- What layout reads of a constructor: the text of its name, its number in the program (`ctor
+-- facts`), its number of parts, the word it is when its type is held as a word (`True`, `False`), whether its type is
+-- mutable (FR-COMP-037: its header says so, `ctor header word`), and, for each of its parts, whether it
+-- is a real (03 §7), none when no part is.
+type CtorFact = cf_name: String, cf_place: Int, cf_parts: Int, cf_word: Maybe Int, cf_mutable: Bool, cf_reals: [Bool]
+
+-- The pool as it is made: its entries (last first) and the number of each by what it holds.
+type PoolIndex =
+  pi_items: [PoolItem]
+  pi_count: Int
+  pi_texts: KeyMap String Int
+  pi_reals: KeyMap String Int
+  pi_numbers: KeyMap Int Int
+  pi_blocks: KeyMap String Int
+  pi_ctors: KeyMap Int Int
+  pi_forms: KeyMap Int Int
+
+-- What layout reads beside the function: the constructors, the table of entries, the number of parameters of
+-- each function by its name, which parts of each constructor are reals (`mp_parts`), and the pool. Not the
+-- program: its functions are let go one at a time, each when it is laid.
+type LayEnv = ly_ctor: (Sym => Maybe CtorFact), ly_entries: Entries, ly_params: KeyMap Int [(MName, Int)], ly_parts: KeyMap Int [Bool], ly_pool: PoolIndex
+
+-- What the words of one function read: its name, the slot of each variable, the label and the
+-- parameter slots of each join, the slots of its parameters, the type of each variable, and for each
+-- parameter held as lanes the slot of the same lanes a call of the function itself puts its new
+-- lanes in while the others are read (`tail words`); and for each tensor read by rows the slot of
+-- the address of its data, laid once where it is given (16 R14, `tensors by rows`); and the first label
+-- after those of its joins, from which the labels of a loop are numbered by slots of their own, so no two
+-- are one.
+type FnSlots =
+  fs_name: MName
+  fs_slots: KeyMap MPlace Int
+  fs_joins: KeyMap Label (Int, [Int])
+  fs_params: [Int]
+  fs_types: KeyMap MPlace MType
+  fs_carried: KeyMap Int Int
+  fs_numbers: NumberFacts
+  fs_rows: KeyMap MPlace Int
+  fs_groups: KeyMap MPlace [PlaceKind]
+  fs_labels: Int
+
+fn :: ctor header LayEnv Sym => LOperand
+      ctor header ly s =  ((ly_ctor ly) s) ->
+        | Some f => Imm (ctor header word (cf_parts f) (cf_place f) (cf_mutable f))
+        | Nothing => AddrOf (Unlaid "the header of constructor {sym number s}")
+
+-- An `Int` within 63 bits is its tagged word; a real its 64 bits; a character its word; an `Int` outside a word, a text, a
+-- real held as a value and a value of a constructor with no part are entries of the pool; no value is
+-- unit.
+fn :: operand of LayEnv FnSlots MAtom => LOperand
+      operand of ly fs a =  a ->
+        | Var q => (found at place (fs_slots fs) q) ->
+          | Some k => FromSlot k
+          | Nothing => AddrOf (Unlaid "the slot of a place of M")
+        | Num k and in a word k => Imm (int word k)
+        | Num k => AddrOf (pool link (key map find (pi_numbers (ly_pool ly)) k) "the number {k}")
+        | Fraction r => Imm (real to bits (str to real r))
+        | RealBlock r => AddrOf (pool link (text map find (pi_reals (ly_pool ly)) r) "the real {r}")
+        | Text t => AddrOf (pool link (text map find (pi_texts (ly_pool ly)) t) "a text")
+        | Glyph c => Imm (char word c)
+        | Truth b => Imm (bool word b)
+        | NoValue => Imm unit word
+
+-- The words of marks of the form of a constructor: none when no part of it is a real.
+fn :: form marks CtorFact => [Int]
+      form marks f =
+        | list any (cf_reals f) (r => r) => kinds packed (cf_reals f)
+        | otherwise => []

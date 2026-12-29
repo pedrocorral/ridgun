@@ -58,6 +58,7 @@ fn :: kind text SigKind => String
         | Some w => w
         | Nothing => ""
 
+-- An item in braces with its parts, put before what was written so far, so that a text is made from its end.
 fn :: d item kind [String] (Span => String) SItemKind [String] => [String]
       d item kind marks at k acc =  k ->
         | SSignature kind slots result nested =>
@@ -97,12 +98,8 @@ fn :: d parts [String] (Span => String) [SPart] String [String] => [String]
 
 fn :: d part [String] (Span => String) SPart [String] => [String]
       d part marks at q acc =  q ->
-        | SVariant sp n tys => put (at sp) (d types marks at tys " " (put n acc))
-        | SField sp words n colon tys => put (at sp) (d types marks at tys " " (put (colon mark colon) (put (str join (words :: [n]) " ") acc)))
-
-fn :: colon mark Bool => String
-      colon mark True =  ":"
-      colon mark False =  ""
+        | SVariant sp _ tys => put (at sp) (d types marks at tys " " (put (part head q) acc))
+        | SField sp _ _ _ tys => put (at sp) (d types marks at tys " " (put (part head q) acc))
 
 fn :: d types [String] (Span => String) [SType] String [String] => [String]
       d types _ _ [] _ acc =  acc
@@ -154,6 +151,7 @@ fn :: d setting [String] (Span => String) SSetting [String] => [String]
 fn :: d expr [String] (Span => String) SExpr [String] => [String]
       d expr marks at (SExpr sp k) acc =  put (at sp) (d kind marks at k acc)
 
+-- The words of the dump of S for an expression, put before those given.
 fn :: d kind [String] (Span => String) SKind [String] => [String]
       d kind marks at k acc =  k ->
         | SLit l => put (literal text l) acc

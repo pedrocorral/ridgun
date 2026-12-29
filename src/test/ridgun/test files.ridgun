@@ -23,7 +23,7 @@
 --               two projects are two; what a bundle writes is read back as the files it was made of;
 --               a bundle that records no project leaves its file known by its place; a path from the working folder and one
 --               from the root of the disk name one file, and two when the working folder is another;
---   errors:     a file two bundles hold with two texts, said once with both; an import two packages have, at the import, also when the file of one is empty; a bundle that holds no file; a file
+--   errors:     a `build.ridgun` that does not read, of the working folder and of a folder above two files, each said once; a file two bundles hold with two texts, said once with both; an import two packages have, at the import, also when the file of one is empty; a bundle that holds no file; a file
 --               that does not read gives the diagnostics of S;
 --   targets:    tests/runtime/run-files.sh builds these checks for LLVM and for the x86-64 encoder.
 -- Mode `<n>`: a chain of n files, each importing the next; prints the number of files read
@@ -34,7 +34,9 @@ import common.diag
 import common.map
 import common.compose
 import common.names
+import common.specs
 import front.meaning.files
+import readout
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -74,7 +76,7 @@ fn :: run built [(String, String)] [(String, [String])] (Maybe String) => Out Di
       run built pairs dirs build =
         m = map of pairs MapEmpty
         d = dirs of dirs MapEmpty
-        (load sources (rg world (p => text map find m p) (x => list at d x) "/p" "/home/u" build) "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")) give (ts => bare files ts)
+        (rg world (p => text map find m p) (x => list at d x) "/p" "/home/u" build) then (w => load sources w "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")) give (ts => bare files ts)
 
 fn :: run [(String, String)] => Out Diag [Loaded]
       run pairs =  run in pairs []
@@ -129,7 +131,7 @@ fn :: chain file text Int Int => String
         | otherwise => "fn :: v{k} => Int\n      v{k} =  {k}\n"
 
 fn :: chain files Int => Int
-      chain files n =  list len (value (load sources (rg world (p => chain text n p) (_ => []) "/p" "/home/u" Nothing) "-- the prelude\n" "main.ridgun" "import f1\n"))
+      chain files n =  list len (value ((rg world (p => chain text n p) (_ => []) "/p" "/home/u" Nothing) then (w => load sources w "-- the prelude\n" "main.ridgun" "import f1\n")))
 
 -- The text of a `build.ridgun` of a project of a name.
 fn :: project build String => String
@@ -140,7 +142,14 @@ fn :: project build String => String
 fn :: bundled String [(String, String)] => String
       bundled path pairs =
         m = map of pairs MapEmpty
-        bundle v2 text "-- RIDGUNLIB2\n" path (bare files (value (load sources (rg world (p => text map find m p) (_ => []) "/p" "/home/u" Nothing) "-- the prelude\n" path (text at m path))))
+        bundle v2 text "-- RIDGUNLIB2\n" path (bare files (value ((rg world (p => text map find m p) (_ => []) "/p" "/home/u" Nothing) then (w => load sources w "-- the prelude\n" path (text at m path)))))
+
+-- A program that imports one bundle, of this text.
+fn :: kit read String => Out Diag [Loaded]
+      kit read text =  run [("main.ridgun", "import kit1\n"), ("kit1.ridgunlib", text)]
+
+fn :: kit torn String => String
+      kit torn p =  "1:0 the bundle 'kit1.ridgunlib' does not hold the whole of the file '{p}' as it says of it: its text was cut or changed, or a file it imports is gone; build or copy the bundle again"
 
 -- Files known by their project (ADR-0030 point 7): what is wrong, by number.
 fn :: project checks => Int
@@ -175,7 +184,13 @@ fn :: project checks => Int
         l = same ((read of own) :: (said own)) ["0 <prelude>", "1 main.ridgun", "2 kit1/bbb.ridgun", "3 kit1/x/lib/ccc.ridgun", "4 kit1/lib/aaa.ridgun"] "each file of such a bundle is known by its own project"
         twice = run [("main.ridgun", "import kit1\nimport kit1/lib/aaa\n"), ("kit1.ridgunlib", whole), ("kit1/lib/aaa.ridgun", aaa)]
         m = same (said twice) ["1:0 the path 'kit1/lib/aaa.ridgun' names two files, the file 'lib/aaa.ridgun' of the project 'both' and another that lies there or that a bundle holds: move or build again one of the two (ADR-0030 point 7)"] "a path that names a file of a bundle and another on the disk stops the build"
-        a + b + c + d + e + f + g + h + i + j + k + l + m
+        n = same (said (kit read (str slice whole 0 ((str len whole) - 4)))) [kit torn "kit1/lib/aaa.ridgun"] "a bundle cut inside a file is refused"
+        second = str len (bundled "bbb.ridgun" [("/p/build.ridgun", project build "both"), ("bbb.ridgun", "module :: bbb\nimport lib/aaa\n")])
+        o = same (said (kit read (str slice whole 0 (second + (str len "-- IMPORT lib/aaa\n-- AT lib/aaa.ridgun\n"))))) [kit torn "kit1/bbb.ridgun"] "a bundle cut between two files is refused"
+        q = same (said (kit read ((str slice whole 0 ((str len whole) - 3)) + "y\n\n"))) [kit torn "kit1/lib/aaa.ridgun"] "a text that is not the one of the digest is refused"
+        both = run [("main.ridgun", "import kit1\n"), ("kit1.ridgunlib", whole), ("target/bundles/kit1.ridgunlib", part)]
+        r = same (read of both) ["0 <prelude>", "1 main.ridgun", "2 kit1/bbb.ridgun", "3 kit1/lib/aaa.ridgun"] "the bundle beside the importer is the one an import names"
+        a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + q + r
 
 fn :: unit checks => ()
       unit checks =
@@ -227,11 +242,17 @@ fn :: unit checks => ()
         ways = [normal path "/a/./b//../c", normal path "../a/..", normal path "a/../../b", strip module ext ".ridgun", strip module ext "x/y.ridgun", file folder "/x.ridgun", file folder "x.ridgun", file folder "a/b/x.ridgun"]
         ab = same ways ["/a/c", "..", "../b", ".ridgun", "x/y", "", ".", "a/b"] "a path written once, its name without its extension, and its folder"
         disk = map of [("/q/.stable/deps/upper.ridgunlib", "-- RIDGUNLIB2\n-- FILE upper.ridgun\n-- TEXT 13\nimport lower\n\n"), ("/q/.stable/deps/lower.ridgun", "fn :: w => Int\n      w =  1\n"), ("/home/u/.omni/lib/lower.ridgun", "fn :: w => Int\n      w =  2\n")] MapEmpty
-        away = (load sources (rg world (p => text map find disk p) (_ => []) "/p" "/home/u" Nothing) "-- the prelude\n" "/q/src/main/app.ridgun" "import upper\n") give (ts => bare files ts)
+        away = (rg world (p => text map find disk p) (_ => []) "/p" "/home/u" Nothing) then (w => load sources w "-- the prelude\n" "/q/src/main/app.ridgun" "import upper\n") give (ts => bare files ts)
         ac = same ((read of away) :: (said away) :: (imports at away 2)) ["0 <prelude>", "1 /q/src/main/app.ridgun", "2 /q/.stable/deps/upper/upper.ridgun", "3 /q/.stable/deps/lower.ridgun", "0 lower -> /q/.stable/deps/lower.ridgun"] "a file of a package of a project, built from another folder, finds the packages of that project and not those of the home folder"
-        stands = (cwd => path key (rg world (_ => Nothing) (_ => []) cwd "/home/u" Nothing) "src/kit.ridgun")
+        stands = (cwd => value ((rg world (_ => Nothing) (_ => []) cwd "/home/u" Nothing) give (w => path key w "src/kit.ridgun")))
         ad = same [stands "/p", stands "/q"] ["/p/src/kit.ridgun", "/q/src/kit.ridgun"] "a path is known from the working folder of the world"
-        n = z + ab + ac + ad + a + b + c + d + e + f + g + h + i + j + k + l + m + o + q + r + t + u + v + x + y + project checks
+        torn = "fn :: dependencies => [String]\n      dependencies =  [\"pk\"] ]\n"
+        wrong = run built [("main.ridgun", "fn :: main => ()\n      main =  ()\n")] [] (Some torn)
+        ae = check (list len (said wrong) == 1 and list any (said wrong) (t => str contains t "1:0 the `build.ridgun` of a project does not read, at build.ridgun:2:")) "a build.ridgun of the working folder that does not read is said at the entry, with its own place"
+        kit = [("main.ridgun", "import pk.one\nimport pk.two\n"), ("/p/.stable/deps/pk/build.ridgun", torn), (".stable/deps/pk/one.ridgun", "fn :: one => Int\n      one =  1\n"), (".stable/deps/pk/two.ridgun", "fn :: two => Int\n      two =  2\n"), ("/p/.stable/deps/pk/one.ridgun", "fn :: one => Int\n      one =  1\n"), ("/p/.stable/deps/pk/two.ridgun", "fn :: two => Int\n      two =  2\n")]
+        above = run in kit []
+        af = check (list len (said above) == 1 and list any (said above) (t => str contains t "of a project does not read, at /p/.stable/deps/pk/build.ridgun:2:") and list len (read of above) == 4) "one of a folder above a file is said once a load, at the import that first led under it, and the files are read"
+        n = z + ab + ac + ad + ae + af + a + b + c + d + e + f + g + h + i + j + k + l + m + o + q + r + t + u + v + x + y + project checks
         | n == 0 => echo "[PASS] test files"
         | otherwise => echo "[FAIL] test files: {n} check(s)"
 

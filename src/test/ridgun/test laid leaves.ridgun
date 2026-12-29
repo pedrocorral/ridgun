@@ -1,0 +1,101 @@
+-- ============================================================
+-- @tests TS-COMP-085
+-- src/test/ridgun/test laid leaves.ridgun
+-- The leaves of stage 9 that the join of a function calls (back/lir/layout; 14 §3), each alone: a statement of M and the slots of a
+-- function in, the statements of L out.
+-- aspect: result, errors, neighbours, targets
+--   result:     a call, a holder more, a jump, a value of a constructor, a part, a row of the registry, the end with a text, the last
+--               call: the words of each, and the next slot free;
+--   neighbours: a constructor held as a word and one with parts; the parameters of a call of the function itself that change places;
+--               one that stays in its place;
+--   errors:     a jump with another number of values, a jump to no join, a part of a value of a loop: each a fault of L that the
+--               verifier says, never a word guessed;
+--   targets:    tests/runtime/run-units.sh builds these checks for LLVM and for the x86-64 encoder.
+-- ============================================================
+import common.id
+import common.map
+import common.repr
+import common.compose
+import common.builtins
+import middle.lower.mir
+import back.runtime.entries
+import back.lir.lir
+import back.lir.layout
+import back.lir.laying
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- Two constructors: 1 held as the word 4, 2 a block of two parts.
+fn :: facts Sym => Maybe CtorFact
+      facts (Sym 1) =  Some (CtorFact "Small" 0 0 (Some 4) False [])
+      facts (Sym 2) =  Some (CtorFact "Pair" 1 2 Nothing False [False, False])
+      facts _ =  Nothing
+
+fn :: placed Int => MAtom
+      placed n =  Var (InLocal n)
+
+-- `f7 1 2`: an `Int` and a counted value; its body puts a text in the pool, and jumps with one value to a join.
+fn :: sample => MFn
+      sample =  MFn (OfSym (Sym 7)) [(InLocal 1, WordInt), (InLocal 2, Counted)] Counted (Join (ExitOf 5) [(OfNode 5, WordInt)] (Ret (placed 2)) (Let (OfNode 6) Counted (Use (Text "held")) (Jump (ExitOf 5) [placed 1]))) False []
+
+fn :: env => LayEnv
+      env =  LayEnv (s => facts s) (table of rows MapEmpty) MapEmpty MapEmpty (pool of [sample] MapEmpty (s => facts s))
+
+-- The number of the row that reads the bytes of a text.
+fn :: bytes row => [Int]
+      bytes row =  (int range 0 (list len (registry rows)) []) filter (k => (row count k) == (Some TextBytes))
+
+fn :: main => ()
+      main =
+        ly = env
+        fs = slots of (sample)
+        me = OfSym (Sym 7)
+        e1 = check ((pi_items (ly_pool ly)) == [PoolText "held"]) "the pool holds the text the body reads, and nothing for its words"
+        e2 = check ((call words ly fs 4 (Declared me) [placed 1, placed 2] (Some 9)) == (Laid [CallFn (FnLink me) [FromSlot 0, FromSlot 1] (Some 9)] 4)) "a function is called by its name with its operands in their slots"
+        counted = count words ly fs 4 (placed 2) OneMore
+        e3 = check (counted == (Laid [CallRt (entry number IncValue) [FromSlot 1] Nothing] 4)) "a holder more of a counted value is one call, with no test"
+        whole = count words ly fs 4 (placed 1) OneMore
+        e4 = check ((laid_next whole) == 5 and whole != counted) "that of an `Int` asks its tag first, in a slot of its own"
+        e5 = check ((count words ly fs 4 (Truth True) OneLess) == (Laid [] 4)) "a truth value has no holders"
+        jumped = jump words ly fs (ExitOf 5) [placed 1]
+        e6 = check ((jumped map (s => jump shape s)) == ["set 0", "leave"]) "a jump puts the value in the slot of the join and leaves to it"
+        e7 = check (((jump words ly fs (ExitOf 5) []) :: (jump words ly fs (ExitOf 6) [placed 1])) == [Fault "a jump gives 0 values to a join of 1", Fault "a jump to a join that is not in scope"]) "another number of values and a join that is not there are said"
+        e8 = check ((make words ly fs 4 (Sym 1) [] (Some 9)) == (Laid [Set 9 (Plain (Imm 4))] 4)) "a constructor held as a word is that word"
+        paired = make words ly fs 4 (Sym 2) [placed 1, placed 2] (Some 9)
+        e9 = check (((laid_words paired) filter (s => is new block s (ctor words 2))) == [CallRt (entry number NewBlock) [Imm (ctor words 2)] (Some 9)]) "one of two parts is a block of its header, its form and them"
+        e10 = check ((part words 4 WordInt (InTuple 2) 1 CannotChange (FromSlot 1) (Some 9)) == (Laid [Set 9 (Load (Fixed AfterTest) (LAddr (FromSlot 1) (tuple part offset 1)))] 5)) "a part of a tuple is read at its place, with no count where it cannot change"
+        e11 = check ((part words 4 Counted InList 1 CannotChange (FromSlot 1) (Some 9)) == (Laid [CallRt (entry number RestOfList) [FromSlot 1] (Some 9)] 4)) "the list after the first element is asked of the runtime"
+        e12 = check ((part words 4 WordInt (InLoop []) 0 CannotChange (FromSlot 1) (Some 9)) == (Laid [Fault "a value of a loop is read as a part of a block"] 4)) "a value of a loop is no block"
+        e13 = check (((bytes row) map (k => first of laid (prim words ly fs 4 k [OperandRead] [placed 2] (Some 9)))) == [[Set 4 (Load (Fixed EveryValue) (LAddr (FromSlot 1) (text length offset)))]]) "the bytes of a text are read where it lies, with no call"
+        ended = stop words ly fs 4 "held"
+        e14 = check (ended == (Laid [Aside [CallRt (entry number StopRun) [operand of ly fs (Text "held")] Nothing, Trap 0]] 4)) "the end with a text stands aside"
+        e15 = check ((tail words ly fs 4 (Declared me) [placed 2, placed 1]) == (Laid [Set 4 (Plain (FromSlot 1)), Set 5 (Plain (FromSlot 0)), Set 0 (Plain (FromSlot 4)), Set 1 (Plain (FromSlot 5)), Again (LLabel 0)] 6)) "two parameters that change places are read before either is set"
+        e16 = check ((tail words ly fs 4 (Declared me) [placed 1, NoValue]) == (Laid [Set 1 (Plain (Imm unit word)), Again (LLabel 0)] 4)) "one that stays in its place is not set"
+        e950 = check (((order cond OrderEq), (order cond OrderNe), (order cond OrderLt), (order cond OrderGt), (order cond OrderLe), (order cond OrderGe)) == (IsEq, IsNe, IsLt, IsGt, IsLe, IsGe)) "each order of the table has its own comparison of words"
+        e951 = check ((slot or next (Some 3) 7) == 3 and (slot or next Nothing 7) == 7) "a value with a slot keeps it, one with none takes the next"
+        e952 = check ((operand slots (FromSlot 4)) == [4] and (operand slots (Imm 4)) == []) "an operand reads the slot it names, and a number reads none"
+        report (e950 + e951 + e952 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16)
+
+-- A statement of a jump, by its words.
+fn :: jump shape LStmt => String
+      jump shape (Set _ (Plain (FromSlot k))) =  "set {k}"
+      jump shape (Leave _) =  "leave"
+      jump shape _ =  "another"
+
+fn :: is new block LStmt Int => Bool
+      is new block (CallRt k ((Imm n):[]) _) size =  k == (entry number NewBlock) and n == size
+      is new block _ _ =  False
+
+fn :: first of laid Laid => [LStmt]
+      first of laid (Laid (s:_) _) =  [s]
+      first of laid (Laid [] _) =  []
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test laid leaves"
+      report n =
+        echo "{n} checks failed"
+        sys exit 1

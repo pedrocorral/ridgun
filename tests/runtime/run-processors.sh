@@ -592,13 +592,12 @@ fn :: main => ()
         t ||map raised in place -> ()
         echo ((tensor sum t) / 8)
 R
-mkdir -p "$tmp/tools"
-ld=$(command -v ld) || exit 1
+. tests/runtime/objects-kept.sh
 llc -O2 -filetype=obj tests/runtime/offers.ll -o "$tmp/offers.o" || exit 1
-printf '#!/bin/sh\nexec "%s" --wrap=rg_range_offered "$@" "%s"\n' "$ld" "$tmp/offers.o" > "$tmp/tools/ld"
-chmod +x "$tmp/tools/ld"
+sh src/main/runtime/build-linux.sh x86_64 "$tmp/rt.o" > "$tmp/log" 2>&1
+[ -s "$tmp/rt.o" ] || { echo "FAIL  the runtime is not built: $(cat "$tmp/log")"; exit 1; }
 for p in ranged waited; do
-if PATH="$tmp/tools:$PATH" RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build "$tmp/$p.ridgun" -o "$tmp/$p" --quiet --target x86_64-linux > "$tmp/log" 2>&1; then
+if objects_kept "$tmp/$p.ridgun" "$tmp/parts-$p" > "$tmp/log" 2>&1 && ld -T tests/runtime/program.lds --wrap=rg_range_offered "$tmp/parts-$p"/*.o "$tmp/rt.o" "$tmp/offers.o" -o "$tmp/$p" >> "$tmp/log" 2>&1; then
   case $p in ranged) want=0; what="cost and do not wait" ;; *) want=1; what="may wait" ;; esac
   for n in 1000 1000000; do
     got=$(timeout 30 taskset -c "$one" "$tmp/$p" "$n" 2> "$tmp/letters"); st=$?; offers=$(wc -c < "$tmp/letters")

@@ -1,0 +1,63 @@
+-- @tests TS-COMP-070
+-- aspect: memory, result
+-- case: a record, a list and a tensor, each of a type whose every value has a block of its own, got from a function that calls itself (so it stays a call, and its result is known to have one owner), read and let go in each of many rounds. The build knows the owner and the kind of block, so a let-go of the list or the tensor asks nothing; the record is taken apart where its parts are read, and its block goes with no question. Each sort holds more than 80 MB when its blocks stay behind, and the program stays inside 40
+-- source: FR-COMP-047; FINDINGS E1044
+-- expect-output:
+--   records: 3000000
+--   lists: 7000000
+--   tensors: 100000 200000
+-- max-rss-mb: 40
+-- max-ms: 30000
+
+module :: main
+
+type Card = card_number: Int, card_twice: Int, card_side: Int, card_other: Int, card_fifth: Int, card_sixth: Int, card_seventh: Int, card_eighth: Int
+
+-- Each of the three makers calls itself once in a few rounds, and ends below its first bound.
+fn :: made card Int => Card
+      made card n =
+        | n > 2 => made card (n - 3)
+        | otherwise => Card n (n + n) 3 4 5 6 7 8
+
+fn :: made row Int => [Int]
+      made row n =
+        | n > 2 => made row (n - 3)
+        | otherwise => [8, 1, 2, 3, 4, 5, 6, n]
+
+fn :: made grid Int => Tensor[Int * 100]
+      made grid n =
+        | n > 2 => made grid (n - 3)
+        | otherwise => filled n
+
+fn :: filled Int => Tensor[Int * 100]
+      filled n =
+        t = Tensor[Int * 100] with n
+        t
+
+-- A record made, read in two places and let go in each round: it ends at k = 0.
+fn :: cards gone Int Int => Int
+      cards gone 0 s = s
+      cards gone k s =
+        c = made card (k % 3 + 3)
+        cards gone (k - 1) (s + (card_number c) + (card_twice c))
+
+-- A list made, read and let go in each round: it ends at k = 0.
+fn :: rows gone Int Int => Int
+      rows gone 0 s = s
+      rows gone k s =
+        xs = made row (k % 3 + 3)
+        rows gone (k - 1) (s + (list len xs) - xs[1])
+
+-- A tensor made, read and let go in each round: it ends at k = 0. The counts of its rounds and of what it read.
+fn :: grids gone Int Int Int => Int Int
+      grids gone 0 n s = (n, s)
+      grids gone k n s =
+        t = made grid (k % 3 + 3)
+        grids gone (k - 1) (n + 1) (s + t[99] + t[k % 98])
+
+fn :: main => ()
+      main =
+        echo "records: {cards gone 1000000 0}"
+        echo "lists: {rows gone 1000000 0}"
+        n, s = grids gone 100000 0 0
+        echo "tensors: {n} {s}"

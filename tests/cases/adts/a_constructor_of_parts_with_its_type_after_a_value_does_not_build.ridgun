@@ -1,0 +1,18 @@
+-- @tests TS-COMP-045
+-- aspect: errors, neighbours
+-- case: a constructor that takes parts, written with its type after a value, is refused where it stands, though another type has the same word with none
+-- source: FR-COMP-012 AC-3; FR-COMP-014 point 1, AC-5; FINDINGS E1037
+-- expect-build-error: a constructor stands before its parts: 'On' is written after a value
+
+type Lamp = Off | On Int
+
+type Door = Shut | On
+
+fn :: lit Lamp => String
+      lit Off =  "off"
+      lit (Lamp.On n) =  "at {n}"
+
+fn :: main => ()
+      main =
+        lamp = 3 Lamp.On
+        echo (lit lamp) Door.On
