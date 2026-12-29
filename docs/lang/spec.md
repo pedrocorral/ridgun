@@ -1147,6 +1147,61 @@ fn :: entry is function Tensor[U8] Int => Bool
 
 `tag` is not needed by the first condition: it is computed only when that condition is false.
 
+##### Which line is a `||` line, and which is a plain line
+
+A `||` line is right where the compiler has something to choose: to leave the value out, or to
+compute it beside another. Three cases say it.
+
+1. **A value that only some alternatives use is a `||` line.** Each is computed only in the
+   alternatives that use it. Here the first alternative reads all six values, the second does not
+   read `a`, and the last reads none:
+   ```ridgun
+   called n set ops b1 b2 b3 b4 b5 b6 =
+     | set == 0       => sys call n a b c d e f
+     | set == place 1 => sys call n b1 b c d e f
+     | set == place 2 => sys call n a b2 c d e f
+     | otherwise      => not formed
+     || operand ops 1 -> a
+     || operand ops 2 -> b
+     || operand ops 3 -> c
+     || operand ops 4 -> d
+     || operand ops 5 -> e
+     || operand ops 6 -> f
+   ```
+2. **A value that reads a tensor is a `||` line when the code it serves does not change that
+   tensor**, also in a function that changed it before. The code a line serves is the alternative
+   or the expression it stands under. Here the call fills `told`; the alternative that reads it
+   changes nothing:
+   ```ridgun
+   kind of file fd =
+     Tensor[U8 * (status bytes)] -> told
+     sys call nr fstat fd told -> r
+     | r < 0 => 0
+     | otherwise => (low or high) and file kind mask
+       || told_(status kind at)                   -> low
+       || told_(status kind at + 1) shl byte bits -> high
+   ```
+3. **A `||` line that stands alone, with a value that every path needs before anything else, is
+   not a `||` line.** The compiler has nothing to choose: the value is computed first, always. The
+   build stops, and the message says to write it as a plain line. This does not build:
+   ```ridgun
+   would wait n fd =
+     | wanted == 0        => False
+     | not file waits fd  => False
+     | otherwise          => not file ready fd wanted
+     || waits for n -> wanted
+   ```
+   It is written so:
+   ```ridgun
+   would wait n fd =
+     waits for n -> wanted
+     | wanted == 0        => False
+     | not file waits fd  => False
+     | otherwise          => not file ready fd wanted
+   ```
+   One `||` line alone is right when some path does not need its value (the `tag` of
+   `entry is function` above).
+
 Up to 1.1.69 the `||` lines stand before the line that uses their values (or under it), and every
 one of them is computed.
 

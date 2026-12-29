@@ -129,8 +129,14 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
       written one after the other, in time and in memory.
     - A group of two or more lines is parallel work, under point 15. It uses at most as many
       threads as it has lines, and only threads that are free.
-    - This comes from the grouping, which is one rule for every `||` form. No test on the shape
-      of the lines gives it (point 8, point 10).
+    - **A `||` value that not every path needs is computed only on the paths that use it**, and
+      once at most. Its code stands at the last place that every one of its uses passes through;
+      where its uses are in separate alternatives, its code is in each of them. The program makes
+      no test to know whether the value was computed, and keeps nothing to compute it later. So
+      a function with its values below as `||` lines costs what the same function costs with
+      each value written by hand inside the alternative that uses it.
+    - This comes from the grouping and from where each value is used, which are one rule for
+      every `||` form. No test on the shape of the lines gives it (point 8, point 10).
 
 ## Rationale
 The catalog records how each guarantee was first obtained and what went wrong (ADR-0048 lists the
@@ -218,12 +224,26 @@ the data cannot be broken by a later pass.
     start no thread and offer no work, on 1 and on 8 processors. Given the same with two steps
     that need nothing of each other and cost 100 ms each, then the form with `||` lines takes at
     most 1.5 times one step on a machine with 2 free processors (point 15).
+16. **AC-16 (values not every path needs)**: given a function of twelve alternatives and six
+    `||` lines below them, where each alternative uses some of the six values and the last uses
+    none, and the same function with each value written inside the alternatives that use it,
+    then both give the same results, and run a million times each alternative of the first takes
+    at most 1.05 times that of the second, with the same peak memory and no thread started.
+    Given one of the six values replaced by one that stops the program (a division by zero),
+    then the alternatives that do not use it give their result.
 
 ## Out of scope
 How each rule is obtained (the design), and the form of a word in memory, which this requirement
 does not change.
 
 ## History
+- 2026-12-29, point 17 (values not every path needs) and AC-16. The owner made `||` conditional
+  and lazy parallelism for 1.1.70.0 (FR-COMP-003) and, on a function with six values at its head
+  of which each alternative uses some: "permitiría cierta optimización al pasar los términos
+  iniciales a `||`". The rule of the point (code at the last place the uses pass through, no test
+  when the program runs, nothing kept) and the bound of AC-16 are the requirements session's.
+  Not chosen: a value kept with a mark "computed or not" and tested at each use, which costs a
+  test and memory on every path and is what the point forbids.
 - 2026-12-29, point 17 and AC-15. The owner, after the pipe was named the standard way of writing
   and `||` conditional parallelism: "Pipes sencillos para un valor que se va pasando de uno en uno
   y paralelismo condicionado cuando hay varios. El compilador debería transformar esto en un

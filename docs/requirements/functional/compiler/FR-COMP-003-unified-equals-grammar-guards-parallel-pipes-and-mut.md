@@ -56,6 +56,12 @@ Blocks, conditions, parallel lines and variable bindings follow one syntax, unde
        may change (an element of a tensor or a `mut` variable that this code writes). A line that
        writes, reads a file or changes a state, or that reads what is so changed, is a plain line,
        in its order; the compiler refuses it as a `||` line.
+     - the code a line serves is the alternative or the expression it stands under (the whole
+       function for a line at the column of its body). So a line under an alternative may read a
+       tensor that the function changed before that alternative;
+     - a `||` line that stands alone in its group, with a value that every path of the code it
+       serves needs before anything else is done, leaves the compiler nothing to choose. The
+       compiler identifies it: the build stops and the message says to write it as a plain line.
 4. **Immutable-by-Default (`x = ...`), Explicit Mutable Variables (`mut x = ...`), and Lowercase
    Logical Operators (`and`, `or`, `xor`, `not`)**:
    - A binding `x = expr` without `mut` declares an immutable local variable. Reassigning an
@@ -207,6 +213,13 @@ fn :: charge_order Payment => Int
   writes an element of that tensor, when it is compiled, then the build stops and the message says
   to write it as a plain line. Given the same line where no code it serves writes that tensor,
   then it builds.
+- AC2f (1.1.70.0): Given a function with one `||` line at the column of its body whose value the
+  first condition of its alternatives reads, when it is compiled, then the build stops and the
+  message names the line and says to write it as a plain line. Given the same line where the
+  first condition does not read the value, then it builds.
+- AC2g (1.1.70.0): Given a function that fills a tensor with a call and then, under one
+  alternative, has two `||` lines that each read an element of that tensor, when the program
+  runs, then it builds and the two values are those after the fill.
 - AC3: `mut x = ...` enables later `x = ...` reassignments in the same scope under `RMM2`, while
   reassigning a non-`mut` variable fails typechecking.
 
@@ -224,6 +237,15 @@ fn :: charge_order Payment => Int
   reads nothing that the code it serves may change. Found by writing dryfire in this form: a line
   such as `st_(rax) -> old`, followed by a write to `st_(rax)`, gives two different values
   according to when it runs, so it cannot be a line with no fixed moment (AC2e). Told to the owner.
+  Later the same day the owner read dryfire written in this form and gave three cases, "todo
+  esto hay que documentarlo para la versión 1.1.70.0" (spec, "Which line is a `||` line"):
+  one `||` line alone whose value the first condition reads ("No tiene sentido y el compilador
+  debe identificarlo", AC2f); two values read from a tensor under an alternative that changes
+  nothing, which the tool of the requirements session had left as plain lines ("Este se puede y
+  se DEBE optimizar", AC2g); six values at the head of a function of which each alternative uses
+  some ("permitiría cierta optimización al pasar los términos iniciales a `||`"). That the
+  compiler stops the build for the first case, and does not only say it, is the reading of the
+  requirements session, as for AC2d. Groups of two or more `||` lines stay as decided.
   Not chosen: a line with no mark indented under the expression it serves (a third kind of line
   for the same thing); a name in the middle of a pipe (`e -> name -> step`), talked over the same
   day and left undecided.
