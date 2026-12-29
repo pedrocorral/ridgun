@@ -1213,6 +1213,9 @@ compute it beside another. Three cases say it.
    One `||` line alone is right when some path does not need its value (the `tag` of
    `entry is function` above).
 
+`stable format` writes one empty line between a group of `|` lines and a group of `||` lines at
+the same column, in either order (FR-TOOL-001). The line says nothing to the compiler.
+
 Up to 1.1.69 the `||` lines stand before the line that uses their values (or under it), and every
 one of them is computed. From 1.1.70.0 a program written so builds as it did, and its `||` values
 that a path does not use are no longer computed on that path.
