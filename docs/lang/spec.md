@@ -1108,6 +1108,42 @@ Consequences:
 - Two lines with an effect (a write to a file, say) that pass no value between them have no order
   fixed by `||`. When their order matters, write them as sequential lines.
 
+#### From 1.1.70.0: conditional and lazy
+
+A `||` line is **a value with no fixed moment**. The compiler chooses when it is computed. So one
+mark says three things, and they are one idea:
+
+1. **It may run at the same time as other lines** (the two conditions above).
+2. **It runs after the lines whose values it needs**, whatever the order as written.
+3. **It runs only if its value is needed.** A value that no code reached uses is never computed.
+
+What follows from it:
+
+- **A `||` line may stand after the code that uses its value.** The place of a `||` line in its
+  block says nothing about when it runs. The plain way of writing is the conditions and what is
+  done first, and below them where each value comes from.
+- **The indentation says what the line serves.** A `||` line under an alternative or an expression
+  serves that alternative or expression only. A `||` line at the column of the body of a function
+  serves the whole function.
+- **One `||` line alone is valid.** `||` does not say "several".
+- **A `||` line is a value that changes nothing.** A line that writes, reads a file or changes a
+  state needs its moment: it is a plain line, in its order. A plain line that ends in `-> name`
+  keeps its value for the lines after it.
+
+```ridgun
+fn :: entry is function Tensor[U8] Int => Bool
+      entry is function file e =
+        | file word file (e + name at address) == 0 => False
+        | tag == name kind function => True
+        | otherwise => tag == name kind none and file short file (e + name at section) == name in code
+        || file_(e + name at kind) and name kind mask -> tag
+```
+
+`tag` is not needed by the first condition: it is computed only when that condition is false.
+
+Up to 1.1.69 the `||` lines stand before the line that uses their values (or under it), and every
+one of them is computed.
+
 ### Named Parallel DAG Bindings (`|| expr -> var`)
 
 ```ridgun

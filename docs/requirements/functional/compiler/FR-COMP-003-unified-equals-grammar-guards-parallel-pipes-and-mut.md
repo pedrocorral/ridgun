@@ -44,6 +44,16 @@ Blocks, conditions, parallel lines and variable bindings follow one syntax, unde
      needs no value another line of the group gives, and the compiler judges another thread worth
      it. A line that needs the value of another runs after it, whatever the order of the lines as
      written. A group where each line needs the one before is a sequence, and is valid.
+   - **From 1.1.70.0, `||` is conditional and lazy parallelism** (owner, 2026-12-29): a `||` line
+     is a value with no fixed moment. It may run at the same time as others, it runs after the
+     lines whose values it needs, and it runs only if its value is needed. So:
+     - a `||` line may stand after the code that uses its value: its place in the block says
+       nothing about when it runs;
+     - its indentation says what it serves: under an alternative or an expression, that one only;
+       at the column of the body of a function, the whole function;
+     - one `||` line alone is valid;
+     - a `||` line is a value that changes nothing. A line that writes, reads a file or changes a
+       state is a plain line, in its order; the compiler refuses it as a `||` line.
 4. **Immutable-by-Default (`x = ...`), Explicit Mutable Variables (`mut x = ...`), and Lowercase
    Logical Operators (`and`, `or`, `xor`, `not`)**:
    - A binding `x = expr` without `mut` declares an immutable local variable. Reassigning an
@@ -184,10 +194,29 @@ fn :: charge_order Payment => Int
   reserved keyword.
 - AC2b: Given `||` lines where each needs the value of the one before, written in any order, when
   the program runs, then the result is that of the same steps written as a sequence.
+- AC2c (1.1.70.0): Given a function whose alternatives use a name, and one `||` line at the column
+  of the body, after the alternatives, that gives that name, when the program runs, then the
+  alternatives read the value; and when the first alternative that holds does not use the name,
+  the line is not computed (seen with a line that would stop the program: a division by zero, an
+  index out of range).
+- AC2d (1.1.70.0): Given a `||` line that writes to a file or changes a tensor, when it is
+  compiled, then the build stops and the message says to write it as a plain line.
 - AC3: `mut x = ...` enables later `x = ...` reassignments in the same scope under `RMM2`, while
   reassigning a non-`mut` variable fails typechecking.
 
 ## History
+- 2026-12-29 (owner), for 1.1.70.0: `||` is **conditional and lazy parallelism**. "Es una forma de
+  poner un valor lazy"; "ahora significa algo diferente: paralelismo condicionado lazy. Es decir,
+  la misma instrucción hace 3 cosas diferentes. Puede ser paralelo, depende del orden, y depende
+  de si realmente se necesita"; "Creo que es lo más coherente". With it the owner accepts `||`
+  lines after the code that uses them, and one `||` line alone, which looked wrong while `||`
+  meant only "at the same time". Why: one mark for every value whose moment the compiler chooses;
+  the conditions and what is done are read first, and a value an early alternative does not need
+  is not computed (it took nested alternatives before). The condition that a `||` line changes
+  nothing was put by the requirements session and taken by the owner ("Eso estaba pensando").
+  Not chosen: a line with no mark indented under the expression it serves (a third kind of line
+  for the same thing); a name in the middle of a pipe (`e -> name -> step`), talked over the same
+  day and left undecided.
 - 2026-12-13: the example `fill_row` named a tensor `m` that nothing bound, and did not build;
   `m` is now its parameter (run on 1.1.68). The Rationale wrote a guard with `=`.
 - This requirement removed the `where` keyword from the grammar in favour of `||` lines.
