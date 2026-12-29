@@ -238,6 +238,8 @@ each body in `resolve`; "as written" for a name not found.
 
 ## What the tools read
 `stable format` is `print` of S with the comments put back by span; it changes spaces and line breaks
-and nothing else (a change of code is a migration tool, run once and deleted). `ridgunc struct` reads
+and nothing else (a change of code is a migration tool, run once and deleted), but one thing from
+1.1.70.0: it leaves out a pair of parentheses that changes nothing, so the program stays the same
+(FR-TOOL-001; owner, 2026-12-29). `ridgunc struct` reads
 the items of S and the call graph of N. `--strict` is a set of checks over S. None of them reads a
 line of text.

@@ -219,17 +219,36 @@ op :: Complex + Complex => Complex
 
 ### Precedence
 
-**Symbolic operators have the highest precedence** — math first.
+**A call binds tighter than every operator.** A call is a function, or an operator of words, with
+its operands. Then come the operators of the language, by level; a higher level binds tighter.
 
-When symbolic operators (like `+`, `*`) appear inside natural language operator bodies, they bind tighter than the surrounding operator keywords. This ensures arithmetic expressions evaluate as expected without extra parentheses.
+| Level | Operators | Joined | Read as |
+|---|---|---|---|
+| call | a function or an operator of words with its operands | — | `tenfold 2 + 1` is `(tenfold 2) + 1`; `add 3 to 3 * 2` is `(add 3 to 3) * 2` |
+| 5 | `*` `/` `%` `@` `shl` `shr` `rotl` `rotr` `mulhi` `clmul` `clmulhi`; `as` | from the left | `1 + 1 shl 2` is `1 + (1 shl 2)`; `8 / 2 shl 1` is `(8 / 2) shl 1`; `a * b as U8` is `(a * b) as U8` |
+| 4 | `+` `-` `::` from the left; `:` from the right | | `2 + 3 * 4` is `2 + (3 * 4)` |
+| 3 | `==` `!=` `<` `>` `<=` `>=` | not joined | `a == b == c` does not build |
+| 2 | `not` | before its operand | `not a == b` is `not (a == b)` |
+| 1 | `and` `or` `xor` | from the left | `6 and 3 + 1` is `6 and (3 + 1)`; `a or b and c` is `(a or b) and c` |
+| 0 | `->` | the pipe | below every other |
 
-| Precedence | Category | Examples |
-|---|---|---|
-| **Highest** | Symbolic operators | `*`, `/`, `+`, `-`, `%` |
-| | Function application | `f x` |
-| | Comparison | `==`, `!=`, `<`, `>` |
-| | Logical | `and`, `or`, `xor`, `not` |
-| **Lowest** | Natural language operators | `add a to b`, `run a and b in parallel` |
+- **A shift is a product.** `shl` and `shr` multiply and divide by a power of two, and stand at the
+  level of `*` and `/`.
+- **`and`, `or` and `xor` are one level**, read from the left: `a or b and c` is `(a or b) and c`.
+  Write the parentheses when the other reading is meant.
+- **`and`, `or` and `xor` are below the comparisons**, on truths and on the bits of whole numbers
+  alike. So `x and 7 == 0` is read `x and (7 == 0)`, which does not build (a whole number and a
+  truth); write `(x and 7) == 0`.
+- **An operand of a call that is a formula takes parentheses**: `add (1 + 2) to 6`. Written
+  `add 1 + 2 to 6` it does not build.
+- A word operator is an operator only where no name takes it as one of its words: `a xor b`, and
+  `mask xor 6 3` with `fn :: mask xor Int Int`.
+
+The compiler keeps this order in one table (`operators`, in `common/builtins.ridgun`); the table
+above is written from it (2026-12-29). Its examples were run on 1.1.68.193, but those of `as`, of
+`a == b == c` and of `mask xor`, which are taken from the note of that table. The table that
+stood here before put the symbolic operators above a call and the operators of words below
+everything, which the compiler never did, and did not name `shl` or `shr`.
 
 ### Operator Chaining & Idiomatic Left-to-Right Pipelines (`->`) (`FR-COMP-014`)
 
