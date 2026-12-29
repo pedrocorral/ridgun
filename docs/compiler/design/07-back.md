@@ -85,6 +85,16 @@ and the build fails when an entry the compiler names is not exported.
 - **One entry does one operation** (ADR-0032 rule 3). No argument is a code that selects another
   operation: no `-1…-5` into `match_adt`, no `-10-k` into `adt_field`, no `1000+k` into `hadamard`.
 - Every back end and the LLVM generator read this table. Nobody writes a runtime symbol as a literal.
+- **A row says what its entry does with the holder of each operand**: `OperandHolder = NoHolder |
+  HolderLeft | HolderShared | HolderTaken | HolderStored`. A number of the machine is no value and
+  has none; the entry leaves the holder to who calls; it leaves it and makes one more for what it
+  keeps or gives (after the call the value may have two); it takes it, and lets the value go or
+  gives it back; it takes it and keeps the value where no value shows it (a function value handed
+  to a thread, a text in a queue). The last two are apart since 2026-12-29 (FINDINGS E1091): as
+  one word, the script that reads the bodies of the runtime could not refuse an entry that hides an
+  operand it only says it takes. That script compares every row with what the entry does (16, R13);
+  on 1.1.68.194 ten rows differed, all writes of a value into a tensor or a region that said
+  `HolderLeft` where the entry makes a holder, and a program printed a wrong result by it.
 
 ## Stage 9 — layout (`back/lir/layout`)
 **In:** `[MFn]`, the target. **Out:** `[LFn]` (03 §8), a pool of constants. One fold over M.
