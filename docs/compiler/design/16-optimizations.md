@@ -198,17 +198,24 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
     a `Taken`. The counts, what is given up and what stage 9 reads early are steps that move a
     read or a let-go too; a slot read as what it holds from the counting on would leave each
     of them to its own care again. The let-go of a slot is the one that asks, by its type.
-  - **FINDINGS E1254 goes out open with 1.1.70.3** (decided 2026-12-30 by the design session). A
-    compiler built while that version was made stopped in stage 8 with a fault of memory. It
-    went with the last form of the repair of E1252, and the function that read the wrong memory
-    is not known; that E1252 was its cause is likely and not proved. It may go out because
-    1.1.70.1, which it replaces, has E1252 itself, known and in the programs it builds, and
-    because of a condition: the compiler that is installed has built itself to a fixed point
-    and every program of the run before the install, and stopped on none with such a fault. One
-    such stop holds the install back. The row is closed by this rule and not by time: once a
-    slot is `Slot t`, the verifier is run over the compiler's own code with the earlier form of
-    the repair put back, and the function it refuses is the one that was not known. If it
-    refuses none, E1252 was not the cause and the search goes on.
+  - **FINDINGS E1254 may go out open with 1.1.70.3** (decided 2026-12-30 by the design session,
+    corrected the same day on the executor's facts). A compiler built while that version was
+    made stopped in stage 8 with a fault of memory. It had been built once, by a compiler
+    without the repair of E1252, and never by itself; its sources had a first form of the
+    repair. So the likely cause is that E1252 put the wrong read into it, and it is not proved.
+    The proof: the same sources built by the compiler without the repair, and then by the
+    result with it. If the first stops and the second does not, the cause is E1252 and the row
+    is closed. If not, the row goes out open on a condition: the compiler that is installed has
+    built itself to a fixed point and every program of the run before the install, and stopped
+    on none with such a fault. One such stop holds the install back. The function is found
+    once a slot is `Slot t`: the verifier is run over the compiler's own code with the repair
+    taken out, and refuses the function that has the read.
+  - **A repair of the compiler is not in the compiler that first has its source.** The installed
+    one, which has the fault, makes the first build of a version, and what it writes may be
+    wrong without stopping. So the bytes of a version that repairs what the compiler writes are
+    reached by two ways, from the installed compiler and from one that has the repair already,
+    and are the same bytes. If the first way stops at its first build, the version goes in by
+    the second, and its notes say so.
   With it the questions a pass asks of the name of a place (`may be absent`) and what it carries
   to ask them (`known there`) go: until then they are the repair, and each pass that moves a
   read or a count up a path asks them.
