@@ -109,7 +109,8 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
       calls it (16 R23) is opened when that worsens neither the time, nor the code, nor the stack:
       where the room of the function opened would grow the room that each level takes of a
       function that calls itself and goes on after the call, the call stays. The size of the room
-      of each is the datum that decides it.
+      of each is the datum that decides it. This holds for every opening, the small ones too: a
+      bound on what one level grows is no bound on the stack, which is that times the depth.
 14. **Work on tensors repeated by a function costs one loop, however it is written.** A function
     that calls itself after work on the elements of tensors pays, each round, the work on the
     elements and nothing else: no call, no tuple of results, no tensor opened again, no block
@@ -302,6 +303,16 @@ join or a result of several values, are the design's choice (design 07 and 16, "
 review does not report the absence of a loop in M as a fault of the design.
 
 ## History
+- 2026-12-30, point 13, every opening. The design (16 R23, commit acfb33cb) left the openings
+  under the size number of 06 unasked, as bounded by that number, with the most a level grew
+  printed "so that a program it breaks is seen". A bound on one level is no bound on the stack:
+  it is that times the depth, and a recursion that ran at its depth goes out of stack. The title
+  of the point said it of every opening; its text now says so. Decided by the requirements
+  session from the point. Cost: where a small opening grows the room of a level, the call stays,
+  one call more for each level of a function that already pays one call for each level itself;
+  and the measure is asked only in a function that calls itself and goes on after the call, as
+  for R23. Not chosen: the small openings unasked and their growth printed (a program that ran
+  fails, and a printed line does not make it run).
 - 2026-12-30, point 14, a function made fast when what it holds is final. The fixed line of
   stage 8 (16 §2) bounded and turned the rounds of a function, and opened calls into it later: a
   round that the second opening made was not bounded and took no turn, and the design wrote it

@@ -55,7 +55,8 @@ written in quotes: `on x64`, `cpu aesenc`. The older form `cpu op ::` does not b
    it does not pass a program the build refuses.
 10. **The elements of a group.** A group has elements of 8, 16, 32 or 64 bits (`U8`, `U16`, `U32`,
     `U64`), as many as the program gives. How many are held in registers is the compiler's,
-    computed from the target; a larger group is held as a tensor, as a group of 64-bit elements
+    one number for every target, computed from the table of targets, so that a group is held the
+    same on all of them; a larger group is held as a tensor, as a group of 64-bit elements
     is a tensor of `Int` whose elements are the 64-bit words. The portable definition and the
     variants take the same groups.
 11. **Group code.** The body of an operation is made of:
@@ -256,3 +257,8 @@ the compiler does not follow it yet.
   value and not a number written in the source, stops the build. The 64 elements at most and the
   name in the list that stopped the build were limits of the compiler written as rules
   (FR-COMP-047 point 9). The owner: "Pues que lo escriba y BIEN escrito".
+- 2026-12-30, point 10: how many elements are held in registers is one number for every target,
+  from the table of targets (06), so that a group is held the same on all of them. The point said
+  "computed from the target", which reads as one number for each. Not chosen: a number for each
+  target (two forms of one group; on a narrow target a group past its own number would go to a
+  tensor in memory where several registers, or their place on the stack, cost less).
