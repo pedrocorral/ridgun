@@ -297,9 +297,13 @@ review does not report the absence of a loop in M as a fault of the design.
   requirements as rules of the language: `||` lines that write a GenTensor (FR-COMP-020 point 11);
   the diagonal and another order of the axes of a tensor of values; a tensor literal of values; a
   group literal with an element that is not a number written in the source; `arch ::` past 64
-  lanes or the listed widths and processors; elements of the graphics tensor that are not
-  numbers; `net …` on `wasm32` (FR-COMP-026 point 7); `arch ::` where LLVM is missing
-  (FR-COMP-043 AC-3); the product `@` over a tensor of values. Each has general code. the owner: "Pues que lo escriba y BIEN escrito";
+  lanes or the listed widths and processors; `net …` on `wasm32` (FR-COMP-026 point 7); `arch ::`
+  where LLVM is missing (FR-COMP-043 AC-3). Each has general code. Two more were on the list and
+  are no such refusal (corrected the same day, on the design session's reading): the product `@`
+  over a tensor of values, since the language gives no `+` nor `*` to a value that is not a
+  number, so the program is against the language; and a `Tensor_GPU` of values, which FR-COMP-018
+  point 2 refuses and which waits for the tensors of the graphics card (1.3.0), where no
+  requirement says yet what a value with its references is in the memory of the card. the owner: "Pues que lo escriba y BIEN escrito";
   of the one with none, data past what `wasm32` can address: "De acuerdo con la solución 2".
 - 2026-12-30, point 9, when the build stops. The owner: "el compilador solo se para si encuentra
   una incongruencia del lenguaje". So no limit of the compiler, of an optimization or of the
