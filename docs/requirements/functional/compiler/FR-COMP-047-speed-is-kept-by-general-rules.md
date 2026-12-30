@@ -5,7 +5,7 @@ type: functional
 status: approved
 priority: must
 created: 2026-12-13
-updated: 2026-12-29
+updated: 2026-12-30
 depends_on:
   - FR-COMP-011
   - FR-COMP-002
@@ -236,9 +236,31 @@ the data cannot be broken by a later pass.
 How each rule is obtained (the design), and the form of a word in memory, which this requirement
 does not change.
 
+**A loop inside a function of M is an optimization, not a need of the design.** M has the model
+of Ridgun: it goes forward only. A repetition is a function that calls itself, and a call of
+itself in tail position is a jump (point 1). So a loop written that way costs the same as a loop.
+Parting a function into an entry and a round (design 16, R12) is the ordinary way to do once what
+does not change between rounds. It does not repair a missing loop. A loop in M would be a join
+that jumps to itself (GHC's `joinrec`), and the one gain it could bring is point 5 for a function
+that calls itself: a recursive search that gives a pair or a `Maybe` to a caller that only takes
+it apart still builds that value, once for each call, not once for each round (design 17, row
+L10). That gain is judged like any other optimization, by its measure. Its two ways, a recursive
+join or a result of several values, are the design's choice (design 07 and 16, "Not chosen"). A
+review does not report the absence of a loop in M as a fault of the design.
+
 ## History
+- 2026-12-30, Out of scope, a loop in M. A review counted the absence of a loop in M as a fault of
+  the design, and it was not one. The owner: "documenta bien que es una OPTIMIZACIÓN, no una
+  necesidad de diseño". GHC gives three reasons for its recursive join points (Maurer, Downen,
+  Ariola, Peyton Jones, "Compiling without Continuations", PLDI 2017, §5):
+  - a local recursive function would be allocated as a closure;
+  - the result of a loop that its consumer only takes apart is built;
+  - `filter` in stream fusion needs an extra constructor everywhere.
+
+  Only the second holds for Ridgun. Ridgun has no local recursive function (a cycle among `||`
+  lines is refused, design 05), and it does not fuse by streams of steps.
 - 2026-12-29, point 17 (values not every path needs) and AC-16. The owner made `||` conditional
-  and lazy parallelism for 1.1.70.0 (FR-COMP-003) and, on a function with six values at its head
+  reactive parallelism for 1.1.70.0 (FR-COMP-003) and, on a function with six values at its head
   of which each alternative uses some: "permitiría cierta optimización al pasar los términos
   iniciales a `||`". The rule of the point (code at the last place the uses pass through, no test
   when the program runs, nothing kept) and the bound of AC-16 are the requirements session's.
