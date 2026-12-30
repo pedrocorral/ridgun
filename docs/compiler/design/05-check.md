@@ -171,8 +171,10 @@ to build decision trees (06): the two cannot disagree on what a pattern matches.
 ### Marks: what a function does (`marks`)
 One call graph of the program is built from T (`Call`, `Ref`, closures made) and cut into strongly
 connected components by `common/graph` (Tarjan), once. Each mark is a small lattice computed
-bottom-up over the components; inside a component, repeat until nothing changes (it ends: the lattice
-is finite and the marks only grow).
+bottom-up over the components; inside a component, after the marks of a function change, the
+functions that call it are read again and no other (`settle over`; 01 A4). It ends: the lattice is
+finite and the marks only grow. A function is read once and once more for each change of the marks
+of a function it calls.
 | Mark | Starts from | Used by |
 |---|---|---|
 | `acts` (FR-COMP-040) | built-ins whose row says so; a write to a `mut` field | the check "a line whose value nothing uses must do something" |

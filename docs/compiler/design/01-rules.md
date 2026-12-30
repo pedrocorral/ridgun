@@ -113,8 +113,16 @@ rule of the trees (F7); of the other types it is held by review until the lint r
   searched inside a loop over the same kind of list.
 - **A3. Build lists forwards.** Collect by putting in front and reverse once, or use a builder. An
   append at the end inside a loop (`acc :: [x]`) is refused.
-- **A4. A fixed point has a lattice and a bound.** It is run over the components of the call graph
-  (`common/graph`), each component until nothing changes; the header says why it ends.
+- **A4. A fixed point has a lattice and a bound, and reads again only what a change reaches.** It
+  is run over the components of the call graph (`common/graph`). In a component, after the fact
+  of a function changes, the functions that read that fact are given again and no other; never
+  the whole component at each round. One function does it for every fixed point over the
+  functions of a program, `settle over` (09), and its header says why it ends and what it costs:
+  a function is read once, and once more for each change of a fact it reads, so the whole is
+  the edges of the graph times the height of the lattice. (The owner, 2026-12-30: FR-COMP-047
+  point 11, commit 1f64d448. Until then this rule said "each component until nothing changes",
+  and `settle over` gave every node of a component again at each round: on a ring of n
+  functions where a fact moves one function a round, n times n.)
 - **A5. A limit is derived, and reaching it is said.** A limit (20 parameters, 64 elements, 150
   statements, the memory of the machine) is computed from the thing it protects. Reaching it
   leaves the optimisation out: the general code is written, and `ridgunc steps` names the limit
@@ -123,30 +131,33 @@ rule of the trees (F7); of the other types it is held by review until the lint r
   point 9). A fault of the compiler itself is an internal error with its stage and place (02), a
   thing to repair and never a rule. (Until that day this rule let a limit be "a `Diag` that names
   it".) So a rule that has no general code to fall back on may have no limit.
-  **Against it today** (the executor's reading of the tree of 1.1.70.3, 2026-12-30; sorted by the
-  design session; nothing changed yet). Limits of the compiler that stop a build and have no
-  general code, so each is a fault to repair and not a rule:
+  **No requirement refuses a right program for want of code: the compiler writes that code**
+  (the owner, 2026-12-30: FR-COMP-047 point 9, commit f2b60e9b; "Pues que lo escriba y BIEN
+  escrito"). The places where a build stopped that day for want of code, by the executor's
+  reading of the tree of 1.1.70.3; each is code to write, with its row of FINDINGS, and none is
+  written yet:
   - a reference of a native program further than its field reaches (`back/out/link`): the way
-    through a register is to be written, and the limit goes (FINDINGS E1232);
-  - on wasm32 the module declares no most for its table nor for its memory, and their least is
-    what the program needs, so the two `Diag` of `back/out/wasm` for a most cannot be said
-    today (read by the executor in the options of the link and in the reader, not in the bytes
-    of the module). The fault is the other way: data past what wasm32 itself can hold (65 536
-    pages of 64 KiB) is written as a module that is not valid, and nobody says it (E1233). That
-    bound is a datum of the row of the target, in place of a most of the runtime. Whether a
-    program that does not fit its target is a fault "against the language" is asked of the
-    requirements session; until their word it is a `Diag`, for no general code exists.
-  A product `@` over a tensor of values, first listed here as open, is none: the row of `@`
-  takes numbers only, so stage 5 refuses it by the types and the internal error of the lowering
-  keeps a promise of stage 5.
-  Refusals that a requirement writes as rules of the language, though their reason is that the
-  compiler has no code for the case, are not the design's to lift: a `||` line that writes a
-  tensor of values (FR-COMP-020 point 11), a diagonal and another order of the axes of a tensor
-  of values (FR-COMP-031 point 17), a tensor or group literal of values, the 64 lanes of
-  `arch ::`, a graphics tensor of values, a built-in the row of the target lacks, and `arch ::`
-  with no LLVM tools, where general code exists and FR-COMP-043 AC-3 asks for the refusal. The
-  list went to the requirements session the same day. A build option the tool does not do
-  (`--so`, ADR-0016) stops no program and is none of these.
+    through a register (E1232);
+  - a `||` line that writes a tensor of values: it builds and gives what the lines in their
+    order give; where the lines do not run at one time, `ridgunc steps` says so (FR-COMP-020
+    point 11);
+  - of a tensor of values: its diagonal, another order of its axes, its literal, and the
+    product `@` over it; a group literal with an element that is no number written in the
+    source; a graphics tensor of values;
+  - `arch ::` past 64 lanes, or of a width or a processor not listed;
+  - `arch ::` where the LLVM tools are absent: the portable definition of each operation is the
+    code (FR-COMP-043 AC-3);
+  - a built-in the target lacks (`net …` on wasm32): the program builds, and stops where it
+    calls it, as every other built-in a target lacks does (FR-COMP-026 point 7).
+  The design of each that asks one (the tensors of values first) is owed by the design session
+  before its code.
+  **One stop stays, and is a fault of the program**: a program that does not fit its target
+  (data known at the build past what wasm32 addresses, 65 536 pages of 64 KiB). No code builds
+  it. The build stops with a `Diag` that says what does not fit, its size and the target, and
+  never writes a module the target does not load (the owner the same day, FR-COMP-026 point 2;
+  E1233: today such a module is written and nobody says it). That bound is a datum of the row
+  of the target. The wasm module declares no most of its own for its table nor its memory.
+  A build option the tool does not do (`--so`, ADR-0016) stops no program and is none of these.
 - **A6. A size is measured.** The size of code is the length of its encoded bytes. An offset is a
   label resolved by the assembler. Nobody types `+ 23`.
 - **A7. Cost never changes meaning.** A guess about cost may choose between two forms of the same

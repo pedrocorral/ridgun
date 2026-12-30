@@ -357,6 +357,7 @@ that has it. In every pass: no `Let v (Call …)` is followed by `Ret v`; it is 
 After `known owners`: every `Sole` has one owner on every path (16, R13).
 
 ## Cost
-Lowering and each pass are linear in the size of M, except the fixed points (parameter modes,
-inlining order, fresh results, sole parameters), which run over the components of the call graph
-computed once.
+Lowering and each pass are linear in the size of M. The fixed points (parameter modes, inlining
+order, fresh results, sole parameters) run over the components of the call graph computed once,
+by `settle over`: a function is read once and once more for each change of a fact it reads, so
+each costs the edges of the graph times the height of its lattice (01 A4; FR-COMP-047 point 11).
