@@ -125,7 +125,7 @@ fn :: union entered (KeyMap Int [(Int, Type)]) RoundsMet Int => RoundsMet
 fn :: member entered (KeyMap Int [(Int, Type)]) RoundsMet Type => RoundsMet
       member entered members m t =  t ->
         | TCon (Sym h) _ and key map has members h => union entered members m h
-        | otherwise => m
+        | TCon _ _ or TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TMeta _ or TLeftOut or TError => m
 
 -- The unions of the way from t on, in their order.
 fn :: way since [Int] Int [Int] => [Int]

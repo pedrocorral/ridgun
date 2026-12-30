@@ -374,7 +374,7 @@ fn :: data at LayEnv FnSlots MAtom Int => [LStmt] LOperand
 fn :: rows slot FnSlots MAtom => Maybe Int
       rows slot fs x =  x ->
         | Var q => found at place (fs_rows fs) q
-        | otherwise => Nothing
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
 
 fn :: lanes param (Int, (MPlace, MType)) => Bool
       lanes param (_, (_, Lanes _ _)) =  True
@@ -440,7 +440,7 @@ fn :: group kinds FnSlots MAtom => [PlaceKind]
         | Var q => (found at place (fs_groups fs) q) ->
           | Some held => held
           | Nothing => [place kind (place type fs q)]
-        | otherwise => [IsValue]
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => [IsValue]
 
 -- Whether an atom is the values of a loop that gives several.
 fn :: holds group FnSlots MAtom => Bool
@@ -494,7 +494,7 @@ fn :: tail words LayEnv FnSlots Int MCallee [MAtom] => Laid
         | Declared m and m == fs_name fs =>
           pairs = (zipped (fs_params fs) xs) map (pa => (place index pa, operand of ly fs (place item pa)))
           moved = pairs filter (po => place item po != FromSlot (place index po))
-          params = (fs_params fs) fold (m j => key map put m j ()) MapEmpty
+          params = numbers set (fs_params fs)
           through = (with places (moved filter (po => reads param params (place item po)))) map (kpo => kept apart fs n kpo)
           straight = moved filter (po => not (reads param params (place item po)))
           held = through map (h => Set (hd_slot h) (Plain (hd_value h)))
@@ -511,7 +511,7 @@ fn :: tail words LayEnv FnSlots Int MCallee [MAtom] => Laid
               made = CallPtr (FromSlot n) ([operand of ly fs g] :: (as_given given)) (Some r)
               boxed = [made] :: (block of real (FromSlot r) (Some r)) :: [Return (FromSlot r)]
               Laid (before :: (if real n 0 r boxed) :: last) (r + 1)
-            | otherwise => Laid (before :: last) (r + 1)
+            | IsReal or IsValue or IsKindOf _ => Laid (before :: last) (r + 1)
         | Entry k =>
           called = entry words ly fs n (own entry k) xs (Some n)
           Laid ((laid_words called) :: [Return (FromSlot n)]) ((laid_next called) + 1)
@@ -1181,7 +1181,8 @@ fn :: entry write MElem MType LOperand Int LOperand (Maybe Int) => Laid
           put = CallRt (entry number (SetElem e)) [t, FromSlot an, FromSlot (an + 1)] dst
           gone = CallRt (entry number DecValue) [FromSlot (an + 1)] Nothing
           Laid ((block of real v (Some (an + 1))) :: [put, gone]) (an + 2)
-        | otherwise => Laid [CallRt (entry number (SetElem e)) [t, FromSlot an, v] dst] (an + 1)
+        | WordInt or WordBool or WordChar or WordUnit or PlainWord or Counted or OwnBlock or AnyValue or BlockWord or ItemsOf or Lanes _ _ or TensorOf _ or RegionOf _ or Standing _ =>
+          Laid [CallRt (entry number (SetElem e)) [t, FromSlot an, v] dst] (an + 1)
 
 fn :: mark word Bool => LOperand
       mark word True =  Imm (int word 1)
@@ -1394,7 +1395,7 @@ fn :: given up words LOperand Int Holders [Int] Int Hold [Int] (Maybe Int) => La
 -- The parts counted that no place takes.
 fn :: parts untaken [Int] [Int] => [Int]
       parts untaken counted ks =
-        taken = ks fold (m j => key map put m j ()) MapEmpty
+        taken = numbers set ks
         counted filter (j => not (key map has taken j))
 
 -- Each part j of a block, read into slot t, given to an entry that adds or takes one holder.
@@ -1475,7 +1476,7 @@ fn :: kind read in place (Maybe MElem) MType => Maybe MElem
 fn :: kind written MType => MElem
       kind written t =  t ->
         | TensorOf el => el
-        | otherwise => ElemCounted Nothing
+        | WordInt or WordBool or WordChar or WordUnit or PlainWord or Counted or OwnBlock or AnyValue or BlockWord or ItemsOf or Lanes _ _ or RegionOf _ or RealWord or Standing _ => ElemCounted Nothing
 
 -- The element at place c of region r, of type t, read where it lies when its kind is known: at the
 -- address `region address` finds, loaded at its kind and made a value (`element valued`). Any other
@@ -1707,7 +1708,8 @@ fn :: space words LayEnv FnSlots Nest [MAtom] => [LStmt]
 fn :: size word LayEnv FnSlots Int MAtom => [LStmt]
       size word ly fs d a =  a ->
         | Num k => [Set d (Plain (Imm k))]
-        | otherwise => [Set d (worded ShiftRightSigned (operand of ly fs a) (Imm (int tag shift)))]
+        | Var _ or Fraction _ or RealBlock _ or Text _ or Glyph _ => [Set d (worded ShiftRightSigned (operand of ly fs a) (Imm (int tag shift)))]
+        | Truth _ or NoValue => [Set d (worded ShiftRightSigned (operand of ly fs a) (Imm (int tag shift)))]
 
 -- What a `Shape` asks, read where the tensor lies (R14): the size of an axis, or the count of the
 -- elements, as an `Int`; or the sizes it is given checked, the run stopped unless the tensor has as
@@ -1920,7 +1922,7 @@ fn :: sized words Nest Int MElem [PlaceAxis] => [LStmt]
 fn :: size tagged Nest Int (Int, PlaceAxis) => [LStmt]
       size tagged ns u kp =  (place item kp) ->
         | WholeOf i => int tagged (size slot ns i) (Some (place slot ns u (1 + place index kp)))
-        | otherwise => [Fault "a new tensor of a loop is written at a part or a fixed index of an axis"]
+        | PartFrom _ _ or FixedAt _ => [Fault "a new tensor of a loop is written at a part or a fixed index of an axis"]
 
 -- A tensor written where its elements lie: its first element, its place (`place laid`), the count of
 -- its elements when a value gives the place; made apart, and
@@ -1952,7 +1954,7 @@ fn :: kept unless written FnSlots Nest Int MElem LOperand LoopPlace => [LStmt]
       kept unless written fs ns j el v place =  place ->
         | AtElement => []
         | AtAxes ps and every element ps => []
-        | otherwise => copy apart fs ns j el v
+        | AtAxes _ or AtValue _ _ => copy apart fs ns j el v
 
 -- The start of a fold: 0 for a sum; for the smallest the largest number of its kind, for the
 -- largest the smallest, so the first element takes its place. Elements that have holders fold to none.
@@ -2005,7 +2007,7 @@ fn :: read level Nest LoopStep => Int
         st ->
           | StepRead s _ (AtAxes ps) and last >= 0 and list every (ns_out_to ns) (o => write misses (block of out o) s) =>
             level or first (deepest level ns (indices taken ps))
-          | otherwise => last
+          | StepRead _ _ _ or StepOp _ _ _ or StepCut _ _ => last
 
 -- Whether no write of an output reaches the block of tensor s (16 R14): a new tensor (nobody else
 -- holds it), one number (no block), the block of another tensor taken at its last use (it has one
@@ -2074,7 +2076,7 @@ fn :: place users Nest MLoop => [(Int, [PlaceAxis])]
 fn :: step axes Int LoopStep => [(Int, [PlaceAxis])]
       step axes k st =  st ->
         | StepRead _ _ (AtAxes ps) => [(k, ps)]
-        | otherwise => []
+        | StepRead _ _ _ or StepOp _ _ _ or StepCut _ _ => []
 
 fn :: out axes Int LoopOut => [(Int, [PlaceAxis])]
       out axes u (LoopOut (MOut t at _) _ _) =  (t, at) ->
@@ -2271,7 +2273,7 @@ fn :: out closed LayEnv FnSlots Nest Int LoopOut => [LStmt]
         r = out slot ns j OutValue
         valued = el ->
           | ElemReal => []
-          | otherwise => [CallRt (entry number ElementValue) [Imm (element number el), FromSlot r] (Some r)]
+          | ElemWord _ _ or ElemCounted _ => [CallRt (entry number ElementValue) [Imm (element number el), FromSlot r] (Some r)]
         o ->
           | MOut (Into _ []) _ _ => []
           | MOut (Into a _) _ _ => [If (Cond IsEq (FromSlot (out slot ns j OutCopied)) (Imm 1)) (copy back fs ns j el (operand of ly fs a)) []]
@@ -2338,14 +2340,14 @@ fn :: outputs set [LOperand] (Maybe Int) => [LStmt]
 fn :: group part words LayEnv FnSlots Int MType MAtom Int Change (Maybe Int) => [LStmt]
       group part words ly fs n t a k ch dst =  (operand of ly fs a) ->
         | FromSlot s => (set to dst (Plain (FromSlot (s + k)))) :: (held words n t ch dst)
-        | otherwise => [Fault "the values of a loop read where they have no slots"]
+        | Imm _ or AddrOf _ => [Fault "the values of a loop read where they have no slots"]
 
 -- The values of a loop give up their holders: the parts taken keep theirs, each other part loses
 -- one; the place has one holder (stage 8 reads it only by its parts) and no block, so none is given.
 fn :: group given up LayEnv FnSlots MAtom [Int] (Maybe Int) => [LStmt]
       group given up ly fs x ks dst =  (operand of ly fs x) ->
         | FromSlot s => ((parts untaken (counted places fs x) ks) map (j => CallRt (entry number DecValue) [FromSlot (s + j)] Nothing)) :: (no block given dst)
-        | otherwise => [Fault "the values of a loop given up where they have no slots"]
+        | Imm _ or AddrOf _ => [Fault "the values of a loop given up where they have no slots"]
 
 -- The values of a loop that may have holders: those that are no real.
 fn :: counted places FnSlots MAtom => [Int]
@@ -2355,7 +2357,7 @@ fn :: counted places FnSlots MAtom => [Int]
 fn :: group counted LayEnv FnSlots MAtom HolderChange => [LStmt]
       group counted ly fs a e =  (operand of ly fs a) ->
         | FromSlot s => (counted places fs a) map (j => CallRt (entry number (value counted by e)) [FromSlot (s + j)] Nothing)
-        | otherwise => [Fault "the values of a loop counted where they have no slots"]
+        | Imm _ or AddrOf _ => [Fault "the values of a loop counted where they have no slots"]
 
 -- ── An operator on words ──
 -- A row of the table of scalar operations (common/builtins `ScalarOp`) is written in words when
@@ -2562,7 +2564,14 @@ fn :: row stride LayEnv FnSlots Int Int MAtom MAtom MAtom Int => [LStmt] LOperan
           from = count word ly fs z lo
           past = (lo) ->
             | Num 0 => [Set s (worded Mul (second of pair rr) (Imm unit))]
-            | otherwise => (first of pair from) :: [Set s (worded Add (second of pair rr) (second of pair from)), Set s (worded Mul (FromSlot s) (Imm unit))]
+            | Var _ => (first of pair from) :: [Set s (worded Add (second of pair rr) (second of pair from)), Set s (worded Mul (FromSlot s) (Imm unit))]
+            | Num _ => (first of pair from) :: [Set s (worded Add (second of pair rr) (second of pair from)), Set s (worded Mul (FromSlot s) (Imm unit))]
+            | Fraction _ => (first of pair from) :: [Set s (worded Add (second of pair rr) (second of pair from)), Set s (worded Mul (FromSlot s) (Imm unit))]
+            | RealBlock _ => (first of pair from) :: [Set s (worded Add (second of pair rr) (second of pair from)), Set s (worded Mul (FromSlot s) (Imm unit))]
+            | Text _ => (first of pair from) :: [Set s (worded Add (second of pair rr) (second of pair from)), Set s (worded Mul (FromSlot s) (Imm unit))]
+            | Glyph _ => (first of pair from) :: [Set s (worded Add (second of pair rr) (second of pair from)), Set s (worded Mul (FromSlot s) (Imm unit))]
+            | Truth _ => (first of pair from) :: [Set s (worded Add (second of pair rr) (second of pair from)), Set s (worded Mul (FromSlot s) (Imm unit))]
+            | NoValue => (first of pair from) :: [Set s (worded Add (second of pair rr) (second of pair from)), Set s (worded Mul (FromSlot s) (Imm unit))]
           ((first of pair rr) :: held :: past, FromSlot s)
 
 -- Whether two numbers written say that a row is below its count.
@@ -2591,7 +2600,10 @@ fn :: index word LayEnv FnSlots Int MAtom => [LStmt] LOperand
 fn :: count word LayEnv FnSlots Int MAtom => [LStmt] LOperand
       count word ly fs s a =  a ->
         | Num c => ([], Imm c)
-        | otherwise => ([Set s (Plain (operand of ly fs a)), Set s (worded ShiftRightSigned (FromSlot s) (Imm int tag shift))], FromSlot s)
+        | Var _ or Fraction _ => ([Set s (Plain (operand of ly fs a)), Set s (worded ShiftRightSigned (FromSlot s) (Imm int tag shift))], FromSlot s)
+        | RealBlock _ => ([Set s (Plain (operand of ly fs a)), Set s (worded ShiftRightSigned (FromSlot s) (Imm int tag shift))], FromSlot s)
+        | Text _ or Glyph _ => ([Set s (Plain (operand of ly fs a)), Set s (worded ShiftRightSigned (FromSlot s) (Imm int tag shift))], FromSlot s)
+        | Truth _ or NoValue => ([Set s (Plain (operand of ly fs a)), Set s (worded ShiftRightSigned (FromSlot s) (Imm int tag shift))], FromSlot s)
 
 -- An operand of an operation on lanes of kind el: a slot that holds lanes, itself; a number, its
 -- word (stage 5 cut a number written in a group to the kind, and the generator keeps the bits of
@@ -3119,18 +3131,20 @@ fn :: pool item PoolIndex PoolItem => PoolIndex
       pool item pi item =  (pi with pi_items = [item] :: (pi_items pi)) with pi_count = (pi_count pi) + 1
 
 -- ── The second entry of a function reached as a value (16 R8) ──
--- A function value is called with itself, then the arguments its code still waits for. The second
--- entry reads what the value took from around it, gives each counted part a holder of its own
--- (every parameter of a function reached as a value is owned, 06 own step 2) by the rule of every
--- holder added (`kind count words`: an `Int` only when it is a block), and calls the function in
--- the last place with those parts first. Slot base + k is the scratch of that rule.
+-- A function value is called with itself, then the arguments its code still waits for, and all of them are given (16 R2). The second
+-- entry reads what the value took from around it and takes the value apart: the parts are its own where it had the one holder,
+-- and its block is freed; else each counted part has one holder more, and the value one less. Then it calls the function in
+-- the last place with those parts first. A value that took nothing is of the pool, and has no holders. Slot base + k is the scratch of the taking apart.
 fn :: value entry (MFn, Int) => LFn
       value entry (f, k) =
         waiting = (list len (mfn_params f)) - k
         base = 1 + waiting
-        reads = ((with places (mfn_params f)) filter (jp => place index jp < k)) fold (acc jp => acc :: (part held base (base + k) jp)) []
+        taken = (with places (mfn_params f)) filter (jp => place index jp < k)
+        counted = flat (taken map (jp => part counting jp))
+        reads = flat (taken map (jp => part held base jp))
+        apart = value given up k counted (base + k)
         given = ((int range 0 k []) map (j => FromSlot (base + j))) :: ((int range 0 waiting []) map (i => FromSlot (1 + i)))
-        body = reads :: [TailTo (FnLink (mfn_name f)) given]
+        body = reads :: apart :: [TailTo (FnLink (mfn_name f)) given]
         LFn (ClosureLink (mfn_name f) k) base (base + k + 1) (key map put MapEmpty 0 ()) MapEmpty body Nothing (kinds of code f k) Nothing []
 
 -- What the code of a function value says of the places a call fills (03 §7): whether its result is a
@@ -3139,12 +3153,21 @@ fn :: kinds of code MFn Int => [Int]
       kinds of code f k =  kinds packed (((mfn_result f) == RealWord) : ((list drop (mfn_params f) k) map (pt => second of pair pt == RealWord)))
 
 -- A part of a function value is a value, so a parameter it fills is held as one.
-fn :: part held Int Int (Int, (MPlace, MType)) => [LStmt]
-      part held base n (j, pt) =
-        load = Set (base + j) (Load (Fixed EveryValue) (LAddr (FromSlot 0) (closure part offset j)))
+fn :: part held Int (Int, (MPlace, MType)) => [LStmt]
+      part held base (j, pt) =
         | second of pair pt == RealWord => [Fault "a function value holds a real among its parts"]
-        | holds count (second of pair pt) => [load] :: (laid_words (kind count words (second of pair pt) n (FromSlot (base + j)) OneMore))
-        | otherwise => [load]
+        | otherwise => [Set (base + j) (Load (Fixed EveryValue) (LAddr (FromSlot 0) (closure part offset j)))]
+
+-- The number of a part that may have holders.
+fn :: part counting (Int, (MPlace, MType)) => [Int]
+      part counting (j, pt) =
+        | holds count (second of pair pt) => [j]
+        | otherwise => []
+
+-- A function value of k parts given up, those that may have holders kept by the places they were read into.
+fn :: value given up Int [Int] Int => [LStmt]
+      value given up 0 _ _ =  []
+      value given up _ counted n =  laid_words (given up words (FromSlot 0) n Asked counted (closure part offset 0) (Fixed EveryValue) counted Nothing)
 
 -- The functions a function value is made of, each once with each number of values one takes (a name
 -- given whole, and the same name given its first operand, are two), in the order first made.
@@ -3204,7 +3227,8 @@ fn :: function laid FnSlots MFn Laid => LFn
         typed = key map pairs (fs_types fs)
         ptrs = typed fold (acc qt => counted slot fs acc qt) MapEmpty
         lz = (with places (mfn_params f)) fold (acc jp => kind of carry slot fs acc jp) (typed fold (acc qt => lanes slot fs acc qt) MapEmpty)
-        LFn (FnLink (mfn_name f)) (list len (mfn_params f)) (greater of next ((first free fs f) + 2)) ptrs lz body (lanes shape (mfn_result f)) [] (mfn_set f) []
+        slots = greater of next ((first free fs f) + 2)
+        LFn (FnLink (mfn_name f)) (list len (mfn_params f)) slots ptrs lz body (lanes shape (mfn_result f)) [] (mfn_set f) []
 
 -- The words of the value of a `Let`, and after them the address of its data, where the tensor at place q is read by rows.
 fn :: row given FnSlots MPlace Laid => Laid
@@ -3295,7 +3319,7 @@ fn :: value words LayEnv FnSlots Int MadeAs [MAtom] (Maybe Int) => Laid
 fn :: part read words LayEnv FnSlots Int MType PartShape Int Change MAtom (Maybe Int) => Laid
       part read words ly fs n t sh k ch a dst =  sh ->
         | InLoop _ => Laid (group part words ly fs n t a k ch dst) (n + 1)
-        | otherwise => part words n t sh k ch (operand of ly fs a) dst
+        | InCtor _ _ _ or InTuple _ or InList or InTensor or EveryItem => part words n t sh k ch (operand of ly fs a) dst
 
 -- A function as a value: the block of the pool for one that takes nothing from around it, else a block of its code and what it takes.
 fn :: function words LayEnv FnSlots Int MName [MAtom] (Maybe Int) => Laid
@@ -3334,7 +3358,7 @@ fn :: holder words LayEnv FnSlots Int MAtom HolderChange => Laid
 fn :: let go words LayEnv FnSlots Int Holders MAtom => Laid
       let go words ly fs n h a =  a ->
         | Var (MadeOf BlockOf _) => Laid (dec words ly fs a) n
-        | otherwise => holder words ly fs n a (holder gone h)
+        | Var _ or Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => holder words ly fs n a (holder gone h)
 
 -- What letting go of a value is, by what the build knows of its owner.
 fn :: holder gone Holders => HolderChange

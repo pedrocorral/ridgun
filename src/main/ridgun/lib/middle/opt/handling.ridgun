@@ -319,7 +319,7 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | Use a => [(a, OnlyRead)]
         | Call (MCall (Declared m) xs _) => numbered positions xs m 0
         | Call (MCall (Entry _) xs _) => runtime held xs
-        | Call (MCall (Through g _) xs _) => [(g, OnlyRead)] :: (kept all xs)
+        | Call (MCall (Through g _) xs _) => kept all ([g] :: xs)
         | Prim (RealHeld _) xs => read only xs
         | Prim (RealRead _) xs => read only xs
         | Prim (RowCompared _ _) xs => read only xs
@@ -398,7 +398,7 @@ fn :: end positions MBody => [(MAtom, Position)]
         | Ret a => [(a, Kept)]
         | TailCall (MCall (Declared m) xs _) => numbered positions xs m 0
         | TailCall (MCall (Entry _) xs _) => runtime held xs
-        | TailCall (MCall (Through g _) xs _) => [(g, OnlyRead)] :: (kept all xs)
+        | TailCall (MCall (Through g _) xs _) => kept all ([g] :: xs)
         | Jump l xs => (with places xs) map (ix => (place item ix, ToJoin l (place index ix)))
         | Switch a _ _ => [(a, OnlyRead)]
         | Let _ _ _ _ => []
@@ -520,7 +520,8 @@ fn :: join node VarFacts Nodes Label Int => Maybe Int
 -- The nodes of a function: those of its own parameters it has, those of its joins are the next free ones, two for each.
 fn :: nodes begun ModeFlow FnNodes VarFacts => Nodes ModeFlow
       nodes begun fl fnn vf =
-        own = ((with places (mfn_params (fnn_code fnn))) map (ip => (place of held (place item ip), (fnn_first fnn) + (place index ip)))) -> nodes put MapEmpty _
+        params = with places (mfn_params (fnn_code fnn))
+        own = nodes put MapEmpty (params map (ip => (place of held (place item ip), (fnn_first fnn) + (place index ip))))
         ways = (with places (joined places vf)) map (iq => (place item iq, (flow_next fl) + 2 * (place index iq)))
         nd = Nodes (nodes put own ways) (nodes put own (ways map ((q, n) => (q, n + 1))))
         (ways) ->
@@ -571,7 +572,7 @@ fn :: nodes met ModeFlow (KeyMap Int ()) => KeyMap Int ()
       nodes met fl out =
         free = ((xs) => xs filter (x => not (key map has out x)))
         reached = closure from (free (flow_seeds fl)) (x => x) (number order) (i x => x) (x => free (key map group (flow_edges fl) x))
-        reached fold (acc x => key map put acc x ()) MapEmpty
+        numbers set reached
 
 fn :: lent nodes [FnNodes] => KeyMap Int ()
       lent nodes fnns =  fnns fold (acc fnn => (lent params (mfn_name (fnn_code fnn))) fold (t j => key map put t ((fnn_first fnn) + j) ()) acc) MapEmpty

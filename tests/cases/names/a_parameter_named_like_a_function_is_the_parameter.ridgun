@@ -1,0 +1,28 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours
+-- case: a parameter named like a function is the parameter wherever it is used as a value; where it holds a function, a call goes to it; a local bound from a call of the function of that name (`twice = twice s`) calls the function first, then binds
+-- source: ADR-0031 rule 1; RG-127 "also seen"
+-- expect-output:
+--   a!
+--   bb
+--   cccc
+
+fn :: twice String => String
+      twice s =  s + s
+
+fn :: mark String => String
+      mark twice =  twice + "!"
+
+fn :: apply (String => String) String => String
+      apply twice s =  twice s
+
+fn :: again String => String
+      again s =
+        twice = twice s
+        twice + twice
+
+fn :: main => ()
+      main =
+        echo (mark "a")
+        echo (apply (twice) "b")
+        echo (again "c")

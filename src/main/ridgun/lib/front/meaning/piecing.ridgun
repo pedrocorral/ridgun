@@ -136,8 +136,8 @@ fn :: after side (Span, [RowPiece]) => [Diag]
 
 -- What follows a pipe, the one home of FR-COMP-014 point 3: a list of options is matched against
 -- the value; `()` drops it; a bare word alone (on the line or below) is bound to the value when it is a local or when no
--- name of the scope takes a value written before it (a template that begins with a hole and that
--- word, by `takes subject`: a function, an operator, a field); anything else is a call the value
+-- name of the scope takes a value beside it (`takes beside`: a function, an operator, a field, a constructor with parts, but
+-- no name in which the word is followed by another, as `next` is in `next start _`); anything else is a call the value
 -- enters. Whether the call would be whole, and whether the word is written again, do not count.
 -- The word bound is the item as written, so `e -> b_ji` is `b_ji = e` (FR-COMP-010 point 2).
 fn :: pipe form [RowPiece] Locals Trie => PipeForm
@@ -155,8 +155,7 @@ fn :: one after pipe SExpr Locals Trie => PipeForm
 fn :: word after pipe SExpr String Bool Trie => PipeForm
       word after pipe e _ True _ =  Bind e
       word after pipe e w False t =
-        | takes subject t w => Into
-        | takes piped t w => Into
+        | takes beside t w => Into
         | otherwise => Bind e
 
 fn :: unit written SExpr => Bool
@@ -210,7 +209,7 @@ fn :: statement form SExpr (KeyMap Int String) => Statement
           piped statement e items (last pipe at items marks 0 Nothing)
         | (_, _, Some (x:(y:ys))) => (statement form x marks) ->
           | EndsInPipe before ((Run (k:[])):[]) _ => EndsInPipe before [Run [SExpr (place from (sx_at k) to (sx_at e)) (STuple ([k, y] :: ys))]] e
-          | otherwise => Gives e
+          | Binds _ _ or Gives _ or EndsInPipe _ _ _ => Gives e
         | otherwise => Gives e
 
 fn :: bind parts SExpr => Maybe (SExpr, SExpr)

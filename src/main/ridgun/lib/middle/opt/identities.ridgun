@@ -171,7 +171,7 @@ fn :: real of block InView MAtom => Maybe MAtom
         | Var x => (found at place (iv_made iv) x) ->
           | Some (Prim (RealHeld _) (b:[])) => Some b
           | otherwise => Nothing
-        | otherwise => Nothing
+        | Num _ or Fraction _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
 
 -- The block that holds a real, when there is one: of one written in the source, or the one it was read
 -- out of in view.
@@ -181,7 +181,7 @@ fn :: block of real InView MAtom => Maybe MAtom
         | Var x => (found at place (iv_made iv) x) ->
           | Some (Prim (RealRead _) (b:[])) => Some b
           | otherwise => Nothing
-        | otherwise => Nothing
+        | Num _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
 
 -- An operation whose row asks its operands at run time what they are, on operands the build knows
 -- all to be whole numbers, or all truth values, or all characters (or words of a type not known, which compare as the words they are), or all blocks of reals in view: the row of that
@@ -499,7 +499,7 @@ fn :: lists written InView Int MRhs => ListWritten
 fn :: items in view InView MAtom => Maybe ItemsSeen
       items in view iv a =  a ->
         | Var x => found at place (iv_items iv) x
-        | otherwise => Nothing
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
 
 -- The items of a list in view, in a row.
 fn :: items told ItemsSeen => [MAtom]
@@ -546,7 +546,7 @@ fn :: list reads MBody => [(MPlace, Int)]
 fn :: weighed read Int MAtom => [(MPlace, Int)]
       weighed read n a =  a ->
         | Var q => [(q, n)]
-        | otherwise => []
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => []
 
 -- Items xs put on list l, which the operation takes as t says: one list of all of them when those of
 -- l are in view.
@@ -784,7 +784,7 @@ fn :: lanes made InView MAtom MType => Maybe MAtom
         | Var y => (found at place (iv_made iv) y) ->
           | Some (TensorMade _ MadeLanes (v:[])) and (atom held (iv_held iv) v) == Some t => Some v
           | otherwise => Nothing
-        | otherwise => Nothing
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
 
 -- The variables a statement of the body may change or share: each it names otherwise than to read
 -- the elements, the lanes or the shape of a tensor, or to count it. The tensor a map writes as a part of a region is only read:

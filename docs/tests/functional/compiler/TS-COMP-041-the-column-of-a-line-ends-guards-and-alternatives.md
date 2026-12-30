@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-041]
 status: automated
 automated_in:
+  - tests/cases/syntax/a_store_on_the_line_of_its_option_is_said_once_and_there.ridgun
   - tests/cases/adts/a_type_named_unknown_is_a_type_like_any_other.ridgun
   - tests/cases/syntax/a_declaration_error_and_a_type_error_are_both_said.ridgun
   - tests/cases/syntax/a_group_that_does_not_close_is_said_at_its_own_opener.ridgun

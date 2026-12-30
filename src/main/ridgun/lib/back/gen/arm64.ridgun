@@ -271,7 +271,7 @@ fn :: cond number CondOp => Int
 fn :: turned number CondOp => Int
       turned number c =  c ->
         | IsBelow => 8
-        | otherwise => cond number (turned round c)
+        | IsEq or IsNe or IsLt or IsLe or IsGt or IsGe => cond number (turned round c)
 
 -- The condition of two Reals compared; none holds, but "not equal", when either is not a number.
 fn :: real cond OrderKind => Int
@@ -444,13 +444,13 @@ fn :: word into Frame Int LOperand => [A64Ins]
 fn :: word held Frame Int LOperand => [A64Ins] Int
       word held fr spare x =  (lies in fr x) ->
         | LiesWord a => ([], a)
-        | otherwise => (word into fr spare x, spare)
+        | LiesReal _ or LiesFrame _ or LiesNumber _ or LiesName _ or LiesNowhere _ => (word into fr spare x, spare)
 
 -- An operand in a register, a 0 in the one that reads as it.
 fn :: word read Frame Int LOperand => [A64Ins] Int
       word read fr spare x =  (lies in fr x) ->
         | LiesNumber 0 => ([], (zero word))
-        | otherwise => word held fr spare x
+        | LiesWord _ or LiesReal _ or LiesFrame _ or LiesNumber _ or LiesName _ or LiesNowhere _ => word held fr spare x
 
 -- The place some bytes past the address an operand holds, for an access of n bytes.
 fn :: address placed Frame LAddr Int => [A64Ins] A64At
@@ -497,7 +497,7 @@ fn :: real into Frame Int LOperand => [A64Ins]
 fn :: real read Frame Int LOperand => [A64Ins] Int
       real read fr spare v =  (lies in fr v) ->
         | LiesReal y => ([], y)
-        | otherwise => (real into fr spare v, spare)
+        | LiesWord _ or LiesFrame _ or LiesNumber _ or LiesName _ or LiesNowhere _ => (real into fr spare v, spare)
 
 -- ── A slot given its value ──
 
@@ -516,7 +516,7 @@ fn :: home given Frame Int Int => [A64Ins]
         | LiesFrame w =>
           before, p = in reach (x17) (framed at fr w) 8
           before :: [SaveBytes p r 8]
-        | otherwise => [NoHome k]
+        | LiesNumber _ or LiesName _ or LiesNowhere _ => [NoHome k]
 
 -- The slot given the Real in register x of Reals.
 fn :: real given home Frame Int Int => [A64Ins]
@@ -527,7 +527,7 @@ fn :: real given home Frame Int Int => [A64Ins]
         | LiesFrame w =>
           before, p = in reach (x17) (framed at fr w) 8
           before :: [RealSave p x]
-        | otherwise => [NoHome k]
+        | LiesNumber _ or LiesName _ or LiesNowhere _ => [NoHome k]
 
 -- Memory of n bytes given an operand; x8 holds it when it lies in no register.
 fn :: memory given Frame A64At Int LOperand => [A64Ins]
@@ -575,7 +575,7 @@ fn :: plain set Frame Int LOperand => [A64Ins]
         | LiesFrame w =>
           before, p = in reach (x17) (framed at fr w) 8
           before :: (memory given fr p 8 v)
-        | otherwise => [NoHome k]
+        | LiesNumber _ or LiesName _ or LiesNowhere _ => [NoHome k]
 
 -- What a word operation is to the machine: one instruction, or a quotient, or what a quotient leaves.
 type WordWay = InOne A64Op | InQuotient | InRest
@@ -612,7 +612,7 @@ fn :: operation set Frame Int Int WordOp LOperand LOperand => [A64Ins]
 fn :: operands turned WordOp LOperand LOperand => LOperand LOperand
       operands turned o a b =  a ->
         | Imm _ and either order o => (b, a)
-        | otherwise => (a, b)
+        | FromSlot _ or Imm _ or AddrOf _ => (a, b)
 
 -- An operation with a number: held by the instruction when it can, else in x17.
 fn :: number done Frame Int A64Op LOperand Int => [A64Ins]
@@ -669,7 +669,7 @@ fn :: raised to Int Int => [A64Ins]
 fn :: power written LOperand => Maybe Int
       power written b =  b ->
         | Imm v => power place v
-        | otherwise => Nothing
+        | FromSlot _ or AddrOf _ => Nothing
 
 -- A sum, a difference or a product into slot k, then the jump on the flag of overflow (condition 6 when it did not fit, 7 when it did), which
 -- the operation sets and no move changes. A product fits when its high word is the sign of its low one.
@@ -720,7 +720,7 @@ fn :: words flagged Frame CondOp LOperand LOperand => [A64Ins] Int
       words flagged fr c a b =  b ->
         | Imm v and is added number v => (flagged with fr (zero word) OpSubs a v, cond number c)
         | Imm v and is added number (0 - v) => (flagged with fr (zero word) OpAdds a (0 - v), cond number c)
-        | otherwise => (flagged of fr (zero word) OpSubs a b, cond number c)
+        | FromSlot _ or Imm _ or AddrOf _ => (flagged of fr (zero word) OpSubs a b, cond number c)
 
 -- A jump taken when the comparison is what `truth` says. A word compared with 0, for being it or not, needs no flag.
 fn :: test code Frame LCond Bool Int => [A64Ins]
@@ -752,7 +752,7 @@ fn :: real set Frame Int Int RealRow LOperand LOperand => [A64Ins]
 fn :: real made in Frame Int => Int
       real made in fr k =  (slot lies fr k) ->
         | LiesReal x => x
-        | otherwise => 0
+        | LiesWord _ or LiesFrame _ or LiesNumber _ or LiesName _ or LiesNowhere _ => 0
 
 -- ── The calling rules ──
 
@@ -1116,6 +1116,5 @@ fn :: number text Int => String
 -- The register a sum with a number sets: 31 is the stack, but where the flags are set, which forget the sum there.
 fn :: summed text A64Op Int => String
       summed text o r =  o ->
-        | OpAdds => reg text r
-        | OpSubs => reg text r
-        | otherwise => base text r
+        | OpAdds or OpSubs => reg text r
+        | OpAdd or OpSub or OpAnd or OpOr or OpXor or OpLeft or OpRight or OpRightSigned or OpMul or OpMulHigh or OpDiv => base text r

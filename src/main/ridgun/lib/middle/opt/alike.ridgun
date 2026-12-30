@@ -154,7 +154,12 @@ fn :: rhs number [MName] MRhs => Int
         | Loop lp => hashed ([9] :: (flat ((loop_steps lp) map (st => step numbered st))) :: (atoms numbered (rhs atoms r)))
         | TensorRead el _ _ _ => hashed ([10, kind code el] :: (atoms numbered (rhs atoms r)))
         | TensorWrite el _ _ _ => hashed ([11, kind code el] :: (atoms numbered (rhs atoms r)))
-        | otherwise => hashed ([12] :: (atoms numbered (rhs atoms r)))
+        | Use _ or Prim _ _ or MakeList _ or RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or AtWidth _ _ or Inc _ or Dec _ _ => other number r
+        | ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ => other number r
+
+-- The number of what is told apart by its operands alone.
+fn :: other number MRhs => Int
+      other number r =  hashed ([12] :: (atoms numbered (rhs atoms r)))
 
 -- A step of a loop by its kind, that of its values, and the row of its operation.
 fn :: step numbered LoopStep => [Int]
@@ -172,7 +177,7 @@ fn :: made number MadeAs => Int
 fn :: shape number PartShape => Int
       shape number sh =  sh ->
         | InCtor s _ _ => sym number s
-        | otherwise => 0
+        | InTuple _ or InLoop _ or InList or InTensor or EveryItem => 0
 
 -- What a way of a choice is taken for.
 fn :: case number MTest => Int
@@ -182,7 +187,7 @@ fn :: case number MTest => Int
         | OnText s => hashed [3, text hashed s]
         | OnReal r => hashed [4, r]
         | OnGlyph c => hashed [5, c]
-        | otherwise => 6
+        | OnBool _ or OnEmpty _ or OnRank _ or OnMember _ => 6
 
 -- What a call goes to: a function by its name, an entry of the runtime by its number, a value by its atom.
 fn :: callee number [MName] MCallee => Int

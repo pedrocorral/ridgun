@@ -317,7 +317,7 @@ fn :: word into Frame Int LOperand => [X86Ins]
 fn :: word read Frame Int LOperand => [X86Ins] Int
       word read fr spare x =  (lies in fr x) ->
         | LiesWord a => ([], a)
-        | otherwise => (word into fr spare x, spare)
+        | LiesReal _ or LiesFrame _ or LiesNumber _ or LiesName _ or LiesNowhere _ => (word into fr spare x, spare)
 
 -- An operand as the place an instruction reads it from: its register or its word of the frame, else
 -- `spare` once it is put there.
@@ -325,20 +325,20 @@ fn :: word placed Frame Int LOperand => [X86Ins] X86At
       word placed fr spare x =  (lies in fr x) ->
         | LiesWord a => ([], InR a)
         | LiesFrame j => ([], framed at j)
-        | otherwise => (word into fr spare x, InR spare)
+        | LiesReal _ or LiesNumber _ or LiesName _ or LiesNowhere _ => (word into fr spare x, InR spare)
 
 -- A number an instruction holds in itself.
 fn :: held number LOperand => Maybe Int
       held number x =  x ->
         | Imm v and is held sized v => Some v
-        | otherwise => Nothing
+        | FromSlot _ or Imm _ or AddrOf _ => Nothing
 
 -- The place some bytes past the address an operand holds.
 fn :: address placed Frame Int LAddr => [X86Ins] X86At
       address placed fr spare (LAddr b off) =  (lies in fr b) ->
         | LiesWord a => ([], AtWord a off)
         | LiesName l => ([LeaName spare (OfLink l) ((link offset l) + off)], AtWord spare 0)
-        | otherwise => (word into fr spare b, AtWord spare off)
+        | LiesReal _ or LiesFrame _ or LiesNumber _ or LiesNowhere _ => (word into fr spare b, AtWord spare off)
 
 -- The place of the element at index i past an address: rax holds the address and rcx the index, where
 -- they lie in no register.
@@ -359,18 +359,18 @@ fn :: real into Frame Int LOperand => [X86Ins]
         | LiesFrame j => [RealFrom x (framed at j)]
         | LiesWord a => [RealOfWord x a]
         | LiesNumber 0 => [RealZero x]
-        | otherwise => (word into fr (rax) v) :: [RealOfWord x (rax)]
+        | LiesNumber _ or LiesName _ or LiesNowhere _ => (word into fr (rax) v) :: [RealOfWord x (rax)]
 
 fn :: real placed Frame Int LOperand => [X86Ins] X86At
       real placed fr spare v =  (lies in fr v) ->
         | LiesReal y => ([], InR y)
         | LiesFrame j => ([], framed at j)
-        | otherwise => (real into fr spare v, InR spare)
+        | LiesWord _ or LiesNumber _ or LiesName _ or LiesNowhere _ => (real into fr spare v, InR spare)
 
 fn :: real read Frame Int LOperand => [X86Ins] Int
       real read fr spare v =  (lies in fr v) ->
         | LiesReal y => ([], y)
-        | otherwise => (real into fr spare v, spare)
+        | LiesWord _ or LiesFrame _ or LiesNumber _ or LiesName _ or LiesNowhere _ => (real into fr spare v, spare)
 
 -- ── A slot given its value ──
 -- The register a value for slot k is made in: that of its home, else rax.
@@ -386,7 +386,7 @@ fn :: home given Frame Int Int => [X86Ins]
         | LiesWord d => [LoadFrom d (InR r)]
         | LiesReal x => [RealOfWord x r]
         | LiesFrame j => [StoreTo (framed at j) r]
-        | otherwise => [NoHome k]
+        | LiesNumber _ or LiesName _ or LiesNowhere _ => [NoHome k]
 
 -- The slot given the Real in register x of Reals.
 fn :: real given home Frame Int Int => [X86Ins]
@@ -395,7 +395,7 @@ fn :: real given home Frame Int Int => [X86Ins]
         | LiesReal y => [RealFrom y (InR x)]
         | LiesWord d => [WordOfReal d x]
         | LiesFrame j => [RealInto (framed at j) x]
-        | otherwise => [NoHome k]
+        | LiesNumber _ or LiesName _ or LiesNowhere _ => [NoHome k]
 
 -- Memory of n bytes given an operand; `spare` holds it when it lies in no register.
 fn :: memory given Frame X86At Int Int LOperand => [X86Ins]
@@ -441,7 +441,7 @@ fn :: plain set Frame Int LOperand => [X86Ins]
         | LiesWord d => word into fr d v
         | LiesReal x => real into fr x v
         | LiesFrame j => memory given fr (framed at j) 8 (rax) v
-        | otherwise => [NoHome k]
+        | LiesNumber _ or LiesName _ or LiesNowhere _ => [NoHome k]
 
 -- What a word operation is to the machine: one of two operands in the group of the manual, a product,
 -- a shift, a division whose quotient or remainder is wanted.
@@ -482,7 +482,7 @@ fn :: operation set Frame Int Int WordOp LOperand LOperand => [X86Ins]
 fn :: power written LOperand => Maybe Int
       power written b =  b ->
         | Imm v and is held sized (v - 1) => power place v
-        | otherwise => Nothing
+        | FromSlot _ or Imm _ or AddrOf _ => Nothing
 
 -- A division by 2 to the n, cut toward zero: a word below 0 takes 2 to the n less 1 more (its sign, moved
 -- down to n bits) before its low n bits are dropped, or kept and that taken back when the remainder is
@@ -562,7 +562,7 @@ fn :: product set Frame Int Int LOperand LOperand => [X86Ins]
 fn :: shift set Frame Int Int Int LOperand LOperand => [X86Ins]
       shift set fr k d n a b =  b ->
         | Imm v => (word into fr d a) :: [ShiftImm n d (v and 63)] :: (home given fr k d)
-        | otherwise => (word into fr (rcx) b) :: (word into fr d a) :: [Shift n d] :: (home given fr k d)
+        | FromSlot _ or AddrOf _ => (word into fr (rcx) b) :: (word into fr d a) :: [Shift n d] :: (home given fr k d)
 
 -- The flags of two words compared, and the condition that says the comparison holds. A number goes
 -- second, which turns the condition round.
@@ -583,7 +583,7 @@ fn :: words compared Frame CondOp LOperand LOperand => [X86Ins] Int
 fn :: turned code CondOp => Int
       turned code c =  c ->
         | IsBelow => 7
-        | otherwise => cond code (turned round c)
+        | IsEq or IsNe or IsLt or IsLe or IsGt or IsGe => cond code (turned round c)
 
 -- A jump taken when the comparison is what `truth` says; a condition and its opposite differ in the low
 -- bit.
@@ -698,7 +698,7 @@ fn :: real register Frame Int LOperand LOperand => Maybe Int
         | LiesReal x => Some x
         | LiesWord _ => Some 0
         | LiesFrame _ => Some 0
-        | otherwise => Nothing
+        | LiesNumber _ or LiesName _ or LiesNowhere _ => Nothing
 
 fn :: reals compared Frame LOperand LOperand => [X86Ins]
       reals compared fr a b =

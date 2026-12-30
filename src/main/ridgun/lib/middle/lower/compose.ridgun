@@ -131,7 +131,7 @@ fn :: taken apart Int [MAtom] [TPat] (LEnv => MBody) LEnv => MBody
         a = patterns arm n pats
         ways = choice read env n atoms [a]
         w = join at env (BindOf n) n (arm locals a) []
-        joins written w (arm params env a) env (ev => rest (arm entered ev a)) (tree code (_ _ => w) (chr_codes ways) (chr_tree ways) env)
+        joins written w (arm params env a) env (ev => rest (arm entered ev a)) (tree code (_ => w) (chr_codes ways) (chr_tree ways) env)
 
 -- ── `||` lines and quotas ──
 -- The lines bs before node n, and then the code after them, which knows them computed. They go in layers, in order: a layer of one line is that
@@ -181,7 +181,7 @@ fn :: with values Int [MAtom] [TArm] Goes LEnv => MBody
 fn :: arm joins Int [MAtom] [TArm] Goes LEnv => MBody
       arm joins n atoms arms k env =
         ways = choice read env n atoms arms
-        paths = tree code (r a => arm at env n (arm taken (chr_codes ways) r) a) (chr_codes ways) (chr_tree ways) env
+        paths = tree code (y => arm at env n (way_arm y) (way_of y)) (chr_codes ways) (chr_tree ways) env
         (with places arms) fold (inner ja => arm join (arm at env n (place index ja) (place item ja)) (place item ja) k env inner) paths
 
 fn :: arm join JoinAt TArm Goes LEnv MBody => MBody
@@ -193,7 +193,7 @@ fn :: arm join JoinAt TArm Goes LEnv MBody => MBody
 -- the code of a guard is lowered once for each path, and each case of a test adds its number to the
 -- path (`branched`): the joins of that code take the path in their labels (`pathed`), and a label is
 -- defined once in its function, as the verifier asks. The path comes from above, so the tree is no fold of its parts: the second knot.
-fn :: tree code (Int TArm => JoinAt) (KeyMap Int WayCode) Decision LEnv => MBody
+fn :: tree code (ArmWay => JoinAt) (KeyMap Int WayCode) Decision LEnv => MBody
       tree code goes codes d env =  d ->
         | Leaf j => arm jump goes codes j env
         | Guard j below => guarded goes codes j below env
@@ -205,12 +205,12 @@ fn :: tree code (Int TArm => JoinAt) (KeyMap Int WayCode) Decision LEnv => MBody
         | NoColumn => stop unread
 
 -- The rest of a choice, where the tree has one.
-fn :: other emitted (Int TArm => JoinAt) (KeyMap Int WayCode) (Maybe Decision) LEnv => Maybe MBody
+fn :: other emitted (ArmWay => JoinAt) (KeyMap Int WayCode) (Maybe Decision) LEnv => Maybe MBody
       other emitted goes codes (Some d) env =  Some (tree code goes codes d env)
       other emitted _ _ Nothing _ =  Nothing
 
 -- Case i of a test: the parts its head has are read, then its own tree, on a path of its own.
-fn :: case of (Int TArm => JoinAt) (KeyMap Int WayCode) MAtom (Int, (matrix.Head, MTest, [Type], Decision)) LEnv => MCase
+fn :: case of (ArmWay => JoinAt) (KeyMap Int WayCode) MAtom (Int, (matrix.Head, MTest, [Type], Decision)) LEnv => MCase
       case of goes codes a (i, (h, t, tys, d)) env =
         ev = branched env i
         MCase (told test ev h t) (parts read ev a h AfterTest tys (tree code goes codes d ev))
@@ -219,7 +219,7 @@ fn :: case of (Int TArm => JoinAt) (KeyMap Int WayCode) MAtom (Int, (matrix.Head
 -- and the rows below. The condition of an arm with several ways may be asked again below, for another
 -- of them: the rows below are then a join before the condition, on a path of their own, and the places
 -- the condition binds are those of its way (`places of way`), so each is bound once on every path.
-fn :: guarded (Int TArm => JoinAt) (KeyMap Int WayCode) Int Decision LEnv => MBody
+fn :: guarded (ArmWay => JoinAt) (KeyMap Int WayCode) Int Decision LEnv => MBody
       guarded goes codes j below env =
         rest = (ev => tree code goes codes below ev)
         (guarding codes j) ->
@@ -233,7 +233,7 @@ fn :: guarded (Int TArm => JoinAt) (KeyMap Int WayCode) Int Decision LEnv => MBo
             joins written w [] env (ev => rest (first branched ev)) asked
 
 -- The condition of row j: when it holds the arm is taken, else `other` goes on, each with what the condition computed.
-fn :: condition asked (Int TArm => JoinAt) (KeyMap Int WayCode) Int TExpr [(Int, MAtom)] (LEnv => MBody) LEnv => MBody
+fn :: condition asked (ArmWay => JoinAt) (KeyMap Int WayCode) Int TExpr [(Int, MAtom)] (LEnv => MBody) LEnv => MBody
       condition asked goes codes j c binds other env =
         decided = (v ev => Switch v [MCase (OnBool True) (arm jump goes codes j ev)] (Some (other ev)))
         lower node c (KBind decided) (locals bound env binds)

@@ -41,26 +41,26 @@ Law 3: layout, the verifier of L and, from step 5, the runtime read one table. T
 | `all shared` | entries.ridgun | 299 | k operands, or one tuple when the number is not fixed: a call the compiler makes itself may keep or give back what it is given, as stage 8 takes it (`runtime held`). |
 | `runtime entries` | entries.ridgun | 305 | ── The table ── |
 | `table of rows` | entries.ridgun | 311 | A table of the rows given, with the symbol of each. |
-| `entry put` | entries.ridgun | 316 | A declaration whose body is a row of the registry gives that row its entry: its name, a word for each parameter and one for the rest. |
-| `row put` | entries.ridgun | 323 | A row with no signature, of which stage 3d said why, has no entry, so a call of it is refused as one of no entry is. |
-| `beside words` | entries.ridgun | 329 | Row k stands beside the form layout writes on the words of its operands, when it writes one (`int words`). |
-| `row entry` | entries.ridgun | 334 | The entry of a row of the registry: its operands and result from its signature. |
-| `row holders` | entries.ridgun | 344 | What row k of the registry does with the holders of its n operands, as its template says: a real held in its 64 bits has none (`registry ways`), and one the template does not name is read, as stage 8 reads it (`row positions`). |
-| `operand holder` | entries.ridgun | 354 | What a row does with the holder of one operand, by how it is held in the call, how the template takes it, and whether it may have one holder more after the call. |
+| `entry put` | entries.ridgun | 318 | A declaration whose body is a row of the registry gives that row its entry: its name, a word for each parameter and one for the rest. |
+| `row put` | entries.ridgun | 325 | A row with no signature, of which stage 3d said why, has no entry, so a call of it is refused as one of no entry is. |
+| `beside words` | entries.ridgun | 331 | Row k stands beside the form layout writes on the words of its operands, when it writes one (`int words`). |
+| `row entry` | entries.ridgun | 336 | The entry of a row of the registry: its operands and result from its signature. |
+| `row holders` | entries.ridgun | 346 | What row k of the registry does with the holders of its n operands, as its template says: a real held in its 64 bits has none (`registry ways`), and one the template does not name is read, as stage 8 reads it (`row positions`). |
+| `operand holder` | entries.ridgun | 356 | What a row does with the holder of one operand, by how it is held in the call, how the template takes it, and whether it may have one holder more after the call. |
 | `written row name` | front/meaning/dump.ridgun | 162 | The name a row is written with in the registry (`written name`), else its spelling; read here from its one home, which the lack check reads too (E407). |
-| `row sig` | entries.ridgun | 363 | The signature of a row: its own, or the first of its choices (an operator has one for each kind of operands; all take as many). |
-| `row of entry` | entries.ridgun | 371 | The row of entry e; none for one the table has not, which the verifier of L refuses. |
-| `operands of` | entries.ridgun | 375 | The number of operands entry e takes, if the table has it; layout says a call of an entry the table lacks as a fault at the call. |
-| `entry leaves` | entries.ridgun | 381 | What entry e leaves of the registers of who calls it; one the table has not may change them. |
-| `entry name of` | entries.ridgun | 386 | The name of an entry by its number. |
-| `takes rest` | entries.ridgun | 392 | Whether entry e takes the rest of its operands as one tuple, after the others. |
-| `entry symbol` | entries.ridgun | 399 | The symbol of an entry in the runtime: `rg_` and its name, each character that is not a letter, a digit or `_` written `x` and its two hex digits (`_ + _` is `rg_x2b`, `//map` is `rg_x7cx7cmap`). |
-| `entry spelled` | entries.ridgun | 403 | The symbol of entry e; one the table has not has a symbol the runtime does not have, so a link given it refuses the program. |
-| `symbol part` | entries.ridgun | 408 | One character of a name in a symbol: a letter, digit or underscore as it is, any other `x` and its two hex digits. |
-| `taken text` | entries.ridgun | 414 | What the line of an entry says of its operands: those it takes, those it may share and those with no holder, by their places. |
-| `taken at` | entries.ridgun | 418 | What it says of the operand at one place; nothing of one left to who calls. |
-| `table text` | entries.ridgun | 428 | One line for each entry by its number: the number, the symbol, the operands (`...` when the last takes the rest), the operand taken, and whether it gives a value. |
-| `entry line` | entries.ridgun | 431 | One line of the table of entries: number, symbol, operands, result. |
+| `row sig` | entries.ridgun | 365 | The signature of a row: its own, or the first of its choices (an operator has one for each kind of operands; all take as many). |
+| `row of entry` | entries.ridgun | 373 | The row of entry e; none for one the table has not, which the verifier of L refuses. |
+| `operands of` | entries.ridgun | 377 | The number of operands entry e takes, if the table has it; layout says a call of an entry the table lacks as a fault at the call. |
+| `entry leaves` | entries.ridgun | 383 | What entry e leaves of the registers of who calls it; one the table has not may change them. |
+| `entry name of` | entries.ridgun | 388 | The name of an entry by its number. |
+| `takes rest` | entries.ridgun | 394 | Whether entry e takes the rest of its operands as one tuple, after the others. |
+| `entry symbol` | entries.ridgun | 401 | The symbol of an entry in the runtime: `rg_` and its name, each character that is not a letter, a digit or `_` written `x` and its two hex digits (`_ + _` is `rg_x2b`, `//map` is `rg_x7cx7cmap`). |
+| `entry spelled` | entries.ridgun | 405 | The symbol of entry e; one the table has not has a symbol the runtime does not have, so a link given it refuses the program. |
+| `symbol part` | entries.ridgun | 410 | One character of a name in a symbol: a letter, digit or underscore as it is, any other `x` and its two hex digits. |
+| `taken text` | entries.ridgun | 416 | What the line of an entry says of its operands: those it takes, those it may share and those with no holder, by their places. |
+| `taken at` | entries.ridgun | 420 | What it says of the operand at one place; nothing of one left to who calls. |
+| `table text` | entries.ridgun | 430 | One line for each entry by its number: the number, the symbol, the operands (`...` when the last takes the rest), the operand taken, and whether it gives a value. |
+| `entry line` | entries.ridgun | 433 | One line of the table of entries: number, symbol, operands, result. |
 
 ## The entries of the loops over elements (06, loops; FR-COMP-031)
 

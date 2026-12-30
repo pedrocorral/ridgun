@@ -1,0 +1,26 @@
+-- @tests TS-COMP-041
+-- aspect: errors
+-- case: a store and a binding written after the `=>` of an option are each said at their `=`, once, with where they go; the options after them
+--   are read
+-- source: FINDINGS E1153
+-- expect-errors: 2
+-- expect-build-error: a binding or a store (`name = value`, `t_(i) = value`) stands on a line of its own under the option, not after its `=>`
+
+type Box = bx_st: Tensor[Int]
+
+fn :: put Box Int Int => ()
+      put m r v =
+        bx_st m -> st
+        | r == 0 => st_(r) = v
+        | otherwise => ()
+
+fn :: named Int => Int
+      named r =  r ->
+        | 0 => x = 4
+        | otherwise => 2
+
+fn :: main => ()
+      main =
+        Tensor[Int * 4] -> t
+        put (Box t) 0 5
+        echo (named 0)

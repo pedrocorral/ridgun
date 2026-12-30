@@ -68,7 +68,9 @@ fn :: copy for round MName => Bool
         | BoundedOf _ => True
         | CheckedOf _ => True
         | RowOf _ => True
-        | otherwise => False
+        | OfSym _ or LambdaIn _ _ or LineIn _ _ or PackedIn _ _ or IdemCode _ or VariantOf _ _ _ _ or ForFunction _ _ _ _ or RoundOf _ => False
+        | ValueOf _ or VersionOf _ _ or ForKinds _ _ or RowsOf _ _ _ or ForForms _ _ or ApartOf _ or UnmetOf _ or StretchOf _ or LentOf _ _ _ => False
+        | TakenOf _ _ or FilledOf _ _ _ or OpenOf _ _ => False
 
 -- A copy of the round under name m, its calls of itself calls of the copy, knowing what the facts say.
 fn :: round copy MName [Fact] MFn => MFn
@@ -174,7 +176,7 @@ fn :: words reckoned (KeyMap MPlace MType) MRhs => [MPlace]
 fn :: word stayed (KeyMap MPlace MType) MAtom => [MPlace]
       word stayed staying a =  a ->
         | Var q and word staying staying q => [q]
-        | otherwise => []
+        | Var _ or Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => []
 
 fn :: is moved RowStep => Bool
       is moved s =  s ->
@@ -208,7 +210,9 @@ fn :: rhs facts (KeyMap MPlace (MPlace, Int)) (KeyMap MPlace MType) (KeyMap MPla
         | OnLanes LanesRead (_:_:(Var q):n:_) and size staying staying (size of count sizes n) => place fact near q (size of count sizes n)
         | OnLanes LanesWritten (_:_:(Var q):n:_) and size staying staying (size of count sizes n) => place fact near q (size of count sizes n)
         | Prim (RowOp k _) ((Var a):(Var b):[]) => sum facts staying (row scalar k) a (number itself near a) b (number itself near b)
-        | otherwise => []
+        | Use _ or Call _ or Prim _ _ or Loop _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or Closure _ _ => []
+        | TensorRead _ _ _ _ or TensorWrite _ _ _ _ or RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or AtWidth _ _ or Inc _ => []
+        | Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ => []
 
 -- Whether a place is one of the numbers that move, itself.
 fn :: number itself (KeyMap MPlace (MPlace, Int)) MPlace => Bool

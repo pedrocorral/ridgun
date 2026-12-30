@@ -39,7 +39,8 @@ fn :: program facts Rows Signed (TouchEnv => [Demand]) [TFn] => Facts
         marked = settle over all edges begun with (k t => mark function g k t) by (t nodes => component size g t nodes (x m => set size x m))
         asked = asked deeds g edges begun
         some = all filter (part => list any part (k => key map has asked k))
-        settle over some edges (begun deeds g marked asked) with (k t => deed marked g asks k t) by (t nodes => component size g t nodes (x s => deed size (deed for x s)))
+        size = (t nodes => component size g t nodes (x s => deed size (deed for x s)))
+        settle over some edges (begun deeds g marked asked) with (k t => deed marked g asks k t) by size
 
 -- ── The functions whose deeds are worked out (05, the refusals of a `||` line) ──
 -- A line asks what the functions called in its function do. And where the lines of a function ask something of the functions it is given, those
@@ -51,7 +52,7 @@ fn :: asked deeds CallGraph (KeyMap Int [Int]) Facts => KeyMap Int ()
         | lined == [] => MapEmpty
         | otherwise =>
           askers = nodes led lined (k => givers of g above t k)
-          (nodes led askers (k => key map group edges k)) fold (m k => key map put m k ()) MapEmpty
+          numbers set (nodes led askers (k => key map group edges k))
 
 -- Everything some nodes lead to, themselves among it.
 fn :: nodes led [Int] (Int => [Int]) => [Int]

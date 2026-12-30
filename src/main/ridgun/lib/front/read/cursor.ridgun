@@ -218,7 +218,7 @@ fn :: groups with token OpenGroups Token => OpenGroups
       groups with token gs t =  (nest of (tok_kind t)) ->
         | OpensGroup => OpenGroups (Opener t (og_openers gs)) ((og_count gs) + 1)
         | ClosesGroup and has opener (og_openers gs) (tok_kind t) => past opener (og_openers gs) (tok_kind t) ((og_count gs) - 1)
-        | otherwise => gs
+        | ClosesGroup or OpensPart or NextPart or ClosesPart or Flat => gs
 
 fn :: has opener Openers TokKind => Bool
       has opener NoOpener _ =  False

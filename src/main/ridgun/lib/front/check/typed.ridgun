@@ -366,7 +366,7 @@ fn :: axis run TAxis => [Int]
       axis run a =  a ->
         | TAxisKept (RunsAs k) _ => [k]
         | TAxisKept (Indexed lt) _ => [lt_letter lt]
-        | otherwise => []
+        | TAxisAt _ or TAxisKept _ _ or TAxisNamed _ _ => []
 
 -- The letters a tensor is written at element by element: every axis has one, or some stand at two axes, whatever the others are taken at. Any other
 -- write is of a part of the tensor as it lies.
@@ -448,7 +448,7 @@ fn :: row chosen Solve RowsAsked Candidate => Sym
 fn :: whole function Type => Type
       whole function (TFun ps r) =  (whole function r) ->
         | TFun qs z => TFun (ps :: qs) z
-        | otherwise => TFun ps r
+        | TCon _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TMeta _ or TLeftOut or TError => TFun ps r
       whole function t =  t
 
 -- The kind of a typed expression from that of N, with what the solver found for its unknowns.
@@ -1245,7 +1245,7 @@ fn :: tensor written SymNames (Local => String) [TPat] String => String
 -- The locals a tree reads and does not bind, each once.
 fn :: free locals TExpr => [Int]
       free locals e =
-        inside = (bound in e) fold (m l => key map put m l ()) MapEmpty
+        inside = numbers set (bound in e)
         once by ((t sites e (x => local read x)) filter (l => not (key map has inside l))) (l => l) (l => l)
 
 fn :: local read TExpr => [Int]

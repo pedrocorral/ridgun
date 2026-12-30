@@ -1,0 +1,47 @@
+-- @tests TS-COMP-008
+-- aspect: result, neighbours
+-- case: a name may be the first word of a function whose next part is a word (`next start _`): `=`, a pipe at the end of a line, a `||` line
+--   in a group and under options, with one name and with two, all bind it, and the function is still called by its words (FR-COMP-014 point 3)
+-- source: FINDINGS E1152
+-- expect-output:
+--   6
+--   9
+--   10
+--   11
+--   14
+
+fn :: next start Int => Int
+      next start n =  n + 1
+
+fn :: pair Int Int => Int Int
+      pair n k =  (n, n + k)
+
+fn :: both [Int] Int => Int
+      both []       got =  got
+      both (n:rest) got =
+        pair n got -> v, next
+        both rest (next + v)
+
+fn :: grouped Int => Int
+      grouped n =
+        || next start n -> next
+        || pair n 2 -> small, large
+        next + small + large
+
+fn :: under options Int => Int
+      under options n =
+        | n > 100 => 0
+        | n > 50 => next
+        | otherwise => next + next
+
+        || next start n -> next
+
+fn :: main => ()
+      main =
+        next start 4 -> next
+        echo (next + 1)
+        next, large = pair 4 5
+        echo (next + large - 4)
+        echo (under options 4)
+        echo (grouped 2 + 2)
+        echo (both [1, 2, 3] (next start 1))

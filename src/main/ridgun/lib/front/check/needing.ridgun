@@ -30,7 +30,13 @@ type LinesRead = lnr_lines: KeyMap Int LineOf, lnr_giver: KeyMap Int Int, lnr_ac
 -- How a node runs what is under it: nothing but the one part, for a group of lines, which does nothing itself; all its parts, in order; one part and then the rest, which reads the locals bound; a choice;
 -- two operands of which the left may decide alone; one part and then a body under a quota, whose limits hold for what is done in it; or as one
 -- thing, which reads these locals: a local, a function made, a loop.
-type LineStep = OnlyInside TExpr | AllInOrder [TExpr] | OneThenRest [Int] TExpr TExpr | OneOfArms [TExpr] [TArm] | LeftDecides TExpr TExpr | UnderQuota TExpr TExpr | AsOneThing [Int]
+type LineStep = OnlyInside TExpr
+              | AllInOrder [TExpr]
+              | OneThenRest [Int] TExpr TExpr
+              | OneOfArms [TExpr] [TArm]
+              | LeftDecides TExpr TExpr
+              | UnderQuota TExpr TExpr
+              | AsOneThing [Int]
 
 -- ── The lines of a function ──
 fn :: lines read Rows Facts TFn => LinesRead

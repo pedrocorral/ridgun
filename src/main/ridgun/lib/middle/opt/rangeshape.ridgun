@@ -100,7 +100,7 @@ fn :: param by one (KeyMap MPlace MRhs) MPlace ((MPlace, MType), MAtom) => Bool
 fn :: rhs held (KeyMap MPlace MRhs) MAtom => Maybe MRhs
       rhs held made x =  x ->
         | Var q => found at place made q
-        | otherwise => Nothing
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
 
 -- The statements of a round before its choice and on the way on, without those that only work out what nothing after reads; the regions among them made of
 -- what every round has; and how the round ends.

@@ -102,7 +102,7 @@ fn :: field of callee Callee => FieldRef
 -- A left side of places alone (`v_(0), v_(5) = …`): it writes them, and binds no name.
 fn :: all places SExpr => Bool
       all places p =  (tuple written (unwrapped p)) ->
-        | Some es => (list len (es filter (q => not (place written q)))) == 0
+        | Some es => list every es (q => place written q)
         | Nothing => False
 
 -- The value of a block that ends by writing an element: `()` where that is what was asked, else the value named.

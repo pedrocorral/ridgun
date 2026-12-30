@@ -299,7 +299,7 @@ fn :: struct unused [Int] (KeyMap Int ()) => [Int]
 
 fn :: struct used [Int] (KeyMap Int [Int]) (KeyMap Int ()) => KeyMap Int ()
       struct used [] _ acc =  acc
-      struct used (n:ns) edges acc =  struct used ns edges (struct mark all (key map list edges n) acc)
+      struct used (n:ns) edges acc =  struct used ns edges (struct mark all (key map group edges n) acc)
 
 -- What the branches of one function meet, of what is not placed and not being placed. Each function is walked once, in depth, with the
 -- calls in the order of the body, by the branch that meets it first. A later branch that comes to it leaves it there and is noted: from
@@ -310,7 +310,9 @@ fn :: struct visit Int (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) Struct
         | otherwise => (key map find (met_first met) n) ->
           | Some j and j == i => met
           | Some _ => met with met_again = [n] :: (met_again met)
-          | Nothing => (key map list edges n) fold (st m => struct visit i edges placed vis st m) (met with met_first = key map put (met_first met) n i, met_order = [n] :: (met_order met))
+          | Nothing =>
+            here = met with met_first = key map put (met_first met) n i, met_order = [n] :: (met_order met)
+            (key map group edges n) fold (st m => struct visit i edges placed vis st m) here
 
 -- The branches with what each is the first to meet, in the order of its walk, and those a second one meets.
 fn :: struct met [Int] (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) => [(Int, [Int])] (KeyMap Int ())
@@ -328,7 +330,7 @@ fn :: struct branch met Int (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) (
 fn :: struct below (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) (KeyMap Int ()) Int => KeyMap Int ()
       struct below edges placed vis acc n =
         | (key map has acc n) or (key map has placed n) or (key map has vis n) => acc
-        | otherwise => (key map list edges n) fold (st m => struct below edges placed vis st m) (key map put acc n ())
+        | otherwise => (key map group edges n) fold (st m => struct below edges placed vis st m) (key map put acc n ())
 
 fn :: struct free [Int] (KeyMap Int ()) (KeyMap Int ()) => [Int]
       struct free [] _ _ =  []
@@ -343,7 +345,7 @@ fn :: struct put in order Int StructState => StructState
 
 fn :: struct order new Int (KeyMap Int [Int]) (KeyMap Int ()) StructState => StructState
       struct order new f edges vis (StructState placed out) =
-        branch_list = struct free (key map list edges f) placed vis
+        branch_list = struct free (key map group edges f) placed vis
         struct put in order f (struct order kids branch_list edges vis (StructState placed out))
 
 -- Place `f`: first what it uses, branch by branch, then `f`. `vis` holds the functions being
@@ -466,18 +468,18 @@ fn :: struct add caller Int [Int] (KeyMap Int [Int]) => KeyMap Int [Int]
 -- Who calls each function: the edges turned round. The callers stand last first.
 fn :: struct callers [Int] (KeyMap Int [Int]) (KeyMap Int [Int]) => KeyMap Int [Int]
       struct callers [] _ acc =  acc
-      struct callers (n:ns) edges acc =  struct callers ns edges (struct add caller n (key map list edges n) acc)
+      struct callers (n:ns) edges acc =  struct callers ns edges (struct add caller n (key map group edges n) acc)
 
 -- The part and the helpers only it calls. A function joins when the last of its callers has joined; one that nothing calls never does.
 fn :: struct grow [Int] (KeyMap Int [Int]) (KeyMap Int [Int]) [Int] => KeyMap Int ()
       struct grow names edges callers seeds =
-        left = names fold (acc n => key map put acc n (list len (key map list callers n))) MapEmpty
+        left = names fold (acc n => key map put acc n (list len (key map group callers n))) MapEmpty
         part_members (seeds fold (st n => struct joined edges st n) (StructPart MapEmpty left))
 
 fn :: struct joined (KeyMap Int [Int]) StructPart Int => StructPart
       struct joined edges st n =
         | key map has (part_members st) n => st
-        | otherwise => (key map list edges n) fold (acc c => struct caller joined edges acc c) (st with part_members = key map put (part_members st) n ())
+        | otherwise => (key map group edges n) fold (acc c => struct caller joined edges acc c) (st with part_members = key map put (part_members st) n ())
 
 -- One caller of a function has joined: the function with it, when no other was left.
 fn :: struct caller joined (KeyMap Int [Int]) StructPart Int => StructPart
@@ -506,12 +508,14 @@ fn :: struct outside [Int] (KeyMap Int ()) => [Int]
 fn :: struct with outside [Int] (KeyMap Int [Int]) (KeyMap Int ()) => [Int]
       struct with outside [] _ _ =  []
       struct with outside (n:ns) callers members =
-        | (list len (struct outside (key map list callers n) members)) > 0 => [n] :: (struct with outside ns callers members)
+        | (list len (struct outside (key map group callers n) members)) > 0 => [n] :: (struct with outside ns callers members)
         | otherwise => struct with outside ns callers members
 
 fn :: struct mark outside [Int] (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) => KeyMap Int ()
       struct mark outside [] _ _ acc =  acc
-      struct mark outside (n:ns) edges members acc =  (struct mark all (struct outside (key map list edges n) members) acc) -> struct mark outside ns edges members _
+      struct mark outside (n:ns) edges members acc =
+        marked = struct mark all (struct outside (key map group edges n) members) acc
+        struct mark outside ns edges members marked
 
 fn :: struct sum lines [Int] (KeyMap Int Int) Int => Int
       struct sum lines [] _ acc =  acc
@@ -520,12 +524,14 @@ fn :: struct sum lines [Int] (KeyMap Int Int) Int => Int
 -- The number of pairs (function of `ns`, function out of the part) in `graph`.
 fn :: struct count outside [Int] (KeyMap Int [Int]) (KeyMap Int ()) Int => Int
       struct count outside [] _ _ acc =  acc
-      struct count outside (n:ns) graph members acc =  (acc + (list len (struct outside (key map list graph n) members))) -> struct count outside ns graph members _
+      struct count outside (n:ns) graph members acc =
+        pairs = list len (struct outside (key map group graph n) members)
+        struct count outside ns graph members (acc + pairs)
 
 fn :: struct interface lines [Int] StructCalls (KeyMap Int [Int]) (KeyMap Int ()) => [String]
       struct interface lines [] _ _ _ =  []
       struct interface lines (n:ns) calls callers members =
-        outside = list reverse (struct outside (key map list callers n) members)
+        outside = list reverse (struct outside (key map group callers n) members)
         names = str join (outside map (c => struct name of calls c)) ", "
         ["  " + (struct name of calls n) + " <- " + names] :: (struct interface lines ns calls callers members)
 

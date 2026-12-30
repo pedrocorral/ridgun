@@ -211,6 +211,9 @@ fn :: main => ()
         e50 = check (housing faults (calls) (few) stale == ["s0 is read from register 7, which does not hold it"]) "what was saved for one call is not given back after the next: {str join (housing faults (calls) (few) stale) "; "}"
         counting = small fn 1 2 [Repeat (LLabel 1) [If (Cond IsLe s0 (Imm 0)) [Return s0] [], Set 1 (Op Sub s0 (Imm 1)), Set 0 (Plain s1), Again (LLabel 1)]]
         e57 = check ((places in order (lfn_body counting)) == [1, 2, 3, 4, 5, 6] and (places in order nested) == [1, 2, 3, 4, 5, 6, 7, 8, 9] and ((l folded (l placed nested) [] (acc p => acc :: [pl_stmt p])) == (l sites nested (s => [s])))) "each statement has one place, before those inside it, in the order the lists of a statement are said in"
+        gives = (s => s == (Return s1))
+        sought = (l any (lfn_body counting) (s => s == (Return s0))) and not (l any (lfn_body counting) gives)
+        e61 = check sought "a statement asked for is found under those that hold it, and one no list holds is not"
         choice = l placed [If (Cond IsLe s0 (Imm 0)) [Set 1 (Plain (Imm 1))] [Set 1 (Plain s0), Return s1]]
         e58 = check ((choice map (p => stmts of (yes inside p))) == [[Set 1 (Plain (Imm 1))]] and (choice map (p => stmts of (no inside p))) == [[Set 1 (Plain s0), Return s1]]) "of a choice the yes and the no are each given as what they are"
         holding = [Aside [Trap 1], Block (LLabel 1) [Trap 2], Repeat (LLabel 1) [Trap 3], SetOr 2 SumOf s0 s1 [Trap 4]]
@@ -226,7 +229,7 @@ fn :: main => ()
         e55 = check ((code reader (ByEncoder OnX64)) == ReadByNone and (code reader (ByEncoder OnArm64)) == ReadByNone and (code reader ByLlvm) == ReadByTool) "the words of an encoder are read by no tool after it"
         given = small fn 1 4 [Set 1 (Plain (Imm 0)), If (Cond IsEq s1 (Imm 0)) [Set 2 (Plain s0)] [Set 2 (Plain (Imm 9))], Return s2]
         e56 = check ((list len (lfn_body (housed (calls) (ByEncoder OnX64) given))) == 1 and (list len (lfn_body (housed (calls) ByLlvm given))) == 3) "for an encoder the words are settled before the homes; for LLVM they are as they were written"
-        report (e58 + e59 + e60 + e57 + e52 + e53 + e54 + e55 + e56 + e50 + e47 + e48 + e49 + e42 + e43 + e44 + e45 + e46 + e37 + e38 + e39 + e40 + e41 + e35 + e36 + e32 + e31 + e30 + e29 + e34 + e33 + e28 + e26 + e27 + e22 + e23 + e24 + e51 + e25 + e19 + e20 + e21 + e17 + e18 + e16 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15)
+        report (e61 + e58 + e59 + e60 + e57 + e52 + e53 + e54 + e55 + e56 + e50 + e47 + e48 + e49 + e42 + e43 + e44 + e45 + e46 + e37 + e38 + e39 + e40 + e41 + e35 + e36 + e32 + e31 + e30 + e29 + e34 + e33 + e28 + e26 + e27 + e22 + e23 + e24 + e51 + e25 + e19 + e20 + e21 + e17 + e18 + e16 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15)
 
 -- A choice in a block it leaves at the end of its second way; any other statement as it is.
 fn :: within block LStmt => [LStmt]

@@ -1,0 +1,32 @@
+-- @tests FR-COMP-047
+-- aspect: context
+-- aspect: result
+-- case: a function maps the list it is given in each of its alternatives, and maps twice the items on one of them: each path fills a block of its own from the one list, and the program builds and gives the items of the path taken; the list read again after the map is as it was
+-- source: found when the compiler of 1.1.70.1 built itself: what is asked of the list had one name for every path, defined twice in the function
+-- expect-output:
+--   2 3 4
+--   10 20 30
+--   -1 -2 -3
+--   3 5 7
+--   1 2 3 2 4 6
+
+type Way = Next | Tens | Minus | Both | Kept
+
+fn :: gone Way [Int] => [Int]
+      gone way xs =  way ->
+        | Next => xs map (x => x + 1)
+        | Tens => xs map (x => x * 10)
+        | Minus => xs map (x => 0 - x)
+        | Both => (xs map (x => x * 2)) map (x => x + 1)
+        | Kept => xs :: (xs map (x => x * 2))
+
+fn :: shown [Int] => ()
+      shown xs =  echo (str join (xs map (x => int to str x)) " ")
+
+fn :: main => ()
+      main =
+        shown (gone Next [1, 2, 3])
+        shown (gone Tens [1, 2, 3])
+        shown (gone Minus [1, 2, 3])
+        shown (gone Both [1, 2, 3])
+        shown (gone Kept [1, 2, 3])

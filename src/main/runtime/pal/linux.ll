@@ -1410,7 +1410,7 @@ no:
 
 ; ── Calls of function values ─────────────────────────────────
 
-; The runtime calls a function value f (left alone) only here, with its arguments (each taken): the
+; The runtime calls a function value f only here, with its arguments (each taken, and f too): the
 ; code at the offset of the code of f takes f and then the arguments, by the program's own rule
 ; (A143). Where LLVM makes the code that rule is `tailcc`: the function called takes its arguments on the stack back
 ; as it returns.

@@ -615,43 +615,43 @@ The pieces of a row and of a pattern (10 §2): a row cut at its marks and at its
 | `pipe form` | 143 | What follows a pipe, the one home of FR-COMP-014 point 3: a list of options is matched against the value; `()` drops it; a bare word alone (on the line or below) is bound to the value when it is a local or when no name of the scope takes a value written before it (a template that begins with a hole and that word, by `takes subject`: a function, an operator, a field); anything else is a call the value enters. Whether the call would be whole, and whether the word is written again, do not count. The word bound is the item as written, so `e -> b_ji` is `b_ji = e` (FR-COMP-010 point 2). |
 | `one after pipe` | 147 | One item after a pipe: options, `()`, a bare word, or a call. |
 | `word after pipe` | 155 | A bare word after a pipe: bound when it is a local or when no name of the scope takes a value before it. |
-| `unit written` | 162 | Whether an item is `()`. |
-| `Assign` | 170 | How the left side of `=`, or the word after the last pipe of a line, gives a value its place: a word, whose reading says what the value does (`giving`); a pattern of new locals; `mut x`, a new local whose value may change; `x.f`, the field `f` of the record the word `x` reads; elements of a tensor by an index in parentheses (docs/lang/spec.md, immutable by default; FR-COMP-031, mutable fields). |
-| `assign form` | 173 | What the left of `=` asks for: a name bound, a name made anew, a field, an element. |
-| `mutable sub` | 184 | `mut a_(i)`: `mut` binds a name, and a left side with an index writes the content of a tensor (FR-COMP-031 point 16). |
-| `mutable named` | 190 | `mut x`: the word and its place. |
-| `mutable pair` | 196 | The same, from its two items. |
-| `statement form` | 205 | One statement of a block: `p = e` binds; a row whose last pipe is followed by one item ends in a pipe, and `pipe form` says whether that item is bound (FR-COMP-014 point 3: only the last pipe of a line may bind); any other statement gives its value. The value is not read. |
-| `bind parts` | 216 | The pattern and the value of `p = e`. |
-| `last pipe at` | 221 | The place of the last pipe among the items of a row. |
-| `is pipe mark` | 227 | Whether an item is a mark of the operator that joins as the pipe. |
-| `spelled pipe` | 232 | Whether a spelling is the pipe's. |
-| `piped statement` | 239 | A row whose last pipe is followed by one item: the items before that pipe as a row of their own. |
-| `apply` | 247 | The head of a segment with the operands written after it: its value alone, or that value applied to them. Whether the value can be applied is for stage 5 to judge. |
-| `called value` | 251 | The value of a head alone. |
-| `Binding` | 257 | The words a group of patterns binds (those of a clause, of an alternative, of a lambda), the locals the group sees, those around it and its own, and the place the group stands. |
-| `BindPlace` | 261 | Where a group of patterns stands: the patterns of a clause or of an alternative, the parameters of a lambda, the left of `=`, the names of the lines of `\|\|`. |
-| `place words` | 264 | The place of a group as what is said of a word bound there says it. |
-| `keyword bound` | 271 | What is said of a word that names nothing (`unbindable`), bound at a place. |
-| `binding at` | 280 | The words bound nowhere yet, for a group at a place. |
-| `Bound` | 284 | A pattern read, and the words bound once it is read. |
-| `Bounds` | 287 | The patterns of a group, in the order written, and the words bound by them. |
-| `bounds read` | 291 | Items read one after another into patterns, each with the binding those before it left. Every item is read; what is said is in the order of the items. |
-| `word pattern` | 296 | A word where a pattern stands: `_` matches anything; any other word binds a new local at its place, seen from there on. A word this group already bound is said at the second place. |
-| `bound word` | 302 | The local of a word, or the diagnostic of a word bound twice by one group. |
-| `nth part` | 314 | The part k places from the first, or the last when the run is shorter. |
-| `part span` | 321 | Where a part of a row is written. |
-| `pattern refused` | 327 | The same of a pattern: it binds nothing more. |
-| `lead operand` | 331 | The value of the pipe before, standing before an operator. |
-| `parts placed` | 336 | The first n parts of a run whose first part is read apart, by their places from 0: the rest of the run is walked, never copied with the first in front of it. |
-| `parts span` | 340 | The place of the first n parts: from the start of the first to the end of the last. |
-| `first touching` | 344 | Whether the head of a run and the part after it touch. |
-| `touching` | 349 | Whether the part at a place and the one after it touch, as `Tensor(Int)` and never `Tensor (Int)`. It is asked of the parts and not of what they are read as: the value of a group in parentheses stands where what it holds does. |
-| `part at` | 356 | The part at a place of a segment; one the reading gives is always there, so its absence is an internal error at the segment. |
-| `part span between` | 362 | The place of a name written in several parts: from the part at i to the one before the part at j. |
-| `part pieces` | 366 | The words of a dotted path, where a part of a row is one. |
-| `value item` | 372 | The item a part is to a name written after it, once its value is read. |
-| `sequence bound` | 379 | The patterns of a clause: one local where the template has two holes or more binds them all as one sequence, and holds their number (`sequence held`). |
+| `unit written` | 161 | Whether an item is `()`. |
+| `Assign` | 169 | How the left side of `=`, or the word after the last pipe of a line, gives a value its place: a word, whose reading says what the value does (`giving`); a pattern of new locals; `mut x`, a new local whose value may change; `x.f`, the field `f` of the record the word `x` reads; elements of a tensor by an index in parentheses (docs/lang/spec.md, immutable by default; FR-COMP-031, mutable fields). |
+| `assign form` | 172 | What the left of `=` asks for: a name bound, a name made anew, a field, an element. |
+| `mutable sub` | 183 | `mut a_(i)`: `mut` binds a name, and a left side with an index writes the content of a tensor (FR-COMP-031 point 16). |
+| `mutable named` | 189 | `mut x`: the word and its place. |
+| `mutable pair` | 195 | The same, from its two items. |
+| `statement form` | 204 | One statement of a block: `p = e` binds; a row whose last pipe is followed by one item ends in a pipe, and `pipe form` says whether that item is bound (FR-COMP-014 point 3: only the last pipe of a line may bind); any other statement gives its value. The value is not read. |
+| `bind parts` | 215 | The pattern and the value of `p = e`. |
+| `last pipe at` | 220 | The place of the last pipe among the items of a row. |
+| `is pipe mark` | 226 | Whether an item is a mark of the operator that joins as the pipe. |
+| `spelled pipe` | 231 | Whether a spelling is the pipe's. |
+| `piped statement` | 238 | A row whose last pipe is followed by one item: the items before that pipe as a row of their own. |
+| `apply` | 246 | The head of a segment with the operands written after it: its value alone, or that value applied to them. Whether the value can be applied is for stage 5 to judge. |
+| `called value` | 250 | The value of a head alone. |
+| `Binding` | 256 | The words a group of patterns binds (those of a clause, of an alternative, of a lambda), the locals the group sees, those around it and its own, and the place the group stands. |
+| `BindPlace` | 260 | Where a group of patterns stands: the patterns of a clause or of an alternative, the parameters of a lambda, the left of `=`, the names of the lines of `\|\|`. |
+| `place words` | 263 | The place of a group as what is said of a word bound there says it. |
+| `keyword bound` | 270 | What is said of a word that names nothing (`unbindable`), bound at a place. |
+| `binding at` | 279 | The words bound nowhere yet, for a group at a place. |
+| `Bound` | 283 | A pattern read, and the words bound once it is read. |
+| `Bounds` | 286 | The patterns of a group, in the order written, and the words bound by them. |
+| `bounds read` | 290 | Items read one after another into patterns, each with the binding those before it left. Every item is read; what is said is in the order of the items. |
+| `word pattern` | 295 | A word where a pattern stands: `_` matches anything; any other word binds a new local at its place, seen from there on. A word this group already bound is said at the second place. |
+| `bound word` | 301 | The local of a word, or the diagnostic of a word bound twice by one group. |
+| `nth part` | 313 | The part k places from the first, or the last when the run is shorter. |
+| `part span` | 320 | Where a part of a row is written. |
+| `pattern refused` | 326 | The same of a pattern: it binds nothing more. |
+| `lead operand` | 330 | The value of the pipe before, standing before an operator. |
+| `parts placed` | 335 | The first n parts of a run whose first part is read apart, by their places from 0: the rest of the run is walked, never copied with the first in front of it. |
+| `parts span` | 339 | The place of the first n parts: from the start of the first to the end of the last. |
+| `first touching` | 343 | Whether the head of a run and the part after it touch. |
+| `touching` | 348 | Whether the part at a place and the one after it touch, as `Tensor(Int)` and never `Tensor (Int)`. It is asked of the parts and not of what they are read as: the value of a group in parentheses stands where what it holds does. |
+| `part at` | 355 | The part at a place of a segment; one the reading gives is always there, so its absence is an internal error at the segment. |
+| `part span between` | 361 | The place of a name written in several parts: from the part at i to the one before the part at j. |
+| `part pieces` | 365 | The words of a dotted path, where a part of a row is one. |
+| `value item` | 371 | The item a part is to a name written after it, once its value is read. |
+| `sequence bound` | 378 | The patterns of a clause: one local where the template has two holes or more binds them all as one sequence, and holds their number (`sequence held`). |
 
 ## `lib/front/meaning/parens.ridgun` (87 lines)
 

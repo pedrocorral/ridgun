@@ -75,7 +75,7 @@ fn :: tensor fault Kinds TFn (KeyMap Int ()) String (Local => String) TExpr => [
         | TERead t axes _ => (read faults ks holder axes) :: (diagonal faults ks holder (tx_at e) (tx_ty t) axes)
         | TECall s _ args => call faults ks f ov holder e s args
         | TEPar binds r =>
-          bound = (p sites (binds map (b => tbind_pat b)) (q => pat bound q)) fold (m l => key map put m l ()) MapEmpty
+          bound = numbers set (p sites (binds map (b => tbind_pat b)) (q => pat bound q))
           par write faults ks f holder named bound r
         | TEIndexed rs x => order fault ks holder rs x
         | TELit _ => []
@@ -219,10 +219,9 @@ fn :: has default Kinds Type => Bool
 
 -- A type known: not a variable of the function nor left unknown.
 fn :: is known Type => Bool
-      is known (TVar _) =  False
-      is known (TMeta _) =  False
-      is known TError =  False
-      is known _ =  True
+      is known t =  t ->
+        | TCon _ _ or TFun _ _ or TTuple _ or TTensor _ _ _ or TLeftOut => True
+        | TVar _ or TMeta _ or TError => False
 
 -- ── A tensor made ──
 fn :: form faults Kinds String TExpr TensorForm => [Diag]
@@ -405,7 +404,7 @@ fn :: axis ranged Span TAxis => [(Int, TRange, Span)]
       axis ranged at a =  a ->
         | TAxisKept (Indexed lt) (Some r) => [(lt_letter lt, r, lt_at lt)]
         | TAxisKept (RunsAs k) (Some r) => [(k, r, at)]
-        | otherwise => []
+        | TAxisAt _ or TAxisKept _ _ or TAxisNamed _ _ => []
 
 -- What a letter is, and the two ways out for whoever gave one two ranges.
 fn :: one range text => String
@@ -461,7 +460,7 @@ fn :: diagonal faults Kinds String Span Type [TAxis] => [Diag]
         | TTensor _ el _ and goes diagonal axes and may hold others (t => is number ks t) el =>
           two = "a letter stands at two axes of a tensor of {(kinds_type ks) el}: "
           [error at ErrType at holder (two + "a diagonal is read and written over numbers only (FR-COMP-031)")]
-        | otherwise => []
+        | TCon _ _ or TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TMeta _ or TLeftOut or TError => []
 
 -- A tensor of values is a value in another order of its axes only when it is one: a loop goes over
 -- numbers (FR-COMP-031), and the rows of a tensor of values are its own.
@@ -672,7 +671,7 @@ fn :: group bits Kinds TFn TExpr => Maybe Int
 fn :: lane bits Kinds TFn TExpr => Maybe Int
       lane bits ks f a =  (type held f a) ->
         | TTensor _ (TCon s []) _ => list at (flat ((group elements) map (w => maybe list (bits of word (kinds_rows ks) s w)))) 0
-        | otherwise => Nothing
+        | TCon _ _ or TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TMeta _ or TLeftOut or TError => Nothing
 
 fn :: bits of word Rows Sym NumberKind => Maybe Int
       bits of word r s w =
@@ -688,7 +687,7 @@ fn :: group sized TFn String TExpr => [Diag]
 fn :: group size TFn TExpr => Maybe Int
       group size f a =  (type held f a) ->
         | TTensor _ _ (Ranked ((DimSize n):[])) => Some n
-        | otherwise => Nothing
+        | TCon _ _ or TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TMeta _ or TLeftOut or TError => Nothing
 
 -- The positions of a pick: numbers written in the source, each below the lanes of the groups it
 -- picks from, those of the second after those of the first.

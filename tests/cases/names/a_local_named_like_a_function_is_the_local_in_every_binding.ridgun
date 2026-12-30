@@ -1,0 +1,50 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours, context
+-- case: a local named like a function of no argument (`k`) or of one (`t`) is the local wherever it is bound: the head of a clause, an alternative, a lambda, a `=` of the block, and as the operand of a field; the functions keep their own meaning elsewhere
+-- source: FINDINGS A89
+-- expect-output:
+--   h1
+--   h1
+--   [c1]
+--   h1h1
+--   h1
+--   fn
+--   f!
+
+type Tok = at_client: String, at_hash: String
+
+fn :: k => String
+      k =  "fn"
+
+fn :: t String => String
+      t s =  s + "!"
+
+fn :: head arg Tok => String
+      head arg k =  at_hash k
+
+fn :: alt arg Tok => String
+      alt arg x =  x ->
+        | Tok _ k => k
+
+fn :: lam arg [Tok] => [String]
+      lam arg xs =  xs map (k => at_client k)
+
+fn :: let arg Tok => String
+      let arg x =
+        k = at_hash x
+        k + k
+
+fn :: alt field Tok => String
+      alt field x =  x ->
+        | t => at_hash t
+
+fn :: main => ()
+      main =
+        a = Tok "c1" "h1"
+        echo (head arg a)
+        echo (alt arg a)
+        echo (lam arg [a])
+        echo (let arg a)
+        echo (alt field a)
+        echo k
+        echo (t "f")

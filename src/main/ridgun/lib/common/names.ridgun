@@ -134,7 +134,7 @@ fn :: first byte String => Maybe Int
 
 -- The n bytes of a text from a place on, or those there are.
 fn :: bytes taken String Int Int => String
-      bytes taken s from n =  str slice s from (lesser of (from + n) (str len s))
+      bytes taken s from n =  str slice s from (from + (lesser of n ((str len s) - from)))
 
 -- A byte as its two hex digits.
 fn :: byte in hex Int => String
@@ -369,3 +369,7 @@ fn :: path part up [String] => [String]
       path part up (k:rest) =
         | k == ".." => [".."] :: ([k] :: rest)
         | otherwise => rest
+
+-- The mark of a text: two texts of one mark are taken for one.
+fn :: digest of text String => String
+      digest of text t =  int to str (siphash13 range "ridgun text hash" t 0 (str len t))

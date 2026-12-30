@@ -5,6 +5,7 @@
 # its unit checks (src/test/ridgun/test files.ridgun), in a world made of a map of paths to texts:
 #   result, neighbours, errors: the unit checks (see the head of the unit);
 #   targets:       the same checks built for LLVM and for the x86-64 encoder;
+#   speed:         the same chain where each file imports one library of n functions, which is opened once (FINDINGS E1151);
 #   speed, memory: a chain of n files, each importing the next, in a world that gives the text of
 #                  each file from its name (no map of the texts to measure): every file read once
 #                  (n = 1 000, 2 000 and 4 000); the instructions (the same n) and the peak (n =
@@ -42,6 +43,10 @@ if [ -x "$t" ]; then
   if [ "$a $b $c" = "1002 2002 3002" ]; then ok "every file of a chain read once: $a, $b and $c files"; else bad "the chains of 1 000, 2 000 and 3 000 files gave '$a', '$b' and '$c' files, not 1002, 2002 and 3002"; fi
   each() { exec $under "$t" "$1"; }
   if grows "instructions each" 1000 500000000; then ok "instructions: $grown"; else bad "speed, in instructions: $grown"; fi
+  s=$(timeout 120 "$t" shared 500 2>&1)
+  if [ "$s" = 503 ]; then ok "a library that each file of a chain imports is one file"; else bad "a chain of 500 files that import one library gave '$s' files, not 503"; fi
+  shared() { exec $under "$t" shared "$1"; }
+  if grows "instructions shared" 500 500000000; then ok "instructions, a library that every file imports: $grown"; else bad "speed, in instructions, a library that every file imports: $grown"; fi
   if grows "peak_kb each" 60000 4096 4; then ok "peak in KB: $grown"; else bad "memory, in KB: $grown"; fi
 else
   bad "no build to measure"

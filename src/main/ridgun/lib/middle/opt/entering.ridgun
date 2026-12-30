@@ -31,7 +31,7 @@ fn :: asked alone MProgram => [MName]
         called = flat ((key map pairs edges) map (ks => second of pair ks))
         named = (roots :: called) fold (t h => key map counted t h) MapEmpty
         one = (f => (mfn_known f) == [] and (list len (callees (mfn_body f))) == 1)
-        entries = (fns of p) filter (f => (one f) and (m sites (mfn_body f) (b => applied widths b)) == [])
+        entries = (fns of p) filter (f => (one f) and not (m any (mfn_body f) (b => (applied widths b) != [])))
         met = flat (entries map (f => m sites (mfn_body f) (b => calls here b)))
         itself = (m g => list len (m sites (mfn_body g) (b => self tail at m b)))
         only = (m g => (mfn_known g) != [] and (named times p named m) == 1 + (itself m g))

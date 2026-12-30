@@ -78,7 +78,7 @@ fn :: check Bool String => Int
 
 -- A world of one file, `main.ridgun`, whose text is src.
 fn :: world of String => Out Diag RgWorld
-      world of src =  rg world (p => text at p src) (d => []) "/t" "/h" Nothing
+      world of src =  rg world (p => text at p src) (d => []) (_ _ => BundleOne) "/t" "/h" Nothing
 
 fn :: text at String String => Maybe String
       text at p src =
@@ -225,7 +225,7 @@ fn :: main => ()
         e42 = refuses "5" stepless "an agent is made of a function, and this is Int" "step missing"
         e43 = refuses "5" stateless "the step of an agent with a state takes the state first" "stateful agent"
         e44 = refuses "5" (case text "agents/a_step_that_gives_neither_its_state_nor_a_pair_does_not_build") "a step gives the state, or the state and a reply" "answers of"
-        e45 = refuses "5" fieldless "a value of type Qt has no field px" "field of: no field"
+        e45 = refuses "5" fieldless "'px' is no field of a value of type Qt" "field of: no field"
         e46 = refuses "5" recordless "a field of a value of type (Int, Int), which is no record" "field of: no record"
         e47 = refuses "5" dimsoff "the letters of the result name 3 dimensions of a tensor of 2" "the letters of the result"
         e48 = check ((list len (said of (stage of "5" dimsoff))) == 1 and (list any (said of (stage of "5" dimsoff)) (t => str contains t "the letters of the result name 3 dimensions of a tensor of 2"))) "a left side with a letter too many is said once, at its cause: the name it binds, read below, says nothing more (fork name)"

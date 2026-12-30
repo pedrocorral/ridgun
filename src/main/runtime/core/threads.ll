@@ -58,7 +58,7 @@ declare i1 @__rg_pal_has_threads()
 ;     code of the program, read by the choice of a version (common/repr `record features offset`)
 ; 376 the values let go at their last holder, 384 those with a holder left (entries.ll)
 ; 392 which units have free memory, or had some in its two periods; 400 the oldest and 408 the newest free region; 416 the limit in force of its `with timeout`s, 0 for none (system.ll); 424 the bytes it will have asked when the
-;     older of its two periods ends; 432 not used; 440 the nanoseconds the thread has waited since the
+;     older of its two periods ends; 432 what a quota of it counts besides the bytes it asked: those of the places others did for it, less those it asked for places of others (ranges.ll); 440 the nanoseconds the thread has waited since the
 ;     younger began; 448 the bytes cut of its closed runs that no list gives, 456 those of them that are free (heap.ll)
 ; 464 how many ranges it has offered, 472 the last take it began and has not ended, 480 the range it waits for at its end, one more while it sleeps, 488 the bell
 ;     it sleeps on at the end of a range (i32); 496 a word another each time its
@@ -132,6 +132,11 @@ define ptr @rg_rec_newest(i64 %s) alwaysinline {
 define ptr @rg_rec_period_ends(i64 %s) alwaysinline {
   %r = call ptr @rg_record_of(i64 %s)
   %p = getelementptr inbounds i8, ptr %r, i64 424
+  ret ptr %p
+}
+define ptr @rg_rec_for_others(i64 %s) alwaysinline {
+  %r = call ptr @rg_record_of(i64 %s)
+  %p = getelementptr inbounds i8, ptr %r, i64 432
   ret ptr %p
 }
 define ptr @rg_rec_waited(i64 %s) alwaysinline {

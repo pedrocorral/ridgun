@@ -40,7 +40,6 @@ import middle.lower.environs
 import middle.lower.weighing
 import driver.stages
 import readout
-import readout
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -63,7 +62,7 @@ fn :: text at String => Maybe String
       text at _ =  Nothing
 
 fn :: program read => Out Diag FrontLine
-      program read =  front line (rg world (p => text at p) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" (source) False
+      program read =  front line (rg world (p => text at p) (_ => []) (_ _ => BundleOne) "/t" "/h" Nothing) "/t/main.ridgun" (source) False
 
 -- Whether the template of a symbol begins with a word.
 fn :: begun by Rows Sym String => Bool
@@ -307,8 +306,9 @@ fn :: arms asked FrontLine => Int
         found = choice read env 5 [Var (InLocal 0)] [TArm [[zero]] Nothing body, named]
         codes = chr_codes found
         a1 = check ((rows reached (chr_tree found)) == [0, 1]) "the first row is reached by its number, the second by any other"
-        a2 = check (([0, 1, 7] map (k => arm taken codes k)) == [0, 1, (-1)]) "the arm of each row, and none for a row that is not there"
-        a3 = check ((arm jump (k a => arm at env 5 (arm taken codes k) a) codes 1 env) == (Jump (ArmOf 5 1) [Var (InLocal 0)]) and (arm jump (k a => arm at env 5 (arm taken codes k) a) codes 0 env) == (Jump (ArmOf 5 0) [])) "a jump to an arm gives it what its pattern binds"
+        goes = (y => arm at env 5 (way_arm y) (way_of y))
+        a2 = check ((arm jump goes codes 7 env) == (stop unread)) "a row that is not there has no jump: it is a fault of the compiler"
+        a3 = check ((arm jump goes codes 1 env) == (Jump (ArmOf 5 1) [Var (InLocal 0)]) and (arm jump goes codes 0 env) == (Jump (ArmOf 5 0) [])) "a jump to an arm gives it what its pattern binds"
         nine = set held env (Local 1) (Num 9)
         a4 = check ((arm params nine named) == [(InLocal 1, WordInt)] and (held atom (arm entered nine named) (Local 1)) == (Var (InLocal 1))) "what a pattern binds is a parameter of its join, and is read as that in its code"
         a5 = check ((held atom (locals bound env [(1, Num 4)]) (Local 1)) == (Num 4)) "before the join it is the atom the way read"
@@ -362,7 +362,7 @@ fn :: weighed at String => Maybe String
       weighed at _ =  Nothing
 
 fn :: work known => Int
-      work known =  (front line (rg world (p => weighed at p) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" (str join (weighed lines) (char from code 10)) False) -> clean value _ ->
+      work known =  (front line (rg world (p => weighed at p) (_ => []) (_ _ => BundleOne) "/t" "/h" Nothing) "/t/main.ridgun" (str join (weighed lines) (char from code 10)) False) -> clean value _ ->
         | Some tl =>
           r = fl_rows tl
           sk = known steps (program graph r (fl_fns tl)) (words of r (fl_signed tl))

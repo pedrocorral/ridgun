@@ -36,6 +36,7 @@ import back.runtime.arm64rt
 import middle.lower.mir
 import middle.lower.mprogram
 import back.runtime.entries
+import driver.bundles
 import driver.settings
 import driver.cache
 import driver.paths
@@ -50,7 +51,7 @@ import driver.stages
 -- the reading, the stage does no I/O). The two folders and the build file are read once a load, and what is wrong with the build file
 -- is said with the world.
 fn :: disk world => Out Diag RgWorld
-      disk world =  rg world (p => disk text p) (d => list dir d) (sys getcwd) home folder (disk text "build.ridgun")
+      disk world =  rg world (p => disk text p) (d => list dir d) (p t => bundle opened p t) (sys getcwd) home folder (disk text "build.ridgun")
 
 -- The text of a file of the disk, or none when no entry of that path is there or it is a folder; an
 -- empty file is a file.

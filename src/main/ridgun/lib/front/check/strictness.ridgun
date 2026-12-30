@@ -82,7 +82,7 @@ fn :: lone kind ([Span], [Int]) => [Int]
 
 fn :: lone faults String ([Span], [Int]) [Int] => [Diag]
       lone faults name (lones, _) piped =
-        starts = piped fold (m k => key map put m k ()) MapEmpty
+        starts = numbers set piped
         (list reverse lones) map (sp => lone fault name sp (key map has starts (span_from sp)))
 
 fn :: lone fault String Span Bool => Diag

@@ -116,7 +116,7 @@ fn :: sent fault Safety FlowEnv String TExpr Sym [TExpr] HeldFrom => [Diag]
         | FromParam j applied _ => (list drop args j) ->
           | (a:_) => handed fault sf env holder e s a (type given a applied) (source given env args x)
           | [] => []
-        | otherwise => []
+        | CapturedHere or MakesOne or KeptAside => []
 
 fn :: named faults Safety FlowEnv String [TExpr] => [Diag]
       named faults sf env holder args =  (with places args) fold (acc ja => acc :: (named crossing sf env holder args (place index ja) (place item ja))) []

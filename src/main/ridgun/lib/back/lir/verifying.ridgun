@@ -50,7 +50,7 @@ fn :: slots from data [LStmt] => KeyMap Int ()
       slots from data ss =
         reads = l sites ss (s => data read s)
         moves = (l sites ss (s => address moved s)) fold (acc jk => key map grouped acc (first of pair jk) (second of pair jk)) MapEmpty
-        (closure from reads (k => k) (number order) (_ k => k) (k => key map group moves k)) fold (acc k => key map put acc k ()) MapEmpty
+        numbers set (closure from reads (k => k) (number order) (_ k => k) (k => key map group moves k))
 
 fn :: data read LStmt => [Int]
       data read (Set k (Load DataOfTensor _)) =  [k]

@@ -46,7 +46,9 @@ fn :: algebra put (Callee => Bool) (Int => Maybe Bool) Algebra (KeyMap Int Algeb
         | NWrite _ axes v =>
           kids = (n kids e) fold (inner k => algebra put contracts meant Outside inner k) acc
           algebra put contracts meant (written algebra axes u) kids v
-        | NRead _ _ => (n kids e) fold (inner k => algebra put contracts meant Outside inner k) (key map put acc (nx_id e) u)
+        | NRead _ _ =>
+          here = key map put acc (nx_id e) u
+          (n kids e) fold (inner k => algebra put contracts meant Outside inner k) here
         | NDone x => algebra put contracts meant u acc x
         | NByType _ _ x y => algebra put contracts meant u (algebra put contracts meant u acc (mg_node x)) (mg_node y)
         | otherwise => (n kids e) fold (inner k => algebra put contracts meant Outside inner k) acc
@@ -122,7 +124,7 @@ fn :: alone key (Int, ()) => Int
 fn :: alone vars Sig Signature => KeyMap Int ()
       alone vars g sgn =
         named = (key map pairs (sign_vars sgn)) fold (acc (_, v) => key map put acc v ()) MapEmpty
-        every = (int range 0 (sig_vars g) []) fold (acc v => key map put acc v ()) MapEmpty
+        every = numbers set (int range 0 (sig_vars g) [])
         key map less every named (_ _ => Nothing)
 
 fn :: alone opened Sig (KeyMap Int ()) => Sig
@@ -393,7 +395,9 @@ fn :: map makes MapResult [NExpr Int] => Maybe MapMakes
 
 fn :: call equations Known (KeyMap Int [LetterReads]) (NExpr Int) Callee [NExpr Int] => [Constraint]
       call equations kn lr n c args =  (maker of kn c) ->
-        | Some mk => [MakeAgent (At (nx_id n) 0) mk (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (TMeta (Within (nx_id n) 0 0)) (node type n)]
+        | Some mk =>
+          places = args map (a => At (nx_id a) 0)
+          [MakeAgent (At (nx_id n) 0) mk places (args map (a => node type a)) (TMeta (Within (nx_id n) 0 0)) (node type n)]
         | Nothing =>
           reads = operation reads kn lr n c
           wanted = Offer c (nx_id n) 0 (call asks reads)
@@ -654,7 +658,8 @@ fn :: update equations Int Type [NField Int] Int [Constraint] => [Constraint]
 fn :: list equations Known (NExpr Int) [NExpr Int] => [Constraint]
       list equations kn n es =
         el = TMeta (Within (nx_id n) 0 0)
-        [Eq (At (nx_id n) 0) (node type n) (TCon (kn_list kn) [el]) AsResult, Meet (At (nx_id n) 0) el (es map (e => (At (nx_id e) 0, node type e))) AsElement]
+        at = At (nx_id n) 0
+        [Eq at (node type n) (TCon (kn_list kn) [el]) AsResult, Meet at el (es map (e => (At (nx_id e) 0, node type e))) AsElement]
 
 -- A tensor read along its axes: the tensor has a dimension for each axis written (`axis dims`: one
 -- unknown size for each of a list, unknown j of the node for the j-th, from 1) and elements of
@@ -714,14 +719,14 @@ fn :: index of axis (NAxis Int) => Index
 fn :: index again Int Index => Index
       index again k i =  i ->
         | IndexKept size => IndexAgain k size
-        | otherwise => i
+        | IndexAt _ or IndexAgain _ _ => i
 
 -- The letter an axis is kept by.
 fn :: kept letter (NAxis Int) => Maybe Int
       kept letter a =  a ->
         | AxisKept (RunsAs k) _ => Some k
         | AxisKept (Indexed lt) _ => Some (lt_letter lt)
-        | otherwise => Nothing
+        | AxisAt _ or AxisKept _ _ or AxisNamed _ _ => Nothing
 
 -- Whether a letter keeps two axes of a read or a write.
 fn :: kept again [NAxis Int] => Bool
@@ -756,7 +761,9 @@ fn :: tensor equations (NExpr Int) TensorForm [NExpr Int] => [Constraint]
         at = At (nx_id n) 0
         whole = TTensor s el (Ranked (sizes map (z => DimSize z)))
         [Eq at (node type n) whole AsResult, Meet at el (parts map (e => (At (nx_id e) 0, node type e))) AsElement]
-      tensor equations n (TensorZeros s ty) parts =  [Eq (At (nx_id n) 0) (node type n) (TTensor s ty (shape of sizes (parts map (z => size made z)))) AsResult]
+      tensor equations n (TensorZeros s ty) parts =
+        sized = shape of sizes (parts map (z => size made z))
+        [Eq (At (nx_id n) 0) (node type n) (TTensor s ty sized) AsResult]
       tensor equations n (TensorFilled s ty) (_:sizes) =
         sized = shape of sizes (sizes map (z => size made z))
         [Eq (At (nx_id n) 0) (node type n) (TTensor s ty sized) AsResult]

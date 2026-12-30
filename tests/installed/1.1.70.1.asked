@@ -1,0 +1,23 @@
+# What is asked of the bytes of 1.1.70.1 before they are installed: its new cases, and the checks of the text and of what it refuses.
+# The owner, 2026-12-30: "No hay problema con estos dos problemas por ahora. Publica y continua." Said of the two times of E1149, which stay open. It is installed at its fixed point, and the whole gate runs on the same bytes after it.
+# tests/selfbuild.sh and peaks run on these bytes after the install, in that gate.
+# tests/known-to-fail.txt holds a line of E844 and of no other row. No bound is touched and the rows stay open.
+ratchets before the install
+design-form before the install
+design-names before the install
+check-aspects before the install
+asked-texts before the install
+lint before the install
+strict before the install
+blocks-apart before the install
+told-zero before the install
+build-errors before the install
+limits before the install
+install-record before the install
+files before the install
+modules before the install
+stable before the install
+newcases the cases that differ from those of 1.1.70.0
+left arch-functions arch-speed arch-variants arch-wide-turns image-names system-files block-cost build-time case-runner cases-alone cases-as-dependency checks cli common core declare desugar-scale driver dump examples fuse-levels growth hasenv heap instruction-counts layout lexer lir live-blocks loop-frames lowering lowering-size memory-asks memory-of-texts memory-rights module-names optimise parse-time pattern-forms places points print processors range-rows ranges reader repeated-steps rules scope sigs stable-history struct system-numbers texts threads type-values types units dependents formatter parser editors stage-texts one-function until 1.1.70.2: the whole gate runs on these bytes after the install
+none tests/known-lint.txt ^E[0-9]+ K[2-9][ -]
+none tests/known-names.txt .

@@ -199,7 +199,7 @@ fn :: type of member Signed Int => [Int]
 fn :: held types Signed => KeyMap Int ()
       held types sd =
         types = (key map pairs (signed_members sd)) fold (acc kb => acc :: (type of member sd (first of pair kb))) []
-        types fold (acc t => key map put acc t ()) MapEmpty
+        numbers set types
 
 -- What a place in a part rests on: it follows a member when each parameter it is given to does, by the type and
 -- the place of each; or it never does.
@@ -249,7 +249,7 @@ fn :: places under (KeyMap Int Int) Type StandsBy => [(Type, StandsBy)]
 fn :: param stands Type StandsBy => [(Int, StandsBy)]
       param stands x why =  x ->
         | TVar j => [(j, why)]
-        | otherwise => []
+        | TCon _ _ or TFun _ _ or TTuple _ or TTensor _ _ _ or TMeta _ or TLeftOut or TError => []
 
 fn :: param stood Int ParamsStood (Int, StandsBy) => ParamsStood
       param stood t st (j, why) =  why ->

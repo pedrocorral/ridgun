@@ -183,9 +183,9 @@ fn :: uses counted MProgram Modes MFn => MFn
         before = known with ce_facts = var facts read
         naming = Naming (places none) (free site f)
         above = Borne MapEmpty (places none) MapEmpty MapEmpty
-        opened, _ = parts given before above [] (GivenSoFar (JoinsApart MapEmpty) naming) (body told before MapEmpty (mfn_body read))
+        opened, sofar = parts given before above [] (PathsSoFar (JoinsApart MapEmpty) naming) (body told before MapEmpty (mfn_body read))
         env = CountEnv p ms (var facts (f with mfn_body = opened, mfn_known = [])) owned MapEmpty (mfn_result f)
-        code, alive, _ = counted body env (JoinsApart MapEmpty) opened
+        code, alive, _ = counted body env (sofar with psf_apart = JoinsApart MapEmpty) opened
         dead = ((mfn_params f) map (pt => place of held pt)) filter (q => holder kind env q == Owning and not (ahead has (ce_joins env) alive q))
         f with mfn_body = decs before dead code
 
@@ -342,7 +342,7 @@ fn :: takes to change (KeyMap Int [(MName, Int)]) Modes Position => Bool
         | OnlyRead => False
 
 -- A body with its counts, from its last binding back: with it, what is read ahead of it and what was told of its joins.
-fn :: counted body CountEnv JoinsApart MBody => MBody Ahead JoinsApart
+fn :: counted body CountEnv PathsSoFar MBody => MBody Ahead PathsSoFar
       counted body env told b =  b ->
         | Let q t r rest => counted let env told q t r rest
         | Join l ps code rest => counted join env told l ps code rest
@@ -353,7 +353,7 @@ fn :: counted body CountEnv JoinsApart MBody => MBody Ahead JoinsApart
         | Stop _ => (b, ahead none, told)
 
 -- One statement with its counts: a holder more before it for what is kept and not given up, and after it the values that die there let go.
-fn :: counted let CountEnv JoinsApart MPlace MType MRhs MBody => MBody Ahead JoinsApart
+fn :: counted let CountEnv PathsSoFar MPlace MType MRhs MBody => MBody Ahead PathsSoFar
       counted let env told q t r rest =
         after, later, known = counted body env told rest
         spots = rhs positions r
@@ -374,26 +374,29 @@ fn :: ahead of [MPlace] => Ahead
 -- The last operation of a path: what it is given gets its holders first, then what dies here is
 -- let go, then it runs. A call of the runtime in the last place only reads what it is given, so a
 -- value it reads that dies there is let go after it: the call is made, its value bound, the value
--- let go, and its result returned. The same holds for a call through a function value whose value,
--- or another value it reads, dies there. (A function of the program called in the last place keeps
--- what the caller owns, R2, and stays the last act.)
-fn :: counted end CountEnv JoinsApart MBody Ahead => MBody Ahead JoinsApart
+-- let go, and its result returned. A function of the program called in the last place keeps what the
+-- caller owns, and so does the code of a function value, the value itself among what it is given (R2):
+-- such a call stays the last act.
+fn :: counted end CountEnv PathsSoFar MBody Ahead => MBody Ahead PathsSoFar
       counted end env told b after =
         spots = end positions b
         ks = kept vars env spots
         movers = given moved env ks (clashing env spots) after
         used = owned uses env (spots map (ap => position atom ap))
         dead = used filter (v => dies here env after movers v)
-        (incs before (holders added ks movers) (end let go env b dead), ahead joined (ce_joins env) after (ahead of used), told)
+        ended, known = end let go env told b dead
+        (incs before (holders added ks movers) ended, ahead joined (ce_joins env) after (ahead of used), known)
 
-fn :: end let go CountEnv MBody [MPlace] => MBody
-      end let go _ b [] =  b
-      end let go env (TailCall (MCall (Entry k) xs how)) dead =  Let EndValue (ce_result env) (Call (MCall (Entry k) xs how)) (decs before dead (Ret (Var EndValue)))
-      end let go env (TailCall (MCall (Through g sig) xs how)) dead =  Let EndValue (ce_result env) (Call (MCall (Through g sig) xs how)) (decs before dead (Ret (Var EndValue)))
-      end let go _ b dead =  decs before dead b
+-- The value of such a call takes the name of the end of its path: on a second path it is another value, with a name of its own (`name bound`).
+fn :: end let go CountEnv PathsSoFar MBody [MPlace] => MBody PathsSoFar
+      end let go _ told b [] =  (b, told)
+      end let go env told (TailCall (MCall (Entry k) xs how)) dead =
+        q, named = name bound (psf_naming told) EndValue
+        (Let q (ce_result env) (Call (MCall (Entry k) xs how)) (decs before dead (Ret (Var q))), told with psf_naming = named)
+      end let go _ told b dead =  (decs before dead b, told)
 
 -- A choice: a holder it or another arm uses and an arm does not is let go first in that arm.
-fn :: counted switch CountEnv JoinsApart MAtom [MCase] (Maybe MBody) => MBody Ahead JoinsApart
+fn :: counted switch CountEnv PathsSoFar MAtom [MCase] (Maybe MBody) => MBody Ahead PathsSoFar
       counted switch env told a cases fallback =
         walked, seen = cases fold (acc c => counted case env acc c) ([], told)
         arms = list reverse walked
@@ -404,12 +407,12 @@ fn :: counted switch CountEnv JoinsApart MAtom [MCase] (Maybe MBody) => MBody Ah
         last, all = other dying env known (zipped rests spared)
         (Switch a (list reverse written) last, before, all)
 
-fn :: counted case CountEnv ([(MCase, Ahead)], JoinsApart) MCase => [(MCase, Ahead)] JoinsApart
+fn :: counted case CountEnv ([(MCase, Ahead)], PathsSoFar) MCase => [(MCase, Ahead)] PathsSoFar
       counted case env (row, told) (MCase t code) =
         inside, alive, known = counted body env told code
         ([(MCase t inside, alive)] :: row, known)
 
-fn :: other counted CountEnv JoinsApart (Maybe MBody) => [(MBody, Ahead)] JoinsApart
+fn :: other counted CountEnv PathsSoFar (Maybe MBody) => [(MBody, Ahead)] PathsSoFar
       other counted env told (Some x) =
         inside, alive, known = counted body env told x
         ([(inside, alive)], known)
@@ -421,20 +424,20 @@ fn :: case live (MCase, Ahead) => Ahead
 fn :: body live (MBody, Ahead) => Ahead
       body live (_, s) =  s
 
-fn :: case dying CountEnv ([MCase], JoinsApart) ((MCase, Ahead), Ahead) => [MCase] JoinsApart
+fn :: case dying CountEnv ([MCase], PathsSoFar) ((MCase, Ahead), Ahead) => [MCase] PathsSoFar
       case dying env (row, told) ((MCase t code, alive), others) =
-        dead, known = ahead apart (ce_joins env) told others alive
-        ([MCase t (decs before dead code)] :: row, known)
+        dead, known = ahead apart (ce_joins env) (psf_apart told) others alive
+        ([MCase t (decs before dead code)] :: row, told with psf_apart = known)
 
-fn :: other dying CountEnv JoinsApart [((MBody, Ahead), Ahead)] => (Maybe MBody) JoinsApart
+fn :: other dying CountEnv PathsSoFar [((MBody, Ahead), Ahead)] => (Maybe MBody) PathsSoFar
       other dying env told (((code, alive), others):_) =
-        dead, known = ahead apart (ce_joins env) told others alive
-        (Some (decs before dead code), known)
+        dead, known = ahead apart (ce_joins env) (psf_apart told) others alive
+        (Some (decs before dead code), told with psf_apart = known)
       other dying _ told [] =  (Nothing, told)
 
 -- A join: its parameters held are holders; one its code does not use is let go first there. What its code
 -- uses, but its parameters, is used after every jump to it.
-fn :: counted join CountEnv JoinsApart Label [(MPlace, MType)] MBody MBody => MBody Ahead JoinsApart
+fn :: counted join CountEnv PathsSoFar Label [(MPlace, MType)] MBody MBody => MBody Ahead PathsSoFar
       counted join env told l ps code rest =
         inside, entering, seen = counted body env told code
         names = ps map (pt => place of held pt)
@@ -1396,8 +1399,9 @@ fn :: counted function MProgram Modes MFn => MFn
 -- which of them have a holder of their own, as their value gave them up; and the names taken so far.
 type Giving = gv_lets: [RunLet], gv_names: KeyMap MPlace MPlace, gv_given: Places, gv_naming: Naming
 
--- What the walk from the start knows of the paths it has been on: what their joins read, and the names taken there.
-type GivenSoFar = gsf_apart: JoinsApart, gsf_naming: Naming
+-- What a walk that names values knows of the paths it has been on, the one that gives parts up and the one that counts: what their joins read,
+-- and the names taken there.
+type PathsSoFar = psf_apart: JoinsApart, psf_naming: Naming
 
 -- A read of a part in the run: its place, the number of the part, whether it holds a count, the
 -- statement that reads it and its number in the run.
@@ -1523,7 +1527,7 @@ fn :: value leaves CountEnv Position => Bool
 fn :: lasting beside CountEnv (KeyMap MPlace (KeyMap Int RunLet)) Ahead MAtom => [MPlace]
       lasting beside env table after a =  a ->
         | Var v and place holds (ce_facts env) v (t => on heap t) => (lasting under env table after [] v) :: (lasting around env table after v)
-        | otherwise => []
+        | Var _ or Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => []
 
 -- The parts of v read so far on the path that the code of a join reads later, itself or by a part of it.
 fn :: lasting under CountEnv (KeyMap MPlace (KeyMap Int RunLet)) Ahead [MPlace] MPlace => [MPlace]
@@ -1569,7 +1573,7 @@ fn :: part remembered (KeyMap MPlace (KeyMap Int RunLet)) RunLet => KeyMap MPlac
 -- more while another way does (`dropped`). A value whose last read is in this body, or was in none of its
 -- own because only its parts are read here, gives up here the parts read above too: they stand before the run
 -- as if it read them, and are not read again.
-fn :: parts given CountEnv Borne [MPlace] GivenSoFar ToldBody => MBody GivenSoFar
+fn :: parts given CountEnv Borne [MPlace] PathsSoFar ToldBody => MBody PathsSoFar
       parts given around bn dropped sofar tb =
         run = (tb_run tb) map (l => held apart around (tb_lasting tb) l)
         env = around with ce_facts = run fold (acc l => apart known acc l) (ce_facts around)
@@ -1581,9 +1585,9 @@ fn :: parts given CountEnv Borne [MPlace] GivenSoFar ToldBody => MBody GivenSoFa
         owners = run fold (acc l => holders noted env table acc l) (bn_owners bn)
         lasts = (with places lets) fold (acc il => last noted env acc il) MapEmpty
         ga = (value order table lets) fold (acc xr => value point env bn table owners lasts tb acc xr) (GivenAt MapEmpty MapEmpty)
-        done = (with places lets) fold (acc il => given let table ga (list len above) acc il) (Giving [] (bn_names bn) (bn_given bn) (gsf_naming sofar))
+        done = (with places lets) fold (acc il => given let table ga (list len above) acc il) (Giving [] (bn_names bn) (bn_given bn) (psf_naming sofar))
         below = Borne (gv_names done) (gv_given done) ((with places lets) fold (acc il => part borne env (list len above) acc il) (bn_parts bn)) owners
-        code, known = end given env below (sofar with gsf_naming = gv_naming done) (tb_end tb)
+        code, known = end given env below (sofar with psf_naming = gv_naming done) (tb_end tb)
         ((gv_lets done) fold (acc l => Let (rl_place l) (rl_type l) (rl_rhs l) acc) code, known)
 
 -- The values a place is held through, added to a set: a run that reads a part read above it reads those too,
@@ -1596,7 +1600,7 @@ fn :: sources added CountEnv Borne Places MPlace => Places
           | otherwise => s
 
 -- The end of a run of statements with its parts given on: a join and what follows it, each way of a choice, or the end of the path.
-fn :: end given CountEnv Borne GivenSoFar ToldEnd => MBody GivenSoFar
+fn :: end given CountEnv Borne PathsSoFar ToldEnd => MBody PathsSoFar
       end given env bn sofar e =  e ->
         | EndsJoin l ps entering code rest =>
           inside, known = parts given env bn [] sofar code
@@ -1608,10 +1612,10 @@ fn :: end given CountEnv Borne GivenSoFar ToldEnd => MBody GivenSoFar
           (Switch (atom instead (PlacesFor (bn_names bn)) a) (flat (arms map (w => tested way w))) (list at (flat (arms map (w => other way w))) 0), all)
         | EndsPath b => (site mapped b (PlacesFor (bn_names bn)), sofar)
 
-fn :: way given CountEnv Borne ([(Maybe MTest, MBody)], GivenSoFar) ToldWay => [(Maybe MTest, MBody)] GivenSoFar
+fn :: way given CountEnv Borne ([(Maybe MTest, MBody)], PathsSoFar) ToldWay => [(Maybe MTest, MBody)] PathsSoFar
       way given env bn (row, sofar) w =
-        dropped, known = ahead apart (ce_joins env) (gsf_apart sofar) (tw_others w) (tb_reads (tw_body w))
-        code, all = parts given env bn dropped (sofar with gsf_apart = known) (tw_body w)
+        dropped, known = ahead apart (ce_joins env) (psf_apart sofar) (tw_others w) (tb_reads (tw_body w))
+        code, all = parts given env bn dropped (sofar with psf_apart = known) (tw_body w)
         ([(tw_test w, code)] :: row, all)
 
 fn :: tested way (Maybe MTest, MBody) => [MCase]
@@ -1678,7 +1682,7 @@ fn :: parts reading CountEnv Ahead [MAtom] => Ahead
 fn :: part or whole VarFacts MAtom => Bool
       part or whole vf x =  x ->
         | Var q => place holds vf q (t => on heap t) or (origin place vf q) != Nothing
-        | otherwise => False
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => False
 
 -- A counted part that outlasts its value (`parts lasting`) takes a holder of its own at the read
 -- (`MayChange`, the layout counts it), so the value is kept alive by nothing but its own reads and may be
@@ -2023,7 +2027,10 @@ fn :: block faults SymNames MFn => [String]
         found = (block typed (mfn_params f)) :: (m sites (mfn_body f) (b => blocks bound b))
         (found) ->
           | [] => []
-          | (_:_) => (bkh_faults (blocks walked name (found fold (acc q => places add acc q) (places none)) (BlocksHeld MapEmpty []) (mfn_body f))) -> list reverse _
+          | (_:_) =>
+            blocks = found fold (acc q => places add acc q) (places none)
+            walked = blocks walked name blocks (BlocksHeld MapEmpty []) (mfn_body f)
+            list reverse (bkh_faults walked)
 
 -- The places a statement or a join binds to a block.
 fn :: blocks bound MBody => [MPlace]
@@ -2194,12 +2201,16 @@ fn :: call checked HeldAsks HeldState (MAtom, Position) => HeldState
           asking fold (acc v => fault held acc ("{atom text name a} may have more holders than one, " + (why v))) st
         | otherwise => st
 
+-- Whether the result of whatever a last call of m may run has one holder.
+fn :: last claimed CountEnv SoleClaims MName => Bool
+      last claimed env claims m =  (may run (ce_program env) m) -> list every _ (v => result claimed env claims v)
+
 -- What a function said to give a value of one holder gives on this way has one: a variable of one, or what a function said so gives.
 fn :: result checked HeldAsks HeldState MBody => HeldState
       result checked ak st b =  b ->
         | Ret a and (hka_fresh ak) and (is shared st a) =>
           fault held st "{atom text (hka_names ak) a} may have more holders than one, and the result of the function, which it is, is said to have one"
-        | TailCall (MCall (Declared m) _ _) and ((may run (ce_program (hka_env ak)) m) -> list every _ (v => result claimed (hka_env ak) (hka_claims ak) v)) => st
+        | TailCall (MCall (Declared m) _ _) and (last claimed (hka_env ak) (hka_claims ak) m) => st
         | TailCall _ and (hka_fresh ak) =>
           fault held st "what the last call gives may have more holders than one, and the result of the function, which it is, is said to have one"
         | otherwise => st

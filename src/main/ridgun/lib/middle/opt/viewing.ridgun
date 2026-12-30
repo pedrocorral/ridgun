@@ -58,7 +58,7 @@ fn :: rows in view (KeyMap MPlace MRhs) MAtom => Maybe (MAtom, MElem, RowsSaid)
             | Some rs => Some (x, el, rs)
             | Nothing => Nothing
           | otherwise => Nothing
-        | otherwise => Nothing
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
 
 -- The view in the rest of a choice on a: after one test of a truth value, a is the other.
 fn :: rest noted InView MAtom [MCase] => InView
@@ -149,4 +149,4 @@ fn :: known apart (KeyMap MPlace BlockFrom) MPlace MPlace => Bool
 fn :: first given (KeyMap MPlace BlockFrom) Int MAtom => KeyMap MPlace BlockFrom
       first given m n a =  a ->
         | Var q and (found at place m q) == (Some KeptHere) => put at place m q (GivenOn n)
-        | otherwise => m
+        | Var _ or Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => m

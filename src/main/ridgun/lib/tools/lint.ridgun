@@ -78,6 +78,7 @@ type Kinds = kinds_tree: KeyMap String String, kinds_count: KeyMap String Int
 --   HoldsTypes  a file of a stage holds types with their operations, and no leaf (09 §9)
 --   IsShared  a leaf of a stage that more than one place may call, by its folder and its name (09 §8)
 --   IsCarried  a file made of its source by a script, as its head says, so that the compiler carries it (01 D8)
+--   IsGeneral  a file of level 1, a part that knows nothing of Ridgun (09 §2)
 --   NotRead  a line that declares none of these
 type Declared = IsKnot [String] [String]
               | MayOpen String [String] [String]
@@ -85,6 +86,7 @@ type Declared = IsKnot [String] [String]
               | HoldsTypes [String]
               | IsShared [String] String
               | IsCarried [String]
+              | IsGeneral [String]
               | NotRead String
 
 -- What breaks the rules in the files: rule after rule, each finding with the name of its rule. No rule is asked
@@ -102,7 +104,8 @@ fn :: rule table (KeyMap String [Function]) [Declared] => [(String, ([(Maybe [St
         alone = (files => callers kept design (staged files))
         knots = (files => rings kept everywhere design files)
         whole = (files => (outcomes kept everywhere design files) :: (diagnostics held everywhere design files))
-        placed = [("S1", folders kept), ("S1", no cycle), ("S2", world kept), ("F3", levels kept)]
+        levels = (files => levels kept design files)
+        placed = [("S1", folders kept), ("S1", no cycle), ("S2", world kept), ("F3", levels)]
         written = [("F5", name faults), ("F6", values read), ("F7", trees walked), ("A3", lists forwards), ("D8", texts), ("L7", all reached)]
         placed :: written :: [("K2", joins kept), ("K3", down), ("K3", apart), ("K4", alone), ("K5", knots), ("K13", modules kept), ("K9", whole)]
 
@@ -224,7 +227,7 @@ fn :: no cycle [(Maybe [String], SFile)] => [Finding]
         files = [(place, t)] :: rest
         m = modules of files (Modules (Paths Nothing MapEmpty) MapEmpty 0)
         edges = edges of files (mods_names m) 0 MapEmpty
-        (components (mods_count m) (edges read (mods_count m) (i => targets (key map list edges i) []))) -> cycles of _ m edges []
+        (components (mods_count m) (edges read (mods_count m) (i => targets (key map group edges i) []))) -> cycles of _ m edges []
 
 fn :: paths put Paths [String] Int => Paths
       paths put (Paths _ below) [] n =  Paths (Some n) below
@@ -277,8 +280,8 @@ fn :: cycle of [Int] Modules (KeyMap Int [(Span, Int)]) [Finding] => [Finding]
 fn :: sorted cycle [Int] Modules (KeyMap Int [(Span, Int)]) [Finding] => [Finding]
       sorted cycle [] _ _ acc =  acc
       sorted cycle (first:rest) m edges acc =
-        members = ([first] :: rest) fold (acc j => key map put acc j ()) MapEmpty
-        (staying (key map list edges first) members) ->
+        members = numbers set ([first] :: rest)
+        (staying (key map group edges first) members) ->
           | Some at => [Broken at ("the modules " + (module names ([first] :: rest) m []) + " import each other (S1: a cycle)")] :: acc
           | Nothing => acc
 
@@ -463,32 +466,32 @@ fn :: call ended (Maybe (Span, [String])) [(Span, [String])] => [(Span, [String]
 
 -- ── F3: a part of level 1 imports only parts of level 1 ─────
 
--- The files of level 1 (09 §1 and §2): the parts that know nothing of Ridgun.
-fn :: general parts => [[String]]
-      general parts =  [["common", "compose"], ["common", "extremes"], ["common", "graph"], ["common", "map"]]
+-- A file of level 1 imports no file of another level (01 F3: the imports between the levels). The files of level 1 are those the
+-- design names (09 §2). A file outside the library, or of another level, is not read.
+fn :: levels kept [Declared] [(Maybe [String], SFile)] => [Finding]
+      levels kept design files =  flat (files map ((place, t) => file leveled design place t))
 
--- A file of level 1 imports no file of another level (01 F3: the imports between the levels). A file
--- outside the library, or of another level, is not read.
-fn :: levels kept [(Maybe [String], SFile)] => [Finding]
-      levels kept files =  files leveled files []
+fn :: file leveled [Declared] (Maybe [String]) SFile => [Finding]
+      file leveled design (Some part) t =
+        | of level one design part => ((imports of (sfile_items t) []) filter ((_, path) => not (of level one design path))) map (it => import leveled part it)
+        | otherwise => []
+      file leveled _ Nothing _ =  []
 
-fn :: files leveled [(Maybe [String], SFile)] [Finding] => [Finding]
-      files leveled [] acc =  acc
-      files leveled ((place, t):rest) acc =  files leveled rest (file leveled place t acc)
+fn :: of level one [Declared] [String] => Bool
+      of level one design path =  list any design (d => is general d path)
 
-fn :: file leveled (Maybe [String]) SFile [Finding] => [Finding]
-      file leveled Nothing _ acc =  acc
-      file leveled (Some part) t acc =
-        | words among (general parts) part => imports leveled (imports of (sfile_items t) []) part acc
-        | otherwise => acc
+fn :: is general Declared [String] => Bool
+      is general (IsGeneral path) words =  path == words
+      is general (IsKnot _ _) _ =  False
+      is general (MayOpen _ _ _) _ =  False
+      is general (HoldsFaults _) _ =  False
+      is general (HoldsTypes _) _ =  False
+      is general (IsShared _ _) _ =  False
+      is general (IsCarried _) _ =  False
+      is general (NotRead _) _ =  False
 
-fn :: imports leveled [(Span, [String])] [String] [Finding] => [Finding]
-      imports leveled [] _ acc =  acc
-      imports leveled ((at, path):rest) part acc =
-        | words among (general parts) path => imports leveled rest part acc
-        | otherwise =>
-          met = (str join part "/") + " is of level 1 and imports " + (str join path ".") + ", which is not (01 F3)"
-          imports leveled rest part ([Broken at met] :: acc)
+fn :: import leveled [String] (Span, [String]) => Finding
+      import leveled part (at, path) =  Broken at ((str join part "/") + " is of level 1 and imports " + (str join path ".") + ", which is not (01 F3)")
 
 -- ── F5: a name says the thing ───────────────────────────────
 
@@ -1110,6 +1113,7 @@ fn :: carried file (Maybe [String]) SFile [Declared] => Bool
 -- Whether a line of the design says that a file is carried.
 fn :: is carried Declared [String] => Bool
       is carried (IsCarried path) words =  path == words
+      is carried (IsGeneral _) _ =  False
       is carried (IsKnot _ _) _ =  False
       is carried (MayOpen _ _ _) _ =  False
       is carried (HoldsFaults _) _ =  False
@@ -1449,6 +1453,7 @@ fn :: knot key Declared [String] => [String]
       knot key (HoldsTypes _) _ =  []
       knot key (IsShared _ _) _ =  []
       knot key (IsCarried _) _ =  []
+      knot key (IsGeneral _) _ =  []
       knot key (NotRead _) _ =  []
 
 -- The words of a name joined as those of a function are (`function key`).
@@ -1458,7 +1463,7 @@ fn :: words said [String] => String
 -- What the design declares, as the lines of a text say it, one a line: `knot`, the folder of the stage, the words of the name;
 -- `opens`, the function that opens (its words joined by `_`), the folder, and the words of a name or none; `holds`, the file of the types of a tree;
 -- `types`, a file of types of a stage; `shared`, the folder of a stage and the words of a leaf that several places call; `carried`, a file a script made
--- of its source. An empty line says nothing.
+-- of its source; `general`, a file of level 1. An empty line says nothing.
 fn :: read design String => [Declared]
       read design text =  ((text parts 10 text) filter (line => line != "")) map (line => declared line (text parts 32 line))
 
@@ -1472,7 +1477,8 @@ fn :: declared line [String] => Declared
 fn :: line forms => [(String, ([String] => Maybe Declared))]
       line forms =
         joins = [("knot", (ws => read knot ws)), ("opens", (ws => read opener ws)), ("holds", (ws => read holder ws))]
-        joins :: [("types", (ws => read typed ws)), ("shared", (ws => read shared ws)), ("carried", (ws => read carried ws))]
+        kinds = [("types", (ws => read typed ws)), ("shared", (ws => read shared ws))]
+        joins :: kinds :: [("carried", (ws => read carried ws)), ("general", (ws => read general ws))]
 
 -- A knot: the folder of its stage and the words of its name.
 fn :: read knot [String] => Maybe Declared
@@ -1499,6 +1505,11 @@ fn :: read carried [String] => Maybe Declared
       read carried (path:_) =  Some (IsCarried (text parts 47 path))
       read carried _ =  Nothing
 
+-- A file of level 1: its path.
+fn :: read general [String] => Maybe Declared
+      read general (path:_) =  Some (IsGeneral (text parts 47 path))
+      read general _ =  Nothing
+
 -- What may open an outcome, and where: a function, its folder and, when it is one place of it alone, the name of that.
 fn :: read opener [String] => Maybe Declared
       read opener (opener:folder:ws) =  Some (MayOpen opener (text parts 47 folder) ws)
@@ -1517,6 +1528,7 @@ fn :: line unread Declared => [String]
       line unread (HoldsTypes _) =  []
       line unread (IsShared _ _) =  []
       line unread (IsCarried _) =  []
+      line unread (IsGeneral _) =  []
 
 -- Each ring among the joins that goes through no knot of the design (09 K5).
 fn :: rings judged [String] (KeyMap String [Function]) SFile => [Finding]
@@ -1611,6 +1623,7 @@ fn :: may open one Declared [String] Function Function => Bool
       may open one (HoldsTypes _) _ _ _ =  False
       may open one (IsShared _ _) _ _ _ =  False
       may open one (IsCarried _) _ _ _ =  False
+      may open one (IsGeneral _) _ _ _ =  False
       may open one (NotRead _) _ _ _ =  False
 
 -- One finding for a function, with all the ways it opens an outcome.
@@ -1672,6 +1685,7 @@ fn :: holds faults Declared [String] => Bool
       holds faults (HoldsTypes _) _ =  False
       holds faults (IsShared _ _) _ =  False
       holds faults (IsCarried _) _ =  False
+      holds faults (IsGeneral _) _ =  False
       holds faults (NotRead _) _ =  False
 
 -- The type an item declares, with the types its parts name.
@@ -1863,6 +1877,7 @@ fn :: holds types Declared [String] => Bool
       holds types (HoldsFaults _) _ =  False
       holds types (IsShared _ _) _ =  False
       holds types (IsCarried _) _ =  False
+      holds types (IsGeneral _) _ =  False
       holds types (NotRead _) _ =  False
 
 -- A file with the calls of its functions.
@@ -1933,6 +1948,7 @@ fn :: shares Declared (Maybe [String]) String => Bool
       shares (HoldsFaults _) _ _ =  False
       shares (HoldsTypes _) _ _ =  False
       shares (IsCarried _) _ _ =  False
+      shares (IsGeneral _) _ _ =  False
       shares (NotRead _) _ _ =  False
 
 -- K4: a leaf has one caller. A leaf two joins call is shared, and the design says so or one of them goes. A function of a file of

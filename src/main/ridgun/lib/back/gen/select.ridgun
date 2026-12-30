@@ -206,11 +206,12 @@ fn :: if selected (TargetCode T) Entries Frame (Selected T) LCond [LStmt] [LStmt
         n = sel_ifs acc
         inside = acc with sel_ifs = n + 1
         turned = (stand aside yes) or (yes == [] and not (stand aside no))
+        other = if other label n
         (jump of yes, jump of no) ->
           | (Some l, _) => (asked at tc inside ((tc_test tc) fr c True l) l) -> stmts selected tc t fr _ no
           | (Nothing, Some l) => (asked at tc inside ((tc_test tc) fr c False l) l) -> stmts selected tc t fr _ yes
-          | (Nothing, Nothing) and turned => (asked at tc inside ((tc_test tc) fr c True (if other label n)) (if other label n)) -> ways selected tc t fr _ n no yes
-          | (Nothing, Nothing) => (asked at tc inside ((tc_test tc) fr c False (if other label n)) (if other label n)) -> ways selected tc t fr _ n yes no
+          | (Nothing, Nothing) and turned => (asked at tc inside ((tc_test tc) fr c True other) other) -> ways selected tc t fr _ n no yes
+          | (Nothing, Nothing) => (asked at tc inside ((tc_test tc) fr c False other) other) -> ways selected tc t fr _ n yes no
 
 -- A `SetOr`: when its `rest` is one jump, the operation jumps there when the result does not fit; else to `rest`, which
 -- stands aside.

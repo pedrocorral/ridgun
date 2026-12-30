@@ -56,7 +56,7 @@ fn :: map of [(String, String)] (KeyMap String String) => KeyMap String String
 fn :: lined in [(String, String)] => Out Diag RowsLined
       lined in pairs =
         m = map of pairs MapEmpty
-        rows of files (value ((rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) then (w => load sources w "-- the prelude\n" "main.ridgun" (text at m "main.ridgun"))))
+        rows of files (value ((rg world (p => text map find m p) (x => []) (_ _ => BundleOne) "/p" "/home/u" Nothing) then (w => load sources w "-- the prelude\n" "main.ridgun" (text at m "main.ridgun"))))
 
 fn :: lined of String => Out Diag RowsLined
       lined of src =  lined in [("main.ridgun", src)]

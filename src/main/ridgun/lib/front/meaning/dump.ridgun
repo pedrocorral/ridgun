@@ -64,7 +64,9 @@ fn :: dk SymNames (NKind Int) [String] => [String]
       dk t (NWidth e w) acc =  dn t e ([(type as text (numbered t) w) + " "] :: (["width "] :: acc))
       dk t (NIndexed ls v) acc =  dn t v ([(letters word ls) + " "] :: (["indexed "] :: acc))
       dk t (NDone e) acc =  dn t e (["done "] :: acc)
-      dk t (NByType h ls x y) acc =  ([" "] :: (dn t (mg_node x) (["by {held word h} " + (str join (local texts ls []) " ") + " "] :: acc))) -> dn t (mg_node y) _
+      dk t (NByType h ls x y) acc =
+        kind = "by {held word h} " + (str join (local texts ls []) " ") + " "
+        dn t (mg_node y) ([" "] :: (dn t (mg_node x) ([kind] :: acc)))
       dk t NError acc =  ["error"] :: acc
 
 -- The word of what a question asks of its locals.

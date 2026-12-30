@@ -137,7 +137,7 @@ fn :: callee sized Sig Type => Type
         | TCon c ts => TCon c (ts map (x => callee sized g x))
         | TFun ps r => TFun (ps map (x => callee sized g x)) (callee sized g r)
         | TTuple ts => TTuple (ts map (x => callee sized g x))
-        | otherwise => t
+        | TVar _ or TMeta _ or TLeftOut or TError => t
 
 fn :: dim decided Sig Dim => Dim
       dim decided g (DimVar j) =
@@ -152,7 +152,7 @@ fn :: dim var in Int Type => Bool
         | TCon _ ts => list any ts (x => dim var in j x)
         | TFun ps r => (list any ps (x => dim var in j x)) or (dim var in j r)
         | TTuple ts => list any ts (x => dim var in j x)
-        | otherwise => False
+        | TVar _ or TMeta _ or TLeftOut or TError => False
 
 -- A variable a rest is written as stands for the operands it takes, packed as a message is: of one,
 -- its type; of several, their tuple; of none, `()` (FR-COMP-009 point 2: `ask r 7`, `echo a b`).
@@ -251,7 +251,7 @@ fn :: offer opened Known Meta Offer [Meta] [Type] Type => Constraint
 fn :: shape told Int Type => Type
       shape told n t =  t ->
         | TTensor s e AnyRank => TTensor s e (RankMeta (Within n 3 0))
-        | otherwise => t
+        | TCon _ _ or TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TMeta _ or TLeftOut or TError => t
 
 fn :: one or many [Candidate] => Fit
       one or many (_:[]) =  FitWanted

@@ -208,7 +208,7 @@ fn :: group asked RowAlive (KeyMap MPlace Int) MAtom => RowAlive
         | Var q => (found at place rows q) ->
           | Some bytes => group alive v q bytes
           | Nothing => v
-        | otherwise => v
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => v
 
 fn :: widest within MProgram [FeatureMask] MName => Int
       widest within p fs m =
@@ -293,7 +293,7 @@ fn :: fact of TurnKnown MAtom => RowKnown
         | Var q => (found at place (tk_values k) q) ->
           | Some v => v
           | Nothing => Unknown
-        | otherwise => constant known x
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => constant known x
 
 fn :: constant known MAtom => RowKnown
       constant known x =
@@ -311,7 +311,7 @@ fn :: known at start RowKnown => Bool
 fn :: index known RowKnown => Bool
       index known v =  v ->
         | Unknown => False
-        | otherwise => True
+        | KnownAtom _ or KnownShape _ _ or KnownCount _ _ _ => True
 
 -- The statements of a turn in order, each with whether it can stop given what is known (16 R18):
 -- a step whose condition the test of the turn asks (`tk_guards`) is known to pass.
@@ -373,12 +373,12 @@ fn :: size of known RowKnown => [SizeAsked]
       size of known v =  v ->
         | KnownAtom a => [SizeIs a]
         | KnownShape (AxisSize j) (Var t) => [SizeOf t j]
-        | otherwise => []
+        | KnownShape _ _ or KnownCount _ _ _ or Unknown => []
 
 fn :: axes known TurnKnown RowKnown MAxes => TurnKnown Bool
       axes known k t axes =  t ->
         | KnownAtom a => (with places (axes_said axes)) fold (acc jx => axis known a acc (asked axis axes (place index jx)) (place item jx)) (k, False)
-        | otherwise => (k, True)
+        | KnownShape _ _ or KnownCount _ _ _ or Unknown => (k, True)
 
 fn :: axis known MAtom (TurnKnown, Bool) AxisAsked MAxis => TurnKnown Bool
       axis known a ks j at =  at ->
@@ -398,7 +398,7 @@ fn :: axis size known MAtom AxisAsked (Maybe Int) => RowKnown
 fn :: place asked TurnKnown MAtom SizeAsked => Bool
       place asked k x s =  (fact of k x) ->
         | KnownCount q o _ => knows so (tk_known k) (PlaceInside q o s)
-        | otherwise => False
+        | KnownAtom _ or KnownShape _ _ or Unknown => False
 
 fn :: size known TurnKnown RowKnown RowKnown => TurnKnown Bool
       size known k idx count =
@@ -417,7 +417,7 @@ fn :: values held TurnKnown MAtom => Maybe Int
         | Var q => (found at place (tk_types k) q) ->
           | Some (Lanes (ElemWord b False) _) and b < 8 => Some (byte values b)
           | otherwise => Nothing
-        | otherwise => Nothing
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
 
 fn :: byte values Int => Int
       byte values b =
@@ -700,7 +700,9 @@ fn :: acting kind MProgram MRhs => LineKind
         | OnLanes LanesLooked _ => ForEachRow
         | TensorWrite _ _ _ _ => ForEachRow
         | OnLanes LanesWritten _ => ForEachRow
-        | otherwise => KeepsOneRow
+        | Use _ or Call _ or Prim _ _ or Loop _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or Closure _ _ => KeepsOneRow
+        | RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or AtWidth _ _ or Inc _ or Dec _ _ or Reuse _ _ _ _ => KeepsOneRow
+        | Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or OnLanes _ _ => KeepsOneRow
 
 -- Whether row k acts on the world. A row the registry lacks is refused by the verifier of M after
 -- this stage (`row fault`); until then it is taken as acting, the reading that makes no turn.
@@ -721,7 +723,7 @@ fn :: value of Widening MAtom => RowValue
         | Var q => (found at place (wd_values w) q) ->
           | Some v => v
           | Nothing => InEveryRow x Nothing
-        | otherwise => InEveryRow x Nothing
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => InEveryRow x Nothing
 
 -- The statement once, its operands the same in every row.
 fn :: once written Widening TurnLine => Widening
@@ -751,7 +753,7 @@ fn :: slice cut Widening MAtom Int => Widening
           lanes = MadeAt LanesOf q j
           picked = OnLanes (LanesPicked (int range (j * n) ((j + 1) * n) [])) [Var q]
           (line at w lanes (Lanes el n) picked) with wd_cut = put at place (wd_cut w) lanes True
-        | otherwise => w
+        | InEveryRow _ _ or WordPerRow _ or RowsSideBySide _ _ _ => w
 
 -- The statement for each row, its operands at that row; then the value of the rows it wrote.
 fn :: each row written Widening TurnLine => Widening
@@ -818,7 +820,9 @@ fn :: pair lanes ((MAtom, Int), (MAtom, Int)) => Int
 -- (16 R18). A read, a write and lanes given are done for each row.
 fn :: many rows Widening TurnLine => Maybe Widening
       many rows w l =  (line_rhs l, line_type l) ->
-        | (OnLanes o xs, Lanes el n) and wide form w o xs (Lanes el n) => Some (wide written w l o xs el n)
+        | (OnLanes o xs, Lanes el n) => (wide op w o xs (Lanes el n)) ->
+          | Some wo => Some (wide written w l wo xs el n)
+          | Nothing => Some (each row written w l)
         | (_, TensorOf _) => Nothing
         | (_, Counted) => Nothing
         | (_, OwnBlock) => Nothing
@@ -827,17 +831,26 @@ fn :: many rows Widening TurnLine => Maybe Widening
         | (_, ItemsOf) => Nothing
         | otherwise => Some (each row written w l)
 
-fn :: wide form Widening LaneOp [MAtom] MType => Bool
-      wide form w o xs t =  o ->
-        | LanesEach _ => True
-        | LanesCut => True
-        | LanesAs => True
-        | LanesLooked => list every (list take xs 2) (x => in every row (value of w x))
-        | LanesCpu r => list every xs (x => words alike (value of w x)) and cpu form w r t
-        | LanesRead => False
-        | LanesPicked ps => picks inside (lanes of rows w xs) ps
-        | LanesGiven => False
-        | LanesWritten => False
+-- The operation that does on the lanes of every row at once what o does on those of one; none when it has no such form.
+fn :: wide op Widening LaneOp [MAtom] MType => Maybe LaneOp
+      wide op w o xs t =  o ->
+        | LanesEach _ => Some o
+        | LanesCut => Some o
+        | LanesAs => Some o
+        | LanesLooked and list every (list take xs 2) (x => in every row (value of w x)) => Some o
+        | LanesLooked => Nothing
+        | LanesCpu r and list every xs (x => words alike (value of w x)) and cpu form w r t => Some o
+        | LanesCpu _ => Nothing
+        | LanesRead => Nothing
+        | LanesPicked ps => (lanes of rows w xs) ->
+          | Some ns => (rows picked (wd_rows w) ns ps) -> pick of _
+          | Nothing => Nothing
+        | LanesGiven => Nothing
+        | LanesWritten => Nothing
+
+fn :: pick of (Maybe [Int]) => Maybe LaneOp
+      pick of (Some ps) =  Some (LanesPicked ps)
+      pick of Nothing =  Nothing
 
 fn :: words alike RowValue => Bool
       words alike v =  v ->
@@ -878,7 +891,7 @@ fn :: wide written Widening TurnLine LaneOp [MAtom] MElem Int => Widening
       wide written w l o xs el n =
         q = line_place l
         v, atoms = xs fold (acc x => operand added acc q x el n) (w, [])
-        z, y = line made v q (Lanes el ((wd_rows w) * n)) (OnLanes (op widened w o xs) (list reverse atoms))
+        z, y = line made v q (Lanes el ((wd_rows w) * n)) (OnLanes o (list reverse atoms))
         z with wd_values = put at place (wd_values z) q (RowsSideBySide y el n)
 
 fn :: operand added (Widening, [MAtom]) MPlace MAtom MElem Int => Widening [MAtom]
@@ -886,45 +899,31 @@ fn :: operand added (Widening, [MAtom]) MPlace MAtom MElem Int => Widening [MAto
         v, y = operand widened w q x el n
         (v, [y] :: ys)
 
--- The operation on the lanes of every row: a pick with its positions moved to their rows; any
--- other wide operation is done at each lane, or reads bytes as lanes, and stays as it is.
-fn :: op widened Widening LaneOp [MAtom] => LaneOp
-      op widened w o xs =  o ->
-        | LanesPicked ps => (lanes of rows w xs) ->
-          | Some ns => LanesPicked (rows picked (wd_rows w) ns ps)
-          | Nothing => o
-        | otherwise => o
-
 -- The lanes a row has of an operand of a lane operation: those of its row side by side, or those of
 -- the group the same in every row; a word has none.
 fn :: lanes a row Widening MAtom => Maybe Int
       lanes a row w x =  (value of w x) ->
         | RowsSideBySide _ _ n => Some n
         | InEveryRow _ (Some (_, n)) => Some n
-        | otherwise => Nothing
+        | InEveryRow _ _ or WordPerRow _ => Nothing
 
 -- The lanes a row has of each operand; none when one of them has no lanes.
 fn :: lanes of rows Widening [MAtom] => Maybe [Int]
       lanes of rows w xs =  all given (xs map (x => lanes a row w x))
 
--- Whether every position of a pick is a lane of its operands, which have ns lanes a row.
-fn :: picks inside (Maybe [Int]) [Int] => Bool
-      picks inside Nothing _ =  False
-      picks inside (Some ns) ps =  list every ps (q => q < (ns fold (acc k => acc + k) 0))
-
 -- The positions of a pick on g rows side by side: for row j, a position q of the row's operands (of
 -- ns lanes a row each, one after the other) is q's place in its operand, in row j of that operand's
--- rows side by side, which stand after the rows of the operands before it.
-fn :: rows picked Int [Int] [Int] => [Int]
-      rows picked g ns ps =  flat ((int range 0 g []) map (j => ps map (q => row place g ns j q 0 0)))
+-- rows side by side, which stand after the rows of the operands before it. None when a position is past the operands.
+fn :: rows picked Int [Int] [Int] => Maybe [Int]
+      rows picked g ns ps =  all given (flat ((int range 0 g []) map (j => ps map (q => row place g ns j q 0 0))))
 
 -- Position q of row j, the operands ns from lane o of a row and from lane at of the rows side by
--- side; past the operands no lane, which the verifier of M refuses (`wide form` asks first).
-fn :: row place Int [Int] Int Int Int Int => Int
+-- side; none past the operands.
+fn :: row place Int [Int] Int Int Int Int => Maybe Int
       row place g ns j q o at =  ns ->
-        | (n:_) and q < o + n => at + (j * n) + (q - o)
+        | (n:_) and q < o + n => Some (at + (j * n) + (q - o))
         | (n:rest) => row place g rest j q (o + n) (at + (g * n))
-        | otherwise => -1
+        | [] => Nothing
 
 -- An operand on the lanes of every row, and its atom: what is there already, or a new place under q.
 fn :: operand widened Widening MPlace MAtom MElem Int => Widening MAtom

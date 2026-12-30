@@ -209,8 +209,8 @@ def declared(root):
     (09 §3) that stands in the file of the joins of its stage, and `opens OPENER FOLDER [NAME]` for who may
     call each function that opens an outcome (09 §7), its words joined by `_`, and
     `holds FILE` for the file of the types of each tree whose nodes may hold what was said of them, `types FILE` for
-    each file of types of a stage (09 §9), `shared FOLDER NAME` for each leaf of a stage that several places call (09 §8), and `carried FILE` for
-    each file a script makes of its source (01 D8).
+    each file of types of a stage (09 §9), `shared FOLDER NAME` for each leaf of a stage that several places call (09 §8), `carried FILE` for
+    each file a script makes of its source (01 D8), and `general FILE` for each file of level 1 (09 §2).
     They are made at each run and kept nowhere: the design holds them, and the head of a file made by a script says so."""
     for part, files in STAGES:
         here = functions(root + "/src/main/ridgun/lib/" + part + "/compose.ridgun")
@@ -246,6 +246,14 @@ def declared(root):
         print("shared " + part + " " + name)
     for path in carried(root):
         print("carried " + path)
+    m = re.search(r"(?m)^\*\*Files of level 1:\*\* (.*?)\.$", said)
+    if not m:
+        sys.exit("09-composition.md has no line that names the files of level 1")
+    for one in m.group(1).split("; "):
+        path = re.fullmatch(r"`([a-z]+(?:/[a-z]+)+)`", one)
+        if not path:
+            sys.exit("09-composition.md, the files of level 1: not read: " + one)
+        print("general " + path.group(1))
 
 
 def contracts(part, own, files, said):

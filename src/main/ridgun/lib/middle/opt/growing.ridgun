@@ -285,8 +285,10 @@ fn :: copies beside CopyEnv CopiesBelow CopiesBelow => CopiesBelow
 -- A way out of the body: what it gives, by what is read and held past it.
 fn :: copies leaving CopyEnv MBody Ahead Ahead => CopiesBelow
       copies leaving env b after held =
-        below = CopiesBelow after (holds with env held (site atoms b)) MapEmpty MapEmpty []
-        copies told env below (end positions b) (reads with env after (site atoms b))
+        atoms = site atoms b
+        reads = reads with env after atoms
+        below = CopiesBelow after (holds with env held atoms) MapEmpty MapEmpty []
+        copies told env below (end positions b) reads
 
 -- Whether a test reads what the value holds: a constructor and a truth are told by the word alone.
 fn :: asks whole MTest => Bool

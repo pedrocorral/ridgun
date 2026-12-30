@@ -1,0 +1,28 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours
+-- case: a function ends in two of its ways with a tensor whose elements are each a copy of a mutable value it owns: the value is let go after each, and the two ends are two values
+-- source: FR-COMP-037; FINDINGS E1157: the verifier of 1.1.70.1, before its install, refused the program, for the two ends had one name
+-- expect-output:
+--   2
+--   2
+--   1
+--   3
+
+type Counter = mut total: Int, name: String
+
+fn :: grid Int Counter Counter => Tensor[Counter * 3]
+      grid n c d =
+        | n == 0 => Tensor[Counter * 3] with c
+        | n == 1 => Tensor[Counter * 3] with d
+        | otherwise => grid (n - 1) d c
+
+fn :: main => ()
+      main =
+        t = grid 3 (Counter 1 "a") (Counter 2 "b")
+        first = t_(0)
+        echo (total first)
+        first.total = 3
+        echo (total (t_(1)))
+        short = grid 0 (Counter 1 "c") (Counter 2 "d")
+        echo (total (short_(2)))
+        echo (total (t_(0)))

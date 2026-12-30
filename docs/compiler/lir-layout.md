@@ -85,14 +85,14 @@ Not chosen: a description of values in each back end (the fault of ADR-0032); a 
 | `ctors told` | layout.ridgun | 632 | A constructor held as a word is that word; one of a block is a block of a constructor of that number. |
 | `numbers told` | layout.ridgun | 641 | — |
 | `kinds told` | layout.ridgun | 645 | Of any of the kinds: each told in turn until one holds. |
-| `bytes words` | layout.ridgun | 2421 | The words of a row of `InBytes` between the bytes of a `Tensor[U8]` and a tensor of words: a check, then the loop; the entry where the words do not decide. |
-| `range kept` | layout.ridgun | 2445 | Whether the words lie inside the bytes and their numbers were `Int`s held in words, with no product that can wrap. |
-| `bytes read` | layout.ridgun | 2464 | One word read from its bytes at their places and stored as an element. |
-| `bytes written` | layout.ridgun | 2475 | One element written as its bytes at their places. |
-| `byte places` | layout.ridgun | 2484 | The places of the bytes of a word, the high byte first. |
-| `first byte placed` | layout.ridgun | 2491 | The address of the first byte the words are copied at, read before the tensor a read makes is written (it may lie in the slot of the bytes). |
-| `words copied` | layout.ridgun | 2497 | The loop over the words, the element and the bytes stepping. |
-| `count read` | layout.ridgun | 2509 | The count of text or list v, as an `Int`: the length a text holds after its header, the items of a list from the place its vector starts. |
+| `bytes words` | layout.ridgun | 2423 | The words of a row of `InBytes` between the bytes of a `Tensor[U8]` and a tensor of words: a check, then the loop; the entry where the words do not decide. |
+| `range kept` | layout.ridgun | 2447 | Whether the words lie inside the bytes and their numbers were `Int`s held in words, with no product that can wrap. |
+| `bytes read` | layout.ridgun | 2466 | One word read from its bytes at their places and stored as an element. |
+| `bytes written` | layout.ridgun | 2477 | One element written as its bytes at their places. |
+| `byte places` | layout.ridgun | 2486 | The places of the bytes of a word, the high byte first. |
+| `first byte placed` | layout.ridgun | 2493 | The address of the first byte the words are copied at, read before the tensor a read makes is written (it may lie in the slot of the bytes). |
+| `words copied` | layout.ridgun | 2499 | The loop over the words, the element and the bytes stepping. |
+| `count read` | layout.ridgun | 2511 | The count of text or list v, as an `Int`: the length a text holds after its header, the items of a list from the place its vector starts. |
 | `width words` | layout.ridgun | 1143 | An `Int` at the width of element kind e, in place: an `Int` held in a word cut to the width of the kind and made an `Int` again; a boxed `Int`, and a value at the width of a Real or of a value, take the entry of the kind. |
 | `int untagged` | layout.ridgun | 1157 | The number of `Int` v into slot w, and into slot f its tag: not 0 when v is held in a word, 0 when it is boxed. |
 | `read by entry` | layout.ridgun | 1165 | A read and a write by the entry of the kind: the axes made one tuple (`axes words`). |
@@ -164,100 +164,102 @@ Not chosen: a description of values in each back end (the fault of ADR-0032); a 
 | `index atoms`, `index added` | layout.ridgun | 860 | The indices of axes each read at one index; none when an axis is kept. |
 | `element valued` | layout.ridgun | 1130 | The word of an element as a value: tagged when fewer bytes than a word; tagged or a number block for a word; a block for a Real. |
 | `read by entry`, `write by entry` | layout.ridgun | 901 | A read and a write by the entry of the kind, the axes made one tuple. |
-| `mark word` | layout.ridgun | 1186 | The mark of a kept axis as the runtime reads it: 1 gone along by a map, 0 whole in each step. |
-| `range words` | layout.ridgun | 1190 | — |
-| `words of atoms` | layout.ridgun | 1194 | — |
-| `params told` | layout.ridgun | 1198 | The number of parameters of each function, by its name; a function the program does not have has none to say. |
-| `shaped words` | layout.ridgun | 1203 | The tensor given, whose holder it takes, with the axes a type writes: itself when it has them, read in place, else what the entry gives (a new tensor on the same data, or the run stopped). |
-| `number handed` | layout.ridgun | 1215 | A size a type writes, as it is handed to the runtime: an Int, or unit where it writes none. |
-| `axis same` | layout.ridgun | 1221 | Whether axis j of tensor v has the size asked, one more in the answer in slot n + 2; slots n and n + 1 are its own but for the value. |
-| `made words` | layout.ridgun | 1228 | A tensor made: of its elements and its sizes, of zeros, or of one value, at the sizes given. |
-| `tensor of items` | layout.ridgun | 1254 | The tensor of the items of a list: values taken with it, or numbers read at the kind of element. |
-| `HolderChange` | layout.ridgun | 1263 | A value given one more holder, or one less; or its only one let go, as the build knows (`Sole`). |
-| `value counted by` | layout.ridgun | 1266 | The entry that changes the holders of any value. |
-| `holder counted by` | layout.ridgun | 1273 | The one for a value whose type has no value without parts: let go by its one owner, no word of it is read before. |
-| `number counted by` | layout.ridgun | 1280 | The one for an `Int` that its word does not hold, which stands beside the test that found it so. |
-| `region made words` | layout.ridgun | 1423 | A region of tensor t made (16 R16): a tuple of the way of each axis written and its parts, in the frame, given to the entry `region_new` with the kind of the elements. |
-| `way items` | layout.ridgun | 1427 | The items of that tuple: the code of each way, then its parts (a first and a count for a range, an index for a fixed axis). |
-| `way parts laid` | layout.ridgun | 1437 | The parts the runtime is given of an axis: those of the region; of one whose atoms say where the rows lie, that it is given from its first element, whole. |
-| `region row words` | layout.ridgun | 1444 | A row on a region: its places, its tensor (one more holder), the tensor of results stacked at its places (`region_stacked`), an element read, an element written. |
-| `region kind` | layout.ridgun | 1460 | The kind of the elements of the region a row is given first, as its type says (`RegionOf`); a value when it says none, which the entry reads where the tensor lies. |
-| `kind read in place` | layout.ridgun | 1469 | The kind a read of a region of kind el takes, the row giving t: el when t is its element; a value (the entry) when t is a tensor of the axes left whole. |
-| `kind written` | layout.ridgun | 1475 | The kind of the elements of a tensor of results, as its type says. |
-| `region read words` | layout.ridgun | 1483 | An element of a region read: in place for a number (its address, a load of its width, the word as a value); else the entry `region_read`. |
-| `region written words` | layout.ridgun | 1495 | The element at place c of region r written where it lies, as an element written by index: an `Int` held in a word that the kind holds (its word cut to the width of the kind is the same word) is stored at the address the read finds; any other value takes the entry, which writes it or stops with the range of the kind, so the text of each range has one home, the runtime. Slots n + 9 to n + 12 are those of `word held asked`. |
-| `region address` | layout.ridgun | 1516 | The address of place c of region r: c checked an `Int` below the count of the places, then the place on each axis from the last, by the way, first, count and stride the region holds. |
-| `count words` | layout.ridgun | 1290 | One holder less: of a value, or the block a value gave up (none when it had more holders). A holder added or let go, by the kind of the value (`kind count words`): an Int is a block only past 63 bits (a word has its low bit set), so the entry is called only when its low bit is clear; any other counted value calls it. |
-| `kind count words` | layout.ridgun | 1296 | A holder added or let go of the value in a word, of a kind given: an Int calls the entry only when its tag says it is a block; a value of no block calls none. |
-| `block counted` | layout.ridgun | 1317 | The statements given, run where the value v is a block: the low bit of its word, read into slot n, is clear. |
-| `holders called` | layout.ridgun | 1323 | The holders of the atoms lent to a row over `Int`s, whose entry stands aside: each asked of the entry, which tells a word from a block, with no test of its tag here. A test there reads the same operand as the test before it, and a chain of operations on one value would be a chain of tests one decides for the next. |
-| `holder called` | layout.ridgun | 1326 | — |
-| `written words` | layout.ridgun | 1334 | A field of a constructor written in place (`set part`): the value there read, the new one stored in its place, the one read let go. The place is known here, so no index is read or checked, and no entry of the runtime is called: the write costs what a part written into a block made again costs (FR-COMP-037 point 2). The runtime had an entry for it, which read the index and checked it against the parts of the block; with it a `mut` field written in place cost more than the record made anew with `with` once that reused its block (E449), so it is gone. |
-| `dec words` | layout.ridgun | 1341 | One holder less: of a value, or the block a value gave up (none when it had more holders). |
-| `reuse words` | layout.ridgun | 1346 | The block of a value at its last use written with a value of its size (16 R4, R13): the block a value gave up, or a new one when it gave none; the block of a value with one holder, its parts let go first, asked at run time when the build does not know it; then the header, the name and the parts. |
-| `block taken` | layout.ridgun | 1352 | — |
-| `unpack words` | layout.ridgun | 1365 | A value at its last use gives up its block, the parts it names taken by their places (16 R4): the shape of the block gives its parts by number; a list gives up its first item and becomes its rest (`RestTaken`); a tensor gives up no parts (a fault the verifier stops at). |
-| `first given` | layout.ridgun | 1378 | What `RestTaken` is told of the first item of the list: 1 when a place took it, 0 when the entry lets it go. |
-| `given up words` | layout.ridgun | 1385 | The counts of an `Unpack` written out: one holder, each other part let go and the block freed or given to `Reuse`; asked, one test of the count, then that, or a holder more for each part taken and one less for the value, and no block (0). No text, no loop at run time. |
-| `parts untaken` | layout.ridgun | 1395 | The parts counted that no place takes. |
-| `parts counted` | layout.ridgun | 1401 | Each part of a block, by number, read into a slot and given to an entry that adds or takes one holder. |
-| `block given` | layout.ridgun | 1407 | The block of a value of one holder: freed, or given to the place that waits for it. |
-| `no block given` | layout.ridgun | 1411 | No block for the place that waits for one: 0, and `Reuse` takes a new block. |
-| `slot or next` | layout.ridgun | 2695 | — |
-| `atom held` | layout.ridgun | 2699 | How an atom is held, by how each variable is (`iv_held` of the view, or the types of a function): a variable as it was bound; a number a word; unit; any other constant a counted value. |
-| `place type` | layout.ridgun | 2710 | — |
-| `variable types` | layout.ridgun | 2717 | The type of each variable of a function: its parameters, the values of its `Let`s, the parameters of its joins. |
-| `ctor entry` | layout.ridgun | 2969 | The entry of the pool that holds the value of a constructor of no part, or the constant the pool lacks (`pool link`). |
-| `form entry` | layout.ridgun | 2972 | — |
-| `value block` | layout.ridgun | 2977 | The value of a function that takes nothing from around it: one block for the program, as every value of a constructor with no part is. |
-| `value pooled` | layout.ridgun | 2982 | The block of the value of a function that takes nothing from around it, with its number of parameters; none for a function the program does not have. |
-| `pool of` | layout.ridgun | 2988 | ── The pool ── |
-| `pool needs` | layout.ridgun | 2994 | The constants a binding, an end or a test asks of the pool; those of the code under it are asked by the walk. |
-| `atoms named` | layout.ridgun | 3006 | The operands of a right side that its words name: of a comparison with a text the program writes, the other, and that text when its block is read (`text beside`). |
-| `rhs needs` | layout.ridgun | 3022 | What the pool must hold for an operation of M: closures that catch nothing, and constructors with no parts. |
-| `ctor needs` | layout.ridgun | 3015 | What a value of a constructor needs of the pool: nothing when it is a word; with no part its block, which asks for its name; else its name; nothing for one the program does not number, so its name is laid by nothing and refused. |
-| `atom needs` | layout.ridgun | 3052 | — |
-| `test needs` | layout.ridgun | 3064 | — |
-| `pool added` | layout.ridgun | 3076 | The pool with what a need asks for (`pooled`). |
-| `pooled` | layout.ridgun | 3081 | The pool with what a need asks for, and the entry that holds it: the one it has, or a new one (a name holds the text of its constructor; a constructor of no part, its name). The entry comes from the step that adds it, so no lookup after it can miss. |
-| `block pooled` | layout.ridgun | 3108 | The pool with a form or a block of a constructor, or a block of a function, and its entry. Constructors of one name, place and marks have one: an entry is what it holds, whatever asks for it. |
-| `first of pooled` | layout.ridgun | 3115 | — |
-| `pool item` | layout.ridgun | 3118 | — |
-| `value entry` | layout.ridgun | 3127 | The second entry of a function reached as a value (16 R8): it reads what the value took from around it, gives each counted part a holder by the rule of every holder added (`kind count words`: an `Int` only when it is a block), and calls the function in the last place with those parts first. |
-| `kinds of code` | layout.ridgun | 3138 | What the code of a function value says of the places a call fills (03 §7): whether its result is a real, then each parameter it waits for, packed (common/repr). |
-| `part held` | layout.ridgun | 3142 | A part a function value took, read into its slot and given a holder when its type holds a count, by `kind count words` (slot n its scratch). |
-| `valued fns` | layout.ridgun | 3151 | The functions a function value is made of, each once with each number of values one takes (a name given whole, and the same name given its first operand, are two), in the order first made. |
-| `fn named` | layout.ridgun | 3157 | The function of a name, if the program has it. |
-| `name once` | layout.ridgun | 3162 | — |
-| `entry use` | layout.ridgun | 3168 | How entry e is called, by its row. |
-| `lay env` | layout.ridgun | 3176 | What every function of the program is laid with. |
-| `value entries` | layout.ridgun | 3183 | The second entry of each function reached as a value. |
-| `program words` | layout.ridgun | 3187 | The words of the program: its functions, the entries of those reached as values, and the pool. |
-| `first free` | layout.ridgun | 3195 | The first slot no word of the function has: after its parameters, its places, those that carry lanes and the tables by rows. |
-| `function laid` | layout.ridgun | 3200 | The function of the words of its body: before them the addresses of the data of its parameters, around them the round of a call of itself; and which of its slots are counted and which hold lanes. |
-| `row given` | layout.ridgun | 3210 | The words of the value of a `Let`, and after them the address of its data, where the tensor at place q is read by rows. |
-| `join words` | layout.ridgun | 3216 | The code of a join after the `Block` its jumps leave, which holds what stands before it. |
-| `stop words` | layout.ridgun | 3222 | The end of the program with a text, kept away from the way it mostly runs. |
-| `ChoiceAt` | layout.ridgun | 3226 | A choice as its cases read it: the value, its type, the slot the place of its constructor was read into, the words that read it, and the first slot left. |
-| `WayTested` | layout.ridgun | 3229 | A case with the words before its test, the test, and the first slot left for its body. |
-| `WayLaid` | layout.ridgun | 3232 | A case with its body laid. |
-| `choice begun` | layout.ridgun | 3236 | A choice on the constructor of a block reads its header once, first, into a slot of its own, so `read once` can move that read. A value of a union may be a word, and the test of its constructor says so (`OfUnion`): no header is read first, and each case tells the value by its kind. |
-| `case tested` | layout.ridgun | 3245 | The test of a case, its words from slot n on. |
-| `way ended` | layout.ridgun | 3251 | A case whose body is laid. |
-| `choice closed` | layout.ridgun | 3255 | The ways as one `If` in the other, the last around the words of the rest. |
-| `no way words` | layout.ridgun | 3261 | No case for the rest: M says the cases cover every value. |
-| `call words` | layout.ridgun | 3265 | A call by what is called: a function by its name, an entry of the runtime, the code of a value. |
-| `operation words` | layout.ridgun | 3272 | An operation of M that is no call: a row of the table, on a region or not, or a question and an answer of the machine. |
-| `value words` | layout.ridgun | 3290 | A new value of a constructor or a tuple. |
-| `part read words` | layout.ridgun | 3295 | Part k of a value: of a block, or of the values of a loop, which lie in slots. |
-| `function words` | layout.ridgun | 3301 | A function as a value: the block of the pool for one that takes nothing from around it, else a block of its code and what it takes. |
-| `nest written` | layout.ridgun | 3312 | The nest of a loop as it is planned: what is read once before it, a `Repeat` for each axis around what an element takes, and its outputs closed after it. |
-| `loop ended` | layout.ridgun | 3322 | The words of a loop with its value after them, and the first slot after those of its plan and of the values of its outputs. |
-| `holder words` | layout.ridgun | 3328 | A holder more or less of a value, or of each value of a loop that gives several. |
-| `let go words` | layout.ridgun | 3334 | A value let go; or the block one gave up, which may be none. |
-| `holder gone` | layout.ridgun | 3340 | What letting go of a value is, by what the build knows of its owner. |
-| `Laid` | layout.ridgun | 3347 | How many slots a piece of M takes is known when its words are written, and some take several in a row; so each piece is given the first slot no word has taken and says which is the first after its own. `words then` carries it from one piece to the next and `handed along` through a list, and no join counts. The words of a piece, and the first slot that no word up to there has taken. |
-| `words then` | layout.ridgun | 3350 | The words of one piece, then those of the next, written from the slot the first left. |
+| `mark word` | layout.ridgun | 1187 | The mark of a kept axis as the runtime reads it: 1 gone along by a map, 0 whole in each step. |
+| `range words` | layout.ridgun | 1191 | — |
+| `words of atoms` | layout.ridgun | 1195 | — |
+| `params told` | layout.ridgun | 1199 | The number of parameters of each function, by its name; a function the program does not have has none to say. |
+| `shaped words` | layout.ridgun | 1204 | The tensor given, whose holder it takes, with the axes a type writes: itself when it has them, read in place, else what the entry gives (a new tensor on the same data, or the run stopped). |
+| `number handed` | layout.ridgun | 1216 | A size a type writes, as it is handed to the runtime: an Int, or unit where it writes none. |
+| `axis same` | layout.ridgun | 1222 | Whether axis j of tensor v has the size asked, one more in the answer in slot n + 2; slots n and n + 1 are its own but for the value. |
+| `made words` | layout.ridgun | 1229 | A tensor made: of its elements and its sizes, of zeros, or of one value, at the sizes given. |
+| `tensor of items` | layout.ridgun | 1255 | The tensor of the items of a list: values taken with it, or numbers read at the kind of element. |
+| `HolderChange` | layout.ridgun | 1264 | A value given one more holder, or one less; or its only one let go, as the build knows (`Sole`). |
+| `value counted by` | layout.ridgun | 1267 | The entry that changes the holders of any value. |
+| `holder counted by` | layout.ridgun | 1274 | The one for a value whose type has no value without parts: let go by its one owner, no word of it is read before. |
+| `number counted by` | layout.ridgun | 1281 | The one for an `Int` that its word does not hold, which stands beside the test that found it so. |
+| `region made words` | layout.ridgun | 1424 | A region of tensor t made (16 R16): a tuple of the way of each axis written and its parts, in the frame, given to the entry `region_new` with the kind of the elements. |
+| `way items` | layout.ridgun | 1428 | The items of that tuple: the code of each way, then its parts (a first and a count for a range, an index for a fixed axis). |
+| `way parts laid` | layout.ridgun | 1438 | The parts the runtime is given of an axis: those of the region; of one whose atoms say where the rows lie, that it is given from its first element, whole. |
+| `region row words` | layout.ridgun | 1445 | A row on a region: its places, its tensor (one more holder), the tensor of results stacked at its places (`region_stacked`), an element read, an element written. |
+| `region kind` | layout.ridgun | 1461 | The kind of the elements of the region a row is given first, as its type says (`RegionOf`); a value when it says none, which the entry reads where the tensor lies. |
+| `kind read in place` | layout.ridgun | 1470 | The kind a read of a region of kind el takes, the row giving t: el when t is its element; a value (the entry) when t is a tensor of the axes left whole. |
+| `kind written` | layout.ridgun | 1476 | The kind of the elements of a tensor of results, as its type says. |
+| `region read words` | layout.ridgun | 1484 | An element of a region read: in place for a number (its address, a load of its width, the word as a value); else the entry `region_read`. |
+| `region written words` | layout.ridgun | 1496 | The element at place c of region r written where it lies, as an element written by index: an `Int` held in a word that the kind holds (its word cut to the width of the kind is the same word) is stored at the address the read finds; any other value takes the entry, which writes it or stops with the range of the kind, so the text of each range has one home, the runtime. Slots n + 9 to n + 12 are those of `word held asked`. |
+| `region address` | layout.ridgun | 1517 | The address of place c of region r: c checked an `Int` below the count of the places, then the place on each axis from the last, by the way, first, count and stride the region holds. |
+| `count words` | layout.ridgun | 1291 | One holder less: of a value, or the block a value gave up (none when it had more holders). A holder added or let go, by the kind of the value (`kind count words`): an Int is a block only past 63 bits (a word has its low bit set), so the entry is called only when its low bit is clear; any other counted value calls it. |
+| `kind count words` | layout.ridgun | 1297 | A holder added or let go of the value in a word, of a kind given: an Int calls the entry only when its tag says it is a block; a value of no block calls none. |
+| `block counted` | layout.ridgun | 1318 | The statements given, run where the value v is a block: the low bit of its word, read into slot n, is clear. |
+| `holders called` | layout.ridgun | 1324 | The holders of the atoms lent to a row over `Int`s, whose entry stands aside: each asked of the entry, which tells a word from a block, with no test of its tag here. A test there reads the same operand as the test before it, and a chain of operations on one value would be a chain of tests one decides for the next. |
+| `holder called` | layout.ridgun | 1327 | — |
+| `written words` | layout.ridgun | 1335 | A field of a constructor written in place (`set part`): the value there read, the new one stored in its place, the one read let go. The place is known here, so no index is read or checked, and no entry of the runtime is called: the write costs what a part written into a block made again costs (FR-COMP-037 point 2). The runtime had an entry for it, which read the index and checked it against the parts of the block; with it a `mut` field written in place cost more than the record made anew with `with` once that reused its block (E449), so it is gone. |
+| `dec words` | layout.ridgun | 1342 | One holder less: of a value, or the block a value gave up (none when it had more holders). |
+| `reuse words` | layout.ridgun | 1347 | The block of a value at its last use written with a value of its size (16 R4, R13): the block a value gave up, or a new one when it gave none; the block of a value with one holder, its parts let go first, asked at run time when the build does not know it; then the header, the name and the parts. |
+| `block taken` | layout.ridgun | 1353 | — |
+| `unpack words` | layout.ridgun | 1366 | A value at its last use gives up its block, the parts it names taken by their places (16 R4): the shape of the block gives its parts by number; a list gives up its first item and becomes its rest (`RestTaken`); a tensor gives up no parts (a fault the verifier stops at). |
+| `first given` | layout.ridgun | 1379 | What `RestTaken` is told of the first item of the list: 1 when a place took it, 0 when the entry lets it go. |
+| `given up words` | layout.ridgun | 1386 | The counts of an `Unpack` written out: one holder, each other part let go and the block freed or given to `Reuse`; asked, one test of the count, then that, or a holder more for each part taken and one less for the value, and no block (0). No text, no loop at run time. |
+| `parts untaken` | layout.ridgun | 1396 | The parts counted that no place takes. |
+| `parts counted` | layout.ridgun | 1402 | Each part of a block, by number, read into a slot and given to an entry that adds or takes one holder. |
+| `block given` | layout.ridgun | 1408 | The block of a value of one holder: freed, or given to the place that waits for it. |
+| `no block given` | layout.ridgun | 1412 | No block for the place that waits for one: 0, and `Reuse` takes a new block. |
+| `slot or next` | layout.ridgun | 2707 | — |
+| `atom held` | layout.ridgun | 2711 | How an atom is held, by how each variable is (`iv_held` of the view, or the types of a function): a variable as it was bound; a number a word; unit; any other constant a counted value. |
+| `place type` | layout.ridgun | 2722 | — |
+| `variable types` | layout.ridgun | 2729 | The type of each variable of a function: its parameters, the values of its `Let`s, the parameters of its joins. |
+| `ctor entry` | layout.ridgun | 2981 | The entry of the pool that holds the value of a constructor of no part, or the constant the pool lacks (`pool link`). |
+| `form entry` | layout.ridgun | 2984 | — |
+| `value block` | layout.ridgun | 2989 | The value of a function that takes nothing from around it: one block for the program, as every value of a constructor with no part is. |
+| `value pooled` | layout.ridgun | 2994 | The block of the value of a function that takes nothing from around it, with its number of parameters; none for a function the program does not have. |
+| `pool of` | layout.ridgun | 3000 | ── The pool ── |
+| `pool needs` | layout.ridgun | 3006 | The constants a binding, an end or a test asks of the pool; those of the code under it are asked by the walk. |
+| `atoms named` | layout.ridgun | 3018 | The operands of a right side that its words name: of a comparison with a text the program writes, the other, and that text when its block is read (`text beside`). |
+| `rhs needs` | layout.ridgun | 3034 | What the pool must hold for an operation of M: closures that catch nothing, and constructors with no parts. |
+| `ctor needs` | layout.ridgun | 3027 | What a value of a constructor needs of the pool: nothing when it is a word; with no part its block, which asks for its name; else its name; nothing for one the program does not number, so its name is laid by nothing and refused. |
+| `atom needs` | layout.ridgun | 3064 | — |
+| `test needs` | layout.ridgun | 3076 | — |
+| `pool added` | layout.ridgun | 3088 | The pool with what a need asks for (`pooled`). |
+| `pooled` | layout.ridgun | 3093 | The pool with what a need asks for, and the entry that holds it: the one it has, or a new one (a name holds the text of its constructor; a constructor of no part, its name). The entry comes from the step that adds it, so no lookup after it can miss. |
+| `block pooled` | layout.ridgun | 3120 | The pool with a form or a block of a constructor, or a block of a function, and its entry. Constructors of one name, place and marks have one: an entry is what it holds, whatever asks for it. |
+| `first of pooled` | layout.ridgun | 3127 | — |
+| `pool item` | layout.ridgun | 3130 | — |
+| `value entry` | layout.ridgun | 3138 | The second entry of a function reached as a value (16 R8): it reads what the value took from around it, gives each counted part a holder by the rule of every holder added (`kind count words`: an `Int` only when it is a block), and calls the function in the last place with those parts first. |
+| `kinds of code` | layout.ridgun | 3152 | What the code of a function value says of the places a call fills (03 §7): whether its result is a real, then each parameter it waits for, packed (common/repr). |
+| `part held` | layout.ridgun | 3156 | A part a function value took, read into its slot and given a holder when its type holds a count, by `kind count words` (slot n its scratch). |
+| `part counting` | layout.ridgun | 3162 | The number of a part that may have holders. |
+| `value given up` | layout.ridgun | 3168 | A function value of k parts given up, those that may have holders kept by the places they were read into. |
+| `valued fns` | layout.ridgun | 3174 | The functions a function value is made of, each once with each number of values one takes (a name given whole, and the same name given its first operand, are two), in the order first made. |
+| `fn named` | layout.ridgun | 3180 | The function of a name, if the program has it. |
+| `name once` | layout.ridgun | 3185 | — |
+| `entry use` | layout.ridgun | 3191 | How entry e is called, by its row. |
+| `lay env` | layout.ridgun | 3199 | What every function of the program is laid with. |
+| `value entries` | layout.ridgun | 3206 | The second entry of each function reached as a value. |
+| `program words` | layout.ridgun | 3210 | The words of the program: its functions, the entries of those reached as values, and the pool. |
+| `first free` | layout.ridgun | 3218 | The first slot no word of the function has: after its parameters, its places, those that carry lanes and the tables by rows. |
+| `function laid` | layout.ridgun | 3223 | The function of the words of its body: before them the addresses of the data of its parameters, around them the round of a call of itself; and which of its slots are counted and which hold lanes. |
+| `row given` | layout.ridgun | 3234 | The words of the value of a `Let`, and after them the address of its data, where the tensor at place q is read by rows. |
+| `join words` | layout.ridgun | 3240 | The code of a join after the `Block` its jumps leave, which holds what stands before it. |
+| `stop words` | layout.ridgun | 3246 | The end of the program with a text, kept away from the way it mostly runs. |
+| `ChoiceAt` | layout.ridgun | 3250 | A choice as its cases read it: the value, its type, the slot the place of its constructor was read into, the words that read it, and the first slot left. |
+| `WayTested` | layout.ridgun | 3253 | A case with the words before its test, the test, and the first slot left for its body. |
+| `WayLaid` | layout.ridgun | 3256 | A case with its body laid. |
+| `choice begun` | layout.ridgun | 3260 | A choice on the constructor of a block reads its header once, first, into a slot of its own, so `read once` can move that read. A value of a union may be a word, and the test of its constructor says so (`OfUnion`): no header is read first, and each case tells the value by its kind. |
+| `case tested` | layout.ridgun | 3269 | The test of a case, its words from slot n on. |
+| `way ended` | layout.ridgun | 3275 | A case whose body is laid. |
+| `choice closed` | layout.ridgun | 3279 | The ways as one `If` in the other, the last around the words of the rest. |
+| `no way words` | layout.ridgun | 3285 | No case for the rest: M says the cases cover every value. |
+| `call words` | layout.ridgun | 3289 | A call by what is called: a function by its name, an entry of the runtime, the code of a value. |
+| `operation words` | layout.ridgun | 3296 | An operation of M that is no call: a row of the table, on a region or not, or a question and an answer of the machine. |
+| `value words` | layout.ridgun | 3314 | A new value of a constructor or a tuple. |
+| `part read words` | layout.ridgun | 3319 | Part k of a value: of a block, or of the values of a loop, which lie in slots. |
+| `function words` | layout.ridgun | 3325 | A function as a value: the block of the pool for one that takes nothing from around it, else a block of its code and what it takes. |
+| `nest written` | layout.ridgun | 3336 | The nest of a loop as it is planned: what is read once before it, a `Repeat` for each axis around what an element takes, and its outputs closed after it. |
+| `loop ended` | layout.ridgun | 3346 | The words of a loop with its value after them, and the first slot after those of its plan and of the values of its outputs. |
+| `holder words` | layout.ridgun | 3352 | A holder more or less of a value, or of each value of a loop that gives several. |
+| `let go words` | layout.ridgun | 3358 | A value let go; or the block one gave up, which may be none. |
+| `holder gone` | layout.ridgun | 3364 | What letting go of a value is, by what the build knows of its owner. |
+| `Laid` | layout.ridgun | 3371 | How many slots a piece of M takes is known when its words are written, and some take several in a row; so each piece is given the first slot no word has taken and says which is the first after its own. `words then` carries it from one piece to the next and `handed along` through a list, and no join counts. The words of a piece, and the first slot that no word up to there has taken. |
+| `words then` | layout.ridgun | 3374 | The words of one piece, then those of the next, written from the slot the first left. |
 | `lifted of` | layout.ridgun | 182 | — |
 | `left of` | layout.ridgun | 185 | — |
 
@@ -269,119 +271,119 @@ Not chosen: a description of values in each back end (the fault of ADR-0032); a 
 
 | Function or type | File | Line | What it does |
 |---|---|---|---|
-| `Nest` | layout.ridgun | 1558 | The plan of the slots of a loop, from the first it may take: the sizes of the axes, their indices, the index of the element in the space, the count of the elements, four for words between two operations, for each step its value, the address of its tensor and its count, six for each output, one for each number, for each step and output its place before the nest (`place slot`) and at each level (`level slot`), the slots its labels are numbered by; then the order of its axes from the outermost and where each output writes (`level words`, `read reach`). |
-| `nest planned` | layout.ridgun | 1568 | — |
-| `loop axes order` | layout.ridgun | 1575 | The order the axes of a loop are gone over in from the outermost: the one stage 8 wrote, else the order of the space. |
-| `out to of` | layout.ridgun | 1580 | Where an output writes. |
-| `block of out` | layout.ridgun | 1584 | What an output writes: a new tensor, a block taken, a tensor where it lies, or a number. |
-| `size slot` | layout.ridgun | 1587 | — |
-| `index slot` | layout.ridgun | 1590 | — |
-| `flat slot` | layout.ridgun | 1593 | — |
-| `total slot` | layout.ridgun | 1596 | — |
-| `scratch slot` | layout.ridgun | 1599 | — |
-| `value slot` | layout.ridgun | 1602 | A slot of a template that takes a value: a hole, or the rest. |
-| `data slot` | layout.ridgun | 1605 | — |
-| `count slot` | layout.ridgun | 1608 | — |
-| `out slot` | layout.ridgun | 1628 | — |
-| type `OutRole` | layout.ridgun | 1614 | What a slot of output j of a loop holds: the value it gives (the tensor made or renewed, or the value of a fold so far); the address its elements are written at; the offset of its place; the tensor made apart, to be copied back; the elements of the tensor asked; whether a copy was made. |
-| `out roles` | layout.ridgun | 1616 | — |
-| `role number` | layout.ridgun | 1619 | — |
-| `atom slot` | layout.ridgun | 1631 | — |
-| `labels start` | layout.ridgun | 1645 | — |
-| `level slot` | layout.ridgun | 1642 | The place of the tensor of user u at level p of the nest (16 R14): the place before the nest plus, for each level up to p whose index the place goes along, that index times its step. |
-| `loop label` | layout.ridgun | 1648 | — |
-| `nest next` | layout.ridgun | 1651 | — |
-| `place slot` | layout.ridgun | 1637 | Slot e of the place of user u of a loop (a step or an output): its base, then a stride for each index of the space. |
-| `loop atom kinds` | layout.ridgun | 1656 | The numbers a loop reads, each with the kind it is read at: an operand of a row at the kind of the row, a place or a width from an `Int`, the value of an output at the kind of its elements. |
-| `step kinds` | layout.ridgun | 1662 | — |
-| `out kinds` | layout.ridgun | 1668 | — |
-| `mout kinds` | layout.ridgun | 1671 | — |
-| `place kinds` | layout.ridgun | 1676 | — |
-| `arg kinds` | layout.ridgun | 1682 | — |
-| `index kind` | layout.ridgun | 1688 | A place given by a value, and a width taken of a number, read an `Int`. |
-| `bytes of element` | layout.ridgun | 1691 | — |
-| `space words` | layout.ridgun | 1699 | The sizes of the axes of the space and the count of its elements; a tensor whose axes go over the space has as many as the letters. |
-| `size word` | layout.ridgun | 1707 | The number an `Int` of the loop holds, into slot d. |
-| `shape words` | layout.ridgun | 1716 | What a `Shape` asks, read where the tensor lies (R14): the size of an axis, or the count of the elements, as an `Int`; or the sizes it is given checked, the run stopped unless the tensor has as many axes and of those sizes, or has one axis that is whole rows of them (`sizes checked`). |
-| `range within` | layout.ridgun | 1729 | The c places from place a, in slots n + 2 and n + 3, inside the size in slot n + 1 (slot n + 4 their end): the run stops with the message of an index outside the tensor when a or c is below 0 or their end is past the size. Each is an `Int` of 62 bits, so the end does not wrap. |
-| `axes held` | layout.ridgun | 1738 | As many axes as sizes, each of the size asked of it. |
-| `axis held` | layout.ridgun | 1743 | The size asked of one axis checked; nothing for an axis of which none is asked. |
-| `size held` | layout.ridgun | 1748 | Axis j of tensor v has the size the `Int` x holds; slots n to n + 2 are its own. |
-| `int tagged` | layout.ridgun | 1752 | The number in slot s as an `Int`, into the slot of the value when one reads it. |
-| `data address` | layout.ridgun | 1757 | The address of the first element of numeric tensor v, into slot d; s is a slot of its own. |
-| `elements counted` | layout.ridgun | 1762 | The number of elements of numeric tensor v, into slot c, read in place: the length of the data of a tensor of words, the product of the sizes of the axes of a packed one. |
-| `axes count` | layout.ridgun | 1778 | The number of axes of numeric tensor v, into slot r; s is a slot of its own. |
-| `start of places` | layout.ridgun | 1785 | The address of the first item of a list, or of the first element of a tensor, into slot d; slot d + 1 is its own. |
-| `axis length` | layout.ridgun | 1791 | The size of an axis of v into slot z: the count of the items of a list, or the size the tensor keeps. Slot z + 1 is its own. |
-| `axis size` | layout.ridgun | 1796 | The size of axis a of numeric tensor v, into slot z; s is a slot of its own. |
-| `differ unless` | layout.ridgun | 1800 | The run stops with the message of tensors of other axes when the condition does not hold. |
-| `steps before` | layout.ridgun | 1803 | — |
-| `step before` | layout.ridgun | 1808 | Before the loop, for each tensor a step reads: the address of its first element, its place when it is read at axes (`place laid`), and the count of its elements when a value gives the place. |
-| `place laid` | layout.ridgun | 1830 | The place of a tensor read or written at axes, before the loop: its base and the stride of each index of the space, from the last axis, by its own strides. |
-| `distance laid` | layout.ridgun | 1838 | One axis of such a place: the whole of an index adds the distance of the axis to that index; a part from a first adds the first times the distance to the base and the distance to the index; a fixed index adds the index times the distance to the base; then the distance grows by the size of the axis. |
-| `place counted` | layout.ridgun | 1818 | The count of the elements of tensor v into slot c, which bounds a place a value gives. |
-| `atoms before` | layout.ridgun | 1854 | The word of each number at the kind it is read at, asked of the runtime once. |
-| `number read` | layout.ridgun | 1861 | The word of number a at element kind el into slot d: a real held in its bits is its word at the kind of the reals; any other is asked of the entry of the kind. |
-| `outs before` | layout.ridgun | 1866 | — |
-| `out before` | layout.ridgun | 1875 | An output made: a new tensor at the element, of the axes of the tensor of the sizes of the space the loop reads (`shape source`), or at axes, each the size of the index of the space it is the whole of (`sized words`), its elements the zeros the runtime makes it of, the start of a sum it folds; the block of a tensor read for the last time, when it has one holder, else a new tensor and that one holder less; the tensor written, or one made apart (`Into`); the start of one number. A new tensor that folds by an operation that does not start at zero is refused (`zero start`). |
-| `zero start` | layout.ridgun | 1903 | Whether the elements of a new tensor, zeros, are the start of what it folds. |
-| `sized words` | layout.ridgun | 1911 | A new tensor of a loop at axes, each the whole of an index of the space: the sizes of those indices, as `Int`s, a tuple in the frame given to the entry `tensor_sized`; the slots of its place hold the sizes until the place is laid. |
-| `size tagged` | layout.ridgun | 1920 | The size of the index an axis of a new tensor is the whole of, as an `Int`; an axis that is a part or fixed is a fault. |
-| `into before` | layout.ridgun | 1930 | A tensor written where its elements lie: its axes checked, its first element; made apart, and copied back after the loop, when it is one of the tensors the loop reads at other places (its guards): always when it is itself one, else when the run finds it is the same block as one. The slot of the copy is set on every path (unit when no copy is made), as L wants of every slot read. |
-| `kept unless written` | layout.ridgun | 1951 | The elements of the tensor written that the loop does not write, copied into the tensor made apart before the loop: none when its place writes every element (at the element, or each axis the whole of an index), else all (`copy apart`). |
-| `fold start` | layout.ridgun | 1959 | The start of a fold: 0 for a sum; for the smallest the largest number of its kind, for the largest the smallest, so the first element takes its place. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. |
-| `flat words` | layout.ridgun | 1972 | The index of the element in the space: the indices of its axes in order, by Horner. |
-| `axis loop` | layout.ridgun | 1980 | One axis gone over: its index from 0 to its size, the inner words at each. |
-| `step within` | layout.ridgun | 2115 | A step at one element: an element read at its place, a step from the address of the data of its tensor by the index of the element (`element place`), saying it is not the block the loop makes (`read reach`); a row of the table at its kind; a width taken. |
-| `steps at level` | layout.ridgun | 1991 | The steps that stand at level p of the nest: a read at the level of the deepest index its place goes along, where no write of the loop can reach its block (`read level`); every other step innermost. |
-| `step at level` | layout.ridgun | 1994 | One step, when it stands at level p. |
-| `read level` | layout.ridgun | 2002 | The level a step stands at (16 R14): the deepest level whose index the place of a read at axes goes along (the outermost when none does), when every output writes a block the read is known not to be (`write misses`); the innermost for every other step, and for a read at the element or at a value. Not chosen: every read innermost (a_ik read again at each j, FINDINGS E529); a read moved before a loop whose output may be its block (a wrong value). |
-| `write misses` | layout.ridgun | 2013 | Whether no write of an output reaches the block of tensor s: a new tensor (nobody else holds it), one number (no block), the block of another tensor taken at its last use (it has one holder or a new block is made), a tensor written where it lies and made apart from s first (the guard of stage 8). |
-| `deepest level` | layout.ridgun | 2021 | The deepest level of the nest whose index is one of ks, when one is. |
-| `level deeper` | layout.ridgun | 2024 | One level of the fold of `deepest level`. |
-| `level or first` | layout.ridgun | 2030 | A level found, else the outermost. |
-| `level laid` | layout.ridgun | 2037 | Level p of the nest, that of index a, around the words inside it: the places it steps are set before its loop and moved at the end of each turn (`place stepped`), so a turn computes none of them again. |
-| `step added` | layout.ridgun | 2045 | Slot q goes on by what slot s holds. |
-| `place stepped` | layout.ridgun | 2049 | Whether the place of a user goes along index a by a step that is not the number 1. |
-| `level words` | layout.ridgun | 2054 | The words at the start of a turn of level p of the nest, that of index a: the place of every tensor whose last axis goes along the index of p (`level place`), then the reads that stand there. |
-| `step before inner` | layout.ridgun | 2060 | A step that stands at level p, for a level before the innermost (the innermost has its steps in the words inside). |
-| `place users` | layout.ridgun | 2068 | Each user of a place at axes: the steps that read at axes, and the new tensors and the tensors written where they lie (a block taken at its last use is written at the element). |
-| `step axes` | layout.ridgun | 2074 | The place at axes of a step that reads at axes. |
-| `out axes` | layout.ridgun | 2079 | The place at axes of a new tensor or of a tensor written where it lies. |
-| `level place` | layout.ridgun | 2087 | The place of user u at level p, that of index a, when the place goes along the index of p: the place at the level before that it goes along (its first element when none), plus the index, times its step unless the step is the number 1 (`goes by one`). Not chosen: the whole place summed again at every element (one product for each index of each read, at the innermost level); a step carried as a word in the state of the loop (FINDINGS E529). |
-| `level from` | layout.ridgun | 2094 | The place of user u as the levels before p leave it. |
-| `index before` | layout.ridgun | 2097 | The indices of the place at levels before p. |
-| `goes by one` | layout.ridgun | 2104 | Whether index a moves a place by one element: the last axis of the tensor is the whole or a part of a, and no other axis goes along a (16 R14: the step of the last axis is the number 1, a constant, for every tensor). |
-| `step operand` | layout.ridgun | 2132 | The value a width is taken of: a step, or a number read as an `Int`. |
-| `arg operand` | layout.ridgun | 2135 | — |
-| `indices taken` | layout.ridgun | 2212 | The indices of the space a place reads, one for each axis that is the whole or a part of one. |
-| `element place` | layout.ridgun | 2148 | The place of an element in the tensor of user u, in elements from the first of its data: at axes the place at the deepest level whose index it goes along, its first element when it goes along none; at the element the index in the space; or the value given. |
-| `level operand` | layout.ridgun | 2155 | The place of user u at a level of the nest; before every level, its first element. |
-| `value place checked` | layout.ridgun | 2162 | A place a value gives is below the count of the tensor in slot c (point 10); every other place is inside the sizes of its tensor. |
-| `output over` | layout.ridgun | 2171 | The output that writes the element of tensor s read at a place, and where it writes: the build knows the block it writes to be that of s (`block known`), and it writes it at that very element (`one place`). Read at the address and the place of the output, the two are one address to every generator, and nobody asks at run time whether they overlap (R9). |
-| `over at` | layout.ridgun | 2174 | — |
-| `read reach` | layout.ridgun | 2180 | The blocks the reads of a loop may be (16 R9): none of the blocks the loop makes, when it makes one. |
-| `out reach` | layout.ridgun | 2184 | The block output j writes: the one the loop makes, which nobody else holds, for a new tensor; any for every other output. |
-| `outs missed` | layout.ridgun | 2191 | The outputs of a loop that write a block, each with its place in the loop, that the function given keeps: by the slots of their addresses. |
-| `blocks apart` | layout.ridgun | 2198 | Whether two outputs of one loop write two blocks: a new tensor is no other's; of two tensors, where they are two and one of the outputs misses the tensor of the other. |
-| `tensor written` | layout.ridgun | 2204 | The tensor whose block an output writes, when it is not a new one. |
-| `width cut` | layout.ridgun | 2216 | A word cut to the width of a kind of integer, and widened again by its sign (point 13). |
-| `outs within` | layout.ridgun | 2224 | — |
-| `out within` | layout.ridgun | 2229 | An output at one element: written at the element or where its place says, the element there folded with the value when the place lacks an index (`out folded`), or one number folded. |
-| `out folded` | layout.ridgun | 2248 | The element of an output at its place read, folded with the value, and written back, both in the block the loop makes for a new tensor (scratch 3 holds it; `fold words` compares in scratch 2). |
-| `out stored` | layout.ridgun | 2240 | The value of output j written at its place, a step of elements from the address of the block written, in the block the loop makes for a new tensor (`out reach`). |
-| `fold words` | layout.ridgun | 2258 | A sum at the kind of the fold; the smallest and the largest compared at it, signed (point 11). |
-| `out closed` | layout.ridgun | 2269 | After the loop: a tensor made apart copied where it was asked and let go; one number a value, 0 when the smallest or the largest of no element. |
-| `copy back` | layout.ridgun | 2284 | The elements of the tensor made apart written into the tensor asked, in order (`elements moved`, copy j); then the tensor made apart let go |
-| `copy apart` | layout.ridgun | 2291 | The elements of the tensor asked written into the tensor made apart, before the loop (`elements moved`, copy `ns_outs` + j). |
-| `elements moved` | layout.ridgun | 2298 | Each element of a tensor copied from the block of one slot to that of another, in order; copy m reads the count in its own slots after the nest and numbers its two labels from them. |
-| `copy slots` | layout.ridgun | 2315 | The slots of the copy back of one output: the form of the tensor asked and the four of its count. |
-| `loop result` | layout.ridgun | 2322 | The value of the loop: that of the one output that gives a value, or the values of the outputs that give one, each in its slot of the place of the loop (`loop group`); a write gives none (`out lasts`, M), and a loop of writes only is unit. Stage 8 binds the parts in the same order (`loop bound`). |
-| `outputs set` | layout.ridgun | 2332 | The values of a loop set in the slots of its place, one after the other; none for a place nobody reads. |
-| `group part words` | layout.ridgun | 2338 | Part k of the values of a loop: the word in slot k of its place, read as a part of a tuple is (one holder more when the part may change). Anything else read there is a fault of stage 9. |
-| `group given up` | layout.ridgun | 2345 | The values of a loop give up their holders: the parts taken keep theirs, each other part loses one. The place has one holder (stage 8 reads it only by its parts) and no block, so none is given to the value made next. |
-| `counted places` | layout.ridgun | 2351 | The values of a loop that may have holders: those that are no real. |
-| `group counted` | layout.ridgun | 2355 | A holder added or let go of each value of a loop, as of each part of a tuple. |
+| `Nest` | layout.ridgun | 1559 | The plan of the slots of a loop, from the first it may take: the sizes of the axes, their indices, the index of the element in the space, the count of the elements, four for words between two operations, for each step its value, the address of its tensor and its count, six for each output, one for each number, for each step and output its place before the nest (`place slot`) and at each level (`level slot`), the slots its labels are numbered by; then the order of its axes from the outermost and where each output writes (`level words`, `read reach`). |
+| `nest planned` | layout.ridgun | 1569 | — |
+| `loop axes order` | layout.ridgun | 1576 | The order the axes of a loop are gone over in from the outermost: the one stage 8 wrote, else the order of the space. |
+| `out to of` | layout.ridgun | 1581 | Where an output writes. |
+| `block of out` | layout.ridgun | 1585 | What an output writes: a new tensor, a block taken, a tensor where it lies, or a number. |
+| `size slot` | layout.ridgun | 1588 | — |
+| `index slot` | layout.ridgun | 1591 | — |
+| `flat slot` | layout.ridgun | 1594 | — |
+| `total slot` | layout.ridgun | 1597 | — |
+| `scratch slot` | layout.ridgun | 1600 | — |
+| `value slot` | layout.ridgun | 1603 | A slot of a template that takes a value: a hole, or the rest. |
+| `data slot` | layout.ridgun | 1606 | — |
+| `count slot` | layout.ridgun | 1609 | — |
+| `out slot` | layout.ridgun | 1629 | — |
+| type `OutRole` | layout.ridgun | 1615 | What a slot of output j of a loop holds: the value it gives (the tensor made or renewed, or the value of a fold so far); the address its elements are written at; the offset of its place; the tensor made apart, to be copied back; the elements of the tensor asked; whether a copy was made. |
+| `out roles` | layout.ridgun | 1617 | — |
+| `role number` | layout.ridgun | 1620 | — |
+| `atom slot` | layout.ridgun | 1632 | — |
+| `labels start` | layout.ridgun | 1646 | — |
+| `level slot` | layout.ridgun | 1643 | The place of the tensor of user u at level p of the nest (16 R14): the place before the nest plus, for each level up to p whose index the place goes along, that index times its step. |
+| `loop label` | layout.ridgun | 1649 | — |
+| `nest next` | layout.ridgun | 1652 | — |
+| `place slot` | layout.ridgun | 1638 | Slot e of the place of user u of a loop (a step or an output): its base, then a stride for each index of the space. |
+| `loop atom kinds` | layout.ridgun | 1657 | The numbers a loop reads, each with the kind it is read at: an operand of a row at the kind of the row, a place or a width from an `Int`, the value of an output at the kind of its elements. |
+| `step kinds` | layout.ridgun | 1663 | — |
+| `out kinds` | layout.ridgun | 1669 | — |
+| `mout kinds` | layout.ridgun | 1672 | — |
+| `place kinds` | layout.ridgun | 1677 | — |
+| `arg kinds` | layout.ridgun | 1683 | — |
+| `index kind` | layout.ridgun | 1689 | A place given by a value, and a width taken of a number, read an `Int`. |
+| `bytes of element` | layout.ridgun | 1692 | — |
+| `space words` | layout.ridgun | 1700 | The sizes of the axes of the space and the count of its elements; a tensor whose axes go over the space has as many as the letters. |
+| `size word` | layout.ridgun | 1708 | The number an `Int` of the loop holds, into slot d. |
+| `shape words` | layout.ridgun | 1718 | What a `Shape` asks, read where the tensor lies (R14): the size of an axis, or the count of the elements, as an `Int`; or the sizes it is given checked, the run stopped unless the tensor has as many axes and of those sizes, or has one axis that is whole rows of them (`sizes checked`). |
+| `range within` | layout.ridgun | 1731 | The c places from place a, in slots n + 2 and n + 3, inside the size in slot n + 1 (slot n + 4 their end): the run stops with the message of an index outside the tensor when a or c is below 0 or their end is past the size. Each is an `Int` of 62 bits, so the end does not wrap. |
+| `axes held` | layout.ridgun | 1740 | As many axes as sizes, each of the size asked of it. |
+| `axis held` | layout.ridgun | 1745 | The size asked of one axis checked; nothing for an axis of which none is asked. |
+| `size held` | layout.ridgun | 1750 | Axis j of tensor v has the size the `Int` x holds; slots n to n + 2 are its own. |
+| `int tagged` | layout.ridgun | 1754 | The number in slot s as an `Int`, into the slot of the value when one reads it. |
+| `data address` | layout.ridgun | 1759 | The address of the first element of numeric tensor v, into slot d; s is a slot of its own. |
+| `elements counted` | layout.ridgun | 1764 | The number of elements of numeric tensor v, into slot c, read in place: the length of the data of a tensor of words, the product of the sizes of the axes of a packed one. |
+| `axes count` | layout.ridgun | 1780 | The number of axes of numeric tensor v, into slot r; s is a slot of its own. |
+| `start of places` | layout.ridgun | 1787 | The address of the first item of a list, or of the first element of a tensor, into slot d; slot d + 1 is its own. |
+| `axis length` | layout.ridgun | 1793 | The size of an axis of v into slot z: the count of the items of a list, or the size the tensor keeps. Slot z + 1 is its own. |
+| `axis size` | layout.ridgun | 1798 | The size of axis a of numeric tensor v, into slot z; s is a slot of its own. |
+| `differ unless` | layout.ridgun | 1802 | The run stops with the message of tensors of other axes when the condition does not hold. |
+| `steps before` | layout.ridgun | 1805 | — |
+| `step before` | layout.ridgun | 1810 | Before the loop, for each tensor a step reads: the address of its first element, its place when it is read at axes (`place laid`), and the count of its elements when a value gives the place. |
+| `place laid` | layout.ridgun | 1832 | The place of a tensor read or written at axes, before the loop: its base and the stride of each index of the space, from the last axis, by its own strides. |
+| `distance laid` | layout.ridgun | 1840 | One axis of such a place: the whole of an index adds the distance of the axis to that index; a part from a first adds the first times the distance to the base and the distance to the index; a fixed index adds the index times the distance to the base; then the distance grows by the size of the axis. |
+| `place counted` | layout.ridgun | 1820 | The count of the elements of tensor v into slot c, which bounds a place a value gives. |
+| `atoms before` | layout.ridgun | 1856 | The word of each number at the kind it is read at, asked of the runtime once. |
+| `number read` | layout.ridgun | 1863 | The word of number a at element kind el into slot d: a real held in its bits is its word at the kind of the reals; any other is asked of the entry of the kind. |
+| `outs before` | layout.ridgun | 1868 | — |
+| `out before` | layout.ridgun | 1877 | An output made: a new tensor at the element, of the axes of the tensor of the sizes of the space the loop reads (`shape source`), or at axes, each the size of the index of the space it is the whole of (`sized words`), its elements the zeros the runtime makes it of, the start of a sum it folds; the block of a tensor read for the last time, when it has one holder, else a new tensor and that one holder less; the tensor written, or one made apart (`Into`); the start of one number. A new tensor that folds by an operation that does not start at zero is refused (`zero start`). |
+| `zero start` | layout.ridgun | 1905 | Whether the elements of a new tensor, zeros, are the start of what it folds. |
+| `sized words` | layout.ridgun | 1913 | A new tensor of a loop at axes, each the whole of an index of the space: the sizes of those indices, as `Int`s, a tuple in the frame given to the entry `tensor_sized`; the slots of its place hold the sizes until the place is laid. |
+| `size tagged` | layout.ridgun | 1922 | The size of the index an axis of a new tensor is the whole of, as an `Int`; an axis that is a part or fixed is a fault. |
+| `into before` | layout.ridgun | 1932 | A tensor written where its elements lie: its axes checked, its first element; made apart, and copied back after the loop, when it is one of the tensors the loop reads at other places (its guards): always when it is itself one, else when the run finds it is the same block as one. The slot of the copy is set on every path (unit when no copy is made), as L wants of every slot read. |
+| `kept unless written` | layout.ridgun | 1953 | The elements of the tensor written that the loop does not write, copied into the tensor made apart before the loop: none when its place writes every element (at the element, or each axis the whole of an index), else all (`copy apart`). |
+| `fold start` | layout.ridgun | 1961 | The start of a fold: 0 for a sum; for the smallest the largest number of its kind, for the largest the smallest, so the first element takes its place. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. Elements that have holders fold to none. |
+| `flat words` | layout.ridgun | 1974 | The index of the element in the space: the indices of its axes in order, by Horner. |
+| `axis loop` | layout.ridgun | 1982 | One axis gone over: its index from 0 to its size, the inner words at each. |
+| `step within` | layout.ridgun | 2117 | A step at one element: an element read at its place, a step from the address of the data of its tensor by the index of the element (`element place`), saying it is not the block the loop makes (`read reach`); a row of the table at its kind; a width taken. |
+| `steps at level` | layout.ridgun | 1993 | The steps that stand at level p of the nest: a read at the level of the deepest index its place goes along, where no write of the loop can reach its block (`read level`); every other step innermost. |
+| `step at level` | layout.ridgun | 1996 | One step, when it stands at level p. |
+| `read level` | layout.ridgun | 2004 | The level a step stands at (16 R14): the deepest level whose index the place of a read at axes goes along (the outermost when none does), when every output writes a block the read is known not to be (`write misses`); the innermost for every other step, and for a read at the element or at a value. Not chosen: every read innermost (a_ik read again at each j, FINDINGS E529); a read moved before a loop whose output may be its block (a wrong value). |
+| `write misses` | layout.ridgun | 2015 | Whether no write of an output reaches the block of tensor s: a new tensor (nobody else holds it), one number (no block), the block of another tensor taken at its last use (it has one holder or a new block is made), a tensor written where it lies and made apart from s first (the guard of stage 8). |
+| `deepest level` | layout.ridgun | 2023 | The deepest level of the nest whose index is one of ks, when one is. |
+| `level deeper` | layout.ridgun | 2026 | One level of the fold of `deepest level`. |
+| `level or first` | layout.ridgun | 2032 | A level found, else the outermost. |
+| `level laid` | layout.ridgun | 2039 | Level p of the nest, that of index a, around the words inside it: the places it steps are set before its loop and moved at the end of each turn (`place stepped`), so a turn computes none of them again. |
+| `step added` | layout.ridgun | 2047 | Slot q goes on by what slot s holds. |
+| `place stepped` | layout.ridgun | 2051 | Whether the place of a user goes along index a by a step that is not the number 1. |
+| `level words` | layout.ridgun | 2056 | The words at the start of a turn of level p of the nest, that of index a: the place of every tensor whose last axis goes along the index of p (`level place`), then the reads that stand there. |
+| `step before inner` | layout.ridgun | 2062 | A step that stands at level p, for a level before the innermost (the innermost has its steps in the words inside). |
+| `place users` | layout.ridgun | 2070 | Each user of a place at axes: the steps that read at axes, and the new tensors and the tensors written where they lie (a block taken at its last use is written at the element). |
+| `step axes` | layout.ridgun | 2076 | The place at axes of a step that reads at axes. |
+| `out axes` | layout.ridgun | 2081 | The place at axes of a new tensor or of a tensor written where it lies. |
+| `level place` | layout.ridgun | 2089 | The place of user u at level p, that of index a, when the place goes along the index of p: the place at the level before that it goes along (its first element when none), plus the index, times its step unless the step is the number 1 (`goes by one`). Not chosen: the whole place summed again at every element (one product for each index of each read, at the innermost level); a step carried as a word in the state of the loop (FINDINGS E529). |
+| `level from` | layout.ridgun | 2096 | The place of user u as the levels before p leave it. |
+| `index before` | layout.ridgun | 2099 | The indices of the place at levels before p. |
+| `goes by one` | layout.ridgun | 2106 | Whether index a moves a place by one element: the last axis of the tensor is the whole or a part of a, and no other axis goes along a (16 R14: the step of the last axis is the number 1, a constant, for every tensor). |
+| `step operand` | layout.ridgun | 2134 | The value a width is taken of: a step, or a number read as an `Int`. |
+| `arg operand` | layout.ridgun | 2137 | — |
+| `indices taken` | layout.ridgun | 2214 | The indices of the space a place reads, one for each axis that is the whole or a part of one. |
+| `element place` | layout.ridgun | 2150 | The place of an element in the tensor of user u, in elements from the first of its data: at axes the place at the deepest level whose index it goes along, its first element when it goes along none; at the element the index in the space; or the value given. |
+| `level operand` | layout.ridgun | 2157 | The place of user u at a level of the nest; before every level, its first element. |
+| `value place checked` | layout.ridgun | 2164 | A place a value gives is below the count of the tensor in slot c (point 10); every other place is inside the sizes of its tensor. |
+| `output over` | layout.ridgun | 2173 | The output that writes the element of tensor s read at a place, and where it writes: the build knows the block it writes to be that of s (`block known`), and it writes it at that very element (`one place`). Read at the address and the place of the output, the two are one address to every generator, and nobody asks at run time whether they overlap (R9). |
+| `over at` | layout.ridgun | 2176 | — |
+| `read reach` | layout.ridgun | 2182 | The blocks the reads of a loop may be (16 R9): none of the blocks the loop makes, when it makes one. |
+| `out reach` | layout.ridgun | 2186 | The block output j writes: the one the loop makes, which nobody else holds, for a new tensor; any for every other output. |
+| `outs missed` | layout.ridgun | 2193 | The outputs of a loop that write a block, each with its place in the loop, that the function given keeps: by the slots of their addresses. |
+| `blocks apart` | layout.ridgun | 2200 | Whether two outputs of one loop write two blocks: a new tensor is no other's; of two tensors, where they are two and one of the outputs misses the tensor of the other. |
+| `tensor written` | layout.ridgun | 2206 | The tensor whose block an output writes, when it is not a new one. |
+| `width cut` | layout.ridgun | 2218 | A word cut to the width of a kind of integer, and widened again by its sign (point 13). |
+| `outs within` | layout.ridgun | 2226 | — |
+| `out within` | layout.ridgun | 2231 | An output at one element: written at the element or where its place says, the element there folded with the value when the place lacks an index (`out folded`), or one number folded. |
+| `out folded` | layout.ridgun | 2250 | The element of an output at its place read, folded with the value, and written back, both in the block the loop makes for a new tensor (scratch 3 holds it; `fold words` compares in scratch 2). |
+| `out stored` | layout.ridgun | 2242 | The value of output j written at its place, a step of elements from the address of the block written, in the block the loop makes for a new tensor (`out reach`). |
+| `fold words` | layout.ridgun | 2260 | A sum at the kind of the fold; the smallest and the largest compared at it, signed (point 11). |
+| `out closed` | layout.ridgun | 2271 | After the loop: a tensor made apart copied where it was asked and let go; one number a value, 0 when the smallest or the largest of no element. |
+| `copy back` | layout.ridgun | 2286 | The elements of the tensor made apart written into the tensor asked, in order (`elements moved`, copy j); then the tensor made apart let go |
+| `copy apart` | layout.ridgun | 2293 | The elements of the tensor asked written into the tensor made apart, before the loop (`elements moved`, copy `ns_outs` + j). |
+| `elements moved` | layout.ridgun | 2300 | Each element of a tensor copied from the block of one slot to that of another, in order; copy m reads the count in its own slots after the nest and numbers its two labels from them. |
+| `copy slots` | layout.ridgun | 2317 | The slots of the copy back of one output: the form of the tensor asked and the four of its count. |
+| `loop result` | layout.ridgun | 2324 | The value of the loop: that of the one output that gives a value, or the values of the outputs that give one, each in its slot of the place of the loop (`loop group`); a write gives none (`out lasts`, M), and a loop of writes only is unit. Stage 8 binds the parts in the same order (`loop bound`). |
+| `outputs set` | layout.ridgun | 2334 | The values of a loop set in the slots of its place, one after the other; none for a place nobody reads. |
+| `group part words` | layout.ridgun | 2340 | Part k of the values of a loop: the word in slot k of its place, read as a part of a tuple is (one holder more when the part may change). Anything else read there is a fault of stage 9. |
+| `group given up` | layout.ridgun | 2347 | The values of a loop give up their holders: the parts taken keep theirs, each other part loses one. The place has one holder (stage 8 reads it only by its parts) and no block, so none is given to the value made next. |
+| `counted places` | layout.ridgun | 2353 | The values of a loop that may have holders: those that are no real. |
+| `group counted` | layout.ridgun | 2357 | A holder added or let go of each value of a loop, as of each part of a tuple. |
 
 ## An operator on words by the table of scalar operations
 
@@ -389,55 +391,55 @@ Not chosen: a description of values in each back end (the fault of ADR-0032); a 
 
 | Function or type | File | Line | What it does |
 |---|---|---|---|
-| `prim words` | layout.ridgun | 2374 | A row read from the record of the calling thread is that word, with no entry; every other row by `row words`. |
-| `text written` | layout.ridgun | 2388 | What row k asks of a text the program does not write and one it writes, when that is whether they are the same or whether they are not: which of the two is asked, the text written and the other. |
-| `beside written` | layout.ridgun | 2395 | Of the two operands of a comparison, the text written, on either side, and the other. |
-| `piece placed` | layout.ridgun | 2403 | The result v of a piece put at place i of the block b of the results, a list made whole (16 R15): the address of the first place, then i, which is held in a word as every index of a block is. The place keeps the holder that comes with the value (`OperandStored`). |
-| `lanes words` | layout.ridgun | 2520 | Into the slot of the value, which holds the lanes of type t. A read of a tensor is the address of its data with the number of the first element of its row (`data at`, `row stride` in elements), the row checked below the count of rows unless both are numbers that hold the check, so the generator reads the row as a step of elements from one pointer (16 R14); a write (`LanesWritten`) stores the lanes of its group at the address of the first element of its row, its value unit; a look-up is at the address of the first element, with the count of the elements, which the generator checks each place against. An operand that holds lanes is its slot; an `Int` is the word of the kind of the lanes, the same in every lane (`lane word`). |
-| `row offset` | layout.ridgun | 2542 | The address of the first element of row r, from the first element of the tensor in slot a: the step of row r (`row stride`) in bytes past it. Slots s and z are its own. |
-| `row stride` | layout.ridgun | 2552 | The step from the first element of a tensor to row r of those that lie from row lo on, in units of `unit` a row: the rows before it times the units of a row, r checked below the count c of rows. All numbers: the check is known, and the step a number. A row a bounded round knows below its count is not checked (16 R19). A read steps by elements, so the address of the data stays one pointer of LLVM (16 R14); a write steps by bytes. Slots s and z are its own. |
-| `row below` | layout.ridgun | 2569 | Whether two numbers written say that a row is below its count. |
-| `advanced` | layout.ridgun | 2573 | — |
-| `index word` | layout.ridgun | 2580 | An index as a word: a number itself; an `Int` untagged into slot s, one past 63 bits outside every row (the run stops); one known a word untagged with no test (`known word`). |
+| `prim words` | layout.ridgun | 2376 | A row read from the record of the calling thread is that word, with no entry; every other row by `row words`. |
+| `text written` | layout.ridgun | 2390 | What row k asks of a text the program does not write and one it writes, when that is whether they are the same or whether they are not: which of the two is asked, the text written and the other. |
+| `beside written` | layout.ridgun | 2397 | Of the two operands of a comparison, the text written, on either side, and the other. |
+| `piece placed` | layout.ridgun | 2405 | The result v of a piece put at place i of the block b of the results, a list made whole (16 R15): the address of the first place, then i, which is held in a word as every index of a block is. The place keeps the holder that comes with the value (`OperandStored`). |
+| `lanes words` | layout.ridgun | 2522 | Into the slot of the value, which holds the lanes of type t. A read of a tensor is the address of its data with the number of the first element of its row (`data at`, `row stride` in elements), the row checked below the count of rows unless both are numbers that hold the check, so the generator reads the row as a step of elements from one pointer (16 R14); a write (`LanesWritten`) stores the lanes of its group at the address of the first element of its row, its value unit; a look-up is at the address of the first element, with the count of the elements, which the generator checks each place against. An operand that holds lanes is its slot; an `Int` is the word of the kind of the lanes, the same in every lane (`lane word`). |
+| `row offset` | layout.ridgun | 2544 | The address of the first element of row r, from the first element of the tensor in slot a: the step of row r (`row stride`) in bytes past it. Slots s and z are its own. |
+| `row stride` | layout.ridgun | 2554 | The step from the first element of a tensor to row r of those that lie from row lo on, in units of `unit` a row: the rows before it times the units of a row, r checked below the count c of rows. All numbers: the check is known, and the step a number. A row a bounded round knows below its count is not checked (16 R19). A read steps by elements, so the address of the data stays one pointer of LLVM (16 R14); a write steps by bytes. Slots s and z are its own. |
+| `row below` | layout.ridgun | 2578 | Whether two numbers written say that a row is below its count. |
+| `advanced` | layout.ridgun | 2582 | — |
+| `index word` | layout.ridgun | 2589 | An index as a word: a number itself; an `Int` untagged into slot s, one past 63 bits outside every row (the run stops); one known a word untagged with no test (`known word`). |
 | `lanes param` | layout.ridgun | 379 | — |
-| `word step known` | layout.ridgun | 2725 | Whether an operation on two `Int`s gives a word of words on every run: a comparison of two known words; any other whose result has an extent (`extent given`). It is written on the tagged words with no test and no path to a big number. |
-| `word step words` | layout.ridgun | 2733 | The step on tagged words a and b into d (slot m its own): a sum is a + b - 1, a difference a - b + 1 (the tags cancel), a comparison compares the words, the bits of two are those of the words with the tag kept, and any other is of the numbers untagged. |
-| `word worked` | layout.ridgun | 2746 | Operation o on the numbers of words a and b, at 64 bits, whose result is a word: that word into d. |
-| `words asked` | layout.ridgun | 2756 | The operands that may be no word: those of the atoms whose extent is not known. |
-| `count word` | layout.ridgun | 2591 | A count as a word: a number itself, an `Int` read before (a count is always a word) untagged into slot s. |
-| `lane word` | layout.ridgun | 2601 | An operand of an operation on lanes of kind el: a slot that holds lanes, itself; a number, its word (stage 5 cut a number written in a group to the kind, and the generator keeps the bits of the kind); an `Int` in slot s untagged, or past 63 bits the word its number block holds (`number bits offset`), read after the test that told it a block: a call there would empty every register of lanes the function holds around it. |
-| `feature words` | layout.ridgun | 2618 | Whether the processor has every feature of mask m: the address of the record, the word of the mask the start kept there (`record features offset`; `Fixed`, a word that never changes), its bits of the mask, their test, the truth word. |
-| `apart words` | layout.ridgun | 2627 | Whether the values a and b are two blocks, as a truth word: one compare before the loop (06 Joining). |
-| `truth words` | layout.ridgun | 2631 | A bit in slot d made the word of a truth value there. |
-| `word told` | layout.ridgun | 2635 | The truth that a word of the runtime is above zero, into d: a word other threads write. Its place w is an address, which is even, as an `Int`: the bits of the number are one past it. |
-| `row words` | layout.ridgun | 2639 | A row call: on the words when the row has a scalar form and its operands are words of one kind, its entry otherwise. |
-| `taken atoms` | layout.ridgun | 2677 | The atoms a call takes as `c` says. |
-| `lent incs` | layout.ridgun | 2684 | The holders of the atoms lent to an entry, made one after another from slot n. |
-| `lent inc` | layout.ridgun | 2687 | — |
-| `lent before` | layout.ridgun | 2692 | — |
-| `grown words` | layout.ridgun | 2658 | Items put on a list, one entry for each: before it, the last first; after it, in their order. The list given to the first call is lent when the code keeps its holder; each call after takes the list the one before gave. |
-| `grown from` | layout.ridgun | 2671 | The list the j-th item is put on. |
-| `int words` | layout.ridgun | 2764 | On two `Int`s both words: a sum, a difference, a product by one operation that says when the result does not fit (`SetOr`); a comparison, `and`, `or`, `xor` of the words; any other row on the numbers untagged, at 64 bits as the table says, its result tagged when it fits in 63 bits and a number block when it does not. On one, `not`. Anything else takes the entry (`slow`), as do operands that are no words: `asked` are those the build does not know to be words. Label `base` and the next are its own. |
-| `int one` | layout.ridgun | 2771 | `not` of one `Int`; any other row of one operand takes the entry. |
-| `on words` | layout.ridgun | 2794 | The statements `fast` when every operand asked is a word, else `slow`, which stands aside; nothing is asked when none is in doubt. |
-| `marks read` | layout.ridgun | 2801 | Into slot t: not 0 when every operand has the mark of a word. The operands are joined first and the mark is asked of what they give, so the test names a value of its own and not each operand. |
-| `int pair` | layout.ridgun | 2811 | An operation on two numbers of which `asked` may be no word: `slow`, the entry, is for one that is a block and for a result that does not fit. |
-| `number second` | layout.ridgun | 2835 | Two operands whose order says nothing, a number written second: its mark comes off as the code is built. |
-| `unmarked` | layout.ridgun | 2842 | A word without its mark, u the slot it takes: twice its number. |
-| `sum words` | layout.ridgun | 2852 | A sum or a difference of the words of two numbers: with the mark off the second the result has the mark of the first, and it fits 64 bits just when the number fits the 63 of a word. Of two known words it is that operation alone, with the entry for a result that does not fit. Of operands in doubt the operation runs first and the marks are read from its result (`sum marks`): on what is no word it gives a word nobody reads. |
-| `sum marks` | layout.ridgun | 2863 | The values whose marks tell that the operands in doubt of the sum in slot d were words. The lowest bit of a sum of a and b - 1 is set when both have a mark or neither has: beside an operand known to be a word the sum alone tells, and of two in doubt the sum and one of them. That one is the later made: a value made early may be an operand of every sum of a function, and what reads the conditions a value is under (LLVM does, for each value) would read them all at each. |
-| `later slot` | layout.ridgun | 2870 | Of two operands the one whose slot was given later; a place takes the next slot as it is made (`site numbered`). |
-| `product words` | layout.ridgun | 2879 | A product: the number of the first by twice the number of the second is twice the number of the result, so it fits 64 bits just when that one fits a word; the mark is put on it. Its lowest bit says nothing of the marks: they are read from the operands, before. |
-| `left unless words` | layout.ridgun | 2888 | The way out to where label `base` ends unless all the values have the mark of a word, through slot t; nothing for no value. |
-| `or apart` | layout.ridgun | 2895 | The statements `made` with the entry once beside them, where label `base` ends: both ways to it leave that block, an operand that is no word and a result that does not fit. |
-| `untagged words` | layout.ridgun | 2902 | A row on two tagged `Int`s untagged, at 64 bits: its result tagged when shifting it out and back gives it again, else the number block of it. |
-| `word boxed` | layout.ridgun | 2911 | The raw `Int` of slot r as a value into d: tagged when it fits in 63 bits, else a number block. |
-| `real words` | layout.ridgun | 2921 | On two counted values that are both Reals: the row on their bits, a new Real, or a truth value for a comparison; anything else takes the entry. A counted value may be a word (an `Int`, a truth value, unit), so each is first found a block (its low bits clear, and not unit, `repr`), and only then is its first word read and found `real mark`. Once their bits are read, the operands given to the row are let go (`freed`): the new Real is made, not written in place. |
-| `reals ordered` | layout.ridgun | 2927 | Whether two Reals stand in an order, a truth value into slot d. |
-| `words ordered` | layout.ridgun | 2931 | Whether two words stand in an order, a truth value into slot d. |
-| `char words` | layout.ridgun | 2936 | On two characters: a comparison of their words, which stand in the order of their numbers (common/repr). The table has no other row for them. |
-| `bool words` | layout.ridgun | 2941 | On truth values (2 and 6): a comparison, `and`, `or`, `xor`, `not` of the words. |
-| `bool pair` | layout.ridgun | 2948 | The words of a scalar row between two truth values, its result put in slot d. |
+| `word step known` | layout.ridgun | 2737 | Whether an operation on two `Int`s gives a word of words on every run: a comparison of two known words; any other whose result has an extent (`extent given`). It is written on the tagged words with no test and no path to a big number. |
+| `word step words` | layout.ridgun | 2745 | The step on tagged words a and b into d (slot m its own): a sum is a + b - 1, a difference a - b + 1 (the tags cancel), a comparison compares the words, the bits of two are those of the words with the tag kept, and any other is of the numbers untagged. |
+| `word worked` | layout.ridgun | 2758 | Operation o on the numbers of words a and b, at 64 bits, whose result is a word: that word into d. |
+| `words asked` | layout.ridgun | 2768 | The operands that may be no word: those of the atoms whose extent is not known. |
+| `count word` | layout.ridgun | 2600 | A count as a word: a number itself, an `Int` read before (a count is always a word) untagged into slot s. |
+| `lane word` | layout.ridgun | 2613 | An operand of an operation on lanes of kind el: a slot that holds lanes, itself; a number, its word (stage 5 cut a number written in a group to the kind, and the generator keeps the bits of the kind); an `Int` in slot s untagged, or past 63 bits the word its number block holds (`number bits offset`), read after the test that told it a block: a call there would empty every register of lanes the function holds around it. |
+| `feature words` | layout.ridgun | 2630 | Whether the processor has every feature of mask m: the address of the record, the word of the mask the start kept there (`record features offset`; `Fixed`, a word that never changes), its bits of the mask, their test, the truth word. |
+| `apart words` | layout.ridgun | 2639 | Whether the values a and b are two blocks, as a truth word: one compare before the loop (06 Joining). |
+| `truth words` | layout.ridgun | 2643 | A bit in slot d made the word of a truth value there. |
+| `word told` | layout.ridgun | 2647 | The truth that a word of the runtime is above zero, into d: a word other threads write. Its place w is an address, which is even, as an `Int`: the bits of the number are one past it. |
+| `row words` | layout.ridgun | 2651 | A row call: on the words when the row has a scalar form and its operands are words of one kind, its entry otherwise. |
+| `taken atoms` | layout.ridgun | 2689 | The atoms a call takes as `c` says. |
+| `lent incs` | layout.ridgun | 2696 | The holders of the atoms lent to an entry, made one after another from slot n. |
+| `lent inc` | layout.ridgun | 2699 | — |
+| `lent before` | layout.ridgun | 2704 | — |
+| `grown words` | layout.ridgun | 2670 | Items put on a list, one entry for each: before it, the last first; after it, in their order. The list given to the first call is lent when the code keeps its holder; each call after takes the list the one before gave. |
+| `grown from` | layout.ridgun | 2683 | The list the j-th item is put on. |
+| `int words` | layout.ridgun | 2776 | On two `Int`s both words: a sum, a difference, a product by one operation that says when the result does not fit (`SetOr`); a comparison, `and`, `or`, `xor` of the words; any other row on the numbers untagged, at 64 bits as the table says, its result tagged when it fits in 63 bits and a number block when it does not. On one, `not`. Anything else takes the entry (`slow`), as do operands that are no words: `asked` are those the build does not know to be words. Label `base` and the next are its own. |
+| `int one` | layout.ridgun | 2783 | `not` of one `Int`; any other row of one operand takes the entry. |
+| `on words` | layout.ridgun | 2806 | The statements `fast` when every operand asked is a word, else `slow`, which stands aside; nothing is asked when none is in doubt. |
+| `marks read` | layout.ridgun | 2813 | Into slot t: not 0 when every operand has the mark of a word. The operands are joined first and the mark is asked of what they give, so the test names a value of its own and not each operand. |
+| `int pair` | layout.ridgun | 2823 | An operation on two numbers of which `asked` may be no word: `slow`, the entry, is for one that is a block and for a result that does not fit. |
+| `number second` | layout.ridgun | 2847 | Two operands whose order says nothing, a number written second: its mark comes off as the code is built. |
+| `unmarked` | layout.ridgun | 2854 | A word without its mark, u the slot it takes: twice its number. |
+| `sum words` | layout.ridgun | 2864 | A sum or a difference of the words of two numbers: with the mark off the second the result has the mark of the first, and it fits 64 bits just when the number fits the 63 of a word. Of two known words it is that operation alone, with the entry for a result that does not fit. Of operands in doubt the operation runs first and the marks are read from its result (`sum marks`): on what is no word it gives a word nobody reads. |
+| `sum marks` | layout.ridgun | 2875 | The values whose marks tell that the operands in doubt of the sum in slot d were words. The lowest bit of a sum of a and b - 1 is set when both have a mark or neither has: beside an operand known to be a word the sum alone tells, and of two in doubt the sum and one of them. That one is the later made: a value made early may be an operand of every sum of a function, and what reads the conditions a value is under (LLVM does, for each value) would read them all at each. |
+| `later slot` | layout.ridgun | 2882 | Of two operands the one whose slot was given later; a place takes the next slot as it is made (`site numbered`). |
+| `product words` | layout.ridgun | 2891 | A product: the number of the first by twice the number of the second is twice the number of the result, so it fits 64 bits just when that one fits a word; the mark is put on it. Its lowest bit says nothing of the marks: they are read from the operands, before. |
+| `left unless words` | layout.ridgun | 2900 | The way out to where label `base` ends unless all the values have the mark of a word, through slot t; nothing for no value. |
+| `or apart` | layout.ridgun | 2907 | The statements `made` with the entry once beside them, where label `base` ends: both ways to it leave that block, an operand that is no word and a result that does not fit. |
+| `untagged words` | layout.ridgun | 2914 | A row on two tagged `Int`s untagged, at 64 bits: its result tagged when shifting it out and back gives it again, else the number block of it. |
+| `word boxed` | layout.ridgun | 2923 | The raw `Int` of slot r as a value into d: tagged when it fits in 63 bits, else a number block. |
+| `real words` | layout.ridgun | 2933 | On two counted values that are both Reals: the row on their bits, a new Real, or a truth value for a comparison; anything else takes the entry. A counted value may be a word (an `Int`, a truth value, unit), so each is first found a block (its low bits clear, and not unit, `repr`), and only then is its first word read and found `real mark`. Once their bits are read, the operands given to the row are let go (`freed`): the new Real is made, not written in place. |
+| `reals ordered` | layout.ridgun | 2939 | Whether two Reals stand in an order, a truth value into slot d. |
+| `words ordered` | layout.ridgun | 2943 | Whether two words stand in an order, a truth value into slot d. |
+| `char words` | layout.ridgun | 2948 | On two characters: a comparison of their words, which stand in the order of their numbers (common/repr). The table has no other row for them. |
+| `bool words` | layout.ridgun | 2953 | On truth values (2 and 6): a comparison, `and`, `or`, `xor`, `not` of the words. |
+| `bool pair` | layout.ridgun | 2960 | The words of a scalar row between two truth values, its result put in slot d. |
 
 **Why a sum, a difference and a product are one operation of L** (`SetOr`, 03 section 8; FINDINGS E777, E799). The operation gives the word, and
 what runs when the result does not fit stands with it: LLVM has it as one operation, x86-64 as the flag its addition sets, wasm32 asks
@@ -511,7 +513,7 @@ What the whole numbers of a function can be: for a place that holds an `Int`, th
 | `NumberFacts` | 32 | What the layout knows of the numbers of a function: what the entry of a bounded round asked, the numbers beside those it asked (`numbers beside`), the sizes the body reads (`sizes read`), and the extent of each place that has one. |
 | `facts told` | 40 | The facts of a function, its statements read in the order they run: a place is bound before it is read, so one walk is enough. A parameter of a join takes a value on each way in and has none. |
 | `word asked` | 49 | A parameter asked a word is `word margin` from both ends of the words. The ends of a range of items are places of a list, or its count. |
-| `place counted` | 1818 | A place that holds how many items a list has: a number no address reaches. |
+| `place counted` | 1820 | A place that holds how many items a list has: a number no address reaches. |
 | `extent noted` | 60 | — |
 | `extent of` | 67 | — |
 | `known word` | 74 | Whether an atom is a word on every run. |
@@ -520,22 +522,22 @@ What the whole numbers of a function can be: for a place that holds an `Int`, th
 | `asked inside` | 87 | Whether the entry asked a place inside a size: a number that moves, or one beside it. |
 | `within size` | 95 | Whether every number place a can be is a place of an axis of the size a type writes: an element of a tensor of bytes on an axis of 256, a number written. |
 | `extent given` | 102 | The extent of the `Int` a right side gives. |
-| `element extent` | 113 | The numbers of an element of fewer bytes than a word; one of eight bytes may be past the words. |
-| `element holds` | 120 | Whether an element of kind el holds every number of an extent, as it is. |
-| `pair extent` | 129 | The extent of an operation on two whole numbers: of a sum or a difference the entry asked, the words; of any other, what the ends of the two give. |
-| `sum asked` | 136 | Whether the entry asked the sum or the difference of a number and a word (`SumStaysWord`). |
-| `ends worked` | 144 | What an operation makes of the ends of its operands, by the table of scalar operations: each is as the operation of 64 bits gives it, so one that wraps, or reads the bits of a number below 0 as a number, has no extent. A count of a shift is a number written, below the bits of a word. |
-| `is fixed` | 158 | — |
-| `is shift` | 161 | — |
-| `in words` | 165 | An extent, when both its ends are words. |
-| `products between` | 171 | What the products of two extents go between: their corners, when each is a number of its own. |
-| `times in words` | 182 | The product of two words, when its size is at most 2 to the 62; it is asked by a division, as a product past 64 bits gives another number, which may be a word: 255 times 2 to the 56 gives one. The sum and the difference of two words are below 2 to the 63 and need no question. |
-| `corners` | 189 | The extent from the least to the greatest of some numbers. |
-| `size without sign` | 195 | — |
-| `rest extent` | 202 | What is left of a division by a number of size n: it has the sign of the number divided, and is nearer to 0 than n and than that number. |
-| `bits both` | 206 | The bits two numbers share: none above those of one that is not below 0. |
-| `bits either` | 215 | The bits of either of two numbers: every number of as many bits as the longest end has, and those below 0 when an operand may be. |
-| `power above` | 224 | The least power of two above n, from p up. |
+| `element extent` | 115 | The numbers of an element of fewer bytes than a word; one of eight bytes may be past the words. |
+| `element holds` | 122 | Whether an element of kind el holds every number of an extent, as it is. |
+| `pair extent` | 131 | The extent of an operation on two whole numbers: of a sum or a difference the entry asked, the words; of any other, what the ends of the two give. |
+| `sum asked` | 138 | Whether the entry asked the sum or the difference of a number and a word (`SumStaysWord`). |
+| `ends worked` | 146 | What an operation makes of the ends of its operands, by the table of scalar operations: each is as the operation of 64 bits gives it, so one that wraps, or reads the bits of a number below 0 as a number, has no extent. A count of a shift is a number written, below the bits of a word. |
+| `is fixed` | 160 | — |
+| `is shift` | 163 | — |
+| `in words` | 167 | An extent, when both its ends are words. |
+| `products between` | 173 | What the products of two extents go between: their corners, when each is a number of its own. |
+| `times in words` | 184 | The product of two words, when its size is at most 2 to the 62; it is asked by a division, as a product past 64 bits gives another number, which may be a word: 255 times 2 to the 56 gives one. The sum and the difference of two words are below 2 to the 63 and need no question. |
+| `corners` | 191 | The extent from the least to the greatest of some numbers. |
+| `size without sign` | 197 | — |
+| `rest extent` | 204 | What is left of a division by a number of size n: it has the sign of the number divided, and is nearer to 0 than n and than that number. |
+| `bits both` | 208 | The bits two numbers share: none above those of one that is not below 0. |
+| `bits either` | 217 | The bits of either of two numbers: every number of as many bits as the longest end has, and those below 0 when an operand may be. |
+| `power above` | 226 | The least power of two above n, from p up. |
 
 **What layout writes aside** (FINDINGS E815, ASSUMPTIONS A220). The entry beside a form on words (`or apart`, `on words`, `int words`, a number brought to a width, an element of a region written), a holder of an `Int` that is a block (`kind count words`), the block of an `Int` its word does not hold (`word boxed`), and every stop (`run ended`, `Stop`). Not aside: an entry some type of value always takes, as the element of a tensor whose kind no type tells, or a new block when none can be taken again. Those are ways of their own, taken by every run of a program that has them, and counted as such. `HolderChange` says what a count does, one holder more or one less. The entry that does it to a value and the one that does it to a number are two answers to that (`value counted by`, `number counted by`), and no caller names an entry.
 

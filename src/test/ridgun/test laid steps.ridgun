@@ -36,7 +36,6 @@ import back.lir.printing
 import back.lir.laying
 import driver.stages
 import readout
-import readout
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -311,10 +310,18 @@ fn :: functions asked LayEnv FnSlots => Int
         starts = value entries (program one)
         a9 = check ((starts map (v => (lfn_name v, lfn_params v))) == [(ClosureLink (me) 0, 6), (ClosureLink (within) 1, 2), (ClosureLink (me) 1, 5)]) "a function made a value has an entry that takes the value and what its code waits for"
         a12 = check ((flat (starts map (v => list drop (lfn_body v) ((list len (lfn_body v)) - 1)))) == [TailTo (FnLink (me)) ([1, 2, 3, 4, 5] map (k => FromSlot k)), TailTo (FnLink (within)) [FromSlot 2, FromSlot 1], TailTo (FnLink (me)) [FromSlot 5, FromSlot 1, FromSlot 2, FromSlot 3, FromSlot 4]]) "and calls the function last, what the value took before what it is given"
+        part = LAddr (FromSlot 0) (closure part offset 0)
+        alone = [CallRt (entry number FreeBlock) [FromSlot 0] Nothing]
+        shared = [Set 3 (Load (Fixed EveryValue) part), CallRt (entry number IncValue) [FromSlot 3] Nothing, CallRt (entry number DecValue) [FromSlot 0] Nothing]
+        counted = [Set 3 (Load (Changing AfterTest) (LAddr (FromSlot 0) (count offset))), If (Cond IsEq (FromSlot 3) (Imm 1)) alone shared]
+        opened = (starts filter (v => (lfn_name v) == (ClosureLink (within) 1))) map (v => lfn_body v)
+        a13 = check (opened == [[Set 2 (Load (Fixed EveryValue) part)] :: counted :: [TailTo (FnLink (within)) [FromSlot 2, FromSlot 1]]]) "a value of one holder gives its parts and its block is freed; one of more keeps its own, each part has a holder more and the value one less; then the call is the last act (value entry)"
+        whole = (starts filter (v => (lfn_name v) == (ClosureLink (me) 0))) map (v => list len (lfn_body v))
+        a14 = check (whole == [1]) "a value that took nothing has no holder to give up"
         ws = program words ly [f] starts (Some (Sym 7))
         a10 = check (((words_fns ws) map (v => lfn_name v)) == ([FnLink (me)] :: (starts map (v => lfn_name v)))) "the functions of a program, then their entries"
         a11 = check (((words_pool ws) map (ki => first of pair ki)) == (int range 0 (pi_count (ly_pool ly)) []) and (words_start ws) == (Some (FnLink (me)))) "each value of the pool has its number, and the program names its start"
-        a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + (frames asked ly fs)
+        a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + a13 + a14 + (frames asked ly fs)
 
 -- What the verifier, the printer and the frame ask of a function that is laid.
 fn :: frames asked LayEnv FnSlots => Int
@@ -357,7 +364,7 @@ fn :: begun by Rows Int String => Bool
 
 fn :: kinds asked => Int
       kinds asked =
-        got = front line (rg world (p => text at p) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" (source) False
+        got = front line (rg world (p => text at p) (_ => []) (_ _ => BundleOne) "/t" "/h" Nothing) "/t/main.ridgun" (source) False
         tl = value got
         r = fl_rows tl
         cat = catalog of r (fl_signed tl)

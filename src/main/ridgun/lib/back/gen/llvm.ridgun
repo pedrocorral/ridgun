@@ -370,7 +370,7 @@ fn :: variants found [LFn] => KeyMap Int (KeyMap Int LFn)
 fn :: variant found (KeyMap Int (KeyMap Int LFn)) LFn => KeyMap Int (KeyMap Int LFn)
       variant found acc f =  (lfn_name f) ->
         | FnLink (VariantOf s k _ _) => key map put acc (sym number s) (key map put (variants by sym acc s) k f)
-        | otherwise => acc
+        | FnLink _ or ClosureLink _ _ or LoopIn _ _ or PoolLink _ or Unlaid _ => acc
 
 fn :: variants by sym (KeyMap Int (KeyMap Int LFn)) Sym => KeyMap Int LFn
       variants by sym acc s =  (key map find acc (sym number s)) ->
@@ -759,7 +759,7 @@ fn :: ll lane LlFrom LOperand => LlLane
         | FromSlot j => (key map find (lx_lanes t) j) ->
           | Some l => LaneAt j 0 l
           | Nothing => LaneWord (ll val x)
-        | otherwise => LaneWord (ll val x)
+        | Imm _ or AddrOf _ => LaneWord (ll val x)
 
 fn :: ll val LOperand => LlVal
       ll val x =  x ->
@@ -1125,14 +1125,16 @@ fn :: fns text Entries (Maybe Processor) CallWidths Int [LlFn] => [String]
 -- element is a step from one pointer LLVM can follow, never a number turned into an address at the
 -- read.
 fn :: element bases LlFn => KeyMap Int ()
-      element bases f =  (flat ((llf_blocks f) map (b => flat ((llb_body b) map (i => ins base i))))) fold (acc k => key map put acc k ()) MapEmpty
+      element bases f =  numbers set (flat ((llf_blocks f) map (b => flat ((llb_body b) map (i => ins base i)))))
 
 fn :: ins base LlIns => [Int]
       ins base i =  i ->
         | LlLoadElem _ _ (LlSlot k) _ _ _ => [k]
         | LlStoreElem _ (LlSlot k) _ _ _ _ => [k]
         | LlLanes _ ps => flat (ps map (q => part base q))
-        | otherwise => []
+        | LlScope _ or LlSet _ _ or LlArith _ _ _ _ or LlTest _ _ _ _ or LlLoad _ _ _ or LlLoadShared _ _ _ or LlStore _ _ _ or LlCall _ _ _ _ _ => []
+        | LlLoadElem _ _ _ _ _ _ or LlStoreElem _ _ _ _ _ _ or LlScalar _ _ _ _ _ _ or LlReal _ _ _ _ or LlRecord _ or LlFrame _ _ => []
+        | LlStoreLanes _ _ _ _ _ => []
 
 -- The slot a row of lanes is read from: its address is a pointer as an element's is.
 fn :: part base LlPart => [Int]
@@ -1300,7 +1302,7 @@ fn :: record unmade LlModule LlFn LlIns => [String]
 fn :: end unwritten Entries LlFn LlEnd => [String]
       end unwritten en f e =  e ->
         | LlUnwritten why => ["the LLVM form of '{symbol text en (llf_name f)}': {why}"]
-        | otherwise => []
+        | LlGo _ or LlEither _ _ _ _ _ _ or LlFits _ _ _ _ _ _ _ or LlGive _ or LlTail _ _ _ _ or LlTrap or LlStop => []
 
 -- The text of what has no form: a comment that sets nothing and ends no block, which LLVM refuses.
 -- It is said beside the text (`module written`), so no build runs a tool on it.
@@ -1336,7 +1338,7 @@ fn :: link set (KeyMap Int [(MName, [FeatureMask])]) LinkName => Maybe [FeatureM
         | FnLink m => ((key map group sets (mname key m)) filter (nf => (first of pair nf) == m)) ->
           | ((_, fs):_) => Some fs
           | [] => Nothing
-        | otherwise => Nothing
+        | ClosureLink _ _ or LoopIn _ _ or PoolLink _ or Unlaid _ => Nothing
 
 -- The functions a statement of f shows to code that may have other features: one called that is
 -- written for another set, one whose address is taken, and f itself when it gives back, in parts,
@@ -1359,7 +1361,7 @@ fn :: link called LStmt => Maybe LinkName
 fn :: address named LOperand => [String]
       address named x =  x ->
         | AddrOf l => [symbol of link l]
-        | otherwise => []
+        | FromSlot _ or Imm _ => []
 
 -- Whether what f gives back is lanes of more than one part of `part` bits.
 fn :: gives in parts Int LFn => Bool
@@ -1711,7 +1713,7 @@ fn :: lane widening MElem => String
       lane widening g =  g ->
         | ElemWord w True and w < 8 => "sext"
         | ElemWord w False and w < 8 => "zext"
-        | otherwise => "bitcast"
+        | ElemWord _ _ or ElemReal or ElemCounted _ => "bitcast"
 
 -- A pick: one vector, or two of the same lanes, shuffled by the positions; else lane by lane, each
 -- from the operand whose lanes hold its position.
@@ -1722,7 +1724,9 @@ fn :: picked text String (MElem, Int) [LanePick] [LlLane] => String
         xs ->
           | ((LaneAt _ _ a):[]) => "  %r{p} = shufflevector {vector type a} %v{p}.0, {vector type a} poison, {mask}" + nl
           | ((LaneAt _ _ a):(LaneAt _ _ b):[]) and a == b => "  %r{p} = shufflevector {vector type a} %v{p}.0, {vector type a} %v{p}.1, {mask}" + nl
-          | otherwise => (join str tree ((with places ks) map (ik => pick lane p ik))) + (lanes built p l ((with places ks) map (ik => "%k{p}.{place index ik}")))
+          | otherwise =>
+            picked = join str tree ((with places ks) map (ik => pick lane p ik))
+            picked + (lanes built p l ((with places ks) map (ik => "%k{p}.{place index ik}")))
 
 -- Lane i of a pick, read out of the operand that holds it.
 fn :: pick lane String (Int, LanePick) => String

@@ -78,7 +78,7 @@ fn :: check Bool String => Int
 
 -- A world of one file, `main.ridgun`, whose text is src.
 fn :: world of String => Out Diag RgWorld
-      world of src =  rg world (p => text at p src) (d => []) "/t" "/h" Nothing
+      world of src =  rg world (p => text at p src) (d => []) (_ _ => BundleOne) "/t" "/h" Nothing
 
 fn :: text at String String => Maybe String
       text at p src =
@@ -676,20 +676,20 @@ fn :: two ways => MProgram
         taken = MFn (OfSym (Sym 2)) [(InLocal 0, Counted)] Counted (Let (OfNode 1) Counted (Closure me []) (Let (OfNode 2) Counted (Closure me [Var (InLocal 0)]) (Let (OfNode 3) Counted (Make AsTuple [Var (OfNode 1), Var (OfNode 2)]) (Ret (Var (OfNode 3)))))) False [] Nothing
         program of [MFn me pair Counted (Ret (Var (InLocal 0))) False [] Nothing, taken] [] MapEmpty
 
--- The entries of function values a program is laid with: the number of values each says its value took, its parameters, and the parts it reads of the value.
+-- The entries of function values a program is laid with: the number of values each says its value took, its parameters, and the parts it reads of the value before it takes it apart.
 fn :: held entries MProgram => [(Int, Int, Int)]
       held entries p =  flat ((words_fns (to words p (_ => Nothing) (table of rows MapEmpty) Nothing)) map (f => entry shape f))
 
 fn :: entry shape LFn => [(Int, Int, Int)]
       entry shape f =  (lfn_name f) ->
-        | ClosureLink _ k => [(k, lfn_params f, list len (l sites (lfn_body f) (s => part of value s)))]
+        | ClosureLink _ k => [(k, lfn_params f, list len (flat ((lfn_body f) map (s => part of value s))))]
         | FnLink _ => []
         | LoopIn _ _ => []
         | PoolLink _ => []
         | Unlaid _ => []
 
 fn :: part of value LStmt => [Int]
-      part of value (Set k (Load _ (LAddr (FromSlot 0) _))) =  [k]
+      part of value (Set k (Load (Fixed _) (LAddr (FromSlot 0) _))) =  [k]
       part of value _ =  []
 
 fn :: main => ()
@@ -700,7 +700,7 @@ fn :: main => ()
         e4 = clean "9" (case text "tensors/write_every_element_of_a_tensor_in_place") "writes in place"
         e5 = shows "9" (small rounded) "fn grow _ _/checked/round (2 of 4, addresses p1) = repeat b0 (" "a function that calls itself in the last place is a Repeat; the parameters take the first slots (again wrapped, slots of); here the round of the round as it is (16 R19)"
         e6 = shows "9" (small rounded) "s1 = rt list_item_before [s1 s0]; s0 = s2; again b0" "the self call sets the parameters it changes, a value made in the parameter itself when nothing reads the old one after, and starts again (tail words, homed)"
-        e7 = shows "9" (small fielded) "fn ops _/lambda9/value1 (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = and s2 1; if s3 == 0 (aside (rt number_inc [s2])) else (); tail ops _/lambda9 [s2 s1]" "a call of another function in the last place is the last act (tail words)"
+        e7 = shows "9" (small fielded) "fn ops _/lambda9/value1 (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = tested [s0 + -8]; if s3 == 1 (rt block_free [s0]) else (s3 = fixed [s0 + 16]; rt value_inc [s3]; rt value_dec [s0]); tail ops _/lambda9 [s2 s1]" "a call of another function in the last place is the last act (tail words)"
         e8 = shows "9" (small readonce) "s3 = fixed [s0 + 0]; repeat b0 (" "the header of a parameter the Repeat does not set is read once, before it (read once)"
         e9 = shows "9" (small readonce) "(s5 = 1; leave b1) else (s5 = fixed tested [s0 + 16];" "a word only the constructor a test chose has stays after the test (read once)"
         e10 = shows "9" (small rebuilt) "s1 = fixed [s3 + 0]; s1 = shr s1 32; if s1 == 24 (s4 = s3; leave b2)" "a choice on the constructor of a block reads its header once and compares the place (switch words)"
@@ -715,7 +715,7 @@ fn :: main => ()
         e19 = shows "9" (small asked) "if s4 == 1 (s5 = s0) else (s4 = fixed tested [s0 + 16]; rt value_inc [s4]; s4 = fixed tested [s0 + 24]; rt value_inc [s4]; rt value_dec [s0]; s5 = 0); s6 = s5; if s6 == 0 (s6 = rt block_new [4]) else ()" "a block given up is reused, a new one taken when the run finds more holders (reuse words, given up words)"
         e346 = shows "9" (small reused) "s5 = fixed tested [s8 + 24]; s6 = s8; s3 = s6; [s3 + 0] := " "the block of a value of one holder is written with no count read and no other block asked for (16 R13)"
         e20 = shows "9" (small fielded) "s7 = tested [s2 + -8]; if s7 == 1 (rt block_free [s2]) else (s7 = fixed [s2 + 16]; rt value_inc [s7]; rt value_dec [s2])" "the counts of an Unpack are written out: one test of the count, no text read at run time (E334, given up words)"
-        e21 = shows "9" (small fielded) "fn ops _/lambda4/value1 (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = and s2 1; if s3 == 0 (aside (rt number_inc [s2])) else (); tail ops _/lambda4 [s2 s1]" "a function reached as a value gets its second entry (value entry)"
+        e21 = shows "9" (small fielded) "fn ops _/lambda4/value1 (2 of 4, addresses p0) = s2 = fixed [s0 + 16]; s3 = tested [s0 + -8]; if s3 == 1 (rt block_free [s0]) else (s3 = fixed [s0 + 16]; rt value_inc [s3]; rt value_dec [s0]); tail ops _/lambda4 [s2 s1]" "a function reached as a value gets its second entry (value entry)"
         e22 = lacks "9" (small opened) "/value" "a program that makes no function value has no second entry (valued fns)"
         e23 = shows "9" (small fielded) "s7 = call at s7 [s8 7]" "a value is called at the code its block holds"
         e24 = shows "9" (small fielded) "fn prl placed _ _ _ _/kinds 1=block/for2.0 #2/filled 1=0 (" "a map of a list is the copy of the map of the library for its function, the function opened in it (16 R7), and fills the list it reads (16 R21)"

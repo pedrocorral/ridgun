@@ -1,0 +1,15 @@
+-- @tests TS-COMP-042
+-- aspect: errors
+-- case: a record is made anew with a field that two other records have and it has not: the error names the field once, whatever the number of records that have it
+-- source: FR-COMP-041; FINDINGS E1148; up to 1.1.70.0 the message named it twice, `depth or depth`
+-- expect-build-error: 15:29 in function 'main': 'depth' is no field of a value of type Point
+-- expect-errors: 1
+
+type Point = across: Int, down: Int
+
+type Well = depth: Int, water: Bool
+
+type Sea = depth: Int, salt: Bool
+
+fn :: main => ()
+      main =  echo (across ((Point 1 2) with depth = 3))

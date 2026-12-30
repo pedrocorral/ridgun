@@ -57,7 +57,7 @@ fn :: text at String String => Maybe String
         | otherwise => Nothing
 
 fn :: sources of String => Out Diag [FileTree]
-      sources of src =  program files (rg world (p => text at p src) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" src
+      sources of src =  program files (rg world (p => text at p src) (_ => []) (_ _ => BundleOne) "/t" "/h" Nothing) "/t/main.ridgun" src
 
 fn :: tidy => String
       tidy =  str join ["type Shape = Round Int | Square Int", "", "fn :: level Int Int => Int", "      level p n =  p + n", "", "fn :: side Shape => Int", "      side s =  s ->", "        | Round n or Square n => n", "", "fn :: same A => A", "      same x =  x", "", "fn :: counted => Int", "      counted =", "        mut n = 1", "        n = 2", "        n", "", "fn :: telling Int => Int", "      telling n =", "        level n 1", "        n", "", "fn :: main => ()", "      main =  echo (level 1 (side (Round 2)))", ""] (char from code 10)

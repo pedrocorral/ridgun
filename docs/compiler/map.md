@@ -142,7 +142,6 @@ compiler was not faster than with the text alone, for any number, also one numbe
 | `set of kept` | 476 | Those of a set that `keep` holds of. | — |
 | `set inside` | 482 | Whether every number of one is in the other. | — |
 | `set empty` | 485 | — | — |
-| `key map list` | 491 | The list a table has at a number; the empty one where it has none. | — |
 | `once met` | 427 | One more item kept, when what is told of it was not told of one before | 1.1.68.175 |
 
 The same holds of a list asked for a place it may not have (compose.md, 1.1.68.174).

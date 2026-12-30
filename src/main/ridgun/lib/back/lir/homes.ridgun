@@ -169,8 +169,8 @@ fn :: reals held [RegFile] LFn => KeyMap Int ()
       reals held files f =
         | files == [] => MapEmpty
         | otherwise =>
-          words = (l sites (lfn_body f) (s => word uses s)) fold (acc k => key map put acc k ()) MapEmpty
-          reals = (l sites (lfn_body f) (s => real uses s)) fold (acc k => key map put acc k ()) MapEmpty
+          words = numbers set (l sites (lfn_body f) (s => word uses s))
+          reals = numbers set (l sites (lfn_body f) (s => real uses s))
           key map less reals words (_ _ => Nothing)
 
 -- The slots a statement gives a Real or reads as one.

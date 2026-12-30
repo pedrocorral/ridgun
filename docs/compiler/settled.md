@@ -89,11 +89,11 @@ What the words of a function are worth, for a generator whose code no tool reads
 | `joins fed` | 685 | The state after statements with the values `met` for the slots that cross their end: each made of those set inside too, and what each slot holds from there on. |
 | `join fed` | 690 | The value a slot holds after such statements, made of one more value set inside them. |
 | `only gives` | 696 | Whether an expression does nothing but give its value: an operation on lanes may stop the program. |
-| `values needed` | 701 | The values needed: those asked, and all they are made of, each met once. |
-| `sets kept` | 709 | The statements that stay, by whether each set an expression alone gives is needed, in the order of the walk; and what is left to say of the sets after them. |
-| `set kept` | 715 | One statement of the walk of `sets kept`. |
-| `result kept` | 750 | A statement that only gives a value, kept when the next answer says so. |
-| `choice kept` | 756 | A choice, unless nothing is left in either arm. |
+| `values needed` | 702 | The values needed: those asked, and all they are made of, each met once. |
+| `sets kept` | 710 | The statements that stay, by whether each set an expression alone gives is needed, in the order of the walk; and what is left to say of the sets after them. |
+| `set kept` | 716 | One statement of the walk of `sets kept`. |
+| `result kept` | 751 | A statement that only gives a value, kept when the next answer says so. |
+| `choice kept` | 757 | A choice, unless nothing is left in either arm. |
 
 When you change a function, change its row.
 

@@ -33,9 +33,9 @@ The object (07): a section (kind, alignment, bytes), a symbol (name, section, of
 | `run bits` | 126 | How many bits a run holds. |
 | `is held by` | 130 | Whether n bits hold a number. |
 | `field written` | 137 | A value the field holds written into it at a place of some bytes; the bits beside it stay. |
-| `runs put` | 141 | The word `held` with the low bits of v in its runs, the first run first. |
-| type `ObjReloc` | 148 | A place in a section where an address goes, and the number added to it. |
-| type `Object` | 152 | An object: its sections, the names it defines, the text of each name its addresses refer to, by its number, and the addresses the link writes into it. |
+| `runs put` | 143 | The word `held` with the low bits of v in its runs, the first run first. |
+| type `ObjReloc` | 150 | A place in a section where an address goes, and the number added to it. |
+| type `Object` | 154 | An object: its sections, the names it defines, the text of each name its addresses refer to, by its number, and the addresses the link writes into it. |
 
 ## `lib/back/out/relocatable.ridgun` (286 lines)
 

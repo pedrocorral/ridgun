@@ -1338,7 +1338,7 @@ define i64 @__rg_pal_cpu_word(i64 %w) {
 
 ; ── Calls of function values ─────────────────────────────────
 
-; The runtime calls a function value f (left alone) only here, with its arguments (each taken): the
+; The runtime calls a function value f only here, with its arguments (each taken, and f too): the
 ; code at the offset of the code of f takes f and then the arguments, by the program's own rule
 ; (A143). wasm has one rule for every call, the types of the table say what a call takes.
 declare i64 @rg_fn_code(i64)

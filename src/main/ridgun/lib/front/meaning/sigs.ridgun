@@ -1073,7 +1073,7 @@ fn :: head shaped Sight Vars Span SShape Head => Out Diag (Maybe (Sym, Type), Va
       head shaped sg vs sp sh hd =  hd ->
         | HeadType t _ _ and shaped row (sight_rows sg) t => (element type sg vs sp (shape_elem sh)) then ((e, fin) => element allowed sg fin sp t e)
         | HeadNone => plain (Nothing, vs)
-        | otherwise => faults [no shape here sp (shape_name sh)] (Nothing, vs)
+        | HeadVar _ or HeadType _ _ _ => faults [no shape here sp (shape_name sh)] (Nothing, vs)
 
 -- What is said of an element and sizes written after a name that is no tensor type.
 fn :: no shape here Span String => Diag
@@ -1094,7 +1094,7 @@ fn :: may be number Sight Type => Bool
         | TCon s [] => list any number type words (w => (type of word (sight_rows sg) w) == Some s)
         | TVar _ => True
         | TError => True
-        | otherwise => False
+        | TCon _ _ or TFun _ _ or TTuple _ or TTensor _ _ _ or TMeta _ or TLeftOut => False
 
 fn :: tensor of (Maybe (Sym, Type)) [Dim] => Type
       tensor of (Some (t, e)) ds =  TTensor t e (shape of sizes ds)

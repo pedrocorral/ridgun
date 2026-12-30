@@ -35,8 +35,8 @@ import front.check.matrix
 -- (`OfConversion n k`: T writes a conversion with the number of the node it converts, 03 §6), or
 -- place p of a function copied into another at its copy k (`Inlined k p`, written by stage 8), or
 -- no place: an operation whose value nobody reads (`Unread`: a count changed, a value given back),
--- or the value of the last call of a path when values are let go after it (`EndValue`: one path
--- has one end, so one such value), or the record a record made again at node n reads
+-- or the value of the last call of a path when values are let go after it (`EndValue`; that of a second path is
+-- `Inlined k EndValue`, as of any place bound on two), or the record a record made again at node n reads
 -- the parts it keeps from (`UpdatedAt n`: each such read is of its own place, whatever else reads
 -- that record on the path). A place made from another says why in a name with no arguments, one for each reason, so what is
 -- done with any of them is written once (`MadeOf w p`, and `MadeAt w p k` where a reason makes several from one place).
@@ -77,12 +77,30 @@ type MPlace = OfNode Int
 -- of it (`LanesIn`, ASSUMPTIONS A189); what an operation gives in the one way before p holds it in the other (`GivenAs`,
 -- 03 section 7); what the read at p asks, asked earlier (`EarlyRead`: stage 8, `reads first`). Where the items of
 -- the list at p are taken (stage 8, 16 R21): they (`ItemsIn`), how many they are (`ItemCount`), whether they are the function's (`HolderAsk`),
--- what the call that goes over them gave (`TakenBack`) and the end of the range (`RangeEnded`). The lanes of the row of a region
+-- what the call that goes over them gave (`TakenBack`) and the end of the range (`RangeEnded`); where their values fill a block, p is
+-- that block, as one list may be taken so on several paths. The lanes of the row of a region
 -- read at p as a group (`RowLanes`: stage 8, `row of region`). Where several `||` lines are offered together (the lowering, `lines
 -- handed`): the function that runs the line at p (`LineCode`) and what it gave (`LineGave`); and, p the first of them, their list
 -- (`LineList`), the list of their results (`LineResults`) and its tuple (`LineTuple`). They have names of their own since the line at p
 -- may be computed where it stands on another path.
-type Whole = BlockOf | LoopsOf | Unpacked | Reread | LanesIn | GivenAs | EarlyRead | ItemsIn | ItemCount | HolderAsk | TakenBack | RangeEnded | RowLanes | LineCode | LineGave | LineList | LineResults | LineTuple
+type Whole = BlockOf
+           | LoopsOf
+           | Unpacked
+           | Reread
+           | LanesIn
+           | GivenAs
+           | EarlyRead
+           | ItemsIn
+           | ItemCount
+           | HolderAsk
+           | TakenBack
+           | RangeEnded
+           | RowLanes
+           | LineCode
+           | LineGave
+           | LineList
+           | LineResults
+           | LineTuple
 
 -- Why places are made from another place p, where the reason makes several, each with its number k: what the loop at p asks of
 -- the shapes of the tensors it goes over before it (`ShapeOf`: the size of its axis k, or a check of a tensor's sizes after
@@ -245,7 +263,15 @@ type CodePath = AtTop | CaseTaken Int CodePath | LinesAt Int CodePath | LinesKno
 -- function copied into another at its copy k, or the end of copy k, where its value goes
 -- (`InlinedLabel k l`, `CopyEnd k`: stage 8), way i of the join at l, written as its ways
 -- (`WayOf l i`: stage 8, `joins parted`), or the join at l for the ways that come with these `||` lines computed (`WithLines ks l`).
-type Label = ArmOf Int Int | ExitOf Int | BindOf Int | PathLabel CodePath Label | InlinedLabel Int Label | CopyEnd Int | WayOf Label Int | BelowOf Label Int | WithLines [Int] Label
+type Label = ArmOf Int Int
+           | ExitOf Int
+           | BindOf Int
+           | PathLabel CodePath Label
+           | InlinedLabel Int Label
+           | CopyEnd Int
+           | WayOf Label Int
+           | BelowOf Label Int
+           | WithLines [Int] Label
 
 -- How a value is held (07, `repr`): a word that is never counted (a character is one: `WordChar`), or a value on the heap, which may be the one
 -- block of the pool that every value of no parts is (`Counted`), or is of a type none of whose values is without parts (`OwnBlock`: so never a text), or the
@@ -318,7 +344,7 @@ fn :: data held MType => MType
       data held t =  t ->
         | RealWord => Counted
         | Standing _ => AnyValue
-        | otherwise => t
+        | WordInt or WordBool or WordChar or WordUnit or PlainWord or Counted or OwnBlock or AnyValue or BlockWord or ItemsOf or Lanes _ _ or TensorOf _ or RegionOf _ => t
 
 -- The type of a place that holds a real as said: 64 bits, as variable k says, or a value, of which the way
 -- says no more: what a list of any type gives, and what a function value called gives, is a word as often as a block.
@@ -845,7 +871,14 @@ type MBody = Let MPlace MType MRhs MBody
 -- whose code is group code; a lambda inside one is not), and what its entry asked of its
 -- parameters (`mfn_known`, 16 R19: empty but in the bounded copy of a round), and the set of features its code is written for
 -- (`mfn_set`, 16 R18: that of a copy made for a set, given where the copy is made, and of every function made of it; none for the rest).
-type MFn = mfn_name: MName, mfn_params: [(MPlace, MType)], mfn_result: MType, mfn_body: MBody, mfn_operation: Bool, mfn_known: [Known], mfn_set: Maybe [FeatureMask]
+type MFn =
+  mfn_name: MName
+  mfn_params: [(MPlace, MType)]
+  mfn_result: MType
+  mfn_body: MBody
+  mfn_operation: Bool
+  mfn_known: [Known]
+  mfn_set: Maybe [FeatureMask]
 
 -- What the entry of a bounded round asked of a parameter that moves by a number written, true in every
 -- round of it (16 R19; 03 §7): the parameter is a word, and so is every number beside it (`word
@@ -885,7 +918,7 @@ fn :: size of count (KeyMap MPlace SizeAsked) MAtom => SizeAsked
         | Var q => (found at place sizes q) ->
           | Some s => s
           | Nothing => SizeIs c
-        | otherwise => SizeIs c
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => SizeIs c
 
 -- The number a right side gives when it is a place moved by a number written: the place, and by how much.
 fn :: number beside MRhs => Maybe (MPlace, Int)
@@ -1438,7 +1471,7 @@ type Instead = AtomsFor (KeyMap MPlace MAtom)
 fn :: atom instead Instead MAtom => MAtom
       atom instead f a =  a ->
         | Var q => place instead f q
-        | otherwise => constant instead f a
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => constant instead f a
 
 -- What is read in place of a place.
 fn :: place instead Instead MPlace => MAtom
@@ -1578,7 +1611,7 @@ fn :: out to mapped OutTo Instead => OutTo
       out to mapped w f =  w ->
         | Renew h t => Renew h (atom instead f t)
         | Into t alias => Into (atom instead f t) (atoms instead f alias)
-        | otherwise => w
+        | Fresh or Number => w
 
 -- The atoms a loop reads: the sizes of its space, the tensors its steps read, the numbers they
 -- read, the tensors its outputs write or renew, those a guard compares.
@@ -1631,7 +1664,7 @@ fn :: mout atoms MOut => [MAtom]
       mout atoms (MOut w at _) =  w ->
         | Into t alias => [t] :: (loop place atoms at) :: alias
         | Renew _ t => [t] :: (loop place atoms at)
-        | otherwise => loop place atoms at
+        | Fresh or Number => loop place atoms at
 
 -- The right side with each atom put by `f`; a place an `Unpack` gives up is an atom too.
 fn :: rhs mapped MRhs Instead => MRhs
@@ -1721,16 +1754,28 @@ fn :: sites of form MBody => [Int]
         | TailCall _ => []
         | Stop _ => []
 
+-- The site a place is under. A place made from another is under the site of that one: a copy put at the same site would make it again.
 fn :: place site MPlace => [Int]
-      place site (Inlined k _) =  [k]
-      place site (HeldIn k _ _) =  [k]
-      place site _ =  []
+      place site p =  p ->
+        | Inlined k _ => [k]
+        | HeldIn k _ _ => [k]
+        | MadeOf _ q => place site q
+        | MadeAt _ q _ => place site q
+        | OfPart q _ _ => place site q
+        | WayPlace l q => (label site l) :: (place site q)
+        | Crossed _ l q => (flat ((maybe list l) map (x => label site x))) :: (place site q)
+        | OfNode _ or InLocal _ or OfJoin _ _ or OfValues _ or OfStep _ _ or OfConversion _ _ => []
+        | Unread or EndValue or UpdatedAt _ or Returned => []
 
 fn :: label site Label => [Int]
-      label site (InlinedLabel k _) =  [k]
-      label site (CopyEnd k) =  [k]
-      label site (WayOf q _) =  label site q
-      label site _ =  []
+      label site l =  l ->
+        | InlinedLabel k _ => [k]
+        | CopyEnd k => [k]
+        | WayOf q _ => label site q
+        | BelowOf q _ => label site q
+        | PathLabel _ q => label site q
+        | WithLines _ q => label site q
+        | ArmOf _ _ or ExitOf _ or BindOf _ => []
 
 -- The number of forms of a body: what `simplify` makes smaller each round.
 fn :: m size MBody => Int
@@ -1738,6 +1783,10 @@ fn :: m size MBody => Int
 
 fn :: m sites MBody (MBody => [A]) => [A]
       m sites b pick =  gathered [b] (x => m kids x) pick
+
+-- Whether a form of a body is one asked for: the walk ends at the first that is.
+fn :: m any MBody (MBody => Bool) => Bool
+      m any b asked =  any under [b] (x => m kids x) asked
 
 -- The places a body reads, in it and in every body inside it.
 fn :: places read MBody => Places
@@ -2496,7 +2545,8 @@ fn :: rhs kinds MRhs => [MElem]
         | TensorMade el _ _ => [el]
         | AtWidth el _ => [el]
         | Loop lp => ((loop_steps lp) map (st => step kind st)) :: ((loop_outs lp) map (o => out kind o))
-        | otherwise => []
+        | Use _ or Call _ or Prim _ _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or Closure _ _ or Unlowered _ or Inc _ => []
+        | Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ => []
 
 fn :: step kind LoopStep => MElem
       step kind (StepRead _ el _) =  el
@@ -2523,7 +2573,8 @@ fn :: type kinds MType => [MElem]
         | TensorOf el => [el]
         | RegionOf el => [el]
         | Lanes el _ => [el]
-        | otherwise => []
+        | WordInt or WordBool or WordChar or WordUnit or PlainWord or Counted or OwnBlock or AnyValue or BlockWord or ItemsOf or RealWord => []
+        | Standing _ => []
 
 -- Whether an element is held as a counted value: one of a counted kind, or of a kind not known.
 fn :: elem counted MElem => Bool
@@ -2639,9 +2690,8 @@ fn :: other written (Maybe MBody) => [TextPart MBody]
       other written Nothing =  []
 
 -- ── The verifier of M (06) ──
--- Each variable is defined before its uses on its path and once on it; each `Jump` goes to a `Join`
--- that encloses it, with as many atoms as the join has parameters; a place has one type in the
--- whole function, wherever it is defined (the passes after keep their facts by place). What the walk
+-- Each variable is defined before its uses on its path, and once in the whole function, on whatever paths: the passes after keep what they
+-- know of a value by its place. Each `Jump` goes to a `Join` that encloses it, with as many atoms as the join has parameters. What the walk
 -- sees on a path: the places defined, and the joins in reach with their number of parameters.
 type MSeen = seen_places: Places, seen_joins: KeyMap Label Int
 
@@ -2650,8 +2700,7 @@ fn :: verify m SymNames MFn => [String]
         params = (mfn_params f) map (pt => place of held pt)
         seen = MSeen (places added places none params) MapEmpty
         twice = labels twice (m sites (mfn_body f) (b => join defined b)) MapEmpty []
-        told = (typed faults name f) :: twice :: (known faults name f)
-        (bound faults name (MSeen places none MapEmpty) params) :: (body faults name seen (mfn_body f)) :: told
+        (body faults name seen (mfn_body f)) :: (typed faults name f) :: twice :: (known faults name f)
 
 -- The comparisons whose row hangs still on a variable: the first pass of stage 8 decides each (16 R17), so one after it is a fault.
 fn :: comparisons left MFn => [String]
@@ -2680,15 +2729,21 @@ fn :: join defined MBody => [Label]
         | TailCall _ => []
         | Stop _ => []
 
--- The places of a function with two types: each definition is compared with the first one (`Unread`
--- holds no value).
+-- The places a function defines, each with its type, and those it defines again after the first time.
+type Defined = dfd_types: KeyMap MPlace MType, dfd_again: [MPlace]
+
+fn :: defined once Defined (MPlace, MType) => Defined
+      defined once d (p, t) =
+        | (found at place (dfd_types d) p) == Nothing => d with dfd_types = put at place (dfd_types d) p t
+        | otherwise => d with dfd_again = [p] :: (dfd_again d)
+
+-- The places of a function defined more than once (`Unread` holds no value), and what is said wrongly of one by its type.
 fn :: typed faults SymNames MFn => [String]
       typed faults name f =
         defs = ((mfn_params f) :: (m sites (mfn_body f) (b => defined held b))) filter (pt => place of held pt != Unread)
-        firsts = defs fold (acc pt => first type kept acc pt) MapEmpty
-        others = defs filter (pt => found at place firsts (place of held pt) != Some (second of pair pt))
-        twice = others map (pt => "{mplace text name (place of held pt)} is defined as {mtype text (second of pair pt)} and as another type")
-        (m sites (mfn_body f) (b => tensors as numbers name firsts b)) :: (said both ways name f defs) :: twice
+        known = defs fold (d pt => defined once d pt) (Defined MapEmpty [])
+        twice = (list reverse (dfd_again known)) map (p => "{mplace text name p} is defined twice in the function")
+        (m sites (mfn_body f) (b => tensors as numbers name (dfd_types known) b)) :: (said both ways name f defs) :: twice
 
 -- The places a function says to be a list and a tensor. The two lie in memory each its own way, so a size asked
 -- of one as if it were the other reads another word of its block (`AxisAsked`).
@@ -2772,11 +2827,6 @@ fn :: defined held MBody => [(MPlace, MType)]
         | TailCall _ => []
         | Stop _ => []
 
-fn :: first type kept (KeyMap MPlace MType) (MPlace, MType) => KeyMap MPlace MType
-      first type kept acc (p, t) =  (found at place acc p) ->
-        | Some _ => acc
-        | Nothing => put at place acc p t
-
 fn :: place of held (MPlace, MType) => MPlace
       place of held (p, _) =  p
 
@@ -2786,8 +2836,8 @@ fn :: body faults SymNames MSeen MBody => [String]
 -- The faults of one form of a body, by what was seen above it.
 fn :: seen faults SymNames MSeen MBody => [String]
       seen faults name sn b =  b ->
-        | Let p t r rest => (defined fault name sn p) :: (part fault r) :: (lanes fault t r) :: (last fault p r rest) :: (atoms faults name sn (rhs atoms r))
-        | Join _ ps _ _ => bound faults name sn (ps map (pt => place of held pt))
+        | Let p t r rest => (part fault r) :: (lanes fault t r) :: (last fault p r rest) :: (atoms faults name sn (rhs atoms r))
+        | Join _ _ _ _ => []
         | Jump l xs => (jump fault sn l (list len xs)) :: (atoms faults name sn xs)
         | Switch a _ _ => atoms faults name sn [a]
         | Ret a => atoms faults name sn [a]
@@ -2949,14 +2999,14 @@ fn :: renewed faults MLoop LoopOut => [String]
           past = (loop_steps lp) fold (acc st => acc :: (read past element (list len (loop_space lp)) x el st)) []
           named = ((loop_outs lp) fold (acc o => acc :: (out atoms o)) []) filter (a => a == x)
           past :: (["two outputs of a loop name a tensor whose block one of them takes"] filter (_ => list len named > 1))
-        | otherwise => []
+        | Fresh or Into _ _ or Number => []
 
 fn :: read past element Int MAtom MElem LoopStep => [String]
       read past element n x el st =  st ->
         | StepRead a k AtElement and a == x => ["a loop reads a tensor at a kind it does not write in its block"] filter (_ => k != el)
         | StepRead a k (AtAxes ps) and a == x and at every axis ps n => ["a loop reads a tensor at a kind it does not write in its block"] filter (_ => k != el)
         | StepRead a _ _ and a == x => ["a loop takes the block of a tensor it reads past the element it is at"]
-        | otherwise => []
+        | StepRead _ _ _ or StepOp _ _ _ or StepCut _ _ => []
 
 -- A new tensor at the element takes the axes of a tensor the loop reads of the sizes of its space;
 -- one at axes takes each size from the space.
@@ -3091,18 +3141,6 @@ fn :: last fault MPlace MRhs MBody => [String]
         | Shape _ _ => []
         | OnLanes _ _ => []
 
--- Places bound together (the parameters of a function or of a join): each is defined once, against
--- the path before them and against the others.
-fn :: bound faults SymNames MSeen [MPlace] => [String]
-      bound faults _ _ [] =  []
-      bound faults name sn (p:rest) =  (defined fault name sn p) :: (bound faults name (sn with seen_places = places add (seen_places sn) p) rest)
-
-fn :: defined fault SymNames MSeen MPlace => [String]
-      defined fault name sn p =
-        | p == Unread => []
-        | places has (seen_places sn) p => ["{mplace text name p} is defined twice on one path"]
-        | otherwise => []
-
 fn :: atoms faults SymNames MSeen [MAtom] => [String]
       atoms faults name sn xs =  xs fold (acc a => acc :: (atom fault name sn a)) []
 
@@ -3152,7 +3190,9 @@ fn :: unit of sym MName => Maybe Sym
         | LineIn s _ => Some s
         | PackedIn s _ => Some s
         | IdemCode s => Some s
-        | otherwise => Nothing
+        | OfSym _ or VariantOf _ _ _ _ or ForFunction _ _ _ _ or RoundOf _ or ValueOf _ or VersionOf _ _ or ForKinds _ _ or RowOf _ => Nothing
+        | RowsOf _ _ _ or ForForms _ _ or BoundedOf _ or CheckedOf _ or ApartOf _ or UnmetOf _ or StretchOf _ or LentOf _ _ _ => Nothing
+        | TakenOf _ _ or FilledOf _ _ _ or OpenOf _ _ => Nothing
 
 -- The symbol a function is written under: a lambda, a line, a variant, the code of an `idem` function and
 -- a copy are of the symbol of the function they come from.
@@ -3279,10 +3319,18 @@ fn :: calls here MBody => [MName]
 
 -- A body with the name of each call of a function of the program as `f` says, given what it is given.
 fn :: calls mapped MBody (MName [MAtom] => MName) => MBody
-      calls mapped b f =  b ->
-        | Let q t (Call (MCall (Declared m) xs how)) rest => Let q t (Call (MCall (Declared (f m xs)) xs how)) (calls mapped rest f)
-        | TailCall (MCall (Declared m) xs how) => TailCall (MCall (Declared (f m xs)) xs how)
-        | otherwise => m map kids b (x => calls mapped x f)
+      calls mapped b f =  calls written b (cl => call named cl f)
+
+fn :: call named MCall (MName [MAtom] => MName) => MCall
+      call named (MCall (Declared m) xs how) f =  MCall (Declared (f m xs)) xs how
+      call named cl _ =  cl
+
+-- A body with `f` on each call it makes, in the last place or not.
+fn :: calls written MBody (MCall => MCall) => MBody
+      calls written b f =  b ->
+        | Let q t (Call cl) rest => Let q t (Call (f cl)) (calls written rest f)
+        | TailCall cl => TailCall (f cl)
+        | otherwise => m map kids b (x => calls written x f)
 
 fn :: closures here MBody => [(MName, Int)]
       closures here b =  b ->
@@ -3403,7 +3451,9 @@ fn :: params before MName => Int
         | FilledOf g _ _ => (added params) + (params before g)
         | OpenOf g _ => params before g
         | LentOf g _ _ => params before g
-        | otherwise => 0
+        | OfSym _ or LambdaIn _ _ or LineIn _ _ or PackedIn _ _ or IdemCode _ or VariantOf _ _ _ _ or ForFunction _ _ _ _ or RoundOf _ => 0
+        | ValueOf _ or VersionOf _ _ or ForKinds _ _ or RowOf _ or RowsOf _ _ _ or ForForms _ _ or BoundedOf _ or CheckedOf _ or ApartOf _ => 0
+        | UnmetOf _ or StretchOf _ => 0
 
 -- The groups a variant takes at once (its `by`); one for any other function.
 fn :: variant groups MName => Int
@@ -3432,7 +3482,9 @@ fn :: lent params MName => [Int]
         | TakenOf g j => params past (lent params g) j
         | FilledOf g j _ => params past (lent params g) j
         | OpenOf g _ => lent params g
-        | otherwise => []
+        | OfSym _ or LambdaIn _ _ or LineIn _ _ or PackedIn _ _ or IdemCode _ or VariantOf _ _ _ _ or ForFunction _ _ _ _ or RoundOf _ => []
+        | ValueOf _ or VersionOf _ _ or ForKinds _ _ or RowOf _ or RowsOf _ _ _ or ForForms _ _ or BoundedOf _ or CheckedOf _ or ApartOf _ => []
+        | UnmetOf _ or StretchOf _ => []
 
 -- The parameters of g that are not j, where a copy of g that takes the items of j has them.
 fn :: params past [Int] Int => [Int]
@@ -3574,7 +3626,7 @@ fn :: numbers scalar Int [MAtom] => Bool
 fn :: number held MAtom => Bool
       number held x =  x ->
         | Num i => i < word bit 62 and i >= 0 - (word bit 62)
-        | otherwise => False
+        | Var _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => False
 
 -- A shape read is a value; a check of sizes may stop the run.
 -- An operation on lanes acts on nothing; one that reads a tensor may stop the run at a place
@@ -3620,7 +3672,7 @@ fn :: rhs changed MRhs => [MAtom]
 fn :: atom place MAtom => [MPlace]
       atom place x =  x ->
         | Var q => [q]
-        | otherwise => []
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => []
 
 -- Whether n is a parameter of f that holds an `Int`.
 fn :: counter param MFn MPlace => Bool
@@ -3678,7 +3730,8 @@ fn :: word given MType => Bool
         | WordBool => True
         | WordChar => True
         | PlainWord => True
-        | otherwise => False
+        | WordUnit or Counted or OwnBlock or AnyValue or BlockWord or ItemsOf or Lanes _ _ or TensorOf _ or RegionOf _ or RealWord => False
+        | Standing _ => False
 
 -- Whether a statement that gives a value of type t does nothing else: it cannot act, whatever it reads (`cannot act`), or it is an operation of the
 -- table of scalars giving a word.
@@ -3695,13 +3748,13 @@ fn :: arm going MName [MCase] (Maybe MBody) => Maybe MBody
 
 -- Whether a body calls the round, at its end.
 fn :: calls round MName MBody => Bool
-      calls round me b =  (list len (m sites b (x => self call at me x))) > 0
+      calls round me b =  m any b (x => (self call at me x) != [])
 
 -- Whether an atom is one of some places.
 fn :: atom varies Places MAtom => Bool
       atom varies vs x =  x ->
         | Var q => places has vs q
-        | otherwise => False
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => False
 
 -- Every self call of n sent to `to`, with the parts read once after its arguments.
 fn :: calls sent MName MName [(MPlace, MType)] MBody => MBody
@@ -3735,7 +3788,9 @@ fn :: one for places MRhs => Bool
         | Use _ => True
         | Shape (AxisSize _) _ => True
         | Prim (RowOp k _) _ => (row scalar k) != Nothing or row told at k
-        | otherwise => False
+        | Call _ or Prim _ _ or Loop _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or Closure _ _ or TensorRead _ _ _ _ => False
+        | TensorWrite _ _ _ _ or RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or AtWidth _ _ or Inc _ or Dec _ _ or Reuse _ _ _ _ => False
+        | Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ => False
 
 -- Whether every self call is the last act, and no value of the function itself is made in it.
 fn :: only tail MFn => Bool

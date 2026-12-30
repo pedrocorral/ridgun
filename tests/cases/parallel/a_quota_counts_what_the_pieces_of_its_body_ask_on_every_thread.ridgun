@@ -1,0 +1,84 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours, speed, memory, neighbours
+-- case: the bytes a body under `with region` asks for are counted whichever thread does its pieces: a `||map` whose 64 pieces ask for more than the quota together, and less than it each, passes it; under a larger quota it does not; a piece with a quota of its own counts its own; and after the range the count goes on. Pieces that ask for a million items together and for three million, under a quota that holds them: three times the items take at most 4.5 times the time, and what the pieces let go is held by nobody
+-- source: FR-COMP-002; FR-COMP-047 points 12 and 13; design 16 R15, "What a quota counts"; FINDINGS E1131
+-- needs-threads
+-- expect-output:
+--   over the quota
+--   189
+--   over the quota
+--   64
+--   held by the quota: True
+--   three times the items: ok
+-- max-rss-mb: 120
+-- max-ms: 30000
+
+type Result = Ok Int | QuotaExceeded
+
+fn :: filled Int [Int] => [Int]
+      filled 0 acc =  acc
+      filled n acc =  filled (n - 1) ([n] :: acc)
+
+-- Asks for some hundred thousand bytes, in many small blocks, and takes some time.
+fn :: piece Int => Int
+      piece k =  (filled 4000 []) fold (acc x => (acc + x) % 7) k
+
+fn :: total [Int] => Int
+      total ks =  (ks ||map piece) fold (acc x => acc + x) 0
+
+fn :: said Result => ()
+      said (Ok n) =  echo n
+      said QuotaExceeded =  echo "over the quota"
+
+fn :: under Int [Int] => Result
+      under q ks =  with region q do (total ks)
+
+fn :: after Int [Int] => Result
+      after q ks =
+        with region q do
+          a = total ks
+          a + (piece 1)
+
+fn :: own Int => Int
+      own k =  (with region 8_KB do (piece k)) ->
+        | Ok _ => 0
+        | QuotaExceeded => 1
+
+fn :: smaller Int Int => Int
+      smaller x y =
+        | x <= y => x
+        | otherwise => y
+
+-- The least time of three runs of 64 pieces of m items each, under a quota that holds them, and whether it held each.
+fn :: least [Int] Int Int Int Bool => Int Bool
+      least ks m left best held =
+        start = sys time ns
+        got = large under ks m
+        took = smaller best ((sys time ns) - start)
+        whole = held and (is held got)
+        | left == 1 => (took, whole)
+        | otherwise => least ks m (left - 1) took whole
+
+fn :: is held Result => Bool
+      is held (Ok _) =  True
+      is held QuotaExceeded =  False
+
+fn :: large under [Int] Int => Result
+      large under ks m =  with region 1_GB do ((ks ||map (k => summed (filled m []) k)) fold (acc x => acc + x) 0)
+
+fn :: summed [Int] Int => Int
+      summed xs k =  xs fold (acc x => (acc + x) % 7) k
+
+fn :: main => ()
+      main =
+        ks = (filled 64 []) map (k => k % 7)
+        said (under 1_MB ks)
+        said (under 1_GB ks)
+        said (after 1_MB ks)
+        echo ((ks ||map own) fold (acc x => acc + x) 0)
+        small, one = least ks 15625 3 1000000000000000 True
+        large, two = least ks 46875 3 1000000000000000 True
+        echo "held by the quota: {one and two}"
+        echo "measure: a million items {small} ns, three million {large} ns"
+        | large * 2 <= small * 9 => echo "three times the items: ok"
+        | otherwise => echo "three times the items: {large} ns against {small} ns"

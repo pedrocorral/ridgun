@@ -17,7 +17,8 @@
 --   errors:     a local used where no binding reaches (after its let, in another arm, outside its
 --               lambda), bound twice, outside the count; a symbol of no row (in a call, in a
 --               pattern); a node number given twice; numbers that are not dense; a local of no
---               binding, numbered and still said by the verifier;
+--               binding, numbered and still said by the verifier; a value of a pipe that is no node, and places
+--               that are not those of the locals;
 --   targets:    tests/runtime/run-core.sh builds these checks for LLVM and for the x86-64 encoder.
 -- Mode `<n>`: a function of n lets in a chain, its locals at scattered places and all its nodes
 -- not numbered yet, numbered by `number locals`, verified and dumped; prints the number of faults and the
@@ -150,8 +151,13 @@ fn :: verify checks => Int
         n = same texts (faults of (two ways [pat (PBind (Local 1))] [pat PWild])) ["two patterns of one arm do not bind the same locals"] "a way that binds less than the first"
         o = same texts (faults of (two ways [pat (PBind (Local 1))] [pat (PBind (Local 0))])) ["local 0 is bound twice in the function", "two patterns of one arm do not bind the same locals"] "a way that binds a local of outside"
         q = same texts (faults of (fn of [Local 0] 2 (nx 0 (NMatch [var 1 0] [NArm [] Nothing (var 2 0)])))) ["an arm has no pattern"] "an arm with no way to take it"
+        t = same texts (faults of (good with nfn_piped = key map put MapEmpty 4 ())) [] "a node a pipe gives"
+        u = same texts (faults of (good with nfn_piped = key map put MapEmpty 5 ())) ["node 5, given by a pipe, is not a node of the function"] "a number of no node said to be given by a pipe"
         x = same texts (faults of (fn of [] 0 (nx 0 (NTuple [one (0 - 1)])))) ["node number -1 is below 0"] "a number below 0"
-        a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + q + x
+        kept = "the places kept are not those of the 2 locals of the function"
+        v = same texts (faults of (good with nfn_places = key map put MapEmpty 0 0)) [kept] "a local whose place is not kept"
+        w = same texts (faults of (good with nfn_places = key map put (nfn_places good) 2 2)) [kept] "a place kept of no local"
+        a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + q + t + u + v + w + x
 
 -- A function whose match has one arm of two ways, its result the local 1.
 fn :: two ways [NPat] [NPat] => NFn Int

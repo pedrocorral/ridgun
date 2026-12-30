@@ -148,14 +148,14 @@ fn :: guards let (KeyMap MPlace Int) MBody => [(Int, Int)]
 fn :: guards out (KeyMap MPlace Int) LoopOut => [(Int, Int)]
       guards out at (LoopOut o _ _) =  o ->
         | MOut (Into a gs) _ _ =>
-          held = flat (gs map (g => param holding at g))
-          flat ((param holding at a) map (i => (held filter (j => j != i)) map (j => (i, j))))
+          held = flat (gs map (g => param standing at g))
+          flat ((param standing at a) map (i => (held filter (j => j != i)) map (j => (i, j))))
         | otherwise => []
 
--- The place among the parameters of the one an atom is.
-fn :: param holding (KeyMap MPlace Int) MAtom => [Int]
-      param holding at (Var q) =  maybe list (found at place at q)
-      param holding _ _ =  []
+-- The place among the parameters of the one an operand is; none for any other.
+fn :: param standing (KeyMap MPlace Int) MAtom => [Int]
+      param standing at (Var q) =  maybe list (found at place at q)
+      param standing _ _ =  []
 
 -- An entry and its round, with the copy of the round, named `to`, that has no guard for the pairs:
 -- the entry asks each pair at its start, where they are its parameters, and each of its calls of the
@@ -392,7 +392,8 @@ fn :: calls handed HandEnv MBody => MBody
       calls handed he b =  b ->
         | TailCall (MCall (Declared m) xs how) and m == he_round he =>
           lets = (with places xs) fold (acc jx => acc :: (group let he jx)) []
-          lets fold (inner l => Let (hl_place l) (hl_type l) (hl_rhs l) inner) (TailCall (MCall (Declared m) ((with places xs) map (jx => group atom he jx)) how))
+          call = MCall (Declared m) ((with places xs) map (jx => group atom he jx)) how
+          lets fold (inner l => Let (hl_place l) (hl_type l) (hl_rhs l) inner) (TailCall call)
         | otherwise => m map kids b (x => calls handed he x)
 
 -- A read of lanes before a call of the round: its place, its lanes, the read.
@@ -426,7 +427,7 @@ fn :: lanes at hand HandEnv CarriedGroup MAtom => Maybe MAtom
           | Some (TensorMade _ MadeLanes ((Var y):[])) => made lanes he c y
           | Some _ => Nothing
           | Nothing => Nothing
-        | otherwise => Nothing
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
 
 fn :: made lanes HandEnv CarriedGroup MPlace => Maybe MAtom
       made lanes he c y =  (found at place (he_typed he) y) ->
@@ -672,7 +673,9 @@ fn :: code under MName => MName
         | FilledOf g _ _ => code under g
         | OpenOf g _ => code under g
         | LentOf g _ _ => code under g
-        | otherwise => m
+        | OfSym _ or LambdaIn _ _ or LineIn _ _ or PackedIn _ _ or IdemCode _ or VariantOf _ _ _ _ or ForFunction _ _ _ _ or RoundOf _ => m
+        | ValueOf _ or VersionOf _ _ or ForKinds _ _ or RowOf _ or RowsOf _ _ _ or ForForms _ _ or BoundedOf _ or CheckedOf _ or ApartOf _ => m
+        | UnmetOf _ or StretchOf _ => m
 
 -- Some lists, each by the function and the number of its parameter.
 fn :: lists text SymNames [(MName, Int)] => String

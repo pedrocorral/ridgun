@@ -1,0 +1,25 @@
+-- @tests TS-COMP-005
+-- aspect: result, context
+-- case: a name bound by the pattern of an alternative (`| Box t =>`) or by the head of a clause (`(t:_)`) where a function `t` exists is the name (RG-130, first part)
+-- source: RG-130, FINDINGS A82
+-- expect-output:
+--   3
+--   5
+
+type Box = Box Int
+
+fn :: t String => String
+      t s =  s + "!"
+
+fn :: open Box => Int
+      open b =  b ->
+        | Box t => t + 1
+
+fn :: firsts [Int] => Int
+      firsts []    =  0
+      firsts (t:_) =  t
+
+fn :: main => ()
+      main =
+        echo (open (Box 2))
+        echo (firsts [5])

@@ -197,7 +197,10 @@ fn :: d arms [String] (Span => String) [SArm] String [String] => [String]
 
 fn :: d fields [String] (Span => String) [SFieldSet] String [String] => [String]
       d fields _ _ [] _ acc =  acc
-      d fields marks at ((SFieldSet sp n v):fs) before acc =  d fields marks at fs ", " (put (at sp) ((put " := " (put n (put before acc))) -> d expr marks at v _))
+      d fields marks at ((SFieldSet sp n v):fs) before acc =
+        named = put " := " (put n (put before acc))
+        value = d expr marks at v named
+        d fields marks at fs ", " (put (at sp) value)
 
 fn :: d text parts [String] (Span => String) [STextPart] [String] => [String]
       d text parts _ _ [] acc =  acc

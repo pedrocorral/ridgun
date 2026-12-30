@@ -342,6 +342,7 @@ The rules of 04 stage 2: one function for each form of the grammar, chosen by th
 | `braced` | parser.ridgun | 1114 | A part the layout made: a list of `\|` options, the lines of `\|\|`, or a block of statements. |  |
 | `can start arm` | parser.ridgun | 1133 | An option starts with `\|`, on its line (after `TNext`) or inside one. |  |
 | `arm` | parser.ridgun | 1136 | One option: its head, `=>`, its body. |  |
+| `arm body` | parser.ridgun | 1165 | What an option gives. A binding or a store is a statement, which a block holds and the line of `=>` does not: it is said at its `=`, and the option ends there, so the options after it are read. | |
 | `after head` | parser.ridgun | 1150 | What an option lacks where its head ends: `=>` and its value. A `\|` there reads as a second pattern for one result, which `or` joins (FR-COMP-038, several patterns for one result, point 9). | |
 | `after next` | parser.ridgun | 1155 | The cursor past a `TNext` in hand. |  |
 | `can start par line` | parser.ridgun | 1160 | True at a `\|\|` line, at its first or after a `TNext`. |  |

@@ -274,4 +274,4 @@ fn :: lanes form read LScope LSeen [LOperand] => LSeen
 fn :: lane operand read LScope LSeen LOperand => LSeen
       lane operand read sc st x =  x ->
         | FromSlot j and key map has (lfn_lanes (lc_fn sc)) j => st
-        | otherwise => st with ls_faults = ["an operand read as lanes holds none"] :: (ls_faults st)
+        | FromSlot _ or Imm _ or AddrOf _ => st with ls_faults = ["an operand read as lanes holds none"] :: (ls_faults st)

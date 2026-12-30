@@ -338,7 +338,8 @@ fn :: rhs work MProgram (KeyMap MPlace MRhs) MRhs => Maybe Int
         | Loop lp => (all given ((loop_space lp) map (z => size stated z))) ->
           | Some zs => Some ((greater of (list len (loop_steps lp)) 1) * (zs fold (acc z => acc * z) 1))
           | Nothing => Nothing
-        | otherwise => Nothing
+        | Call _ or Prim _ _ or Make _ _ or MakeList _ or SetPart _ _ _ _ or Closure _ _ or Unlowered _ or TensorMade _ _ _ or AtWidth _ _ => Nothing
+        | Inc _ or Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ => Nothing
 
 fn :: row work (KeyMap MPlace MRhs) Int [MAtom] => Maybe Int
       row work made k xs =
@@ -361,7 +362,7 @@ fn :: region in view (KeyMap MPlace MRhs) RegionRow [MAtom] => Bool
 fn :: form in view (KeyMap MPlace MRhs) MAtom => Bool
       form in view made a =  a ->
         | Var q => list any (maybe list (found at place made q)) (r => made region r)
-        | otherwise => False
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => False
 
 -- Whether a right side makes a region.
 fn :: made region MRhs => Bool
@@ -372,4 +373,4 @@ fn :: made region MRhs => Bool
 fn :: size stated MAtom => Maybe Int
       size stated z =  z ->
         | Num n => Some n
-        | otherwise => Nothing
+        | Var _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing

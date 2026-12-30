@@ -45,7 +45,7 @@ fn :: open row MProgram (KeyMap Int [Bool]) MName => [Bool]
 fn :: given slot Places (MPlace, ParamUse) => [(MName, Int)]
       given slot own (q, u) =  u ->
         | HandedTo m j and not (places has own q) => [(m, j)]
-        | otherwise => []
+        | AppliedHere or HandedTo _ _ or ReadElse => []
 
 fn :: slot open Slots Int Int => Bool
       slot open (Slots t) k j =  list holds at (key map group t k) j (b => b)

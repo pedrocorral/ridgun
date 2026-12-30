@@ -173,7 +173,7 @@ fn :: slot worth Settling Int Worth => Settling
 fn :: held anew Settling Int Worth => Worth
       held anew st k w =  w ->
         | IsHeld _ _ ext made => IsHeld k (sets now st k + 1) ext made
-        | otherwise => w
+        | IsNumber _ or IsNamed _ => w
 
 fn :: expr kept (Maybe LExpr) LExpr => LExpr
       expr kept (Some e) _ =  e
@@ -241,7 +241,7 @@ fn :: operand settled Settling LOperand => LOperand
 fn :: slot settled Settling LOperand => LOperand
       slot settled st x =  (operand settled st x) ->
         | FromSlot j => FromSlot j
-        | otherwise => x
+        | Imm _ or AddrOf _ => x
 
 -- An address some bytes past a value: past what that value was made of, when it was a sum with a number.
 fn :: addr settled Settling LAddr => LAddr
@@ -249,7 +249,7 @@ fn :: addr settled Settling LAddr => LAddr
         | MadeWorked Add y (IsNumber c) and is near (off + c) => (leaf now st y) ->
           | Some (FromSlot j) => LAddr (FromSlot j) (off + c)
           | otherwise => LAddr (slot settled st b) off
-        | otherwise => LAddr (slot settled st b) off
+        | MadeUntold or MadeWorked _ _ _ or MadeTruth _ _ _ => LAddr (slot settled st b) off
 
 -- Whether an instruction can say a number of bytes past an address: 31 bits and a sign, on every machine
 -- this pass is for.
@@ -259,7 +259,7 @@ fn :: is near Int => Bool
 fn :: made how Worth => Making
       made how w =  w ->
         | IsHeld _ _ _ made => made
-        | otherwise => MadeUntold
+        | IsNumber _ or IsNamed _ => MadeUntold
 
 -- The address of an element and its index: an address made of another and an index by the bytes of the
 -- element is read as the two, which one instruction adds.
@@ -390,7 +390,7 @@ fn :: is count Int => Bool
 fn :: put in zeros Worth Int => Bool
       put in zeros x c =  (made how x) ->
         | MadeWorked ShiftLeft _ (IsNumber k) and is count k => c >= 0 and c < word bit k
-        | otherwise => False
+        | MadeUntold or MadeWorked _ _ _ or MadeTruth _ _ _ => False
 
 -- Whether a value shifted n to the left is still its number: it has n bits to spare.
 fn :: has room Worth Int => Bool
@@ -505,13 +505,13 @@ fn :: equal asked CondOp Worth Int => Verdict
         | MadeWorked Add y (IsNumber k) => verdict of c y (IsNumber (n - k))
         | MadeTruth d a b and n == 1 => truth asked (c == IsEq) x d a b
         | MadeTruth d a b and n == 0 => truth asked (c == IsNe) x d a b
-        | otherwise => by ends c x (IsNumber n)
+        | MadeUntold or MadeWorked _ _ _ or MadeTruth _ _ _ => by ends c x (IsNumber n)
 
 -- Whether the bits of n below the place y was shifted to are those of k.
 fn :: same zeros Worth Int Int => Bool
       same zeros y k n =  (made how y) ->
         | MadeWorked ShiftLeft _ (IsNumber z) => (n and ((word bit z) - 1)) == k
-        | otherwise => False
+        | MadeUntold or MadeWorked _ _ _ or MadeTruth _ _ _ => False
 
 -- Whether a comparison holds (`holds`), or does not, asked where its truth x was compared.
 fn :: truth asked Bool Worth CondOp Worth Worth => Verdict
@@ -696,7 +696,8 @@ fn :: join fed (KeyMap Int Int) (KeyMap Int [Int]) (Int, Int) => KeyMap Int [Int
 fn :: only gives LExpr => Bool
       only gives e =  e ->
         | OnLanes _ _ => False
-        | otherwise => True
+        | Plain _ or Op _ _ _ or Load _ _ or Compared _ _ _ or LoadElem _ _ _ _ or Scalar _ _ _ _ _ or OnReals _ _ _ => True
+        | RecordHere or KindsOf _ _ or FrameBlock _ => True
 
 fn :: values needed (KeyMap Int [Int]) [Int] (KeyMap Int ()) => KeyMap Int ()
       values needed _ [] seen =  seen

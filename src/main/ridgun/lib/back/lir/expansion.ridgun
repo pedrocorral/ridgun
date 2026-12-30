@@ -118,7 +118,7 @@ fn :: lanes handed (KeyMap Int (MElem, Int)) [LOperand] => [Int]
 fn :: lanes operand (KeyMap Int V) LOperand => Bool
       lanes operand lz x =  x ->
         | FromSlot k => key map has lz k
-        | otherwise => False
+        | Imm _ or AddrOf _ => False
 
 -- The lanes of slot k read from the block its slot holds, which is then freed.
 fn :: lanes from block LaneSlots Int => [LStmt]
@@ -144,7 +144,7 @@ fn :: handed blocks LaneSlots [LOperand] => [LStmt]
 fn :: handed block LaneSlots (Int, LOperand) => [LStmt]
       handed block ws (j, x) =  x ->
         | FromSlot k and lanes operand (lw_lanes ws) x => lanes into block ws k ((lw_hand ws) + j)
-        | otherwise => []
+        | FromSlot _ or Imm _ or AddrOf _ => []
 
 fn :: handed operands LaneSlots [LOperand] => [LOperand]
       handed operands ws xs =  (with places xs) map (jx => handed operand ws jx)
@@ -152,7 +152,7 @@ fn :: handed operands LaneSlots [LOperand] => [LOperand]
 fn :: handed operand LaneSlots (Int, LOperand) => LOperand
       handed operand ws (j, x) =  x ->
         | FromSlot _ and lanes operand (lw_lanes ws) x => FromSlot ((lw_hand ws) + j)
-        | otherwise => x
+        | FromSlot _ or Imm _ or AddrOf _ => x
 
 -- What a call gives back into slot r, when r holds lanes: read from the block, which is freed.
 fn :: result taken LaneSlots (Maybe Int) => [LStmt]
@@ -199,14 +199,14 @@ fn :: lane at LaneSlots LOperand Int => LOperand
         | FromSlot k => (key map find (lw_lanes ws) k) ->
           | Some hr => FromSlot (lane slot hr i)
           | Nothing => x
-        | otherwise => x
+        | Imm _ or AddrOf _ => x
 
 fn :: lane kind LaneSlots LOperand => Maybe (MElem, Int)
       lane kind ws x =  x ->
         | FromSlot k => (key map find (lw_lanes ws) k) ->
           | Some hr => Some (lh_el hr, lh_count hr)
           | Nothing => Nothing
-        | otherwise => Nothing
+        | Imm _ or AddrOf _ => Nothing
 
 -- An operation on lanes as statements on words, one lane after another, for a generator that holds lanes as words.
 fn :: lane op words LaneSlots LaneRun LaneOp [LOperand] => [LStmt]

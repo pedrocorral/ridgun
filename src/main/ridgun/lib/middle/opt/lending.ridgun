@@ -181,7 +181,7 @@ fn :: ask found LendEnv Int MName => [(Int, [Int])]
 -- The nodes of the places function h owns that a call does not lend it.
 fn :: places left LendEnv Int [Int] => [Int]
       places left env h js =
-        spared = js fold (acc j => key map put acc j ()) MapEmpty
+        spared = numbers set js
         free = (fnn => (own places env fnn) filter (j => not (key map has spared j)))
         ((maybe list (key map find (le_nodes env) h)) map (fnn => (free fnn) map (j => (fnn_first fnn) + j))) -> flat _
 
@@ -238,7 +238,7 @@ fn :: set within (KeyMap Int MName) (KeyMap Int MName) => Bool
 
 fn :: row within MName (Maybe MName) => Bool
       row within m (Some n) =
-        wide = (lent params n) fold (acc j => key map put acc j ()) MapEmpty
+        wide = numbers set (lent params n)
         list every (lent params m) (j => key map has wide j)
       row within _ Nothing =  False
 
@@ -256,7 +256,7 @@ fn :: code written LendEnv Lending (KeyMap Int MName) (KeyMap Int MName) FnNodes
       code written env st s inner fnn m =
         f = fnn_code fnn
         vf = var facts f
-        spared = (lent params m) fold (acc j => key map put acc j ()) MapEmpty
+        spared = numbers set (lent params m)
         modes = fn modes (le_program env) (le_modes env) (mfn_name f)
         own = (with places (fnm_params modes)) map (io => (place item io) and not (key map has spared (place index io)))
         cd = LendCode (fnn_number fnn) s inner vf (ways held vf f own)
@@ -290,7 +290,7 @@ fn :: name from set (Maybe (KeyMap Int MName)) Int MName => MName
 -- function called would own it.
 fn :: places given LendEnv LendCode MName [MAtom] => [Int]
       places given env cd m xs =
-        kept = (lent params m) fold (acc j => key map put acc j ()) MapEmpty
+        kept = numbers set (lent params m)
         owned = (j => param owned (mp_names (le_program env)) (le_modes env) (code named m) j)
         stays = (j x => (key map has kept j) or (is lent (lc_facts cd) (lc_taken cd) x))
         ((with places xs) filter ((j, x) => (owned j) and (stays j x))) map (jx => place index jx)

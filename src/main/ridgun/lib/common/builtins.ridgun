@@ -480,12 +480,18 @@ fn :: operands over [RowType] => RowOver
 
 fn :: first operand over RowType => RowOver
       first operand over f =  f ->
-        | WFun (WInt:_) _ => OverInts
-        | WFun (WChar:_) _ => OverChars
-        | WFun (WBool:_) _ => OverTruths
-        | WFun (WReal:_) _ => OverReals
-        | WFun (WString:_) _ => OverTexts
+        | WFun (t:_) _ => kind over t
         | otherwise => OverAny
+
+-- What a row works on when its operand is of type t.
+fn :: kind over RowType => RowOver
+      kind over t =  t ->
+        | WInt => OverInts
+        | WChar => OverChars
+        | WBool => OverTruths
+        | WReal => OverReals
+        | WString => OverTexts
+        | WUnit or WList _ or WTuple _ or WTensor _ _ or WRest _ or WFun _ _ or WVar _ or WNamed _ _ or WOneOf _ or WAny => OverAny
 
 -- The row of the operation row k is, over operands of what `over` says, when it is one whose
 -- operands are asked at run time: where the build knows what they are, it is that operation. One that asks whether two values are
@@ -693,8 +699,10 @@ fn :: rest fn rows => [Builtin]
       rest fn rows =
         asked = agent ty (WVar "M") (WVar "R") (WVar "S")
         call = LibraryCall 2 SuitsAny True ["pra", "ask"] Nothing True
+        words = Pieces [PieceWord "ask", PieceOperand Borrowed, PieceRest]
+        does = waits with does_reaches = ChangesAgents
         [Builtin "echo" (Pieces [PieceWord "echo", PieceRest]) [(WFun [WRest (WVar "A")] WUnit)] ByEntry (acts with does_shows = True)] ::
-          [Builtin "ask" (Pieces [PieceWord "ask", PieceOperand Borrowed, PieceRest]) [(WFun [asked, WRest (WVar "M")] (WVar "R"))] (library row [call]) (waits with does_reaches = ChangesAgents)]
+          [Builtin "ask" words [(WFun [asked, WRest (WVar "M")] (WVar "R"))] (library row [call]) does]
 
 -- The operators of the grammar that act on the world: `out` writes its text and gives it (docs/lang/spec.md: `op :: String out =>
 -- String`), the template `_ out`, so a declared name that ends with `out` is the longer.
@@ -1422,7 +1430,7 @@ fn :: function taken RowType Int => Bool
 fn :: grouped word RowType => Bool
       grouped word t =  t ->
         | WInt => False
-        | otherwise => True
+        | WReal or WChar or WString or WBool or WUnit or WList _ or WTuple _ or WTensor _ _ or WRest _ or WFun _ _ or WVar _ or WNamed _ _ or WOneOf _ or WAny => True
 
 -- Whether registry row k is its one operand copied by its type (`ByCopy`).
 fn :: row copies Int => Bool
@@ -1505,7 +1513,8 @@ fn :: operator row Operator => Builtin
 fn :: operator does Carried => RowDoes
       operator does c =  c ->
         | OnLists _ => total
-        | otherwise => computes
+        | ByEntry or ByWords _ or MapsTensor _ or Folds _ or MakesTensor or ByLibrary _ or ToldAt or WaitsAsked => computes
+        | ByCopy or ByLanes _ or CountRead _ or InBytes _ or OnRegion _ or PutAtPlace or OnRanges _ => computes
 
 fn :: infix pieces Piece [Piece] => [Piece]
       infix pieces w [] =  [w]

@@ -168,7 +168,8 @@ fn :: local held WordsHeld TFn MPlace => MType
         | CountOf => WordInt
         | RegionPart and k > 0 => WordInt
         | RowTaken => WordInt
-        | otherwise => AnyValue
+        | LanesOf or Handed or BackLanes or BackJoined or BackPart or RegionPart or TakenBy or SlotOf or TakenAt or AxisCount => AnyValue
+        | AxisWithin => AnyValue
       local held _ _ (UpdatedAt _) =  AnyValue
       local held _ _ (WayPlace _ _) =  AnyValue
       local held _ _ Returned =  AnyValue
@@ -181,7 +182,7 @@ fn :: group held WordsHeld Type => MType
       group held ws t =  (t, written sizes t) ->
         | (TTensor _ el _, Some (n:[])) and n >= 1 and n <= group most => (element held ws el) ->
           | ElemWord b s => Lanes (ElemWord b s) n
-          | otherwise => held as ws t
+          | ElemReal or ElemCounted _ => held as ws t
         | otherwise => held as ws t
 
 -- The type of the value at a place a unit takes: of a local its type; of any other place, none known.

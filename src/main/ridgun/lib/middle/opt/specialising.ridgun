@@ -483,7 +483,7 @@ fn :: copy counted CopyFixes MFn MProgram => MProgram
 
 -- Whether a function reads as a group a row that the program gave it as one of a region (`rows taken`): the lanes of such a row have a place of their own.
 fn :: grouped rows MFn => Bool
-      grouped rows f =  list any (m sites (mfn_body f) (b => place set b)) (q => lanes of row q)
+      grouped rows f =  m any (mfn_body f) (b => list any (place set b) (q => lanes of row q))
 
 -- Whether a place holds the lanes of a row, in the function that read it or opened into another.
 fn :: lanes of row MPlace => Bool

@@ -3,7 +3,7 @@
 -- The verifier of N (04, the end of stage 4): what every function stage 4 gives must be. A local
 -- is bound before each use, on every path, and bound once in its function, inside its count; a
 -- symbol named by a call, a reference, a record, a field or a pattern is a row of the table; the
--- numbers of the nodes are 0 to n - 1, each once. N cannot hold a word or a row of S: its type
+-- numbers of the nodes are 0 to n - 1, each once; what is kept beside the tree is of a local or a node it has. N cannot hold a word or a row of S: its type
 -- has none. A fault is a fault of the stage that made the tree, said as an internal error at the
 -- node it was found in.
 -- @implements FR-COMP-047
@@ -37,12 +37,26 @@ type Seen =
 
 -- The faults of a function, in the order the walk meets them; none for a function stage 4 may give.
 fn :: verify n Rows (NFn Int) => [Diag]
-      verify n table (NFn _ params body count _ _) =
-        env = VEnv table count
-        st = check node env (bind params params env (nx_at body) (Seen MapEmpty MapEmpty [] MapEmpty 0 0 [])) body
-        list reverse (dense ids body st)
+      verify n table f =
+        body = nfn_body f
+        env = VEnv table (nfn_locals f)
+        st = check node env (bind params (nfn_params f) env (nx_at body) (Seen MapEmpty MapEmpty [] MapEmpty 0 0 [])) body
+        list reverse ((beside faults f st) :: (dense ids body st))
 
--- The numbers of the nodes are dense when, each given once, the greatest is below their count.
+-- What is kept of a function by number and not in its tree: a place for each of its locals and no other, and, of the values a pipe gives, nodes it has.
+fn :: beside faults (NFn Int) Seen => [Diag]
+      beside faults f st =
+        placed = (key map pairs (nfn_places f)) map (lp => first of pair lp)
+        astray = (key map pairs (nfn_piped f)) filter (np => not (key map has (seen_ids st) (first of pair np)))
+        said = (msg => ice "verify N" (nx_at (nfn_body f)) msg)
+        (astray map (np => said "node {first of pair np}, given by a pipe, is not a node of the function")) :: (unplaced f placed said)
+
+fn :: unplaced (NFn Int) [Int] (String => Diag) => [Diag]
+      unplaced f placed said =
+        | placed == (int range 0 (nfn_locals f) []) => []
+        | otherwise => [said "the places kept are not those of the {nfn_locals f} locals of the function"]
+
+-- The numbers of the nodes are dense when, each given once and none below 0, the greatest is below their count.
 -- The body is a node, so the count is at least 1 and the greatest starts at 0.
 fn :: dense ids (NExpr Int) Seen => [Diag]
       dense ids body st =
@@ -191,7 +205,7 @@ fn :: bound alike VEnv Seen Seen Bool Seen [NPat] => Seen
 fn :: newly bound Seen Seen => [Int]
       newly bound before after =
         more = (list len (seen_newest after)) - (list len (seen_newest before))
-        own = (list take (seen_newest after) more) fold (m l => key map put m l ()) MapEmpty
+        own = numbers set (list take (seen_newest after) more)
         (key map pairs own) map (lt => first of pair lt)
 
 fn :: pats place [NPat] => Span

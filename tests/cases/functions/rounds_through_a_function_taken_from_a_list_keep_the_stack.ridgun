@@ -1,0 +1,76 @@
+-- @tests FR-COMP-047 FR-COMP-006
+-- aspect: result, memory, speed, targets, neighbours
+-- case: rounds that go on through a function value whose last holder the round owns, taken out of a list, out of a record and out of a pair, a million of each and three million: the value is given to its code, so what held it is let go before the call and the call is the last act; three times as many take at most 4.5 times the time, in the same memory; and the same value called twice, and kept after, gives the same each time
+-- source: FR-COMP-047 points 1, 12 and 13; 16 R2; FINDINGS E1138
+-- expect-output:
+--   list: 1000000 3000000
+--   list, time: ok
+--   record: 1000000 3000000
+--   record, time: ok
+--   pair: 1000000 3000000
+--   pair, time: ok
+--   twice: 29, kept: 11
+-- max-rss-mb: 60
+type Held = held_run: (Int Int => Int), held_by: String
+
+fn :: from list [(Int Int => Int)] Int Int => Int
+      from list ((f:_)) n acc =  f n acc
+      from list [] _ acc =  acc
+
+fn :: goes list Int Int => Int
+      goes list n acc =
+        | n == 0 => acc
+        | otherwise => from list [(m a => goes list m (a + 1))] (n - 1) acc
+
+fn :: from record Held Int Int => Int
+      from record h n acc =  (held_run h) n acc
+
+fn :: goes record String Int Int => Int
+      goes record s n acc =
+        | n == 0 => acc
+        | otherwise => from record (Held (m a => goes record s m (a + 1)) s) (n - 1) acc
+
+fn :: from pair ((Int Int => Int), String) Int Int => Int
+      from pair (f, _) n acc =  f n acc
+
+fn :: goes pair String Int Int => Int
+      goes pair s n acc =
+        | n == 0 => acc
+        | otherwise => from pair ((m a => goes pair s m (a + 1)), s) (n - 1) acc
+
+fn :: twice (Int => Int) Int => Int
+      twice f x =  f (f x)
+
+fn :: smaller Int Int => Int
+      smaller x y =
+        | x <= y => x
+        | otherwise => y
+
+-- The least time of three runs of a work of n, and what the last gave.
+fn :: least (Int => Int) Int Int Int => Int Int
+      least f n left best =
+        start = sys time ns
+        v = f n
+        took = smaller best ((sys time ns) - start)
+        | left == 1 => (took, v)
+        | otherwise => least f n (left - 1) took
+
+-- What a work gives of a million and of three million, and whether the time grew as they do: at most 4.5 times for three times as many.
+fn :: grows String (Int => Int) => ()
+      grows what f =
+        small, a = least f 1000000 3 1000000000000000
+        large, b = least f 3000000 3 1000000000000000
+        echo "measure: {what}: {small} ns, three times as many {large} ns"
+        echo "{what}: {a} {b}"
+        | large * 2 <= small * 9 => echo "{what}, time: ok"
+        | otherwise => echo "{what}, time: {small} ns, three times as many {large} ns"
+
+fn :: main => ()
+      main =
+        s = "a text of {3000000} rounds"
+        grows "list" (n => goes list n 0)
+        grows "record" (n => goes record s n 0)
+        grows "pair" (n => goes pair s n 0)
+        k = str len "abcde"
+        add = (x => x + k + (str len s) - 18)
+        echo "twice: {twice add 7}, kept: {add 0}"

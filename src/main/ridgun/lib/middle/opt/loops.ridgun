@@ -140,7 +140,7 @@ fn :: sized by space MPlace MLoop => [(MPlace, [MAtom])]
 fn :: step sized [MAtom] LoopStep => [(MPlace, [MAtom])]
       step sized z st =  st ->
         | StepRead (Var g) _ p => placed sizes g z p
-        | otherwise => []
+        | StepRead _ _ _ or StepOp _ _ _ or StepCut _ _ => []
 
 fn :: out sized [MAtom] LoopOut => [(MPlace, [MAtom])]
       out sized z (LoopOut o _ _) =  o ->
@@ -156,7 +156,7 @@ fn :: placed sizes MPlace [MAtom] LoopPlace => [(MPlace, [MAtom])]
         | AtAxes ps => (space sized z ps) ->
           | Some sizes => [(g, sizes)]
           | Nothing => []
-        | otherwise => []
+        | AtValue _ _ => []
 
 -- The size of the index of the space each axis is the whole of, when every axis is one.
 fn :: space sized [MAtom] [PlaceAxis] => Maybe [MAtom]
@@ -217,7 +217,7 @@ fn :: way refused (KeyMap MPlace (MPlace, MPlace)) MBody => [(Label, (MPlace, MP
 fn :: arm refused (KeyMap MPlace (MPlace, MPlace)) MAtom => [(MPlace, MPlace)]
       arm refused asks a =  a ->
         | Var c => maybe list (found at place asks c)
-        | otherwise => []
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => []
 
 -- The join a body ends by going to.
 fn :: jump label MBody => [Label]
@@ -1083,7 +1083,9 @@ fn :: forms sent back MProgram => MProgram
 fn :: form sent back MProgram MFn => MFn
       form sent back p f =  (forms removed (mfn_name f), list len (m sites (mfn_body f) (b => self called (mfn_name f) b)) > 0) ->
         | (Some (g, fs), True) => (fn named p g, remakes region f) ->
-          | (Some gf, True) => f with mfn_body = regions remade (mfn_params gf) fs (TailCall (newly called (Declared g) ((mfn_params gf) map (pt => Var (first of pair pt)))))
+          | (Some gf, True) =>
+            call = newly called (Declared g) ((mfn_params gf) map (pt => Var (first of pair pt)))
+            f with mfn_body = regions remade (mfn_params gf) fs (TailCall call)
           | otherwise => f
         | otherwise => f
 
@@ -1092,19 +1094,19 @@ fn :: form sent back MProgram MFn => MFn
 fn :: remakes region MFn => Bool
       remakes region f =
         given = places added places none ((mfn_params f) map (pt => first of pair pt))
-        list any (m sites (mfn_body f) (b => region of params given b)) (r => r)
+        m any (mfn_body f) (b => region of params given b)
 
 -- For a region a body makes, whether it is of parameters alone.
-fn :: region of params Places MBody => [Bool]
+fn :: region of params Places MBody => Bool
       region of params given b =  b ->
-        | Let _ _ (RegionMade _ _ _ tt xs) _ => [list every ([tt] :: xs) (x => atom given given x)]
-        | otherwise => []
+        | Let _ _ (RegionMade _ _ _ tt xs) _ => (atom given given tt) and list every xs (x => atom given given x)
+        | otherwise => False
 
 fn :: atom given Places MAtom => Bool
       atom given given x =  x ->
         | Var v => places has given v
         | Num _ => True
-        | otherwise => False
+        | Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => False
 
 fn :: self called MName MBody => [Bool]
       self called me b =  b ->
@@ -1183,7 +1185,7 @@ fn :: whole filled (KeyMap MPlace MRhs) MPlace MElem MPlace [Int] MLoop => Bool
 fn :: step reads LoopStep MPlace => Bool
       step reads st t =  st ->
         | StepRead a _ _ => a == Var t
-        | otherwise => False
+        | StepOp _ _ _ or StepCut _ _ => False
 
 -- The counts of the axes the region made at place r goes along, in their order.
 fn :: region counts (KeyMap MPlace MRhs) MPlace => Maybe [MAtom]
@@ -1205,9 +1207,9 @@ fn :: out made new LoopOut => LoopOut
 
 -- Whether a function repeats.
 fn :: has loops MFn => Bool
-      has loops f =  (m sites (mfn_body f) (b => loop here b)) != []
+      has loops f =  m any (mfn_body f) (b => loop here b)
 
-fn :: loop here MBody => [Bool]
+fn :: loop here MBody => Bool
       loop here b =  b ->
-        | Let _ _ (Loop _) _ => [True]
-        | otherwise => []
+        | Let _ _ (Loop _) _ => True
+        | otherwise => False

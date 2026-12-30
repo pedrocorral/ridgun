@@ -45,7 +45,7 @@ fn :: imported program String => Program
 fn :: program from String => Program
       program from text =
         m = text map put MapEmpty "main.ridgun" text
-        loaded = (rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) then (w => load sources w "-- the prelude\n" "main.ridgun" text)
+        loaded = (rg world (p => text map find m p) (x => []) (_ _ => BundleOne) "/p" "/home/u" Nothing) then (w => load sources w "-- the prelude\n" "main.ridgun" text)
         rl = value (rows of files (value loaded))
         r = rln_rows rl
         sc = scopes of (bare files (value loaded)) r

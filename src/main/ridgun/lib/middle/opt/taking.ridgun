@@ -74,7 +74,9 @@ fn :: list read FnLists MPlace MType MRhs => FnLists
         | Prim (RowOp k _) ((Var h):[]) and (row range k) == (Some PartBegins) => begins noted fl h (Var q)
         | Prim (RowOp k _) ((Var h):a:[]) and (row range k) == (Some GivesBack) => begins noted fl h a
         | Prim (RowOp k _) (x:y:[]) => order noted fl (row scalar k) (spot of (fl_facts fl) x) (spot of (fl_facts fl) y)
-        | otherwise => fl
+        | Use _ or Call _ or Prim _ _ or Loop _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or TensorRead _ _ _ _ => fl
+        | TensorWrite _ _ _ _ or RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or AtWidth _ _ or Inc _ or Dec _ _ or Reuse _ _ _ _ => fl
+        | Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ => fl
 
 -- A range offered from lo to hi: the function of the value that goes over it is given what the value holds, and the two numbers.
 fn :: offer noted FnLists MPlace MAtom MAtom => FnLists
@@ -206,7 +208,8 @@ fn :: nodes grown TakeGraph [TakeNode] => TakeGraph
         reached = met map (im => (place index im, flat ((nodes given placed (place item im)) map (n => maybe list (node at placed n)))))
         edged = placed with tg_edges = reached fold (acc ic => key map put acc (first of pair ic) (second of pair ic)) (tg_edges tg)
         parts = components among (met map (im => place index im)) (i => i) (i => key map group (tg_edges edged) i)
-        copies stood (edged with tg_bounds = settle over parts (tg_edges edged) (tg_bounds edged) with (i t => bounds marked edged i t) by (t part => bounds told t part)) met
+        bounds = settle over parts (tg_edges edged) (tg_bounds edged) with (i t => bounds marked edged i t) by (t part => bounds told t part)
+        copies stood (edged with tg_bounds = bounds) met
 
 -- Whether the graph has no node like n.
 fn :: node unmade TakeGraph TakeNode => Bool
@@ -535,7 +538,9 @@ fn :: item taken TakeCopy [(Spot, MPlace, MType)] MType MRhs => MRhs (Maybe Spot
           | Closure m args =>
             to, given = call taken tc m args
             (Closure to given, Nothing)
-          | otherwise => (r, Nothing)
+          | Use _ or Call _ or Prim _ _ or Loop _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or TensorRead _ _ _ _ => (r, Nothing)
+          | TensorWrite _ _ _ _ or RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or AtWidth _ _ or Inc _ or Dec _ _ => (r, Nothing)
+          | Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ => (r, Nothing)
 
 -- Whether an item taken before is the one read now, read as the same type.
 fn :: seen as (Spot, MPlace, MType) Spot MType => Bool
@@ -622,7 +627,7 @@ fn :: copy judged TakeGraph TakeNode (Maybe MFn) => CopyVerdict
       copy judged tg n (Some f) =
         reads = flat ((lists of tg n) map (fl => listed at (fl_items fl) (list place fl n)))
         lost = list any reads (st => not (item worth (tn_block n) (second of pair st)))
-        back = list any (m sites (mfn_body f) (b => ends by (tg_program tg) b)) (x => comes back tg n x)
+        back = m any (mfn_body f) (b => list any (ends by (tg_program tg) b) (x => comes back tg n x))
         | lost or back => CopyUnwanted
         | otherwise => walk verdict tg f
 
@@ -685,7 +690,7 @@ fn :: ring numbers MProgram => KeyMap Int Int
 fn :: entries stood TakeGraph [FnLists] => TakeGraph [(Int, MFn)]
       entries stood tg fls =
         whole = flat (fls map (fl => flat ((fl_calls fl) map (go => node whole tg (tg_standing tg) fl go))))
-        wanted = whole fold (acc i => key map put acc i ()) MapEmpty
+        wanted = numbers set whole
         numbers = (key map pairs wanted) map (iu => first of pair iu)
         unasked = numbers filter (i => not (key map has (tg_entries tg) i) and not (key map has (tg_unmade tg) i))
         judged = flat (unasked map (i => entry judged tg i))
@@ -763,7 +768,7 @@ type FillFn = ff_lists: FnLists, ff_holds: (MPlace => Bool), ff_parts: KeyMap MP
 fn :: fill fn FnLists => [FillFn]
       fill fn fl =
         f = fl_code fl
-        | (m sites (mfn_body f) (b => block begun b)) == [] => []
+        | not (m any (mfn_body f) (b => block begun b)) => []
         | otherwise =>
           vf = var facts f
           lent = lent params (mfn_name f)
@@ -773,10 +778,10 @@ fn :: fill fn FnLists => [FillFn]
           [FillFn fl (v => holds itself vf lent v) (parts fold (acc v => listed put acc (root place vf v) v) MapEmpty) later]
 
 -- Whether a statement makes a block whose places hold nothing yet.
-fn :: block begun MBody => [Bool]
+fn :: block begun MBody => Bool
       block begun b =  b ->
-        | Let _ _ (Prim (RowOp k _) _) _ and (row range k) == (Some HoldsNothing) => [True]
-        | otherwise => []
+        | Let _ _ (Prim (RowOp k _) _) _ and (row range k) == (Some HoldsNothing) => True
+        | otherwise => False
 
 -- Whether a place is a value the function holds: it is counted, was read from no other, and is no parameter the name of the function says is lent.
 fn :: holds itself VarFacts [Int] MPlace => Bool
@@ -949,17 +954,18 @@ fn :: fill stands TakeGraph FnLists FillSite => Bool
         (range whole tg fl n (sl_call (fs_lines fs))) and list any (maybe list (node at tg n)) (i => key map has (tg_standing tg) i)
 
 -- The statements of a site: the list asked for its holders and whether it is whole, its items, the block found, what was done to it with the call
--- given the items, the list let go once every value is put, and the block read as the list.
+-- given the items, the list let go once every value is put, and the block read as the list. What is asked of the list is named from the
+-- block of the site: a function may fill a block from one list on several paths, and each place is defined once.
 fn :: fill lines FillSite => [TurnLine]
       fill lines fs =
         run = fs_lines fs
         xs = sl_list run
-        sole = MadeOf HolderAsk xs
-        items = MadeOf ItemsIn xs
+        sole = MadeOf HolderAsk (fs_block fs)
+        items = MadeOf ItemsIn (fs_block fs)
         alone = TurnLine sole WordBool (Prim (ListAsked HeldWhole) [Var xs])
         given = TurnLine items ItemsOf (PartOf EveryItem 0 CannotChange (Var xs))
         asked = [alone, given, TurnLine (fs_block fs) (fs_type fs) (BlockFor (Var xs) (Var sole) (fs_row fs) (fs_size fs))]
-        gone = TurnLine (MadeOf RangeEnded xs) WordUnit (ItemsEnd (Var xs) (Var sole) (Filled (Var (fs_block fs))))
+        gone = TurnLine (MadeOf RangeEnded (fs_block fs)) WordUnit (ItemsEnd (Var xs) (Var sole) (Filled (Var (fs_block fs))))
         (sl_before run) :: asked :: (flat ((sl_own run) map (l => line filled fs l gone))) :: [fs_got fs]
 
 -- A statement done to the block of a site: the call that puts the values is given the items, their count and the answer of the list, and
@@ -968,8 +974,8 @@ fn :: line filled FillSite TurnLine TurnLine => [TurnLine]
       line filled fs l gone =
         go = sl_call (fs_lines fs)
         xs = sl_list (fs_lines fs)
-        args = (go_args go) map (x => atom given x xs (MadeOf ItemsIn xs))
-        filled = Call ((Declared (node name (go_name go) (sl_node (fs_lines fs)))) -> newly called _ ([fs_size fs, Var (MadeOf HolderAsk xs)] :: args))
+        args = (go_args go) map (x => atom given x xs (MadeOf ItemsIn (fs_block fs)))
+        filled = Call ((Declared (node name (go_name go) (sl_node (fs_lines fs)))) -> newly called _ ([fs_size fs, Var (MadeOf HolderAsk (fs_block fs))] :: args))
         | calls so go (line_rhs l) => [(l with line_rhs = filled), gone]
         | otherwise => [l]
 

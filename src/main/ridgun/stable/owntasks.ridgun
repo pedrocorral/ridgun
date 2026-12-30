@@ -70,11 +70,13 @@ fn :: longer task (OwnTask, [String]) (OwnTask, [String]) => OwnTask [String]
 
 -- ── Run ──
 
--- A task is a command of the shell, the one thing `stable` gives to it; the words typed after its name are its last arguments, each as it was typed.
+-- A task is a command of the shell, the one thing `stable` gives to it, as it is written; each word typed after its name has a place after it, `"${1}"`
+-- the first, and stands there as it was typed. So a command that takes no word after it (`for … done`) runs where none is typed.
 fn :: run own task OwnTask [String] => Int
       run own task t more =
         log tagged Cyan ("task:" + (str join (ot_words t) " ")) (str join ([ot_command t] :: more) " ")
-        sys exec "/bin/sh" (["-c", (ot_command t) + " \"$@\"", "stable"] :: more) []
+        placed = str join ([ot_command t] :: ((with places more) map (iw => "\"$\{{1 + (place index iw)}\}\""))) " "
+        sys exec "/bin/sh" (["-c", placed, "stable"] :: more) []
 
 -- A plugin is built where the project builds, run, and taken away.
 fn :: run plugin (Maybe Project) String [String] => Int

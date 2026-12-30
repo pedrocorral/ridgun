@@ -43,7 +43,7 @@ fn :: waits answered MProgram RTarget => MProgram
 -- The same where there are threads: the functions that may wait are found once, for all the questions.
 fn :: waits learnt MProgram => MProgram
       waits learnt p =
-        asking = (fns of p) filter (f => (m sites (mfn_body f) (b => wait question b)) != [])
+        asking = (fns of p) filter (f => m any (mfn_body f) (b => (wait question b) != []))
         | asking == [] => p
         | otherwise =>
           may = functions waiting p
@@ -155,14 +155,14 @@ fn :: site waits Places MBody => [WhyWaits]
 -- A function where there is one thread: nobody would take a place (`ToldAt`), so whether a piece may wait (`WaitsAsked`) is no question.
 fn :: told never MProgram MFn => MFn
       told never p f =
-        | (m sites (mfn_body f) (b => told question b)) == [] => f
+        | not (m any (mfn_body f) (b => told question b)) => f
         | otherwise => simplify function p (f with mfn_body = never written (mfn_body f))
 
 -- Whether a statement asks one of the two.
-fn :: told question MBody => [Bool]
+fn :: told question MBody => Bool
       told question b =  b ->
-        | Let _ _ (Prim (RowOp k _) _) _ and (row told at k or row asks waits k) => [True]
-        | otherwise => []
+        | Let _ _ (Prim (RowOp k _) _) _ and (row told at k or row asks waits k) => True
+        | otherwise => False
 
 -- A body with both questions answered no.
 fn :: never written MBody => MBody

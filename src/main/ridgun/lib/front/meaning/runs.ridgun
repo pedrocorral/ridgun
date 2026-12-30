@@ -89,7 +89,7 @@ fn :: reversed (Maybe [Int]) => Maybe [Int]
 -- the one taken, or the tuple of those taken in the order written. A place past the last is said.
 fn :: selected (NExpr Given) Int [Int] Span => Out Saying (NExpr Given)
       selected v n ks at =
-        | (list len (ks filter (k => k < 0 or k >= n))) > 0 =>
+        | list any ks (k => k < 0 or k >= n) =>
           takes = "a selector takes places of the sequence by number, from 0 to {n - 1}: "
           says [error at ErrSyntax at "" (takes + "this sequence holds {n} values")] (fresh node at NError)
         | otherwise =>

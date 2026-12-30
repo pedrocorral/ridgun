@@ -309,7 +309,9 @@ fn :: runtime entries Rows Signed => Entries
 
 -- A table of the rows given, with the symbol of each.
 fn :: table of rows (KeyMap Int EntryRow) => Entries
-      table of rows rs =  Entries rs ((key map pairs rs) fold (acc ke => (entry symbol (entry_name (place item ke))) -> key map put acc (place index ke) _) MapEmpty)
+      table of rows rs =
+        names = (key map pairs rs) fold (acc ke => (entry symbol (entry_name (place item ke))) -> key map put acc (place index ke) _) MapEmpty
+        Entries rs names
 
 -- A declaration whose body is a row of the registry gives that row its entry: its name, a word for
 -- each parameter and one for the rest.

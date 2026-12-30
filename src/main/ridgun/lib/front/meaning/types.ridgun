@@ -167,7 +167,7 @@ fn :: meta here Type => [Meta]
 fn :: written sizes Type => Maybe [Int]
       written sizes t =  t ->
         | TTensor _ _ (Ranked ds) => ds fold (acc d => dim written acc d) (Some [])
-        | otherwise => Nothing
+        | TCon _ _ or TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TMeta _ or TLeftOut or TError => Nothing
 
 fn :: dim written (Maybe [Int]) Dim => Maybe [Int]
       dim written (Some ns) (DimSize n) =  Some (ns :: [n])

@@ -1,0 +1,54 @@
+-- @tests FR-COMP-047 FR-COMP-006
+-- aspect: result, memory, speed, targets
+-- case: a program written with continuations: a million function values and three million, each made by the one before and holding it, called one after the other from the last to the first; and a sum over a tree of as many nodes, a list deep on one side, whose rest is always the next function value: neither uses the stack, and three times as many take at most 4.5 times the time
+-- source: FR-COMP-047 points 1, 12 and 13; 16 R2; FINDINGS E1138
+-- expect-output:
+--   chain: 1000000 3000000
+--   chain, time: ok
+--   tree: 500000500000 4500001500000
+--   tree, time: ok
+-- max-ms: 30000
+type Tree = Leaf | Node Tree Int Tree
+
+fn :: chained Int (Int => Int) => Int
+      chained n k =
+        | n == 0 => k 0
+        | otherwise => chained (n - 1) (r => k (r + 1))
+
+fn :: grown Int Tree => Tree
+      grown n t =
+        | n == 0 => t
+        | otherwise => grown (n - 1) (Node t n Leaf)
+
+fn :: summed Tree (Int => Int) => Int
+      summed Leaf k =  k 0
+      summed (Node l x r) k =  summed l (a => summed r (b => k (a + x + b)))
+
+fn :: smaller Int Int => Int
+      smaller x y =
+        | x <= y => x
+        | otherwise => y
+
+-- The least time of three runs of a work of n, and what the last gave.
+fn :: least (Int => Int) Int Int Int => Int Int
+      least f n left best =
+        start = sys time ns
+        v = f n
+        took = smaller best ((sys time ns) - start)
+        | left == 1 => (took, v)
+        | otherwise => least f n (left - 1) took
+
+-- What a work gives of a million and of three million, and whether the time grew as they do: at most 4.5 times for three times as many.
+fn :: grows String (Int => Int) => ()
+      grows what f =
+        small, a = least f 1000000 3 1000000000000000
+        large, b = least f 3000000 3 1000000000000000
+        echo "measure: {what}: {small} ns, three times as many {large} ns"
+        echo "{what}: {a} {b}"
+        | large * 2 <= small * 9 => echo "{what}, time: ok"
+        | otherwise => echo "{what}, time: {small} ns, three times as many {large} ns"
+
+fn :: main => ()
+      main =
+        grows "chain" (n => chained n (r => r))
+        grows "tree" (n => summed (grown n Leaf) (r => r))

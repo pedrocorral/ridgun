@@ -89,3 +89,4 @@ Decided against: a type for a path, with its folders as a list. Every path comes
 | `path lead` | 354 | "/" for an absolute path, else "". | — |
 | `kept path parts` | 360 | The parts kept, the last first: `..` takes away the part before it, when there is one to take. | — |
 | `path part up` | 367 | `..` over the parts kept: the last part goes; with none, or a `..` last, the `..` is kept. | — |
+| `digest of text` | 374 | The mark of a text: two texts of one mark are taken for one. | — |

@@ -536,10 +536,13 @@ done:
 
 ; ── Regions ──────────────────────────────────────────────────
 
-; `with region q do` body (FR-COMP-002): enter notes how many bytes this
-; thread has allocated; exit gives True when the body allocated no more than
-; q bytes (q = 0: no limit) and False when it did, and the program makes its
-; value of its own type (`Ok value` or `QuotaExceeded`). The runtime has one
+; `with region q do` body (FR-COMP-002): enter notes the count of this thread;
+; exit gives True when the body asked for no more than q bytes (q = 0: no
+; limit) and False when it did, and the program makes its value of its own type
+; (`Ok value` or `QuotaExceeded`). The count of a thread is the bytes asked by
+; what it runs of its own: what others did of the ranges it offered is in it,
+; and what it did of the ranges of others is not (ranges.ll), so a body counts
+; the same on one processor and on many. The runtime has one
 ; heap, so nothing is released at exit. The count at each enter is kept in the
 ; record of the thread (threads.ll), from byte 1024 to the end of its page: 384
 ; regions inside one another on one thread; one more stops the program.
@@ -549,6 +552,7 @@ declare i64 @rg_repr_false()
 declare ptr @rg_record_of(i64)
 declare ptr @rg_rec_region_depth(i64)
 declare i64 @rg_heap_asked(i64)
+declare ptr @rg_rec_for_others(i64)
 @rg_msg_regions = private constant [52 x i8] c"more than 384 regions inside one another on a thread"
 
 ; The place of the count kept by the region at depth d of slot s.
@@ -558,6 +562,24 @@ define internal ptr @rg_region_base(i64 %s, i64 %d) alwaysinline {
   %o = add i64 %d8, 1024
   %p = getelementptr inbounds i8, ptr %r, i64 %o
   ret ptr %p
+}
+
+; The count of the calling thread, and n bytes more in it.
+define i64 @rg_region_count() {
+  %s = call i64 @rg_slot()
+  %a = call i64 @rg_heap_asked(i64 %s)
+  %op = call ptr @rg_rec_for_others(i64 %s)
+  %o = load i64, ptr %op, align 8
+  %n = add i64 %a, %o
+  ret i64 %n
+}
+define void @rg_region_count_add(i64 %n) {
+  %s = call i64 @rg_slot()
+  %op = call ptr @rg_rec_for_others(i64 %s)
+  %o = load i64, ptr %op, align 8
+  %o1 = add i64 %o, %n
+  store i64 %o1, ptr %op, align 8
+  ret void
 }
 
 define i64 @rg_region_open() {
@@ -571,7 +593,7 @@ deep:
   call void @rg_fatal(ptr @rg_msg_regions, i64 52)
   unreachable
 push:
-  %av = call i64 @rg_heap_asked(i64 %s)
+  %av = call i64 @rg_region_count()
   %bp = call ptr @rg_region_base(i64 %s, i64 %d)
   store i64 %av, ptr %bp, align 8
   %d1 = add i64 %d, 1
@@ -586,7 +608,7 @@ entry:
   %d0 = load i64, ptr %dp, align 8
   %d = sub i64 %d0, 1
   store i64 %d, ptr %dp, align 8
-  %av = call i64 @rg_heap_asked(i64 %s)
+  %av = call i64 @rg_region_count()
   %bp = call ptr @rg_region_base(i64 %s, i64 %d)
   %base = load i64, ptr %bp, align 8
   %used = sub i64 %av, %base

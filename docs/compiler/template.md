@@ -32,6 +32,7 @@ the writer meant.
 | `fills under` | 119 | The fills under a fill: those of a call. | — |
 | `Reading` | 130 | A path from the first item to a node where the scope sees a symbol: where it ends, the number of words of the name it used, the fills of its holes in the order of the path, the item after it, and the holes at its end no item fills (`unwritten`: a call whose last operands are not written; with no fill, the name given as a value). | 1.1.68.112: `unwritten` |
 | `templates made` | 138 | The templates of the rows given, in their order: the names in every form they are read by, the operators by their own; and the names by their kind and words. Each tree is made at once from all of its templates, the nodes after a node before it, so each is written once, whole: a trie that takes them one after another writes every node a template goes through again for each. | 1.1.68.169 |
+| `word beside` | 156 | The word of a template its first operand stands beside: after it, as in `scale _ by _`, or before it, as in `_ scaled by _`. None of one whose first word is followed by another, as in `next start _`: no value goes in beside that word alone. | |
 | `row sorted` | 145 | — | 1.1.68.169 |
 | `name entered` | 155 | A symbol with its template, as it is entered. A module is named by a word in front of a name (ADR-0028), and a template of no words names nothing: neither is entered. | 1.1.68.169 |
 | `named in` | 163 | A name by its kind and its words, whatever holes its template has (ADR-0031 rules 4 and 5); the signs of operators are marks, no words of a name. | 1.1.68.148 |
@@ -68,6 +69,7 @@ the writer meant.
 | `word end` | 320 | The plain end at a node when the walk used the word of the fault and moved a word, and the scope sees a symbol there. | 1.1.68.77 |
 | `item words` | 326 | The words of the items, in their order. | 1.1.68.77; 1.1.68.84: the words of a name in parentheses |
 | `sees below` | 351 | Whether the scope sees a symbol whose template goes through a node or ends there. | 1.1.68.74 |
+| `sees any of` | 373 | Whether the scope sees one of some modules. | |
 | `starts a name` | 358 | Whether the scope sees a name that begins with the word, or that takes a value before it: the test of the scope for a word of a subscript (`a_ij` is a name when one reads it). | 1.1.68.98, ASSUMPTIONS A100 |
 | `begin a name` | 364 | Whether the scope sees a name that begins with these words. | 1.1.68.142 |
 | `is a name whole` | 371 | Whether the scope sees a name whose words are these, written whole: the path of its words, then holes only, to an end it sees (the step of an agent). | 1.1.68.142 |
@@ -81,7 +83,7 @@ the writer meant.
 | `word ends` | 413 | The ends of the names that are one word, then holes only. | — |
 | `word unknown` | 422 | Whether the scope sees a name whose template begins with a hole and then the word, by its plain or its subject form: a function, an operator or a field that takes the value written before the word as its first operand (FR-COMP-014 point 3, `pipe form`). No name of the scope starts with the word, and none takes an operand before it. |  |
 | `takes subject` | 425 | Whether the scope sees a name whose template begins with a hole and then the word, by its plain or its subject form: a function, an operator or a field that takes the value written before the word as its first operand (FR-COMP-014 point 3, `pipe form`). | 1.1.68.74 |
-| `takes piped` | 431 | Whether the scope sees a constructor of this word that takes parts: the value a pipe gives is its first. | — |
+| `takes beside` | 452 | Whether the scope sees a name that takes a value standing beside this word: a function, an operator, a field, or a constructor that takes parts. | |
 | `form ends` | 436 | The ends of one form at a node. | 1.1.68.69 |
 | `met ends` | 442 | The ends of the modules the scope sees: the smaller of the two maps walked in the order of its keys, the other searched (min(a, b) · log). | 1.1.68.69; 1.1.68.148 |
 | `modules met` | 445 | The ends of the modules the scope sees: the smaller of the two maps walked in the order of its keys, the other searched. | 1.1.68.148 |

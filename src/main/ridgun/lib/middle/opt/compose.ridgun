@@ -47,7 +47,6 @@ import middle.opt.parted
 import middle.opt.specialising
 import middle.opt.ranges
 import middle.opt.stretches
-import middle.opt.handling
 import middle.opt.proving
 import middle.opt.rangefacts
 import middle.opt.sparing
@@ -223,7 +222,8 @@ fn :: optimised faults MProgram SymNames => [Diag]
         lent = handles given p
         said = claims found p ms
         ranges = (f => range faults (m => named items p m) (m => spares places p quiet m) (m => handles named p lent m) f)
-        forms = (f => (verify m name f) :: (comparisons left f) :: (real faults name p f) :: (callees missing name p f) :: (known callers name told f))
+        calls = (f => (callees missing name p f) :: (known callers name told f))
+        forms = (f => (verify m name f) :: (variables left f) :: (comparisons left f) :: (real faults name p f) :: (calls f))
         one = (f => m faults FormRules name f ((forms f) :: ((ranges f) map (e => range fault text name e))))
         two = (f => m faults HolderRules name f ((owned faults name p ms said f) :: (mode faults p f)))
         ((fns of p) each (f => (one f) :: (two f)) -> flat)

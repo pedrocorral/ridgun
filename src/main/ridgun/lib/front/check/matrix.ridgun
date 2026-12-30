@@ -182,7 +182,7 @@ fn :: seated Catalog Type TPat => TPat
         | TCon (Sym u) _ => (key map find (cat_heads cat) u) ->
           | Some th and th_members th => seated among cat ty (th_seats th) p
           | otherwise => p
-        | otherwise => p
+        | TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TMeta _ or TLeftOut or TError => p
 
 -- A plain pattern as a pattern of a union, hs the heads that stand for the types it holds. A member read
 -- by its constructors is the pattern of the value it holds; when that writes no head, it takes every head
@@ -240,7 +240,7 @@ fn :: kind of type Catalog Type => MemberKind
         | TCon (Sym h) _ => (key map find (cat_told cat) h) ->
           | Some k => k
           | Nothing => KindUntold
-        | otherwise => KindUntold
+        | TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TMeta _ or TLeftOut or TError => KindUntold
 
 -- What a pattern asks of the value at its place; nothing when it takes any value.
 fn :: head of TPat => Maybe Head

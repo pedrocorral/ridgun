@@ -78,7 +78,7 @@ type Read = read_rows: Rows, read_scopes: KeyMap Int Scope, read_signed: Signed,
 fn :: read in [(String, String)] => Read
       read in pairs =
         m = map of pairs MapEmpty
-        loaded = (rg world (p => text map find m p) (x => []) "/p" "/home/u" Nothing) then (w => load sources w "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun"))
+        loaded = (rg world (p => text map find m p) (x => []) (_ _ => BundleOne) "/p" "/home/u" Nothing) then (w => load sources w "-- the prelude\nfn :: twice Int => Int\n      twice x =  x + x\n" "main.ridgun" (text at m "main.ridgun"))
         lined = rows of files (value loaded)
         rl = value lined
         r = rln_rows rl

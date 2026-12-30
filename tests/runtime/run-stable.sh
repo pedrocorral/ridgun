@@ -266,6 +266,23 @@ if grep -q "said there" say.txt; then ok "a task of two words takes the words af
 # boundaries (E1121): a word typed after a task is one word, whatever is in it
 timeout 120 stable say hello 'a  b; echo two' '$HOME' 2>&1 | plain > say2.txt
 if grep -qxF 'said a  b; echo two $HOME' say2.txt; then ok "a word after a task reaches it as it was typed"; else bad "a word after a task was read by the shell"; cat say2.txt; fi
+# neighbours (E1154): a command that takes no word after it (a loop, a choice, a group) runs where no word is typed, and gives its status; ten words
+# typed after a task each have their place
+cat >> build.ridgun <<'EOF'
+
+fn :: task each => String
+      task each =  "for f in a b; do echo \"at $f\"; done"
+
+fn :: task chosen => String
+      task chosen =  "if [ -d src ]; then echo there; fi"
+
+fn :: task apart => String
+      task apart =  "(echo inside; exit 7)"
+EOF
+timeout 120 stable each 2>&1 | plain > each.txt; timeout 120 stable chosen 2>&1 | plain >> each.txt; timeout 120 stable apart > apart.txt 2>&1; st=$?
+if grep -qxF 'at a' each.txt && grep -qxF 'at b' each.txt && grep -qxF 'there' each.txt && plain < apart.txt | grep -qxF 'inside' && [ "$st" -eq 7 ]; then ok "a task that is a loop, a choice or a group runs, and gives its status"; else bad "a task that is a loop, a choice or a group: status $st"; cat each.txt apart.txt; fi
+timeout 120 stable say hello 1 2 3 4 5 6 7 8 9 'ten 10' 2>&1 | plain > say10.txt
+if grep -qxF 'said 1 2 3 4 5 6 7 8 9 ten 10' say10.txt; then ok "ten words typed after a task each reach it"; else bad "ten words after a task did not each reach it"; cat say10.txt; fi
 
 # E33 (FR-TOOL-007, ADR-0038): stable reads a build file through `ridgunc values`, the parser of the
 # compiler, and never by its lines. Up to 1.1.44 it took the line that started with a name for its

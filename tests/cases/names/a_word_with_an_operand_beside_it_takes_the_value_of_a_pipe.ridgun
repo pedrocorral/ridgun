@@ -1,0 +1,14 @@
+-- @tests TS-COMP-008
+-- aspect: errors, neighbours
+-- case: a word that a function writes before its first operand is a call at the end of a pipe, whole or not: `3 -> scale` lacks `by`, and binds
+--   nothing (FR-COMP-014 point 3)
+-- source: FINDINGS E1152
+-- expect-build-error: scale
+
+fn :: scale Int by Int => Int
+      scale a by b =  a * b
+
+fn :: main => ()
+      main =
+        3 -> scale
+        echo (int to str 4)

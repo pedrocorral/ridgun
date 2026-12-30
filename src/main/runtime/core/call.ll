@@ -2,8 +2,8 @@
 ; src/main/runtime/core/call.ll
 ; The start and the end of the runtime (07). A function value is the block
 ; [6 | captured << 8 | parameters waited << 32][code][captured 0] ...; its code takes the function
-; value itself and then the arguments, and gives the value, by the program's own rule (A143): the
-; runtime calls it only through `rg_apply0`, which each PAL writes, as that rule is the target's. The
+; value itself and then the arguments, all of them given (16 R2), and gives the value, by the program's
+; own rule (A143): the runtime calls it only through `rg_apply0`, which each PAL writes, as that rule is the target's. The
 ; program is started by the PAL, which calls `rg_program_main` after `rg_runtime_init` and
 ; `rg_program_ended` after it.
 ; ============================================================

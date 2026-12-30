@@ -255,7 +255,9 @@ fn :: operation met MProgram OpsReached MName => OpsReached
 -- Each call of an operation a call of what the set fs runs for it (`operation for`).
 fn :: operations sent MProgram (KeyMap Int ()) [FeatureMask] MBody => MBody
       operations sent p choosers fs b =  b ->
-        | Let q t (Call (MCall (Declared m) xs how)) rest => Let q t (Call (MCall (Declared (operation for p choosers fs m)) xs how)) (operations sent p choosers fs rest)
+        | Let q t (Call (MCall (Declared m) xs how)) rest =>
+          call = MCall (Declared (operation for p choosers fs m)) xs how
+          Let q t (Call call) (operations sent p choosers fs rest)
         | TailCall (MCall (Declared m) xs how) => TailCall (MCall (Declared (operation for p choosers fs m)) xs how)
         | otherwise => m map kids b (x => operations sent p choosers fs x)
 
@@ -294,7 +296,7 @@ fn :: choices reached MProgram => KeyMap Int ()
         picked = ops filter (k => list any (maybe list (fn at p k)) (f => list len (processor variants p (mfn_name f)) > 0))
         begun = flat (picked map (j => key map group callers j))
         reached = closure from begun (k => k) (number order) (_ k => k) (k => key map group callers k)
-        reached fold (acc k => key map put acc k ()) MapEmpty
+        numbers set reached
 
 fn :: operations called MProgram Int => [Int]
       operations called p k =  ((flat ((maybe list (fn at p k)) map (f => callees (mfn_body f)))) map (m => maybe list (number of p m))) -> flat _

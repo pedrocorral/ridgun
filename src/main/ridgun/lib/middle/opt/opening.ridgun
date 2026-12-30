@@ -78,7 +78,7 @@ fn :: copies of other MProgram OpenEnv (Maybe MBody) Int => (Maybe MBody) Int
 
 -- Whether function f still calls one that may be opened: a function value given to a function opened is called by its name from then on.
 fn :: calls left MProgram OpenEnv MFn => Bool
-      calls left p e f =  list any (m sites (mfn_body f) (b => calls here b)) (m => list len (maybe list (may open p e m)) > 0)
+      calls left p e f =  m any (mfn_body f) (b => list any (calls here b) (m => (may open p e m) != Nothing))
 
 -- The function of a name, when a call of it may be opened.
 fn :: may open MProgram OpenEnv MName => Maybe MFn

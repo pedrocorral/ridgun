@@ -22,6 +22,7 @@ Not chosen: the text of a file as its name, for two files with one text are two 
 | `RgWorld`, `rg world` | 129 | What the loader reads (04 stage 3: the driver gives the reading, this stage does no I/O): a reader of files (the text of a file, or none when there is no file of that path: an empty file is a file, 1.1.68.62), a lister of folders, the working folder, the home folder, whether the working folder has a `build.ridgun`, and the entries of its `dependencies` (`declared entries in`, once a load). `rg world` makes it from a reader, a lister, the two folders and the text of `build.ridgun`. | The driver makes it from the disk (`disk world`, driver/pipeline); a test makes it from texts in memory (TS-COMP-054). Up to 1.1.68.29 the loader read the disk, the environment and the working folder itself (`project build file` and `declared entries`, `idem ::`; `resolve parser home dir`; `sys getcwd` in `path key`). Not chosen: a reader for each kind of read passed to each function, which is the same record spread over many parameters. |
 | `world read`, `world list`, `world cwd`, `world home` | 137 | The reader, the lister and the two folders of a world. |  |
 | `world list` | 89 | The files of a folder in the world. | — |
+| `world opened` | 95 | — | |
 | `world cwd` | 92 | The folder of work of the world. | — |
 | `world home` | 95 | The home folder of the world. | — |
 | `in project` | 104 | True when the working folder of the world has a `build.ridgun`. | A field of the world. Used by many functions of this section. |
@@ -93,9 +94,7 @@ Not chosen: the text of a file as its name, for two files with one text are two 
 | `first word` | 537 | The first word of a text. |  |
 | `after first word` | 540 | The text after its first word. |  |
 | `bundle mark` | 545 | What a line of a bundle marks: the word after the `--` it starts with, and the text after that word; none for a line that is no mark. | 1.1.68.175 |
-| `is import` | 551 | A line of the text that is an import (`import old/part`). | |
 | `written import` | 558 | The path of the import a line of a file of a 1.1.39 bundle writes (`-- import old/part`), when it writes one. | |
-| `bundle v1 files` | 571 | A bundle of `-- RIDGUNLIB1`: each file read back as it was written, its imports as lines of its text and the file each names in `held_at`, as form 2 holds them (ADR-0036 point 2, E414). | The only reader of the old markers. |
 | `v1 marked` | 604 | An import marker: its link, and the file it names for the written line after it. |  |
 | `v1 lines` | 574 | Reads the lines of a bundle of form 1. |  |
 | `v1 line` | 579 | One line of a bundle of form 1: a marker changes the open files, any other line is a line of the open file. |  |
@@ -106,10 +105,8 @@ Not chosen: the text of a file as its name, for two files with one text are two 
 | `v1 at` | 620 | Truncates or pads the lines of the open file to `n - 1`. |  |
 | `lines kept` | 624 | The lines aligned to `@__rg_at__`, the import read back kept as the line before. |  |
 | `lines to count` | 630 | The lines, cut or padded with empty lines to a count. |  |
-| `drop first` | 636 | The list without its first n items. |  |
 | `v1 exit` | 640 | Closes the open file. |  |
 | `v1 held` | 644 | A held file from an open one. |  |
-| `v1 finish` | 647 | The files of the bundle, the first one first. |  |
 | `project named` | 672 | The name of the project of a file, "" for a file of none. | 1.1.68.172 |
 | `bundle v2 text`, `v2 section`, `v2 import lines` | 682 | The text of a bundle of form 2 for the files of a program no library brought, the file read first first: each file as `-- FILE <path>`, the imports that name a file of the bundle as `-- IMPORT <spec>` and `-- AT <path>`, `-- TEXT <n>` and its bytes. The inverse of `bundle v2 files`, beside it: one home for the format. | 1.1.68.156: moved from the old loader (modules.ridgun), written from the files stage 3a read (`Loaded`, `Imported`). |
 | `v2 section` | 676 | The lines of one file in the dump of the files: its path, then each import and where it was found. | — |
@@ -117,9 +114,8 @@ Not chosen: the text of a file as its name, for two files with one text are two 
 | `v2 home line` | 686 | — | 1.1.68.172 |
 | `v2 import lines` | 691 | The lines of an import that names a file of the bundle; none for another. | — |
 | `Unbundled` | 700 | What the lines of a bundle of form 2 have given so far: the folder its paths are from; the files, the last first; and what the lines since say of the next: its project, its path, the file of the project it is, the import in hand, the file of the bundle each import names, the digest. | 1.1.68.172 |
-| `bundle v2 files` | 710 | The files of a bundle of form 2: `-- FILE <path>`, `-- IMPORT <spec>` with `-- AT <path>`, `-- TEXT <n>` and n bytes. | The length ends a text, so no line of a text is read as a line of the bundle. |
 | `v2 lines` | 713 | — | 1.1.68.172 |
-| `v2 line` | 718 | — | 1.1.68.172 |
+| `v2 line` | 718 | One line, whose end is e; that of the text of a file takes its bytes too, and the end of line after them. | 1.1.68.172 |
 | `links whole` | 729 | The files a bundle holds, one with an import led to a file the bundle has not marked as not whole. | — |
 | `v2 told` | 735 | What a line of a bundle of form 2 says of the file after it; a word not known says nothing. | 1.1.68.175 |
 | `Holder` | 748 | Where a file was read: on the disk; in a bundle, by the path of the bundle and the digest it records of the text, when it records one; or in the compiler, which holds the text of the runtime library (`InCompiler`, E822). | 1.1.68.172 |
@@ -165,8 +161,12 @@ Not chosen: the text of a file as its name, for two files with one text are two 
 | `later reach` | 1024 | One import that waits: a module the project declares stays a name of a module; else the packages answer it (`find package file`). |  |
 | `load found` | 1032 | One file: read to S (`read surface`) as the file of its number; each import of its text looked for from the folder of the file, unless the bundle of the file names the file it leads to; then the imports its bundle wrote beside the text. |  |
 | `imports sought` | 1036 | What the imports of a file read to S lead to, those its bundle wrote beside the text after its own. | — |
+| `file reached` | 830 | — | |
 | `file loaded` | 1043 | A file as the stages after know it. | — |
 | `reaches entered` | 1048 | The files some imports lead to, entered, after what was said of the imports. | — |
+| `led files entered` | 844 | — | |
+| `import led` | 850 | An import led to its files. | |
+| `bundle known` | 859 | What a bundle is: opened now, or as it was opened for an import before. | |
 | `bundle unnamed` | 1052 | The bundle that holds a file and records no project for it. | 1.1.68.172 |
 | `imports of` | 1057 | The imports of the items of a file, in order; every other kind of item gives none. | Names every kind of item. |
 | `import of` | 1069 | One import: `import prelude` adds no edge; an import that names a file of the bundle the file is in leads to no file (the bundle led to all of them); else the search (`find import file`). |  |

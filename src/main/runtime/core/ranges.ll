@@ -13,7 +13,8 @@
 ;    56 how many places that part has                   64 the end (24) when it was taken
 ;    72 the last take of it that has not ended          80 whether a place of it may wait: then each part is one place
 ;    88, 96 the range offered before it, and after it, by the same thread, on the list of that thread
-;   104 its number among those its thread offered
+;   104 its number among those its thread offered      112 the limit of `with timeout` in force where it was offered
+;   120 the bytes the takes of it asked for, those that have ended: its thread counts them at its end
 ; Its thread writes 16, and the thread that takes writes 24, under the lock of the list the range lies on. Each writes its word and then
 ; reads the other's, in the one order all threads see (the protocol of Cilk-5: Frigo, Leiserson and Randall, 1998). So when both come to
 ; the last places, one at least sees the other. The one that takes then puts the end back and goes without; the thread of the range goes to
@@ -23,7 +24,7 @@
 ; A take is some places of a range a thread has taken from another. Its record lies in the call that runs them. Its words:
 ;     0 the range       8 the record of the thread that offered it    16, 24 the takes of that range beside it, older and newer
 ;    32 the record of the thread that took    40 how many ranges that thread had offered by then
-;    48 the take that thread held before      56, 64 the first and the end of the places
+;    48 the take that thread held before      56, 64 the first and the end of the places    72 the count of that thread when it took (tensor.ll, "Regions")
 ; Those of a range are linked under the lock of its thread; those of a thread, by 48, are read by that thread alone.
 ;
 ; While a range has takes that run, its thread at `range ended` does only what the threads that took have offered since: that work is part of the
@@ -39,6 +40,7 @@ declare i64 @rg_alloc(i64)
 declare i64 @rg_ld(i64)
 declare void @rg_st(i64, i64)
 declare i64 @rg_drop(i64)
+declare i64 @rg_clone(i64)
 declare i64 @rg_int(i64)
 declare i64 @rg_int_of(i64)
 declare i64 @rg_bool(i1)
@@ -74,15 +76,17 @@ declare i64 @rg_look_ns()
 declare i64 @rg_word_place(ptr)
 declare i64 @rg_limit_here()
 declare void @rg_limit_set(i64)
+declare i64 @rg_region_count()
+declare void @rg_region_count_add(i64)
 
 ; The threads that may have ranges on their lists (threads.ll, "Lists of threads").
 @rg_offering = global [4 x i64] zeroinitializer
 
-; The bytes of a range: the count of its holders, which lies before the first word of every value, and its words 0 to 112.
-define internal i64 @rg_range_bytes() alwaysinline { ret i64 128 }
+; The bytes of a range: the count of its holders, which lies before the first word of every value, and its words 0 to 120.
+define internal i64 @rg_range_bytes() alwaysinline { ret i64 136 }
 
-; The words of the record of a take, 0 to 64: whoever runs one has room for them in its own call.
-define i64 @rg_take_words() alwaysinline { ret i64 9 }
+; The words of the record of a take, 0 to 72: whoever runs one has room for them in its own call.
+define i64 @rg_take_words() alwaysinline { ret i64 10 }
 
 ; ── The words both sides write ───────────────────────────────
 ; Word at address a, written, or read, in the one order all threads see.
@@ -230,6 +234,8 @@ entry:
   %lima = add i64 %c, 112
   %lim = call i64 @rg_limit_here()
   call void @rg_st(i64 %lima, i64 %lim)
+  %cta = add i64 %c, 120
+  call void @rg_st(i64 %cta, i64 0)
   call void @rg_live_add(i64 1)
   %me = call i64 @rg_record_here()
   %lock = call i64 @rg_ranges_lock(i64 %me)
@@ -489,6 +495,9 @@ entry:
   call void @rg_st(i64 %fa, i64 %a)
   %ea = add i64 %t, 64
   call void @rg_st(i64 %ea, i64 %e)
+  %ca = add i64 %t, 72
+  %count = call i64 @rg_region_count()
+  call void @rg_st(i64 %ca, i64 %count)
   %none = icmp eq i64 %older, 0
   br i1 %none, label %done, label %beside
 beside:
@@ -515,13 +524,15 @@ define void @rg_take_run(i64 %t) {
   %lima = add i64 %c, 112
   %lim = call i64 @rg_ld(i64 %lima)
   call void @rg_limit_set(i64 %lim)
-  %r = call i64 @rg_apply2(i64 %f, i64 %av, i64 %ev)
+  %fk = call i64 @rg_clone(i64 %f)
+  %r = call i64 @rg_apply2(i64 %fk, i64 %av, i64 %ev)
   call void @rg_limit_set(i64 %own)
   %d = call i64 @rg_drop(i64 %r)
   ret void
 }
 
-; The take t, whose places are done, has ended: it is no take of its range any more, and with the last one the thread of the range wakes, if it sleeps. Nothing
+; The take t, whose places are done, has ended: it is no take of its range any more, and with the last one the thread of the range wakes, if it sleeps. What it asked for
+; goes from the count of this thread to that of the range. Nothing
 ; of the range is read once the lock is free, as its thread may let it go then.
 define void @rg_take_ended(i64 %t) {
 entry:
@@ -530,11 +541,21 @@ entry:
   %held = call i64 @rg_ld(i64 %ba)
   %ka = add i64 %me, 472
   call void @rg_st(i64 %ka, i64 %held)
+  %ca = add i64 %t, 72
+  %before = call i64 @rg_ld(i64 %ca)
+  %count = call i64 @rg_region_count()
+  %asked = sub i64 %count, %before
+  %less = sub i64 0, %asked
+  call void @rg_region_count_add(i64 %less)
   %c = call i64 @rg_ld(i64 %t)
   %ha = add i64 %t, 8
   %h = call i64 @rg_ld(i64 %ha)
   %lock = call i64 @rg_ranges_lock(i64 %h)
   call void @rg_lock(i64 %lock)
+  %cta = add i64 %c, 120
+  %others = call i64 @rg_ld(i64 %cta)
+  %sum = add i64 %others, %asked
+  call void @rg_st(i64 %cta, i64 %sum)
   %la = add i64 %c, 72
   %oa = add i64 %t, 16
   %older = call i64 @rg_ld(i64 %oa)
@@ -734,6 +755,9 @@ others:
   call void @rg_worker_called()
   br label %run
 over:
+  %cta = add i64 %c, 120
+  %others3 = call i64 @rg_ld(i64 %cta)
+  call void @rg_region_count_add(i64 %others3)
   %fa = add i64 %c, 8
   %f = call i64 @rg_ld(i64 %fa)
   %df = call i64 @rg_drop(i64 %f)

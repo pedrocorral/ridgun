@@ -162,7 +162,7 @@ fn :: node touch TouchEnv TExpr => Touch
 fn :: tensor things TouchEnv TExpr => [Thing]
       tensor things env x =  (tx_ty x) ->
         | TTensor _ _ _ => hdg_things (holding of env x)
-        | otherwise => []
+        | TCon _ _ or TFun _ _ or TTuple _ or TVar _ or TMeta _ or TLeftOut or TError => []
 
 fn :: call touch TouchEnv Sym [TExpr] => Touch
       call touch env s args =
@@ -200,7 +200,7 @@ fn :: touch there TouchEnv [TExpr] Touch => Touch
 fn :: given does TouchEnv [TExpr] Thing => [Touch]
       given does env args x =  x ->
         | DoneBy j => maybe list (list at args j) map (a => hdg_does (holding of env a))
-        | otherwise => []
+        | OutsideAll or AgentsAll or GivenAt _ or MadeAt _ or LocalSet _ or FromAnywhere => []
 
 fn :: things there TouchEnv [TExpr] [Thing] => [Thing]
       things there env args xs =  xs fold (acc x => things joined acc (thing there env args x)) []
@@ -235,7 +235,9 @@ fn :: made inside (KeyMap Int ()) (KeyMap Int ()) Thing => Bool
 -- ── What is asked of the functions given ──
 -- What a call asks of its caller's own parameters, given on to a function that asks it of its own.
 fn :: demands passed TouchEnv TExpr => [Demand]
-      demands passed env e =  flat ((asked at call env e) map (dax => demand passed (first of pair dax) ((hdg_does (holding of env (second of pair dax))) -> tch_writes _)))
+      demands passed env e =
+        writes = (x => tch_writes (hdg_does (holding of env x)))
+        flat ((asked at call env e) map (dax => demand passed (first of pair dax) (writes (second of pair dax))))
 
 fn :: demand passed Demand [Thing] => [Demand]
       demand passed d writes =  flat (writes map (x => demand to d x))

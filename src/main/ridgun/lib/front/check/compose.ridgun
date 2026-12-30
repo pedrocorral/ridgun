@@ -80,7 +80,8 @@ fn :: check program Rows Signed (KeyMap Int String) [TFn] => Out Diag Facts
         local = (f l => local written texts f l)
         rules = (declaration rules r sd cat name) :: (opaque rules r sd cat name fs) :: (clauseless rules r name fs)
         tensors = tensor faults r said holder local (x => source shown texts x) fs
-        several = (arch faults r sd name fs) :: (text faults r sd said holder fs) :: (thread faults r sd all name said local fs) :: (line faults r facts holder (f => line places r facts f) fs)
+        threads = (thread faults r sd all name said local fs) :: (line faults r facts holder (f => line places r facts f) fs)
+        several = (arch faults r sd name fs) :: (text faults r sd said holder fs) :: threads
         own = fs each (f => function faults r cat facts said (naming of r texts f) f) -> flat
         faults (rules :: tensors :: several :: own) facts
 
@@ -94,7 +95,9 @@ fn :: strict program Rows [FileTree] [NFn Int] => [Diag]
 
 -- What strict mode says of the values dropped in the functions of the project.
 fn :: strict values Rows [Loaded] Facts [TFn] => [Diag]
-      strict values r files facts all =  flat ((own functions files all (f => tx_at (tfn_body f))) map (f => dropped values r facts (written holder (SymNames r AsWords) (tfn_sym f)) f))
+      strict values r files facts all =
+        mine = own functions files all (f => tx_at (tfn_body f))
+        flat (mine map (f => dropped values r facts (written holder (SymNames r AsWords) (tfn_sym f)) f))
 
 -- All that is said of one function once its types are known.
 fn :: function faults Rows Catalog Facts (Type => String) Naming TFn => [Diag]

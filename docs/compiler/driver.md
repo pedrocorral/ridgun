@@ -6,60 +6,60 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `disk world` | 52 | The disk, the working folder, the home folder and the `build.ridgun` of the working folder, as the loader of the program asks for them (`RgWorld`, front/meaning/modules; 04 stage 3: the driver gives the reading, the stage does no I/O). The two folders and the build file are read once a load, and what is wrong with the build file is said with the world. |
-| `disk text` | 57 | The text of a file of the disk, or none when no entry of that path is there or it is a folder; an empty file is a file. |
-| `disk entry` | 61 | What `file lstat` says of a path (FR-VM-002): whether an entry is there, and its kind. |
-| `home folder` | 67 | The home folder: `HOME`, else `USERPROFILE` (Windows). |
-| `read by stages` | 74 | The program whose entry is `path`, with the text `text`, read by stages 1 to 4, with what each stage said. |
-| `checked table` | 78 | The files of a program as the report names them, the prelude first (file 0). |
-| `kept key` | 87 | The key of the cache of executables: all a build is made from but the compiler and the target, so two builds of one key say the same. It is the mode, then for each file read, in the order of reading, its path, whether it is of a library, the files its imports lead to, and its text. A program whose files gave an error has no key: the error is not in the files, and an executable kept for them would hide it. |
-| `file key text` | 92 | A file as the key has it: its path, whether it is of a library, the files its imports lead to, its text. |
-| `mode mark` | 98 | The mark of the strict mode in the key. |
-| `lib mark` | 102 | The text " lib" for a library build and the empty text otherwise. |
-| `build program` | 109 | `strict`: the rules of strict mode are checked over the files no library brought. |
-| `build source` | 117 | Builds an executable from a source text: loads the sources (the phase "load source and imports" of `--timings`, which holds the lexer of every file: ADR-0036 point 7), reuses a cached executable when one matches, and otherwise runs the stages and keeps the result in the cache. |
-| `exe cache path` | 131 | The file of the cache for this build (driver/cache); none when the build keeps none. |
-| `build loaded` | 137 | Runs the front stages and the checks of stage 6 on the loaded sources, timing each, and goes on to the later stages with the status of the diagnostics. |
-| `LineBuilt` | 148 | What the stages make of a program: its files, for the report, and its words; no words when stages 1 to 6 said anything, for then none after them runs. |
-| `line built` | 151 | A program from the end of its checks to its words. |
-| `words built` | 157 | Stage 7, and the program let go before stage 8: only what the back end reads of it is kept. |
-| `words lowered` | 167 | Stages 8 and 9 of the program stage 7 gave. Nothing here holds the trees of the files, the typed functions or the facts of the checks. |
-| `built table` | 175 | The table of the files of a program built, for what is told of it. |
-| `ended build` | 181 | The end of a build, from what was made and how many diagnostics were told: those of a program that has its words are of the verifiers of M and L, internal errors (70), and so is a stage that gave no value. |
-| `build started` | 187 | Checks that the program has a `main` without parameters and starts the build with the tools found, or says the error. |
-| `main params` | 197 | The number of parameters of the functions that carry the link name of `main`. |
-| `build by first` | 205 | The first generator of the row whose tools are there makes the code. LLVM passed over for a missing tool is said once, naming the tools (FR-COMP-043 AC-2); a program with processor operations is not built without LLVM (AC-3). |
-| `build without tools` | 215 | Handles a build when some LLVM tools are missing: an error if they are required, otherwise a note and a build with the compiler's own encoder. |
-| `tools lacking` | 223 | Each tool that is not there, with what needs it. |
-| `build without llvm` | 227 | The build of a target whose tools of LLVM are not there, by the encoder of its row when it has one. |
-| `encoder there` | 238 | The processor of the first encoder among the generators of a row. |
-| `encoder name` | 245 | The processor as a message says it. |
-| `has processor ops` | 252 | A program with processor code: a variant of a function for a processor (`arch ::`, FR-COMP-034), or a version of a round written for a set of features, into which variants are opened (16 R18); asked for x86_64-linux, it needs the tools of LLVM. |
-| `build by encoder` | 257 | Builds with the x86-64 encoder of the compiler, refusing programs with processor operations. |
-| `encoded and written` | 260 | Encodes and links the image of the program, timing it, and writes the file. |
-| `encoded file` | 268 | The executable of a program: its object and that of the runtime. |
-| `runtime given` | 274 | The object of the runtime for a processor, as the bytes the compiler holds. |
-| `runtime bytes` | 277 | — |
-| `tool given` | 283 | An object `llc` wrote in a file for a processor. |
-| `file written` | 286 | — |
-| `build by wasm` | 295 | The module of the program: the runtime of wasm32, read before the code is written, with the program put into it. |
-| `web written` | 302 | — |
-| `build with tools` | 308 | Writes the LLVM IR parts of the program and builds them with the tools found. |
-| `parts built` | 327 | — |
-| `sources built` | 334 | The objects of the parts, each made where the cache has none, and linked. |
-| `kept ir` | 348 | RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to read what a build made; the parts built are the same with it and without it. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. |
-| `build in folder` | 312 | Compiles each IR part to an object (in parallel, through the object cache of the folder the build options give, none when it is ""), links the objects, then removes the work folder. |
-| `pruned where kept` | 352 | The old files of the cache of executables pruned, when an executable was kept |
-| `objects linked` | 357 | Links the objects of the parts with the runtime of their processor into the output, or says an error when any part failed to compile. |
-| `file bytes` | 367 | The bytes of a file as an object is read from. |
-| `chmod said` | 370 | 0 when the change of mode succeeded, otherwise 1. |
-| `build shared library` | 382 | A shared library (`--so`): the program is read and checked first (`shared source`), then refused when it has no error (ADR-0016, E408); an unknown target says the refusal of targets. |
-| `shared source` | 389 | Reads the program, runs `checked line` and the lacks of the target, and says what they find (`shared refused`). |
-| `shared refused` | 395 | With no error, the refusal of ADR-0016 and status 1; else the status of the errors said. |
-| `write rglib file` | 403 | Reads a source file and writes its library file. |
-| `rglib text` | 406 | Writes a library file from a source text: front stages and checks, then the library, or an error for an empty source. |
-| `rglib checked` | 415 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
-| `rglib header` | 419 | The header lines of a library file: format, compiler name and number of functions. |
+| `disk world` | 53 | The disk, the working folder, the home folder and the `build.ridgun` of the working folder, as the loader of the program asks for them (`RgWorld`, front/meaning/modules; 04 stage 3: the driver gives the reading, the stage does no I/O). The two folders and the build file are read once a load, and what is wrong with the build file is said with the world. |
+| `disk text` | 58 | The text of a file of the disk, or none when no entry of that path is there or it is a folder; an empty file is a file. |
+| `disk entry` | 62 | What `file lstat` says of a path (FR-VM-002): whether an entry is there, and its kind. |
+| `home folder` | 68 | The home folder: `HOME`, else `USERPROFILE` (Windows). |
+| `read by stages` | 75 | The program whose entry is `path`, with the text `text`, read by stages 1 to 4, with what each stage said. |
+| `checked table` | 79 | The files of a program as the report names them, the prelude first (file 0). |
+| `kept key` | 88 | The key of the cache of executables: all a build is made from but the compiler and the target, so two builds of one key say the same. It is the mode, then for each file read, in the order of reading, its path, whether it is of a library, the files its imports lead to, and its text. A program whose files gave an error has no key: the error is not in the files, and an executable kept for them would hide it. |
+| `file key text` | 93 | A file as the key has it: its path, whether it is of a library, the files its imports lead to, its text. |
+| `mode mark` | 99 | The mark of the strict mode in the key. |
+| `lib mark` | 103 | The text " lib" for a library build and the empty text otherwise. |
+| `build program` | 110 | `strict`: the rules of strict mode are checked over the files no library brought. |
+| `build source` | 118 | Builds an executable from a source text: loads the sources (the phase "load source and imports" of `--timings`, which holds the lexer of every file: ADR-0036 point 7), reuses a cached executable when one matches, and otherwise runs the stages and keeps the result in the cache. |
+| `exe cache path` | 132 | The file of the cache for this build (driver/cache); none when the build keeps none. |
+| `build loaded` | 138 | Runs the front stages and the checks of stage 6 on the loaded sources, timing each, and goes on to the later stages with the status of the diagnostics. |
+| `LineBuilt` | 149 | What the stages make of a program: its files, for the report, and its words; no words when stages 1 to 6 said anything, for then none after them runs. |
+| `line built` | 152 | A program from the end of its checks to its words. |
+| `words built` | 158 | Stage 7, and the program let go before stage 8: only what the back end reads of it is kept. |
+| `words lowered` | 168 | Stages 8 and 9 of the program stage 7 gave. Nothing here holds the trees of the files, the typed functions or the facts of the checks. |
+| `built table` | 176 | The table of the files of a program built, for what is told of it. |
+| `ended build` | 182 | The end of a build, from what was made and how many diagnostics were told: those of a program that has its words are of the verifiers of M and L, internal errors (70), and so is a stage that gave no value. |
+| `build started` | 188 | Checks that the program has a `main` without parameters and starts the build with the tools found, or says the error. |
+| `main params` | 198 | The number of parameters of the functions that carry the link name of `main`. |
+| `build by first` | 206 | The first generator of the row whose tools are there makes the code. LLVM passed over for a missing tool is said once, naming the tools (FR-COMP-043 AC-2); a program with processor operations is not built without LLVM (AC-3). |
+| `build without tools` | 216 | Handles a build when some LLVM tools are missing: an error if they are required, otherwise a note and a build with the compiler's own encoder. |
+| `tools lacking` | 224 | Each tool that is not there, with what needs it. |
+| `build without llvm` | 228 | The build of a target whose tools of LLVM are not there, by the encoder of its row when it has one. |
+| `encoder there` | 239 | The processor of the first encoder among the generators of a row. |
+| `encoder name` | 246 | The processor as a message says it. |
+| `has processor ops` | 253 | A program with processor code: a variant of a function for a processor (`arch ::`, FR-COMP-034), or a version of a round written for a set of features, into which variants are opened (16 R18); asked for x86_64-linux, it needs the tools of LLVM. |
+| `build by encoder` | 258 | Builds with the x86-64 encoder of the compiler, refusing programs with processor operations. |
+| `encoded and written` | 261 | Encodes and links the image of the program, timing it, and writes the file. |
+| `encoded file` | 269 | The executable of a program: its object and that of the runtime. |
+| `runtime given` | 275 | The object of the runtime for a processor, as the bytes the compiler holds. |
+| `runtime bytes` | 278 | — |
+| `tool given` | 284 | An object `llc` wrote in a file for a processor. |
+| `file written` | 287 | — |
+| `build by wasm` | 296 | The module of the program: the runtime of wasm32, read before the code is written, with the program put into it. |
+| `web written` | 303 | — |
+| `build with tools` | 309 | Writes the LLVM IR parts of the program and builds them with the tools found. |
+| `parts built` | 328 | — |
+| `sources built` | 335 | The objects of the parts, each made where the cache has none, and linked. |
+| `kept ir` | 349 | RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to read what a build made; the parts built are the same with it and without it. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. |
+| `build in folder` | 313 | Compiles each IR part to an object (in parallel, through the object cache of the folder the build options give, none when it is ""), links the objects, then removes the work folder. |
+| `pruned where kept` | 353 | The old files of the cache of executables pruned, when an executable was kept |
+| `objects linked` | 358 | Links the objects of the parts with the runtime of their processor into the output, or says an error when any part failed to compile. |
+| `file bytes` | 368 | The bytes of a file as an object is read from. |
+| `chmod said` | 371 | 0 when the change of mode succeeded, otherwise 1. |
+| `build shared library` | 383 | A shared library (`--so`): the program is read and checked first (`shared source`), then refused when it has no error (ADR-0016, E408); an unknown target says the refusal of targets. |
+| `shared source` | 390 | Reads the program, runs `checked line` and the lacks of the target, and says what they find (`shared refused`). |
+| `shared refused` | 396 | With no error, the refusal of ADR-0016 and status 1; else the status of the errors said. |
+| `write rglib file` | 404 | Reads a source file and writes its library file. |
+| `rglib text` | 407 | Writes a library file from a source text: front stages and checks, then the library, or an error for an empty source. |
+| `rglib checked` | 416 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
+| `rglib header` | 420 | The header lines of a library file: format, compiler name and number of functions. |
 
 ## `lib/driver/cache.ridgun` (74 lines)
 
@@ -287,3 +287,58 @@ The line `ridgunc` was given, read once (FINDINGS E1070). An option is ridgunc's
 | `path ends with file` | 47 | Whether a path is a file name or ends with `/` and it. |
 | `strip script prefix` | 50 | Drops a leading `run <script of ridgunc>` or `<script of ridgunc>`, so that ridgunc started as a script sees only its own arguments. |
 | `strip runner args` | 59 | The arguments without the name of the program. |
+
+## `lib/driver/bundles.ridgun` (345 lines)
+
+The format of a library bundle (ADR-0036 point 2): the one place that reads it and that writes it. `bundle opened` gives the files a bundle holds, or what does not read in it, and is what the world of stage 3a opens a bundle with (`rg world`); `bundle v2 text` writes the bundle of a program. What is written, read again, gives the same files. A bundle that does not start with `-- RIDGUNLIB` is one file, the bundle itself; one of a form not known here is said. A line that has no place in the form is said and never passed over, so a bundle cut or changed is not read as a smaller one. The forms this compiler reads, each with its reader: of the path of the bundle, the folder of its files and its text.
+
+| Function or type | Line | What it does |
+|---|---|---|
+| `bundle opened` | 20 | — |
+| `bundle forms` | 28 | The forms this compiler reads, each with its reader: of the path of the bundle, the folder of its files and its text. |
+| `form marked` | 32 | The form the first line of a bundle marks: what is written after `RIDGUNLIB`; none for a text that is no bundle. |
+| `form unread` | 37 | — |
+| `bundle folder` | 47 | The folder whose files a bundle holds: the project above the build folder the bundle is in (`target/bundles`, `target`, `build`, `dist`: the folders where the search of a bundle looks in a project, `rglib bundle candidates`, and in a package, FR-COMP-028 point 2; `stable build lib` writes into `target`), else `<dir>/<P>`, the folder of its name beside it (where `stable deps` copies a bundle, FR-COMP-029 point 2). |
+| `build folders` | 52 | — |
+| `above build folder` | 56 | The folder a build folder is in, for a folder that is one of the list or ends with one. |
+| `held file path` | 65 | A file of a bundle: its path in the folder of the bundle, written once (`normal path`). |
+| `bundle mark` | 71 | What a line of a bundle marks: the word after the `--` it starts with, and the text after that word; none for a line that is no mark. |
+| `word and rest` | 77 | The first word of a line, and what is after it and its space. |
+| `first word` | 82 | — |
+| `after first word` | 85 | — |
+| `quoted text` | 90 | The text between the first two double quotes of a line, when there is one: a marker with no text between them names nothing. |
+| `HeldOpen` | 110 | A file while its lines are read: its path, its lines (the last first), their number, its links (the last first), the file the import marker just read names (none after any other line), and the file of the bundle each import of its text names, by the path as written. |
+| `Pasted` | 114 | What the lines have given so far: whether a marker was read, before which the lines are the header; the file they are of, those it is pasted in, from the inside out, those whole, the last first, and the first line that has no place. |
+| `v1 opened` | 116 | — |
+| `v1 lines` | 124 | — |
+| `v1 line` | 129 | — |
+| `v1 root` | 146 | The first file, named once and before any other marker; the lines before it are the header. |
+| `v1 entered path` | 151 | — |
+| `v1 link` | 157 | The link an import marker writes: the first of these words, and the file the line names. |
+| `v1 held path` | 160 | — |
+| `v1 marked` | 166 | An import marker: its link, kept beside the text, and the file it names, for the written line after it. |
+| `v1 add line` | 172 | A line of the file. The one after an import marker that writes the import (`-- import old/part`) is that import: a line of the text, and the file it names by its path as written; the marker's link goes, since the text holds the import now. |
+| `written import` | 178 | The path of the import a line of a file writes (`-- import old/part`), when it writes one. |
+| `v1 at` | 186 | `@__rg_at__ n`: the lines the loader of then wrote around an import (an empty line, its marker lines) are taken away, or empty lines added, so that the next line is line n. The import itself, the last line read back, stays the line before it: the loader of then wrote no `import` line of its own. |
+| `lines kept` | 189 | — |
+| `lines to count` | 195 | — |
+| `v1 exit` | 202 | The file in hand is whole, and the lines go on with the one it is pasted in. |
+| `v1 held` | 207 | — |
+| `line misplaced` | 210 | — |
+| `bundle v2 text` | 227 | The text of a bundle for the files of a program no library brought, after the header, the file read first (`root`) first. |
+| `project named` | 236 | The name of the project of a file, "" for a file of none. |
+| `v2 section` | 240 | — |
+| `v2 project line` | 248 | — |
+| `v2 home line` | 253 | — |
+| `v2 import lines` | 258 | The lines of an import that names a file of the bundle; none for another. |
+| `Unbundled` | 267 | What the lines have given so far: the folder its paths are from; whether the header is over; the files, the last first; the project in hand; the file whose text is not read yet, with what the lines since its `FILE` say of it; the import whose `AT` is not read yet; and the first line that has no place. |
+| `Announced` | 277 | A file before its text: its path, the file of the project it is, the file of the bundle each import names, and the digest. |
+| `v2 opened` | 279 | — |
+| `v2 lines` | 288 | — |
+| `v2 line` | 294 | One line, whose end is e; that of the text of a file takes its bytes too, and the end of line after them. |
+| `is size` | 306 | Whether a word is a number of bytes or of a line, as a bundle writes one: digits and no more, and a number this machine holds. |
+| `v2 held` | 310 | A file with its text, of `size` bytes as the bundle says. |
+| `text past` | 316 | What is wrong when the line a text leaves does not end where the text does: the bundle holds bytes that are of no file. |
+| `v2 told` | 322 | What a line says of the file after it. |
+| `v2 misplaced` | 335 | A line with no place: one of the header says nothing here, any other is said. |
+| `links whole` | 341 | The files a bundle holds, one with an import led to a file the bundle has not marked as not whole. |

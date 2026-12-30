@@ -109,10 +109,10 @@ fn :: row source Row => String
         | [] => ""
 
 fn :: read of String Bool => Out Diag CheckedLine
-      read of src strict =  program checked (rg world (p => text at p src) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" src strict
+      read of src strict =  program checked (rg world (p => text at p src) (_ => []) (_ _ => BundleOne) "/t" "/h" Nothing) "/t/main.ridgun" src strict
 
 fn :: front of String => Out Diag FrontLine
-      front of src =  front line (rg world (p => text at p src) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" src False
+      front of src =  front line (rg world (p => text at p src) (_ => []) (_ _ => BundleOne) "/t" "/h" Nothing) "/t/main.ridgun" src False
 
 fn :: text at String String => Maybe String
       text at "/t/main.ridgun" src =  Some src
@@ -184,7 +184,7 @@ fn :: depths => Int
 fn :: one deep function => Int
       one deep function =
         src = str join ["fn :: f Int => Int", "      f n =  n + 1", "", "fn :: far => Int", "      far =  f (f (f (f 1)))", "", "fn :: near => Int", "      near =  f (f (f 1))", ""] newline
-        rn = value (read n of (program files (rg world (p => text at p src) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" src))
+        rn = value (read n of (program files (rg world (p => text at p src) (_ => []) (_ _ => BundleOne) "/t" "/h" Nothing) "/t/main.ridgun" src))
         r = readn_rows rn
         said = (w => flat (((readn_fns rn) filter (f => begun by r (nfn_sym f) w)) map (f => deep calls r w f)))
         d1 = check (((said "far") map (d => diag_holder d)) == ["far"]) "a function with four calls one inside another is said once, by its name"

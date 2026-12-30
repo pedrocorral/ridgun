@@ -74,7 +74,7 @@ fn :: carrying leaf Type => KindRests
         | TFun _ _ => kind here True
         | TVar _ => kind here True
         | TTensor _ e _ => kind rests (x => carrying leaf x) e
-        | otherwise => kind here False
+        | TCon _ _ or TTuple _ or TMeta _ or TLeftOut or TError => kind here False
 
 -- Whether a value of a type may hold a function: one of a type that is a parameter may.
 fn :: may carry FlowKinds Type => Bool
@@ -239,7 +239,7 @@ fn :: holds parameter Type => Bool
         | TTuple ts => list any ts (x => holds parameter x)
         | TFun ps x => list any ([x] :: ps) (y => holds parameter y)
         | TTensor _ e _ => holds parameter e
-        | otherwise => False
+        | TMeta _ or TLeftOut or TError => False
 
 fn :: flow of FlowEnv Sym => Flow
       flow of env s =  settled flow (fe_flows env) s
@@ -262,7 +262,7 @@ fn :: local captured FlowEnv Int => [HeldFrom]
 fn :: source caught HeldFrom => HeldFrom
       source caught x =  x ->
         | FromParam j applied _ => FromParam j applied True
-        | otherwise => x
+        | CapturedHere or MakesOne or KeptAside => x
 
 -- What a call of the function a node gives may give: nothing when a value of what it gives, or a
 -- node that is no function, holds none.
@@ -287,7 +287,7 @@ fn :: source applied HeldFrom => [HeldFrom]
         | MakesOne => [CapturedHere]
         | FromParam j False True => [x, FromParam j True True]
         | FromParam j _ caught => [FromParam j True caught]
-        | otherwise => [x]
+        | CapturedHere or KeptAside => [x]
 
 -- What a call gives: what its function gives, with the arguments in the place of the parameters; a
 -- row of the registry, what its arguments hold and what a call of them gives.
@@ -307,7 +307,7 @@ fn :: source given FlowEnv [TExpr] HeldFrom => [HeldFrom]
         | FromParam j applied caught => (list drop args j) ->
           | (a:_) => param held env a applied caught
           | [] => []
-        | otherwise => [x]
+        | CapturedHere or MakesOne or KeptAside => [x]
 
 fn :: param held FlowEnv TExpr Bool Bool => [HeldFrom]
       param held env a applied caught =

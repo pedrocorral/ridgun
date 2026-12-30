@@ -157,7 +157,7 @@ fn :: same atom RoundView MAtom => Bool
       same atom v x =  x ->
         | Var q => list contains (rv_same v) q
         | Num _ => True
-        | otherwise => False
+        | Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => False
 
 -- Whether a statement before made the region r.
 fn :: region seen Scalars MPlace => Bool
@@ -306,7 +306,7 @@ fn :: place moved Scalars Int Int MAtom LoopPlace => Maybe (MAtom, LoopPlace)
 fn :: row held Scalars MAtom => Maybe RoundRow
       row held sc a =  a ->
         | Var q => found at place (sc_rows sc) q
-        | otherwise => Nothing
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
 
 -- Places on axes in the space of the step, in that of the loop, where n indices come before.
 fn :: axes moved Scalars Int [PlaceAxis] => Maybe [PlaceAxis]

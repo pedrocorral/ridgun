@@ -1732,6 +1732,25 @@ fn :: main => ()
 EOF
 runs "hello x! old y? z?"
 
+# errors: a bundle that was changed on its way is refused at the import that names it, with what is wrong
+# in it. Up to 1.1.70.0 one with the line ends of another system, or of a form not known, was read as one
+# source file, and a line with a word that is none of the form was passed over (FINDINGS E1150).
+# bundle_spoiled <case> <text> <sed script>: kit's bundle put through the script; the build says the text.
+bundle_spoiled() {
+  new "$1"
+  kit_package "$PWD"
+  sed "$3" .stable/deps/kit.ridgunlib > spoiled && ! cmp -s spoiled .stable/deps/kit.ridgunlib || { echo "FAIL  $name: the bundle was not changed"; failed=1; }
+  mv spoiled .stable/deps/kit.ridgunlib
+  printf 'fn :: project name => String\n      project name =  "app"\n\nfn :: dependencies => [String]\n      dependencies =  ["kit"]\n' > build.ridgun
+  printf 'import kit\n\nfn :: main => ()\n      main =  echo (kit greet "x")\n' > main.ridgun
+  refuses "$2"
+}
+bundle_spoiled a_bundle_of_a_later_form_is_refused_at_the_import "main.ridgun:1:1" '1s/2$/3/'
+refuses "is of form '3', and this compiler reads the forms 1 and 2"
+bundle_spoiled a_bundle_whose_line_ends_were_changed_is_refused "has lines that end in CR LF" "s/\$/$(printf '\r')/"
+bundle_spoiled a_bundle_with_a_word_of_no_form_is_refused "has a line that has no place there: '-- DIGETS" 's/^-- DIGEST /-- DIGETS /'
+bundle_spoiled a_bundle_with_a_text_that_was_edited_is_refused "does not hold the whole of the file" 's/hello/hallo/'
+
 # A package keeps its bundle in `target/bundles/` and its sources in its folder (FR-COMP-028 point
 # 2). The bundle holds the files of the project that built it, the folder above its build folder
 # (ADR-0030 point 6, amended for 1.1.42): `import pk.kit` reads `srv` through the bundle and

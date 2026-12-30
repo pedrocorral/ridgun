@@ -288,7 +288,7 @@ fn :: variant link LinkName => Bool
       variant link l =  l ->
         | FnLink (VariantOf _ _ _ _) => True
         | LoopIn g _ => variant link g
-        | otherwise => False
+        | FnLink _ or ClosureLink _ _ or PoolLink _ or Unlaid _ => False
 
 -- An entry of the pool of constants: the bytes of a text, a real, an `Int` outside the 63 bits of a
 -- word (a number block), the form of a constructor (the entry of the text of its name and its words of
@@ -425,6 +425,10 @@ fn :: frame asked LStmt => [Int]
 fn :: l sites [LStmt] (LStmt => [A]) => [A]
       l sites ss pick =  gathered ss (x => flat (l kids x)) pick
 
+-- Whether a statement of a list, or of the lists inside it, is one asked for: the walk ends at the first that is.
+fn :: l any [LStmt] (LStmt => Bool) => Bool
+      l any ss asked =  any under ss (x => flat (l kids x)) asked
+
 -- What is wrong with a function, as its statements say it: a generator writes none that holds such a statement.
 fn :: faults told LFn => [String]
       faults told f =  l sites (lfn_body f) (s => fault told s)
@@ -507,7 +511,7 @@ type EntryUse = eu_operands: Int, eu_aside: Bool
 
 -- The slots a function holds at its start: its parameters.
 fn :: params set LFn => KeyMap Int ()
-      params set f =  (int range 0 (lfn_params f) []) fold (acc k => key map put acc k ()) MapEmpty
+      params set f =  numbers set (int range 0 (lfn_params f) [])
 
 -- The operands an expression reads; of an address, its base.
 fn :: expr reads LExpr => [LOperand]

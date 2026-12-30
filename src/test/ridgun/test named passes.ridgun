@@ -65,7 +65,7 @@ fn :: joined text [String] => String
       joined text xs =  str join (xs :: [""]) (char from code 10)
 
 fn :: read whole [String] => Out Diag CheckedLine
-      read whole src =  program checked (rg world (p => text at p (joined text src)) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" (joined text src) False
+      read whole src =  program checked (rg world (p => text at p (joined text src)) (_ => []) (_ _ => BundleOne) "/t" "/h" Nothing) "/t/main.ridgun" (joined text src) False
 
 fn :: programs read => Int
       programs read =
@@ -292,7 +292,7 @@ fn :: optimised up to MProgram => MProgram
 fn :: parts of calls => Int
       parts of calls =
         src = ["fn :: added Int Int => Int", "      added a b =  a + b", "", "fn :: main => ()", "      main =  echo (added 2 3)"]
-        whole = program checked (rg world (p => text at p (joined text src)) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" (joined text src) False
+        whole = program checked (rg world (p => text at p (joined text src)) (_ => []) (_ _ => BundleOne) "/t" "/h" Nothing) "/t/main.ridgun" (joined text src) False
         tl = ckl_front (value whole)
         r = fl_rows tl
         sd = fl_signed tl

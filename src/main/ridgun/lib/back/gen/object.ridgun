@@ -135,7 +135,9 @@ fn :: is held by Holds Int Int => Bool
 
 -- A value the field holds written into it at a place of some bytes; the bits beside it stay.
 fn :: field written Bytes Int Field Int => ()
-      field written all at f v =  numbers put all at ((runs put (fld_runs f) (little at all at (fld_bytes f)) (v shr (fld_drops f))) -> little bytes _ (fld_bytes f))
+      field written all at f v =
+        held = runs put (fld_runs f) (little at all at (fld_bytes f)) (v shr (fld_drops f))
+        numbers put all at (little bytes held (fld_bytes f))
 
 -- The word `held` with the low bits of v in its runs, the first run first.
 fn :: runs put [BitRun] Int Int => Int

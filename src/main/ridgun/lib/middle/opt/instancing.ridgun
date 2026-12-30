@@ -159,6 +159,13 @@ fn :: variables read MFn => [VarRead]
         found = elements :: (held reads AsHeldValue (sides :: inside)) :: (held reads InAskedCall asked) :: compared
         once by found (r => r) (r => vrd_var r)
 
+-- What is said of a function that still names a variable of its signature: after the copies are made none does (16 R17), so a type goes from one
+-- function to another as it is. (A comparison that reads every part names the variables it hangs on, and no type.)
+fn :: variables left MFn => [String]
+      variables left f =
+        left = (variables read f) filter (r => vrd_as r != AsCompared)
+        left map (r => "a type names variable {vrd_var r} of the signature, which the copies are to have settled")
+
 -- The variables the comparison of a statement hangs on, read as they are compared.
 fn :: variables compared MBody => [VarRead]
       variables compared b =  b ->
@@ -168,7 +175,7 @@ fn :: variables compared MBody => [VarRead]
 fn :: variable read MElem => [VarRead]
       variable read el =  el ->
         | ElemCounted (Some v) => [VarRead v AsElement]
-        | otherwise => []
+        | ElemWord _ _ or ElemReal or ElemCounted _ => []
 
 fn :: held reads ReadAs [PlaceKind] => [VarRead]
       held reads how ks =  flat (ks map (k => held read how k))
@@ -176,7 +183,7 @@ fn :: held reads ReadAs [PlaceKind] => [VarRead]
 fn :: held read ReadAs PlaceKind => [VarRead]
       held read how k =  k ->
         | IsKindOf v => [VarRead v how]
-        | otherwise => []
+        | IsReal or IsValue or IsAsked => []
 
 fn :: body places MBody => [PlaceKind]
       body places b =  b ->
@@ -253,7 +260,7 @@ fn :: held put [(Int, SaidOf)] PlaceKind => PlaceKind
         | IsKindOf v => (kind said ks v) ->
           | KindIs el => element place el
           | KindLies w => wyr_place (way row w)
-        | otherwise => k
+        | IsReal or IsValue or IsAsked => k
 
 fn :: type put [(Int, SaidOf)] MType => MType
       type put ks t =  t ->
@@ -261,7 +268,7 @@ fn :: type put [(Int, SaidOf)] MType => MType
         | RegionOf el => RegionOf (kind put ks el)
         | Lanes el n => Lanes (kind put ks el) n
         | Standing v => variable held (kind said ks v)
-        | otherwise => t
+        | WordInt or WordBool or WordChar or WordUnit or PlainWord or Counted or OwnBlock or AnyValue or BlockWord or ItemsOf or RealWord => t
 
 -- The type of a value of a variable of the signature the copy is made for as k says: a number where the variable stands for a type of whole
 -- numbers, whatever the width of its elements.
@@ -286,7 +293,7 @@ fn :: fallback put [(Int, SaidOf)] (Maybe MBody) => Maybe MBody
 fn :: callee put [(Int, SaidOf)] MCallee => MCallee
       callee put ks c =  c ->
         | Through g sig => Through g (MSig ((msig_takes sig) map (k => held put ks k)) (held put ks (msig_gives sig)))
-        | otherwise => c
+        | Declared _ or Entry _ => c
 
 -- What a binding computes, with the types known for this copy put in the place of those it was given.
 fn :: rhs put [(Int, SaidOf)] MRhs => MRhs
@@ -302,7 +309,8 @@ fn :: rhs put [(Int, SaidOf)] MRhs => MRhs
         | AtWidth el a => AtWidth (kind put ks el) a
         | PartOf (InLoop held) k ch a => PartOf (InLoop (held map (h => held put ks h))) k ch a
         | Loop lp => Loop ((lp with loop_steps = (loop_steps lp) map (st => step put ks st)) with loop_outs = (loop_outs lp) map (o => out put ks o))
-        | otherwise => r
+        | Use _ or Prim _ _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or Closure _ _ or Unlowered _ or Inc _ => r
+        | Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ => r
 
 -- The row a comparison goes by, where the kinds ks say of its variables whether one holds a real.
 fn :: row known [(Int, SaidOf)] Int [Int] => Int

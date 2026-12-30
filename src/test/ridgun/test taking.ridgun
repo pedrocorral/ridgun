@@ -37,7 +37,7 @@ fn :: check Bool String => Int
 
 -- A world of one file, `main.ridgun`, whose text is src.
 fn :: world of String => Out Diag RgWorld
-      world of src =  rg world (p => text at p src) (d => []) "/t" "/h" Nothing
+      world of src =  rg world (p => text at p src) (d => []) (_ _ => BundleOne) "/t" "/h" Nothing
 
 fn :: text at String String => Maybe String
       text at p src =

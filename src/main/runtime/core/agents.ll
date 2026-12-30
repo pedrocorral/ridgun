@@ -693,10 +693,9 @@ no:
   ret i1 false
 }
 
-; A turn runs, and its holder goes.
+; A turn runs; it is given to its code (call.ll).
 define internal void @rg_turn_run(i64 %f) {
   %r = call i64 @rg_apply0(i64 %f)
-  %df = call i64 @rg_drop(i64 %f)
   %dr = call i64 @rg_drop(i64 %r)
   ret void
 }

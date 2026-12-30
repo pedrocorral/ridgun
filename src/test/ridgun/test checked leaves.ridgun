@@ -58,7 +58,7 @@ fn :: text at String => Maybe String
 
 -- Stages 1 to 4 of it, and stage 5 of what they gave.
 fn :: program read => Out Diag ReadN
-      program read =  read n of (program files (rg world (p => text at p) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" (source))
+      program read =  read n of (program files (rg world (p => text at p) (_ => []) (_ _ => BundleOne) "/t" "/h" Nothing) "/t/main.ridgun" (source))
 
 -- The symbols whose template begins with a word, those of a kind.
 fn :: syms begun Rows SymKind String => [Sym]

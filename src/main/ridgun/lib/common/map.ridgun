@@ -486,7 +486,3 @@ fn :: set empty (KeyMap Int ()) => Bool
       set empty a =  a ->
         | MapEmpty => True
         | MapNode _ _ _ _ _ => False
-
--- The list a table has at a number; the empty one where it has none.
-fn :: key map list (KeyMap Int [V]) Int => [V]
-      key map list m k =  flat (maybe list (key map find m k))

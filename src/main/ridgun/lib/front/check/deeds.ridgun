@@ -220,7 +220,7 @@ fn :: touch leaf Type => KindRests
         | TTensor _ _ _ => kind here True
         | TFun _ _ => kind here True
         | TVar _ => kind here True
-        | otherwise => kind here False
+        | TCon _ _ or TTuple _ or TMeta _ or TLeftOut or TError => kind here False
 
 fn :: may touch Facts Type => Bool
       may touch facts t =  holds part (facts_holds facts) (x => touch leaf x) t

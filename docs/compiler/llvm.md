@@ -125,131 +125,131 @@ Stage 10 by LLVM (07): L to the IR as data (`LlModule`), one printer. Each funct
 | `fns text` | 1116 | The functions of a module, each with the metadata of its blocks numbered from the first number the functions before it leave; the first ones are the module's own (`rare weights`). |
 | `element bases` | 1127 | The slots an element is read or written from (16 R14): each holds the address of the data of a tensor and has beside its word the address as a pointer, made each time the slot is set and nowhere else, so every element is a step from one pointer LLVM can follow. Not chosen: the word turned into an address at each read (`inttoptr`), which LLVM cannot follow through a loop and writes one lane at a time (FINDINGS E529); every slot typed as a pointer (the slots of L hold words, `lfn_ptrs` says which hold blocks, not interior addresses). |
 | `ins base` | 1130 | The slot an element is read or written from, and the slot a row of lanes is read from (`part base`). |
-| `part base` | 1138 | The slot a row of lanes is read from: its address is a pointer as an element's is. |
-| `ins dest` | 1144 | The slot an instruction sets, if it sets a word. |
-| `address kept` | 1164 | After an instruction: the pointer of the slot it set, when an element is read from that slot. |
-| `slot address` | 1170 | The word of slot k as a pointer into its pointer slot. |
-| `base text` | 1179 | The address an element is a step from: the pointer of its slot, or a symbol, then the bytes after it. |
-| `ScopesAt` | 1193 | What the scopes of a function are written with: the first number of metadata it has, and its scopes in the order they begin. |
-| `scopes opened` | 1196 | The outputs whose elements lie all in one `Repeat`, by the label of the innermost that holds them. Of any other nothing is said, which is right of every element. |
-| `ScopesSeen` | 1202 | What a walk of statements met: how many elements name each output that has not begun, and those that begin at each label. |
-| `scopes walked` | 1205 | One statement after those met: what it names itself, then the statements inside it, which are fewer. |
-| `scopes begun` | 1213 | What a `Repeat` holds whole begins at it, and is named no more to what is around it. |
-| `scopes named` | 1224 | The outputs the element of a statement names. |
-| `fn scopes` | 1231 | The loops of a function that make a block nobody else holds, each once, in the order their elements are first read or written (16 R9). Each is a scope of LLVM in a domain of the function: an element of the block a loop makes is in its scope, an element read beside it is not, so LLVM knows the two are not one place and writes the loop for several lanes without a test at run time. |
-| `ins scopes` | 1234 | — |
-| `scopes count` | 1240 | The numbers of metadata the scopes of a function take: its domain, then one for each. |
-| `reach meta` | 1246 | What an element read or written says of the block it is in: `!alias.scope` in the block the loop makes, `!noalias` beside it, nothing for any block or for one that is no scope of the function. |
-| `scope meta` | 1249 | The word that puts an element in a scope or beside it; nothing for a block that is no scope of the function |
-| `scope list` | 1255 | Some scopes of a function as a list of metadata. |
-| `scopes text` | 1261 | The metadata of the scopes of a function, after its text. |
-| `param given` | 1273 | Parameter k kept in its slot: lanes in their slot of lanes, each part at its place; a word in its slot. |
-| `PartWritten` | 1280 | A module as text, and the choices it holds, which the start makes. |
-| `module written` | 1283 | A module written, with what of it has no form: a build of it ends there, and a dump shows it where it stands. |
-| `module faults` | 1287 | What stage 10 has no form for in the functions of a module, each with the symbol of its function; the stage then gives an internal error for each, and no program. |
-| `record unmade` | 1293 | Only a processor whose instructions are known has a way to its record (`record text`). |
-| `end unwritten` | 1300 | The fault of the end of a block: what an `LlUnwritten` says it lacks. |
-| `unwritten text` | 1307 | The text of what has no form: a comment that sets nothing and ends no block, which LLVM refuses. It is said beside the text (`module written`), so no build runs a tool on it. |
-| `call widths` | 1318 | The widths lanes cross the calls of the program in (16 R18, A189): a function written for a set of features (`link set`) crosses in the register that set holds (`set width`), unless it is kept in parts of `tg_part_bits`: it has no set, or it is reached, over the last calls that give lanes in parts (`last called`, `tails joined`) followed both ways (`closure from`), from a function met from another set (`links met`). Made once for the program, as a caller and its callee may lie in two modules; the cost is the calls and the last calls times the logarithm of the functions. |
-| `set noted` | 1329 | The functions written for one set of features, each with its set, by the key of its name; and the set of the function at a link. |
-| `link set` | 1334 | The set of features a function of a link name is written for (`set written for`); none for any other link. |
-| `links met` | 1344 | The functions a statement shows to code that may have other features: one called that is written for another set, one whose address is taken (`address named`), and the function itself when it gives back in parts the lanes a function reached through a value gives. |
-| `link called` | 1353 | The function a statement calls by its name. |
-| `address named` | 1359 | The function whose address an operand takes. |
-| `gives in parts` | 1365 | Whether what a function gives back is lanes of more than one part: only then must a last call and the function have one width. |
-| `last called` | 1371 | The function a statement ends its own with, when that gives back the lanes in parts the function called gives. |
-| `tails joined` | 1377 | Two functions a last call joins, each put among those joined to the other. |
-| `set width` | 1381 | The width a function crosses in, kept when it is written for a set and not kept in parts: the register of the set alone, the same on both sides of every call. |
-| `width of call` | 1388 | The width the lanes of a call cross in: the callee's, by its symbol; a call through an address in parts. |
-| `lane parts` | 1402 | A vector crosses a call the same way in every version of a target only while it is no wider than the register every level of its processor has (`tg_part_bits`, 07): on x86-64 a vector of 256 bits is passed in two registers of 128 by a version without AVX and in one of 256 by a version with it, so a call between versions of two levels would read half of it. A wider vector crosses as its parts of that width, in order: each a parameter of its own, and what a function gives back a structure of them. One part is the vector itself. |
-| `part width` | 1408 | The lanes of one part: those of `bits` bits, at least one. |
-| `lanes of part` | 1415 | Part q of parts of w lanes of n: its first lane and its number of lanes, the last the rest. |
-| `crossing type` | 1421 | The type a value given back crosses a call as: a word, a vector, or the structure of its parts. |
-| `lanes crossing type` | 1426 | The type a group crosses a call as: a vector when it is one part, else the structure of its parts. |
-| `param crossing type` | 1433 | The types a parameter crosses a call as: a word, or the vector of each part. |
-| `param text` | 1440 | Parameter k as the header names it: a word, or each part of its lanes, `%a` k, then `.` q when it has several. |
-| `part name` | 1449 | The name of part q of the value `v` of `count` parts: the value itself when it is one. |
-| `parts kept` | 1455 | The parts named `v` written into the slot of lanes k, each at the place of its first lane. |
-| `part kept` | 1461 | One part of a group written into the slot, at the place of its first lane. |
-| `lanes back text` | 1468 | The lanes given back, operand 0 of instruction p: the vector, or the structure of its parts. |
-| `part put` | 1479 | One part of a group put into the structure given back. |
-| `structure before` | 1483 | The structure part q is put into: none yet for the first part, else the one with the parts before. |
-| `kind of operand` | 1489 | The type of an operand. |
-| `vector type` | 1494 | — |
-| `vector suffix` | 1497 | — |
-| `framed text` | 1502 | The blocks of the frame of a function (`LlFrame`, set into slot k), each laid in its first block with the other slots so that LLVM lays it in the frame once; its address is taken where it is set. |
-| `frame laid` | 1505 | — |
-| `block text` | 1520 | A block: the jump into it from the first block (for the first only), its label, its instructions, its end. Instruction j of block b names its temporaries `b.j`, its end `b.e`. A call crosses in the callee's width, lanes given back in the function's own. |
-| `entered from` | 1527 | A branch to a label for the start block (index 0), otherwise nothing. |
-| `loads of` | 1532 | The loads of the operands that are slots: operand j of instruction p is `%v` p `.` j. |
-| `slot load` | 1535 | The load of a slot value into a temporary, nothing for a constant. |
-| `val text` | 1540 | The LLVM text of a value: a loaded temporary for a slot, a constant otherwise. |
-| `args text` | 1545 | The text of the arguments of a call, each as a 64-bit value. |
-| `operand passed text` | 1549 | Operand j of a call: a word, or its lanes, each part when they are several. |
-| `slot stored` | 1556 | The store of a value into a slot. |
-| `ins text` | 1560 | The LLVM text of one instruction, with its loads of slots and its stores of results; a call in the width of its callee (`width of call`). |
-| `record text` | 1600 | The address of the record of the calling thread. The register of a thread holds it: x86-64 reads memory by that register and not the register itself, so the record holds its own address; ARM64 reads the register. A target that names no processor has no form of it (`record unmade`). |
-| `lane part text` | 1614 | Each part of an operation (`%r` p for part p): each operand that is lanes loaded from its place in its slot (`%v` p `.` j), a word as it is; then each part stored at its place in the slot of the operation, after every part is made, as the slot may be one the operation reads. |
-| `part op text` | 1617 | — |
-| `part stored` | 1631 | — |
-| `lane loads` | 1637 | — |
-| `lane load` | 1640 | — |
-| `lanes loaded` | 1646 | Lanes (el, c) from lane f of the slot of lanes k, loaded as one vector named v. |
-| `crossing loads` | 1654 | The operands of a call, each loaded: a word; lanes as the parts they cross a call in (`lane parts`, A189), each from its place in the slot (`%v` p `.` j `.` q), or as one vector (`%v` p `.` j). No vector is joined or taken apart. |
-| `crossing load` | 1657 | — |
-| `lane text` | 1664 | — |
-| `looked text` | 1672 | A look-up: the places, lanes of kind g, as words; unless the count is past every place their kind holds, the run stops when one is not below it; then each element read at its place from the first element a. |
-| `look check` | 1688 | The places in `%x` p checked below the count: none when the count is past every place; else the run stops at the first block when one is not below it. |
-| `count past` | 1704 | Whether count c is a number past every place a lane of kind g holds: g has no sign and fewer than 64 bits. |
-| `lane widening` | 1710 | A lane of kind g as a word: extended by its sign or with zeros; a word as it is. |
-| `picked text` | 1718 | A pick: one vector, or two of the same lanes, shuffled by the positions; else lane by lane, each from the operand whose lanes hold its position. |
-| `pick lane` | 1728 | Lane i of a pick, position q: the lane of the operand whose lanes hold it (`pick name` names it). |
+| `part base` | 1140 | The slot a row of lanes is read from: its address is a pointer as an element's is. |
+| `ins dest` | 1146 | The slot an instruction sets, if it sets a word. |
+| `address kept` | 1166 | After an instruction: the pointer of the slot it set, when an element is read from that slot. |
+| `slot address` | 1172 | The word of slot k as a pointer into its pointer slot. |
+| `base text` | 1181 | The address an element is a step from: the pointer of its slot, or a symbol, then the bytes after it. |
+| `ScopesAt` | 1195 | What the scopes of a function are written with: the first number of metadata it has, and its scopes in the order they begin. |
+| `scopes opened` | 1198 | The outputs whose elements lie all in one `Repeat`, by the label of the innermost that holds them. Of any other nothing is said, which is right of every element. |
+| `ScopesSeen` | 1204 | What a walk of statements met: how many elements name each output that has not begun, and those that begin at each label. |
+| `scopes walked` | 1207 | One statement after those met: what it names itself, then the statements inside it, which are fewer. |
+| `scopes begun` | 1215 | What a `Repeat` holds whole begins at it, and is named no more to what is around it. |
+| `scopes named` | 1226 | The outputs the element of a statement names. |
+| `fn scopes` | 1233 | The loops of a function that make a block nobody else holds, each once, in the order their elements are first read or written (16 R9). Each is a scope of LLVM in a domain of the function: an element of the block a loop makes is in its scope, an element read beside it is not, so LLVM knows the two are not one place and writes the loop for several lanes without a test at run time. |
+| `ins scopes` | 1236 | — |
+| `scopes count` | 1242 | The numbers of metadata the scopes of a function take: its domain, then one for each. |
+| `reach meta` | 1248 | What an element read or written says of the block it is in: `!alias.scope` in the block the loop makes, `!noalias` beside it, nothing for any block or for one that is no scope of the function. |
+| `scope meta` | 1251 | The word that puts an element in a scope or beside it; nothing for a block that is no scope of the function |
+| `scope list` | 1257 | Some scopes of a function as a list of metadata. |
+| `scopes text` | 1263 | The metadata of the scopes of a function, after its text. |
+| `param given` | 1275 | Parameter k kept in its slot: lanes in their slot of lanes, each part at its place; a word in its slot. |
+| `PartWritten` | 1282 | A module as text, and the choices it holds, which the start makes. |
+| `module written` | 1285 | A module written, with what of it has no form: a build of it ends there, and a dump shows it where it stands. |
+| `module faults` | 1289 | What stage 10 has no form for in the functions of a module, each with the symbol of its function; the stage then gives an internal error for each, and no program. |
+| `record unmade` | 1295 | Only a processor whose instructions are known has a way to its record (`record text`). |
+| `end unwritten` | 1302 | The fault of the end of a block: what an `LlUnwritten` says it lacks. |
+| `unwritten text` | 1309 | The text of what has no form: a comment that sets nothing and ends no block, which LLVM refuses. It is said beside the text (`module written`), so no build runs a tool on it. |
+| `call widths` | 1320 | The widths lanes cross the calls of the program in (16 R18, A189): a function written for a set of features (`link set`) crosses in the register that set holds (`set width`), unless it is kept in parts of `tg_part_bits`: it has no set, or it is reached, over the last calls that give lanes in parts (`last called`, `tails joined`) followed both ways (`closure from`), from a function met from another set (`links met`). Made once for the program, as a caller and its callee may lie in two modules; the cost is the calls and the last calls times the logarithm of the functions. |
+| `set noted` | 1331 | The functions written for one set of features, each with its set, by the key of its name; and the set of the function at a link. |
+| `link set` | 1336 | The set of features a function of a link name is written for (`set written for`); none for any other link. |
+| `links met` | 1346 | The functions a statement shows to code that may have other features: one called that is written for another set, one whose address is taken (`address named`), and the function itself when it gives back in parts the lanes a function reached through a value gives. |
+| `link called` | 1355 | The function a statement calls by its name. |
+| `address named` | 1361 | The function whose address an operand takes. |
+| `gives in parts` | 1367 | Whether what a function gives back is lanes of more than one part: only then must a last call and the function have one width. |
+| `last called` | 1373 | The function a statement ends its own with, when that gives back the lanes in parts the function called gives. |
+| `tails joined` | 1379 | Two functions a last call joins, each put among those joined to the other. |
+| `set width` | 1383 | The width a function crosses in, kept when it is written for a set and not kept in parts: the register of the set alone, the same on both sides of every call. |
+| `width of call` | 1390 | The width the lanes of a call cross in: the callee's, by its symbol; a call through an address in parts. |
+| `lane parts` | 1404 | A vector crosses a call the same way in every version of a target only while it is no wider than the register every level of its processor has (`tg_part_bits`, 07): on x86-64 a vector of 256 bits is passed in two registers of 128 by a version without AVX and in one of 256 by a version with it, so a call between versions of two levels would read half of it. A wider vector crosses as its parts of that width, in order: each a parameter of its own, and what a function gives back a structure of them. One part is the vector itself. |
+| `part width` | 1410 | The lanes of one part: those of `bits` bits, at least one. |
+| `lanes of part` | 1417 | Part q of parts of w lanes of n: its first lane and its number of lanes, the last the rest. |
+| `crossing type` | 1423 | The type a value given back crosses a call as: a word, a vector, or the structure of its parts. |
+| `lanes crossing type` | 1428 | The type a group crosses a call as: a vector when it is one part, else the structure of its parts. |
+| `param crossing type` | 1435 | The types a parameter crosses a call as: a word, or the vector of each part. |
+| `param text` | 1442 | Parameter k as the header names it: a word, or each part of its lanes, `%a` k, then `.` q when it has several. |
+| `part name` | 1451 | The name of part q of the value `v` of `count` parts: the value itself when it is one. |
+| `parts kept` | 1457 | The parts named `v` written into the slot of lanes k, each at the place of its first lane. |
+| `part kept` | 1463 | One part of a group written into the slot, at the place of its first lane. |
+| `lanes back text` | 1470 | The lanes given back, operand 0 of instruction p: the vector, or the structure of its parts. |
+| `part put` | 1481 | One part of a group put into the structure given back. |
+| `structure before` | 1485 | The structure part q is put into: none yet for the first part, else the one with the parts before. |
+| `kind of operand` | 1491 | The type of an operand. |
+| `vector type` | 1496 | — |
+| `vector suffix` | 1499 | — |
+| `framed text` | 1504 | The blocks of the frame of a function (`LlFrame`, set into slot k), each laid in its first block with the other slots so that LLVM lays it in the frame once; its address is taken where it is set. |
+| `frame laid` | 1507 | — |
+| `block text` | 1522 | A block: the jump into it from the first block (for the first only), its label, its instructions, its end. Instruction j of block b names its temporaries `b.j`, its end `b.e`. A call crosses in the callee's width, lanes given back in the function's own. |
+| `entered from` | 1529 | A branch to a label for the start block (index 0), otherwise nothing. |
+| `loads of` | 1534 | The loads of the operands that are slots: operand j of instruction p is `%v` p `.` j. |
+| `slot load` | 1537 | The load of a slot value into a temporary, nothing for a constant. |
+| `val text` | 1542 | The LLVM text of a value: a loaded temporary for a slot, a constant otherwise. |
+| `args text` | 1547 | The text of the arguments of a call, each as a 64-bit value. |
+| `operand passed text` | 1551 | Operand j of a call: a word, or its lanes, each part when they are several. |
+| `slot stored` | 1558 | The store of a value into a slot. |
+| `ins text` | 1562 | The LLVM text of one instruction, with its loads of slots and its stores of results; a call in the width of its callee (`width of call`). |
+| `record text` | 1602 | The address of the record of the calling thread. The register of a thread holds it: x86-64 reads memory by that register and not the register itself, so the record holds its own address; ARM64 reads the register. A target that names no processor has no form of it (`record unmade`). |
+| `lane part text` | 1616 | Each part of an operation (`%r` p for part p): each operand that is lanes loaded from its place in its slot (`%v` p `.` j), a word as it is; then each part stored at its place in the slot of the operation, after every part is made, as the slot may be one the operation reads. |
+| `part op text` | 1619 | — |
+| `part stored` | 1633 | — |
+| `lane loads` | 1639 | — |
+| `lane load` | 1642 | — |
+| `lanes loaded` | 1648 | Lanes (el, c) from lane f of the slot of lanes k, loaded as one vector named v. |
+| `crossing loads` | 1656 | The operands of a call, each loaded: a word; lanes as the parts they cross a call in (`lane parts`, A189), each from its place in the slot (`%v` p `.` j `.` q), or as one vector (`%v` p `.` j). No vector is joined or taken apart. |
+| `crossing load` | 1659 | — |
+| `lane text` | 1666 | — |
+| `looked text` | 1674 | A look-up: the places, lanes of kind g, as words; unless the count is past every place their kind holds, the run stops when one is not below it; then each element read at its place from the first element a. |
+| `look check` | 1690 | The places in `%x` p checked below the count: none when the count is past every place; else the run stops at the first block when one is not below it. |
+| `count past` | 1706 | Whether count c is a number past every place a lane of kind g holds: g has no sign and fewer than 64 bits. |
+| `lane widening` | 1712 | A lane of kind g as a word: extended by its sign or with zeros; a word as it is. |
+| `picked text` | 1720 | A pick: one vector, or two of the same lanes, shuffled by the positions; else lane by lane, each from the operand whose lanes hold its position. |
+| `pick lane` | 1732 | Lane i of a pick, position q: the lane of the operand whose lanes hold it (`pick name` names it). |
 | `lane holder` | 645 | The operand j whose lanes hold position q, its lanes and the place of q in them. |
 | `lane sought` | 649 | The same among the operands from the j-th on, r lanes after the first of that one. |
-| `each operand` | 1733 | An operand of a row at each lane: a vector of the lanes as it is; a word cut to the kind and put in every lane. |
-| `each text` | 1748 | A row of the table of scalar operations at each lane: on the vectors where LLVM has the operation on them (a shift and a rotation count modulo the width, as `row text` does); else lane by lane, each lane a word and the row written as `row text` writes it. |
-| `lanes by row` | 1776 | A row LLVM has no operation on vectors for, lane by lane, the lanes then built (`lanes built`). |
-| `operand pair` | 1782 | The two operands of a row (one: itself twice). |
-| `lane row text` | 1789 | Lane i of a row written on words: each operand's lane as a word, the row as `row text` writes it (its names after p and the lane), its word cut back to the kind. |
-| `lane width` | 1802 | The bytes of a lane and whether it has a sign: a lane is a whole number, one of a kind that is none the 64 bits of its word. |
-| `lanes constant` | 1809 | The same number in every lane, as a constant of the vector type. |
-| `cut text` | 1814 | A cut of each lane to the kind: of lanes of another width, truncated or extended by their sign; of the same width, the same bits; a word, cut and put in every lane. |
-| `width cast` | 1825 | — |
-| `given text` | 1834 | Words given, one for each lane: each word once (`given words`; one slot read in several lanes is one word, `lane key`), cut to the kind, the lanes built of them (`lanes built`). |
-| `lane key` | 1843 | What a lane given holds, as a text equal for equal words: a slot by its number, a number by its text, lanes by their place among the operands. |
-| `lanes built` | 1854 | The vector `%r` p of the values named, one a lane: each value once, put lane by lane into pieces of 16 bytes, the pieces joined by halves, then one shuffle that sets each lane from its value. |
-| `GivenWords` | 1870 | The values of the lanes, each once in the order first met; for each lane, in order, the place of its value among them; and that place by the key of the value. |
-| `given words` | 1873 | The values given, one for each lane, each with its key: two lanes of one key hold one value. |
-| `word noted` | 1876 | — |
-| `piece lanes` | 1884 | The lanes of kind el in 16 bytes. |
-| `pieces for` | 1888 | The fewest pieces of m lanes, a power of two from k, that hold d values. |
-| `piece put` | 1895 | Piece q: the values q * m on, one a lane, into `%pc` p `.` q `.` m; a lane past them is poison. |
-| `piece count` | 1899 | The values piece q holds, of d, m a piece. |
-| `lane put` | 1905 | — |
-| `lane before` | 1910 | — |
-| `halves joined` | 1917 | Vectors of w lanes joined two by two until one is left: the text, and the name of the one; a vector of no part holds nothing given. |
-| `by twos` | 1928 | Names two by two; the last of an odd number is beside a vector that holds nothing. |
-| `half joined` | 1934 | — |
-| `cpu text` | 1944 | An instruction of a processor: each group as the lanes the instruction reads (the same bytes, which stage 5 checked), each immediate the number written in the source, the intrinsic called, its value as the lanes of the slot. |
-| `cpu operand` | 1953 | — |
-| `kind as word` | 2077 | A value of w bits as a word. |
-| `product in runtime` | 2102 | The entry of the runtime that gives a half of the product where the processor has no instruction for it. |
-| `address text` | 2135 | A word in memory: the address as a pointer, then the bytes after it. |
-| `element text` | 2128 | The address of the element at index i past the address: a step of elements of its kind from it (`getelementptr`), so LLVM follows the address of the data from one element to the next; the address itself at index 0. |
-| `arith text` | 2141 | An operation: a shift takes the low six bits of its count, so no count gives poison. |
-| `cond word` | 2157 | The LLVM comparison word of a condition. |
-| `call text` | 2169 | A call: the loads of its arguments (`crossing loads`) and of the code it reaches (operand after the arguments), the call, the slot that gets its result. |
-| `callee lanes` | 2177 | The values a callee is read from, each as an operand of the call. |
-| `callee vals` | 2180 | The values a callee needs loaded: the pointer of a call by value, none by name. |
-| `code text` | 2186 | The code a call by value reaches: the word, operand j, as a pointer. |
-| `reached text` | 2191 | The text naming the callee: the symbol or the temporary holding the pointer. |
-| `result stored` | 2196 | Stores the result of a call into its slot, nothing when it has none. |
-| `parts out` | 2204 | The parts of the structure `%r` p a call gave back, each taken out as `%r` p `.` q. |
-| `end text` | 2212 | The LLVM text of the end of a block: branch, conditional branch, return (lanes in the function's own width), a last call (`last call text`), trap or unreachable. |
-| `fits text` | 2231 | The operation of LLVM that gives a result with whether it did not fit: `%r` p the one, `%c` p the other. |
-| `fit intrinsic` | 2238 | The operation of LLVM that gives a result and whether it wrapped, which is the overflow flag of the processor. |
-| `fit pair` | 2245 | What such an operation gives: the word and the truth. |
-| `last call text` | 2248 | A call that ends a function: a tail call, its operands in the callee's width, what it gives given back as it comes. `call widths` gives the two one width when that is lanes in parts; were it not so, LLVM would refuse the `ret`, whose type is the function's own. |
+| `each operand` | 1737 | An operand of a row at each lane: a vector of the lanes as it is; a word cut to the kind and put in every lane. |
+| `each text` | 1752 | A row of the table of scalar operations at each lane: on the vectors where LLVM has the operation on them (a shift and a rotation count modulo the width, as `row text` does); else lane by lane, each lane a word and the row written as `row text` writes it. |
+| `lanes by row` | 1780 | A row LLVM has no operation on vectors for, lane by lane, the lanes then built (`lanes built`). |
+| `operand pair` | 1786 | The two operands of a row (one: itself twice). |
+| `lane row text` | 1793 | Lane i of a row written on words: each operand's lane as a word, the row as `row text` writes it (its names after p and the lane), its word cut back to the kind. |
+| `lane width` | 1806 | The bytes of a lane and whether it has a sign: a lane is a whole number, one of a kind that is none the 64 bits of its word. |
+| `lanes constant` | 1813 | The same number in every lane, as a constant of the vector type. |
+| `cut text` | 1818 | A cut of each lane to the kind: of lanes of another width, truncated or extended by their sign; of the same width, the same bits; a word, cut and put in every lane. |
+| `width cast` | 1829 | — |
+| `given text` | 1838 | Words given, one for each lane: each word once (`given words`; one slot read in several lanes is one word, `lane key`), cut to the kind, the lanes built of them (`lanes built`). |
+| `lane key` | 1847 | What a lane given holds, as a text equal for equal words: a slot by its number, a number by its text, lanes by their place among the operands. |
+| `lanes built` | 1858 | The vector `%r` p of the values named, one a lane: each value once, put lane by lane into pieces of 16 bytes, the pieces joined by halves, then one shuffle that sets each lane from its value. |
+| `GivenWords` | 1874 | The values of the lanes, each once in the order first met; for each lane, in order, the place of its value among them; and that place by the key of the value. |
+| `given words` | 1877 | The values given, one for each lane, each with its key: two lanes of one key hold one value. |
+| `word noted` | 1880 | — |
+| `piece lanes` | 1888 | The lanes of kind el in 16 bytes. |
+| `pieces for` | 1892 | The fewest pieces of m lanes, a power of two from k, that hold d values. |
+| `piece put` | 1899 | Piece q: the values q * m on, one a lane, into `%pc` p `.` q `.` m; a lane past them is poison. |
+| `piece count` | 1903 | The values piece q holds, of d, m a piece. |
+| `lane put` | 1909 | — |
+| `lane before` | 1914 | — |
+| `halves joined` | 1921 | Vectors of w lanes joined two by two until one is left: the text, and the name of the one; a vector of no part holds nothing given. |
+| `by twos` | 1932 | Names two by two; the last of an odd number is beside a vector that holds nothing. |
+| `half joined` | 1938 | — |
+| `cpu text` | 1948 | An instruction of a processor: each group as the lanes the instruction reads (the same bytes, which stage 5 checked), each immediate the number written in the source, the intrinsic called, its value as the lanes of the slot. |
+| `cpu operand` | 1957 | — |
+| `kind as word` | 2081 | A value of w bits as a word. |
+| `product in runtime` | 2106 | The entry of the runtime that gives a half of the product where the processor has no instruction for it. |
+| `address text` | 2139 | A word in memory: the address as a pointer, then the bytes after it. |
+| `element text` | 2132 | The address of the element at index i past the address: a step of elements of its kind from it (`getelementptr`), so LLVM follows the address of the data from one element to the next; the address itself at index 0. |
+| `arith text` | 2145 | An operation: a shift takes the low six bits of its count, so no count gives poison. |
+| `cond word` | 2161 | The LLVM comparison word of a condition. |
+| `call text` | 2173 | A call: the loads of its arguments (`crossing loads`) and of the code it reaches (operand after the arguments), the call, the slot that gets its result. |
+| `callee lanes` | 2181 | The values a callee is read from, each as an operand of the call. |
+| `callee vals` | 2184 | The values a callee needs loaded: the pointer of a call by value, none by name. |
+| `code text` | 2190 | The code a call by value reaches: the word, operand j, as a pointer. |
+| `reached text` | 2195 | The text naming the callee: the symbol or the temporary holding the pointer. |
+| `result stored` | 2200 | Stores the result of a call into its slot, nothing when it has none. |
+| `parts out` | 2208 | The parts of the structure `%r` p a call gave back, each taken out as `%r` p `.` q. |
+| `end text` | 2216 | The LLVM text of the end of a block: branch, conditional branch, return (lanes in the function's own width), a last call (`last call text`), trap or unreachable. |
+| `fits text` | 2235 | The operation of LLVM that gives a result with whether it did not fit: `%r` p the one, `%c` p the other. |
+| `fit intrinsic` | 2242 | The operation of LLVM that gives a result and whether it wrapped, which is the overflow flag of the processor. |
+| `fit pair` | 2249 | What such an operation gives: the word and the truth. |
+| `last call text` | 2252 | A call that ends a function: a tail call, its operands in the callee's width, what it gives given back as it comes. `call widths` gives the two one width when that is lanes in parts; were it not so, LLVM would refuse the `ret`, whose type is the function's own. |
 
 When you change a function, change its row.
 

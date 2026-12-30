@@ -56,7 +56,8 @@ type Ends = ends_by: KeyMap Int [Placed], ends_count: Int
 -- template`). A name is read from the first alone, so a word operator is never a name by its own template;
 -- the reader finds an operator in the second (`operator ends`). And the symbols of each name by its kind and
 -- its words (`named in`). `tpl_piped`: the constructors by what stands after their first part, for the value a pipe gives them.
-type Templates = tpl_root: TrieNode, tpl_signs: TrieNode, tpl_piped: TrieNode, tpl_names: KeyMap String [Placed]
+-- `tpl_beside`: the words a value may stand beside, each with the modules of the names that have it so (`word beside`).
+type Templates = tpl_root: TrieNode, tpl_signs: TrieNode, tpl_piped: TrieNode, tpl_names: KeyMap String [Placed], tpl_beside: KeyMap String Below
 
 -- What a walk sees of the templates: the symbols of the modules in `tsg_seen` and no other, and how
 -- many modules that is; of those, the ones `tsg_shown` shows.
@@ -140,7 +141,23 @@ fn :: templates made [NameRow] => Templates
         ops, names = rows fold (acc e => row sorted acc e) ([], [])
         forms = (list reverse names) fold (acc e => row forms acc e) []
         piped = (list reverse names) fold (acc e => piped form acc e) []
-        Templates (node made MapEmpty forms) (node made MapEmpty ops) (node made MapEmpty piped) ((list reverse names) fold (acc e => named in acc e) MapEmpty)
+        said = (list reverse names) fold (acc e => named in acc e) MapEmpty
+        Templates (node made MapEmpty forms) (node made MapEmpty ops) (node made MapEmpty piped) said (names fold (acc e => beside noted acc e) MapEmpty)
+
+fn :: beside noted (KeyMap String Below) NameRow => KeyMap String Below
+      beside noted m (NameRow p slots) =  (word beside slots) ->
+        | Some w =>
+          before = (maybe list (text map find m w)) fold (_ b => b) (Below MapEmpty 0)
+          (sym number (placed_module p)) -> below with before _ -> text map put m w _
+        | Nothing => m
+
+-- The word of a template its first operand stands beside: after it, as in `scale _ by _`, or before it, as in `_ scaled by _`. None of one whose
+-- first word is followed by another, as in `next start _`: no value goes in beside that word alone.
+fn :: word beside [Slot] => Maybe String
+      word beside slots =  slots ->
+        | ((Word w):(s:_)) and slot is hole s => Some w
+        | (Hole:((Word w):_)) => Some w
+        | otherwise => Nothing
 
 fn :: row sorted ([NameRow], [NameRow]) NameRow => [NameRow] [NameRow]
       row sorted (ops, names) e =
@@ -181,7 +198,7 @@ fn :: shared by module Templates => KeyMap Int [SharedName]
 
 fn :: several modules [[Placed]] (String, [Placed]) => [[Placed]]
       several modules acc (_, ps) =  (ps map (p => sym number (placed_module p))) ->
-        | (m:ms) and (list len (ms filter (x => x != m))) > 0 => [ps] :: acc
+        | (m:ms) and list any ms (x => x != m) => [ps] :: acc
         | otherwise => acc
 
 -- A template, then its subject form or its form with the words first when it has one, put in front of
@@ -200,7 +217,7 @@ fn :: row forms [NameRow] NameRow => [NameRow]
 fn :: piped form [NameRow] NameRow => [NameRow]
       piped form acc (NameRow p slots) =  (placed_kind p) ->
         | IsCtor => ((maybe list (without first hole slots [])) map (after => NameRow (p with placed_subject = True) after)) :: acc
-        | otherwise => acc
+        | IsFn or IsType or IsField or IsModule => acc
 
 -- The first hole moved after the words that follow it: `_ map _` as `map _ _`, `_ clamp to _` as
 -- `clamp to _ _`; none when the template does not begin with a hole followed by a word.
@@ -350,8 +367,11 @@ fn :: meets module Ends Trie => Bool
 
 -- Whether the scope sees a symbol whose template goes through a node or ends there.
 fn :: sees below Trie TrieNode => Bool
-      sees below t n =
-        below = node_below n
+      sees below t n =  sees any of t (node_below n)
+
+-- Whether the scope sees one of some modules.
+fn :: sees any of Trie Below => Bool
+      sees any of t below =
         | (below_count below) <= (tsg_count (trie_sight t)) => any key in (below_by below) (tsg_seen (trie_sight t))
         | otherwise => any key in (tsg_seen (trie_sight t)) (below_by below)
 
@@ -428,10 +448,10 @@ fn :: takes subject Trie String => Bool
         | Some n => sees below t n
         | Nothing => False
 
--- Whether the scope sees a constructor of this word that takes parts: the value a pipe gives is its first.
-fn :: takes piped Trie String => Bool
-      takes piped t w =  (path end (tpl_piped (trie_templates t)) [Word w]) ->
-        | Some n => sees below t n
+-- Whether the scope sees a name that takes a value standing beside this word: a function, an operator, a field, or a constructor that takes parts.
+fn :: takes beside Trie String => Bool
+      takes beside t w =  (text map find (tpl_beside (trie_templates t)) w) ->
+        | Some below => sees any of t below
         | Nothing => False
 
 fn :: form ends TrieEnd => Ends

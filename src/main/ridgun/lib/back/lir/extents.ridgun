@@ -50,7 +50,7 @@ fn :: word asked (KeyMap MPlace Extent) Known => KeyMap MPlace Extent
       word asked acc k =  k ->
         | StaysWord q => put at place acc q (Extent (word margin - (word bit 62)) ((word bit 62) - 1 - word margin))
         | OwnsItems _ lo (SizeIs hi) _ _ => [lo, hi] fold (t x => place counted t x) acc
-        | otherwise => acc
+        | PlaceInside _ _ _ or SumStaysWord _ _ or TwoBlocks _ _ or OwnsItems _ _ _ _ _ or SharesItems _ _ _ _ or HoldsPart _ _ => acc
 
 -- A place that holds how many items a list has: a number no address reaches.
 fn :: place counted (KeyMap MPlace Extent) MAtom => KeyMap MPlace Extent
@@ -68,7 +68,7 @@ fn :: extent of NumberFacts MAtom => Maybe Extent
       extent of nf a =  a ->
         | Num i => in words i i
         | Var q => found at place (nf_extents nf) q
-        | otherwise => Nothing
+        | Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
 
 -- Whether an atom is a word on every run.
 fn :: known word NumberFacts MAtom => Bool
@@ -107,14 +107,16 @@ fn :: extent given NumberFacts MRhs => Maybe Extent
         | TensorRead el _ _ _ => element extent el
         | AtWidth el _ => element extent el
         | Prim (RowOp k _) (a:b:[]) and (row over k) == OverInts => pair extent nf (row scalar k) a b
-        | otherwise => Nothing
+        | Call _ or Prim _ _ or Loop _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or Closure _ _ or TensorWrite _ _ _ _ => Nothing
+        | RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or Inc _ or Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ => Nothing
+        | ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ => Nothing
 
 -- The numbers of an element of fewer bytes than a word; one of eight bytes may be past the words.
 fn :: element extent MElem => Maybe Extent
       element extent el =  el ->
         | ElemWord b True and b < 8 => Some (Extent (0 - (word bit (8 * b - 1))) ((word bit (8 * b - 1)) - 1))
         | ElemWord b False and b < 8 => Some (Extent 0 ((word bit (8 * b)) - 1))
-        | otherwise => Nothing
+        | ElemWord _ _ or ElemReal or ElemCounted _ => Nothing
 
 -- Whether an element of kind el holds every number of an extent, as it is.
 fn :: element holds MElem Extent => Bool

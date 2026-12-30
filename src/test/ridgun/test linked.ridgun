@@ -50,7 +50,7 @@ fn :: text at (KeyMap String String) String => String
 fn :: rows of [(String, String)] => Rows
       rows of pairs =
         m = pairs fold (acc pt => text map put acc (first of pair pt) (second of pair pt)) MapEmpty
-        rln_rows (value ((rg world (p => text map find m p) (_ => []) "/p" "/home/u" Nothing) then (w => load sources w "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")) then (ts => rows of files ts)))
+        rln_rows (value ((rg world (p => text map find m p) (_ => []) (_ _ => BundleOne) "/p" "/home/u" Nothing) then (w => load sources w "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")) then (ts => rows of files ts)))
 
 -- The functions of a program with these words, each by its number in the rows, in their order.
 fn :: rows named Rows String => [Int]

@@ -25,12 +25,13 @@ import front.check.reaching
 
 -- ── Things that may be one ──
 -- Whether two things may be the same: two parameters may be given one tensor when a tensor of one type may be in both; what a
--- function given does may be done to anything whose changes have an order.
+-- function given does may be done to anything whose changes have an order. What two lines say to agents has none.
 fn :: may be one TFn Thing Thing => Bool
       may be one f (GivenAt i) (GivenAt j) =  i == j or (one tensor type (param typed f i) (param typed f j))
       may be one _ (LocalSet i) (LocalSet j) =  i == j
       may be one _ (MadeAt i) (MadeAt j) =  i == j
       may be one _ OutsideAll OutsideAll =  True
+      may be one _ AgentsAll AgentsAll =  False
       may be one _ (DoneBy _) y =  has order y
       may be one _ x (DoneBy _) =  has order x
       may be one _ FromAnywhere y =  is tensor thing y
@@ -193,7 +194,9 @@ fn :: function asks TouchEnv => [Demand]
 -- ── What is said ──
 -- The faults of the `||` lines of the functions fs, whose places `placed` gives, and of the calls that give a function to one whose lines ask something of it.
 fn :: line faults Rows Facts (TFn => String) (TFn => LinePlaces) [TFn] => [Diag]
-      line faults r facts holder placed fs =  flat ((fs filter (f => lines judged facts f)) map (f => (faults of lines (touch env r facts f) (placed f)) map (d => held by (holder f) d)))
+      line faults r facts holder placed fs =
+        judged = fs filter (f => lines judged facts f)
+        flat (judged map (f => (faults of lines (touch env r facts f) (placed f)) map (d => held by (holder f) d)))
 
 -- Whether something may be said of the lines of a function, or of a function it gives.
 fn :: lines judged Facts TFn => Bool
@@ -240,7 +243,8 @@ fn :: function said TouchEnv (Demand, TExpr) => [Diag]
         broken = (d) ->
           | NoActAt _ => list contains writes OutsideAll
           | NoWriteAt _ => list any writes (x => is tensor thing x and not (is done by x))
-        what = "`||` lines with no order call the function given here, and it acts: give one that only computes, or write those lines as plain lines (FR-COMP-003)"
+        said = "`||` lines with no order call the function given here, and it acts: "
+        what = said + "give one that only computes, or write those lines as plain lines (FR-COMP-003)"
         | broken => [error at ErrType (tx_at a) "" what]
         | otherwise => []
 

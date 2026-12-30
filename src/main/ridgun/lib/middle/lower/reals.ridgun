@@ -56,7 +56,7 @@ fn :: way held MType => Maybe PlaceKind
         | Counted => Some IsValue
         | OwnBlock => Some IsValue
         | AnyValue => Some IsValue
-        | otherwise => Nothing
+        | WordInt or WordBool or WordChar or WordUnit or PlainWord or BlockWord or ItemsOf or Lanes _ _ or TensorOf _ or RegionOf _ => Nothing
 
 fn :: atom way CrossView MAtom => Maybe PlaceKind
       atom way v a =  a ->
@@ -172,14 +172,20 @@ fn :: rhs wants MProgram CrossView MRhs => [PlaceKind]
         | TensorMade el MadeFilled (_:sizes) => [element place el] :: (sizes map (_ => IsValue))
         | TensorMade el (MadeLiteral _) xs => xs map (_ => element place el)
         | Loop lp => loop wants lp
-        | otherwise => (rhs atoms r) map (_ => IsValue)
+        | Use _ or MakeList _ or PartOf _ _ _ _ or Closure _ _ or TensorRead _ _ _ _ or RegionMade _ _ _ _ _ or Unlowered _ => values wanted r
+        | Inc _ or Dec _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ => values wanted r
+        | Prim _ _ or OnLanes _ _ or TensorMade _ _ _ => values wanted r
+
+-- Each operand wanted as a value.
+fn :: values wanted MRhs => [PlaceKind]
+      values wanted r =  (rhs atoms r) map (_ => IsValue)
 
 -- What is written in a tensor: an element, held as its kind says, or a tensor of them, given to the
 -- places the axes leave whole, which is a value.
 fn :: written place CrossView MElem MAtom => PlaceKind
       written place v el a =  a ->
         | Var q and is tensor place v q => IsValue
-        | otherwise => element place el
+        | Var _ or Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => element place el
 
 fn :: is tensor place CrossView MPlace => Bool
       is tensor place v q =  (found at place (cr_types v) q) ->
@@ -239,7 +245,9 @@ fn :: rhs gives MProgram CrossView MRhs => PlaceKind
         | Loop lp => (loop_outs lp) ->
           | (o:[]) => out held o
           | otherwise => IsValue
-        | otherwise => IsValue
+        | Use _ or Prim _ _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or Closure _ _ or TensorWrite _ _ _ _ => IsValue
+        | RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or Inc _ or Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ => IsValue
+        | ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ => IsValue
 
 -- ── The crossings written ──
 -- Whether what is held one way and asked another is crossed. Two ways neither of which is a value have no crossing: the types of the
@@ -254,7 +262,7 @@ fn :: atom crossed CrossView PlaceKind MAtom => MAtom
           | Fraction t => RealBlock t
           | RealBlock t => Fraction t
           | Var q => Var (crossing place v want q)
-          | otherwise => a
+          | Num _ or Text _ or Glyph _ or Truth _ or NoValue => a
         | otherwise => a
 
 -- The place that holds q as `want` says: the one seen from here, or the one it is bound at here.
@@ -267,7 +275,7 @@ fn :: crossing place CrossView PlaceKind MPlace => MPlace
 fn :: crossing made CrossView PlaceKind MPlace => MRhs
       crossing made v want q =  want ->
         | IsValue => Prim (RealHeld (place way v q)) [Var q]
-        | otherwise => Prim (RealRead want) [Var q]
+        | IsReal or IsKindOf _ or IsAsked => Prim (RealRead want) [Var q]
 
 fn :: place way CrossView MPlace => PlaceKind
       place way v q =  (atom way v (Var q)) ->
@@ -277,7 +285,7 @@ fn :: place way CrossView MPlace => PlaceKind
 fn :: crossed place MAtom => [(PlaceKind, MPlace)]
       crossed place a =  a ->
         | Var (Crossed k _ q) => [(k, q)]
-        | otherwise => []
+        | Var _ or Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => []
 
 -- The body `after` with each place its atoms cross to bound before it, unless it is seen from here.
 fn :: with crossings CrossView [MAtom] (CrossView => MBody) => MBody

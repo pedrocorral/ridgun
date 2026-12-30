@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-011, FR-COMP-004]
 status: automated
 automated_in:
+  - tests/cases/parallel/a_quota_counts_what_the_pieces_of_its_body_ask_on_every_thread.ridgun
   - tests/cases/numbers/a_real_of_many_digits_is_read_whole_in_a_time_that_grows_as_they_do.ridgun
   - tests/runtime/run-texts.sh
   - src/test/ridgun/test llvm codegen.ridgun

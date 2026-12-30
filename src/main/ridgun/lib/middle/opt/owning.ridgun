@@ -29,7 +29,7 @@ import middle.opt.rangefacts
 fn :: left beyond ItemLeft Int => ItemLeft
       left beyond x n =  x ->
         | LeftSome k and k > n => LeftSome (k - n)
-        | otherwise => LeftUnasked
+        | LeftUnasked or LeftSome _ or LeftNone => LeftUnasked
 
 -- How many items of a range lie before a number, when so many are told to be there.
 fn :: items before HeldRange Spot => Maybe Int
@@ -106,7 +106,7 @@ fn :: part items Known => [MPlace]
 fn :: range begun Known => [HeldRange]
       range begun k =  k ->
         | OwnsItems xs (Var lo) (SizeIs (Var hi)) w ends => [HeldRange xs (Spot (Some lo) 0) (Spot (Some hi) 0) w LeftUnasked Nothing (Some ends) Nothing]
-        | otherwise => []
+        | StaysWord _ or PlaceInside _ _ _ or SumStaysWord _ _ or TwoBlocks _ _ or OwnsItems _ _ _ _ _ or SharesItems _ _ _ _ or HoldsPart _ _ => []
 
 -- The range on offer a fact says the function is given: one whose part it holds is that of the items it owns by another fact.
 fn :: offer begun [HeldRange] Known => [SharedNow]
@@ -115,7 +115,7 @@ fn :: offer begun [HeldRange] Known => [SharedNow]
         | HoldsPart r xs =>
           parts = (h => (maybe list (hrg_ends h)) map (e => SharedNow r xs (hrg_when h) e PartIsHeld OwesPart))
           flat ((begun filter (h => (hrg_items h) == xs)) map (h => parts h))
-        | otherwise => []
+        | StaysWord _ or PlaceInside _ _ _ or SumStaysWord _ _ or TwoBlocks _ _ or OwnsItems _ _ _ _ _ => []
 
 -- One walk of a body, with what is known and what is held where it starts; the code of a join is walked once, with what the ways to it agree on.
 fn :: ranges walked RangeFacts RangesNow MBody RangesOut => RangesOut

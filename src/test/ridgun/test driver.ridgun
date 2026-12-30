@@ -178,7 +178,7 @@ fn :: ops text => String
       ops text =  "module :: ops\n\narch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]\n        twice a =  a_i + a_i\n        twice a on x64 =  a_i shl 1\n\narch :: plain Tensor[U32 * 4] => Tensor[U32 * 4]\n        plain a =  a_i + a_i\n\nfn :: twice more Int => Int\n      twice more n =  n * 4\n"
 
 fn :: ops world => Out Diag RgWorld
-      ops world =  rg world (p => ops file p) (_ => []) "/p" "/home/u" Nothing
+      ops world =  rg world (p => ops file p) (_ => []) (_ _ => BundleOne) "/p" "/home/u" Nothing
 
 fn :: ops file String => Maybe String
       ops file p =

@@ -1,0 +1,344 @@
+-- ============================================================
+-- src/main/ridgun/lib/driver/bundles.ridgun
+-- The format of a library bundle (ADR-0036 point 2): the one place that reads it and that writes it. `bundle opened` gives the files a bundle
+-- holds, or what does not read in it, and is what the world of stage 3a opens a bundle with (`rg world`); `bundle v2 text` writes the bundle
+-- of a program. What is written, read again, gives the same files.
+-- A bundle that does not start with `-- RIDGUNLIB` is one file, the bundle itself; one of a form not known here is said. A line that has no
+-- place in the form is said and never passed over, so a bundle cut or changed is not read as a smaller one.
+-- @implements FR-COMP-028, FR-COMP-047
+-- ============================================================
+
+module :: bundles
+
+import common.map
+import common.compose
+import common.names
+import common.specs
+import common.builtins
+import front.meaning.files
+
+fn :: bundle opened String String => Bundle
+      bundle opened p text =  (form marked (line written text 0 (str len text))) ->
+        | Nothing => BundleOne
+        | Some form => (bundle forms filter (r => (first of pair r) == form)) ->
+          | ((_, read):_) => read p (bundle folder p) text
+          | [] => BundleWrong (form unread form)
+
+-- The forms this compiler reads, each with its reader: of the path of the bundle, the folder of its files and its text.
+fn :: bundle forms => [(String, (String String String => Bundle))]
+      bundle forms =  [("1", v1 opened), ("2", v2 opened)]
+
+-- The form the first line of a bundle marks: what is written after `RIDGUNLIB`; none for a text that is no bundle.
+fn :: form marked String => Maybe String
+      form marked line =  (bundle mark line) ->
+        | Some (word, _) => text after head word "RIDGUNLIB"
+        | Nothing => Nothing
+
+fn :: form unread String => String
+      form unread form =
+        | text ends form (char from code 13) => "has lines that end in CR LF: it was changed on its way, and a bundle is copied byte by byte"
+        | otherwise => "is of form '{form}', and this compiler reads the forms {str join (bundle forms map (r => first of pair r)) " and "}"
+
+-- The folder whose files a bundle holds: the project above the build folder the bundle is in
+-- (`target/bundles`, `target`, `build`, `dist`: the folders where the search of a bundle looks in a
+-- project, `rglib bundle candidates`, and in a package, FR-COMP-028 point 2; `stable build lib`
+-- writes into `target`), else `<dir>/<P>`, the folder of its name beside it (where `stable deps`
+-- copies a bundle, FR-COMP-029 point 2).
+fn :: bundle folder String => String
+      bundle folder path =  (above build folder (file folder path) build folders) ->
+        | Some above => above
+        | Nothing => stem or whole (library exts) path
+
+fn :: build folders => [String]
+      build folders =  ["target/bundles", "target", "build", "dist"]
+
+-- The folder a build folder is in, for a folder that is one of the list or ends with one.
+fn :: above build folder String [String] => Maybe String
+      above build folder _ [] =  Nothing
+      above build folder dir (b:bs) =
+        | dir == b => Some "."
+        | otherwise => (text without tail dir ("/" + b)) ->
+          | Some above => Some above
+          | Nothing => above build folder dir bs
+
+-- A file of a bundle: its path in the folder of the bundle, written once (`normal path`).
+fn :: held file path String String => String
+      held file path folder p =  normal path (folder + "/" + p)
+
+-- ── The words of a line ──
+-- What a line of a bundle marks: the word after the `--` it starts with, and the text after that word;
+-- none for a line that is no mark.
+fn :: bundle mark String => Maybe (String, String)
+      bundle mark line =  (word and rest line) ->
+        | ("--", marked) => Some (word and rest marked)
+        | otherwise => Nothing
+
+-- The first word of a line, and what is after it and its space.
+fn :: word and rest String => String String
+      word and rest s =  (split at first 32 s) ->
+        | Some (word, rest) => (word, rest)
+        | Nothing => (s, "")
+
+fn :: first word String => String
+      first word s =  first of pair (word and rest s)
+
+fn :: after first word String => String
+      after first word s =  second of pair (word and rest s)
+
+-- The text between the first two double quotes of a line, when there is one: a marker with no text
+-- between them names nothing.
+fn :: quoted text String => Maybe String
+      quoted text s =  (split at first 34 s) ->
+        | Some (_, opened) => (split at first 34 opened) ->
+          | Some (inside, _) and inside != "" => Some inside
+          | otherwise => Nothing
+        | Nothing => Nothing
+
+-- ── The form of 1.1.39 and before ──
+-- A bundle of `-- RIDGUNLIB1`: the program of the library as the loader of then
+-- pasted it. `@__rg_file__ "p"` starts its first file; `@__rg_mod_enter__ m "p"` ... `@__rg_mod_exit__`
+-- holds a file; `@__rg_mod_import__ m "p"` names the file of the bundle an import of the text reads
+-- (with `@__rg_mod_alias__ a m "p"` for its `as` name), and the line after it is that import as the
+-- file wrote it (`-- import old/part`); `@__rg_at__ n` says that the next line is line n of the file.
+-- Each file is read back as it was written: its own text, its imports as lines of it, the numbers
+-- of its lines as written, and the file of the bundle each import names, as form 2 holds them. An
+-- import marker with no written line after it is an import the bundle wrote beside the text.
+
+-- A file while its lines are read: its path, its lines (the last first), their number, its
+-- links (the last first), the file the import marker just read names (none after any other line), and
+-- the file of the bundle each import of its text names, by the path as written.
+type HeldOpen = HeldOpen String [String] Int [HeldLink] (Maybe String) (KeyMap String String)
+
+-- What the lines have given so far: whether a marker was read, before which the lines are the header; the file they are of, those it is
+-- pasted in, from the inside out, those whole, the last first, and the first line that has no place.
+type Pasted = psd_begun: Bool, psd_in: HeldOpen, psd_above: [HeldOpen], psd_done: [Held], psd_wrong: Maybe String
+
+fn :: v1 opened String String String => Bundle
+      v1 opened p folder text =
+        read = v1 lines folder text 0 (str len text) (Pasted False (HeldOpen p [] 0 [] Nothing MapEmpty) [] [] Nothing)
+        (psd_wrong read, psd_above read) ->
+          | (Some why, _) => BundleWrong why
+          | (_, []) => BundleHeld (v1 held (psd_in read)) (list reverse (psd_done read))
+          | otherwise => BundleWrong "ends inside the file '{held_path (v1 held (psd_in read))}'"
+
+fn :: v1 lines String String Int Int Pasted => Pasted
+      v1 lines folder s pos len st =
+        | pos >= len or (psd_wrong st) != Nothing => st
+        | otherwise => v1 lines folder s ((line end at s pos len) + 1) len (v1 line folder (line written s pos len) st)
+
+fn :: v1 line String String Pasted => Pasted
+      v1 line folder ln st =
+        begun = st with psd_begun = True
+        rest = after first word ln
+        (first word ln) ->
+          | "@__rg_file__" => v1 root folder ln st
+          | "@__rg_mod_enter__" =>
+            entered = HeldOpen (v1 entered path folder ln) [] 0 [] Nothing MapEmpty
+            begun with psd_above = [psd_in st] :: (psd_above st), psd_in = entered
+          | "@__rg_mod_exit__" => v1 exit ln st
+          | "@__rg_mod_import__" => begun with psd_in = v1 marked (psd_in st) (v1 link folder rest ln)
+          | "@__rg_mod_alias__" => begun with psd_in = v1 marked (psd_in st) (v1 link folder (after first word rest) ln)
+          | "@__rg_at__" and is size rest => begun with psd_in = v1 at (psd_in st) (str to int rest)
+          | "@__rg_at__" => st with psd_wrong = Some (line misplaced ln)
+          | otherwise => st with psd_in = v1 add line (psd_in st) ln
+
+-- The first file, named once and before any other marker; the lines before it are the header.
+fn :: v1 root String String Pasted => Pasted
+      v1 root folder ln st =  (quoted text ln, psd_begun st) ->
+        | (Some path, False) => st with psd_begun = True, psd_in = HeldOpen (held file path folder path) [] 0 [] Nothing MapEmpty
+        | otherwise => st with psd_wrong = Some (line misplaced ln)
+
+fn :: v1 entered path String String => String
+      v1 entered path folder line =  (quoted text line) ->
+        | Some p => held file path folder p
+        | Nothing => held file path folder ((blank trimmed (after first word line)) + ".ridgun")
+
+-- The link an import marker writes: the first of these words, and the file the line names.
+fn :: v1 link String String String => HeldLink
+      v1 link folder words ln =  HeldLink (first word words) (v1 held path folder (quoted text ln))
+
+fn :: v1 held path String (Maybe String) => Maybe String
+      v1 held path folder (Some p) =  Some (held file path folder p)
+      v1 held path _ Nothing =  Nothing
+
+-- An import marker: its link, kept beside the text, and the file it names, for the written line
+-- after it.
+fn :: v1 marked HeldOpen HeldLink => HeldOpen
+      v1 marked (HeldOpen p held n edges _ at) e =  HeldOpen p held n ([e] :: edges) (link_path e) at
+
+-- A line of the file. The one after an import marker that writes the import (`-- import old/part`)
+-- is that import: a line of the text, and the file it names by its path as written; the marker's
+-- link goes, since the text holds the import now.
+fn :: v1 add line HeldOpen String => HeldOpen
+      v1 add line (HeldOpen p written n edges named at) line =  (named, written import line) ->
+        | (Some file, Some spec) => HeldOpen p ([after first word line] :: written) (n + 1) (list drop edges 1) Nothing (text map put first at spec file)
+        | otherwise => HeldOpen p ([line] :: written) (n + 1) edges Nothing at
+
+-- The path of the import a line of a file writes (`-- import old/part`), when it writes one.
+fn :: written import String => Maybe String
+      written import line =  (bundle mark line) ->
+        | Some ("import", rest) => Some (first word rest)
+        | otherwise => Nothing
+
+-- `@__rg_at__ n`: the lines the loader of then wrote around an import (an empty line, its marker lines)
+-- are taken away, or empty lines added, so that the next line is line n. The import itself, the last
+-- line read back, stays the line before it: the loader of then wrote no `import` line of its own.
+fn :: v1 at HeldOpen Int => HeldOpen
+      v1 at (HeldOpen p held n edges _ at) line_no =  HeldOpen p (lines kept held n (line_no - 1)) (line_no - 1) edges Nothing at
+
+fn :: lines kept [String] Int Int => [String]
+      lines kept [] n want =  lines to count [] n want
+      lines kept (l:ls) n want =  (first word l) ->
+        | "import" => [l] :: (lines to count ls (n - 1) (want - 1))
+        | otherwise => lines to count ([l] :: ls) n want
+
+fn :: lines to count [String] Int Int => [String]
+      lines to count ls n want =
+        | n > want => lines to count (list drop ls 1) (n - 1) want
+        | n < want => lines to count ([""] :: ls) (n + 1) want
+        | otherwise => ls
+
+-- The file in hand is whole, and the lines go on with the one it is pasted in.
+fn :: v1 exit String Pasted => Pasted
+      v1 exit ln st =  (psd_above st) ->
+        | (parent:rest) => st with psd_in = parent, psd_above = rest, psd_done = [v1 held (psd_in st)] :: (psd_done st)
+        | [] => st with psd_wrong = Some (line misplaced ln)
+
+fn :: v1 held HeldOpen => Held
+      v1 held (HeldOpen p text _ links _ at) =  Held p (str join (list reverse text) "\n") (list reverse links) at Nothing Nothing True
+
+fn :: line misplaced String => String
+      line misplaced ln =  "has a line that has no place there: '{ln}'"
+
+-- ── The form of today ──
+-- A bundle of `-- RIDGUNLIB2` (since 1.1.40): its header lines, then each file of
+-- the library once, the library's own file first: a line `-- PROJECT <name>` when the file is of
+-- another project than the file before it (none before the first; no name: of no project), a line
+-- `-- FILE <path>`, its path from the folder the build ran in; for a file of a project, a line
+-- `-- AS <path>`, its path from the folder of the project; for each import of the file that names a file
+-- of the bundle, a line `-- IMPORT <spec>` and a line `-- AT <path>`; a line `-- DIGEST <mark>`, the mark
+-- of the text; a line `-- TEXT <n>`; the n bytes of the file as written, and a newline. `PROJECT`, `AS`
+-- and `DIGEST` are since 1.1.68.172 (ADR-0030 point 7), and a bundle without them reads. The header says what the bundle is for a person and
+-- is not read; from the first file on every line has its place, and a form with another line has another number. Not chosen: a reader that
+-- passes a word it does not know, which reads a bundle with a line spoiled as one that never had it; and lines that open and close a file,
+-- which a line of a text of several lines could look like.
+
+-- The text of a bundle for the files of a program no library brought, after the header, the file read first (`root`) first.
+fn :: bundle v2 text String String [Loaded] => String
+      bundle v2 text header root files =
+        mine = own files files
+        paths = mine fold (m l => name set add m (loaded_path l)) MapEmpty
+        firsts = (mine filter (l => (loaded_path l) == root)) :: (mine filter (l => (loaded_path l) != root))
+        names = firsts map (l => project named (loaded_home l))
+        header + (str join ((zipped firsts ([""] :: names)) map (ln => v2 section (first of pair ln) (second of pair ln) paths)) "")
+
+-- The name of the project of a file, "" for a file of none.
+fn :: project named (Maybe Home) => String
+      project named (Some h) =  home_project h
+      project named Nothing =  ""
+
+fn :: v2 section Loaded String (KeyMap String ()) => String
+      v2 section l before own =
+        written = (loaded_imports l) map (i => HeldLink (imported_spec i) (imported_to i))
+        links = str join ((written :: (loaded_links l)) map (k => v2 import lines k own)) ""
+        text = loaded_text l
+        head = (v2 project line before (project named (loaded_home l))) + "-- FILE " + (loaded_path l) + "\n" + (v2 home line (loaded_home l)) + links
+        head + "-- DIGEST " + (digest of text text) + "\n-- TEXT " + (int to str (str len text)) + "\n" + text + "\n"
+
+fn :: v2 project line String String => String
+      v2 project line before name =
+        | before == name => ""
+        | otherwise => "-- PROJECT " + name + "\n"
+
+fn :: v2 home line (Maybe Home) => String
+      v2 home line (Some h) =  "-- AS " + (home_path h) + "\n"
+      v2 home line Nothing =  ""
+
+-- The lines of an import that names a file of the bundle; none for another.
+fn :: v2 import lines HeldLink (KeyMap String ()) => String
+      v2 import lines (HeldLink spec (Some target)) own =
+        | name set has own target => "-- IMPORT " + spec + "\n-- AT " + target + "\n"
+        | otherwise => ""
+      v2 import lines (HeldLink _ Nothing) _ =  ""
+
+-- What the lines have given so far: the folder its paths are from; whether the header is over; the files, the
+-- last first; the project in hand; the file whose text is not read yet, with what the lines since its `FILE` say of it; the import whose
+-- `AT` is not read yet; and the first line that has no place.
+type Unbundled =
+  ub_folder: String
+  ub_begun: Bool
+  ub_held: [Held]
+  ub_project: String
+  ub_file: Maybe Announced
+  ub_spec: Maybe String
+  ub_wrong: Maybe String
+
+-- A file before its text: its path, the file of the project it is, the file of the bundle each import names, and the digest.
+type Announced = ann_path: String, ann_home: Maybe Home, ann_at: KeyMap String String, ann_digest: Maybe String
+
+fn :: v2 opened String String String => Bundle
+      v2 opened _ folder text =
+        read = v2 lines text 0 (str len text) (Unbundled folder False [] "" Nothing Nothing Nothing)
+        (ub_wrong read, ub_file read, links whole (list reverse (ub_held read))) ->
+          | (Some why, _, _) => BundleWrong why
+          | (_, Some a, _) => BundleWrong "ends before the text of the file '{ann_path a}'"
+          | (_, _, (h:hs)) => BundleHeld h hs
+          | (_, _, []) => BundleWrong "holds no file"
+
+fn :: v2 lines String Int Int Unbundled => Unbundled
+      v2 lines s pos len ub =
+        | pos >= len or (ub_wrong ub) != Nothing => ub
+        | otherwise => v2 line s (line end at s pos len) len (line written s pos len) ub
+
+-- One line, whose end is e; that of the text of a file takes its bytes too, and the end of line after them.
+fn :: v2 line String Int Int String Unbundled => Unbundled
+      v2 line s e len ln ub =  (bundle mark ln, ub_file ub, ub_spec ub) ->
+        | (Some ("TEXT", written), Some a, Nothing) and is size written =>
+          size = str to int written
+          body = bytes taken s (e + 1) size
+          over = e + 1 + (str len body)
+          read = ub with ub_file = Nothing, ub_held = [v2 held a body size] :: (ub_held ub), ub_wrong = text past a (line end at s over len) over
+          v2 lines s (over + 1) len read
+        | (Some (word, rest), _, _) => v2 lines s (e + 1) len (v2 told ub word rest ln)
+        | (Nothing, _, _) => v2 lines s (e + 1) len (v2 misplaced ub ln)
+
+-- Whether a word is a number of bytes or of a line, as a bundle writes one: digits and no more, and a number this machine holds.
+fn :: is size String => Bool
+      is size word =  list every (text bytes word) (b => is digit b) and (int to str (str to int word)) == word
+
+-- A file with its text, of `size` bytes as the bundle says.
+fn :: v2 held Announced String Int => Held
+      v2 held a body size =
+        whole = (str len body) == size and list every (maybe list (ann_digest a)) (d => d == digest of text body)
+        Held (ann_path a) body [] (ann_at a) (ann_home a) (ann_digest a) whole
+
+-- What is wrong when the line a text leaves does not end where the text does: the bundle holds bytes that are of no file.
+fn :: text past Announced Int Int => Maybe String
+      text past a line_end over =
+        | line_end == over => Nothing
+        | otherwise => Some "holds more after the text of the file '{ann_path a}' than its size says"
+
+-- What a line says of the file after it.
+fn :: v2 told Unbundled String String String => Unbundled
+      v2 told ub word rest ln =  (word, ub_file ub, ub_spec ub) ->
+        | ("PROJECT", Nothing, _) => ub with ub_begun = True, ub_project = rest
+        | ("FILE", Nothing, _) => ub with ub_begun = True, ub_file = Some (Announced (held file path (ub_folder ub) rest) Nothing MapEmpty Nothing)
+        | ("AS", Some a, Nothing) and (ann_home a) == Nothing => ub with ub_file = Some (a with ann_home = Some (Home (ub_project ub) rest))
+        | ("IMPORT", Some _, Nothing) => ub with ub_spec = Some rest
+        | ("AT", Some a, Some spec) =>
+          led = text map put first (ann_at a) spec (held file path (ub_folder ub) rest)
+          ub with ub_spec = Nothing, ub_file = Some (a with ann_at = led)
+        | ("DIGEST", Some a, Nothing) and (ann_digest a) == Nothing => ub with ub_file = Some (a with ann_digest = Some rest)
+        | otherwise => v2 misplaced ub ln
+
+-- A line with no place: one of the header says nothing here, any other is said.
+fn :: v2 misplaced Unbundled String => Unbundled
+      v2 misplaced ub ln =
+        | ub_begun ub => ub with ub_wrong = Some (line misplaced ln)
+        | otherwise => ub
+
+-- The files a bundle holds, one with an import led to a file the bundle has not marked as not whole.
+fn :: links whole [Held] => [Held]
+      links whole hs =
+        own = hs fold (m h => name set add m (held_path h)) MapEmpty
+        hs map (h => h with held_whole = (held_whole h) and list every (key map pairs (held_at h)) (st => name set has own (second of pair st)))

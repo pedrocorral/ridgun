@@ -304,7 +304,9 @@ fn :: mark laid Levels Token Int => Levels
         | Some Pipes => write st t
         | Some Alone => write st t
         | Some Waits => write st t
-        | Nothing => (say st (ice "layout" (tok_span t) ("the mark of row " + (int to str k) + " is not in the table of marks the lexer was given"))) -> write _ t
+        | Nothing =>
+          lost = "the mark of row " + (int to str k) + " is not in the table of marks the lexer was given"
+          (say st (ice "layout" (tok_span t) lost)) -> write _ t
 
 -- A `|` or `||` right after `=`, `=>`, `->`, `(` or `[` starts a list of options at the column of
 -- its line (FR-COMP-041 points 1 and 5); any other is written as it is.

@@ -142,7 +142,7 @@ fn :: reached numbers MProgram (KeyMap Int FnNames) ReadBy => KeyMap Int ()
         cn = CallNodes rows (values built rows)
         begun = (root numbers p) map (k => NodeFn k)
         seen = closure from begun (x => node key x) (number order) (i x => x) (x => (call edges p cn x) :: (passes read p by x))
-        (functions among seen) fold (acc k => key map put acc k ()) MapEmpty
+        numbers set (functions among seen)
 
 fn :: passes read MProgram ReadBy CallNode => [CallNode]
       passes read p by x =  (node function x) fold (acc k => acc :: ((pass edges p by k) map (j => NodeFn j))) []

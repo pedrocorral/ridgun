@@ -76,7 +76,7 @@ fn :: range asked HeldRange OrderKind Int => HeldRange
 fn :: left told ItemLeft Int => ItemLeft
       left told x n =  x ->
         | LeftSome k and k > n => x
-        | otherwise => LeftSome n
+        | LeftUnasked or LeftSome _ or LeftNone => LeftSome n
 
 -- Whether an item is there to be taken.
 fn :: some left HeldRange => Bool
@@ -157,7 +157,7 @@ fn :: shared param MFn Known => [SharedParam]
         | HoldsPart r xs => (params at f [Var r, Var xs]) ->
           | Some (i:j:_) => [SharesPart i j]
           | otherwise => []
-        | otherwise => []
+        | StaysWord _ or PlaceInside _ _ _ or SumStaysWord _ _ or TwoBlocks _ _ or OwnsItems _ _ _ _ _ => []
 
 -- The range one fact says the function owns, when all it is said by are parameters.
 fn :: owned param MFn Known => [OwnedParam]
@@ -165,7 +165,7 @@ fn :: owned param MFn Known => [OwnedParam]
         | OwnsItems xs lo (SizeIs hi) w ends => (params at f [Var xs, lo, hi, w], params at f (ends atoms ends)) ->
           | (Some (j:l:h:v:_), Some bs) => [OwnedParam j l h v (list at bs 0)]
           | otherwise => []
-        | otherwise => []
+        | StaysWord _ or PlaceInside _ _ _ or SumStaysWord _ _ or TwoBlocks _ _ or OwnsItems _ _ _ _ _ or SharesItems _ _ _ _ or HoldsPart _ _ => []
 
 -- The numbers of the parameters some atoms are, when each is one.
 fn :: params at MFn [MAtom] => Maybe [Int]
@@ -196,7 +196,7 @@ fn :: spot of RangeFacts MAtom => Maybe Spot
         | Var q => (found at place (rfc_spots rf) q) ->
           | Some s => Some s
           | Nothing => Some (Spot (Some q) 0)
-        | otherwise => Nothing
+        | Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
 
 -- The facts learnt a statement that gives a value of type t.
 fn :: facts learnt RangeFacts MPlace MType MRhs => RangeFacts
@@ -212,7 +212,7 @@ fn :: source noted RangeFacts MPlace MType Origin => RangeFacts
       source noted rf q t from =  from ->
         | ReadFrom v and holds count t => rf with rfc_from = put at place (rfc_from rf) q v
         | PartFrom (BlockPart v _ _) and holds count t => rf with rfc_from = put at place (rfc_from rf) q v
-        | otherwise => rf
+        | ReadFrom _ or PartFrom _ or OfProgram or NewValue => rf
 
 -- The first place a count of a list is read into is its count: any read after it is that place.
 fn :: count noted RangeFacts MPlace MPlace => RangeFacts
@@ -251,7 +251,7 @@ fn :: part learnt SharedNow MAtom Bool => SharedNow
       part learnt s a x =  (srn_stage s) ->
         | PartAsked t and (Var t) == a and x => s with srn_stage = PartGiven Nothing Nothing
         | PartAsked t and (Var t) == a => s with srn_stage = NoneToBegin
-        | otherwise => s
+        | PartUnasked or PartAsked _ or PartGiven _ _ or PartIsHeld or NoneToBegin => s
 
 -- The test a truth value was made by, when a statement before made it.
 fn :: test of RangeFacts MAtom => Maybe InOrder

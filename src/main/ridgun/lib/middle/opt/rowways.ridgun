@@ -75,7 +75,7 @@ fn :: param by row (KeyMap MPlace MRhs) ((MPlace, MType), MAtom) => Maybe RowSte
           | Var y and word number (second of pair (first of pair qx)) => (found at place made y) ->
             | Some r => counter moves q r
             | Nothing => Nothing
-          | otherwise => Nothing
+          | Var _ or Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
 
 fn :: counter moves MPlace MRhs => Maybe RowStep
       counter moves q r =  (number beside r) ->
@@ -148,7 +148,7 @@ fn :: told apart TurnNames MAtom MPlace => Maybe [Known]
         | Var w and rows beside (tnm_near tm) (rows of atom tm x) (rows of atom tm (Var y)) => Some []
         | Var w and tensor staying tm w and tensor staying tm y => Some [two blocks w y]
         | Var _ and gives operands (tnm_made tm) y => Some []
-        | otherwise => Nothing
+        | Var _ or Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
 
 -- The fact of two tensors, one for both orders: each may be written, and asked beside the other.
 fn :: two blocks MPlace MPlace => Known
@@ -199,7 +199,7 @@ fn :: blocks among TurnNames [MAtom] => [MPlace]
 fn :: block place TurnNames MAtom => [MPlace]
       block place tm x =  x ->
         | Var q and block held tm q => [q]
-        | otherwise => []
+        | Var _ or Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => []
 
 -- Whether what q holds lies on the heap.
 fn :: block held TurnNames MPlace => Bool
@@ -286,7 +286,7 @@ fn :: one row named (KeyMap MPlace (MPlace, Int)) [Maybe RowNamed] => Bool
 fn :: row of counter (KeyMap MPlace (MPlace, Int)) MAtom => Bool
       row of counter near j =  j ->
         | Var q => (found at place near q) != Nothing
-        | otherwise => False
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => False
 
 -- What the rows left are (16 R18, "while g or more are left"): the test of the round compares a
 -- number that moves with a value that stays, and the arm that calls round is taken while the

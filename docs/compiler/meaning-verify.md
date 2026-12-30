@@ -9,6 +9,8 @@ The verifier of N (04, end of stage 4): every local bound before each use on eve
 | `VEnv` | 25 | What does not change in one function: the table, and the number of its locals. | |
 | `Seen` | 29 | What the walk has seen: the locals bound where it stands, every local bound so far in the function, by its number and newest first, the numbers of the nodes, how many nodes, the greatest number, the faults. | |
 | `verify n` | 39 | The faults of a function, in the order the walk meets them. | One walk; the sets are level trees: n log n. |
+| `beside faults` | 47 | What is kept of a function by number and not in its tree: a place for each of its locals and no other, and, of the values a pipe gives, nodes it has. | |
+| `unplaced` | 54 | — | |
 | `dense ids` | 47 | A fault when the greatest node number is not below the count of nodes (each number given once, checked node by node). |  |
 | `seen fault` | 52 | One more fault, at a place. |  |
 | `seen binding` | 56 | A local bound where the walk stands and in the function: inside the count, once. |  |

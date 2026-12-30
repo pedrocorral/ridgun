@@ -135,7 +135,7 @@ fn :: headed String String => String
       headed head body =  "fn :: w Int => Int\n      w n   =  n * 3\n\nfn :: k Int => Int\n      {head} =  {body}\n"
 
 fn :: unpaired String => String
-      unpaired src =  formatted (freed of needless (rg world (_ => Nothing) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" src)
+      unpaired src =  formatted (freed of needless (rg world (_ => Nothing) (_ => []) (_ _ => BundleOne) "/t" "/h" Nothing) "/t/main.ridgun" src)
 
 fn :: main => ()
       main =  (cli args) ->

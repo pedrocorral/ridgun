@@ -29,9 +29,9 @@ Stage 10, one table of selection (07): the statements of a function of L become 
 | `stmt selected` | 167 | One statement of L as instructions of the target, after those selected so far. |
 | `aside selected` | 192 | What stands aside, written by `made`. Where only jumps come to it, it goes after the straight code: the labels of this point are its own, and at its end it jumps back to a label placed here in their stead. Where the code before goes on to it, or in what is aside already, it stands where it is. |
 | `if selected` | 204 | An `If`. An arm that is one jump is no code of its own: the test jumps where it goes. Else the test jumps to the second arm, and the first goes on to what follows both; the arm written first is the one with something to run on the straight way. |
-| `fit selected` | 217 | A `SetOr`: when its `rest` is one jump, the operation jumps there when the result does not fit; else to `rest`, which stands aside. |
-| `ways selected` | 226 | Two ways of a test numbered n that went to the second or goes on to the first, both going on after them. |
-| `jump of` | 233 | Where the statements jump when they are one jump. |
+| `fit selected` | 218 | A `SetOr`: when its `rest` is one jump, the operation jumps there when the result does not fit; else to `rest`, which stands aside. |
+| `ways selected` | 227 | Two ways of a test numbered n that went to the second or goes on to the first, both going on after them. |
+| `jump of` | 234 | Where the statements jump when they are one jump. |
 
 When you change a function, change its row.
 

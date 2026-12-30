@@ -7,8 +7,8 @@
 -- package when no two packages have it; a file is known by its project and its path in it, else by its
 -- path written once (`file key`, ADR-0030 point 7).
 -- And the graph of files of stage 3a: from the prelude and the entry file, each file reached is read
--- to S once, and the file each of its imports names is found by that search. And the one reader of a
--- bundle (ADR-0036 point 2): the files it holds, which the graph and the loader of the build read.
+-- to S once, and the file each of its imports names is found by that search. A bundle is opened by the
+-- world (`world opened`), which gives the files it holds.
 -- @implements FR-COMP-028
 -- @implements FR-COMP-029
 -- ============================================================
@@ -68,34 +68,38 @@ fn :: package files String String [String] => [String]
 
 -- ── What the loader reads (04 stage 3) ──────────────────────
 -- The driver gives the reading; this stage does no I/O itself. The text of a file, or none when
--- there is no file of that path (`world read`: an empty file is a file, its text ""); the entries of a folder (`world list`); the working folder, where a relative
+-- there is no file of that path (`world read`: an empty file is a file, its text ""); the entries of a folder (`world list`); what a bundle is,
+-- by its path and its text (`world opened`: the format of a bundle is the driver's, as that of a disk is); the working folder, where a relative
 -- path is from (`path key`); the home folder, where packages are installed (`all deps places`);
 -- whether the working folder has a `build.ridgun`, the entries of its `dependencies` (FR-COMP-029) and
 -- the project it makes (ADR-0030 point 7), read once for the whole load.
-type RgWorld = RgWorld (String => Maybe String) (String => [String]) String String Bool [String] (Maybe Project)
+type RgWorld = RgWorld (String => Maybe String) (String => [String]) (String String => Bundle) String String Bool [String] (Maybe Project)
 
--- The world of a reader, a lister, the working and home folders and the text of `build.ridgun`, or
+-- The world of a reader, a lister, an opener of bundles, the working and home folders and the text of `build.ridgun`, or
 -- none when there is none (an empty `build.ridgun` makes a project).
-fn :: rg world (String => Maybe String) (String => [String]) String String (Maybe String) => Out Diag RgWorld
-      rg world reader lister cwd home (Some build) =
+fn :: rg world (String => Maybe String) (String => [String]) (String String => Bundle) String String (Maybe String) => Out Diag RgWorld
+      rg world reader lister opener cwd home (Some build) =
         values = project values "build.ridgun" build (Span (entry file) 0 0)
-        values give (vals => RgWorld reader lister cwd home True (declared entries in vals) (project written cwd vals))
-      rg world reader lister cwd home Nothing =  plain (RgWorld reader lister cwd home False [] Nothing)
+        values give (vals => RgWorld reader lister opener cwd home True (declared entries in vals) (project written cwd vals))
+      rg world reader lister opener cwd home Nothing =  plain (RgWorld reader lister opener cwd home False [] Nothing)
 
 -- A file or a folder is asked by its path written once (`normal path`), the path it is known by after.
 -- The folder of a file a bundle holds is not on the disk (ADR-0036 point 2), and a disk finds nothing
 -- through a `..` after a folder that is not there.
 fn :: world read RgWorld String => Maybe String
-      world read (RgWorld reader _ _ _ _ _ _) p =  reader (normal path p)
+      world read (RgWorld reader _ _ _ _ _ _ _) p =  reader (normal path p)
 
 fn :: world list RgWorld String => [String]
-      world list (RgWorld _ lister _ _ _ _ _) d =  lister (normal path d)
+      world list (RgWorld _ lister _ _ _ _ _ _) d =  lister (normal path d)
+
+fn :: world opened RgWorld String String => Bundle
+      world opened (RgWorld _ _ opener _ _ _ _ _) p text =  opener p text
 
 fn :: world cwd RgWorld => String
-      world cwd (RgWorld _ _ cwd _ _ _ _) =  cwd
+      world cwd (RgWorld _ _ _ cwd _ _ _ _) =  cwd
 
 fn :: world home RgWorld => String
-      world home (RgWorld _ _ _ home _ _ _) =  home
+      world home (RgWorld _ _ _ _ home _ _ _) =  home
 
 -- ── The packages a build may see (FR-COMP-029) ──────────────
 -- A build is in a project when the current folder has a `build.ridgun`. In a project only the
@@ -104,7 +108,7 @@ fn :: world home RgWorld => String
 -- every installed package is visible, as with plain `ghc`.
 -- @implements FR-COMP-029
 fn :: in project RgWorld => Bool
-      in project (RgWorld _ _ _ _ p _ _) =  p
+      in project (RgWorld _ _ _ _ _ p _ _) =  p
 
 fn :: entry package name String => String
       entry package name e =  after last slash e
@@ -121,7 +125,7 @@ fn :: declared entries in [RFileValue] => [String]
       declared entries in vals =  (literal texts (file value named "dependencies" vals)) map (d => package name of d)
 
 fn :: declared entries RgWorld => [String]
-      declared entries (RgWorld _ _ _ _ _ es _) =  es
+      declared entries (RgWorld _ _ _ _ _ _ es _) =  es
 
 -- The names of the declared packages: an entry of `dependencies` is a name
 -- (`"libs"`, `"libs@0.3"`) or a path to a package folder or to one module
@@ -398,10 +402,14 @@ type Project = project_folder: String, project_name: String
 -- that first led to a file under it.
 type Asked = asked_project: Maybe Project, asked_known: KeyMap String (Maybe Project)
 
--- The folders known before any file is read: the working folder, when it has a `build.ridgun` (`rg world` read it).
-fn :: folders known RgWorld => KeyMap String (Maybe Project)
-      folders known (RgWorld _ _ cwd _ True _ pr) =  text map put MapEmpty cwd pr
-      folders known (RgWorld _ _ _ _ False _ _) =  MapEmpty
+-- What the walk over the files has learnt of the world: the project of each folder asked, and what each bundle reached is, by its path. So a
+-- folder is asked once and a bundle is opened once, whatever the number of the files that lie in the one and of the imports that name the other.
+type WorldKnown = wkn_folders: KeyMap String (Maybe Project), wkn_bundles: KeyMap String Bundle
+
+-- What is known before any file is read: the working folder, when it has a `build.ridgun` (`rg world` read it).
+fn :: folders known RgWorld => WorldKnown
+      folders known (RgWorld _ _ _ cwd _ True _ pr) =  WorldKnown (text map put MapEmpty cwd pr) MapEmpty
+      folders known (RgWorld _ _ _ _ _ False _ _) =  WorldKnown MapEmpty MapEmpty
 
 -- The project of the files of a folder: that of the nearest folder, itself or above it, that holds a
 -- `build.ridgun`. A `build.ridgun` that gives no name makes no project a file is known by (ASSUMPTIONS
@@ -450,10 +458,6 @@ fn :: home of (Maybe Project) String => Maybe Home
 fn :: file key (Maybe Home) String => String
       file key (Some h) _ =  "project " + (home_project h) + "\n" + (home_path h)
       file key Nothing p =  p
-
--- The mark of a text: two texts of one mark are taken for one.
-fn :: digest of text String => String
-      digest of text t =  int to str (siphash13 range "ridgun text hash" t 0 (str len t))
 
 -- The file an import names, from the folder `pdir` of the file that writes it (ADR-0030 point 6 and
 -- FR-COMP-028, unchanged): a bundle beside, else a file of the project, else a bundle or a file of a
@@ -505,274 +509,9 @@ type Held =
 -- when the bundle names one.
 type HeldLink = link_spec: String, link_path: Maybe String
 
--- What a bundle is: one file, itself (it starts with no header of a form), or the files it holds,
--- the library's own file first.
-type Bundle = BundleOne | BundleHeld [Held]
-
--- A file of form 1 while its lines are read: its path, its lines (the last first), their number, its
--- links (the last first), the file the import marker just read names (none after any other line), and
--- the file of the bundle each import of its text names, by the path as written.
-type HeldOpen = HeldOpen String [String] Int [HeldLink] (Maybe String) (KeyMap String String)
-
-fn :: bundle of String String => Bundle
-      bundle of p text =  (bundle mark (line written text 0 (str len text))) ->
-        | Some ("RIDGUNLIB2", _) => BundleHeld (links whole (bundle v2 files (bundle folder p) text))
-        | Some ("RIDGUNLIB1", _) => BundleHeld (bundle v1 files p (bundle folder p) text)
-        | otherwise => BundleOne
-
--- The folder whose files a bundle holds: the project above the build folder the bundle is in
--- (`target/bundles`, `target`, `build`, `dist`: the folders where the search of a bundle looks in a
--- project, `rglib bundle candidates`, and in a package, FR-COMP-028 point 2; `stable build lib`
--- writes into `target`), else `<dir>/<P>`, the folder of its name beside it (where `stable deps`
--- copies a bundle, FR-COMP-029 point 2).
-fn :: bundle folder String => String
-      bundle folder path =  (above build folder (file folder path) build folders) ->
-        | Some above => above
-        | Nothing => stem or whole (library exts) path
-
-fn :: build folders => [String]
-      build folders =  ["target/bundles", "target", "build", "dist"]
-
--- The folder a build folder is in, for a folder that is one of the list or ends with one.
-fn :: above build folder String [String] => Maybe String
-      above build folder _ [] =  Nothing
-      above build folder dir (b:bs) =
-        | dir == b => Some "."
-        | otherwise => (text without tail dir ("/" + b)) ->
-          | Some above => Some above
-          | Nothing => above build folder dir bs
-
--- A file of a bundle: its path in the folder of the bundle, written once (`normal path`).
-fn :: held file path String String => String
-      held file path folder p =  normal path (folder + "/" + p)
-
--- The text between the first two double quotes of a line, when there is one: a marker with no text
--- between them names nothing.
-fn :: quoted text String => Maybe String
-      quoted text s =  (split at first 34 s) ->
-        | Some (_, opened) => (split at first 34 opened) ->
-          | Some (inside, _) and inside != "" => Some inside
-          | otherwise => Nothing
-        | Nothing => Nothing
-
--- The first word of a line, and what is after it and its space.
-fn :: word and rest String => String String
-      word and rest s =  (split at first 32 s) ->
-        | Some (word, rest) => (word, rest)
-        | Nothing => (s, "")
-
-fn :: first word String => String
-      first word s =  first of pair (word and rest s)
-
-fn :: after first word String => String
-      after first word s =  second of pair (word and rest s)
-
--- What a line of a bundle marks: the word after the `--` it starts with, and the text after that word;
--- none for a line that is no mark.
-fn :: bundle mark String => Maybe (String, String)
-      bundle mark line =  (word and rest line) ->
-        | ("--", marked) => Some (word and rest marked)
-        | otherwise => Nothing
-
--- A line of the text that is an import (`import old/part`).
-fn :: is import String => Bool
-      is import line =  (first word line) ->
-        | "import" => True
-        | otherwise => False
-
--- The path of the import a line of a file of a 1.1.39 bundle writes (`-- import old/part`), when it
--- writes one.
-fn :: written import String => Maybe String
-      written import line =  (bundle mark line) ->
-        | Some ("import", rest) => Some (first word rest)
-        | otherwise => Nothing
-
--- A bundle of `-- RIDGUNLIB1` (1.1.39 and before): the program of the library as the loader of then
--- pasted it. `@__rg_file__ "p"` starts its first file; `@__rg_mod_enter__ m "p"` ... `@__rg_mod_exit__`
--- holds a file; `@__rg_mod_import__ m "p"` names the file of the bundle an import of the text reads
--- (with `@__rg_mod_alias__ a m "p"` for its `as` name), and the line after it is that import as the
--- file wrote it (`-- import old/part`); `@__rg_at__ n` says that the next line is line n of the file.
--- Each file is read back as it was written: its own text, its imports as lines of it, the numbers
--- of its lines as written, and the file of the bundle each import names, as form 2 holds them. An
--- import marker with no written line after it is an import the bundle wrote beside the text.
-fn :: bundle v1 files String String String => [Held]
-      bundle v1 files p folder text =  v1 lines folder text 0 (str len text) ([HeldOpen p [] 0 [] Nothing MapEmpty], [])
-
-fn :: v1 lines String String Int Int ([HeldOpen], [Held]) => [Held]
-      v1 lines folder s pos len (stack, done) =
-        | pos >= len => v1 finish stack done
-        | otherwise => v1 lines folder s ((line end at s pos len) + 1) len (v1 line folder (line written s pos len) stack done)
-
-fn :: v1 line String String [HeldOpen] [Held] => [HeldOpen] [Held]
-      v1 line folder ln stack done =  (first word ln) ->
-        | "@__rg_file__" => (v1 root (v1 held path folder (quoted text ln)) stack, done)
-        | "@__rg_mod_enter__" => ([HeldOpen (v1 entered path folder ln) [] 0 [] Nothing MapEmpty] :: stack, done)
-        | "@__rg_mod_exit__" => v1 exit stack done
-        | "@__rg_mod_import__" => (v1 marked stack (HeldLink (first word (after first word ln)) (v1 held path folder (quoted text ln))), done)
-        | "@__rg_mod_alias__" => (((HeldLink (first word (after first word (after first word ln))) (v1 held path folder (quoted text ln))) -> v1 marked stack _), done)
-        | "@__rg_at__" => (v1 at stack (str to int (after first word ln)), done)
-        | otherwise => (v1 add line stack ln, done)
-
-fn :: v1 root (Maybe String) [HeldOpen] => [HeldOpen]
-      v1 root (Some path) ((HeldOpen _ _ _ _ _ _):[]) =  [HeldOpen path [] 0 [] Nothing MapEmpty]
-      v1 root _ stack =  stack
-
-fn :: v1 entered path String String => String
-      v1 entered path folder line =  (quoted text line) ->
-        | Some p => held file path folder p
-        | Nothing => held file path folder ((blank trimmed (after first word line)) + ".ridgun")
-
-fn :: v1 held path String (Maybe String) => Maybe String
-      v1 held path folder (Some p) =  Some (held file path folder p)
-      v1 held path _ Nothing =  Nothing
-
--- An import marker: its link, kept beside the text, and the file it names, for the written line
--- after it.
-fn :: v1 marked [HeldOpen] HeldLink => [HeldOpen]
-      v1 marked [] _ =  []
-      v1 marked ((HeldOpen p held n edges _ at):rest) e =  [HeldOpen p held n ([e] :: edges) (link_path e) at] :: rest
-
--- A line of the file. The one after an import marker that writes the import (`-- import old/part`)
--- is that import: a line of the text, and the file it names by its path as written; the marker's
--- link goes, since the text holds the import now.
-fn :: v1 add line [HeldOpen] String => [HeldOpen]
-      v1 add line [] _ =  []
-      v1 add line ((HeldOpen p written n edges named at):rest) line =  (named, written import line) ->
-        | (Some file, Some spec) =>
-          held = HeldOpen p ([after first word line] :: written) (n + 1) (list drop edges 1) Nothing (text map put first at spec file)
-          [held] :: rest
-        | otherwise => [HeldOpen p ([line] :: written) (n + 1) edges Nothing at] :: rest
-
--- `@__rg_at__ n`: the lines the loader of then wrote around an import (an empty line, its marker lines)
--- are taken away, or empty lines added, so that the next line is line n. The import itself, the last
--- line read back, stays the line before it: the loader of then wrote no `import` line of its own.
-fn :: v1 at [HeldOpen] Int => [HeldOpen]
-      v1 at [] _ =  []
-      v1 at ((HeldOpen p held n edges _ at):rest) line_no =  [HeldOpen p (lines kept held n (line_no - 1)) (line_no - 1) edges Nothing at] :: rest
-
-fn :: lines kept [String] Int Int => [String]
-      lines kept [] n want =  lines to count [] n want
-      lines kept (l:ls) n want =
-        | is import l => [l] :: (lines to count ls (n - 1) (want - 1))
-        | otherwise => lines to count ([l] :: ls) n want
-
-fn :: lines to count [String] Int Int => [String]
-      lines to count ls n want =
-        | n > want => lines to count (drop first ls) (n - 1) want
-        | n < want => lines to count ([""] :: ls) (n + 1) want
-        | otherwise => ls
-
-fn :: drop first [String] => [String]
-      drop first [] =  []
-      drop first (_:xs) =  xs
-
-fn :: v1 exit [HeldOpen] [Held] => [HeldOpen] [Held]
-      v1 exit ((HeldOpen p text _ edges _ at):(parent:rest)) done =  ([parent] :: rest, [v1 held p text edges at] :: done)
-      v1 exit stack done =  (stack, done)
-
-fn :: v1 held String [String] [HeldLink] (KeyMap String String) => Held
-      v1 held p text links at =  Held p (str join (list reverse text) "\n") (list reverse links) at Nothing Nothing True
-
-fn :: v1 finish [HeldOpen] [Held] => [Held]
-      v1 finish [] done =  list reverse done
-      v1 finish ((HeldOpen p text _ edges _ at):_) done =  [v1 held p text edges at] :: (list reverse done)
-
--- A bundle of `-- RIDGUNLIB2` (`write rglib file`, since 1.1.40): its header lines, then each file of
--- the library once, the library's own file first: a line `-- PROJECT <name>` when the file is of
--- another project than the file before it (none before the first; no name: of no project), a line
--- `-- FILE <path>`, its path from the folder the build ran in; for a file of a project, a line
--- `-- AS <path>`, its path from the folder of the project; for each import of the file that names a file
--- of the bundle, a line `-- IMPORT <spec>` and a line `-- AT <path>`; a line `-- DIGEST <mark>`, the mark
--- of the text; a line `-- TEXT <n>`; the n bytes of the file as written, and a newline. `PROJECT`, `AS`
--- and `DIGEST` are since 1.1.68.172 (ADR-0030 point 7): a reader passes a line whose word it does not
--- know. Not chosen: lines that open and close a file, which a line of a text of several lines could
--- look like.
--- The text of a bundle of `-- RIDGUNLIB2` for the files of a program no library brought, after the
--- header, the file read first (`root`) first; the inverse of `bundle v2 files`.
-fn :: bundle v2 text String String [Loaded] => String
-      bundle v2 text header root files =
-        mine = own files files
-        paths = mine fold (m l => name set add m (loaded_path l)) MapEmpty
-        firsts = (mine filter (l => (loaded_path l) == root)) :: (mine filter (l => (loaded_path l) != root))
-        names = firsts map (l => project named (loaded_home l))
-        header + (str join ((zipped firsts ([""] :: names)) map (ln => v2 section (first of pair ln) (second of pair ln) paths)) "")
-
--- The name of the project of a file, "" for a file of none.
-fn :: project named (Maybe Home) => String
-      project named (Some h) =  home_project h
-      project named Nothing =  ""
-
-fn :: v2 section Loaded String (KeyMap String ()) => String
-      v2 section l before own =
-        written = (loaded_imports l) map (i => HeldLink (imported_spec i) (imported_to i))
-        links = str join ((written :: (loaded_links l)) map (k => v2 import lines k own)) ""
-        text = loaded_text l
-        head = (v2 project line before (project named (loaded_home l))) + "-- FILE " + (loaded_path l) + "\n" + (v2 home line (loaded_home l)) + links
-        head + "-- DIGEST " + (digest of text text) + "\n-- TEXT " + (int to str (str len text)) + "\n" + text + "\n"
-
-fn :: v2 project line String String => String
-      v2 project line before name =
-        | before == name => ""
-        | otherwise => "-- PROJECT " + name + "\n"
-
-fn :: v2 home line (Maybe Home) => String
-      v2 home line (Some h) =  "-- AS " + (home_path h) + "\n"
-      v2 home line Nothing =  ""
-
--- The lines of an import that names a file of the bundle; none for another.
-fn :: v2 import lines HeldLink (KeyMap String ()) => String
-      v2 import lines (HeldLink spec (Some target)) own =
-        | name set has own target => "-- IMPORT " + spec + "\n-- AT " + target + "\n"
-        | otherwise => ""
-      v2 import lines (HeldLink _ Nothing) _ =  ""
-
--- What the lines of a bundle of form 2 have given so far: the folder its paths are from; the files, the
--- last first; and what the lines since say of the next: its project, its path, the file of the project
--- it is, the import in hand, the file of the bundle each import names, the digest.
-type Unbundled =
-  ub_folder: String
-  ub_held: [Held]
-  ub_project: String
-  ub_path: String
-  ub_home: Maybe Home
-  ub_spec: String
-  ub_at: KeyMap String String
-  ub_digest: Maybe String
-
-fn :: bundle v2 files String String => [Held]
-      bundle v2 files folder text =  (ub_held (v2 lines text 0 (str len text) (Unbundled folder [] "" "" Nothing "" MapEmpty Nothing))) -> list reverse _
-
-fn :: v2 lines String Int Int Unbundled => Unbundled
-      v2 lines s pos len ub =
-        | pos >= len => ub
-        | otherwise => v2 line s (line end at s pos len) len (line written s pos len) ub
-
-fn :: v2 line String Int Int String Unbundled => Unbundled
-      v2 line s e len ln ub =  (bundle mark ln) ->
-        | Some ("TEXT", written) =>
-          size = str to int written
-          body = bytes taken s (e + 1) size
-          whole = (int to str size) == written and (str len body) == size and list every (maybe list (ub_digest ub)) (d => d == digest of text body)
-          v2 lines s (e + size + 2) len (ub with ub_held = [Held (ub_path ub) body [] (ub_at ub) (ub_home ub) (ub_digest ub) whole] :: (ub_held ub))
-        | Some (word, rest) => v2 lines s (e + 1) len (v2 told ub word rest)
-        | Nothing => v2 lines s (e + 1) len ub
-
--- The files a bundle holds, one with an import led to a file the bundle has not marked as not whole.
-fn :: links whole [Held] => [Held]
-      links whole hs =
-        own = hs fold (m h => name set add m (held_path h)) MapEmpty
-        hs map (h => h with held_whole = (held_whole h) and list every (key map pairs (held_at h)) (st => name set has own (second of pair st)))
-
--- What a line of a bundle of form 2 says of the file after it; a word not known says nothing.
-fn :: v2 told Unbundled String String => Unbundled
-      v2 told ub word rest =  word ->
-        | "PROJECT" => ub with ub_project = rest
-        | "FILE" => ub with ub_path = held file path (ub_folder ub) rest, ub_home = Nothing, ub_at = MapEmpty, ub_digest = Nothing
-        | "AS" => ub with ub_home = Some (Home (ub_project ub) rest)
-        | "IMPORT" => ub with ub_spec = rest
-        | "AT" => ub with ub_at = text map put first (ub_at ub) (ub_spec ub) (held file path (ub_folder ub) rest)
-        | "DIGEST" => ub with ub_digest = Some rest
-        | otherwise => ub
+-- What a bundle is: one file, itself (it starts with no header of a form); the library's own file and the others it holds; or what does not
+-- read in it.
+type Bundle = BundleOne | BundleHeld Held [Held] | BundleWrong String
 
 -- ── The graph of files (04 stage 3a) ──
 -- Where a file was read: on the disk; in a bundle, by the path of the bundle and the digest it records of the text,
@@ -798,26 +537,26 @@ type Found =
 -- A file to read with what it is: the file of a project, when it is one, and its key (`file key`).
 type Entering = ent_found: Found, ent_home: Maybe Home, ent_key: String
 
--- Files with what they are, and the folders asked for it.
-type Entered = entered_files: [Entering], entered_known: KeyMap String (Maybe Project)
+-- Files with what they are, and what is known of the world after them.
+type Entered = entered_files: [Entering], entered_known: WorldKnown
 
-fn :: entering RgWorld (KeyMap String (Maybe Project)) [Found] => Out Diag Entered
+fn :: entering RgWorld WorldKnown [Found] => Out Diag Entered
       entering w known fs =  (fs passed along known (k f => entering one w k f)) give (r => Entered (first of pair r) (second of pair r))
 
 -- A file of a bundle is the file of a project the bundle records; every other, of a bundle that records
 -- none among them, is one of the project of the folder it lies in (ADR-0030 point 6).
-fn :: entering one RgWorld (KeyMap String (Maybe Project)) Found => Out Diag (Entering, KeyMap String (Maybe Project))
+fn :: entering one RgWorld WorldKnown Found => Out Diag (Entering, WorldKnown)
       entering one w known f =
         at = path key w (found_path f)
         (found_home f) ->
           | Some h => plain (Entering f (Some h) (file key (Some h) at), known)
-          | Nothing => (project at w known (found_from f) (file folder at)) give (a => entered of folder f at a)
+          | Nothing => (project at w (wkn_folders known) (found_from f) (file folder at)) give (a => entered of folder f at known a)
 
 -- A file entered, once the project of its folder is known.
-fn :: entered of folder Found String Asked => Entering (KeyMap String (Maybe Project))
-      entered of folder f at (Asked pr known) =
+fn :: entered of folder Found String WorldKnown Asked => Entering WorldKnown
+      entered of folder f at known (Asked pr folders) =
         home = home of pr at
-        (Entering f home (file key home at), known)
+        (Entering f home (file key home at), known with wkn_folders = folders)
 
 -- An import of a file: its place, the path as written (a dot
 -- and a slash alike), the path of the file it names when the search finds one, and, when it finds
@@ -836,6 +575,12 @@ type Imported =
 -- What one import gives the graph: the import, the files it leads to (a bundle leads to every file it
 -- holds), and what stage 3a says of it.
 type ImportReach = reach_import: Imported, reach_files: [Found], reach_said: [Diag]
+
+-- What the search of an import gives: all it leads to, or the file it names, which the walk leads on from (a bundle is opened there, once).
+type ImportSought = SoughtAll ImportReach | SoughtFile Imported Sought
+
+-- The imports of a file with the files they lead to, entered.
+type ImportsEntered = ime_imports: [Imported], ime_entered: Entered
 
 -- A file of the program: its number, its path, its text, whether it is a file of a library,
 -- whether this compiler has checked it whole already, the imports it writes, those its bundle wrote beside it, and the files they
@@ -890,20 +635,20 @@ fn :: load sources RgWorld String String String => Out Diag [FileTree]
         own then (found => answers sought w found) then (trees => settled trees)
 
 -- The files the packages give for the imports the project did not have, after the files of the project with those imports answered.
-fn :: answers sought RgWorld (Learnt [FileTree] (KeyMap String (Maybe Project))) => Out Diag [FileTree]
+fn :: answers sought RgWorld (Learnt [FileTree] WorldKnown) => Out Diag [FileTree]
       answers sought w (Learnt trees known) =
         mods = declared modules trees MapEmpty
         (trees passed along known (k ft => answer kept w mods k ft)) then (r => packages reached w (first of pair r) (second of pair r))
 
 -- The files the packages gave, read, after those of the project.
-fn :: packages reached RgWorld [Answer] (KeyMap String (Maybe Project)) => Out Diag [FileTree]
+fn :: packages reached RgWorld [Answer] WorldKnown => Out Diag [FileTree]
       packages reached w answers known =
         trees = answers map (a => answer_tree a)
         seen = trees fold (acc ft => text map put acc (loaded_key (ftr_file ft)) ()) MapEmpty
         (loaded from w (flat (answers map (a => answer_files a))) seen (list len trees) known) give (more => trees :: (learnt_value more))
 
 -- The files reached from some, each once by its key, the numbers from `count` on.
-fn :: loaded from RgWorld [Entering] (KeyMap String ()) Int (KeyMap String (Maybe Project)) => Out Diag (Learnt [FileTree] (KeyMap String (Maybe Project)))
+fn :: loaded from RgWorld [Entering] (KeyMap String ()) Int WorldKnown => Out Diag (Learnt [FileTree] WorldKnown)
       loaded from w es seen count known =
         found = (k e s => load found w k e s)
         closure learning es (e => ent_key e) (text order) found (ft => loaded_next (ftr_file ft)) seen count known
@@ -1051,46 +796,72 @@ fn :: module named (KeyMap String ()) String => KeyMap String ()
 type Answer = answer_tree: FileTree, answer_files: [Entering]
 
 -- One file answered, with the folders asked for it.
-fn :: answer kept RgWorld (KeyMap String ()) (KeyMap String (Maybe Project)) FileTree => Out Diag (Answer, KeyMap String (Maybe Project))
+fn :: answer kept RgWorld (KeyMap String ()) WorldKnown FileTree => Out Diag (Answer, WorldKnown)
       answer kept w mods known ft =
         l = ftr_file ft
         | loaded_lib l => plain (Answer ft [], known)
         | otherwise =>
           rs = (loaded_imports l) map (i => later reach w mods (file folder (loaded_path l)) i)
-          (reaches entered w known rs) give (ent => answered with ft rs ent)
+          (reaches entered w known rs) give (r => answered with ft r)
 
 -- A file with the files its imports lead to, those of the packages now among them.
-fn :: answered with FileTree [ImportReach] Entered => Answer (KeyMap String (Maybe Project))
-      answered with (FileTree l tree) rs (Entered fs known) =
-        now = l with loaded_imports = rs map (r => reach_import r), loaded_next = (loaded_next l) :: fs
+fn :: answered with FileTree ImportsEntered => Answer WorldKnown
+      answered with (FileTree l tree) (ImportsEntered imports (Entered fs known)) =
+        now = l with loaded_imports = imports, loaded_next = (loaded_next l) :: fs
         (Answer (FileTree now tree) fs, known)
 
-fn :: later reach RgWorld (KeyMap String ()) String Imported => ImportReach
+fn :: later reach RgWorld (KeyMap String ()) String Imported => ImportSought
       later reach w mods dir imp =
-        | not (imported_later imp) => ImportReach imp [] []
-        | name set has mods (spec module (imported_spec imp)) => ImportReach (imp with imported_later = False) [] []
+        | not (imported_later imp) => SoughtAll (ImportReach imp [] [])
+        | name set has mods (spec module (imported_spec imp)) => SoughtAll (ImportReach (imp with imported_later = False) [] [])
         | otherwise => searched import w dir (find package file w dir (imported_spec imp)) (imp with imported_later = False)
 
 -- One file: read to S, and each of its imports looked for from the folder of the file.
-fn :: load found RgWorld Int Entering (KeyMap String (Maybe Project)) => Out Diag (Learnt FileTree (KeyMap String (Maybe Project)))
+fn :: load found RgWorld Int Entering WorldKnown => Out Diag (Learnt FileTree WorldKnown)
       load found w k e known =  (read surface (found_text (ent_found e)) (File k) mark spellings) then (tree => imports sought w k e known tree)
 
 -- What the imports of a file read to S lead to.
-fn :: imports sought RgWorld Int Entering (KeyMap String (Maybe Project)) SFile => Out Diag (Learnt FileTree (KeyMap String (Maybe Project)))
+fn :: imports sought RgWorld Int Entering WorldKnown SFile => Out Diag (Learnt FileTree WorldKnown)
       imports sought w k e known tree =
         f = ent_found e
-        rs = imports of w (found_lib f) (file folder (found_path f)) (found_at f) (sfile_items tree) []
-        (reaches entered w known rs) give (ent => Learnt (FileTree (file loaded k e rs (entered_files ent)) tree) (entered_known ent))
+        sought = imports of w (found_lib f) (file folder (found_path f)) (found_at f) (sfile_items tree) []
+        (reaches entered w known sought) give (r => file reached k e tree r)
+
+fn :: file reached Int Entering SFile ImportsEntered => Learnt FileTree WorldKnown
+      file reached k e tree (ImportsEntered imports (Entered fs known)) =  Learnt (FileTree (file loaded k e imports fs) tree) known
 
 -- A file as the stages after know it.
-fn :: file loaded Int Entering [ImportReach] [Entering] => Loaded
-      file loaded k (Entering f home key) rs after =
-        reached = rs map (r => reach_import r)
-        Loaded (File k) (found_path f) (found_text f) (found_lib f) (found_checked f) reached (found_links f) after home key (found_holder f) (bundle unnamed f)
+fn :: file loaded Int Entering [Imported] [Entering] => Loaded
+      file loaded k (Entering f home key) imports after =
+        Loaded (File k) (found_path f) (found_text f) (found_lib f) (found_checked f) imports (found_links f) after home key (found_holder f) (bundle unnamed f)
 
 -- The files some imports lead to, entered, after what was said of the imports.
-fn :: reaches entered RgWorld (KeyMap String (Maybe Project)) [ImportReach] => Out Diag Entered
-      reaches entered w known rs =  (faults (flat (rs map (r => reach_said r))) (flat (rs map (r => reach_files r)))) then (fs => entering w known fs)
+fn :: reaches entered RgWorld WorldKnown [ImportSought] => Out Diag ImportsEntered
+      reaches entered w known sought =
+        led = sought passed along known (k i => plain (import led w k i))
+        led then (r => led files entered w (first of pair r) (second of pair r))
+
+fn :: led files entered RgWorld [ImportReach] WorldKnown => Out Diag ImportsEntered
+      led files entered w rs known =
+        found = faults (flat (rs map (r => reach_said r))) (flat (rs map (r => reach_files r)))
+        found then (fs => entering w known fs) give (ent => ImportsEntered (rs map (r => reach_import r)) ent)
+
+-- An import led to its files.
+fn :: import led RgWorld WorldKnown ImportSought => ImportReach WorldKnown
+      import led _ known (SoughtAll r) =  (r, known)
+      import led w known (SoughtFile imp (Sought p t lib)) =
+        | is library spec p =>
+          b, now = bundle known w known p t
+          (bundle import p b t imp, now)
+        | otherwise => (ImportReach (imp with imported_to = Some p) [plain found p t lib (imported_at imp)] [], known)
+
+-- What a bundle is: opened now, or as it was opened for an import before.
+fn :: bundle known RgWorld WorldKnown String String => Bundle WorldKnown
+      bundle known w known p t =  (text map find (wkn_bundles known) p) ->
+        | Some b => (b, known)
+        | Nothing =>
+          b = world opened w p t
+          (b, known with wkn_bundles = text map put (wkn_bundles known) p b)
 
 -- The bundle that holds a file and records no project for it.
 fn :: bundle unnamed Found => Maybe String
@@ -1098,7 +869,7 @@ fn :: bundle unnamed Found => Maybe String
         | (InBundle b _, Nothing) => Some b
         | otherwise => Nothing
 
-fn :: imports of RgWorld Bool String (KeyMap String String) [SItem] [ImportReach] => [ImportReach]
+fn :: imports of RgWorld Bool String (KeyMap String String) [SItem] [ImportSought] => [ImportSought]
       imports of _ _ _ _ [] acc =  list reverse acc
       imports of w lib dir at ((SItem sp (SImport words _)):items) acc =
         one = import of w lib dir at sp (str join words ".")
@@ -1112,26 +883,24 @@ fn :: imports of RgWorld Bool String (KeyMap String String) [SItem] [ImportReach
 
 -- `import prelude` names the prelude, which every program has: it adds no edge. An import that names
 -- a file of the bundle the file is in leads to no file: the bundle led to all of them.
-fn :: import of RgWorld Bool String (KeyMap String String) Span String => [ImportReach]
+fn :: import of RgWorld Bool String (KeyMap String String) Span String => [ImportSought]
       import of w lib dir at sp spec =
         | is prelude spec spec => []
         | otherwise => (text map find at spec) ->
-          | Some p => [ImportReach (Imported sp spec (Some p) [] Nothing False) [] []]
+          | Some p => [SoughtAll (ImportReach (Imported sp spec (Some p) [] Nothing False) [] [])]
           | Nothing => [first search w lib dir (Imported sp spec Nothing [] Nothing False)]
 
 -- A file of a library looks everywhere at once; a file of the project in the project, and leaves
 -- what the project does not have for the packages (`later reach`).
-fn :: first search RgWorld Bool String Imported => ImportReach
+fn :: first search RgWorld Bool String Imported => ImportSought
       first search w True dir imp =  searched import w dir (find import file w dir (imported_spec imp)) imp
       first search w False dir imp =  (find project file w dir (imported_spec imp)) ->
-        | Nothing => ImportReach (imp with imported_later = True) [] []
+        | Nothing => SoughtAll (ImportReach (imp with imported_later = True) [] [])
         | found => searched import w dir found imp
 
-fn :: searched import RgWorld String (Maybe Sought) Imported => ImportReach
-      searched import w dir Nothing imp =  not found import w dir (ambiguous import packages w dir (imported_spec imp)) imp
-      searched import _ _ (Some (Sought p t lib)) imp =
-        | is library spec p => bundle import p (bundle of p t) t imp
-        | otherwise => ImportReach (imp with imported_to = Some p) [plain found p t lib (imported_at imp)] []
+fn :: searched import RgWorld String (Maybe Sought) Imported => ImportSought
+      searched import w dir Nothing imp =  SoughtAll (not found import w dir (ambiguous import packages w dir (imported_spec imp)) imp)
+      searched import _ _ (Some s) imp =  SoughtFile imp s
 
 fn :: not found import RgWorld String [String] Imported => ImportReach
       not found import w dir [] imp =  ImportReach (imp with imported_hidden = hidden import message w dir (imported_spec imp)) [] []
@@ -1140,13 +909,13 @@ fn :: not found import RgWorld String [String] Imported => ImportReach
         ImportReach (imp with imported_packages = pkgs) [] [said]
 
 -- An import that finds a bundle names the library's own file, the first it holds, and leads to every
--- file it holds; a bundle that holds no file, or not the whole of one, is an error at the import.
+-- file it holds; a bundle that does not read, or holds not the whole of a file, is an error at the import.
 fn :: bundle import String Bundle String Imported => ImportReach
       bundle import p BundleOne t imp =  ImportReach (imp with imported_to = Some p) [plain found p t True (imported_at imp)] []
-      bundle import p (BundleHeld []) _ imp =
-        none = "the bundle '{p}', which 'import {imported_spec imp}' names, holds no file"
-        ImportReach imp [] [error at ErrVisibility (imported_at imp) "" none]
-      bundle import p (BundleHeld (h:hs)) _ imp =
+      bundle import p (BundleWrong why) _ imp =
+        said = "the bundle '{p}', which 'import {imported_spec imp}' names, {why}"
+        ImportReach imp [] [error at ErrVisibility (imported_at imp) "" said]
+      bundle import p (BundleHeld h hs) _ imp =
         all = [h] :: hs
         short = (all filter (x => not (held_whole x))) map (x => not whole p imp x)
         ImportReach (imp with imported_to = Some (held_path h)) (all map (x => held found p (imported_at imp) x)) short
