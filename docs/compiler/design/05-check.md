@@ -434,7 +434,7 @@ and a constructor add no level and hide none.
 analyzer's two passes in source order, its types from text and its lists of call names; the cost tiers
 that nothing reads (removed); the second parse of strict mode.
 
-### Copies by type (the last step of stage 6; decided 2026-12-30: FR-COMP-005 point 3, the owner; not built in 1.1.70.2)
+### Copies by type (the last step of stage 5; decided 2026-12-30: FR-COMP-005 point 3, the owner; not built in 1.1.70.2)
 A call chosen by the types is chosen when the program is built, never when it runs. In a function
 written for any type that means once for each type it is used with: the function gets **a copy for
 each list of types** its variables take, and the call is chosen in the copy.
@@ -442,29 +442,42 @@ each list of types** its variables take, and the call is chosen in the copy.
   types that hold its own variables, to any depth: found once, over the components of the calls
   (`common/graph`). Every other function is passed on as it is, and nothing changes for a program
   with no call that waits.
-- **The data.** In T the callee of a call is chosen, or waits with the candidates left:
-  `Chosen Sym [Type] | Waits [Sym]` (03 §6). A copy is known by the function and the list of
-  types: asked twice, it is made once.
+- **Where.** At the end of stage 5, when the solving of a function has nothing else to do. So a
+  copy is a function as any other: T holds one symbol for each call and no unknown, as it always
+  did, and stages 6 to 11 read a copy as they read every function. Nothing of T or of stage 6
+  knows that copies exist.
+- **The data.** The state of the solving of a function is one value that nothing changes: the
+  unknowns told, what waits for each, what was chosen and converted. Every rule reads the head of
+  a type through one function, and a variable of the function is given back by it as it is. A
+  copy is that same state with the types of the copy beside it: the same function gives, for a
+  variable, its type. What waited is woken, the last steps run, and T is written from N by the
+  function that writes every T. What was chosen with the variables fixed stays chosen. A copy is
+  known by the function and the list of types: asked twice, it is made once.
+- **What is left to the copies.** The calls that wait; every constraint that shares an unknown
+  with one of them; and so on: found once for the function, when nothing else acts (`closure
+  from`). The last steps of the solving (the default, the release, what is said of an unknown)
+  leave those alone in the function and run on them in each copy.
 - **What a call that waits gives.** An unknown, as any call. It is told at once when one type
   over the variables of the function is what every candidate left gives (for `suma Int Int =>
   Int` and `suma Real Real => Real` on `T`: `T`; for two that give `String`: `String`). Where
   more than one such type fits (one candidate `Int => Int` on `T`: `Int` or `T`, the same type
   in every copy that builds) or none does (`norm Int => Int` and `norm Vec => Real` on `T`),
-  nothing is told by the call: the unknown is told by what reads it, or it waits for the copy,
-  and with it every constraint that holds it. Those constraints are kept with the function, by
-  the list of who waits for what that the solving keeps (*The solution*), and each copy runs
-  them as stage 5 runs any, after its types are put in. So a node of T has a type, or an
-  unknown that waits for the copies, in such a function alone and between the same two steps
-  as `Waits`.
-  No program is refused for it: `to text (norm x)` builds, each copy with its own `to text`
-  (FR-COMP-047 point 9: no right program is refused for want of code). A type the function
-  writes and a copy does not give is a `Diag` in that copy, with the chain.
+  nothing is told by the call: the unknown is told by what reads it (`norm x` read by a
+  signature `=> Int` is told `Int` by that equation), or it is left to the copies with what
+  reads it (`to text (norm x)`, each copy with its own `to text`).
+  No program is refused for it (FR-COMP-047 point 9: no right program is refused for want of
+  code). A type the function writes and a copy does not give is a `Diag` in that copy.
 - **The step.** From the functions that need no copy, each call of one that does asks for its copy
-  with the types of the call. The copy is the function with its variables replaced by those types;
-  each call that waited is tried again as `Choose` tries it, with the same function: one candidate
-  left is written on the node; none is a `Diag` at the call, which says the types and the chain of
-  calls that asked for the copy; several is the `Diag` of `Choose` that names them. A copy asks for
-  the copies its own calls need, until none is asked.
+  with the types of the call. In the copy each call that waited is tried again as `Choose` tries
+  it, with the same function: one candidate left is written on the node; none is a `Diag` at the
+  call; several is the `Diag` of `Choose` that names them. A copy asks for the copies its own
+  calls need, until none is asked.
+- **What a fault in a copy says.** Every `Diag` of a copy, of stage 5 or after, says the copy
+  (the function and its types) and the chain of calls that asked for it: one rule, by the origin
+  the copy carries. Two `Diag`s of the same place and the same words are said once: so a fault
+  that does not rest on the types (an arm a match lacks) is said once however many copies there
+  are, and one that does has the types in its words and is said for each. No check is told
+  apart by whether it reads a type.
 - **It ends.** A function that asks for itself with the same types finds the copy made. One that
   asks for itself with larger types each time has no last copy: when a copy of a function is asked
   on the chain of a copy of the same function whose types it holds inside its own (a type holds
@@ -474,30 +487,30 @@ each list of types** its variables take, and the call is chosen in the copy.
   bounded by a number. This `Diag` is a fault of the program against the language and no
   limit of the compiler (01 A5; FR-COMP-047 point 9): the language chooses by types when the
   program is built, this program asks a choice for types without end, and no memory builds it.
-- **After it** no call waits and no function that held one is passed on without its copies: the
-  verifier of T says so, and stage 7 lowers the copies like any function. A function for any type
-  with a call that waits and no caller gets no code.
-- **What stage 6 found serves the copies.** A copy has the tree of its function, node for node:
-  only types and callees differ. So the facts of stage 6 (the place of each `||` line, the marks,
-  the cover) are read by the number of the node for every copy. That is why this step is the last
-  of stage 6 and not the first.
-- **A check is asked where what it reads is known.** A check of stage 6 that reads the tree is
-  asked once, of the function, and its fault is said once. A check that reads the callee of a
-  node or the type of an operand (two whole tensors added with no subscripts, a value with no
-  text given to `echo`, a value with a field that changes given to another thread) is asked
-  where that is written: at once for a node that is chosen, and in each copy for a node whose
-  callee or type waited, with the chain of calls in its message. No other node is asked again:
-  a node that did not wait is judged as in any function for any type, so that a call that waits
-  never changes what the lines beside it are told.
-  At a node that waits the facts by number are those of all its candidates joined. What is
-  joined places and orders, and holds for every copy; nothing joined stops a build: a fault
-  that rests on what one candidate does is asked in the copy that chooses it.
+- **After it** no call waits and no function that held one is passed on without its copies: T has
+  no way to say either, so no verifier has to refuse it.
+- **A function with a call that waits and that nobody calls** has no copy: it gets no code, and
+  it is read by stage 5 alone. A call in it that no type could fit is said; what stage 6 would
+  say of it (an arm a match lacks) is said when a call gives it types. `ridgunc steps` names
+  each such function, so it is not silent. This is the cost of the place, and it is accepted:
+  the other way keeps a second form of T for stage 6 to read without types.
 - **Cost.** As many copies as lists of types reach each function along the calls, each proportional
-  to its function (FR-COMP-047 point 11 counts copies so, as for the known functions of point 6).
+  to its function, in stage 5 and in every stage after it (FR-COMP-047 point 11 counts copies so,
+  as for the known functions of point 6).
+- *The first place of this step, the same day, was the last of stage 6*, so that what stage 6
+  found served every copy by the number of the node and a fault was said once. It asked for a
+  callee that waits in T (`Chosen | Waits`), an unknown in T, the facts of stage 6 joined over
+  the candidates at a node that waits, the checks that read a type asked again in each copy, two
+  more rules in the verifier of T, and it had no answer for a node whose very class waits on
+  the type (a tensor or not: its two readings have other nodes, so no fact by number serves
+  both). The executor read that the state of the solving serves a copy as it stands; with the
+  step here all of that is gone and one way is left (laws 3 and 7).
 - Not chosen: a `Diag` where no type over the variables says what a call that waits gives (the
   executor's first reading: it refuses a program the language allows, for want of the code that
   types it in the copy); the constant type taken at the end where two fit (not needed: the
-  unknown waits for the copy); a clause for the rows of the registry of operators;
+  unknown is left to the copies); a clause for the rows of the registry of operators; stage 6
+  asked of a function nobody calls for the checks that read no type (a list of checks kept by
+  hand, and the second form of T back);
   the choice when the program runs, by a table or by a test of the value (the
   requirement forbids it); a copy of every function for any type for each type (code for nothing:
   such a function with no call that waits runs on any value as it does now); the copies in stage 8

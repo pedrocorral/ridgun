@@ -188,13 +188,9 @@ type NPat     = at: Span, is: Wild | Bind Local | PLit Literal | Ctor Callee [NP
 The shape of N with `ty: Type` on every node and pattern, and these differences:
 - `Callee` is `Sym` with its instantiation: `Call Sym [Type] [TExpr]`. `Among` does not exist in T.
   From the decision of 2026-12-30 (FR-COMP-005 point 3, the owner; not built in 1.1.70.2) a call
-  in a function written for any type may wait for the copies of that function, with the candidates
-  left: the callee in T is `Chosen Sym [Type] | Waits [Sym]`. `Waits` exists only between stage 5
-  and the last step of stage 6 (05, *Copies by type*); what stage 7 receives has none, and the
-  verifier of T refuses one there. In such a function, and between the same two steps, the type
-  of a node may be an unknown that waits for the copies, where no type over the variables of the
-  function says what a call that waits gives; the verifier refuses that too in what stage 7
-  receives.
+  in a function written for any type may wait for the copies of that function. That is a state of
+  the solving of stage 5 and never a form of T: the copies are made at the end of stage 5 (05,
+  *Copies by type*), and T holds one symbol for each call and no unknown, as before.
 - Conversions the types asked for are nodes: `Inject Sym e` (a member into its union), `Spread e`
   (a tuple given to a function of several parameters), `Drop e` (a value where `()` is wanted),
   `Each loop` (an element-wise expression: its index space and its scalar body, 06).
