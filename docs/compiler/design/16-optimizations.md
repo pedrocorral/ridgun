@@ -198,6 +198,17 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
     a `Taken`. The counts, what is given up and what stage 9 reads early are steps that move a
     read or a let-go too; a slot read as what it holds from the counting on would leave each
     of them to its own care again. The let-go of a slot is the one that asks, by its type.
+  - **FINDINGS E1254 goes out open with 1.1.70.3** (decided 2026-12-30 by the design session). A
+    compiler built while that version was made stopped in stage 8 with a fault of memory. It
+    went with the last form of the repair of E1252, and the function that read the wrong memory
+    is not known; that E1252 was its cause is likely and not proved. It may go out because
+    1.1.70.1, which it replaces, has E1252 itself, known and in the programs it builds, and
+    because of a condition: the compiler that is installed has built itself to a fixed point
+    and every program of the run before the install, and stopped on none with such a fault. One
+    such stop holds the install back. The row is closed by this rule and not by time: once a
+    slot is `Slot t`, the verifier is run over the compiler's own code with the earlier form of
+    the repair put back, and the function it refuses is the one that was not known. If it
+    refuses none, E1252 was not the cause and the search goes on.
   With it the questions a pass asks of the name of a place (`may be absent`) and what it carries
   to ask them (`known there`) go: until then they are the repair, and each pass that moves a
   read or a count up a path asks them.
