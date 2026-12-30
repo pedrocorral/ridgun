@@ -261,6 +261,21 @@ something stays.
   function that is given its work); a `Diag` at the call that gives a function that reads the
   outside (reading the outside is no fault); the choice in the copy made for each function
   given (16 R7: those copies are made in stage 8, after the joins of the lines are written).
+  **The data it needs is not in the stage yet** (the executor's reading, 2026-12-30). What is
+  there goes from a function up to its callers: its deed says what it does in terms of its own
+  parameters (`DoneBy j`), each caller puts what it gives in that place, and each call is
+  checked against what the lines of the function called forbid. The question here goes the
+  other way, so it has its own table, **what a parameter is given**: for parameter j of
+  function f, the join of what argument j does at every call of f in the program. A caller
+  that hands on its own parameter i gives the row of its parameter i; the table is settled
+  from the callers to the called, over the parts of the graph of calls, once (`settle over`,
+  12). A row is "not known" where f is used as a value, where f can be called from outside
+  the program, and where an argument is a function value that comes out of data. What a call
+  gives is already worked out at each call; what is new is the settling downwards, and the
+  deeds of the functions given, which are worked out today only for the functions the lines
+  ask about. The rows asked are those of the parameters a `||` line calls and of the
+  parameters handed on to them, so a program with no such line asks none. Until the table is
+  built the strict form stands: such a line stays at its first use.
 
 (First written here, the same day, as "a sequence: before the first item that uses it". With two
 items that each use the bind under a condition, that computed it on a path that uses it nowhere,
