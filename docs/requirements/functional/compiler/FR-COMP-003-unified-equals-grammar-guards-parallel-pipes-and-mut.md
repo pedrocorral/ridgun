@@ -256,6 +256,10 @@ fn :: charge_order Payment => Int
   expression that needs both (`a + b`, a call given both, a tuple of both), when the program runs
   with a processor free, then it takes at most 1.5 times one of the waits. Given a third line that
   needs the value of the first, then it begins after the first and does not hold back the second.
+- AC2i (2026-12-30, by the design session, from the same point; for the version after 1.1.70.3):
+  Given three `||` lines needed at one point, `a` that waits 200 ms, `b` that waits 600 ms and `c`
+  that needs `a` and then waits 200 ms, when the program runs with processors free, then it takes
+  less than 700 ms: `c` waits for `a` and not for `b`.
 - AC2c2 (1.1.70.0): Given the function of AC2c written twice, with its `||` lines before the
   alternatives and after them, when both are built, then the two programs give the same results
   and neither computes a `||` line that the alternative taken does not use (seen as in AC2c).

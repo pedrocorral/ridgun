@@ -255,9 +255,13 @@ something stays.
   the parts of a tuple are needed at once, and their order is no order in time. So a bind that
   reads the outside has its place before the expression whose every path reads it, with every
   other bind that expression reads on every path, and they begin together; one that reads the
-  value of another waits for that one alone. What still tells it from a bind that touches only
+  value of another waits for that one alone (06, *Agents, parallel lines, scopes*). A bind that
+  acts, which stands alone in the code it serves, is placed by the same rule, with the binds of
+  its expression that act on nothing. What still tells it from a bind that touches only
   what the program holds: it goes no further up than that expression, neither to the start of
-  the code it serves nor over a statement before it. A part that may not run (an arm, the right
+  the code it serves nor over a statement before it, one inside an operand too: a need is two
+  sets, what every path reads and what of it is read before any statement, and a statement
+  passes up only the second of its first part. A part that may not run (an arm, the right
   operand of `and` and `or`) is an expression of its own. Nothing can stand between that needs
   an order: a line that reads the outside in code that changes it is refused.
   Whether the group is offered to other threads or computed where it stands is a choice of speed
@@ -378,8 +382,7 @@ function are within n log n (01 A8). For the rest to be within it, three things 
 reasoning of the design session and checked against no build:
 - a line computed has computed the lines its value reads, so a node is asked the lines its own
   locals name, and never the lines those read in turn;
-- a line that acts is placed only at its first use, so it is in no set a node of several parts
-  goes through; one that reads the outside is in those of the expression that needs it, and in
+- a line that acts or reads the outside is in the sets of the expression that needs it, and in
   none above it, so it is met once for each expression that reads it;
 - a set of lines is asked "which of these is not computed yet" at the start of the code, at the
   start of the code of each group for the lines of that group, and where a path may not come

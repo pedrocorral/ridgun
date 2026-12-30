@@ -96,6 +96,26 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
   1.1.70.0). Every other line is offered, and a free worker takes it: nothing is guessed, and
   work the build does not know is always offered. `||map` and `||filter` are offered by the
   same rule.
+  **A line waits for the lines it reads, and never for a layer** (decided 2026-12-30 by the
+  design session; its ground is FR-COMP-003 point 3, "only a line that needs the value of
+  another waits for it"; FINDINGS E1253; not built, for the version after 1.1.70.3). Up to
+  1.1.70.3 the lines of a point are put in groups by depth and each group ends before the next
+  begins (`par layers`): with `c` reading `a` alone, `c` also waits for `b`, so waits of 200,
+  600 and 200 ms take 800 where 600 would do. The form:
+  - the lines of a point are one group, given to the runtime with, for each, its code, how many
+    lines of the group it reads, and which lines read it: the graph `par layers` works out
+    already, handed on in place of the depths;
+  - a line that reads none is offered. The thread that ends a line puts its value in the place
+    of that line and takes one from the count of each line that reads it. Of those that come to
+    0 it runs the first itself and offers the others. So no thread sleeps for a line, a row of
+    lines that each read the one before is run by one thread with no offer after the first, and
+    nothing is asked at run time but a count;
+  - the caller runs lines of this group and no other while it waits, and goes on when all have
+    ended. A line held already on some way (`AskedLine`) counts as ended;
+  - which lines are computed where they stand is asked of each line as now (16 R15).
+  Not chosen: the longest line guessed and the others put behind it (no work that waits has a
+  count); a line folded into the one line it reads (it serves a line that reads one, and not
+  one that reads two: a clause for a shape).
   From 1.1.70.0 (decided 2026-12-29): the lowering reads the places of each bind
   from the facts of stage 6 (05, `placing`). At a place it lowers the binds placed there and not
   yet computed on the way to it, as the group above, ordered by their dependencies, and then the
