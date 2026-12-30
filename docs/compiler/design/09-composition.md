@@ -160,6 +160,18 @@ A drawing of the stage is therefore possible, and is part of its design (10 has 
   functions read. It has no field "for later" and no field that one leaf alone reads.
 - **No counter is carried by hand.** Fresh identities come from what was written (the place of the
   word that binds a local); one leaf at the end gives the dense numbers.
+  A local with no word of its own takes the place of the mark that makes it: every local is made
+  by something written, and no mark makes two. The value of a `||` line with no name: the place
+  of its `||`. The parameter of options in parentheses: the place of that `(`. A value held while
+  a left side is written: the place of the `=` or `->` of that binding. The place k of a mask:
+  byte k + 1 of the mask, which lies inside it, where nothing else is written. A place reckoned
+  past the end of what makes the local (`place + 1` of a left side of one byte) is no identity: it
+  holds only while nothing binds there. The verifier of N checks that no two binders of a function
+  have one identity (04). (Decided 2026-12-30 by the design session; up to 1.1.70.1 the first two
+  are numbered by a counter. Not chosen: a counter for the locals that have no word, which is two
+  ways of making an identity, with the order of the walk deciding the numbers; an identity of two
+  numbers, a place and a rank, which no maker needs once each local takes the place of its own
+  mark.)
 - **One form for a result that may carry errors:** `Out T = value: T, diags: [Diag]`, with `x then f`
   (give the value of `x` to `f`, keep the diagnostics of both), `gather outs` (a list of `Out` to an
   `Out` of the list), `x give f` (a function that cannot fail, on the value), `plain v` and

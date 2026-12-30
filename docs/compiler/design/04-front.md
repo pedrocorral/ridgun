@@ -257,6 +257,9 @@ use on every path; every `Callee` is a symbol of the table. It reads what is kep
 by number too (from 1.2.0.0; FINDINGS E1146): the places kept are those of the locals 0 to n - 1
 and of no other, and each node a pipe gives is a node of the function. What a later stage reads by
 a number is checked where the number is made, or a number of no local and of no node is believed.
+It checks too that no two binders of a function have one identity (09 §7; decided 2026-12-30, not
+built in 1.1.70.1): an identity is a place, and two locals at one place would be one local to
+every stage after.
 
 **Replaces:** the encoding pass (`__U__`, `__S__`); `rd tab` rebuilt at eight sites; the seven guards
 of `rd read callee`; `unimported join`; `norm expr`; the lambda lifter (`desugar.ridgun`; in the parser up to 1.1.68.19); eight walks of
@@ -279,6 +282,18 @@ change, and no other stage learns how a thing was written.
   that came as `InS`; that did not fit the sources.) Stage 4 gives these marks with N, for the
   reading kept only: a reading given up leaves nothing. Stage 4 holds no rule of style and reads no flag: the
   rule of depth is a leaf of `strictness` (05).
+- **Where the value of a pipe goes** (FR-COMP-014; decided 2026-12-30 by the design session,
+  FINDINGS E1171; not built in 1.1.70.1). The value of a pipe is the first operand of the name the
+  row after it begins with. Which name a row begins with has one home, the reading of a row: the
+  words that form a known name with its operands are that name, also when the first of them is a
+  local (docs/lang/spec.md, "Natural-language spaces"). So with a local `next` and a function
+  `next start`, the lines `6 -> next start`, `next start 6`, `6 next start` and
+  `6 -> next start _` give one N. A local at the head of the row is a value that takes the value of
+  the pipe (a function held in a local, a lambda, options in parentheses) only where the reading
+  finds no name that begins there. No function says where the value goes from the locals alone: up
+  to 1.1.70.1 `piped to` does, and the first of the four lines is refused. Not chosen: the local
+  first whenever a local of that word is in scope (a call written in place would go on building
+  and the same call written as a pipe would not: one rule read two ways).
 - **A pair of parentheses that changes nothing** (FR-TOOL-001). This is an entry of its own in
   `front/meaning`, asked by the formatter and by nothing else; a build does not pay for it. It
   takes the pairs of a function from the inside out, each asked once. A pair goes when the

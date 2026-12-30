@@ -111,6 +111,15 @@ type SKind = Lit Literal | Text [TextPart]            -- a text with its `{code}
   mark and its options, and says a wrong option itself (an option that is a diagnostic). In N it
   is the call of a row of forms that no written name reaches, with its options as literals among
   the operands (FINDINGS E221).
+- **A word is cut once** (decided 2026-12-30 by the design session; not built in 1.1.70.1).
+  `g.area` is pieces, and `a_ij` is a word and its letters, by their bytes alone. So the cut is
+  made where the bytes are read, in stages 1 and 2, and S holds it with the word: its pieces by
+  the dots, and, where the last piece has the shape of a subscript (FR-COMP-010 point 2), the word
+  before its last `_` and the letters after it. Whether such a word is a name or the elements of a
+  tensor stays the question of stage 4 (FR-COMP-031 point 16, ADR-0020): S holds what both
+  readings need and decides nothing. No function after the parser looks at the bytes of a word
+  for a `.` or a `_`. Up to 1.1.70.1 the text is cut again in stages 2, 3 and 4 and in a check of
+  stage 6. How S holds the cut is the executor's to write.
 - S has no call, no variable, no constructor: a `Word` is not yet a name. Patterns are `SExpr` too
   (a pattern is told from an expression by where it stands), so the parser needs no table.
 - Comments keep their span in `SFile.comments`; the formatter puts them back by span.
@@ -164,6 +173,13 @@ type NPat     = at: Span, is: Wild | Bind Local | PLit Literal | Ctor Callee [NP
 - **No name is a text.** A use of a local is its number; a call is its symbol or the set the scope
   allows. The form of a call says what is decided (`One`) and what waits for types (`Among`).
 - A lambda stays a `Lambda` with its captured locals implicit. It is not lifted here.
+- **What a check asks about a name is data of the tree** (decided 2026-12-30 by the design
+  session; not built in 1.1.70.1). A binder whose word has the shape of a subscript, and whose
+  word before the `_` is a local in scope, has that local kept beside the tree by its own number,
+  as its place is: stage 4 knows the scope and writes it. The check of FR-COMP-031 point 16
+  (stage 6) asks the type of that local and says its fault; it keeps no scope by text and cuts no
+  word. The words of its message are read from the places, at the edge. Up to 1.1.70.1 that check
+  cuts the name of each local and keeps a scope of its own by text.
 
 ## 6. T — the typed core (`front/check/typed`)
 The shape of N with `ty: Type` on every node and pattern, and these differences:

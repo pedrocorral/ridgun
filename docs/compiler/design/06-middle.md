@@ -25,6 +25,19 @@ lambdas are first written with simpler forms, is in `13-compose-middle.md`.
 - `Let p e rest`: a simple pattern binds; any other is `Match [e] [p => rest]`.
 - A tail position is known by the continuation: the same function lowers a body in tail position
   (`Ret`, `TailCall`) and elsewhere. There is no second copy "for tail".
+  It is known there and by nothing after (FR-COMP-047 point 1; decided 2026-12-30 by the design
+  session; not built in 1.1.70.1). The arms of a match in tail position are each in tail position:
+  such a match makes no block where its arms meet, and each arm ends in its own `Ret` or
+  `TailCall`. A value bound to a name that is then the value of the body (`f x -> r`, then `r`) is
+  that value in tail position: a call written with a pipe and a name is the call written alone. A
+  pass that opens a call in tail position puts the ends of the callee in its place as they are; a
+  pass that opens a call elsewhere makes plain calls of the callee's tail calls, since work
+  follows them. So in M no call of a function of the program or of a function value is followed,
+  with nothing between but jumps, by the `Ret` of its own value. The verifier of M refuses that
+  shape after lowering and after every pass: the pass that loses a tail call is named where it
+  loses it, and no program finds it by its stack. Not chosen: an identity of R6 (16) that finds
+  the shape and writes a tail call again; the fact would have two makers, and between them the
+  form would hold what FR-COMP-047 says it cannot hold.
 
 ### Matches to decision trees (`match`)
 The method is Maranget's "Compiling pattern matching to good decision trees" (2008), with the matrix
