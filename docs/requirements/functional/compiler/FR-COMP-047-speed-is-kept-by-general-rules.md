@@ -45,6 +45,13 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
 6. **A function given a known function calls it directly.** This holds for every function with a
    function parameter, the user's own as well as `map`, `filter` and `fold`, and for a lambda that
    captures values: what it captured is passed beside the other arguments.
+   - The copies this asks for are counted before any is made, in one walk of the graph of calls.
+     Each function gets one copy for each different known function that reaches it, at any depth.
+     Functions that each hand the next new lambdas holding what they got ask for twice as many
+     copies at each level. When the copies do not fit in the memory of the machine, the build
+     stops with a diagnostic that names the function and the chain of calls that asks for them.
+     It never ends by the limit of memory or of time of the machine with no word of its own
+     (point 9). Below that, every copy is made: no other size bounds them.
 7. **Every parameter that the callee does not keep is borrowed.** Not only parameters that every
    clause matches with a pattern. No list of functions is excluded by hand; point 1 and the rule
    that finds who keeps what are enough.
@@ -264,6 +271,17 @@ join or a result of several values, are the design's choice (design 07 and 16, "
 review does not report the absence of a loop in M as a fault of the design.
 
 ## History
+- 2026-12-30, point 6, copies counted first. The design said that a program asking for more
+  copies than the machine holds ends by the limit of memory or of time of the machine, with no
+  diagnostic of its own (measured: a row of 12 functions, each handing the next two lambdas that
+  hold what it got, asked for 1 170 copies; a row of 16 did not end in 60 s). No program met so
+  far asks for it. The owner: "Vale, estamos previniendo antes que curando"; "estamos aplicando
+  una solución a un problema teórico que nunca hemos enfrentado". Not chosen: a bound by the cache
+  of instructions, proposed by the requirements session and withdrawn by it the same day. The
+  copies of one function for different functions run at different places of a program, not
+  together, so they do not compete for that cache; the bound would have taken the direct call
+  from `map` in a large program with many lambdas. A fixed number of levels stays not chosen
+  (point 9, as the design says).
 - 2026-12-30, point 17, a mark where ways meet. The old rule (no test, nothing kept) wrote the
   code after a place where ways meet once for each set of values the ways computed. Each value
   computed on one way and read again later doubled that code: 3 such values gave 8 copies, 20
