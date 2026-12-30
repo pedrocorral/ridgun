@@ -152,6 +152,13 @@ rule of the trees (F7); of the other types it is held by review until the lint r
     the whole function (the jumps to a label, the reads of a list, whether a place is changed)
     is a count kept with the statement it is about, and a change of it puts that statement due.
     What is due is taken in the order of the places, so the same function gives the same code.
+    Whatever changes a function while it is being settled is a rule on the same table, and puts
+    due what it touched: an identity; the parting of a join (it puts due what reads the parts);
+    the opening of a call (the statements of the body opened are due, and what reads its
+    result). Today the parting asks the identities of the whole function again for each value
+    made one inside another, and the opening for each function value applied one inside another
+    (`body settled`, `function settled`; the executor's reading): the same fault one level up.
+    One table serves a function from its first statement due until nothing is.
     Not chosen: the walk of the tree again, down the branches that hold something due (a
     sequence in M is as deep as it is long, so each visit costs what stands above it).
   Neither is in 1.1.70.3; both are of the series, after the fixed point over the functions.
