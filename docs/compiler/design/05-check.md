@@ -185,10 +185,17 @@ message takes, ADR-0041) is computed from the **type** on the node when the lowe
 not stored by a key.
 
 ### Safety of `Par` and of sends (`safety`)
-- For a `Par`: the binds form a graph by the locals each uses. Two binds with no path between them
-  may run together. They conflict when both reach the same mutable place and one writes it. The
-  places come from the types (`mut` fields, tensors written in place) and the marks `writes`.
-  A cycle among the binds is a `Diag` that names the locals of the cycle.
+- For a `Par`: the binds form a graph by the locals each uses. A cycle among the binds is a `Diag`
+  that names the locals of the cycle. A line may run on another thread, so no line uses a value
+  of a mutable type, one that holds a `mut` field at any depth, nor a function that captured
+  one (FR-COMP-037 point 4): a `Diag` at
+  the value of the line. Nothing else of two lines is said here. What two lines do to one place
+  (a tensor written in place, the outside) is judged by `meetings`, on the paths of the code and
+  by the first use of each (below, the refusals). (Corrected 2026-12-30 on a reading of the
+  requirements session. This text still said the rule from before 1.1.70.0: two binds with no
+  path between them conflict when both reach one mutable place and one writes it. That rule
+  refuses two lines used in two arms of one choice, which never run in one run of the code. The
+  code has not had it since 1.1.70.0; it is as said here.)
 - Use after send: a walk forward over the body with the set of locals already sent. At a `Match` the
   set after it is the union of the sets of its arms. A use of a sent local is a `Diag` at the use
   that points at the send.
@@ -234,11 +241,26 @@ function given as a parameter does, the mutable places of `safety`) and with wha
 built-in says it reaches: nothing, a read of the outside, a change of the outside, a change of
 what it is given. All these are the marks of this stage and the rows of the registry: no second
 set of facts answers "does this call write".
-1. Something evaluated before a place of the bind, on a path to it, changes what the bind reads,
-   or reads or changes what the bind changes. Two places the marks cannot tell apart are one
-   place, and everything outside the program is one place. Two reads of the outside change
-   nothing, so they are no conflict.
-2. Two binds that act stand at the same place and neither uses the other: they have no order.
+1. Between the start of the code the bind serves and its first use, on a path to that use,
+   something evaluated changes what the bind reads, or reads or changes what the bind changes.
+   Two things the marks cannot tell apart are one thing, and everything outside the program is
+   one thing. Two reads of the outside change nothing, so they are no conflict.
+2. The same, where what is evaluated in that stretch is another bind and neither uses the other:
+   the two have no order. Two binds that act and are first used on one path are this case, for
+   the outside is one thing. A bind the line uses, or one that uses it, has its order with it and
+   is no conflict; two binds first used on ways that never meet in one run are none either.
+
+   **The stretch ends at the first use, never at the place** (FR-COMP-003 point 3: "in that
+   stretch and on every path"). The place of a bind may come before its first use: a bind that
+   every path from the place of another reads is computed with it (above). With `|| sum of t ->
+   s`, `|| norm of t -> n`, then `write s`, a store into `t`, and `write (s + n)`, `n` is placed
+   with `s`, before the store; the store stands before the first use of `n`, so `n` is refused
+   as a `||` line. A bind that passes is the same program at every moment of its stretch, so any
+   place in it is right. Where a line is computed is a choice of speed, and a choice of speed
+   never decides what is refused nor which value comes out. (Corrected 2026-12-30 on a reading of
+   the requirements session: this text said "before a place of the bind", by which the example
+   builds and `n` is computed from `t` before the store. `meetings` has asked by the first use
+   since 1.1.70.0.)
 3. The code has one `||` line and no other, and its place is the start of that code: there is
    nothing to choose (FR-COMP-003 AC2f). A chain of several lines is not this case.
 4. A bind acts and nothing uses its value: it has no place, so it would never act.
@@ -246,6 +268,34 @@ Each is a `Diag` at the line, which says to write it as a plain line.
 Whether a message to an agent (a send, an ask, a wait) counts for refusals 1 and 2 is the
 language and is open with the owner (asked 2026-12-29). Until their word it does not count, as
 before 1.1.70.0.
+
+**Cost** (FR-COMP-047 point 11; written 2026-12-30 by the design session, which had left this
+section without one). The walk is said above bind by bind; it is computed for all the binds of
+a function at once, in two walks of its tree and never one walk for each bind: one from the
+leaves, which gives each node the lines its code may read and those it reads on every path; one
+from the root, which carries the lines computed on every way so far and gives the places. The
+places are one for each use at most. The sets are persistent and are joined at their tops, so
+two of m and n lines cost m log (n / m) whichever is the small one, and all the joins of a
+function are within n log n (01 A8). For the rest to be within it, three things hold, by
+reasoning of the design session and checked against no build:
+- a line computed has computed the lines its value reads, so a node is asked the lines its own
+  locals name, and never the lines those read in turn;
+- a line that acts is placed only at its first use, so it is in no set a node of several parts
+  goes through;
+- a set of lines is asked "which of these is not computed yet" at the start of the code and where
+  a path may not come (an arm, a right operand that may not run, a body under a quota), and
+  nowhere else: at any other node what it reads on every path its parent reads on every path
+  too. An arm of a choice of two arms or more has a use of each line it reads on every path, so
+  all these questions together are within twice the uses.
+What is kept for a node is a set the walk already holds, not a list made for the node.
+As built up to 1.1.70.2 (read, not run): the two walks are for all binds at once and the joins
+cost as said, but the walk from the root goes through whole sets at a node: all a node of
+several parts reads on every path (`lines first`), those and all read from there on wherever a
+line is placed (`lines here`), the first of two sets to find those in both (`both set`), and
+it makes a list of lines for each choice (`lines grown`). That is nodes × lines of a group, a
+square for a function with many `||` lines, and no case at two sizes (point 12) covers this
+check. `meetings` walks the code once in the order it runs and joins the ways of a choice at
+the cost of what the ways did; its cost was not read further.
 
 **Not chosen:** a step from T to T that moves each bind to its place before the lowering. It makes
 two forms of T, placed and not placed, that no type tells apart. A mark "computed or not" tested
