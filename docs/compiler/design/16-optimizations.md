@@ -186,8 +186,41 @@ session (the executor's FINDINGS E772).
   round before made or changed, and no other.
 - It is said, not silent: `ridgunc steps` prints how many copies each rule of this section made
   (R7, R16, R17, R20), so a build that is slow for this reason shows it in one line.
-- A limit, said here (law 4): a program can ask for more copies than the machine holds. The build
-  then ends by the limit of memory or of time of the machine, with no diagnostic of its own.
+- **The copies are counted before any is made** (the owner, 2026-12-30: FR-COMP-047 point 6; the
+  form is the design session's; not built in 1.1.70.2). A program can ask for more copies than the
+  machine holds. Until this decision the build then ended by the limit of memory or of time of
+  the machine, with no diagnostic of its own; now it stops and says so, and below that every
+  copy is made: no other size bounds them.
+  - What is counted is what will be made, not a figure above it. What a copy is made for is a
+    tree (above), and a tree is an identity: a number for each different pair of the function
+    given and the numbers of the trees it holds (03 §10). The count makes the identities and no
+    code. Of each function it reads once the calls that give a function to a slot and what each
+    gives: a function known there, a slot of its own handed on, or a function value built
+    around slots of its own. From the calls of the functions as written, each tree asked of a
+    callee asks in turn what the calls of that callee give with it: one walk of the graph of
+    calls, a copy being a node of it once.
+  - Beside it one sum: for each tree asked of a callee, the size of that callee in statements
+    of M, which is the code its copy will be. When the sum, times the bytes the build holds for a
+    statement of M, passes the memory the build was given, the count stops: one `Diag` at the
+    call that asked the copy that passed it, which names the function, the chain of calls of
+    that tree, and the two numbers. No copy has been made then.
+  - Otherwise the trees counted are the plan: the rounds of `open all` make those copies and no
+    other, and `ridgunc steps` prints the count.
+  - It ends and costs little: the trees are finite (above), an identity is a few words where a
+    copy is the code of a function, and the walk goes no further than the memory given divided
+    by the smallest function. So it costs no more than the copies it counts.
+  - Two numbers come from outside the stage. The memory of the machine is asked once by the
+    driver, at the edge, and is an option of the build: stage 8 does no I/O (law 2). The bytes
+    for a statement of M are one number of the stage, with the case that measures it over the
+    compiler building itself. Whether a build stops here depends on the machine, as the owner's
+    rule says; the bytes written by a build that does not stop depend on neither number.
+  - Not chosen: a count by sums along the graph of the functions as written (each call adds the
+    copies of its caller): two calls that hand on the same function are counted twice, so it is
+    a figure above the copies, and a program that fits would be refused, against "every copy is
+    made"; a bound by the cache of instructions (proposed and withdrawn the same day by the
+    requirements session: the copies of one function for different functions run at different
+    places of a program and do not compete for it, and the bound would take the direct call
+    from `map` in a large program with many lambdas); a number of levels (below).
 
 Why this and not another.
 - A number of levels after which a function is given as a value: a guarantee that ends at a size
