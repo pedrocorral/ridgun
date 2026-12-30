@@ -161,15 +161,24 @@ is `Scope = seen: module → Tier`: which modules it sees and at which tier, in 
 ADR-0031 rule 1: its own module; the modules imported directly; the closure of `export` (a search
 over the graph of modules with a seen set); the built-ins. An alias (`import … as m`) is a map
 `m → module` (ADR-0028).
-A name is found by one walk of the index. Of the readings the walk ends on, those whose module
-the file sees are kept, and of those the ones of the nearest tier: a nearer tier that has a
-reading hides the farther ones, as a walk of the tiers one after another did. A name written
-with its module keeps the readings of that module alone.
+A name is found by one walk of the index, which meets at a node the symbols of the modules the
+file sees. What a nearer tier hides is by name and is worked out before any walk: a symbol is
+hidden when a nearer tier has a symbol of the same name, whatever its template. Every reading
+of the symbols left is of one rank, and the walk chooses among them by its own rule (the
+longest), from whatever tier: with `f _` of the file's module and `f _ to _` imported,
+`f a to b` is the imported one. A name written with its module keeps the readings of that
+module alone.
+The code has it so (the executor's reading of the tree of 1.1.70.3, 2026-12-30: `Templates` is
+one value for the program, `Scope` holds no template). The first text of this paragraph, the
+same day, said that the nearest tier with a reading hides the farther ones; that would have
+changed which reading a program gets, and was wrong.
 At 3c the index holds the templates of the types alone: the template of a type is its name,
 whole at 3b.
 *Cost*: building it, in proportion to the declarations of the program; a scope, the modules the
 file sees; a search, the items of the name and the readings it ends on in the whole program,
-never the number of modules the file sees. *What it replaced*: this paragraph said both "each
+never the number of modules the file sees. What is hidden is worked out once for a section,
+over the names that more than one of the modules it sees declares: that is the one part not
+in proportion to the program alone, and its case measures it. *What it replaced*: this paragraph said both "each
 tier is one trie holding the templates of its modules" and "the templates are one value beside
 the scopes"; read the first way, a module seen by 200 files is copied 200 times and stage 3
 grows as files times names. *Not chosen*: one index for each module and a list of them for each

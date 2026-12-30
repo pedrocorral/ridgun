@@ -1930,17 +1930,24 @@ statements.
   rule stood, a function opened into one that calls itself and goes on after the call gave its
   room to every level of that one, also the levels where it does not run, and a deep recursion
   that ran went out of stack. An optimisation never makes a program that runs fail. So:
-  - The room of a function is one measure: the most places it holds at one point, by the live
-    ranges the slots of stage 9 are given by (07), computed by one function that stage 8 and
-    stage 9 both ask. No second count.
+  - What stage 8 measures is the most words of places alive at one point of a function, by one
+    walk backwards over M with the types M has (the walk that counts the groups alive is the
+    same one). It is not the size of the frame, and the text does not call it so: the frame is
+    of stage 9 and after (the slots are of L, shared by spans, some in registers by the target,
+    and with LLVM and wasm the tool gives the room and the compiler never sees it). It is the
+    least a frame must hold, it rises and falls with the frame, and it is the one datum M has.
+    One function, and stage 8 its only reader.
   - It is asked of the function that calls, as it stands and with the body opened. Where the
     second is larger, and the function that calls is one that calls itself and goes on after
     the call, by itself or through others (a call that is not last inside its component of
     the graph of calls), the call stays. Everywhere else it is opened as before: in a function
     that does not call itself the two rooms were one above the other already, and the opening
     takes no more than the call did.
-  - A body whose places are all free again where the function calls itself adds no room, by
-    the live ranges, and is opened. So the rule keeps the call only where a level would pay.
+  - A frame is one size for the whole function, the most at any point. So a body adds room
+    wherever what is alive at its place plus what it holds passes the most of the function
+    that calls, also when all it holds is free again where that function calls itself.
+  - Because the measure is not the frame, its case is the proof and runs on each target: the
+    deep recursion below, in the stack it ran in.
   - `ridgunc steps` has a line for each call kept so, with the two rooms.
   - It is asked of every opening into such a function, of a small body under the size number
     of 06 as of one reached from one place: the one rule that judges an opening asks it, and no
@@ -1957,7 +1964,9 @@ statements.
   1 % of its time, and no memory: whoever reopens it answers the design and the risk, not the
   1 %); the small openings left unasked and what a level grows by them printed (the first form
   of this rule, the same day; the requirements session showed it wrong: a program that ran
-  fails, and a printed line does not make it run).
+  fails, and a printed line does not make it run); the frame of stage 9 asked by stage 8 (the
+  first text of this bullet: stage 8 cannot have it); no measure, and no body with places of
+  its own opened in such a function (simpler, and it keeps more calls than it must).
 
 **R24. What a step makes after the opening is offered to the opening.** (2026-12-28, FINDINGS
 E1052; the design session's rule; for 1.2.0.) The line of stage 8 opens the calls first, and
@@ -2165,8 +2174,8 @@ fn :: open calls Program => Program
 fn :: closed round Program => Program         -- what is left to open is opened; then each function not yet closed is closed, once
       closed round q     =  q -> open all -> (r => (unclosed of r) fold (acc k => closed acc k) r)
 
-fn :: closed Program Int => Program           -- one function whose content is final: its closed form, beside its open form
-      closed q       k   =  q -> groups read k -> waits answered k -> bounded round k -> turn written k -> calls settled k
+fn :: closed Program Int => Program           -- one function whose content is final: its closed form, a function beside its open form
+      closed q       k   =  q -> groups read k -> waits answered k -> bounded round k -> turn written k
 
 fn :: open all Program => Program
       open all p         =  p -> first walks -> (w => w until stable one round by walks lost) -> still reached
@@ -2197,7 +2206,12 @@ fn :: walked Walk Int => Walk                 -- one function
 -- 1. A function has two forms. Its open form is what the steps that build leave; it is the one that
 --    is opened into another function and that a copy is made of. Its closed form is made from the
 --    open one by the steps that close, and is what stage 9 is given. A closed form is never opened
---    into another function and never copied. M is a value, so the open form is kept by not changing it.
+--    into another function and never copied. It is a function of the program under a name of its
+--    own, the closed form of m, and at the end of stage 8 each takes the place of its m. Nobody
+--    calls it by that name, so no step has to ask whether a form is closed: it can only call. That
+--    the name is there is what says m is closed, the one datum for the four steps (the executor's
+--    reading, 2026-12-30: the program holds one function for a name, and `open all` needs the
+--    open forms and the calls of the closed ones at once).
 -- 2. The content of a function is final when nothing in it is left to open and it reaches no choice
 --    of a variant (the table `choices reached`, which the versions read already). A function that
 --    reaches a choice is only the place where the run chooses; what is closed are its versions.
@@ -2209,20 +2223,29 @@ fn :: walked Walk Int => Walk                 -- one function
 --    turn is what puts the variant of several rows in its place.
 -- 4. Whether a turn is possible is a question, and writes nothing: it is asked of the round as
 --    `rows taken` would leave it, with its operations as calls, when the versions are made. It
---    reads the shape of the round and the variants declared, never what an operation holds.
+--    reads the shape of the round and the variants declared. Where no variant says `by`, the
+--    width of the turn also reads the groups alive at once in each operation called, as that
+--    operation stands when the versions are made, to fit the registers (R18): a matter of speed,
+--    read from a program in which the first walk has ended, so no order decides it.
 -- So the line. All is opened with the operations as calls; the versions are made, once; then, until
 -- no function is left unclosed, what is left to open is opened and each function whose content is
 -- final and that is not closed is closed, once. The first time round opens the definitions the
--- versions made calls of. What the closing of a function brings (a copy for a form of a variant, a
--- round) is a function as any other, walked and closed the time after. It ends: a function is
--- closed once, and each time round but the last closes one or opens a call, of which `open all` has
--- its bound.
+-- versions made calls of. A closed form is walked by `open all` as any function: the time after its
+-- closing, the variants its turn names are opened into it, each after the copy its form asks is
+-- made and walked (a variant given a region is a copy for that form first). What that brings is a
+-- function as any other, walked and closed in its turn. It ends: a function is closed once, and
+-- each time round but the last closes one or opens a call, of which `open all` has its bound (no
+-- function that may lie on a cycle is opened: FINDINGS E1243).
+-- `versions given` once is enough: a function born later carries the set of the one it was copied
+-- from, and a call of an operation opened later in a version is judged by that set. The verifier of
+-- stage 8 says it: no function that reaches a choice is left without a set, but the one where the
+-- run chooses.
 -- The steps that close one function, in their order: its rows read as groups, since the steps after
 -- stand on the lanes each statement names; whether it may wait; its round bounded, the entry beside
--- the bounded and the checked copies; its turn, which asks its conditions of that entry; the variants
--- its turn names opened into it, by the step of the walk that opens any call. Nothing of a variant
--- waits for the count of the round: every read and write of a row is written by the turn, and the
--- variant is given groups (the executor's reading of middle/opt/turns, 2026-12-30).
+-- the bounded and the checked copies; its turn, which asks its conditions of that entry and is taken
+-- by the bounded copy. Nothing of a variant waits for the count of the round: every read and write
+-- of a row is written by the turn, and the variant is given groups (the executor's reading of
+-- middle/opt/turns, 2026-12-30).
 -- Cost: the walk as before; each function closed once; the question of a turn once for each set of a
 -- round. In proportion to the program times the sets of the target.
 -- That rows read as groups is no step of the walk was
