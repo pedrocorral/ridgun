@@ -140,6 +140,9 @@ rule of the trees (F7); of the other types it is held by review until the lint r
     a list of the statements due, all of them at first; a statement rewritten puts due the
     statements that read what it gives and the one it reads from, and no other. So a
     statement is read once and once more for each change of what it reads.
+    Who reads each place is not kept today (a round has what makes each place and the jumps
+    to each label): it is made once for the function and kept true as statements are
+    rewritten, by the walk that rewrites them.
   Neither is in 1.1.70.3; both are of the series, after the fixed point over the functions.
 - **A5. A limit is derived, and reaching it is said.** A limit (20 parameters, 64 elements, 150
   statements, the memory of the machine) is computed from the thing it protects. Reaching it

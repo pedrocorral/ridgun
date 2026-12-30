@@ -2211,12 +2211,21 @@ fn :: walked Walk Int => Walk                 -- one function
 --    calls it by that name, so no step has to ask whether a form is closed: it can only call. That
 --    the name is there is what says m is closed, the one datum for the four steps (the executor's
 --    reading, 2026-12-30: the program holds one function for a name, and `open all` needs the
---    open forms and the calls of the closed ones at once).
--- 2. The content of a function is final when nothing in it is left to open and it reaches no choice
---    of a variant (the table `choices reached`, which the versions read already). A function that
---    reaches a choice is only the place where the run chooses; what is closed are its versions.
--- 3. A version says, of each call of an operation, which code its set gives: a definition or a
---    variant. A call whose code is a definition is from then on a call as any other and is opened as
+--    open forms and the calls of the closed ones at once). What closing makes beside the closed
+--    form (the bounded copy, the checked one, the round of one row) is closed too, and one
+--    function of the name says so of all of them. A copy of an operation for several rows is an
+--    open form: walked and closed in its turn, so a round inside it is bounded as any other.
+-- 2. The content of a function is final when nothing in it is left to open. Before the versions are
+--    made that is not so of a function that reaches a choice of a variant (the table `choices
+--    reached`). Once they are made it is so of every function: a version has its set, and in a
+--    function with no set a call of an operation goes through the choice of the run, which
+--    nothing opens. So every function is closed, the one where the run chooses also: it has rows
+--    to read as groups and pieces that may wait as any other (the executor's reading, 2026-12-30).
+-- 3. A version says, of each call of an operation, which code its set gives: a definition, where
+--    the set holds no variant of the operation, for one row or for several; else a variant (were
+--    only the variant for one row to keep the call, an operation with a variant for eight rows
+--    and none for one would have its definition opened before the turn could find the variant).
+--    A call whose code is a definition is from then on a call as any other and is opened as
 --    such, before anything closes: so the portable copy of a round has the loops of its operations
 --    in it when it is made a `Loop`, bounded and turned, as the same loop written by hand has
 --    (point 14). A call whose code is a variant stays a call until its turn is written, since the
@@ -2238,8 +2247,11 @@ fn :: walked Walk Int => Walk                 -- one function
 -- function that may lie on a cycle is opened: FINDINGS E1243).
 -- `versions given` once is enough: a function born later carries the set of the one it was copied
 -- from, and a call of an operation opened later in a version is judged by that set. The verifier of
--- stage 8 says it: no function that reaches a choice is left without a set, but the one where the
--- run chooses.
+-- stage 8 says it: no round that reaches an operation with a variant that asks something of the
+-- processor is left without a set.
+-- `open all` is told from which function on it owes a walk: the versions and the closed forms are
+-- added behind those already walked, so each time after the first it walks what is new and what
+-- that tells, not the program again.
 -- The steps that close one function, in their order: its rows read as groups, since the steps after
 -- stand on the lanes each statement names; whether it may wait; its round bounded, the entry beside
 -- the bounded and the checked copies; its turn, which asks its conditions of that entry and is taken
@@ -2277,7 +2289,9 @@ fn :: walked Walk Int => Walk                 -- one function
 -- given to `map` that calls an operation. They go with the line, and `cpm_grouped` with them: no copy
 -- is made of a closed form. The rule that `inline` does not open a function that calls one with a
 -- `known` (R19) is no rule of its own any more: a `known` is written by closing, and rule 1 says a
--- closed form is never opened; `known callers` checks the asks of an entry as before.
+-- closed form is never opened; `known callers` checks the asks of an entry as before. So the row
+-- that judges an opening asks two things of the function, that it lies on no cycle and its size,
+-- and the stack of R23.
 -- The case that proves it (the owner's): `totals = rows map (f => sum f)`, `sum` an operation with a
 -- portable definition, built for the set with no variant. The loop over the elements has the same
 -- instructions as that loop written by hand in the place of the call. Beside it: the cases of E957
