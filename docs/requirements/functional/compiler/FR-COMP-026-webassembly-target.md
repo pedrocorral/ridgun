@@ -6,7 +6,7 @@ domain: compiler
 status: approved
 priority: should
 created: 2026-11-14
-updated: 2026-12-28
+updated: 2026-12-30
 depends_on: [FR-COMP-004, FR-COMP-015]
 related: [ADR-0008, ADR-0011, ADR-0013]
 verified_by: [src/test/ridgun/test wasm.ridgun, src/test/ridgun/test wasm backend.ridgun]
@@ -47,6 +47,9 @@ to keep its cache (FR-COMP-004 point 2).
    - The locals of a function are grouped into runs of the same type.
 2. **Values and addresses.** Ridgun values are `i64`. Memory addresses are `i32` (one linear
    memory).
+   - A program whose data known when it is built does not fit the memory `wasm32` can address
+     (4 GiB) does not build: the message names what does not fit, its size and the target. The
+     build never writes a module the target will not load.
 3. **Control flow.**
    - Every lowered function becomes one wasm function. Its control is the structured control of
      wasm (`block`, `loop`, `if`), as the compiler holds it; nothing is rebuilt from jumps.
@@ -79,8 +82,8 @@ to keep its cache (FR-COMP-004 point 2).
    - A WASI host and a browser host implement these imports.
 6. **Agents.** Agents run on one thread: the step of an agent runs when its message arrives.
 7. **Not available.**
-   - The build for `wasm32` rejects `net …`. The message names the built-in, the function that
-     calls it and the target.
+   - The `net …` built-ins are not in the wasm32 runtime either: a call stops the program as the
+     built-ins below do.
    - WASI preview 1 has no processes, raw system calls, signals, users or file modes. The wasm32
      runtime does not hold the built-ins for them: `sys call`, `sys exec`, `sys execve`,
      `sys pipe`, `sys waitpid`, `sys kill`, `sys terminate`, `sys getpid`, `sys chmod`,
@@ -132,6 +135,11 @@ to keep its cache (FR-COMP-004 point 2).
   lowered function is on it.
 
 ## History
+- 2026-12-30, points 2 and 7. Point 7: `net …` no longer stops the build; a call stops the
+  program, as every built-in the target lacks (FR-COMP-047 point 9). Point 2: data past what
+  `wasm32` can address was written as a module that is not valid, with no word. No code can make it
+  fit, so it is a fault of the program against its target and the build says so. The owner, on the
+  two: "Pues que lo escriba y BIEN escrito"; "De acuerdo con la solución 2".
 - 2026-11-16: the shadow stack stays 8 MiB (decided; the reason is in "Known limitations").
 - 2026-12-22: point 3 and "Known limitations" say what the program does, not how the back end
   before did it (FINDINGS E318, ASSUMPTIONS A147; the owner's yes). The frames of lowered

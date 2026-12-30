@@ -66,7 +66,10 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
      compiler, of an optimization or of the machine never stops it: what does not fit is left
      out, `ridgunc steps` says so, and the build goes on with the general code (point 6 is one
      case). A fault of the compiler itself (an internal error) is a fault to repair, never a
-     rule that stops a program.
+     rule that stops a program. No requirement refuses a right program because the compiler has
+     no code for it: the compiler writes that code, written as well as the rest.
+   - A program that does not fit its target (data past what the target can address) is a fault
+     of the program: no code can build it. The build stops and says what does not fit.
 10. **One way.** Each guarantee is obtained in one place. There is no second copy of a rule for
     tail position, for borrowed parameters or for one back end; a back end that lacks a guarantee is
     not a target (point 1).
@@ -277,6 +280,15 @@ join or a result of several values, are the design's choice (design 07 and 16, "
 review does not report the absence of a loop in M as a fault of the design.
 
 ## History
+- 2026-12-30, point 9, refusals for want of code. The executor listed, by reading, where the
+  compiler refused a right program because it had no code for it, some of them written in
+  requirements as rules of the language: `||` lines that write a GenTensor (FR-COMP-020 point 11);
+  the diagonal and another order of the axes of a tensor of values; a tensor literal of values; a
+  group literal with an element that is not a number written in the source; `arch ::` past 64
+  lanes or the listed widths and processors; elements of the graphics tensor that are not
+  numbers; `net …` on `wasm32` (FR-COMP-026 point 7); `arch ::` where LLVM is missing
+  (FR-COMP-043 AC-3); the product `@` over a tensor of values. Each has general code. the owner: "Pues que lo escriba y BIEN escrito";
+  of the one with none, data past what `wasm32` can address: "De acuerdo con la solución 2".
 - 2026-12-30, point 9, when the build stops. The owner: "el compilador solo se para si encuentra
   una incongruencia del lenguaje". So no limit of the compiler, of an optimization or of the
   machine is a diagnostic that stops a build; it leaves the optimization out and says so.

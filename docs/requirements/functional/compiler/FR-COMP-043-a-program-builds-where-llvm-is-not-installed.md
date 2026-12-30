@@ -4,7 +4,7 @@ title: A program builds where LLVM is not installed, and the compiler says so
 status: implemented
 priority: must
 created: 2026-12-08
-updated: 2026-12-13
+updated: 2026-12-30
 depends_on: []
 related:
   - ADR-0032
@@ -42,9 +42,9 @@ Terms used here:
 2. **AC-2**: with a tool missing, a program without processor operations builds, runs, and gives
    the output it gives with LLVM; the build prints "[ridgunc llvm] Note: not found: <tools>. The
    program is built with the x86-64 encoder of the compiler, without LLVM."
-3. **AC-3**: with a tool missing, a program with `arch ::` does not build; the message is
-   "[ridgunc llvm] Error: not found: <tools>. The program has processor operations (`arch ::`),
-   which need LLVM."
+3. **AC-3**: with a tool missing, a program with `arch ::` builds: each processor operation takes
+   its portable definition, and `ridgunc steps` names the missing tools and the operations left
+   without their instruction (FR-COMP-047 point 9).
 4. **AC-4**: every case of `tests/cases` that has no processor operation gives the same output on
    the `llvm` and the `x86_64-elf` backends of `tests/run.ridgun`.
 
@@ -54,3 +54,8 @@ Terms used here:
   is the x86-64 encoder (`--target x86_64-elf`).
 - AC-1 to AC-3 have no automated case: the tools are looked up at fixed paths (`/usr/bin/opt`,
   …), so a case cannot hide them without changing the machine.
+
+## History
+- 2026-12-30, AC-3: a program with `arch ::` builds where LLVM is missing, with the portable
+  definition of each operation. The refusal stopped a right program for a limit of the machine
+  (FR-COMP-047 point 9). the owner: "Pues que lo escriba y BIEN escrito".

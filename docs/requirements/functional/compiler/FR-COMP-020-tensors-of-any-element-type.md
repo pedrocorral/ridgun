@@ -6,7 +6,7 @@ domain: compiler
 status: approved
 priority: must
 created: 2026-11-07
-updated: 2026-12-25
+updated: 2026-12-30
 depends_on:
   - FR-COMP-018
 related: [FR-COMP-019, ADR-0041]
@@ -120,8 +120,10 @@ its form in memory and its speed.
       (TASK-0096).
       **Deviation of the installed compiler** (checked on 1.1.68 with `RIDGUN_RUNTIME=old` and
       `--target x86_64-elf`): `re = Tensor [1.5, 2.5]` then `echo re` prints `data=[0.0, 0.0]`.
-11. **Parallel writes.** `|| ... -> out[i]` into a GenTensor is a build error until a safe rule is
-    defined (two parallel tasks can change the reference count of the same value).
+11. **Parallel writes.** `|| ... -> out[i]` into a GenTensor builds, as into a numeric tensor, and
+    gives what the lines give one after another. Two parallel tasks can change the reference count
+    of the same value: the compiler keeps the counts right. Where it does not run the lines at the
+    same time, `ridgunc steps` says so (FR-COMP-047 point 9).
     **Deviation of the installed compiler** (checked on 1.1.68): the build error comes when the
     `||` lines stand under a header expression. When they stand in the middle of a block the
     program builds and stops when it runs ("field index out of range").
@@ -192,6 +194,10 @@ its form in memory and its speed.
 - `Tensor_GPU` with non-numeric elements.
 
 ## History
+- 2026-12-30, point 11: the build error "until a safe rule is defined" is gone. A program that
+  writes a GenTensor from `||` lines is right Ridgun; the only reason for the error was code the
+  compiler did not have (FR-COMP-047 point 9: the build stops only for a fault of the program
+  against the language). the owner: "Pues que lo escriba y BIEN escrito".
 - 2026-11-07: the user decided point 8 (an index out of range stops the program) and point 13 (a
   sent tensor is a copy).
 - Before this requirement every element was typed `Int`, so a `Real` element printed its raw
