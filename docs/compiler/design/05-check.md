@@ -227,6 +227,11 @@ joins). The walk, for each bind:
   placed inside the body, and is no need of the quota as a whole. A line first used under a
   quota is computed under it, so its bytes and its time are the body's: no place crosses the
   entry of a quota. (Written 2026-12-30, as built in 1.1.70.0.)
+- a group of lines inside the code (a block with `||` lines of its own): a line of it has no
+  place before the code of its group begins. So what the node of a group needs says nothing of
+  its own lines: it says what they read outside the group, for those are read with them. (Added
+  2026-12-30 on the executor's reading. Without it a line of a block inside was computed before
+  the block, where a name it reads may not be bound: FINDINGS E1221, in the code up to 1.1.70.1.)
 A use by another bind counts at the places of that bind; the binds are taken users first, by the
 graph `safety` builds. A bind with no place is not computed. Binds that every path from a place
 reads are placed with it, so that they can run together; a bind that acts is never moved so: it
@@ -278,8 +283,14 @@ set of facts answers "does this call write".
    last and who read it since, and joins the ways of a choice: the rule asks none of that any
    more. What a node touches (`reaching`), which things may be one, and what is asked of a
    function given as a parameter stay as they are. Not chosen (the owner): the stretch up to
-   the first use. Not read: whether the `Par` of the lines at the column of a body holds the
-   whole body in T when plain lines stand before them in the text; the rule needs that it does.
+   the first use. The rule needs that the `Par` of the lines of a block holds the whole block,
+   the plain lines written before them too: it does, by the executor's reading (`read block`
+   takes the `||` lines of a block apart wherever they stand and serves all the rest with them:
+   front/meaning/compose, `read apart`, `read served`).
+
+   One consequence, said so that it surprises nobody: the clock is the outside. A line that reads
+   the time, or waits by it, is refused in a function that prints or writes; in a function of
+   its own that touches the outside in no other way it builds.
 2. The code has one `||` line and no other, and its place is the start of that code: there is
    nothing to choose (FR-COMP-003 AC2f). A chain of several lines is not this case.
 3. A bind acts and nothing uses its value: it has no place, so it would never act.
@@ -301,9 +312,9 @@ reasoning of the design session and checked against no build:
   locals name, and never the lines those read in turn;
 - a line that acts is placed only at its first use, so it is in no set a node of several parts
   goes through;
-- a set of lines is asked "which of these is not computed yet" at the start of the code and where
-  a path may not come (an arm, a right operand that may not run, a body under a quota), and
-  nowhere else: at any other node what it reads on every path its parent reads on every path
+- a set of lines is asked "which of these is not computed yet" at the start of the code, at the
+  start of the code of each group for the lines of that group, and where a path may not come
+  (an arm, a right operand that may not run, a body under a quota), and nowhere else: at any other node what it reads on every path its parent reads on every path
   too. An arm of a choice of two arms or more has a use of each line it reads on every path, so
   all these questions together are within twice the uses.
 What is kept for a node is a set the walk already holds, not a list made for the node.
@@ -314,6 +325,29 @@ line is placed (`lines here`), the first of two sets to find those in both (`bot
 it makes a list of lines for each choice (`lines grown`). That is nodes × lines of a group, a
 square for a function with many `||` lines, and no case at two sizes (point 12) covers this
 check. The cost of the refusals is said with refusal 1, below.
+The three things hold in the code written for the version after 1.1.70.2 (the executor's word,
+2026-12-30; its tree read in part by the design session, built by no one yet). Two costs of that
+code are above the bound, each in one shape, and are said here so that neither is a silent
+limit:
+- **What the code after may read is a list of sets, one for each node around that has code
+  after it** (`lnw_later`; a statement of a block adds none for the statements after it, so the
+  list is as long as the nesting is deep, not as the block is long). A line asked "may the code
+  after read it" goes through the list: asks × depth of nesting. Within the bound while the
+  nesting is no deeper than the logarithm of the size; d choices one inside another with k lines
+  computed in the innermost and read after all of them cost d × d × k where the joins must be
+  given d × k parameters.
+- **A line computed on some way is read after a join by its name, or by a line not computed yet
+  that reads it and is itself read there** (`still awaited`), and the lines that read it are gone
+  up once for each join. A chain of r lines that read each other and are read nowhere after, with
+  a line computed at each of j joins that the first of the chain reads, costs j × r.
+Not chosen for either: one set joined at each node on the way down (a block of m statements
+under code that reads m lines later joins m times two sets of m: a square in a plain shape,
+where the list has it only in a deep one); the sets closed under "the lines a line reads" (a
+row of lines that each read two that read the one before joins the same lines again at each).
+The form that keeps both within the bound is owed by the design session. Until then each of
+the two functions says its cost in its header as it is (01 A1), and the cases of point 12 for
+this check are three: the plain one (k lines, k statements, no nesting), which holds the
+bound, and the two shapes above, whose ratios are measured and written down as they come.
 
 **Not chosen:** a step from T to T that moves each bind to its place before the lowering. It makes
 two forms of T, placed and not placed, that no type tells apart. A mark "computed or not" tested
