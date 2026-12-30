@@ -132,7 +132,7 @@ ll modules  (the LLVM generator)         each part of program parts L: part writ
 
 web bodies  (wasm)                       line: places given L → spent each function: housed → web function L → start function L
 
-linked file  (a file put together by addresses)   line: objects read → image linked, as executable loading L says → file as elf
+linked file  (a file put together by addresses)   line: objects read → objects reached L, from the name executable loading L says → image linked, as it says → file as elf
 ├─ objects read                          each object given: given read → gather
 │  └─ given read                         choose on how it is given: made, as it is · held in bytes: parsed elf object L, told as whose it is
 ├─ image linked                          line: words added L → sections placed L → names placed L → image of L
@@ -277,6 +277,7 @@ trees). The trees and the code are held together by the names, compared in the g
 | `places given` | what the runtime offers, the program of L | the number of each function, of each slot of the table and of each datum | reads a body of wasm; writes a byte of code |
 | `start function` | the places | the body that starts the program | — |
 | `runtime read` (`back/out/wasm`) | the bytes of the embedded runtime, when the driver asks it before stage 10 | its sections and what it offers; no value, with why, when it does not read or lacks an export | reads the program |
+| `objects reached` (`back/out/reaching`) | the name the program starts at, the objects | the objects with the sections reached from that name by the addresses in them, in their order; each name and each address of a section that stays said by its new place (07, stage 11) | asks whose an object is; writes an address; keeps a section for its kind |
 | `words added` | the objects | the section of the words that hold addresses, beside them | writes a byte of code |
 | `sections placed` | the objects with that section, the target | each section at its address, in order by kind, aligned | — |
 | `names placed` | the sections as placed | each name at its address; the names given twice or by nobody | guesses an address |

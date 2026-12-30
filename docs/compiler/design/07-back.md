@@ -545,6 +545,43 @@ type Holds   = HoldsSigned | HoldsUnsigned | HoldsAny
 - `link : [Object], Target => Image` lays the sections out by kind, gives every symbol its address
   and applies every relocation. An undefined symbol is a `Diag` that names it. This is the only place
   where an address is computed.
+- **A program holds the sections it reaches, and no other** (2026-12-30, FINDINGS E1143; proposed
+  and built by the executor for 1.1.70.0, accepted by the design session). Before the link, from
+  the name the program starts at, a section leads to the sections the addresses in it refer to:
+  by a name, to each section of any object that defines the name for all; by a place, to that
+  section of its own object. A section nothing leads to is never run nor read: it is left out of
+  its object, and the sections that stay keep their order (`objects reached`, by the one
+  `closure from` of 09, which also says what a build reaches in stage 8). So a function of the
+  runtime costs its bytes in the programs that use it, and in no other. It was seen as this:
+  every program held the 3.4 KB of the checks added to the runtime, used or not.
+  - The step asks of no object whose it is. The program's object, the parts `llc` wrote and the
+    runtime go through it alike, and differ in data: the runtime is built with a section for
+    each function and each value, so it is held function by function; an object of one section
+    of code is held whole.
+  - The roots are data of the file that is written: for an executable the one name it is loaded
+    by (`executable loading`). A file with other names the system reads gives them as roots.
+  - It stands before `words added`: the section of the words that hold addresses is made of what
+    stays, or it would lead to everything.
+  - What follows from it, and is meant: a name given twice, or asked and defined by nobody, in a
+    section nothing reaches is no fault, for it is not in the program. A program whose start no
+    object defines reaches nothing, and `image of` says so as before.
+  - Not chosen: *a runtime in several files, the driver choosing which a program needs*, a second
+    home for what the addresses already say; *the checks behind a choice of the build*, a flag
+    that changes what is built (law 7).
+  - **A module of wasm holds the runtime whole until this rule is built for it** (decided
+    2026-12-30 by the design session on the executor's proposal; after 1.2.0.0, and no condition
+    of it). The rule and the walk are the same; what differs is where the edges are read and
+    what leaving out is. The edges are the relocations the tool leaves in the module of the
+    runtime when it is asked to (`wasm-ld --emit-relocs`), read by `runtime read` as data. A
+    module is put together by numbers (below, and 14 §4), so nothing is left out: a function
+    nothing reaches keeps its number, and its body is the one instruction that stops
+    (`unreachable`). Nothing is numbered again, and an edge the walk missed is a stop at that
+    function, never a call of another. The roots are what the host calls and the start; a
+    function in the table is reached by an address in code or data that is reached, never by the
+    table itself. Data stays whole: its addresses are places in memory. Not chosen: *numbering
+    the module again*, a linker of wasm inside the compiler for the bytes of bodies; *reading
+    the calls out of the bodies*, a decoder of every instruction that still says nothing of a
+    call through the table.
 - **An address written into code or data is three facts, not one name for each shape** (`RelKind`).
   With S the address of the symbol and the number added, and P the place written at: *what* is
   written (`AimWhole` S; `AimAway` S − P; `AimPages` the page of S less the page of P; `AimInPage`
