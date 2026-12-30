@@ -13,26 +13,34 @@ There is **one** typing walk. It finishes ADR-0029 and ADR-0009: the checker ask
 agree"; it states equations, solves them, and writes the answer on every node.
 
 ### The solution
-`Solve = binds: Loci (Maybe Type), rank: Loci Int, waiting: Loci [Constraint], trail: [Meta],
-said: KeyMap Int [Diag]`. The first three tables are by the number of a `Meta`; `said` is by
-the place a diagnostic is said at (the start of its span); none is by text.
+`Solve = binds: Loci Type, sizes: Loci Int, waiting: Loci [Constraint], said: KeyMap Int [Diag]`.
+The first three tables are by the place of a `Meta`; `said` is by the place a diagnostic is said
+at (the start of its span); none is by text. Every table is a persistent map: a solution is a
+value, and the one before a step is still whole after it.
 - A diagnostic is said once at a place: before one is added, those at its place are asked,
   and no others. (Until 2026-12-28 `Solve` held one list, `diags: [Diag]`, and "said once"
   went through all of it: n wrong lines in one function cost n squared, measured in the
   installed compiler as 2.47 times the instructions for twice the lines; FINDINGS E1049.) What
   was said leaves the stage in the order of the places, which is the order it is printed in
   (02).
-- `fresh` gives a new `Meta`. `find t` follows bindings to the end and shortens the path.
+- `fresh` gives a new `Meta`. `find t` follows bindings to the end; it reads and writes nothing.
+  An unknown bound to an unknown is a union by size: each root keeps the size of its set and the
+  smaller set is bound to the larger, so from any unknown to its root there are at most log n
+  bindings, and no path is shortened. (Corrected 2026-12-30 on a reading of the requirements
+  session: this text said that `find` shortens the path and that a trail undoes a try. The two
+  together are wrong, since a path shortened during a try is not on the trail and would stay
+  after the try is taken back. The code never did that; it is as said here.)
 - `unify a b at why`: after `find` on both —
   1. the same `Meta`, or either is `TError`: done, silently;
-  2. a `Meta` and a type: occurs check, bind, record the `Meta` on the trail, wake `waiting` of it;
+  2. a `Meta` and a type: occurs check, bind, wake `waiting` of it; two `Meta`: the union by size;
   3. two `TCon` of the same symbol and the same number of arguments: unify the arguments;
   4. two `TFun`, two `TTuple`, two `TTensor`: part by part (shapes below);
   5. two `TVar` with the same number: done;
   6. anything else: one `Diag` at `at` that prints both types and `why`; nothing is bound.
   A different number of arguments is case 6, never "done". Unification is equality: it knows no
   union and no built-in by name.
-- The trail lets a constraint *try* a unification and take it back (`mark`, `undo to mark`).
+- A constraint *tries* a unification on the solution in hand and keeps the result or the solution
+  it had: to take a try back is to go on with the value from before it. There is no trail.
 
 ### Two directions
 How this is composed is in `11-compose-types.md`: stating what must hold is apart from solving it.
@@ -69,7 +77,7 @@ A constraint is stored in `waiting` under the `Meta`s it needs, and tried again 
 - `In meta types` — the literal classes and the operand classes of operators. Solved when the meta
   is bound (must be in the set, else a `Diag`).
 - `Choose node candidates args result` — keep the candidates whose `Sig`, instantiated, unifies with
-  the arguments and the result (tried with the trail, then undone). One left: commit to it and write
+  the arguments and the result (each tried on the solution in hand, which is kept). One left: commit to it and write
   the symbol on the node. None: a `Diag` listing the candidates and the types found. Several: wait.
   Operators are this constraint over the rows of the operator table (FR-COMP-030: every pair of types
   has a defined result or a stated error).
@@ -133,8 +141,8 @@ gives back its parameter built, and a value of one rank was typed as another. `R
 the same day: the list of no sizes also stood for a rank not found yet, which must be solved, where
 a rank not written must stay not known; one form for both is how E514 built.
 
-**Cost:** near linear in the size of the function (union-find), plus the tries of `Choose`, each
-bounded by its candidates.
+**Cost:** n log n in the size of the function: each `find` follows at most log n bindings (the
+unions by size), each a read of a map; plus the tries of `Choose`, each bounded by its candidates.
 **Replaces:** `check expr` and its 67 clauses; `agree`, `holds` and their 58 call sites; `readings`;
 `collect poly binds`; `learned type`; `infer lifted`; the conversions between `RType` and `IType`; the
 facts by name; first-branch and first-element typing; 20 clauses on the text of a callee (a built-in
