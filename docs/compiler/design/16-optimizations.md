@@ -1870,21 +1870,19 @@ done what it should with what it was told: the caller did give the value.
   makes every call read it, one load. The part is lent where the caller keeps the whole past
   the call, and takes the holder the whole gave up where the call was its last use.
 - The type of the place the caller reads the part into is the type the function gives the
-  part, as it is. That is true in the caller because, when this rule runs, no type of M names
-  a variable of a signature: the first pass of stage 8 (`kinds written`, R17) puts the kind in
-  the place of each variable in the copy made for a kind, and where a copy is made for a kind
-  left out it leaves a form with no number, "of a kind not known here: the tensor says" (the
-  runtime reads each element by what the tensor is). The number of the variable is read by
-  that pass alone; kept after it, it would be the number of one signature standing in a
-  function of another, and two places that mean the same would be two types. `Standing k` is
-  gone after that pass already; the element of a tensor follows the same rule from 1.2.0.0:
-  `ElemCounted` holds one of three, a counted value, variable k (before that pass only), or
-  not known here, and the verifier of M refuses a variable after that pass. (2026-12-30. As
-  built up to 1.1.70.0 the form is `ElemCounted (Maybe Int)`: `Nothing` is a counted value and
-  `Some k` is variable k, left in place after the first pass with its number. First written
-  here, an hour before, as "the place says `ElemCounted Nothing`", on the executor's word and
-  against what `elem known` reads: that is a counted value, and a caller told so could read a
-  tensor of numbers as one of counted values. The executor found it in the sources.)
+  part, as it is. It is true in the caller because a type of M holds no variable of a signature
+  after `kinds written`, the first pass of stage 8 (R17), and this rule runs after it. That
+  pass gives every function to `kinds put`, those with no copy too: a variable that a copy
+  fixes gets its kind, and one that no kind is said of is held as a counted value, told by its
+  tag (`ElemCounted Nothing`), as `Standing k` becomes a value of any type. A function called
+  with the elements of a tensor of a number kind has a copy for that kind, and its callers call
+  the copy; so a place of counted values is never given a tensor of numbers. The verifier of M
+  refuses a variable in a type after that pass (from 1.2.0.0), which is what holds this
+  sentence true. (2026-12-30; read in `middle/opt/instancing` and `mir` by the executor and by
+  the design session, and run by the executor with elements of three kinds given through a
+  function, a record that holds one, and a choice of two. Two texts of this point were written
+  and withdrawn the same day, each on a reading of `ElemCounted` that the sources did not
+  bear: that `Nothing` says "not known", and that a variable stays after the first pass.)
 - It is done after the calls are opened (R22 to R24) and before `own`, so the counts are
   placed on the program as it then is: the caller that had the whole at its last use lets it
   go there, by the rules that already stand (R4).
