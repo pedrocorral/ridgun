@@ -122,6 +122,16 @@ rule of the trees (F7); of the other types it is held by review until the lint r
   label resolved by the assembler. Nobody types `+ 23`.
 - **A7. Cost never changes meaning.** A guess about cost may choose between two forms of the same
   behaviour. It may never choose behaviour (today "heavy" chooses the thread of an agent).
+- **A8. A bound rests on no last use.** What a walk gathers over the ways of the code (what the ways
+  share, what they give, what they hold) is a set made once for each join, or a tree with the shape of
+  the code that is read once at the end. It is not a list joined at each choice. A join of two lists
+  costs the first of them, and costs nothing only where the first is at its last use: that is a fact
+  of how the function happens to be written, and a name given to the list takes it away without a
+  word. So the cost a header states (A1) holds whatever is still held. (Decided 2026-12-30 by the
+  design session. FINDINGS E1208: `sole walk` of middle/opt/holders joined such lists at each of 4n
+  nested choices; 1.1.69.0 joined at the last use of the first, 1.1.70.0 named it and joined while it
+  was held, and stage 8 did 8 times the work for twice the numbers. Not chosen: a rule that such a
+  list must stay unnamed, which keeps the bound in the hands of whoever edits the function next.)
 
 ## 6. Errors
 - **E1.** One type, `Diag` (02), with a span that comes from the node. One list for each stage.
@@ -199,6 +209,8 @@ stop and write it down before coding.
 | History comments | `Up to 1\.[0-9]` | 241 | 0 |
 | Findings and tasks cited in code | `FINDINGS\|RG-[0-9]+\|TASK-[0-9]+` | 345 | 0 |
 
+- **By growth.** A8, with A1 and A2: the cases of FR-COMP-047 point 12 run each stage at two sizes; a
+  walk that copies what it gathers shows there as a square.
 - **By review.** Rules 1, 6, 7, 8, F1, F2, A1, A7 need a reader. The reviewer asks four questions: Where does
   this fact live? Which stage is first wrong? Which rule of 04–07 does this function implement? What
   would a second caller of this rule call?
