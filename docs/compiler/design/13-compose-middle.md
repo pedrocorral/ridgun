@@ -62,7 +62,7 @@ A point of a body is the variable its `Let` defines. `MVar` and `Label` are plac
 
 **Files of types of `middle/opt`:** `callgraph`; `handling`; `opening`; `rangefacts`; `rangeshape`; `roundseen`; `rowways`; `slotting`; `turnlines`; `viewing`.
 
-**Shared inside `middle/lower`:** `arm jump`; `choice read`; `handed on`; `parts read`; `with exit`.
+**Shared inside `middle/lower`:** `arm jump`; `choice read`; `handed on`; `join at`; `joins written`; `parts read`; `with exit`.
 
 **Shared inside `middle/opt`:** `entry again`; `functions quiet`; `range faults`; `rooms of`; `simplify function`; `spares places`.
 
@@ -80,37 +80,38 @@ lower program                            line: catalog of · record layouts L ·
    └─ lower unit                         line: unit begun L → unit code → unit made L
       └─ unit code                       choose on unit form L: lower node ⟲, or taken apart and then lower node ⟲
 
-lower node ⟲                             choose on node class L
-├─ NodeAtom: deliver L
-├─ NodeValue: value lowered
-│  └─ value lowered                      line: parts in order → opened L → packed L → defaulted L → crossed L → waits given L → library tupled L → kept read L → delivered L
-│     └─ parts in order                  each part, handed on: lower node ⟲
-├─ NodeSeq: lower node ⟲ · lower node ⟲  the first, then the second
-├─ NodeBind: bound by                    around lower node ⟲ the value; inside it lower node ⟲ the rest
-│  └─ bound by                           choose by left or bound L: the rest, or pattern bound
-│     └─ pattern bound                   choose on the kind of pattern: a name held (set held L), nothing, or taken apart
-│        └─ taken apart                  line: patterns arm L → choice read L → the rest in a join of its own (arm params L, arm entered L) → tree code ⟲
-├─ NodeAssign: set held L                between lower node ⟲ the value and lower node ⟲ the rest
-├─ NodeChoice: lower match               after parts in order of what is chosen on
-│  └─ lower match                        with exit L around with values
-│     └─ with values                     values kept L around arm joins
-│        └─ arm joins                    line: choice read L → tree code ⟲ → fold the arms around it: arm join
-│           └─ arm join                  line: arm params L → arm entered L → lower node ⟲ the result
-├─ NodeDecided: decided code             after lower node ⟲ the left operand
-│  └─ decided code                       with exit L around decided arms
-│     └─ decided arms                    beside: goes with L · lower node ⟲ the right operand
-├─ NodePar: par groups                   over par layers L
-│  └─ par groups                         each layer, handed on: layer lowered; then lower node ⟲ the result
-│     └─ layer lowered                   choose on the layer: one line, bound by around lower node ⟲; several, lines handed L around each of lines given L: line bound
-│        └─ line bound                   line: pattern bound
-├─ NodeScope: quota code                 after lower node ⟲ its setting
-│  └─ quota code                         line: quota entered L → lower node ⟲ the body → quota left L
-└─ NodeUnread: node unread L
+lower node ⟲                             line: lines due L → lines computed → node lowered
+├─ lines computed                        choose on whether a line has its place before the node: none, the node; some, over par layers L, handed on from before node L: layer lowered; then the node, after lines L
+│  └─ layer lowered                      choose on the layer: one line, bound by around lower node ⟲; several, lines handed L around each of lines given L: line bound
+│     └─ line bound                      line: pattern bound
+└─ node lowered                          choose on node class L
+   ├─ NodeAtom: deliver L
+   ├─ NodeValue: value lowered
+   │  └─ value lowered                   line: parts in order → opened L → packed L → defaulted L → crossed L → waits given L → library tupled L → kept read L → delivered L
+   │     └─ parts in order               each part, handed on: lower node ⟲
+   ├─ NodeSeq: lower node ⟲ · lower node ⟲  the first, then the second
+   ├─ NodeBind: bound by                 around lower node ⟲ the value; inside it lower node ⟲ the rest
+   │  └─ bound by                        choose by left or bound L: the rest, or pattern bound
+   │     └─ pattern bound                choose on the kind of pattern: a name held (set held L), nothing, or taken apart
+   │        └─ taken apart               line: patterns arm L → choice read L → join at L → the rest in that join, written by joins written L (arm params L, arm entered L) → tree code ⟲
+   ├─ NodeAssign: set held L             between lower node ⟲ the value and lower node ⟲ the rest
+   ├─ NodeChoice: lower match            after parts in order of what is chosen on
+   │  └─ lower match                     with exit L around with values
+   │     └─ with values                  values kept L around arm joins
+   │        └─ arm joins                 line: choice read L → tree code ⟲, each row going to arm at L → fold the arms around it: arm join
+   │           └─ arm join               line: arm params L → arm entered L → lower node ⟲ the result, in the join of arm at L written by joins written L
+   ├─ NodeDecided: decided code          after lower node ⟲ the left operand
+   │  └─ decided code                    with exit L around decided arms
+   │     └─ decided arms                 beside: goes with L · lower node ⟲ the right operand
+   ├─ NodePar: lower node ⟲              the result; the lines of the node stand before the nodes that are their places (lines computed)
+   ├─ NodeScope: quota code              after lower node ⟲ its setting
+   │  └─ quota code                      line: quota entered L → lower node ⟲ the body → quota left L
+   └─ NodeUnread: node unread L
 
 tree code ⟲                              choose on the decision
 ├─ Leaf: arm jump L
 ├─ Guard: guarded
-│  └─ guarded                            choose on guarding L: arm jump L, or condition asked, for one way of several before a join of the rows below (places of way L, first branched L)
+│  └─ guarded                            choose on guarding L: arm jump L, or condition asked, for one way of several before a join of the rows below (join at L with lines unknown L, jump to L, joins written L, places of way L, first branched L)
 │     └─ condition asked                 line: locals bound L → lower node ⟲ the condition → arm jump L
 ├─ Test: case of, other emitted          each case, then the rest (last branched L)
 │  ├─ case of                            line: branched L → told test L → parts read L around tree code ⟲
@@ -196,6 +197,14 @@ encloses the code of what follows it.
 | `told test` | a test, its head | the test as the type of the value has it told | — |
 | `par layers` | the `\|\|` lines | them in layers, by what each reads and not by the order written | — |
 | `lines handed`, `lines given` | a layer of several lines | the one call that runs them; each line with the atom of its result | binds a result |
+| `lines due` | the environment, some nodes | the `\|\|` lines whose place is before one of them (05, the place of each `\|\|` line) and that are not computed on the way here, each once | computes one |
+| `lines unknown` | the environment, some lines | those of them not computed on the way here | — |
+| `before node` | the environment, a node | the environment of the code of the lines before it: its path goes through them | — |
+| `after lines` | the environment before the lines, the lines, the one after their code | the latter on the path of the former, with the lines known computed | — |
+| `join at` | the environment, a label, a node, the locals and the lines its code reads | the join (`JoinAt`): its label made here once with the path, so every jump to it holds the same one | writes it |
+| `arm at` | the environment, a choice, the number of an arm, the arm | the join of that arm, with the lines its result reads that are not computed yet | — |
+| `jump to` | a join, the atoms given, the environment | the jump, with the locals the join takes and its lines computed on this way; the label says which those are (`WithLines`) | computes a line |
+| `joins written` | a join, its parameters, the environment, its code, the code that jumps to it | that code with the join written once for each set of lines its jumps come with (06): as many versions as sets that reach it, and no test when the program runs | writes a version no jump comes to |
 | `quota entered`, `quota left` | a quota, its setting or its body's value | the call that begins it, around the body; the call that ends it, and the quota's value | lowers the body |
 | `values kept` | the values chosen on, the arms, the choice | the values made one tuple first, where a pattern names them all | — |
 | `with exit` | where the value goes, the node, what is written inside | one way out: code that follows is a join, written once; a place is gone to as it is | copies the rest |
@@ -256,7 +265,8 @@ encloses the code of what follows it.
 | `joins parted` | a function | it with each join parted that takes apart a value a way to it builds; nothing when no body changes | changes what is computed |
 | `real faults` (`reals`) | the names, the program, a function of M | each place where it holds a real one way and gives it the other: an atom, the value of a statement, the arguments of a jump, the value given back | mends one |
 | `callees missing` (`counts`) | the names, the program, a function of M | each name the function calls, or makes a value of, that the program does not have, with the function | mends one; leaves it for the link to say |
-| `one for each code` (`alike`) | the program of M | it with one function for each code its functions have, and each call naming the one that stands | joins two functions whose code differs in anything but names of places |
+| `one for each code` (`alike`) | the program of M | it with one function for each code its functions have, and each call naming the one that stands | joins two functions that differ in anything but the name and the names of places: the function is compared whole, the set of features it is written for with it (03, `MFn`) |
+| `main of` (`roots`) | the rows | the `main` of the file the build starts at, or none | — |
 
 **Operations of types that a join asks** (2026-12-27). Each had a row here while its file held leaves too; the file is one of types now (09 §9), so its contract is its header in the code. What each takes and gives, as the row said it:
 - `program again` (middle/lower/mprogram): takes a program, its functions; gives the program with those functions.

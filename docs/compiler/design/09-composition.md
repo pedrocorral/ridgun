@@ -212,7 +212,7 @@ A drawing of the stage is therefore possible, and is part of its design (10 has 
   which stays inside) `silent x` (whether nothing was said) and `any said x asks` (whether any saying answers yes to
   a question of one saying; `build` asks it between stage 6 and stage 7, whether an error was said,
   and so opens its outcome once, at its end). Neither of the two gives out a half.
-  **Who may call `parted`:** the driver; `meaning told` of stage 4. (The lint reads that sentence at
+  **Who may call `parted`:** the driver; `meaning told` of stage 4; `below bound` of stage 4. (The lint reads that sentence at
   each run, in that form: "the driver", which is the folder `driver/`, or a name in backticks "of
   stage N", with `;` between.) The driver calls it where it prints. A `Meaning` (10) is no outcome: of the two readings of a
   line that the types choose between, one is always dropped with what was said of it, so what was
@@ -221,13 +221,25 @@ A drawing of the stage is therefore possible, and is part of its design (10 has 
   sayings to any function (`parted` for every stage: K9 would refuse nothing); the `Meaning`
   holding the `Out` itself (nine functions of stages 4 and 5 read its node before the choice, and
   each would need a way to read a value and leave the sayings: a wider door than the one closed).
+  `below bound` (since 1.1.70.0) reads the left side of a statement for one thing, the locals it
+  binds: the `||` lines of a block see the locals of all its statements, so those are gathered
+  before any statement is read. A left side that has a fault binds its locals too, and what is
+  said of it is said once, when the statement itself is read by the same function (`let items`):
+  the first reading keeps the value and nothing said. `clean value` would give no locals for a
+  left side with a fault, and each line that reads one would say a name not known, away from the
+  cause. Not chosen: the lines read at the end of the statements, in the environment the last
+  one leaves (one reading, and a parameter more through every join of a statement).
   One function lets what was said fall: `clean value x` gives the value when nothing was said of
   it and nothing otherwise, and the caller learns that something was said, not what.
-  **Who may call `clean value`:** `kept key` of the driver; `brackets wanted` of stage 4; `member type` of stage 4; `named member` of stage 4.
+  **Who may call `clean value`:** `kept key` of the driver; `freed of needless` of the driver; `said by function` of the driver; `brackets wanted` of stage 4; `member type` of stage 4; `named member` of stage 4; `said of text` of stage 4.
   (Read by the lint as the sentence above; a name "of the driver" is one function of `driver/`.)
   Each is there for a reason: the key of a kept build is no source of the user's, and one that
   does not read means the program is built again; the other three try one reading of a written
-  type, and when it does not read the next reader reads the same words and says its own. A caller
+  type, and when it does not read the next reader reads the same words and says its own. The
+  three of the formatter (since 1.1.70.0; FR-TOOL-001, the pairs of parentheses that change
+  nothing) are trials too: `said of text` and `said by function` read a function again with a
+  pair left out, and a text that does not read means the pair stays; `freed of needless` gives a
+  file that has a fault back as it is, and the build says the fault at its place. A caller
   for which nothing is said afterwards does not get it: a file of the user's that does not read
   is said at its place (law 5), which is why the reader of a project's build file is not in the
   sentence.

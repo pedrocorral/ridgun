@@ -99,143 +99,152 @@ expression alike (FR-COMP-014 point 1; the owner, 2026-12-27; FINDINGS E1037; §
 ## 4. The tree
 `⟲` marks a knot (09 §3). Leaves are marked `L`; operations of a type by their file.
 ```
-read program                                                                          choose, line, fold: list type of L · form syms L · shared by module L · section trie put L · program trie L · texts asked L · read reached L · read function · broken program L
-   read function                                                                      choose, line, each: no locals L · clause vars L · slots of row L · clauses of decl L · read clause · duplicates said L · decl spelled L · bundle notes L · number locals L · function of clauses L · param places L · arms merged L · held in L · says L · broken promise L · unread function L
-      read clause                                                                     choose, line: clause refused L · head items L · items of decl L · read patterns · read arm · sequence bound L · holes in L
-         read patterns                                                                line: pattern list · binding at L
-            pattern list                                                            line: bounds read L · read pattern ⟲
-               read pattern ⟲                                                         line: pattern form L · pattern read
-                  pattern read                                                      choose, line: word pattern L · pattern run · pattern of row · read pattern ⟲ · literal pattern L · text pattern L · pattern list · says L · list whole L · list pattern L · tensor pattern
-                     pattern run                                                    choose, line: pieces L · dotted pattern · pattern in scope · pattern refused L · broken promise L
-                        dotted pattern                                              choose, line, each: path of L · readings from L · pattern item L · run in error · dotted unread L · pattern reading · misled said L
-                           run in error                                             line: pattern list · says L
-                           pattern reading                                          line, each: best reading L · pattern item L · templates of L · pattern lead
-                              pattern lead                                          choose, line: lookup callee L · pattern callee L · pattern fills · list take L · ctor pattern L · pattern alone
-                                 pattern fills                                      line: bounds read L · fill pattern
-                                    fill pattern                                    choose, line: run item at L · read pattern ⟲ · item span L · stage said L · declarations of L · pattern callee L · pattern refused L · broken promise L · constructor bare L
-                                 pattern alone                                      choose, line: shape written L · tensor pattern · part alone
-                                    tensor pattern                                  line: shape head · size patterns L · tensor itself · shaped of L
-                                       shape head                                     line: stage said L · tensor head L
-                                       tensor itself                                choose, line: read pattern ⟲ · named tensor L · says L · shape pattern ended L
-                                    part alone                                      choose, line: lone part L · word pattern L · read pattern ⟲ · run in error · constructor unknown L · part followed
-                                       part followed                                choose, line: misplaced constructor L · run in error · part following L
-                        pattern in scope                                            choose, line, each: readings from L · pattern item L · pattern alone · pattern reading
-                     pattern of row                                                 line: pieces piped · pattern piped
-                        pieces piped                                                  line: cut at marks L · pipe pieces L · signed numbers L
-                        pattern piped                                               choose, line: pattern pieces · join operators L · list reverse L · joint pattern L · pattern refused L · pipe in pattern L
-                           pattern pieces                                           line, fold: pattern piece
-                              pattern piece                                         choose: pattern run · place of run L
-         read arm                                                                     line: read expr ⟲ · env with locals L
-            read expr ⟲                                                               choose, line, each: literal L · read row · par lines in L · read par · read options value · fresh node L · refused L · text built · read lambda · mask alone L · read along · read sub · read block ⟲ · env with locals L · block start L · read guards · read with · read quota · broken promise L · made tensor · filled tensor · agent named L · agent read
-               read row                                                             line: unformed L · sub named L · pieces piped · read piped
-                  read piped                                                        line, fold: read after pipe · read flat
-                     read after pipe                                                choose, line: pipe form L · read into · bind in expression · fresh node L · read alternatives
-                        read into                                                   choose, line: piped to L · read flat · refused L · piped often L
-                           read flat                                                line: read pieces · join operators L · joint value L
-                              read pieces                                           each: read piece · lead operand L
-                                 read piece                                         choose, each: read parts · held part L · lead operand L
-                                    read parts                                      line, each: masks taken · classify L · read run
-                                       masks taken                                  each: part masked
-                                          part masked                               choose, line: mask of L · refused L · mask alone L · selector of L · part value · masked L · selected L
-                                             part value                             choose: read expr ⟲
-                                       read run                                     line, until settled: part of run · suffixes ended L · list reverse L
-                                          part of run                               choose, line: run starts L · typed suffix · part span L · says L · closed tie L · head segment ⟲ · operands from · operands applied L
-                                             typed suffix                             choose, line: width written L · width of · width suffix L · says L · broken promise L
-                                                width of                              line: stage said L · element type L
-                                             head segment ⟲                           choose, line: part pieces L · dotted segment · chained · named segment
-                                                dotted segment                      choose, line: path of L · dotted lead · segment refused L · part span L · misled said L
-                                                   dotted lead                      choose, line: readings from L · segment refused L · part span L · dotted unread L · best reading L · templates of L · read lead
-                                                      read lead                     choose, line: rest fill L · read rest call · read call · first value · value item L · segment refused L · part span L
-                                                         read rest call             line, each: parts span L · parts placed L · lookup callee L · given fills L · read fill · operand trie L · operands from · rest operands L
-                                                            read fill               line: fills under L · fill value
-                                                               fill value           choose, line, each: part at L · first value · part span between L · named value L · fill items L · fresh node L · spans of L · refused L · broken promise L · called whole L · touching L · stage said L · declarations of L
-                                                                  first value       choose, line: local word L · word node · word reads L · read expr ⟲
-                                                                     word node      choose: word meant · node by types L · reads held L · meaning told L · env with locals L
-                                                                        word meant  choose: fresh node L · read expr ⟲ · env with locals L · local put L
-                                                            operands from           until settled: operand taken
-                                                               operand taken        choose, line: run starts L · head segment ⟲
-                                                         read call                  line, each: parts span L · parts placed L · called with L · first touching L · lookup callee L · read fill · operand trie L
-                                                chained                             until settled: name taking
-                                                   name taking                      choose, line: path taken L · subject in module · readings from L · segment refused L · misled said L · subject in scope
-                                                      subject in module             choose, line: subject in scope · best reading L · templates of L · taken by name
-                                                         subject in scope           choose, line: readings from L · subject unread L · best reading L · templates of L · taken by name
-                                                            taken by name           choose: read lead
-                                                named segment                       choose, line: module named by L · module segment · chained · segment refused L · part span L · misled said L · segment in scope
-                                                   module segment                   choose, line: module trie L · past module L · module lead · readings from L · segment refused L · part span L · misled said L
-                                                      module lead                   choose, line: segment refused L · part span L · misled said L · other order L · templates of L · best reading L · read lead
-                                                   segment in scope                 choose, line: readings from L · unseen segment · best reading L · part span L · templates of L · lead from scope
-                                                      unseen segment                choose, line: module named by L · module segment · segment refused L · part span L · misled said L · not imported · unnamed lead
-                                                         not imported               choose, line: fullest L · readings from L · unnamed lead · segment refused L · part span L · arrives not L
-                                                            unnamed lead            line: no reading L · part span L · templates of L · lead from scope
-                                                               lead from scope      line: read lead
-                        bind in expression                                          choose, line: word item L · read into · refused L · word unpiped L
-                        read alternatives                                           line, each: alternative arm · spread match L
-                           alternative arm                                          line, each: option pattern · named alike L · arm guarded · option scope L
-                              option pattern                                          choose, line: says L · wild option L · wild bound L · option read
-                                 option read                                          choose, line: wild bound L · read pattern ⟲ · binding at L
-                              arm guarded                                           choose, line: read expr ⟲
-               read par                                                             line, each: par line parts L · par places said L · par of lines
-                  par of lines                                                      choose, line, each: gives tuple L · par tuple · named lines L · line name L · pattern list · binding at L · par from binds · woven L · env with locals L
-                     par tuple                                                      line, each: read expr ⟲ · fresh node L · par binds L · line pat L · line var L
-                     par from binds                                                 line, each: read expr ⟲ · is placed L · place write · line target L · par result · fresh node L · par binds L · writes before L
-                        place write                                                 choose, line: written axes · says L · broken promise L · fresh node L
-                           written axes                                             choose: read along · sub axes · says L · broken promise L · fresh node L
-                              read along                                            line, each: read expr ⟲ · place axis
-                                 place axis                                         line, fold: args apart L · place read · given axis L
-                                    place read                                      choose, line: place selected L · bound letter L · letter given · read range · read expr ⟲
-                                       letter given                                 choose: read range · read expr ⟲ · fresh node L
-                                          read range                                line: read expr ⟲
-                              sub axes                                              choose, line, each: read expr ⟲ · letter axis L · read along
-                        par result                                                  choose: refused L · no value line L · read block ⟲
-                           read block ⟲                                               choose: read last · statement form L · read statement · refused L · broken promise L
-                              read last                                             choose, line: reads nothing L · refused L · unread binding L · read bound · read expr ⟲
-                                 read bound                                         choose, line: assign form L · word bound · giving L · elements given L · read expr ⟲ · read let · mutable bound · field named L · word node · word reads L · after write · then done L · element refused · element write
-                                    word bound                                      choose, line: use of word L · element write · read expr ⟲ · after write · then done L · refused L · unread binding L · says L · rebound L · new name · value by types · local bound
-                                       element write                                line: written axes · read expr ⟲ · after write · then done L
-                                          after write                               choose: fresh node L · read block ⟲
-                                       new name                                     choose, line: local bound · fresh node L · read let
-                                          local bound                               line: after write · env with locals L · given names below L · let given L · said by types L · word said L
-                                          read let                                  line: let items · written places · after write · env with locals L · fresh node L · writes before L
-                                             let items                                line: says L · parenthesized left L · let parts
-                                                let parts                             choose, line: bounds read L · binding at L · let item · left pattern
-                                                   let item                           choose, line: left pattern
-                                                      left pattern                    line: literal left L · left taken
-                                                         left taken                   choose: read pattern ⟲
-                                             written places                         choose, line, each: place write
-                                       value by types                               choose, line: lettered by types · writes by types L · fresh node L
-                                          lettered by types                         choose: written axes · node by types L · value there L
-                                    mutable bound                                   choose, line: mutable gives L · element refused · mutable checked L · read expr ⟲ · read block ⟲ · env with locals L · bind mutable L · fresh node L · said by types L · mutable settled L
-                                       element refused                              line: says L · mutable written L · read expr ⟲ · after write · fresh node L
-                              read statement                                        choose, line: read bound · done before · pipe form L
-                                 done before                                        choose, line: par written L · read par · read expr ⟲ · read block ⟲ · fresh node L
-               read options value                                                   line: read alternatives · fresh node L
-               text built                                                           choose, line, each: pieces only L · fresh node L · text of part
-                  text of part                                                      choose: fresh node L · read expr ⟲
-               read lambda                                                          line, each: parameter list · lambda part L · read expr ⟲ · env with locals L · lambda node L
-                  parameter list                                                      line: bounds read L · binding at L · read parameter
-                     read parameter                                                   line: parameter checked L · read pattern ⟲
-               read sub                                                             choose, line: sub as name L · read row · sub axes · fresh node L
-               read guards                                                          line, each: guard arm · ended guards L · list reverse L · fresh node L
-                  guard arm                                                         choose, line: read expr ⟲
-               read with                                                            line, each: read expr ⟲ · field given · fresh node L
-                  field given                                                       line: field named L · read expr ⟲
-               read quota                                                           line, each: settings before fault L · read expr ⟲ · quota block · scopes around L
-                  quota block                                                       choose: read expr ⟲ · refused L
-               made tensor                                                          line: shape head · made sizes · made of L
-                  made sizes                                                        choose, line, each: read expr ⟲ · says L · rank made L
-               filled tensor                                                        line: shape head · made sizes · read expr ⟲ · made of L
-               agent read                                                           line: agent parts L · read expr ⟲ · agent state of · agent options read L · fresh node L · agent row sym L
-                  agent state of                                                    choose: read row
+read program                                                                                   line: function reader · texts asked L · read reached L
+   function reader                                                                             choose, line, fold: list type of L · form syms L · shared by module L · section trie put L · program trie L · read function · broken program L
+      read function                                                                            choose, line, each: clause vars L · no locals L · slots of row L · param places L · clauses of decl L · read clause · duplicates said L · decl spelled L · bundle notes L · number locals L · function of clauses L · arms merged L · held in L · says L · broken promise L · unread function L
+         read clause                                                                           choose, line: clause refused L · head items L · items of decl L · read patterns · read arm · sequence bound L · holes in L
+            read patterns                                                                      line: pattern list · binding of L
+               pattern list                                                                  line: bounds read L · read pattern ⟲
+                  read pattern ⟲                                                               line: pattern form L · pattern read
+                     pattern read                                                            choose, line: word pattern L · pattern run · pattern of row · read pattern ⟲ · literal pattern L · text pattern L · pattern list · list pattern L · says L · list whole L · tensor pattern
+                        pattern run                                                          choose, line: pieces L · dotted pattern · pattern in scope · pattern refused L · broken promise L
+                           dotted pattern                                                    choose, line, each: path of L · readings from L · pattern item L · run in error · dotted unread L · pattern reading · misled said L
+                              run in error                                                   line: pattern list · says L
+                              pattern reading                                                line, each: best reading L · pattern item L · templates of L · pattern lead
+                                 pattern lead                                                choose, line: pattern fills · lookup callee L · pattern callee L · ctor pattern L · pattern alone
+                                    pattern fills                                            line: bounds read L · fill pattern
+                                       fill pattern                                          choose, line: run item at L · read pattern ⟲ · declarations of L · stage said L · pattern callee L · item span L · pattern refused L · broken promise L · constructor bare L
+                                    pattern alone                                            choose, line: shape written L · tensor pattern · part alone
+                                       tensor pattern                                        line: size patterns L · shape head · tensor itself · shaped of L
+                                          shape head                                           line: stage said L · tensor head L
+                                          tensor itself                                      choose, line: read pattern ⟲ · named tensor L · says L · shape pattern ended L
+                                       part alone                                            choose, line: lone part L · word pattern L · read pattern ⟲ · run in error · constructor unknown L · part followed
+                                          part followed                                      choose, line: misplaced constructor L · run in error · part following L
+                           pattern in scope                                                  choose, line, each: readings from L · pattern item L · pattern alone · pattern reading
+                        pattern of row                                                       line: pieces piped · pattern piped
+                           pieces piped                                                        line: cut at marks L · pipe pieces L · signed numbers L
+                           pattern piped                                                     choose, line: join operators L · joint pattern L · pattern pieces · pattern refused L · pipe in pattern L
+                              pattern pieces                                                 line, fold: pattern piece
+                                 pattern piece                                               choose: pattern run · place of run L
+            read arm                                                                           line: read expr ⟲ · below pattern L
+               read expr ⟲                                                                     choose, line, each: literal L · read row · par lines in L · read par · read block · read options value · fresh node L · refused L · text built · read lambda · mask alone L · read along · read sub · env with locals L · block start L · read guards · read with · read quota · broken promise L · made tensor · filled tensor · agent named L · agent read
+                  read row                                                                   line: unformed L · sub named L · pieces piped · read piped
+                     read piped                                                              line, fold: read after pipe · read flat
+                        read after pipe                                                      choose, line: pipe form L · read into · bind in expression · fresh node L · read alternatives
+                           read into                                                         choose, line: piped to L · read flat · given by pipe L · refused L · piped often L
+                              read flat                                                      line: read pieces · join operators L · joint value L
+                                 read pieces                                                 each, fold: read piece · lead operand L
+                                    read piece                                               choose, each: read parts · held part L · lead operand L
+                                       read parts                                            line, each: classify L · masks taken · read run
+                                          masks taken                                        each: part masked
+                                             part masked                                     choose, line: mask of L · refused L · mask alone L · selector of L · part value · masked L · selected L
+                                                part value                                   choose: read expr ⟲
+                                          read run                                           line: settled L · part of run · suffixes ended L
+                                             part of run                                     choose, line: run starts L · typed suffix · part span L · says L · closed tie L · operands applied L · operands from · head segment ⟲
+                                                typed suffix                                   choose, line: width written L · width of · width suffix L · says L · broken promise L
+                                                   width of                                    line: stage said L · element type L
+                                                operands from                                choose: settled L · operand taken
+                                                   operand taken                             choose, line: run starts L · head segment ⟲
+                                                      head segment ⟲                           choose, line: part pieces L · dotted segment · chained · named segment
+                                                         dotted segment                      choose, line: path of L · dotted lead · segment refused L · part span L · misled said L
+                                                            dotted lead                      choose, line: readings from L · segment refused L · part span L · dotted unread L · best reading L · templates of L · read lead
+                                                               read lead                     choose, line: rest fill L · read rest call · read call · first value · value item L · segment refused L · part span L
+                                                                  read rest call             line, each: parts span L · parts placed L · lookup callee L · given fills L · read fill · operand trie L · operands from · rest operands L
+                                                                     read fill               line: fills under L · fill value
+                                                                        fill value           choose, line, each: part at L · first value · part span between L · named value L · fill items L · fresh node L · spans of L · refused L · broken promise L · declarations of L · called whole L · touching L · stage said L
+                                                                           first value       choose, line: local word L · word node · word reads L · read expr ⟲
+                                                                              word node      choose: word meant · reads held L · node by types L · meaning told L · env with locals L
+                                                                                 word meant  choose, line: fresh node L · env with locals L · local put L · read expr ⟲
+                                                                  read call                  each: parts span L · parts placed L · lookup callee L · read fill · operand trie L · called with L · first touching L
+                                                         chained                             choose: settled L · name taking
+                                                            name taking                      choose, line: path taken L · readings from L · subject in module · segment refused L · misled said L · subject in scope
+                                                               subject in module             choose, line: subject in scope · best reading L · templates of L · taken by name
+                                                                  subject in scope           choose, line: readings from L · subject unread L · best reading L · templates of L · taken by name
+                                                                     taken by name           choose: read lead
+                                                         named segment                       choose, line: module named by L · module segment · chained · segment refused L · part span L · misled said L · segment in scope
+                                                            module segment                   choose, line: module trie L · past module L · module lead · readings from L · segment refused L · part span L · misled said L
+                                                               module lead                   choose, line: other order L · templates of L · segment refused L · part span L · misled said L · best reading L · read lead
+                                                            segment in scope                 choose, line: readings from L · unseen segment · best reading L · part span L · templates of L · lead from scope
+                                                               unseen segment                choose, line: module named by L · module segment · segment refused L · part span L · misled said L · not imported · unnamed lead
+                                                                  not imported               choose, line: fullest L · readings from L · unnamed lead · segment refused L · part span L · arrives not L
+                                                                     unnamed lead            line: no reading L · part span L · templates of L · lead from scope
+                                                                        lead from scope      line: read lead
+                           bind in expression                                                choose, line: word item L · read into · refused L · word unpiped L
+                           read alternatives                                                 line, each: alternative arm · spread match L
+                              alternative arm                                                line, each: option pattern · named alike L · arm guarded · option scope L
+                                 option pattern                                                choose, line: says L · wild option L · wild bound L · option read
+                                    option read                                                choose, line: wild bound L · read pattern ⟲ · binding of L
+                                 arm guarded                                                 choose, line: read expr ⟲
+                  read par                                                                   line: valued lines L · par tuple
+                     par tuple                                                               line, each: fresh node L · line var L · read expr ⟲ · par binds L · line pat L
+                  read block                                                                 line: block apart L · read apart
+                     read apart                                                              choose: read statements ⟲ · read served
+                        read statements ⟲                                                      choose: read last · statement form L · read statement · refused L · broken promise L
+                           read last                                                         choose, line: reads nothing L · refused L · unread binding L · read bound · read expr ⟲
+                              read bound                                                     choose, line: assign form L · word bound · word given L · read expr ⟲ · read let · mutable bound · word node · word reads L · after write · field named L · then done L · element refused · element write
+                                 word bound                                                  choose, line: use of word L · element write · read expr ⟲ · after write · then done L · refused L · unread binding L · says L · rebound L · new name · value by types · local bound
+                                    element write                                            line: after write · written axes · read expr ⟲ · then done L
+                                       after write                                           choose: fresh node L · read statements ⟲
+                                       written axes                                          choose: read along · sub axes · says L · broken promise L · fresh node L
+                                          read along                                         line, each: read expr ⟲ · place axis
+                                             place axis                                      line, fold: args apart L · place read · given axis L
+                                                place read                                   choose, line: place selected L · bound letter L · letter given · read range · read expr ⟲
+                                                   letter given                              choose: read range · read expr ⟲ · fresh node L
+                                                      read range                             line: read expr ⟲
+                                          sub axes                                           choose, line, each: read expr ⟲ · letter axis L · read along
+                                    new name                                                 choose, line: local bound · fresh node L · read let
+                                       local bound                                           line: head told L · said by types L · word said L · after write · below word L · let given L
+                                       read let                                              line: fresh node L · writes before L · after write · below pattern L · let items · written places
+                                          let items                                            line: says L · parenthesized left L · let parts
+                                             let parts                                         choose, line: bounds read L · binding of L · let item · left pattern
+                                                let item                                       choose, line: left pattern
+                                                   left pattern                                line: literal left L · left taken
+                                                      left taken                               choose: read pattern ⟲
+                                          written places                                     choose, line, each: place write
+                                             place write                                     choose, line: written axes · says L · broken promise L · fresh node L
+                                    value by types                                           choose, line: lettered by types · writes by types L · fresh node L
+                                       lettered by types                                     choose: written axes · node by types L · value there L
+                                 mutable bound                                               choose, line: mutable gives L · element refused · says L · function hidden L · mutable checked L · read expr ⟲ · read statements ⟲ · below mutable L · said by types L · mutable settled L · fresh node L
+                                    element refused                                          line: read expr ⟲ · after write · fresh node L · says L · mutable written L
+                           read statement                                                    choose, line: read bound · done before · pipe form L
+                              done before                                                    choose, line: serving lines L · line writes · read expr ⟲ · read statements ⟲ · fresh node L
+                                 line writes                                                 line, each: place write · line target L · read statements ⟲ · par places said L · writes before L
+                        read served                                                          line, each: named lines L · line name L · pattern list · binding of L · served by lines · woven L · below pattern L
+                           served by lines                                                   line, each, fold: below statement · read expr ⟲ · read statements ⟲ · fresh node L · par binds L
+                              below statement                                                  choose, line: statement form L · below bound · pipe form L
+                                 below bound                                                   choose, line: assign form L · below word L · word given L · let items · below pattern L · below mutable L
+                  read options value                                                         line: read alternatives · fresh node L
+                  text built                                                                 choose, line, each: pieces only L · fresh node L · text of part
+                     text of part                                                            choose: fresh node L · read expr ⟲
+                  read lambda                                                                line, each: parameter list · lambda part L · read expr ⟲ · below pattern L · lambda node L
+                     parameter list                                                            line: bounds read L · binding of L · read parameter
+                        read parameter                                                         line: parameter checked L · read pattern ⟲
+                  read sub                                                                   choose, line: sub as name L · read row · sub axes · fresh node L
+                  read guards                                                                line, each: guard arm · ended guards L · fresh node L
+                     guard arm                                                               choose, line: read expr ⟲
+                  read with                                                                  line, each: read expr ⟲ · field given · fresh node L
+                     field given                                                             line: field named L · read expr ⟲
+                  read quota                                                                 line, each: settings before fault L · read expr ⟲ · quota block · scopes around L
+                     quota block                                                             choose: read expr ⟲ · refused L
+                  made tensor                                                                line: shape head · made sizes · made of L
+                     made sizes                                                              choose, line, each: read expr ⟲ · says L · rank made L
+                  filled tensor                                                              line: read expr ⟲ · shape head · made sizes · made of L
+                  agent read                                                                 line: agent parts L · agent row sym L · agent options read L · fresh node L · read expr ⟲ · agent state of
+                     agent state of                                                          choose: read row
+function reread                                                                                line: function reader · said now L
 ```
-The tree as built, drawn on 2026-12-27 by a script of the design session from the joins of
-`front/meaning/compose` in the text of the last tree written before the one build (127 joins): under each join, the
+The tree as built, drawn by a script of the design session from the joins of
+`front/meaning/compose`; first on 2026-12-27 (127 joins), and again on 2026-12-30 from the sources of 1.1.70.0
+(133 joins: a block parts its `||` lines from its statements once, `read block`, and the lines serve the whole
+of it, `read served`; `function reread` is a second entry, which the driver asks for the formatter). Under each join, the
 joins and leaves its body names, in the order met; a join drawn once stands where it is first
 called. The shapes are read from the forms of the body (clauses or alternatives: choose; `then`
 or `->`: line; `each` and its family: each; `fold`: fold) and say what the join uses: a join
 with several of them computes as it joins (K2), owed with that rule.
 
 **The knots.** Four, one for each tree the stage reads: `read expr` and `read pattern`, which S
-nests; `read block`, the statements of a block; and `head segment`, the run, which the parser
+nests; `read statements`, the statements of a block (until 1.1.70.0 the knot was `read block`, which
+now parts the lines of the block once and calls it); and `head segment`, the run, which the parser
 gives flat and in which this stage finds the nesting (a head whose last hole takes the rest
 holds segments). With the calls of the four taken away no join lies on a ring and none calls
 itself: counted on the text by the executor's graph and by a script of the design session, the
@@ -279,7 +288,7 @@ fn :: pick head [Item] Env => Out Head
 fn :: read call Head [Part] Env => Out NExpr
       read call h    parts  env =  fills of h each (f => read fill f parts env) -> gather -> give (ops => call of h ops)
 ```
-`read expr` and `read pattern` have one clause for each kind of S, none a catch-all. `read block` and
+`read expr` and `read pattern` have one clause for each kind of S, none a catch-all. `read statements` and
 `read patterns` hand the locals on from one statement or pattern to the next.
 
 ## 6. The leaves and their contracts
@@ -360,7 +369,6 @@ fn :: read call Head [Part] Env => Out NExpr
 | `read reached` (`reached`) | `RowsLined [FnRow] (FnRow => Out Saying NFn)` | The rows asked and those they reach, each read once by `read`, in the order of the rows (`Out Saying [NFn]`) | — |
 | `no reading` (`reader`) | `Item [Item] Int Trie Span SymNames` | The head where no reading starts: a first part that is a value or a local; a bare word is said, as a name not found (`Out Saying Lead`) | — |
 | `other order` (`reader`) | `Item [Item] Trie SymNames` | The names whose words are all in the segment from a word, in another order (design 10 §6) (`String`) | — |
-| `par written` (`reader`) | `SExpr` | The lines of `\|\|` a statement is, alone or as the one item of a row (`Maybe [SExpr]`) | — |
 | `mutable checked` (`reader`) | `String Span` | The word `mut` binds: said when it names nothing; true when it names a local (`Out Saying Bool`) | — |
 | `text pattern` (`reader`) | `Span [STextPart]` | A text where a pattern stands: the pattern of that text; a text with code in it matches no one value (`Out Saying NPat`) | — |
 | `list pattern` (`reader`) | `Span [NPat]` | The patterns of a list written whole (`[a, b]`), which is no pattern and is said where it is read: each a head, the empty list last, so that its names are bound as written and nothing after it is said (`NPat`) | — |
@@ -402,7 +410,6 @@ fn :: read call Head [Part] Env => Out NExpr
 | `mutable written` (`targets`) | `SExpr` | `Diag` | — |
 | `rebound` (`targets`) | `String Span` | A name bound twice (`Diag`) | — |
 | `field named` (`targets`) | `String Span Env` | The field of that name, by the readings of the scope from its word with one operand, its record; among several, stage 5 chooses by the type of the record (`Out Saying FieldRef`) | — |
-| `elements given` (`targets`) | `String Bool SExpr Env` | What a value given to a word that reads no local does. A word with letters writes the elements of the tensor of the word before its `_` when the value reads elements and that word reads a local (`a_i = a_i + b_i`; one that is no tensor is refused by its type, FR-COMP-031 AC-28); else it is a new name, as any other word (`Choice Giving`) | — |
 | `value there` (`targets`) | `Span Bool Axed NExpr NExpr` | `NExpr` | — |
 | `let given` (`targets`) | `SExpr Int (Choice Giving) NExpr NExpr` | `NExpr` | — |
 | `word said` (`targets`) | `SExpr String Span [SExpr] Giving` | What is said of a word given a value: a name bound already, and one that no line after it reads (`Maybe Meaning`) | — |
@@ -413,7 +420,6 @@ fn :: read call Head [Part] Env => Out NExpr
 | `writes by types` (`targets`) | `(Choice Giving)` | Whether the word writes the elements of a tensor, where the types decide it; none where it is known (`Maybe (Choice Bool)`) | — |
 | `meaning told` (`targets`) | `Span (Out Saying NExpr)` | One meaning of a word, read: the node and what reading it said, which waits there and is said when the types keep this meaning (`Meaning`) | — |
 | `misplaced constructor` (`paths`) | `SExpr Env` | The fault of a constructor that takes parts, written after a value (FR-COMP-014 point 1); none for anything else (`Maybe Diag`) | — |
-| `given names below` (`targets`) | `Locals String Int (Choice Giving)` | The locals the lines after `w = …` see (`Locals`) | — |
 | `args apart` (`forms`) | `SExpr [Span]` | A place with each `arg` before it taken off: where they stand, the last first, and the place after them. Each step takes one off (`[Span] SExpr`) | — |
 | `reads held` (`letters`) | `(Choice (Maybe Local)) String Locals` | What a word reads in each answer of the types, with the locals of that answer: where a local is held as a tensor, the word before the `_` names it (`held named`). It ends with the choice, each side of which is smaller (`Choice (Maybe Local, Locals)`) | — |
 | `operands applied` (`runs`) | `NExpr (Along NExpr) [Joined NExpr]` | A value given its operands, as one more operand of its run, whose parts go on where they end (`Along (Joined NExpr)`) | — |
@@ -424,6 +430,9 @@ fn :: read call Head [Part] Env => Out NExpr
 | `tensor head` (`sigs`) | the sight of the file, the variables, a place, a shape form of S | the tensor its name says and the type of its element, or nothing for a name in error | reads the sizes |
 | `record layouts` (`sigs`) | the rows, the signatures | each record type, by its number, with its constructor and its fields in order | — |
 | `unread sym` (`reached`) | the rows, the functions read, a symbol | whether it is a function written in a file, or a row carried by one, that is not among those read | reads it |
+| `block apart` (`lines`) | `[SExpr] Span Env` | The statements of a block with the `\|\|` lines taken out, and those lines, which serve the whole block wherever they stand (FR-COMP-003). Where a line writes an element, the write stays in its place, after the statements before it: the value alone is a line. A last group that gives the tuple of its values is the value of the block, and stays. Lines that serve nothing are said (`Out Saying BlockRead`) | reads a value |
+| `serving lines` (`lines`) | `SExpr Env` | The lines a statement is, which serve what is read after them (`Maybe [ParLine]`) | — |
+| `valued lines` (`lines`) | `[SExpr] Span Env` | Lines with nothing after them, which give the tuple of their values; that they name one no code reads is said (`Out Saying [ParLine]`) | reads a value |
 
 **Operations of types that a join asks** (2026-12-27). Each had a row here while its file held leaves too; the file is one of types now (09 §9), so its contract is its header in the code. What each takes and gives, as the row said it:
 - `word pattern` (front/meaning/piecing): takes the locals; a word and its place; gives the locals with it bound, and the pattern; a diagnostic if this pattern already bound it.

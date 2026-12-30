@@ -48,10 +48,10 @@ All the marks are one value with one `join`, so there is one loop for them, not 
 ## 4. The tree
 No knot. `L` marks a leaf.
 ```
-check program                          line: functions signed L → beside, joined by flat: declaration rules L · opaque rules L · clauseless rules L · tensor faults L · arch faults L · text faults L · thread faults L · each function: function faults → faults (Out Facts)   (with catalog of L, program facts L, naming of L, local written L, source shown L)
+check program                          line: functions signed L → beside, joined by flat: declaration rules L · opaque rules L · clauseless rules L · tensor faults L · arch faults L · text faults L · thread faults L · line faults L · each function: function faults → faults (Out Facts)   (with catalog of L, program facts L, naming of L, local written L, source shown L; program facts is given function asks L, and line faults is given line places L, which it asks for each function it judges; stage 7 asks line places L again for each function it lowers, and nothing keeps the places between the two)
 └─ function faults                     beside, joined by flat: match faults L · idle lines L · untold lines L
 
-strict program  (its own entry: it reads S)     each file of own trees L (10): strict faults L → flat
+strict program  (its own entry: it reads S, and N for the depth of a call)     each file of own trees L (10): strict faults L; each function of own functions L: deep calls L → flat
 
 strict values  (its own entry: it reads T and the facts)     each function of own functions L: dropped values L → flat
 ```
@@ -133,6 +133,10 @@ The `||` lines are the language saying what the design says: these do not depend
 | `thread faults` (`safety`) | the rows, the signatures, every function with its flows settled, the functions to say of | two lines of a `Par` with no path between them that reach one mutable place, one writing it, and the locals of a cycle; a function handed to a thread that takes or captured a value of a mutable type (FR-COMP-037); each use of a local after it was sent, pointing at the send (after a `Match`, what any arm sent is sent) | orders the lines for running (lowering does); lists the built-ins that cross: their row says |
 | `strict faults` (`strictness`) | the marks, a file of S | the strict rules of that file: its signatures, and the bodies of the clauses of each function | parses again; reads tokens or text |
 | `own functions` (`strictness`) | the files loaded, the functions | the functions of the files that no library brought | — |
+| `deep calls` (`strictness`) | the rows, the function as a diagnostic says it, a function of N | a diagnostic for each line of calls three deep inside a call, at the first call that has them (FR-COMP-051); an operand a pipe gave adds no level (`nfn_piped`) | says one line of calls twice |
+| `line places` (`placing`) | the rows, the facts, a function of T | for each node, the `\|\|` lines computed before it, and those the code after it may still need (05, the place of each `\|\|` line) | computes a line on a way that does not use it |
+| `line faults` (`meetings`) | the rows, the facts, how a function is said, the places of the lines of a function, the functions | what is wrong in their `\|\|` lines (05, the refusals), and in the calls that give a function to one whose lines ask something of it | places a line |
+| `function asks` (`meetings`) | the surroundings of a function: the rows, the facts so far, the function | what it asks of the functions it is given: what its own `\|\|` lines ask of them, and what the functions it hands them on to ask | says a fault |
 | `step waits` (`marks`) | the graph of calls, the facts of the rows, a function of T | for each node that makes an agent, whether its step may wait: the marks of the nodes of the step, joined | sets a mark |
 
 **Operations of types that a join asks** (2026-12-27). Each had a row here while its file held leaves too; the file is one of types now (09 §9), so its contract is its header in the code. What each takes and gives, as the row said it:

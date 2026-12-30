@@ -108,7 +108,7 @@ to words                                 line: lay env L, asked alone, value ent
       ├─ Ret: operand of L
       └─ TailCall, Stop: tail words L · stop words L
 
-laid out                                 line: ctor facts L · runtime entries L → to words
+laid out                                 line: one for each code L (13) → to words, given ctor facts L · runtime entries L · main of L (13)
 values ir                                line: ctor facts L → values text L
 laid faults                              each function: (each of laid parts L: verify l L → l faults L) · (elements astray L → l faults L), joined by flat
 laid text                                line: each function: homed, with no register offered → words text L
@@ -121,7 +121,7 @@ housed  (asked by stage 10, first for each function)   line: written for L → c
 machine code  (the pure generators)      choose on the processor: coded program, with its encoder
 └─ coded program                         line: each function: function code → code held L → program object L
    └─ function code                      line: housed → faults of homes · native items → items assembled L
-      ├─ faults of homes                 line: encoder files L → housing faults L · walk faults L
+      ├─ faults of homes                 line: encoder files L → housing faults L
       └─ native items                    line: frame held L → selected fn L
 native text  (the dump of stage 10)      each function: housed → native items → items shown L
 
@@ -246,7 +246,7 @@ trees). The trees and the code are held together by the names, compared in the g
 | `way ended` | a case tested, its body laid | the case whole, and the next free slot | — |
 | `choice closed` | the choice, its ways, the words of the rest | each way an `If` inside the one before | lays a body |
 | `no way words` | the next free slot | a trap: M says the cases cover every value | — |
-| `program words` | the functions, the entries of those reached as values | the program of L with its pool | changes a function |
+| `program words` | the functions, the entries of those reached as values, the function the program starts at when it has one, as its symbol | the program of L with its pool, the start by its name in L | changes a function |
 | `functions joined` (`back/lir/together`) | those names, the functions as laid | the functions in their order, each named one standing at the call that comes to it and not on its own | reads the form of a name; changes a function that calls none of them |
 | `read once` | a function of L | each `Fixed` load in a `Repeat`, from a `Ptr` slot the `Repeat` does not set, before the `Repeat` (16, R14) | moves a load whose slot is set inside; asks the target |
 | `parsed elf object` (`back/out/relocatable`) | the bytes of a relocatable file | its `Object`; no value, with why, when it does not read | computes an address |
@@ -258,7 +258,6 @@ trees). The trees and the code are held together by the names, compared in the g
 | `program object` | that section, the pool | the `Object` of the program: two sections, their names, their references | computes an address |
 | `whole told` (`back/gen/llvm`) | the entries, the target, the program of L | what every module of the program is written against: how lanes cross each function, the variants of each, what each symbol is declared as | writes a function |
 | `web function` (`back/gen/wasm32`) | the names of the module, the entries, a function whose slots have homes | its body with its type; no value, with why, when it has none | chooses a place |
-| `start part` (`back/gen/cutting`) | nothing | the number of the part that holds the start: 0 | — |
 | `whose fault` (`back/out/link`) | whose an object is, a fault of it | the fault told: an internal one of the runtime, or one of the tool | reads the bytes |
 | `program parts` | the functions of L | them in parts, callees first, a group that calls itself whole; numbers the parts from 1, the start is 0 | knows how many processors there are |
 | `written for` (`back/lir/expansion`) | a generator, a function | the function as that generator reads it: its lanes as it holds them, the operations on whole numbers of a width as words where it has none | gives a slot a home |
@@ -271,7 +270,6 @@ trees). The trees and the code are held together by the names, compared in the g
 | `loops stay` (`back/gen/llvm`) | the module as a whole, a function of L | whether it is written as one function: it is for a variant, a version, a target with no versions, and a function with no loop over the elements of tensors; else each loop that can run as a function of its own is taken out (FR-COMP-031 point 8) | takes a loop out. (It stands before `housed`: the homes number the slots again, so with the loops taken after them the text of stage 10 would change.) |
 | `loops apart` (`back/lir/hoisting`) | a function of L | it, and the functions made of its loops that can run as functions of their own; a loop that returns, or leaves a block around it, keeps its function | gives a slot a home |
 | `housing faults` (`back/lir/occupied`) | the entries, the files of registers offered, a function whose slots have homes | what its homes break, a text each: a slot with no home, a register the target does not offer, a slot read from a register that does not hold it | repairs; reads a span |
-| `walk faults` (`back/lir/homes`) | the entries, a function whose slots have homes | what the pass that gave the homes asks of itself, a text each: that the walk of the spans met as many statements as were weighed | repairs |
 | `encoder files` (`back/gen/encoding`) | an encoder | the files of registers it gives slots | — |
 | `ll module` | the functions of one part in linear form | IR as a value: a slot is an `alloca`, a statement its instructions | writes text |
 | `module written` | a module of IR | its text, the choices the start is to make, and what of it has no form | reads its own text back |

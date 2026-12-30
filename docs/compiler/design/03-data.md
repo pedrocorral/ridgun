@@ -156,7 +156,19 @@ The shape of N with `ty: Type` on every node and pattern, and these differences:
 
 ## 7. M — functions in normal form (`middle/lower/mir`)
 ```
-type MFn   = sym: Sym, params: [MVar], result: MType, body: MBody, vars: Table MVarInfo, known: [Known]
+type MFn   = sym: Sym, params: [MVar], result: MType, body: MBody, vars: Table MVarInfo, known: [Known],
+             operation: Bool, set: Maybe [FeatureMask]
+             -- `operation`: the portable definition or a variant of an `arch` function
+             -- (FR-COMP-034 point 11), whose code is group code; a lambda inside one is not.
+             -- `set`: the set of features of the processor its code is written for (16, R18):
+             -- that of a copy made for a set, given where the copy is made and kept by every
+             -- function made of it; none for the rest. The passes, the driver and the back end
+             -- read the field, and the name of a copy is made from it where names are made.
+             -- Until 1.1.70.0 the set stood in the name alone and was read there: the pass that
+             -- makes one function of those of one code (`alike`) sets names aside, so it made one
+             -- of the copies of a round for two sets, and a program ran instructions the
+             -- processor had not said it has (FINDINGS E1107). `alike` compares the function
+             -- whole but for its name; it lists no fields, so one added later is compared too.
 type Known = StaysWord MVar | PlaceInside MVar Int SizeAsked | SumStaysWord MVar MVar
            | TwoBlocks MPlace MPlace
              -- what a test before the function asked of its parameters that move by one (16, R19):
@@ -436,7 +448,8 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
 
 ## 8. L — machine words (`back/lir/lir`)
 ```
-type LFn   = name: LinkName, params: Int, slots: Int, homes: [Home], body: [LStmt]
+type LFn   = name: LinkName, params: Int, slots: Int, homes: [Home], body: [LStmt], set: Maybe [FeatureMask]
+             -- `set`: that of the `MFn` it was laid from (§7), kept by every function made of it.
 type Home  = InReg RegKind Int | InFrame Int | SavedIn Int -- one for each slot (07, the home of a slot)
              -- `SavedIn`: a word of the frame that is the home of no value of the program: a call
              -- keeps in it what a register holds across it. The home says it, so the verifier can
