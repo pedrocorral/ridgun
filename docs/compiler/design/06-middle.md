@@ -264,6 +264,43 @@ type MLoop = space: [MAtom]                    -- the size of each index
   becomes a `Loop` in the copy made for the kind (16, R17), not before.
 - **One table of scalar operations** (`ScalarOp`: what it takes, what it gives for each element kind).
   The verifier, the kind rules, the printer and each back end fold over it. Nobody restates it.
+- **Elements of any kind; operations on numbers** (decided 2026-12-30 by the design session, on
+  the form the executor proposed; the owner's rule is FR-COMP-047 point 9, that no right program
+  is refused for want of code; not built in 1.1.70.2). The kind of an element is data of each
+  read and of each output, and one of the kinds is a value with holders. A row of `ScalarOp` is
+  given numbers, as the table says, and a fold is a row of it; a read and an output are of any
+  kind. So a loop with no operation moves elements of any kind: the diagonal of a tensor of
+  values, its axes in another order, a part of it written where it lies. One rule says what an
+  element with holders asks, and stage 9 writes it from the kind, as it does for a tensor of
+  copies of a value (`MadeCopies`, 03 §7) and for one element written (`value written at`):
+  - **A tensor holds one holder of each of its elements.** An element read in a loop is lent by
+    its tensor; the output that stores it gains a holder of it before the store.
+  - **A place holds a value or is not set, and the output says which.** A new tensor that folds
+    nothing is not set, each place written once: the store alone. The block of a tensor read for
+    the last time (`Renew`) and a tensor written where it lies (`Into`) hold a value at every
+    place: the one that was there is read before the store and let go after it, in that order,
+    since the value stored may be the one that was there or a part of it.
+  - **A tensor made apart is a whole tensor.** Where the guard of an `Into` makes the tensor
+    apart, it is made as the runtime copies a tensor of values, every element with a holder of
+    its own, and never as a block with nothing set. So the line above has no exception, and the
+    elements the loop does not write are there.
+  - The type of the element, which says how a holder of it is counted, is read from the type
+    of the tensor in M and is no field of the loop. A kind of values has no lanes: that is a
+    datum of the kind in the table the selection reads, not a condition on the loop.
+  The verifier: every argument of a `StepOp` and of a fold is of a number kind; no kind is a
+  variable after the copies made for a kind. Stage 8 counts the tensor as one value and does not
+  see its elements; the test of this rule is therefore of the memory when the program ends (as
+  many blocks freed as made), for each form of output, on the three targets. Cost: one gain for
+  each element stored and one letting go for each place that held a value, in proportion to the
+  elements. *Not chosen*: a check that refuses these forms (the state until this day: the code
+  was missing, and the lowering had an internal error behind the check); gains and lettings go
+  as statements of M inside a loop (the counts of stage 8 are over variables of a function, and
+  an element is none: a second home for the count of an element, which stage 9 already has);
+  a tensor made apart as an empty block filled before the loop (two forms of one tensor, and a
+  place that is neither set nor not). *Owed, a rule of 16 and not this one*: where the tensor
+  read has one holder and is read for the last time, its elements are taken and not copied, no
+  count changes, and its block is freed with its parts kept, as a block of a constructor whose
+  parts are taken is (R21).
 - **An index the result lacks is folded.** The place of `out` names the indices of the space it
   uses. An index of the space that the place lacks is folded by a `ReduceOp`: the element of
   `out` starts at the value that leaves the operation as it is (0 for a sum), and each place of

@@ -149,8 +149,12 @@ rule of the trees (F7); of the other types it is held by review until the lint r
     code (FR-COMP-043 AC-3);
   - a built-in the target lacks (`net …` on wasm32): the program builds, and stops where it
     calls it, as every other built-in a target lacks does (FR-COMP-026 point 7).
-  The design of each that asks one (the tensors of values first) is owed by the design session
-  before its code.
+  The design of each that asks one is owed by the design session before its code; the loops
+  over tensors of values have theirs (06, *Elements of any kind*). Two of the list wait for a
+  word that is not the design's: a graphics tensor of values, which FR-COMP-018 point 2 still
+  refuses, and the product `@` over a tensor of values, since no value that is not a number has
+  `*` or `+` and the language must first say what they are. Both went to the requirements
+  session.
   **One stop stays, and is a fault of the program**: a program that does not fit its target
   (data known at the build past what wasm32 addresses, 65 536 pages of 64 KiB). No code builds
   it. The build stops with a `Diag` that says what does not fit, its size and the target, and
