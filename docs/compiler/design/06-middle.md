@@ -394,12 +394,16 @@ type MLoop = space: [MAtom]                    -- the size of each index
   - *The bound is of one group in registers and is no rule of a turn.* A turn of `by g` over
     rows of n lanes is a group of g times n lanes as any other: within the bound in registers,
     past it a tensor. So no variant is left out for the size of its turn, and what a variant
-    does on rows of many lanes does not change. What is asked of a turn is its cost: what the
-    compiler writes for a turn is in proportion to what the source writes and never to g times
-    n. A step of a turn that is one statement for each lane is written as a loop past the bound,
-    as an operator on elements is. A `by` of any size is then the program's own choice of
-    memory, as a tensor of that size is. *Not chosen*: a variant not run when its turn passes
-    the bound (it changes what present programs do, for a bound that is about registers).
+    does on rows of many lanes does not change. Its cost, said as it is (the executor's
+    reading of middle/opt/turns, 2026-12-30): a turn is written out for its rows, one
+    statement a row for each read, write, counter and operation on words of the round, and one
+    position a lane for each pick, so a turn costs g times what a row costs. g is a number the
+    program writes, and every g builds and runs, 3 and 5 as well as 8 and 16. *Owed, a row of
+    FINDINGS with the growth measured at two sizes of g, and not this version*: a turn past
+    the bound written over its rows by loops, so that what the build writes does not grow
+    with g. *Not chosen*: a variant not run when its turn passes the bound (it changes what
+    present programs do, for a bound that is about registers); the second form now (a second
+    form of every kind of statement of a turn, for a g no processor has).
   *Not chosen*: 64 kept as a rule of the language with its reason unsaid; a second way to hold
   a large group; a variant with no form left out in silence for the portable definition (a
   misspelt width would build and run slower with no word).
