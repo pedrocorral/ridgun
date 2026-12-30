@@ -123,6 +123,24 @@ rule of the trees (F7); of the other types it is held by review until the lint r
   point 11, commit 1f64d448. Until then this rule said "each component until nothing changes",
   and `settle over` gave every node of a component again at each round: on a ring of n
   functions where a fact moves one function a round, n times n.)
+  **Every place that repeats, read in the code** (the executor, tree of 1.1.70.3, 2026-12-30;
+  not run). Within the rule: `closure from` (each node once); `settle over` for what is taken,
+  the flows and the marks (a row it reads grew); `settle all` for the locals of a body (a local
+  it reads holds more; until that day every node of the body at each round); `open all` (its
+  body changed, or one it names gained a slot or may be opened); the solving of stage 5 (an
+  unknown it waits for was told). Against it, two, each a fault with its row and its shape of
+  growth, and each with the form it is repaired by (the design session's):
+  - *What stage 5 does when nothing else acts* (the flow of types, the defaults, the last
+    settling) tries every constraint still held, each time: h held and freed one by one cost h
+    times h. The form: a default and a flow are the telling of an unknown, as any other, and
+    wake the constraints that wait for that unknown and no other. The list of who waits for
+    what is the one the solving already keeps (05, *The solution*); no second one.
+  - *The identities of stage 8* read the whole body again at each round that made it shorter:
+    a chain of k gains, each seen only after the one before, costs the body times k. The form:
+    a list of the statements due, all of them at first; a statement rewritten puts due the
+    statements that read what it gives and the one it reads from, and no other. So a
+    statement is read once and once more for each change of what it reads.
+  Neither is in 1.1.70.3; both are of the series, after the fixed point over the functions.
 - **A5. A limit is derived, and reaching it is said.** A limit (20 parameters, 64 elements, 150
   statements, the memory of the machine) is computed from the thing it protects. Reaching it
   leaves the optimisation out: the general code is written, and `ridgunc steps` names the limit
