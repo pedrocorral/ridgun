@@ -93,6 +93,17 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
   when the type has a `mut` field: a write tells the two apart (FR-COMP-037), so it is a new value.
 - A list written before a list written before `xs` is one list written before `xs`.
 - A `Let` whose variable nobody reads and whose right side cannot act is removed.
+- An operation on whole numbers of a word that needs no statement is its value. The operand,
+  when the other is the number that changes nothing for that operation on that side: 0 on either
+  side of `+`, `or`, `xor`; 0 after `-` and after a shift or a turn; 1 on either side of `*`; 1
+  after `/`; -1 on either side of `and`. The number that decides, where one does: 0 for `*` and
+  `and`, -1 for `or`. The number two numbers give, as the processor gives it. Never of a real
+  number (`x + 0.0` is not `x` when `x` is -0.0) and never of a tensor. `0 - x`, `1 / x` and a
+  shift of 0 by `x` stay operations. One function says it, and the lowering of regions asks that
+  one for its own operations. Without it the work after a call (`r + 0`, or what opening a
+  function with a known 0 leaves) stays, and the call before it holds a frame. (Said 2026-12-30
+  by the design session on the executor's finding, FINDINGS E1180; not built in 1.1.70.1, where
+  only an operation on two numbers was worked out.)
 - A block that only gives its parameter back is no block: a jump to it is the return of what the
   jump hands it, and a call of a function of the program or of a function value whose value that
   return gives, with nothing between, is a call in tail position. It is asked of every such block

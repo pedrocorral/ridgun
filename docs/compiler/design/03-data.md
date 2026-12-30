@@ -176,7 +176,10 @@ type NPat     = at: Span, is: Wild | Bind Local | PLit Literal | Ctor Callee [NP
 - **What a check asks about a name is data of the tree** (decided 2026-12-30 by the design
   session; not built in 1.1.70.1). A binder whose word has the shape of a subscript, and whose
   word before the `_` is a local in scope, has that local kept beside the tree by its own number,
-  as its place is: stage 4 knows the scope and writes it. The check of FR-COMP-031 point 16
+  as its place is, with how many characters of its own word stand before the `_`: stage 4 knows
+  the scope and writes both. The count is the cut of S as a number: by it the check says the word
+  of the tensor (`b`, of a local written `b_h`) and tells a word that is whole from one that is
+  the part before the letters of another. The check of FR-COMP-031 point 16
   (stage 6) asks the type of that local and says its fault; it keeps no scope by text and cuts no
   word. The words of its message are read from the places, at the edge. Up to 1.1.70.1 that check
   cuts the name of each local and keeps a scope of its own by text.
