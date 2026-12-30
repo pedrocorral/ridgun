@@ -190,8 +190,8 @@ not stored by a key.
   of a mutable type, one that holds a `mut` field at any depth, nor a function that captured
   one (FR-COMP-037 point 4): a `Diag` at
   the value of the line. Nothing else of two lines is said here. What two lines do to one place
-  (a tensor written in place, the outside) is judged by `meetings`, on the paths of the code and
-  by the first use of each (below, the refusals). (Corrected 2026-12-30 on a reading of the
+  (a tensor written in place, the outside) is judged by `meetings`, over the whole code the
+  lines serve (below, the refusals). (Corrected 2026-12-30 on a reading of the
   requirements session. This text still said the rule from before 1.1.70.0: two binds with no
   path between them conflict when both reach one mutable place and one writes it. That rule
   refuses two lines used in two arms of one choice, which never run in one run of the code. The
@@ -205,7 +205,7 @@ not stored by a key.
 
 The module is `placing` and not `places`: a function may not begin with the name of a module it
 imports (ADR-0028). Beside it stand `reaching` (how the code of one function is read, given the
-marks) and `meetings` (the walk of the lines and the refusals).
+marks) and `meetings` (the refusals).
 
 From 1.1.70.0 a `||` line is a value with no fixed moment: it is computed once at most, between
 the start of the code it serves and its first use, and not on a path that does not use it. No
@@ -241,31 +241,50 @@ function given as a parameter does, the mutable places of `safety`) and with wha
 built-in says it reaches: nothing, a read of the outside, a change of the outside, a change of
 what it is given. All these are the marks of this stage and the rows of the registry: no second
 set of facts answers "does this call write".
-1. Between the start of the code the bind serves and its first use, on a path to that use,
-   something evaluated changes what the bind reads, or reads or changes what the bind changes.
-   Two things the marks cannot tell apart are one thing, and everything outside the program is
-   one thing. Two reads of the outside change nothing, so they are no conflict.
-2. The same, where what is evaluated in that stretch is another bind and neither uses the other:
-   the two have no order. Two binds that act and are first used on one path are this case, for
-   the outside is one thing. A bind the line uses, or one that uses it, has its order with it and
-   is no conflict; two binds first used on ways that never meet in one run are none either.
+1. Anything in the code the bind serves, other than its own value, changes what the bind reads,
+   or reads or changes what the bind changes: before its first use or after it, on a path to a
+   use or on none. Another bind of that code is such a thing, whether one uses the other or
+   not. What a call changes is what the marks say of the function called, which hold for all
+   it calls to any depth (*Marks*, above). Two things the marks cannot tell apart are one
+   thing, and everything outside the program is one thing: so a bind that acts is refused
+   where anything else in its code reads or changes the outside, and two binds that act are
+   both refused. Two reads of the outside change nothing, so they are no conflict.
 
-   **The stretch ends at the first use, never at the place** (FR-COMP-003 point 3: "in that
-   stretch and on every path"). The place of a bind may come before its first use: a bind that
-   every path from the place of another reads is computed with it (above). With `|| sum of t ->
-   s`, `|| norm of t -> n`, then `write s`, a store into `t`, and `write (s + n)`, `n` is placed
-   with `s`, before the store; the store stands before the first use of `n`, so `n` is refused
-   as a `||` line. A bind that passes is the same program at every moment of its stretch, so any
-   place in it is right. Where a line is computed is a choice of speed, and a choice of speed
-   never decides what is refused nor which value comes out. (Corrected 2026-12-30 on a reading of
-   the requirements session: this text said "before a place of the bind", by which the example
-   builds and `n` is computed from `t` before the store. `meetings` has asked by the first use
-   since 1.1.70.0.)
-3. The code has one `||` line and no other, and its place is the start of that code: there is
+   **No path, no order and no moment is asked** (the owner, 2026-12-30: FR-COMP-003 point 3 with
+   AC2d and AC2e, FR-COMP-037 point 6; not built in 1.1.70.2). A `||` line touches nothing that
+   can change while the code it serves runs. That code is the whole function for a line at the
+   column of its body, and the alternative or the expression for a line under one (the reading
+   of "la función" by the requirements session, by which AC2g builds): in T, the body of its
+   `Par` with the values of the other binds. So the refusal is a fact of sets, and nothing of
+   it is a walk in the order the code runs:
+   - what a piece of code touches is the sum of what its nodes touch (a store, the marks of a
+     call, the row of a built-in): a table by thing of how many nodes read it and how many
+     change it. One walk from the leaves makes the table of each `Par`, the smaller table put
+     into the larger (01 A8);
+   - a bind is asked with what its own value touches: of each thing it reads, whether the table
+     of its code, less its own, has a change; of each thing it changes, whether that has a read
+     or a change. So all the binds of a function cost what they touch, within n log n. A thing
+     that may be one with others is asked against those too, as before.
+   With `|| sum of t -> s`, `|| norm of t -> n`, then `write s`, a store into `t`, and `write
+   (s + n)`, both lines are refused: the code stores into what they read. The place of a bind
+   (above) stays a choice of speed between the start of its code and its first use; it never
+   decided a value, and now nothing near it decides a refusal either.
+
+   This replaces the rule of 2026-12-29, the stretch up to the first use, which this text said
+   until today (as "before a place of the bind" up to a2de144b, then by the first use), and
+   the refusal of two binds that act and are first used on one path, which is now a case of
+   this one. Under that rule a program built or not by the order of its lines. As built up to
+   1.1.70.2 `meetings` walks the code in the order it runs, keeps for each thing who changed it
+   last and who read it since, and joins the ways of a choice: the rule asks none of that any
+   more. What a node touches (`reaching`), which things may be one, and what is asked of a
+   function given as a parameter stay as they are. Not chosen (the owner): the stretch up to
+   the first use. Not read: whether the `Par` of the lines at the column of a body holds the
+   whole body in T when plain lines stand before them in the text; the rule needs that it does.
+2. The code has one `||` line and no other, and its place is the start of that code: there is
    nothing to choose (FR-COMP-003 AC2f). A chain of several lines is not this case.
-4. A bind acts and nothing uses its value: it has no place, so it would never act.
+3. A bind acts and nothing uses its value: it has no place, so it would never act.
 Each is a `Diag` at the line, which says to write it as a plain line.
-Whether a message to an agent (a send, an ask, a wait) counts for refusals 1 and 2 is the
+Whether a message to an agent (a send, an ask, a wait) counts for refusal 1 is the
 language and is open with the owner (asked 2026-12-29). Until their word it does not count, as
 before 1.1.70.0.
 
@@ -294,8 +313,7 @@ several parts reads on every path (`lines first`), those and all read from there
 line is placed (`lines here`), the first of two sets to find those in both (`both set`), and
 it makes a list of lines for each choice (`lines grown`). That is nodes × lines of a group, a
 square for a function with many `||` lines, and no case at two sizes (point 12) covers this
-check. `meetings` walks the code once in the order it runs and joins the ways of a choice at
-the cost of what the ways did; its cost was not read further.
+check. The cost of the refusals is said with refusal 1, below.
 
 **Not chosen:** a step from T to T that moves each bind to its place before the lowering. It makes
 two forms of T, placed and not placed, that no type tells apart. A mark "computed or not" tested
