@@ -131,10 +131,25 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
       threads as it has lines, and only threads that are free.
     - **A `||` value that not every path needs is computed only on the paths that use it**, and
       once at most. Its code stands at the last place that every one of its uses passes through;
-      where its uses are in separate alternatives, its code is in each of them. The program makes
-      no test to know whether the value was computed, and keeps nothing to compute it later. So
-      a function with its values below as `||` lines costs what the same function costs with
-      each value written by hand inside the alternative that uses it.
+      where its uses are in separate alternatives, its code is in each of them. Several ways
+      can meet at one place. If all of them computed the value, or none did, the code knows it
+      and asks nothing. If they differ, the general code keeps one mark per value, computed or
+      not, and asks it at the use (2026-12-30, the owner).
+    - **Code written once for each way is an optimization.** It is a copy for each set of values
+      computed, with no mark. It is written only when these rules hold:
+      1. The marks cost more than 5 % of the cheapest path that asks them.
+      2. All the copies together, with the code that repeats around them, fit in the
+         instruction cache of the target, so the processor does not undo the gain. On a target
+         whose cache is not known, a prudent size is used.
+      3. A function that calls itself, directly or through others, gets the copies even under
+         5 %, always under rule 2. So does any code that runs inside such a repetition.
+
+      The compiler counts the copies before it writes any. A cost it cannot know (a call of
+      variable work) counts as large, so it asks for no copy. A better estimate comes after
+      1.2.0.
+    - So a function with its values below as `||` lines and its alternatives at the end costs
+      what the same function costs with each value written by hand inside the alternative that
+      uses it. After those alternatives there is no place where ways meet, so there is no mark.
     - This comes from the grouping and from where each value is used, which are one rule for
       every `||` form. No test on the shape of the lines gives it (point 8, point 10).
 
@@ -249,6 +264,30 @@ join or a result of several values, are the design's choice (design 07 and 16, "
 review does not report the absence of a loop in M as a fault of the design.
 
 ## History
+- 2026-12-30, point 17, a mark where ways meet. The old rule (no test, nothing kept) wrote the
+  code after a place where ways meet once for each set of values the ways computed. Each value
+  computed on one way and read again later doubled that code: 3 such values gave 8 copies, 20
+  gave a million. The compiler grew with no warning, and its time and the size of the program
+  grew with it.
+
+  A mark costs about one cycle where it is asked. On a path that computes nothing, that is up to
+  20 % of the path. Where the values cost 100 cycles or more, it is under 2 %.
+
+  The owner decided: "escribir codigo optimizado por trayectoria de ejecucion (aka hardcodear),
+  debe utilizarse bajo las siguientes reglas: 1. El coste es mayor del 5% (lentitud sin
+  optimización) 2. El tamaño de la función y la cache de la arquitectura donde se ejecutará no
+  contrarrestan el efecto. [...] 3. En funciones recursivas donde es probable que se llamen a si
+  mismas (directa o indirectamente) muchas veces, es altamente recomendable independientemente
+  de la regla 1, y respetando siempre la regla 2". The owner accepted the details: no mark where
+  the answer is known, rule 1 against the cheapest path, all copies counted together before any
+  is written, and rule 3 for code inside a repetition. The owner: "Coste desconocido, por ahora
+  vale, lo pondremos como mejora tras las 1.2.0."
+
+  Not chosen:
+  - Copies always: they grow ×2 per value.
+  - Marks always: up to 20 % on short paths.
+  - Computing the value on every way: a value that stops the program would stop paths that do
+    not use it (AC-16).
 - 2026-12-30, Out of scope, a loop in M. A review counted the absence of a loop in M as a fault of
   the design, and it was not one. The owner: "documenta bien que es una OPTIMIZACIÓN, no una
   necesidad de diseño". GHC gives three reasons for its recursive join points (Maurer, Downen,
