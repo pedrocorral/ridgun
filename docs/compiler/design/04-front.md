@@ -143,9 +143,14 @@ the file a second time.
 1. Each `module ::` section makes a `KModule` symbol. Each declaration makes one `Sym` with its
    `words` (the template), kind, module and span; each constructor and field of a type makes one with
    its `owner`. The built-ins were put in the table first, from the registry.
-2. Two declarations of one template in one module are a `Diag` at the second, naming the first
-   (ADR-0031 rule 6) — except the kinds the language lets share a name (constructors shared by types,
-   FR-COMP-005; a field of two records), which stay as several symbols of one spelling.
+2. Two declarations of one type name in one module are a `Diag` at the second, naming the first
+   (ADR-0031 rule 6): the template of a type is its name, whole here. The kinds the language lets
+   share a name (constructors shared by types, FR-COMP-005; a field of two records) stay as several
+   symbols of one spelling. **Nothing is said here of two functions or two operators**: whether two
+   such declarations are one function, two functions of one name, or a fault is known only where
+   their types are read, 3d (decided 2026-12-30: FR-COMP-005 point 3, the owner; not built in 1.1.70.2). Until then 3b joined or refused them by their words with a hole
+   for each word of type (`declared key`), which is not their template: `fn :: tree of Box Int`
+   (one parameter) and `fn :: tree of Int Int` (two) were joined and refused.
 3. Clauses are attached to the signature item they follow (layout already nested them).
 
 **3c. Scopes.** For each file: `Scope = tiers: [Trie]`, in the order of ADR-0031 rule 1: the module's
@@ -164,6 +169,22 @@ Every row that is not a type enters the templates here, with the template of its
 once. It cannot enter at 3c: a template has a hole for each parameter, and how many parameters
 `fn :: tree of Out SFile` has depends on the parameters of `Out`, known only when 3d finds `Out`
 in the scope. A template made before would read `tree of x` as two holes (FINDINGS E97).
+**Which declarations are one function** is decided here and nowhere before (decided 2026-12-30: FR-COMP-005 point 3, the owner; not built in 1.1.70.2). Of the
+declarations of functions and operators of one module, by the template and the `Sig` each has now:
+- the same template and the same `Sig` (the same types in every place, the names of their variables
+  of type apart): one function. The later declaration gives its clauses to the first, and whether
+  they may be joined is told where their patterns are read (FR-COMP-005 point 3, merging; stage 4);
+- the same template and another type in one place at least: several functions of one name. Each is a
+  symbol, and the name gives them all (`Among`), as an operator of several types does and as a
+  constructor of several types does: one rule for every kind that may share;
+- another template: another name, as before. The same words with another number of parameters are
+  not decided by the owner (the same point of the requirement), and nothing here decides it: they
+  are two templates, and what the reading of a row says of two such templates stays what it is.
+One function says whether two `Sig` are the same, and the row of a symbol holds its `Sig`, so no
+key of text stands for a declaration. Not chosen: the comparison at 3b with the types as written
+(a type is read in one place, 3d; two spellings of one type would be two functions); a key of
+words and count of parameters with the types compared later (two homes for "is it the same
+function").
 
 **Cost:** linear in the size of the sources plus the edges of the import graph.
 **Replaces:** `ModCtx` and its 14 fields; the five collision tables; `"module.name"` keys; the alias
@@ -206,7 +227,8 @@ So the same symbol is also entered under its **subject form**: the first `Hole` 
    order of imports.
 4. **Resolve.** The words chosen are one name. It goes to its declaration by the tiers: the first
    tier that has the template gives the symbol; several symbols there give `Among` when their kind may
-   share, else a `Diag` (rule 4).
+   share, else a `Diag` (rule 4) Functions and operators of several types are such a
+   kind (3d); stage 5 chooses among them by the types (05, `Choose`).
 5. **One rule for the rest.** A segment is a head followed by the operands given to its value; the
    head is the reading from the first item with the most words. A value in first place with no name
    after it is the reading with zero words, so `f x y` with a local `f`, a lone value, and items left

@@ -73,6 +73,14 @@ A constraint is stored in `waiting` under the `Meta`s it needs, and tried again 
   the symbol on the node. None: a `Diag` listing the candidates and the types found. Several: wait.
   Operators are this constraint over the rows of the operator table (FR-COMP-030: every pair of types
   has a defined result or a stated error).
+  Functions of one name and several types are this constraint too (04, 3d; decided 2026-12-30: FR-COMP-005 point 3, the owner; not built in 1.1.70.2). In a function
+  written for any type its own variables of type are fixed, so three things can be true of the
+  candidates, and each has one answer:
+  - one fits with the variables fixed (a declaration for any type; the row of an operator that takes
+    any type): it is chosen now, as before this decision;
+  - none fits with the variables fixed, and one at least would fit for some types of the variables:
+    the call **waits for the copies** (below). It is no fault of the function;
+  - none would fit for any type: a `Diag` now, listing the candidates and the types found.
 - `HasField node fields record result` — when the record type is known, the field of that type.
 - `Member node have want` — the directed rule of ADR-0039. When `want` is a union and `have` is one of
   its members (through nested unions too): write `Inject member` on the node. When they are the same
@@ -256,6 +264,51 @@ and a constructor add no level and hide none.
 **Replaces:** `cover owner type` and the other guesses of a column's type; `cover captured`; the
 analyzer's two passes in source order, its types from text and its lists of call names; the cost tiers
 that nothing reads (removed); the second parse of strict mode.
+
+### Copies by type (the last step of stage 6; decided 2026-12-30: FR-COMP-005 point 3, the owner; not built in 1.1.70.2)
+A call chosen by the types is chosen when the program is built, never when it runs. In a function
+written for any type that means once for each type it is used with: the function gets **a copy for
+each list of types** its variables take, and the call is chosen in the copy.
+- **Which functions.** One that holds a call that waits; and one that calls such a function with
+  types that hold its own variables, to any depth: found once, over the components of the calls
+  (`common/graph`). Every other function is passed on as it is, and nothing changes for a program
+  with no call that waits.
+- **The data.** In T the callee of a call is chosen, or waits with the candidates left:
+  `Chosen Sym [Type] | Waits [Sym]` (03 §6). A copy is known by the function and the list of
+  types: asked twice, it is made once.
+- **The step.** From the functions that need no copy, each call of one that does asks for its copy
+  with the types of the call. The copy is the function with its variables replaced by those types;
+  each call that waited is tried again as `Choose` tries it, with the same function: one candidate
+  left is written on the node; none is a `Diag` at the call, which says the types and the chain of
+  calls that asked for the copy; several is the `Diag` of `Choose` that names them. A copy asks for
+  the copies its own calls need, until none is asked.
+- **It ends.** A function that asks for itself with the same types finds the copy made. One that
+  asks for itself with larger types each time has no last copy: when a copy of a function is asked
+  on the chain of a copy of the same function whose types it holds inside its own (a type holds
+  another inside when it is that type, or a part of it holds it, or it is the same constructor of
+  types and each part holds the part in its place), the build stops with a `Diag` at the call and
+  the chain. Every endless chain has such a pair (the tree theorem of Kruskal), so nothing is
+  bounded by a number.
+- **After it** no call waits and no function that held one is passed on without its copies: the
+  verifier of T says so, and stage 7 lowers the copies like any function. A function for any type
+  with a call that waits and no caller gets no code.
+- **What stage 6 found serves the copies.** A copy has the tree of its function, node for node:
+  only types and callees differ. So the facts of stage 6 (the place of each `||` line, the marks,
+  the cover) are read by the number of the node for every copy, and a fault of the function is
+  said once, of the function. That is why this step is the last of stage 6 and not the first.
+- **Cost.** As many copies as lists of types reach each function along the calls, each proportional
+  to its function (FR-COMP-047 point 11 counts copies so, as for the known functions of point 6).
+- Not chosen: the choice when the program runs, by a table or by a test of the value (the
+  requirement forbids it); a copy of every function for any type for each type (code for nothing:
+  such a function with no call that waits runs on any value as it does now); the copies in stage 8
+  beside those by kind (16 R17), on M (a call no declaration fits must be a `Diag` with its place,
+  and M has neither); classes of types, and a compiler that works out what a function for any
+  type needs of its types (the owner: not now).
+- Left as it is: the copies stage 8 makes by kind (R17) are a second way a function comes to have
+  copies. They are for speed and change no meaning; these change which function is called. Whether
+  one step can serve both is not looked at here.
+- Not looked at: what a library given as a shared object offers of a function that waits, which
+  has no code of its own.
 
 ## What stage 7 receives
 `Program T` and `Facts`. It never asks for the type of a name, the kind of a tensor "of this variable
