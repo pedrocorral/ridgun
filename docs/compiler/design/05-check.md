@@ -487,6 +487,22 @@ each list of types** its variables take, and the call is chosen in the copy.
   bounded by a number. This `Diag` is a fault of the program against the language and no
   limit of the compiler (01 A5; FR-COMP-047 point 9): the language chooses by types when the
   program is built, this program asks a choice for types without end, and no memory builds it.
+- **Sizes.** A size in the type of a copy can be one the program does not write: a group read at
+  another width has its size worked out (`group regrouped`, the one place that makes a new number;
+  read in the tree of 1.1.70.5, 2026-12-30), and with an operation on elements that widens each
+  one the size grows: `[U8 * 16]`, `[U64 * 16]`, `[U8 * 128]`, `[U8 * 1024]`. A function that asks
+  itself so has no two equal lists of types. So a size stands inside another when the two are
+  equal, or when both are over the greatest size the program writes, in a type or in an
+  expression (a tensor made with a number, a list written, a range with both ends written), and
+  the first is not larger than the second. That number is one fact of the program, found once,
+  and only for a program that has copies.
+  It ends: up to that number the sizes are finitely many, and over it a sequence without end of
+  whole numbers has one not larger than a later one; with the heads of the types, as above.
+  Over that number no declaration names either size, so nothing the program writes tells the
+  two copies apart.
+  What it can refuse and should not: a chain whose end rests on a size that grew being equal to
+  one worked out by regrouping a written one, both over every size written. No program known
+  does it; it is a row of FINDINGS, not hidden here.
 - **After it** no call waits and no function that held one is passed on without its copies: T has
   no way to say either, so no verifier has to refuse it.
 - **A function with a call that waits and that nobody calls** has no copy: it gets no code, and
@@ -502,9 +518,6 @@ each list of types** its variables take, and the call is chosen in the copy.
   at one time. The question of the endless chain reads, for a new copy, the copies of the same
   function above it and no other: what stands above a copy is kept by function, so a chain of n
   functions that each ask the next costs n and not n times n.
-  A size in the type of a copy is compared as the types are. Whether a size can be one the
-  program does not write, worked out from the sizes of the copy that asked, is not read yet; if
-  it can, sizes that grow have no equal pair and the question needs the order of the numbers.
 - *The first place of this step, the same day, was the last of stage 6*, so that what stage 6
   found served every copy by the number of the node and a fault was said once. It asked for a
   callee that waits in T (`Chosen | Waits`), an unknown in T, the facts of stage 6 joined over
@@ -513,6 +526,10 @@ each list of types** its variables take, and the call is chosen in the copy.
   the type (a tensor or not: its two readings have other nodes, so no fact by number serves
   both). The executor read that the state of the solving serves a copy as it stands; with the
   step here all of that is gone and one way is left (laws 3 and 7).
+- Not chosen, for the sizes: equality alone (the step has no end); "not larger" over all sizes
+  (it refuses a chain that a declaration for `[U8 * 1024]` ends); the greatest size of the types
+  alone (a size written in an expression can be what a choice compares with); a most number of
+  copies or of steps (a limit with no reason in the program, 01 A5).
 - Not chosen: a `Diag` where no type over the variables says what a call that waits gives (the
   executor's first reading: it refuses a program the language allows, for want of the code that
   types it in the copy); the constant type taken at the end where two fit (not needed: the
