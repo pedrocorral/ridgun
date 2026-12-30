@@ -997,7 +997,7 @@ the registry on words, constructors, parts read, choices, and calls of functions
 count is known, callees first over the components of the call graph (a function that comes back
 to itself has none). It gives no count for a round, a function given, what goes through a text,
 a list or a tensor, nor for what may wait. The lines of a layer that have a count, and together
-are within one stretch (R18; `stretch steps`, whose one home is `middle/lower/mir`, for stages 7 and 8 both read it), are computed where
+are within one stretch (R18; `stretch steps`, whose one home is `common/builtins`, beside `row steps`: it is a number in the unit that counts in, and stages 7 and 8 both read it), are computed where
 they stand, one after the other; every other line of the layer is offered. A line with no count
 is always offered. Before this rule every group of two lines was offered however little it did:
 the case of AC-16 took 4 times the form written by hand, against a bound of 1.05.
@@ -1869,6 +1869,16 @@ done what it should with what it was told: the caller did give the value.
 - What it costs, where it costs: a function that reads the part only on a way seldom taken
   makes every call read it, one load. The part is lent where the caller keeps the whole past
   the call, and takes the holder the whole gave up where the call was its last use.
+- The type of the place the caller reads the part into is the type the function gives the
+  part, with one change: a variable of the function's signature in it (`ElemCounted (Some k)`,
+  `Standing k`) is a variable of another signature in the caller, or of none, and M holds no
+  table from one to the other, so the place says a value of a kind not known there
+  (`ElemCounted Nothing`, `AnyValue`). Nothing is lost by it: a caller that knows the kind calls
+  the copy made for that kind (R17), in which no variable is left, and the caller does nothing
+  with the part but read it and give it. The verifier of M holds both sides of such a call to
+  one type as of any call: a caller that knows a kind where the function called has a variable
+  is a fault of R17, said there and not passed. (2026-12-30, the executor's rule while building
+  R25, accepted.)
 - It is done after the calls are opened (R22 to R24) and before `own`, so the counts are
   placed on the program as it then is: the caller that had the whole at its last use lets it
   go there, by the rules that already stand (R4).
