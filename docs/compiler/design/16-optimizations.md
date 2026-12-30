@@ -196,16 +196,30 @@ session (the executor's FINDINGS E772).
     given and the numbers of the trees it holds (03 §10). The count makes the identities and no
     code. Of each function it reads once the calls that give a function to a slot and what each
     gives: a function known there, a slot of its own handed on, or a function value built
-    around slots of its own. From the calls of the functions as written, each tree asked of a
-    callee asks in turn what the calls of that callee give with it: one walk of the graph of
-    calls, a copy being a node of it once.
+    around slots of its own. Each tree asked of a callee asks in turn what the calls of that
+    callee give with it: a copy is a node of the walk once.
+  - **The count is made before the copies of each round of `open all`, not once for the whole
+    build** (decided 2026-12-30 by the design session on the executor's reading of
+    `specialising`, `slotting` and `walks`; this said "from the calls of the functions as
+    written" for some hours). The calls that give a function to a slot cannot all be read from
+    the functions as written: a function value a call hands back, or one held in a pair or a
+    record, comes into view only when that call is opened; a parameter read otherwise can
+    become a slot after an opening (`slot gained`); and a call as written may stand on a way
+    the identities take out. A count on the text would be below the copies made on one side
+    and above them on the other. `open all` has one point in each round where every group is
+    settled, its calls are opened, and no function value has been sent yet: there each body
+    holds the three kinds of argument as they are, and there the count is asked, on what that
+    round will copy, added to what the copies already made take. What only a copy brings into
+    view is counted at the next round, before that round's copies. So no copy is made that was
+    not counted, and the build stops before the round that would pass the memory; a program
+    that passes it in the first round stops with no copy made.
   - Beside it one sum: for each tree asked of a callee, the size of that callee in statements
     of M, which is the code its copy will be. When the sum, times the bytes the build holds for a
     statement of M, passes the memory the build was given, the count stops: one `Diag` at the
     call that asked the copy that passed it, which names the function, the chain of calls of
-    that tree, and the two numbers. No copy has been made then.
-  - Otherwise the trees counted are the plan: the rounds of `open all` make those copies and no
-    other, and `ridgunc steps` prints the count.
+    that tree, and the two numbers. No copy of that round has been made then.
+  - Otherwise the trees counted in a round are the plan of that round: it makes those copies and
+    no other, and `ridgunc steps` prints the count.
   - It ends and costs little: the trees are finite (above), an identity is a few words where a
     copy is the code of a function, and the walk goes no further than the memory given divided
     by the smallest function. So it costs no more than the copies it counts.

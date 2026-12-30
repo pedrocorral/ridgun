@@ -235,7 +235,13 @@ joins). The walk, for each bind:
 A use by another bind counts at the places of that bind; the binds are taken users first, by the
 graph `safety` builds. A bind with no place is not computed. Binds that every path from a place
 reads are placed with it, so that they can run together; a bind that acts is never moved so: it
-stays at its first use.
+stays at its first use. Nor is a bind that reads the outside (the clock, a file, the network): it
+reads at its first use, for the outside may change by itself and its first use is the moment the
+logic asks how the world is (the owner, 2026-12-30: FR-COMP-003 point 3, commit aac1a0c2; not
+built in 1.1.70.2). So "touches the outside", by the marks and the rows of the built-ins, is the
+one question that keeps a bind at its first use, and a bind that touches only what the program
+holds may be computed at any moment of its stretch. Up to 1.1.70.2 only a bind that changes
+something stays.
 
 (First written here, the same day, as "a sequence: before the first item that uses it". With two
 items that each use the bind under a condition, that computed it on a path that uses it nowhere,
@@ -275,6 +281,12 @@ set of facts answers "does this call write".
    (above) stays a choice of speed between the start of its code and its first use; it never
    decided a value, and now nothing near it decides a refusal either.
 
+   The owner keeps this refusal for the programmer and not for the program (2026-12-30, the
+   same commit aac1a0c2): a line could take what it reads as it is at its first use and the
+   program would have one meaning; the refusal spares the programmer following the flow to know
+   which value a line sees. So no stage after this check may rest on it for more than it says:
+   a line that reads the outside still has a moment, its first use (above).
+
    This replaces the rule of 2026-12-29, the stretch up to the first use, which this text said
    until today (as "before a place of the bind" up to a2de144b, then by the first use), and
    the refusal of two binds that act and are first used on one path, which is now a case of
@@ -310,8 +322,8 @@ function are within n log n (01 A8). For the rest to be within it, three things 
 reasoning of the design session and checked against no build:
 - a line computed has computed the lines its value reads, so a node is asked the lines its own
   locals name, and never the lines those read in turn;
-- a line that acts is placed only at its first use, so it is in no set a node of several parts
-  goes through;
+- a line that acts or reads the outside is placed only at its first use, so it is in no set a
+  node of several parts goes through;
 - a set of lines is asked "which of these is not computed yet" at the start of the code, at the
   start of the code of each group for the lines of that group, and where a path may not come
   (an arm, a right operand that may not run, a body under a quota), and nowhere else: at any other node what it reads on every path its parent reads on every path
