@@ -123,6 +123,25 @@ rule of the trees (F7); of the other types it is held by review until the lint r
   point 9). A fault of the compiler itself is an internal error with its stage and place (02), a
   thing to repair and never a rule. (Until that day this rule let a limit be "a `Diag` that names
   it".) So a rule that has no general code to fall back on may have no limit.
+  **Against it today** (the executor's reading of the tree of 1.1.70.3, 2026-12-30; sorted by the
+  design session; nothing changed yet). Limits of the compiler that stop a build and have no
+  general code, so each is a fault to repair and not a rule:
+  - a reference of a native program further than its field reaches (`back/out/link`): the way
+    through a register is to be written, and the limit goes;
+  - on wasm32, more functions given as values than the table declares, and data past the pages
+    the memory declares (`back/out/wasm`): what the module declares is computed from the program.
+    What wasm32 itself cannot hold is no limit of the compiler; whether a program that does not
+    fit its target is a fault "against the language" is asked of the requirements session;
+  - a product `@` over a tensor of values: the lowering has an internal error for it and no
+    check that refuses it was found. Open.
+  Refusals that a requirement writes as rules of the language, though their reason is that the
+  compiler has no code for the case, are not the design's to lift: a `||` line that writes a
+  tensor of values (FR-COMP-020 point 11), a diagonal and another order of the axes of a tensor
+  of values (FR-COMP-031 point 17), a tensor or group literal of values, the 64 lanes of
+  `arch ::`, a graphics tensor of values, a built-in the row of the target lacks, and `arch ::`
+  with no LLVM tools, where general code exists and FR-COMP-043 AC-3 asks for the refusal. The
+  list went to the requirements session the same day. A build option the tool does not do
+  (`--so`, ADR-0016) stops no program and is none of these.
 - **A6. A size is measured.** The size of code is the length of its encoded bytes. An offset is a
   label resolved by the assembler. Nobody types `+ 23`.
 - **A7. Cost never changes meaning.** A guess about cost may choose between two forms of the same
