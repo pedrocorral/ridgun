@@ -253,7 +253,10 @@ One function for each surface form; each gives nodes of N and nothing else.
 | `(x => e)` | `Lambda pats e` (not lifted) |
 
 After this stage the verifier of N checks: no `Word`, no `Row`; every `Local` is bound before its
-use on every path; every `Callee` is a symbol of the table.
+use on every path; every `Callee` is a symbol of the table. It reads what is kept beside the tree
+by number too (from 1.2.0.0; FINDINGS E1146): the places kept are those of the locals 0 to n - 1
+and of no other, and each node a pipe gives is a node of the function. What a later stage reads by
+a number is checked where the number is made, or a number of no local and of no node is believed.
 
 **Replaces:** the encoding pass (`__U__`, `__S__`); `rd tab` rebuilt at eight sites; the seven guards
 of `rd read callee`; `unimported join`; `norm expr`; the lambda lifter (`desugar.ridgun`; in the parser up to 1.1.68.19); eight walks of

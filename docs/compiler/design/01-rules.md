@@ -37,6 +37,15 @@ wrong. Change the data.
 | 9 | No two paths for one job. A new path replaces the old one in the same change, or goes through a named adapter that has a removal step | C11, C12 |
 | 10 | A comment says what is true now and why. History lives in git; a finding lives in its document | C12 |
 
+**The reach of rule 4** (said 2026-12-30 by the design session, for 1.2.0.0; FINDINGS E1147). The
+rule is of every type of the compiler, a tree or not. A last case that takes the rest stands only
+where what it answers is right of a constructor added later, by what the function is: the walk of
+a tree; a function that hands the rest to one that reads every form; a question of one form (is
+it this one? its parts, or nothing), asked of one value or of several at once. Every other choice
+names every constructor, those of one answer joined by `or`, so a constructor added does not build
+until each choice says what it is there. The size of the type decides nothing. The lint asks the
+rule of the trees (F7); of the other types it is held by review until the lint reads them.
+
 ## 2. Data
 - **D1. One type for each stage** (S, N, T, M, L: 03). A constructor is added to the type of the
   stage that makes it. A node "for a later pass" inside an earlier type is refused.

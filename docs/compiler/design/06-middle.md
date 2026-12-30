@@ -302,6 +302,11 @@ are dropped. It runs once, after inlining. Nothing later asks "was this helper k
 
 ## Verifier and printer of M
 Checked after each pass in the test build: each variable defined once and before its uses; each
+variable defined once in the whole function, whatever the path and whatever the type (from 1.2.0.0:
+one table of the first definitions, and each later definition is a fault. Until then the verifier
+said a second definition on one path, and one with another type, and let two values of one type
+under one name on two paths pass; the passes after keep what they know of a value by its name, so
+what was true of one was believed of the other: FINDINGS E1145, E1142); each
 `Jump` goes to a `Join` that encloses it with the right number of atoms; every body ends in `Ret`,
 `TailCall`, `Jump` or `Stop`; after `own`, on every path each owned counted variable is given away or
 `Dec`'d exactly once. The last check finds a leak or a double free at build time, at the function
