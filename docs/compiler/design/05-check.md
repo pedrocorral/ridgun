@@ -276,6 +276,11 @@ something stays.
   ask about. The rows asked are those of the parameters a `||` line calls and of the
   parameters handed on to them, so a program with no such line asks none. Until the table is
   built the strict form stands: such a line stays at its first use.
+  As the executor wrote it the same day for the version after 1.1.70.2 (`params given`, in
+  `marks`; read by nobody but it, not built): a row holds what the question asks and no more,
+  the set of the parameters of a function that some call gives a function that touches the
+  outside, and "not known" is in the set, being the same answer. The deeds asked did not have
+  to grow: the functions given are reached already from those that give them.
 
 (First written here, the same day, as "a sequence: before the first item that uses it". With two
 items that each use the bind under a condition, that computed it on a path that uses it nowhere,
