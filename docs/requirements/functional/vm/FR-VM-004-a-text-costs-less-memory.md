@@ -1,10 +1,10 @@
 ---
 id: FR-VM-004
 title: A text costs less memory: block sizes between the powers of two, then one block for a text
-status: approved
+status: implemented
 priority: should
 created: 2026-11-27
-updated: 2026-12-29
+updated: 2026-12-30
 depends_on: []
 verified_by: [TS-VM-004]
 related: [ADR-0013, ADR-0022]

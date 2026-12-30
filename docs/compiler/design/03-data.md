@@ -486,7 +486,8 @@ type LinkName = FnLink MName | ClosureLink MName Int | LoopIn LinkName Int | Poo
              -- count of the one made first, and the other read parts that were not there (FINDINGS
              -- E1019: a wrong answer by both generators since 1.1.68.158). The type now cannot
              -- say that fault, so the verifier of L has no rule for it.
-             -- Decided 2026-12-29, not built yet (FINDINGS E1080): **the place of a statement
+             -- Decided 2026-12-29, built in 1.1.70.0 (`l placed`, `list placed`; FINDINGS
+             -- E1080): **the place of a statement
              -- has one home, the walk of L.** One function of `back/lir/lir` walks a body once
              -- and gives `Placed = pl_at: Int, pl_stmt: LStmt, pl_inside: [[Placed]]`, where
              -- `pl_at` is the place of the statement in that walk, in the order of `kids` (§9).
@@ -496,7 +497,9 @@ type LinkName = FnLink MName | ClosureLink MName Int | LoopIn LinkName Int | Poo
              -- the two cannot differ: no pass holds a counter, and `walk faults` and its fault
              -- go. A `Placed` is of the body it was made from: it is let go with the pass and
              -- never kept across a change of the body. The place is a place: the spans are
-             -- ranges of places and may ask whether one lies between two others.
+             -- ranges of places and may ask whether one lies between two others. The places go
+             -- from 1 with none left out (0 is the entry, where the parameters are set), so what
+             -- a pass says of every statement is a list read by the place (`counts told`).
              -- First written here the same day as "a statement carries a number that says who
              -- it is, never where it stands, given by the pass that makes it". The sources of
              -- 1.1.69.1 say otherwise (the executor's count): 19 constructors made in some
