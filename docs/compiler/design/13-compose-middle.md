@@ -118,7 +118,7 @@ tree code ⟲                              choose on the decision
 │  └─ other emitted                      tree code ⟲ where the choice has a rest
 └─ Expand: parts read L                  around tree code ⟲
 
-optimise                                   line: kinds written L → variants run L → simplified program L → group code laned → calls handed L → open calls → cycles opened → forms sent back L → group code laned → guarded program L → fused program L → entries opened → reached program L → parameters narrowed → owned program
+optimise                                   line: kinds written L → variants run L → simplified program L → group code laned → open calls → forms sent back L → group code laned → guarded program L → fused program L → reached program L → owned program
 ├─ group code laned                        each function: worked loops
 │  └─ worked loops                         choose on has loops L: line: fresh loops L → joined loops L → once loops L → laned fn L → simplify function
 ├─ open calls                              line: opened program → waits answered L → versions given L around turn possible L → bounded rounds L → wide turns L → opened program
@@ -138,15 +138,7 @@ optimise                                   line: kinds written L → variants ru
 │     │        └─ AskNothing:              the walk has ended
 │     └─ groups read                       each function: groups in
 │        └─ groups in                      choose on rows taken L: simplify function
-├─ cycles opened                           line: calls offered, of offered cycles L → reached program L → callers joined   (16, R22 and R23)
-│  ├─ calls offered                        each function: offer taken; then program again L
-│  │  └─ offer taken                       choose on calls left L, the function itself not among those offered: calls opened L → body settled
-│  └─ callers joined                       over movers ordered L of called once L, lowest first: offer taken, the body put back by body replaced L
-├─ entries opened                          line: offered made L, of the entries of rounds → calls offered   (16, R24)
-├─ parameters narrowed                     line: rows of names L · reached apart L → narrowed program L → each function it changed: body settled, put back by body replaced L   (16, R25)
-└─ owned program                           line: lists owned L → modes of L, by rooms asked → each function: reads alone L → calls lent L → program taking L → takers opened → modes of L, by rooms of L → each function: counted function L → known owners → modes told L (with lists named L)
-   ├─ takers opened                        choose on whether a call of what the taking of lists wrote is left (offered made L, calls left L): calls offered → modes of L, by rooms of L → each function: read again   (16, R24)
-   │  └─ read again                        choose on whether the function is one of those that had such a call: reads alone L
+└─ owned program                           line: lists owned L → modes of L, by rooms asked → each function: reads alone L → calls lent L → program taking L → modes of L, by rooms of L → each function: counted function L → known owners → modes told L (with lists named L)
    ├─ rooms asked                          line: rooms of L · rooms owned L
    └─ known owners                         line: owners L → each function: blocks chosen (then program again)
       └─ blocks chosen                     line: unasked L → blocks wanted L → run reused L (then tails written)
@@ -233,7 +225,6 @@ encloses the code of what follows it.
 | `idem wrapper` | a symbol marked `idem` | the function that looks its arguments up, and calls and stores when they are new (FR-COMP-035) | — |
 | `kinds written` (`instancing`) | the program | it with a copy of each function for each set of kinds it is called with, and nothing its roots do not reach; the functions in the order written, then the copies as met | changes what a function computes |
 | `variables left` (`instancing`) | a function of M | a fault for each variable of its signature that a type of it still names: none is left after `kinds written` (16, R17 and R25) | speaks of a comparison that hangs on a variable: that is a row, not a type |
-| `narrowed program` (`narrowing`) | the program, the functions each one names, the functions something else than a call by name reaches | the program where each parameter of which a function reads one part is that part, read by every caller before the call; and the numbers of the functions whose body is another (16, R25) | touches a function that is a value or a root; a part of a `mut` field; a part that is there only after a test |
 | `variants run`, `versions given`, `waits answered` (`chosen`) | the program, the target | only the variants the target may run (FR-COMP-034 points 4 and 8); each function as its versions for the sets of the target, with the copies a version calls; the answer to each question whether a function may wait (16 R15) | reads the machine that builds |
 | `simplified program`, `simplify function` (`identities`) | the program (and one function) | the values the build knows and those nobody reads taken out, until none is left; the meaning kept | takes a choice: any pass may ask it (§3) |
 | `rows taken` (`identities`) | a function | it with each read of rows of a region a map goes along as the lanes of that row; nothing when it reads none | — |
@@ -307,7 +298,30 @@ was at when it asked lies in its state (`WalkLeft`) and not in a recursion, so `
 knot. The order of the work is the one of before: the proof is the text of stage 8 the same to
 the byte. `optimise` above is the line as built; until this date the tree drew it with four steps.
 
-## 7. What working this out changed
+## 7. What the optimisation that follows adds
+
+Not built in the series 1.1.70.x, and no part of the trees and of the contracts above until it is
+(said 2026-12-30 by the design session, on the executor's word that the repairs of structure go
+out first, as 1.1.70.x, and the steps of 16 R22 to R25 after them, whole). When they are built,
+these lines take their places in section 4 and the row its place in section 6, in the same
+change. Until then the line of `optimise` and that of `owned program` are as section 4 has them.
+
+    optimise                                   line: kinds written L → variants run L → simplified program L → group code laned → calls handed L → open calls → cycles opened → forms sent back L → group code laned → guarded program L → fused program L → entries opened → reached program L → parameters narrowed → owned program
+    ├─ cycles opened                           line: calls offered, of offered cycles L → reached program L → callers joined   (16, R22 and R23)
+    │  ├─ calls offered                        each function: offer taken; then program again L
+    │  │  └─ offer taken                       choose on calls left L, the function itself not among those offered: calls opened L → body settled
+    │  └─ callers joined                       over movers ordered L of called once L, lowest first: offer taken, the body put back by body replaced L
+    ├─ entries opened                          line: offered made L, of the entries of rounds → calls offered   (16, R24)
+    ├─ parameters narrowed                     line: rows of names L · reached apart L → narrowed program L → each function it changed: body settled, put back by body replaced L   (16, R25)
+    └─ owned program                           line: lists owned L → modes of L, by rooms asked → each function: reads alone L → calls lent L → program taking L → takers opened → modes of L, by rooms of L → each function: counted function L → known owners → modes told L (with lists named L)
+       ├─ takers opened                        choose on whether a call of what the taking of lists wrote is left (offered made L, calls left L): calls offered → modes of L, by rooms of L → each function: read again   (16, R24)
+       │  └─ read again                        choose on whether the function is one of those that had such a call: reads alone L
+
+| Function | Takes | Gives | Never |
+|---|---|---|---|
+| `narrowed program` (`narrowing`) | the program, the functions each one names, the functions something else than a call by name reaches | the program where each parameter of which a function reads one part is that part, read by every caller before the call; and the numbers of the functions whose body is another (16, R25) | touches a function that is a value or a root; a part of a `mut` field; a part that is there only after a test |
+
+## 8. What working this out changed
 **In 06.** The builder with its counters is gone: names are places. `Par` and `Scope` are not lowered:
 they are first written with forms the lowering already has. "Leave on every way out" holds by
 construction, since a body that is bound has one exit. Lambdas, `||` lines and declared functions are

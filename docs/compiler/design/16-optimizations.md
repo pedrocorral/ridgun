@@ -603,6 +603,25 @@ watched it as long, it sets the word of the asking. What follows:
   word` is an address). A range the compiler cannot weigh is offered whenever a processor is free: that one
   offer is the fixed cost FR-COMP-047 point 15 allows a parallel call. With R7 the piece is
   called directly in the copy of `places`, as in `map`.
+- *Left for later, and known* (said 2026-12-30 by the design session; FINDINGS E1156). A group
+  of two or more `||` lines whose work the compiler cannot weigh, or that may wait, pays on
+  every call for what carries its lines, before anybody asks whether a processor is free: a
+  function value for each line, with each counted value it reads counted in and out; the list
+  of those; a block for the results; the function value of the piece; and the tuple the
+  results are read out into. That is six blocks for two lines (read by the executor in
+  `lines handed` and in `prp lines` of the library), and the lines are called through function
+  values, so their bodies are not opened into the caller. A piece that may wait pays the offer
+  too, on any count of processors. Measured on a program of 1 470 functions that has such
+  groups in the functions it calls most (dryfire, built by 1.1.70.0): 3.2 to 3.7 times the
+  time of the same steps written as plain lines, and 2.8 times on one processor; two lines of
+  arithmetic, whose work is known, cost nothing. FR-COMP-047 point 17 asks that the way of
+  writing cost nothing, so this is a fault of this rule and no cost it allows. It is not
+  repaired in the series 1.1.70.x, whose work is the structure of the compiler. The rule that
+  repairs it is not written. Where it has to lead, to be worked out against R18 and R21: the
+  lines of a group are code of the function that holds them; what a line reads lies where a
+  worker can read it with no count, lent by a function that waits for the end of its range;
+  and what nobody has begun comes into view when the thread has worked a stretch or is about
+  to wait, and not before.
 
 The work a thread has on offer is a list of its ranges in its record, under a lock of that
 thread and of no other. A range is put there once and taken out once; a worker takes from it
