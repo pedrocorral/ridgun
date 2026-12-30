@@ -1996,6 +1996,51 @@ Not chosen:
   is what the code costs.
 
 
+**R27. The code of a join is written for each way only where that pays and fits.** (FR-COMP-047
+point 17; the three rules are the owner's, 2026-12-30, with the five details the requirement
+gives; the form here is the design session's. Not built in 1.1.70.2.) The lowering writes a
+join once, and a bind some ways computed and others did not reaches it held or not (06, *A join
+is written once*). Asking that mark is a test of a word at each use. A copy of the code of the
+join for each set of binds computed asks nothing: in a copy every bind is computed or is not,
+and the choice on it is its arm (R6). The copies are the optimisation; the mark is the code.
+- **Where it is asked.** Of every join that takes a bind held or not, in one pass of the line of
+  stage 8 that stands after the calls are opened and before `own` (so the code of a function
+  opened into another is judged where it runs, and what the copies hold is counted once). Where every way
+  brings the bind, or none does, there is no mark and nothing to copy.
+- **What is counted first.** Before a copy is written: the sets of binds that reach the join
+  along the jumps of the function, which are its copies (as many as reach it, not two to the
+  number of binds); the size of the code each copy repeats, joins inside it with theirs; and
+  the work of the cheapest path that passes a use that asks. One walk of the function gathers
+  them, a set for each join (01 A8). The unit is the one `weighing` counts in (R15).
+- **Rule 1, the cost.** The copies are written when the tests of the marks on the cheapest path
+  that asks one are more than 5 in 100 of the work of that path. A call whose work the build
+  does not know counts as large: a path with one asks for no copy.
+- **Rule 3, a repetition.** In a function on a cycle of the calls of the program, by itself or
+  through others, and in any code that runs inside a repetition (the body of a round or of a
+  loop, a function given to one), the copies are written also under 5 in 100.
+- **Rule 2, the room, which bounds both.** All the copies of a function together, with the code
+  that repeats around them (the round or the loop they stand in and what it calls), are within
+  the cache of instructions of the target. Where they are not, no copy of that join is
+  written, and the join stays as the lowering wrote it. The size of that cache is a fact of
+  the target and stands in its row (07), with the size of a statement of M on it, measured
+  over the compiler itself and written with its date. A target whose cache is not known has
+  a prudent one in its row: half of the smallest known.
+- **One form, whatever is copied.** A join whose copies are refused is not a second kind of
+  code: it is the code of the lowering, right by itself, and the copies change no value. No
+  flag asks for them or refuses them, and the same program gives the same bytes.
+- **Left for after 1.2.0** (the owner, 2026-12-30: "Coste desconocido, por ahora vale, lo
+  pondremos como mejora tras las 1.2.0"): an estimate of the work of a call the build does
+  not know (17, L14).
+- A copy for a set of binds that no run can bring (two conditions of which one follows from
+  the other) is written like the others: which sets reach a join is read from the jumps, and
+  nothing here reasons about the conditions. Where the ranges of R6 show a jump is never
+  taken, it is gone before this rule counts.
+- Not chosen: the copies as the base, with the mark where they are too many (what
+  1.1.70.0 to 1.1.70.2 would become: the code a program gets would change form at a bound);
+  a count of the binds as the bound (three binds in a round may fit and pay, twenty at the
+  top of a program do neither: the rule is cost and room, not a number); the decision in the
+  lowering (it does not know what is opened into what, nor what repeats).
+
 ## 2. Where stage 8 changes
 ```ridgun
 fn :: optimise Program => Program

@@ -96,16 +96,41 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
   1.1.70.0). Every other line is offered, and a free worker takes it: nothing is guessed, and
   work the build does not know is always offered. `||map` and `||filter` are offered by the
   same rule.
-  From 1.1.70.0 (decided 2026-12-29, not built yet): the lowering reads the places of each bind
+  From 1.1.70.0 (decided 2026-12-29): the lowering reads the places of each bind
   from the facts of stage 6 (05, `placing`). At a place it lowers the binds placed there and not
   yet computed on the way to it, as the group above, ordered by their dependencies, and then the
-  node. A bind with no place gets no code. The program makes no test of whether a bind was
-  computed and keeps nothing to compute it later: **a join** (what comes after the arms of a
-  choice, after the exits of `and` and `or`, after an item of a sequence with several ways) is
-  one type, and its code is written once for each set of binds its ways come with. So on every
-  path the first use of a bind computes it and no later one does, and a bind computed by a
-  condition reaches the arm as a parameter of the join. The versions of a join are as many as the
-  sets that reach it, no more.
+  node. A bind with no place gets no code. So on every path the first use of a bind computes it
+  and no later one does, and a bind no path uses is never computed.
+  **A join is written once** (FR-COMP-047 point 17; the owner, 2026-12-30; not built in
+  1.1.70.2). A join is what comes after the arms of a choice, after the exits of `and` and `or`,
+  after an item of a sequence with several ways: one type. Of each bind, the ways that reach a
+  join say one of three things, and the lowering knows which before it writes the join:
+  - every way computed it: the join takes its value as a parameter, as any value of the arms;
+  - no way computed it: the join takes nothing, and its first use below computes it;
+  - the ways differ: the join takes one parameter for it, the bind **held or not**, of type
+    `Maybe T` for a bind of type `T`. A way that computed it gives `Some v`, a way that did not
+    gives `Nothing`. A use of the bind is then a choice on that parameter: its value, or the
+    code of the bind there. After that use it is computed on every way, and a join below takes
+    it by the same three.
+  The mark of the requirement is the constructor of that parameter; the program asks it at a
+  use and nowhere else, and asks nothing where the ways agree. It is a value like any other: a
+  path that never uses the bind lets it go by the rule of every value (`own`), with nothing
+  written for it here. It is never a block: it is made in view of the jump and taken apart
+  after the join, so stage 8 gives the join the number of its constructor and its part in its
+  place (16 R6, `joins parted`; FR-COMP-047 point 5), and to ask the mark is to test a word.
+  So the code of a function is proportional to what is written, whatever the number of binds.
+  Code of a join written once for each set of binds its ways come with is an optimisation of
+  stage 8, under three rules (16 R27), and no part of the lowering.
+  Until this decision the design said the opposite (2026-12-29: "its code is written once for
+  each set of binds its ways come with", with no test in the program), and the lowering of
+  1.1.70.0 to 1.1.70.2 is built so: a bind computed in one arm of a choice and read after it
+  doubles what follows, three such binds give eight copies and twenty a million, with no bound
+  and nothing said. That broke point 11 of the same requirement (a stage grows by `n log n`),
+  and the fault was the design session's. Not chosen: a bound on the copies, after which the
+  build refuses or changes form (a silent limit, and two forms of one program); a word kept
+  beside each bind for the whole function and tested at every use (a test where the build
+  knows the answer); the bind computed before the choice whenever a use follows it (work on
+  paths that do not use it, which the same point forbids).
 - `Scope kind arg body` (`with timeout`, `with region`): enter, body, leave on every way out; the ways
   out are the `Ret`s and `Jump`s of the body, found by the fold.
 
