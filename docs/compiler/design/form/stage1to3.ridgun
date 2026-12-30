@@ -184,7 +184,7 @@ fn :: symbols [SFile] => Rows
 
 fn :: declared [SFile] Rows => Out Program
       declared fs      rows =
-        || fs each (f => scope of f rows) -> scopes
+        fs each (f => scope of f rows) -> scopes
         faults (row faults rows) scopes -> then (ss => signatures rows ss -> give (sigs => Program fs rows ss sigs))
 
 fn :: scope of SFile Rows => Scope

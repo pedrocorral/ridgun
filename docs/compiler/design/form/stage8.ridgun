@@ -17,7 +17,7 @@ fn :: functions Program  => [MFn]
 fn :: components [Int Int] => [[Int]]
       components edges     =  [edges map ((a b) => a)]
 fn :: reachable from [Int] [Int Int] => [Int]
-      reachable from roots edges     =  roots
+      reachable from starts edges    =  starts
 fn :: callers first [[Int]] => [[Int]]
       callers first comps   =  comps fold (acc c => [c] :: acc) []
 
