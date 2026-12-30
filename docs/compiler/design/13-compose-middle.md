@@ -64,7 +64,7 @@ A point of a body is the variable its `Let` defines. `MVar` and `Label` are plac
 
 **Shared inside `middle/lower`:** `arm jump`; `choice read`; `handed on`; `join at`; `joins written`; `parts read`; `with exit`.
 
-**Shared inside `middle/opt`:** `entry again`; `functions quiet`; `range faults`; `rooms of`; `simplify function`; `spares places`.
+**Shared inside `middle/opt`:** `entry again`; `functions quiet`; `range faults`; `rhs work`; `rooms of`; `simplify function`; `spares places`.
 
 ## 4. The trees
 Two knots in stage 7: `lower node`, over the expressions of T, and `tree code`, over the decision (a
@@ -82,7 +82,7 @@ lower program                            line: catalog of · record layouts L ·
 
 lower node ⟲                             line: lines due L → lines computed → node lowered, or line given back where the node only names a line
 ├─ lines computed                        choose on whether a line has its place before the node: none, the node; some, over par layers L, handed on from before node L: layer lowered; then the node, after lines L
-│  └─ layer lowered                      choose on the layer: one line, bound by around lower node ⟲; several, lines handed L around each of lines given L: line bound
+│  └─ layer lowered                      choose on the layer: one line, line begins L around lower node ⟲, bound by; several, lines handed L around each of lines given L: line bound
 │     └─ line bound                      line: pattern bound
 ├─ line given back                       choose on known of line L: held on some ways and not on others, mark asked L (held, node lowered; not, lower node ⟲ of the line, the last thing done there); else lower node ⟲ of the line
 └─ node lowered                          choose on node class L
@@ -221,6 +221,7 @@ encloses the code of what follows it.
 | `lines unknown` | the environment, some lines | those of them not computed on the way here | — |
 | `known of line` | the environment, a line | what is known of the line where the code stands: computed on every way, or held on some and not on others with the place of its mark; nothing when no way computed it | — |
 | `layers asked` | the environment, the layers of lines due | the layers as they run where the code stands: a line held or not is asked by itself, whatever it would have been offered with | — |
+| `line begins` | the environment, a line, its mark or none, the code after, how the line is computed | the line computed and the code after; with a mark, asked by it, and both ways in one join | computes nothing itself |
 | `mark asked` | the environment, a line, the place of its mark, the code where it is held, the code where it is not | the choice on the mark: the first given what is known there, the second | computes the line |
 | `read behind` | the table of the places, a node | the lines the code after that node may read (`JoinLines`) | — |
 | `before node` | the environment, a node | the environment of the code of the lines before it: its path goes through them | — |

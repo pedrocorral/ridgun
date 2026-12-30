@@ -111,7 +111,7 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
     lines that each read the one before is run by one thread with no offer after the first, and
     nothing is asked at run time but a count;
   - the caller runs lines of this group and no other while it waits, and goes on when all have
-    ended. A line held already on some way (`AskedLine`) counts as ended;
+    ended. A line held already on some way (asked by its mark) counts as ended;
   - a count begins with one more than the lines read, taken when every count is written, so no
     line begins while the table is being made; that of a line held already keeps it, so nobody
     runs it. Taking one is one operation of the runtime, `one less`: the thread that takes the

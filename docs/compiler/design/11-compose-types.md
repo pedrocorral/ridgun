@@ -70,7 +70,7 @@ loops).
 
 **Files of types of `front/check`:** `captures`; `deeds`; `matrix`; `needing`; `offering`; `reaching`; `typed`; `unify`.
 
-**Shared inside `front/check`:** `line places`; `own functions`; `told ctors`.
+**Shared inside `front/check`:** `line places`; `own functions`; `still awaited`; `told ctors`.
 
 ## 4. The tree
 There is **no knot**: the recursion over N is in the general parts (`hand down`, `fold tree`), not in
