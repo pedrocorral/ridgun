@@ -180,11 +180,11 @@ A call is read in the scope of the module where it is written: locals, the modul
 Operators can express **parallel execution** as a first-class concept using `||`:
 
 ```ridgun
--- Run two configs in parallel with named DAG bindings (|| expr -> var)
-op :: run Conf and Conf in parallel => Res, Res
-      run a and b in parallel       =  res_a, res_b
-        || run my own process a     -> res_a
-        || run my own process b     -> res_b
+-- Solve two configs in parallel with named DAG bindings (|| expr -> var)
+op :: solve Conf and Conf in parallel => Res, Res
+      solve a and b in parallel     =  res_a, res_b
+        || solved a                 -> res_a
+        || solved b                 -> res_b
 ```
 
 Key elements:
@@ -198,11 +198,11 @@ Key elements:
 When an expression or function directly returns a tuple of parallel computations without intermediate variable names, `||` lines appear directly after `=`:
 
 ```ridgun
--- Run two processes in parallel and return their results as a tuple
-op :: another way to run two processes Conf Conf in parallel => Res, Res
-      another way to run two processes a b in parallel =
-        || run my own process a
-        || run my own process b
+-- Solve two configs in parallel and return their results as a tuple
+op :: another way to solve two Conf Conf in parallel => Res, Res
+      another way to solve two a b in parallel =
+        || solved a
+        || solved b
 ```
 
 Each `||` line may run at the same time as the others (conditional parallelism, see *Parallelism Primitives*). Results are collected in declaration order.
@@ -845,7 +845,7 @@ Existing Sum ADTs and Product Records can be extended with `expand type UpperNam
 - **Extending a Sum ADT**: appends new variant constructors to the existing type.
 - **Extending a Product Record**: appends new named fields (`field: Type`) and auto-generates their field accessor functions.
 - **Type-Name Variants Without Redundant Constructor Names**: in `type` and `expand type` sum declarations, a variant whose name is a bare built-in type (`String`, `Int`, `Real`/`Float`, `Bool`, `Char`) with no extra type arguments after it represents values of that type directly (without writing `Int Int` or `String String`). Callers can pass bare values (`describe "hej"`, `describe 42`) or explicit constructor calls (`describe (String "hej")`, `describe (Int 42)`), and equations can match both literals (`"admin"`, `0`) and typed patterns (`(String s)`, `(Int n)`).
-- **Automatic `fn ::` / `op ::` Clause Merging (without `expand fn`)**: re-declaring an existing `fn ::` or `op ::` with new pattern clauses automatically merges those clauses into the existing function definition, placing specific constructor/literal pattern clauses **before** any catch-all (`_` / variable) fallback clause:
+- **Automatic `fn ::` / `op ::` Clause Merging (without `expand fn`)**: re-declaring an existing `fn ::` or `op ::` with new pattern clauses automatically merges those clauses into the existing function definition, placing specific constructor/literal pattern clauses **before** any catch-all (`_` / variable) fallback clause: A second `fn ::` with the same words, the same number of parameters and other types in at least one place is another function, chosen by the types of a call when the program is built, as `op ::` is (`fn :: suma Int Int` and `fn :: suma Real Real` are two functions; FR-COMP-005 point 3).
 
 ```ridgun
 type Something = String | Int | MyStruct Float Int
@@ -1106,9 +1106,10 @@ Consequences:
     || called n ops b -> least _ size  -> fits
   ```
 - Two lines with an effect (a write to a file, say) that pass no value between them have no order
-  fixed by `||`. When their order matters, write them as sequential lines.
+  fixed by `||`. When their order matters, write them as sequential lines. From 1.1.70.0 the
+  compiler refuses them (see below): write them as sequential lines.
 
-#### From 1.1.70.0: conditional and lazy
+#### From 1.1.70.0: conditional reactive parallelism
 
 A `||` line is **a value with no fixed moment**. The compiler chooses when it is computed. So one
 mark says three things, and they are one idea:

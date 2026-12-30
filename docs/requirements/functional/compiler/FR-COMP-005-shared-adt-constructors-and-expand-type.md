@@ -4,7 +4,7 @@ title: Shared ADT Constructor Names Across Types, Open Type Extensions (expand t
 status: implemented
 priority: must
 created: 2026-10-21
-updated: 2026-12-13
+updated: 2026-12-30
 depends_on:
   - FR-COMP-003
   - FR-COMP-004
@@ -65,6 +65,17 @@ A constructor name may be used by several `type` declarations, a type is open to
    - A catch-all that the merged clauses leave nothing to take is never reached, and stops the
      build like any such clause (FR-COMP-046 point 5, ADR-0044). Clauses are merged only within
      one module (ADR-0030), so the declaration that wrote the catch-all can remove it.
+   - **Same words, other types: another function** (2026-12-30, the owner). A second `fn ::`
+     can have the words of the first, the same number of parameters, and another type in at
+     least one place. Then it is another function, as an `op ::` of other types is another
+     operator: `fn :: suma Int Int` and `fn :: suma Real Real` are two functions. A call chooses
+     one by the types of its operands, when the program is built, never when it runs. In a
+     function written for any type, the call is chosen in the copy made for each type. A call
+     that no declaration fits stops the build at the call; inside a function for any type, it
+     stops in the copy where it happens. Merging, as above, is for a second declaration with
+     the same words and the same types. Whether two declarations are one function is known only
+     where their types are read.
+   - Not decided: the same words with a different number of parameters. The owner will decide.
 4. **Type-Name Variants Without Redundant Constructor Names
    (`type Something = String | Int | MyStruct Real Int`)**:
    - In a sum declared with `type` or `expand type`, a variant may be the name of a built-in
@@ -139,6 +150,22 @@ A constructor name may be used by several `type` declarations, a type is open to
    `stable test`.
 
 ## History
+- 2026-12-30, point 3, same words and other types. Until now a second `fn ::` with the words of
+  the first was merged into it, or refused. So `suma Int Int` and `suma Real Real` could not
+  stand together, while `op ::` was already chosen by types. The owner: "diferentes tipos: suma
+  Int Int, suma Real Real"; "el sobrecargar funciones/operadores permite trabajar con
+  abstracciones y sin ello no se puede"; "Las clases de Haskell son otro nivel. No querría
+  entrar en ese jardin por ahora"; "acepto tu propuesta sencilla de validar en tiempo de
+  compilación. Es un caso de mi estrategia general, que el compilador tenga toda la
+  inteligencia posible, no la ejecución."
+
+  Not chosen:
+  - Classes of types, as in Haskell, and a compiler that deduces what a function for any type
+    needs of it, which is the same machinery. Not now.
+  - A name for each type, as in C (`abs`, `labs`, `fabs`): no function can be written once for
+    all of them.
+  - A table of functions read when the program runs: it is the work of the compiler, and it
+    costs a call through a pointer.
 - 2026-12-13: point 5 said "a local is not a word of the name, except its first word"; ADR-0031
   rule 3 corrected that wording the day it was written. Point 3 said every specific clause of a
   second declaration is merged; since 1.1.32 only new constructors are.
