@@ -2133,10 +2133,13 @@ fn :: optimise Program => Program
       optimise p       =  p -> open calls -> fuse loops -> reach -> own
 
 fn :: open calls Program => Program
-      open calls p       =  p -> opened program -> waits answered -> versions given -> bounded rounds -> wide turns -> opened program
+      open calls p       =  p -> open all -> versions given -> (q => q until stable closed round by functions unclosed)
 
-fn :: opened program Program => Program
-      opened program q   =  q -> open all -> groups read
+fn :: closed round Program => Program         -- what is left to open is opened; then each function not yet closed is closed, once
+      closed round q     =  q -> open all -> (r => (unclosed of r) fold (acc k => closed acc k) r)
+
+fn :: closed Program Int => Program           -- one function whose content is final: its closed form, beside its open form
+      closed q       k   =  q -> groups read k -> waits answered k -> bounded round k -> turn written k -> calls settled k
 
 fn :: open all Program => Program
       open all p         =  p -> first walks -> (w => w until stable one round by walks lost) -> still reached
@@ -2155,15 +2158,48 @@ fn :: walked Walk Int => Walk                 -- one function
 -- takes the first of two that gives: `range as loop` (the function is that `Loop`); `stretched` (the
 -- round that asks and the round of a stretch, which is owed a walk and may be a `Loop` in its turn).
 -- A round ends when a walk told nobody anything.
--- A walk that goes on until stable takes no step that a later turn cannot build on. Rows read as
--- groups is such a step: a round that reads groups never becomes a `Loop`, and neither does a round
--- that a function reading groups is opened into, nor a copy made of either. So it is no step of the
--- walk: `groups read` comes after each `open all`, when that walk opens and copies nothing more,
--- and no order of the walk decides what becomes a `Loop` (law 4). It comes after the first and not
--- only at the end because the three steps between stand on the lanes each statement names: `wide
--- turns` takes several rows by them, `bounded rounds` takes its place facts from them, `versions
--- given` asks whether a turn is possible. The second takes only what the second `open all` brings.
--- Decided 2026-12-26 on the executor's finding (FINDINGS E957; its measures on two builds after
+-- **From the inside out: a function is closed when its content is final** (the rule is the owner's,
+-- 2026-12-30, relayed by the requirements session; its ground in the requirements is FR-COMP-047
+-- point 14; the form is the design session's; not built in 1.1.70.2).
+-- The steps of stage 8 are of two kinds. Some build: a call opened, the identities, `joins parted`, a
+-- copy for a known value or form, `range as loop`. A later step can build on what they leave. Some
+-- close: rows read as groups, the answer whether a function may wait, a round bounded, a turn of
+-- several rows. Nothing builds on what they leave: a round that reads groups never becomes a `Loop`,
+-- and neither does a round that such a function is opened into, nor a copy made of either.
+-- Four rules, and no order of the walk decides what any function becomes (law 4):
+-- 1. A function has two forms. Its open form is what the steps that build leave; it is the one that
+--    is opened into another function and that a copy is made of. Its closed form is made from the
+--    open one by the steps that close, and is what stage 9 is given. A closed form is never opened
+--    into another function and never copied. M is a value, so the open form is kept by not changing it.
+-- 2. The content of a function is final when nothing in it is left to open and it reaches no choice
+--    of a variant (the table `choices reached`, which the versions read already). A function that
+--    reaches a choice is only the place where the run chooses; what is closed are its versions.
+-- 3. A version says, of each call of an operation, which code its set gives: a definition or a
+--    variant. A call whose code is a definition is from then on a call as any other and is opened as
+--    such, before anything closes: so the portable copy of a round has the loops of its operations
+--    in it when it is made a `Loop`, bounded and turned, as the same loop written by hand has
+--    (point 14). A call whose code is a variant stays a call until its turn is written, since the
+--    turn is what puts the variant of several rows in its place.
+-- 4. Whether a turn is possible is a question, and writes nothing: it is asked of the round as
+--    `rows taken` would leave it, with its operations as calls, when the versions are made. It
+--    reads the shape of the round and the variants declared, never what an operation holds.
+-- So the line. All is opened with the operations as calls; the versions are made, once; then, until
+-- no function is left unclosed, what is left to open is opened and each function whose content is
+-- final and that is not closed is closed, once. The first time round opens the definitions the
+-- versions made calls of. What the closing of a function brings (a copy for a form of a variant, a
+-- round) is a function as any other, walked and closed the time after. It ends: a function is
+-- closed once, and each time round but the last closes one or opens a call, of which `open all` has
+-- its bound.
+-- The steps that close one function, in their order: its rows read as groups, since the steps after
+-- stand on the lanes each statement names; whether it may wait; its round bounded, the entry beside
+-- the bounded and the checked copies; its turn, which asks its conditions of that entry; the variants
+-- its turn names opened into it, by the step of the walk that opens any call. Nothing of a variant
+-- waits for the count of the round: every read and write of a row is written by the turn, and the
+-- variant is given groups (the executor's reading of middle/opt/turns, 2026-12-30).
+-- Cost: the walk as before; each function closed once; the question of a turn once for each set of a
+-- round. In proportion to the program times the sets of the target.
+-- That rows read as groups is no step of the walk was
+-- decided 2026-12-26 on the executor's finding (FINDINGS E957; its measures on two builds after
 -- 1.1.68.187, neither installed: `||map` along rows by a function of the program took 20 times `map`
 -- on one processor and 11 on eight. First the rows of the round were read as groups before the
 -- function given was opened; then, held back until the function was "whole", the rows of the small
@@ -2179,32 +2215,34 @@ fn :: walked Walk Int => Walk                 -- one function
 -- so the time was the program times the rounds. The steps and their order for one function are the
 -- same; only who is read again differs (FR-COMP-047 point 11).
 
--- Why two `open all` and the three between them once. The first makes every `Loop` it can; the calls of
--- operations stay, the run chooses their code and `inline` does not open them. `versions given`,
--- `bounded rounds` and `wide turns` then run once each, on a program where nothing is left to open: a
--- round that could be a `Loop` already is one, so no round is bounded that a later pass would have made
--- a `Loop`; and a turn reads the calls of its operations before anything opens them. The second opens
--- the definitions and variants that the versions and the turns left as calls, with the copies and the
--- loops that brings. `inline` does not open a function that calls one with a `known` (R19): the asks
--- of an entry stay in one place, so `known callers` can check them.
--- Two limits, said here (law 4). A round that the second `open all` makes is not bounded and takes no
--- turn; it keeps its tests. A round that could be a `Loop` only once its operations are opened is never
--- one: it reaches an operation, so its versions stay rounds, bounded and turned where they can be.
--- A third, since `groups read` stands after the first `open all`: a copy the second makes from a body
--- that already reads groups can be no `Loop`. The first ends with every known site sent, so such a
--- copy needs a value or a form that only the versions or the turns bring; none is known and it is
--- not proved that none can be. So it is counted, not left to be found: the step that makes a copy
--- counts those made from a body that reads groups, the dump of stage 8 prints the count, and the
--- cases ask 0 (ordered 2026-12-26; `cpm_grouped`, printed always as "copies made of rows read as
--- groups: N").
--- `waits answered` (R15, `may wait`): once, after the first `open all`, each question whether a
+-- What this replaced (until 2026-12-30; the code of 1.1.70.2 still has it): a fixed line, `opened
+-- program → waits answered → versions given → bounded rounds → wide turns → opened program`, the three
+-- in the middle once, between two `open all`. Its reason was that a turn must read the calls of its
+-- operations before anything opens them; but only the turn needs that, and the line also bounded and
+-- answered before the content was there. It had four limits, written here as limits: a round the
+-- second `open all` made was not bounded and took no turn; a round that could be a `Loop` only once
+-- its operations were opened was never one; a copy the second made of a body that read groups could
+-- be no `Loop`, counted as `cpm_grouped`; a function only the second made known kept the answer "may
+-- wait". All four were an order deciding (law 4), and the first two broke point 14 for a function
+-- given to `map` that calls an operation. They go with the line, and `cpm_grouped` with them: no copy
+-- is made of a closed form. The rule that `inline` does not open a function that calls one with a
+-- `known` (R19) is no rule of its own any more: a `known` is written by closing, and rule 1 says a
+-- closed form is never opened; `known callers` checks the asks of an entry as before.
+-- The case that proves it (the owner's): `totals = rows map (f => sum f)`, `sum` an operation with a
+-- portable definition, built for the set with no variant. The loop over the elements has the same
+-- instructions as that loop written by hand in the place of the call. Beside it: the cases of E957
+-- (`||map` along rows by a function of the program), and a round that takes a turn by a variant.
+-- *Not chosen*: the line with a third `open all` and the three steps again after it (a round the last
+-- one makes is still left as it was: the limit moves, it does not go); the steps that close as steps
+-- of the walk, done again each time a function is walked (a function is closed as many times as it
+-- is told something, and a form closed too early is opened into its callers, which is E957); a
+-- predicate that says when a step that closes is safe inside the walk (`whole`: wrong twice).
+-- `waits answered` (R15, `may wait`): of a function whose content is final, each question whether a
 -- function may wait is answered in the function that asks it. A function value made in that function,
 -- or known by the copy it stands in (R7), may wait when, by the graph of calls as it stands then, it
 -- reaches a row that waits; one that is not known there may. No question is left after it. On a
--- target of one thread every question, and every `told`, is answered no. A fourth limit follows: a
--- function that only the second `open all` makes known keeps the answer "may wait", which is right
--- and costs its range parts of one place. The dump prints how many questions were answered so for
--- want of the function.
+-- target of one thread every question, and every `told`, is answered no. The dump prints how many
+-- questions were answered "may wait" for want of the function.
 
 fn :: counted function MFn Modes => MFn
       counted function f   m     =  live after f -> (live => place counts f live m) -> take parts -> cancel
