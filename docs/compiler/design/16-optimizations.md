@@ -137,6 +137,31 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
   ways at one join and asked after another that computes nothing of it is the common case.
   How it is known to hold: after stage 8, a function whose text makes no optional holds no
   `Make` of one, over cases with such a bind through one join, two and a round.
+  **A slot says in its type that it may be empty** (decided 2026-12-30 by the design session on
+  FINDINGS E1252; not built). A join taken apart has a parameter for each part, and one that
+  only some constructors fill holds nothing on the other ways. Up to 1.1.70.2 such a slot had
+  the type of the part, so a pass that moved the read of a part up, by the rule that a part in
+  every value of a type may be read wherever the value lives, moved it above the test of the
+  constructor: a program with a `Maybe` of a record, read in two places and changed in the
+  first, read memory that was not its own when the value was `Nothing` (1.1.69.0 to 1.1.70.1).
+  The rule was right and the type was not. The form:
+  - the type of such a parameter is `Slot t`, and three things alone may be done to it: it is
+    **taken** (`q = Taken slot`, of type `t`), given to another `Slot t`, or let go, which asks
+    whether it holds something. A read of a part, a count, a call take a `t` and never a slot;
+  - `Taken` stands in an arm of the choice on the number of the constructor of that join, for a
+    constructor that fills the slot. It costs nothing when the program runs. A value `q` lives
+    from there on, so every rule that moves a read "wherever the value lives" is right as it
+    is, and no pass asks whether a value may be absent;
+  - a slot that every jump fills is no slot: its type becomes `t`, and `Taken` of a `t` is that
+    value. So where the constructor is known when the program is built, no slot is left;
+  - the verifier of M refuses a slot anywhere but in the three, and a `Taken` that stands in no
+    such arm.
+  With it the questions a pass asks of the name of a place (`may be absent`) and what it carries
+  to ask them (`known there`) go: until then they are the repair, and each pass that moves a
+  read or a count up a path asks them.
+  Not chosen: the question kept in each pass (the next pass written forgets it, as this one
+  did); a value made for the empty slot that any read may touch (a default: a wrong read would
+  give a wrong answer in place of a fault).
 
 **R7. `specialise`: a function given a known function gets a copy for it.** A call that gives a
 function known at the call (a declared function, or a closure built in view) to a slot of the
