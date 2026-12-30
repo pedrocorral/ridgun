@@ -112,7 +112,19 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
     nothing is asked at run time but a count;
   - the caller runs lines of this group and no other while it waits, and goes on when all have
     ended. A line held already on some way (`AskedLine`) counts as ended;
-  - which lines are computed where they stand is asked of each line as now (16 R15).
+  - a count begins with one more than the lines read, taken when every count is written, so no
+    line begins while the table is being made; that of a line held already keeps it, so nobody
+    runs it. Taking one is one operation of the runtime, `one less`: the thread that takes the
+    last sees all the others wrote before they took theirs;
+  - a line gives what its locals hold: it takes its pattern apart itself, once, and a line that
+    reads it reads the parts;
+  - a line waits for lines of its own code only. A line of the code around a function made
+    inside is a name that function is given, as any other;
+  - which lines are computed where they stand is asked of each line as now (16 R15): those of
+    known small work that read none of the rest go before the group, those that none of the rest
+    reads go after it. A line that no other can run beside cuts the group in two.
+  Written by the executor on 2026-12-30 in the library (`prp lines`) over the ranges of 16 R15,
+  read by the design session, not built.
   Not chosen: the longest line guessed and the others put behind it (no work that waits has a
   count); a line folded into the one line it reads (it serves a line that reads one, and not
   one that reads two: a clause for a shape).
