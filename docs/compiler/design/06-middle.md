@@ -416,16 +416,21 @@ type MLoop = space: [MAtom]                    -- the size of each index
   - *The word after `on`.* A word that names no row of the table of processors names nothing:
     a `Diag`, as any unknown name. A processor the table has and no target of this build takes
     leaves the portable definition, and `ridgunc steps` names the variant (01 A5).
-  - *A group at another width* (`group as`). In registers it is the same bits and no
-    instruction. Of a group held as a tensor it is the same thing: the tensor given on the same
-    data, with the element the type writes, made as a tensor with other axes on the same data
-    is made (`MadeShaped`: the element is one more thing the type writes; the entry of the
-    runtime that makes the one makes the other). No byte is copied and no round is written.
-    Who else holds the data is a fact the runtime already has, and a write in place already
-    asks it (the guard of an `Into`, `Renew`). The check has said the bytes are whole elements
-    of both widths. *Not chosen*: a round that stage 8 writes, a join that counts rows with a
-    read, the change of width and a store of each (a third way to make a loop, where 06 has
-    two, and a copy where the registers have none); a copy of the bytes into a new tensor.
+  - *A group at another width* (`group as`) is a new value. In registers it is the same bits
+    and no instruction. Of a group held as a tensor it is a tensor of the element the type
+    writes on a copy of the bytes: the copy is the loop a tensor written with letters already
+    makes, its one axis onto itself, and `MadeShaped` gives it the other element. The check has
+    said the bytes are whole elements of both widths. Until 2026-12-30 this text gave the
+    tensor on the same data, and its reason was wrong: it said a write in place asks who else
+    holds the data. That is so of a write the build chooses (`Into`, `Renew`). A write the
+    program writes is seen by every holder (07; FR-COMP-031 point 16), so `back_(0) = 77`
+    changed the group `back` was made of, and only when the group was past the registers: one
+    program with two answers by a size that is no rule of the language (FR-COMP-047 point 9).
+    Found by the case `group_of_more_lanes_than_the_registers_hold` before any install.
+    *Not chosen*: the same data (above); a round that stage 8 writes, a join that counts rows
+    with a read, the change of width and a store of each (a third way to make a loop). The copy
+    costs its bytes once, for a group past the registers only; to leave it out where nobody
+    writes either tensor is a fact nothing finds today, and no program is known that needs it.
   - *The bound is of one group in registers and is no rule of a turn.* A turn of `by g` over
     rows of n lanes is a group of g times n lanes as any other: within the bound in registers,
     past it a tensor. So no variant is left out for the size of its turn, and what a variant
