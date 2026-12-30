@@ -215,7 +215,9 @@ session (the executor's FINDINGS E772).
     asks are counted. What only a copy brings into view is counted at the next round.
   - Beside it one sum: the size, in statements of M, of the function each copy is of, times
     the bytes the build holds for a statement of M, added to what the copies already made
-    take. A copy that keeps the sum within the memory the build was given is made. The first
+    take. The sum begins at the statements of the program itself and not at nothing: the
+    bytes for a statement are measured over a whole build, and a large program would
+    otherwise pass the memory before the rule stops (the executor, 2026-12-30). A copy that keeps the sum within the memory the build was given is made. The first
     that would pass it is not, and none is after it, in that round or a later one: one answer
     for the rest of the build, so the rounds end at once. The copies of a round are asked in
     the order of the walk, which is the order of the numbers of the functions: which calls
