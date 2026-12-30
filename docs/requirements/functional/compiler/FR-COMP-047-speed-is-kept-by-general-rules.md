@@ -90,9 +90,14 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
     - **The names of a program are held once.** No file holds a copy of the names of the modules
       it sees: one index of the names of the program is built once, and each file holds only
       which modules it sees and at which tier (its own, imported, exported to it, built-in). A
-      name is found by one search of that index, keeping the declarations the file sees, the
-      nearest tier first (ADR-0031 rule 1). Building costs in proportion to the program; a search
-      in proportion to the name and its candidates, never to the number of modules seen.
+      name is found by one search of that index, keeping the declarations the file sees and not
+      hidden. What a nearer tier hides is by name: a declaration is hidden when a nearer tier
+      declares the same name, whatever its template. Of those left the longest reading is taken,
+      from whatever tier (ADR-0031 rules 1 and 4): with `f _` of the file's module and
+      `f _ to _` imported, `f a to b` is the imported one. Building costs in proportion to the
+      program; a search in proportion to the name and its candidates, never to the number of
+      modules seen. What is hidden is worked out once for each file, over the names that more
+      than one of the modules it sees declares.
     **One exception, the time of an outside tool.** Where the code is made by LLVM, this point
     holds for the stages of the compiler up to what it hands to LLVM, and what it hands is
     proportional to the program. The time LLVM then takes on one function is LLVM's: it grows
@@ -108,9 +113,13 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
     - **Opening a function never makes the stack deeper.** A function opened in the one place that
       calls it (16 R23) is opened when that worsens neither the time, nor the code, nor the stack:
       where the room of the function opened would grow the room that each level takes of a
-      function that calls itself and goes on after the call, the call stays. The size of the room
-      of each is the datum that decides it. This holds for every opening, the small ones too: a
-      bound on what one level grows is no bound on the stack, which is that times the depth.
+      function that calls itself and goes on after the call, the call stays. What decides it is
+      the one measure the compiler has before the code is made: the most words alive at one point
+      of each function, the least its room must hold. The room itself is made later, for each
+      target, and by LLVM or the wasm tools out of the compiler's sight; so the proof is the case:
+      a deep recursion that ran runs in the same stack, on every target. This holds for every
+      opening, the small ones too: a bound on what one level grows is no bound on the stack,
+      which is that times the depth.
 14. **Work on tensors repeated by a function costs one loop, however it is written.** A function
     that calls itself after work on the elements of tensors pays, each round, the work on the
     elements and nothing else: no call, no tuple of results, no tensor opened again, no block
@@ -303,6 +312,20 @@ join or a result of several values, are the design's choice (design 07 and 16, "
 review does not report the absence of a loop in M as a fault of the design.
 
 ## History
+- 2026-12-30, points 11 and 13, said as the code is and as it can be built (the executor's reading
+  of the tree of 1.1.70.3, relayed by the design session, commit 7bbdeba6). Point 11: the code
+  already holds the templates once for the program and no file holds a copy; what was wrong was
+  the text of the design, and only the case that measures it is to write. The point said "the
+  nearest tier first", which reads as: the nearest tier with a reading hides the farther ones.
+  That is not the rule of the language and would change which reading a program gets; the
+  point now says the rule of ADR-0031 with an example. The one part not in proportion to the
+  program alone is said: what is hidden, once for each file, over the names that more than one
+  module it sees declares. Point 13: it said that the size of the room decides. Stage 8 cannot
+  know it: the room is made later, for each target, and LLVM and the wasm tools never show it to
+  the compiler. The point now names the measure that can be had, the most words alive at one
+  point, and makes the case on every target the proof. Not chosen: the room asked of a later
+  stage (stage 8 cannot have it); no measure, and no body with places of its own opened into
+  such a function (simpler, and it keeps more calls than it must).
 - 2026-12-30, point 13, every opening. The design (16 R23, commit acfb33cb) left the openings
   under the size number of 06 unasked, as bounded by that number, with the most a level grew
   printed "so that a program it breaks is seen". A bound on one level is no bound on the stack:
