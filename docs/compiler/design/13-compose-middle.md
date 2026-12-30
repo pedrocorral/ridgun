@@ -80,10 +80,11 @@ lower program                            line: catalog of · record layouts L ·
    └─ lower unit                         line: unit begun L → unit code → unit made L
       └─ unit code                       choose on unit form L: lower node ⟲, or taken apart and then lower node ⟲
 
-lower node ⟲                             line: lines due L → lines computed → node lowered
+lower node ⟲                             line: lines due L → lines computed → node lowered, or line given back where the node only names a line
 ├─ lines computed                        choose on whether a line has its place before the node: none, the node; some, over par layers L, handed on from before node L: layer lowered; then the node, after lines L
 │  └─ layer lowered                      choose on the layer: one line, bound by around lower node ⟲; several, lines handed L around each of lines given L: line bound
 │     └─ line bound                      line: pattern bound
+├─ line given back                       choose on known of line L: held on some ways and not on others, mark asked L (held, node lowered; not, lower node ⟲ of the line, the last thing done there); else lower node ⟲ of the line
 └─ node lowered                          choose on node class L
    ├─ NodeAtom: deliver L
    ├─ NodeValue: value lowered
@@ -118,33 +119,50 @@ tree code ⟲                              choose on the decision
 │  └─ other emitted                      tree code ⟲ where the choice has a rest
 └─ Expand: parts read L                  around tree code ⟲
 
-optimise                                   line: kinds written L → variants run L → simplified program L → group code laned → open calls → forms sent back L → group code laned → guarded program L → fused program L → reached program L → owned program
-├─ group code laned                        each function: worked loops
-│  └─ worked loops                         choose on has loops L: line: fresh loops L → joined loops L → once loops L → laned fn L → simplify function
-├─ open calls                              line: opened program → waits answered L → versions given L around turn possible L → bounded rounds L → wide turns L → opened program
-│  └─ opened program                       line: open all → groups read
-│     ├─ open all                          line: reached numbers L → functions adopted L → round walked until stable by the functions lost → kept program L
-│     │  └─ round walked                   line: round begun L → next asked L and asks answered, until done → reached numbers L → round closed L
-│     │     └─ asks answered               choose on what the walk asks
-│     │        ├─ AskParts:                line: call parts L → parts entered L
-│     │        ├─ AskSlots:                line: slots found L → slots entered L
-│     │        ├─ AskSites:                line: sites known L → sites entered L
-│     │        ├─ AskCopies:               line: sites copied L → copies entered L
-│     │        ├─ AskOpened: function settled    until done: calls opened L → body settled → calls renewed; then body renewed L
-│     │        │  ├─ calls renewed         choose on calls left L
-│     │        │  └─ body settled          until done: simplify function → joins renewed
-│     │        │     └─ joins renewed      choose on joins parted L
-│     │        ├─ AskLoop: body turned     choose on range as loop L, then on stretched L; then loop entered L
-│     │        └─ AskNothing:              the walk has ended
-│     └─ groups read                       each function: groups in
-│        └─ groups in                      choose on rows taken L: simplify function
-└─ owned program                           line: lists owned L → modes of L, by rooms asked → each function: reads alone L → calls lent L → program taking L → modes of L, by rooms of L → each function: counted function L → known owners → modes told L (with lists named L)
-   ├─ rooms asked                          line: rooms of L · rooms owned L
-   └─ known owners                         line: owners L → each function: blocks chosen (then program again)
-      └─ blocks chosen                     line: unasked L → blocks wanted L → run reused L (then tails written)
+optimise                                       fold over m passes: each pass makes of the program the next
+└─ m passes                                    line: passes begun · passes opening · passes ended, the line of stage 8 as data: 18 passes, each a name that is printed and what it makes of a program
+   ├─ passes begun                             line: kinds written L → variants run L → simplified program L → group code laned
+   │  └─ group code laned                      each function: worked loops
+   │     └─ worked loops                       choose on has loops L: line: fresh loops L → joined loops L → once loops L → laned fn L → simplify function
+   ├─ passes opening                           line: open all → groups read → waits answered L → versions given L around turn possible L → bounded rounds L → wide turns L → open all → groups read
+   │  ├─ open all                              line: reached numbers L → functions adopted L → round walked until stable by the functions lost → kept program L
+   │  │  └─ round walked                       line: round begun L → next asked L and asks answered, until done → reached numbers L → round closed L
+   │  │     └─ asks answered                   choose on what the walk asks
+   │  │        ├─ AskParts:                    line: call parts L → parts entered L
+   │  │        ├─ AskSlots:                    line: slots found L → slots entered L
+   │  │        ├─ AskSites:                    line: sites known L → sites entered L
+   │  │        ├─ AskCopies:                   line: sites copied L → copies entered L
+   │  │        ├─ AskOpened: function settled  until done: calls opened L → body settled → calls renewed; then body renewed L
+   │  │        │  ├─ calls renewed             choose on calls left L
+   │  │        │  └─ body settled              until done: simplify function → joins renewed
+   │  │        │     └─ joins renewed          choose on joins parted L
+   │  │        ├─ AskLoop: body turned         choose on range as loop L, then on stretched L; then loop entered L
+   │  │        └─ AskNothing:                  the walk has ended
+   │  └─ groups read                           each function: groups in
+   │     └─ groups in                          choose on rows taken L: simplify function
+   └─ passes ended                             line: forms sent back L → group code laned → joins for ways → guarded program L → fused program L → reached program L → owned program
+      ├─ joins for ways                        choose on copy room L: none, the program; some, each function: copies settled   (16, R27)
+      │  └─ copies settled                     choose on written for ways L: a function, body settled; none, the function as it was
+      └─ owned program                         line: lists owned L → modes of L, by rooms asked → each function: reads alone L → calls lent L → program taking L → modes of L, by rooms of L → each function: counted function L → known owners → modes told L (with lists named L)
+         ├─ rooms asked                        line: rooms of L · rooms owned L
+         └─ known owners                       line: owners L → each function: blocks chosen (then program again)
+            └─ blocks chosen                   line: unasked L → blocks wanted L → run reused L (then tails written)
 
 optimised faults                           each function, joined by flat: m faults of the form (verify m · variables left L · comparisons left L · real faults L · callees missing L · known callers L · range faults L, said by range fault text L) · m faults of the holders (owned faults L · mode faults L, given the claims by claims found L)   (with callers otherwise L, functions quiet L, handles given L, named items L, spares places L, handles named L)
 ```
+
+**The line of stage 8 is data** (2026-12-30, 1.1.70.3; decided by the design session). `m passes` gives
+the passes in their order, each an `MPass`: a name, which is printed and which no condition reads, and a
+function from a program to a program. `optimise` is the fold over that list and nothing else. The reason is
+the verifier: 06 asks `verify m` after each pass in the test build, and until this date nothing could ask
+it, since the line was a chain of calls inside two functions (`optimise` and `open calls`, with
+`opened program` under it; both are gone, their steps are rows). A test folds the same list and asks the
+verifier after each row, over programs of which each row changes one at least; a row that changes none is
+named there. A build pays nothing. Two rows have steps of their own that are no passes over the program:
+`open all` answers one ask of its walk at a time, over functions, and `owned program` shares what its steps
+asked between them; a fault inside either is said at its end. Not chosen: the verifier in
+`dump --stage 8`, which the cases of growth measure; a flag of the build that asks it, since no flag
+changes what is built (law 7).
 
 **What a verifier gives** (2026-12-27, FINDINGS E1018). `verify n` and `verify t` give a `Diag` at
 the node, since N and T hold a `Span` at each node. M holds none: a place says the number of a
@@ -155,8 +173,8 @@ internal errors alone.
 
 ## 5. The combiners, as compiled
 ```ridgun
-fn :: optimise Program => Program
-      optimise p       =  p -> open calls -> fuse loops -> reach -> own
+fn :: optimise MProgram RTarget => MProgram
+      optimise p tg =  (m passes tg) fold (q pass => (mps_run pass) q) p
 
 fn :: modes Program => Modes
       modes p       =  calls of p -> components -> settle over (all borrowed p) with mode step by owned count
@@ -199,8 +217,12 @@ encloses the code of what follows it.
 | `known steps` (`weighing`) | the graph of calls, how values are held | the steps of every function whose work its form says, among those the `\|\|` lines of the program reach, callees first; none for one that comes back to itself, and of the others nobody asks, so a program with no line weighs nothing | counts a round, a function given, a text, a list, a tensor or what may wait |
 | `line steps` (`weighing`) | those steps, a function of T | the steps of each of its `\|\|` lines whose work is known, by the number of the line | gives a count to a line it cannot weigh |
 | `lines handed`, `lines given` | a layer of several lines | the one call that runs them; each line with the atom of its result | binds a result |
-| `lines due` | the environment, a node | the `\|\|` lines whose place is that node (05, the place of each `\|\|` line) and that are not computed on the way here, each once | computes one |
+| `lines due` | the environment, where the value of a node goes, the node | what stands before the node: the `\|\|` lines whose place is that node (05, the place of each `\|\|` line) and that are not computed on the way here, each once. Where the function gives back the name of the line that runs last and alone, that line is the value given back and no line before it (`\|\| f x -> r`, then `r`, is `f x`: nothing after reads the name), so a call there is in tail position (06) | computes one |
 | `lines unknown` | the environment, some lines | those of them not computed on the way here | — |
+| `known of line` | the environment, a line | what is known of the line where the code stands: computed on every way, or held on some and not on others with the place of its mark; nothing when no way computed it | — |
+| `layers asked` | the environment, the layers of lines due | the layers as they run where the code stands: a line held or not is asked by itself, whatever it would have been offered with | — |
+| `mark asked` | the environment, a line, the place of its mark, the code where it is held, the code where it is not | the choice on the mark: the first given what is known there, the second | computes the line |
+| `read behind` | the table of the places, a node | the lines the code after that node may read (`JoinLines`) | — |
 | `before node` | the environment, a node | the environment of the code of the lines before it: its path goes through them | — |
 | `after lines` | the environment before the lines, the lines, the one after their code | the latter on the path of the former, with the lines known computed | — |
 | `join at` | the environment, a label, a node, the locals and the lines its code reads | the join (`JoinAt`): its label made here once with the path, so every jump to it holds the same one | writes it |
@@ -230,6 +252,9 @@ encloses the code of what follows it.
 | `rows taken` (`identities`) | a function | it with each read of rows of a region a map goes along as the lanes of that row; nothing when it reads none | — |
 | `answered` (`identities`) | a kind of question, a type | whether the question has one answer for every value of the type | — |
 | `has loops`, `fresh loops`, `joined loops`, `once loops`, `laned fn` (`loops`) | a function | whether it repeats; a loop whose one output is a tensor made for it making that tensor itself (16 R16); two loops in a row over one space as one, when each read or write of a tensor the other writes is at the element in hand (FR-COMP-031 points 6, 7, 16); each value of a loop made once; a loop over a group of 1 to 64 elements as operations on lanes (FR-COMP-034 points 10, 11) | joins loops over two spaces; changes the order in which elements are written |
+| `copy room` (`forways`) | the program, the target | what the copies of the code of joins are decided with (the most a function may grow, what stands around each join, the functions that repeat), or nothing for a program no join of which takes a mark | changes the program |
+| `written for ways` (`forways`) | that room, the program, a function | the function with the code of its joins that take the mark of a `||` line written once for each way, where that pays and fits (16 R27), or nothing when no join of it is | writes a copy that does not fit |
+| `room given` (`specialising`) | the program, the memory the build was given | the program with that memory and the count of its own statements, which the sum of the copies begins at (16 R7) | — |
 | `guarded program`, `forms sent back`, `unmet put` (`loops`) | the program | a write at the elements of a tensor made apart and then copied where the loop reads another place of it (16 R6, R10, R13); a copy made for forms whose round is still a round sent back to the function it was made from; a function put under its name when the program has none | — |
 | `bounded rounds` (`bounding`) | the program | it with the looks at the clock and the bounds its rounds share taken out of them | changes how often a bound is asked beyond what the rule of 16 gives |
 | `wide turns`, `turn possible` (`turns`) | the program, the target (a round, a set) | each round of a version as a turn of several rows where the set has the wider forms (16 R18), with the copies its turns call; whether a round takes such a turn | — |
@@ -268,7 +293,6 @@ encloses the code of what follows it.
 | `real faults` (`reals`) | the names, the program, a function of M | each place where it holds a real one way and gives it the other: an atom, the value of a statement, the arguments of a jump, the value given back | mends one |
 | `callees missing` (`counts`) | the names, the program, a function of M | each name the function calls, or makes a value of, that the program does not have, with the function | mends one; leaves it for the link to say |
 | `one for each code` (`alike`) | the program of M | it with one function for each code its functions have, and each call naming the one that stands | joins two functions that differ in anything but the name and the names of places: the function is compared whole, the set of features it is written for with it (03, `MFn`) |
-| `main of` (`roots`) | the rows | the `main` of the file the build starts at, or none | — |
 
 **Operations of types that a join asks** (2026-12-27). Each had a row here while its file held leaves too; the file is one of types now (09 §9), so its contract is its header in the code. What each takes and gives, as the row said it:
 - `program again` (middle/lower/mprogram): takes a program, its functions; gives the program with those functions.
@@ -304,9 +328,12 @@ Not built in the series 1.1.70.x, and no part of the trees and of the contracts 
 (said 2026-12-30 by the design session, on the executor's word that the repairs of structure go
 out first, as 1.1.70.x, and the steps of 16 R22 to R25 after them, whole). When they are built,
 these lines take their places in section 4 and the row its place in section 6, in the same
-change. Until then the line of `optimise` and that of `owned program` are as section 4 has them.
+change. Until then the rows of `m passes`, the line of `optimise`, and the line of `owned program` are as
+section 4 has them; the steps below enter as rows of that list. The join written once (06) and the
+copies of a join (16 R27) are in the same state: decided 2026-12-30, not built in 1.1.70.2; `joins written`
+and `jump to` in section 6 say the lowering as built, one version of a join for each set of lines.
 
-    optimise                                   line: kinds written L → variants run L → simplified program L → group code laned → calls handed L → open calls → cycles opened → forms sent back L → group code laned → guarded program L → fused program L → entries opened → reached program L → parameters narrowed → owned program
+    m passes                                   line: kinds written L → variants run L → simplified program L → group code laned → calls handed L → the rows of passes opening → cycles opened → forms sent back L → group code laned → joins for ways → guarded program L → fused program L → entries opened → reached program L → parameters narrowed → owned program
     ├─ cycles opened                           line: calls offered, of offered cycles L → reached program L → callers joined   (16, R22 and R23)
     │  ├─ calls offered                        each function: offer taken; then program again L
     │  │  └─ offer taken                       choose on calls left L, the function itself not among those offered: calls opened L → body settled

@@ -471,11 +471,22 @@ are dropped. It runs once, after inlining. Nothing later asks "was this helper k
 
 ## Verifier and printer of M
 Checked after each pass in the test build: each variable defined once and before its uses; each
-variable defined once in the whole function, whatever the path and whatever the type (from 1.2.0.0:
+variable defined once in the whole function, whatever the path and whatever the type (planned for 1.2.0.0, in the code since 1.1.70.1:
 one table of the first definitions, and each later definition is a fault. Until then the verifier
 said a second definition on one path, and one with another type, and let two values of one type
 under one name on two paths pass; the passes after keep what they know of a value by its name, so
-what was true of one was believed of the other: FINDINGS E1145, E1142); each
+what was true of one was believed of the other: FINDINGS E1145, E1142). Stage 7 gives it so from
+1.1.70.3: where a function is written, a place the code writes on two paths (the condition of an arm asked on
+each path that reaches it, a `||` line read in two arms) takes a name of its own on each path after the first
+(`places apart`, an operation of M). After stage 7 each pass gives M so by itself: one that copies or
+makes code at a place names the second as it writes (`name bound`: the ends of a call opened, the tensor of a
+group made on each path that reads it), and one that writes a whole function again sets its places apart as its
+last step, on what it wrote (the joins parted). No pass repairs what another gave. The line of stage 8 is data,
+a list of its passes, and the test build folds that same list and asks this verifier after each: a build pays
+nothing for it. Until 1.1.70.1 the verifier was asked of what stage 7 gives only in `dump --stage 7`, and once
+at the end of stage 8; one walk before the modes of the program were read parted the names for every pass
+before it, so from the opening of calls to that walk the passes read M with one name for two values (decided
+2026-12-30 by the design session, on what the executor found by asking the verifier between the passes); each
 `Jump` goes to a `Join` that encloses it with the right number of atoms; every body ends in `Ret`,
 `TailCall`, `Jump` or `Stop`; after `own`, on every path each owned counted variable is given away or
 `Dec`'d exactly once. The last check finds a leak or a double free at build time, at the function

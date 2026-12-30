@@ -119,8 +119,11 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
   parts its code reads, in place of the value. **Through any number of joins** (decided
   2026-12-30 by the design session, on the executor's reading of the pass: as built, a join
   whose every jump only passes on the parameter of another join is left whole, and so is the
-  one before it, and the block is made; not built in 1.1.70.2). The parameters taken apart are
-  one set of the function, found in two steps, each of which ends:
+  one before it, and the block is made; built in 1.1.70.3 as `params reached` of
+  middle/opt/parted, brought forward from the version after it for FINDINGS E1223: two joins
+  taken apart in one walk gave the slots of the first, which may hold nothing, to the second,
+  and the inner values were kept whole). The parameters taken apart are one set of the
+  function, found in two steps, each of which ends:
   1. the largest set of parameters of joins of which the code of the join does nothing but
      take the parameter apart (a choice on it, a read of a part) or give it to a parameter of
      the set. Begun with every parameter; one given whole to anything else (a call, a value
@@ -133,6 +136,9 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
   any other value takes it apart there, once. So a join that must keep the value whole is no
   member, nothing it gives counts as built for the next, and no round of the pass writes again
   what the round before wrote. A row of joins costs one walk (01 A8; FR-COMP-047 point 11).
+  One thing the code adds, by its header (the executor, 1.1.70.3): a parameter that may hold no
+  value where a jump gives it on to another, or that is given one that may, is taken apart
+  together with that other or not at all, for nothing can be read of such a value at the jump.
   **On the table of the statements (01 A4) it is two rules**, each about one join and what
   touches it, in place of the three walks and the two forms (`AsWays`, `AsTagged`) of the pass
   (the executor's form, 2026-12-30, with the design session's changes; not built):
@@ -2257,6 +2263,9 @@ and the choice on it is its arm (R6). The copies are the optimisation; the mark 
   lowering (it does not know what is opened into what, nor what repeats).
 
 ## 2. Where stage 8 changes
+From 1.1.70.3 the line of stage 8 is data (13, `m passes`): `optimise` is the fold over its rows, and
+`open calls` and `opened program` below are no functions any more, their steps being rows of that list.
+The sketch stays as it was drawn, for the order of the steps.
 ```ridgun
 fn :: optimise Program => Program
       optimise p       =  p -> open calls -> fuse loops -> reach -> own

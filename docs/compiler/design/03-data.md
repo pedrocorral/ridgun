@@ -406,6 +406,15 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
   the truth value as a part of the range's type (two types, and two codes: 16 R21, *No copy
   for the answer*); one form for `ItemTaken` and the read of an item with a flag (a read keeps
   the item where it is, a take does not: two meanings for the verifier of holders).
+- How a tensor is made is data of the statement that makes it (`MMake`), and what a copy of an
+  element is, the kind of the elements says. A tensor of n times a value (`Tensor[V * n] with
+  v`) is `MadeFilled` where the value is put as it is, and `MadeCopies` where each element is a
+  copy of it; stage 7 writes which, and the kind of the elements stands beside it, since a copy
+  of a function made for a type may be the first to know that kind. Stage 9 writes a number as
+  it is and calls the entry of the runtime for a value with holders (`made words`); the
+  lowering writes no call of that entry. (1.1.70.3, FINDINGS E222: one form sent every such
+  tensor to the entry that copies blocks, also where V is a number, and two cases failed on
+  the three targets, one with a bad read of memory. A concept that was missing, not a clause.)
 - A `Prim` names one row of the table of operations, and a row is one operation on operands of
   one type: `+` on two Ints, on two Reals and on two texts are three rows. Stage 5 chooses the
   row as it chooses any overloaded function (05, `Choose`) and writes it on the node; stage 7
