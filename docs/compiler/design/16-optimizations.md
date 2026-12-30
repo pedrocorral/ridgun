@@ -31,6 +31,38 @@ borrowed, the caller would have to free the variable after the call, and R1 forb
 one more line in the rule of the modes (06, `own` step 2; "Counting Immutable Beans" has the same
 line). It replaces the list of functions that never borrow.
 
+*The function value of an `Apply` is an operand of that kind* (decided 2026-12-30 by the design
+session on the executor's finding and proposal, for 1.2.0.0; FINDINGS E1138). An `Apply` does not
+know its callee, so the mode of the function value cannot be settled callee by callee as that of
+a parameter is: it is one for every `Apply`, and by the line above it is *owned*. A call that
+goes on using the value gives it a holder before the call, as it does for any owned parameter;
+a call that is its last use gives it as it is. The entry of a function value (`ClosureLink f k`)
+takes what the value holds out of it with `Unpack` (R13: the block itself where the count is
+one, a holder for each counted value and one count less where it is not) and calls `f` in the
+last place; so by the same line the first `k` parameters of a function reached as a value are
+owned. One entry for each `k`, as before: there is no second entry "for a call in the last
+place", and no mark on the call that says which kind it is.
+- Why: as built up to 1.1.70.0 the function value is lent. A function that owns the last holder
+  of the value it calls last, directly or inside a list or a record it owns, must let it go
+  after the call, so the call is not last and R1 is broken where the data cannot show it:
+  `held in ((f:_)) n = f n` grows the stack by about 140 bytes a round (3 000 000 rounds: 424 MB
+  on x86-64, and the program stops on wasm32; the executor's figures, the same in 1.1.69.0).
+  A program written with continuations cannot run at all at length. 03 §7 already says that a
+  long recursion through a function value uses no stack.
+- What it costs: a call of a function value that is not known at build time pays one count
+  where the caller keeps the value, and the test of `Unpack` in the entry. A function value
+  known at build time is called by its copy (R7) and pays nothing, before and after.
+- What it gives beside the stack: what a function value holds is let go when its code has read
+  it for the last time, and not when the whole chain of calls returns.
+- Its cases: a recursion of 3 000 000 rounds through a function value taken from a list the
+  function owns, and one through a chain of a million continuations each made by the one
+  before, on the three targets, the stack and the memory flat; the unit of the entry: a value
+  with one holder is taken apart with no count written, one with two keeps what it holds.
+- Not chosen: the value owned only where the call is last (two entries for every function
+  reached as a value, or a mark read at each call: one rule in two forms); what the caller
+  owes kept in a list of the thread and let go later (hidden state that grows with a round
+  that never returns).
+
 **R3. A built-in says how it takes each parameter.** A row of the registry (03 §2) gains, for each
 parameter, `owned` or `borrowed`, and `reuses k` when the entry gives back parameter `k` written in
 place if it has one owner (text append, list prepend and append, record update). `own` reads the row
@@ -623,21 +655,23 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
   block, one writes a place, one gives it as the list or the tuple). The order is that of the
   indexes: the order of the sequential form.
 - *What a quota counts.* The bytes a quota counts (`with region`) are those its body asks, and
-  the pieces of a range the body offers are of the body, whichever thread does them. A piece
-  counts apart from the thread that does it: when it begins, the count of that thread is set
-  aside; when it ends, what it counted is added to one word of the range, and the count of the
-  thread is put back. The thread that offered adds that word to its own count at `range ended`,
-  before it reads the count for the quota. The thread that offered does its own pieces by the
-  same path. So whether a quota is passed is the same on one processor and on many. The cost is
-  two words moved a piece and one locked add, and only under a quota: a range offered under none
-  has no word. An agent made in the body is not a piece: its work is its own. Decided
-  2026-12-30 by the design session on the executor's reading and proposal, for 1.2.0.0
-  (FINDINGS E1131: as built, a piece done by another thread is counted by no quota, so a body
-  that passes its quota on one processor does not pass it on eight; read in the sources, not
-  run). Not chosen: one count of the quota that every thread adds to at each request (a locked
-  add a request, and the quota is asked at the end of its body, so nothing is gained by knowing
-  sooner); a limit for each piece (a part of a range is as large as the thread that took it
-  found it, so the answer would turn on the processors again).
+  the pieces of a range the body offers are of the body, whichever thread does them. The thread
+  that offered counts the pieces it does itself as it counts anything else. A thread that takes
+  a part of a range it did not offer counts that part apart: its own count is set aside when
+  the part begins; when the part ends, what it counted is added to one word of the range, under
+  the lock the part already takes, and its own count is put back. The thread that offered adds
+  that word to its count at `range ended`, before the count is read for the quota. So whether a
+  quota is passed is the same on one processor and on many. Every range has the word, under a
+  quota or under none: one path, and the cost is two words moved and one plain add for a part
+  taken by another thread, nothing for a piece. An agent made in the body is not a piece: its
+  work is its own. Decided 2026-12-30 by the design session on the executor's reading and
+  proposal, for 1.2.0.0 (FINDINGS E1131: as built, a piece done by another thread is counted by
+  no quota, so a body that passes its quota on one processor does not pass it on eight; read in
+  the sources, not run). Not chosen: one count of the quota that every thread adds to at each
+  request (a locked add a request, and the quota is asked at the end of its body, so nothing is
+  gained by knowing sooner); a limit for each part (a part is as large as the thread that took
+  it found it, so the answer would turn on the processors again); the word only for a range
+  offered under a quota (the first text of this point: a second path, to save a plain add).
 - *Memory.* The block of the results, which the sequential form needs too; and for each worker its
   stack and its offers. It grows with the workers, not with the pieces.
 - *Workers.* One for each processor the process may use. A worker is started when work is first
@@ -954,8 +988,19 @@ whatever the sender does). Not chosen:
   thread that asks, inside its own step, and a step that computes without asking would still
   hold the other back.
 
-No function decides, at build time or at run time, whether a group or a list is "worth a thread":
-there is no length and no guess (law IV; today a list under a certain length runs on one worker).
+No function decides at run time whether a group or a list is "worth a thread", and none guesses
+at build time: there is no length and no guess (law IV; today a list under a certain length runs
+on one worker). One thing is known at build time and used (FR-COMP-047 points 15 and 17; built
+in 1.1.70.0, FINDINGS E1137): the work of a `||` line whose form says it. `weighing` (a leaf of
+`middle/lower`) counts the steps of a line that does a number of steps no value changes: rows of
+the registry on words, constructors, parts read, choices, and calls of functions whose own
+count is known, callees first over the components of the call graph (a function that comes back
+to itself has none). It gives no count for a round, a function given, what goes through a text,
+a list or a tensor, nor for what may wait. The lines of a layer that have a count, and together
+are within one stretch (R18; `stretch steps`, whose one home is `middle/lower/mir`, for stages 7 and 8 both read it), are computed where
+they stand, one after the other; every other line of the layer is offered. A line with no count
+is always offered. Before this rule every group of two lines was offered however little it did:
+the case of AC-16 took 4 times the form written by hand, against a bound of 1.05.
 `range offered` is the row of the registry that hands a function to a thread (03 §2): the check of safety
 between threads reads that flag (12).
 

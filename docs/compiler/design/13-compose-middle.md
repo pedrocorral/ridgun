@@ -74,7 +74,7 @@ follows it. The eight steps of a value stand in the line in their order, which m
 2026-12-27 the tree drew a value as two steps and the 22 joins of the stage stood in a file of
 leaves (E1007).
 ```
-lower program                            line: catalog of · record layouts L · words of L · step waits · sources told L → each function: lowered fn → program of L → crossed program L
+lower program                            line: catalog of · record layouts L · words of L · step waits · sources told L · known steps L → each function: lowered fn, told line places L (12) and line steps L → program of L → crossed program L
 └─ lowered fn                            beside, joined by flat: each unit of units of L: lower unit · idem wrappers · value units L · each function value its nodes make: partial unit L · reference unit L · pack unit L
    ├─ idem wrappers                      choose on is idem L: idem wrapper L, or nothing
    └─ lower unit                         line: unit begun L → unit code → unit made L
@@ -195,7 +195,9 @@ encloses the code of what follows it.
 | `guarding` | a row | that it asks nothing, or its condition with what it binds, alone or one way of several | lowers the condition |
 | `parts read` | a value, its head, the code inside | each part read, then that code | — |
 | `told test` | a test, its head | the test as the type of the value has it told | — |
-| `par layers` | the `\|\|` lines | them in layers, by what each reads and not by the order written | — |
+| `par layers` | the steps of the lines whose work is known, the `\|\|` lines | them in layers, by what each reads and not by the order written; in a layer, the lines with a count that together are within one stretch each alone, to be computed where it stands, and the rest together, to be offered (16, R15) | guesses the work of a line with no count |
+| `known steps` (`weighing`) | the graph of calls, how values are held | the steps of every function whose work its form says, callees first; none for one that comes back to itself | counts a round, a function given, a text, a list, a tensor or what may wait |
+| `line steps` (`weighing`) | those steps, a function of T | the steps of each of its `\|\|` lines whose work is known, by the number of the line | gives a count to a line it cannot weigh |
 | `lines handed`, `lines given` | a layer of several lines | the one call that runs them; each line with the atom of its result | binds a result |
 | `lines due` | the environment, some nodes | the `\|\|` lines whose place is before one of them (05, the place of each `\|\|` line) and that are not computed on the way here, each once | computes one |
 | `lines unknown` | the environment, some lines | those of them not computed on the way here | — |

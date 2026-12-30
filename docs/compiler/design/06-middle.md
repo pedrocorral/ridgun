@@ -72,9 +72,12 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
   them (`agent new`, `send`, `ask`, `receive`, `stop`) with the step function as a closure. What crosses is copied as ADR-0041 says, by the type of the value.
 - Whether a step may run on the caller's thread is decided by the mark `waits` of the step function.
 - `Par binds result`: order the binds by their dependencies; each group of independent binds is one
-  runtime call that takes closures and gives their results (FR-COMP-001, FR-COMP-003). No function
-  decides whether a group is worth a thread: its lines are offered, and a free worker takes them
-  (16, R15). `||map` and `||filter` are the same rule.
+  runtime call that takes closures and gives their results (FR-COMP-001, FR-COMP-003). The lines
+  of a group whose work the build knows from their form, and that together are within one
+  stretch, are computed where they stand, one after the other (`weighing`; 16, R15; from
+  1.1.70.0). Every other line is offered, and a free worker takes it: nothing is guessed, and
+  work the build does not know is always offered. `||map` and `||filter` are offered by the
+  same rule.
   From 1.1.70.0 (decided 2026-12-29, not built yet): the lowering reads the places of each bind
   from the facts of stage 6 (05, `placing`). At a place it lowers the binds placed there and not
   yet computed on the way to it, as the group above, ordered by their dependencies, and then the

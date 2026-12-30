@@ -119,13 +119,13 @@ type SKind = Lit Literal | Text [TextPart]            -- a text with its `{code}
 ```
 type NFn   = sym: Sym, params: [Local], body: NExpr, locals: Int
 type NExpr = at: Span, id: NodeNo, is: NKind              -- id: the number of the node, dense in its function (given by the last leaf of stage 4)
-type NodeNo = NotYet Given | Number Int
+type NodeNo = NotYet Given | NodeNumber Int
 type Given  = InPlace | ByPipe
              -- A node has no number until the last leaf of stage 4 gives it one, and what was
              -- written and N does not keep (04, `Written`) rides on the node until then: `ByPipe`
              -- for the value a pipe gave to what takes it, made in one place (`read into`). The
              -- leaf that numbers the nodes reads it into the table of the function and leaves
-             -- `Number k`. The number of a node is asked through one function of this file: of
+             -- `NodeNumber k`. The number of a node is asked through one function of this file: of
              -- a node that has none it is an internal error with the stage and the place (law
              -- 5), and no other file reads how the three are held.
              -- Decided 2026-12-30 by the design session for 1.2.0.0 (FINDINGS E1114). As built in
@@ -435,7 +435,8 @@ type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   
     that variable; for any other function "left out" is "a value". So the copies are finite and
     made only when asked. Both sides of every call then know the same type. So a call in the last place stays
     a call in the last place, whatever it calls: a long recursion through a function value or
-    through a function of any type uses no stack, as today.
+    through a function of any type uses no stack, as today. (One case broke that up to 1.1.70.0,
+    for another reason, the holder of the function value itself: 16, R2, FINDINGS E1138.)
   - Stage 7 writes each crossing, and nothing else does: the row `real held` (the 64 bits into
     a new number block) where a real goes into a place of the second kind, the row `real read`
     where it comes out. A function value is never changed when it goes into data or comes out.
