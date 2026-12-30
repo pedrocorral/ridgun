@@ -87,7 +87,13 @@ Blocks, conditions, parallel lines and variable bindings follow one syntax, unde
        is building; that is a choice of speed and no meaning of the language;
      - everything outside the program counts as one thing, so two lines that act are refused as
        `||` lines, and so is a line that acts in code that acts elsewhere. Two reads of the
-       outside change nothing, so they are no conflict;
+       outside change nothing, so they are no conflict.
+       **Asked of the owner on 2026-12-30, not answered:** whether code that prints changes what a
+       line that reads a file, the clock or the network reads. That everything outside is one
+       thing was written by the design and requirements sessions, not said by the owner. Until
+       their word such a line builds, as it did up to 1.1.70.1: nothing in the program reads back
+       what is printed. Two lines that print, a line that writes a file beside code that prints,
+       and a line that reads a file beside code that writes one are refused in either case;
      - a line, plain or `||`, may end in several names (`e -> k, p`), one for each part of the
        tuple (FR-COMP-014 point 3);
      - the code a line serves is the alternative or the expression it stands under (the whole

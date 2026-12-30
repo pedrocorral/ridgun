@@ -320,6 +320,16 @@ set of facts answers "does this call write".
    thing, and everything outside the program is one thing: so a bind that acts is refused
    where anything else in its code reads or changes the outside, and two binds that act are
    both refused. Two reads of the outside change nothing, so they are no conflict.
+   *What is shown is a thing of its own* (the executor's A249, form accepted by the design
+   session on 2026-12-30; the owner is asked and has not answered). Outside there are two
+   things: `OutsideAll`, what a bind can read, and `OutsideSeen`, the order in which what is
+   done is seen, which nothing reads back. A row that writes only to standard output or error
+   (`ShowsOutside`: `echo`, `out`) writes the second; a row that changes the outside writes
+   both; a row that reads it reads the first. So a bind that reads a file meets nothing in code
+   that prints, and two binds that act meet on the order. It is a value of the row, carried by
+   the deeds, and no condition on a name. A function given has its own demand, `NoShowAt`. What
+   it does not see: standard output sent to a file that the same program reads. If the owner
+   says no, the two rows change the outside as any other.
 
    **No path, no order and no moment is asked** (the owner, 2026-12-30: FR-COMP-003 point 3 with
    AC2d and AC2e, FR-COMP-037 point 6; not built in 1.1.70.2). A `||` line touches nothing that
