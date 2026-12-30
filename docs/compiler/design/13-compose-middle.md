@@ -118,7 +118,7 @@ tree code ⟲                              choose on the decision
 │  └─ other emitted                      tree code ⟲ where the choice has a rest
 └─ Expand: parts read L                  around tree code ⟲
 
-optimise                                   line: kinds written L → variants run L → simplified program L → group code laned → open calls → forms sent back L → group code laned → guarded program L → fused program L → reached program L → owned program
+optimise                                   line: kinds written L → variants run L → simplified program L → group code laned → calls handed L → open calls → cycles opened → forms sent back L → group code laned → guarded program L → fused program L → entries opened → reached program L → parameters narrowed → owned program
 ├─ group code laned                        each function: worked loops
 │  └─ worked loops                         choose on has loops L: line: fresh loops L → joined loops L → once loops L → laned fn L → simplify function
 ├─ open calls                              line: opened program → waits answered L → versions given L around turn possible L → bounded rounds L → wide turns L → opened program
@@ -138,12 +138,20 @@ optimise                                   line: kinds written L → variants ru
 │     │        └─ AskNothing:              the walk has ended
 │     └─ groups read                       each function: groups in
 │        └─ groups in                      choose on rows taken L: simplify function
-└─ owned program                           line: lists owned L → modes of L, by rooms asked → each function: reads alone L → calls lent L → program taking L → modes of L, by rooms of L → each function: counted function L → known owners → modes told L (with lists named L)
+├─ cycles opened                           line: calls offered, of offered cycles L → reached program L → callers joined   (16, R22 and R23)
+│  ├─ calls offered                        each function: offer taken; then program again L
+│  │  └─ offer taken                       choose on calls left L, the function itself not among those offered: calls opened L → body settled
+│  └─ callers joined                       over movers ordered L of called once L, lowest first: offer taken, the body put back by body replaced L
+├─ entries opened                          line: offered made L, of the entries of rounds → calls offered   (16, R24)
+├─ parameters narrowed                     line: rows of names L · reached apart L → narrowed program L → each function it changed: body settled, put back by body replaced L   (16, R25)
+└─ owned program                           line: lists owned L → modes of L, by rooms asked → each function: reads alone L → calls lent L → program taking L → takers opened → modes of L, by rooms of L → each function: counted function L → known owners → modes told L (with lists named L)
+   ├─ takers opened                        choose on whether a call of what the taking of lists wrote is left (offered made L, calls left L): calls offered → modes of L, by rooms of L → each function: read again   (16, R24)
+   │  └─ read again                        choose on whether the function is one of those that had such a call: reads alone L
    ├─ rooms asked                          line: rooms of L · rooms owned L
    └─ known owners                         line: owners L → each function: blocks chosen (then program again)
       └─ blocks chosen                     line: unasked L → blocks wanted L → run reused L (then tails written)
 
-optimised faults                           each function, joined by flat: m faults of the form (verify m · comparisons left L · real faults L · callees missing L · known callers L · range faults L, said by range fault text L) · m faults of the holders (owned faults L · mode faults L, given the claims by claims found L)   (with callers otherwise L, functions quiet L, handles given L, named items L, spares places L, handles named L)
+optimised faults                           each function, joined by flat: m faults of the form (verify m · variables left L · comparisons left L · real faults L · callees missing L · known callers L · range faults L, said by range fault text L) · m faults of the holders (owned faults L · mode faults L, given the claims by claims found L)   (with callers otherwise L, functions quiet L, handles given L, named items L, spares places L, handles named L)
 ```
 
 **What a verifier gives** (2026-12-27, FINDINGS E1018). `verify n` and `verify t` give a `Diag` at
@@ -191,7 +199,7 @@ encloses the code of what follows it.
 | `left or bound` | a pattern, the rest, how it binds | where the value goes: left where it is made when the pattern takes nothing, else to what binds it | — |
 | `patterns arm` | patterns that take values apart | the one arm they are | — |
 | `choice read` | the values, the arms | the decision tree (Maranget 2008), and for each row the arm it takes and what it binds | lowers |
-| `arm jump` | a row reached | the jump to the join of its arm, with the atoms its patterns bind | — |
+| `arm jump` | the join each way of an arm has on this path (a function `ArmWay => JoinAt`), the way of each row with what its patterns bind (`WayCode`), a row reached | the jump to the join of its arm, with the atoms its patterns bind | — |
 | `guarding` | a row | that it asks nothing, or its condition with what it binds, alone or one way of several | lowers the condition |
 | `parts read` | a value, its head, the code inside | each part read, then that code | — |
 | `told test` | a test, its head | the test as the type of the value has it told | — |
@@ -220,11 +228,12 @@ encloses the code of what follows it.
 | `is idem`, `variant places` | the rows, a function | whether its results are kept; its variants for a processor, in the order written | — |
 | `handed on`, `atoms handed on` | things in order, what follows the last | each given what follows it as code; the second gives the rest the atom of each | — |
 | `node unread` | a node with no type | the stop that says so, an internal error with its place | — |
-| `arm taken` | a row; a path and a label | the number of its arm; the label as that path has it | — |
 | `locals bound` | what is known, what a way binds | the same with those locals held | writes code |
 | `stop unmatched`, `stop unread` | nothing | the stop when no clause matches; the stop of a test with no value | — |
 | `idem wrapper` | a symbol marked `idem` | the function that looks its arguments up, and calls and stores when they are new (FR-COMP-035) | — |
 | `kinds written` (`instancing`) | the program | it with a copy of each function for each set of kinds it is called with, and nothing its roots do not reach; the functions in the order written, then the copies as met | changes what a function computes |
+| `variables left` (`instancing`) | a function of M | a fault for each variable of its signature that a type of it still names: none is left after `kinds written` (16, R17 and R25) | speaks of a comparison that hangs on a variable: that is a row, not a type |
+| `narrowed program` (`narrowing`) | the program, the functions each one names, the functions something else than a call by name reaches | the program where each parameter of which a function reads one part is that part, read by every caller before the call; and the numbers of the functions whose body is another (16, R25) | touches a function that is a value or a root; a part of a `mut` field; a part that is there only after a test |
 | `variants run`, `versions given`, `waits answered` (`chosen`) | the program, the target | only the variants the target may run (FR-COMP-034 points 4 and 8); each function as its versions for the sets of the target, with the copies a version calls; the answer to each question whether a function may wait (16 R15) | reads the machine that builds |
 | `simplified program`, `simplify function` (`identities`) | the program (and one function) | the values the build knows and those nobody reads taken out, until none is left; the meaning kept | takes a choice: any pass may ask it (§3) |
 | `rows taken` (`identities`) | a function | it with each read of rows of a region a map goes along as the lanes of that row; nothing when it reads none | — |

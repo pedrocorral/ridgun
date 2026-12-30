@@ -120,6 +120,25 @@ edge. A file not found is a `Diag` at the import, with the places searched. A bu
 its files and treated the same. The prelude is a file of the compiler's library, embedded as data by
 the build, and is the first node.
 
+**Who opens a bundle** (decided 2026-12-30 by the design session, for 1.2.0.0). The driver. The
+format of a bundle, read and written, is one file, `driver/bundles`: `bundle opened` reads it and
+`bundle v2 text` writes it, and what is written, read again, gives the same files (a test). The
+driver writes a bundle (02, a library stops after stage 6), so the one home of its format is there
+(law 3). The world the driver gives this stage has the opener beside the reader of a file and the
+lister of a folder. It takes the path of the bundle and its text, which the search has read
+already, so a file is read once. It gives `Bundle = BundleOne | BundleHeld Held [Held] |
+BundleWrong String`: a text that is no bundle is one file; a bundle holds one file at least; what
+does not read is said, and is a `Diag` at the import (law 5). A form has its readers in a list of
+pairs, a form and its reader, and a form that is not in the list is said. From the first file on
+every line has its place in the form, and every byte too, or the bundle does not read: a word
+added later is another form with another number. The lines before the first file are for a
+person and are not read. So stage 3 cuts no text (01 §9) and does no I/O: a bundle is a thing of
+the outside that holds files, as a folder is. Until 1.2.0.0 `front/meaning/files` read and wrote
+the two formats itself, and a line it did not know was passed over. Not chosen: a reader and a
+printer of its own in `front/read`, named in 01 §9: one more place that may cut text, in the front,
+for a format that is no source of the language; an opener that takes the path alone, which reads
+the file a second time.
+
 **3b. Symbols.** One walk over the items of every file, in the order of the graph:
 1. Each `module ::` section makes a `KModule` symbol. Each declaration makes one `Sym` with its
    `words` (the template), kind, module and span; each constructor and field of a type makes one with

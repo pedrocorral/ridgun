@@ -1886,9 +1886,13 @@ done what it should with what it was told: the caller did give the value.
 - It is done after the calls are opened (R22 to R24) and before `own`, so the counts are
   placed on the program as it then is: the caller that had the whole at its last use lets it
   go there, by the rules that already stand (R4).
-- It is repeated until nothing changes: a function that only handed the whole on to such a
-  parameter now reads one part of it too. Each round takes at least one whole parameter away,
-  so it ends.
+- It is one walk over the components of the graph of calls, callees first: a function is
+  judged when those it calls take what they will take, so one that only handed the whole on to
+  such a parameter reads one part of it too, and is judged so in the same walk. Inside a
+  component it goes on until no parameter becomes a part; each time a parameter is a part of
+  what it was, and the parts of a type are finite in number, so it ends. (As built for 1.2.0.0,
+  the executor's form. First written here as "repeated until nothing changes" over the whole
+  program: the same result, and every function read again at each round.)
 What holds after it, and is its test: in stage 8 of the compiler no function reached only by
 name has a parameter read by one such part alone. (A search of the sources, functions of one
 clause, found 730 of 5 759 parameters of a record read by one field; it did not ask whether
