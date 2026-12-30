@@ -148,6 +148,12 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
   - the type of such a parameter is `Slot t`, and three things alone may be done to it: it is
     **taken** (`q = Taken slot`, of type `t`), given to another `Slot t`, or let go, which asks
     whether it holds something. A read of a part, a count, a call take a `t` and never a slot;
+    So no function is ever given an empty slot, and what a loop or a round reads before it of a
+    parameter of its function is there: two rules of stages 8 and 9 rest on that, and nothing in
+    M said it (the executor's reading, 2026-12-30);
+  - the block a value gave up (`BlockOf`), which not every way to a join has, is a slot too: it
+    may be given to the `Make` that would use it again, which asks whether there is one, as the
+    let-go does;
   - `Taken` stands in an arm of the choice on the number of the constructor of that join, for a
     constructor that fills the slot. It costs nothing when the program runs. A value `q` lives
     from there on, so every rule that moves a read "wherever the value lives" is right as it
