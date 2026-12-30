@@ -173,6 +173,19 @@ balanc trimestral base =
 
 Fixa't en la línia que segueix l'última línia `||`: comença a la columna de les línies `||`, per tant tanca el bloc paral·lel i s'executa després d'ell. Aquí `vendes_brutes` i `costos_fixos` arrenquen en paral·lel; quan tots dos estan a punt es calcula `benefici_brut`, i finalment es retorna `benefici_brut * 80 / 100`. Tot sense un sol `async`, `Future`, `Promise` ni `Mutex`.
 
+### El que una línia `||` no pot llegir (i per què existeix aquesta regla)
+
+Una línia `||` no té un moment fix: el compilador la calcula quan vol, entre el principi del seu codi i el seu primer ús. Per això no pot llegir res que el seu propi codi canviï, abans o després de fer-la servir: un tensor que escrius, una variable `mut`. Si ho fa, el compilador la rebutja i et demana que l'escriguis com una línia normal, en el seu ordre:
+
+```ridgun
+st_(rax) = st_(rax) + 1
+st_(rax) -> ara          -- línia normal: el seu codi canvia el que llegeix
+```
+
+Aquesta regla no cal perquè el programa tingui sentit: el compilador podria donar a la línia el valor del que llegeix en el seu primer ús. Existeix només per protegir-te de les teves pròpies trampes. Sense ella, per saber quin valor veu una línia hauries de seguir el flux del programa i mirar si el seu primer ús cau abans o després de cada escriptura. És el problema de l'avaluació mandrosa de Haskell, i Ridgun prefereix que llegeixis el teu codi de dalt a baix sense sorpreses.
+
+El món de fora és una altra cosa: el rellotge, un fitxer o la xarxa canvien sense que el teu programa faci res. Una línia `||` que el llegeix, o que hi actua, ho fa en el moment en què el programa necessita el seu valor, el seu primer ús, i així veu el món tal com és llavors. Si una altra part del mateix codi també toca el món de fora i una de les dues el canvia, la línia s'escriu com una línia normal.
+
 ---
 
 ## 7.3. La drecera `||` sense noms: Canonades paral·leles que retornen una tupla

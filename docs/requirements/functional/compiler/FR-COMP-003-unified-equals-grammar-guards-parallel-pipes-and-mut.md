@@ -68,8 +68,16 @@ Blocks, conditions, parallel lines and variable bindings follow one syntax, unde
        this does not hold is refused as a `||` line: the programmer writes it as a plain line, in
        its order. So whether a program builds depends neither on the order of its lines nor on
        the moment the compiler picks for a line;
+     - this rule is not needed for a program to have one meaning: the line could take what it
+       reads as it is at its first use. It is kept only to spare the programmer traps of their own
+       logic: without it, to know which value a line sees, the programmer would follow the flow
+       and look whether its first use comes before or after each write. The book and the spec
+       say so to the programmer;
      - so a `||` line may act (a call of the system, a write) when nothing else in the code it
-       serves touches the outside: it acts once, when the logic first needs its value.
+       serves touches the outside: it acts once, when the logic first needs its value. A line
+       that reads the outside (the clock, a file, the network) reads it then too, at its first
+       use: it sees the world as it is when the logic needs it, since the outside may change by
+       itself and no rule of the compiler can know when.
        Everything outside the program counts as one thing, so two lines that act are refused as
        `||` lines, and so is a line that acts in code that acts elsewhere. Two reads of the
        outside change nothing, so they are no conflict;
@@ -251,6 +259,19 @@ fn :: charge_order Payment => Int
   reassigning a non-`mut` variable fails typechecking.
 
 ## History
+- 2026-12-30 (owner), the moment of a line that reads the outside, and why the rule of the lines
+  that read what their code changes stays. The owner: "Hay que permitir las || impuras para
+  entender el mundo en el momento que eso ocurra"; "esa regla deberíamos aplicarla a nuestra
+  propia regla anterior. Pero no lo haremos para evitar que el programador se confunda con su
+  propia lógica"; "De hecho, estoy por eliminar la regla anterior, pero no lo haremos. Es
+  importante explicar al programador que esta regla se utiliza solo para protegerlo de
+  auto-trampas, pero que en realidad no debería existir. Eso debería ir en el libro también."
+  Why: the clock, a file or the network change without the program, so a line that reads them
+  has no value apart from a moment; its first use is that moment, as it already was for a line
+  that acts. Not chosen: a read of something that changes by itself never a `||` line (proposed
+  by the requirements session and withdrawn: all the outside may change by itself, and the
+  compiler cannot tell which part does); the rule of the lines that read what their code
+  changes taken away (the owner keeps it for the programmer).
 - 2026-12-30 (owner): **a `||` line touches nothing that can change while its code runs.** The
   owner: "El compilador rechaza || sobre valores que se pueden modificar durante el recorrido de
   la funcion"; and of a line that acts where the code acts elsewhere: "Si no, se niega a aplicar

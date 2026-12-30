@@ -173,6 +173,19 @@ balanco trimestral base =
 
 Repare na linha que se segue à última linha `||`: começa na coluna das linhas `||`, por isso fecha o bloco paralelo e é executada depois dele. Aqui `vendas_brutas` e `custos_fixos` arrancam em paralelo; quando ambos estão prontos calcula-se `lucro_bruto`, e finalmente devolve-se `lucro_bruto * 80 / 100`. Tudo sem um único `async`, `Future`, `Promise` nem `Mutex`.
 
+### O que uma linha `||` não pode ler (e por que existe esta regra)
+
+Uma linha `||` não tem um momento fixo: o compilador a calcula quando quer, entre o início do seu código e o seu primeiro uso. Por isso ela não pode ler nada que o seu próprio código altere, antes ou depois de usá-la: um tensor que você escreve, uma variável `mut`. Se ler, o compilador a recusa e pede que você a escreva como uma linha normal, na sua ordem:
+
+```ridgun
+st_(rax) = st_(rax) + 1
+st_(rax) -> agora        -- linha normal: o código dela altera o que ela lê
+```
+
+Esta regra não é necessária para que o programa faça sentido: o compilador poderia dar à linha o valor do que ela lê no seu primeiro uso. Ela existe só para proteger você das suas próprias armadilhas. Sem ela, para saber que valor uma linha vê, você teria que seguir o fluxo do programa e ver se o primeiro uso dela vem antes ou depois de cada escrita. É o problema da avaliação preguiçosa do Haskell, e o Ridgun prefere que você leia o seu código de cima para baixo, sem surpresas.
+
+O mundo de fora é outra coisa: o relógio, um arquivo ou a rede mudam sem que o seu programa faça nada. Uma linha `||` que o lê, ou que age sobre ele, faz isso no momento em que o programa precisa do valor dela, o seu primeiro uso, e assim vê o mundo como ele está nesse momento. Se outra parte do mesmo código também toca o mundo de fora e uma das duas o altera, a linha é escrita como uma linha normal.
+
 ---
 
 ## 7.3. O atalho `||` sem nomes: Condutas paralelas que devolvem uma tupla

@@ -173,6 +173,19 @@ quarterly balance base =
 
 Notice the line after the last `||` line: it starts at the column of the `||` lines, so it ends the parallel block and runs after it. Here `gross_sales` and `fixed_costs` start in parallel; once both finish, `gross_profit` is computed, and finally `gross_profit * 80 / 100` is returned. All without a single `async`, `Future`, `Promise`, or `Mutex`.
 
+### What a `||` line cannot read (and why this rule exists)
+
+A `||` line has no fixed moment: the compiler computes it when it chooses, between the start of its code and its first use. So it cannot read anything its own code changes, before or after using it: a tensor you write, a `mut` variable. If it does, the compiler refuses it and asks you to write it as a plain line, in its order:
+
+```ridgun
+st_(rax) = st_(rax) + 1
+st_(rax) -> now          -- a plain line: its code changes what it reads
+```
+
+This rule is not needed for the program to make sense: the compiler could give the line the value of what it reads at its first use. It exists only to protect you from your own traps. Without it, to know which value a line sees you would have to follow the flow of the program and check whether its first use comes before or after each write. That is the problem of lazy evaluation in Haskell, and Ridgun prefers that you read your code from top to bottom without surprises.
+
+The outside world is another matter: the clock, a file or the network change without your program doing anything. A `||` line that reads it, or acts on it, does so at the moment the program needs its value, its first use, and so it sees the world as it is then. If another part of the same code also touches the outside world and one of the two changes it, the line is written as a plain line.
+
 ---
 
 ## 7.3. The Nameless `||` Shortcut: Parallel Pipelines That Return a Tuple

@@ -173,6 +173,19 @@ kvartalsbalans bas =
 
 Lägg märke till raden efter den sista `||`-raden: den börjar i samma kolumn som `||`-raderna, så den avslutar det parallella blocket och körs efter det. Här startar `bruttoforsaljning` och `fasta_kostnader` parallellt; när båda är klara beräknas `bruttovinst`, och slutligen returneras `bruttovinst * 80 / 100`. Allt utan ett enda `async`, `Future`, `Promise` eller `Mutex`.
 
+### Vad en `||`-rad inte får läsa (och varför regeln finns)
+
+En `||`-rad har inget fast ögonblick: kompilatorn beräknar den när den vill, mellan början av dess kod och dess första användning. Därför får den inte läsa något som dess egen kod ändrar, före eller efter att den används: en tensor som du skriver till, en `mut`-variabel. Gör den det avvisar kompilatorn den och ber dig skriva den som en vanlig rad, i sin ordning:
+
+```ridgun
+st_(rax) = st_(rax) + 1
+st_(rax) -> nu           -- vanlig rad: dess kod ändrar det den läser
+```
+
+Regeln behövs inte för att programmet ska ha en mening: kompilatorn skulle kunna ge raden värdet av det den läser vid dess första användning. Den finns bara för att skydda dig mot dina egna fällor. Utan den skulle du, för att veta vilket värde en rad ser, behöva följa programmets flöde och se om dess första användning kommer före eller efter varje skrivning. Det är problemet med lat evaluering i Haskell, och Ridgun vill hellre att du läser din kod uppifrån och ned utan överraskningar.
+
+Omvärlden är en annan sak: klockan, en fil eller nätverket ändras utan att ditt program gör något. En `||`-rad som läser den, eller påverkar den, gör det i det ögonblick programmet behöver dess värde, dess första användning, och ser alltså världen som den är då. Om en annan del av samma kod också rör omvärlden och någon av dem ändrar den, skrivs raden som en vanlig rad.
+
 ---
 
 ## 7.3. Genvägen `||` utan namn: Parallella rör som returnerar en tupel

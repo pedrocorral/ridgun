@@ -1148,9 +1148,14 @@ What follows from it:
   calls, at any depth. Otherwise the line is not a `||` line: the build stops, and it is written
   as a plain line, in its order. So the order of the lines and the moment the compiler picks
   never change whether a program builds, nor what it gives.
+  This rule is not needed for the program to have one meaning: the line could take what it
+  reads as it is at its first use. It is there only to spare you traps of your own logic.
+  Without it, to know which value a line sees, you would follow the flow of the program and look
+  whether its first use comes before or after each write.
   - A `||` line may act (a call of the system, a write) when nothing else in the code it serves
     touches the outside. It acts when the logic first needs its value, once, and never on a path
-    that does not need it.
+    that does not need it. A line that reads the outside (the clock, a file, the network) reads
+    it then too: it sees the world as it is when the logic needs it.
   - Everything outside the program (files, the screen, the system) counts as one thing. Two lines
     that act are not `||` lines, and neither is a line that acts in code that acts elsewhere: the
     build stops. Write them as plain lines, in their order. Two reads of the outside change

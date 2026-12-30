@@ -198,6 +198,19 @@ fn :: bilancio trimestrale Int  => Int
 
 Nota la riga che segue l'ultima riga `||`: comincia alla colonna delle righe `||`, quindi chiude il blocco parallelo e viene eseguita dopo di esso. Qui `vendite_lorde` e `costi_fissi` partono in parallelo; quando entrambi sono pronti si calcola `utile_lordo`, e infine si restituisce `utile_lordo * 80 / 100`. Tutto senza un singolo `async`, `Future`, `Promise` o `Mutex`.
 
+### Cosa non può leggere una riga `||` (e perché esiste questa regola)
+
+Una riga `||` non ha un momento fisso: il compilatore la calcola quando vuole, tra l'inizio del suo codice e il suo primo uso. Per questo non può leggere nulla che il suo stesso codice cambi, prima o dopo averla usata: un tensore che scrivi, una variabile `mut`. Se lo fa, il compilatore la rifiuta e ti chiede di scriverla come una riga normale, nel suo ordine:
+
+```ridgun
+st_(rax) = st_(rax) + 1
+st_(rax) -> adesso       -- riga normale: il suo codice cambia ciò che legge
+```
+
+Questa regola non serve perché il programma abbia senso: il compilatore potrebbe dare alla riga il valore di ciò che legge al suo primo uso. Esiste solo per proteggerti dalle tue stesse trappole. Senza di essa, per sapere quale valore vede una riga dovresti seguire il flusso del programma e controllare se il suo primo uso viene prima o dopo ogni scrittura. È il problema della valutazione pigra di Haskell, e Ridgun preferisce che tu legga il tuo codice dall'alto in basso senza sorprese.
+
+Il mondo esterno è un'altra cosa: l'orologio, un file o la rete cambiano senza che il tuo programma faccia nulla. Una riga `||` che lo legge, o che agisce su di esso, lo fa nel momento in cui il programma ha bisogno del suo valore, il suo primo uso, e così vede il mondo com'è in quel momento. Se un'altra parte dello stesso codice tocca anch'essa il mondo esterno e una delle due lo cambia, la riga si scrive come una riga normale.
+
 ---
 
 ## 7.3. La scorciatoia `||` senza nomi: Pipeline parallele che restituiscono una tupla

@@ -173,6 +173,19 @@ hiruhileko balantzea oinarria =
 
 Erreparatu azken `||` lerroaren ondoko lerroari: `||` lerroen zutabean hasten da, beraz bloke paraleloa ixten du eta haren ondoren exekutatzen da. Hemen `salmenta_gordinak` eta `kostu_finkoak` paraleloan abiarazten dira; biak prest daudenean `irabazi_gordina` kalkulatzen da, eta azkenik `irabazi_gordina * 80 / 100` itzultzen da. Dena `async`, `Future`, `Promise` edo `Mutex` bakar bat ere gabe.
 
+### `||` lerro batek irakurri ezin duena (eta zergatik dagoen arau hau)
+
+`||` lerro batek ez du une finkorik: konpiladoreak nahi duenean kalkulatzen du, bere kodearen hasieraren eta bere lehen erabileraren artean. Horregatik ezin du irakurri bere kodeak aldatzen duen ezer, erabili aurretik edo ondoren: idazten duzun tentsore bat, `mut` aldagai bat. Hala egiten badu, konpiladoreak baztertu egiten du eta lerro arrunt gisa idazteko eskatzen dizu, bere ordenan:
+
+```ridgun
+st_(rax) = st_(rax) + 1
+st_(rax) -> orain        -- lerro arrunta: bere kodeak aldatzen du irakurtzen duena
+```
+
+Arau hau ez da beharrezkoa programak zentzua izan dezan: konpiladoreak lerroari eman liezaioke irakurtzen duenaren balioa bere lehen erabileran. Zure tranpa propioetatik babesteko bakarrik dago. Hura gabe, lerro batek zein balio ikusten duen jakiteko, programaren fluxua jarraitu beharko zenuke eta begiratu bere lehen erabilera idazketa bakoitzaren aurretik edo ondoren dagoen. Hori da Haskellen ebaluazio alferraren arazoa, eta Ridgunek nahiago du zure kodea goitik behera irakurtzea, ezustekorik gabe.
+
+Kanpoko mundua beste kontu bat da: erlojua, fitxategi bat edo sarea aldatzen dira zure programak ezer egin gabe. Hura irakurtzen duen edo haren gainean jarduten duen `||` lerro batek programak bere balioa behar duen unean egiten du, bere lehen erabileran, eta horrela mundua ikusten du une horretan dagoen bezala. Kode bereko beste zati batek ere kanpoko mundua ukitzen badu eta bietako batek aldatzen badu, lerroa lerro arrunt gisa idazten da.
+
 ---
 
 ## 7.3. Izenik gabeko `||` lasterbidea: Tupla bat itzultzen duten hodi paraleloak
