@@ -1870,15 +1870,21 @@ done what it should with what it was told: the caller did give the value.
   makes every call read it, one load. The part is lent where the caller keeps the whole past
   the call, and takes the holder the whole gave up where the call was its last use.
 - The type of the place the caller reads the part into is the type the function gives the
-  part, with one change: a variable of the function's signature in it (`ElemCounted (Some k)`,
-  `Standing k`) is a variable of another signature in the caller, or of none, and M holds no
-  table from one to the other, so the place says a value of a kind not known there
-  (`ElemCounted Nothing`, `AnyValue`). Nothing is lost by it: a caller that knows the kind calls
-  the copy made for that kind (R17), in which no variable is left, and the caller does nothing
-  with the part but read it and give it. The verifier of M holds both sides of such a call to
-  one type as of any call: a caller that knows a kind where the function called has a variable
-  is a fault of R17, said there and not passed. (2026-12-30, the executor's rule while building
-  R25, accepted.)
+  part, as it is. That is true in the caller because, when this rule runs, no type of M names
+  a variable of a signature: the first pass of stage 8 (`kinds written`, R17) puts the kind in
+  the place of each variable in the copy made for a kind, and where a copy is made for a kind
+  left out it leaves a form with no number, "of a kind not known here: the tensor says" (the
+  runtime reads each element by what the tensor is). The number of the variable is read by
+  that pass alone; kept after it, it would be the number of one signature standing in a
+  function of another, and two places that mean the same would be two types. `Standing k` is
+  gone after that pass already; the element of a tensor follows the same rule from 1.2.0.0:
+  `ElemCounted` holds one of three, a counted value, variable k (before that pass only), or
+  not known here, and the verifier of M refuses a variable after that pass. (2026-12-30. As
+  built up to 1.1.70.0 the form is `ElemCounted (Maybe Int)`: `Nothing` is a counted value and
+  `Some k` is variable k, left in place after the first pass with its number. First written
+  here, an hour before, as "the place says `ElemCounted Nothing`", on the executor's word and
+  against what `elem known` reads: that is a counted value, and a caller told so could read a
+  tensor of numbers as one of counted values. The executor found it in the sources.)
 - It is done after the calls are opened (R22 to R24) and before `own`, so the counts are
   placed on the program as it then is: the caller that had the whole at its last use lets it
   go there, by the rules that already stand (R4).
