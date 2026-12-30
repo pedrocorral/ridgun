@@ -25,6 +25,10 @@ loop quadratic.
 pass can put a drop, a move or a store after such a call: it has nowhere to write it. Every target
 turns `TailTo` into a jump that frees the frame first, with any number of arguments: a target that
 cannot is not in the table (law V: a loop of tail calls never runs out of stack on one target only).
+FINDINGS E1251: up to 1.1.70.2 the copy of an operation for several rows, where the operation ends
+on a call of another, gives a value back after that call, against this rule. The pass after it
+mends it, and no program is known that was built wrong; repaired in 1.1.70.3 by the one step that
+writes the last calls (the executor's reading, 2026-12-30).
 
 **R2. A parameter is owned when a tail call gives it a variable the caller owns.** If it were
 borrowed, the caller would have to free the variable after the call, and R1 forbids that. This is
@@ -1943,6 +1947,14 @@ statements.
     the graph of calls), the call stays. Everywhere else it is opened as before: in a function
     that does not call itself the two rooms were one above the other already, and the opening
     takes no more than the call did.
+  - The room of a function is taken once, by one walk, before any call of it is opened, and with
+    it the words alive across each of its calls, those of a function value too. A call is judged
+    by them alone: the words alive across it, and the room of the body, against that room. A
+    call that comes with a body opened stands at the words alive across the call opened and
+    those alive across it in the body, which the walk of the body has given. So no opening asks
+    for a second walk, each call is judged apart from the others, and the order of the
+    openings decides nothing. The room judged by is that of the function before any opening:
+    a level never takes more than it took as it was written.
   - A frame is one size for the whole function, the most at any point. So a body adds room
     wherever what is alive at its place plus what it holds passes the most of the function
     that calls, also when all it holds is free again where that function calls itself.

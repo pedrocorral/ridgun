@@ -159,6 +159,14 @@ rule of the trees (F7); of the other types it is held by review until the lint r
     made one inside another, and the opening for each function value applied one inside another
     (`body settled`, `function settled`; the executor's reading): the same fault one level up.
     One table serves a function from its first statement due until nothing is.
+    In a function that goes on after a call of itself an opening also asks the room of a level
+    (16 R23): that is taken once with the table, not again.
+    What a choice tells of a value (its constructor, its truth) holds on a path and not in the
+    whole function. Each arm has the facts of the path to it: those of the arm around it and
+    its own, one map that shares the first. A fact learnt later (a choice whose value became
+    another) goes down the arms under it, and puts due the statements there that read the
+    value and no other; a join that one jump is left to reach takes the facts of that jump.
+    The cost of a fact learnt later is the arms under it: said in the header, and a shape.
     Not chosen: the walk of the tree again, down the branches that hold something due (a
     sequence in M is as deep as it is long, so each visit costs what stands above it).
   Neither is in 1.1.70.3; both are of the series, after the fixed point over the functions.
