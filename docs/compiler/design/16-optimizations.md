@@ -197,40 +197,33 @@ session (the executor's FINDINGS E772).
   (For some hours of 2026-12-30 this said that the build stops there with a `Diag`, as the
   owner's decision. It was a proposal of the requirements session passed on as the owner's by
   mistake; the owner had not decided it.)
-  - What is counted is what will be made, not a figure above it. What a copy is made for is a
-    tree (above), and a tree is an identity: a number for each different pair of the function
-    given and the numbers of the trees it holds (03 §10). The count makes the identities and no
-    code. Of each function it reads the calls that give a function to a slot and what each
-    gives: a function known there, a slot of its own handed on, or a function value built
-    around slots of its own.
-  - **The count is made before the copies of each round of `open all`, not once for the whole
-    build** (decided 2026-12-30 by the design session on the executor's reading of
-    `specialising`, `slotting` and `walks`). The calls that give a function to a slot cannot
-    all be read from the functions as written: a function value a call hands back, or one held
-    in a pair or a record, comes into view only when that call is opened; a parameter read
-    otherwise can become a slot after an opening (`slot gained`); and a call as written may
-    stand on a way the identities take out. `open all` has one point in each round where every
-    group is settled, its calls are opened, and no function value has been sent yet: there
-    each body holds the three kinds of argument as they are, and there the copies that round
-    asks are counted. What only a copy brings into view is counted at the next round.
-  - Beside it one sum: the size, in statements of M, of the function each copy is of, times
-    the bytes the build holds for a statement of M, added to what the copies already made
-    take. The sum begins at the statements of the program itself and not at nothing: the
-    bytes for a statement are measured over a whole build, and a large program would
-    otherwise pass the memory before the rule stops (the executor, 2026-12-30). A copy that keeps the sum within the memory the build was given is made. The first
-    that would pass it is not, and none is after it, in that round or a later one: one answer
-    for the rest of the build, so the rounds end at once. The copies of a round are asked in
-    the order of the walk, which is the order of the numbers of the functions: which calls
-    stay direct past the limit is a matter of speed and never of meaning (01 A7).
+  - **One place decides, before each copy** (`copy held`): the statements of M made so far,
+    the copy asked among them, times the bytes the build holds for a statement of M, against
+    the memory the build was given. The sum begins at the statements of the program itself and
+    not at nothing: the bytes for a statement are measured over a whole build, and a large
+    program would otherwise pass the memory before the rule stops. A copy that keeps the sum
+    within the memory is made. The first that would pass it is not, and none is after it, in
+    that round of `open all` or a later one: one answer for the rest of the build, so the
+    rounds end at once. The copies are asked in the order of the walk, which is the order of
+    the numbers of the functions: which calls stay direct past the limit is a matter of speed
+    and never of meaning (01 A7). The sum counts the code that is built, also a copy made on
+    the way to another (a copy for two functions given is made in two steps, and the middle
+    one is code).
+  - *Taken out the same day* (2026-12-30, on the executor's reading of its own code for
+    1.1.70.3, by laws 3 and 7): a count of the copies made before each round, of identities
+    and no code. It decided nothing, since the sum above already counts each copy before it
+    is made; it could not be made the one that decides without being less exact, as it saw
+    the final copies and not the code built on the way; and it held the identities of the
+    copies a second time, beside their names, to be kept equal for ever.
   - **The call that is left.** It is the call as it was before this rule looked at it: the
     function called as written, given the function as a value. Nothing new is built for it and
     no second form of a function exists. What rests on a copy is lost there and only there: a
     `map` given such a function is no `Loop`, and applies it at each element.
   - **Said, never silent** (point 9): `ridgunc steps` has one line for each function left
     without a copy it asked, with the function given and the memory that was reached.
-  - It ends and costs little: the trees are finite (above), an identity is a few words where a
-    copy is the code of a function, and the count goes no further than the memory given
-    divided by the smallest function.
+  - It ends and costs nothing of its own: the trees are finite (above), the sum is one number
+    kept with the walk, and no more copies are made than the memory given divided by the
+    smallest function.
   - Two numbers come from outside the stage. The memory of the machine is asked once by the
     driver, at the edge, and is an option of the build: stage 8 does no I/O (law 2). The bytes
     for a statement of M are one number of the stage, with the case that measures it over the
