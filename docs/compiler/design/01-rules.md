@@ -115,9 +115,14 @@ rule of the trees (F7); of the other types it is held by review until the lint r
   append at the end inside a loop (`acc :: [x]`) is refused.
 - **A4. A fixed point has a lattice and a bound.** It is run over the components of the call graph
   (`common/graph`), each component until nothing changes; the header says why it ends.
-- **A5. A limit is derived or reported.** A fixed limit (20 parameters, 64 elements, 150 statements)
-  is either computed from the thing it protects, or reaching it is a `Diag` that names it. It is never
-  a silent change of behaviour.
+- **A5. A limit is derived, and reaching it is said.** A limit (20 parameters, 64 elements, 150
+  statements, the memory of the machine) is computed from the thing it protects. Reaching it
+  leaves the optimisation out: the general code is written, and `ridgunc steps` names the limit
+  and what was left out. It never stops a build and it is never a silent change. **The build stops
+  only for a fault of the program against the language** (the owner, 2026-12-30: FR-COMP-047
+  point 9). A fault of the compiler itself is an internal error with its stage and place (02), a
+  thing to repair and never a rule. (Until that day this rule let a limit be "a `Diag` that names
+  it".) So a rule that has no general code to fall back on may have no limit.
 - **A6. A size is measured.** The size of code is the length of its encoded bytes. An offset is a
   label resolved by the assembler. Nobody types `+ 23`.
 - **A7. Cost never changes meaning.** A guess about cost may choose between two forms of the same

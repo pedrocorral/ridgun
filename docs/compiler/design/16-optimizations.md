@@ -186,55 +186,64 @@ session (the executor's FINDINGS E772).
   round before made or changed, and no other.
 - It is said, not silent: `ridgunc steps` prints how many copies each rule of this section made
   (R7, R16, R17, R20), so a build that is slow for this reason shows it in one line.
-- **The copies are counted before any is made** (the owner, 2026-12-30: FR-COMP-047 point 6; the
-  form is the design session's; not built in 1.1.70.2). A program can ask for more copies than the
-  machine holds. Until this decision the build then ended by the limit of memory or of time of
-  the machine, with no diagnostic of its own; now it stops and says so, and below that every
-  copy is made: no other size bounds them.
+- **Copies up to the memory of the machine, then calls** (the owner, 2026-12-30: FR-COMP-047
+  points 6 and 9, commit a9bdbf3e; the form is the design session's; not built in 1.1.70.2). A
+  program can ask for more copies than the machine holds. The copies are made up to that
+  limit, each counted before it is made. Past it no more are made and the build goes on: the
+  calls left give the function as a value, and the function called applies it, which is the
+  code it has as written. The build never stops for this and never ends by the limit of memory
+  or of time of the machine; `ridgunc steps` names the functions left without their copies.
+  Below the limit every copy is made: no other size bounds them.
+  (For some hours of 2026-12-30 this said that the build stops there with a `Diag`, as the
+  owner's decision. It was a proposal of the requirements session passed on as the owner's by
+  mistake; the owner had not decided it.)
   - What is counted is what will be made, not a figure above it. What a copy is made for is a
     tree (above), and a tree is an identity: a number for each different pair of the function
     given and the numbers of the trees it holds (03 §10). The count makes the identities and no
-    code. Of each function it reads once the calls that give a function to a slot and what each
+    code. Of each function it reads the calls that give a function to a slot and what each
     gives: a function known there, a slot of its own handed on, or a function value built
-    around slots of its own. Each tree asked of a callee asks in turn what the calls of that
-    callee give with it: a copy is a node of the walk once.
+    around slots of its own.
   - **The count is made before the copies of each round of `open all`, not once for the whole
     build** (decided 2026-12-30 by the design session on the executor's reading of
-    `specialising`, `slotting` and `walks`; this said "from the calls of the functions as
-    written" for some hours). The calls that give a function to a slot cannot all be read from
-    the functions as written: a function value a call hands back, or one held in a pair or a
-    record, comes into view only when that call is opened; a parameter read otherwise can
-    become a slot after an opening (`slot gained`); and a call as written may stand on a way
-    the identities take out. A count on the text would be below the copies made on one side
-    and above them on the other. `open all` has one point in each round where every group is
-    settled, its calls are opened, and no function value has been sent yet: there each body
-    holds the three kinds of argument as they are, and there the count is asked, on what that
-    round will copy, added to what the copies already made take. What only a copy brings into
-    view is counted at the next round, before that round's copies. So no copy is made that was
-    not counted, and the build stops before the round that would pass the memory; a program
-    that passes it in the first round stops with no copy made.
-  - Beside it one sum: for each tree asked of a callee, the size of that callee in statements
-    of M, which is the code its copy will be. When the sum, times the bytes the build holds for a
-    statement of M, passes the memory the build was given, the count stops: one `Diag` at the
-    call that asked the copy that passed it, which names the function, the chain of calls of
-    that tree, and the two numbers. No copy of that round has been made then.
-  - Otherwise the trees counted in a round are the plan of that round: it makes those copies and
-    no other, and `ridgunc steps` prints the count.
+    `specialising`, `slotting` and `walks`). The calls that give a function to a slot cannot
+    all be read from the functions as written: a function value a call hands back, or one held
+    in a pair or a record, comes into view only when that call is opened; a parameter read
+    otherwise can become a slot after an opening (`slot gained`); and a call as written may
+    stand on a way the identities take out. `open all` has one point in each round where every
+    group is settled, its calls are opened, and no function value has been sent yet: there
+    each body holds the three kinds of argument as they are, and there the copies that round
+    asks are counted. What only a copy brings into view is counted at the next round.
+  - Beside it one sum: the size, in statements of M, of the function each copy is of, times
+    the bytes the build holds for a statement of M, added to what the copies already made
+    take. A copy that keeps the sum within the memory the build was given is made. The first
+    that would pass it is not, and none is after it, in that round or a later one: one answer
+    for the rest of the build, so the rounds end at once. The copies of a round are asked in
+    the order of the walk, which is the order of the numbers of the functions: which calls
+    stay direct past the limit is a matter of speed and never of meaning (01 A7).
+  - **The call that is left.** It is the call as it was before this rule looked at it: the
+    function called as written, given the function as a value. Nothing new is built for it and
+    no second form of a function exists. What rests on a copy is lost there and only there: a
+    `map` given such a function is no `Loop`, and applies it at each element.
+  - **Said, never silent** (point 9): `ridgunc steps` has one line for each function left
+    without a copy it asked, with the function given and the memory that was reached.
   - It ends and costs little: the trees are finite (above), an identity is a few words where a
-    copy is the code of a function, and the walk goes no further than the memory given divided
-    by the smallest function. So it costs no more than the copies it counts.
+    copy is the code of a function, and the count goes no further than the memory given
+    divided by the smallest function.
   - Two numbers come from outside the stage. The memory of the machine is asked once by the
     driver, at the edge, and is an option of the build: stage 8 does no I/O (law 2). The bytes
     for a statement of M are one number of the stage, with the case that measures it over the
-    compiler building itself. Whether a build stops here depends on the machine, as the owner's
-    rule says; the bytes written by a build that does not stop depend on neither number.
-  - Not chosen: a count by sums along the graph of the functions as written (each call adds the
-    copies of its caller): two calls that hand on the same function are counted twice, so it is
-    a figure above the copies, and a program that fits would be refused, against "every copy is
-    made"; a bound by the cache of instructions (proposed and withdrawn the same day by the
+    compiler building itself. A build that stays under the memory writes bytes that depend on
+    neither number. One that passes it writes bytes that depend on the memory given: that
+    option is then part of what the build was given, and the line of `ridgunc steps` says so.
+  - Not chosen: a stop with a `Diag` (the owner: the build stops only for a fault of the
+    program against the language; a limit of the machine leaves the optimisation out); a count
+    by sums along the graph of the functions as written (two calls that hand on the same
+    function are counted twice: a figure above the copies, which would leave out copies that
+    fit); a bound by the cache of instructions (proposed and withdrawn the same day by the
     requirements session: the copies of one function for different functions run at different
-    places of a program and do not compete for it, and the bound would take the direct call
-    from `map` in a large program with many lambdas); a number of levels (below).
+    places of a program and do not compete for it); past the limit, the copies that pay most
+    first (it asks the work of every call before any copy: a second weighing, for a case no
+    program met so far has); a number of levels (below).
 
 Why this and not another.
 - A number of levels after which a function is given as a value: a guarantee that ends at a size

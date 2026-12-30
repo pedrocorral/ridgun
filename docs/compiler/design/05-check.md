@@ -449,7 +449,9 @@ each list of types** its variables take, and the call is chosen in the copy.
   another inside when it is that type, or a part of it holds it, or it is the same constructor of
   types and each part holds the part in its place), the build stops with a `Diag` at the call and
   the chain. Every endless chain has such a pair (the tree theorem of Kruskal), so nothing is
-  bounded by a number.
+  bounded by a number. This `Diag` is a fault of the program against the language and no
+  limit of the compiler (01 A5; FR-COMP-047 point 9): the language chooses by types when the
+  program is built, this program asks a choice for types without end, and no memory builds it.
 - **After it** no call waits and no function that held one is passed on without its copies: the
   verifier of T says so, and stage 7 lowers the copies like any function. A function for any type
   with a call that waits and no caller gets no code.
