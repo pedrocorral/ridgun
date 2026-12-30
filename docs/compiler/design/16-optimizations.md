@@ -198,18 +198,14 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
     a `Taken`. The counts, what is given up and what stage 9 reads early are steps that move a
     read or a let-go too; a slot read as what it holds from the counting on would leave each
     of them to its own care again. The let-go of a slot is the one that asks, by its type.
-  - **FINDINGS E1254 may go out open with 1.1.70.3** (decided 2026-12-30 by the design session,
-    corrected the same day on the executor's facts). A compiler built while that version was
-    made stopped in stage 8 with a fault of memory. It had been built once, by a compiler
-    without the repair of E1252, and never by itself; its sources had a first form of the
-    repair. So the likely cause is that E1252 put the wrong read into it, and it is not proved.
-    The proof: the same sources built by the compiler without the repair, and then by the
-    result with it. If the first stops and the second does not, the cause is E1252 and the row
-    is closed. If not, the row goes out open on a condition: the compiler that is installed has
-    built itself to a fixed point and every program of the run before the install, and stopped
-    on none with such a fault. One such stop holds the install back. The function is found
-    once a slot is `Slot t`: the verifier is run over the compiler's own code with the repair
-    taken out, and refuses the function that has the read.
+  - **The fault was in the compiler too** (FINDINGS E1254, closed by the executor's test of
+    2026-12-30). A compiler built while 1.1.70.3 was made stopped in stage 8 with a fault of
+    memory. One text of the compiler, with the repair of E1252, was built twice: by a compiler
+    without the repair, and the result stopped; by that result, and the new one did not. Only
+    the repair lay between the two builders. So E1252 had put the wrong read into the compiler
+    itself. Which function had it was not looked for: any that reads twice a value that may be
+    absent can be one. When a slot is `Slot t`, the verifier is run once over the compiler's own
+    code with the repair taken out, as the test that it refuses such a read in a large program.
   - **A repair of the compiler is not in the compiler that first has its source.** The installed
     one, which has the fault, makes the first build of a version, and what it writes may be
     wrong without stopping. So the bytes of a version that repairs what the compiler writes are
