@@ -186,6 +186,8 @@ Esta regra não é necessária para que o programa faça sentido: o compilador p
 
 O mundo de fora é outra coisa: o relógio, um arquivo ou a rede mudam sem que o seu programa faça nada. Uma linha `||` que o lê, ou que age sobre ele, faz isso no momento em que o programa precisa do valor dela, o seu primeiro uso, e assim vê o mundo como ele está nesse momento. Se outra parte do mesmo código também toca o mundo de fora e uma das duas o altera, a linha é escrita como uma linha normal.
 
+Quando o programa precisa de várias linhas `||` no mesmo ponto, elas começam ao mesmo tempo. Em `a + b` os dois operandos são necessários: a ordem deles diz qual é qual, não qual vai primeiro. Assim, dois pedidos de 200 ms levam 200 ms juntos, não 400. Só espera a linha que precisa do valor de outra. Se a ordem importa para você, escreva linhas normais, uma embaixo da outra.
+
 ---
 
 ## 7.3. O atalho `||` sem nomes: Condutas paralelas que devolvem uma tupla

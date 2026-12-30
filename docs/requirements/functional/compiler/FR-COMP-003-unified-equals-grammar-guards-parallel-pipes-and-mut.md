@@ -77,8 +77,15 @@ Blocks, conditions, parallel lines and variable bindings follow one syntax, unde
        serves touches the outside: it acts once, when the logic first needs its value. A line
        that reads the outside (the clock, a file, the network) reads it then too, at its first
        use: it sees the world as it is when the logic needs it, since the outside may change by
-       itself and no rule of the compiler can know when.
-       Everything outside the program counts as one thing, so two lines that act are refused as
+       itself and no rule of the compiler can know when;
+     - **the `||` lines that the logic needs at one point are simultaneous**, those that read the
+       outside or wait too. The operands of an operator, the arguments of a call and the parts of
+       a tuple are all needed: their order says which is which, and is no order in time. So in
+       `a + b`, with `a` and `b` given by two `||` lines, the two begin together. Only a line
+       that needs the value of another waits for it. No program may count on one of them being
+       first. The compiler may compute them one after another where that is faster in the code it
+       is building; that is a choice of speed and no meaning of the language;
+     - everything outside the program counts as one thing, so two lines that act are refused as
        `||` lines, and so is a line that acts in code that acts elsewhere. Two reads of the
        outside change nothing, so they are no conflict;
      - a line, plain or `||`, may end in several names (`e -> k, p`), one for each part of the
@@ -245,6 +252,10 @@ fn :: charge_order Payment => Int
   through a function it calls at any depth, when it is compiled, then the build stops and the
   message says to write it as a plain line. Given the same line where nothing in the code it
   serves writes that tensor, then it builds.
+- AC2h (2026-12-30): Given two `||` lines that each wait 200 ms and then give a value, and an
+  expression that needs both (`a + b`, a call given both, a tuple of both), when the program runs
+  with a processor free, then it takes at most 1.5 times one of the waits. Given a third line that
+  needs the value of the first, then it begins after the first and does not hold back the second.
 - AC2c2 (1.1.70.0): Given the function of AC2c written twice, with its `||` lines before the
   alternatives and after them, when both are built, then the two programs give the same results
   and neither computes a `||` line that the alternative taken does not use (seen as in AC2c).
@@ -259,6 +270,15 @@ fn :: charge_order Payment => Int
   reassigning a non-`mut` variable fails typechecking.
 
 ## History
+- 2026-12-30 (owner), lines needed at one point. Asked whether two `||` lines that read the
+  outside and are needed at the same point begin together, the owner: "sí"; "+ es un operador de
+  dos argumentos, se necesitan los dos, el orden no es secuencial es para localizarlos"; "la
+  logica debe ser siempre simultaneamente", "a no ser que el compilador por eficiencia lo
+  encuentre lo mas conveniente en algun caso concreto". Why it was asked: the rule of the same
+  day (a line that reads the outside reads it at its first use) did not say what happens when
+  two first uses are one point, and the design had been read as one after the other. Not chosen,
+  and refused by the owner with no exception: that sequential reading (two requests of 200 ms
+  took 400).
 - 2026-12-30 (owner), the moment of a line that reads the outside, and why the rule of the lines
   that read what their code changes stays. The owner: "Hay que permitir las || impuras para
   entender el mundo en el momento que eso ocurra"; "esa regla deberíamos aplicarla a nuestra

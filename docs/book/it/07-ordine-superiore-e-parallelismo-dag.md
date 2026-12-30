@@ -211,6 +211,8 @@ Questa regola non serve perché il programma abbia senso: il compilatore potrebb
 
 Il mondo esterno è un'altra cosa: l'orologio, un file o la rete cambiano senza che il tuo programma faccia nulla. Una riga `||` che lo legge, o che agisce su di esso, lo fa nel momento in cui il programma ha bisogno del suo valore, il suo primo uso, e così vede il mondo com'è in quel momento. Se un'altra parte dello stesso codice tocca anch'essa il mondo esterno e una delle due lo cambia, la riga si scrive come una riga normale.
 
+Quando il programma ha bisogno di più righe `||` nello stesso punto, iniziano insieme. In `a + b` servono entrambi gli operandi: il loro ordine dice qual è l'uno e qual è l'altro, non quale va prima. Così due richieste da 200 ms impiegano 200 ms in tutto, non 400. Aspetta solo la riga che ha bisogno del valore di un'altra. Se l'ordine ti importa, scrivi righe normali, una sotto l'altra.
+
 ---
 
 ## 7.3. La scorciatoia `||` senza nomi: Pipeline parallele che restituiscono una tupla

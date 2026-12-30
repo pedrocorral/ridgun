@@ -186,6 +186,8 @@ Aquesta regla no cal perquè el programa tingui sentit: el compilador podria don
 
 El món de fora és una altra cosa: el rellotge, un fitxer o la xarxa canvien sense que el teu programa faci res. Una línia `||` que el llegeix, o que hi actua, ho fa en el moment en què el programa necessita el seu valor, el seu primer ús, i així veu el món tal com és llavors. Si una altra part del mateix codi també toca el món de fora i una de les dues el canvia, la línia s'escriu com una línia normal.
 
+Quan el programa necessita diverses línies `||` en el mateix punt, comencen alhora. A `a + b` calen els dos operands: el seu ordre diu quin és quin, no quin va primer. Així, dues peticions de 200 ms tarden 200 ms entre totes dues, no 400. Només espera la línia que necessita el valor d'una altra. Si t'importa l'ordre, escriu línies normals, una sota l'altra.
+
 ---
 
 ## 7.3. La drecera `||` sense noms: Canonades paral·leles que retornen una tupla

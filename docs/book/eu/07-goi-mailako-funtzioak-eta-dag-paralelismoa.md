@@ -186,6 +186,8 @@ Arau hau ez da beharrezkoa programak zentzua izan dezan: konpiladoreak lerroari 
 
 Kanpoko mundua beste kontu bat da: erlojua, fitxategi bat edo sarea aldatzen dira zure programak ezer egin gabe. Hura irakurtzen duen edo haren gainean jarduten duen `||` lerro batek programak bere balioa behar duen unean egiten du, bere lehen erabileran, eta horrela mundua ikusten du une horretan dagoen bezala. Kode bereko beste zati batek ere kanpoko mundua ukitzen badu eta bietako batek aldatzen badu, lerroa lerro arrunt gisa idazten da.
 
+Programak puntu berean hainbat `||` lerro behar dituenean, aldi berean hasten dira. `a + b` adierazpenean bi eragigaiak behar dira: haien ordenak zein den zein esaten du, ez zein doan lehenengo. Horrela, 200 ms-ko bi eskaerak 200 ms behar dituzte bien artean, ez 400. Beste baten balioa behar duen lerroak bakarrik itxaroten du. Ordena axola bazaizu, idatzi lerro normalak, bata bestearen azpian.
+
 ---
 
 ## 7.3. Izenik gabeko `||` lasterbidea: Tupla bat itzultzen duten hodi paraleloak

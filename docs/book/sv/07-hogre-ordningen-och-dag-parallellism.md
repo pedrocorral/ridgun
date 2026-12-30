@@ -186,6 +186,8 @@ Regeln behövs inte för att programmet ska ha en mening: kompilatorn skulle kun
 
 Omvärlden är en annan sak: klockan, en fil eller nätverket ändras utan att ditt program gör något. En `||`-rad som läser den, eller påverkar den, gör det i det ögonblick programmet behöver dess värde, dess första användning, och ser alltså världen som den är då. Om en annan del av samma kod också rör omvärlden och någon av dem ändrar den, skrivs raden som en vanlig rad.
 
+När programmet behöver flera `||`-rader på samma ställe börjar de samtidigt. I `a + b` behövs båda operanderna: deras ordning säger vilken som är vilken, inte vilken som går först. Två förfrågningar på 200 ms tar alltså 200 ms tillsammans, inte 400. Bara en rad som behöver värdet från en annan väntar på den. Om ordningen är viktig för dig, skriv vanliga rader, den ena under den andra.
+
 ---
 
 ## 7.3. Genvägen `||` utan namn: Parallella rör som returnerar en tupel

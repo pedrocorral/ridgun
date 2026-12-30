@@ -1156,6 +1156,10 @@ What follows from it:
     touches the outside. It acts when the logic first needs its value, once, and never on a path
     that does not need it. A line that reads the outside (the clock, a file, the network) reads
     it then too: it sees the world as it is when the logic needs it.
+  - The `||` lines needed at one point begin together, those that read the outside or wait too.
+    `a + b` needs both its operands: their order says which is which, and is no order in time.
+    Only a line that needs the value of another waits for it. Never count on one being first; if
+    the order matters, write plain lines. (Lines that read the outside: from 1.1.70.3.)
   - Everything outside the program (files, the screen, the system) counts as one thing. Two lines
     that act are not `||` lines, and neither is a line that acts in code that acts elsewhere: the
     build stops. Write them as plain lines, in their order. Two reads of the outside change

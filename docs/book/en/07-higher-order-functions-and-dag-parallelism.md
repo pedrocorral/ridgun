@@ -186,6 +186,8 @@ This rule is not needed for the program to make sense: the compiler could give t
 
 The outside world is another matter: the clock, a file or the network change without your program doing anything. A `||` line that reads it, or acts on it, does so at the moment the program needs its value, its first use, and so it sees the world as it is then. If another part of the same code also touches the outside world and one of the two changes it, the line is written as a plain line.
 
+When the program needs several `||` lines at the same point, they start at the same time. In `a + b` both operands are needed: their order tells you which is which, not which goes first. So two requests of 200 ms take 200 ms together, not 400. Only a line that needs the value of another one waits for it. If the order matters to you, write plain lines, one below the other.
+
 ---
 
 ## 7.3. The Nameless `||` Shortcut: Parallel Pipelines That Return a Tuple

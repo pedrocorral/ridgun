@@ -186,6 +186,8 @@ Esta regra non fai falta para que o programa teña sentido: o compilador poderí
 
 O mundo de fóra é outra cousa: o reloxo, un ficheiro ou a rede cambian sen que o teu programa faga nada. Unha liña `||` que o le, ou que actúa sobre el, faino no momento en que o programa precisa o seu valor, o seu primeiro uso, e así ve o mundo tal como está entón. Se outra parte do mesmo código tamén toca o mundo de fóra e unha das dúas o cambia, a liña escríbese como unha liña normal.
 
+Cando o programa precisa varias liñas `||` no mesmo punto, comezan á vez. En `a + b` fan falta os dous operandos: a súa orde di cal é cal, non cal vai primeiro. Así, dúas peticións de 200 ms tardan 200 ms entre as dúas, non 400. Só agarda a liña que precisa o valor doutra. Se che importa a orde, escribe liñas normais, unha debaixo da outra.
+
 ---
 
 ## 7.3. O atallo `||` sen nomes: Tubaxes paralelas que devolven unha tupla

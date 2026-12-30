@@ -243,19 +243,28 @@ joins). The walk, for each bind:
 A use by another bind counts at the places of that bind; the binds are taken users first, by the
 graph `safety` builds. A bind with no place is not computed. Binds that every path from a place
 reads are placed with it, so that they can run together; a bind that acts is never moved so: it
-stays at its first use. Nor is a bind that reads the outside (the clock, a file, the network): it
-reads at its first use, for the outside may change by itself and its first use is the moment the
+stays at its first use. A bind that reads the outside (the clock, a file, the network) is moved
+only to the start of the expression that first needs it (below): it reads at its first use, for the outside may change by itself and its first use is the moment the
 logic asks how the world is (the owner, 2026-12-30: FR-COMP-003 point 3, commit aac1a0c2; not
 built in 1.1.70.2). So "touches the outside", by the marks and the rows of the built-ins, is the
 one question that keeps a bind at its first use, and a bind that touches only what the program
 holds may be computed at any moment of its stretch. Up to 1.1.70.2 only a bind that changes
 something stays.
-- **What follows, said so that it surprises nobody.** Two lines that read two files, that wait
-  by the clock, or that ask the network are each computed at their own first use, one after
-  the other; up to 1.1.70.2 they were computed together and their times overlapped. Whether two
-  such lines may begin together where the logic needs both at one point, with nothing computed
-  between the two uses (`join a b`), is the language: asked of the owner on 2026-12-30. Until
-  their word the reading is the strict one, as the executor wrote it.
+- **Binds needed at one point are placed together** (the owner, 2026-12-30: FR-COMP-003 point 3,
+  AC2h). The point is the expression: the operands of an operator, the arguments of a call and
+  the parts of a tuple are needed at once, and their order is no order in time. So a bind that
+  reads the outside has its place before the expression whose every path reads it, with every
+  other bind that expression reads on every path, and they begin together; one that reads the
+  value of another waits for that one alone. What still tells it from a bind that touches only
+  what the program holds: it goes no further up than that expression, neither to the start of
+  the code it serves nor over a statement before it. A part that may not run (an arm, the right
+  operand of `and` and `or`) is an expression of its own. Nothing can stand between that needs
+  an order: a line that reads the outside in code that changes it is refused.
+  Whether the group is offered to other threads or computed where it stands is a choice of speed
+  (`weighing`; 16 R15), which gives no count to what may wait, so such lines are offered.
+  Until the owner's word this text took the strict reading, each at its own first use and one
+  after the other, as the executor had written it; the design session let it stand and was
+  wrong to.
 - **A line that calls a function it is given** (decided 2026-12-30 by the design session on
   the executor's ASSUMPTIONS A247). Nothing in the function says whether the function given
   reads the clock. The question "touches the outside" is asked of what the line may call: for a
@@ -263,10 +272,10 @@ something stays.
   the whole program (the same that answer what a function given does, for the refusals). Where
   they do not say (a function offered to code outside the program, a function value that comes
   out of data), the answer is that it touches, and the line stays at its first use: right, or
-  refuse (law 5). So `|| f x -> a` and `|| f y -> b` are computed together where every function
-  the program gives as `f` touches nothing outside, and one after the other where one of them
-  does or may. Not chosen: always at the first use (right, and it takes the overlap from every
-  function that is given its work); a `Diag` at the call that gives a function that reads the
+  refuse (law 5). `|| f x -> a` and `|| f y -> b` needed at one point are computed together in
+  either case; what the answer decides is whether they may be computed earlier, with binds
+  needed further on. Not chosen: always at the first use (right, and it takes the overlap from
+  every function that is given its work); a `Diag` at the call that gives a function that reads the
   outside (reading the outside is no fault); the choice in the copy made for each function
   given (16 R7: those copies are made in stage 8, after the joins of the lines are written).
   **The data it needs is not in the stage yet** (the executor's reading, 2026-12-30). What is
@@ -369,8 +378,9 @@ function are within n log n (01 A8). For the rest to be within it, three things 
 reasoning of the design session and checked against no build:
 - a line computed has computed the lines its value reads, so a node is asked the lines its own
   locals name, and never the lines those read in turn;
-- a line that acts or reads the outside is placed only at its first use, so it is in no set a
-  node of several parts goes through;
+- a line that acts is placed only at its first use, so it is in no set a node of several parts
+  goes through; one that reads the outside is in those of the expression that needs it, and in
+  none above it, so it is met once for each expression that reads it;
 - a set of lines is asked "which of these is not computed yet" at the start of the code, at the
   start of the code of each group for the lines of that group, and where a path may not come
   (an arm, a right operand that may not run, a body under a quota), and nowhere else: at any other node what it reads on every path its parent reads on every path
