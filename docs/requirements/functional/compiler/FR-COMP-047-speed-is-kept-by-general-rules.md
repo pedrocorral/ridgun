@@ -81,6 +81,12 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
     short text is compiled into that many. A function of 8 000 statements, and a list literal of
     32 000 elements, compile in time proportional to their size. The compiler building itself
     takes no more time and no more peak memory than the installed one.
+    - **A fixed point reads again only what a change reaches.** A computation that repeats until
+      nothing changes (the marks of the functions, the modes of the parameters, the opening of
+      calls) reads again, after a fact of a function changes, only the functions that read that
+      fact, never the whole group at each round. One way does it for every such computation of
+      the compiler (point 10). Its cost is written beside it: each function is read again at most
+      as many times as a fact it reads can change.
     **One exception, the time of an outside tool.** Where the code is made by LLVM, this point
     holds for the stages of the compiler up to what it hands to LLVM, and what it hands is
     proportional to the program. The time LLVM then takes on one function is LLVM's: it grows
@@ -280,6 +286,12 @@ join or a result of several values, are the design's choice (design 07 and 16, "
 review does not report the absence of a loop in M as a fault of the design.
 
 ## History
+- 2026-12-30, point 11, fixed points. The design gave every pass a cost in proportion to the
+  program except its fixed points, which had none; the marks of stage 6 were written as "repeat
+  until nothing changes" over a whole group of functions that call each other. On a ring of n
+  functions where a fact moves one function per round, that reads n functions n times: n².
+  The opening of calls already reads again only what a change reaches. Chosen: that way for every
+  fixed point, one shared, with its cost written. The owner: "ok, go".
 - 2026-12-30, point 9, refusals for want of code. The executor listed, by reading, where the
   compiler refused a right program because it had no code for it, some of them written in
   requirements as rules of the language: `||` lines that write a GenTensor (FR-COMP-020 point 11);
