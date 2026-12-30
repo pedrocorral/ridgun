@@ -259,10 +259,19 @@ change, and no other stage learns how a thing was written.
   rule of depth is a leaf of `strictness` (05).
 - **A pair of parentheses that changes nothing** (FR-TOOL-001). This is an entry of its own in
   `front/meaning`, asked by the formatter and by nothing else; a build does not pay for it. It
-  takes the pairs of a row from the inside out, one at a time. A pair goes when the row without
-  it, and without the pairs already gone, is read as the same N, places aside. "The same N but for
-  places" is one function. The entry calls the reader of this stage; it has no table of operators
-  and no list of names of its own.
+  takes the pairs of a function from the inside out, each asked once. A pair goes when the
+  function read again without it, and without the pairs already gone, says the same: its N,
+  places aside, and as much of strict mode. "The same N but for places" is one function. The
+  entry calls the reader of this stage; it has no table of operators and no list of names of its
+  own. What is read again is the function and not the row: a row is read in the locals the
+  statements before it bound, and only the reading of its function makes them. So a pair costs
+  one reading of its function, and a file the sum over its functions of pairs times size; a
+  function is small by the rules of writing, so the cost grows with the file and not with its
+  square, and a build pays none of it. (Decided 2026-12-30, FINDINGS E1115. First written here
+  as "the row without it is read as the same N"; that asked for an entry that reads a row in
+  locals handed in, a second door into the reader kept for the formatter alone. Not chosen.
+  The executor's measure of the first form, each pair asked more than once: 0.39 s for the
+  largest file of the compiler, 0.044 s before the rule.)
 
 **`||` lines wherever they stand** (FR-COMP-003, 1.1.70.0). The `||` lines of a block serve that
 block whether they stand before its code, after it, or under an alternative or an expression

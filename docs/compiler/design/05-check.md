@@ -199,7 +199,11 @@ joins). The walk, for each bind:
 - a sequence: the places inside each item that uses it. What comes after an item with several
   ways is a join (06);
 - a lambda, a repetition, an expression that runs as one thing: before that node. So a bind is
-  never computed again at each turn or each call.
+  never computed again at each turn or each call;
+- a quota (`with region`, `with timeout`): its setting is read before it; what its body reads is
+  placed inside the body, and is no need of the quota as a whole. A line first used under a
+  quota is computed under it, so its bytes and its time are the body's: no place crosses the
+  entry of a quota. (Written 2026-12-30, as built in 1.1.70.0.)
 A use by another bind counts at the places of that bind; the binds are taken users first, by the
 graph `safety` builds. A bind with no place is not computed. Binds that every path from a place
 reads are placed with it, so that they can run together; a bind that acts is never moved so: it

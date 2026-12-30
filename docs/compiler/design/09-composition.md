@@ -52,6 +52,11 @@ written, it is looked for here; a problem that is not here and occurs in two pla
 | `settle over … with … by` | The least table over the components of a graph, callees first | The marks, all in one lattice (12); the parameter modes (13) |
 | `closure from` | Everything reached from some roots, the neighbours given by a function | The graph of files and the closure of `export` (15); what a build reaches (13) |
 | `common/map` | Finding by number, finding by text | Everywhere a thing is looked up |
+| `common/extremes`: `lesser of`, `greater of` | The lesser and the greater of two numbers | Every stage that compares two sizes, heights or ends; `common/map` and `common/graph` |
+
+**Files of level 1:** `common/compose`; `common/extremes`; `common/graph`; `common/map`.
+(The lint reads that sentence for rule F3 of 01, in that form, from 1.2.0.0; until then it holds the same four in a list of
+its own, which is a second home of the fact: FINDINGS E1123, found because the two differed by `common/extremes`.)
 
 **Level 2**
 | Part | The problem it solves | Used by |

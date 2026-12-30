@@ -622,6 +622,22 @@ the cell; 2 000 ranges of 1 000 light pieces took 1.13, 2.21 and 4.47 times on 2
 - *Results.* Each piece writes its own place in one block made for the range (an entry makes the
   block, one writes a place, one gives it as the list or the tuple). The order is that of the
   indexes: the order of the sequential form.
+- *What a quota counts.* The bytes a quota counts (`with region`) are those its body asks, and
+  the pieces of a range the body offers are of the body, whichever thread does them. A piece
+  counts apart from the thread that does it: when it begins, the count of that thread is set
+  aside; when it ends, what it counted is added to one word of the range, and the count of the
+  thread is put back. The thread that offered adds that word to its own count at `range ended`,
+  before it reads the count for the quota. The thread that offered does its own pieces by the
+  same path. So whether a quota is passed is the same on one processor and on many. The cost is
+  two words moved a piece and one locked add, and only under a quota: a range offered under none
+  has no word. An agent made in the body is not a piece: its work is its own. Decided
+  2026-12-30 by the design session on the executor's reading and proposal, for 1.2.0.0
+  (FINDINGS E1131: as built, a piece done by another thread is counted by no quota, so a body
+  that passes its quota on one processor does not pass it on eight; read in the sources, not
+  run). Not chosen: one count of the quota that every thread adds to at each request (a locked
+  add a request, and the quota is asked at the end of its body, so nothing is gained by knowing
+  sooner); a limit for each piece (a part of a range is as large as the thread that took it
+  found it, so the answer would turn on the processors again).
 - *Memory.* The block of the results, which the sequential form needs too; and for each worker its
   stack and its offers. It grows with the workers, not with the pieces.
 - *Workers.* One for each processor the process may use. A worker is started when work is first

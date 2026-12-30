@@ -118,7 +118,26 @@ type SKind = Lit Literal | Text [TextPart]            -- a text with its `{code}
 ## 5. N — the core tree (`front/meaning/core`)
 ```
 type NFn   = sym: Sym, params: [Local], body: NExpr, locals: Int
-type NExpr = at: Span, id: Int, is: NKind                 -- id: the number of the node, dense in its function (given by the last leaf of stage 4)
+type NExpr = at: Span, id: NodeNo, is: NKind              -- id: the number of the node, dense in its function (given by the last leaf of stage 4)
+type NodeNo = NotYet Given | Number Int
+type Given  = InPlace | ByPipe
+             -- A node has no number until the last leaf of stage 4 gives it one, and what was
+             -- written and N does not keep (04, `Written`) rides on the node until then: `ByPipe`
+             -- for the value a pipe gave to what takes it, made in one place (`read into`). The
+             -- leaf that numbers the nodes reads it into the table of the function and leaves
+             -- `Number k`. The number of a node is asked through one function of this file: of
+             -- a node that has none it is an internal error with the stage and the place (law
+             -- 5), and no other file reads how the three are held.
+             -- Decided 2026-12-30 by the design session for 1.2.0.0 (FINDINGS E1114). As built in
+             -- 1.1.70.0 the field is an `Int`: 0 for no number, and -1 for a value given by a
+             -- pipe, known to two functions of `front/meaning/core`. That is one field for two
+             -- facts, and a node with no number read as node 0 says nothing. No program is known
+             -- that it builds wrong. How the type is held is the executor's, with one bound: a
+             -- node costs no more memory than the `Int` does, by the peak of the build of the
+             -- compiler; if the language cannot hold a type of this shape in one word, that is
+             -- said as a finding of the language and the type stays. Not chosen: a kind of node
+             -- that wraps the value until it is numbered (every reader of N would learn a kind
+             -- that N never has); the mark by the place of the node (two nodes share a place).
 type NKind = Lit Literal | Var Local | Ref Callee            -- a function or constructor as a value
            | Call Callee [NExpr] | Apply NExpr [NExpr]       -- a known name; a value applied
            | Lambda [NPat] NExpr
