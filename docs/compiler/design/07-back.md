@@ -626,6 +626,21 @@ target is deleted in the change in which the target passes its tests on the new 
 lost on the way. After step 5 a target not completed says "not supported yet". No target stays in
 the third state they are in now: one that builds and may run wrong.
 
+**The row is chosen before stage 8, once** (decided 2026-12-30 by the design session, on the
+form the executor proposed; FR-COMP-043 AC-3 as the owner changed it that day, FR-COMP-047
+point 9; not built in 1.1.70.2). Which tools the machine has is found by the driver, the one
+place that looks outside (law 2), and the row of the build is made from the row of the target
+and that answer by one function: with the tools, the row as the table has it; with one missing,
+the row of the pure generator alone, which has no levels and no processor for variants and
+takes one row a turn. Stages 8 and 9 read that row and no stage after them chooses a generator.
+So a program with `arch ::` builds where the tools are absent: the pass that drops the variants
+no target of the build runs leaves the portable definition, which every operation has.
+`ridgunc steps` names the tools not found and each operation left without its instruction.
+Until this day the generator was chosen after stages 8 and 9 had run for the row with LLVM, so
+a build without the tools was optimised and laid out for a row it did not use, and an operation
+of a processor was refused there. *Not chosen*: the refusal; a second run of stages 8 and 9
+when the tools prove absent (two paths); a stage that looks for a tool.
+
 ## What leaves the sources
 The old runtime blob and the hand routines beside it (about 100 KB of machine code as lists of
 numbers); the environment switch between two runtimes; the String "old layout"; the ARM64 stubs; the

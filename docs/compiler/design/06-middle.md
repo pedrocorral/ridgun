@@ -358,6 +358,32 @@ type MLoop = space: [MAtom]                    -- the size of each index
   a turn of several rows; FR-COMP-034 point 6). What the count of a round bounds (a counter that
   stays a word, a place at it) is asked once at the entry, which then runs a copy of the round
   with no such test (16, R19).
+- **No size of a group and no element of it is refused** (decided 2026-12-30 by the design
+  session, on the forms the executor proposed; the owner's rule is FR-COMP-047 point 9; not
+  built in 1.1.70.2).
+  - *The elements of a group written.* The operands of the call that makes a group are the
+    items of its list, as atoms, got by one function that every reader of that call asks. An
+    item is a number written or any other atom. One rule for both, at two moments: the value is
+    cut to the element (FR-COMP-034 point 12), a number written at the build, any other by the
+    operation. The check keeps the count of the items against the type and nothing else.
+  - *How many lanes.* The number of lanes a group may have is no rule. What stays is one bound,
+    of what is held in registers: the lanes of the widest register of any row of the table of
+    targets at the narrowest element, computed from the rows and written with that reason (01
+    A5). A group past it is held as a tensor, as a group of 64-bit elements already is, and an
+    operation on it runs over the tensor in turns of groups that fit, which is the round over
+    rows of the lines above. So nothing new is built for it.
+  - *The widths of `by`.* No list of them. The least is 1. A variant is taken where the row of
+    its instruction has a form at that width. The row of an instruction holds every form its
+    processor has, so a variant at a width with none names what the processor lacks: a fault of
+    the program against its target, a `Diag` at the variant (the same ground as a program that
+    does not fit its target, 01 A5). A form the processor has and the row lacks is a fault of
+    the table, to repair there.
+  - *The word after `on`.* A word that names no row of the table of processors names nothing:
+    a `Diag`, as any unknown name. A processor the table has and no target of this build takes
+    leaves the portable definition, and `ridgunc steps` names the variant (01 A5).
+  *Not chosen*: 64 kept as a rule of the language with its reason unsaid; a second way to hold
+  a large group; a variant with no form left out in silence for the portable definition (a
+  misspelt width would build and run slower with no word).
   An operation over each group of a tensor has no loop of its own and no rule of its own in stage
   5. It is written with the map that goes along the groups and gives each one whole
   (`m_(, arg) map f`, FR-COMP-010 point 3). That map is a function of the runtime library that
