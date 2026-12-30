@@ -72,9 +72,13 @@ A constructor name may be used by several `type` declarations, a type is open to
      one by the types of its operands, when the program is built, never when it runs. In a
      function written for any type, the call is chosen in the copy made for each type. A call
      that no declaration fits stops the build at the call; inside a function for any type, it
-     stops in the copy where it happens. Merging, as above, is for a second declaration with
-     the same words and the same types. Whether two declarations are one function is known only
-     where their types are read.
+     stops in the copy where it happens, and says which call asked for that copy. The operators
+     of the language are chosen by the same rule: `fn :: add T T => T` with `add a b = a + b`
+     builds, and the copy for a type with no `+` stops the build. What a call gives may differ
+     with the declaration chosen (`norm Int => Int`, `norm Vec => Real`): in a function for any
+     type it is known in each copy, so `to text (norm x)` builds and no program is refused for
+     it. Merging, as above, is for a second declaration with the same words and the same types.
+     Whether two declarations are one function is known only where their types are read.
    - Not decided: the same words with a different number of parameters. The owner will decide.
 4. **Type-Name Variants Without Redundant Constructor Names
    (`type Something = String | Int | MyStruct Real Int`)**:
@@ -148,8 +152,23 @@ A constructor name may be used by several `type` declarations, a type is open to
    and space-separated test suite filenames (`test basics.ridgun`, `test core language.ridgun`,
    `test parallel and tensors.ridgun`, `test strings.ridgun`) pass `stable check` and
    `stable test`.
+6. **AC-6 (Same words, other types)**: `fn :: suma Int Int => Int` and `fn :: suma Real Real =>
+   Real` build together, and each call runs the one its operands fit. A function for any type
+   that calls `suma` or `+` builds; called with `Int` and with `Real`, each copy runs its own.
+   Called with a type that has neither, the build stops at the call inside, naming the call
+   that asked for the copy. With `norm Int => Int` and `norm Vec => Real`, a function for any
+   type that writes `to text (norm x)` builds and gives the text of each.
 
 ## History
+- 2026-12-30, point 3, operators and what a call gives; AC-6. Two consequences of the rule below,
+  said in words when the executor began to build it (the design session's reading, 05 "Copies
+  by type", commit 82d554fa). The operators of the language go by the rule of functions: the
+  point said "as an `op ::` of other types is another operator", and the owner spoke of
+  "funciones/operadores". And what a call gives is known in each copy, as the call is. Not
+  chosen: the operators of the language apart from those of the program (a case of its own,
+  and `add a b = a + b` refused while `add a b = suma a b` builds); a program refused because
+  what a call gives depends on the declaration chosen (the executor's first reading: a right
+  program refused for want of code, against FR-COMP-047 point 9).
 - 2026-12-30, point 3, same words and other types. Until now a second `fn ::` with the words of
   the first was merged into it, or refused. So `suma Int Int` and `suma Real Real` could not
   stand together, while `op ::` was already chosen by types. The owner: "diferentes tipos: suma
