@@ -153,13 +153,30 @@ the file a second time.
    (one parameter) and `fn :: tree of Int Int` (two) were joined and refused.
 3. Clauses are attached to the signature item they follow (layout already nested them).
 
-**3c. Scopes.** For each file: `Scope = tiers: [Trie]`, in the order of ADR-0031 rule 1: the module's
-own names; the modules imported directly; the closure of `export` (a search over the graph of modules
-with a seen set); the built-ins. Each tier is one trie (below) holding the templates of its modules;
-an alias (`import … as m`) is a separate map `m → Trie` (ADR-0028).
-The templates are one value beside the scopes, not a copy in each scope: a walk is given both, and
-a name written with its module chooses among that module's declarations only. At 3c that value
-holds the templates of the types alone: the template of a type is its name, whole at 3b.
+**3c. Scopes.** The names of a program are held once (the owner, 2026-12-30: FR-COMP-047 point
+11, commit f8f9ef24; "Ok, acepto tu solución"; not built in 1.1.70.2). One index holds the
+templates of every module of the program: one trie (below), built once, each symbol at the node
+where its template ends, with the module that declares it. A file holds no template. Its scope
+is `Scope = seen: module → Tier`: which modules it sees and at which tier, in the order of
+ADR-0031 rule 1: its own module; the modules imported directly; the closure of `export` (a search
+over the graph of modules with a seen set); the built-ins. An alias (`import … as m`) is a map
+`m → module` (ADR-0028).
+A name is found by one walk of the index. Of the readings the walk ends on, those whose module
+the file sees are kept, and of those the ones of the nearest tier: a nearer tier that has a
+reading hides the farther ones, as a walk of the tiers one after another did. A name written
+with its module keeps the readings of that module alone.
+At 3c the index holds the templates of the types alone: the template of a type is its name,
+whole at 3b.
+*Cost*: building it, in proportion to the declarations of the program; a scope, the modules the
+file sees; a search, the items of the name and the readings it ends on in the whole program,
+never the number of modules the file sees. *What it replaced*: this paragraph said both "each
+tier is one trie holding the templates of its modules" and "the templates are one value beside
+the scopes"; read the first way, a module seen by 200 files is copied 200 times and stage 3
+grows as files times names. *Not chosen*: one index for each module and a list of them for each
+file (nothing is copied, but each search walks every module the file sees, long along chains of
+`export`); a mark at each node of the modules below it, to leave early a branch the file does
+not see (a second copy of who declares what, to be kept true; the readings of a name in modules
+not seen are few).
 
 **3d. Signatures.** Each `SType` is resolved in the scope of its file into a `Type`: a name is looked
 up among the type symbols by the tiers; a type variable is what the language says one is; the result
@@ -197,7 +214,7 @@ its golden tests.
 
 ### The trie of templates
 A node has edges `Word w → node` and `Hole → node`, and a list of the symbols whose template ends
-there. For `add _ to _`: `Word add, Hole, Word to, Hole`. It is built once for each tier at stage 3.
+there, each with its module. For `add _ to _`: `Word add, Hole, Word to, Hole`. It is built once for the program at stage 3 (3c).
 For a template with a first operand, FR-COMP-014 gives that operand one more place, before the call.
 So the same symbol is also entered under its **subject form**: the first `Hole` moved to the front
 (`_ add to _`, `_ map _`), marked `subject`. A constructor is a template too (`Some _`).
@@ -238,7 +255,7 @@ So the same symbol is also entered under its **subject form**: the first `Hole` 
 6. **The pipe.** `e -> seg` is the segment whose first part is `e`: the subject form does the rest.
    The forms after `->` that are not names (`-> v` binds, `-> ()` drops, `-> | p => r` matches) are
    told by one function before any trie is asked.
-7. **A module word** (ADR-0028) in front of a segment chooses the trie of that module for the walk.
+7. **A module word** (ADR-0028) in front of a segment keeps, of what the walk ends on, the readings of that module alone.
 8. **A hole has a kind** in the data of its template: it takes one item, or all that follows (a
    built-in word such as the negation). No rule names a word.
 
@@ -247,7 +264,8 @@ operands are read once, after the head is chosen. So there is no memo and nothin
 How these functions are joined is in `10-compose-names.md`.
 
 **Cost:** for a row of `n` items and templates of at most `k` slots, at most `n × k` trie steps times
-the two ways; in practice linear. Nothing depends on the number of declarations of the program.
+the two ways; in practice linear. Nothing depends on the number of declarations of the program,
+nor on the number of modules a file sees (3c).
 
 ### Locals and patterns
 One scope of locals for the clause: a stack of maps `text → Local`. The row left of `=` is matched

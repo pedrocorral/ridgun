@@ -1916,7 +1916,8 @@ Not chosen:
 - *The clauses as they were before they became combiners* (10): the cost was of the missing
   rule, not of the composition.
 
-**R23. A function reached from one place is opened there, whatever its size.** (2026-12-28,
+**R23. A function reached from one place is opened there, whatever its size, where that does not
+make the stack deeper.** (2026-12-28,
 FINDINGS E1051; the design session's rule; for 1.2.0.) The size number of 06 bounds how much
 the code grows when a body is copied. A function that one call of the program reaches, by
 name, and that is never a value nor a root, is not copied: it moves, and the function is gone
@@ -1931,6 +1932,34 @@ statements.
   LLVM's time on a long function is the exception FR-COMP-047 point 11 names.
 - Not chosen: a second, larger number for such a function. It would be a limit with no reason
   behind it, and the function just over it would keep its block.
+- **Opening never makes the stack deeper** (the owner, 2026-12-30: FR-COMP-047 point 13, commit
+  f8f9ef24; "Escojo la 1"; the form is the design session's; not built in 1.1.70.2). As the
+  rule stood, a function opened into one that calls itself and goes on after the call gave its
+  room to every level of that one, also the levels where it does not run, and a deep recursion
+  that ran went out of stack. An optimisation never makes a program that runs fail. So:
+  - The room of a function is one measure: the most places it holds at one point, by the live
+    ranges the slots of stage 9 are given by (07), computed by one function that stage 8 and
+    stage 9 both ask. No second count.
+  - It is asked of the function that calls, as it stands and with the body opened. Where the
+    second is larger, and the function that calls is one that calls itself and goes on after
+    the call, by itself or through others (a call that is not last inside its component of
+    the graph of calls), the call stays. Everywhere else it is opened as before: in a function
+    that does not call itself the two rooms were one above the other already, and the opening
+    takes no more than the call did.
+  - A body whose places are all free again where the function calls itself adds no room, by
+    the live ranges, and is opened. So the rule keeps the call only where a level would pay.
+  - `ridgunc steps` has a line for each call kept so, with the two rooms.
+  - The openings under the size number of 06 are not asked: what one adds is bounded by that
+    number. It is counted, the most a level grew by such openings, and printed with the dump of
+    stage 8, so that a program it breaks is seen and not guessed.
+  - Its case: a function that calls itself, goes on after the call, and calls from one place a
+    function of many places, at a depth that ran before R23: it runs, in the same stack.
+  *Not chosen*: R23 as it was (it breaks programs that run); room taken for a part of a
+  function only while that part runs, in the three back ends (more general, but new machinery
+  in three back ends, two instructions at the entry of each branch, and LLVM optimises worse a
+  function whose room changes inside it; against this rule it would save the call alone, under
+  1 % of its time, and no memory: whoever reopens it answers the design and the risk, not the
+  1 %); the rule asked of every opening at once (the small ones are bounded and counted first).
 
 **R24. What a step makes after the opening is offered to the opening.** (2026-12-28, FINDINGS
 E1052; the design session's rule; for 1.2.0.) The line of stage 8 opens the calls first, and
