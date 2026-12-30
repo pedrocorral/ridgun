@@ -1949,9 +1949,12 @@ statements.
   - A body whose places are all free again where the function calls itself adds no room, by
     the live ranges, and is opened. So the rule keeps the call only where a level would pay.
   - `ridgunc steps` has a line for each call kept so, with the two rooms.
-  - The openings under the size number of 06 are not asked: what one adds is bounded by that
-    number. It is counted, the most a level grew by such openings, and printed with the dump of
-    stage 8, so that a program it breaks is seen and not guessed.
+  - It is asked of every opening into such a function, of a small body under the size number
+    of 06 as of one reached from one place: the one rule that judges an opening asks it, and no
+    opening has a measure of its own. A bound on what one level grows is no bound on the stack,
+    which is that times the depth. It is asked in those functions only, so not of every opening
+    of the program. Where a small opening would grow the room of a level the call stays: one
+    call more a level, in a function that pays a call a level already.
   - Its case: a function that calls itself, goes on after the call, and calls from one place a
     function of many places, at a depth that ran before R23: it runs, in the same stack.
   *Not chosen*: R23 as it was (it breaks programs that run); room taken for a part of a
@@ -1959,7 +1962,9 @@ statements.
   in three back ends, two instructions at the entry of each branch, and LLVM optimises worse a
   function whose room changes inside it; against this rule it would save the call alone, under
   1 % of its time, and no memory: whoever reopens it answers the design and the risk, not the
-  1 %); the rule asked of every opening at once (the small ones are bounded and counted first).
+  1 %); the small openings left unasked and what a level grows by them printed (the first form
+  of this rule, the same day; the requirements session showed it wrong: a program that ran
+  fails, and a printed line does not make it run).
 
 **R24. What a step makes after the opening is offered to the opening.** (2026-12-28, FINDINGS
 E1052; the design session's rule; for 1.2.0.) The line of stage 8 opens the calls first, and

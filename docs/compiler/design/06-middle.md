@@ -230,7 +230,10 @@ with their exclusion lists; the plain and tail copies of the drop logic.
 ### Inlining (`inline`)
 Over the components of the call graph, callees first. A function is inlined at a call when the
 call is not of the function to itself and either its body is under a size given by one named
-number or that call is the only place of the program that reaches it (16 R23). The walk opens
+number or that call is the only place of the program that reaches it (16 R23); and, where the
+function that calls is one that calls itself and goes on after the call, only when its room
+does not grow by the opening, whatever the size of the body (16 R23, *Opening never makes the
+stack deeper*; decided 2026-12-30, not built in 1.1.70.2). The walk opens
 the calls of functions in no cycle, to any depth; the calls of functions in a cycle are opened
 by one pass after it, which reads every body as it stood before the pass, so a call that a
 copy brings is not opened (16 R22, which says why and what was not chosen; until 2026-12-28 no
