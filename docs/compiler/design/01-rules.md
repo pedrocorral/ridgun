@@ -127,13 +127,18 @@ rule of the trees (F7); of the other types it is held by review until the lint r
   design session; nothing changed yet). Limits of the compiler that stop a build and have no
   general code, so each is a fault to repair and not a rule:
   - a reference of a native program further than its field reaches (`back/out/link`): the way
-    through a register is to be written, and the limit goes;
-  - on wasm32, more functions given as values than the table declares, and data past the pages
-    the memory declares (`back/out/wasm`): what the module declares is computed from the program.
-    What wasm32 itself cannot hold is no limit of the compiler; whether a program that does not
-    fit its target is a fault "against the language" is asked of the requirements session;
-  - a product `@` over a tensor of values: the lowering has an internal error for it and no
-    check that refuses it was found. Open.
+    through a register is to be written, and the limit goes (FINDINGS E1232);
+  - on wasm32 the module declares no most for its table nor for its memory, and their least is
+    what the program needs, so the two `Diag` of `back/out/wasm` for a most cannot be said
+    today (read by the executor in the options of the link and in the reader, not in the bytes
+    of the module). The fault is the other way: data past what wasm32 itself can hold (65 536
+    pages of 64 KiB) is written as a module that is not valid, and nobody says it (E1233). That
+    bound is a datum of the row of the target, in place of a most of the runtime. Whether a
+    program that does not fit its target is a fault "against the language" is asked of the
+    requirements session; until their word it is a `Diag`, for no general code exists.
+  A product `@` over a tensor of values, first listed here as open, is none: the row of `@`
+  takes numbers only, so stage 5 refuses it by the types and the internal error of the lowering
+  keeps a promise of stage 5.
   Refusals that a requirement writes as rules of the language, though their reason is that the
   compiler has no code for the case, are not the design's to lift: a `||` line that writes a
   tensor of values (FR-COMP-020 point 11), a diagonal and another order of the axes of a tensor
