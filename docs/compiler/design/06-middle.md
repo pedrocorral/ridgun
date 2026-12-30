@@ -381,6 +381,25 @@ type MLoop = space: [MAtom]                    -- the size of each index
   - *The word after `on`.* A word that names no row of the table of processors names nothing:
     a `Diag`, as any unknown name. A processor the table has and no target of this build takes
     leaves the portable definition, and `ridgunc steps` names the variant (01 A5).
+  - *A group at another width* (`group as`). In registers it is the same bits and no
+    instruction. Of a group held as a tensor it is the same thing: the tensor given on the same
+    data, with the element the type writes, made as a tensor with other axes on the same data
+    is made (`MadeShaped`: the element is one more thing the type writes; the entry of the
+    runtime that makes the one makes the other). No byte is copied and no round is written.
+    Who else holds the data is a fact the runtime already has, and a write in place already
+    asks it (the guard of an `Into`, `Renew`). The check has said the bytes are whole elements
+    of both widths. *Not chosen*: a round that stage 8 writes, a join that counts rows with a
+    read, the change of width and a store of each (a third way to make a loop, where 06 has
+    two, and a copy where the registers have none); a copy of the bytes into a new tensor.
+  - *The bound is of one group in registers and is no rule of a turn.* A turn of `by g` over
+    rows of n lanes is a group of g times n lanes as any other: within the bound in registers,
+    past it a tensor. So no variant is left out for the size of its turn, and what a variant
+    does on rows of many lanes does not change. What is asked of a turn is its cost: what the
+    compiler writes for a turn is in proportion to what the source writes and never to g times
+    n. A step of a turn that is one statement for each lane is written as a loop past the bound,
+    as an operator on elements is. A `by` of any size is then the program's own choice of
+    memory, as a tensor of that size is. *Not chosen*: a variant not run when its turn passes
+    the bound (it changes what present programs do, for a bound that is about registers).
   *Not chosen*: 64 kept as a rule of the language with its reason unsaid; a second way to hold
   a large group; a variant with no form left out in silence for the portable definition (a
   misspelt width would build and run slower with no word).
