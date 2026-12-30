@@ -4,7 +4,7 @@ title: A `mut` field is written in place by its module and never reaches two thr
 status: approved
 priority: should
 created: 2026-12-04
-updated: 2026-12-22
+updated: 2026-12-30
 depends_on: [FR-COMP-025, FR-COMP-032]
 related: [ADR-0024, ADR-0020, FR-COMP-020, FR-COMP-035]
 verified_by: [TS-COMP-037]
@@ -50,8 +50,11 @@ op :: MyStruct add stuff Int => ()
    - the function of an agent, for what it captured.
 5. A function parameter that reaches another thread is under the same rule. A call that gives it
    a closure which captured a mutable value does not compile.
-6. Tensors are not part of this rule. The check of `||` branches has its own rule for them: two
-   branches that write one tensor do not compile, and branches that only read it do.
+6. Tensors are not part of this rule. A `||` line that reads or writes a tensor follows FR-COMP-003
+   point 3: it does not compile when anything in the code it serves, before or after its first
+   use, changes what it reads, or reads or changes what it writes; another `||` line counts. So
+   two lines that write one tensor do not compile, wherever they are used, and lines that only
+   read it compile when nothing in that code writes it.
 
 ## Agents and `idem ::`
 1. A mutable value cannot be sent to an agent. A tensor sent to an agent is copied:
@@ -112,6 +115,11 @@ Here `v` is the value after `with` (`c` in the example).
 - Copying a record with `mut` fields into a message.
 
 ## History
+- 2026-12-30: point 6 said that two `||` branches that write one tensor do not compile, with no
+  path and no first use in it. That was the rule from before 1.1.70.0, when every `||` line ran
+  at once. Point 6 now says the rule of FR-COMP-003 point 3 as the owner set it on 2026-12-30: a
+  `||` line touches nothing that can change while the code it serves runs. (Found by the design
+  session on correcting 05-check, commit a2de144b.)
 - 1.0.103 (2026-12-05): `mut` fields, the write `s.f = e` and the safety rule were added. Before,
   a value of a record that changes needed `with` or a tensor of one element.
 - 1.1.0 (2026-12-05): a tensor filled from a mutable value gives each element its own copy.

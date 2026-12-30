@@ -4,7 +4,7 @@ title: Unified `=` Block Grammar (`(none)`, `|`, `||` without `where`) and Expli
 status: implemented
 priority: must
 created: 2026-10-20
-updated: 2026-12-29
+updated: 2026-12-30
 depends_on:
   - FR-COMP-002
 verified_by: []
@@ -44,7 +44,7 @@ Blocks, conditions, parallel lines and variable bindings follow one syntax, unde
      needs no value another line of the group gives, and the compiler judges another thread worth
      it. A line that needs the value of another runs after it, whatever the order of the lines as
      written. A group where each line needs the one before is a sequence, and is valid.
-   - **From 1.1.70.0, `||` is conditional and lazy parallelism** (owner, 2026-12-29): a `||` line
+   - **From 1.1.70.0, `||` is conditional reactive parallelism** (owner, 2026-12-29): a `||` line
      is a value with no fixed moment. It may run at the same time as others, it runs after the
      lines whose values it needs, and it runs only if its value is needed. So:
      - a `||` line may stand after the code that uses its value, or before it: its place in the
@@ -57,14 +57,22 @@ Blocks, conditions, parallel lines and variable bindings follow one syntax, unde
      - a `||` line gives the same program whatever moment the compiler picks for it. Its value
        is computed once at most, between the start of the code it serves and its first use, and
        not on a path that does not use it: `||` does not say whether a line runs, the main logic
-       decides it. The compiler takes the line when, in that stretch and on every path, nothing
-       changes what the line reads (an element of a tensor, a `mut` variable, the state a
-       function reads) and nothing reads or changes what the line changes. A line for which this
-       does not hold is a plain line, in its order; the compiler refuses it as a `||` line;
-     - so a `||` line may act (a call of the system, a write): it acts once, when the logic first
-       needs its value. Two lines that act and do not need each other have no order: the
-       compiler refuses them as `||` lines. Everything outside the program counts as one thing
-       that such lines change;
+       decides it;
+     - a `||` line touches nothing that can change while the code it serves runs (the whole
+       function, for a line at the column of its body; the alternative or the expression, for a
+       line under one). The compiler takes the line when nothing in that code, before or after
+       the first use of the line, changes what the line reads (an element of a tensor, a `mut`
+       variable, the state a function reads), and nothing in it reads or changes what the line
+       changes; another `||` line counts. What a call in that code may change is what the
+       function called may change, and every function it calls, at any depth. A line for which
+       this does not hold is refused as a `||` line: the programmer writes it as a plain line, in
+       its order. So whether a program builds depends neither on the order of its lines nor on
+       the moment the compiler picks for a line;
+     - so a `||` line may act (a call of the system, a write) when nothing else in the code it
+       serves touches the outside: it acts once, when the logic first needs its value.
+       Everything outside the program counts as one thing, so two lines that act are refused as
+       `||` lines, and so is a line that acts in code that acts elsewhere. Two reads of the
+       outside change nothing, so they are no conflict;
      - a line, plain or `||`, may end in several names (`e -> k, p`), one for each part of the
        tuple (FR-COMP-014 point 3);
      - the code a line serves is the alternative or the expression it stands under (the whole
@@ -218,16 +226,17 @@ fn :: charge_order Payment => Int
   alternatives read the value; and when the first alternative that holds does not use the name,
   the line is not computed (seen with a line that would stop the program: a division by zero, an
   index out of range).
-- AC2d (1.1.70.0): Given a `||` line that writes to a file and whose value one alternative uses
-  and another does not, when the program runs, then it builds, the write is made once when the
-  first alternative is taken and is not made when the other is. Given two `||` lines that each
-  write to a file and of which neither needs the other, both used, when it is compiled, then the
-  build stops and the message says to write them as plain lines.
-- AC2e (1.1.70.0): Given a `||` line that reads an element of a tensor, and code it serves that
-  writes an element of that tensor on a path before the first use of the value, when it is
-  compiled, then the build stops and the message says to write it as a plain line. Given the
-  same line where every write comes after the first use of the value, then it builds, and every
-  use, those after the write too, reads the value of before the write.
+- AC2d (2026-12-30): Given a `||` line that writes to a file and whose value one alternative
+  uses and another does not, in a function where nothing else touches the outside, when the
+  program runs, then it builds, the write is made once when the first alternative is taken and
+  is not made when the other is. Given the same function with a plain line that prints, or two
+  `||` lines that each write to a file, used or not by each other, when it is compiled, then the
+  build stops and the message says to write the `||` line as a plain line.
+- AC2e (2026-12-30): Given a `||` line that reads an element of a tensor, and code it serves that
+  writes an element of that tensor, before the first use of the value or after it, itself or
+  through a function it calls at any depth, when it is compiled, then the build stops and the
+  message says to write it as a plain line. Given the same line where nothing in the code it
+  serves writes that tensor, then it builds.
 - AC2c2 (1.1.70.0): Given the function of AC2c written twice, with its `||` lines before the
   alternatives and after them, when both are built, then the two programs give the same results
   and neither computes a `||` line that the alternative taken does not use (seen as in AC2c).
@@ -242,6 +251,22 @@ fn :: charge_order Payment => Int
   reassigning a non-`mut` variable fails typechecking.
 
 ## History
+- 2026-12-30 (owner): **a `||` line touches nothing that can change while its code runs.** The
+  owner: "El compilador rechaza || sobre valores que se pueden modificar durante el recorrido de
+  la funcion"; and of a line that acts where the code acts elsewhere: "Si no, se niega a aplicar
+  || y el programador debe ejecutarlo imperativamente. Esto es muy importante, porque hay que
+  evitar los problemas de Haskell de entender los flujos de ejecucion." Why: under the rule of
+  2026-12-29 a line was taken or refused according to whether a write stood before or after its
+  first use. So whether a program built depended on the order of its lines. That rule had been
+  widened the same day to fit one function (below, dryfire `passed`). Now a `||` line is a value
+  that cannot change while its code runs: no order of the lines and no moment the compiler picks
+  decides a refusal or a value, and two `||` lines cannot race. What a call may change is what
+  the compiler already knows of each function, for the whole program at once. "The function" of
+  the owner is read by the requirements session as the code the line serves (the whole function
+  for a line at the column of its body), the one the language already gives each line; so the
+  owner's case of 2026-12-29 still builds (AC2g: the alternative that reads the tensor changes
+  nothing). Not chosen: the stretch up to the first use (AC2d and AC2e of 2026-12-29). Lines that
+  read what their function writes after their use, as in `passed`, are written as plain lines.
 - 2026-12-29 (owner), for 1.1.70.0: `||` is **conditional and lazy parallelism**. "Es una forma de
   poner un valor lazy"; "ahora significa algo diferente: paralelismo condicionado lazy. Es decir,
   la misma instrucción hace 3 cosas diferentes. Puede ser paralelo, depende del orden, y depende
@@ -314,3 +339,6 @@ fn :: charge_order Payment => Int
   with an effect that pass no value between them have no order fixed by `||`.
 - 2026-12-13: restated as behaviour (ADR-0048). The internal name of the error for a reassigned
   immutable variable left the text; its message took its place.
+- 2026-12-29 (owner): the `||` of 1.1.70.0 is named **conditional reactive parallelism**
+  ("llamémoslo paralelismo condicionado reactivo"). It was written above as "conditional and lazy
+  parallelism"; the rule does not change.

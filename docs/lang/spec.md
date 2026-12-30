@@ -1141,18 +1141,24 @@ What follows from it:
 - **A `||` line gives the same program whatever moment the compiler picks for it.** Its value is
   computed once at most, at some moment between the start of the code it serves and its first
   use, and not at all on a path that does not use it. `||` does not say whether a line runs: the
-  main logic decides it, by using the value or not. The compiler takes the line when, in that
-  stretch and on every path, nothing changes what the line reads, and nothing reads or changes
-  what the line changes. Then the moment cannot be seen in what the program does.
-  - A `||` line may act (a call of the system, a write). It acts when the logic first needs its
-    value, once, and never on a path that does not need it.
-  - Two lines that act and that do not need each other have no order between them. They are not
-    `||` lines: the build stops. Write them as plain lines, in their order. Everything outside
-    the program (files, the screen, the system) counts as one thing that such lines change.
-  - A line that reads what the code before its first use changes is a plain line:
+  main logic decides it, by using the value or not.
+- **A `||` line touches nothing that can change while the code it serves runs.** Nothing in that
+  code, before or after the first use of the line, may change what the line reads, or read or
+  change what the line changes; another `||` line counts, and so does every function the code
+  calls, at any depth. Otherwise the line is not a `||` line: the build stops, and it is written
+  as a plain line, in its order. So the order of the lines and the moment the compiler picks
+  never change whether a program builds, nor what it gives.
+  - A `||` line may act (a call of the system, a write) when nothing else in the code it serves
+    touches the outside. It acts when the logic first needs its value, once, and never on a path
+    that does not need it.
+  - Everything outside the program (files, the screen, the system) counts as one thing. Two lines
+    that act are not `||` lines, and neither is a line that acts in code that acts elsewhere: the
+    build stops. Write them as plain lines, in their order. Two reads of the outside change
+    nothing, so they are no conflict.
+  - A line that reads what its code changes, before or after it, is a plain line:
     ```ridgun
     st_(rax) = st_(rax) + 1
-    st_(rax) -> now          -- a plain line: the line before changes what it reads
+    st_(rax) -> now          -- a plain line: its code changes what it reads
     ```
 - **A line may end in several names**: `e -> k, p` gives a name to each part of the tuple that `e`
   gives, as `k, p = e` does. It holds for a plain line and for a `||` line. The number of names
@@ -1191,10 +1197,10 @@ compute it beside another. Three cases say it.
      || operand ops 5 -> e
      || operand ops 6 -> f
    ```
-2. **A value that reads a tensor or the state of the program is a `||` line when nothing changes
-   what it reads before its first use**, also in a function that changed it earlier or changes it
-   later. The code a line serves is the alternative or the expression it stands under. Here the
-   call fills `told`; the alternative that reads it changes nothing:
+2. **A value that reads a tensor or the state of the program is a `||` line when nothing in the
+   code it serves changes what it reads.** The code a line serves is the alternative or the
+   expression it stands under, so what the function did before that code does not count. Here
+   the call fills `told`; the alternative that reads it changes nothing:
    ```ridgun
    kind of file fd =
      Tensor[U8 * (status bytes)] -> told
@@ -1203,27 +1209,6 @@ compute it beside another. Three cases say it.
      | otherwise => (low or high) and file kind mask
        || told_(status kind at)                   -> low
        || told_(status kind at + 1) shl byte bits -> high
-   ```
-   And here the logic of the function stands first and what it needs stands below. Six rows of
-   three values each read the memory of the machine `m`; the call of the system needs them all;
-   the first alternative needs `r`, so the call is made, once, before the alternatives; and the
-   memory is written only after it (`given back`). The six rows need nothing of each other, so
-   they may be computed at the same time:
-   ```ridgun
-   passed m n row ops =
-     | r == not formed =>
-       end run m halt system n
-       err no call
-     | otherwise =>
-       given back m k1 (operand ops 1) s1 b1 r (filled of k1 s1 p1 b1 b2 b3 b4 b5 b6)
-       ...
-       r
-
-     || list nth or row 0 (as number, 0)        -> k1, p1
-     || bytes held m k1 p1 (operand ops 1) ops  -> s1
-     || held m k1 (operand ops 1) s1            -> b1
-     ...                                        -- the same for 2 to 6
-     || called n (mark s1 1 + mark s2 2 + mark s3 3 + mark s4 4 + mark s5 5 + mark s6 6) ops b1 b2 b3 b4 b5 b6 -> r
    ```
 3. **A `||` line that stands alone, with a value that every path needs before anything else, is
    not a `||` line.** The compiler has nothing to choose: the value is computed first, always. The
