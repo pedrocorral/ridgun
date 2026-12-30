@@ -143,8 +143,11 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
      that comes to 0 puts due those that give to it. A join goes only forward, so the counts
      give the same set as the two steps above. What it is given on to, and a slot that may be
      empty and is given to it, are taken apart with it.
-     The number that stands for a constructor is told by the type alone, never by which joins
-     were met: so a parameter taken apart later hands its number on to one taken apart before.
+     The number that stands for a constructor is told by the constructor alone (one more than
+     that of its symbol: M holds no list of the constructors of a type), never by which joins
+     were met: so it is the same in every join, and a parameter hands it on. 0 is given for a
+     value not in view that is of none of the constructors the choices of the set ask, and for
+     no other: one whose constructor is in view gives its own number, asked or not.
   2. *A jump whose choice is known.* Where the code of a join begins with a choice on a
      parameter of its own, and what a jump gives answers it (a literal, a constructor in view,
      a fact of the path to the jump), the jump goes to that arm. The arms that are more than a
@@ -156,8 +159,10 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
   value and reads them from it: where one jump reaches that arm the value is in view and the
   read is no load; where several do it is one load of a value that is made in any case.
   A choice whose every way is the same code is asked when nothing else is due, once, for all the
-  choices of the function from the innermost out, by the number of a code (`numbered fn`): what
-  is joined puts due what follows it. Not when the first statement of an arm changes: two arms
+  choices of the function from the innermost out: what is joined puts due what follows it. Two
+  ways are compared only when they have as many statements, so each choice a statement is
+  compared at is at least twice as large as the one inside it, and all the comparisons are
+  within n log n (the executor's form). Not when the first statement of an arm changes: two arms
   made equal by a change deep inside would stay two, and which are found would rest on which
   statement changed last.
   The mark of a `||` value rests on this (06, *A join is written once*): a bind known on some
@@ -188,7 +193,11 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
   - a slot that every jump fills is no slot: its type becomes `t`, and `Taken` of a `t` is that
     value. So where the constructor is known when the program is built, no slot is left;
   - the verifier of M refuses a slot anywhere but in the three, and a `Taken` that stands in no
-    such arm.
+    such arm;
+  - the form holds to the end of stage 8 and in what stage 9 receives, which writes nothing for
+    a `Taken`. The counts, what is given up and what stage 9 reads early are steps that move a
+    read or a let-go too; a slot read as what it holds from the counting on would leave each
+    of them to its own care again. The let-go of a slot is the one that asks, by its type.
   With it the questions a pass asks of the name of a place (`may be absent`) and what it carries
   to ask them (`known there`) go: until then they are the repair, and each pass that moves a
   read or a count up a path asks them.

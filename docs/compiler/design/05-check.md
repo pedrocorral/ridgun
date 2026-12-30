@@ -386,8 +386,8 @@ square for a function with many `||` lines. The cost of the refusals is said wit
 below. The row is FINDINGS E1225: open in 1.1.70.2, whose code is above the bound here, and
 repaired in the version after it. Its shape of growth, `waiting`, is red in 1.1.70.2 (the
 executor's measure, 2026-12-30: 500 and 2 000 lines, 6.1 times the instructions and 8 times the
-memory, where the test allows 5). This text says in which version the repair is; it moves no
-bound and is no leave to install with a red test, which is the owner's to give.
+memory, where the test allows 5). So 1.1.70.2 is not installed: 1.1.70.3, which holds the
+repair, goes on 1.1.70.1. No bound was moved.
 The three things hold in the code written for the version after 1.1.70.2 (the executor's word,
 2026-12-30; its tree read in part by the design session, built by no one yet). Two costs of that
 code are above the bound, each in one shape, and are said here so that neither is a silent
