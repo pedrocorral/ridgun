@@ -382,8 +382,12 @@ cost as said, but the walk from the root goes through whole sets at a node: all 
 several parts reads on every path (`lines first`), those and all read from there on wherever a
 line is placed (`lines here`), the first of two sets to find those in both (`both set`), and
 it makes a list of lines for each choice (`lines grown`). That is nodes × lines of a group, a
-square for a function with many `||` lines, and no case at two sizes (point 12) covers this
-check. The cost of the refusals is said with refusal 1, below.
+square for a function with many `||` lines. The cost of the refusals is said with refusal 1,
+below. The row is FINDINGS E1225: open in 1.1.70.2, whose code is above the bound here, and
+repaired in the version after it. Its shape of growth, `waiting`, is red in 1.1.70.2 (the
+executor's measure, 2026-12-30: 500 and 2 000 lines, 6.1 times the instructions and 8 times the
+memory, where the test allows 5). This text says in which version the repair is; it moves no
+bound and is no leave to install with a red test, which is the owner's to give.
 The three things hold in the code written for the version after 1.1.70.2 (the executor's word,
 2026-12-30; its tree read in part by the design session, built by no one yet). Two costs of that
 code are above the bound, each in one shape, and are said here so that neither is a silent
@@ -403,6 +407,8 @@ Not chosen for either: one set joined at each node on the way down (a block of m
 under code that reads m lines later joins m times two sets of m: a square in a plain shape,
 where the list has it only in a deep one); the sets closed under "the lines a line reads" (a
 row of lines that each read two that read the one before joins the same lines again at each).
+The two are the row FINDINGS E1227. It stays open, in 1.1.70.3 too: both costs are above the
+bound only in those shapes, and no answer is wrong by them.
 The form that keeps both within the bound is owed by the design session. Until then each of
 the two functions says its cost in its header as it is (01 A1), and the cases of point 12 for
 this check are three: the plain one (k lines, k statements, no nesting), which holds the
@@ -492,17 +498,18 @@ each list of types** its variables take, and the call is chosen in the copy.
   read in the tree of 1.1.70.5, 2026-12-30), and with an operation on elements that widens each
   one the size grows: `[U8 * 16]`, `[U64 * 16]`, `[U8 * 128]`, `[U8 * 1024]`. A function that asks
   itself so has no two equal lists of types. So a size stands inside another when the two are
-  equal, or when both are over the greatest size the program writes, in a type or in an
-  expression (a tensor made with a number, a list written, a range with both ends written), and
-  the first is not larger than the second. That number is one fact of the program, found once,
-  and only for a program that has copies.
+  equal, or when both are over the greatest size that stands in the signatures and in the types
+  of the functions as they are typed before any copy, and the first is not larger than the
+  second. So the number holds every size written in a type or in an expression, and those
+  worked out from them outside the copies (the executor's reading). It is one fact of the
+  program, found once, and only for a program that has copies.
   It ends: up to that number the sizes are finitely many, and over it a sequence without end of
   whole numbers has one not larger than a later one; with the heads of the types, as above.
   Over that number no declaration names either size, so nothing the program writes tells the
   two copies apart.
-  What it can refuse and should not: a chain whose end rests on a size that grew being equal to
-  one worked out by regrouping a written one, both over every size written. No program known
-  does it; it is a row of FINDINGS, not hidden here.
+  What it can refuse and should not: a chain whose end rests on two sizes being equal, both
+  worked out in the copies and both over that number. No program known does it; it is the row
+  FINDINGS E1250, open, and nothing is built for it.
 - **After it** no call waits and no function that held one is passed on without its copies: T has
   no way to say either, so no verifier has to refuse it.
 - **A function with a call that waits and that nobody calls** has no copy: it gets no code, and

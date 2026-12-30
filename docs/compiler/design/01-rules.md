@@ -142,7 +142,18 @@ rule of the trees (F7); of the other types it is held by review until the lint r
     statement is read once and once more for each change of what it reads.
     Who reads each place is not kept today (a round has what makes each place and the jumps
     to each label): it is made once for the function and kept true as statements are
-    rewritten, by the walk that rewrites them.
+    rewritten, by what rewrites them.
+    M is a tree, and a statement due cannot be reached in it but from the root. So the step
+    works on a table of the statements, each by its place or its label, with what follows it
+    and its arms by the same numbers: made once from the tree, worked on until nothing is due,
+    and the tree written once from it (the executor's form, 2026-12-30). The table is of the
+    step alone, as the state of the solving is of stage 5: no other step sees it, and M has one
+    form. Every identity works on the table and none is left on the tree. What a rule asks of
+    the whole function (the jumps to a label, the reads of a list, whether a place is changed)
+    is a count kept with the statement it is about, and a change of it puts that statement due.
+    What is due is taken in the order of the places, so the same function gives the same code.
+    Not chosen: the walk of the tree again, down the branches that hold something due (a
+    sequence in M is as deep as it is long, so each visit costs what stands above it).
   Neither is in 1.1.70.3; both are of the series, after the fixed point over the functions.
 - **A5. A limit is derived, and reaching it is said.** A limit (20 parameters, 64 elements, 150
   statements, the memory of the machine) is computed from the thing it protects. Reaching it
