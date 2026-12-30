@@ -242,6 +242,25 @@ built in 1.1.70.2). So "touches the outside", by the marks and the rows of the b
 one question that keeps a bind at its first use, and a bind that touches only what the program
 holds may be computed at any moment of its stretch. Up to 1.1.70.2 only a bind that changes
 something stays.
+- **What follows, said so that it surprises nobody.** Two lines that read two files, that wait
+  by the clock, or that ask the network are each computed at their own first use, one after
+  the other; up to 1.1.70.2 they were computed together and their times overlapped. Whether two
+  such lines may begin together where the logic needs both at one point, with nothing computed
+  between the two uses (`join a b`), is the language: asked of the owner on 2026-12-30. Until
+  their word the reading is the strict one, as the executor wrote it.
+- **A line that calls a function it is given** (decided 2026-12-30 by the design session on
+  the executor's ASSUMPTIONS A247). Nothing in the function says whether the function given
+  reads the clock. The question "touches the outside" is asked of what the line may call: for a
+  parameter, of the functions the program gives it, which the flows of this stage gather for
+  the whole program (the same that answer what a function given does, for the refusals). Where
+  they do not say (a function offered to code outside the program, a function value that comes
+  out of data), the answer is that it touches, and the line stays at its first use: right, or
+  refuse (law 5). So `|| f x -> a` and `|| f y -> b` are computed together where every function
+  the program gives as `f` touches nothing outside, and one after the other where one of them
+  does or may. Not chosen: always at the first use (right, and it takes the overlap from every
+  function that is given its work); a `Diag` at the call that gives a function that reads the
+  outside (reading the outside is no fault); the choice in the copy made for each function
+  given (16 R7: those copies are made in stage 8, after the joins of the lines are written).
 
 (First written here, the same day, as "a sequence: before the first item that uses it". With two
 items that each use the bind under a condition, that computed it on a path that uses it nowhere,
