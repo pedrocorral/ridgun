@@ -40,12 +40,13 @@ type Body = BodySource | BodyRow Int | BodyMap Int Mapping
 type Variant = variant_on: String, variant_by: Int, variant_at: Span
 
 -- The facts of a declaration: exported, opaque (a type whose parts its module alone sees),
--- `idem`, `arch` with its variants, `mut` (a field that may be set).
-type Attrs = attr_exported: Bool, attr_opaque: Bool, attr_idem: Bool, attr_arch: Bool, attr_mut: Bool, attr_variants: [Variant]
+-- `idem`, `arch` with its variants, `mut` (a field that may be set), and whether it is written as an operator or a form of the
+-- grammar (`op ::`), not as a name with its operands after it (`fn ::`).
+type Attrs = attr_exported: Bool, attr_opaque: Bool, attr_idem: Bool, attr_arch: Bool, attr_mut: Bool, attr_op: Bool, attr_variants: [Variant]
 
 -- The facts of a declaration that says none.
 fn :: no attrs => Attrs
-      no attrs =  Attrs False False False False False []
+      no attrs =  Attrs False False False False False False []
 
 -- A template as written in a signature, a hole as `_`: `add _ to _`, `_ + _`.
 fn :: slots as text [Slot] => String

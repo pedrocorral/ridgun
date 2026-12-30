@@ -1,0 +1,52 @@
+-- @tests FR-COMP-003 FR-COMP-009
+-- aspect: result, context, neighbours, targets
+-- case: a `||` line whose value is a lambda, a function given fewer arguments than it takes, or a function by its name, beside other lines: the code of the line and the code of the function are two, though one node makes both; the function takes what is around it; in a line of a line; given to a function that calls it many times
+-- source: FR-COMP-003 (a line is any value); up to 1.1.69.0 both had one name, and the program ran one in the place of the other
+-- expect-output:
+--   19
+--   [16, 26, 36] 8
+--   (12, 9, 30)
+--   70
+
+fn :: shifted Int => Int
+      shifted k =  (f 10) + n
+        || (x => x + k) -> f
+        || k * 2 -> n
+
+fn :: add Int Int Int => Int
+      add a b c =  (a + b) + c
+
+fn :: partly Int [Int] => [Int] Int
+      partly k xs =
+        || add k 3 -> f
+        || k + 5 -> n
+        (xs map (x => f x), n)
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+fn :: three Int => Int Int Int
+      three k =
+        || twice -> f
+        || add k 1 -> g
+        || (x => (y => (y + x) + k)) -> h
+        (f (k + 3), g 5, (h 7) 20)
+
+fn :: rounds (Int => Int) Int Int => Int
+      rounds f n acc =
+        | n <= 0 => acc
+        | otherwise => rounds f (n - 1) (f acc)
+
+fn :: many Int => Int
+      many k =
+        || (x => x + k) -> f
+        || k * 10 -> from
+        rounds f 20 from
+
+fn :: main => ()
+      main =
+        echo (shifted 3)
+        xs, n = partly 3 [10, 20, 30]
+        echo xs n
+        echo (three 3)
+        echo ((many 2) + 10)

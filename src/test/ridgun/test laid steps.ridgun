@@ -73,7 +73,7 @@ fn :: twofold => MPlace
 
 -- `f7 1 2 3 4 5`: an `Int`, a counted value, a tensor read by rows, a real and an `Int`.
 fn :: sample MBody => MFn
-      sample last =  MFn (OfSym (Sym 7)) [(InLocal 1, WordInt), (InLocal 2, Counted), (InLocal 3, TensorOf (signed word)), (InLocal 4, RealWord), (InLocal 5, WordInt)] Counted (Join (ExitOf 5) [(OfNode 5, WordInt)] (Ret (placed 2)) (held around last)) False []
+      sample last =  MFn (OfSym (Sym 7)) [(InLocal 1, WordInt), (InLocal 2, Counted), (InLocal 3, TensorOf (signed word)), (InLocal 4, RealWord), (InLocal 5, WordInt)] Counted (Join (ExitOf 5) [(OfNode 5, WordInt)] (Ret (placed 2)) (held around last)) False [] Nothing
 
 fn :: held around MBody => MBody
       held around last =  Let (OfNode 6) (Lanes (octet) 16) (mir.OnLanes LanesRead [placed 3, Num 0, placed 1, placed 5]) (Let (apart) BlockWord (Unpack Sole (placed 2) (InTuple 2) [] []) (Let (twofold) Counted (Loop (copying 2)) (Let (OfNode 7) Counted (Closure (OfSym (Sym 7)) []) (Let (OfNode 8) Counted (Closure (within) [placed 1]) (Let (OfNode 10) Counted (Closure (OfSym (Sym 7)) [placed 1]) last)))))
@@ -83,7 +83,7 @@ fn :: within => MName
       within =  LambdaIn (Sym 7) 8
 
 fn :: inner fn => MFn
-      inner fn =  MFn (within) [(InLocal 1, WordInt), (InLocal 6, WordInt)] WordInt (Ret (placed 1)) False []
+      inner fn =  MFn (within) [(InLocal 1, WordInt), (InLocal 6, WordInt)] WordInt (Ret (placed 1)) False [] Nothing
 
 fn :: jumping => MFn
       jumping =  sample (Jump (ExitOf 5) [placed 1])
@@ -142,7 +142,7 @@ fn :: slots asked LayEnv FnSlots => Int
         a7 = check ((join words fs (ExitOf 6) 20 (Laid [Trap 1] 20) (Laid [Trap 2] 23)) == (Laid [Fault "a join the function did not number"] 20)) "a join with no number is said"
         a8 = check ((rows map (d => (first free fs (jumping)) == (d + 1))) == [True]) "the first free slot is after those of the rows, the last a function has"
         asks = [Set 3 (FrameBlock 2), If (Cond IsEq (FromSlot 3) (Imm 0)) [Set 4 (FrameBlock 5)] []]
-        once = LFn (FnLink (me)) 1 6 MapEmpty MapEmpty asks Nothing [] []
+        once = LFn (FnLink (me)) 1 6 MapEmpty MapEmpty asks Nothing [] Nothing []
         shared = frame shared once
         a9 = check ((lfn_slots shared) == 7 and (lfn_body shared) == [Set 6 (FrameBlock 5), Set 3 (Plain (FromSlot 6)), If (Cond IsEq (FromSlot 3) (Imm 0)) [Set 4 (Plain (FromSlot 6))] []]) "the blocks of the frame are one, as wide as the widest"
         none = once with lfn_body = [Trap 0]
@@ -305,30 +305,30 @@ fn :: functions asked LayEnv FnSlots => Int
         a5 = check ((lfn_name f) == (FnLink (me)) and (lfn_params f) == 5 and (lfn_slots f) == 40 and (lfn_gives f) == Nothing) "a function has its name, its parameters and as many slots as its words reached"
         a6 = check ((list len (lfn_body f)) == 2 and ends with (lfn_body f) (Return (FromSlot 1))) "the data of a tensor given is laid before its words"
         a7 = check (([0, 1, 2, 3] map (k => key map has (lfn_ptrs f) k)) == [False, True, True, False]) "the slots that hold an address are those of values and tensors"
-        looped = sample (TailCall (Declared (me)) [placed 1, placed 2, placed 3, placed 4, placed 5])
+        looped = sample (TailCall (newly called (Declared (me)) [placed 1, placed 2, placed 3, placed 4, placed 5]))
         g = function laid (slots of looped) looped (Laid [Again (LLabel 0)] 40)
         a8 = check ((rounds in (lfn_body f)) == 0 and (rounds in (lfn_body g)) == 1) "one that calls itself in the last place is a round"
         starts = value entries (program one)
         a9 = check ((starts map (v => (lfn_name v, lfn_params v))) == [(ClosureLink (me) 0, 6), (ClosureLink (within) 1, 2), (ClosureLink (me) 1, 5)]) "a function made a value has an entry that takes the value and what its code waits for"
         a12 = check ((flat (starts map (v => list drop (lfn_body v) ((list len (lfn_body v)) - 1)))) == [TailTo (FnLink (me)) ([1, 2, 3, 4, 5] map (k => FromSlot k)), TailTo (FnLink (within)) [FromSlot 2, FromSlot 1], TailTo (FnLink (me)) [FromSlot 5, FromSlot 1, FromSlot 2, FromSlot 3, FromSlot 4]]) "and calls the function last, what the value took before what it is given"
-        ws = program words ly [f] starts
+        ws = program words ly [f] starts (Some (Sym 7))
         a10 = check (((words_fns ws) map (v => lfn_name v)) == ([FnLink (me)] :: (starts map (v => lfn_name v)))) "the functions of a program, then their entries"
-        a11 = check (((words_pool ws) map (ki => first of pair ki)) == (int range 0 (pi_count (ly_pool ly)) [])) "each value of the pool has its number"
+        a11 = check (((words_pool ws) map (ki => first of pair ki)) == (int range 0 (pi_count (ly_pool ly)) []) and (words_start ws) == (Some (FnLink (me)))) "each value of the pool has its number, and the program names its start"
         a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + (frames asked ly fs)
 
 -- What the verifier, the printer and the frame ask of a function that is laid.
 fn :: frames asked LayEnv FnSlots => Int
       frames asked ly fs =
-        bare = LFn (FnLink (me)) 1 2 MapEmpty MapEmpty [Set 1 (Plain (FromSlot 0)), Return (FromSlot 1)] Nothing [] []
+        bare = LFn (FnLink (me)) 1 2 MapEmpty MapEmpty [Set 1 (Plain (FromSlot 0)), Return (FromSlot 1)] Nothing [] Nothing []
         a1 = check ((laid parts bare) == [bare]) "a function with no loop over elements is read whole"
-        looping = LFn (FnLink (me)) 5 80 MapEmpty MapEmpty (nest written ly fs (nest planned fs 20 (copying 1)) (copying 1)) Nothing [] []
+        looping = LFn (FnLink (me)) 5 80 MapEmpty MapEmpty (nest written ly fs (nest planned fs 20 (copying 1)) (copying 1)) Nothing [] Nothing []
         split = laid parts looping
         a2 = check ((list take split 1) == [looping] and (list len split) == 3) "one with a loop is read whole, then without its loop, then the loop"
         table = table of rows (key map put (key map put MapEmpty 3 (EntryRow "stays" [NoHolder, HolderTaken] False Nothing LeavesKept)) 4 (EntryRow "goes" [NoHolder] False Nothing LeavesChanged))
         a3 = check ((entry use table (EntryAt 3)) == (Some (EntryUse 2 True)) and (entry use table (EntryAt 4)) == (Some (EntryUse 1 False)) and (entry use table (EntryAt 5)) == Nothing) "an entry is called with the operands of its row, aside when it leaves the registers; one the table has not is not known"
         framed = homed table [] bare
         a4 = check ((list every (lfn_homes framed) (h => is framed h)) and (list len (lfn_homes framed)) == (lfn_slots framed) and (lfn_params framed) == 1) "with no register offered every slot is a word of the frame"
-        text = words text (SymNames (empty rows) AsNumbered) (e => "call {e}") (Words [] [(0, PoolText "abc"), (1, PoolNumber 7)])
+        text = words text (SymNames (empty rows) AsNumbered) (e => "call {e}") (Words [] [(0, PoolText "abc"), (1, PoolNumber 7)] Nothing)
         a5 = check (text == (str join ["pool0 = text 3 bytes", "pool1 = number 7"] (char from code 10))) "the pool is printed an entry a line"
         a1 + a2 + a3 + a4 + a5
 

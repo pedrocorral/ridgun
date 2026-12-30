@@ -1,0 +1,18 @@
+-- @tests TS-VM-001
+-- aspect: result, errors, context
+-- case: `sys setenv` of an empty name, of a name with `=` in it and of a name or a value with a character 0 gives minus the number of the error and sets nothing; a name with none of them, and an empty value, are set as before
+-- source: FR-VM-001; FINDINGS E1130; up to 1.1.69.0 a variable `A` of the value `B=1` was set by the name `A=B`
+-- expect-output:
+--   -22 -22 -22 -22
+--   False False
+--   0 one 0 True
+
+fn :: main => ()
+      main =
+        zero = char from code 0
+        echo (sys setenv "" "1") (sys setenv "RG_A=B" "1") (sys setenv ("RG_A" + zero) "1") (sys setenv "RG_A" ("1" + zero + "2"))
+        echo (sys hasenv "RG_A") (sys hasenv "RG_A=B")
+        set = sys setenv "RG_A" "one"
+        got = sys getenv "RG_A"
+        emptied = sys setenv "RG_A" ""
+        echo set got emptied (sys hasenv "RG_A")

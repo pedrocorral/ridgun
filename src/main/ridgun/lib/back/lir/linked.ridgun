@@ -57,7 +57,7 @@ fn :: written key Written => String
       written key w =  w ->
         | WrittenRow b => bi_name b
         | WrittenFn => ""
-        | WrittenMember _ => ""
+        | WrittenMember _ _ => ""
         | WrittenField _ => ""
         | WrittenType _ _ _ => ""
         | WrittenParts _ => ""
@@ -67,11 +67,14 @@ fn :: written key Written => String
 
 -- Each entry of the pool, by its place, with its link number.
 fn :: pool numbers Rows (KeyMap Int String) Words => KeyMap Int Int
-      pool numbers r keys ws =  (words_pool ws) fold (acc kp => key map put acc (place index kp) (pool number (pool content r keys acc (place item kp)))) MapEmpty
+      pool numbers r keys ws =
+        number = (acc p => pool number (pool content r keys acc p))
+        (words_pool ws) fold (acc kp => key map put acc (place index kp) (number acc (place item kp))) MapEmpty
 
 -- The pool with each entry under its link number, and what it points at by theirs.
 fn :: pool linked Rows (KeyMap Int String) (KeyMap Int Int) Words => [(Int, PoolItem)]
-      pool linked r keys pool ws =  (words_pool ws) map (kp => (pool number (pool content r keys pool (place item kp)), pool renamed r keys pool (place item kp)))
+      pool linked r keys pool ws =
+        (words_pool ws) map (kp => (renumbered entry pool (place index kp), pool renamed r keys pool (place item kp)))
 
 -- The number of an entry of the pool in its link name: the hash of its content.
 fn :: pool number String => Int
@@ -99,6 +102,7 @@ fn :: mname renamed Rows (KeyMap Int String) MName => MName
       mname renamed r keys m =  m ->
         | OfSym s => OfSym (link sym r keys s)
         | LambdaIn s n => LambdaIn (link sym r keys s) n
+        | LineIn s n => LineIn (link sym r keys s) n
         | PackedIn s n => PackedIn (link sym r keys s) n
         | IdemCode s => IdemCode (link sym r keys s)
         | VariantOf s k c n => VariantOf (link sym r keys s) k c n
@@ -143,13 +147,17 @@ fn :: renumbered entry (KeyMap Int Int) Int => Int
 fn :: functions met Rows (KeyMap Int String) => [Diag]
       functions met r keys =
         fns = (key map pairs (rows_decls r)) filter (kd => (decl_kind (place item kd)) == IsFn)
-        second of pair (fns fold (acc kd => met acc (sym number (link sym r keys (Sym (place index kd)))) (place index kd) (sym link text r keys (Sym (place index kd))) [decl_span (place item kd)]) (MapEmpty, []))
+        text = (k => sym link text r keys (Sym k))
+        one = (acc k d => met acc (sym number (link sym r keys (Sym k))) k (text k) [decl_span d])
+        second of pair (fns fold (acc kd => one acc (place index kd) (place item kd)) (MapEmpty, []))
 
 -- Two entries of the pool whose link numbers meet: an internal error at the first declaration, as an entry has no place.
 fn :: pool met Rows (KeyMap Int String) (KeyMap Int Int) Words => [Diag]
       pool met r keys numbers ws =
         first = (list take (key map pairs (rows_decls r)) 1) map (kd => decl_span (place item kd))
-        second of pair ((words_pool ws) fold (acc kp => met acc (pool number (pool content r keys numbers (place item kp))) 0 (pool content r keys numbers (place item kp)) first) (MapEmpty, []))
+        content = (p => pool content r keys numbers p)
+        one = (acc kp => met acc (renumbered entry numbers (place index kp)) 0 (content (place item kp)) first)
+        second of pair ((words_pool ws) fold (acc kp => one acc kp) (MapEmpty, []))
 
 -- What a link number names, kept the first time; a second thing of the same number is a fault at
 -- each of the places given.

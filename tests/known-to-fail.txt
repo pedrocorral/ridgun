@@ -1,8 +1,4 @@
 # The lines of a check that are known to fail when a compiler is installed, each with the row of docs/compiler/FINDINGS.md that
 # says why: `<row> <check> <regular expression of the line, from its beginning to its end>`. tests/may-install.sh reads it and says each that
 # failed before anything else. A line goes when its row is closed.
-E893 changed-cases FAIL cheap_parallel_pieces_cost_what_map_costs_at_two_sizes (x86_64-linux [^:]*|x86_64-elf [^:]*|wasm32 [^:]*) rc=0: < at four times the size: ok > at four times the size: [0-9]+ ns, the bound [0-9]+ ns$
-E893 cases-alone FAIL  x86_64-elf perf/cheap_parallel_pieces_cost_what_map_costs_at_two_sizes: prints another text in most of three runs(: < at four times the size: ok > at four times the size: [0-9]+ ns, the bound [0-9]+ ns){2}$
-E893 cases-as-dependency FAIL  perf/cheap_parallel_pieces_cost_what_map_costs_at_two_sizes, as a dependency: prints another text in most of three runs(: < at four times the size: ok > at four times the size: [0-9]+ ns, the bound [0-9]+ ns){2}$
 E844 cases-as-dependency FAIL  runtime/texts_of_a_thread_that_ended_are_read_freed_and_used_again, as a dependency: over its limits: peak memory [0-9]+ KB, limit 163840 KB;$
-E713 dependents stops FAIL  dependents: the program with crypto as a dependency does not build$

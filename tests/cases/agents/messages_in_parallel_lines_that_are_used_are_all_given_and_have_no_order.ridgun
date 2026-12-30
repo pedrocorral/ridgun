@@ -1,0 +1,26 @@
+-- @tests TS-COMP-087
+-- aspect: result, neighbours
+-- case: `||` lines that ask one agent, one that asks beside a function given by the program, and one that sends inside a function it calls, build and each has its own reply; a line that only asks whether an agent lives may stand unused
+-- source: FR-COMP-003 point 3; FR-COMP-009 AC-8; FR-COMP-047 point 15
+-- expect-output:
+--   2 4 12
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+fn :: told (Agent Int Int ()) Int => Int
+      told a n =  receive from (send n to a)
+
+fn :: beside (Agent Int Int ()) (Int => Int) => String
+      beside a f =
+        || ask 1 to a -> x
+        || told a 2 -> y
+        || f 4 -> z
+        || agent alive a -> _
+        "{x} {y} {z}"
+
+fn :: main => ()
+      main =
+        a = agent twice
+        b = agent twice
+        echo (beside a (n => (told b n) + 4))

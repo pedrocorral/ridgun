@@ -30,6 +30,7 @@ import front.check.solve
 import front.check.givens
 import front.check.matrix
 import front.check.marks
+import front.check.meetings
 import front.check.cover
 import front.check.safety
 import front.check.processors
@@ -72,7 +73,7 @@ fn :: started Rows Sym String => Bool
         | Some d => (list take (decl_words d) 1) == [Word w]
         | Nothing => False
 
-fn :: untyped ReadN String => NFn
+fn :: untyped ReadN String => NFn Int
       untyped rn w =
         held = (readn_fns rn) filter (f => started (readn_rows rn) (nfn_sym f) w)
         held[0]
@@ -86,7 +87,7 @@ fn :: one typed FrontLine String => TFn
 fn :: nothing settled => Solve
       nothing settled =  fresh solve [] [] (no metas) (Namer (SymNames (empty rows) AsTemplate) MapEmpty MetaBlank)
 
-fn :: literal node Int Int => NExpr
+fn :: literal node Int Int => NExpr Int
       literal node k n =  NExpr nowhere k (NLit (LitInt n))
 
 fn :: nodes stated ReadN Known => Int
@@ -141,7 +142,7 @@ fn :: constraints met Rows Known => Int
         x3 = check ((progress done) > (progress s) and (progress s) == (progress after)) "progress"
         x4 = check ((find (round (asked now s [eq]) kn) (TMeta one)) == int and (find (round s kn) (TMeta one)) == (TMeta one)) "round"
         x5 = check ((algebra meant s 1) == Nothing and (algebra meant (s with sv_meant = meta put (no metas) one True) 1) == (Some True)) "algebra meant"
-        three = NFn (Sym 1) [] (literal node 1 7) 0 MapEmpty
+        three = NFn (Sym 1) [] (literal node 1 7) 0 MapEmpty MapEmpty
         rows = RowsAsked (_ => False) (kn_string kn) (k => scalar of r k) MapEmpty
         tf = t written done rows MapEmpty three False
         x6 = check ((tx_ty (tfn_body (value tf))) == int and (tfn_sym (value tf)) == (Sym 1) and (sayings tf) == []) "t written"
@@ -164,8 +165,8 @@ fn :: names told FrontLine => Int
         broken = sd with signed_rows = key map put (signed_rows sd) (sym number (tfn_sym f)) (Signature [] (Sig [] Nothing TError 0 MapEmpty) MapEmpty)
         x5 = check (signature in error broken (tfn_sym f) and not (signature in error sd (tfn_sym f)) and not (signature in error broken (Sym 0))) "signature in error"
         x6 = check ((functions signed sd all) == all and (list len (functions signed broken all)) == (list len all) - 1) "functions signed"
-        own = own functions (fl_files tl) all
-        x7 = check ((list len (own filter (g => started r (tfn_sym g) "level"))) == 1 and (own functions [] all) == []) "own functions"
+        own = own functions (fl_files tl) all (f => tx_at (tfn_body f))
+        x7 = check ((list len (own filter (g => started r (tfn_sym g) "level"))) == 1 and (own functions [] all (f => tx_at (tfn_body f))) == []) "own functions"
         x1 + x2 + x3 + x4 + x5 + x6 + x7
 
 -- ── Stage 6: what each check says ──
@@ -182,7 +183,7 @@ fn :: said by String FrontLine => [Diag]
         said = (t => type as text (Namer (SymNames r AsTemplate) MapEmpty MetaBlank) t)
         holder = (f => written holder (SymNames r AsWords) (tfn_sym f))
         local = (f l => local written wrote f l)
-        facts = program facts r all
+        facts = program facts r sd (env => function asks env) all
         which ->
           | "declarations" => declaration rules r sd cat name
           | "opaque" => opaque rules r sd cat name fs
@@ -225,8 +226,8 @@ fn :: faults found FrontLine => Int
 fn :: writing asked => Int
       writing asked =
         crossed = str join ["fn :: pick Int Int => Int", "      pick a b =  (a, b) ->", "        | (0, _) => 1", "        | (_, c) => c", "", "fn :: main => ()", "      main =  echo (pick 1 2)", ""] (char from code 10)
-        ask = (src => flat ((value (sources of src)) filter (t => (loaded_path (ftr_file t)) == "/t/main.ridgun") map (t => strict faults (rows_marks (readn_rows (value (read n of (sources of src))))) t)))
-        check ((ask crossed) != [] and (ask (tidy)) == []) "strict faults"
+        heard = (src => flat ((value (sources of src)) filter (t => (loaded_path (ftr_file t)) == "/t/main.ridgun") map (t => strict faults (rows_marks (readn_rows (value (read n of (sources of src))))) t)))
+        check ((heard crossed) != [] and (heard (tidy)) == []) "strict faults"
 
 -- ── Stage 6: what the joins of the lowering read ──
 fn :: steps that wait => Int
@@ -235,7 +236,7 @@ fn :: steps that wait => Int
         tl = fronted src
         r = fl_rows tl
         fs = fl_fns tl
-        asked = (w => (key map pairs (step waits (program graph r fs) (program facts r fs) (one typed tl w))) map (kw => second of pair kw))
+        asked = (w => (key map pairs (step waits (program graph r fs) (program facts r (fl_signed tl) (env => function asks env) fs) (one typed tl w))) map (kw => second of pair kw))
         check ((asked "late") == [True] and (asked "eager") == [False] and (asked "quick") == []) "step waits"
 
 -- ── The files of the project, of which strict mode is asked ──

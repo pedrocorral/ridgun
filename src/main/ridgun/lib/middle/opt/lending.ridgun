@@ -65,22 +65,27 @@ fn :: calls lent MProgram (MFn => [MPlace]) => MProgram
       calls lent p rooms =
         whole = wholly kept p
         named = program again p ((fns of p) map (f => (alive named p whole f)))
-        program of codes named (lend env named rooms whole (list reverse (components (mp_count named) (edges read (mp_count named) (k => called numbers named k)))))
+        groups = components (mp_count named) (edges read (mp_count named) (k => called numbers named k))
+        program of codes named (lend env named rooms whole (list reverse groups))
 
 fn :: program of codes MProgram LendEnv => MProgram
       program of codes named env =
-        made = program again named (list reverse (ln_codes ((key map pairs (le_loops env)) fold (acc cm => loop lent env acc cm) (Lending MapEmpty MapEmpty MapEmpty MapEmpty []))))
+        none = Lending MapEmpty MapEmpty MapEmpty MapEmpty []
+        ended = (key map pairs (le_loops env)) fold (acc cm => loop lent env acc cm) none
+        made = program again named (list reverse (ln_codes ended))
         q = program by names named (m => fn named made m)
         q with mp_copies = ((mp_copies q) with cpm_lent = list len ((fns of q) filter (f => (lent params (mfn_name f)) != [])))
 
 -- The functions a function calls, by their numbers.
 fn :: called numbers MProgram Int => [Int]
-      called numbers p k =  flat ((flat ((maybe list (fn at p k)) map (f => m sites (mfn_body f) (b => calls made b)))) map (mx => maybe list (number of p (code named (first of pair mx)))))
+      called numbers p k =
+        sent = flat ((maybe list (fn at p k)) map (f => m sites (mfn_body f) (b => calls made b)))
+        flat (sent map (mx => (number of p (code named (first of pair mx))) -> maybe list _))
 
 fn :: calls made MBody => [(MName, [MAtom])]
       calls made b =  b ->
-        | Let _ _ (Call (Declared m) xs) _ => [(m, xs)]
-        | TailCall (Declared m) xs => [(m, xs)]
+        | Let _ _ (Call (MCall (Declared m) xs _)) _ => [(m, xs)]
+        | TailCall (MCall (Declared m) xs _) => [(m, xs)]
         | otherwise => []
 
 fn :: lend env MProgram (MFn => [MPlace]) KeptWhole [[Int]] => LendEnv
@@ -100,11 +105,15 @@ fn :: lend flow LendEnv ModeFlow FnNodes => ModeFlow
         vf = var facts (fnn_code fnn)
         nd, start = nodes begun acc fnn vf
         kept = (own places env fnn) filter (j => not (may lend (le_program env) (le_whole env) (mfn_name (fnn_code fnn)) j))
-        (m sites (mfn_body (fnn_code fnn)) (b => site positions b)) fold (fl ap => turn flow env (fnn_number fnn) vf nd fl ap) (kept fold (fl j => seed added fl ((fnn_first fnn) + j)) start)
+        seeded = kept fold (fl j => seed added fl ((fnn_first fnn) + j)) start
+        sites = m sites (mfn_body (fnn_code fnn)) (b => site positions b)
+        sites fold (fl ap => turn flow env (fnn_number fnn) vf nd fl ap) seeded
 
 -- The parameters a function owns when nothing is lent to it.
 fn :: own places LendEnv FnNodes => [Int]
-      own places env fnn =  ((with places (fnm_params (fn modes (le_program env) (le_modes env) (mfn_name (fnn_code fnn))))) filter (jo => place item jo)) map (jo => place index jo)
+      own places env fnn =
+        modes = fn modes (le_program env) (le_modes env) (mfn_name (fnn_code fnn))
+        ((with places (fnm_params modes)) filter (jo => place item jo)) map (jo => place index jo)
 
 fn :: turn flow LendEnv Int VarFacts Nodes ModeFlow (MAtom, Position) => ModeFlow
       turn flow env k vf nd fl (a, pos) =  pos ->
@@ -119,13 +128,18 @@ fn :: turn given VarFacts Nodes ModeFlow MAtom Int => ModeFlow
         | otherwise => seed added fl n
       turn given _ _ fl _ n =  seed added fl n
 
+-- Whether parameter j of m is its own, and not one lent to it.
+fn :: turn owned LendEnv MName Int => Bool
+      turn owned env m j =  param owned (mp_names (le_program env)) (le_modes env) (code named m) j and not (list contains (lent params m) j)
+
 -- The node of the place a call inside the loop of function k gives a value, unless the caller keeps that
 -- value or the function called only reads it.
 fn :: turn node LendEnv Int MName Int => Maybe Int
       turn node env k m j =  (number of (le_program env) (code named m)) ->
-        | Some h and same loop env k h and param owned (mp_names (le_program env)) (le_modes env) (code named m) j and not (list contains (lent params m) j) => (key map find (le_nodes env) h) ->
-          | Some fnn => Some ((fnn_first fnn) + j)
-          | Nothing => Nothing
+        | Some h and same loop env k h and turn owned env m j =>
+          (key map find (le_nodes env) h) ->
+            | Some fnn => Some ((fnn_first fnn) + j)
+            | Nothing => Nothing
         | otherwise => Nothing
 
 fn :: same loop LendEnv Int Int => Bool
@@ -154,7 +168,10 @@ fn :: set of turns LendEnv Lending Int [Int] => Lending (KeyMap Int MName)
         | otherwise => set without env st c (flat (asks map (hj => places left env (first of pair hj) (second of pair hj))))
 
 fn :: turns asked LendEnv Int => [(Int, [Int])]
-      turns asked env k =  flat ((flat ((maybe list (key map find (le_nodes env) k)) map (fnn => m sites (mfn_body (fnn_code fnn)) (b => calls made b)))) map (mx => ask found env k (first of pair mx)))
+      turns asked env k =
+        rows = maybe list (key map find (le_nodes env) k)
+        sent = flat (rows map (fnn => m sites (mfn_body (fnn_code fnn)) (b => calls made b)))
+        flat (sent map (mx => ask found env k (first of pair mx)))
 
 fn :: ask found LendEnv Int MName => [(Int, [Int])]
       ask found env k m =  (number of (le_program env) (code named m)) ->
@@ -165,7 +182,8 @@ fn :: ask found LendEnv Int MName => [(Int, [Int])]
 fn :: places left LendEnv Int [Int] => [Int]
       places left env h js =
         spared = js fold (acc j => key map put acc j ()) MapEmpty
-        flat ((maybe list (key map find (le_nodes env) h)) map (fnn => ((own places env fnn) filter (j => not (key map has spared j))) map (j => (fnn_first fnn) + j)))
+        free = (fnn => (own places env fnn) filter (j => not (key map has spared j)))
+        ((maybe list (key map find (le_nodes env) h)) map (fnn => (free fnn) map (j => (fnn_first fnn) + j))) -> flat _
 
 -- The set a call of function h with places js lent asks for, asked once.
 fn :: set asked LendEnv Lending (Int, [Int]) => Lending
@@ -198,7 +216,9 @@ fn :: set without LendEnv Lending Int [Int] => Lending (KeyMap Int MName)
 
 fn :: row lent LendEnv (KeyMap Int ()) Int => [(Int, [Int])]
       row lent env met k =
-        js = flat ((maybe list (key map find (le_nodes env) k)) map (fnn => (own places env fnn) filter (j => not (key map has met ((fnn_first fnn) + j)) and not (key map has (le_lost env) ((fnn_first fnn) + j)))))
+        seen = (n => key map has met n or key map has (le_lost env) n)
+        free = (fnn => (own places env fnn) filter (j => not (seen ((fnn_first fnn) + j))))
+        js = ((maybe list (key map find (le_nodes env) k)) map (fnn => free fnn)) -> flat _
         | list len js == 0 => []
         | otherwise => [(k, js)]
 
@@ -237,7 +257,8 @@ fn :: code written LendEnv Lending (KeyMap Int MName) (KeyMap Int MName) FnNodes
         f = fnn_code fnn
         vf = var facts f
         spared = (lent params m) fold (acc j => key map put acc j ()) MapEmpty
-        own = (with places (fnm_params (fn modes (le_program env) (le_modes env) (mfn_name f)))) map (io => (place item io) and not (key map has spared (place index io)))
+        modes = fn modes (le_program env) (le_modes env) (mfn_name f)
+        own = (with places (fnm_params modes)) map (io => (place item io) and not (key map has spared (place index io)))
         cd = LendCode (fnn_number fnn) s inner vf (ways held vf f own)
         asking = (m sites (mfn_body f) (b => calls made b)) fold (acc mx => call asked env cd acc mx) st
         written = f with mfn_name = m, mfn_body = calls mapped (mfn_body f) (g xs => called by env asking cd g xs)
@@ -270,7 +291,9 @@ fn :: name from set (Maybe (KeyMap Int MName)) Int MName => MName
 fn :: places given LendEnv LendCode MName [MAtom] => [Int]
       places given env cd m xs =
         kept = (lent params m) fold (acc j => key map put acc j ()) MapEmpty
-        ((with places xs) filter (jx => (param owned (mp_names (le_program env)) (le_modes env) (code named m) (place index jx)) and ((key map has kept (place index jx)) or (is lent (lc_facts cd) (lc_taken cd) (place item jx))))) map (jx => place index jx)
+        owned = (j => param owned (mp_names (le_program env)) (le_modes env) (code named m) j)
+        stays = (j x => (key map has kept j) or (is lent (lc_facts cd) (lc_taken cd) x))
+        ((with places xs) filter ((j, x) => (owned j) and (stays j x))) map (jx => place index jx)
 
 -- A counted value the function only reads: a parameter of it that is lent, or a value read from one.
 fn :: is lent VarFacts FnModes MAtom => Bool
@@ -306,7 +329,8 @@ fn :: alive body AliveEnv MBody => MBody Ahead
           arms = cases map (c => alive case env c)
           rests = (maybe list fallback) map (x => alive body env x)
           lives = (arms map (x => second of pair x)) :: (rests map (x => second of pair x))
-          (Switch a (arms map (x => first of pair x)) (first given (rests map (x => first of pair x))), lives fold (acc s => ahead joined (ae_joins env) acc s) (ahead reading (ae_joins env) (ahead none) [a]))
+          joined = lives fold (acc s => ahead joined (ae_joins env) acc s) (ahead reading (ae_joins env) (ahead none) [a])
+          (Switch a (arms map (x => first of pair x)) (first given (rests map (x => first of pair x))), joined)
         | Jump l xs => (b, ahead reading (ae_joins env) (jump ahead (ae_joins env) l) xs)
         | otherwise => (b, ahead reading (ae_joins env) (ahead none) (site atoms b))
 
@@ -326,9 +350,11 @@ fn :: lent by MName [Int] => MName
 -- A call with the places whose value the body keeps past it.
 fn :: kept named AliveEnv Ahead MRhs => MRhs
       kept named env later r =  r ->
-        | Call (Declared m) xs =>
-          kept = (zipped (with places xs) (read around (ae_joins env) later (xs map (x => [x])))) filter (ja => (is alive env (place item (first of pair ja)) (second of pair ja)) and (may lend (ae_program env) (ae_whole env) m (place index (first of pair ja))))
-          Call (Declared (lent by m (kept map (ja => place index (first of pair ja))))) xs
+        | Call (MCall (Declared m) xs how) =>
+          around = zipped (with places xs) (read around (ae_joins env) later (xs map (x => [x])))
+          loans = (j => may lend (ae_program env) (ae_whole env) m j)
+          kept = around filter (ja => (is alive env (place item (first of pair ja)) (second of pair ja)) and (loans (place index (first of pair ja))))
+          Call (MCall (Declared (lent by m (kept map (ja => place index (first of pair ja))))) xs how)
         | otherwise => r
 
 -- A value read after the call or at another place of it, by its name; or a part of a value read there, which

@@ -1,0 +1,46 @@
+-- @tests FR-COMP-031 FR-COMP-047
+-- aspect: result, context, neighbours, targets
+-- case: two index writes one after the other to two tensors that are one block, the first at the element and the second at a place a value gives, and the other way round; at the element both; to a tensor and a part of it given apart: what the second writes is what stays, as when each is written whole; two tensors that are two give the same as before
+-- source: FR-COMP-031 point 16; up to 1.1.69.0 the two were one loop, asked only for what one read of the other, and the first wrote over the second
+-- expect-output:
+--   Tensor(shape=[4], data=[7, 0, 0, 7])
+--   Tensor(shape=[4], data=[3, 0, 0, 0])
+--   Tensor(shape=[4], data=[4, 1, 1, 1])
+--   Tensor(shape=[4], data=[3, 0, 0, 0]) Tensor(shape=[4], data=[7, 0, 0, 7])
+
+fn :: put Tensor[U64 * n] Tensor[U64 * n] Tensor[U64 * n] => ()
+      put a b x =
+        a_i = x_i
+        b_(x_i) = 7
+
+fn :: other way Tensor[U64 * n] Tensor[U64 * n] Tensor[U64 * n] => ()
+      other way a b x =
+        b_(x_i) = 7
+        a_i = x_i
+
+fn :: at both Tensor[U64 * n] Tensor[U64 * n] Tensor[U64 * n] => ()
+      at both a b x =
+        a_i = x_i
+        b_i = x_i + 1
+
+fn :: filled => Tensor[U64 * 4]
+      filled =
+        x = Tensor[U64 * 4]
+        x_(0) = 3
+        x
+
+fn :: main => ()
+      main =
+        t = Tensor[U64 * 4]
+        put t t (filled)
+        echo t
+        u = Tensor[U64 * 4]
+        other way u u (filled)
+        echo u
+        v = Tensor[U64 * 4]
+        at both v v (filled)
+        echo v
+        a = Tensor[U64 * 4]
+        b = Tensor[U64 * 4]
+        put a b (filled)
+        echo a b

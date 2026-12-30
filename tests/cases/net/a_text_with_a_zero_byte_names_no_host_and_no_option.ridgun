@@ -1,0 +1,23 @@
+-- needs-network
+-- @tests TS-VM-003
+-- aspect: errors, neighbours
+-- case: the name of a host or of an option with a character 0 in it is refused, to connect, to listen, to resolve and to set, and the part before that character is not taken for it: the same names without it are accepted
+-- source: FR-VM-003 AC2; FINDINGS E1119; up to 1.1.69.0 the system read the text up to that character
+-- expect-output:
+--   listens True False
+--   sets True False
+--   resolves True False
+--   connects True False
+
+fn :: main => ()
+      main =
+        cut = (char from code 0) + "x"
+        fd = net listen "127.0.0.1" 0 4
+        echo "listens" (fd >= 0) ((net listen ("127.0.0.1" + cut) 0 4) >= 0)
+        echo "sets" ((net option fd "reuseport" 1) >= 0) ((net option fd ("reuseport" + cut) 1) >= 0)
+        echo "resolves" ((net resolve "127.0.0.1") == "127.0.0.1") ((net resolve ("127.0.0.1" + cut)) == "127.0.0.1")
+        port = net local port fd
+        out = net connect "127.0.0.1" port 1000
+        echo "connects" (out >= 0) ((net connect ("127.0.0.1" + cut) port 1000) >= 0)
+        sys close out -> ()
+        sys close fd

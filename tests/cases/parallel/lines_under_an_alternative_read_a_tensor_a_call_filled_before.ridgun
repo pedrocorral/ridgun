@@ -1,0 +1,27 @@
+-- @tests TS-COMP-003
+-- aspect: result, context
+-- case: two `||` lines under an alternative read elements of a tensor that a call before the alternatives filled: they build, and the values are those after the call
+-- source: FR-COMP-003 AC2g
+-- expect-output:
+--   0
+--   43
+
+fn :: filled Tensor[Int * 4] Int => Int
+      filled t n =
+        t_(0) = n
+        t_(1) = n + 1
+        n
+
+fn :: kind of Int => Int
+      kind of n =
+        told = Tensor[Int * 4] with 0
+        r = filled told n
+        | r < 0 => 0
+        | otherwise => low + high
+          || told_(0) -> low
+          || told_(1) * 2 -> high
+
+fn :: main => ()
+      main =
+        echo (kind of (0 - 1))
+        echo ((kind of 13) + 2)

@@ -1,0 +1,24 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: a variable that is one of the words of a function of several is not its name: `width` beside `width word` (AC4); and one with the name of a function of a module the file does not import (AC5)
+-- source: FR-COMP-050
+-- expect-output:
+--   7
+--   12
+
+module :: apart
+
+fn :: area => Int
+      area =  99
+
+module :: main
+
+fn :: width word => Int
+      width word =  4
+
+fn :: main => ()
+      main =
+        width = 3
+        echo (int to str (width + width word))
+        area = 12
+        echo (int to str area)

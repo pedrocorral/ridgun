@@ -7,12 +7,15 @@
 --               formatted again the text is the same;
 --   neighbours: a header comment and a comment after code stay where they are, three blank lines
 --               are two; a text already in the layout of the print comes back as it is;
+--   parentheses (FR-TOOL-001 AC6): a pair that changes nothing goes, inside out, in a formula, around a name or a number, in the
+--               code of a text and in a pattern; one the reader needs stays, and so does every pair of a file with a fault;
 --   errors:     a source that does not read (a `(` the line does not close) gives its diagnostics,
 --               and the caller writes nothing (`format done` of src/main/ridgun/stable);
 --   targets:    tests/runtime/run-formatter.sh builds these checks for LLVM and for the x86-64 encoder.
 -- Modes for tests/runtime/reading-stage.sh: `files <path>...` formats each source and counts those
 -- that give a diagnostic or that a second format changes; `<n>` formats n lines with comments and
--- blank lines and prints the lines it gives (their speed and memory grow as n).
+-- blank lines and prints the lines it gives (their speed and memory grow as n); `pairs <n>` does the
+-- same for n / 40 functions of four pairs of parentheses that change nothing, without them.
 -- Not covered here: `stable format` through the `stable` program, which cannot be built while a
 -- library of .stable/deps fails ADR-0040 (ASSUMPTIONS A6); tests/runtime/run-stable.sh checks it
 -- when the gate builds `stable`.
@@ -22,7 +25,9 @@ import common.map
 import common.span
 import common.diag
 import front.read.lexer
+import front.meaning.files
 import tools.formatter
+import driver.stages
 import readout
 
 fn :: check Bool String => Int
@@ -66,11 +71,81 @@ fn :: item list Int [String] => [String]
         | k == 0 => acc
         | otherwise => item list (k - 1) (["-- item {k}\nfn :: f{k}  Int =>  Int  -- the sum\n      f{k}   x =\n        x  +  {k}\n\n"] :: acc)
 
+-- One empty line between options and `||` lines at one column (FR-TOOL-001 AC7): in either order; the same when the source has
+-- none, one or two; before the comment of the second group and after the comment that ends the first; none after the head, and
+-- none before `||` lines under an alternative. Each text it gives is formatted again to itself.
+fn :: clause head => String
+      clause head =  "fn :: f Int => Int\n      f x   =\n"
+
+fn :: options => String
+      options =  "        | x > k => k\n        | otherwise => x\n"
+
+fn :: lines beside => String
+      lines beside =  "        || x * 2 -> k\n"
+
+fn :: parted rows => [(String, String, String)]
+      parted rows =
+        after = (str join [clause head, options, "\n", lines beside] "")
+        before = (str join [clause head, lines beside, "\n", options] "")
+        noted = (str join [clause head, options, "\n", "        -- the limit\n", lines beside] "")
+        ended = "fn :: f Int => Int\n      f x   =\n        | x > k => k\n        | otherwise => x -- as it is\n\n        || x * 2 -> k\n"
+        under = "fn :: f Int => Int\n      f x   =\n        | x > 0 => k + 1\n          || x * 2 -> k\n        | otherwise => x\n"
+        rows = [(str join [clause head, options, lines beside] "", after, "options, then lines"), (after, after, "with its empty line")]
+        more = [(str join [clause head, options, "\n\n", lines beside] "", after, "with two"), (str join [clause head, lines beside, options] "", before, "lines, then options")]
+        notes = [(str join [clause head, options, "        -- the limit\n", lines beside] "", noted, "a comment between"), (noted, noted, "a comment, formatted")]
+        rows :: more :: notes :: [(ended, ended, "a comment after the first"), (under, under, "lines under an alternative")]
+
+fn :: parted faults => Int
+      parted faults =  parted rows fold (k row => k + (parted fault row)) 0
+
+fn :: parted fault (String, String, String) => Int
+      parted fault (src, want, what) =  (same (formatted src) want what) + (same (formatted want) want (what + ", again"))
+
+-- What a body becomes when the pairs that change nothing go: with the text it had, where every pair is needed.
+fn :: paired rows => [(String, String)]
+      paired rows =
+        gone = [("w (n)", "w n"), ("w(n)", "w n"), ("w (7)", "w 7"), ("w (w n)", "w w n"), ("(w n) + (n * 2)", "w n + n * 2"), ("((n + 1)) * 2", "(n + 1) * 2"), ("(n - 1) - 1", "n - 1 - 1")]
+        texts = [("str len \"{{(n)} {{(n + 1)}\"", "str len \"{{n} {{n + 1}\"")]
+        kept = ["(n + 1) * 2", "n - (n - 1)", "w (n + 1)", "w (0 - n)", "[n] -> map (x => x + 1) -> list len", "w (m)"]
+        gone :: texts :: (kept map (b => (b, b)))
+
+fn :: paired faults => Int
+      paired faults =  (paired rows fold (k row => k + (paired fault row)) 0) + (same (unpaired (headed "k (n)" "n")) (headed "k n  " "n") "a pair around a pattern") + (same (unpaired (first on line "(w m) + m")) (first on line "w m + m") "a pair that begins a line")
+
+fn :: paired fault (String, String) => Int
+      paired fault (body, want) =
+        once = unpaired (headed "k n  " body)
+        (same once (headed "k n  " want) "the pairs of {body}") + (same (unpaired once) once "the pairs of {body}, again")
+
+-- A program whose last line is this one, after a name it uses.
+fn :: first on line String => String
+      first on line row =  "fn :: w Int => Int\n      w n   =  n * 3\n\nfn :: k Int => Int\n      k n   =\n        m = n + 1\n        {row}\n"
+
+-- n / 40 functions, each with four pairs that change nothing (FR-COMP-047 point 11).
+fn :: paired source Int => String
+      paired source n =  str join (paired list (n / 40) []) ""
+
+fn :: paired list Int [String] => [String]
+      paired list k acc =
+        | k == 0 => acc
+        | otherwise => paired list (k - 1) (["fn :: f{k} Int => Int\n      f{k} x   =  (x * 2) + (x * {k}) + (x) + (7)\n\n"] :: acc)
+
+-- A program of two functions, the second with this head and this body.
+fn :: headed String String => String
+      headed head body =  "fn :: w Int => Int\n      w n   =  n * 3\n\nfn :: k Int => Int\n      {head} =  {body}\n"
+
+fn :: unpaired String => String
+      unpaired src =  formatted (freed of needless (rg world (_ => Nothing) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" src)
+
 fn :: main => ()
       main =  (cli args) ->
         | (_:mode:paths) and mode == "files" => echo "{file faults paths} fault(s)"
+        | (_:mode:n:_) and mode == "pairs" => echo (int to str (breaks in (unpaired (paired source (str to int n)))))
         | (_:n:_) => echo (int to str (breaks between (formatted (noted source (str to int n))) 0 (str len (formatted (noted source (str to int n))))))
         | otherwise => unit checks
+
+fn :: breaks in String => Int
+      breaks in s =  breaks between s 0 (str len s)
 
 fn :: unit checks => ()
       unit checks =
@@ -85,6 +160,6 @@ fn :: unit checks => ()
         e4 = same (formatted tight) tight "a text in the layout of the print"
         e5 = check ((list len (sayings (format ridgun source loose))) == 0) "a source that reads has no diagnostic"
         e6 = check ((list len (sayings open)) > 0) "a `(` not closed gives a diagnostic"
-        n = e1 + e2 + e3 + e4 + e5 + e6
+        n = e1 + e2 + e3 + e4 + e5 + e6 + parted faults + paired faults
         | n == 0 => echo "[PASS] test formatter"
         | otherwise => echo "[FAIL] test formatter: {n} check(s)"

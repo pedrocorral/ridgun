@@ -26,7 +26,9 @@ fn :: exe cache tools Bool => String
       exe cache tools False =  ".plain"
 
 fn :: exe cache join String Int Int Int String Bool => String
-      exe cache join dir a b c target_arch tools =  dir + "/" + (int to str a) + "." + (int to str b) + "." + (int to str c) + "." + target_arch + (exe cache tools tools)
+      exe cache join dir a b c target_arch tools =
+        marks = str join ([a, b, c] map (h => int to str h)) "."
+        dir + "/" + marks + "." + target_arch + (exe cache tools tools)
 
 -- 64 bits of the text under a key of 16 bytes.
 fn :: exe cache mark String String => Int
@@ -37,7 +39,10 @@ fn :: exe cache mark String String => Int
 fn :: exe cache name String String String String Bool => Maybe String
       exe cache name dir exe raw_src target_arch tools =
         | exe == "" or raw_src == "" => Nothing
-        | otherwise => Some (exe cache join dir (exe cache mark raw_src "ridgun exe cache") (exe cache mark raw_src "second key, 16 b") (exe cache mark exe "ridgun exe cache") target_arch tools)
+        | otherwise =>
+          first = exe cache mark raw_src "ridgun exe cache"
+          second = exe cache mark raw_src "second key, 16 b"
+          Some (exe cache join dir first second (exe cache mark exe "ridgun exe cache") target_arch tools)
 
 -- True when the file `cached` of the cache is there and was copied whole to `output_bin`: it is
 -- marked as used now. A program running from `output_bin` keeps the file it has: the copy is a new one.

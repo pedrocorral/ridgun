@@ -89,6 +89,12 @@ fn :: some left HeldRange => Bool
 fn :: range over HeldRange => Bool
       range over r =  ((hrg_left r) == LeftNone or (hrg_from r) == (hrg_to r)) and (hrg_open r) == Nothing
 
+-- Whether two ranges begin and end at the same places, and are open alike.
+fn :: range alike HeldRange HeldRange => Bool
+      range alike r s =
+        ends = (hrg_open r) == (hrg_open s) and (hrg_ends r) == (hrg_ends s)
+        (hrg_from r) == (hrg_from s) and (hrg_to r) == (hrg_to s) and ends
+
 -- The range where two ways meet, when both leave it one: over on both, or with the same places left and the same place open. What
 -- only one of them asked is not known after.
 fn :: range met HeldRange HeldRange => Maybe HeldRange
@@ -97,7 +103,7 @@ fn :: range met HeldRange HeldRange => Maybe HeldRange
         | range over r and range over s => (ends met (hrg_ends r) (hrg_ends s)) ->
           | Some e => Some (r with hrg_ends = e, hrg_left = LeftNone)
           | Nothing => Nothing
-        | (hrg_from r) == (hrg_from s) and (hrg_to r) == (hrg_to s) and (hrg_open r) == (hrg_open s) and (hrg_ends r) == (hrg_ends s) => Some (r with hrg_left = left met (hrg_left r) (hrg_left s))
+        | range alike r s => Some (r with hrg_left = left met (hrg_left r) (hrg_left s))
         | otherwise => Nothing
 
 -- How a range ends where two ways meet: as the one that says it, or as both when they say the same. Two that say it differently leave no
@@ -331,10 +337,16 @@ fn :: jump met RangesOut Label RangesNow => RangesOut
           | Some met => out with rgo_jumps = put at label (rgo_jumps out) l met
           | Nothing => faults put out [WaysDiffer l before now]
 
+-- Whether two ways hold as many ranges, and the same values, shares and handles.
+fn :: ways alike RangesNow RangesNow => Bool
+      ways alike a b =
+        shares = (rn_shared a) == (rn_shared b) and (handles left a) == (handles left b)
+        (list len (rn_ranges a)) == (list len (rn_ranges b)) and (rn_values a) == (rn_values b) and shares
+
 -- What two ways hold where they meet, when they hold the same.
 fn :: ways agreed RangesNow RangesNow => Maybe RangesNow
       ways agreed a b =
-        | (list len (rn_ranges a)) != (list len (rn_ranges b)) or (rn_values a) != (rn_values b) or (rn_shared a) != (rn_shared b) or (handles left a) != (handles left b) => Nothing
+        | not (ways alike a b) => Nothing
         | otherwise => (all given ((zipped (rn_ranges a) (rn_ranges b)) map (rs => range met (first of pair rs) (second of pair rs)))) ->
           | Some rs => Some (a with rn_ranges = rs, rn_handles = handles met (rn_handles a) (rn_handles b))
           | Nothing => Nothing

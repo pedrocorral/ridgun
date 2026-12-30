@@ -109,7 +109,7 @@ fn :: by length [(Int, String)] (Int, String) => [(Int, String)]
 -- The tokens in their order; the diagnostics in their order, then one for each text or code that
 -- is still open at the end.
 fn :: tokens of Lex => Out Diag [Token]
-      tokens of s =  faults ((list reverse (lex_bad s)) :: (not closed s (list reverse (lex_modes s)))) (list reverse (lex_made s))
+      tokens of s =  ((list reverse (lex_bad s)) :: (not closed s (list reverse (lex_modes s)))) -> faults _ (list reverse (lex_made s))
 
 -- ── The class of a byte (`class at`: never reads the next byte) ──
 
@@ -214,7 +214,7 @@ fn :: hex value Lex Int Int Int => Int
       hex value s i e acc =
         | i >= e           => acc
         | has byte s i 95  => hex value s (i + 1) e acc
-        | otherwise        => hex value s (i + 1) e ((acc shl 4) or (hex digit (str char at (lex_src s) i)))
+        | otherwise        => ((acc shl 4) or (hex digit (str char at (lex_src s) i))) -> hex value s (i + 1) e _
 
 fn :: hex digit Int => Int
       hex digit b =
@@ -252,7 +252,9 @@ fn :: unit at Lex Int [(String, Int)] => Int Int
         | otherwise => unit at s e rest
 
 fn :: out of range Lex Int => Lex
-      out of range s to =  bad token s to ("integer literal '" + (str slice (lex_src s) (lex_at s) to) + "' is out of range for Int (-9223372036854775808 .. 9223372036854775807)")
+      out of range s to =
+        past = "integer literal '" + (str slice (lex_src s) (lex_at s) to) + "' is out of range for Int "
+        bad token s to (past + "(-9223372036854775808 .. 9223372036854775807)")
 
 -- In a text: `{{` is a brace of the text, any other `{` opens its code.
 fn :: brace in text Lex => Lex
@@ -275,15 +277,20 @@ fn :: text byte Lex Int Int Int String => Lex
         | b == 123 and has byte s (i + 1) 123 => text piece s (i + 2) (i + 2) (got + (str slice (lex_src s) run (i + 1)))
         | b == 123                  => emit s (TTextPart (got + (str slice (lex_src s) run i))) i
         | b == 125 and has byte s (i + 1) 125 => text piece s (i + 2) (i + 2) (got + (str slice (lex_src s) run (i + 1)))
-        | b == 92 and (i + 1) < (lex_len s) => text piece s (i + 2) (i + 2) (got + (str slice (lex_src s) run i) + (escaped (str char at (lex_src s) (i + 1))))
+        | b == 92 and (i + 1) < (lex_len s) =>
+          before = got + (str slice (lex_src s) run i)
+          (escaped (str char at (lex_src s) (i + 1))) ->
+            | Some c => text piece s (i + 2) (i + 2) (before + c)
+            | Nothing => text piece s (i + 2) (i + 1) before
         | otherwise                 => text piece s (i + 1) run got
 
--- The byte an escape `\c` stands for: `\n`, `\t`, `\r`; any other `c` is itself (`\"`, `\\`, `\{`).
-fn :: escaped Int => String
-      escaped 110 =  char from code 10
-      escaped 116 =  char from code 9
-      escaped 114 =  char from code 13
-      escaped c =  char from code c
+-- The character an escape stands for that is not the one written after the `\`: `\n`, `\t`, `\r`. After any other (`\"`, `\\`, `\{`, `\é`)
+-- the run of bytes to copy begins at the character itself.
+fn :: escaped Int => Maybe String
+      escaped 110 =  Some (char from code 10)
+      escaped 116 =  Some (char from code 9)
+      escaped 114 =  Some (char from code 13)
+      escaped _ =  Nothing
 
 -- A text in single quotes, as written, up to the next `'`.
 fn :: raw close Lex Int => Lex
@@ -297,7 +304,7 @@ fn :: raw close Lex Int => Lex
 fn :: mark token Lex => Lex
       mark token s =
         | spelled at s (lex_at s) comment start => emit s TComment (line end s (lex_at s))
-        | otherwise => mark read s (key map group (lex_marks s) (str char at (lex_src s) (lex_at s)))
+        | otherwise => (key map group (lex_marks s) (str char at (lex_src s) (lex_at s))) -> mark read s _
 
 -- The first of the marks `ms` that is written at the byte in hand, the longest there (`marks by
 -- byte`); a byte that starts none is no token.
@@ -328,10 +335,12 @@ fn :: past spaces String Int Int => Int
 -- bad token, and the diagnostic the language gives for it, with the code of its first byte and the
 -- character itself when it prints (the words of `tokencheck`, which the reader of step 2 replaces).
 fn :: unknown byte Lex Int => Lex
-      unknown byte s to =  bad token s to (unknown char text (str char at (lex_src s) (lex_at s)))
+      unknown byte s to =  (unknown char text (str char at (lex_src s) (lex_at s))) -> bad token s to _
 
 fn :: unknown char text Int => String
-      unknown char text code =  "unknown character " + (shown byte code) + "(code " + (int to str code) + "): it is not part of the language outside a text in quotes or a comment"
+      unknown char text code =
+        byte = "unknown character " + (shown byte code) + "(code " + (int to str code) + "): "
+        byte + "it is not part of the language outside a text in quotes or a comment"
 
 fn :: shown byte Int => String
       shown byte code =
@@ -366,13 +375,19 @@ fn :: close mode Lex TokKind [Mode] => Lex
 
 -- A `TBad` token from the byte in hand to `to`, and the diagnostic that says why.
 fn :: bad token Lex Int String => Lex
-      bad token (Lex at src len f marks made modes bads) to msg =  Lex to src len f marks ([Token TBad (Span f at to)] :: made) modes ([error at ErrSyntax (Span f at to) "" msg] :: bads)
+      bad token (Lex at src len f marks made modes bads) to msg =
+        sp = Span f at to
+        Lex to src len f marks ([Token TBad sp] :: made) modes ([error at ErrSyntax sp "" msg] :: bads)
 
 -- A diagnostic for each text and code still open at the end, at the byte that opened it.
 fn :: not closed Lex [Mode] => [Diag]
       not closed s [] =  []
-      not closed s ((InText p):rest) =  [error at ErrSyntax (Span (lex_file s) p (p + 1)) "" "this text is not closed: write `\"` at its end"] :: (not closed s rest)
-      not closed s ((InCode p):rest) =  [error at ErrSyntax (Span (lex_file s) p (p + 1)) "" "the code of this text is not closed: write `}` after it (a brace of the text is `{{{{`)"] :: (not closed s rest)
+      not closed s ((InText p):rest) =
+        open = "this text is not closed: write `\"` at its end"
+        [error at ErrSyntax (Span (lex_file s) p (p + 1)) "" open] :: (not closed s rest)
+      not closed s ((InCode p):rest) =
+        open = "the code of this text is not closed: write `}` after it (a brace of the text is `{{{{`)"
+        [error at ErrSyntax (Span (lex_file s) p (p + 1)) "" open] :: (not closed s rest)
 
 -- ── The bytes of a token, for the stages after it ──
 -- This stage is the home of the bytes (01 §9, text surgery): the layout and the parser read a

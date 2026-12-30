@@ -17,7 +17,8 @@ Type declared here: `Span = span_file: File, span_from: Int, span_to: Int`: the 
 | `keyed place` | 41 | The place of a number `place key` gave: a point, with no end. | 1.1.68.172 |
 | `opening` | 94 | The place of the first byte of a node: the opener of a group. | — |
 | `one character` | 99 | The number in Unicode of the one character a text is, when its bytes are that character in UTF-8 (FR-COMP-020 point 6 writes `Tensor[Char * 8 * 8] with '.'`; spec: a `String` is a sequence of `Char`). | — |
-| `lead bits` | 109 | The bits of the number in the first byte: all those of a byte alone, those after its marks in a byte others follow. Each of these has six bits more, and a character has four bytes at most. | — |
+| `is character number` | 108 | Whether a number is that of a character: Unicode has 1114112 numbers, and gives none to the halves of a pair (D800 to DFFF). | — |
+| `lead bits` | 113 | The bits of the number in the first byte: all those of a byte alone, those after its marks in a byte others follow. Each of these has six bits more, and a character has four bytes at most. | — |
 | `place key` | The file of a span above every place of a source, then the place: one number, the same for the same place. | 1.1.68.155: moved from driver/report, for the report sorts by it and `struct` meets a function by it (ASSUMPTIONS A40). A file is at most 4 GB. |
 | `line starts` | The byte where each line of a text starts, with the number of its line from 1: byte 0 starts line 1, and the byte after each newline (code 10) the next. A map by the byte (`KeyMap Int Int`). | One walk of the bytes (`tensor from str`, then a list), one addition to the map at each newline: n log n for n lines. Done once for a file, when a diagnostic of it is printed. |
 | `newline starts` | The walk of `line starts`, with the number of the next line. | Tail call. |

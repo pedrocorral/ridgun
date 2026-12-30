@@ -97,7 +97,8 @@ fn :: in quotes String => String
 -- A span whose file is not in the table is itself an internal error, and is said as one.
 fn :: lines (KeyMap Int SourceText) Diag => [String]
       lines files d =
-        head = (severity words (diag_severity d)) + (code words (diag_code d)) + (spot words files (diag_span d)) + (holder words (diag_holder d)) + ": " + (diag_text d)
+        at = (spot words files (diag_span d)) + (holder words (diag_holder d))
+        head = (severity words (diag_severity d)) + (code words (diag_code d)) + at + ": " + (diag_text d)
         [head] :: ((diag_notes d) map (n => note line files n))
 
 -- Where it stands; nothing of what stands at no place of a source.

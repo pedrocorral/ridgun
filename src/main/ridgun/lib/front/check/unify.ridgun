@@ -43,13 +43,17 @@ fn :: meta find (MetaMap T) Meta => Maybe T
 
 fn :: meta put (MetaMap T) Meta T => MetaMap T
       meta put mm (At n k) v =  mm with mm_nodes = key map put under (mm_nodes mm) n k v
-      meta put mm (Within n k j) v =  mm with mm_within = key map put (mm_within mm) n (key map put under (key map table (mm_within mm) n) k j v)
+      meta put mm (Within n k j) v =  mm with mm_within = ((key map put under (key map table (mm_within mm) n) k j v) -> key map put (mm_within mm) n _)
       meta put mm (OfLocal (Local l)) v =  mm with mm_locals = key map put (mm_locals mm) l v
       meta put mm (OfAlone k) v =  mm with mm_alone = key map put (mm_alone mm) k v
 
 -- Every place of a table with its value, by node, then by local, then by variable written alone.
 fn :: meta pairs (MetaMap T) => [(Meta, T)]
-      meta pairs mm =  ((key map pairs (mm_nodes mm)) fold (acc nk => acc :: (node pairs nk)) []) :: ((key map pairs (mm_within mm)) fold (acc nk => acc :: (within pairs nk)) []) :: ((key map pairs (mm_locals mm)) map (lv => local pair lv)) :: ((key map pairs (mm_alone mm)) map (kv => alone pair kv))
+      meta pairs mm =
+        nodes = (key map pairs (mm_nodes mm)) fold (acc nk => acc :: (node pairs nk)) []
+        inner = (key map pairs (mm_within mm)) fold (acc nk => acc :: (within pairs nk)) []
+        locals = (key map pairs (mm_locals mm)) map (lv => local pair lv)
+        nodes :: inner :: locals :: ((key map pairs (mm_alone mm)) map (kv => alone pair kv))
 
 fn :: node pairs (Int, KeyMap Int T) => [(Meta, T)]
       node pairs (n, byk) =  (key map pairs byk) map (kv => at pair n kv)
@@ -348,7 +352,9 @@ fn :: woken put Solve [Posed] => Solve
       woken put s ps =  s with sv_woken = (sv_woken s) with wk_new = (wk_new (sv_woken s)) :: (ps map (c => WakeOne c))
 
 fn :: woken by node Woken => KeyMap Int [Posed]
-      woken by node w =  (flat ((wk_new w) map (k => wake constraints k))) fold (m c => key map grouped m (place node (constraint place (po_asks c))) c) (wk_nodes w)
+      woken by node w =
+        waiting = flat ((wk_new w) map (k => wake constraints k))
+        waiting fold (m c => (place node (constraint place (po_asks c))) -> key map grouped m _ c) (wk_nodes w)
 
 fn :: wake constraints Wake => [Posed]
       wake constraints k =  k ->
@@ -367,7 +373,21 @@ type ShapeRead = sr_type: Type, sr_then: Type, sr_made: Type
 
 -- The state of a group before its first equation.
 fn :: fresh solve [Sym] [MetNote] (MetaMap Site) Namer => Solve
-      fresh solve agents notes sp nm =  Solve no metas no metas no metas no metas no metas no metas (none woken) no metas no metas no metas no metas MapEmpty agents notes no metas no metas no metas sp nm MapEmpty 0 0 0
+      fresh solve agents notes sp nm =
+        binds = no metas
+        sizes = no metas
+        dims = no metas
+        ranks = no metas
+        sets = no metas
+        waiting = no metas
+        held = no metas
+        shaped = no metas
+        blank = no metas
+        reads = no metas
+        chosen = no metas
+        converts = no metas
+        meant = no metas
+        Solve binds sizes dims ranks sets waiting (none woken) held shaped blank reads MapEmpty agents notes chosen converts meant sp nm MapEmpty 0 0 0
 
 -- How much is settled: the unknowns bound, the choices made and the constraints set aside or
 -- said. It grows with each step that does work, so a loop on it ends.
@@ -674,7 +694,9 @@ fn :: equated Solve Meta Type Type Why => Solve
       equated s n a b why =  (joined s a b) ->
         | Some s2 => s2
         | Nothing and rests on fault s [a, b] => errors through (errors through s a) b
-        | Nothing => errors through (errors through (said at s n "{why words why}: two types that must be one: {type text s a} and {type text s b}{meeting note s a b}") a) b
+        | Nothing =>
+          two = "{why words why}: two types that must be one: {type text s a} and {type text s b}{meeting note s a b}"
+          errors through (errors through (said at s n two) a) b
 
 -- ── What several values are known to be (05, Shapes; A187) ──
 -- What one type says of a shape and another does not: a rank not known, a size known at run, the last
@@ -852,7 +874,9 @@ fn :: type note Solve Type Type => String
 -- The note names both forms, since the types do not say which side the lambda is.
 fn :: form note Solve Type Type => String
       form note s a b =  (find s a, find s b) ->
-        | (TFun ps _, TFun qs _) and forms differ (list len ps) (list len qs) => "; note: '(a b => ...)' takes several parameters and '((a b) => ...)' one tuple: use '((a b) => ...)' to destructure a tuple; use '(a b => ...)' for multiple parameters"
+        | (TFun ps _, TFun qs _) and forms differ (list len ps) (list len qs) =>
+          takes = "; note: '(a b => ...)' takes several parameters and '((a b) => ...)' one tuple: "
+          takes + "use '((a b) => ...)' to destructure a tuple; use '(a b => ...)' for multiple parameters"
         | otherwise => ""
 
 fn :: forms differ Int Int => Bool
@@ -873,6 +897,11 @@ fn :: metas in Type => [Meta]
 -- said where the error is, and nothing that rests on it is said again.
 fn :: errors through Solve Type => Solve
       errors through s t =  (free metas s t) fold (acc m => error bound acc m) s
+
+-- An expression refused: what is said of it, and its type, t, an error. A rule that refuses one uses this and never `said at` alone,
+-- which would leave the unknowns of t to be refused again by what rests on them.
+fn :: faulted Solve Meta String Type => Solve
+      faulted s p text t =  errors through (said at s p text) t
 
 -- An unknown of the error type: a fault about it was said, nothing more is.
 fn :: error bound Solve Meta => Solve
@@ -982,7 +1011,9 @@ fn :: why words Why => String
 
 -- What an element-wise expression holds, for whoever wrote a call in one.
 fn :: elementwise text => String
-      elementwise text =  "an element-wise expression holds reads with letters, numbers and the operators of its table, not a call of a function; a function on each element is `map`"
+      elementwise text =
+        holds = "an element-wise expression holds reads with letters, numbers and the operators of its table, "
+        holds + "not a call of a function; a function on each element is `map`"
 
 -- A type as a diagnostic writes it; an unknown that a set holds is written as the types it may be.
 fn :: type text Solve Type => String

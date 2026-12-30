@@ -27,7 +27,7 @@ fn :: check Bool String => Int
 
 -- A function of n parameters and s slots, no slot an address.
 fn :: small fn Int Int [LStmt] => LFn
-      small fn n s body =  LFn (Unlaid "small") n s MapEmpty MapEmpty body Nothing [] []
+      small fn n s body =  LFn (Unlaid "small") n s MapEmpty MapEmpty body Nothing [] Nothing []
 
 -- What breaks when slots 1 and 2 are both given number 1, in a function of one parameter.
 fn :: broken [LStmt] => [String]

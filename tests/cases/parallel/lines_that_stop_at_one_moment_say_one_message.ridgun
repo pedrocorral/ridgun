@@ -1,0 +1,58 @@
+-- @tests TS-COMP-003
+-- aspect: errors, context
+-- needs-threads
+-- needs-processes
+-- case: four `||` lines wait for one moment and each reads there past the end of a list of its own, which stops the run: the program says one message, whole, and ends with status 1. It starts itself forty times, and the times that said anything else are counted
+-- source: FINDINGS E1116; ASSUMPTIONS A241; 1.1.69.0 mixed the pieces of two messages in 39 runs of 40
+-- expect-output:
+--   40 runs, 0 that said more than one message or a part of one
+-- max-ms: 60000
+
+fn :: stops at Int Int Int => Int
+      stops at t k zero =
+        | sys time ns < t => stops at t k zero
+        | k == 0 => [1, 2][zero + 5]
+        | k == 1 => [1, 2, 3][zero + 9]
+        | k == 2 => [1, 2, 3, 4][zero + 7]
+        | otherwise => [4][zero + 1]
+
+fn :: stopping Int => ()
+      stopping zero =
+        t = sys time ns + 3000000
+        || stops at t 0 zero -> a
+        || stops at t 1 zero -> b
+        || stops at t 2 zero -> c
+        || stops at t 3 zero -> d
+        echo (a + b + c + d)
+
+-- How many times a part stands in a text from place i on.
+fn :: times in String String Int Int => Int
+      times in part whole i n =
+        | i >= (str len whole) => n
+        | (str slice whole i (i + (str len part))) == part => times in part whole (i + 1) (n + 1)
+        | otherwise => times in part whole (i + 1) n
+
+-- Whether what a run said is one message: one line that is ended, and one beginning of a stop, where the line begins.
+fn :: is one message Int String => Bool
+      is one message status said =
+        begins = "runtime error: "
+        ends = str slice said ((str len said) - 1) (str len said)
+        status == 1 and (str starts with said begins) and ends == "\n" and (times in begins said 0 0) == 1 and (times in "\n" said 0 0) == 1
+
+fn :: run once Int => Int
+      run once n =
+        f = "target/stops_{n}.txt"
+        status = sys exec "/bin/sh" ["-c", "exec /proc/$PPID/exe 2> {f}"] ["RG_CASE_STOPS=yes"]
+        | is one message status (read file f) => 0
+        | otherwise => 1
+
+fn :: runs Int Int => Int
+      runs 0 bad =  bad
+      runs n bad =  runs (n - 1) (bad + (run once n))
+
+fn :: main => ()
+      main =
+        | (sys getenv "RG_CASE_STOPS") == "yes" => stopping 0
+        | otherwise =>
+          bad = runs 40 0
+          echo "40 runs, {bad} that said more than one message or a part of one"

@@ -1,0 +1,147 @@
+-- @tests TS-COMP-003, TS-COMP-036
+-- aspect: speed, memory, result
+-- case: a function of twelve alternatives over six values written as `||` lines below them gives, run a million times for each alternative, the results of the same function with each value written in the alternatives that use it, and takes at most 1.05 times its time (the best of nine rounds of each, in turn)
+-- source: FR-COMP-047 point 17, AC-16
+-- expect-output:
+--   same results: True
+--   values below: ok
+
+fn :: below Int Int Int => Int
+      below kind x y =
+        | kind == 0 => ((((a + b) + c) + d) + e) + f
+        | kind == 1 => (((b + c) + d) + e) + f
+        | kind == 2 => (((a + c) + d) + e) + f
+        | kind == 3 => (((a + b) + d) + e) + f
+        | kind == 4 => (((a + b) + c) + e) + f
+        | kind == 5 => (((a + b) + c) + d) + f
+        | kind == 6 => (((a + b) + c) + d) + e
+        | kind == 7 => a + b
+        | kind == 8 => c + d
+        | kind == 9 => e + f
+        | kind == 10 => a
+        | otherwise => 1
+
+        || (x * 3) xor y -> a
+        || (x shr 2) + y -> b
+        || (x xor 77) * 5 -> c
+        || (y shl 1) - x -> d
+        || (y * 7) xor 9 -> e
+        || (x + y) shr 1 -> f
+
+fn :: inside Int Int Int => Int
+      inside kind x y =
+        | kind == 0 =>
+          a = (x * 3) xor y
+          b = (x shr 2) + y
+          c = (x xor 77) * 5
+          d = (y shl 1) - x
+          e = (y * 7) xor 9
+          f = (x + y) shr 1
+          ((((a + b) + c) + d) + e) + f
+        | kind == 1 =>
+          b = (x shr 2) + y
+          c = (x xor 77) * 5
+          d = (y shl 1) - x
+          e = (y * 7) xor 9
+          f = (x + y) shr 1
+          (((b + c) + d) + e) + f
+        | kind == 2 =>
+          a = (x * 3) xor y
+          c = (x xor 77) * 5
+          d = (y shl 1) - x
+          e = (y * 7) xor 9
+          f = (x + y) shr 1
+          (((a + c) + d) + e) + f
+        | kind == 3 =>
+          a = (x * 3) xor y
+          b = (x shr 2) + y
+          d = (y shl 1) - x
+          e = (y * 7) xor 9
+          f = (x + y) shr 1
+          (((a + b) + d) + e) + f
+        | kind == 4 =>
+          a = (x * 3) xor y
+          b = (x shr 2) + y
+          c = (x xor 77) * 5
+          e = (y * 7) xor 9
+          f = (x + y) shr 1
+          (((a + b) + c) + e) + f
+        | kind == 5 =>
+          a = (x * 3) xor y
+          b = (x shr 2) + y
+          c = (x xor 77) * 5
+          d = (y shl 1) - x
+          f = (x + y) shr 1
+          (((a + b) + c) + d) + f
+        | kind == 6 =>
+          a = (x * 3) xor y
+          b = (x shr 2) + y
+          c = (x xor 77) * 5
+          d = (y shl 1) - x
+          e = (y * 7) xor 9
+          (((a + b) + c) + d) + e
+        | kind == 7 =>
+          a = (x * 3) xor y
+          b = (x shr 2) + y
+          a + b
+        | kind == 8 =>
+          c = (x xor 77) * 5
+          d = (y shl 1) - x
+          c + d
+        | kind == 9 =>
+          e = (y * 7) xor 9
+          f = (x + y) shr 1
+          e + f
+        | kind == 10 =>
+          a = (x * 3) xor y
+          a
+        | otherwise => 1
+
+fn :: rep below Int Int Int => Int
+      rep below kind n acc =
+        | n == 0 => acc
+        | otherwise => rep below kind (n - 1) (acc + (below kind n acc))
+
+fn :: run below Int => Int Int
+      run below kind =
+        start = sys time ns
+        v = rep below kind 1000000 0
+        end = sys time ns
+        (v, end - start)
+
+fn :: rep inside Int Int Int => Int
+      rep inside kind n acc =
+        | n == 0 => acc
+        | otherwise => rep inside kind (n - 1) (acc + (inside kind n acc))
+
+fn :: run inside Int => Int Int
+      run inside kind =
+        start = sys time ns
+        v = rep inside kind 1000000 0
+        end = sys time ns
+        (v, end - start)
+
+fn :: smaller Int Int => Int
+      smaller x y =
+        | x <= y => x
+        | otherwise => y
+
+fn :: best Int Int Int Int Bool => Int Int Bool
+      best _ 0 low high same =  (low, high, same)
+      best kind n low high same =
+        v, t = run below kind
+        w, u = run inside kind
+        best kind (n - 1) (smaller low t) (smaller high u) (same and v == w)
+
+fn :: every Int Int Int Bool => ()
+      every 12 low high same =
+        echo "same results: {same}"
+        echo "measure: values below: {low} ns, inside {high} ns, bound {(high * 21) / 20} ns"
+        | low * 20 <= high * 21 => echo "values below: ok"
+        | otherwise => echo "values below: {low} ns against {high} ns"
+      every kind low high same =
+        t, u, ok = best kind 9 1000000000000000 1000000000000000 True
+        every (kind + 1) (low + t) (high + u) (same and ok)
+
+fn :: main => ()
+      main =  every 0 0 0 True

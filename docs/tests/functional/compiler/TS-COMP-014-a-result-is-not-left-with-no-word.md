@@ -5,6 +5,8 @@ level: functional
 covers: [FR-COMP-014]
 status: automated
 automated_in:
+  - tests/cases/parallel/a_line_may_end_in_a_name_for_each_part_of_its_value.ridgun
+  - tests/cases/parallel/a_line_that_ends_in_more_names_than_its_value_has_parts_does_not_build.ridgun
   - tests/cases/functions/a_line_that_leaves_a_result_with_no_word_does_not_build.ridgun
   - tests/cases/functions/a_group_of_lines_that_leaves_results_with_no_word_does_not_build.ridgun
   - tests/cases/functions/the_last_line_of_a_function_that_gives_nothing_leaves_no_result.ridgun

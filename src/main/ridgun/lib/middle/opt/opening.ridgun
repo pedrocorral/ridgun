@@ -37,13 +37,13 @@ fn :: calls opened MProgram OpenEnv MFn => MFn
 -- One walk of a body: each call that may be opened becomes its copy; `n` numbers the sites.
 fn :: copies made MProgram OpenEnv MBody Int => MBody Int
       copies made p e b n =  b ->
-        | Let q t (Call (Declared m) xs) rest => (may open p e m) ->
+        | Let q t (Call (MCall (Declared m) xs how)) rest => (may open p e m) ->
           | Some g =>
             after, k = copies made p e rest (n + 1)
             (Join (CopyEnd n) [(q, t)] after (site copied g n xs (Some (CopyEnd n))), k)
           | Nothing =>
             after, k = copies made p e rest n
-            (Let q t (Call (Declared m) xs) after, k)
+            (Let q t (Call (MCall (Declared m) xs how)) after, k)
         | Let q t r rest =>
           after, k = copies made p e rest n
           (Let q t r after, k)
@@ -55,10 +55,10 @@ fn :: copies made MProgram OpenEnv MBody Int => MBody Int
           arms, j = copies of cases p e cases n
           rests, k = copies of other p e fallback j
           (Switch a arms rests, k)
-        | TailCall (Declared m) xs => (may open p e m) ->
+        | TailCall (MCall (Declared m) xs _) => (may open p e m) ->
           | Some g => (site copied g n xs Nothing, n + 1)
           | Nothing => (b, n)
-        | TailCall _ _ => (b, n)
+        | TailCall _ => (b, n)
         | Jump _ _ => (b, n)
         | Ret _ => (b, n)
         | Stop _ => (b, n)
@@ -120,13 +120,17 @@ fn :: copied under Copy Instead MBody => MBody
         | Let q t r rest => Let (place under (cp_site c) q) t (rhs mapped r at) (copied under c at rest)
         | Join l ps code rest => Join (InlinedLabel (cp_site c) l) (ps map (pt => copy param c pt)) (copied under c at code) (copied under c at rest)
         | Jump l xs => Jump (InlinedLabel (cp_site c) l) (atoms instead at xs)
-        | Switch a cases fallback => Switch (atom instead at a) (cases map (x => MCase (mcase_test x) (copied under c at (mcase_body x)))) (other kid (x => copied under c at x) fallback)
+        | Switch a cases fallback =>
+          ways = cases map (x => MCase (mcase_test x) (copied under c at (mcase_body x)))
+          Switch (atom instead at a) ways (other kid (x => copied under c at x) fallback)
         | Ret a => (cp_end c) ->
           | Some l => Jump l [atom instead at a]
           | Nothing => Ret (atom instead at a)
-        | TailCall k xs => (cp_end c) ->
-          | Some l => Let (Inlined (cp_site c) EndValue) (cp_result c) (Call (callee mapped k at) (atoms instead at xs)) (Jump l [Var (Inlined (cp_site c) EndValue)])
-          | Nothing => TailCall (callee mapped k at) (atoms instead at xs)
+        | TailCall (MCall k xs how) => (cp_end c) ->
+          | Some l =>
+            end = Inlined (cp_site c) EndValue
+            Let end (cp_result c) (Call (MCall (callee mapped k at) (atoms instead at xs) how)) (Jump l [Var end])
+          | Nothing => TailCall (MCall (callee mapped k at) (atoms instead at xs) how)
         | Stop why => Stop why
 
 fn :: copy param Copy (MPlace, MType) => MPlace MType

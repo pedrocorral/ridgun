@@ -115,7 +115,7 @@ fn :: main => ()
         updated = lines ["type Pt = px: Int, py: Int, pz: Int", "", "fn :: main => ()", "      main =", "        p = Pt 1 2 3", "        a = p with px = 5", "        b = p with py = 6", "        echo (px a) (py b)"]
         sinks = lines ["fn :: add Int Int => Int", "      add total m =  total + m", "", "fn :: made of (Int Int => Int) => SinkAgent Int Int", "      made of f =  agent sink f 0", "", "fn :: main => ()", "      main =", "        s = made of add", "        q = agent sink add 0", "        send 1 to s", "        send 1 to q", "        echo (agent state s) (agent state q)"]
         cached = lines ["idem :: sq Int => Int", "        sq n =  n * n", "", "fn :: main => ()", "      main =  echo (sq 4)"]
-        paired = lines ["fn :: main => ()", "      main =", "        || 1 + 2 -> a", "        || 3 + 4 -> b", "        echo (a + b)"]
+        paired = lines ["fn :: summed Int => Int", "      summed 0 =  0", "      summed n =  n + (summed (n - 1))", "", "fn :: main => ()", "      main =", "        || summed 3 -> a", "        || summed 4 -> b", "        echo (a + b)"]
         timed = lines ["fn :: slow => Int", "      slow =  1 + 2", "", "fn :: main => ()", "      main =", "        r = with timeout 50 do (slow)", "        echo r"]
         crossing = lines ["fn :: total Int Tensor[Int] => Int", "      total s t =  s + (tensor sum t)", "", "fn :: main => ()", "      main =", "        a = agent sink total 0", "        t = Tensor [1, 2, 3]", "        send t to a", "        echo (agent state a)"]
         boxes = lines ["type Box = mut size: Int, name: String", "", "fn :: main => ()", "      main =", "        bs = Tensor[Box * 2] with (Box 1 \"a\")", "        echo (size bs_(0))"]
@@ -132,7 +132,10 @@ fn :: main => ()
         flatrows = lines ["fn :: f Tensor[U8 * n * 4] => Tensor[U8 * n * 4]", "      f t =  t_ij + 1", "", "fn :: g Tensor[U8 * n * 4] Int => Tensor[U8 * 4]", "      g t at =  t_(at,)", "", "fn :: main => ()", "      main =", "        t = tensor from str \"ABCDEFGH\"", "        echo (tensor to list (g t 1))", "        r = f t", "        echo (tensor to list r_(1,))"]
         runsized = lines ["fn :: f Tensor[U32 * 4] => U32", "      f a =  tensor sum (a_i + a_i)", "", "fn :: g Int => Tensor[U32 * _]", "      g n =  Tensor[U32 * n] with 1", "", "fn :: main => ()", "      main =", "        b = g 3", "        c_i = b_i + 1", "        echo c_(0)"]
         fixedsized = lines ["fn :: main => ()", "      main =", "        a = Tensor[U32 * 4] with 1", "        c_i = a_i + 1", "        echo c_(0)"]
-        opened = lines ["fn :: add Int Int => Int", "      add a b =  a + b", "", "fn :: main => ()", "      main =", "        p = (1, 2)", "        echo (add p)"]
+        open = lines ["fn :: add Int Int => Int", "      add a b =  a + b", "", "fn :: main => ()", "      main =", "        p = (1, 2)", "        echo (add p)"]
+        inside = lines ["fn :: grown Int => Int", "      grown n =", "        mut out = 1", "        r =", "          | n > 2 =>", "            mut a = n", "            a = a + 1", "            out = a", "            a", "          | otherwise => 0", "        r * out", "", "fn :: main => ()", "      main =  echo (grown 5)"]
+        e911 = clean "7" inside "E1133: the join after a choice takes the `mut` locals of outside, not one an arm makes, which the other arm has none of"
+        e912 = shows "7" inside "join exit5(n5: int j5.l2: int) = " "E1133: the choice whose arm makes a `mut` local goes on by a join"
         e6 = shows "7" walker "switch l2 (0 => (jump arm3.0 [l3]) else => (jump arm3.1 [l2 l3]))" "E319: alternatives on a tuple written in place choose on its elements, no tuple made"
         e7 = shows "7" fielded "fn main/lambda16 (s16.1: own) int = let s16.2: int = part 0 s16.1; ret s16.2" "E327: a field given as a value is a function of its own that reads its part"
         e8 = shows "7" fielded "fn main/lambda19 (s19.1: int s19.2: int) own = let s19.3: own = make Pt [s19.1 s19.2]" "E327: a constructor given fewer operands makes its value in a function of its own"
@@ -185,7 +188,7 @@ fn :: main => ()
         e42 = shows "7" mixed "fn mix _ _/variant0 (in(l0): lanes 16 u8 in(l1): lanes 16 u8) lanes 16 u8" "units of: a variant for a processor is a unit of its own, which takes and gives its groups as lanes (A189)"
         e43 = shows "7" cached "fn sq _/code (l0: int) int" "idem wrapper: the code of an idem function under its own name"
         e44 = shows "7" cached "let s0.2: int = call sq _/code [l0]" "idem wrapper: the wrapper runs the code when no result is kept"
-        e45 = shows "7" paired "let s1.0: own = list [n2 n5]; let s1.1: counted = call prp lines _ [s1.0]; let s1.2: counted = call entry183 [s1.1]; let s1.2.0: int = part 0 tuple s1.2" "run together: the lines of a group are closures given as a list to `prp lines` of the runtime library (16 R15), and the list of their results the tuple their patterns take"
+        e45 = shows "7" paired "let lines(n2): own = list [line(n2) line(n4)]; let results(n2): counted = call prp lines _ [lines(n2)]; let tuple(n2): counted = call entry183 [results(n2)]; let gave(n2): int = part 0 tuple tuple(n2)" "run together: the lines of a group whose work the build does not know are closures given as a list to `prp lines` of the runtime library (16 R15), and the list of their results the tuple their patterns take"
         e46 = shows "7" timed "let s2.0: unit = call entry84 [50]; let n4: int = call slow []; let n2: int = call entry85 [50 n4]" "quota code: entered, the body, left with its value"
         e47 = shows "7" scoped "let s1.1: bool = call entry182 [4096]; switch s1.1 (true => (let s1.2: counted = make Ok [n3]; ret s1.2) else => (let s1.3: counted = make QuotaExceeded []; ret s1.3))" "quota left: the program makes Ok or QuotaExceeded by what the runtime says"
         e48 = shows "7" crossing "let s13.1: tensor i64 = call entry185 [n8 1]; let n13: unit = call pra send _ _/kinds 0=block, 0=free, 1=word, 1=free, 2=i64, 2=free [s13.1 n2]" "crossed: a tensor sent to an agent is copied before the call"
@@ -209,16 +212,16 @@ fn :: main => ()
         e179 = shows "7" taken "call pra received _ _" "place told: `receive from` is a call of the library"
         e180 = shows "7" taken "\"/t/main.ridgun:7:19\"]" "place told: the place is the file, the line and the column in characters"
         e181 = lacks "7" taken "/t/main.ridgun:8:" "place told: `try receive from` and `receive from timeout` never stop the program, and are told no place"
-        e61 = shows "7" opened "let n2.0: int = part 0 tuple n2; let n2.1: int = part 1 tuple n2; let n6: int = call add _ _ [n2.0 n2.1]" "opened: a tuple given for several parameters gives its parts"
+        e61 = shows "7" open "let n2.0: int = part 0 tuple n2; let n2.1: int = part 1 tuple n2; let n6: int = call add _ _ [n2.0 n2.1]" "opened: a tuple given for several parameters gives its parts"
         e62 = check (left decides SAnd == Some False) "stage 7, by value: a false on the left decides `and` alone (left decides)"
         e63 = check (left decides SOr == Some True) "a true on the left decides `or` alone"
         e64 = check (left decides SXor == Nothing) "no value on the left decides `xor`: both sides run"
         e65 = check (held as truth words truth type == WordBool) "a type the words hold as a truth is held as a truth word (held as)"
         e66 = check (held as truth words (TCon (Sym 7) []) == Counted) "a type the words do not name is counted"
-        e67 = check (pathed [] (ExitOf 3) == ExitOf 3) "a join off any decision tree keeps its label (pathed)"
-        e68 = check (pathed [1, 0] (ExitOf 3) == PathLabel [1, 0] (ExitOf 3)) "a join on a path of a decision tree takes the path in its label"
+        e67 = check (pathed AtTop (ExitOf 3) == ExitOf 3) "a join off any decision tree keeps its label (pathed)"
+        e68 = check (pathed (CaseTaken 0 (CaseTaken 1 AtTop)) (ExitOf 3) == PathLabel (CaseTaken 0 (CaseTaken 1 AtTop)) (ExitOf 3)) "a join on a path of a decision tree takes the path in its label"
         e69 = check (list len (labels twice [ExitOf 1, ArmOf 2 0, ExitOf 1] MapEmpty []) == 1) "the verifier of M says a label defined twice in a function (labels twice)"
-        e70 = check (list len (labels twice [PathLabel [0] (ExitOf 1), PathLabel [1] (ExitOf 1), ExitOf 1] MapEmpty []) == 0) "one join written on two paths of a tree is two labels"
+        e70 = check (list len (labels twice [PathLabel (CaseTaken 0 AtTop) (ExitOf 1), PathLabel (CaseTaken 1 AtTop) (ExitOf 1), ExitOf 1] MapEmpty []) == 0) "one join written on two paths of a tree is two labels"
         e71 = shows "7" sizedcall ": unit = shape sizes [4] " "sized rhs: a tensor of a size known at run given where a type writes 4 is checked there once (E503)"
         e72 = shows "7" runsized "= shape size 0 " "loop closed: the size of a letter no type writes is read once from the tensor before the loop (E502, R14)"
         e73 = shows "7" fixedsized "loop sizes [4] order [0]" "loop closed: the size a type writes is the number of the loop's space (E502)"
@@ -228,14 +231,14 @@ fn :: main => ()
         e177 = shows "7" anykind "call held _ _/kinds 0=u16, 0=free " "name for types: a call says the kind its types give each variable of the function, wherever the type stands (16 R17)"
         e178 = shows "7" anykind "call held _ _/kinds 0=block, 0=free [" "name for types: a type whose every value is a block says that, and that it holds no real"
         e74 = lacks "7" fixedsized "shape " "loop closed: a read whose type writes the loop's number is not checked, and no size is read (E502)"
-        told = lines ["fn :: same Int => Int", "      same n =  n", "", "fn :: main => ()", "      main =", "        a = agent same", "        || send 1 to a -> _", "        || send 2 to a -> _", "        || ask 3 to a -> x", "        echo x"]
-        e182 = shows "7" told "call pra send _ _/kinds 0=i64, 0=free, 1=i64, 1=free, 2=word, 2=free [1 " "line asked: a `send` in a line of a group whose reply nobody takes is the call that makes no place for it (E682)"
+        told = lines ["fn :: same Int => Int", "      same n =  n", "", "fn :: main => ()", "      main =", "        a = agent same", "        send 1 to a -> _", "        send 2 to a -> _", "        ask 3 to a -> x", "        echo x"]
+        e182 = shows "7" told "call pra send _ _/kinds 0=i64, 0=free, 1=i64, 1=free, 2=word, 2=free [1 " "line asked: a `send` whose reply nobody takes is the call that makes no place for it (E682)"
         e183 = lacks "7" told "call pra sent _ _/kinds 0=i64, 0=free, 1=i64, 1=free, 2=word, 2=free [1 " "line asked: and no call makes one for it"
         readx = Var (InLocal 1)
         thrice = [(readx, Num 5), (Var (InLocal 2), Num 6), (readx, Num 5)] fold (acc xy => put beside acc xy) MapEmpty
         e186 = check ((key map size thrice 0) == 2 and (atom beside thrice readx) == (Num 5) and (atom beside thrice (Num 9)) == (Num 9)) "crossed: a value read many times in one loop is one row of what is given in its place, and a value given nothing stays (E796)"
         added = Loop (MLoop [Num 8] [0] [StepOp SAdd ElemReal [ArgAtom readx, ArgAtom (Var (InLocal 2))], StepOp SAdd ElemReal [ArgStep 0, ArgAtom readx]] [])
-        crossedsum = Loop (MLoop [Num 8] [0] [StepOp SAdd ElemReal [ArgAtom (Fraction "5"), ArgAtom (Fraction "6")], StepOp SAdd ElemReal [ArgStep 0, ArgAtom (Fraction "5")]] [])
+        crossedsum = Loop (MLoop [Num 8] [0] [StepOp SAdd ElemReal [ArgAtom (Fraction 5), ArgAtom (Fraction 6)], StepOp SAdd ElemReal [ArgStep 0, ArgAtom (Fraction 5)]] [])
         spot = InLocal 1
         aside = InLocal 2
         noread = Var Unread
@@ -246,7 +249,7 @@ fn :: main => ()
         forms = [(AtomsFor tabled, [Num 7, Var aside]), (PlacesFor renamed, [Var aside, Var aside]), (EachFor thrice, [Num 5, Num 6]), (AllUnder 3, [Var (Inlined 3 spot), Var (Inlined 3 aside)]), (TheseUnder 3 chosen, [Var (Inlined 3 spot), Var aside]), (OnWayAt branch chosen, [Var (WayPlace branch spot), Var aside])]
         e188 = check (list every forms (wx => (atoms instead (first of pair wx) [Var spot, Var aside]) == (second of pair wx))) "what is read in place of an atom, by each of its forms: a table of atoms, of places, of both; every place under a site, those of a set, those of a way"
         e189 = check (list every forms (wx => (atoms instead (first of pair wx) [Num 9, noread]) == [Num 9, noread])) "a constant no table names, and a value nobody reads, stay as they are in each"
-        e187 = check ((rhs given added [Num 8, Fraction "5", Fraction "6", Fraction "5"]) == crossedsum) "crossed: each operand of a loop is given what stands in its place, at every place it is read"
+        e187 = check ((rhs given added [Num 8, Fraction 5, Fraction 6, Fraction 5]) == crossedsum) "crossed: each operand of a loop is given what stands in its place, at every place it is read"
         rowed = lines ["arch :: flip Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]", "        flip a k =  a_i xor k_i", "", "fn :: main => ()", "      main =", "        t = Tensor[U8 * 2 * 5 * 16] with 5", "        k = Tensor[U8 * 16] with 3", "        a = t_(, , arg) map (g => flip g k)", "        b = t_(, 1..3, arg) map (g => flip g k)", "        c = t_(1, , arg) map (g => flip g k)", "        echo a_(1, 4, 0) b_(1, 1, 0) c_(4, 0)"]
         e901 = shows "7" rowed "region u8 eer16x0! " "rows laid: two axes gone along whole are one run of rows (E836)"
         e902 = shows "7" rowed "region u8 ear16x1! " "rows laid: a part of an axis after one gone along makes a jump"
@@ -258,6 +261,6 @@ fn :: main => ()
         e908 = shows "7" among "call among _ _/kinds 0=block, 0=free [" "kind for type: a call says that the type of a variable holds no real"
         e909 = shows "7" among "call among _ _/kinds 0=block [" "kind for type: of a type that holds one it says nothing"
         e910 = shows "7" among "tail among _ _/kinds 0=block, 0=free0 [" "kind for type: of a type made of a variable, that it holds one only as the variable does"
-        fails = e905 + e907 + e908 + e909 + e910 + e901 + e902 + e903 + e904 + e188 + e189 + e186 + e187 + e184 + e185 + e182 + e183 + e179 + e180 + e181 + e177 + e178 + e175 + e176 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82
+        fails = e911 + e912 + e905 + e907 + e908 + e909 + e910 + e901 + e902 + e903 + e904 + e188 + e189 + e186 + e187 + e184 + e185 + e182 + e183 + e179 + e180 + e181 + e177 + e178 + e175 + e176 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82
         | fails == 0 => echo "[PASS] test lowering"
         | otherwise => echo "[FAIL] test lowering: {fails}"

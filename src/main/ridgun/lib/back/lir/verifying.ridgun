@@ -19,7 +19,7 @@ import back.lir.tracing
 
 fn :: verify l (RuntimeSym => Maybe EntryUse) LFn => [String]
       verify l used f =
-        seen = stmts seen (LScope f used False MapEmpty MapEmpty) (seen from (params set f)) (lfn_body f)
+        seen = stmts seen (LScope f used False MapEmpty MapEmpty) (seen from (params set f)) (l placed (lfn_body f))
         list reverse (ls_faults seen)
 
 -- What reads or writes an element of a tensor at an address that comes from the data of none. Such a loop is taken out and written once for each

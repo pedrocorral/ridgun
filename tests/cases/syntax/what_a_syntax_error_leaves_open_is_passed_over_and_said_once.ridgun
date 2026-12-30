@@ -1,0 +1,18 @@
+-- @tests FR-COMP-041
+-- aspect: errors, neighbours
+-- case: a comma that cannot stand in a signature, before a clause with a group closed under the line that opened it: the error said is that of the comma; that no second is said of the lines after it, as 1.1.69.0 did, is asked by `test parser`
+-- source: FR-COMP-041 point 11; FINDINGS E1118
+-- expect-build-error: 11:8: ',' cannot start `=>` and the type of the result
+-- no-strict
+
+fn :: main => ()
+      main =  echo (b 1)
+
+fn :: a, Int => Int
+      a n =
+        f (g n
+          h n) k
+        n + 1
+
+fn :: b Int => Int
+      b n =  n

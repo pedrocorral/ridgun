@@ -39,7 +39,7 @@ fn :: summed Int Int => Int
 
 fn :: main => ()
       main =
-        p = moved (moved (moved (moved (Pos 0 0) 1) 2) 2) 5
+        p = (moved (moved (moved (Pos 0 0) 1) 2) 2) -> moved _ 5
         a, b = turned (turned (turned (0, 4) 3) 2) 9
         echo "{pos_x p} {pos_y p + a - a + 2}"
         echo "{area (grown (grown (Dot 1) 4) 4) - 27} {b - b}"

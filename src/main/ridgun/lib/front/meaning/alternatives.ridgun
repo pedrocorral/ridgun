@@ -188,7 +188,8 @@ fn :: all alternative picks [String] [String] [AlternativeShape] [[ClausePick]] 
 -- For each alternative, what each parameter becomes; Nothing when the alternatives must stay alternatives.
 fn :: alternative clause picks [String] [String] [AlternativeShape] => Maybe [[ClausePick]]
       alternative clause picks params elems alternatives =
-        | (elems are params (name set of params MapEmpty) elems MapEmpty) and (last alternative takes all alternatives) => all alternative picks params elems alternatives []
+        | (elems are params (name set of params MapEmpty) elems MapEmpty) and (last alternative takes all alternatives) =>
+          all alternative picks params elems alternatives []
         | otherwise => Nothing
 
 -- The clauses as they are written by hand; Nothing when the alternatives cannot be written so.

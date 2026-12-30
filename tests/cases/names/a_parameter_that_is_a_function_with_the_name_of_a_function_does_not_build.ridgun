@@ -1,0 +1,28 @@
+-- @tests TS-COMP-005
+-- aspect: errors
+-- case: a parameter that is itself a function has the name of a function of the program: each place that binds it is said, and no reader has to ask which of the two a call means
+-- source: FR-COMP-050
+-- expect-build-error: main.ridgun:16:9: 'g' is already a function: give the variable another name
+-- expect-build-error: main.ridgun:19:13: 'double' is already a function: give the variable another name
+-- expect-build-error: main.ridgun:22:13: 'double' is already a function: give the variable another name
+
+fn :: g Int => Int
+      g x =  x + 100
+
+fn :: double Int => Int
+      double x =  x * 2
+
+fn :: h (Int => Int) => Int
+      h g =  g 1
+
+fn :: apply (Int => Int) Int => Int
+      apply double n =  double n
+
+fn :: piped (Int => Int) Int => Int
+      piped double n =  n -> double
+
+fn :: main => ()
+      main =
+        echo (h (x => x * 2))
+        echo (apply (x => x + 1) 5)
+        echo (piped (x => x + 4) 3)

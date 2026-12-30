@@ -82,17 +82,17 @@ type BlocksSeen = bsn_from: KeyMap MPlace BlockFrom, bsn_next: Int
 
 -- Where each block a function names came from: its parameters before its first statement.
 fn :: block origins MFn => KeyMap MPlace BlockFrom
-      block origins f =  bsn_from (blocks noted (came noted (BlocksSeen MapEmpty 0) (mfn_params f)) (mfn_body f))
+      block origins f =  (blocks noted (came noted (BlocksSeen MapEmpty 0) (mfn_params f)) (mfn_body f)) -> bsn_from _
 
 -- One walk of the statements, each with the number it runs at.
 fn :: blocks noted BlocksSeen MBody => BlocksSeen
       blocks noted s b =  b ->
-        | Let q t r rest => blocks noted (block noted (given noted s (rhs handed r)) q t (makes block r)) rest
+        | Let q t r rest => (block noted (given noted s (rhs handed r)) q t (makes block r)) -> blocks noted _ rest
         | Join _ ps code rest => blocks noted (came noted (blocks noted s rest) ps) code
         | Switch _ cases other => (maybe list other) fold (acc x => blocks noted acc x) (cases fold (acc c => blocks noted acc (mcase_body c)) s)
         | Jump _ xs => given noted s xs
         | Ret a => given noted s [a]
-        | TailCall c xs => given noted s ((callee atoms c) :: xs)
+        | TailCall (MCall c xs _) => given noted s ((callee atoms c) :: xs)
         | Stop _ => s
 
 -- The value of the statement at hand put at its place. A word is no block, and is not noted.

@@ -5,7 +5,7 @@
 -- neither only computes its result (FR-COMP-040 point 1). The marks start from the columns of the
 -- registry (acts, may wait), a write to a `mut` field or a tensor in place, a call of a value the
 -- function was given, and `idem`; they grow by the marks of what a function calls or takes as a
--- value. And the check those marks serve first: a line whose value nothing uses must do something
+-- value. With them goes what a function touches of what its caller gives it (front/check/reaching). And the check those marks serve first: a line whose value nothing uses must do something
 -- (FR-COMP-040 point 2).
 -- @implements FR-COMP-040
 -- ============================================================
@@ -23,14 +23,67 @@ import common.builtins
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.types
+import front.meaning.signing
 import front.check.typed
 import front.check.deeds
+import front.check.reaching
 
 -- ── The facts for the program ──
-fn :: program facts Rows [TFn] => Facts
-      program facts r fs =
+-- `asks`: what the `||` lines of a function ask of the functions it is given (front/check/meetings).
+fn :: program facts Rows Signed (TouchEnv => [Demand]) [TFn] => Facts
+      program facts r sd asks fs =
         g = program graph r fs
-        settle over (components (list len fs) (edges read (list len fs) (k => calls of g k))) (Facts MapEmpty) with (k t => mark function g k t) by (t nodes => component count g t nodes)
+        edges = edges read (list len fs) (k => calls of g k)
+        all = components (list len fs) edges
+        begun = facts begun r sd fs
+        marked = settle over all edges begun with (k t => mark function g k t) by (t nodes => component size g t nodes (x m => set size x m))
+        asked = asked deeds g edges begun
+        some = all filter (part => list any part (k => key map has asked k))
+        settle over some edges (begun deeds g marked asked) with (k t => deed marked g asks k t) by (t nodes => component size g t nodes (x s => deed size (deed for x s)))
+
+-- ── The functions whose deeds are worked out (05, the refusals of a `||` line) ──
+-- A line asks what the functions called in its function do. And where the lines of a function ask something of the functions it is given, those
+-- who call it are asked what they give, and so on from one that gives on a function of its own. From all these, everything they reach.
+fn :: asked deeds CallGraph (KeyMap Int [Int]) Facts => KeyMap Int ()
+      asked deeds g edges t =
+        lined = ((key map pairs (cg_fns g)) filter (kf => holds lines (second of pair kf))) map (kf => first of pair kf)
+        above = edges turned edges
+        | lined == [] => MapEmpty
+        | otherwise =>
+          askers = nodes led lined (k => givers of g above t k)
+          (nodes led askers (k => key map group edges k)) fold (m k => key map put m k ()) MapEmpty
+
+-- Everything some nodes lead to, themselves among it.
+fn :: nodes led [Int] (Int => [Int]) => [Int]
+      nodes led roots next =  closure from roots (k => k) (number order) (_ k => k) next
+
+-- Who calls a function that is given functions: what its lines ask is asked of what they give.
+fn :: givers of CallGraph (KeyMap Int [Int]) Facts Int => [Int]
+      givers of g above t k =  (key map find (cg_fns g) k) ->
+        | Some f and list any (tfn_params f) (l => (local type of f (local number l)) -> holds function t _) => key map group above k
+        | otherwise => []
+
+fn :: holds lines TFn => Bool
+      holds lines f =  any site (tfn_body f) (e => is line group e)
+
+fn :: is line group TExpr => Bool
+      is line group e =  (tx_is e) ->
+        | TEPar _ _ => True
+        | otherwise => False
+
+-- The facts with nothing found yet of what each function asked does, so that a call of one is told from a call of a row.
+fn :: begun deeds CallGraph Facts (KeyMap Int ()) => Facts
+      begun deeds g t asked =
+        named = flat ((key map pairs asked) map (ku => maybe list (key map find (cg_fns g) (first of pair ku))))
+        t with facts_deeds = named fold (m f => key map put m (sym number (tfn_sym f)) no deed) MapEmpty
+
+-- The deed of the function at place k: what its body does, joined with what it had.
+fn :: deed marked CallGraph (TouchEnv => [Demand]) Int Facts => Facts
+      deed marked g asks k t =  (key map find (cg_fns g) k) ->
+        | Some f =>
+          known = (touch env (cg_rows g) t f) -> deed read asks -> both deeds _ (deed for t (tfn_sym f))
+          t with facts_deeds = key map put (facts_deeds t) (sym number (tfn_sym f)) known
+        | Nothing => t
 
 -- ── Where the step of an agent may run (06: the mark `waits` of the step decides it) ──
 -- For each node of f that makes an agent, whether its step may wait: the marks of the nodes of the
@@ -60,31 +113,41 @@ fn :: node waits put (KeyMap Int Bool) (Int, Bool) => KeyMap Int Bool
 fn :: value marks CallGraph Facts TExpr => Marks
       value marks g t e =  (t sites e (x => node marks g t x)) fold (acc m => joined acc m) no marks
 
--- How many marks are set for the functions of one component, by their places in the call graph: the
+-- How much is found of the functions of one component, by their places in the call graph, and by the size of what is found of one: the
 -- measure that ends the settling.
-fn :: component count CallGraph Facts [Int] => Int
-      component count g t nodes =  nodes fold (n k => n + (set count g t k)) 0
+fn :: component size CallGraph Facts [Int] (Facts Sym => Int) => Int
+      component size g t nodes size =  (flat (nodes map (k => maybe list (key map find (cg_fns g) k)))) fold (n f => n + (size t (tfn_sym f))) 0
 
-fn :: set count CallGraph Facts Int => Int
-      set count g t k =  (key map find (cg_fns g) k) ->
-        | Some f => set size (facts for t (tfn_sym f))
-        | Nothing => 0
-
-fn :: set size Marks => Int
-      set size m =  (bit of (mark_acts m)) + (bit of (mark_waits m))
+fn :: set size Facts Sym => Int
+      set size t s =
+        m = facts for t s
+        (bit of (mark_acts m)) + (bit of (mark_waits m))
 
 -- The facts for the function at place k: what its own body does, joined with what it had.
 fn :: mark function CallGraph Int Facts => Facts
       mark function g k t =  (key map find (cg_fns g) k) ->
         | Some f =>
           own = t sites (tfn_body f) (e => node marks g t e)
-          start = Marks (attr_idem (decl attrs (cg_rows g) (tfn_sym f))) False
+          start = (attr_idem (decl attrs (cg_rows g) (tfn_sym f))) -> bare marks _ False
           s = sym number (tfn_sym f)
-          Facts (key map put (facts_of t) s (own fold (acc m => joined acc m) (joined start (facts for t (tfn_sym f)))))
+          known = joined start (facts for t (tfn_sym f))
+          t with facts_of = key map put (facts_of t) s (own fold (acc m => joined acc m) known)
         | Nothing => t
 
 fn :: joined Marks Marks => Marks
       joined a b =  Marks ((mark_acts a) or (mark_acts b)) ((mark_waits a) or (mark_waits b))
+
+fn :: both deeds Deed Deed => Deed
+      both deeds a b =
+        asks = (dee_asks b) fold (acc d => put once acc d) (dee_asks a)
+        Deed (touch joined (dee_touch a) (dee_touch b)) (holding joined (dee_gives a) (dee_gives b)) asks
+
+-- What a function touches, what its value holds and what it asks of the functions given, as its caller sees them.
+fn :: deed read TouchEnv (TouchEnv => [Demand]) => Deed
+      deed read env asks =
+        body = tfn_body (ten_fn env)
+        done = touch over (t sites body (e => [e])) (e => node touch env e)
+        Deed (seen outside done) (held outside (holding of env body)) (asks env)
 
 -- What one node of a body does by itself. A function value the build does not know (a call of a
 -- value, a local that holds a function) may act and may wait: the build proves a function does not
@@ -93,10 +156,10 @@ fn :: node marks CallGraph Facts TExpr => [Marks]
       node marks g t e =  (tx_is e) ->
         | TECall s _ _ => [call marks g t s]
         | TERef s _ => [taken marks g t s]
-        | TEApply _ _ => [Marks True True]
-        | TELocal _ => [Marks (is function (tx_ty e)) (is function (tx_ty e))]
-        | TEFieldSet _ _ _ => [Marks True False]
-        | TEWrite _ _ _ => [Marks True False]
+        | TEApply _ _ => [bare marks True True]
+        | TELocal _ => [bare marks (is function (tx_ty e)) (is function (tx_ty e))]
+        | TEFieldSet _ _ _ => [bare marks True False]
+        | TEWrite _ _ _ => [bare marks True False]
         | TELit _ => []
         | TELambda _ _ => []
         | TELet _ _ _ => []
@@ -126,15 +189,15 @@ fn :: node marks CallGraph Facts TExpr => [Marks]
 -- A call: of a function of the program, its marks; of a row of the registry, its columns.
 fn :: call marks CallGraph Facts Sym => Marks
       call marks g t s =  (decl at (cg_rows g) s) ->
-        | Some d and (key map has (cg_at g) (sym number s)) => Marks (mark_acts (facts for t s) or attr_idem (decl_attrs d)) (mark_waits (facts for t s))
-        | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => Marks (does_acts (bi_does b)) (does_waits (bi_does b))
+        | Some d and (key map has (cg_at g) (sym number s)) => bare marks (mark_acts (facts for t s) or attr_idem (decl_attrs d)) (mark_waits (facts for t s))
+        | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => bare marks (does_acts (bi_does b)) (does_waits (bi_does b))
         | Some _ => no marks
         | Nothing => no marks
 
 -- A function taken as a value: it may be called where it goes, so its own marks count.
 fn :: taken marks CallGraph Facts Sym => Marks
       taken marks g t s =
-        | key map has (cg_at g) (sym number s) => Marks (mark_acts (facts for t s)) (mark_waits (facts for t s))
+        | key map has (cg_at g) (sym number s) => bare marks (mark_acts (facts for t s)) (mark_waits (facts for t s))
         | otherwise => no marks
 
 -- ── A line whose value nothing uses (FR-COMP-040 point 2) ──
@@ -181,10 +244,12 @@ fn :: as dropped TExpr => [TExpr]
 
 fn :: idle line Rows Facts String (Maybe Sym) TExpr => [Diag]
       idle line r t holder k l =
-        | list any (t sites l (e => acts here r t e)) (b => b) => []
+        | any site l (e => acts here r t e) => []
         | (tx_ty l) == TError => []
         | (tx_ty l) == TTuple [] => []
-        | otherwise => [error at ErrType (tx_at l) holder "{line said r k l} gives a value that nothing uses, and does nothing else (it prints, writes, sends and changes nothing): use the value (`echo`, a name), or delete the line"]
+        | otherwise =>
+          nothing = "{line said r k l} gives a value that nothing uses, and does nothing else (it prints, writes, sends and changes nothing): "
+          [error at ErrType (tx_at l) holder (nothing + "use the value (`echo`, a name), or delete the line")]
 
 -- ── A line that leaves a value which tells what failed (FR-COMP-014 point 4) ──
 -- A line, the last or not, with no `-> ()` after it, whose value is of a type the registry says a line does not leave with
@@ -221,14 +286,15 @@ fn :: under let go TExpr => [TExpr]
 fn :: untold line Rows Facts (Type => String) String (Maybe Sym) TExpr => [Diag]
       untold line r t said holder k l =  (told ctors r (tx_ty l)) ->
         | [] => []
-        | cs and list any (t sites l (e => acts here r t e)) (b => b) => [error at ErrType (tx_at l) holder (untold text (line said r k l) (said (tx_ty l)) cs)]
+        | cs and any site l (e => acts here r t e) => [((untold text (line said r k l) (said (tx_ty l)) cs) -> error at ErrType (tx_at l) holder _)]
         | otherwise => []
 
 -- What it says: the call, the type, and the two ways to write the line.
 fn :: untold text String String [String] => String
       untold text line ty cs =
         ways = str join (cs map (c => "`{c}`")) " and "
-        "{line} gives a value of `{ty}` that nothing uses, and it may say that the call failed: read it by alternatives on {ways}, or write `-> ()` after the call to leave it"
+        unused = "{line} gives a value of `{ty}` that nothing uses, and it may say that the call failed: "
+        unused + "read it by alternatives on {ways}, or write `-> ()` after the call to leave it"
 
 -- The constructors of a type whose value a line does not leave with no word, each once; none for any other type. The value of a
 -- group of `||` lines is a tuple, one part for each line, and to leave it is to leave each part.

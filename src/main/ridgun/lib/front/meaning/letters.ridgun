@@ -56,23 +56,27 @@ fn :: reads held (Choice (Maybe Local)) String Locals => Choice (Maybe Local, Lo
       reads held (IfHeld h ls a b) w locals =  IfHeld h ls (reads held a w (held named h locals w ls)) (reads held b w locals)
 
 -- An axis written after `arg`: kept, it is given to the function; a value fixes it, and is said.
-fn :: given axis Span NAxis => Out Saying NAxis
+fn :: given axis Span (NAxis Given) => Out Saying (NAxis Given)
       given axis w (AxisKept _ g) =  plain (AxisKept (ArgumentAt w) g)
       given axis w (AxisNamed _ e) =  given axis w (AxisAt e)
-      given axis w (AxisAt e) =  says [error at ErrSyntax w "" "`arg` stands before a range or the whole dimension, which the function of a map takes: `m_(, arg) map f` (FR-COMP-010 point 3)"] (AxisAt e)
+      given axis w (AxisAt e) =
+        takes = "`arg` stands before a range or the whole dimension, which the function of a map takes: "
+        says [error at ErrSyntax w "" (takes + "`m_(, arg) map f` (FR-COMP-010 point 3)")] (AxisAt e)
 
 -- The left side of `i=a..b`: one letter of an axis alone; any other is said at it.
 fn :: bound letter SExpr => Out Saying (Maybe Int)
       bound letter l =  (letter of word (lone spelled l)) ->
         | Some k => plain (Some k)
-        | Nothing => says [error at ErrSyntax (sx_at l) "" "the left side of `=` in a place of a subscript is one letter, the letter of its axis: `m_(i=a..b, k)`, `a_(i, j=j)` (FR-COMP-010 point 2)"] Nothing
+        | Nothing =>
+          axis = "the left side of `=` in a place of a subscript is one letter, the letter of its axis: "
+          says [error at ErrSyntax (sx_at l) "" (axis + "`m_(i=a..b, k)`, `a_(i, j=j)` (FR-COMP-010 point 2)")] Nothing
 
 fn :: letter of word (Maybe String) => Maybe Int
       letter of word (Some w) =  letter number w
       letter of word Nothing =  Nothing
 
 -- The axis a letter names in a subscript.
-fn :: letter axis String Span => Out Saying NAxis
+fn :: letter axis String Span => Out Saying (NAxis Given)
       letter axis l at =  (letter number l) ->
         | Some k => plain (AxisKept (RunsAs k) Nothing)
         | Nothing => says [ice "reader" at "a letter of a subscript that is no letter of an axis"] (AxisKept GoesAlong Nothing)

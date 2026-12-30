@@ -36,14 +36,12 @@ type LoopsTaken = ap_fn: LFn, ap_loops: [LFn]
 type LoopFacts = lf_elems: Bool, lf_loop: Bool, lf_reach: Maybe Int, lf_returns: Bool, lf_lanes: Bool
 
 -- The walk that takes loops out: the functions of the loops, the words of the widest call, the
--- number of the next statement met (as the verifier numbers them), the slots set before each that holds
--- others (`ls_before`), the depth of the list it is in, the depth of the statement that binds each label
+-- slots set before each statement that holds others, by its place (`ls_before`), the depth of the list it is in, the depth of the statement that binds each label
 -- around it, and what it knows of the statements met so far in that list. The statements made are
 -- not in it: they go with it, apart, so that each is put after those before it in place.
 type Taking =
   tk_loops: [LFn]
   tk_words: Int
-  tk_count: Int
   tk_before: KeyMap Int (KeyMap Int ())
   tk_depth: Int
   tk_labels: KeyMap Int Int
@@ -51,9 +49,11 @@ type Taking =
 
 fn :: loops apart LFn => LoopsTaken
       loops apart f =
-        seen = stmts seen (LScope f (e => Nothing) False MapEmpty MapEmpty) (seen from (params set f)) (lfn_body f)
-        body, done = stmts apart f (Taking [] 0 0 (ls_before seen) 0 MapEmpty (loop facts none)) (lfn_body f)
-        LoopsTaken (LFn (lfn_name f) (lfn_params f) ((lfn_slots f) + 1) (lfn_ptrs f) (lfn_lanes f) ((frame set f done) :: body) (lfn_gives f) (lfn_kinds f) (lfn_homes f)) (tk_loops done)
+        ps = l placed (lfn_body f)
+        seen = stmts seen (LScope f (e => Nothing) False MapEmpty MapEmpty) (seen from (params set f)) ps
+        body, done = stmts apart f (Taking [] 0 (ls_before seen) 0 MapEmpty (loop facts none)) ps
+        taken = f with lfn_slots = (lfn_slots f) + 1, lfn_body = (frame set f done) :: body
+        LoopsTaken taken (tk_loops done)
 
 -- The block of words the calls of the loops taken out hand their slots through, in the slot after
 -- those of the function, set at its start: one block for every call, as wide as the widest.
@@ -64,32 +64,36 @@ fn :: frame set LFn Taking => [LStmt]
 
 -- The statements of a list with the loops taken out of them, in their order, and the walk after
 -- them, which knows of this list alone.
-fn :: stmts apart LFn Taking [LStmt] => [LStmt] Taking
-      stmts apart f from ss =  ss fold (acc s => stmt apart f acc s) ([], from with tk_facts = (loop facts none))
+fn :: stmts apart LFn Taking [Placed] => [LStmt] Taking
+      stmts apart f from ps =  ps fold (acc p => stmt apart f acc p) ([], from with tk_facts = (loop facts none))
 
 -- A statement met: one that holds no statements is put after those made, with what it is; one that
 -- holds them has its insides walked one level deeper, then is settled (`statement settled`).
-fn :: stmt apart LFn ([LStmt], Taking) LStmt => [LStmt] Taking
-      stmt apart f (done, tk) s =
-        met = (tk with tk_count = (tk_count tk) + 1) with tk_depth = (tk_depth tk) + 1
+fn :: stmt apart LFn ([LStmt], Taking) Placed => [LStmt] Taking
+      stmt apart f (done, tk) p =
+        s = pl_stmt p
+        met = tk with tk_depth = (tk_depth tk) + 1
         s ->
-          | Aside ss =>
-            inner, after = stmts apart f met ss
-            statement settled f done tk after s (Aside inner) (tk_facts after)
-          | Block (LLabel l) ss =>
-            inner, after = stmts apart f (met with tk_labels = key map put (tk_labels tk) l (tk_depth tk)) ss
-            statement settled f done tk after s (Block (LLabel l) inner) (tk_facts after)
-          | Repeat (LLabel l) ss =>
-            inner, after = stmts apart f (met with tk_labels = key map put (tk_labels tk) l (tk_depth tk)) ss
-            statement settled f done tk after s (Repeat (LLabel l) inner) (loop facts repeated (tk_facts after))
-          | If c yes no =>
-            first, mid = stmts apart f met yes
-            other, after = stmts apart f mid no
-            statement settled f done tk after s (If c first other) (loop facts joined (loop facts joined (tk_facts mid) (tk_facts after)) (loop facts of (lfn_lanes f) tk s))
-          | SetOr k o a b rest =>
-            inner, after = stmts apart f met rest
-            statement settled f done tk after s (SetOr k o a b inner) (loop facts joined (tk_facts after) (loop facts of (lfn_lanes f) tk s))
-          | otherwise => (done :: [s], (tk with tk_count = (tk_count tk) + 1) with tk_facts = loop facts joined (tk_facts tk) (loop facts of (lfn_lanes f) tk s))
+          | Aside _ =>
+            inner, after = stmts apart f met (stmts inside p)
+            statement settled f done tk after p (Aside inner) (tk_facts after)
+          | Block (LLabel l) _ =>
+            inner, after = stmts apart f (met with tk_labels = key map put (tk_labels tk) l (tk_depth tk)) (stmts inside p)
+            statement settled f done tk after p (Block (LLabel l) inner) (tk_facts after)
+          | Repeat (LLabel l) _ =>
+            inner, after = stmts apart f (met with tk_labels = key map put (tk_labels tk) l (tk_depth tk)) (stmts inside p)
+            statement settled f done tk after p (Repeat (LLabel l) inner) (loop facts repeated (tk_facts after))
+          | If c _ _ =>
+            first, mid = stmts apart f met (yes inside p)
+            other, after = stmts apart f mid (no inside p)
+            both = loop facts joined (tk_facts mid) (tk_facts after)
+            (loop facts joined both (loop facts of (lfn_lanes f) tk s)) -> statement settled f done tk after p (If c first other) _
+          | SetOr k o a b _ =>
+            inner, after = stmts apart f met (stmts inside p)
+            (loop facts joined (tk_facts after) (loop facts of (lfn_lanes f) tk s)) -> statement settled f done tk after p (SetOr k o a b inner) _
+          | otherwise =>
+            told = loop facts joined (tk_facts tk) (loop facts of (lfn_lanes f) tk s)
+            (done :: [s], tk with tk_facts = told)
 
 -- A statement whose insides are done (`tk` the walk before it, `after` the walk after its insides,
 -- with the loops taken out of them, `made` the statement with them, `own` what the walk knows of
@@ -97,19 +101,20 @@ fn :: stmt apart LFn ([LStmt], Taking) LStmt => [LStmt] Taking
 -- alone`), the statement as written is taken out whole, the loops inside it with it, and is a call
 -- that writes no element. The function of a loop has a version for each level, so a loop inside it
 -- has them too: taken out again it would be a call at each turn, and a call it holds would hand
--- over the block of words of the caller, a slot the function of the loop does not have. Both walks
--- number the statements in one order, so one with no number of the verifier is a fault of stage 9,
--- said by the verifier of L.
-fn :: statement settled LFn [LStmt] Taking Taking LStmt LStmt LoopFacts => [LStmt] Taking
+-- over the block of words of the caller, a slot the function of the loop does not have. The walk of the
+-- verifier noted the slots set before it at the place it has here, since both are given the same `Placed`.
+fn :: statement settled LFn [LStmt] Taking Taking Placed LStmt LoopFacts => [LStmt] Taking
       statement settled f done tk after whole made own =
-        onward = Taking (tk_loops after) (tk_words after) (tk_count after) (tk_before tk) (tk_depth tk) (tk_labels tk) (loop facts joined (tk_facts tk) own)
-        (lf_loop own and loop stands alone (tk_depth tk) own, key map find (tk_before tk) (tk_count tk)) ->
-          | (True, Some before) =>
-            k = list len (tk_loops tk)
-            ways = slots handed f whole before
-            (done :: (loop call f k ways), Taking ((tk_loops tk) :: [loop fn f k ways whole]) (greater of (tk_words tk) (list len (block places ways))) (tk_count after) (tk_before tk) (tk_depth tk) (tk_labels tk) (loop facts joined (tk_facts tk) ((own with lf_elems = False) with lf_loop = False)))
-          | (True, Nothing) => (done :: [Fault "a statement that holds a loop has no number of the walk of the verifier"], onward)
-          | otherwise => (done :: [made], onward)
+        | lf_loop own and loop stands alone (tk_depth tk) own =>
+          k = list len (tk_loops tk)
+          ways = slots handed f whole (key map table (tk_before tk) (pl_at whole))
+          words = greater of (tk_words tk) (list len (block places ways))
+          facts = loop facts joined (tk_facts tk) (own with lf_elems = False, lf_loop = False)
+          loops = (tk_loops tk) :: [loop fn f k ways (pl_stmt whole)]
+          (done :: (loop call f k ways), tk with tk_loops = loops, tk_words = words, tk_facts = facts)
+        | otherwise =>
+          facts = loop facts joined (tk_facts tk) own
+          (done :: [made], tk with tk_loops = tk_loops after, tk_words = tk_words after, tk_facts = facts)
 
 -- Whether a statement of depth d can run as a function of its own, by what the walk knows of it: it
 -- returns from nothing, every label it leaves or goes back to is bound by it or by a statement
@@ -129,7 +134,10 @@ fn :: loop facts none => LoopFacts
 -- function (a return, or a label no statement around it binds, which leaves every statement as a
 -- return does), and whether a slot it reads or sets holds lanes.
 fn :: loop facts of (KeyMap Int (MElem, Int)) Taking LStmt => LoopFacts
-      loop facts of lz tk s =  LoopFacts (list len (elem site s) > 0) False (loop label reach tk s) ((list len (return site s) > 0) or (loop label unbound tk s)) (list any (stmt slots s) (k => key map has lz k))
+      loop facts of lz tk s =
+        returns = (list len (return site s) > 0) or (loop label unbound tk s)
+        lanes = list any (stmt slots s) (k => key map has lz k)
+        LoopFacts (list len (elem site s) > 0) False (loop label reach tk s) returns lanes
 
 -- The depth of the statement that binds the label a statement leaves or goes back to; none for any
 -- other statement and for a label nothing binds.
@@ -147,7 +155,9 @@ fn :: loop label unbound Taking LStmt => Bool
 
 -- What the walk knows of two lists met one after the other, or of the two arms of an `If`.
 fn :: loop facts joined LoopFacts LoopFacts => LoopFacts
-      loop facts joined a b =  LoopFacts (lf_elems a or lf_elems b) (lf_loop a or lf_loop b) (loop reach least (lf_reach a) (lf_reach b)) (lf_returns a or lf_returns b) (lf_lanes a or lf_lanes b)
+      loop facts joined a b =
+        reach = loop reach least (lf_reach a) (lf_reach b)
+        LoopFacts (lf_elems a or lf_elems b) (lf_loop a or lf_loop b) reach (lf_returns a or lf_returns b) (lf_lanes a or lf_lanes b)
 
 fn :: loop reach least (Maybe Int) (Maybe Int) => Maybe Int
       loop reach least Nothing b =  b
@@ -192,18 +202,18 @@ fn :: return site LStmt => [Bool]
 -- statement after it reads (the verifier holds the function to that).
 type LoopWays = hd_in: KeyMap Int (), hd_out: KeyMap Int ()
 
-fn :: slots handed LFn LStmt (KeyMap Int ()) => LoopWays
-      slots handed f s before =
+fn :: slots handed LFn Placed (KeyMap Int ()) => LoopWays
+      slots handed f p before =
         sc = LScope f (e => Nothing) False MapEmpty MapEmpty
-        sets = (l sites [s] (x => stmt sets x)) fold (acc k => key map put acc k ()) MapEmpty
-        needed = ls_unset (stmts seen sc (seen from MapEmpty) [s])
+        sets = l folded [p] MapEmpty (acc x => (stmt sets (pl_stmt x)) fold (a k => key map put a k ()) acc)
+        needed = ls_unset (stmts seen sc (seen from MapEmpty) [p])
         ins = added onto needed (both set sets before)
-        after = stmts seen sc (seen from ins) [s]
+        after = stmts seen sc (seen from ins) [p]
         LoopWays ins (both set (sph_set (ls_path after)) sets)
 
 -- The places of the block of words of a call of a loop: every slot handed in or out, in order.
 fn :: block places LoopWays => [(Int, Int)]
-      block places ways =  with places ((key map pairs (added onto (hd_in ways) (hd_out ways))) map (kb => first of pair kb))
+      block places ways =  ((key map pairs (added onto (hd_in ways) (hd_out ways))) map (kb => first of pair kb)) -> with places _
 
 -- In the caller: the slots handed in written into the block of words (its address in the slot after
 -- the others), the call of the loop, the slots handed out read back.
@@ -211,16 +221,24 @@ fn :: loop call LFn Int LoopWays => [LStmt]
       loop call f k ways =
         io = lfn_slots f
         held = block places ways
-        ((held filter (p => key map has (hd_in ways) (place item p))) map (p => Store (LAddr (FromSlot io) ((place index p) * word bytes)) (FromSlot (place item p)))) :: [CallFn (LoopIn (lfn_name f) k) [FromSlot io] Nothing] :: ((held filter (p => key map has (hd_out ways) (place item p))) map (p => Set (place item p) (Load (Changing EveryValue) (LAddr (FromSlot io) ((place index p) * word bytes)))))
+        at = (p => LAddr (FromSlot io) ((place index p) * word bytes))
+        puts = (held filter (p => key map has (hd_in ways) (place item p))) map (p => Store (at p) (FromSlot (place item p)))
+        gone = held filter (p => key map has (hd_out ways) (place item p))
+        gets = gone map (p => Set (place item p) (Load (Changing EveryValue) (at p)))
+        puts :: [CallFn (LoopIn (lfn_name f) k) [FromSlot io] Nothing] :: gets
 
 -- The function of loop k: the block in its slot 0, each slot of the caller one higher; it reads the
 -- slots handed in and writes back those handed out.
 fn :: loop fn LFn Int LoopWays LStmt => LFn
       loop fn f k ways s =
         held = block places ways
-        reads = (held filter (p => key map has (hd_in ways) (place item p))) map (p => Set ((place item p) + 1) (Load (Changing EveryValue) (LAddr (FromSlot 0) ((place index p) * word bytes))))
-        writes = (held filter (p => key map has (hd_out ways) (place item p))) map (p => Store (LAddr (FromSlot 0) ((place index p) * word bytes)) (FromSlot ((place item p) + 1)))
-        LFn (LoopIn (lfn_name f) k) 1 ((lfn_slots f) + 1) MapEmpty MapEmpty (reads :: [stmt renamed s (SlotsOn 1)] :: writes :: [Return (Imm unit word)]) Nothing [] []
+        at = (p => LAddr (FromSlot 0) ((place index p) * word bytes))
+        given = held filter (p => key map has (hd_in ways) (place item p))
+        reads = given map (p => Set ((place item p) + 1) (Load (Changing EveryValue) (at p)))
+        gone = held filter (p => key map has (hd_out ways) (place item p))
+        writes = gone map (p => Store (at p) (FromSlot ((place item p) + 1)))
+        body = reads :: [stmt renamed s (SlotsOn 1)] :: writes :: [Return (Imm unit word)]
+        LFn (LoopIn (lfn_name f) k) 1 ((lfn_slots f) + 1) MapEmpty MapEmpty body Nothing [] (lfn_set f) []
 
 -- A function of L and, when it holds a loop over elements, the functions a back end makes of it by
 -- taking its loops apart (`loops apart`): the verifier reads each, so a function of a loop that

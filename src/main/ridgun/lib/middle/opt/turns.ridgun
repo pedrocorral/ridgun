@@ -43,23 +43,24 @@ type LineKind = ForEachRow | OpensOperation | KeepsOneRow
 -- A round written as turns, and what its entry must have asked for them (16 R19): that each number that moves is a word, and that a
 -- tensor written and another the round names are two blocks (`blocks asked`). The turn is written with sums of 64 bits, the way left and the places of its last row, and
 -- only of words are they what they stand for: of a number near the end of 64 bits the place of the
--- last row comes out below 0, and below every size.
-type TurnMade = tn_fn: MFn, tn_asked: [Known]
+-- last row comes out below 0, and below every size. And the program with each copy for g rows the turns call.
+type TurnMade = tn_fn: MFn, tn_asked: [Known], tn_program: MProgram
 
 -- ── The rounds of the program ──
 
--- Each round of a version through `turn of`, then the copies for g rows its turns call.
+-- Each round of a version through `turn of`.
 fn :: wide turns MProgram RTarget => MProgram
       wide turns p tg =
         choosers = choices reached p
-        turned = (fns of p) fold (acc f => turn of acc choosers tg f) p
-        rows copies wanted turned choosers tg (flat ((fns of turned) map (f => rows wanted in turned (mfn_body f))))
+        (fns of p) fold (acc f => turn of acc choosers tg f) p
 
 -- A round of a version written as a turn of several rows when it is one; any other function as it
 -- is. A round already so written has its round of one row, and is not written again.
 fn :: turn of MProgram (KeyMap Int ()) RTarget MFn => MProgram
-      turn of p choosers tg f =  (set written for (mfn_name f), number of p (mfn_name f)) ->
-        | (Some fs, Some k) and not (row round name (mfn_name f)) and (list len (named fn p (RowOf (mfn_name f)))) == 0 => turn kept p k f (round widened (Widening p choosers tg fs (widest by p fs (mfn_body f)) (free site f) MapEmpty MapEmpty []) f)
+      turn of p choosers tg f =  (mfn_set f, number of p (mfn_name f)) ->
+        | (Some fs, Some k) and not (row round name (mfn_name f)) and (list len (named fn p (RowOf (mfn_name f)))) == 0 =>
+          w = Widening p choosers tg fs (widest by p fs (mfn_body f)) (free site f) MapEmpty MapEmpty []
+          turn kept p k f (round widened w f)
         | otherwise => p
 
 fn :: row round name MName => Bool
@@ -73,7 +74,7 @@ fn :: row round name MName => Bool
 -- turn.
 fn :: turn kept MProgram Int MFn (Maybe TurnMade) => MProgram
       turn kept p k f w =  w ->
-        | Some made and (entry asked all f (tn_asked made)) => with fn (body replaced p k (tn_fn made)) (one row round f)
+        | Some made and (entry asked all f (tn_asked made)) => with fn (body replaced (tn_program made) k (tn_fn made)) (one row round f)
         | otherwise => p
 
 -- Whether the entry of the round asked each of these facts.
@@ -136,10 +137,12 @@ fn :: groups alive Widening [TurnLine] [(MPlace, MType)] [MPlace] [MName] => Int
         varying = ls fold (acc l => line varies acc l) (places added places none moving)
         unheld = ls fold (acc l => row in memory acc varying l) places none
         held = (ls filter (l => not (places has unheld (line_place l)))) map (l => (l, called alive w l seen))
-        typed = (held map (lc => (line_place (first of pair lc), line_type (first of pair lc)))) :: (ps map (qt => (place of held qt, second of pair qt)))
+        made = held map (lc => (line_place (first of pair lc), line_type (first of pair lc)))
+        typed = made :: (ps map (qt => (place of held qt, second of pair qt)))
         still = (typed filter (qt => not (places has varying (place of held qt)))) fold (acc qt => acc + (lanes bytes (second of pair qt))) 0
         below = held fold (acc lc => greater of acc (first of pair (second of pair lc))) 0
-        rows = (typed filter (qt => places has varying (place of held qt))) fold (acc qt => put at place acc (place of held qt) (lanes bytes (second of pair qt))) MapEmpty
+        moving = typed filter (qt => places has varying (place of held qt))
+        rows = moving fold (acc qt => put at place acc (place of held qt) (lanes bytes (second of pair qt))) MapEmpty
         (still + below, second of pair ((list reverse held) fold (acc lc => alive before acc rows lc) (RowAlive MapEmpty 0, 0)))
 
 -- With the places of the statements that are a row of a tensor the same in every row, statement l
@@ -155,13 +158,15 @@ fn :: row in memory Places Places TurnLine => Places
 -- statement, and for an operation already being counted.
 fn :: called alive Widening TurnLine [MName] => Int Int
       called alive w l seen =  (line_rhs l) ->
-        | Call (Declared m) _ and not (list contains seen m) => (named fn (wd_program w) m) ->
+        | Call (MCall (Declared m) _ _) and not (list contains seen m) => (named fn (wd_program w) m) ->
           | (v:_) and mfn_operation v => operation alive w (simplify function (wd_program w) v) (seen :: [m])
           | otherwise => (0, 0)
         | otherwise => (0, 0)
 
 fn :: operation alive Widening MFn [MName] => Int Int
-      operation alive w v seen =  groups alive w (first of pair (lines given back v (mfn_body v))) (mfn_params v) (((mfn_params v) filter (qt => not (tensor typed (second of pair qt)))) map (qt => place of held qt)) seen
+      operation alive w v seen =
+        words = ((mfn_params v) filter (qt => not (tensor typed (second of pair qt)))) map (qt => place of held qt)
+        (first of pair (lines given back v (mfn_body v) (back place v))) -> groups alive w _ (mfn_params v) words seen
 
 fn :: tensor typed MType => Bool
       tensor typed t =  t ->
@@ -196,7 +201,7 @@ fn :: alive before (RowAlive, Int) (KeyMap MPlace Int) (TurnLine, (Int, Int)) =>
       alive before (live, most) rows (l, calls) =
         across = group gone live (line_place l)
         prior = (rhs atoms (line_rhs l)) fold (acc x => group asked acc rows x) across
-        (prior, greater of most (greater of ((ral_bytes across) + (second of pair calls)) (greater of (ral_bytes live) (ral_bytes prior))))
+        (prior, ((greater of ((ral_bytes across) + (second of pair calls)) (greater of (ral_bytes live) (ral_bytes prior))) -> greater of most _))
 
 fn :: group asked RowAlive (KeyMap MPlace Int) MAtom => RowAlive
       group asked v rows x =  x ->
@@ -206,13 +211,19 @@ fn :: group asked RowAlive (KeyMap MPlace Int) MAtom => RowAlive
         | otherwise => v
 
 fn :: widest within MProgram [FeatureMask] MName => Int
-      widest within p fs m =  ((variant fns p (operation named m)) filter (v => list any (variant needs v) (ns => needs within ns fs))) fold (acc v => greater of acc (variant groups (mfn_name v))) 1
+      widest within p fs m =
+        (fitting variants p fs m) fold (acc v => greater of acc (variant groups (mfn_name v))) 1
+
+-- The variants of the operation a call of m runs that a processor with set fs has.
+fn :: fitting variants MProgram [FeatureMask] MName => [MFn]
+      fitting variants p fs m =  (variant fns p (operation named m)) filter (v => list any (variant needs v) (ns => needs within ns fs))
 
 -- The variant `by g` of the operation a call of m runs, within set fs, when it has one.
 fn :: wide variant MProgram [FeatureMask] Int MName => Maybe MFn
-      wide variant p fs g m =  ((variant fns p (operation named m)) filter (v => (variant groups (mfn_name v)) == g and list any (variant needs v) (ns => needs within ns fs))) ->
-        | (v:_) => Some v
-        | [] => Nothing
+      wide variant p fs g m =
+        ((fitting variants p fs m) filter (v => (variant groups (mfn_name v)) == g)) ->
+          | (v:_) => Some v
+          | [] => Nothing
 
 -- The operation a call runs one of: the portable definition a variant, or a copy for a set, is of.
 fn :: operation named MName => MName
@@ -260,7 +271,9 @@ type Guard = InSize RowKnown RowKnown | AtLeast RowKnown Int
 type TurnKnown = tk_values: KeyMap MPlace RowKnown, tk_types: KeyMap MPlace MType, tk_guards: [Guard], tk_seen: [MName], tk_known: KeyMap Known ()
 
 fn :: known started MFn [RowStep] => TurnKnown
-      known started f steps =  (zipped (mfn_params f) steps) fold (acc ps => param known acc ps) (TurnKnown MapEmpty MapEmpty [] [mfn_name f] (knowns found (mfn_known f)))
+      known started f steps =
+        none = TurnKnown MapEmpty MapEmpty [] [mfn_name f] (knowns found (mfn_known f))
+        (zipped (mfn_params f) steps) fold (acc ps => param known acc ps) none
 
 fn :: param known TurnKnown ((MPlace, MType), RowStep) => TurnKnown
       param known k ps =
@@ -311,7 +324,9 @@ fn :: line known Widening (TurnKnown, [Bool]) TurnLine => TurnKnown [Bool]
         | (z, stops) => (place learned z l, [stops] :: (second of pair kf))
 
 fn :: place learned TurnKnown TurnLine => TurnKnown
-      place learned k l =  (k with tk_types = put at place (tk_types k) (line_place l) (line_type l)) with tk_values = put at place (tk_values k) (line_place l) (value learned k (line_rhs l))
+      place learned k l =
+        q = line_place l
+        k with tk_types = put at place (tk_types k) q (line_type l), tk_values = put at place (tk_values k) q (value learned k (line_rhs l))
 
 fn :: value learned TurnKnown MRhs => RowKnown
       value learned k r =  r ->
@@ -344,7 +359,7 @@ fn :: stop known Widening TurnKnown MRhs MType => TurnKnown Bool
         | OnLanes LanesWritten (_:_:row:count:_) => row known k row (fact of k count)
         | OnLanes LanesLooked (_:count:g:_) => table known k (fact of k count) g
         | Shape a _ => (k, not (asks nothing of the run a))
-        | Call (Declared m) xs and is operation (wd_program w) m => call known w k m xs
+        | Call (MCall (Declared m) xs _) and is operation (wd_program w) m => call known w k m xs
         | otherwise => (k, not (cannot act r))
 
 -- A row read or written below a count: nothing is asked of it when the entry of the round asked it (`place asked`).
@@ -422,7 +437,8 @@ fn :: body known Widening TurnKnown MFn [MAtom] => TurnKnown Bool
       body known w k v xs =
         start = TurnKnown MapEmpty MapEmpty (tk_guards k) ([mfn_name v] :: (tk_seen k)) MapEmpty
         inner = (zipped (mfn_params v) xs) fold (acc px => argument known k acc px) start
-        (list contains (tk_seen k) (mfn_name v), lines given back v (operations sent (wd_program w) (wd_choosers w) (wd_set w) (mfn_body (simplify function (wd_program w) v)))) ->
+        sent = (mfn_body (simplify function (wd_program w) v)) -> operations sent (wd_program w) (wd_choosers w) (wd_set w) _
+        (list contains (tk_seen k) (mfn_name v), lines given back v sent (back place v)) ->
           | (False, (ls, Ret _)) => (lines known w inner ls) ->
             | (z, flags) => (k with tk_guards = tk_guards z, list any flags (s => s))
           | otherwise => (k, True)
@@ -430,9 +446,14 @@ fn :: body known Widening TurnKnown MFn [MAtom] => TurnKnown Bool
 fn :: argument known TurnKnown TurnKnown ((MPlace, MType), MAtom) => TurnKnown
       argument known outer k px =
         q = place of held (first of pair px)
-        (k with tk_values = put at place (tk_values k) q (fact of outer (second of pair px))) with tk_types = put at place (tk_types k) q (second of pair (first of pair px))
+        t = second of pair (first of pair px)
+        k with tk_values = put at place (tk_values k) q (fact of outer (second of pair px)), tk_types = put at place (tk_types k) q t
 
 -- ── The body of a turn ──
+
+-- What the narrower turns of a round made: their code, the next site, whether one was made, the facts of their rows, and the program with the
+-- copies they call.
+type TurnsBelow = TurnsBelow MBody Int Bool [Known] MProgram
 
 -- The round of turns: a turn of g rows while g are left, then of half that while that many are left,
 -- down to two (`widths halved`); where none is left, or a condition of each does not hold, the round
@@ -441,9 +462,12 @@ fn :: argument known TurnKnown TurnKnown ((MPlace, MType), MAtom) => TurnKnown
 -- of each row of a turn (`rows known`).
 fn :: turn written Widening MFn [TurnLine] [RowStep] RowsLeft [Known] => Maybe TurnMade
       turn written w f ls steps left apart =
-        one = TailCall (Declared (RowOf (mfn_name f))) ((mfn_params f) map (qt => Var (place of held qt)))
-        (list reverse (widths halved (wd_rows w))) fold (acc h => turn of rows (w with wd_rows = h) f ls steps left acc) (one, wd_site w, False, []) ->
-          | (b, _, True, ks) => Some (TurnMade ((f with mfn_body = b) with mfn_known = (mfn_known f) :: ks) (((places moving f steps) map (q => StaysWord q)) :: apart))
+        one = TailCall (newly called (Declared (RowOf (mfn_name f))) ((mfn_params f) map (qt => Var (place of held qt))))
+        begun = TurnsBelow one (wd_site w) False [] (wd_program w)
+        (list reverse (widths halved (wd_rows w))) fold (acc h => turn of rows (w with wd_rows = h) f ls steps left acc) begun ->
+          | TurnsBelow b _ True ks p =>
+            stay = (places moving f steps) map (q => StaysWord q)
+            Some (TurnMade ((f with mfn_body = b) with mfn_known = (mfn_known f) :: ks) (stay :: apart) p)
           | otherwise => Nothing
 
 -- What the entry of a bounded round asked of a number that moves, said of the number of each
@@ -481,17 +505,18 @@ fn :: widths halved Int => [Int]
 -- the code of a join of their own (its label under the site the turn starts at), so each test jumps
 -- to one copy of them; and the facts of its rows (`rows known`). As it was, when the statements have
 -- no form for h rows.
-fn :: turn of rows Widening MFn [TurnLine] [RowStep] RowsLeft (MBody, Int, Bool, [Known]) => MBody Int Bool [Known]
-      turn of rows w f ls steps left (below, s, made, had) =  (lines known w (known started f steps) ls) ->
-        | (k, flags) => (turn rows (rows started (w with wd_site = s) f steps) ls flags) ->
+fn :: turn of rows Widening MFn [TurnLine] [RowStep] RowsLeft TurnsBelow => TurnsBelow
+      turn of rows w f ls steps left (TurnsBelow below s made had p) =  (lines known w (known started f steps) ls) ->
+        | (k, flags) => (turn rows (rows started (w with wd_site = s, wd_program = p) f steps) ls flags) ->
           | Some z =>
-            moved = counters advanced z f steps
-            again = lines body (list reverse (wd_lines moved)) (TailCall (Declared (mfn_name f)) (turn arguments z f steps))
+            moved, going = counters advanced z f steps
+            again = lines body (list reverse (wd_lines moved)) (TailCall (newly called (Declared (mfn_name f)) going))
             guards = list reverse (tk_guards k)
             out = InlinedLabel s (ExitOf (wd_rows w))
-            b = turn asked (wd_rows w) (wd_site moved) left guards again (Jump out [])
-            (Join out [] below b, (wd_site moved) + 2 + (5 * (list len guards)), True, had :: (rows known (mfn_known f) z f steps))
-          | Nothing => (below, s, made, had)
+            b, next = turn asked moved left guards again (Jump out [])
+            facts = had :: (rows known (mfn_known f) z f steps)
+            TurnsBelow (Join out [] below b) next True facts (wd_program moved)
+          | Nothing => TurnsBelow below s made had p
 
 -- The statements of the rows: up to the last that can stop, row after row (`rows kept`), so the run
 -- stops where one row a turn stops, with the same line and nothing written that one row a turn has
@@ -520,8 +545,8 @@ fn :: rows kept Widening [TurnLine] => Widening
 
 fn :: row kept Widening TurnLine Int => Widening
       row kept w l j =
-        v = one row written w l j
-        v with wd_values = put at place (wd_values v) (line_place l) (WordPerRow ((rows so far w (line_place l) j) :: [Var (newest place v (line_place l))]))
+        v, y = one row written w l j
+        v with wd_values = put at place (wd_values v) (line_place l) (WordPerRow ((rows so far w (line_place l) j) :: [Var y]))
 
 fn :: rows so far Widening MPlace Int => [MAtom]
       rows so far w q j =
@@ -537,51 +562,53 @@ fn :: rows valued Widening TurnLine => Widening
 
 -- ── The test of a turn ──
 
--- A test of the turn: the statements it needs, and the truth it asks.
-type TurnAsk = ask_lines: [TurnLine], ask_holds: MAtom
-
 -- The turn: g or more left, then each condition, in the order the statements asked them; each test
 -- leads on when it holds and to `below` (the narrower turns, at last the round of one row, from the
 -- row it is at) when it does not. A condition on values that stay alone (a size against a constant)
--- has no number in it, so `read once` takes it out of the round. Places from site s: two for the
--- count, five for each condition.
-fn :: turn asked Int Int RowsLeft [Guard] MBody MBody => MBody
-      turn asked g s left guards again below =
-        asks = [count ask left g s] :: (flat ((with places guards) map (ig => guard asks g (left_place left) (s + 2 + (5 * (first of pair ig))) (second of pair ig))))
-        (list reverse asks) fold (acc a => lines body (ask_lines a) (Switch (ask_holds a) [MCase (OnBool True) acc] (Some below))) again
+-- has no number in it, so `read once` takes it out of the round. With it, the next free site.
+fn :: turn asked Widening RowsLeft [Guard] MBody MBody => MBody Int
+      turn asked w left guards again below =
+        counted = count ask (asks from (wd_site w) (left_place left)) (wd_rows w) left
+        asked = guards fold (acc gd => guard asks acc (wd_rows w) gd) counted
+        b = (akn_asks asked) fold (acc a => lines body (ask_lines a) (Switch (ask_holds a) [MCase (OnBool True) acc] (Some below))) again
+        (b, akn_next asked)
 
 -- Whether g or more rows are left: the number that moves, taken as far as the last row of the turn, does not pass the one it
 -- goes to. It is the number that moves the way is added to: the entry asked it far enough from the ends of the words for
 -- that (`word margin`), where the difference of two words may be none.
-fn :: count ask RowsLeft Int Int => TurnAsk
-      count ask left g s =
-        d = Inlined s (left_place left)
-        c = Inlined (s + 1) (left_place left)
+fn :: count ask Questions Int RowsLeft => Questions
+      count ask ak g left =
         way = Num (((g - 1) * (left_step left)) + 1 - (left_slack left))
         o, holds = (left_way left) ->
           | RowsUp => (SAdd, OrderLe)
           | RowsDown => (SSub, OrderGe)
-        TurnAsk [TurnLine d WordInt (carried row o [left_moves left, way]), TurnLine c WordBool (carried row (SOrder holds) [Var d, left_goal left])] (Var c)
+        ahead, d = value entered ak WordInt (carried row o [left_moves left, way])
+        order entered ahead holds d (left_goal left)
 
-fn :: guard asks Int MPlace Int Guard => [TurnAsk]
-      guard asks g root s gd =
-        lo = Inlined s root
-        hi = Inlined (s + 1) root
-        n = Inlined (s + 2) root
-        gd ->
-          | InSize x c => [TurnAsk ((index lines g x lo hi) :: (count lines c n) :: [TurnLine (Inlined (s + 3) root) WordBool (carried row (SOrder OrderGe) [number known x lo, Num 0])]) (Var (Inlined (s + 3) root)), TurnAsk [TurnLine (Inlined (s + 4) root) WordBool (carried row (SOrder OrderLt) [index high x lo hi, number known c n])] (Var (Inlined (s + 4) root))]
-          | AtLeast c least => [TurnAsk ((count lines c n) :: [TurnLine (Inlined (s + 3) root) WordBool (carried row (SOrder OrderGe) [number known c n, Num least])]) (Var (Inlined (s + 3) root))]
+-- One condition of the turn: every place of its rows inside the size, the lowest and the highest asked; or a size of so many at least. What
+-- both questions read is made before the first, where `read once` finds it.
+fn :: guard asks Questions Int Guard => Questions
+      guard asks ak g gd =  gd ->
+        | InSize x c =>
+          ended, lo, hi = row ends ak g x
+          sized, n = size atom ended c
+          order entered (order entered sized OrderGe lo (Num 0)) OrderLt hi n
+        | AtLeast c least =>
+          sized, n = size atom ak c
+          order entered sized OrderGe n (Num least)
 
 -- The lowest and the highest place of the rows of the turn: for a number, its first row and its
--- row g − 1, the lower one first.
-fn :: index lines Int RowKnown MPlace MPlace => [TurnLine]
-      index lines g x lo hi =  x ->
+-- row g − 1, the lower one first; for what stays, itself.
+fn :: row ends Questions Int RowKnown => Questions MAtom MAtom
+      row ends ak g x =  x ->
         | KnownCount q o d =>
           ends = (o, o + (d * (g - 1)))
-          [TurnLine lo WordInt (carried row SAdd [Var q, Num (least end ends)]), TurnLine hi WordInt (carried row SAdd [Var q, Num (most end ends)])]
-        | KnownShape a t => [TurnLine lo WordInt (Shape a t)]
-        | KnownAtom _ => []
-        | Unknown => []
+          lower, lo = value entered ak WordInt (carried row SAdd [Var q, Num (least end ends)])
+          both, hi = value entered lower WordInt (carried row SAdd [Var q, Num (most end ends)])
+          (both, lo, hi)
+        | otherwise =>
+          known, a = size atom ak x
+          (known, a, a)
 
 fn :: least end (Int, Int) => Int
       least end ab =
@@ -593,60 +620,49 @@ fn :: most end (Int, Int) => Int
         | (first of pair ab) <= (second of pair ab) => second of pair ab
         | otherwise => first of pair ab
 
-fn :: index high RowKnown MPlace MPlace => MAtom
-      index high x lo hi =  x ->
-        | KnownAtom a => a
-        | KnownShape _ _ => Var lo
-        | otherwise => Var hi
-
-fn :: count lines RowKnown MPlace => [TurnLine]
-      count lines c n =  c ->
-        | KnownShape a t => [TurnLine n WordInt (Shape a t)]
-        | otherwise => []
-
--- The number a row knows, or the place it lies in.
-fn :: number known RowKnown MPlace => MAtom
-      number known c n =  c ->
-        | KnownAtom a => a
-        | otherwise => Var n
+-- The atom of a number that stays: itself, or the size it is read from. `index known` and `at start` put no other in a guard.
+fn :: size atom Questions RowKnown => Questions MAtom
+      size atom ak c =  c ->
+        | KnownAtom a => (ak, a)
+        | KnownShape a t => value entered ak WordInt (Shape a t)
+        | KnownCount _ _ _ => value entered ak WordInt (Unlowered "a turn asks for a size, and a number that moves is given")
+        | Unknown => value entered ak WordInt (Unlowered "a turn asks of a number nobody knows")
 
 -- The value of each parameter for the rows: itself when it stays; the number of row j, the parameter
--- moved j times, when it moves. Parameter i takes the sites from s + i * g.
+-- moved j times, when it moves.
 fn :: rows started Widening MFn [RowStep] => Widening
-      rows started w f steps =
-        s = wd_site w
-        ps = with places (zipped (mfn_params f) steps)
-        ps fold (acc ip => counter rows acc (s + ((place index ip) * (wd_rows w))) (place item ip)) (w with wd_site = s + ((list len ps) * (wd_rows w)))
+      rows started w f steps =  (zipped (mfn_params f) steps) fold (acc ps => counter rows acc ps) w
 
-fn :: counter rows Widening Int ((MPlace, MType), RowStep) => Widening
-      counter rows w s ps =
+fn :: counter rows Widening ((MPlace, MType), RowStep) => Widening
+      counter rows w ps =
         q = place of held (first of pair ps)
         (second of pair ps) ->
-          | StaysSame => w with wd_values = put at place (wd_values w) q (InEveryRow (Var q) (lanes shape (second of pair (first of pair ps))))
+          | StaysSame => w with wd_values = ((InEveryRow (Var q) (lanes shape (second of pair (first of pair ps)))) -> put at place (wd_values w) q _)
           | MovesBy k n =>
-            v = (int range 1 (wd_rows w) []) fold (acc j => line at acc (Inlined (s + j) q) WordInt (way moved k [Var q, Num (j * n)])) w
-            v with wd_values = put at place (wd_values v) q (WordPerRow ([Var q] :: ((int range 1 (wd_rows w) []) map (j => Var (Inlined (s + j) q)))))
+            v, ys = (int range 1 (wd_rows w) []) fold (acc j => row counted acc q (way moved k [Var q, Num (j * n)])) (w, [])
+            v with wd_values = put at place (wd_values v) q (WordPerRow ([Var q] :: (list reverse ys)))
 
--- Each number moved by the g rows of the turn, parameter i at site s + i.
-fn :: counters advanced Widening MFn [RowStep] => Widening
+-- The number of one more row, before those already made.
+fn :: row counted (Widening, [MAtom]) MPlace MRhs => Widening [MAtom]
+      row counted (w, ys) q r =
+        v, y = line made w q WordInt r
+        (v, [Var y] :: ys)
+
+-- Each number moved by the g rows of the turn, and the arguments of the call of the round after it: a parameter that stays, itself; a
+-- number, where it was moved to.
+fn :: counters advanced Widening MFn [RowStep] => Widening [MAtom]
       counters advanced w f steps =
-        s = wd_site w
-        ((with places (zipped (mfn_params f) steps)) fold (acc ip => counter advanced acc (Inlined (s + (place index ip)) (place of held (first of pair (place item ip)))) (place item ip)) w) with wd_site = s + (list len steps)
+        v, xs = (zipped (mfn_params f) steps) fold (acc ps => counter advanced acc ps) (w, [])
+        (v, list reverse xs)
 
-fn :: counter advanced Widening MPlace ((MPlace, MType), RowStep) => Widening
-      counter advanced w q ps =  (second of pair ps) ->
-        | MovesBy k n => line at w q WordInt (way moved k [Var (place of held (first of pair ps)), Num ((wd_rows w) * n)])
-        | StaysSame => w
-
--- The arguments of the call of the round after a turn: a parameter that stays, itself; a number,
--- itself moved by g (`counters advanced`, from the same site).
-fn :: turn arguments Widening MFn [RowStep] => [MAtom]
-      turn arguments w f steps =  (with places (zipped (mfn_params f) steps)) map (ip => argument moved (Inlined ((wd_site w) + (place index ip)) (place of held (first of pair (place item ip)))) (place item ip))
-
-fn :: argument moved MPlace ((MPlace, MType), RowStep) => MAtom
-      argument moved q ps =  (second of pair ps) ->
-        | MovesBy _ _ => Var q
-        | StaysSame => Var (place of held (first of pair ps))
+fn :: counter advanced (Widening, [MAtom]) ((MPlace, MType), RowStep) => Widening [MAtom]
+      counter advanced (w, xs) ps =
+        q = place of held (first of pair ps)
+        (second of pair ps) ->
+          | MovesBy k n =>
+            v, y = line made w q WordInt (way moved k [Var q, Num ((wd_rows w) * n)])
+            (v, [Var y] :: xs)
+          | StaysSame => (w, [Var q] :: xs)
 
 -- ── A statement for the rows ──
 
@@ -676,7 +692,7 @@ fn :: line kind MProgram MRhs => LineKind
 -- that does not act, a read, a check of sizes); a write of a tensor; any other keeps one row a turn.
 fn :: acting kind MProgram MRhs => LineKind
       acting kind p r =  r ->
-        | Call (Declared m) _ and is operation p m => OpensOperation
+        | Call (MCall (Declared m) _ _) and is operation p m => OpensOperation
         | Prim (RowOp k _) _ and not (row acts k) => ForEachRow
         | TensorRead _ _ _ _ => ForEachRow
         | Shape _ _ => ForEachRow
@@ -707,19 +723,11 @@ fn :: value of Widening MAtom => RowValue
           | Nothing => InEveryRow x Nothing
         | otherwise => InEveryRow x Nothing
 
--- The turn with a statement written last at a new place, under the next site; or at the place given.
-fn :: line put Widening MPlace MType MRhs => Widening
-      line put w q t r =  (line at w (Inlined (wd_site w) q) t r) with wd_site = (wd_site w) + 1
-
--- The place of the statement `line put` wrote last for q.
-fn :: newest place Widening MPlace => MPlace
-      newest place w q =  Inlined ((wd_site w) - 1) q
-
 -- The statement once, its operands the same in every row.
 fn :: once written Widening TurnLine => Widening
       once written w l =
-        v = line put w (line_place l) (line_type l) (rhs at row w (line_rhs l) 0)
-        v with wd_values = put at place (wd_values v) (line_place l) (InEveryRow (Var (newest place v (line_place l))) (lanes shape (line_type l)))
+        v, y = line made w (line_place l) (line_type l) (rhs at row w (line_rhs l) 0)
+        v with wd_values = put at place (wd_values v) (line_place l) (InEveryRow (Var y) (lanes shape (line_type l)))
 
 -- The atom of a value at row j: the atom of every row, the word of the row, or the lanes of the row
 -- cut out (`slice cut`); none past the rows it has.
@@ -739,49 +747,62 @@ fn :: rhs at row Widening MRhs Int => MRhs
 -- The lanes of row j of a value of the rows side by side, picked out once.
 fn :: slice cut Widening MAtom Int => Widening
       slice cut w x j =  (value of w x) ->
-        | RowsSideBySide q el n and (found at place (wd_cut w) (MadeAt LanesOf q j)) == Nothing => (line at w (MadeAt LanesOf q j) (Lanes el n) (OnLanes (LanesPicked (int range (j * n) ((j + 1) * n) [])) [Var q])) with wd_cut = put at place (wd_cut w) (MadeAt LanesOf q j) True
+        | RowsSideBySide q el n and (found at place (wd_cut w) (MadeAt LanesOf q j)) == Nothing =>
+          lanes = MadeAt LanesOf q j
+          picked = OnLanes (LanesPicked (int range (j * n) ((j + 1) * n) [])) [Var q]
+          (line at w lanes (Lanes el n) picked) with wd_cut = put at place (wd_cut w) lanes True
         | otherwise => w
 
--- The statement for each row, row j at site s + j, its operands at that row; then the value of the
--- rows it wrote.
+-- The statement for each row, its operands at that row; then the value of the rows it wrote.
 fn :: each row written Widening TurnLine => Widening
       each row written w l =
-        s = wd_site w
-        v = (int range 0 (wd_rows w) []) fold (acc j => one row written acc l j) w
-        row value v (line_place l) (line_type l) ((int range 0 (wd_rows w) []) map (j => Var (Inlined (s + j) (line_place l))))
+        v, ys = (int range 0 (wd_rows w) []) fold (acc j => row added acc l j) (w, [])
+        row value v (line_place l) (line_type l) (list reverse ys)
 
-fn :: one row written Widening TurnLine Int => Widening
+fn :: row added (Widening, [MAtom]) TurnLine Int => Widening [MAtom]
+      row added (w, ys) l j =
+        v, y = one row written w l j
+        (v, [Var y] :: ys)
+
+fn :: one row written Widening TurnLine Int => Widening MPlace
       one row written w l j =
         v = (rhs atoms (line_rhs l)) fold (acc x => slice cut acc x j) w
-        line put v (line_place l) (line_type l) (rhs at row v (line_rhs l) j)
+        line made v (line_place l) (line_type l) (rhs at row v (line_rhs l) j)
 
 -- The value of the rows a statement wrote one each: their rows joined side by side; nothing, as the
 -- first, for a statement that gives nothing; else their words.
 fn :: row value Widening MPlace MType [MAtom] => Widening
       row value w q (Lanes el n) ps =
-        v = rows joined w q (ps map (x => (x, n))) el
-        v with wd_values = put at place (wd_values v) q (RowsSideBySide (newest place v q) el n)
+        v, y = rows joined w q (ps map (x => (x, n))) el
+        v with wd_values = put at place (wd_values v) q (RowsSideBySide y el n)
       row value w q WordUnit (x:_) =  w with wd_values = put at place (wd_values w) q (InEveryRow x Nothing)
       row value w q _ ps =  w with wd_values = put at place (wd_values w) q (WordPerRow ps)
 
 -- Values of rows joined two by two, each pair one pick of two groups (the lanes of the second after
--- those of the first), until one value holds them all; one left over calls round to the next pairs.
-fn :: rows joined Widening MPlace [(MAtom, Int)] MElem => Widening
-      rows joined w q xs el =
-        | (list len xs) <= 1 => w
-        | otherwise =>
-          s = wd_site w
+-- those of the first), until one value holds them all, whose place is given; one left over goes on to the next pairs.
+fn :: rows joined Widening MPlace [(MAtom, Int)] MElem => Widening MPlace
+      rows joined w q xs el =  xs ->
+        | ((Var y, _):[]) => (w, y)
+        | (_:_:_) =>
           pairs, over = two by two xs []
-          v = pairs fold (acc ab => pair joined acc q ab el) w
-          rows joined v q (((with places pairs) map (iab => (Var (Inlined (s + (place index iab)) q), pair lanes (place item iab)))) :: over) el
+          v, made = pairs fold (acc ab => pair added acc q ab el) (w, [])
+          rows joined v q ((list reverse made) :: over) el
+        | otherwise => line made w q (Lanes el 0) (Unlowered "a turn joins the lanes of rows it has not made")
+
+fn :: pair added (Widening, [(MAtom, Int)]) MPlace ((MAtom, Int), (MAtom, Int)) MElem => Widening [(MAtom, Int)]
+      pair added (w, made) q ab el =
+        v, y = pair joined w q ab el
+        (v, [(Var y, pair lanes ab)] :: made)
 
 -- The items of a list two by two, and the one left over.
 fn :: two by two [A] [(A, A)] => [(A, A)] [A]
       two by two (a:b:rest) acc =  two by two rest ([(a, b)] :: acc)
       two by two over acc =  (list reverse acc, over)
 
-fn :: pair joined Widening MPlace ((MAtom, Int), (MAtom, Int)) MElem => Widening
-      pair joined w q ab el =  line put w q (Lanes el (pair lanes ab)) (OnLanes (LanesPicked (int range 0 (pair lanes ab) [])) [first of pair (first of pair ab), first of pair (second of pair ab)])
+fn :: pair joined Widening MPlace ((MAtom, Int), (MAtom, Int)) MElem => Widening MPlace
+      pair joined w q ab el =
+        both = [first of pair (first of pair ab), first of pair (second of pair ab)]
+        line made w q (Lanes el (pair lanes ab)) (OnLanes (LanesPicked (int range 0 (pair lanes ab) [])) both)
 
 fn :: pair lanes ((MAtom, Int), (MAtom, Int)) => Int
       pair lanes ab =  (second of pair (first of pair ab)) + (second of pair (second of pair ab))
@@ -852,17 +873,18 @@ fn :: turn possible MProgram (KeyMap Int ()) RTarget MFn [FeatureMask] => Bool
         | Nothing => False
 
 -- The operation once on the lanes of every row: lanes the same in every row repeated for each row, a
--- word of each row spread over the lanes of its row; operand i at site s + i.
+-- word of each row spread over the lanes of its row.
 fn :: wide written Widening TurnLine LaneOp [MAtom] MElem Int => Widening
       wide written w l o xs el n =
         q = line_place l
-        s = wd_site w
-        ixs = with places xs
-        many = (wd_rows w) * n
-        each = op widened w o xs
-        v = ixs fold (acc ix => operand widened acc (Inlined (s + (place index ix)) q) (place item ix) el n) (w with wd_site = s + (list len xs))
-        z = line put v q (Lanes el many) (OnLanes each (ixs map (ix => operand atom v (Inlined (s + (place index ix)) q) (place item ix))))
-        z with wd_values = put at place (wd_values z) q (RowsSideBySide (newest place z q) el n)
+        v, atoms = xs fold (acc x => operand added acc q x el n) (w, [])
+        z, y = line made v q (Lanes el ((wd_rows w) * n)) (OnLanes (op widened w o xs) (list reverse atoms))
+        z with wd_values = put at place (wd_values z) q (RowsSideBySide y el n)
+
+fn :: operand added (Widening, [MAtom]) MPlace MAtom MElem Int => Widening [MAtom]
+      operand added (w, ys) q x el n =
+        v, y = operand widened w q x el n
+        (v, [y] :: ys)
 
 -- The operation on the lanes of every row: a pick with its positions moved to their rows; any
 -- other wide operation is done at each lane, or reads bytes as lanes, and stays as it is.
@@ -904,18 +926,18 @@ fn :: row place Int [Int] Int Int Int Int => Int
         | (n:rest) => row place g rest j q (o + n) (at + (g * n))
         | otherwise => -1
 
-fn :: operand widened Widening MPlace MAtom MElem Int => Widening
+-- An operand on the lanes of every row, and its atom: what is there already, or a new place under q.
+fn :: operand widened Widening MPlace MAtom MElem Int => Widening MAtom
       operand widened w q x el n =  (value of w x) ->
-        | InEveryRow a (Some (el1, n1)) => line at w q (Lanes el1 ((wd_rows w) * n1)) (OnLanes (LanesPicked (lanes repeated (wd_rows w) n1)) [a])
-        | WordPerRow ws => line at w q (Lanes el ((wd_rows w) * n)) (OnLanes LanesGiven (flat (ws map (y => atom copies n y))))
-        | otherwise => w
+        | InEveryRow a (Some (el1, n1)) => atom made w q (Lanes el1 ((wd_rows w) * n1)) (OnLanes (LanesPicked (lanes repeated (wd_rows w) n1)) [a])
+        | InEveryRow a Nothing => (w, a)
+        | WordPerRow ws => atom made w q (Lanes el ((wd_rows w) * n)) (OnLanes LanesGiven (flat (ws map (y => atom copies n y))))
+        | RowsSideBySide p _ _ => (w, Var p)
 
-fn :: operand atom Widening MPlace MAtom => MAtom
-      operand atom w q x =  (value of w x) ->
-        | InEveryRow _ (Some _) => Var q
-        | InEveryRow a Nothing => a
-        | WordPerRow _ => Var q
-        | RowsSideBySide p _ _ => Var p
+fn :: atom made Widening MPlace MType MRhs => Widening MAtom
+      atom made w q t r =
+        v, y = line made w q t r
+        (v, Var y)
 
 fn :: lanes repeated Int Int => [Int]
       lanes repeated g n =
@@ -934,63 +956,86 @@ fn :: atom copies Int MAtom => [MAtom]
 -- turn is not made at g.
 fn :: call in turn Widening TurnLine => Maybe Widening
       call in turn w l =  (line_rhs l) ->
-        | Call (Declared m) xs => (wide variant (wd_program w) (wd_set w) (wd_rows w) m) ->
+        | Call (MCall (Declared m) xs _) => (wide variant (wd_program w) (wd_set w) (wd_rows w) m) ->
           | Some v => body opened w l v xs
-          | Nothing => (rows copy (wd_program w) (wd_choosers w) (wd_target w) (wd_set w) (wd_rows w) m) ->
-            | Some _ => rows copy called w l m xs
+          | Nothing => (rows copy w m) ->
+            | Some p => rows copy called (w with wd_program = p) l m xs
             | Nothing => Nothing
         | otherwise => Nothing
 
 -- ── The copy of an operation for g rows ──
 
--- The copy for g rows of the code a version for set fs runs for a call of m (16 R18): m's body after
+-- The program of the turn with the copy for its g rows of the code its set runs for a call of m (16 R18), made once: m's body after
 -- the identities, each statement written for the g rows by the four lines, from parameters that hold
 -- the rows side by side (`rows param`): lanes as the lanes of the g rows, a word as g words, a tensor
 -- as itself, the same in every row; its value the lanes of the g rows. None when m is no operation, a
 -- parameter or its value has no such form, or a statement has none.
-fn :: rows copy MProgram (KeyMap Int ()) RTarget [FeatureMask] Int MName => Maybe MFn
-      rows copy p choosers tg fs g m =  (named fn p m) ->
-        | (v:_) and mfn_operation v => rows copy of (Widening p choosers tg fs g ((free site v) + g) MapEmpty MapEmpty []) (RowsOf m fs g) (simplify function p v)
+fn :: rows copy Widening MName => Maybe MProgram
+      rows copy w m =
+        name = RowsOf m (wd_set w) (wd_rows w)
+        copy once (wd_program w) name (p => rows copy written w name (named fn p m))
+
+-- The copy of the operation v, written with nothing of the turn that asks but its set and its rows, which the name says.
+fn :: rows copy written Widening MName [MFn] => Maybe MProgram
+      rows copy written w name (v:_) =
+        begun = w with wd_site = free site v, wd_values = MapEmpty, wd_cut = MapEmpty, wd_lines = []
+        | mfn_operation v => rows copy of begun name (simplify function (wd_program w) v)
         | otherwise => Nothing
+      rows copy written _ _ [] =  Nothing
 
 -- The statements of the body b of operation v and what it ends with: a call in the last place is a
--- statement whose value is given back (the same code), at a place above the sites of v.
-fn :: lines given back MFn MBody => [TurnLine] MBody
-      lines given back v b =  (lines before b []) ->
-        | (ls, TailCall (Declared m) xs) =>
-          q = Inlined (free site v) (InLocal 0)
-          (ls :: [TurnLine q (mfn_result v) (Call (Declared m) xs)], Ret (Var q))
+-- statement whose value is given back (the same code), at the new place q.
+fn :: lines given back MFn MBody MPlace => [TurnLine] MBody
+      lines given back v b q =  (lines before b []) ->
+        | (ls, TailCall (MCall (Declared m) xs how)) => (ls :: [TurnLine q (mfn_result v) (Call (MCall (Declared m) xs how))], Ret (Var q))
         | other => other
+
+-- The place a body only read has for what a call in its last place gives: above the sites of v.
+fn :: back place MFn => MPlace
+      back place v =  Inlined (free site v) (InLocal 0)
 
 -- A parameter of a copy for g rows: its parameters, the place the body reads, and its value there.
 type RowsParam = rq_params: [(MPlace, MType)], rq_place: MPlace, rq_value: RowValue
 
-fn :: rows copy of Widening MName MFn => Maybe MFn
-      rows copy of w name v =  (all given ((with places (mfn_params v)) map (ip => rows param w ip)), mfn_result v) ->
-        | (Some ps, Lanes el n) => (lines given back v (mfn_body v)) ->
-          | (ls, Ret a) and list every ls (x => (list len (tensor of write (line_rhs x))) == 0) => rows body w name ps ls a el n
+-- The copy, put into the program it was written from, after those it calls.
+fn :: rows copy of Widening MName MFn => Maybe MProgram
+      rows copy of w name v =
+        begun, back = place made w (InLocal 0)
+        held = (mfn_params v) fold (acc p => rows param acc p) (Some (begun, []))
+        (held, mfn_result v) ->
+          | (Some (z, ps), Lanes el n) => (lines given back v (mfn_body v) back) ->
+            | (ls, Ret a) and list every ls (x => (list len (tensor of write (line_rhs x))) == 0) => rows body z name (list reverse ps) ls a el n
+            | otherwise => Nothing
           | otherwise => Nothing
+
+-- One more parameter of the operation, held for g rows, before those already held: lanes as the lanes of the rows side by side, a word
+-- as g words at new places, a tensor as itself.
+fn :: rows param (Maybe (Widening, [RowsParam])) (MPlace, MType) => Maybe (Widening, [RowsParam])
+      rows param held (q, t) =  (held, t) ->
+        | (Some (w, ps), Lanes el n) => Some (w, [RowsParam [(q, Lanes el ((wd_rows w) * n))] q (RowsSideBySide q el n)] :: ps)
+        | (Some (w, ps), TensorOf _) => Some (w, [RowsParam [(q, t)] q (InEveryRow (Var q) Nothing)] :: ps)
+        | (Some (w, ps), y) and word number y =>
+          v, made = (int range 0 (wd_rows w) []) fold (acc _ => place added acc q) (w, [])
+          ws = list reverse made
+          Some (v, [RowsParam (ws map (y1 => (y1, t))) q (WordPerRow (ws map (y1 => Var y1)))] :: ps)
         | otherwise => Nothing
 
--- Parameter i of the operation, held for g rows: lanes as the lanes of the rows side by side, a word
--- as g words (at the sites below the first site of the body), a tensor as itself.
-fn :: rows param Widening (Int, (MPlace, MType)) => Maybe RowsParam
-      rows param w (i, (q, t)) =  t ->
-        | Lanes el n => Some (RowsParam [(q, Lanes el ((wd_rows w) * n))] q (RowsSideBySide q el n))
-        | TensorOf _ => Some (RowsParam [(q, t)] q (InEveryRow (Var q) Nothing))
-        | y and word number y =>
-          ws = (int range 0 (wd_rows w) []) map (j => Inlined ((wd_site w) - (wd_rows w) + j) (Inlined i q))
-          Some (RowsParam (ws map (y1 => (y1, t))) q (WordPerRow (ws map (y1 => Var y1))))
-        | otherwise => Nothing
+fn :: place added (Widening, [MPlace]) MPlace => Widening [MPlace]
+      place added (w, ys) q =
+        v, y = place made w q
+        (v, [y] :: ys)
 
 -- The copy for g rows of an operation: its lines widened. It keeps no fact (16 R19): an operation
 -- is no bounded round, and each word parameter is one for each row, no parameter of what it copies.
-fn :: rows body Widening MName [RowsParam] [TurnLine] MAtom MElem Int => Maybe MFn
+fn :: rows body Widening MName [RowsParam] [TurnLine] MAtom MElem Int => Maybe MProgram
       rows body w name ps ls a el n =
         start = w with wd_values = ps fold (acc x => put at place acc (rq_place x) (rq_value x)) MapEmpty
         (ls fold (acc x => line widened acc x) (Some start)) ->
           | Some z => (rows value z a el n) ->
-            | Some (z1, r) => Some (MFn name (flat (ps map (x => rq_params x))) (Lanes el ((wd_rows w) * n)) (lines body (list reverse (wd_lines z1)) (Ret r)) True [])
+            | Some (z1, r) =>
+              params = flat (ps map (x => rq_params x))
+              copy = MFn name params (Lanes el ((wd_rows w) * n)) (lines body (list reverse (wd_lines z1)) (Ret r)) True [] (Some (wd_set w))
+              Some (with fn (wd_program z1) copy)
             | Nothing => Nothing
           | Nothing => Nothing
 
@@ -999,25 +1044,21 @@ fn :: rows body Widening MName [RowsParam] [TurnLine] MAtom MElem Int => Maybe M
 fn :: rows value Widening MAtom MElem Int => Maybe (Widening, MAtom)
       rows value w a el n =  (value of w a, a) ->
         | (RowsSideBySide q _ _, _) => Some (w, Var q)
-        | (InEveryRow _ (Some _), Var y) =>
-          q = Inlined (wd_site w) y
-          z = operand widened (w with wd_site = (wd_site w) + 1) q a el n
-          Some (z, operand atom z q a)
+        | (InEveryRow _ (Some _), Var y) => Some (operand widened w y a el n)
         | otherwise => Nothing
 
 -- The one call of the copy for g rows in a turn, the place of the call the lanes of the rows side
 -- by side; none when an argument has no form for the copy (a tensor not the same in every row).
 fn :: rows copy called Widening TurnLine MName [MAtom] => Maybe Widening
       rows copy called w l m xs =
-        s = wd_site w
         q = line_place l
         name = RowsOf m (wd_set w) (wd_rows w)
         ps = (named fn (wd_program w) m) map (v => mfn_params v)
-        ((with places (zipped (flat ps) xs)) fold (acc ix => argument rows acc (Inlined (s + (place index ix)) q) (place item ix)) (Some (w with wd_site = s + (list len xs), []))) ->
+        ((zipped (flat ps) xs) fold (acc px => argument rows acc q px) (Some (w, []))) ->
           | Some (z, back) => (line_type l) ->
             | Lanes el n =>
-              z1 = line put z q (Lanes el ((wd_rows w) * n)) (Call (Declared name) (list reverse back))
-              Some (z1 with wd_values = put at place (wd_values z1) q (RowsSideBySide (newest place z1 q) el n))
+              z1, y = line made z q (Lanes el ((wd_rows w) * n)) (Call (newly called (Declared name) (list reverse back)))
+              Some (z1 with wd_values = put at place (wd_values z1) q (RowsSideBySide y el n))
             | otherwise => Nothing
           | Nothing => Nothing
 
@@ -1029,31 +1070,13 @@ fn :: argument rows (Maybe (Widening, [MAtom])) MPlace ((MPlace, MType), MAtom) 
         | Some (w, back) => (t, value of w x) ->
           | (Lanes _ _, RowsSideBySide r _ _) => Some (w, [Var r] :: back)
           | (Lanes el n, InEveryRow _ (Some _)) =>
-            z = operand widened w q x el n
-            Some (z, [operand atom z q x] :: back)
+            z, y = operand widened w q x el n
+            Some (z, [y] :: back)
           | (TensorOf _, InEveryRow a Nothing) => Some (w, [a] :: back)
           | (y, WordPerRow ws) and word number y => Some (w, (list reverse ws) :: back)
           | (y, InEveryRow a Nothing) and word number y => Some (w, (atom copies (wd_rows w) a) :: back)
           | otherwise => Nothing
         | Nothing => Nothing
-
--- The copies for g rows a body calls that the program does not have.
-fn :: rows wanted in MProgram MBody => [MName]
-      rows wanted in p b =  (callees b) filter (m => rows missing p m)
-
-fn :: rows missing MProgram MName => Bool
-      rows missing p m =  m ->
-        | RowsOf _ _ _ => (list len (named fn p m)) == 0
-        | otherwise => False
-
--- The program with each copy for g rows that is called and missing, and those its copies call.
-fn :: rows copies wanted MProgram (KeyMap Int ()) RTarget [MName] => MProgram
-      rows copies wanted p _ _ [] =  p
-      rows copies wanted p choosers tg (m:rest) =  (m, rows missing p m) ->
-        | (RowsOf g fs n, True) => (rows copy p choosers tg fs n g) ->
-          | Some c => rows copies wanted (with fn p c) choosers tg (rest :: (rows wanted in p (mfn_body c)))
-          | Nothing => rows copies wanted p choosers tg rest
-        | otherwise => rows copies wanted p choosers tg rest
 
 -- An operation opened for the rows (16 R18): its body, each call in it sent by the set as the
 -- version's own (`operations sent`; a body already sent stays as it is), written for the rows with
@@ -1062,9 +1085,11 @@ fn :: rows copies wanted MProgram (KeyMap Int ()) RTarget [MName] => MProgram
 -- rows.
 fn :: body opened Widening TurnLine MFn [MAtom] => Maybe Widening
       body opened w l v xs =
-        inner = (zipped (mfn_params v) xs) fold (acc px => put at place acc (place of held (first of pair px)) (value of w (second of pair px))) MapEmpty
+        values = (zipped (mfn_params v) xs) map (px => (place of held (first of pair px), value of w (second of pair px)))
+        inner = values fold (acc qv => put at place acc (first of pair qv) (second of pair qv)) MapEmpty
         (lines before (operations sent (wd_program w) (wd_choosers w) (wd_set w) (mfn_body v)) []) ->
-          | (ls, Ret a) and list every ls (x => (list len (tensor of write (line_rhs x))) == 0) => (ls fold (acc x => line widened acc x) (Some (w with wd_values = inner))) ->
-            | Some z => Some (z with wd_values = put at place (wd_values w) (line_place l) (value of z a))
-            | Nothing => Nothing
+          | (ls, Ret a) and list every ls (x => (list len (tensor of write (line_rhs x))) == 0) =>
+            (ls fold (acc x => line widened acc x) (Some (w with wd_values = inner))) ->
+              | Some z => Some (z with wd_values = put at place (wd_values w) (line_place l) (value of z a))
+              | Nothing => Nothing
           | otherwise => Nothing

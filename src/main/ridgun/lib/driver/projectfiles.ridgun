@@ -51,7 +51,8 @@ fn :: sources below Walk String String => [String]
 fn :: sources at link Walk String String => [String]
       sources at link w name leads =  (file lstat leads) ->
         | (True, "file", _, _, _, _, _, _, _) => source named w name
-        | (True, "dir", _, _, _, _, _, _, _) and not (list any ([(wk_lies w)] :: (wk_above w)) (p => stands below p (full path leads))) => sources below w name (full path leads)
+        | (True, "dir", _, _, _, _, _, _, _) and not (list any ([(wk_lies w)] :: (wk_above w)) (p => stands below p (full path leads))) =>
+          sources below w name (full path leads)
         | otherwise => []
 
 -- Whether a folder is another or lies below it.

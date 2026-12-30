@@ -56,14 +56,14 @@ fn :: part origin PartShape MPlace Int => Origin
 -- Where the result of an operation comes from.
 fn :: origin of MRhs => Origin
       origin of r =  r ->
-        | PartOf InList 1 _ _ => NewValue
+        | x and (rest read x) != Nothing => NewValue
         | PartOf sh j CannotChange (Var v) => part origin sh v j
         | PartOf InTensor _ _ _ => NewValue
         | PartOf _ _ CannotChange _ => OfProgram
         | PartOf _ _ MayChange _ => NewValue
         | Use (Var v) => ReadFrom v
         | Use _ => OfProgram
-        | Call _ _ => NewValue
+        | Call _ => NewValue
         | Prim _ _ => NewValue
         | Make _ _ => NewValue
         | MakeList _ => NewValue
@@ -90,7 +90,8 @@ fn :: origin of MRhs => Origin
 
 fn :: var facts MFn => VarFacts
       var facts f =
-        start = (with places (mfn_params f)) fold (acc iqt => param known acc (place of held (place item iqt)) (second of pair (place item iqt)) (FnParam (place index iqt))) (VarFacts MapEmpty MapEmpty)
+        one = (acc i qt => param known acc (place of held qt) (second of pair qt) (FnParam i))
+        start = (with places (mfn_params f)) fold (acc iqt => one acc (place index iqt) (place item iqt)) (VarFacts MapEmpty MapEmpty)
         (m sites (mfn_body f) (x => site entries x)) fold (acc x => entry known acc x) start
 
 fn :: site entries MBody => [VarEntry]
@@ -100,7 +101,7 @@ fn :: site entries MBody => [VarEntry]
         | Jump _ _ => []
         | Switch _ _ _ => []
         | Ret _ => []
-        | TailCall _ _ => []
+        | TailCall _ => []
         | Stop _ => []
 
 -- The type and the origin of the place a statement binds. `Unread` binds no variable: a statement
@@ -122,7 +123,7 @@ fn :: given entries MRhs => [VarEntry]
         | ItemsEnd _ _ _ => []
         | PartOf _ _ _ _ => []
         | Use _ => []
-        | Call _ _ => []
+        | Call _ => []
         | Prim _ _ => []
         | Make _ _ => []
         | MakeList _ => []
@@ -316,9 +317,9 @@ fn :: adds holder Position => Bool
 fn :: rhs positions MRhs => [(MAtom, Position)]
       rhs positions r =  r ->
         | Use a => [(a, OnlyRead)]
-        | Call (Declared m) xs => numbered positions xs m 0
-        | Call (Entry _) xs => runtime held xs
-        | Call (Through g _) xs => [(g, OnlyRead)] :: (kept all xs)
+        | Call (MCall (Declared m) xs _) => numbered positions xs m 0
+        | Call (MCall (Entry _) xs _) => runtime held xs
+        | Call (MCall (Through g _) xs _) => [(g, OnlyRead)] :: (kept all xs)
         | Prim (RealHeld _) xs => read only xs
         | Prim (RealRead _) xs => read only xs
         | Prim (RowCompared _ _) xs => read only xs
@@ -330,7 +331,7 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | Prim (ListGrown _ _) [] => []
         | Make _ xs => kept all xs
         | MakeList xs => kept all xs
-        | PartOf InList 1 _ a => [(a, GivesRest)]
+        | PartOf _ _ _ a and (rest read r) == (Some a) => [(a, GivesRest)]
         | PartOf _ _ _ a => [(a, OnlyRead)]
         | SetPart _ _ a v => [(a, WrittenIn), (v, Kept)]
         | Closure _ xs => kept all xs
@@ -395,9 +396,9 @@ fn :: written into LoopOut => [MAtom]
 fn :: end positions MBody => [(MAtom, Position)]
       end positions b =  b ->
         | Ret a => [(a, Kept)]
-        | TailCall (Declared m) xs => numbered positions xs m 0
-        | TailCall (Entry _) xs => runtime held xs
-        | TailCall (Through g _) xs => [(g, OnlyRead)] :: (kept all xs)
+        | TailCall (MCall (Declared m) xs _) => numbered positions xs m 0
+        | TailCall (MCall (Entry _) xs _) => runtime held xs
+        | TailCall (MCall (Through g _) xs _) => [(g, OnlyRead)] :: (kept all xs)
         | Jump l xs => (with places xs) map (ix => (place item ix, ToJoin l (place index ix)))
         | Switch a _ _ => [(a, OnlyRead)]
         | Let _ _ _ _ => []
@@ -447,7 +448,9 @@ fn :: more held VarFacts MRhs => [MAtom]
 -- The atoms a row may give back, or hold in what it gives. A row the registry lacks is said by `verify m` (`row fault`); here it may give back each.
 fn :: returned atoms VarFacts MRhs => [MAtom]
       returned atoms vf (Prim (RowOp k _) xs) =  (registry row k) ->
-        | Some b => ((with places xs) filter (ix => list any (returned types b (place index ix)) (w => may come as vf (place item ix) w))) map (ix => place item ix)
+        | Some b =>
+          comes = (i x => list any (returned types b i) (w => may come as vf x w))
+          ((with places xs) filter (ix => comes (place index ix) (place item ix))) map (ix => place item ix)
         | Nothing => xs
       returned atoms _ _ =  []
 
@@ -517,7 +520,7 @@ fn :: join node VarFacts Nodes Label Int => Maybe Int
 -- The nodes of a function: those of its own parameters it has, those of its joins are the next free ones, two for each.
 fn :: nodes begun ModeFlow FnNodes VarFacts => Nodes ModeFlow
       nodes begun fl fnn vf =
-        own = nodes put MapEmpty ((with places (mfn_params (fnn_code fnn))) map (ip => (place of held (place item ip), (fnn_first fnn) + (place index ip))))
+        own = ((with places (mfn_params (fnn_code fnn))) map (ip => (place of held (place item ip), (fnn_first fnn) + (place index ip)))) -> nodes put MapEmpty _
         ways = (with places (joined places vf)) map (iq => (place item iq, (flow_next fl) + 2 * (place index iq)))
         nd = Nodes (nodes put own ways) (nodes put own (ways map ((q, n) => (q, n + 1))))
         (ways) ->
@@ -537,7 +540,7 @@ type FnNodes = fnn_number: Int, fnn_code: MFn, fnn_first: Int
 
 -- The nodes of the parameters of a function, in their order.
 fn :: parameter nodes FnNodes => [Int]
-      parameter nodes fnn =  int range (fnn_first fnn) ((fnn_first fnn) + (list len (mfn_params (fnn_code fnn)))) []
+      parameter nodes fnn =  ((fnn_first fnn) + (list len (mfn_params (fnn_code fnn)))) -> int range (fnn_first fnn) _ []
 
 -- What the marks of one holder rest on in the whole program (16 R13): by the number of a function, whether each of its parameters is said to have one holder
 -- at every call, and whether its result is; and the functions something else than a call of the program reaches, of which no parameter can be said so. The
@@ -567,7 +570,8 @@ fn :: first nodes MProgram => Started
 fn :: nodes met ModeFlow (KeyMap Int ()) => KeyMap Int ()
       nodes met fl out =
         free = ((xs) => xs filter (x => not (key map has out x)))
-        (closure from (free (flow_seeds fl)) (x => x) (number order) (i x => x) (x => free (key map group (flow_edges fl) x))) fold (acc x => key map put acc x ()) MapEmpty
+        reached = closure from (free (flow_seeds fl)) (x => x) (number order) (i x => x) (x => free (key map group (flow_edges fl) x))
+        reached fold (acc x => key map put acc x ()) MapEmpty
 
 fn :: lent nodes [FnNodes] => KeyMap Int ()
       lent nodes fnns =  fnns fold (acc fnn => (lent params (mfn_name (fnn_code fnn))) fold (t j => key map put t ((fnn_first fnn) + j) ()) acc) MapEmpty
@@ -588,7 +592,9 @@ fn :: whole flow (KeyMap Int [(MName, Int)]) ModeFlow FnNodes => ModeFlow
       whole flow firsts acc fnn =
         vf = var facts (fnn_code fnn)
         nd, start = nodes begun acc fnn vf
-        (m sites (mfn_body (fnn_code fnn)) (b => site positions b)) fold (fl ap => given flow firsts vf nd fl (wanted node nd (direct param vf (position atom ap))) (position taken ap)) start
+        sites = m sites (mfn_body (fnn_code fnn)) (b => site positions b)
+        asked = (ap => wanted node nd (direct param vf (position atom ap)))
+        sites fold (fl ap => given flow firsts vf nd fl (asked ap) (position taken ap)) start
 
 -- Whether parameter j of a function is kept whole. A function the program lacks is said by `callees missing`, and a parameter the function lacks by
 -- `mode faults`: what is read of either here builds nothing.
@@ -598,13 +604,17 @@ fn :: is kept whole KeptWhole MName Int => Bool
         | Nothing => True
 
 fn :: started Started (Int, MFn) => Started
-      started (Started fnns firsts next) (k, f) =  Started ([FnNodes k f next] :: fnns) (key map grouped firsts (mname key (mfn_name f)) (mfn_name f, next)) (next + (list len (mfn_params f)))
+      started (Started fnns firsts next) (k, f) =
+        named = key map grouped firsts (mname key (mfn_name f)) (mfn_name f, next)
+        Started ([FnNodes k f next] :: fnns) named (next + (list len (mfn_params f)))
 
 -- The modes of a function, by the nodes that are owned.
 fn :: modes at (KeyMap Int [(MPlace, Int)]) (KeyMap Int ()) FnNodes => FnModes
       modes at ways ownedset fnn =
         own = parameter nodes fnn
-        FnModes (own map (i => key map has ownedset i)) ((key map group ways (fnn_number fnn)) fold (acc qn => put at place acc (first of pair qn) (key map has ownedset (second of pair qn))) MapEmpty)
+        back = key map group ways (fnn_number fnn)
+        held = back fold (acc qn => put at place acc (first of pair qn) (key map has ownedset (second of pair qn))) MapEmpty
+        FnModes (own map (i => key map has ownedset i)) held
 
 fn :: mode flow (MFn => [MPlace]) (KeyMap Int [(MName, Int)]) (KeyMap Int [MName]) ModeFlow FnNodes => ModeFlow
       mode flow rooms firsts byvalue acc fnn =
@@ -618,8 +628,11 @@ fn :: mode flow (MFn => [MPlace]) (KeyMap Int [(MName, Int)]) (KeyMap Int [MName
 
 fn :: site flow (KeyMap Int [(MName, Int)]) VarFacts Nodes ModeFlow MBody => ModeFlow
       site flow firsts vf nd fl b =  b ->
-        | TailCall (Declared _) _ => (end positions b) fold (acc ap => last flow firsts vf nd acc ap) fl
-        | otherwise => (site positions b) fold (acc ap => way flow vf nd (given flow firsts vf nd acc (wanted node nd (asked param vf (position atom ap))) (position taken ap)) ap) fl
+        | TailCall (MCall (Declared _) _ _) => (end positions b) fold (acc ap => last flow firsts vf nd acc ap) fl
+        | otherwise =>
+          node = (ap => wanted node nd (asked param vf (position atom ap)))
+          one = (acc ap => way flow vf nd (given flow firsts vf nd acc (node ap) (position taken ap)) ap)
+          (site positions b) fold (acc ap => one acc ap) fl
 
 -- A value given to a join: its parameter is held when the function owns the value, or the one it is
 -- read from.
@@ -636,7 +649,7 @@ fn :: way flow VarFacts Nodes ModeFlow (MAtom, Position) => ModeFlow
 fn :: ways held VarFacts MFn [Bool] => FnModes
       ways held vf f own =
         lone = FnNodes 0 f 0
-        nd, start = nodes begun (flow begun (list len (mfn_params f))) lone vf
+        nd, start = (flow begun (list len (mfn_params f))) -> nodes begun _ lone vf
         seeds = ((with places own) filter (io => place item io)) map (io => place index io)
         fl = (m sites (mfn_body f) (b => site positions b)) fold (acc ap => way flow vf nd acc ap) (start with flow_seeds = seeds)
         modes at (flow_ways fl) (nodes met fl MapEmpty) lone
@@ -691,8 +704,8 @@ fn :: asked flow VarFacts Nodes ModeFlow Label Int Int => ModeFlow
 fn :: last flow (KeyMap Int [(MName, Int)]) VarFacts Nodes ModeFlow (MAtom, Position) => ModeFlow
       last flow firsts vf nd fl (a, pos) =  (a, pos) ->
         | (Var q, ByMode m j) and is counted vf (root place vf q) => (param node firsts m j, held node nd (root place vf q)) ->
-          | (Some n, Some i) => edge added (given flow firsts vf nd fl (wanted node nd (asked param vf a)) pos) i n
-          | (Some n, Nothing) => seed added (given flow firsts vf nd fl (wanted node nd (asked param vf a)) pos) n
+          | (Some n, Some i) => (given flow firsts vf nd fl (wanted node nd (asked param vf a)) pos) -> edge added _ i n
+          | (Some n, Nothing) => (given flow firsts vf nd fl (wanted node nd (asked param vf a)) pos) -> seed added _ n
           | (Nothing, _) => fl
         | otherwise => fl
 
@@ -763,7 +776,7 @@ fn :: let run MBody [RunLet] => [RunLet] MBody
         | Jump _ _ => (list reverse acc, b)
         | Switch _ _ _ => (list reverse acc, b)
         | Ret _ => (list reverse acc, b)
-        | TailCall _ _ => (list reverse acc, b)
+        | TailCall _ => (list reverse acc, b)
         | Stop _ => (list reverse acc, b)
 
 -- A parameter, of the function or of a join, with its type.

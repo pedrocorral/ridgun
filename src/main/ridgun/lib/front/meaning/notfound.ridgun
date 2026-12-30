@@ -53,7 +53,8 @@ fn :: one said Templates Texts Saying => Diag Texts
         here = (key map find (txt_sections found) (unr_section u)) ->
           | Some x => x
           | Nothing => words shared (ntb_onward tables) (trie_sight (unr_names u))
-        (text whole u (out of place u (ntb_words tables)) (going on u (ntb_onward tables) here), Texts (Some tables) (key map put (txt_sections found) (unr_section u) here))
+        told = text whole u (out of place u (ntb_words tables)) (going on u (ntb_onward tables) here)
+        (told, Texts (Some tables) (key map put (txt_sections found) (unr_section u) here))
 
 -- Where the reading fails after the head: at the first word that is no name of the scope and no
 -- local. A word of no name at all is said so; a word some name has, with the words of names all in the
@@ -80,7 +81,8 @@ fn :: words going on Onwards (KeyMap String Onward) Trie String => Onward
         own = (text map find (ons_own table) w) ->
           | Some by => by
           | Nothing => MapEmpty
-        met = (key map pairs (tsg_seen (trie_sight t))) fold (acc mb => (maybe list (key map find own (first of pair mb))) :: acc) (maybe list (text map find here w))
+        seen = key map pairs (tsg_seen (trie_sight t))
+        met = seen fold (acc mb => (maybe list (key map find own (first of pair mb))) :: acc) (maybe list (text map find here w))
         firsts = (flat (met map (o => onw_first o))) fold (acc x => text map put acc x ()) MapEmpty
         Onward (onw_first (onward of firsts)) (met fold (n o => n + (onw_count o)) 0)
 
@@ -88,7 +90,9 @@ fn :: words going on Onwards (KeyMap String Onward) Trie String => Onward
 
 -- Every word of a template, of the names and of the operators.
 fn :: words known Templates => KeyMap String ()
-      words known tt =  (gathered [tpl_root tt, tpl_signs tt] (n => nodes next n) (n => (key map pairs (node_words n)) map (wm => first of pair wm))) fold (m w => text map put m w ()) MapEmpty
+      words known tt =
+        own = (n => (key map pairs (node_words n)) map (wm => first of pair wm))
+        (gathered [tpl_root tt, tpl_signs tt] (n => nodes next n) (n => own n)) fold (m w => text map put m w ()) MapEmpty
 
 -- The nodes one word, one operand or the rest after a node.
 fn :: nodes next TrieNode => [TrieNode]
@@ -99,7 +103,8 @@ fn :: nodes next TrieNode => [TrieNode]
 fn :: onwards of Templates => Onwards
       onwards of tt =
         several = (flat (shared names tt)) fold (acc p => key map put acc (sym number (placed_sym p)) ()) MapEmpty
-        (key map pairs (node_words (tpl_root tt))) fold (acc wn => second words put acc several (first of pair wn) (second of pair wn)) (Onwards MapEmpty MapEmpty)
+        put = (acc w n => second words put acc several w n)
+        (key map pairs (node_words (tpl_root tt))) fold (acc wn => put acc (first of pair wn) (second of pair wn)) (Onwards MapEmpty MapEmpty)
 
 fn :: second words put Onwards (KeyMap Int ()) String TrieNode => Onwards
       second words put o several w n =  (key map pairs (node_words n)) fold (acc xm => led put acc several w (first of pair xm) (second of pair xm)) o
@@ -115,7 +120,7 @@ fn :: led put Onwards (KeyMap Int ()) String String TrieNode => Onwards
 
 -- The symbols that end at a node by their plain form.
 fn :: placed ended TrieNode => [Placed]
-      placed ended n =  flat ((key map pairs (ends_by (node_plain n))) map (mp => second of pair mp))
+      placed ended n =  ((key map pairs (ends_by (node_plain n))) map (mp => second of pair mp)) -> flat _
 
 -- A word of module m alone, put with those of the same first word.
 fn :: own put (KeyMap String (KeyMap Int Onward)) String Int String => KeyMap String (KeyMap Int Onward)
@@ -123,7 +128,7 @@ fn :: own put (KeyMap String (KeyMap Int Onward)) String Int String => KeyMap St
         here = (text map find table w) ->
           | Some h => h
           | Nothing => MapEmpty
-        text map put table w (key map put here m (onward longer (key map find here m) x))
+        (key map put here m (onward longer (key map find here m) x)) -> text map put table w _
 
 -- The words of one module after one word with the next in their order: it is written while they are fewer than a diagnostic
 -- writes, and counted.
@@ -140,7 +145,8 @@ fn :: onward longer (Maybe Onward) String => Onward
 -- with a word there (`pick twin _`, hidden by `pick _ twin`): such a word would read nothing.
 fn :: words shared Onwards TrieSight => KeyMap String Onward
       words shared table sight =
-        met = (flat ((key map pairs (tsg_seen sight)) map (mb => key map group (ons_shared table) (first of pair mb)))) fold (acc s => shared told acc s sight) MapEmpty
+        several = flat ((key map pairs (tsg_seen sight)) map (mb => key map group (ons_shared table) (first of pair mb)))
+        met = several fold (acc s => shared told acc s sight) MapEmpty
         (key map pairs met) fold (acc wx => text map put acc (first of pair wx) (onward of (second of pair wx))) MapEmpty
 
 -- One shared word, when a symbol it leads to is not hidden.

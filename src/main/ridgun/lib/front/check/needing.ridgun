@@ -1,0 +1,147 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/check/needing.ridgun
+-- The `||` lines of a function (05, the place of each `||` line): which lines each needs, which names of the code it serves it reads,
+-- and how a node runs what is under it, which says what is read on every path. The place of each line (front/check/placing) and what is
+-- refused of them (front/check/meetings) read it here.
+-- @implements FR-COMP-003
+-- ============================================================
+
+module :: needing
+
+import common.id
+import common.map
+import common.compose
+import common.graph
+import common.builtins
+import front.meaning.symbols
+import front.meaning.types
+import front.meaning.declare
+import front.check.typed
+import front.check.deeds
+import front.check.reaching
+
+-- A line: what it binds, the lines its value reads, itself among them, and the names bound in the code it serves that it reads, by itself or through those.
+type LineOf = lno_bind: TBind, lno_needs: KeyMap Int (), lno_late: KeyMap Int ()
+
+-- The lines of a function, each by the number of the node of its value; the line that gives each local; those that change something
+-- outside their value, or need the value of one that does; and the rows.
+type LinesRead = lnr_lines: KeyMap Int LineOf, lnr_giver: KeyMap Int Int, lnr_acting: KeyMap Int (), lnr_rows: Rows
+
+-- How a node runs what is under it: nothing but the one part, for a group of lines, which does nothing itself; all its parts, in order; one part and then the rest, which reads the locals bound; a choice;
+-- two operands of which the left may decide alone; one part and then a body under a quota, whose limits hold for what is done in it; or as one
+-- thing, which reads these locals: a local, a function made, a loop.
+type LineStep = OnlyInside TExpr | AllInOrder [TExpr] | OneThenRest [Int] TExpr TExpr | OneOfArms [TExpr] [TArm] | LeftDecides TExpr TExpr | UnderQuota TExpr TExpr | AsOneThing [Int]
+
+-- ── The lines of a function ──
+fn :: lines read Rows Facts TFn => LinesRead
+      lines read r facts f =
+        written = t sites (tfn_body f) (e => lines served e)
+        giver = written fold (m bl => line giving m (first of pair bl)) MapEmpty
+        own = written fold (m bl => line direct giver m bl) MapEmpty
+        lines = (key map pairs own) fold (m kl => line reaching own m kl) MapEmpty
+        acting = (written) ->
+          | [] => MapEmpty
+          | (_:_) => lines acting (touch env r facts f) lines
+        LinesRead lines giver acting r
+
+-- The lines that change something, or need the value of one that does.
+fn :: lines acting TouchEnv (KeyMap Int LineOf) => KeyMap Int ()
+      lines acting env lines =
+        every = key map pairs lines
+        own = numbers set ((every filter (kl => acts alone ((tbind_value (lno_bind (second of pair kl))) -> line touch env _))) map (kl => first of pair kl))
+        numbers set ((every filter (kl => not ((both set (lno_needs (second of pair kl)) own) -> set empty _))) map (kl => first of pair kl))
+
+fn :: line giving (KeyMap Int Int) TBind => KeyMap Int Int
+      line giving m b =  (pat binds (tbind_pat b)) fold (acc l => key map put acc l (line number b)) m
+
+-- A line with what its own value reads.
+fn :: line direct (KeyMap Int Int) (KeyMap Int LineOf) (TBind, KeyMap Int ()) => KeyMap Int LineOf
+      line direct giver m (b, inner) =
+        ls = free locals (tbind_value b)
+        needs = numbers set (givers among giver ls)
+        late = numbers set (ls filter (l => key map has inner l))
+        key map put m (line number b) (LineOf b needs late)
+
+fn :: givers among (KeyMap Int Int) [Int] => [Int]
+      givers among giver ls =  flat (ls map (l => maybe list (key map find giver l)))
+
+-- The same with what the lines it reads read in their turn.
+fn :: line reaching (KeyMap Int LineOf) (KeyMap Int LineOf) (Int, LineOf) => KeyMap Int LineOf
+      line reaching own m (k, w) =
+        every = closure from [k] (x => x) (number order) (_ x => x) (x => needs of line own x)
+        late = every fold (acc x => added onto acc (late of line own x)) MapEmpty
+        key map put m k (LineOf (lno_bind w) (numbers set every) late)
+
+fn :: needs of line (KeyMap Int LineOf) Int => [Int]
+      needs of line own k =  (key map find own k) ->
+        | Some w => (key map pairs (lno_needs w)) map (kv => first of pair kv)
+        | Nothing => []
+
+fn :: late of line (KeyMap Int LineOf) Int => KeyMap Int ()
+      late of line own k =  (key map find own k) ->
+        | Some w => lno_late w
+        | Nothing => MapEmpty
+
+-- The lines the locals ls need: those that give them, with the lines these read.
+fn :: lines for locals LinesRead [Int] => KeyMap Int ()
+      lines for locals g ls =  (givers among (lnr_giver g) ls) fold (acc k => added onto acc (line closure g k)) MapEmpty
+
+fn :: line closure LinesRead Int => KeyMap Int ()
+      line closure g k =  (key map find (lnr_lines g) k) ->
+        | Some w => lno_needs w
+        | Nothing => MapEmpty
+
+fn :: bind of line LinesRead Int => [TBind]
+      bind of line g k =  (key map find (lnr_lines g) k) ->
+        | Some w => [lno_bind w]
+        | Nothing => []
+
+fn :: all lines LinesRead => [TBind]
+      all lines g =  (key map pairs (lnr_lines g)) map (kl => lno_bind (second of pair kl))
+
+-- ── How a node runs ──
+fn :: step at Rows TExpr => LineStep
+      step at r e =  (tx_is e) ->
+        | TELocal (Local l) => AsOneThing [l]
+        | TELet p v rest => OneThenRest (pat binds p) v rest
+        | TELetMut (Local l) v rest => OneThenRest [l] v rest
+        | TEThen a b => OneThenRest [] a b
+        | TEMatch es arms => OneOfArms es arms
+        | TEPar _ rest => OnlyInside rest
+        | TECall s _ (a:(b:[])) and left may decide r s (tx_ty e) => LeftDecides a b
+        | TELambda _ _ => AsOneThing (free locals e)
+        | TEEach _ _ => AsOneThing (free locals e)
+        | TEIndexed _ _ => AsOneThing (free locals e)
+        | TEScope _ a b => UnderQuota a b
+        | TEPack _ _ _ => AsOneThing (free locals e)
+        | otherwise => AllInOrder (t kids e)
+
+-- Whether a call is `and` or `or` of two truths, whose left operand may be the answer.
+fn :: left may decide Rows Sym Type => Bool
+      left may decide r s t =
+        op = scalar of r s
+        whole = (op) ->
+          | Some x => left decides x
+          | Nothing => Nothing
+        whole != Nothing and not (is tensor type t)
+
+fn :: steps under LineStep => [TExpr]
+      steps under step =  step ->
+        | OnlyInside e => [e]
+        | AllInOrder es => es
+        | OneThenRest _ a b => [a, b]
+        | OneOfArms es arms => es :: (flat arms arms [])
+        | LeftDecides a b => [a, b]
+        | UnderQuota a b => [a, b]
+        | AsOneThing _ => []
+
+-- Whether a node runs whatever is under it, and nothing decides in it.
+fn :: whole expression LineStep => Bool
+      whole expression step =  step ->
+        | AllInOrder _ => True
+        | AsOneThing _ => True
+        | OnlyInside _ => False
+        | OneThenRest _ _ _ => False
+        | OneOfArms _ _ => False
+        | LeftDecides _ _ => False
+        | UnderQuota _ _ => False

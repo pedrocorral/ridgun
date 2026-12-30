@@ -12,22 +12,22 @@ import common.map
 import common.graph
 import back.lir.lir
 
+-- A part of a program made by LLVM: the one that holds the start the runtime calls and the data of the pool, or the k-th of its functions, from 1.
+type PartName = StartPart | FnPart Int
+
 -- The functions cut into parts (ADR-0015 rule 1): the components of the graph of calls, callees
 -- first, a recursive group never cut, packed in that order so callers stay with their callees.
 -- A component ends its part when the hash of its first symbol modulo `part weight` is below its
 -- weight, its statements: a part holds `part weight` statements on average, whatever the size of
 -- its functions, and the cut at a component depends on that component alone, so a change in one
 -- function makes its part again, and at most the next, not every part after it.
--- It numbers the parts from 1; the start is 0 (`start part`).
-fn :: program parts [LFn] => [(Int, [LFn])]
+fn :: program parts [LFn] => [(PartName, [LFn])]
       program parts fs =
-        index = (with places fs) fold (acc jf => text map put acc (symbol of link (lfn_name (place item jf))) (place index jf)) MapEmpty
+        index = (with places fs) fold (acc jf => (symbol of link (lfn_name (place item jf))) -> text map put acc _ (place index jf)) MapEmpty
         table = (with places fs) fold (acc jf => key map put acc (place index jf) (place item jf)) MapEmpty
-        (with places (parts filled table (components (list len fs) (key map of places (fs map (f => fn edges index f)))))) map ((k, part) => (k + 1, part))
-
--- The number of the part that holds the start the runtime calls and the data of the pool.
-fn :: start part => Int
-      start part =  0
+        nexts = key map of places (fs map (f => fn edges index f))
+        rings = components (list len fs) nexts
+        (with places (parts filled table rings)) map ((k, part) => (FnPart (k + 1), part))
 
 fn :: fn edges (KeyMap String Int) LFn => [Int]
       fn edges index f =  (l sites (lfn_body f) (s => stmt links s)) fold (acc l => acc :: (maybe list (text map find index (symbol of link l)))) []
@@ -81,7 +81,9 @@ fn :: ends part [LFn] => Bool
       ends part [] =  False
       ends part (f:fs) =
         s = symbol of link (lfn_name f)
-        ((((siphash13 range "ridgun part cut." s 0 (str len s)) % part weight) + part weight) % part weight) < (([f] :: fs) fold (acc g => acc + (list len (l sites (lfn_body g) (st => [st])))) 0)
+        size = ([f] :: fs) fold (acc g => acc + (list len (l sites (lfn_body g) (st => [st])))) 0
+        drawn = siphash13 range "ridgun part cut." s 0 (str len s)
+        (((drawn % part weight) + part weight) % part weight) < size
 
 -- A part holds 8192 statements of L on average: `opt` and `llc` take some 10 microseconds for each
 -- line of IR, two to three for a statement, so a part costs about a quarter of a second against

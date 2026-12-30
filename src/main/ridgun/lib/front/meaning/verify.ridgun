@@ -36,18 +36,20 @@ type Seen =
   seen_bad: [Diag]
 
 -- The faults of a function, in the order the walk meets them; none for a function stage 4 may give.
-fn :: verify n Rows NFn => [Diag]
-      verify n table (NFn _ params body count _) =
+fn :: verify n Rows (NFn Int) => [Diag]
+      verify n table (NFn _ params body count _ _) =
         env = VEnv table count
         st = check node env (bind params params env (nx_at body) (Seen MapEmpty MapEmpty [] MapEmpty 0 0 [])) body
         list reverse (dense ids body st)
 
 -- The numbers of the nodes are dense when, each given once, the greatest is below their count.
 -- The body is a node, so the count is at least 1 and the greatest starts at 0.
-fn :: dense ids NExpr Seen => [Diag]
+fn :: dense ids (NExpr Int) Seen => [Diag]
       dense ids body st =
         | (seen_top st) < (seen_nodes st) => seen_bad st
-        | otherwise => [ice "verify N" (nx_at body) ("the node numbers are not 0 to n - 1: the greatest is {seen_top st}, with {seen_nodes st} nodes")] :: (seen_bad st)
+        | otherwise =>
+          numbers = "the node numbers are not 0 to n - 1: the greatest is {seen_top st}, with {seen_nodes st} nodes"
+          [ice "verify N" (nx_at body) numbers] :: (seen_bad st)
 
 fn :: seen fault Seen Span String => Seen
       seen fault st at msg =  st with seen_bad = [ice "verify N" at msg] :: (seen_bad st)
@@ -95,9 +97,10 @@ fn :: use field VEnv Span Seen FieldRef => Seen
       use field env at st (FieldAmong ss) =  use syms env at st ss
 
 -- A node counted: its number given once, the greatest kept.
-fn :: count node Span Int Seen => Seen
-      count node at id st =
-        s = numbered at id st
+fn :: count node (NExpr Int) Seen => Seen
+      count node e st =
+        id = nx_id e
+        s = numbered (nx_at e) id st
         s with seen_ids = key map put (seen_ids s) id (), seen_nodes = (seen_nodes s) + 1, seen_top = greater of (seen_top s) id
 
 fn :: numbered Span Int Seen => Seen
@@ -111,23 +114,27 @@ fn :: numbered Span Int Seen => Seen
 fn :: leave Seen Seen => Seen
       leave before after =  after with seen_bound = seen_bound before
 
-fn :: check node VEnv Seen NExpr => Seen
-      check node env st (NExpr at id k) =  check kind env (count node at id st) at k
+fn :: check node VEnv Seen (NExpr Int) => Seen
+      check node env st e =  check kind env (count node e st) (nx_at e) (nx_is e)
 
 -- What the verifier of N has seen after an expression: each local bound before its use, each symbol in the table.
-fn :: check kind VEnv Seen Span NKind => Seen
+fn :: check kind VEnv Seen Span (NKind Int) => Seen
       check kind env st at (NLit _) =  st
       check kind env st at (NVar l) =  use local at st l
       check kind env st at (NRef c) =  use callee env at st c
       check kind env st at (NCall c args) =  check nodes env (use callee env at st c) args
       check kind env st at (NApply f args) =  check nodes env (check node env st f) args
       check kind env st at (NLambda ps b) =  leave st (check node env (bind pats env st ps) b)
-      check kind env st at (NLet p v rest) =  leave st (check node env (bind pat env (check node env st v) p) rest)
-      check kind env st at (NLetMut l v rest) =  leave st (check node env (seen binding env at (check node env st v) l) rest)
+      check kind env st at (NLet p v rest) =  (check node env (bind pat env (check node env st v) p) rest) -> leave st _
+      check kind env st at (NLetMut l v rest) =  (check node env (seen binding env at (check node env st v) l) rest) -> leave st _
       check kind env st at (NSet l v) =  check node env (use local at st l) v
       check kind env st at (NThen a b) =  check node env (check node env st a) b
       check kind env st at (NMatch es arms) =  check arms env (check nodes env st es) arms
-      check kind env st at (NPar binds r) =  leave st (check node env (check bind values env (bind par pats env st binds) binds) r)
+      check kind env st at (NPar binds r) =
+        named = bind par pats env st binds
+        inside = named with seen_bound = (block binds r) fold (m l => key map put m (local number l) ()) (seen_bound named)
+        valued = check bind values env inside binds
+        leave st (check node env (valued with seen_bound = seen_bound named) r)
       check kind env st at (NTuple es) =  check nodes env st es
       check kind env st at (NList es) =  check nodes env st es
       check kind env st at (NUpdate r fields) =  check fields env at (check node env st r) fields
@@ -147,21 +154,21 @@ fn :: check kind VEnv Seen Span NKind => Seen
 -- The two meanings of a name are two readings of one place of the source (ASSUMPTIONS A158), and
 -- stage 5 keeps one: each is checked from where the walk stands, so a local both bind is bound once,
 -- and the walk goes on with the locals either binds.
-fn :: meanings checked VEnv Seen Meaning Meaning => Seen
+fn :: meanings checked VEnv Seen (Meaning Int) (Meaning Int) => Seen
       meanings checked env st x y =
         one = check node env st (mg_node x)
         other = check node env (one with seen_binders = seen_binders st) (mg_node y)
         own = list take (seen_newest one) ((list len (seen_newest one)) - (list len (seen_newest st)))
         other with seen_binders = own fold (acc l => key map put acc l ()) (seen_binders other)
 
-fn :: check nodes VEnv Seen [NExpr] => Seen
+fn :: check nodes VEnv Seen [NExpr Int] => Seen
       check nodes _ st [] =  st
       check nodes env st (e:es) =  check nodes env (check node env st e) es
 
 -- Each arm binds its patterns for its condition and its result only.
-fn :: check arms VEnv Seen [NArm] => Seen
+fn :: check arms VEnv Seen [NArm Int] => Seen
       check arms _ st [] =  st
-      check arms env st ((NArm ways c r):arms) =  check arms env (leave st (check node env (check cond env (bind ways env st ways) c) r)) arms
+      check arms env st ((NArm ways c r):arms) =  check arms env ((check node env (check cond env (bind ways env st ways) c) r) -> leave st _) arms
 
 -- The ways to take an arm: one or more, the first binds the locals of the arm, and each other binds
 -- the same; none is compared when one is in error, for what it binds was said not to be known.
@@ -182,27 +189,30 @@ fn :: bound alike VEnv Seen Seen Bool Seen [NPat] => Seen
 
 -- The locals bound since a point of the walk, in the order of their numbers.
 fn :: newly bound Seen Seen => [Int]
-      newly bound before after =  (list take (seen_newest after) ((list len (seen_newest after)) - (list len (seen_newest before)))) fold (m l => key map put m l ()) MapEmpty -> (m => key map pairs m) -> map (lt => first of pair lt)
+      newly bound before after =
+        more = (list len (seen_newest after)) - (list len (seen_newest before))
+        own = (list take (seen_newest after) more) fold (m l => key map put m l ()) MapEmpty
+        (key map pairs own) map (lt => first of pair lt)
 
 fn :: pats place [NPat] => Span
       pats place (p:_) =  np_at p
       pats place [] =  nowhere
 
-fn :: check cond VEnv Seen (Maybe NExpr) => Seen
+fn :: check cond VEnv Seen (Maybe (NExpr Int)) => Seen
       check cond _ st Nothing =  st
       check cond env st (Some c) =  check node env st c
 
--- The `||` lines are joined by their data, not by their order: the locals of every line reach the
--- value of each line and the result.
-fn :: bind par pats VEnv Seen [NBind] => Seen
+-- The `||` lines are joined by their data, not by their order: the locals of every line reach the value of each line and the result, and
+-- the locals of the block they serve reach the value of each line.
+fn :: bind par pats VEnv Seen [NBind Int] => Seen
       bind par pats _ st [] =  st
       bind par pats env st ((NBind p _):bs) =  bind par pats env (bind pat env st p) bs
 
-fn :: check bind values VEnv Seen [NBind] => Seen
+fn :: check bind values VEnv Seen [NBind Int] => Seen
       check bind values _ st [] =  st
       check bind values env st ((NBind _ v):bs) =  check bind values env (check node env st v) bs
 
-fn :: check fields VEnv Span Seen [NField] => Seen
+fn :: check fields VEnv Span Seen [NField Int] => Seen
       check fields _ _ st [] =  st
       check fields env at st ((NField fr v):fs) =  check fields env at (check node env (use field env at st fr) v) fs
 

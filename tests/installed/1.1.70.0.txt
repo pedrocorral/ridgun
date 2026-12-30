@@ -1,0 +1,39 @@
+check e478f1579c49c4f8c7dd9336191786070d58875ea46237c19212a09578b1d98f ratchets 1 12 2026-12-30T09:59:57
+fails e478f1579c49c4f8c7dd9336191786070d58875ea46237c19212a09578b1d98f ratchets FAIL  ratchet text surgery: 5, where 01 §9 allows none:
+fails e478f1579c49c4f8c7dd9336191786070d58875ea46237c19212a09578b1d98f ratchets FAIL  ratchet number sentinels: 1, where 01 §9 allows none:
+fails e478f1579c49c4f8c7dd9336191786070d58875ea46237c19212a09578b1d98f ratchets FAIL  ratchet a function written twice: 1, where none is allowed:
+fails e478f1579c49c4f8c7dd9336191786070d58875ea46237c19212a09578b1d98f ratchets FAIL  ratchet a failure cut short: 2, where none is allowed:
+check e478f1579c49c4f8c7dd9336191786070d58875ea46237c19212a09578b1d98f design-form 1 0 2026-12-30T09:59:57
+fails e478f1579c49c4f8c7dd9336191786070d58875ea46237c19212a09578b1d98f design-form FAIL form stage1to3.ridgun
+fails e478f1579c49c4f8c7dd9336191786070d58875ea46237c19212a09578b1d98f design-form FAIL form stage8.ridgun
+check e478f1579c49c4f8c7dd9336191786070d58875ea46237c19212a09578b1d98f design-names 0 5 2026-12-30T10:00:02
+check e478f1579c49c4f8c7dd9336191786070d58875ea46237c19212a09578b1d98f check-aspects 0 0 2026-12-30T10:00:02
+check e478f1579c49c4f8c7dd9336191786070d58875ea46237c19212a09578b1d98f asked-texts 0 8 2026-12-30T10:00:11
+check e478f1579c49c4f8c7dd9336191786070d58875ea46237c19212a09578b1d98f lint 0 46 2026-12-30T10:00:57
+check e478f1579c49c4f8c7dd9336191786070d58875ea46237c19212a09578b1d98f strict 0 25 2026-12-30T10:01:22
+check e478f1579c49c4f8c7dd9336191786070d58875ea46237c19212a09578b1d98f blocks-apart 0 0 2026-12-30T10:01:23
+check e478f1579c49c4f8c7dd9336191786070d58875ea46237c19212a09578b1d98f told-zero 0 4 2026-12-30T10:01:28
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce ratchets 0 11 2026-12-30T10:23:09
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce design-form 0 0 2026-12-30T10:23:10
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce design-names 0 4 2026-12-30T10:23:14
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce check-aspects 0 0 2026-12-30T10:23:15
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce asked-texts 0 9 2026-12-30T10:23:24
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce lint 0 47 2026-12-30T10:24:11
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce strict 0 24 2026-12-30T10:24:35
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce blocks-apart 0 1 2026-12-30T10:24:36
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce told-zero 0 5 2026-12-30T10:24:41
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce build-errors 1 24 2026-12-30T10:25:05
+fails e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce build-errors FAIL tests/cases/names/a_lambda_parameter_applied_as_a_function_does_not_build.ridgun: the build failed, but without 'main.ridgun:11:41 in function 'main': a value of type String is given arguments: only a function takes them' in its place: visibility error at main.ridgun:11:32: 'twice' is already a function: give the variable another name (FR-COMP-050)   note at main.ridgun:7:1: the function is defined here [ridgunc build] Failed to build case (exit code 1) 
+fails e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce build-errors FAIL tests/cases/syntax/a_syntax_error_writes_the_tokens_as_the_source_does.ridgun: built, but the build had to fail with: main.ridgun:9:9 in function 'f': a line gives a value that nothing uses, and does nothing else (it prints, writes, sends and changes nothing): use the value (`echo`, a
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce limits 0 4 2026-12-30T10:25:09
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce install-record 0 26 2026-12-30T10:25:35
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce formatter 0 76 2026-12-30T10:26:51
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce struct 0 18 2026-12-30T10:27:10
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce newcases 0 385 2026-12-30T10:33:35
+ended e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce newcases 24 0
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce check-aspects 0 1 2026-12-30T10:34:08
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce asked-texts 0 8 2026-12-30T10:34:16
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce build-errors 0 23 2026-12-30T10:34:40
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce install-record 0 25 2026-12-30T10:35:05
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce check-aspects 0 1 2026-12-30T10:36:41
+check e7196276524a2edc952bc080f72119851d81c0280bde1485b4c5ad3c0da5c9ce check-aspects 0 1 2026-12-30T10:39:10

@@ -22,4 +22,4 @@ fn :: loop Code Int Int => Code
         | otherwise => loop (two st i) (i + 1) n
 
 fn :: main => ()
-      main =  echo (int to str (list len (c_ins (loop (Code [] 0) 0 32000))))
+      main =  echo ((list len (c_ins (loop (Code [] 0) 0 32000))) -> int to str _)

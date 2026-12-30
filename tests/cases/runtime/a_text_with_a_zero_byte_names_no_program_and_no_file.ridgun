@@ -1,0 +1,26 @@
+-- needs-processes
+-- @tests TS-VM-002
+-- aspect: result, errors
+-- case: a text with a character 0 given to `sys chmod` or to `sys exec`, as the program or as an argument, is refused with a number below 0: the file its first part names keeps its mode, and no program is started
+-- source: FR-VM-002; FINDINGS E1119; up to 1.1.69.0 the system read the text up to that character
+-- expect-output:
+--   refused True True True
+--   kept True
+--   and as before 3 0
+
+fn :: main => ()
+      main =
+        zero = char from code 0
+        file = "a_file_of_the_case_of_names.txt"
+        write file file "kept" -> was written
+        mode = sys chmod (file + zero + "x") 0
+        named = sys exec ("/bin/sh" + zero + "x") ["-c", "exit 0"] []
+        given = sys exec "/bin/sh" ["-c", "exit 0" + zero + "1"] []
+        echo "refused" (mode < 0) (named < 0) (given < 0)
+        echo "kept" ((read file file) == "kept")
+        echo "and as before" (sys exec "/bin/sh" ["-c", "exit 3"] []) (sys chmod file 384)
+        remove file file -> ()
+
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _) =  ()
+      was written (Err e) =  echo "'{path e}' was not written: {reason e} ({errno e})"

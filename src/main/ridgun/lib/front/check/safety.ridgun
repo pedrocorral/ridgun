@@ -88,8 +88,12 @@ fn :: node safety Safety FlowEnv String TExpr => [Diag]
 -- ── A `mut` field written ──
 fn :: field written Safety FlowEnv String TExpr Sym => [Diag]
       field written sf env holder e fl =  (decl at (sf_rows sf) fl) ->
-        | Some d and not (attr_mut (decl_attrs d)) => [error at ErrType (tx_at e) holder "field '{sym spelled (sf_name sf) fl}' of '{owner said sf fl}' is not mut: it cannot be written (FR-COMP-037)"]
-        | Some d and (module of sym (sf_rows sf) (tfn_sym (fe_fn env))) != (Some (decl_module d)) => [error at ErrVisibility (tx_at e) "" "field '{sym spelled (sf_name sf) fl}' of '{owner said sf fl}' can be written only by module '{sym spelled (sf_name sf) (decl_module d)}' (in {holder}) (FR-COMP-037)"]
+        | Some d and not (attr_mut (decl_attrs d)) =>
+          fixed = "field '{sym spelled (sf_name sf) fl}' of '{owner said sf fl}' is not mut: "
+          [error at ErrType (tx_at e) holder (fixed + "it cannot be written (FR-COMP-037)")]
+        | Some d and (module of sym (sf_rows sf) (tfn_sym (fe_fn env))) != (Some (decl_module d)) =>
+          own = "field '{sym spelled (sf_name sf) fl}' of '{owner said sf fl}' can be written only by module "
+          [error at ErrVisibility (tx_at e) "" (own + "'{sym spelled (sf_name sf) (decl_module d)}' (in {holder}) (FR-COMP-037)")]
         | Some _ => []
         | Nothing => []
 
@@ -123,7 +127,9 @@ fn :: named crossing Safety FlowEnv String [TExpr] Int TExpr => [Diag]
         | otherwise => []
 
 fn :: reference fault Safety FlowEnv String TExpr Sym [HeldFrom] => [Diag]
-      reference fault sf env holder a s given =  ((fw_sends (flow of env s)) filter (x => is from param x)) fold (acc x => acc :: (handed fault sf env holder a s a (param type a x) (given when [x] given))) []
+      reference fault sf env holder a s given =
+        sent = (fw_sends (flow of env s)) filter (x => is from param x)
+        sent fold (acc x => acc :: (handed fault sf env holder a s a (param type a x) (given when [x] given))) []
 
 -- The type of the parameter a source names, at the use of a function; the error type, of which nothing
 -- is said twice, where the type of the function has no such parameter.
@@ -137,8 +143,12 @@ fn :: param type TExpr HeldFrom => Type
 -- A value of a mutable type; else one that may hold a function that captured a value of such a type.
 fn :: handed fault Safety FlowEnv String TExpr Sym TExpr Type [HeldFrom] => [Diag]
       handed fault sf env holder e s a t xs =
-        | changes held (fe_kinds env) t => [error at ErrType (tx_at e) holder "'{call said sf s}' cannot take a value of type '{(sf_type sf) t}' to another thread: it holds a mut field (FR-COMP-037)"]
-        | may change (sf_flows sf) xs => [error at ErrType (tx_at e) holder "'{call said sf s}' cannot take {captured said sf env a} to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)"]
+        | changes held (fe_kinds env) t =>
+          never = "'{call said sf s}' cannot take a value of type '{(sf_type sf) t}' to another thread: "
+          [error at ErrType (tx_at e) holder (never + "it holds a mut field (FR-COMP-037)")]
+        | may change (sf_flows sf) xs =>
+          never = "'{call said sf s}' cannot take {captured said sf env a} to another thread: "
+          [error at ErrType (tx_at e) holder (never + "it holds a mut field, or captured a value that does (FR-COMP-037)")]
         | otherwise => []
 
 -- What the message names: the local given; the first local a function written there captured that is
@@ -156,7 +166,7 @@ fn :: captured said Safety FlowEnv TExpr => String
 fn :: call said Safety Sym => String
       call said sf s =  (decl at (sf_rows sf) s) ->
         | Some (Decl _ [] _ _ _ _ _ (WrittenRow b) _) => row spelled b
-        | otherwise => str join (slot words (words of sym (sf_rows sf) s) []) " "
+        | otherwise => (slot words (words of sym (sf_rows sf) s) []) -> str join _ " "
 
 fn :: local name Safety FlowEnv Int => String
       local name sf env l =  (sf_local sf) (fe_fn env) (Local l)
@@ -164,7 +174,9 @@ fn :: local name Safety FlowEnv Int => String
 -- ── A line of `||` ──
 fn :: branch taken Safety FlowEnv String TBind => [Diag]
       branch taken sf env holder b =  ((free locals (tbind_value b)) filter (l => may change (sf_flows sf) (local captured env l))) ->
-        | (l:_) => [error at ErrType (tx_at (tbind_value b)) holder "a '||' branch cannot take '{local name sf env l}' to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)"]
+        | (l:_) =>
+          never = "a '||' branch cannot take '{local name sf env l}' to another thread: "
+          [error at ErrType (tx_at (tbind_value b)) holder (never + "it holds a mut field, or captured a value that does (FR-COMP-037)")]
         | [] => []
 
 -- ── The lines of a `||` in a cycle ──
@@ -175,23 +187,23 @@ fn :: branch taken Safety FlowEnv String TBind => [Diag]
 fn :: par cycles Safety FlowEnv String TExpr [TBind] => [Diag]
       par cycles sf env holder e binds =
         bound = (with places binds) fold (acc jb => binder lines acc jb) MapEmpty
-        waits = key map of places (binds map (b => waited lines bound b))
+        needs = key map of places (binds map (b => waited lines bound b))
         binders = key map of places (binds map (b => pat binds (tbind_pat b)))
-        ((components (list len binds) waits) filter (p => in cycle waits p)) map (p => cycle said sf env holder e binders p)
+        ((components (list len binds) needs) filter (p => in cycle needs p)) map (p => cycle said sf env holder e binders p)
 
 -- The lines whose names the value of a line reads, each once.
 fn :: waited lines (KeyMap Int Int) TBind => [Int]
-      waited lines by b =  once by (flat ((free locals (tbind_value b)) map (l => maybe list (key map find by l)))) (j => j) (j => j)
-
-fn :: in cycle (KeyMap Int [Int]) [Int] => Bool
-      in cycle waits (k:[]) =  list contains (key map group waits k) k
-      in cycle _ (_:(_:_)) =  True
-      in cycle _ [] =  False
+      waited lines by b =  (flat ((free locals (tbind_value b)) map (l => maybe list (key map find by l)))) -> once by _ (j => j) (j => j)
 
 fn :: cycle said Safety FlowEnv String TExpr (KeyMap Int [Int]) [Int] => Diag
       cycle said sf env holder e binders part =
         names = (list reverse part) fold (acc k => acc :: ((key map group binders k) map (l => local name sf env l))) []
-        error at ErrType (tx_at e) holder "the lines of this `||` that bind {some listed names (x => in quotes x) ", "} wait for each other: a line uses the names of other lines only when they do not use its own"
+        wait = "the lines of this `||` that bind {some listed names (x => in quotes x) ", "} wait for each other: "
+        error at ErrType (tx_at e) holder (wait + "a line uses the names of other lines only when they do not use its own")
+
+-- Whether a signature takes or gives a value with a mut field.
+fn :: signed mut FlowEnv Sig => Bool
+      signed mut env g =  list any ([sig_result g] :: (sig_params g)) (x => changes held (fe_kinds env) x)
 
 -- ── `idem ::` ──
 fn :: idem rule Safety FlowEnv String => [Diag]
@@ -199,6 +211,8 @@ fn :: idem rule Safety FlowEnv String => [Diag]
         k = tfn_sym (fe_fn env)
         shared = "its result is shared by every thread (FR-COMP-037)"
         (decl at (sf_rows sf) k, key map find (signed_rows (sf_signed sf)) (sym number k)) ->
-          | (Some d, Some g) and attr_idem (decl_attrs d) and list any ([sig_result (sign_sig g)] :: (sig_params (sign_sig g))) (x => changes held (fe_kinds env) x) => [error at ErrType (decl_span d) holder "an 'idem ::' function cannot take or give a value with a mut field: {shared}"]
-          | (Some d, Some _) and attr_idem (decl_attrs d) and may change (sf_flows sf) (fw_gives (flow of env k)) => [error at ErrType (decl_span d) holder "an 'idem ::' function cannot give a function that captured a value with a mut field: {shared}"]
+          | (Some d, Some g) and attr_idem (decl_attrs d) and signed mut env (sign_sig g) =>
+            [error at ErrType (decl_span d) holder "an 'idem ::' function cannot take or give a value with a mut field: {shared}"]
+          | (Some d, Some _) and attr_idem (decl_attrs d) and may change (sf_flows sf) (fw_gives (flow of env k)) =>
+            [error at ErrType (decl_span d) holder "an 'idem ::' function cannot give a function that captured a value with a mut field: {shared}"]
           | otherwise => []

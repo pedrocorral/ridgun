@@ -1,0 +1,51 @@
+-- @tests FR-COMP-047 FR-COMP-003
+-- aspect: speed, result, neighbours
+-- case: two `||` lines that call a small function each, in a round of ten million, give what the same two values bound one after the other give and take at most 1.05 times their time (the best of nine of each, in turn)
+-- source: FR-COMP-047 point 15 (a call the compiler weighs as less than an offer pays nothing) and point 17; FINDINGS E1137
+-- expect-output:
+--   same results: True
+--   lines of little work: ok
+fn :: turned Int Int => Int
+      turned x y =  ((x * 3) xor y) and 1048575
+
+fn :: beside Int Int => Int
+      beside n acc =
+        | n == 0 => acc
+        | otherwise =>
+          || turned n acc -> a
+          || turned acc n -> b
+          beside (n - 1) (a + b)
+
+fn :: after Int Int => Int
+      after n acc =
+        | n == 0 => acc
+        | otherwise =>
+          a = turned n acc
+          b = turned acc n
+          after (n - 1) (a + b)
+
+fn :: timed (Int => Int) Int => Int Int
+      timed f n =
+        start = sys time ns
+        v = f n
+        (v, (sys time ns) - start)
+
+fn :: smaller Int Int => Int
+      smaller x y =
+        | x <= y => x
+        | otherwise => y
+
+fn :: best Int Int Int Bool => Int Int Bool
+      best 0 low high same =  (low, high, same)
+      best k low high same =
+        v, t = timed (n => beside n 1) 10000000
+        w, u = timed (n => after n 1) 10000000
+        best (k - 1) (smaller low t) (smaller high u) (same and v == w)
+
+fn :: main => ()
+      main =
+        low, high, same = best 9 1000000000000000 1000000000000000 True
+        echo "same results: {same}"
+        echo "measure: lines {low} ns, one after the other {high} ns, bound {(high * 21) / 20} ns"
+        | low * 20 <= high * 21 => echo "lines of little work: ok"
+        | otherwise => echo "lines of little work: {low} ns against {high} ns"

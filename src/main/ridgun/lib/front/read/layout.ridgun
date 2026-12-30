@@ -103,7 +103,7 @@ fn :: lines from String [Token] Int [Token] [Line] => Lines
         | Comment => lines from src ts start ([t] :: held) acc
         | Code =>
           mine, rest = line rest ts []
-          lines from src rest start [] ([Line (list reverse held) (column of indent src start (span_from (tok_span t)) 0) t mine] :: acc)
+          ([Line (list reverse held) (column of indent src start (span_from (tok_span t)) 0) t mine] :: acc) -> lines from src rest start [] _
 
 -- The tokens up to the end of the line, and the tokens from its break on.
 fn :: line rest [Token] [Token] => [Token] [Token]
@@ -149,8 +149,12 @@ fn :: first line Levels Line => Levels
 -- the closer of the group ends (docs/lang/spec.md, a lambda of several lines).
 fn :: asked Levels Line Int => Levels
       asked st line asker =
-        | (line_column line) > asker => options at line (open level (write all st (line_before line)) (line_first line) (LBlock (line_column line))) line
-        | otherwise => by column (fault st (line_first line) ("the line after one that ends with `=`, `=>`, `->` or `do` is its body: it starts further right than that line, which is at column " + (int to str asker) + ": this one is at column " + (int to str (line_column line)))) line
+        | (line_column line) > asker => (open level (write all st (line_before line)) (line_first line) (LBlock (line_column line))) -> options at line _ line
+        | otherwise =>
+          body = "the line after one that ends with `=`, `=>`, `->` or `do` is its body: "
+          right = "it starts further right than that line, which is at column " + (int to str asker)
+          here = ": this one is at column " + (int to str (line_column line))
+          by column (fault st (line_first line) (body + right + here)) line
 
 -- A line placed by its column: the levels it closes (`close left`), the breaks before it, then its
 -- place against the level in hand (`meet`).
@@ -181,7 +185,8 @@ fn :: ends at Levels Level Line => Bool
 -- as they were before it).
 fn :: meet Levels Line [Level] => Levels
       meet st line before =  (lv_stack st) ->
-        | ((LGroup _):_) and group on top before and ended plain st and not (goes on st (line_first line) or starts any option st (line_first line)) => options at line (made st TCut (line_first line)) line
+        | ((LGroup _):_) and group on top before and ended plain st and not (goes on st (line_first line) or starts any option st (line_first line)) =>
+          options at line (made st TCut (line_first line)) line
         | ((LGroup _):_) => options at line st line
         | ((LOptions m starts col):_) => meet options st line before m starts col
         | ((LItem col):_) => at or right of st line before col
@@ -207,11 +212,15 @@ fn :: at or right of Levels Line [Level] Int => Levels
 fn :: right of Levels Line [Level] Int => Levels
       right of st line before col =
         lead = line_first line
-        | (list len before) > (list len (lv_stack st)) => next of (fault st lead ("this line stands at column " + (int to str (line_column line)) + ", where no open part stands: it can stand at column " + (columns text before))) line
+        | (list len before) > (list len (lv_stack st)) =>
+          none = "this line stands at column " + (int to str (line_column line)) + ", where no open part stands: "
+          next of (fault st lead (none + "it can stand at column " + (columns text before))) line
         | goes on st lead => st
         | starts any option st lead => options after line st line
         | top is item st => open level st lead (LClauses (line_column line))
-        | otherwise => next of (fault st lead ("this line goes on with nothing: it stands right of column " + (int to str col) + ", where its part stands, and a line goes on only after an operator or when it starts with `->`")) line
+        | otherwise =>
+          alone = "this line goes on with nothing: it stands right of column " + (int to str col) + ", where its part stands, "
+          next of (fault st lead (alone + "and a line goes on only after an operator or when it starts with `->`")) line
 
 -- The group was the level in hand before the line: the line closed no level opened inside it. A line
 -- that closes a block of the group ends where the group can end, and its closer comes there.
@@ -288,12 +297,14 @@ fn :: flat token laid Levels Token => Levels
 fn :: mark laid Levels Token Int => Levels
       mark laid st t k =  (key map find (lv_roles st) k) ->
         | Some (StartsOption m _) => option mark st t m
-        | Some (Removed spelled) => fault (write st (Token TBad (tok_span t))) t ("`" + spelled + "` is not part of the language: delete it (the column of the line after a list of options ends it)")
+        | Some (Removed spelled) =>
+          gone = "`" + spelled + "` is not part of the language: "
+          fault (write st (Token TBad (tok_span t))) t (gone + "delete it (the column of the line after a list of options ends it)")
         | Some AsksBody => write st t
         | Some Pipes => write st t
         | Some Alone => write st t
         | Some Waits => write st t
-        | Nothing => write (say st (ice "layout" (tok_span t) ("the mark of row " + (int to str k) + " is not in the table of marks the lexer was given"))) t
+        | Nothing => (say st (ice "layout" (tok_span t) ("the mark of row " + (int to str k) + " is not in the table of marks the lexer was given"))) -> write _ t
 
 -- A `|` or `||` right after `=`, `=>`, `->`, `(` or `[` starts a list of options at the column of
 -- its line (FR-COMP-041 points 1 and 5); any other is written as it is.
@@ -376,7 +387,7 @@ fn :: last code token Token [Token] => Token
 -- last line; the tokens and the diagnostics in their order.
 fn :: close all [Token] Levels => Out Diag [Token]
       close all after st =  (lv_out st) ->
-        | (o:_) => laid out (write all (close every st (end span after o)) after)
+        | (o:_) => (write all (close every st (end span after o)) after) -> laid out _
         | [] => laid out (write all st after)
 
 fn :: close every Levels Span => Levels

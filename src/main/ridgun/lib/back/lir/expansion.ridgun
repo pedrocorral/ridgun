@@ -75,7 +75,8 @@ fn :: lanes expanded LFn => LFn
         firsts = (key map pairs (lfn_lanes f)) fold (acc kl => lanes placed acc kl) (MapEmpty, base)
         ws = LaneSlots (first of pair firsts) (second of pair firsts) ((second of pair firsts) + 2)
         taken = flat (((key map pairs (lfn_lanes f)) filter (kl => (place index kl) < (lfn_params f))) map (kl => lanes from block ws (place index kl)))
-        (f with lfn_body = taken :: (lanes stmts ws (lfn_body f)), lfn_slots = (second of pair firsts) + (lane temps (lfn_lanes f) (lfn_body f)), lfn_lanes = MapEmpty, lfn_gives = Nothing)
+        slots = (second of pair firsts) + (lane temps (lfn_lanes f) (lfn_body f))
+        f with lfn_body = taken :: (lanes stmts ws (lfn_body f)), lfn_slots = slots, lfn_lanes = MapEmpty, lfn_gives = Nothing
 
 -- The slots of its own the writing of lanes takes, when the function has lanes: two, then one for
 -- each operand of the call of most operands that hands lanes (one, when it gives back lanes and
@@ -122,13 +123,18 @@ fn :: lanes operand (KeyMap Int V) LOperand => Bool
 -- The lanes of slot k read from the block its slot holds, which is then freed.
 fn :: lanes from block LaneSlots Int => [LStmt]
       lanes from block ws k =  (key map find (lw_lanes ws) k) ->
-        | Some hr => ((int range 0 (lh_count hr) []) map (i => Set (lane slot hr i) (Load (Changing EveryValue) (LAddr (FromSlot k) (i * word bytes))))) :: [CallRt (entry number FreeBlock) [FromSlot k] Nothing]
+        | Some hr =>
+          read = (i => Load (Changing EveryValue) (LAddr (FromSlot k) (i * word bytes)))
+          sets = (int range 0 (lh_count hr) []) map (i => Set (lane slot hr i) (read i))
+          sets :: [CallRt (entry number FreeBlock) [FromSlot k] Nothing]
         | Nothing => []
 
 -- The lanes of slot k written into a new block, its address in slot d.
 fn :: lanes into block LaneSlots Int Int => [LStmt]
       lanes into block ws k d =  (key map find (lw_lanes ws) k) ->
-        | Some hr => [CallRt (entry number NewBlock) [Imm (lh_count hr)] (Some d)] :: ((int range 0 (lh_count hr) []) map (i => Store (LAddr (FromSlot d) (i * word bytes)) (FromSlot (lane slot hr i))))
+        | Some hr =>
+          puts = (int range 0 (lh_count hr) []) map (i => Store (LAddr (FromSlot d) (i * word bytes)) (FromSlot (lane slot hr i)))
+          [CallRt (entry number NewBlock) [Imm (lh_count hr)] (Some d)] :: puts
         | Nothing => []
 
 -- The operands of a call, each of lanes given in a block in the slot of its place.
@@ -170,7 +176,9 @@ fn :: lanes stmt LaneSlots LStmt => [LStmt]
           | (Some hr, Some jr) => (int range 0 (lh_count hr) []) map (i => Set (lane slot hr i) (Plain (FromSlot (lane slot jr i))))
           | otherwise => [Fault "lanes copied from a slot that holds none"]
         | StoreLanes (LAddr a off) (FromSlot g) => (key map find (lw_lanes ws) g) ->
-          | Some hr => (int range 0 (lh_count hr) []) map (i => StoreElem (lh_el hr) (LAddr a (off + i * (kind bits (lh_el hr)) / 8)) (Imm 0) (FromSlot (lane slot hr i)) (any block))
+          | Some hr =>
+            at = (i => LAddr a (off + i * (kind bits (lh_el hr)) / 8))
+            (int range 0 (lh_count hr) []) map (i => StoreElem (lh_el hr) (at i) (Imm 0) (FromSlot (lane slot hr i)) (any block))
           | Nothing => [Fault "lanes stored from a slot that holds none"]
         | StoreLanes _ _ => [Fault "lanes stored from what is no slot"]
         | Return (FromSlot k) and key map has (lw_lanes ws) k => (lanes into block ws k (lw_hand ws)) :: [Return (FromSlot (lw_hand ws))]
@@ -210,7 +218,10 @@ fn :: lane op words LaneSlots LaneRun LaneOp [LOperand] => [LStmt]
         ks = int range 0 n []
         (o, xs) ->
           | (LanesRead, (a:j:[])) => ks map (i => Set (lane slot hr i) (LoadElem el (LAddr a (i * bytes)) j (any block)))
-          | (LanesLooked, (a:c:g:[])) => flat (ks map (i => (place checked (lane kind ws g) c (lane at ws g i)) :: [Set t (worded Mul (lane at ws g i) (Imm bytes)), Set t (worded Add (FromSlot t) a), Set (lane slot hr i) (LoadElem el (LAddr (FromSlot t) 0) (Imm 0) (any block))]))
+          | (LanesLooked, (a:c:g:[])) =>
+            read = LoadElem el (LAddr (FromSlot t) 0) (Imm 0) (any block)
+            sums = (i => [Set t (worded Mul (lane at ws g i) (Imm bytes)), Set t (worded Add (FromSlot t) a), Set (lane slot hr i) read])
+            flat (ks map (i => (place checked (lane kind ws g) c (lane at ws g i)) :: (sums i)))
           | (LanesPicked ps, (g:rest)) => (with places ps) map (ip => Set (lane slot hr (place index ip)) (Plain (picked lane ws g rest (place item ip))))
           | (LanesAs, (g:[])) => (lane kind ws g) ->
             | Some (from, _) => flat (ks map (i => (width read ws g (kind bits from) (8 * bytes) i t) :: (cut words el (FromSlot t) (lane slot hr i))))
@@ -244,7 +255,10 @@ fn :: width read LaneSlots LOperand Int Int Int Int => [LStmt]
         | w <= from => [Set t (worded ShiftRight (lane at ws g ((i * w) / from)) (Imm ((i * w) % from)))]
         | otherwise =>
           r = w / from
-          (unsigned bits from (lane at ws g (i * r)) t) :: (flat ((int range 1 r []) map (k => (unsigned bits from (lane at ws g (i * r + k)) (t + 1)) :: [Set (t + 1) (worded ShiftLeft (FromSlot (t + 1)) (Imm (k * from))), Set t (worded BitOr (FromSlot t) (FromSlot (t + 1)))])))
+          next = t + 1
+          moved = (k => [Set next (worded ShiftLeft (FromSlot next) (Imm (k * from))), Set t (worded BitOr (FromSlot t) (FromSlot next))])
+          others = (int range 1 r []) map (k => (unsigned bits from (lane at ws g (i * r + k)) next) :: (moved k))
+          (unsigned bits from (lane at ws g (i * r)) t) :: (flat others)
 
 -- A function of L with every `Scalar` written as words.
 fn :: scalars expanded LFn => LFn
@@ -319,14 +333,17 @@ fn :: row written ScalarOp Int Bool Int LOperand LOperand Int Taken => [LStmt] T
           | SXor => slots used (fitted el t [Set t (worded BitXor a b)] d) 1 tk
           | SNot => slots used (fitted el t [Set t (worded BitXor a (Imm (-1)))] d) 1 tk
           | SShl => slots used (fitted el t [Set t (worded BitAnd b (Imm (w - 1))), Set t (worded ShiftLeft a (FromSlot t))] d) 1 tk
-          | SShr => slots used (fitted el t ((unsigned bits w a (t + 1)) :: [Set t (worded BitAnd b (Imm (w - 1))), Set t (worded ShiftRight (FromSlot (t + 1)) (FromSlot t))]) d) 2 tk
+          | SShr =>
+            count = Set t (worded BitAnd b (Imm (w - 1)))
+            shifted = Set t (worded ShiftRight (FromSlot (t + 1)) (FromSlot t))
+            slots used (fitted el t ((unsigned bits w a (t + 1)) :: [count, shifted]) d) 2 tk
           | SRotl => slots used (fitted el t (rotated w ShiftLeft ShiftRight a b t) d) 4 tk
           | SRotr => slots used (fitted el t (rotated w ShiftRight ShiftLeft a b t) d) 4 tk
           | SMulHi => slots used (fitted el t (high product w a b t) d) 9 tk
           | SClMul => carryless el d a b t tk False
           | SClMulHi => carryless el d a b t tk True
-          | SDiv => slots used (fitted el t [If (Cond IsEq b (Imm 0)) [Set t (Plain (Imm 0))] [If (Cond IsEq b (Imm (-1))) [Set t (worded Sub (Imm 0) a)] [Set t (worded Quot a b)]]] d) 1 tk
-          | SRem => slots used (fitted el t [If (Cond IsEq b (Imm 0)) [Set t (Plain (Imm 0))] [If (Cond IsEq b (Imm (-1))) [Set t (Plain (Imm 0))] [Set t (worded Rem a b)]]] d) 1 tk
+          | SDiv => (fitted el t (divided b t (worded Sub (Imm 0) a) (worded Quot a b)) d) -> slots used _ 1 tk
+          | SRem => (fitted el t (divided b t (Plain (Imm 0)) (worded Rem a b)) d) -> slots used _ 1 tk
           | SOrder k => ([Set d (Compared (order cond k) a b)], tk)
 
 -- The statements of an expansion that used n slots.
@@ -336,6 +353,12 @@ fn :: slots used [LStmt] Int Taken => [LStmt] Taken
 -- The work, then its result in slot t cut to the width of the kind into d.
 fn :: fitted MElem Int [LStmt] Int => [LStmt]
       fitted el t work d =  work :: (cut words el (FromSlot t) d)
+
+-- A quotient or a remainder by b into slot t: 0 by 0, `least` by -1, which the machine may refuse, `other` by the rest.
+fn :: divided LOperand Int LExpr LExpr => [LStmt]
+      divided b t least other =
+        inner = If (Cond IsEq b (Imm (-1))) [Set t least] [Set t other]
+        [If (Cond IsEq b (Imm 0)) [Set t (Plain (Imm 0))] [inner]]
 
 -- A word cut to the width of a kind into d: the low bits, extended with zeros or with the sign.
 fn :: cut words MElem LOperand Int => [LStmt]
@@ -359,13 +382,20 @@ fn :: rotated Int WordOp WordOp LOperand LOperand Int => [LStmt]
         lying = t + 1
         count = t + 2
         other = t + 3
-        (unsigned bits w a lying) :: [Set count (worded BitAnd b (Imm (w - 1))), Set t (worded there (FromSlot lying) (FromSlot count)), Set other (worded Sub (Imm w) (FromSlot count)), Set other (worded BitAnd (FromSlot other) (Imm (w - 1))), Set other (worded back (FromSlot lying) (FromSlot other)), Set t (worded BitOr (FromSlot t) (FromSlot other))]
+        counted = Set count (worded BitAnd b (Imm (w - 1)))
+        one = Set t (worded there (FromSlot lying) (FromSlot count))
+        rest = Set other (worded Sub (Imm w) (FromSlot count))
+        short = Set other (worded BitAnd (FromSlot other) (Imm (w - 1)))
+        two = Set other (worded back (FromSlot lying) (FromSlot other))
+        (unsigned bits w a lying) :: [counted, one, rest, short, two, Set t (worded BitOr (FromSlot t) (FromSlot other))]
 
 -- The high half of the unsigned product at width w into slot t: below 64 bits the product of the
 -- two fits in a word; at 64, from the halves of 32 bits (four products and their carries).
 fn :: high product Int LOperand LOperand Int => [LStmt]
       high product w a b t =
-        | w < 64 => (unsigned bits w a (t + 1)) :: (unsigned bits w b (t + 2)) :: [Set t (worded Mul (FromSlot (t + 1)) (FromSlot (t + 2))), Set t (worded ShiftRight (FromSlot t) (Imm w))]
+        | w < 64 =>
+          whole = Set t (worded Mul (FromSlot (t + 1)) (FromSlot (t + 2)))
+          (unsigned bits w a (t + 1)) :: (unsigned bits w b (t + 2)) :: [whole, Set t (worded ShiftRight (FromSlot t) (Imm w))]
         | otherwise => halves product a b t
 
 fn :: halves product LOperand LOperand Int => [LStmt]
@@ -379,7 +409,15 @@ fn :: halves product LOperand LOperand Int => [LStmt]
         lh = t + 6
         hl = t + 7
         mid = t + 8
-        [Set al (worded BitAnd a (Imm low)), Set ah (worded ShiftRight a (Imm 32)), Set bl (worded BitAnd b (Imm low)), Set bh (worded ShiftRight b (Imm 32)), Set ll (worded Mul (FromSlot al) (FromSlot bl)), Set lh (worded Mul (FromSlot al) (FromSlot bh)), Set hl (worded Mul (FromSlot ah) (FromSlot bl)), Set t (worded Mul (FromSlot ah) (FromSlot bh)), Set mid (worded ShiftRight (FromSlot ll) (Imm 32)), Set ll (worded BitAnd (FromSlot lh) (Imm low)), Set mid (worded Add (FromSlot mid) (FromSlot ll)), Set ll (worded BitAnd (FromSlot hl) (Imm low)), Set mid (worded Add (FromSlot mid) (FromSlot ll)), Set lh (worded ShiftRight (FromSlot lh) (Imm 32)), Set t (worded Add (FromSlot t) (FromSlot lh)), Set hl (worded ShiftRight (FromSlot hl) (Imm 32)), Set t (worded Add (FromSlot t) (FromSlot hl)), Set mid (worded ShiftRight (FromSlot mid) (Imm 32)), Set t (worded Add (FromSlot t) (FromSlot mid))]
+        down = (q x => Set q (worded ShiftRight x (Imm 32)))
+        mul = (q x y => Set q (worded Mul (FromSlot x) (FromSlot y)))
+        add = (q x => Set q (worded Add (FromSlot q) (FromSlot x)))
+        lows = (q x => Set q (worded BitAnd x (Imm low)))
+        cut = [lows al a, down ah a, lows bl b, down bh b]
+        products = [mul ll al bl, mul lh al bh, mul hl ah bl, mul t ah bh]
+        middle = [down mid (FromSlot ll), lows ll (FromSlot lh), add mid ll, lows ll (FromSlot hl), add mid ll]
+        carried = [down lh (FromSlot lh), add t lh, down hl (FromSlot hl), add t hl, down mid (FromSlot mid), add t mid]
+        cut :: products :: middle :: carried
 
 -- The product with no carries at the width, one bit of b at a time: each set bit i adds a shifted
 -- by i to the low half and the bits that pass the width to the high half. The slots: t the low
@@ -394,9 +432,15 @@ fn :: carryless MElem Int LOperand LOperand Int Taken Bool => [LStmt] Taken
         x = t + 5
         out = LLabel (tk_label tk)
         round = LLabel ((tk_label tk) + 1)
-        added = [Set x (worded ShiftLeft (FromSlot ua) (FromSlot i)), Set t (worded BitXor (FromSlot t) (FromSlot x)), If (Cond IsNe (FromSlot i) (Imm 0)) [Set x (worded Sub (Imm w) (FromSlot i)), Set x (worded ShiftRight (FromSlot ua) (FromSlot x)), Set hi (worded BitXor (FromSlot hi) (FromSlot x))] []]
-        body = [If (Cond IsGe (FromSlot i) (Imm w)) [Leave out] [], Set x (worded ShiftRight (FromSlot ub) (FromSlot i)), Set x (worded BitAnd (FromSlot x) (Imm 1)), If (Cond IsNe (FromSlot x) (Imm 0)) added [], Set i (worded Add (FromSlot i) (Imm 1)), Again round]
-        start = (unsigned bits w a ua) :: (unsigned bits w b ub) :: [Set t (Plain (Imm 0)), Set hi (Plain (Imm 0)), Set i (Plain (Imm 0)), Block out [Repeat round body]]
+        folded = (q => Set q (worded BitXor (FromSlot q) (FromSlot x)))
+        past = [Set x (worded Sub (Imm w) (FromSlot i)), Set x (worded ShiftRight (FromSlot ua) (FromSlot x)), folded hi]
+        added = [Set x (worded ShiftLeft (FromSlot ua) (FromSlot i)), folded t, If (Cond IsNe (FromSlot i) (Imm 0)) past []]
+        over = If (Cond IsGe (FromSlot i) (Imm w)) [Leave out] []
+        bit = [Set x (worded ShiftRight (FromSlot ub) (FromSlot i)), Set x (worded BitAnd (FromSlot x) (Imm 1))]
+        next = [Set i (worded Add (FromSlot i) (Imm 1)), Again round]
+        body = [over] :: bit :: [If (Cond IsNe (FromSlot x) (Imm 0)) added []] :: next
+        zeros = [t, hi, i] map (q => Set q (Plain (Imm 0)))
+        start = (unsigned bits w a ua) :: (unsigned bits w b ub) :: zeros :: [Block out [Repeat round body]]
         kept = carry half high t hi
         (start :: (cut words el (FromSlot kept) d), Taken (greater of (tk_slots tk) 6) ((tk_label tk) + 2))
 

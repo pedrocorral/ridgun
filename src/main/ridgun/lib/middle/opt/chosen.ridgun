@@ -47,7 +47,9 @@ fn :: waits learnt MProgram => MProgram
         | asking == [] => p
         | otherwise =>
           may = functions waiting p
-          asking fold (acc f => body given acc (question answered may p f)) (p with mp_copies = ((mp_copies p) with cpm_unsaid = asking fold (n f => n + (questions unsaid may p f)) 0))
+          unsaid = asking fold (n f => n + (questions unsaid may p f)) 0
+          counted = p with mp_copies = ((mp_copies p) with cpm_unsaid = unsaid)
+          asking fold (acc f => body given acc (question answered may p f)) counted
 
 -- The function value whose waiting a statement asks about.
 fn :: wait question MBody => [MAtom]
@@ -101,7 +103,9 @@ fn :: name waits (KeyMap Int WhyWaits) MProgram MName => Maybe WhyWaits
 -- The body with the truth in the place of each question.
 fn :: waits written (KeyMap Int WhyWaits) MProgram (KeyMap MPlace MName) MBody => MBody
       waits written may p made b =  b ->
-        | Let q t (Prim (RowOp k _) (x:[])) rest and row asks waits k => Let q t (Use (Truth ((atom waits may p made x) != Nothing))) (waits written may p made rest)
+        | Let q t (Prim (RowOp k _) (x:[])) rest and row asks waits k =>
+          stands = (atom waits may p made x) != Nothing
+          Let q t (Use (Truth stands)) (waits written may p made rest)
         | otherwise => m map kids b (x => waits written may p made x)
 
 -- The functions that may wait, by the keys of their nodes, each with why: those with a row that waits, that apply a value or give a row one they did not
@@ -128,7 +132,9 @@ fn :: why of [WhyWaits] => Maybe WhyWaits
 -- whatever the program makes: which of them is applied is not known.
 fn :: node waits MProgram CallNodes (KeyMap Int WhyWaits) CallNode => [WhyWaits]
       node waits p cn known x =  x ->
-        | NodeFn k => (flat ((maybe list (fn at p k)) map (f => body waits (mfn_body f)))) :: (flat ((call edges p cn x) map (y => maybe list (key map find known (node key y)))))
+        | NodeFn k =>
+          own = flat ((maybe list (fn at p k)) map (f => body waits (mfn_body f)))
+          own :: (flat ((call edges p cn x) map (y => maybe list (key map find known (node key y)))))
         | NodeWidth _ => [FnUnknown]
 
 -- Why the statements of a body may wait, or run a function not made there: any could.
@@ -140,8 +146,8 @@ fn :: body waits MBody => [WhyWaits]
 -- The same of one statement. No call of the runtime the compiler makes itself waits.
 fn :: site waits Places MBody => [WhyWaits]
       site waits made b =  b ->
-        | Let _ _ (Call (Through _ _) _) _ => [FnUnknown]
-        | TailCall (Through _ _) _ => [FnUnknown]
+        | Let _ _ (Call (MCall (Through _ _) _ _)) _ => [FnUnknown]
+        | TailCall (MCall (Through _ _) _ _) => [FnUnknown]
         | Let _ _ (Prim (RowOp k _) _) _ and row waits k => [RowWaits]
         | Let _ _ (Prim (RowOp k _) xs) _ and row runs k and not (list any xs (x => atom varies made x)) => [FnUnknown]
         | otherwise => []
@@ -199,7 +205,10 @@ fn :: sets reached MProgram RTarget ([FeatureMask] => Bool) MFn => [[FeatureMask
       sets reached p tg turns f =
         ops = (operations reached p (callees (mfn_body f))) filter (m => list len (processor variants p m) > 0)
         | list len ops == 0 or list len (self calls f) == 0 or not (only tail f) => []
-        | otherwise => sets chosen ((((flat (ops map (m => variant sets p turns m))) :: ((list reverse (tg_versions tg)) map (v => ver_needs v))) filter (fs => list len fs > 0)) :: [[]]) []
+        | otherwise =>
+          asked = flat (ops map (m => variant sets p turns m))
+          versions = (list reverse (tg_versions tg)) map (v => ver_needs v)
+          sets chosen (((asked :: versions) filter (fs => list len fs > 0)) :: [[]]) []
 
 -- The sets of the variants of m: of each, the sets of the wider forms a turn takes, widest first,
 -- then its own.
@@ -216,7 +225,9 @@ fn :: sets chosen [[FeatureMask]] [[FeatureMask]] => [[FeatureMask]]
 -- program, and the round the choice of them.
 fn :: round versions MProgram (KeyMap Int ()) MProgram Int MFn [[FeatureMask]] => MProgram
       round versions given choosers p k f sets =  sets ->
-        | (fs:next:rest) => (sets map (x => version copy given choosers f x)) fold (acc g => with fn acc g) (body replaced p k (f with mfn_body = sets tried f 0 fs ([next] :: rest)))
+        | (fs:next:rest) =>
+          tried = body replaced p k (f with mfn_body = sets tried f 0 fs ([next] :: rest))
+          (sets map (x => version copy given choosers f x)) fold (acc g => with fn acc g) tried
         | otherwise => p
 
 -- The copy of a round for set fs: its own name, its calls of itself calls of the copy, each call of
@@ -224,7 +235,7 @@ fn :: round versions MProgram (KeyMap Int ()) MProgram Int MFn [[FeatureMask]] =
 fn :: version copy MProgram (KeyMap Int ()) MFn [FeatureMask] => MFn
       version copy given choosers f fs =
         me = VersionOf (mfn_name f) fs
-        (f with mfn_name = me) with mfn_body = operations sent given choosers fs (calls sent (mfn_name f) me [] (mfn_body f))
+        (f with mfn_name = me, mfn_set = Some fs) with mfn_body = operations sent given choosers fs (calls sent (mfn_name f) me [] (mfn_body f))
 
 -- The copies of operations for a set the program calls and does not have, each with its calls sent
 -- by its set; a copy may call others, made in turn. One copy for each pair (operation, set). Its code is that the program had before the pass
@@ -234,7 +245,7 @@ fn :: copies wanted MProgram (KeyMap Int ()) MProgram [MName] => MProgram
       copies wanted given choosers p (m:rest) =  (named fn p m, m) ->
         | ([], VersionOf v fs) => (named fn given v) ->
           | (g:_) =>
-            c = (g with mfn_name = m) with mfn_body = operations sent given choosers fs (mfn_body g)
+            c = (g with mfn_name = m, mfn_set = Some fs) with mfn_body = operations sent given choosers fs (mfn_body g)
             copies wanted given choosers (with fn p c) (rest :: (wanted in p (mfn_body c)))
           | [] => copies wanted given choosers p rest
         | otherwise => copies wanted given choosers p rest
@@ -266,4 +277,4 @@ fn :: masks tried MFn Int [FeatureMask] [FeatureMask] => MBody
         | [] => version called f fs
 
 fn :: version called MFn [FeatureMask] => MBody
-      version called f fs =  TailCall (Declared (VersionOf (mfn_name f) fs)) ((mfn_params f) map (pt => Var (first of pair pt)))
+      version called f fs =  TailCall (newly called (Declared (VersionOf (mfn_name f) fs)) ((mfn_params f) map (pt => Var (first of pair pt))))

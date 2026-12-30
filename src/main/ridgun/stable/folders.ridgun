@@ -127,9 +127,9 @@ fn :: words of String => [String]
 fn :: words from String Int => [String]
       words from s at =
         start = run end s (c => is ascii space c) at
-        stop = run end s (c => not (is ascii space c)) start
-        | start == stop => []
-        | otherwise => [str slice s start stop] :: (words from s stop)
+        till = run end s (c => not (is ascii space c)) start
+        | start == till => []
+        | otherwise => [str slice s start till] :: (words from s till)
 
 -- The lines of a file, each by its reader, up to the first that is not of its form: that line, and why.
 fn :: lines of form String [String] (String => Result A String) => Result [A] String
@@ -138,8 +138,8 @@ fn :: lines of form String [String] (String => Result A String) => Result [A] St
 -- `met` are the lines read before, the last first.
 fn :: read in turn String [String] (String => Result A String) [A] => Result [A] String
       read in turn _ [] _ met =  Ok (list reverse met)
-      read in turn path (l:rest) reader met =  (reader l) ->
-        | Ok x => read in turn path rest reader ([x] :: met)
+      read in turn path (l:more) reader met =  (reader l) ->
+        | Ok x => read in turn path more reader ([x] :: met)
         | Err why => Err "{path}: the line '{l}' {why}"
 
 -- What stands before the first `mark` of a text and after it; the whole text and nothing when it has none.

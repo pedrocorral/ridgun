@@ -1,0 +1,14 @@
+-- @tests TS-COMP-003
+-- aspect: errors, neighbours
+-- case: a `||` line under an alternative serves that alternative alone: the name it gives is unknown in the next one
+-- source: FR-COMP-003 "The indentation says what the line serves"
+-- expect-build-error: main.ridgun:11:28
+
+fn :: chosen Int => Int
+      chosen n =
+        | n > 5 => half + 1
+          || n / 2 -> half
+        | otherwise => n + half
+
+fn :: main => ()
+      main =  echo (chosen 9)

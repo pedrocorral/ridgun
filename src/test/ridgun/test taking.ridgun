@@ -114,8 +114,8 @@ fn :: counted in String String Int Int => Int
 
 fn :: main => ()
       main =
-        plain = ["fn :: walk [String] Int Int => Int", "      walk xs i acc =", "        | i == list len xs => acc", "        | otherwise => walk xs (i + 1) (acc + (str len (xs[i])))"]
-        e1 = takes InSome "a round of the program" plain "        echo (walk (made (3 * n) []) 0 0)"
+        simple = ["fn :: walk [String] Int Int => Int", "      walk xs i acc =", "        | i == list len xs => acc", "        | otherwise => walk xs (i + 1) (acc + (str len (xs[i])))"]
+        e1 = takes InSome "a round of the program" simple "        echo (walk (made (3 * n) []) 0 0)"
         turned = ["fn :: walk Int Int [String] => Int", "      walk acc i xs =", "        | i < list len xs => walk (acc + (str len (xs[i]))) (i + 1) xs", "        | otherwise => acc"]
         e2 = takes InSome "one with its parameters in another order" turned "        echo (walk 0 0 (made (3 * n) []))"
         step = ["fn :: walk [String] [String] Int Int => Int", "      walk xs ys i acc =", "        | i < list len xs and i < list len ys => walk xs ys (i + 1) (acc + (str len (xs[i])) * (str len (ys[i])))", "        | otherwise => acc"]
@@ -130,7 +130,7 @@ fn :: main => ()
         e8 = takes InNone "one by two" two "        echo (walk (made (3 * n) []) 0 0)"
         down = ["fn :: walk [String] Int Int => Int", "      walk xs i acc =", "        | i < 0 => acc", "        | otherwise => walk xs (i - 1) (acc + (str len (xs[i])))"]
         e9 = takes InNone "one going down" down "        echo (walk (made (3 * n) []) (3 * n - 1) 0)"
-        e10 = takes InNone "one from the second item" plain "        echo (walk (made (3 * n) []) 1 0)"
+        e10 = takes InNone "one from the second item" simple "        echo (walk (made (3 * n) []) 1 0)"
         short = ["fn :: walk [String] Int Int Int => Int", "      walk xs i k acc =", "        | i == k => acc", "        | otherwise => walk xs (i + 1) k (acc + (str len (xs[i])))"]
         e11 = takes InNone "one up to another number than the count" short "        echo (walk (made (3 * n) []) 0 (2 * n) 0)"
         beside = ["fn :: walk [String] Int Int => Int", "      walk xs i acc =", "        | i + 1 >= list len xs => acc", "        | otherwise => walk xs (i + 1) (acc + (str len (xs[i])) * (str len (xs[i + 1])))"]
@@ -138,8 +138,8 @@ fn :: main => ()
         truths = ["fn :: one Bool => Int", "      one True =  1", "      one False =  0", "", "fn :: walk [Bool] Int Int => Int", "      walk xs i acc =", "        | i == list len xs => acc", "        | otherwise => walk xs (i + 1) (acc * 2 + (one (xs[i])))"]
         e13 = takes InNone "one of truth values, which nothing counts" truths "        echo (walk [n > 0, n > 1, n > 2] 0 0)"
         again = "        xs = made (3 * n) []" + (char from code 10) + "        echo (walk xs 0 0)" + (char from code 10) + "        echo xs"
-        e14 = takes InNone "one of a list read again" plain again
-        lent = plain :: ["", "fn :: both [String] [String] Int Int => Int", "      both xs ys i acc =", "        | i == list len xs => acc + (list len ys)", "        | otherwise => both xs ys (i + 1) (acc + (str len (xs[i])))"]
+        e14 = takes InNone "one of a list read again" simple again
+        lent = simple :: ["", "fn :: both [String] [String] Int Int => Int", "      both xs ys i acc =", "        | i == list len xs => acc + (list len ys)", "        | otherwise => both xs ys (i + 1) (acc + (str len (xs[i])))"]
         kept = "        ys = made n []" + (char from code 10) + "        echo (both (made (3 * n) []) ys 0 0) (both (made (2 * n) []) ys 0 1) (walk (made n []) 0 0)" + (char from code 10) + "        echo ys"
         owned, taken = lists told (value (optimised (program with lent kept)))
         e15 = check (owned != "" and owned != "none" and owned == taken) "a list given up beside one that is lent: owned {owned}; taken {taken}"
@@ -186,7 +186,7 @@ fn :: nodes judged => Int
         me = OfSym (Sym 1)
         other = OfSym (Sym 2)
         xs = InLocal 0
-        going = MFn me [(xs, OwnBlock)] Counted (TailCall (Declared other) [Var xs]) False []
+        going = MFn me [(xs, OwnBlock)] Counted (TailCall (newly called (Declared other) [Var xs])) False [] Nothing
         may = (f more => list len (nodes alone (program of ([f] :: more) [] MapEmpty) (lists seen (0, f))))
         m1 = check ((may going []) == 1 and (may (going with mfn_operation = True) []) == 0) "a function that gives its list on may take it, and an operation may not"
         typed = (t => may (going with mfn_params = [(xs, t)]) [])
@@ -194,19 +194,19 @@ fn :: nodes judged => Int
         m2 = check ((may going [going with mfn_name = VariantOf (Sym 1) 0 OnX64 1]) == 0) "nor may one with a variant for a processor"
         m3 = check ((may (going with mfn_name = LentOf me [0] 0) []) == 0) "nor one that is lent the list"
         m4 = check ((seen as (Spot Nothing 0, InLocal 1, Counted) (Spot Nothing 0) Counted) and not (seen as (Spot Nothing 0, InLocal 1, Counted) (Spot Nothing 1) Counted)) "an item read twice in a round is taken once"
-        knowing = MFn other [(xs, OwnBlock), (InLocal 1, WordInt)] Counted (TailCall (Declared other) [Var xs, Var (InLocal 1)]) False [StaysWord (InLocal 1)]
-        gives = going with mfn_body = TailCall (Declared other) [Var xs, Num 7]
+        knowing = MFn other [(xs, OwnBlock), (InLocal 1, WordInt)] Counted (TailCall (newly called (Declared other) [Var xs, Var (InLocal 1)])) False [StaysWord (InLocal 1)] Nothing
+        gives = going with mfn_body = TailCall (newly called (Declared other) [Var xs, Num 7])
         tg = lists known (program of [gives, knowing] [] MapEmpty)
         taken = TakeNode 1 0 Nothing
         noded = node added tg (4, taken)
         m5 = check ((key map pairs (edge back tg MapEmpty 3 7)) == [(7, [3])]) "a copy that is not written takes with it those that call it"
         m6 = check ((key map pairs (edge back noded MapEmpty 3 4)) == [(3, [4]), (4, [3])]) "a copy that knows what its entry asked goes with its entry"
         m7 = check ((calls unmet noded [(4, taken)]) == [4]) "a function that knows what its entry asked and is given a list its caller has no copy for is not copied"
-        ready = MFn (OfSym (Sym 3)) [(InLocal 0, BlockWord)] WordUnit (Ret NoValue) False []
+        ready = MFn (OfSym (Sym 3)) [(InLocal 0, BlockWord)] WordUnit (Ret NoValue) False [] Nothing
         ways = lists known (program of [ready] [] MapEmpty)
-        spoken = (m => TurnLine Unread WordUnit (Call (Declared m) [Var (InLocal 8)]))
+        spoken = (m => TurnLine Unread WordUnit (Call (newly called (Declared m) [Var (InLocal 8)])))
         m8 = check ((readies pages ways (InLocal 8) (spoken (OfSym (Sym 3)))) and not (readies pages ways (InLocal 8) (spoken (OfSym (Sym 9))))) "a call that readies pages leaves the block as it is, and one nothing is known of may not"
-        sized = lists seen (0, MFn me [(xs, OwnBlock)] WordInt (Let (InLocal 2) WordInt (Shape (AxisSize OfItems) (Var xs)) (Ret (Var (InLocal 2)))) False [])
+        sized = lists seen (0, MFn me [(xs, OwnBlock)] WordInt (Let (InLocal 2) WordInt (Shape (AxisSize OfItems) (Var xs)) (Ret (Var (InLocal 2)))) False [] Nothing)
         filled = Spot (Some (InLocal 2)) 0
         m9 = check ((list counted sized other filled 0 (Var xs)) == [(0, xs)] and (list counted sized other (Spot Nothing 4) 0 (Var xs)) == []) "only a list of as many items as the block has places gives its block"
         m10 = check ((list counted sized (LentOf other [0] 0) filled 0 (Var xs)) == []) "a list the function was lent gives no block"
@@ -214,10 +214,10 @@ fn :: nodes judged => Int
         beside = InLocal 2
         until = InLocal 3
         item = (q i rest => Let q Counted (TensorRead (ElemCounted Nothing) MayChange (Var xs) (MAxes OfList [AtIndex (Var i) Nothing])) rest)
-        round = (i j => MFn me [(xs, OwnBlock), (lo, WordInt), (beside, WordInt), (until, WordInt)] WordUnit (Let (InLocal 4) WordBool (carried row (SOrder OrderLt) [Var lo, Var until]) (Switch (Var (InLocal 4)) [MCase (OnBool True) (item (InLocal 5) i (item (InLocal 6) j (Ret NoValue)))] (Some (Ret NoValue)))) False [])
+        round = (i j => MFn me [(xs, OwnBlock), (lo, WordInt), (beside, WordInt), (until, WordInt)] WordUnit (Let (InLocal 4) WordBool (carried row (SOrder OrderLt) [Var lo, Var until]) (Switch (Var (InLocal 4)) [MCase (OnBool True) (item (InLocal 5) i (item (InLocal 6) j (Ret NoValue)))] (Some (Ret NoValue)))) False [] Nothing)
         begins = (i j => tb_low (bounds of (lists known (program of [round i j] [] MapEmpty)) (lists seen (0, round i j)) (TakeNode 0 0 Nothing)))
         m11 = check ((begins lo beside) == (Some 1) and (begins beside lo) == (Some 1)) "of two numbers items are read beside, the range begins at the one the tests say an end of"
-        fed = (xs1 => lists known (program of [going with mfn_body = TailCall (Declared other) xs1, MFn other [(xs, OwnBlock), (InLocal 1, Counted)] Counted (Ret (Var xs)) False []] [] MapEmpty))
+        fed = (xs1 => lists known (program of [going with mfn_body = TailCall (newly called (Declared other) xs1), MFn other [(xs, OwnBlock), (InLocal 1, Counted)] Counted (Ret (Var xs)) False [] Nothing] [] MapEmpty))
         m20 = check ((list len (nodes given (fed [Var xs, Num 7]) (TakeNode 0 0 Nothing))) == 1 and (list len (nodes given (fed [Var xs, Var xs]) (TakeNode 0 0 Nothing))) == 0) "a list given at one place is taken there, and one given at two is taken at neither"
         ends = (k => HeldRange xs (Spot Nothing 0) (Spot (Some (InLocal k)) 0) (Truth True) LeftUnasked Nothing Nothing Nothing)
         m21 = check ((ens_fit (ends agreed (EndsSeen (Some [hrg_to (ends 2), hrg_to (ends 3)]) (RangesOut [] MapEmpty)) [ends 3])) == (Some [hrg_to (ends 3)])) "an end that one way out does not hold is none"
@@ -231,12 +231,12 @@ fn :: blocks filled => Int
         part = InLocal 6
         block = InLocal 5
         filler = OfSym (Sym 2)
-        holder = MFn (OfSym (Sym 1)) [(xs, OwnBlock)] WordInt (Let (InLocal 2) WordInt (Shape (AxisSize OfItems) (Var xs)) (Ret (Var (InLocal 2)))) False []
-        puts = MFn filler [(InLocal 0, Counted), (InLocal 1, BlockWord), (InLocal 2, Counted)] WordUnit (Ret NoValue) False []
+        holder = MFn (OfSym (Sym 1)) [(xs, OwnBlock)] WordInt (Let (InLocal 2) WordInt (Shape (AxisSize OfItems) (Var xs)) (Ret (Var (InLocal 2)))) False [] Nothing
+        puts = MFn filler [(InLocal 0, Counted), (InLocal 1, BlockWord), (InLocal 2, Counted)] WordUnit (Ret NoValue) False [] Nothing
         tg = node added (lists known (program of [holder, puts] [] MapEmpty)) (4, TakeNode 1 0 (Some 1))
         fl = lists seen (0, holder)
         held = put at place MapEmpty xs [part]
-        line = (m args => TurnLine Unread WordUnit (Call (Declared m) (args map (q => Var q))))
+        line = (m args => TurnLine Unread WordUnit (Call (newly called (Declared m) (args map (q => Var q)))))
         whole = [line filler [xs, block]]
         fits = (ff run => (site lines tg ff block run (Spot (Some (InLocal 2)) 0)) != Nothing)
         own = FillFn fl (_ => True) held MapEmpty

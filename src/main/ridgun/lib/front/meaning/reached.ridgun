@@ -28,26 +28,29 @@ import front.meaning.results
 fn :: functions asked RowsLined [Loaded] => [FnRow]
       functions asked (RowsLined r ls) files =
         checked = (files filter (l => loaded_checked l)) fold (m l => key map put m (file number (loaded_file l)) ()) MapEmpty
-        (function rows r ls 0 []) filter (f => list any (fnrow_items f) (i => not (key map has checked (file number (span_file (item_at i))))))
+        fresh = (i => not ((file number (span_file (item_at i))) -> key map has checked _))
+        (function rows r ls 0 []) filter (f => list any (fnrow_items f) fresh)
 
 -- The rows asked and those they reach, each read once by `read`, in the order of the rows. What is said of a function is said in the order
 -- they are read.
-fn :: read reached RowsLined [FnRow] (FnRow => Out Saying NFn) => Out Saying [NFn]
+fn :: read reached RowsLined [FnRow] (FnRow => Out Saying (NFn Int)) => Out Saying [NFn Int]
       read reached (RowsLined r ls) asked read =
         by = (function rows r ls 0 []) fold (m f => key map put m (fnrow_sym f) f) MapEmpty
-        (closure learning asked (f => fnrow_sym f) (number order) (_ f _ => (read f) give (nf => Learnt nf ())) (nf => rows named r by nf) MapEmpty 0 ()) give (l => in row order (learnt_value l))
+        one = (f => (read f) give (nf => Learnt nf ()))
+        met = closure learning asked (f => fnrow_sym f) (number order) (_ f _ => one f) (nf => rows named r by nf) MapEmpty 0 ()
+        met give (l => in row order (learnt_value l))
 
 -- The functions in the order of their rows, whatever the order they were reached in.
-fn :: in row order [NFn] => [NFn]
+fn :: in row order [NFn Int] => [NFn Int]
       in row order fs =  sort by ints fs (fs map (f => sym number (nfn_sym f)))
 
 -- The rows of the functions one function names.
-fn :: rows named Rows (KeyMap Int FnRow) NFn => [FnRow]
+fn :: rows named Rows (KeyMap Int FnRow) (NFn Int) => [FnRow]
       rows named r by f =  (gathered [nfn_body f] (x => n kids x) (x => syms led to r x)) fold (acc s => acc :: (maybe list (key map find by s))) []
 
 -- The symbols one node leads to: those it names, the functions of the library that carry them, and
 -- for a group of `||` lines the one that carries the group.
-fn :: syms led to Rows NExpr => [Int]
+fn :: syms led to Rows (NExpr Int) => [Int]
       syms led to r x =
         named = n callees x
         named :: (carriers r (lines carried x)) :: (named fold (acc s => acc :: (carriers r (library of sym r (Sym s)))) [])
@@ -62,7 +65,7 @@ fn :: unread sym Rows (KeyMap Int ()) Sym => Bool
         | key map has read (sym number s) => False
         | otherwise => list any ([sym number s] :: (carriers r (library of sym r s))) (k => not (key map has read k) and (source function r (Sym k)))
 
-fn :: lines carried NExpr => [LibraryCall]
+fn :: lines carried (NExpr Int) => [LibraryCall]
       lines carried (NExpr _ _ (NPar _ _)) =  [parallel lines]
       lines carried _ =  []
 

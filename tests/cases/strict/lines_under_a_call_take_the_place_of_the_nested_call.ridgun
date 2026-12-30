@@ -1,0 +1,46 @@
+-- @tests TS-COMP-087
+-- aspect: result, neighbours, context
+-- case: a call whose values are `||` lines under it, each with a need of the one before, gives the value of the nested call in the order of the steps and in the reverse order; a value used in two places is a name
+-- source: FR-COMP-051 AC4 second and third forms, AC5
+-- expect-output:
+--   45
+--   45
+--   89
+
+fn :: f Int => Int
+      f x =  x + 1
+
+fn :: g Int => Int
+      g x =  x * 2
+
+fn :: h Int => Int
+      h x =  x - 3
+
+fn :: k Int => Int
+      k x =  x * x
+
+fn :: sum of Int Int => Int
+      sum of a b =  a + b
+
+fn :: down => Int
+      down =  f c
+        || k 5 -> a
+        || h a -> b
+        || g b -> c
+
+fn :: up => Int
+      up =  f c
+        || g b -> c
+        || h a -> b
+        || k 5 -> a
+
+fn :: twice used => Int
+      twice used =
+        k 5 -> h -> g -> kept
+        sum of kept (f kept)
+
+fn :: main => ()
+      main =
+        echo down
+        echo up
+        echo (twice used)

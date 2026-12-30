@@ -1,0 +1,21 @@
+-- @tests TS-COMP-003
+-- aspect: result, neighbours
+-- case: the value of a `||` line written after the alternatives is read by the one that uses it; taken the other, the line, a division by zero there, is not computed
+-- source: FR-COMP-003 AC2c
+-- expect-output:
+--   0
+--   4
+--   6
+
+fn :: share Int Int => Int
+      share total parts =
+        | parts == 0 => 0
+        | otherwise => each + 1
+
+        || total / parts -> each
+
+fn :: main => ()
+      main =
+        echo (share 10 0)
+        echo (share 10 3)
+        echo (share 10 2)

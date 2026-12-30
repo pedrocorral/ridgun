@@ -28,7 +28,7 @@ import front.meaning.declare
 import front.meaning.spelling
 
 fn :: printed rows RowsLined => String
-      printed rows (RowsLined r ls) =  str join (list reverse (printed sections r 0 (printed from r ls 0 []))) (char from code 10)
+      printed rows (RowsLined r ls) =  (list reverse (printed sections r 0 (printed from r ls 0 []))) -> str join _ (char from code 10)
 
 fn :: printed from Rows (KeyMap Int [SItem]) Int [String] => [String]
       printed from r ls k acc =
@@ -41,7 +41,11 @@ fn :: printed number Rows (KeyMap Int [SItem]) Int => String
         | Nothing => "#{k} none"
 
 fn :: printed decl Rows (KeyMap Int [SItem]) Int Decl => String
-      printed decl r ls k d =  "#{k} " + (str join [printed kind (decl_kind d), " ", slots as text (decl_words d), " in ", sym spelled (SymNames r AsNumbered) (decl_module d), printed owner r (decl_owner d), printed facts (decl_attrs d), printed body (decl_body d), printed written (key map group ls k) (decl_written d), " section {decl_section d}", printed place (decl_span d)] "")
+      printed decl r ls k d =
+        name = [printed kind (decl_kind d), " ", slots as text (decl_words d), " in ", sym spelled (SymNames r AsNumbered) (decl_module d)]
+        facts = [printed owner r (decl_owner d), printed facts (decl_attrs d), printed body (decl_body d)]
+        written = printed written (key map group ls k) (decl_written d)
+        "#{k} " + (str join (name :: facts :: [written, " section {decl_section d}", printed place (decl_span d)]) "")
 
 fn :: printed kind SymKind => String
       printed kind IsFn =  "fn"
@@ -62,7 +66,10 @@ fn :: variant printed Variant => String
         | otherwise => " on " + (variant_on v) + " by " + (int to str (variant_by v))
 
 fn :: printed facts Attrs => String
-      printed facts a =  (printed flag (attr_exported a) " exported") + (printed flag (attr_opaque a) " opaque") + (printed flag (attr_idem a) " idem") + (printed flag (attr_arch a) " arch") + (printed flag (attr_mut a) " mut") + (str join ((attr_variants a) map (v => variant printed v)) "")
+      printed facts a =
+        seen = (printed flag (attr_exported a) " exported") + (printed flag (attr_opaque a) " opaque")
+        kind = (printed flag (attr_idem a) " idem") + (printed flag (attr_arch a) " arch") + (printed flag (attr_mut a) " mut")
+        seen + kind + (str join ((attr_variants a) map (v => variant printed v)) "")
 
 fn :: printed flag Bool String => String
       printed flag True s =  s
@@ -89,7 +96,7 @@ fn :: printed written [SItem] Written => String
       printed written _ (WrittenParts parts) =  " parts {list len parts}"
       printed written _ (WrittenRecord fs) =  " fields {list len fs}"
       printed written _ (WrittenRow b) =  " spelled " + (bi_name b)
-      printed written _ (WrittenMember name) =  " spelled " + name
+      printed written _ (WrittenMember name _) =  " spelled " + name
       printed written _ (WrittenField _) =  " of the registry"
       printed written _ WrittenModule =  ""
       printed written _ (WrittenAlias ws) =  " alias of " + (str join ws ".")
@@ -107,7 +114,11 @@ fn :: printed sections Rows Int [String] => [String]
         | Nothing => acc
 
 fn :: printed section Rows Int Section => String
-      printed section r k (Section (File f) m lined brought offered _ _) =  "section {k} @{f} in " + (sym spelled (SymNames r AsNumbered) m) + (printed flag lined " lined") + (str join ((list reverse brought) map (b => printed brought b)) "") + (str join ((list reverse offered) map (x => printed offered x)) "")
+      printed section r k (Section (File f) m lined brought offered _ _) =
+        brings = str join ((list reverse brought) map (b => printed brought b)) ""
+        offers = str join ((list reverse offered) map (x => printed offered x)) ""
+        head = "section {k} @{f} in " + (sym spelled (SymNames r AsNumbered) m)
+        head + (printed flag lined " lined") + brings + offers
 
 fn :: printed brought Brought => String
       printed brought (Brought (Span _ from _) words Nothing) =  " import " + (str join words ".") + " @{from}"

@@ -207,10 +207,10 @@ fn :: if selected (TargetCode T) Entries Frame (Selected T) LCond [LStmt] [LStmt
         inside = acc with sel_ifs = n + 1
         turned = (stand aside yes) or (yes == [] and not (stand aside no))
         (jump of yes, jump of no) ->
-          | (Some l, _) => stmts selected tc t fr (asked at tc inside ((tc_test tc) fr c True l) l) no
-          | (Nothing, Some l) => stmts selected tc t fr (asked at tc inside ((tc_test tc) fr c False l) l) yes
-          | (Nothing, Nothing) and turned => ways selected tc t fr (asked at tc inside ((tc_test tc) fr c True (if other label n)) (if other label n)) n no yes
-          | (Nothing, Nothing) => ways selected tc t fr (asked at tc inside ((tc_test tc) fr c False (if other label n)) (if other label n)) n yes no
+          | (Some l, _) => (asked at tc inside ((tc_test tc) fr c True l) l) -> stmts selected tc t fr _ no
+          | (Nothing, Some l) => (asked at tc inside ((tc_test tc) fr c False l) l) -> stmts selected tc t fr _ yes
+          | (Nothing, Nothing) and turned => (asked at tc inside ((tc_test tc) fr c True (if other label n)) (if other label n)) -> ways selected tc t fr _ n no yes
+          | (Nothing, Nothing) => (asked at tc inside ((tc_test tc) fr c False (if other label n)) (if other label n)) -> ways selected tc t fr _ n yes no
 
 -- A `SetOr`: when its `rest` is one jump, the operation jumps there when the result does not fit; else to `rest`, which
 -- stands aside.
@@ -220,7 +220,7 @@ fn :: fit selected (TargetCode T) Entries Frame (Selected T) Int FitOp LOperand 
         inside = acc with sel_ifs = n + 1
         (jump of rest) ->
           | Some l => asked at tc inside ((tc_fit tc) fr k o a b False l) l
-          | Nothing => ways selected tc t fr (asked at tc inside ((tc_fit tc) fr k o a b False (if other label n)) (if other label n)) n [] [Aside rest]
+          | Nothing => (asked at tc inside ((tc_fit tc) fr k o a b False (if other label n)) (if other label n)) -> ways selected tc t fr _ n [] [Aside rest]
 
 -- Two ways of a test numbered n that went to the second or goes on to the first, both going on after them.
 fn :: ways selected (TargetCode T) Entries Frame (Selected T) Int [LStmt] [LStmt] => Selected T

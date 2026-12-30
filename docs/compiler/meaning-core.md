@@ -24,6 +24,7 @@ N, the core tree (03 §5): `NFn`, `NExpr`, `NKind`, the patterns, and the walk o
 | `NPat` | 135 | A pattern of N: its place and what it is. | |
 | `PKind` | 142 | `PBind`: a new local. `PCtor`: a constructor and the patterns of its parts. `PCons`: the head and the rest of a list; `PEmpty`: the empty list. `PAs`: a local for the whole value matched. `PTensor`: a shape pattern (FR-COMP-020): which tensor, the type of its elements as written, a pattern for each dimension written (ASSUMPTIONS A102, A103). `PError`: a pattern said, with the patterns of the parts read after it, whose names stand bound. | |
 | `fresh node` | 161 | A node of N as the reader makes it: with no number, which `number locals` gives once the function is whole. | — |
+| `given by pipe` | 181 | A value given by a pipe to what takes it: `number locals` puts it among those of its function (`nfn_piped`). | |
 | `wild patterns` | 165 | `n` patterns that take any value, in front of `acc`. | — |
 | `n kids` | 171 | The direct children of a node in the order they are evaluated: a match its values, then each condition and result; the `||` lines, then the result; patterns are not children. |  |
 | `n arm kids` | 202 | The condition of each arm when it has one, then its result. |  |
@@ -39,13 +40,19 @@ N, the core tree (03 §5): `NFn`, `NExpr`, `NKind`, the patterns, and the walk o
 | `n map arms` | 279 | The function on the condition and the result of each arm. |  |
 | `n map binds` | 284 | The function on the value of each `||` line. |  |
 | `n map fields` | 288 | The function on the value of each field. |  |
+| `node placeless` | 318 | — | |
+| `kind placeless` | 322 | A kind without the places of the nodes under it, nor those it holds itself: its patterns' and its axes'. | |
+| `pat placeless` | 335 | — | |
+| `axis placeless` | 350 | — | |
 | `value parts` | 295 | The parts of a node that give its value (11 §3): the rest of a binding, the second of two, the results of the arms of a match, the result of the `\|\|` lines, the body of a scope that gives it (`scope wraps`). Lowering reads the same for the last place of a body. | |
 | `n hand down` | 329 | Every node with what was handed down to it from above (11 §3, the walk family): the node and its value, then each child with what `f` hands it, in the order of `n kids`. | |
 | `function of clauses` | 337 | A function (04 stage 4; 10 §4): its parameters, and the arms of its clauses matched against them, its locals still known by their places. | The builder of 10 §3; it decides nothing. |
+| `none numbered` | 413 | Before the first local and the first node. | |
 | `number locals` | 349 | The locals of a function given dense numbers in the order the walk meets them, the parameters first, with their count and the place each number was bound at (`nfn_places`); its nodes numbered 0 to m - 1 in the order of the walk (10 §6). Nothing else changes. | The numbers the verifier of N asks for: dense locals inside the count, dense node numbers.; 1.1.68.106: the place of each local kept, so that what speaks of a local names it from the source (adapter A2; the messages of stage 5); before, a local set with `mut` lost the place of its word |
 | `number local` | 355 | The number of a local: the one it was given, or the next, with the place it had. | 1.1.68.106 |
 | `number all locals` | 360 | The numbers of a list of locals, in order. |   |
 | `number node` | 367 | A node: its number first, then its parts. |   |
+| `numbered piped` | 446 | The node just numbered, kept among the values a pipe gives when the reader said so. | |
 | `number kind` | 374 | The parts of a node in the order they are evaluated: a value before the pattern that binds it, a match its values then its arms; each kind named. |   |
 | `number nodes` | 469 | A list of nodes, in order. |   |
 | `number axes` | 476 | The axes of a read or a write, their values numbered in order (an index, the two ends of a range); a letter as it is. | ASSUMPTIONS A100 |
@@ -56,7 +63,7 @@ N, the core tree (03 §5): `NFn`, `NExpr`, `NKind`, the patterns, and the walk o
 | `number fields` | 519 | The values of the fields. |   |
 | `pattern kids` | 525 | — | 1.1.68.169 |
 | `pattern in error` | 539 | Whether a pattern, or one in it, is in error: what it binds was not read whole. | 1.1.68.172 |
-| `errors of pattern` | 542 | — | 1.1.68.172 |
+| `is pattern error` | 619 | — | |
 | `pattern renamed` | 547 | A pattern with each local it binds that has another in the table replaced by it. | 1.1.68.169 |
 | `local renamed` | 560 | — | 1.1.68.169 |
 | `number pats` | 565 | A list of patterns, in order. |   |
@@ -74,6 +81,9 @@ N, the core tree (03 §5): `NFn`, `NExpr`, `NKind`, the patterns, and the walk o
 | `is given` | 675 | — | — |
 | `made of` | 680 | A tensor made of the values es, by the form given; what was said of its shape stands where it could not be read. | — |
 | `par binds` | 685 | Each pattern with its value, one after another. | — |
+| `block binds` | 768 | The locals the statements of a block bind one after another: what the value of a `\|\|` line of the block may read, with the names of the lines. | |
+| `pattern binds` | 775 | — | |
+| `local bound here` | 778 | — | |
 | `bodies read` | 690 | The functions whose bodies are read, by the number of their symbol. | — |
 
 Tests: src/test/ridgun/test core.ridgun (kids checks), tests/runtime/run-core.sh.

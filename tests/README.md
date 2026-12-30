@@ -48,7 +48,7 @@ An install is of a binary: every check asked for ran on those very bytes, or the
 fn :: main => ()
       main =  …
 ```
-`-- expect-build-error: TEXT` makes the case pass only when the build fails and its output contains TEXT. An empty TEXT accepts any build failure, for removed or forbidden constructs whose message the documents don't fix. `-- uses-libs` copies the ridgun-libs bundles next to the case; no case needs them yet.
+`-- expect-build-error: TEXT` makes the case pass only when the build fails and its output contains TEXT. `-- expect-errors: N` beside it asks that the build say N errors and no more (tests/runtime/run-build-errors.sh). An empty TEXT accepts any build failure, for removed or forbidden constructs whose message the documents don't fix. `-- uses-libs` copies the ridgun-libs bundles next to the case; no case needs them yet.
 
 A case that says two forms cost the same runs each form five times, the two in turn, and compares the best time of each, within its margin. A busy machine makes a time longer, never shorter, so the best of five is the cost and one measure of each lets the load decide: `alternatives/alternatives_cost_no_more_than_a_function_with_clauses` failed in about half the gates of 1.1.8 to 1.1.11 with one measure, and `perf/sixteen_writes_in_place_against_sixteen_new_names` failed on x86_64-elf in 1.1.65 (273 ms against 246 ms for two forms that cost the same). A case that bounds one cost by a multiple of another and adds a fixed time (`took <= (3 * base) + 30000000`) has its margin for the load already.
 

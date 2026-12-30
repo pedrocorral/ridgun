@@ -5,6 +5,7 @@ level: functional
 covers: [FR-VM-001]
 status: automated
 automated_in:
+  - tests/cases/runtime/a_name_that_names_no_variable_is_refused.ridgun
   - src/test/ridgun/test strings.ridgun
   - tests/cases/files/write_then_read_bytes.ridgun
 ---

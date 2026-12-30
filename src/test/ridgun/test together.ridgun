@@ -36,7 +36,7 @@ fn :: named by Int => MName
 
 -- Function k of L, of one parameter and s slots, the first the address of a block.
 fn :: laid as Int Int [LStmt] => LFn
-      laid as k s body =  LFn (FnLink (named by k)) 1 s (key map put MapEmpty 0 ()) MapEmpty body Nothing [] []
+      laid as k s body =  LFn (FnLink (named by k)) 1 s (key map put MapEmpty 0 ()) MapEmpty body Nothing [] Nothing []
 
 fn :: up by Int Int => LStmt
       up by k j =  Set k (Op Add (FromSlot j) (Imm 1))
@@ -50,16 +50,16 @@ fn :: found in [LFn] => [String]
 
 -- Function k of M that knows nothing, and one that knows that it owns the items of a list.
 fn :: made as Int MBody => MFn
-      made as k body =  MFn (named by k) [(InLocal 4, Counted)] Counted body False []
+      made as k body =  MFn (named by k) [(InLocal 4, Counted)] Counted body False [] Nothing
 
 fn :: made knowing Int MBody => MFn
       made knowing k body =  (made as k body) with mfn_known = [OwnsItems (InLocal 4) (Num 0) (SizeIs (Num 9)) (Var (InLocal 5)) Emptied]
 
 fn :: last call Int => MBody
-      last call k =  TailCall (Declared (named by k)) [Var (InLocal 4)]
+      last call k =  TailCall (newly called (Declared (named by k)) [Var (InLocal 4)])
 
 fn :: call then Int MBody => MBody
-      call then k rest =  Let (InLocal 6) Counted (Call (Declared (named by k)) [Var (InLocal 4)]) rest
+      call then k rest =  Let (InLocal 6) Counted (Call (newly called (Declared (named by k)) [Var (InLocal 4)])) rest
 
 -- The numbers of the functions one call alone comes to, in a program whose root is function r.
 fn :: alone in Int [MFn] => [Int]
@@ -108,7 +108,7 @@ fn :: main => ()
         e15 = check (a7 == []) "a root: {a7}"
         a8 = alone in 3 [made as 1 (call then 2 ret), made knowing 2 (last call 6), user, made knowing 6 (last call 6)]
         e16 = check (a8 == [2]) "one that knows called by one that knows stays, so no row of them is one: {a8}"
-        a9 = alone in 3 [made as 1 (Let (InLocal 7) Counted (Call (Through (Var (InLocal 4)) (MSig [IsValue] IsValue)) [Var (InLocal 4)]) (call then 2 ret)), known, user]
+        a9 = alone in 3 [made as 1 (Let (InLocal 7) Counted (Call (newly called (Through (Var (InLocal 4)) (MSig [IsValue] IsValue)) [Var (InLocal 4)])) (call then 2 ret)), known, user]
         e17 = check (a9 == []) "an entry that calls a value: {a9}"
         failed = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17
         report failed

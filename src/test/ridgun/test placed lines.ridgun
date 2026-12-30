@@ -1,0 +1,222 @@
+-- ============================================================
+-- @tests TS-COMP-003, TS-COMP-047
+-- src/test/ridgun/test placed lines.ridgun
+-- The place of each `||` line (front/check/placing), what is said of a line that has more than one moment (front/check/meetings), and the
+-- depth of a call (front/check/strictness, FR-COMP-051): each on small functions read by stages 1 to 5.
+-- aspect: result, errors, neighbours, context
+--   result:     the nodes each line is computed before, by their text, with the numbers of the lines there in the order written;
+--   errors:     every reason a line is refused, and the call that gives a function that acts to one whose lines call it;
+--   neighbours: beside each refusal the same function with the use, the need or the function given that makes it good;
+--   context:    lines under an alternative, under `and`, read in a lambda, in a text; a call as deep written as a pipe.
+-- ============================================================
+import common.id
+import common.map
+import common.span
+import common.diag
+import common.compose
+import front.meaning.files
+import front.meaning.types
+import front.meaning.core
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.signing
+import front.check.typed
+import front.check.placing
+import front.check.deeds
+import front.check.marks
+import front.check.needing
+import front.check.strictness
+import front.check.meetings
+import driver.stages
+import readout
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- A function: the word it begins with, its lines, the places of its `||` lines, and what is said of it.
+type Row = rw_word: String, rw_source: [String], rw_places: String, rw_said: [String]
+
+fn :: every row => [Row]
+      every row =  (rows that build) :: (rows of actions) :: (rows of reach) :: (rows of functions)
+
+fn :: rows that build => [Row]
+      rows that build =
+        r1 = Row "both" ["both Int => Int", "both n =  a + b", "  || n * 2 -> a", "  || n - 2 -> b"] "a + b<0,1" []
+        r2 = Row "waits" ["waits Int => Int", "waits n =", "  | n == 0 => 0", "  | w == 2 => 1", "  | otherwise => n + w", "", "  || 6 / n -> w"] "w == 2<0; n + w<0" []
+        r3 = Row "picked" ["picked Int Int Int => Int", "picked k x y =", "  | k == 0 => 0", "  | k == 1 => a", "  | otherwise => b + c", "", "  || 100 / x -> a", "  || 100 / y -> b", "  || b * 2 -> c"] "a<0; b + c<1,2" []
+        r4 = Row "guarded" ["guarded Int => Bool", "guarded n =  n > 0 and a > 3", "  || 100 / n -> a"] "a > 3<0" []
+        r5 = Row "under" ["under Int => Int", "under n =", "  | n > 5 => a + 1", "    || n / 2 -> a", "  | otherwise => n"] "" [first]
+        r6 = Row "lambdas" ["lambdas [Int] Int => [Int]", "lambdas xs n =  xs map (x => x + a)", "  || n * 3 -> a"] "xs map (x => x + a)<0" [first]
+        r7 = Row "ordered" ["ordered Int => Int", "ordered n =  c", "  || b + 1 -> c", "  || a * 2 -> b", "  || n + 4 -> a"] "c<0,1,2" []
+        r8 = Row "nobody" ["nobody Int => Int", "nobody n =", "  || n * 3 -> a", "  n + 1"] "" []
+        [r1, r2, r3, r4, r5 with rw_places = "a + 1<0", r6, r7, r8]
+
+fn :: rows of actions => [Row]
+      rows of actions =
+        r0 = Row "told" ["told Int => Int", "told n =", "  echo n", "  n"] "" []
+        r1 = Row "two" ["two => Int", "two =", "  || told 1 -> a", "  || told 2 -> b", "  a + b"] "a<0; b<1" ["another line"]
+        r2 = Row "need" ["need => Int", "need =", "  || told 1 -> a", "  || told (a + 1) -> b", "  a + b"] "a<0; b<1" []
+        r3 = Row "before" ["before => Int", "before =", "  || told 1 -> a", "  || 4 -> b", "  echo b", "  a + b"] "echo b<1; a<0" ["something done"]
+        r4 = Row "late" ["late => Int", "late =", "  || told 1 -> a", "  echo 5", "  a + 2"] "a<0" ["something done"]
+        r5 = Row "perhaps" ["perhaps Int => Int", "perhaps n =", "  p = one n a", "  || told 1 -> a", "  p"] "a<0" [first]
+        r6 = Row "idle" ["idle => Int", "idle =", "  || told 1 -> a", "  7"] "" ["nothing uses"]
+        r7 = Row "written" ["written Tensor[Int * 4] => Int", "written t =", "  || t_(1) -> a", "  t_(0) = 9", "  a + 1"] "a + 1<0" ["something done"]
+        r8 = Row "kept" ["kept Tensor[Int * 4] Int => Int", "kept t n =", "  | n < 0 => 0", "  | otherwise =>", "    echo a", "    t_(0) = 9", "    a + 1", "", "  || t_(1) -> a"] "echo a<0" []
+        r9 = Row "needs" ["needs Int => Int", "needs n =", "  w = n + 2", "  y = a + w", "  z = n * 3", "  y + z", "  || z + n -> a"] "a + w<0" ["bound after"]
+        r10 = Row "one" ["one Int Int => Int", "one n a =  n + a"] "" []
+        r11 = Row "twice" ["twice Int => Int", "twice n =", "  p =", "    | n > 0 => a", "    | otherwise => 0", "  q =", "    | n > 5 => a", "    | otherwise => 1", "  || told 1 -> a", "  p + q"] "a<0; a<0" []
+        [r0, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11]
+
+-- What a line reaches: the clock, a file read, an agent, a tensor it is given; and one that only the body under a limit reads, computed in it.
+fn :: rows of reach => [Row]
+      rows of reach =
+        r1 = Row "clocks" ["clocks => Int", "clocks =", "  || sys time ms -> a", "  || slept 1 -> b", "  a + b"] "a + b<0,1" []
+        r2 = Row "slept" ["slept Int => Int", "slept n =", "  sys sleep ms n -> ()", "  n"] "" []
+        r3 = Row "readers" ["readers => Int", "readers =", "  || str len (read file \"/a\") -> a", "  || str len (read file \"/b\") -> b", "  a + b"] "a + b<0,1" []
+        r4 = Row "rewritten" ["rewritten => Int", "rewritten =", "  || str len (read file \"/a\") -> a", "  || (write file \"/a\" \"x\") == (Ok ()) -> b", "  | b => a", "  | otherwise => 0"] "b<1; a<0" ["another line"]
+        r5 = Row "asking" ["asking (Agent Int Int ()) => Int", "asking ag =", "  || ask 1 to ag -> a", "  || ask 2 to ag -> b", "  a + b"] "a + b<0,1" []
+        r6 = Row "filling" ["filling Tensor[Int * 4] => Int", "filling t =", "  || filled t 1 -> a", "  || filled t 2 -> b", "  a + b"] "a<0; b<1" ["another line"]
+        r7 = Row "filled" ["filled Tensor[Int * 4] Int => Int", "filled t n =", "  t_(0) = n", "  n"] "" []
+        r8 = Row "limited" ["limited Int => Int", "limited n =", "  || slept n -> a", "  || n * 2 -> b", "  c = b + 1", "  with timeout 50 do", "    a + c"] "b + 1<1; a + c<0" []
+        r9 = Row "limits" ["limits Int => Int", "limits n =", "  || slept n -> a", "  with timeout 50 do", "    a + 1"] "a + 1<0" []
+        [r1, r2, r3, r4, r5, r6, r7, r8, r9]
+
+fn :: rows of functions => [Row]
+      rows of functions =
+        r1 = Row "applied" ["applied (Int => Int) Int => Int", "applied f n =  a + b", "  || f n -> a", "  || f 2 -> b"] "a + b<0,1" []
+        r2 = Row "acting" ["acting Int => Int", "acting n =  applied (told) n"] "" ["call the function given"]
+        r3 = Row "onward" ["onward (Int => Int) => Int", "onward g =  applied g 3"] "" []
+        r4 = Row "far" ["far => Int", "far =  onward (x => told x)"] "" ["call the function given"]
+        r5 = Row "calm" ["calm Int => Int", "calm n =  applied (x => x + n) n"] "" []
+        [r1, r2, r3, r4, r5]
+
+fn :: first => String
+      first =  "nothing is left to choose"
+
+-- ── the program ──
+fn :: source => String
+      source =  str join (((every row) map (w => row source w)) :: [str join ["fn :: main => ()", "      main =  ()", ""] newline]) newline
+
+fn :: newline => String
+      newline =  char from code 10
+
+fn :: row source Row => String
+      row source w =  (rw_source w) ->
+        | (h:body) => str join (["fn :: {h}"] :: (body map (l => "      " + l)) :: [""]) newline
+        | [] => ""
+
+fn :: read of String Bool => Out Diag CheckedLine
+      read of src strict =  program checked (rg world (p => text at p src) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" src strict
+
+fn :: front of String => Out Diag FrontLine
+      front of src =  front line (rg world (p => text at p src) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" src False
+
+fn :: text at String String => Maybe String
+      text at "/t/main.ridgun" src =  Some src
+      text at _ _ =  Nothing
+
+fn :: begun by Rows Sym String => Bool
+      begun by r s w =  (decl at r s) ->
+        | Some d => (decl_words d) ->
+          | ((Word x):_) => x == w
+          | otherwise => False
+        | Nothing => False
+
+-- ── what is asked of a row ──
+fn :: row asked FrontLine Facts [Diag] Row => Int
+      row asked tl facts all w =  ((fl_fns tl) filter (f => begun by (fl_rows tl) (tfn_sym f) (rw_word w))) ->
+        | (f:[]) =>
+          got = places shown (fl_rows tl) facts f
+          mine = (all filter (d => (diag_holder d) == (rw_word w))) map (d => diag_text d)
+          placed = check ((rw_places w) == "?" or got == (rw_places w)) "{rw_word w}: the places are '{got}', not '{rw_places w}'"
+          fits = (list len mine) == (list len (rw_said w)) and (list every (zipped mine (rw_said w)) (tx => str contains (first of pair tx) (second of pair tx)))
+          placed + (check fits "{rw_word w}: it is said '{str join mine " | "}'")
+        | fs => check False "{rw_word w}: read {list len fs} times"
+
+fn :: places shown Rows Facts TFn => String
+      places shown r facts f =
+        pl = line places r facts f
+        order = (lnr_lines (lines read r facts f)) -> key map pairs
+        numbers = order map (kl => first of pair kl)
+        at = nodes once (t sites (tfn_body f) (e => [e])) (e => tx_id e)
+        here = at map (e => shown at e "<" numbers (key map group (lpl_at pl) (tx_id e)))
+        str join (here filter (s => s != "")) "; "
+
+-- The nodes, each number once, the first that has it.
+fn :: nodes once [TExpr] (TExpr => Int) => [TExpr]
+      nodes once es number =  once by es number (k => k)
+
+fn :: shown at TExpr String [Int] [TBind] => String
+      shown at e mark numbers binds =
+        at = tx_at e
+        marks = binds map (b => place in numbers (line number b) 0)
+        | binds == [] => ""
+        | otherwise => (str slice source (span_from at) (span_to at)) + mark + (str join (marks map (k => int to str k)) ",")
+
+fn :: place in [Int] Int Int => Int
+      place in [] _ _ =  (-1)
+      place in (x:xs) k n =
+        | x == k => n
+        | otherwise => place in xs k (n + 1)
+
+-- ── The depth of a call ──
+-- What strict mode says of a body, with four functions of one number: how many calls are too deep.
+fn :: deep in [String] => Int
+      deep in body =
+        fns = ["f", "g", "h", "k"] map (w => str join ["fn :: {w} Int => Int", "      {w} n =  n + 1", "", ""] newline)
+        src = (str join fns "") + (str join (["fn :: main => ()", "      main ="] :: (body map (l => "        " + l)) :: [""]) newline)
+        list len ((sayings (read of src True)) filter (d => str contains (diag_text d) "three calls one inside another"))
+
+fn :: depths => Int
+      depths =
+        d1 = check ((deep in ["echo \"\{f (g (h (k 1)))\}\""]) == 1) "four calls one inside another are said, once"
+        d2 = check ((deep in ["echo \"\{f (g (h 1))\}\""]) == 0) "three are not"
+        d3 = check ((deep in ["f (g (h 1)) -> x", "echo \"\{k x\}\""]) == 0) "a value named between them parts them"
+        d4 = check ((deep in ["1 -> k -> h -> g -> f -> x", "echo \"\{x\}\""]) == 0) "a pipe is as many steps as it is long"
+        d5 = check ((deep in ["1 -> k -> h -> g -> x", "echo \"\{f (g x)\}\""]) == 0) "the value of a pipe, read under the name at its end, stands apart"
+        d6 = check ((deep in ["echo \"\{f (1 + (g (2 + (h (k 1)))))\}\""]) == 1) "a formula between two calls hides none"
+        d1 + d2 + d3 + d4 + d5 + d6 + (one deep function)
+
+-- The same asked of the functions of N themselves, by the name each is said under.
+fn :: one deep function => Int
+      one deep function =
+        src = str join ["fn :: f Int => Int", "      f n =  n + 1", "", "fn :: far => Int", "      far =  f (f (f (f 1)))", "", "fn :: near => Int", "      near =  f (f (f 1))", ""] newline
+        rn = value (read n of (program files (rg world (p => text at p src) (_ => []) "/t" "/h" Nothing) "/t/main.ridgun" src))
+        r = readn_rows rn
+        said = (w => flat (((readn_fns rn) filter (f => begun by r (nfn_sym f) w)) map (f => deep calls r w f)))
+        d1 = check (((said "far") map (d => diag_holder d)) == ["far"]) "a function with four calls one inside another is said once, by its name"
+        d2 = check ((said "near") == [] and (said "f") == []) "three calls are not said, nor a function with none"
+        d1 + d2
+
+fn :: main => ()
+      main =
+        got = front of (source)
+        e1 = check ((sayings got) == []) "stages 1 to 5 say nothing of the program: {str join ((sayings got) map (d => diag_text d)) " | "}"
+        tl = value got
+        all = fl_fns tl
+        named = (f => str join (flat (maybe list (decl at (fl_rows tl) (tfn_sym f)) map (d => word one (decl_words d)))) "")
+        facts = program facts (fl_rows tl) (fl_signed tl) (env => function asks env) all
+        said = line faults (fl_rows tl) facts named (f => line places (fl_rows tl) facts f) all
+        rows = (every row) fold (n w => n + (row asked tl facts said w)) 0
+        report (e1 + rows + (depths) + (left with a fault))
+
+-- A left side with a fault and a `||` line that reads a name of it: the line sees the name, and the fault is said once.
+fn :: left with a fault => Int
+      left with a fault =
+        src = str join ["fn :: main => ()", "      main =", "        7, b = (1, 2)", "        echo \"\{c\}\"", "        || b + 1 -> c", ""] newline
+        told = (sayings (read of src False)) map (d => diag_text d)
+        check ((list len told) == 1) "a fault of the left side is said once, and the line reads the name beside it: {str join told " | "}"
+
+fn :: word one [Slot] => [String]
+      word one ws =  ws ->
+        | ((Word x):_) => [x]
+        | otherwise => []
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test placed lines"
+      report n =
+        echo "{n} checks failed"
+        sys exit 1

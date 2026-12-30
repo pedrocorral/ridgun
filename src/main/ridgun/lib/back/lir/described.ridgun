@@ -55,7 +55,7 @@ fn :: ctor fact Rows Catalog (KeyMap Int Int) Bool [Bool] Sym => Maybe CtorFact
 -- The word of a constructor that is a truth; nothing for any other row.
 fn :: truth word Written => Maybe Int
       truth word w =  w ->
-        | WrittenMember c => (prim ctor truth c) ->
+        | WrittenMember c _ => (prim ctor truth c) ->
           | Some b => Some (bool word b)
           | Nothing => Nothing
         | WrittenField _ => Nothing

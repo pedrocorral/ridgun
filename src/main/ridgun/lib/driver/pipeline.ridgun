@@ -90,7 +90,10 @@ fn :: kept key Bool (Out Diag [FileTree]) => Maybe String
         | Nothing => Nothing
 
 fn :: file key text Loaded => String
-      file key text l =  "-- file {loaded_path l}{lib mark (loaded_lib l)}\n-- imports {str join (flat ((loaded_imports l) map (i => maybe list (imported_to i)))) " "}\n{loaded_text l}\n"
+      file key text l =
+        reached = ((loaded_imports l) map (i => imported_to i)) :: ((loaded_links l) map (k => link_path k))
+        imports = str join (flat (reached map (p => maybe list p))) " "
+        "-- file {loaded_path l}{lib mark (loaded_lib l)}\n-- imports {imports}\n{loaded_text l}\n"
 
 fn :: mode mark Bool => String
       mode mark True =  "-- strict\n"
@@ -176,7 +179,7 @@ fn :: built table (Maybe LineBuilt) => KeyMap Int SourceText
 -- The end of a build, from what was made and how many diagnostics were told: those of a program that has its words are of the verifiers
 -- of M and L, internal errors (70), and so is a stage that gave no value.
 fn :: ended build BuildOptions RTarget String (Maybe LineBuilt, Int) => Int
-      ended build opts tg out (Some (LineBuilt _ (Some wl)), 0) =  build started opts tg out wl (wl_main wl)
+      ended build opts tg out (Some (LineBuilt _ (Some wl)), 0) =  build started opts tg out wl (words_start (wl_words wl))
       ended build _ _ _ (Some (LineBuilt _ (Some _)), _) =  70
       ended build _ _ _ (Some (LineBuilt _ Nothing), _) =  1
       ended build _ _ _ (Nothing, _) =  70
@@ -204,7 +207,7 @@ fn :: build by first BuildOptions RTarget String WordsLine LinkName Toolchain [G
         | (ByLlvm:_, []) => build with tools opts tg out wl m tc
         | (ByLlvm:rest, absent) => build without tools tg out wl m rest absent
         | ((ByEncoder c):_, _) => build by encoder c out wl m
-        | (ByWasm:_, _) => build by wasm out wl m
+        | (ByWasm:_, _) => build by wasm out wl
         | ([], _) =>
           fault said (ice "driver" nowhere ("the target '" + (tg_name tg) + "' has no generator"))
           70
@@ -224,7 +227,8 @@ fn :: tools lacking [String] String => ()
 fn :: build without llvm RTarget String WordsLine LinkName [String] (Maybe Processor) => Int
       build without llvm tg out wl m absent encoder =  encoder ->
         | Some c =>
-          echo ("[ridgunc llvm] Note: not found: " + (str join absent ", ") + ". The program is built with the " + (encoder name c) + " encoder of the compiler, without LLVM.")
+          lacks = "[ridgunc llvm] Note: not found: " + (str join absent ", ")
+          echo (lacks + ". The program is built with the " + (encoder name c) + " encoder of the compiler, without LLVM.")
           build by encoder c out wl m
         | Nothing =>
           tools lacking absent ("The build for " + (tg_name tg) + " runs the tools of LLVM.")
@@ -246,18 +250,7 @@ fn :: encoder name Processor => String
 -- or a version of a round written for a set of features, into which variants are opened (16 R18).
 -- Asked for x86_64-linux, it needs the tools of LLVM (FR-COMP-043 AC-3).
 fn :: has processor ops Words => Bool
-      has processor ops ws =  list any (words_fns ws) (f => is processor link (lfn_name f))
-
-fn :: is processor link LinkName => Bool
-      is processor link l =  l ->
-        | FnLink (VariantOf _ _ _ _) => True
-        | FnLink m => (set written for m) ->
-          | Some _ => True
-          | Nothing => False
-        | ClosureLink _ _ => False
-        | LoopIn g _ => is processor link g
-        | PoolLink _ => False
-        | Unlaid _ => False
+      has processor ops ws =  list any (words_fns ws) (f => (lfn_set f) != Nothing or variant link (lfn_name f))
 
 -- ── The build by the encoder (FR-COMP-043) ──
 
@@ -273,7 +266,9 @@ fn :: encoded and written Processor String WordsLine LinkName => Int
 
 -- The executable of a program: its object and that of the runtime.
 fn :: encoded file Processor Entries Words LinkName => Out Diag Bytes
-      encoded file c t ws m =  ((machine code c t ws m) retold (d => d with diag_text = "the code of the program: " + (diag_text d))) then (o => linked file c [ObjectMade o, runtime given c])
+      encoded file c t ws m =
+        made = (machine code c t ws m) retold (d => d with diag_text = "the code of the program: " + (diag_text d))
+        made then (o => linked file c [ObjectMade o, runtime given c])
 
 -- The object of the runtime for a processor, as the bytes the compiler holds.
 fn :: runtime given Processor => ObjectGiven
@@ -297,10 +292,10 @@ fn :: file written String (Maybe Bytes, Int) => Int
 -- ── The build by the WebAssembly writer (FR-COMP-026) ──
 
 -- The module of the program: the runtime of wasm32, read before the code is written, with the program put into it.
-fn :: build by wasm String WordsLine LinkName => Int
-      build by wasm out wl m =
+fn :: build by wasm String WordsLine => Int
+      build by wasm out wl =
         t0 = timing.now
-        got = (runtime read (rt module bytes)) then (rr => web module rr (web bodies (rrd_offer rr) (wl_entries wl) (wl_words wl) m))
+        got = (runtime read (rt module bytes)) then (rr => web module rr (web bodies (rrd_offer rr) (wl_entries wl) (wl_words wl)))
         phase time "write the module" t0 timing.now
         web written out (told out got (_ => MapEmpty))
 
@@ -338,7 +333,7 @@ fn :: parts built BuildOptions (Maybe Processor) String Toolchain String (Maybe 
 -- The objects of the parts, each made where the cache has none, and linked.
 fn :: sources built BuildOptions (Maybe Processor) String Toolchain String [PartSource] => Int
       sources built opts processor out tc dir froms =
-        kept ir (keep_ir_at opts) dir (list len froms)
+        kept ir (keep_ir_at opts) dir froms
         t0 = timing.now
         objs = froms ||map (s => part object tc dir s)
         phase time "LLVM: opt and llc" t0 timing.now
@@ -349,10 +344,10 @@ fn :: sources built BuildOptions (Maybe Processor) String Toolchain String [Part
 
 -- RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to
 -- read what a build made; the parts built are the same with it and without it. Such a build uses no cache
--- (driver/settings), so the IR of each of its n parts is in the work folder.
-fn :: kept ir (Maybe String) String Int => ()
+-- (driver/settings), so the IR of each of its parts is in the work folder.
+fn :: kept ir (Maybe String) String [PartSource] => ()
       kept ir Nothing _ _ =  ()
-      kept ir (Some path) dir n =  said written (write file path (join str tree ((int range 0 n []) map (i => read file (ir file dir i))))) -> ()
+      kept ir (Some path) dir froms =  ((write file path (join str tree (flat (froms map (s => ir texts dir s))))) -> said written _) -> ()
 
 fn :: pruned where kept (Maybe String) => ()
       pruned where kept (Some folder) =  old files pruned folder
@@ -360,7 +355,9 @@ fn :: pruned where kept (Maybe String) => ()
 
 -- The objects of the parts linked with the runtime of their processor.
 fn :: objects linked (Maybe Processor) String (Maybe [String], Int) => Int
-      objects linked (Some c) out (Some objs, 0) =  file written out (told out (linked file c ((objs map (o => tool given c o)) :: [runtime given c])) (_ => MapEmpty))
+      objects linked (Some c) out (Some objs, 0) =
+        image = linked file c ((objs map (o => tool given c o)) :: [runtime given c])
+        file written out (told out image (_ => MapEmpty))
       objects linked Nothing _ (Some _, 0) =
         fault said (ice "driver" nowhere "a target built by LLVM names no processor")
         70
@@ -416,7 +413,7 @@ fn :: rglib text Bool String String String => Int
 -- `bundle v2 text`): the files no library brought, the file built first; its header counts the
 -- functions of T (ASSUMPTIONS A121).
 fn :: rglib checked String String (Maybe CheckedLine, Int) => Int
-      rglib checked path out (Some (CheckedLine tl _), 0) =  said written (write file out (bundle v2 text (rglib header tl) path (fl_files tl)))
+      rglib checked path out (Some (CheckedLine tl _), 0) =  (write file out (bundle v2 text (rglib header tl) path (fl_files tl))) -> said written _
       rglib checked _ _ (_, _) =  1
 
 fn :: rglib header FrontLine => String

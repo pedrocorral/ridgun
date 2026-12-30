@@ -1,0 +1,17 @@
+-- @tests TS-COMP-003
+-- aspect: errors
+-- case: a `||` line reads an element of a tensor and the code it serves writes one of that tensor before the first use of the value: the build stops and says to write it as a plain line
+-- source: FR-COMP-003 AC2e
+-- expect-build-error: plain line
+
+fn :: moved Tensor[Int * 4] Int => Int
+      moved t i =
+        || t_(1) -> old
+
+        t_(i) = 9
+        old + t_(i)
+
+fn :: main => ()
+      main =
+        t = Tensor[Int * 4] with 5
+        echo (moved t 1)

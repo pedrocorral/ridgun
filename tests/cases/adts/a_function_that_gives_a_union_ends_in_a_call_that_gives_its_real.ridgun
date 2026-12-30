@@ -1,0 +1,46 @@
+-- @tests FR-COMP-002 FR-COMP-010 FR-COMP-047
+-- aspect: result, context
+-- case: 1.1.69.0 and the versions before it stopped with an internal error of `mir`: the end of the function copied was held as a value and given as a real
+-- source: E1106
+-- expect-output:
+--   True True
+--   1.5 none
+--   5.0 none 0.25
+--   2.0 none
+type Val = Null | Float
+
+fn :: value read (Maybe String) => Val
+      value read Nothing  =  Null
+      value read (Some s) =  Float (str to real s)
+
+fn :: half Int => Real
+      half n =
+        | n > 100   => half (n - 1)
+        | otherwise => (n as Real) / 2.0
+
+fn :: half of Int => Val
+      half of n =
+        | n < 0     => Null
+        | otherwise => Float (half n)
+
+fn :: scaled Real Int => Real
+      scaled x 0 =  x
+      scaled x n =  scaled (x * 0.5) (n - 1)
+
+fn :: chosen Int => Val
+      chosen k =  k ->
+        | 0         => half of 4
+        | 1         => Float (scaled 8.0 2)
+        | otherwise => Null
+
+fn :: shown Val => String
+      shown v =  v ->
+        | Null    => "none"
+        | Float x => "{x}"
+
+fn :: main => ()
+      main =
+        echo ((value read (Some "1.5")) == (Float 1.5)) ((value read Nothing) == Null)
+        echo (shown (value read (Some "1.5"))) (shown (half of (0 - 1)))
+        echo (shown (half of 10)) (shown (half of (0 - 3))) (shown (Float (scaled 1.0 2)))
+        echo (shown (chosen 1)) (shown (chosen 2))

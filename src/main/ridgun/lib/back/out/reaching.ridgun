@@ -1,0 +1,99 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/out/reaching.ridgun
+-- Stage 11, before the link (07): the objects of a program with the sections it reaches. From the name the program starts at, a
+-- section leads to those its addresses refer to; what nothing leads to is never run nor read, and the program does not hold it. So a
+-- function of the runtime costs its bytes in the programs that use it, and in no other.
+-- @implements FR-COMP-043, FR-COMP-047
+-- ============================================================
+
+import common.map
+import common.graph
+import common.compose
+import common.builtins
+import back.gen.object
+
+-- A section of a program: its object, and its place in it.
+type SectionAt = sat_object: Int, sat_place: Int
+
+fn :: section order SectionAt SectionAt => Int
+      section order (SectionAt a b) (SectionAt c d) =
+        | a == c => number order b d
+        | otherwise => number order a c
+
+-- An object with what the addresses in each of its sections refer to, by the place of the section, each target once: the names, by the
+-- numbers the object gives them, and its own sections.
+type ObjectLed = old_object: Object, old_names: KeyMap Int (KeyMap Int ()), old_sections: KeyMap Int (KeyMap Int ())
+
+fn :: aims read of Object => ObjectLed
+      aims read of ob =  (obj_relocs ob) fold (acc r => aim noted acc r) (ObjectLed ob MapEmpty MapEmpty)
+
+fn :: aim noted ObjectLed ObjReloc => ObjectLed
+      aim noted led r =  (or_to r) ->
+        | ToName n => led with old_names = target noted (old_names led) (or_section r) n
+        | ToSection k _ => led with old_sections = target noted (old_sections led) (or_section r) k
+
+-- A section has an address for each of its calls and few targets: one met before changes nothing.
+fn :: target noted (KeyMap Int (KeyMap Int ())) Int Int => KeyMap Int (KeyMap Int ())
+      target noted table from n =
+        | key map has (key map table table from) n => table
+        | otherwise => key map put under table from n ()
+
+-- The sections each name is defined in.
+fn :: names homed (KeyMap String [SectionAt]) Int Object => KeyMap String [SectionAt]
+      names homed homes o ob =
+        shared = (obj_symbols ob) filter (s => (osym_reach s) == ForAll)
+        shared fold (acc s => text map grouped acc (osym_name s) (SectionAt o (osym_section s))) homes
+
+-- The sections a section leads to.
+fn :: sections next (KeyMap String [SectionAt]) (KeyMap Int ObjectLed) SectionAt => [SectionAt]
+      sections next homes leds (SectionAt o k) =  flat ((maybe list (key map find leds o)) map (led => sections led to homes o led k))
+
+fn :: sections led to (KeyMap String [SectionAt]) Int ObjectLed Int => [SectionAt]
+      sections led to homes o led k =
+        named = names asked (obj_asked (old_object led)) (key map table (old_names led) k)
+        own = (key map pairs (key map table (old_sections led) k)) map (su => SectionAt o (first of pair su))
+        (flat (named map (n => text map group homes (second of pair n)))) :: own
+
+-- The names of some numbers, each with its text.
+fn :: names asked (KeyMap Int String) (KeyMap Int ()) => [(Int, String)]
+      names asked texts numbers =  flat ((key map pairs numbers) map (nu => (maybe list (key map find texts (first of pair nu))) map (t => (first of pair nu, t))))
+
+-- The objects with the sections the program reaches from the name it starts at.
+fn :: objects reached String [Object] => [Object]
+      objects reached entry objs =
+        homes = (with places objs) fold (acc ko => names homed acc (place index ko) (place item ko)) MapEmpty
+        leds = key map of places (objs map (ob => aims read of ob))
+        met = closure from (text map group homes entry) (s => s) (section order) (_ s => s) (s => sections next homes leds s)
+        held = met fold (acc s => key map put under acc (sat_object s) (sat_place s) ()) MapEmpty
+        (key map pairs leds) map (kl => sections kept (second of pair kl) (key map table held (first of pair kl)))
+
+-- An object with the sections held of it, in their order, each at its place among them, and what is of those sections alone.
+fn :: sections kept ObjectLed (KeyMap Int ()) => Object
+      sections kept led held =
+        ob = old_object led
+        left = (int range 0 (list len (obj_sections ob)) []) filter (k => not (key map has held k))
+        left ->
+          | [] => ob
+          | (_:_) => sections left out ob led (key map of places left)
+
+-- An object without the sections at some places, given in their order.
+fn :: sections left out Object ObjectLed (KeyMap Int Int) => Object
+      sections left out ob led left =
+        gone = (key map pairs left) fold (acc nk => key map put acc (second of pair nk) ((first of pair nk) + 1)) MapEmpty
+        sections = ((with places (obj_sections ob)) filter (ks => not (key map has gone (place index ks)))) map (ks => place item ks)
+        symbols = ((obj_symbols ob) filter (s => not (key map has gone (osym_section s)))) map (s => s with osym_section = place now gone (osym_section s))
+        relocs = ((obj_relocs ob) filter (r => not (key map has gone (or_section r)))) map (r => reloc now gone r)
+        names = (key map pairs (old_names led)) filter (kn => not (key map has gone (first of pair kn)))
+        asked = names fold (acc kn => acc :: (names asked (obj_asked ob) (second of pair kn))) []
+        Object sections symbols (asked fold (acc nt => key map put acc (first of pair nt) (second of pair nt)) MapEmpty) relocs
+
+-- The place of section k among those that stay: `gone` has each place left out, with how many are up to it.
+fn :: place now (KeyMap Int Int) Int => Int
+      place now gone k =  (key map at most gone k) ->
+        | Some (_, n) => k - n
+        | Nothing => k
+
+fn :: reloc now (KeyMap Int Int) ObjReloc => ObjReloc
+      reloc now gone r =  (or_to r) ->
+        | ToName _ => r with or_section = place now gone (or_section r)
+        | ToSection k at => r with or_section = place now gone (or_section r), or_to = ToSection (place now gone k) at

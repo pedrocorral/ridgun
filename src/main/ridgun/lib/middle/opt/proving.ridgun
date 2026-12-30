@@ -8,41 +8,52 @@ module :: proving
 
 import common.map
 import common.compose
+import front.meaning.spelling
 import middle.lower.mir
 import middle.lower.mprogram
 
 -- A function that knows what its entry asked (16 R19) is called by functions that know the same (itself, its one-row
--- copy), by any whose own facts say each condition of what the call gives, and by one other, its entry: a fact of
--- the program, read from its calls, so that a pass calling a bounded round from a place that asked nothing is refused.
+-- copy), by any whose own facts say each condition of what the call gives, and by a call that says it was asked before
+-- (`AskedBefore`), wherever the entry it is of was opened: a pass that calls a bounded round from a place that asked nothing is refused.
 -- `told`: the callers of every such function that say less (`callers otherwise`).
-fn :: known callers (KeyMap Int [(MName, MName)]) MFn => [String]
-      known callers told f =
+fn :: known callers SymNames (KeyMap Int [(MName, MName)]) MFn => [String]
+      known callers name told f =
         mine = ((key map group told (mname key (mfn_name f))) filter (mg => (first of pair mg) == (mfn_name f))) map (mg => second of pair mg)
-        callers asked otherwise (once by mine (g => g) (g => mname key g))
+        (once by mine (g => g) (g => mname key g)) map (g => "it knows what its entry asked (16 R19), and '{mname text name g}' calls it with nothing asked")
 
 -- Each function that knows what its entry asked with each function that calls it and says less, read once from the
 -- calls of the program and found by the name of the one called.
 fn :: callers otherwise MProgram => KeyMap Int [(MName, MName)]
-      callers otherwise p =  (fns of p) fold (acc g => (m sites (mfn_body g) (b => names passed b)) fold (inner mx => caller otherwise p g inner mx) acc) MapEmpty
+      callers otherwise p =
+        passed = (g => m sites (mfn_body g) (b => names passed b))
+        (fns of p) fold (acc g => (passed g) fold (inner mx => caller otherwise p g inner mx) acc) MapEmpty
 
-fn :: caller otherwise MProgram MFn (KeyMap Int [(MName, MName)]) (MName, Maybe [MAtom]) => KeyMap Int [(MName, MName)]
-      caller otherwise p g acc (m, xs) =  (fn named p m) ->
-        | Some f and says less g f xs => key map grouped acc (mname key m) (m, code named (mfn_name g))
+fn :: caller otherwise MProgram MFn (KeyMap Int [(MName, MName)]) (MName, Maybe MCall) => KeyMap Int [(MName, MName)]
+      caller otherwise p g acc (m, cl) =  (fn named p m) ->
+        | Some f and says less g f cl => key map grouped acc (mname key m) (m, code named (mfn_name g))
         | otherwise => acc
 
--- The names a statement or an end of a body names (`named here`), each with what it is given where it is called, and with nothing where only a
+-- The names a statement or an end of a body names (`named here`), each with its call where it is called, and with nothing where only a
 -- value is made of it: who applies that value is not known.
-fn :: names passed MBody => [(MName, Maybe [MAtom])]
+fn :: names passed MBody => [(MName, Maybe MCall)]
       names passed b =  b ->
-        | Let _ _ (Call (Declared m) xs) _ => [(m, Some xs)]
-        | TailCall (Declared m) xs => [(m, Some xs)]
+        | Let _ _ (Call cl) _ => call passed cl
+        | TailCall cl => call passed cl
         | otherwise => (named here b) map (m => (m, Nothing))
+
+-- The function of the program a call reaches, with the call; none for a routine of the runtime or a value applied.
+fn :: call passed MCall => [(MName, Maybe MCall)]
+      call passed cl =  (cl_callee cl) ->
+        | Declared m => [(m, Some cl)]
+        | Entry _ => []
+        | Through _ _ => []
 
 -- Whether function g, which names f, says less than f knows. A call by one that knows the same goes on in what both know; any other call says what
 -- the caller's own facts say of what it gives; and a value made of f says nothing of what f will be given, which is less only where f knows something.
-fn :: says less MFn MFn (Maybe [MAtom]) => Bool
+fn :: says less MFn MFn (Maybe MCall) => Bool
       says less g f given =  given ->
-        | Some xs => (entry facts f) != (entry facts g) and (conditions left (mfn_known g) f xs) != []
+        | Some (MCall _ xs NothingAsked) => (entry facts f) != (entry facts g) and (conditions left (mfn_known g) f xs) != []
+        | Some (MCall _ _ AskedBefore) => False
         | Nothing => knows asked f
 
 -- The conditions function f knows that the facts of who calls it do not say of what the call gives.
@@ -55,7 +66,3 @@ fn :: handed said [Known] (Maybe Known) => Bool
         | Some x => is said said x
         | Nothing => False
 
-fn :: callers asked otherwise [MName] => [String]
-      callers asked otherwise gs =
-        | (list len gs) <= 1 => []
-        | otherwise => ["it knows what its entry asked (16 R19), and {list len gs} functions that know otherwise call it, where only its entry may"]

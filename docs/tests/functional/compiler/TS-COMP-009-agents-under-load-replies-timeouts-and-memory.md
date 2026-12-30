@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-009]
 status: automated
 automated_in:
+  - tests/cases/adts/two_reals_of_one_value_are_one_pattern.ridgun
   - tests/cases/agents/a_recursive_step_asked_in_a_loop_starts_one_thread_and_stays_small.ridgun
   - tests/cases/runtime/a_program_that_allocates_little_keeps_little_resident.ridgun
   - src/test/ridgun/test core language.ridgun

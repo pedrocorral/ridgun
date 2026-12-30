@@ -1,0 +1,15 @@
+-- @tests TS-COMP-003
+-- aspect: errors
+-- case: one `||` line alone whose value the first condition reads leaves nothing to choose: the build stops at the line and says to write it as a plain line
+-- source: FR-COMP-003 AC2f
+-- expect-build-error: plain line
+
+fn :: waits Int => Bool
+      waits n =
+        | wanted == 0 => False
+        | otherwise => n > wanted
+
+        || n % 3 -> wanted
+
+fn :: main => ()
+      main =  echo (waits 5)

@@ -15,9 +15,9 @@ fn :: add Tree Int => Tree
         | otherwise => Node x v l (add r k)
 
 fn :: level Tree Int Int Int => Tree
-      level t j count shift =
-        | j >= count => t
-        | otherwise => level (add t (((2 * j) + 1) * (pow2 shift))) (j + 1) count shift
+      level t j many shift =
+        | j >= many => t
+        | otherwise => level (add t (((2 * j) + 1) * (pow2 shift))) (j + 1) many shift
 
 fn :: levels Tree Int Int => Tree
       levels t lv d =

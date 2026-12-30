@@ -1,0 +1,71 @@
+-- @tests FR-COMP-003 FR-COMP-007
+-- aspect: result, context, neighbours, targets
+-- needs-threads
+-- case: a `||` line whose value only the body of a `with timeout` or of a `with region` reads is computed in it, so the limit holds for the line: the time left it reads is that of the limit, a list of 20 000 texts is over 64 KB; beside another line that costs nothing; used before the quota it is computed before it, and its value is read inside; and used first inside and then after, it is computed once, inside
+-- source: FR-COMP-003 point 3 (a line is computed at its first use); FR-COMP-047 point 17
+-- expect-output:
+--   3 True, outside it: -1
+--   over the quota
+--   within
+--   108894 108894, within
+--   7 7
+-- max-ms: 20000
+
+type Result = Ok Int | QuotaExceeded
+
+-- The least of the time left, asked n times.
+fn :: left Int Int => Int
+      left n least =
+        | n <= 0 => least
+        | otherwise => left (n - 1) (sys remaining ms)
+
+fn :: guarded Int => String
+      guarded n =
+        || left n 0 -> w
+        || str len "abc" -> k
+        with timeout 60_s do
+          "{k} {w > 0 and w <= 60000}"
+
+fn :: texts Int [String] => [String]
+      texts n acc =
+        | n <= 0 => acc
+        | otherwise => texts (n - 1) (["t" + (int to str n)] :: acc)
+
+fn :: lengths Int => Int
+      lengths n =  (texts n []) fold (acc s => acc + (str len s)) 0
+
+fn :: said Result => String
+      said (Ok _) =  "within"
+      said QuotaExceeded =  "over the quota"
+
+fn :: inside Int => Result
+      inside n =
+        || lengths n -> k
+        with region 64_KB do
+          k + 1
+
+fn :: before Int => String
+      before n =
+        || lengths n -> k
+        || n - 20000 -> none
+        first = "{k + none}"
+        r = with region 64_KB do
+          k
+        "{first} {k}, {said (r)}"
+
+fn :: after Int => String
+      after n =
+        || n * 7 -> k
+        r = with region 64_KB do
+          k
+        r ->
+          | Ok v => "{v} {k}"
+          | QuotaExceeded => "none"
+
+fn :: main => ()
+      main =
+        echo "{guarded 3}, outside it: {left 3 0}"
+        echo (said (inside 20000))
+        echo (said (inside 3))
+        echo (before 20000)
+        echo (after 1)

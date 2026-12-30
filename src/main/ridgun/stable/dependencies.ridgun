@@ -50,9 +50,9 @@ fn :: locked read [String] => Result Locked String
 fn :: synchronize packages => Int
       synchronize packages =
         log info "Synchronizing dependencies from build.ridgun into .stable/deps/ ..."
-        asked = declared packages
-        say when none asked
-        | (each ready asked) == 0 => well done "Dependencies synchronized."
+        named = declared packages
+        say when none named
+        | (each ready named) == 0 => well done "Dependencies synchronized."
         | otherwise => 1
 
 fn :: say when none [String] => ()
@@ -61,14 +61,16 @@ fn :: say when none [String] => ()
 
 fn :: each ready [String] => Int
       each ready [] =  0
-      each ready (said:rest) =
-        | (package ready said) == 0 => each ready rest
+      each ready (said:more) =
+        | (package ready said) == 0 => each ready more
         | otherwise => 1
 
 fn :: package ready String => Int
       package ready said =
         w = wanted said
-        | is path or address said => refused "Dependency '{said}' is a path or URL: build.ridgun lists package names, installed with omni (`omni install <name>`). To build against a local checkout on your machine, use `stable dev link <name> <folder>`."
+        | is path or address said =>
+          path = "Dependency '{said}' is a path or URL: build.ridgun lists package names, installed with omni (`omni install <name>`). "
+          refused (path + "To build against a local checkout on your machine, use `stable dev link <name> <folder>`.")
         | otherwise => (dev links) ->
           | Err why => refused why
           | Ok links => (link named (wn_name w) links) ->
@@ -91,7 +93,9 @@ fn :: not installed String => Int
 fn :: locked ready Wanted Locked => Int
       locked ready w p =
         | (lk_version p) == "local" => refused "Dependency '{lk_name p}' is a local path in omni.lock; install it from ridgun.com: `omni install {wn_said w}`."
-        | list any (maybe list (wn_version w)) (v => v != (lk_version p)) => refused "build.ridgun asks for {wn_said w}, omni.lock has {lk_name p} {lk_version p}: run `omni install {wn_said w}`."
+        | list any (maybe list (wn_version w)) (v => v != (lk_version p)) =>
+          asks = "build.ridgun asks for {wn_said w}, omni.lock has {lk_name p} {lk_version p}: "
+          refused (asks + "run `omni install {wn_said w}`.")
         | is library file (lk_place p) => library ready w p
         | otherwise => folder ready (wn_said w) (lk_name p) (lk_place p)
 
@@ -126,7 +130,9 @@ fn :: bundles in String => [String]
 fn :: copy bundles String [String] => ()
       copy bundles _ [] =  ()
       copy bundles name (dir:_) =
-        ((bundles in dir) filter (b => is newest dir b and ((bundle name b) == name or not (is dir (".stable/deps/" + (bundle name b)))))) map (b => copy file "{dir}/{b}" ".stable/deps/{b}") -> ()
+        free = (b => (bundle name b) == name or not (is dir (".stable/deps/" + (bundle name b))))
+        mine = (bundles in dir) filter (b => is newest dir b and (free b))
+        mine map (b => copy file "{dir}/{b}" ".stable/deps/{b}") -> ()
 
 fn :: is newest String String => Bool
       is newest dir b =  (ends with b ".ridgunlib") or not (is file (dir + "/" + (bundle name b) + ".ridgunlib"))
@@ -179,7 +185,9 @@ fn :: file of links => String
 -- The links of the developer, a line each, `name|folder`.
 fn :: dev links => Result [DevLink] String
       dev links =
-        | (home folder) != "" and (is file (file of links)) => lines of form (file of links) ((text lines (read file (file of links))) filter (l => (trim l) != "")) (l => link read (split (trim l) "|"))
+        | (home folder) != "" and (is file (file of links)) =>
+          written = (text lines (read file (file of links))) filter (l => (trim l) != "")
+          lines of form (file of links) written (l => link read (split (trim l) "|"))
         | otherwise => Ok []
 
 fn :: link read [String] => Result DevLink String
@@ -253,7 +261,8 @@ fn :: link made DevLink => Int
 fn :: link put DevLink [DevLink] => Int
       link put k links =
         write links ((other links links (dv_name k)) :: [k])
-        log warn "Developer link: every project that depends on '{dv_name k}' now builds it from {dv_folder k}, not from the package omni installed. Remove it with `stable dev unlink {dv_name k}`."
+        builds = "Developer link: every project that depends on '{dv_name k}' now builds it from {dv_folder k}, "
+        log warn (builds + "not from the package omni installed. Remove it with `stable dev unlink {dv_name k}`.")
         0
 
 fn :: other links [DevLink] String => [DevLink]

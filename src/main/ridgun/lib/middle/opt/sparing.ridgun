@@ -40,7 +40,8 @@ fn :: node quiet MProgram CallNode => Bool
 fn :: body quiet MProgram MBody => Bool
       body quiet p b =
         made = places added places none (m sites b (x => value made here x))
-        (list every (m sites b (x => [x])) (x => (site quiet x) and (list every (values run x) (a => atom varies made a)))) and (list every (callees b) (m => (number of p m) != Nothing))
+        still = (x => (site quiet x) and (list every (values run x) (a => atom varies made a)))
+        (list every (m sites b (x => [x])) (x => still x)) and (list every (callees b) (m => (number of p m) != Nothing))
 
 -- The place of a function value a statement makes.
 fn :: value made here MBody => [MPlace]
@@ -57,15 +58,17 @@ fn :: values run MBody => [MAtom]
 -- Whether a function leaves every place of a block it is given as it was and reads none, and gives nothing: it is quiet. Such a function readies
 -- the pages of a block before its values come.
 fn :: spares places MProgram (KeyMap Int ()) MName => Bool
-      spares places p quiet m =  list any (maybe list (number of p m)) (k => (key map has quiet (node key (NodeFn k))) and (list any (maybe list (fn at p k)) (f => (mfn_result f) == WordUnit)))
+      spares places p quiet m =
+        unit = (k => list any (maybe list (fn at p k)) (f => (mfn_result f) == WordUnit))
+        list any (maybe list (number of p m)) (k => (key map has quiet (node key (NodeFn k))) and (unit k))
 
 -- Whether a statement of a body does nothing a program can see.
 fn :: site quiet MBody => Bool
       site quiet b =  b ->
         | Let _ t r _ => rhs quiet r t
-        | TailCall (Declared _) _ => True
-        | TailCall (Entry _) _ => False
-        | TailCall (Through _ _) _ => False
+        | TailCall (MCall (Declared _) _ _) => True
+        | TailCall (MCall (Entry _) _ _) => False
+        | TailCall (MCall (Through _ _) _ _) => False
         | Join _ _ _ _ => True
         | Jump _ _ => True
         | Switch _ _ _ => True
@@ -76,7 +79,7 @@ fn :: site quiet MBody => Bool
 -- arithmetic of its places, which gives a word and stops nothing; and a holder more or less of what it reads.
 fn :: rhs quiet MRhs MType => Bool
       rhs quiet r t =  r ->
-        | Call (Declared _) _ => True
+        | Call (MCall (Declared _) _ _) => True
         | Inc _ => True
         | Dec _ _ => True
         | Prim (RowOp k _) _ => (row range k) != Nothing or row told at k or merely gives r t

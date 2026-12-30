@@ -1,0 +1,22 @@
+-- @tests TS-COMP-003
+-- aspect: errors
+-- case: two `||` lines that each write to a file, neither with a need of the other, have no order between them: the build stops and says to write them as plain lines, though the files are two
+-- source: FR-COMP-003 AC2d
+-- expect-build-error: plain line
+
+fn :: marked String Int => Int
+      marked path v =
+        write file path ((read file path) + "x") -> was written
+        v
+
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _)  =  ()
+      was written (Err e) =  echo "not written: {reason e}"
+
+fn :: main => ()
+      main =
+        write file "one.txt" "" -> was written
+        write file "two.txt" "" -> was written
+        echo (one + two)
+          || marked "one.txt" 1 -> one
+          || marked "two.txt" 2 -> two

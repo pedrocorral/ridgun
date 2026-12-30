@@ -18,6 +18,7 @@ import common.map
 import common.names
 import common.diag
 import common.id
+import common.builtins
 import common.target
 import middle.lower.mir
 import back.lir.lir
@@ -28,6 +29,7 @@ import back.gen.compose
 import back.runtime.entries
 import driver.settings
 import driver.cache
+import driver.jobs
 import driver.timing
 import driver.pipeline
 import driver.stages
@@ -49,10 +51,10 @@ fn :: assert true Bool String => Int
 
 -- A function of L that gives 42, and one that calls another in the last place.
 fn :: leaf fn Int => LFn
-      leaf fn k =  LFn (FnLink (OfSym (Sym k))) 0 1 MapEmpty MapEmpty [Return (Imm 85)] Nothing [] []
+      leaf fn k =  LFn (FnLink (OfSym (Sym k))) 0 1 MapEmpty MapEmpty [Return (Imm 85)] Nothing [] Nothing []
 
 fn :: calling fn Int Int => LFn
-      calling fn k callee =  LFn (FnLink (OfSym (Sym k))) 0 1 MapEmpty MapEmpty [TailTo (FnLink (OfSym (Sym callee))) []] Nothing [] []
+      calling fn k callee =  LFn (FnLink (OfSym (Sym k))) 0 1 MapEmpty MapEmpty [TailTo (FnLink (OfSym (Sym callee))) []] Nothing [] Nothing []
 
 -- Functions 1 to n, each after the first calling the one before it.
 fn :: chained fns Int => [LFn]
@@ -64,7 +66,7 @@ fn :: chain link Int => LFn
 
 -- Function k of n statements that give 42.
 fn :: heavy fn Int Int => LFn
-      heavy fn k n =  LFn (FnLink (OfSym (Sym k))) 0 1 MapEmpty MapEmpty (((int range 0 n []) map (j => Set 0 (Plain (Imm 85)))) :: [Return (FromSlot 0)]) Nothing [] []
+      heavy fn k n =  LFn (FnLink (OfSym (Sym k))) 0 1 MapEmpty MapEmpty (((int range 0 n []) map (j => Set 0 (Plain (Imm 85)))) :: [Return (FromSlot 0)]) Nothing [] Nothing []
 
 -- Functions from k to m of n statements each, calling nothing.
 fn :: heavy fns Int Int Int => [LFn]
@@ -72,7 +74,7 @@ fn :: heavy fns Int Int Int => [LFn]
 
 -- A function that names function 2 in each place a name of L can take.
 fn :: naming fn => LFn
-      naming fn =  LFn (FnLink (OfSym (Sym 1))) 0 2 MapEmpty MapEmpty [Set 0 (Plain (AddrOf (FnLink (OfSym (Sym 2))))), Store (LAddr (AddrOf (PoolLink 2)) 8) (AddrOf (ClosureLink (OfSym (Sym 2)) 1)), CallFn (FnLink (OfSym (Sym 2))) [AddrOf (FnLink (OfSym (Sym 2)))] (Some 1), If (Cond IsEq (FromSlot 1) (AddrOf (PoolLink 2))) [TailTo (FnLink (OfSym (Sym 2))) []] [Return (Imm 1)]] Nothing [] []
+      naming fn =  LFn (FnLink (OfSym (Sym 1))) 0 2 MapEmpty MapEmpty [Set 0 (Plain (AddrOf (FnLink (OfSym (Sym 2))))), Store (LAddr (AddrOf (PoolLink 2)) 8) (AddrOf (ClosureLink (OfSym (Sym 2)) 1)), CallFn (FnLink (OfSym (Sym 2))) [AddrOf (FnLink (OfSym (Sym 2)))] (Some 1), If (Cond IsEq (FromSlot 1) (AddrOf (PoolLink 2))) [TailTo (FnLink (OfSym (Sym 2))) []] [Return (Imm 1)]] Nothing [] Nothing []
 
 -- Each name that holds 2 given the number 7.
 fn :: two to seven LinkName => LinkName
@@ -90,7 +92,7 @@ fn :: fn names [LFn] => [String]
       fn names fs =  fs map (f => symbol of link (lfn_name f))
 
 -- The parts as lists of symbols; none when the walk of the graph broke its rule.
-fn :: part names [(Int, [LFn])] => [[String]]
+fn :: part names [(PartName, [LFn])] => [[String]]
       part names ps =  ps map ((_, p) => fn names p)
 
 fn :: flat names [[String]] => [String]
@@ -100,7 +102,7 @@ fn :: flat names [[String]] => [String]
 fn :: ir size Int => Int
       ir size n =
         fs = lone fns n
-        wh = whole told (table of rows MapEmpty) (linux x86) (Words fs [])
+        wh = whole told (table of rows MapEmpty) (linux x86) (Words fs [] Nothing)
         str len (module text (ll module wh (fs map (f => function housed wh f)) []))
 
 fn :: main => ()
@@ -142,14 +144,17 @@ fn :: unit checks => ()
         few = part names (program parts (lone fns 2000))
         e21 = assert true (list len few < 3 and list len (flat names few) == 2000) "2 000 functions of one statement, a quarter of the weight of a part, are one or two parts"
         numbers = (program parts (heavy fns 1 40 2048)) map (p => first of pair p)
-        e31 = assert true (numbers == (int range 1 ((list len many) + 1) []) and (start part) == 0) "the parts are numbered from 1, and 0 is the start: {numbers}"
-        handed = value (ll modules (linux x86) (table of rows MapEmpty) (Words (lone fns 3) []) (FnLink (OfSym (Sym 1))) (k text => (k, str len text > 0)))
-        e32 = assert true (handed == [(0, True), (1, True)]) "each text is handed on with the number of its part, and what comes back has the start first: {handed}"
+        e31 = assert true (numbers == ((int range 1 ((list len many) + 1) []) map (k => FnPart k)) and (numbers map (p => part file "d" p "ll")) == ((int range 1 ((list len many) + 1) []) map (k => "d/part{k}.ll")) and (part file "d" StartPart "o") == "d/start.o") "the parts of the functions are numbered from 1, the start has a name of its own, and each has its files"
+        handed = value (ll modules (linux x86) (table of rows MapEmpty) (Words (lone fns 3) [] Nothing) (FnLink (OfSym (Sym 1))) (k text => (k, str len text > 0)))
+        e32 = assert true (handed == [(StartPart, True), (FnPart 1, True)]) "each text is handed on with the name of its part, that of the start among them"
         named = l named (l => two to seven l) naming fn
         e22 = assert true ((str contains (printed l (SymNames empty rows AsNumbered) (k => "e{k}") named) "#2") == False and (str contains (printed l (SymNames empty rows AsNumbered) (k => "e{k}") named) "pool7")) "every name of L a function holds, in its operands, its addresses, its calls and its jumps, is given by the map (l named)"
-        version = FnLink (VersionOf (OfSym (Sym 3)) [FeatureMask 1 33554432])
-        e23 = assert true (is processor link version and is processor link (LoopIn version 0)) "a version of a round, and a loop of it, are processor code: a build for x86_64-linux needs LLVM"
-        e24 = assert true ((is processor link (FnLink (RoundOf (OfSym (Sym 3)))) == False) and (is processor link (FnLink (OfSym (Sym 3))) == False)) "a round and a function that is no version are not processor code"
+        held = [FeatureMask 1 33554432]
+        version = FnLink (VersionOf (OfSym (Sym 3)) held)
+        variant = FnLink (VariantOf (Sym 3) 1 OnX64 0)
+        processed = (l fs => has processor ops (Words [LFn l 0 0 MapEmpty MapEmpty [] Nothing [] fs []] [] Nothing))
+        e23 = assert true (processed version (Some held) and processed (LoopIn version 0) (Some held) and processed variant Nothing and processed (LoopIn variant 0) Nothing) "a variant and a version of a round, and a loop of it, are processor code: a build for x86_64-linux needs LLVM"
+        e24 = assert true ((processed (FnLink (RoundOf (OfSym (Sym 3)))) Nothing) == False and (processed (FnLink (OfSym (Sym 3))) Nothing) == False) "a round and a function that is no version are not processor code"
         parsed = value (front line (disk world) "main.ridgun" "fn :: twice Int => Int\n      twice k =  k + k\n\nfn :: main => ()\n      main =  echo (twice 2)\n" False)
         left = lk_rows (line kept parsed)
         e25 = assert true ((rows_next left) == (rows_next (fl_rows parsed))) "what the back end reads of a program holds every declaration"

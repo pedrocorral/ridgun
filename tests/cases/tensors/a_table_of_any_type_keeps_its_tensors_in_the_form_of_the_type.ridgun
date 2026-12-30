@@ -45,9 +45,9 @@ fn :: up ints Tensor[Int * n] => Tensor[Int * n]
 
 fn :: main => ()
       main =
-        nums = shelf add (shelf add (shelf add (shelf new 0 2) 10) 11) 12
+        nums = (shelf add (shelf add (shelf new 0 2) 10) 11) -> shelf add _ 12
         echo "{shelf at nums 0 0} {shelf at nums 1 0} {shelf at nums 2 0}"
-        words = shelf add (shelf add (shelf add (shelf new "" 2) "a") "b") "c"
+        words = (shelf add (shelf add (shelf new "" 2) "a") "b") -> shelf add _ "c"
         echo "{shelf at words 0 ""} {shelf at words 1 ""} {shelf at words 2 ""}"
         (shelf_vals nums) ->
           | (t:_) => echo "{tensor to list (up ints t)}"

@@ -75,15 +75,15 @@ fn :: agent fn count Trie [String] Int => Int
 
 -- The mailbox and the drain of a sink, its options read in order; an agent of a step has none. An
 -- option not read was said by the parser, at its first word.
-fn :: agent options read AgentKind [SSinkOption] Span => Out Saying [NExpr]
+fn :: agent options read AgentKind [SSinkOption] Span => Out Saying [NExpr Given]
       agent options read AgentOfStep _ _ =  plain []
       agent options read AgentOfSink opts at =  sink settings opts (sink mailbox default) (sink drain default) at
 
-fn :: sink settings [SSinkOption] Int Int Span => Out Saying [NExpr]
-      sink settings [] box drain at =  plain [NExpr at 0 (NLit (LitInt box)), NExpr at 0 (NLit (LitInt drain))]
+fn :: sink settings [SSinkOption] Int Int Span => Out Saying [NExpr Given]
+      sink settings [] box drain at =  plain [fresh node at (NLit (LitInt box)), fresh node at (NLit (LitInt drain))]
       sink settings ((SMailbox _ n full):os) _ drain at =  sink settings os (mailbox code n full) drain at
       sink settings ((SDrain _ d):os) box _ at =  sink settings os box d at
-      sink settings ((SOptionError _ _):_) _ _ at =  plain [NExpr at 0 NError]
+      sink settings ((SOptionError _ _):_) _ _ at =  plain [fresh node at NError]
 
 -- The function of the row an agent of this kind calls.
 fn :: agent row sym AgentKind FormSyms => Sym
@@ -95,4 +95,5 @@ fn :: agent row sym AgentKind FormSyms => Sym
 fn :: agent parts [SExpr] Span Env => SExpr [SExpr]
       agent parts items at env =
         n = agent fn count (env_trie env) (leading words items []) 1
-        (SExpr at (SParen (SExpr at (SRow (first items items n [])))), list drop items n)
+        head = SExpr at (SRow (first items items n []))
+        (SExpr at (SParen head), list drop items n)

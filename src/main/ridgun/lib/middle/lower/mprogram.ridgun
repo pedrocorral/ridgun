@@ -78,7 +78,10 @@ type CopiesMade =
 type FnModes = fnm_params: [Bool], fnm_joins: KeyMap MPlace Bool
 
 fn :: program of [MFn] [MName] (KeyMap Int [Bool]) => MProgram
-      program of fs roots parts =  fs fold (p f => with fn p f) (MProgram MapEmpty 0 MapEmpty MapEmpty roots parts MapEmpty (GivenFns 0 MapEmpty MapEmpty 0 MapEmpty) (CopiesMade 0 0 0 0 0 0 0 0 0 0 [] []))
+      program of fs roots parts =
+        none = CopiesMade 0 0 0 0 0 0 0 0 0 0 [] []
+        given = GivenFns 0 MapEmpty MapEmpty 0 MapEmpty
+        fs fold (p f => with fn p f) (MProgram MapEmpty 0 MapEmpty MapEmpty roots parts MapEmpty given none)
 
 -- The program p with the functions given for its own: its roots and its constructors stay, the numbers of the
 -- function values given, and how many copies were made. How they
@@ -94,7 +97,16 @@ fn :: each fn MProgram (MFn => MFn) => MProgram
 fn :: with fn MProgram MFn => MProgram
       with fn p f =
         k = mp_count p
-        p with mp_fns = key map put (mp_fns p) k f, mp_count = k + 1, mp_names = key map grouped (mp_names p) (mname key (mfn_name f)) (mfn_name f, k), mp_variants = variant put (mp_variants p) (mfn_name f) k
+        names = key map grouped (mp_names p) (mname key (mfn_name f)) (mfn_name f, k)
+        variants = variant put (mp_variants p) (mfn_name f) k
+        p with mp_fns = key map put (mp_fns p) k f, mp_count = k + 1, mp_names = names, mp_variants = variants
+
+-- The program with the copy of a name: the program itself when it has the copy, else what `made` gives of it, which is none for what
+-- cannot be copied. Nothing else asks whether a copy was made: the name says all a copy depends on, so which call asks first changes no code.
+fn :: copy once MProgram MName (MProgram => Maybe MProgram) => Maybe MProgram
+      copy once p name made =  (number of p name) ->
+        | Some _ => Some p
+        | Nothing => made p
 
 -- The table of variants with function k of name m, when it is one.
 fn :: variant put (KeyMap Int (KeyMap Int Int)) MName Int => KeyMap Int (KeyMap Int Int)
@@ -106,11 +118,12 @@ fn :: variant put (KeyMap Int (KeyMap Int Int)) MName Int => KeyMap Int (KeyMap 
 fn :: function left out MProgram Int MFn => MProgram
       function left out p k f =
         n = mname key (mfn_name f)
-        p with mp_fns = key map without (mp_fns p) k, mp_names = key map put (mp_names p) n ((key map group (mp_names p) n) filter (nk => (second of pair nk) != k)), mp_variants = variant gone (mp_variants p) (mfn_name f)
+        names = key map put (mp_names p) n ((key map group (mp_names p) n) filter (nk => (second of pair nk) != k))
+        p with mp_fns = key map without (mp_fns p) k, mp_names = names, mp_variants = variant gone (mp_variants p) (mfn_name f)
 
 fn :: variant gone (KeyMap Int (KeyMap Int Int)) MName => KeyMap Int (KeyMap Int Int)
       variant gone table m =  m ->
-        | VariantOf s j _ _ => key map put table (sym number s) (key map without (key map table table (sym number s)) j)
+        | VariantOf s j _ _ => (key map without (key map table table (sym number s)) j) -> key map put table (sym number s) _
         | otherwise => table
 
 -- The functions in their order.
@@ -139,6 +152,7 @@ fn :: processor variants MProgram MName => [Int]
       processor variants p m =  m ->
         | OfSym s => (key map pairs (key map table (mp_variants p) (sym number s))) map (jk => second of pair jk)
         | LambdaIn _ _ => []
+        | LineIn _ _ => []
         | PackedIn _ _ => []
         | IdemCode _ => []
         | VariantOf _ _ _ _ => []
@@ -188,9 +202,11 @@ fn :: variant fns MProgram MName => [MFn]
 -- The function a call of m runs in code written for the set of features fs (FR-COMP-034 point 4,
 -- 16 R18): the first variant of m it may call that the set holds, else m itself.
 fn :: variant taken MProgram [FeatureMask] MName => MName
-      variant taken p fs m =  ((flat ((variants called p m) map (j => maybe list (fn at p j)))) filter (v => list any (variant needs v) (ns => needs within ns fs))) ->
-        | (v:_) => mfn_name v
-        | [] => m
+      variant taken p fs m =
+        forms = flat ((variants called p m) map (j => maybe list (fn at p j)))
+        (forms filter (v => list any (variant needs v) (ns => needs within ns fs))) ->
+          | (v:_) => mfn_name v
+          | [] => m
 
 -- The variants a call of m may run, in their order: those for one group, among which the start
 -- chooses (FR-COMP-034 point 4). A variant of several groups is opened by a turn of that many rows
@@ -232,13 +248,15 @@ fn :: operations walked MProgram [MName] OpsReached => [MName]
 fn :: operation met MProgram OpsReached MName => OpsReached
       operation met p o m =
         | name among (opr_set o) m or not (is operation p m) => o
-        | otherwise => OpsReached ([m] :: (opr_met o)) (name put among (opr_set o) m) ((opr_next o) :: (flat (((named fn p m) :: (variant fns p m)) map (g => callees (mfn_body g)))))
+        | otherwise =>
+          called = flat (((named fn p m) :: (variant fns p m)) map (g => callees (mfn_body g)))
+          OpsReached ([m] :: (opr_met o)) (name put among (opr_set o) m) ((opr_next o) :: called)
 
 -- Each call of an operation a call of what the set fs runs for it (`operation for`).
 fn :: operations sent MProgram (KeyMap Int ()) [FeatureMask] MBody => MBody
       operations sent p choosers fs b =  b ->
-        | Let q t (Call (Declared m) xs) rest => Let q t (Call (Declared (operation for p choosers fs m)) xs) (operations sent p choosers fs rest)
-        | TailCall (Declared m) xs => TailCall (Declared (operation for p choosers fs m)) xs
+        | Let q t (Call (MCall (Declared m) xs how)) rest => Let q t (Call (MCall (Declared (operation for p choosers fs m)) xs how)) (operations sent p choosers fs rest)
+        | TailCall (MCall (Declared m) xs how) => TailCall (MCall (Declared (operation for p choosers fs m)) xs how)
         | otherwise => m map kids b (x => operations sent p choosers fs x)
 
 -- What set fs runs for a call of m: a call of a copy for a set, that copy (its calls are sent by its
@@ -274,10 +292,12 @@ fn :: choices reached MProgram => KeyMap Int ()
         ops = (int range 0 (mp_count p) []) filter (k => list any (maybe list (fn at p k)) (f => mfn_operation f))
         callers = ops fold (acc k => (operations called p k) fold (inner j => key map grouped inner j k) acc) MapEmpty
         picked = ops filter (k => list any (maybe list (fn at p k)) (f => list len (processor variants p (mfn_name f)) > 0))
-        (closure from (flat (picked map (j => key map group callers j))) (k => k) (number order) (_ k => k) (k => key map group callers k)) fold (acc k => key map put acc k ()) MapEmpty
+        begun = flat (picked map (j => key map group callers j))
+        reached = closure from begun (k => k) (number order) (_ k => k) (k => key map group callers k)
+        reached fold (acc k => key map put acc k ()) MapEmpty
 
 fn :: operations called MProgram Int => [Int]
-      operations called p k =  flat ((flat ((maybe list (fn at p k)) map (f => callees (mfn_body f)))) map (m => maybe list (number of p m)))
+      operations called p k =  ((flat ((maybe list (fn at p k)) map (f => callees (mfn_body f)))) map (m => maybe list (number of p m))) -> flat _
 
 fn :: given row MProgram Int => Maybe GivenFn
       given row p v =  key map find (gvn_rows (mp_given p)) v

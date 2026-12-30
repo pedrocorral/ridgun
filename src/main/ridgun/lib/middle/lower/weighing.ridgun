@@ -1,0 +1,158 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/lower/weighing.ridgun
+-- How much work a `||` line is, where the form of the program says it (06, `Par`; 16 R15 and R18). A group is offered to the other
+-- processors because its work may be long; one whose work is known, and is less than the least an offer is worth, is computed where it
+-- stands, as the same lines written one after the other are (FR-COMP-047 points 15 and 17). The work is known of a node that does a number
+-- of steps no value changes: a row on words, a constructor, a part read, a choice, a call of a function whose own is known. It is not known
+-- of a round, of a function given, of what goes through a text, a list or a tensor, nor of what may wait.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: weighing
+
+import common.id
+import common.map
+import common.compose
+import common.graph
+import common.builtins
+import front.meaning.declare
+import front.meaning.symbols
+import front.meaning.types
+import front.check.typed
+import front.check.deeds
+import middle.lower.mir
+import middle.lower.holding
+
+-- What the steps of an expression are read with: the functions of the program, how values are held, and the steps of each function known so far, by its symbol.
+type StepsKnown = stk_graph: CallGraph, stk_words: WordsHeld, stk_of: KeyMap Int Int
+
+-- The steps of every function whose work is known among those the `||` lines of the program reach, callees first: one that comes back to
+-- itself has none. Of the others nobody asks, so a program with no line weighs nothing.
+fn :: known steps CallGraph WordsHeld => StepsKnown
+      known steps g ws =
+        asked = flat ((key map pairs (cg_fns g)) map (kf => lines call g (second of pair kf)))
+        reached = closure from asked (k => k) (number order) (_ k => k) (k => calls of g k)
+        (components among reached (k => k) (k => calls of g k)) fold (sk part => part weighed sk part) (StepsKnown g ws MapEmpty)
+
+-- The places in the graph of the functions the `||` lines of a function call.
+fn :: lines call CallGraph TFn => [Int]
+      lines call g f =  flat ((lines written f) map (b => calls under g (tbind_value b)))
+
+fn :: part weighed StepsKnown [Int] => StepsKnown
+      part weighed sk part =  part ->
+        | (k:[]) and not (list contains (calls of (stk_graph sk) k) k) => (key map find (cg_fns (stk_graph sk)) k) ->
+          | Some f => function weighed sk f
+          | Nothing => sk
+        | otherwise => sk
+
+-- A function whose result is kept for the same arguments has none: it asks for them first (FR-COMP-035).
+fn :: function weighed StepsKnown TFn => StepsKnown
+      function weighed sk f =
+        attrs = decl attrs (cg_rows (stk_graph sk)) (tfn_sym f)
+        (steps of sk (tfn_body f)) ->
+          | Some n and not (attr_idem attrs) => sk with stk_of = key map put (stk_of sk) (sym number (tfn_sym f)) n
+          | otherwise => sk
+
+-- The steps of an expression; none when its work is not known, or is over a stretch.
+fn :: steps of StepsKnown TExpr => Maybe Int
+      steps of sk e =  (node steps sk e) ->
+        | Some n => steps with sk (t kids e) n
+        | Nothing => Nothing
+
+fn :: steps with StepsKnown [TExpr] Int => Maybe Int
+      steps with sk es n =  es ->
+        | _ and n > stretch steps => Nothing
+        | [] => Some n
+        | (x:xs) => (steps of sk x) ->
+          | Some k => steps with sk xs (n + k)
+          | Nothing => Nothing
+
+-- The steps of one node beside those of its parts.
+fn :: node steps StepsKnown TExpr => Maybe Int
+      node steps sk e =  (tx_is e) ->
+        | TELit _ => Some 1
+        | TELocal _ => Some 1
+        | TERef _ _ => Some 1
+        | TECall s _ xs => call steps sk s (tx_ty e) xs
+        | TELet _ _ _ => Some 1
+        | TELetMut _ _ _ => Some 1
+        | TESet _ _ => Some 1
+        | TEThen _ _ => Some 1
+        | TEMatch _ arms => Some (list len arms)
+        | TETuple xs => Some (list len xs)
+        | TEFieldOf _ _ => Some 1
+        | TEFieldSet _ _ _ => Some 1
+        | TEUpdate _ _ => Some 1
+        | TEPar _ _ => Some 1
+        | TERead _ _ _ and is word sk (tx_ty e) => Some 1
+        | TERead _ _ _ => Nothing
+        | TEDiscard _ => Some 1
+        | TEDrop _ => Some 1
+        | TEWidth _ => Some 1
+        | TEInject _ _ => Some 1
+        | TEApply _ _ => Nothing
+        | TELambda _ _ => Nothing
+        | TEList _ => Nothing
+        | TEWrite _ _ _ => Nothing
+        | TETensor _ _ => Nothing
+        | TEScope _ _ _ => Nothing
+        | TESized _ => Nothing
+        | TESpread _ => Nothing
+        | TEPack _ _ _ => Nothing
+        | TEEach _ _ => Nothing
+        | TEIndexed _ _ => Nothing
+        | TEError _ => Nothing
+
+-- The steps of what is called: a function of the program has its own, a constructor one for each part, and a row that takes words, gives a word, does nothing
+-- else and never waits has one.
+fn :: call steps StepsKnown Sym Type [TExpr] => Maybe Int
+      call steps sk s ty xs =
+        g = stk_graph sk
+        (decl at (cg_rows g) s) ->
+          | Some _ and key map has (cg_at g) (sym number s) => key map find (stk_of sk) (sym number s)
+          | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => row weighed sk (bi_does b) ([ty] :: (xs map (x => tx_ty x)))
+          | Some d and (decl_kind d) == IsCtor => Some (1 + (list len xs))
+          | otherwise => Nothing
+
+fn :: row weighed StepsKnown RowDoes [Type] => Maybe Int
+      row weighed sk does ts =
+        | does_acts does or does_waits does => Nothing
+        | list every ts (t => is word sk t) => Some 1
+        | otherwise => Nothing
+
+-- Whether a value of the type is one word that holds it whole.
+fn :: is word StepsKnown Type => Bool
+      is word sk t =  (held as (stk_words sk) t) ->
+        | WordInt => True
+        | WordBool => True
+        | WordChar => True
+        | WordUnit => True
+        | RealWord => True
+        | PlainWord => False
+        | Counted => False
+        | OwnBlock => False
+        | AnyValue => False
+        | BlockWord => False
+        | ItemsOf => False
+        | Lanes _ _ => False
+        | TensorOf _ => False
+        | RegionOf _ => False
+        | Standing _ => False
+
+-- The steps of each `||` line of a function whose work is known, by its number.
+fn :: line steps StepsKnown TFn => KeyMap Int Int
+      line steps sk f =  (lines written f) fold (acc b => line weighed sk acc b) MapEmpty
+
+-- The `||` lines of a function.
+fn :: lines written TFn => [TBind]
+      lines written f =  t sites (tfn_body f) (e => lines under e)
+
+fn :: lines under TExpr => [TBind]
+      lines under e =  (tx_is e) ->
+        | TEPar binds _ => binds
+        | otherwise => []
+
+fn :: line weighed StepsKnown (KeyMap Int Int) TBind => KeyMap Int Int
+      line weighed sk acc b =  (steps of sk (tbind_value b)) ->
+        | Some n => key map put acc (line number b) n
+        | Nothing => acc

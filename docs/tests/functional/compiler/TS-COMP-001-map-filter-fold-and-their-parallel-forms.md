@@ -5,6 +5,8 @@ level: functional
 covers: [FR-COMP-001]
 status: automated
 automated_in:
+  - tests/cases/tensors/a_map_that_stacks_more_elements_than_a_tuple_has_parts.ridgun
+  - tests/cases/tensors/results_of_a_map_of_one_count_and_two_shapes_stop_the_run.ridgun
   - tests/cases/functions/a_value_piped_into_a_function_value_is_its_first_operand.ridgun
   - tests/cases/functions/a_value_applied_that_is_no_function_is_said_by_its_name.ridgun
   - tests/cases/functions/the_forms_of_the_language_made_a_million_times_keep_memory_and_time.ridgun

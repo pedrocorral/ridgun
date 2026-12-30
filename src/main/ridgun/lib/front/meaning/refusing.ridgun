@@ -13,7 +13,7 @@ import common.diag
 -- What the parser and the earlier stages hold and a part given to the reader does not: each is an internal error, never a
 -- fault of the program.
 --   NoListType    the rows have the type of lists         NoFormRow     the rows have what the forms of the grammar are built of
---   NoScope       a section with a function has a scope   NoStatement   a block has a statement
+--   NoScope       a section with a function has a scope
 --   RangeAlone    a range stands in a place of a subscript, ArgAlone      and so does `arg`
 --   NoAxis        what writes a tensor has an axis        NoPlace       a left side taken for a place writes one
 --   NoPart        a run of a pattern has a part           NoTypeAfter   an operator read as a suffix has a type after it
@@ -22,7 +22,6 @@ import common.diag
 type Unmet = NoListType
            | NoFormRow
            | NoScope
-           | NoStatement
            | RangeAlone
            | ArgAlone
            | NoAxis
@@ -38,7 +37,6 @@ fn :: unmet text Unmet => String
       unmet text NoListType =  "the built-ins have no row of the type of lists"
       unmet text NoFormRow =  "the built-ins have no row a form of the grammar is built of"
       unmet text NoScope =  "a row of a function names a section with no scope"
-      unmet text NoStatement =  "a block with no statement"
       unmet text RangeAlone =  "a range outside a place of a subscript: the parser makes one only there"
       unmet text ArgAlone =  "`arg` outside a place of a subscript: the parser reads it only there"
       unmet text NoAxis =  "a write of a tensor with no axis"

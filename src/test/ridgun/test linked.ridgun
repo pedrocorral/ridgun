@@ -100,17 +100,17 @@ fn :: pool checked => Int
       pool checked =
         r = rows of [("main.ridgun", "fn :: f Int => Int\n      f x =  x\n")]
         keys = module keys r
-        here = Words [] [(0, PoolText "a"), (1, PoolReal "a"), (2, PoolForm 0 [])]
-        there = Words [] [(0, PoolReal "a"), (1, PoolNumber 7), (2, PoolText "a"), (3, PoolForm 2 [])]
+        here = Words [] [(0, PoolText "a"), (1, PoolReal 7), (2, PoolForm 0 [])] Nothing
+        there = Words [] [(0, PoolReal 7), (1, PoolNumber 7), (2, PoolText "a"), (3, PoolForm 2 [])] Nothing
         mine = pool numbers r keys here
         its = pool numbers r keys there
         e1 = check ((key map find mine 0) == (key map find its 2) and (key map find mine 1) == (key map find its 0) and (key map has mine 0)) "an entry is numbered by what it holds, not by where it stands"
         e2 = check ((key map find mine 2) == (key map find its 3)) "one that points at another is numbered by the number of that one"
-        e3 = check ((key map find mine 0) != (key map find mine 1)) "a text and a real of the same letters are two entries"
+        e3 = check ((key map find mine 0) != (key map find mine 1)) "a text and a real are two entries"
         placed = pool linked r keys mine here
         e4 = check ((list len placed) == 3 and (list every (placed map (kp => first of pair kp)) (n => list any (key map pairs mine) (kv => (second of pair kv) == n)))) "each entry stands under its link number"
         e5 = check ((renumbered entry mine 9) == 9) "an entry the pool does not hold keeps its place, which names nothing"
-        e6 = check ((pool met r keys mine (Words [] [(0, PoolText "a"), (1, PoolText "a")])) == []) "one content met twice is one name"
+        e6 = check ((pool met r keys mine (Words [] [(0, PoolText "a"), (1, PoolText "a")] Nothing)) == []) "one content met twice is one name"
         at = Span (entry file) 5 6
         none = (MapEmpty, [])
         e7 = check ((said (met (met none 5 1 "one" [at]) 5 2 "two" [at])) == 1) "two functions of one link number are said at the second"
@@ -121,7 +121,7 @@ fn :: constructors checked => Int
       constructors checked =
         given = numbers of (ctors numbered (ctors numbered (MapEmpty, 0) (7, [(12, CtorParts 1), (11, CtorParts 0)])) (9, [(4, CtorParts 2)]))
         e1 = check ((key map pairs given) == [(4, 2), (11, 0), (12, 1)]) "the constructors in the order declared, those of the first type first"
-        e2 = check ((truth word (WrittenMember "True")) == (Some (bool word True)) and (truth word (WrittenMember "Some")) == Nothing and (truth word WrittenFn) == Nothing) "`True` is a word, a constructor of blocks is none"
+        e2 = check ((truth word (WrittenMember "True" [])) == (Some (bool word True)) and (truth word (WrittenMember "Some" [])) == Nothing and (truth word WrittenFn) == Nothing) "`True` is a word, a constructor of blocks is none"
         reals = key map put MapEmpty 3 [True, False]
         e3 = check (([0, 1, 2] map (k => part kind reals (Sym 3) k)) == [IsReal, IsValue, IsValue] and (part kind MapEmpty (Sym 3) 0) == IsValue) "which parts are reals, none for a constructor with none"
         pair = CtorFact "Pt" 4 2 Nothing False []

@@ -63,9 +63,12 @@ type StructCut = StructCut (Maybe StructUnit) (Maybe Int) [StructRange] Int
 -- The functions placed so far, and the order (the last placed first).
 type StructState = StructState (KeyMap Int ()) [Int]
 
--- For each function met by the branches of one function: the first branch that meets it, and
--- whether a second branch meets it too.
-type StructOwners = StructOwners (KeyMap Int Int) (KeyMap Int ())
+-- The functions of a part so far, and how many callers of each function are still out of it.
+type StructPart = part_members: KeyMap Int (), part_left: KeyMap Int Int
+
+-- What the branches of one function met: the first branch that met each function, those the branch in hand met first (the last first),
+-- and those a later branch came to.
+type StructMet = met_first: KeyMap Int Int, met_order: [Int], met_again: [Int]
 
 -- The lines of a text, without their line breaks; a last line with no break is a line.
 fn :: struct lines of String => [String]
@@ -94,7 +97,9 @@ fn :: struct kind of Span SItemKind => StructKind
       struct kind of _ (SItemError _) =  UnitOther
 
 fn :: struct unit of (KeyMap Int Int) SItem => StructUnit
-      struct unit of starts (SItem (Span f from to) kind) =  StructUnit (struct kind of (Span f from to) kind) from to (struct line at starts from) (struct line at starts (to - 1))
+      struct unit of starts (SItem (Span f from to) kind) =
+        last = struct line at starts (to - 1)
+        StructUnit (struct kind of (Span f from to) kind) from to (struct line at starts from) last
 
 fn :: struct notes miss Int [StructNote] => Bool
       struct notes miss _ [] =  True
@@ -183,15 +188,15 @@ fn :: struct cut [StructUnit] [StructNote] StructCut => StructCut
         | otherwise => struct cut us (c:cs) (struct take unit u st)
 
 fn :: struct block kind StructKind [String] => StructBlock
-      struct block kind (UnitFn n) lines =  Moves n lines
-      struct block kind UnitClause lines =  Stays lines
-      struct block kind UnitOther lines =  Stays lines
+      struct block kind (UnitFn n) ls =  Moves n ls
+      struct block kind UnitClause ls =  Stays ls
+      struct block kind UnitOther ls =  Stays ls
 
 -- The lines of each range, in one walk over the lines; `n` is the number of the first line left.
 fn :: struct take ranges [StructRange] [String] Int [StructBlock] => [StructBlock]
       struct take ranges [] _ _ acc =  list reverse acc
-      struct take ranges ((StructRange k top last):rs) lines n acc =
-        rest = list drop lines (top - n)
+      struct take ranges ((StructRange k top last):rs) ls n acc =
+        rest = list drop ls (top - n)
         struct take ranges rs (list drop rest (last - top + 1)) (last + 1) ([struct block kind k (list take rest (last - top + 1))] :: acc)
 
 -- The ranges of the blocks in the order of the file, the open block closed.
@@ -201,19 +206,19 @@ fn :: struct ranges StructCut => [StructRange]
 
 -- The lines of the comments that wait when no item follows: the tail.
 fn :: struct tail lines StructCut [String] => [String]
-      struct tail lines (StructCut _ (Some top) _ last) lines =  list take (list drop lines (top - 1)) (last - top + 1)
+      struct tail lines (StructCut _ (Some top) _ last) ls =  list take (list drop ls (top - 1)) (last - top + 1)
       struct tail lines (StructCut _ Nothing _ _) _ =  []
 
 -- The file cut into its head, its blocks and its tail, from its items and its comments.
 fn :: struct cut file String SFile => StructFile
       struct cut file text (SFile _ items comments) =
         starts = line starts text
-        lines = struct lines of text
+        texts = struct lines of text
         notes = comments map (c => struct note of starts c)
         units = items map (i => struct unit of starts i)
-        h = struct head size (struct head run notes 1) notes units (list len lines)
+        h = struct head size (struct head run notes 1) notes units (list len texts)
         st = struct cut units (list drop notes h) (StructCut Nothing Nothing [] 0)
-        StructFile (list take lines h) (struct take ranges (struct ranges st) lines 1 []) (struct tail lines st lines)
+        StructFile (list take texts h) (struct take ranges (struct ranges st) texts 1 []) (struct tail lines st texts)
 
 fn :: struct is module SItemKind => Bool
       struct is module (SModule _) =  True
@@ -239,13 +244,18 @@ fn :: struct is signature SItemKind => Bool
 fn :: struct module faults [SItem] Bool Bool => [Diag]
       struct module faults [] _ _ =  []
       struct module faults ((SItem at k):rest) seen_fn seen_mod =
-        | (struct is module k) and (seen_fn or seen_mod) => [error at ErrVisibility at "" "struct does not order a file with a `module ::` after a function, or with a second one: a function moved across it would change its module"] :: (struct module faults rest seen_fn True)
+        | (struct is module k) and (seen_fn or seen_mod) =>
+          never = "struct does not order a file with a `module ::` after a function, or with a second one: "
+          one = error at ErrVisibility at "" (never + "a function moved across it would change its module")
+          [one] :: (struct module faults rest seen_fn True)
         | otherwise => struct module faults rest (seen_fn or (struct is signature k)) (seen_mod or (struct is module k))
 
 -- The blocks of a file read as the file of number 1, with the diagnostics of its reading and of
 -- its modules.
 fn :: struct file blocks String => Out Diag StructFile
-      struct file blocks text =  (read surface text (entry file) (mark spellings)) then (s => faults (struct module faults (sfile_items s) False False) (struct cut file text s))
+      struct file blocks text =
+        tree = read surface text (entry file) (mark spellings)
+        tree then (s => faults (struct module faults (sfile_items s) False False) (struct cut file text s))
 
 -- The places a function names: the functions it names, in the order of its body; none for a place
 -- the program does not have.
@@ -267,7 +277,7 @@ fn :: struct uses [Int] (KeyMap Int ()) (KeyMap Int ()) [Int] => [Int]
 fn :: struct edges [Int] StructCalls (KeyMap Int ()) (KeyMap Int [Int]) => KeyMap Int [Int]
       struct edges [] _ _ acc =  acc
       struct edges (n:ns) calls own acc =
-        struct edges ns calls own (key map put acc n (struct uses (struct named of calls n) own (key map put MapEmpty n ()) []))
+        (key map put acc n (struct uses (struct named of calls n) own (key map put MapEmpty n ()) [])) -> struct edges ns calls own _
 
 fn :: struct mark all [Int] (KeyMap Int ()) => KeyMap Int ()
       struct mark all [] acc =  acc
@@ -291,33 +301,34 @@ fn :: struct used [Int] (KeyMap Int [Int]) (KeyMap Int ()) => KeyMap Int ()
       struct used [] _ acc =  acc
       struct used (n:ns) edges acc =  struct used ns edges (struct mark all (key map list edges n) acc)
 
--- The functions a branch reaches, not placed yet and not being placed, in the order of a walk
--- in depth that takes the calls in the order of the body.
-fn :: struct walk Int (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) => [Int]
-      struct walk k edges placed vis =  list reverse (second of pair (struct visit edges placed vis (MapEmpty, []) k))
+-- What the branches of one function meet, of what is not placed and not being placed. Each function is walked once, in depth, with the
+-- calls in the order of the body, by the branch that meets it first. A later branch that comes to it leaves it there and is noted: from
+-- there on it meets all the first one met.
+fn :: struct visit Int (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) StructMet Int => StructMet
+      struct visit i edges placed vis met n =
+        | (key map has placed n) or (key map has vis n) => met
+        | otherwise => (key map find (met_first met) n) ->
+          | Some j and j == i => met
+          | Some _ => met with met_again = [n] :: (met_again met)
+          | Nothing => (key map list edges n) fold (st m => struct visit i edges placed vis st m) (met with met_first = key map put (met_first met) n i, met_order = [n] :: (met_order met))
 
--- A function met by the walk: passed over when seen, placed or being placed; else seen, put in
--- front of those met before (A3), and each function it calls walked in turn. Why not a list of the
--- work left with the calls put in front of it: each such join copies the work left.
-fn :: struct visit (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) (KeyMap Int (), [Int]) Int => (KeyMap Int ()) [Int]
-      struct visit edges placed vis (seen, acc) n =
-        | (key map has seen n) or (key map has placed n) or (key map has vis n) => (seen, acc)
-        | otherwise => (key map list edges n) fold (st m => struct visit edges placed vis st m) (key map put seen n (), [n] :: acc)
+-- The branches with what each is the first to meet, in the order of its walk, and those a second one meets.
+fn :: struct met [Int] (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) => [(Int, [Int])] (KeyMap Int ())
+      struct met ks edges placed vis =
+        walked = (with places ks) fold (st jk => struct branch met (first of pair jk) edges placed vis st (second of pair jk)) ([], StructMet MapEmpty [] [])
+        walked ->
+          | (firsts, met) => (list reverse firsts, (met_again met) fold (acc n => struct below edges placed vis acc n) MapEmpty)
 
-fn :: struct walks [Int] (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) => [[Int]]
-      struct walks [] _ _ _ =  []
-      struct walks (k:ks) edges placed vis =  [struct walk k edges placed vis] :: (struct walks ks edges placed vis)
+fn :: struct branch met Int (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) ([(Int, [Int])], StructMet) Int => [(Int, [Int])] StructMet
+      struct branch met i edges placed vis (firsts, met) k =
+        now = struct visit i edges placed vis (met with met_order = []) k
+        ([(k, list reverse (met_order now))] :: firsts, now)
 
-fn :: struct mark owners [Int] Int StructOwners => StructOwners
-      struct mark owners [] _ o =  o
-      struct mark owners (n:ns) i (StructOwners firsts common) =  (key map find firsts n) ->
-        | Nothing => struct mark owners ns i (StructOwners (key map put firsts n i) common)
-        | Some j and j == i => struct mark owners ns i (StructOwners firsts common)
-        | Some _ => struct mark owners ns i (StructOwners firsts (key map put common n ()))
-
-fn :: struct owners [[Int]] Int StructOwners => StructOwners
-      struct owners [] _ o =  o
-      struct owners (w:ws) i o =  struct owners ws (i + 1) (struct mark owners w i o)
+-- A function and all it leads to, of what is not placed and not being placed.
+fn :: struct below (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) (KeyMap Int ()) Int => KeyMap Int ()
+      struct below edges placed vis acc n =
+        | (key map has acc n) or (key map has placed n) or (key map has vis n) => acc
+        | otherwise => (key map list edges n) fold (st m => struct below edges placed vis st m) (key map put acc n ())
 
 fn :: struct free [Int] (KeyMap Int ()) (KeyMap Int ()) => [Int]
       struct free [] _ _ =  []
@@ -342,35 +353,18 @@ fn :: struct order one Int (KeyMap Int [Int]) (KeyMap Int ()) StructState => Str
         | key map has placed f => StructState placed out
         | otherwise => struct order new f edges (key map put vis f ()) (StructState placed out)
 
--- Whether branch `i` is the first that meets `n`, and another meets it too.
-fn :: struct first of common StructOwners Int Int => Bool
-      struct first of common (StructOwners firsts common) n i =  (key map has common n) and (struct met first by firsts n i)
-
-fn :: struct met first by (KeyMap Int Int) Int Int => Bool
-      struct met first by firsts n i =  (key map find firsts n) ->
-        | Some j => j == i
-        | Nothing => False
-
-fn :: struct order common [Int] Int StructOwners (KeyMap Int [Int]) (KeyMap Int ()) StructState => StructState
-      struct order common [] _ _ _ _ st =  st
-      struct order common (n:ns) i o edges vis st =
-        | struct first of common o n i => struct order common ns i o edges vis (struct order one n edges vis st)
-        | otherwise => struct order common ns i o edges vis st
-
-fn :: struct branches [Int] [[Int]] Int StructOwners (KeyMap Int [Int]) (KeyMap Int ()) StructState => StructState
-      struct branches [] _ _ _ _ _ st =  st
-      struct branches (k:ks) (w:ws) i o edges vis st =
-        st1 = struct order common w i o edges vis st
-        struct branches ks ws (i + 1) o edges vis (struct order one k edges vis st1)
-      struct branches _ _ _ _ _ _ st =  st
-
--- The branches `kids`, in turn. Before branch i: the functions that two branches or more meet
--- and that branch i meets first, in the order a walk in depth of branch i meets them.
+-- The branches `kids`, in turn. Before each: the functions that two branches or more meet
+-- and that it meets first, in the order a walk in depth of it meets them.
 fn :: struct order kids [Int] (KeyMap Int [Int]) (KeyMap Int ()) StructState => StructState
       struct order kids ks edges vis (StructState placed out) =
-        all_walks = struct walks ks edges placed vis
-        owners = struct owners all_walks 0 (StructOwners MapEmpty MapEmpty)
-        struct branches ks all_walks 0 owners edges vis (StructState placed out)
+        met = struct met ks edges placed vis
+        common = second of pair met
+        (first of pair met) fold (st kf => struct order branch edges vis common st kf) (StructState placed out)
+
+fn :: struct order branch (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) StructState (Int, [Int]) => StructState
+      struct order branch edges vis common st (k, firsts) =
+        shared = firsts filter (n => key map has common n)
+        struct order one k edges vis (shared fold (acc n => struct order one n edges vis acc) st)
 
 fn :: struct state order StructState => [Int]
       struct state order (StructState _ out) =  list reverse out
@@ -395,7 +389,7 @@ fn :: struct non empty [[String]] => [[String]]
 fn :: struct fixed blocks [StructBlock] => [[String]]
       struct fixed blocks [] =  []
       struct fixed blocks ((Moves _ _):rest) =  struct fixed blocks rest
-      struct fixed blocks ((Stays lines):rest) =  [lines] :: (struct fixed blocks rest)
+      struct fixed blocks ((Stays ls):rest) =  [ls] :: (struct fixed blocks rest)
 
 fn :: struct ordered blocks [Int] (KeyMap Int [[String]]) => [[String]]
       struct ordered blocks [] _ =  []
@@ -406,15 +400,15 @@ fn :: struct ordered blocks [Int] (KeyMap Int [[String]]) => [[String]]
 -- The blocks of each function, in the order of the file.
 fn :: struct fn blocks [StructBlock] (KeyMap Int [[String]]) => KeyMap Int [[String]]
       struct fn blocks [] acc =  acc
-      struct fn blocks ((Moves n lines):rest) acc =  struct fn blocks rest (key map grouped acc n lines)
+      struct fn blocks ((Moves n ls):rest) acc =  struct fn blocks rest (key map grouped acc n ls)
       struct fn blocks ((Stays _):rest) acc =  struct fn blocks rest acc
 
 -- A block of a function, by the place of its function: the place of its first signature.
 fn :: struct block at StructCalls StructBlock => StructBlock
-      struct block at calls (Moves n lines) =  (key map find (calls_at calls) n) ->
-        | Some f => Moves f lines
-        | Nothing => Moves n lines
-      struct block at _ (Stays lines) =  Stays lines
+      struct block at calls (Moves n ls) =  (key map find (calls_at calls) n) ->
+        | Some f => Moves f ls
+        | Nothing => Moves n ls
+      struct block at _ (Stays ls) =  Stays ls
 
 -- The lines of the output: the head, the blocks that do not move, the functions in the order of
 -- definition, the tail; one blank line between two blocks.
@@ -474,29 +468,35 @@ fn :: struct callers [Int] (KeyMap Int [Int]) (KeyMap Int [Int]) => KeyMap Int [
       struct callers [] _ acc =  acc
       struct callers (n:ns) edges acc =  struct callers ns edges (struct add caller n (key map list edges n) acc)
 
--- The functions out of the part that some function calls and only the part calls.
-fn :: struct joiners [Int] (KeyMap Int [Int]) (KeyMap Int ()) => [Int]
-      struct joiners [] _ _ =  []
-      struct joiners (n:ns) callers members =
-        | (key map has members n) or ((list len (key map list callers n)) == 0) => struct joiners ns callers members
-        | (struct outside (key map list callers n) members) == [] => [n] :: (struct joiners ns callers members)
-        | otherwise => struct joiners ns callers members
+-- The part and the helpers only it calls. A function joins when the last of its callers has joined; one that nothing calls never does.
+fn :: struct grow [Int] (KeyMap Int [Int]) (KeyMap Int [Int]) [Int] => KeyMap Int ()
+      struct grow names edges callers seeds =
+        left = names fold (acc n => key map put acc n (list len (key map list callers n))) MapEmpty
+        part_members (seeds fold (st n => struct joined edges st n) (StructPart MapEmpty left))
 
--- The part and the helpers only it calls, again and again until nothing joins.
-fn :: struct grow [Int] (KeyMap Int [Int]) (KeyMap Int ()) => KeyMap Int ()
-      struct grow names callers members =
-        struct joiners names callers members ->
-          | [] => members
-          | more => struct grow names callers (struct mark all more members)
+fn :: struct joined (KeyMap Int [Int]) StructPart Int => StructPart
+      struct joined edges st n =
+        | key map has (part_members st) n => st
+        | otherwise => (key map list edges n) fold (acc c => struct caller joined edges acc c) (st with part_members = key map put (part_members st) n ())
+
+-- One caller of a function has joined: the function with it, when no other was left.
+fn :: struct caller joined (KeyMap Int [Int]) StructPart Int => StructPart
+      struct caller joined edges st c =
+        left = (key map count (part_left st) c) - 1
+        now = st with part_left = key map put (part_left st) c left
+        | left == 0 => struct joined edges now c
+        | otherwise => now
 
 fn :: struct line counts [StructBlock] (KeyMap Int Int) => KeyMap Int Int
       struct line counts [] acc =  acc
-      struct line counts ((Moves n lines):rest) acc =  struct line counts rest (key map put acc n ((key map count acc n) + (list len lines)))
+      struct line counts ((Moves n ls):rest) acc =  struct line counts rest (key map put acc n ((key map count acc n) + (list len ls)))
       struct line counts ((Stays _):rest) acc =  struct line counts rest acc
 
 fn :: struct file counts [StructFile] StructCalls (KeyMap Int Int) => KeyMap Int Int
       struct file counts [] _ acc =  acc
-      struct file counts ((StructFile _ blocks _):rest) calls acc =  struct file counts rest calls (struct line counts (blocks map (b => struct block at calls b)) acc)
+      struct file counts ((StructFile _ blocks _):rest) calls acc =
+        counted = struct line counts (blocks map (b => struct block at calls b)) acc
+        struct file counts rest calls counted
 
 -- The places of `ns` that are not in the part.
 fn :: struct outside [Int] (KeyMap Int ()) => [Int]
@@ -511,7 +511,7 @@ fn :: struct with outside [Int] (KeyMap Int [Int]) (KeyMap Int ()) => [Int]
 
 fn :: struct mark outside [Int] (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int ()) => KeyMap Int ()
       struct mark outside [] _ _ acc =  acc
-      struct mark outside (n:ns) edges members acc =  struct mark outside ns edges members (struct mark all (struct outside (key map list edges n) members) acc)
+      struct mark outside (n:ns) edges members acc =  (struct mark all (struct outside (key map list edges n) members) acc) -> struct mark outside ns edges members _
 
 fn :: struct sum lines [Int] (KeyMap Int Int) Int => Int
       struct sum lines [] _ acc =  acc
@@ -520,12 +520,14 @@ fn :: struct sum lines [Int] (KeyMap Int Int) Int => Int
 -- The number of pairs (function of `ns`, function out of the part) in `graph`.
 fn :: struct count outside [Int] (KeyMap Int [Int]) (KeyMap Int ()) Int => Int
       struct count outside [] _ _ acc =  acc
-      struct count outside (n:ns) graph members acc =  struct count outside ns graph members (acc + (list len (struct outside (key map list graph n) members)))
+      struct count outside (n:ns) graph members acc =  (acc + (list len (struct outside (key map list graph n) members))) -> struct count outside ns graph members _
 
 fn :: struct interface lines [Int] StructCalls (KeyMap Int [Int]) (KeyMap Int ()) => [String]
       struct interface lines [] _ _ _ =  []
       struct interface lines (n:ns) calls callers members =
-        ["  " + (struct name of calls n) + " <- " + (str join ((list reverse (struct outside (key map list callers n) members)) map (c => struct name of calls c)) ", ")] :: (struct interface lines ns calls callers members)
+        outside = list reverse (struct outside (key map list callers n) members)
+        names = str join (outside map (c => struct name of calls c)) ", "
+        ["  " + (struct name of calls n) + " <- " + names] :: (struct interface lines ns calls callers members)
 
 fn :: struct indented lines [Int] StructCalls => [String]
       struct indented lines [] _ =  []
@@ -539,13 +541,20 @@ fn :: struct part lines String StructCalls [StructFile] => [String]
         edges = struct edges names calls (struct mark all names MapEmpty) MapEmpty
         callers = struct callers names edges MapEmpty
         seeds = struct seed names calls prefix MapEmpty
-        members = struct grow names callers seeds
+        members = struct grow names edges callers (struct pick names seeds True)
         inside = struct pick names members True
         counts = struct file counts files calls MapEmpty
         iface = struct with outside inside callers members
         used = struct pick names (struct mark outside inside edges members MapEmpty) True
         joined = struct pick inside seeds False
-        ["part " + prefix + ": " + (int to str (list len inside)) + " functions, " + (int to str (struct sum lines inside counts 0)) + " lines, " + (int to str (list len joined)) + " joined as helpers", "interface: " + (int to str (list len iface)) + " functions called from outside, " + (int to str (struct count outside iface callers members 0)) + " calls in"] :: (struct interface lines iface calls callers members) :: ["uses from outside: " + (int to str (list len used)) + " functions, " + (int to str (struct count outside inside edges members 0)) + " calls out"] :: (struct indented lines used calls) :: ["joined: " + (str join (joined map (j => struct name of calls j)) "; ")]
+        size = (int to str (list len inside)) + " functions, " + (int to str (struct sum lines inside counts 0)) + " lines, "
+        part = "part " + prefix + ": " + size + (int to str (list len joined)) + " joined as helpers"
+        entries = (int to str (struct count outside iface callers members 0)) + " calls in"
+        face = "interface: " + (int to str (list len iface)) + " functions called from outside, " + entries
+        leaving = (int to str (struct count outside inside edges members 0)) + " calls out"
+        uses = "uses from outside: " + (int to str (list len used)) + " functions, " + leaving
+        helpers = "joined: " + (str join (joined map (j => struct name of calls j)) "; ")
+        [part, face] :: (struct interface lines iface calls callers members) :: [uses] :: (struct indented lines used calls) :: [helpers]
 
 -- The measures of a part, with the diagnostics of reading the files of the program, each read as
 -- the file of its number.

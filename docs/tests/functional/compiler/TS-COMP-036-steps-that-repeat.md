@@ -5,6 +5,9 @@ level: functional
 covers: [FR-COMP-036]
 status: automated
 automated_in:
+  - tests/cases/parallel/lines_that_need_each_other_and_lines_below_alternatives_start_no_thread.ridgun
+  - tests/cases/perf/one_computation_written_as_calls_a_pipe_names_and_lines_costs_the_same.ridgun
+  - tests/cases/perf/values_below_the_alternatives_cost_what_they_cost_written_inside_them.ridgun
   - tests/cases/tensors/steps_that_repeat_by_what_they_are.ridgun
   - tests/cases/tensors/steps_with_stops_written_other_ways.ridgun
   - tests/cases/tensors/steps_with_several_stops_or_their_own_condition.ridgun

@@ -43,7 +43,10 @@ fn :: frame of Entries LFn [Int] Int => Frame
         hs = lfn_homes f
         held = hs fold (acc h => word register put acc h) MapEmpty
         saved = kept filter (r => key map has held r)
-        Frame (lfn_params f) hs (list len (hs filter (h => in frame h))) held saved (frame words f) (link conv (lfn_name f)) (l sites (lfn_body f) (s => call site t s) != []) ((l sites (lfn_body f) (s => count handed s)) fold (acc n => greater of acc n) 0) passed
+        many = list len (hs filter (h => in frame h))
+        calls = (l sites (lfn_body f) (s => call site t s)) != []
+        most = (l sites (lfn_body f) (s => count handed s)) fold (acc n => greater of acc n) 0
+        Frame (lfn_params f) hs many held saved (frame words f) (link conv (lfn_name f)) calls most passed
 
 -- The register of words a home is, put with those met so far.
 fn :: word register put (KeyMap Int ()) Home => KeyMap Int ()
@@ -178,9 +181,12 @@ fn :: moves ordered Int [RegMove] => [RegMove]
 
 fn :: moves taken Int [RegMove] [RegMove] => [RegMove]
       moves taken _ [] done =  list reverse done
-      moves taken spare (m:rest) done =  (list at ((m : rest) filter (x => not (list any (m : rest) (y => rm_from y == FromReg (rm_to x) and rm_to y != rm_to x)))) 0) ->
-        | Some x => moves taken spare ((m : rest) filter (y => rm_to y != rm_to x)) (x : done)
-        | Nothing => moves taken spare ((m : rest) map (y => spare read (rm_to m) spare y)) ((RegMove spare (FromReg (rm_to m))) : done)
+      moves taken spare (m:rest) done =
+        all = m : rest
+        waits = (x => list any all (y => rm_from y == FromReg (rm_to x) and rm_to y != rm_to x))
+        (list at (all filter (x => not (waits x))) 0) ->
+          | Some x => moves taken spare ((m : rest) filter (y => rm_to y != rm_to x)) (x : done)
+          | Nothing => moves taken spare ((m : rest) map (y => spare read (rm_to m) spare y)) ((RegMove spare (FromReg (rm_to m))) : done)
 
 fn :: spare read Int Int RegMove => RegMove
       spare read r spare m =

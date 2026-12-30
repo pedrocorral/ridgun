@@ -1,0 +1,86 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/meaning/parens.ridgun
+-- The pairs of parentheses of a file that change nothing (04, *What was written and N does not keep*; FR-TOOL-001): asked by the
+-- formatter and by nothing else, so a build pays nothing for it.
+-- One rule: a pair is left out when its function, read again without it and without the pairs already out, says the same. The reader of
+-- this stage is what judges, so no operator, name or form is known here. What is given is the places of the pairs: the printer writes
+-- the text without them (`front/read/print`), here to be read again and in the end to be kept.
+-- A file with a function that does not read keeps every pair.
+-- @implements FR-TOOL-001, FR-COMP-047
+-- ============================================================
+
+module :: parens
+
+import common.id
+import common.map
+import common.span
+import common.compose
+import common.builtins
+import front.read.surface
+import front.read.compose
+import front.meaning.core
+import front.meaning.declaring
+
+-- What a function says to who compares two writings of it: its N with no place in it (`without places`), and how much strict mode says of the writing.
+type SaidOnce = sdo_fn: NFn Int, sdo_strict: Int
+
+-- What a function is read again with: its lines written without some pairs, or nothing where a file of it has no text; the spellings of the
+-- marks; and what a function says, given a text and the function with its lines taken from that text, or nothing where it has a fault.
+type Rereading = rrd_written: (FnRow [LeftOut] => Maybe String), rrd_marks: [String], rrd_says: (String FnRow => Maybe SaidOnce)
+
+-- The pairs that change nothing in the functions of a file.
+fn :: needless pairs Rereading [FnRow] => [LeftOut]
+      needless pairs rr fs =  (all given (fs map (f => said again rr f []))) ->
+        | Some told => flat ((zipped fs told) map (ft => function freed rr ft))
+        | Nothing => []
+
+-- The pairs of one function that go, each asked one time, from the inside out: a pair is asked for when those inside it are settled, and one
+-- around it says nothing of what it holds. No pair of another function is looked at, so a file costs the sum over its functions.
+fn :: function freed Rereading (FnRow, SaidOnce) => [LeftOut]
+      function freed rr (f, told) =
+        pairs = flat ((fnrow_items f) filter (i => is of entry (item_at i)) map (i => enclosed in i))
+        pairs fold (acc b => pair tried rr f told acc b) []
+
+-- The pairs out with one more, when its function says the same without them.
+fn :: pair tried Rereading FnRow SaidOnce [LeftOut] LeftOut => [LeftOut]
+      pair tried rr f told out b =
+        less = [b] :: out
+        | (said again rr f less) == (Some told) => less
+        | otherwise => out
+
+-- What a function says when it is read again without some pairs, or nothing where it does not read. Its lines are a text of their own, each
+-- item at its column, so all its places are of one text.
+fn :: said again Rereading FnRow [LeftOut] => Maybe SaidOnce
+      said again rr f out =  ((rrd_written rr) f out) ->
+        | Some text => said of text rr f text
+        | Nothing => Nothing
+
+-- A text that has not as many items as the function is another function.
+fn :: said of text Rereading FnRow String => Maybe SaidOnce
+      said of text rr f text =  (clean value (read surface text (entry file) (rrd_marks rr))) ->
+        | Some s and (list len (sfile_items s)) == (list len (fnrow_items f)) => (rrd_says rr) text (f with fnrow_items = sfile_items s)
+        | otherwise => Nothing
+
+fn :: is of entry Span => Bool
+      is of entry at =  (file number (span_file at)) == (file number (entry file))
+
+-- ── The pairs of an item ──
+-- Each pair in what an item writes of a function, those inside a pair before it.
+fn :: enclosed in SItem => [LeftOut]
+      enclosed in it =  (item_is it) ->
+        | SSignature _ _ _ nested => flat (nested map (i => enclosed in i))
+        | SClause head body => (enclosing under head) :: (enclosing under body)
+        | STypeDecl _ _ _ _ => []
+        | SImport _ _ => []
+        | SExport _ => []
+        | SModule _ => []
+        | SItemError _ => []
+
+fn :: enclosing under SExpr => [LeftOut]
+      enclosing under e =  built up e (x => kids x) (x under => enclosing at x (flat under))
+
+-- The pairs under an expression, with its own after them.
+fn :: enclosing at SExpr [LeftOut] => [LeftOut]
+      enclosing at (SExpr at (SParen _)) under =  under :: [LeftOut at False]
+      enclosing at (SExpr _ (SText _)) under =  under map (b => b with lft_quoted = True)
+      enclosing at _ under =  under

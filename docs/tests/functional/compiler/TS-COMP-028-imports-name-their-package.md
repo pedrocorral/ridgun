@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-028]
 status: automated
 automated_in:
+  - tests/cases/names/a_module_is_named_whole_when_its_first_word_names_none.ridgun
   - tests/cases/syntax/an_import_that_reaches_no_module_is_said_at_its_line.ridgun
   - src/test/ridgun/test lib and plugins.ridgun
   - tests/runtime/run-modules.sh

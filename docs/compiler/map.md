@@ -136,9 +136,13 @@ compiler was not faster than with the text alone, for any number, also one numbe
 | `texts once` | 448 | Each text of a list once, where it first is. | 1.1.68.175 |
 | `text met` | 453 | A text put among those kept, when it was not met. | 1.1.68.175 |
 | `numbers once` | 460 | The letters of a read or a write, in the order they first stand: one that stands at two axes is one letter, which goes along the two together (FR-COMP-031 point 17). | — |
-| `added onto` | 464 | The slots of one set put into another. | — |
-| `both set` | 468 | The slots of a set that another holds too. | — |
-| `key map list` | 472 | The list a table has at a number; the empty one where it has none. | — |
+| `numbers set` | 464 | — | — |
+| `added onto` | 468 | The slots of one set put into another. | — |
+| `both set` | 472 | The slots of a set that another holds too. | — |
+| `set of kept` | 476 | Those of a set that `keep` holds of. | — |
+| `set inside` | 482 | Whether every number of one is in the other. | — |
+| `set empty` | 485 | — | — |
+| `key map list` | 491 | The list a table has at a number; the empty one where it has none. | — |
 | `once met` | 427 | One more item kept, when what is told of it was not told of one before | 1.1.68.175 |
 
 The same holds of a list asked for a place it may not have (compose.md, 1.1.68.174).

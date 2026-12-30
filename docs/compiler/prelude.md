@@ -41,7 +41,6 @@ The prelude every program has (`src/main/ridgun/prelude/prelude.ridgun`): the ty
 | `prr est` | 182 | About log2 of digits * 10^e10. |
 | `prr is digit` | 185 | Whether a byte is a decimal digit. |
 | `prr read digits` | 189 | The digits of the text from `pos` as a big number; gives (number, how many digits, next place). |
-| `prr add digit` | 194 | A big number times ten plus a digit. |
 | `prr read int` | 197 | The whole number of the digits from a position, stopping at the first non-digit or at a bound that keeps it small. |
 | `str to real` | 202 | The real number written in a string, ignoring white space around it. |
 | `prr first mark` | 206 | The place of the first character that is not a space, and the place after the last one. |

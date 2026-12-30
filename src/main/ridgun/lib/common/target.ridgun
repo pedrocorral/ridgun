@@ -21,9 +21,8 @@ import common.builtins
 -- needs none either (FR-COMP-026).
 type Generator = ByLlvm | ByEncoder Processor | ByWasm
 
--- Built-ins the system of a target does not have, refused when the program is built: the names of
--- their entries in the runtime (back/runtime/entries), and why.
-type Lack = Lack [String] String
+-- A part of its system a target does not have, and why: a built-in whose row needs that part (`does_needs`) is refused when the program is built.
+type Lack = lack_part: SystemPart, lack_why: String
 
 -- Bits of one of the words of features the runtime finds (`rg_cpu_word`, found once at start): the
 -- mask holds when every one of its bits is set in that word. Word 0 is the same on every processor:
@@ -107,8 +106,14 @@ fn :: registers offered Generator => [RegFile]
 -- those a slot lies in beside it. Of Reals, d2 to d7 and d16 to d31; d8 to d15, whose low half a call keeps, are not used.
 fn :: encoder registers Processor => [RegFile]
       encoder registers c =  c ->
-        | OnX64 => [RegFile ForWord [7, 6, 8, 9, 10, 11] [3, 12, 13, 14, 15] [0, 1, 2] [7, 6, 8, 9, 10], RegFile ForReal [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] [] [0, 1] []]
-        | OnArm64 => [RegFile ForWord [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15] [19, 20, 21, 22, 23, 24, 25, 26, 27, 28] [16, 17, 8] [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15], RegFile ForReal [2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31] [] [0, 1] []]
+        | OnX64 =>
+          words = RegFile ForWord [7, 6, 8, 9, 10, 11] [3, 12, 13, 14, 15] [0, 1, 2] [7, 6, 8, 9, 10]
+          [words, RegFile ForReal [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] [] [0, 1] []]
+        | OnArm64 =>
+          args = [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15]
+          words = RegFile ForWord args [19, 20, 21, 22, 23, 24, 25, 26, 27, 28] [16, 17, 8] args
+          reals = [2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
+          [words, RegFile ForReal reals [] [0, 1] []]
 
 -- Whether a generator writes the operations of the table of scalar operations on whole numbers of a
 -- width with instructions of its own (06, loops): LLVM does, on the types of the machine. For the others
@@ -124,7 +129,10 @@ fn :: writes widths Generator => Bool
 -- AVX2 (3), AVX-512 (4), with BMI2, FMA and PCLMULQDQ, which every processor of the last two has.
 -- The levels of x86-64: 2 (SSE: 16 registers of 16 bytes), 3 (AVX2: 16 of 32), 4 (AVX-512: 32 of 64).
 fn :: x86 versions => [CpuVersion]
-      x86 versions =  [CpuVersion 2 [] [] 16 16, CpuVersion 3 [level mask 3] ["+avx", "+avx2", "+bmi", "+bmi2", "+fma", "+popcnt", "+sse4.2", "+pclmul"] 16 32, CpuVersion 4 [level mask 4] ["+avx", "+avx2", "+bmi", "+bmi2", "+fma", "+popcnt", "+sse4.2", "+pclmul", "+avx512f", "+avx512bw", "+avx512dq", "+avx512vl"] 32 64]
+      x86 versions =
+        three = ["+avx", "+avx2", "+bmi", "+bmi2", "+fma", "+popcnt", "+sse4.2", "+pclmul"]
+        four = three :: ["+avx512f", "+avx512bw", "+avx512dq", "+avx512vl"]
+        [CpuVersion 2 [] [] 16 16, CpuVersion 3 [level mask 3] three 16 32, CpuVersion 4 [level mask 4] four 32 64]
 
 -- The bit of word 0 that says the code of level k may run.
 fn :: level mask Int => FeatureMask
@@ -139,7 +147,9 @@ fn :: variants mask => FeatureMask
 -- needs of a variant: the middle reads its instructions in M to choose a version of a round, the
 -- writer of LLVM in L to choose at start.
 fn :: instruction needs [CpuInstruction] => [FeatureMask]
-      instruction needs is =  masks joined ([variants mask] :: (flat (flat (is map (i => (instr_needs i) map (n => feature masks (need feature n)))))))
+      instruction needs is =
+        wants = (i => (instr_needs i) map (n => feature masks (need feature n)))
+        masks joined ([variants mask] :: (flat (flat (is map wants))))
 
 fn :: feature masks CpuFeature => [FeatureMask]
       feature masks x =  [FeatureMask (feat_word x) (1 shl (feat_bit x))] :: (level masks (feat_level x))
@@ -149,7 +159,10 @@ fn :: level masks (Maybe Int) => [FeatureMask]
       level masks Nothing =  []
 
 fn :: masks joined [FeatureMask] => [FeatureMask]
-      masks joined ms =  (key map pairs (ms fold (acc m => key map put acc (mask_word m) (bits joined (mask_bits m) (key map find acc (mask_word m)))) MapEmpty)) map (kb => FeatureMask (place index kb) (place item kb))
+      masks joined ms =
+        one = (acc m => bits joined (mask_bits m) (key map find acc (mask_word m)))
+        words = ms fold (acc m => key map put acc (mask_word m) (one acc m)) MapEmpty
+        (key map pairs words) map (kb => FeatureMask (place index kb) (place item kb))
 
 fn :: bits joined Int (Maybe Int) => Int
       bits joined b (Some a) =  a or b
@@ -174,7 +187,9 @@ fn :: linux x86 layout => String
 
 -- Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there.
 fn :: linux x86 => RTarget
-      linux x86 =  RTarget "x86_64-linux" "x86_64-unknown-linux-gnu" (linux x86 layout) [ByLlvm, ByEncoder OnX64] [] (x86 versions) (Some OnX64) 128 (rows in flight) True
+      linux x86 =
+        ways = [ByLlvm, ByEncoder OnX64]
+        RTarget "x86_64-linux" "x86_64-unknown-linux-gnu" (linux x86 layout) ways [] (x86 versions) (Some OnX64) 128 (rows in flight) True
 
 -- The rows a processor keeps in flight (16 R18), measured on x86-64: rows that do not depend on one another fill the
 -- processor when as many are under way as the cycles an instruction of groups takes (4 at most) times
@@ -191,7 +206,10 @@ fn :: linux x86 encoder => RTarget
 -- Linux on ARM64, as Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there. Its loops over elements
 -- have one version: every ARM64 has registers of 128 bits.
 fn :: linux arm64 => RTarget
-      linux arm64 =  RTarget "arm64-linux" "aarch64-unknown-linux-gnu" "e-m:e-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32" [ByLlvm, ByEncoder OnArm64] [] [] (Some OnArm64) 128 (rows in flight) True
+      linux arm64 =
+        layout = "e-m:e-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32"
+        ways = [ByLlvm, ByEncoder OnArm64]
+        RTarget "arm64-linux" "aarch64-unknown-linux-gnu" layout ways [] [] (Some OnArm64) 128 (rows in flight) True
 
 -- Linux on ARM64 by the encoder alone, as the row of x86-64 (FR-COMP-043 AC-4).
 fn :: linux arm64 encoder => RTarget
@@ -200,7 +218,10 @@ fn :: linux arm64 encoder => RTarget
 -- WebAssembly with WASI preview 1 (FR-COMP-026): WASI has no sockets, so `net …` is refused
 -- (point 7, AC5); what else it lacks stops the program when it is called, in the runtime.
 fn :: wasi wasm => RTarget
-      wasi wasm =  RTarget "wasm32" "wasm32-unknown-unknown" "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20" [ByWasm] [Lack ["net_connect", "net_listen", "net_accept", "net_send", "net_recv_into", "net_recv", "net_shutdown", "net_option", "net_local_port", "net_peer_ip", "net_resolve"] "WASI preview 1 has no sockets"] [] Nothing 128 1 False
+      wasi wasm =
+        layout = "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20"
+        none = Lack Sockets "WASI preview 1 has no sockets"
+        RTarget "wasm32" "wasm32-unknown-unknown" layout [ByWasm] [none] [] Nothing 128 1 False
 
 -- A target as the command line names it: the name it is shown by, its other names, and its row, or
 -- none for a target not completed yet ("not supported yet"). One table: the rows a name stands for
@@ -210,7 +231,16 @@ fn :: wasi wasm => RTarget
 type TargetName = TargetName String [String] (Maybe SysOs) (Maybe RTarget)
 
 fn :: names table => [TargetName]
-      names table =  [TargetName "x86_64-linux" ["x86_64", "linux"] (Some Linux) (Some (linux x86)), TargetName "x86_64-elf" ["x86_64-linux-pure"] Nothing (Some (linux x86 encoder)), TargetName "wasm32" ["wasm"] Nothing (Some (wasi wasm)), TargetName "arm64-linux" ["arm64", "aarch64", "aarch64-linux"] (Some Linux) Nothing, TargetName "x86_64-macos" ["macos-x86_64", "macos", "darwin"] (Some MacOS) Nothing, TargetName "arm64-macos" ["macos-arm64", "aarch64-macos", "apple-silicon"] (Some MacOS) Nothing, TargetName "x86_64-windows" ["windows-x86_64", "windows", "win64", "pe64"] (Some Windows) Nothing, TargetName "arm64-windows" ["windows-arm64", "aarch64-windows"] (Some Windows) Nothing]
+      names table =
+        llvm = TargetName "x86_64-linux" ["x86_64", "linux"] (Some Linux) (Some (linux x86))
+        pure = TargetName "x86_64-elf" ["x86_64-linux-pure"] Nothing (Some (linux x86 encoder))
+        wasm = TargetName "wasm32" ["wasm"] Nothing (Some (wasi wasm))
+        arm = TargetName "arm64-linux" ["arm64", "aarch64", "aarch64-linux"] (Some Linux) Nothing
+        macx = TargetName "x86_64-macos" ["macos-x86_64", "macos", "darwin"] (Some MacOS) Nothing
+        mac = TargetName "arm64-macos" ["macos-arm64", "aarch64-macos", "apple-silicon"] (Some MacOS) Nothing
+        winx = TargetName "x86_64-windows" ["windows-x86_64", "windows", "win64", "pe64"] (Some Windows) Nothing
+        win = TargetName "arm64-windows" ["windows-arm64", "aarch64-windows"] (Some Windows) Nothing
+        [llvm, pure, wasm, arm, macx, mac, winx, win]
 
 -- The targets a name stands for: one, or none.
 fn :: named by String => [TargetName]
@@ -253,14 +283,6 @@ fn :: refusal String => String
 -- The names of the targets built, as a refusal lists them.
 fn :: built names => String
       built names =  str join ((names table filter (t => name row t != Nothing)) map (t => shown name t)) ", "
-
--- Whether a lack names an entry.
-fn :: lacks entry Lack String => Bool
-      lacks entry (Lack names _) e =  list contains names e
-
--- Why a target lacks what a lack names.
-fn :: lack reason Lack => String
-      lack reason (Lack _ why) =  why
 
 -- Every function starts at a line of the processor's cache, 64 bytes, given as the power of two
 -- that makes it: the same code lies the same way in the lines wherever the function is, so two

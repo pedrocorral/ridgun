@@ -15,7 +15,7 @@ the program, so the link writes them (FINDINGS E975).
 ## What is checked
 | Aspect | What it asks |
 |---|---|
-| result | every function and datum the object of the runtime names is in the file, with its kind and its bytes; the functions of the program are there |
+| result | every function and datum of the runtime the program reaches is in the file, with the kind and the bytes the runtime gives it, and what it does not reach is not (FINDINGS E1143); the functions of the program are there |
 | result | from the first function to the last, fewer than 128 bytes in a row are outside one; each name lies in its section |
 | neighbours | no part the system loads reaches the names; the program cut before them says the same and ends the same |
 | targets | x86_64-linux, by LLVM, and x86_64-elf, by the encoder |

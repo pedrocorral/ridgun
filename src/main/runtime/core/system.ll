@@ -176,11 +176,21 @@ empty:
   ret i64 -2
 some:
   %over = icmp ugt i64 %n, 4095
-  br i1 %over, label %long, label %loop
+  br i1 %over, label %long, label %read
 long:
   ret i64 -36
+read:
+  %w = call i64 @rg_text_wrong(i64 %p, i64 %n)
+  ret i64 %w
+}
+
+; Whether the n bytes at p can be given to a system as a text that ends in 0: 0 when they can; -22 when they hold a 0, since the
+; system would read them up to there.
+define i64 @rg_text_wrong(i64 %p, i64 %n) {
+entry:
+  br label %loop
 loop:
-  %i = phi i64 [ 0, %some ], [ %i1, %next ]
+  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
   %more = icmp ult i64 %i, %n
   br i1 %more, label %body, label %fine
 body:
@@ -484,6 +494,32 @@ define i1 @rg_env_named(ptr %p, i64 %n) {
   call void @rg_unlock(i64 %lock)
   %has = icmp ne i64 %i, 0
   ret i1 %has
+}
+
+; Whether the n bytes at p name a variable of the environment: a text that is not empty, with no `=`, where its value would begin, and no 0.
+define i1 @rg_names_variable(i64 %p, i64 %n) {
+entry:
+  %w = call i64 @rg_text_wrong(i64 %p, i64 %n)
+  %whole = icmp eq i64 %w, 0
+  %some = icmp ne i64 %n, 0
+  %may = and i1 %whole, %some
+  br i1 %may, label %loop, label %no
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
+  %more = icmp ult i64 %i, %n
+  br i1 %more, label %body, label %yes
+body:
+  %a = add i64 %p, %i
+  %c = call i64 @rg_ldb(i64 %a)
+  %eq = icmp eq i64 %c, 61
+  br i1 %eq, label %no, label %next
+next:
+  %i1 = add i64 %i, 1
+  br label %loop
+yes:
+  ret i1 true
+no:
+  ret i1 false
 }
 
 ; setenv (key, value): both left alone.
@@ -938,6 +974,23 @@ last:
 done:
   %r = phi i64 [ %r0, %entry ], [ %r1, %last ]
   ret i64 %r
+}
+
+; Whether the n bytes at p lead to a folder, through a link too: only a folder has a place `.` in it.
+define i1 @rg_leads_to_folder(i64 %p, i64 %n) {
+  %st = alloca [5 x i64], align 8
+  %sa = ptrtoint ptr %st to i64
+  %n2 = add i64 %n, 2
+  %b = call i64 @rg_alloc(i64 %n2)
+  call void @rg_copy(i64 %b, i64 %p, i64 %n)
+  %e = add i64 %b, %n
+  call void @rg_stb(i64 %e, i64 47)
+  %e1 = add i64 %e, 1
+  call void @rg_stb(i64 %e1, i64 46)
+  %r = call i64 @__rg_pal_stat(i64 %b, i64 %n2, i64 %sa)
+  call void @rg_free(i64 %b)
+  %is = icmp eq i64 %r, 0
+  ret i1 %is
 }
 
 ; ── The environment of a child process ───────────────────────

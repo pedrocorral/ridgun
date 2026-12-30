@@ -1,0 +1,252 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/check/reaching.ridgun
+-- What the code of one function touches (05, the marks `writes p`; FR-COMP-003 point 3): what each local holds, and what each node reads
+-- and changes, in the words of its function, given the marks of the functions it calls. What code touches is a few things: a tensor, a
+-- `mut` variable, and all that is outside the program, which is one thing. Stage 6 asks it to settle the marks (front/check/marks) and to
+-- judge the `||` lines (front/check/meetings); it keeps nothing.
+-- @implements FR-COMP-003
+-- ============================================================
+
+import common.id
+import common.map
+import common.compose
+import common.builtins
+import front.meaning.symbols
+import front.meaning.types
+import front.meaning.declare
+import front.meaning.signing
+import front.check.typed
+import front.check.deeds
+
+-- The function whose code is asked, with the rows and the marks of the functions known, what each of its locals holds, and those that are `mut`.
+type TouchEnv = ten_rows: Rows, ten_facts: Facts, ten_fn: TFn, ten_held: KeyMap Int Holding, ten_mut: KeyMap Int ()
+
+-- ── What the locals of a function hold ──
+fn :: touch env Rows Facts TFn => TouchEnv
+      touch env r facts f =
+        nodes = t sites (tfn_body f) (e => [e])
+        muts = nodes fold (m e => mutable noted m e) MapEmpty
+        begun = TouchEnv r facts f MapEmpty muts
+        params = (with places (tfn_params f)) fold (acc jl => local holding acc (local number (place item jl)) (param holding facts f jl)) begun
+        params until stable (x => nodes fold (acc e => node holding acc e) x) by held size
+
+fn :: held size TouchEnv => Int
+      held size env =  (key map pairs (ten_held env)) fold (n lh => n + (holding size (second of pair lh))) 0
+
+fn :: mutable noted (KeyMap Int ()) TExpr => KeyMap Int ()
+      mutable noted m e =  (tx_is e) ->
+        | TELetMut (Local l) _ _ => key map put m l ()
+        | otherwise => m
+
+-- What parameter j holds: the tensors its caller gave, and, of a function, whatever it does.
+fn :: param holding Facts TFn (Int, Local) => Holding
+      param holding facts f jl =
+        j = place index jl
+        does = [DoneBy j]
+        (local type of f (local number (place item jl))) ->
+          | TTensor _ _ _ => Holding [GivenAt j] no touch
+          | t and may touch facts t => Holding [GivenAt j] (Touch does does)
+          | otherwise => holds none
+
+fn :: local holding TouchEnv Int Holding => TouchEnv
+      local holding env l h =
+        | not (may touch (ten_facts env) (local type of (ten_fn env) l)) => env
+        | otherwise =>
+          held = held of type (ten_facts env) (local type of (ten_fn env) l) h
+          env with ten_held = key map put (ten_held env) l (holding joined (held by local env l) held)
+
+fn :: held by local TouchEnv Int => Holding
+      held by local env l =  (key map find (ten_held env) l) ->
+        | Some h => h
+        | Nothing => holds none
+
+fn :: pattern holding TouchEnv TPat Holding => TouchEnv
+      pattern holding env p h =  (pat binds p) fold (acc l => local holding acc l h) env
+
+-- What a node gives to the locals it binds; the parameters of a function written there are given what no name follows.
+fn :: node holding TouchEnv TExpr => TouchEnv
+      node holding env e =  (tx_is e) ->
+        | TELet p v _ => pattern holding env p (holding of env v)
+        | TELetMut (Local l) v _ => local holding env l (holding of env v)
+        | TESet (Local l) v => local holding env l (holding of env v)
+        | TEMatch es arms =>
+          pairs = flat ((flat (arms map (a => tarm_ways a))) map (ps => zipped ps es))
+          pairs fold (acc pv => pattern holding acc (first of pair pv) (holding of acc (second of pair pv))) env
+        | TEPar binds _ => binds fold (acc b => pattern holding acc (tbind_pat b) (holding of acc (tbind_value b))) env
+        | TELambda ps _ => ps fold (acc p => pattern holding acc p unknown holding) env
+        | otherwise => env
+
+fn :: unknown holding => Holding
+      unknown holding =  Holding [FromAnywhere] unknown touch
+
+fn :: unknown touch => Touch
+      unknown touch =
+        both = [FromAnywhere, OutsideAll, AgentsAll]
+        Touch both both
+
+-- ── What a value holds ──
+fn :: holding of TouchEnv TExpr => Holding
+      holding of env e =
+        | may touch (ten_facts env) (tx_ty e) => held of type (ten_facts env) (tx_ty e) (kind holding env e)
+        | otherwise => holds none
+
+fn :: kind holding TouchEnv TExpr => Holding
+      kind holding env e =  (tx_is e) ->
+        | TELocal (Local l) => held by local env l
+        | TERef s _ => Holding [] (done anywhere env s)
+        | TELambda _ b => Holding [] (touch over (t sites b (x => [x])) (x => node touch env x))
+        | TECall s _ args => call holding env e s args
+        | TEApply _ _ => unknown holding
+        | TELet _ _ rest => holding of env rest
+        | TELetMut _ _ rest => holding of env rest
+        | TEThen _ rest => holding of env rest
+        | TEPar _ rest => holding of env rest
+        | TEMatch _ arms => holding over arms (a => holding of env (tarm_result a))
+        | TETensor _ _ => Holding [MadeAt (tx_id e)] no touch
+        | TEEach _ _ => Holding [MadeAt (tx_id e)] no touch
+        | TEIndexed _ _ => Holding [MadeAt (tx_id e)] no touch
+        | otherwise => holding over (t kids e) (x => holding of env x)
+
+-- What a call gives: of a function of the program, what it gives with the arguments in the place of its parameters; of an operation on
+-- numbers, a tensor made there; of any other row or constructor, what its arguments hold and what it makes.
+fn :: call holding TouchEnv TExpr Sym [TExpr] => Holding
+      call holding env e s args =
+        made = Holding [MadeAt (tx_id e)] no touch
+        (deed called env s) ->
+          | Some d => (Holding (things there env args (hdg_things (dee_gives d))) (touch there env args (hdg_does (dee_gives d)))) -> holding joined made _
+          | Nothing and (scalar of (ten_rows env) s) != Nothing => made
+          | Nothing => holding joined made (holding over args (a => holding of env a))
+
+-- What a call of a function of the program does, seen from a place that does not say what it is given.
+fn :: done anywhere TouchEnv Sym => Touch
+      done anywhere env s =
+        away = (xs => xs fold (acc x => things joined acc (from away x)) [])
+        (deed called env s) ->
+          | Some d => Touch (away (tch_reads (dee_touch d))) (away (tch_writes (dee_touch d)))
+          | Nothing => row touch (ten_rows env) s [FromAnywhere]
+
+fn :: from away Thing => [Thing]
+      from away x =  x ->
+        | GivenAt _ => [FromAnywhere]
+        | DoneBy _ => [FromAnywhere, OutsideAll, AgentsAll]
+        | OutsideAll => [OutsideAll]
+        | AgentsAll => [AgentsAll]
+        | FromAnywhere => [FromAnywhere]
+        | MadeAt _ => []
+        | LocalSet _ => []
+
+-- The deed of a function of the program, which has one from the start of the settling; none of a row or a constructor. A function whose
+-- deed was not worked out may do anything: no line asks it of one (`asked deeds`).
+fn :: deed called TouchEnv Sym => Maybe Deed
+      deed called env s =  (key map find (facts_deeds (ten_facts env)) (sym number s)) ->
+        | Some d => Some d
+        | Nothing and key map has (facts_of (ten_facts env)) (sym number s) => Some (Deed unknown touch unknown holding [])
+        | Nothing => Nothing
+
+-- ── What a node does ──
+-- What a node does by itself, without the nodes under it. A function value applied does what is said of it where it was written or named:
+-- its parameters are unknown there, so what it does with the tensors and the functions it is given is in its own words already, and it is
+-- `FromAnywhere`, which may be any tensor.
+fn :: node touch TouchEnv TExpr => Touch
+      node touch env e =  (tx_is e) ->
+        | TELocal (Local l) and key map has (ten_mut env) l => Touch [LocalSet l] []
+        | TESet (Local l) _ => Touch [] [LocalSet l]
+        | TERead x _ _ => Touch (hdg_things (holding of env x)) []
+        | TEWrite x _ _ => Touch [] (hdg_things (holding of env x))
+        | TEMatch es _ => Touch (flat (es map (x => tensor things env x))) []
+        | TECall s _ args => call touch env s args
+        | TEApply g _ => hdg_does (holding of env g)
+        | otherwise => no touch
+
+-- The things of a value that is a tensor itself: what a row reads of its operand, and what one that acts may fill.
+fn :: tensor things TouchEnv TExpr => [Thing]
+      tensor things env x =  (tx_ty x) ->
+        | TTensor _ _ _ => hdg_things (holding of env x)
+        | otherwise => []
+
+fn :: call touch TouchEnv Sym [TExpr] => Touch
+      call touch env s args =
+        own = row touch (ten_rows env) s (flat (args map (a => tensor things env a)))
+        (deed called env s) ->
+          | Some d => touch there env args (dee_touch d)
+          | Nothing => touch joined own (touch over args (a => hdg_does (holding of env a)))
+
+-- What a row of the registry does with the tensors it is given and outside the program, as its row says (`Reach`): it reads what it is
+-- given, and one that changes what is outside may fill it (bytes read from a file), but not one that only shows it.
+fn :: row touch Rows Sym [Thing] => Touch
+      row touch r s given =  (decl at r s) ->
+        | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => reach touch (bi_does b) given
+        | Some _ => Touch given []
+        | Nothing => Touch given []
+
+fn :: reach touch RowDoes [Thing] => Touch
+      reach touch does given =
+        outside = [OutsideAll]
+        (does_reaches does) ->
+          | ReachesNothing => Touch given []
+          | ReadsOutside => Touch (outside :: given) []
+          | ChangesGiven => Touch given given
+          | ChangesAgents => Touch given [AgentsAll]
+          | ChangesOutside and does_shows does => Touch (outside :: given) outside
+          | ChangesOutside => Touch (outside :: given) (outside :: given)
+
+-- What a function called touches, in the words of its caller: each parameter is the argument given.
+fn :: touch there TouchEnv [TExpr] Touch => Touch
+      touch there env args t =
+        done = touch over (flat ((tch_writes t) map (x => given does env args x))) (d => d)
+        touch joined (Touch (things there env args (tch_reads t)) (things there env args (tch_writes t))) done
+
+-- What the function given as an argument does, where the function called calls it.
+fn :: given does TouchEnv [TExpr] Thing => [Touch]
+      given does env args x =  x ->
+        | DoneBy j => maybe list (list at args j) map (a => hdg_does (holding of env a))
+        | otherwise => []
+
+fn :: things there TouchEnv [TExpr] [Thing] => [Thing]
+      things there env args xs =  xs fold (acc x => things joined acc (thing there env args x)) []
+
+fn :: thing there TouchEnv [TExpr] Thing => [Thing]
+      thing there env args x =  x ->
+        | GivenAt j => flat (maybe list (list at args j) map (a => hdg_things (holding of env a)))
+        | DoneBy _ => []
+        | OutsideAll => [OutsideAll]
+        | AgentsAll => [AgentsAll]
+        | FromAnywhere => [FromAnywhere]
+        | MadeAt _ => []
+        | LocalSet _ => []
+
+-- What a line touches: what its value does, and what the value it gives holds, which it reads.
+fn :: line touch TouchEnv TExpr => Touch
+      line touch env v =
+        does = touch over (t sites v (e => [e])) (e => node touch env e)
+        locals = numbers set (bound in v)
+        nodes = numbers set (t sites v (e => [tx_id e]))
+        mine = (x => made inside locals nodes x)
+        reads = things joined (tch_reads does) (hdg_things (holding of env v))
+        Touch (reads filter (x => not (mine x))) ((tch_writes does) filter (x => not (mine x)))
+
+-- Whether a thing is of the line itself: a local bound in it, a tensor made in it.
+fn :: made inside (KeyMap Int ()) (KeyMap Int ()) Thing => Bool
+      made inside locals nodes x =  x ->
+        | LocalSet l => key map has locals l
+        | MadeAt n => key map has nodes n
+        | otherwise => False
+
+-- ── What is asked of the functions given ──
+-- What a call asks of its caller's own parameters, given on to a function that asks it of its own.
+fn :: demands passed TouchEnv TExpr => [Demand]
+      demands passed env e =  flat ((asked at call env e) map (dax => demand passed (first of pair dax) ((hdg_does (holding of env (second of pair dax))) -> tch_writes _)))
+
+fn :: demand passed Demand [Thing] => [Demand]
+      demand passed d writes =  flat (writes map (x => demand to d x))
+
+fn :: demand to Demand Thing => [Demand]
+      demand to (NoActAt _) (DoneBy j) =  [NoActAt j]
+      demand to (NoWriteAt _) (DoneBy j) =  [NoWriteAt j]
+      demand to _ _ =  []
+
+-- Each argument of a call of which the function called asks something, with what it asks.
+fn :: asked at call TouchEnv TExpr => [(Demand, TExpr)]
+      asked at call env e =  (tx_is e) ->
+        | TECall s _ args => flat ((asks of (ten_facts env) s) map (d => (maybe list (list at args (demand place d))) map (a => (d, a))))
+        | otherwise => []

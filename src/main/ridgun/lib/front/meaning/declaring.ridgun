@@ -73,7 +73,7 @@ fn :: item kind clauses Span SItemKind Int Span => ItemClauses
 
 -- An arm of a function with the number of the declaration it is written under and the place of
 -- that declaration's signature.
-type DeclaredArm = arm_decl: Int, arm_sig: Span, arm_read: NArm
+type DeclaredArm = arm_decl: Int, arm_sig: Span, arm_read: NArm Given
 
 -- FR-COMP-005 point 3: a declaration written again joins the earlier ones when each of its clauses
 -- takes a constructor none of them names (the first constructor of its patterns); any other stops
@@ -87,9 +87,9 @@ type DeclaredArm = arm_decl: Int, arm_sig: Span, arm_read: NArm
 fn :: duplicates said String (Span => [Note]) [DeclaredArm] => Out Saying [DeclaredArm]
       duplicates said _ _ [] =  plain []
       duplicates said name told (a:arms) =
-        refused = declarations refused (a:arms) 0 MapEmpty [] []
-        out = refused fold (acc r => key map put acc (arm_decl r) ()) MapEmpty
-        says (refused map (r => duplicate fn name told (arm_sig a) (arm_sig r))) ((a:arms) filter (x => not (key map has out (arm_decl x))))
+        doubles = declarations refused (a:arms) 0 MapEmpty [] []
+        out = doubles fold (acc r => key map put acc (arm_decl r) ()) MapEmpty
+        says (doubles map (r => duplicate fn name told (arm_sig a) (arm_sig r))) ((a:arms) filter (x => not (key map has out (arm_decl x))))
 
 -- The arm each declaration refused is refused by, in their order.
 fn :: declarations refused [DeclaredArm] Int (KeyMap Int ()) [Callee] [DeclaredArm] => [DeclaredArm]
@@ -110,10 +110,14 @@ fn :: arms after decl Int [DeclaredArm] => [DeclaredArm]
 
 -- The second definition of a function, with the place of the first and what is known of the two files.
 fn :: duplicate fn String (Span => [Note]) Span Span => Diag
-      duplicate fn name told first at =  (error at ErrType at "function '{name}'" "duplicate function definition '{name}': a declaration written again joins the first when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)") with diag_notes = [Note first "the first definition is here"] :: (told first) :: (told at)
+      duplicate fn name told first at =
+        joins = "duplicate function definition '{name}': a declaration written again joins the first "
+        when = "when each of its clauses takes a constructor the earlier ones do not name (FR-COMP-005 point 3)"
+        notes = [Note first "the first definition is here"] :: (told first) :: (told at)
+        (error at ErrType at "function '{name}'" (joins + when)) with diag_notes = notes
 
 -- The first constructor the patterns of an arm take, if any.
-fn :: arm ctor NArm => Maybe Callee
+fn :: arm ctor (NArm Given) => Maybe Callee
       arm ctor a =  first ctor (flat (narm_ways a))
 
 fn :: first ctor [NPat] => Maybe Callee
@@ -121,7 +125,7 @@ fn :: first ctor [NPat] => Maybe Callee
       first ctor ((NPat _ (PCtor c _)):_) =  Some c
       first ctor (_:ps) =  first ctor ps
 
-fn :: arm ctors NArm [Callee] => [Callee]
+fn :: arm ctors (NArm Given) [Callee] => [Callee]
       arm ctors a group =  (arm ctor a) ->
         | Some c => [c] :: group
         | Nothing => group
@@ -141,7 +145,7 @@ fn :: ctors taken with (KeyMap Int ()) Callee => KeyMap Int ()
 -- said so (FR-COMP-046 point 5).
 -- So the arms with given shapes stand in the order written, then those that take every value, the last
 -- declaration first: one walk, however many declarations there are.
-fn :: arms merged [DeclaredArm] => [NArm]
+fn :: arms merged [DeclaredArm] => [NArm Given]
       arms merged arms =
         | of one declaration arms => arms map (x => arm_read x)
         | otherwise =>
@@ -154,12 +158,12 @@ fn :: of one declaration [DeclaredArm] => Bool
       of one declaration (a:rest) =  list every rest (x => (arm_decl x) == (arm_decl a))
 
 -- An arm with no condition and no guards, a way of which has a new local or `_` for every value.
-fn :: arm takes all NArm => Bool
+fn :: arm takes all (NArm Given) => Bool
       arm takes all (NArm ways Nothing r) =  (list any ways (ps => list every ps (p => pat takes all p))) and not (has guards r)
       arm takes all (NArm _ (Some _) _) =  False
 
 -- A result that is guards: a match of no value.
-fn :: has guards NExpr => Bool
+fn :: has guards (NExpr Given) => Bool
       has guards (NExpr _ _ (NMatch [] _)) =  True
       has guards _ =  False
 
@@ -170,7 +174,7 @@ fn :: pat takes all NPat => Bool
 
 -- What the reading of a function says is said in that function: a type error with no holder gets
 -- the function (ADR-0035 point 5).
-fn :: held in (Out Saying NFn) Decl => Out Saying NFn
+fn :: held in (Out Saying (NFn Int)) Decl => Out Saying (NFn Int)
       held in o d =  o retold (s => held said "function '{decl spelled d}'" s)
 
 -- The parameters of a function: a local at the place 3d gives each parameter of its signature (the
@@ -188,5 +192,5 @@ fn :: decl spelled Decl => String
       decl spelled d =  str join (slot words (decl_words d) []) " "
 
 -- A function that could not be read: a body in error, no parameter.
-fn :: unread function Sym Span => NFn
-      unread function s at =  NFn s [] (fresh node at NError) 0 MapEmpty
+fn :: unread function Sym Span => NFn Int
+      unread function s at =  number locals (NFn s [] (fresh node at NError) 0 MapEmpty MapEmpty)

@@ -1,0 +1,108 @@
+-- @tests TS-COMP-003, TS-COMP-036
+-- aspect: speed, result
+-- case: four steps on a value, written as nested calls, as one pipe, as four lines that each end in a name, and as `||` lines where each needs the one before, in the order of the steps and in the reverse order, give the same result a million times, and each takes at most 1.05 times the nested form (the best of nine rounds of each, in turn)
+-- source: FR-COMP-047 point 17, AC-15
+-- no-strict
+-- expect-output:
+--   same results: True
+--   pipe: ok
+--   names: ok
+--   lines in order: ok
+--   lines in reverse: ok
+
+fn :: first step Int => Int
+      first step x =  (x * 3) xor 77
+
+fn :: second step Int => Int
+      second step x =  (x shr 1) + 5
+
+fn :: third step Int => Int
+      third step x =  (x xor 1023) * 7
+
+fn :: fourth step Int => Int
+      fourth step x =  (x shr 3) + 11
+
+fn :: nested Int => Int
+      nested x =  fourth step (third step (second step (first step x)))
+
+fn :: piped Int => Int
+      piped x =  x -> first step -> second step -> third step -> fourth step
+
+fn :: named Int => Int
+      named x =
+        first step x -> a
+        second step a -> b
+        third step b -> c
+        fourth step c -> d
+        d
+
+fn :: ordered Int => Int
+      ordered x =
+        fourth step c
+
+        || first step x -> a
+        || second step a -> b
+        || third step b -> c
+
+fn :: reversed Int => Int
+      reversed x =
+        fourth step c
+
+        || third step b -> c
+        || second step a -> b
+        || first step x -> a
+
+-- A million of one form, by its number: the sum of what it gives.
+fn :: million Int Int Int => Int
+      million _ 0 acc =  acc
+      million 0 n acc =  million 0 (n - 1) (acc + (nested (acc + n)))
+      million 1 n acc =  million 1 (n - 1) (acc + (piped (acc + n)))
+      million 2 n acc =  million 2 (n - 1) (acc + (named (acc + n)))
+      million 3 n acc =  million 3 (n - 1) (acc + (ordered (acc + n)))
+      million k n acc =  million k (n - 1) (acc + (reversed (acc + n)))
+
+fn :: timed Int => Int Int
+      timed k =
+        start = sys time ns
+        v = million k 1000000 0
+        end = sys time ns
+        (v, end - start)
+
+fn :: smaller Int Int => Int
+      smaller x y =
+        | x <= y => x
+        | otherwise => y
+
+-- Nine rounds of the five forms in turn: the least time of each, and whether all gave one result.
+fn :: rounds Int [Int] Bool => [Int] Bool
+      rounds 0 best same =  (best, same)
+      rounds n best same =
+        got = [0, 1, 2, 3, 4] map (k => timed k)
+        v, _ = timed 0
+        times = [0, 1, 2, 3, 4] map (k => smaller (list nth or best k 0) (time of got k))
+        rounds (n - 1) times (same and (got fold (ok vt => ok and (value of vt) == v) True))
+
+fn :: time of [(Int, Int)] Int => Int
+      time of ((_, t):_) 0 =  t
+      time of (_:rest) k =  time of rest (k - 1)
+      time of [] _ =  0
+
+fn :: value of (Int, Int) => Int
+      value of (v, _) =  v
+
+fn :: told String Int Int => ()
+      told form t least =
+        echo "measure: {form}: {t} ns, nested {least} ns, bound {(least * 21) / 20} ns"
+        | t * 20 <= least * 21 => echo "{form}: ok"
+        | otherwise => echo "{form}: {t} ns against {least} ns"
+
+fn :: main => ()
+      main =
+        far = 1000000000000000
+        best, same = rounds 9 [far, far, far, far, far] True
+        least = list nth or best 0 0
+        echo "same results: {same}"
+        told "pipe" (list nth or best 1 0) least
+        told "names" (list nth or best 2 0) least
+        told "lines in order" (list nth or best 3 0) least
+        told "lines in reverse" (list nth or best 4 0) least

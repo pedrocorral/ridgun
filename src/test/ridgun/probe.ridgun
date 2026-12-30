@@ -49,8 +49,9 @@ fn :: program from String => Program
         rl = value (rows of files (value loaded))
         r = rln_rows rl
         sc = scopes of (bare files (value loaded)) r
-        sd = value (signatures of rl (value sc))
-        Program r (rln_lines rl) (value sc) (signed_templates sd) (signed_rows sd) (signed_places sd) (signed_ctors sd) text
+        ns = value (signatures of rl (value sc))
+        sd = nsg_signed ns
+        Program r (rln_lines rl) (value sc) (nsg_names ns) (signed_rows sd) (signed_places sd) (signed_ctors sd) text
 
 fn :: program decl Rows Int => Maybe Decl
       program decl r k =

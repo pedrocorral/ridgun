@@ -54,7 +54,7 @@ fn :: plugin path String => Maybe String
 fn :: task asked [OwnTask] [String] => Maybe (OwnTask, [String])
       task asked tasks typed =  (flat (tasks map (t => maybe list (words after name t typed)))) ->
         | [] => Nothing
-        | (first:rest) => Some (rest fold (best x => longer task best x) first)
+        | (first:others) => Some (others fold (best x => longer task best x) first)
 
 fn :: words after name OwnTask [String] => Maybe (OwnTask, [String])
       words after name t typed =
@@ -70,12 +70,11 @@ fn :: longer task (OwnTask, [String]) (OwnTask, [String]) => OwnTask [String]
 
 -- ── Run ──
 
--- A task is a command of the shell, the one thing `stable` gives to it, with the words typed after its name.
+-- A task is a command of the shell, the one thing `stable` gives to it; the words typed after its name are its last arguments, each as it was typed.
 fn :: run own task OwnTask [String] => Int
       run own task t more =
-        command = str join ([ot_command t] :: more) " "
-        log tagged Cyan ("task:" + (str join (ot_words t) " ")) command
-        shell exec command
+        log tagged Cyan ("task:" + (str join (ot_words t) " ")) (str join ([ot_command t] :: more) " ")
+        sys exec "/bin/sh" (["-c", (ot_command t) + " \"$@\"", "stable"] :: more) []
 
 -- A plugin is built where the project builds, run, and taken away.
 fn :: run plugin (Maybe Project) String [String] => Int

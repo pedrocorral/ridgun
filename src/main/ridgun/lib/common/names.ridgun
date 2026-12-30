@@ -349,7 +349,7 @@ fn :: has dot String => Bool
       has dot w =  (list len (word parts w)) > 1
 
 fn :: normal path String => String
-      normal path p =  (path lead p) + (str join (list reverse (kept path parts (text parts 47 p) [])) "/")
+      normal path p =  (path lead p) + ((list reverse (kept path parts (text parts 47 p) [])) -> str join _ "/")
 
 fn :: path lead String => String
       path lead p =

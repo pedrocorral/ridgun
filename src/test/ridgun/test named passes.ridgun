@@ -22,6 +22,7 @@ import front.meaning.declare
 import front.meaning.spelling
 import front.meaning.sigs
 import front.check.typed
+import front.check.placing
 import front.check.matrix
 import middle.lower.holding
 import middle.lower.mir
@@ -134,24 +135,24 @@ fn :: wider MFn [MFn] => [MFn]
 fn :: spaces worked => Int
       spaces worked =
         f = widest (lowered (squares))
-        bare = worded (Ret (Num 0))
-        x1 = check (has loops f and not (has loops bare)) "has loops"
+        none = worded (Ret (Num 0))
+        x1 = check (has loops f and not (has loops none)) "has loops"
         zeroed = widest (lowered (filled))
         fresh = fresh loops f
-        x2 = check ((tensors made (fresh loops zeroed)) < (tensors made zeroed) and fresh == f and (fresh loops bare) == bare) "fresh loops: {tensors made zeroed} tensors made before, {tensors made (fresh loops zeroed)} after"
+        x2 = check ((tensors made (fresh loops zeroed)) < (tensors made zeroed) and fresh == f and (fresh loops none) == none) "fresh loops: {tensors made zeroed} tensors made before, {tensors made (fresh loops zeroed)} after"
         joined = joined loops fresh
-        x3 = check ((list len (every loop joined)) < (list len (every loop fresh)) and (joined loops bare) == bare) "joined loops: {list len (every loop fresh)} before, {list len (every loop joined)} after"
+        x3 = check ((list len (every loop joined)) < (list len (every loop fresh)) and (joined loops none) == none) "joined loops: {list len (every loop fresh)} before, {list len (every loop joined)} after"
         once = once loops joined
         x4 = check ((steps in once) < (steps in joined) and (once loops once) == once) "once loops: {steps in joined} steps before, {steps in once} after"
         x5 = check ((laned fn once) == once and not (has loops (laned fn (once with mfn_operation = True)))) "laned fn"
         writing = lowered (mixing)
         guarded = guarded program writing
-        x6 = check ((fns named guarded) == (fns named writing) and (bodies in (guarded program (alone of bare))) == [mfn_body bare]) "guarded program"
+        x6 = check ((fns named guarded) == (fns named writing) and (bodies in (guarded program (alone of none))) == [mfn_body none]) "guarded program"
         x1 + x2 + x3 + x4 + x5 + x6
 
 -- A function of one word with the body given, and a program of it.
 fn :: worded MBody => MFn
-      worded body =  MFn (OfSym (Sym 1)) [(InLocal 0, WordInt)] WordInt body False []
+      worded body =  MFn (OfSym (Sym 1)) [(InLocal 0, WordInt)] WordInt body False [] Nothing
 
 fn :: alone of MFn => MProgram
       alone of f =  program of [f] [mfn_name f] MapEmpty
@@ -162,9 +163,9 @@ fn :: forms returned => Int
         table = OfSym (Sym 7)
         formed = ForForms table [(0, [GoneWhole])]
         passed = [(InLocal 1, TensorOf ElemReal), (InLocal 2, WordInt), (InLocal 3, WordInt)]
-        again = (r => MFn formed passed WordUnit (Let (InLocal 4) (RegionOf ElemReal) r (TailCall (Declared formed) (passed map (pt => Var (first of pair pt))))) False [])
+        again = (r => MFn formed passed WordUnit (Let (InLocal 4) (RegionOf ElemReal) r (TailCall (newly called (Declared formed) (passed map (pt => Var (first of pair pt)))))) False [] Nothing)
         made = again (RegionMade ElemReal [GoneWhole] True (Var (InLocal 1)) [Var (InLocal 2), Var (InLocal 3)])
-        whole = MFn table [(InLocal 0, RegionOf ElemReal)] WordUnit (Ret NoValue) False []
+        whole = MFn table [(InLocal 0, RegionOf ElemReal)] WordUnit (Ret NoValue) False [] Nothing
         sent = forms sent back (program of [made, whole] [] MapEmpty)
         calls = (m => list len (flat ((bodies in sent) map (b => m sites b (x => loops.self called m x)))))
         x1 = check ((calls table) == 1 and (calls formed) == 0) "forms sent back"
@@ -178,7 +179,7 @@ fn :: names of values => Int
       names of values =
         got = (rest => Let (InLocal 1) AnyValue (Prim (RowOp 7 []) [Var (InLocal 0)]) (Let (InLocal 2) WordInt (Use (Num 5)) rest))
         asked = (q => Prim (RealRead (IsKindOf 1)) [Var (InLocal q)])
-        coded = (body => mfn_body (kinds put [(1, LiesAs (KindLies BlockWay))] (MFn (OfSym (Sym 7)) [(InLocal 0, Counted)] (Standing 1) body False [])))
+        coded = (body => mfn_body (kinds put [(1, LiesAs (KindLies BlockWay))] (MFn (OfSym (Sym 7)) [(InLocal 0, Counted)] (Standing 1) body False [] Nothing)))
         found = (body => m sites (coded body) (b => place typed b))
         far = got (Let (InLocal 3) (Standing 1) (asked 1) (Ret (Var (InLocal 3))))
         twice = got (Let (InLocal 4) AnyValue (Use (Var (InLocal 1))) (Let (InLocal 3) (Standing 1) (asked 4) (Ret (Var (InLocal 3)))))
@@ -197,14 +198,14 @@ fn :: place typed MBody => [(MPlace, MType)]
 fn :: rounds turned => Int
       rounds turned =
         tg = linux x86
-        opened = (lowered mixing) -> kinds written -> (p => variants run p tg) -> (p => simplified program p) -> (p => group code laned p) -> (p => opened program p)
-        behind = choices reached opened
-        possible = (f fs => turn possible opened behind tg f fs)
-        never = versions given opened tg (_ _ _ => False)
-        given = versions given opened tg (_ f fs => possible f fs)
-        x1 = check ((counted of opened (m => is version m)) == 0 and (counted of never (m => is version m)) > 0) "versions given: {counted of never (m => is version m)} versions"
-        rounds = (fns of opened) filter (f => possible f [])
-        x2 = check (not (turn possible opened behind tg (worded (Ret (Num 0))) [])) "turn possible: a function that is no round"
+        open = (lowered mixing) -> kinds written -> (p => variants run p tg) -> (p => simplified program p) -> (p => group code laned p) -> (p => opened program p)
+        behind = choices reached open
+        possible = (f fs => turn possible open behind tg f fs)
+        never = versions given open tg (_ _ _ => False)
+        given = versions given open tg (_ f fs => possible f fs)
+        x1 = check ((counted of open (m => is version m)) == 0 and (counted of never (m => is version m)) > 0) "versions given: {counted of never (m => is version m)} versions"
+        rounds = (fns of open) filter (f => possible f [])
+        x2 = check (not (turn possible open behind tg (worded (Ret (Num 0))) [])) "turn possible: a function that is no round"
         x3 = check ((rounds != []) or (list any (fns of given) (f => is version (mfn_name f)))) "turn possible"
         edged = bounded rounds given
         x4 = check ((counted of edged (m => is bounded m)) > (counted of given (m => is bounded m))) "bounded rounds"
@@ -237,12 +238,12 @@ fn :: functions reached => Int
         two = OfSym (Sym 2)
         three = OfSym (Sym 3)
         param = [(InLocal 0, Counted)]
-        gives = (m to => MFn m param Counted (TailCall (Declared to) [Var (InLocal 0)]) False [])
-        ends = (m => MFn m param Counted (Ret (Var (InLocal 0))) False [])
+        gives = (m to => MFn m param Counted (TailCall (newly called (Declared to) [Var (InLocal 0)])) False [] Nothing)
+        ends = (m => MFn m param Counted (Ret (Var (InLocal 0))) False [] Nothing)
         p = program of [gives one two, ends two, ends three] [one] MapEmpty
         x1 = check ((fns named (reached program p ByRun)) == [one, two] and (fns named (reached program (p with mp_roots = [three]) ByRun)) == [three]) "reached program"
         x2 = check ((flat ((fns of p) map (f => mode faults p f))) == []) "mode faults: none"
-        five = (m w => MFn m ((int range 0 4 []) map (k => (InLocal k, Counted))) Counted (Ret (Var (InLocal 0))) False [OwnsItems (InLocal 0) (Var (InLocal 1)) (SizeIs (Var (InLocal 2))) w Emptied])
+        five = (m w => MFn m ((int range 0 4 []) map (k => (InLocal k, Counted))) Counted (Ret (Var (InLocal 0))) False [OwnsItems (InLocal 0) (Var (InLocal 1)) (SizeIs (Var (InLocal 2))) w Emptied] Nothing)
         owns = program of [five two (Var (InLocal 3)), five three (Num 0)] [two] MapEmpty
         x3 = check ((list len (fni_owned (named items owns two))) == 1 and (named items owns three) == (no items) and (named items owns one) == (no items)) "named items"
         name = SymNames (empty rows) AsNumbered
@@ -251,7 +252,7 @@ fn :: functions reached => Int
         x8 = check ((flat ((fns of p) map (f => callees missing name p f))) == [] and (list len (flat ((fns of lost) map (f => callees missing name lost f)))) == 1) "a call of a function the program lacks is said, once, and no other"
         x4 = check ((says (ListUnasked (InLocal 7))) != (says (ListUnasked (InLocal 8))) and (says (ListUnasked (InLocal 7))) != (says (PieceMisused (InLocal 7)))) "range fault text"
         x5 = check (not (sites known ValueSites p (Slots MapEmpty) 0) and not (sites known FormSites p (Slots MapEmpty) 9)) "sites known: none"
-        handed = program of [MFn one param Counted (Let (InLocal 1) Counted (Closure three []) (TailCall (Declared two) [Var (InLocal 1)])) False [], ends two, ends three] [one] MapEmpty
+        handed = program of [MFn one param Counted (Let (InLocal 1) Counted (Closure three []) (TailCall (newly called (Declared two) [Var (InLocal 1)]))) False [] Nothing, ends two, ends three] [one] MapEmpty
         x6 = check (sites known ValueSites handed (Slots (key map put MapEmpty 1 [True])) 0) "sites known"
         before = gives one two
         after = opening.calls opened p (OpenEnv (key map put MapEmpty 1 ()) Nothing) before
@@ -295,7 +296,7 @@ fn :: parts of calls => Int
         tl = ckl_front (value whole)
         r = fl_rows tl
         sd = fl_signed tl
-        env = (f => LEnv r sd (catalog of r sd) (record layouts r sd) (words of r sd) (CallsTold MapEmpty MapEmpty) f (OfSym (tfn_sym f)) MapEmpty [] AsHeld)
+        env = (f => LEnv r sd (catalog of r sd) (record layouts r sd) (words of r sd) (FnTold MapEmpty MapEmpty (no line places) MapEmpty) f (OfSym (tfn_sym f)) MapEmpty MapEmpty AtTop AsHeld)
         found = flat ((fl_fns tl) map (f => (t sites (tfn_body f) (e => call here e)) map (sa => (env f, sa))))
         numbers = found filter (esa => (list len (second of pair (second of pair esa))) == 2)
         check (numbers != [] and list every numbers (esa => (parts by esa) == (second of pair (second of pair esa)))) "call parts"
@@ -314,19 +315,19 @@ fn :: programs made again => Int
         one = OfSym (Sym 1)
         two = OfSym (Sym 2)
         param = [(InLocal 0, Counted)]
-        ends = (m => MFn m param Counted (Ret (Var (InLocal 0))) False [])
+        ends = (m => MFn m param Counted (Ret (Var (InLocal 0))) False [] Nothing)
         parts = key map put MapEmpty 1 [True]
         p = program of [ends one, ends two] [one] parts
         shown = each fn p (f => f with mfn_operation = True)
         x1 = check (((fns of p) map (f => mfn_operation f)) == [False, False] and ((fns of shown) map (f => mfn_operation f)) == [True, True] and (fns named shown) == [one, two] and (mp_roots shown) == [one]) "each fn"
-        copied = p with mp_copies = ((mp_copies p) with cpm_values = 3)
-        anew = program again copied [ends two]
+        copy = p with mp_copies = ((mp_copies p) with cpm_values = 3)
+        anew = program again copy [ends two]
         x2 = check ((fns named anew) == [two] and (mp_roots anew) == [one] and (mp_parts anew) == parts and (cpm_values (mp_copies anew)) == 3 and (mp_count anew) == 1) "program again"
         name = SymNames (empty rows) AsNumbered
-        says = (gives body => list len (real faults name p (MFn one param gives body False [])))
+        says = (gives body => list len (real faults name p (MFn one param gives body False [] Nothing)))
         back = Ret (Var (InLocal 0))
         x3 = check ((says Counted back) == 0 and (says RealWord back) == 1 and (says Counted (Let (InLocal 1) RealWord (Use (Var (InLocal 0))) back)) == 1) "real faults"
-        x4 = check ((says Counted (TailCall (Declared one) [Var (InLocal 0)])) == 0 and (says Counted (TailCall (Declared one) [])) == 1 and (says Counted (TailCall (Declared one) [Var (InLocal 0), Num 1])) == 1) "a call gives as many values as the function takes"
+        x4 = check ((says Counted (TailCall (newly called (Declared one) [Var (InLocal 0)]))) == 0 and (says Counted (TailCall (newly called (Declared one) []))) == 1 and (says Counted (TailCall (newly called (Declared one) [Var (InLocal 0), Num 1]))) == 1) "a call gives as many values as the function takes"
         x1 + x2 + x3 + x4
 
 fn :: main => ()

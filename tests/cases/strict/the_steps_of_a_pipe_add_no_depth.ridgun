@@ -1,0 +1,32 @@
+-- @tests TS-COMP-087
+-- aspect: result, neighbours
+-- case: five steps written as a pipe, with the value at the end of a call and at a place `_`, build with --strict and give the value of the nested call
+-- source: FR-COMP-051 AC4, first form
+-- expect-output:
+--   45
+--   46
+--   55
+
+fn :: f Int => Int
+      f x =  x + 1
+
+fn :: g Int => Int
+      g x =  x * 2
+
+fn :: h Int => Int
+      h x =  x - 3
+
+fn :: k Int => Int
+      k x =  x * x
+
+fn :: sum of Int Int => Int
+      sum of a b =  a + b
+
+fn :: main => ()
+      main =
+        k 5 -> h -> g -> f -> deep
+        echo deep
+        k 5 -> h -> g -> f -> f -> deeper
+        echo deeper
+        k 5 -> h -> g -> f -> sum of _ 10 -> placed
+        echo placed

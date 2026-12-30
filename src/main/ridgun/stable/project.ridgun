@@ -25,7 +25,16 @@ fn :: kinds => [(String, Builds)]
       kinds =  [("app", Programs), ("bin", Programs), ("lib", OneLibrary), ("both", ProgramsAndLibrary)]
 
 -- A project, with every value its build file declares: its tasks and its plugins are among them.
-type Project = pj_name: String, pj_version: String, pj_builds: Builds, pj_entry: String, pj_sources: String, pj_tests: String, pj_output: String, pj_strict: Bool, pj_values: [ValueLine]
+type Project =
+  pj_name: String
+  pj_version: String
+  pj_builds: Builds
+  pj_entry: String
+  pj_sources: String
+  pj_tests: String
+  pj_output: String
+  pj_strict: Bool
+  pj_values: [ValueLine]
 
 -- The project of the folder `stable` runs in, or nothing when it has no build definition.
 fn :: found project => Maybe Project
@@ -38,7 +47,11 @@ fn :: declared project [ValueLine] => Project
         name = text of vals "project name" (base name (sys getcwd))
         entry = text of vals "main entry" (source path of "src/main/ridgun/{name}/main")
         sources = text of vals "source dir" "src/main/ridgun"
-        Project name (text of vals "project version" "0.1.0") (built kind (text of vals "project kind" (kind found entry sources))) entry sources (text of vals "test dir" "src/test/ridgun") (text of vals "target dir" output folder) (truth of vals "strict mode" False) vals
+        version = text of vals "project version" "0.1.0"
+        builds = built kind (text of vals "project kind" (kind found entry sources))
+        tests = text of vals "test dir" "src/test/ridgun"
+        output = text of vals "target dir" output folder
+        Project name version builds entry sources tests output (truth of vals "strict mode" False) vals
 
 -- The values of the build file of a project; none without one.
 fn :: values declared (Maybe Project) => [ValueLine]
@@ -86,7 +99,8 @@ fn :: literal held ValueLine => Maybe FileLiteral
       literal held v =  (vl_held v) ->
         | HeldLiteral x => Some x
         | HeldCode place =>
-          log error "{place}: the value of '{vl_name v}' is not a literal: a build file holds texts, whole numbers, True, False and lists of these (FR-TOOL-007)."
+          literal = "{place}: the value of '{vl_name v}' is not a literal: a build file holds texts, whole numbers, "
+          log error (literal + "True, False and lists of these (FR-TOOL-007).")
           sys exit 1
           Nothing
 

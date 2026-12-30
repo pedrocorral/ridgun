@@ -17,6 +17,7 @@ import common.diag
 import common.names
 import common.target
 import common.builtins
+import back.gen.cutting
 import driver.paths
 
 -- ── The tools ──
@@ -138,30 +139,41 @@ fn :: work removed String => ()
 fn :: part key String String => String
       part key mark text =
         how = str join ([mark] :: (opt told) :: (llc told)) " "
-        str join ([siphash13 range "ridgun part key!" text 0 (str len text), siphash13 range "second part key." text 0 (str len text), siphash13 range "ridgun part how." how 0 (str len how)] map (h => int to str h)) "-"
+        own = [siphash13 range "ridgun part key!" text 0 (str len text), siphash13 range "second part key." text 0 (str len text)]
+        str join ((own :: [siphash13 range "ridgun part how." how 0 (str len how)]) map (h => int to str h)) "-"
 
--- Where the object of a part comes from: the cache, which has it; its IR, in the work folder as the part of
--- that number, with the folder of the cache and the file it is kept as, where there is a cache.
-type PartSource = ObjectKept String | IrPlaced Int (Maybe (String, String))
+-- Where the object of a part comes from: the cache, which has it; its IR, in the work folder under the name of
+-- the part, with the folder of the cache and the file it is kept as, where there is a cache.
+type PartSource = ObjectKept String | IrPlaced PartName (Maybe (String, String))
 
--- The IR of part i, put where its object is made of it unless the cache has that object; none when its file could not be written, which
+-- The IR of part p, put where its object is made of it unless the cache has that object; none when its file could not be written, which
 -- is told there as of any file.
-fn :: source placed String String (Maybe String) Int String => Maybe PartSource
-      source placed mark dir (Some cache) i text =
+fn :: source placed String String (Maybe String) PartName String => Maybe PartSource
+      source placed mark dir (Some cache) p text =
         kept = cache + "/" + (part key mark text) + ".o"
         | end facts kept != Nothing =>
           file touched kept
           Some (ObjectKept kept)
-        | otherwise => ir placed dir i text (Some (cache, kept))
-      source placed _ dir Nothing i text =  ir placed dir i text Nothing
+        | otherwise => ir placed dir p text (Some (cache, kept))
+      source placed _ dir Nothing p text =  ir placed dir p text Nothing
 
-fn :: ir placed String Int String (Maybe (String, String)) => Maybe PartSource
-      ir placed dir i text kept =  (said written (write file (ir file dir i) text)) ->
-        | 0 => Some (IrPlaced i kept)
+fn :: ir placed String PartName String (Maybe (String, String)) => Maybe PartSource
+      ir placed dir p text kept =  (said written (write file (part file dir p "ll") text)) ->
+        | 0 => Some (IrPlaced p kept)
         | otherwise => Nothing
 
-fn :: ir file String Int => String
-      ir file dir i =  dir + "/part{i}.ll"
+-- The file of a part in the work folder: its IR (`ll`), the IR made better (`bc`), its object (`o`).
+fn :: part file String PartName String => String
+      part file dir p kind =  dir + "/" + (part text p) + "." + kind
+
+fn :: part text PartName => String
+      part text StartPart =  "start"
+      part text (FnPart k) =  "part{k}"
+
+-- The text of the IR of a part that is in the work folder; one the cache had the object of has none there.
+fn :: ir texts String PartSource => [String]
+      ir texts dir (IrPlaced p _) =  [read file (part file dir p "ll")]
+      ir texts _ (ObjectKept _) =  []
 
 -- What `opt` is told, beside the file it reads and the one it writes.
 fn :: opt told => [String]
@@ -175,14 +187,14 @@ fn :: llc told => [String]
 -- where there is a cache; none when a tool failed, which is said.
 fn :: part object Toolchain String PartSource => Out Diag String
       part object _ _ (ObjectKept kept) =  plain kept
-      part object tc dir (IrPlaced i (Some (cache, kept))) =  (object made tc dir i) give (obj => object put away obj cache kept)
-      part object tc dir (IrPlaced i Nothing) =  object made tc dir i
+      part object tc dir (IrPlaced p (Some (cache, kept))) =  (object made tc dir p) give (obj => object put away obj cache kept)
+      part object tc dir (IrPlaced p Nothing) =  object made tc dir p
 
-fn :: object made Toolchain String Int => Out Diag String
-      object made tc dir i =
-        bc = dir + "/part{i}.bc"
-        obj = dir + "/part{i}.o"
-        (run tools [(tc_opt tc, (opt told) :: [ir file dir i, "-o", bc]), (tc_llc tc, (llc told) :: [bc, "-o", obj])]) give (_ => obj)
+fn :: object made Toolchain String PartName => Out Diag String
+      object made tc dir p =
+        bc = part file dir p "bc"
+        obj = part file dir p "o"
+        (run tools [(tc_opt tc, (opt told) :: [part file dir p "ll", "-o", bc]), (tc_llc tc, (llc told) :: [bc, "-o", obj])]) give (_ => obj)
 
 -- An object made is kept in the cache.
 fn :: object put away String String String => String
@@ -214,8 +226,8 @@ fn :: old files pruned String => ()
         now = sys wall time ms
         files = (list dir cache) map (n => cache + "/" + n)
         ages = files fold (acc f => acc :: (file age f now (end facts f))) []
-        total = ages fold (acc fa => acc + (fact size fa)) 0
-        ages map (fa => file pruned fa (bound of total)) -> ()
+        taken = ages fold (acc fa => acc + (fact size fa)) 0
+        ages map (fa => file pruned fa (bound of taken)) -> ()
 
 -- A file of the cache: its path, its size, how long ago it was used.
 type FileAge = fa_path: String, fa_size: Int, fa_idle: Int
@@ -228,8 +240,8 @@ fn :: fact size FileAge => Int
       fact size a =  fa_size a
 
 fn :: bound of Int => Int
-      bound of total =
-        | total > cache bytes => idle short
+      bound of held =
+        | held > cache bytes => idle short
         | otherwise => idle long
 
 fn :: cache bytes => Int

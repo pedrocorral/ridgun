@@ -36,7 +36,8 @@ fn :: place under String String => Maybe [String]
       place under root path =
         lead = (no last slash root) + "/"
         (stem of (source exts) path) ->
-          | Some s and (str len s) > (str len lead) and str starts with s lead => Some (folder module (text parts 47 (str slice s (str len lead) (str len s))) [])
+          | Some s and (str len s) > (str len lead) and str starts with s lead =>
+            Some ((text parts 47 (str slice s (str len lead) (str len s))) -> folder module _ [])
           | otherwise => Nothing
 
 fn :: no last slash String => String

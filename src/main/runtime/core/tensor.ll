@@ -123,9 +123,10 @@ define i64 @rg_t_on(i64 %n, i64 %d, i64 %k) {
   ret i64 %t
 }
 
-; A new tensor of the given rank (the sizes of its axes not set) and n words of data (not set), of
+; A new tensor of the given rank (the sizes of its axes not set) and n words of data (not set; as many as `rg_room_asked` lets), of
 ; kind N; a maker of another kind sets it (rg_t_set_kind).
 define i64 @rg_t_new(i64 %rank, i64 %n) {
+  call void @rg_room_asked(i64 %n)
   %bytes = shl i64 %n, 3
   %d = call i64 @rg_data_new(i64 %bytes)
   %t = call i64 @rg_t_on(i64 %rank, i64 %d, i64 1)
@@ -266,6 +267,18 @@ define void @rg_word_set(i64 %d, i64 %i, i64 %v) alwaysinline {
 declare i64 @llvm.ctlz.i64(i64, i1)
 declare i64 @llvm.umin.i64(i64, i64)
 
+; Stops the run when n elements, or a count below 0, are 2^59 or more: their bytes are more than any machine gives.
+define void @rg_room_asked(i64 %n) alwaysinline {
+entry:
+  %held = icmp ult i64 %n, 576460752303423488
+  br i1 %held, label %fine, label %over, !prof !0
+fine:
+  ret void
+over:
+  call void @rg_fatal(ptr @rg_msg_elements, i64 59)
+  unreachable
+}
+
 ; The number of elements of a tensor of the n sizes at d, none below 0 (`rg_tn_unset` refuses one). One of 2^59 elements or more
 ; stops the run: its bytes are more than any machine gives, and a product that wrapped would ask for a small block and write
 ; past it. The check is made at every axis, between the product of the axes before it and its size. Both under 2^29: their product is
@@ -302,13 +315,8 @@ next:
   %i1 = add i64 %i, 1
   br label %loop
 done:
-  %held = icmp ult i64 %p, 576460752303423488
-  br i1 %held, label %count, label %over, !prof !0
-count:
+  call void @rg_room_asked(i64 %p)
   ret i64 %p
-over:
-  call void @rg_fatal(ptr @rg_msg_elements, i64 59)
-  unreachable
 }
 
 ; A new tensor of kind k on the data at d, whose holder it takes: its axes are the n sizes at dims.

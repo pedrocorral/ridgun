@@ -1,0 +1,14 @@
+-- @tests TS-COMP-005
+-- aspect: errors
+-- case: a parameter of a clause has the name of a function with no argument (AC2)
+-- source: FR-COMP-050
+-- expect-build-error: main.ridgun:11:16: 'second' is already a function: give the variable another name
+
+fn :: second => Int
+      second =  1000000000
+
+fn :: fivefold Int => Int
+      fivefold second =  5 * second
+
+fn :: main => ()
+      main =  echo (int to str (fivefold 2))

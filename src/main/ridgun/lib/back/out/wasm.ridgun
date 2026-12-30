@@ -122,13 +122,13 @@ fn :: sections read from Bytes Int [WasmSection] => Out Diag [WasmSection]
 
 fn :: section sized Bytes Int Int Leb [WasmSection] => Out Diag [WasmSection]
       section sized bs pos kind size acc =
-        stop = (leb_end size) + (leb_value size)
-        | stop > by_len bs => unfit runtime "ends before the bytes of its section at byte {pos}"
-        | otherwise => section headed bs stop kind (bytes part bs (leb_end size) (leb_value size)) acc
+        past = (leb_end size) + (leb_value size)
+        | past > by_len bs => unfit runtime "ends before the bytes of its section at byte {pos}"
+        | otherwise => section headed bs past kind (bytes part bs (leb_end size) (leb_value size)) acc
 
 fn :: section headed Bytes Int Int Bytes [WasmSection] => Out Diag [WasmSection]
-      section headed bs stop kind body acc =  (read uleb body 0) ->
-        | Some head => sections read from bs stop (acc :: [WasmSection kind (leb_value head) (bytes part body (leb_end head) ((by_len body) - (leb_end head)))])
+      section headed bs end kind body acc =  (read uleb body 0) ->
+        | Some head => sections read from bs end (acc :: [WasmSection kind (leb_value head) (bytes part body (leb_end head) ((by_len body) - (leb_end head)))])
         | Nothing => unfit runtime "has a section {kind} that does not start with its number"
 
 fn :: section of id [WasmSection] Int => Maybe WasmSection
@@ -151,7 +151,9 @@ fn :: vector items (Maybe WasmSection) => Bytes
 -- A name: its length, then its bytes.
 fn :: read name Bytes Int => Maybe NameAt
       read name bs pos =  (read uleb bs pos) ->
-        | Some n and (leb_end n) + (leb_value n) <= by_len bs => Some (NameAt (str join ((bytes listed (bytes part bs (leb_end n) (leb_value n))) map (c => char from code c)) "") ((leb_end n) + (leb_value n)))
+        | Some n and (leb_end n) + (leb_value n) <= by_len bs =>
+          letters = (bytes listed (bytes part bs (leb_end n) (leb_value n))) map (c => char from code c)
+          Some (NameAt (str join letters "") ((leb_end n) + (leb_value n)))
         | Some _ => Nothing
         | Nothing => Nothing
 
@@ -286,9 +288,14 @@ fn :: runtime read Bytes => Out Diag RuntimeRead
       runtime read bs =  (module sections bs) then (ss => (runtime of ss) then (wr => offer read ss wr))
 
 fn :: offer read [WasmSection] WasmRuntime => Out Diag RuntimeRead
-      offer read ss wr =  (exported global wr "__heap_base", exported global wr "rg_wasm_heap_from", exported global wr "rg_wasm_main_code", exported fn wr "rg_wasm_run", exported global wr "rg_wasm_record", exported global index wr "__stack_pointer") ->
-        | (Some heap, Some from, Some code, Some run, Some record, Some stack) => plain (RuntimeRead ss wr (WebOffer (wr_types wr) (wr_fns wr) (functions exported wr) (lm_least (wr_table wr)) heap record stack) from code run)
-        | otherwise => unfit runtime ("does not export __heap_base, rg_wasm_heap_from, rg_wasm_main_code, rg_wasm_run, __stack_pointer and rg_wasm_record")
+      offer read ss wr =
+        word = (w => exported global wr w)
+        stack = exported global index wr "__stack_pointer"
+        (word "__heap_base", word "rg_wasm_heap_from", word "rg_wasm_main_code", exported fn wr "rg_wasm_run", word "rg_wasm_record", stack) ->
+          | (Some heap, Some from, Some code, Some run, Some record, Some stack) =>
+            given = WebOffer (wr_types wr) (wr_fns wr) (functions exported wr) (lm_least (wr_table wr)) heap record stack
+            plain (RuntimeRead ss wr given from code run)
+          | otherwise => unfit runtime ("does not export __heap_base, rg_wasm_heap_from, rg_wasm_main_code, rg_wasm_run, __stack_pointer and rg_wasm_record")
 
 -- The functions the runtime exports, each with its index.
 fn :: functions exported WasmRuntime => [(String, Int)]
@@ -315,11 +322,18 @@ fn :: runtime of [WasmSection] => Out Diag WasmRuntime
         table = vector items (section of id ss 4)
         | vector count (section of id ss 4) != 1 => unfit runtime "does not define one table of functions"
         | vector count (section of id ss 5) != 1 => unfit runtime "does not define one memory"
-        | otherwise => runtime limited ss (imported of ib 0 n 0 0) (imported of ib 0 n 3 0) (byte at table 0) (limits at table 1) (limits at (vector items (section of id ss 5)) 0)
+        | otherwise =>
+          memory = limits at (vector items (section of id ss 5)) 0
+          runtime limited ss (imported of ib 0 n 0 0) (imported of ib 0 n 3 0) (byte at table 0) (limits at table 1) memory
 
 fn :: runtime limited [WasmSection] (Maybe Int) (Maybe Int) (Maybe Int) (Maybe Limits) (Maybe Limits) => Out Diag WasmRuntime
       runtime limited ss mf mg mk mt mm =  (mf, mg, mk, mt, mm) ->
-        | (Some fns, Some before, Some kind, Some table, Some memory) => runtime listed ss (fns + (vector count (section of id ss 3))) kind table memory (exports of (vector items (section of id ss 7)) 0 (vector count (section of id ss 7)) MapEmpty) (globals of (vector items (section of id ss 6)) 0 (vector count (section of id ss 6)) before MapEmpty)
+        | (Some fns, Some before, Some kind, Some table, Some memory) =>
+          offered = section of id ss 7
+          words = section of id ss 6
+          names = exports of (vector items offered) 0 (vector count offered) MapEmpty
+          values = globals of (vector items words) 0 (vector count words) before MapEmpty
+          runtime listed ss (fns + (vector count (section of id ss 3))) kind table memory names values
         | (Nothing, _, _, _, _) => runtime short "imports"
         | (_, Nothing, _, _, _) => runtime short "imports"
         | (_, _, Nothing, _, _) => runtime short "table"
@@ -333,7 +347,9 @@ fn :: runtime listed [WasmSection] Int Int Limits Limits (Maybe (KeyMap String E
         | (_, Nothing) => runtime short "globals"
 
 fn :: runtime short String => Out Diag WasmRuntime
-      runtime short part =  unfit runtime "cannot be read in its {part}: a description runs past the end of its section, or is of a kind this writer does not read"
+      runtime short part =
+        past = "cannot be read in its {part}: a description runs past the end of its section, "
+        unfit runtime (past + "or is of a kind this writer does not read")
 
 -- The index of a function the runtime exports by that name.
 fn :: exported fn WasmRuntime String => Maybe Int
@@ -402,13 +418,17 @@ fn :: fn fault WasmFn => [String]
 
 fn :: table fault WasmRuntime Int => [Diag]
       table fault wr n =  (lm_most (wr_table wr)) ->
-        | Some most and (lm_least (wr_table wr)) + n > most => [too large "the program does not fit wasm32: the table of the runtime holds at most {most} functions; the program needs {(lm_least (wr_table wr)) + n}"]
+        | Some most and (lm_least (wr_table wr)) + n > most =>
+          holds = "the program does not fit wasm32: the table of the runtime holds at most {most} functions; "
+          [too large (holds + "the program needs {(lm_least (wr_table wr)) + n}")]
         | Some _ => []
         | Nothing => []
 
 fn :: memory fault WasmRuntime Int => [Diag]
       memory fault wr pages =  (lm_most (wr_memory wr)) ->
-        | Some most and pages > most => [too large "the program does not fit wasm32: the memory of the runtime grows to at most {most} pages; the data of the program needs {pages}"]
+        | Some most and pages > most =>
+          grows = "the program does not fit wasm32: the memory of the runtime grows to at most {most} pages; "
+          [too large (grows + "the data of the program needs {pages}")]
         | Some _ => []
         | Nothing => []
 
@@ -437,8 +457,8 @@ fn :: additions held RuntimeRead WebCode => Out Diag Additions
         bad ->
           | (d:ds) => no value d ds
           | [] =>
-            segs = [data segment base held, word segment (rrd_heap rr) top, word segment (rrd_start rr) (lowest + n - 1)]
-            plain (Additions (wbp_arities places) made n lowest ((wr_fns wr) + n - 1) (rrd_run rr) segs room)
+            segs = [data segment base held, word segment (rrd_heap rr) top, word segment (rrd_start rr) (stp_slot (wbp_start places))]
+            plain (Additions (wbp_arities places) made n lowest (stp_fn (wbp_start places)) (rrd_run rr) segs room)
 
 -- ── Writing ──
 
@@ -479,7 +499,10 @@ fn :: section put [WasmSection] WasmSection [WasmSection] => [WasmSection]
 
 -- The places in the table of the functions of the program, after the runtime's.
 fn :: element segment Additions => [Int]
-      element segment ad =  [0, 0x41] :: (sleb (ad_slot ad)) :: [0x0B] :: (uleb (ad_count ad)) :: (flat ((int range 0 (ad_count ad) []) map (k => uleb ((ad_start ad) - (ad_count ad) + 1 + k))))
+      element segment ad =
+        first = (ad_start ad) - (ad_count ad) + 1
+        numbers = flat ((int range 0 (ad_count ad) []) map (k => uleb (first + k)))
+        [0, 0x41] :: (sleb (ad_slot ad)) :: [0x0B] :: (uleb (ad_count ad)) :: numbers
 
 -- A section of the runtime with its count set, and the bytes the program adds after its own.
 type Added = added_section: WasmSection, added_bytes: [Bytes]
@@ -502,8 +525,11 @@ fn :: section added WasmRuntime Additions WasmSection => Added
         sid = wsec_id s
         | sid == 1 => numbers added s (list len (ad_arities ad)) ((ad_arities ad) map (a => fn type a))
         | sid == 3 => numbers added s (ad_count ad) ((ad_fns ad) map (w => type entry w))
-        | sid == 4 => section written 4 1 ([wr_table_kind wr] :: (limits bytes (limits least (wr_table wr) ((lm_least (wr_table wr)) + (ad_count ad)))))
-        | sid == 5 => section written 5 1 (limits bytes (limits least (wr_memory wr) (ad_pages ad)))
+        | sid == 4 =>
+          table = wr_table wr
+          room = limits least table ((lm_least table) + (ad_count ad))
+          section written 4 1 ([wr_table_kind wr] :: (limits bytes room))
+        | sid == 5 => (limits bytes (limits least (wr_memory wr) (ad_pages ad))) -> section written 5 1 _
         | sid == 7 => numbers added s 1 [export entry "ridgun_main" (ad_entry ad)]
         | sid == 9 => numbers added s 1 [element segment ad]
         | sid == 12 => section written 12 ((wsec_count s) + (list len (ad_data ad))) []

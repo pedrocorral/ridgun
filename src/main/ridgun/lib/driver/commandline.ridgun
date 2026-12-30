@@ -40,7 +40,9 @@ fn :: after word LineAt String => LineAt
 -- The source of ridgunc itself, by the end of its path: `ridgunc.ridgun` or `ridgunc/main.ridgun`, after
 -- a `/` or alone.
 fn :: is ridgunc script String => Bool
-      is ridgunc script p =  (path ends with file p "ridgunc.ridgun") or (path ends with file p "ridgunc/main.ridgun") or (path ends with file p "ridgunc.rg") or (path ends with file p "ridgunc/main.rg")
+      is ridgunc script p =
+        source = (n => (path ends with file p (n + ".ridgun")) or (path ends with file p (n + ".rg")))
+        (source "ridgunc") or (source "ridgunc/main")
 
 fn :: path ends with file String String => Bool
       path ends with file p f =  p == f or (text ends p ("/" + f))

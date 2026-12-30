@@ -1,0 +1,18 @@
+-- @tests TS-COMP-016
+-- aspect: result, errors, targets
+-- case: `char from code` gives the bytes in UTF-8 of the numbers beside those that are of no character, D7FF, E000 and 10FFFF, and of the first of each length; D800, the first half of a pair of UTF-16, has no bytes in UTF-8 and stops the run with its number
+-- source: ASSUMPTIONS A240; FINDINGS E1132; up to 1.1.69.0 it gave a text that is no UTF-8
+-- expect-exit: 1
+-- expect-output:
+--   1 2 3 4
+--   3 3 4
+--   runtime error: char from code: 55296 is the number of no character
+
+fn :: bytes Int => Int
+      bytes n =  str len (char from code n)
+
+fn :: main => ()
+      main =
+        echo (bytes 0) (bytes 0x80) (bytes 0x800) (bytes 0x10000)
+        echo (bytes 0xD7FF) (bytes 0xE000) (bytes 0x10FFFF)
+        echo (bytes 0xD800)

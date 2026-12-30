@@ -421,7 +421,7 @@ fn :: type parts at Cursor Int [SPart] Token => Parsed [SPart]
         | (tok_kind t) == TNext and depth > 0 => type parts (take p) depth acc
         | at end p => Parsed (list reverse acc) p
         | (at mark p MBar or at mark p MComma) and separator fits acc p => type parts (take p) depth acc
-        | at mark p MBar or at mark p MComma => type parts (take (noted p (starts nothing p "a type"))) depth acc
+        | at mark p MBar or at mark p MComma => (take (noted p (starts nothing p "a type"))) -> type parts _ depth acc
         | otherwise =>
           one = type part p
           type parts (rest one) depth ([got one] :: acc)
@@ -573,7 +573,8 @@ fn :: shape form Cursor => Parsed SShape
 fn :: no element Cursor Cursor => Diag
       no element p inside =
         n = hand text p
-        error at ErrSyntax (hand span inside) "" "'{n}[' starts a type and its sizes, `{n}[U8 * 4]`: a list given to '{n}' is written after a space, `{n} [1, 2]`"
+        starts = "'{n}[' starts a type and its sizes, `{n}[U8 * 4]`: "
+        error at ErrSyntax (hand span inside) "" (starts + "a list given to '{n}' is written after a space, `{n} [1, 2]`")
 
 -- The sizes of a shape form: `^` and its rank, or each size after `*`; a size is one atom of an
 -- expression (`n`, `4`, `(k + 1)`), so `*` stays the mark of the shape form.
@@ -599,7 +600,7 @@ fn :: kept seq Cursor => Parsed [SType]
       kept seq p =
         | can start type p => type seq p
         | otherwise =>
-          after = skip level p 0
+          after = skip level p
           Parsed [SType (passed between p after) (SNoType (starts nothing p "a type"))] after
 
 fn :: type seq Cursor => Parsed [SType]
@@ -641,7 +642,9 @@ fn :: empty parameters [SType] => [SType]
       empty parameters ts =  ts
 
 fn :: no parameters said [SType] Cursor => Cursor
-      no parameters said ((SType sp (SGroupOf [])):[]) p =  noted p (error at ErrSyntax sp "" "zero-parameter function type in signature uses '(=> Type)', not '(() => Type)'")
+      no parameters said ((SType sp (SGroupOf [])):[]) p =
+        none = "zero-parameter function type in signature uses '(=> Type)', not '(() => Type)'"
+        noted p (error at ErrSyntax sp "" none)
       no parameters said _ p =  p
 
 fn :: paren kind [[SType]] => STypeKind
@@ -671,27 +674,27 @@ fn :: pattern row Cursor => Parsed SExpr
       pattern row p =  row of p False
 
 fn :: row of Cursor Bool => Parsed SExpr
-      row of p expression =
+      row of p valued =
         from = hand span p
-        items = row items p expression []
+        items = row items p valued []
         Parsed (SExpr (taken since (rest items) from) (SRow (got items))) (rest items)
 
 -- The items of a row until one that begins nothing; the walk ends with the tokens.
 fn :: row items Cursor Bool [SExpr] => Parsed [SExpr]
-      row items p expression acc =
-        | expression and update start p => update of p acc
-        | not expression and hand is p (k => k == TOpen) => Parsed (list reverse acc) p
+      row items p valued acc =
+        | valued and update start p => update of p acc
+        | not valued and hand is p (k => k == TOpen) => Parsed (list reverse acc) p
         | (list len acc) == 0 and quota start p =>
           one = quota p
-          row items (rest one) expression ([got one] :: acc)
-        | expression and agent start p =>
+          row items (rest one) valued ([got one] :: acc)
+        | valued and agent start p =>
           one = agent form p
-          row items (rest one) expression ([got one] :: acc)
+          row items (rest one) valued ([got one] :: acc)
         | otherwise => (atom start p) ->
           | ANone => Parsed (list reverse acc) p
           | lead =>
             one = atom started p lead
-            row items (rest one) expression ([got one] :: acc)
+            row items (rest one) valued ([got one] :: acc)
 
 -- The agent form (FR-COMP-009 points 1 and 7; ADR-0033 rule 4: `agent` is a word of the grammar
 -- whose form the parser reads): the words of its kind, the operands after them up to the first mark,
@@ -1131,9 +1134,9 @@ fn :: braced Cursor => Parsed SExpr
           closed = closer of (rest arms) TClose "the end of the options" before
           Parsed (SExpr (taken since closed from) (SArms (got arms))) closed
         | at mark inside MBars =>
-          lines = many inside (can start par line) (par line)
-          closed = closer of (rest lines) TClose "the end of the lines of `||`" before
-          Parsed (SExpr (taken since closed from) (SPar (got lines))) closed
+          run = many inside (can start par line) (par line)
+          closed = closer of (rest run) TClose "the end of the lines of `||`" before
+          Parsed (SExpr (taken since closed from) (SPar (got run))) closed
         | otherwise =>
           stmts = separated inside (q => hand is q (k => k == TNext)) (statement whole)
           closed = closer of (rest stmts) TClose "the end of the block" before
@@ -1153,7 +1156,9 @@ fn :: arm Cursor => Parsed SArm
         | got arrow =>
           b = body (rest arrow)
           Parsed (SArm (taken since (rest b) from) (got head) (got b)) (rest b)
-        | otherwise => Parsed (SArm (taken since (rest arrow) from) (got head) (SExpr (hand span (rest head)) (SError (starts nothing (rest head) "`=>` and the value of the option")))) (rest arrow)
+        | otherwise =>
+          none = SError (starts nothing (rest head) "`=>` and the value of the option")
+          Parsed (SArm (taken since (rest arrow) from) (got head) (SExpr (hand span (rest head)) none)) (rest arrow)
 
 -- What an option lacks where its head ends: `=>` and its value. A `|` there reads as a second
 -- pattern for one result, which `or` joins (FR-COMP-038, several patterns for one result, point 9).
@@ -1186,8 +1191,8 @@ fn :: statement whole Cursor => Parsed SExpr
 fn :: row left Cursor Int SExpr => Parsed SExpr
       row left p before s =
         | at row end p => Parsed s p
-        | (said count p) > before => Parsed s (skip level p 0)
-        | otherwise => Parsed (SExpr (sx_at s) (SError (closer missing p TClose "the end of the block"))) (skip level p 0)
+        | (said count p) > before => Parsed s (skip level p)
+        | otherwise => Parsed (SExpr (sx_at s) (SError (closer missing p TClose "the end of the block"))) (skip level p)
 
 -- The row in hand ends: the next row of its level, the end of the level, or the end of the file.
 fn :: at row end Cursor => Bool
@@ -1199,7 +1204,7 @@ fn :: at row end Cursor => Bool
 -- which holds what is said of it (stage 4 says it), and is read no further with the block under it.
 fn :: statement Cursor => Parsed SExpr
       statement p =  (removed row p removed rows) ->
-        | Some said => Parsed (SExpr (hand span p) (SError (said at p said))) (skip level p 0)
+        | Some said => Parsed (SExpr (hand span p) (SError (said at p said))) (skip level p)
         | Nothing => statement read p
 
 -- The words of the removed form the row starts with, as the reader says them.
@@ -1277,17 +1282,31 @@ fn :: setting read Span [SExpr] => SSetting
       setting read at [] =  SSettingError at (no quota kind at)
 
 fn :: no quota kind Span => Diag
-      no quota kind at =  error at ErrSyntax at "" "a setting of `with … do` is {str join ((quota kinds) map (k => "`" + (quota word k) + " <value>`")) " or "} (FR-COMP-007)"
+      no quota kind at =
+        kinds = (quota kinds) map (k => "`" + (quota word k) + " <value>`")
+        error at ErrSyntax at "" "a setting of `with … do` is {str join kinds " or "} (FR-COMP-007)"
 
 -- The kinds of item a version took out of the language: the words written before `::`, and what the
 -- reader says after them, with what is written now. The words stay known so that the reader says so.
 fn :: removed kinds => [([String], String)]
-      removed kinds =  [(["agent"], "was removed in 1.0.54: write the agent as the body of a function without arguments declared with 'idem ::', as in 'idem :: audit => SinkAgent Int [Int]' (FR-COMP-035 point 6)"), (["hardware"], "was removed in 1.0.52: write each address as a function that gives a number, as in 'fn :: uart0 => Int'"), (["cpu", "op"], "is 'arch ::' from 1.0.52, and from 1.0.53 a variant is written 'on x64' and an instruction 'cpu aesenc', without quotes (ADR-0017)"), (["global"], "was removed in 0.9.18: a program writes explicit parameters, and an agent for state of its own (FR-COMP-009 point 5)"), (["context"], "is not in the language: a program writes explicit parameters (FR-COMP-009 point 5)"), (["shared"], "is not in the language: a program writes explicit parameters, and an agent for state of its own (FR-COMP-009 point 5)")]
+      removed kinds =
+        gone = "was removed in 1.0.54: write the agent as the body of a function without arguments declared with 'idem ::', "
+        agent = (["agent"], gone + "as in 'idem :: audit => SinkAgent Int [Int]' (FR-COMP-035 point 6)")
+        address = "was removed in 1.0.52: write each address as a function that gives a number, as in 'fn :: uart0 => Int'"
+        arch = "is 'arch ::' from 1.0.52, and from 1.0.53 a variant is written 'on x64' and an instruction 'cpu aesenc', "
+        cpu = (["cpu", "op"], arch + "without quotes (ADR-0017)")
+        explicit = "a program writes explicit parameters"
+        own = explicit + ", and an agent for state of its own (FR-COMP-009 point 5)"
+        global = (["global"], "was removed in 0.9.18: " + own)
+        context = (["context"], "is not in the language: " + explicit + " (FR-COMP-009 point 5)")
+        [agent, (["hardware"], address), cpu, global, context, (["shared"], "is not in the language: " + own)]
 
 -- The forms of a row of a block a version took out of the language: the words it starts with, and
 -- what the reader says after them. The row and the block under it are read no further.
 fn :: removed rows => [([String], String)]
-      removed rows =  [(["with", "agent"], "was removed in 1.0.54 with 'agent ::': give the agent to the function that sends to it, as an argument (FR-COMP-035 point 6)")]
+      removed rows =
+        gone = "was removed in 1.0.54 with 'agent ::': "
+        [(["with", "agent"], gone + "give the agent to the function that sends to it, as an argument (FR-COMP-035 point 6)")]
 
 -- What the reader says of the words of a removed kind, nothing for words no version removed.
 fn :: removed said [String] [([String], String)] => Maybe String

@@ -5,6 +5,8 @@ level: functional
 covers: [FR-COMP-016]
 status: automated
 automated_in:
+  - tests/cases/strings/a_number_below_zero_is_of_no_character.ridgun
+  - tests/cases/strings/a_number_that_is_of_no_character_stops_the_run.ridgun
   - tests/cases/literals/numbers.ridgun
   - tests/cases/literals/rg113_decimal_literal_out_of_range_fails.ridgun
   - tests/cases/literals/rg113_hex_literal_over_64_bits_fails.ridgun

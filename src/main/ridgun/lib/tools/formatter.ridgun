@@ -2,7 +2,8 @@
 -- src/main/ridgun/lib/tools/formatter.ridgun
 -- `stable format` (04, what the tools read): the print of S, with the comments put back by span.
 -- It changes spaces and line breaks and nothing else: every word, mark and text keeps the bytes of
--- its span (`front/read/print`). A source that does not read is not formatted: its diagnostics are
+-- its span (`front/read/print`). Which pairs of parentheses change nothing is asked of stage 4 (`front/meaning/parens`), and the text
+-- comes here without them. A source that does not read is not formatted: its diagnostics are
 -- the result, and the caller writes nothing.
 -- @implements FR-TOOL-001, FR-COMP-047
 -- ============================================================

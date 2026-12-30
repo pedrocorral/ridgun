@@ -27,7 +27,7 @@ type Turns = trn_point: Int, trn_repeats: KeyMap Int (), trn_turn: KeyMap Int In
 fn :: turns broken LFn (KeyMap Int Int) => [String]
       turns broken f numbers =
         begun = (int range 0 (lfn_params f) []) fold (acc k => name met numbers acc k) (Turns 0 MapEmpty MapEmpty MapEmpty MapEmpty [])
-        list reverse (trn_faults (turns walked numbers begun (lfn_body f)))
+        (trn_faults (turns walked numbers begun (lfn_body f))) -> list reverse _
 
 fn :: turns walked (KeyMap Int Int) Turns [LStmt] => Turns
       turns walked numbers tu ss =  ss fold (acc s => turn walked numbers acc s) tu
@@ -39,7 +39,9 @@ fn :: turn walked (KeyMap Int Int) Turns LStmt => Turns
         read = (flat ((stmt operands s) map (x => operand slots x))) fold (acc k => name met numbers acc k) here
         set = (stmt sets s) fold (acc k => name met numbers acc k) read
         s ->
-          | Repeat _ body => (turns walked numbers (set with trn_repeats = key map put (trn_repeats set) (trn_point set) ()) body) with trn_repeats = trn_repeats set
+          | Repeat _ body =>
+            within = set with trn_repeats = key map put (trn_repeats set) (trn_point set) ()
+            (turns walked numbers within body) with trn_repeats = trn_repeats set
           | otherwise => (l kids s) fold (acc ss => turns walked numbers acc ss) set
 
 -- Slot k named at the point of the walk: in its own turn, or first of a turn that ends the one of another slot of its number.
@@ -67,7 +69,7 @@ fn :: turn broken Turns Int Int => [String]
 -- Whether a slot was named before the start of a repeat that is still open, and named again in it.
 fn :: carried round Turns Int => Bool
       carried round tu j =  (key map find (trn_first tu) j, key map find (trn_last tu) j) ->
-        | (Some start, Some end) => list any (maybe list (key map at most (trn_repeats tu) end)) (r => (place index r) >= start)
+        | (Some start, Some end) => (maybe list (key map at most (trn_repeats tu) end)) -> list any _ (r => (place index r) >= start)
         | otherwise => False
 
 -- A function with what was found broken in it said before all it does: no generator writes such a statement, so the build stops there.

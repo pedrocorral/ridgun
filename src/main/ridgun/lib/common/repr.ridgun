@@ -10,6 +10,7 @@
 -- back end write these words, and the immediates that test them, by these functions; the runtime of
 -- IR reads them (src/main/runtime/core/value.ll). The codes the runtime routines read for each
 -- operation of one entry are here too (ADR-0032 rule 3).
+-- @implements FR-VM-004
 -- ============================================================
 
 module :: repr
@@ -21,6 +22,31 @@ import common.id
 -- one of the constructors named, or of any of several kinds. `KindUntold`: a type no test tells, which
 -- stage 6 refuses in a union (`members untold`) and layout refuses again.
 type MemberKind = KindInt | KindBool | KindChar | KindText | KindReal | KindCtors [Sym] | KindOf [MemberKind] | KindUntold
+
+-- A kind of number: the word of its type, the bytes of an element of a tensor of it, whether it has a sign, whether it is a real or a whole
+-- number, whether a group of the processor has lanes of it, and whether an element written so in a signature keeps that type instead of `Int`
+-- (FR-COMP-022).
+type NumberKind = nk_word: String, nk_bytes: Int, nk_signed: Bool, nk_real: Bool, nk_lane: Bool, nk_packed: Bool
+
+-- The kinds of number, `Int` first: the one place that says what each is.
+fn :: number kinds => [NumberKind]
+      number kinds =
+        [NumberKind "Int" 8 True False True False] ::
+          [NumberKind "U8" 1 False False True True] ::
+          [NumberKind "U16" 2 False False True True] ::
+          [NumberKind "U32" 4 False False True True] ::
+          [NumberKind "U64" 8 False False True False] ::
+          [NumberKind "I8" 1 True False False False] ::
+          [NumberKind "I16" 2 True False False False] ::
+          [NumberKind "I32" 4 True False False False] ::
+          [NumberKind "I64" 8 True False False False] ::
+          [NumberKind "Usize" 8 False False False False] ::
+          [NumberKind "Real" 8 True True False False] ::
+          [NumberKind "Float" 8 True True False False]
+
+-- The bits of a number of a kind.
+fn :: kind width NumberKind => Int
+      kind width k =  8 * (nk_bytes k)
 
 -- 2^k, k from 0 to 63.
 fn :: word bit Int => Int
@@ -59,6 +85,13 @@ fn :: true word => Int
 fn :: bool word Bool => Int
       bool word True =  true word
       bool word False =  false word
+
+-- The 64 bits of the real a text writes, and the real of 64 bits as the shortest text that reads back as it.
+fn :: bits read String => Int
+      bits read s =  real to bits (str to real s)
+
+fn :: bits written Int => String
+      bits written b =  real to str (real from bits b)
 
 fn :: unit word => Int
       unit word =  0

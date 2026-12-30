@@ -33,7 +33,6 @@ the writer meant.
 | `Reading` | 130 | A path from the first item to a node where the scope sees a symbol: where it ends, the number of words of the name it used, the fills of its holes in the order of the path, the item after it, and the holes at its end no item fills (`unwritten`: a call whose last operands are not written; with no fill, the name given as a value). | 1.1.68.112: `unwritten` |
 | `templates made` | 138 | The templates of the rows given, in their order: the names in every form they are read by, the operators by their own; and the names by their kind and words. Each tree is made at once from all of its templates, the nodes after a node before it, so each is written once, whole: a trie that takes them one after another writes every node a template goes through again for each. | 1.1.68.169 |
 | `row sorted` | 145 | — | 1.1.68.169 |
-| `no templates` | 150 | The templates with their two roots alone. | 1.1.68.71: the root of the operators. |
 | `name entered` | 155 | A symbol with its template, as it is entered. A module is named by a word in front of a name (ADR-0028), and a template of no words names nothing: neither is entered. | 1.1.68.169 |
 | `named in` | 163 | A name by its kind and its words, whatever holes its template has (ADR-0031 rules 4 and 5); the signs of operators are marks, no words of a name. | 1.1.68.148 |
 | `name kind` | 166 | The kind of a name as a word of its key: a type, a field, any other name. | 1.1.68.148 |

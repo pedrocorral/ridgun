@@ -6,6 +6,8 @@
  * L5  an answer waited for until a time in the past, however far, is late at once; one whose time has no end within a word is taken when it comes.
  * L6  a mode is one of the six the requirement names; any other text opens nothing, and the answer says so.
  * L7  the first items of a list put back before the rest are the list itself, one item or a thousand; other items are a list of their own.
+ * L9  a tensor of 2^59 - 1 elements is asked of the system, which has no such block, and one of 2^59 stops for its count; so does the tensor of many side by side,
+ *     also where the bytes of the product are 0 in a word, and none is given a smaller block than its count says.
  * With SHORT, L8: a folder reads as a file that cannot be read, "", and one the system refuses at its second read ends the program (the script gives the runtime the read below).
  * Built with no library and run by run-limits.sh; it ends with the number of the part that fails. */
 typedef long I;
@@ -17,6 +19,7 @@ extern I rg_start(I), rg_range_offered(I, I, I, I), rg_range_ended(I), rg_part_t
 extern I rg_reply_made(void), rg_reply_put(I, I), rg_reply_taken_within(I, I);
 extern I rg_sys_open_mode(I, I), rg_read_file_text(I);
 extern I rg_list_alloc(I, I), rg_list_at(I, I), rg_list_drop(I, I), rg_list_concat(I, I);
+extern I rg_t_new(I, I), rg_t_over(I, I, I, I), rg_data_new(I), rg_interleave(I, I);
 extern void __rg_pal_exit(I);
 enum { YES = 6, FUNCTION = 6, HELD = 1 << 20 };
 #define INT(n) (((n) << 1) | 1)
@@ -84,12 +87,35 @@ static void lists_put_back(void) {
     I n = counts[k], whole = list(0, n + 10), rest = rg_list_drop(whole, INT(n)), again = rg_list_concat(list(0, n), rg_clone(rest)); must(STORE(again) == STORE(whole), 7, "L7 what is put back on a list is copied");
     I other = list(0, n); *(I *)rg_list_at(other, n - 1) = INT(-1); I new = rg_list_concat(other, rg_clone(rest)); must(STORE(new) != STORE(whole) && *(I *)rg_list_at(new, n - 1) == INT(-1) && *(I *)rg_list_at(new, n) == INT(n), 7, "L7 other items are taken for those of the list"); }
 }
+/* Whether a program that does this alone stops with status 1 and one message that ends as said; the first two make a tensor of n elements, the others k of n side by side,
+ * whose heads say n and whose data nothing reads before the count is asked. */
+static I tensors(I n, I k) { static I dims[1]; dims[0] = n; I l = rg_list_alloc(k, k); for (I i = 0; i < k; i++) *(I *)rg_list_at(l, i) = rg_t_over(1, (I)dims, rg_data_new(8), 1); return l; }
+static int stops(I n, I k, I lg, const char *end) {
+  int ends[2]; char got[200]; I read = 0, r, status = 0, len = 0; call(22, (I)ends, 0, 0); I child = call(57, 0, 0, 0);
+  if (child == 0) { call(33, ends[1], 2, 0); if (k == 0) rg_t_new(1, n); else rg_interleave(tensors(n, k), lg); call(231, 0, 0, 0); }
+  call(3, ends[1], 0, 0); while (read < 200 && (r = call(0, ends[0], (I)got + read, 200 - read)) > 0) read += r;
+  call(3, ends[0], 0, 0); __asm__ volatile("mov %4, %%r10; syscall" : "=a"(r) : "a"(61L), "D"(child), "S"(&status), "r"(0L), "d"(0L) : "rcx", "r10", "r11", "memory");
+  while (end[len]) len++;
+  if ((status & 0xffff) != 1 << 8 || read < len) return 0;
+  for (I i = 0; i < len; i++) if (got[read - len + i] != end[i]) return 0;
+  return 1;
+}
+#define MOST ((I)1 << 59)
+static const char far[] = " bytes or more asked for in one block: no address reaches so far\n", over[] = "runtime error: a tensor of more elements than a machine has memory to hold\n";
+static void counts_of_elements(void) {
+  must(stops(MOST - 1, 0, 0, far), 9, "L9 a tensor of one element under the limit is not asked of the system");
+  must(stops(MOST, 0, 0, over) && stops(MOST * 4, 0, 0, over) && stops(-1, 0, 0, over), 9, "L9 a tensor at the limit, or whose bytes are 0 in a word, is not refused for its count");
+  for (I lg = 0; lg < 4; lg++) {
+    must(stops(MOST / 64, 64, lg, over), 9, "L9 tensors side by side that are at the limit are not refused for their count");
+    must(stops(MOST / 2, 64, lg, over), 9, "L9 tensors side by side whose bytes are 0 in a word are not refused for their count"); }
+  must(stops(MOST / 64 - 1, 64, 3, far), 9, "L9 tensors side by side under the limit are not asked of the system");
+}
 /* PARTS says which run, a bit for each from L1 and L2 on: all, but where the script is asked to show one alone */
 #ifndef PARTS
-#define PARTS 63
+#define PARTS 127
 #endif
 I rg_program_main(void) {
-  static void (*const parts[])(void) = {limits_of_threads, nested_limits, limits_past, answers_awaited, files_opened, lists_put_back};
-  for (I k = 0; k < 6; k++) if (PARTS >> k & 1) parts[k]();
-  rg_work_settle(); say("ok    a limit is its thread's, nests without a bound and is never taken for none; a mode is one of six; what is put back on a list is the list\n"); __rg_pal_exit(0); return 0; }
+  static void (*const parts[])(void) = {limits_of_threads, nested_limits, limits_past, answers_awaited, files_opened, lists_put_back, counts_of_elements};
+  for (I k = 0; k < 7; k++) if (PARTS >> k & 1) parts[k]();
+  rg_work_settle(); say("ok    a limit is its thread's, nests without a bound and is never taken for none; a mode is one of six; what is put back on a list is the list; a tensor of a count past the limit is refused\n"); __rg_pal_exit(0); return 0; }
 #endif

@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-031]
 status: automated
 automated_in:
+  - tests/cases/tensors/words_read_with_no_step_and_a_count_past_any_memory_stop_the_run.ridgun
   - src/test/ridgun/test operator matrix.ridgun
   - tests/cases/perf/element_writes_in_place_cost_no_more_than_new_names.ridgun
   - tests/cases/tensors/a_total_is_a_number_after_its_loop.ridgun

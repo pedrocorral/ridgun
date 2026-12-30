@@ -27,7 +27,12 @@ fn :: loop of round [MAtom] Scalars => Maybe (MLoop, [RunAsk])
         used = (sc_used sc) fold (acc r => region used regions acc r) (Some [])
         outs = all given ((sc_writes sc) map (w => out of round regions w))
         (used, outs) ->
-          | (Some rs, Some os) and n > 0 and list every rs (u => list len (gone counts (rs_ways u) (rs_parts u)) == n) => Some (MLoop space (int range 0 (list len space) []) (sc_steps sc) os, (((rs fold (acc u => acc :: (counts asked along u)) []) :: ((sc_writes sc) fold (acc w => acc :: (rows asked regions space w)) [])) map (ab => AskOrder OrderEq (first of pair ab) (second of pair ab))) :: (flat (os map (o => write asks (list len space) (sc_steps sc) o))))
+          | (Some rs, Some os) and n > 0 and list every rs (u => list len (gone counts (rs_ways u) (rs_parts u)) == n) =>
+            own = rs fold (acc u => acc :: (counts asked along u)) []
+            others = (sc_writes sc) fold (acc w => acc :: (rows asked regions space w)) []
+            equal = (own :: others) map (ab => AskOrder OrderEq (first of pair ab) (second of pair ab))
+            writes = flat (os map (o => write asks (list len space) (sc_steps sc) o))
+            Some (MLoop space (int range 0 (list len space) []) (sc_steps sc) os, equal :: writes)
           | otherwise => Nothing
 
 fn :: region used (KeyMap MPlace RegionSeen) (Maybe [RegionSeen]) MPlace => Maybe [RegionSeen]
@@ -116,7 +121,10 @@ fn :: scalar part Scalars MBody => Maybe (Scalars, Ending, [LoopArg])
           | Some (x, u) and word held t => scalar part (value bound sc q x u) rest
           | Some _ => Nothing
           | Nothing => Nothing
-        | Let q t (RegionMade el ws True tt xs) rest and list every ([tt] :: xs) (x => same atom (sc_view sc) x) => scalar part ((sc with sc_view = (sc_view sc) with rv_regions = put at place (rv_regions (sc_view sc)) q (RegionSeen el ws tt xs)) with sc_made = (sc_made sc) :: [(q, t, RegionMade el ws True tt xs)]) rest
+        | Let q t (RegionMade el ws True tt xs) rest and list every ([tt] :: xs) (x => same atom (sc_view sc) x) =>
+          view = sc_view sc
+          seen = view with rv_regions = put at place (rv_regions view) q (RegionSeen el ws tt xs)
+          scalar part (sc with sc_view = seen, sc_made = (sc_made sc) :: [(q, t, RegionMade el ws True tt xs)]) rest
         | Let q t (Shape (AxisSize j) a) rest => (size said sc q t j a) ->
           | Some sn => scalar part sn rest
           | Nothing => Nothing
@@ -137,8 +145,8 @@ fn :: scalar part Scalars MBody => Maybe (Scalars, Ending, [LoopArg])
           | Some (sr, e, vs) => Some (sr, e, vs)
           | Nothing => Nothing
         | Switch x cases dflt => switch chosen sc x cases dflt
-        | TailCall (Declared m) _ and m == rv_self (sc_view sc) => Some (sc, EndsSelf, [])
-        | TailCall _ _ => Nothing
+        | TailCall (MCall (Declared m) _ _) and m == rv_self (sc_view sc) => Some (sc, EndsSelf, [])
+        | TailCall _ => Nothing
         | Stop _ => Nothing
 
 -- Whether an atom of a region (its tensor, a first place, a count) is the same in every round: a
@@ -150,6 +158,10 @@ fn :: same atom RoundView MAtom => Bool
         | Var q => list contains (rv_same v) q
         | Num _ => True
         | otherwise => False
+
+-- Whether a statement before made the region r.
+fn :: region seen Scalars MPlace => Bool
+      region seen sc r =  (found at place (rv_regions (sc_view sc)) r) != Nothing
 
 -- A row of a round on its regions or its counter: the element of a region read at the counter, a
 -- step (its place the one of the region, by its ways; a word, as an element of a whole number kind
@@ -165,12 +177,16 @@ fn :: round row Scalars MPlace Int [MAtom] => Maybe Scalars
             | otherwise => Nothing
           | Nothing => Nothing
         | (Some RegionWritten, ((Var r):(Var c):v:[])) and c == rv_counter (sc_view sc) => (found at place (rv_regions (sc_view sc)) r, scalar arg sc v) ->
-          | (Some rs, Some (x, u)) and word held u and (region place rs []) != Nothing and word kind (rs_kind rs) => Some ((sc with sc_used = (sc_used sc) :: [r]) with sc_writes = (sc_writes sc) :: [RoundWrite r x []])
+          | (Some rs, Some (x, u)) and word held u and (region place rs []) != Nothing and word kind (rs_kind rs) =>
+            Some (sc with sc_used = (sc_used sc) :: [r], sc_writes = (sc_writes sc) :: [RoundWrite r x []])
           | otherwise => Nothing
-        | (Some RegionPartRead, ((Var r):(Var c):[])) and c == rv_counter (sc_view sc) and (found at place (rv_regions (sc_view sc)) r) != Nothing => Some ((sc with sc_used = (sc_used sc) :: [r]) with sc_rows = put at place (sc_rows sc) q (RowOfRegion r))
-        | (Some RegionPartWritten, ((Var r):(Var c):(Var v):[])) and c == rv_counter (sc_view sc) => (found at place (rv_regions (sc_view sc)) r, found at place (sc_rows sc) v) ->
-          | (Some rs, Some (RowMade x el ps)) and el == (rs_kind rs) => Some ((sc with sc_used = (sc_used sc) :: [r]) with sc_writes = (sc_writes sc) :: [RoundWrite r x ps])
-          | otherwise => Nothing
+        | (Some RegionPartRead, ((Var r):(Var c):[])) and c == rv_counter (sc_view sc) and region seen sc r =>
+          Some (sc with sc_used = (sc_used sc) :: [r], sc_rows = put at place (sc_rows sc) q (RowOfRegion r))
+        | (Some RegionPartWritten, ((Var r):(Var c):(Var v):[])) and c == rv_counter (sc_view sc) =>
+          (found at place (rv_regions (sc_view sc)) r, found at place (sc_rows sc) v) ->
+            | (Some rs, Some (RowMade x el ps)) and el == (rs_kind rs) =>
+              Some (sc with sc_used = (sc_used sc) :: [r], sc_writes = (sc_writes sc) :: [RoundWrite r x ps])
+            | otherwise => Nothing
         | otherwise => (row scalar k, xs) ->
           | (Some SAdd, ((Var c):(Num 1):[])) and c == rv_counter (sc_view sc) => Some sc
           | otherwise => Nothing
@@ -235,9 +251,11 @@ fn :: steps joined Scalars MPlace MLoop => Maybe Scalars
         sizes = all given ((loop_space lp) map (a => number staying sc a))
         steps = all given ((loop_steps lp) map (st => step moved sc (list len (loop_space lp)) off st))
         (loop_outs lp, sizes, steps) ->
-          | (((LoopOut (MOut Fresh at Nothing) el x):[]), Some zs, Some sts) and (sc_inner sc) == [] and zs != [] and lies plain el => (arg moved sc off x, axes held sc n (list len zs) at) ->
-            | (Some y, Some ps) => Some (((sc with sc_steps = (sc_steps sc) :: sts) with sc_inner = zs) with sc_rows = put at place (sc_rows sc) q (RowMade y el ps))
-            | otherwise => Nothing
+          | (((LoopOut (MOut Fresh at Nothing) el x):[]), Some zs, Some sts) and (sc_inner sc) == [] and zs != [] and lies plain el =>
+            (arg moved sc off x, axes held sc n (list len zs) at) ->
+              | (Some y, Some ps) =>
+                Some (sc with sc_steps = (sc_steps sc) :: sts, sc_inner = zs, sc_rows = put at place (sc_rows sc) q (RowMade y el ps))
+              | otherwise => Nothing
           | otherwise => Nothing
 
 -- The axes of a place in a space of m: every index in its order at the element; a place at a value is on none.
@@ -333,7 +351,9 @@ fn :: size said Scalars MPlace MType AxisAsked MAtom => Maybe Scalars
             | Nothing => Nothing
           | Nothing => Nothing
         | (Some _, _) => Nothing
-        | (Nothing, _) and same atom (sc_view sc) a => Some (value bound (sc with sc_made = (sc_made sc) :: [(q, t, Shape (AxisSize j) a)]) q (ArgAtom (Var q)) WordInt)
+        | (Nothing, _) and same atom (sc_view sc) a =>
+          asked = sc with sc_made = (sc_made sc) :: [(q, t, Shape (AxisSize j) a)]
+          Some (value bound asked q (ArgAtom (Var q)) WordInt)
         | (Nothing, _) => Nothing
 
 -- What an operand is for a loop, with its type: one of the values known as scalars, or a whole number; nothing for the rest.
@@ -368,8 +388,9 @@ fn :: arg type (LoopArg, MType) => MType
 -- and reads its operands as words of 64 bits (`word row`).
 fn :: stepped Scalars MPlace MType Int [MAtom] => Maybe Scalars
       stepped sc q t k xs =  (row scalar k, scalar args sc xs) ->
-        | (Some o, Some ys) and word held t and list every ys (y => word row o (arg type y)) => (step added sc (StepOp o (whole kind) (ys map (y => arg of y)))) ->
-          | (sn, x) => Some (value bound sn q x t)
+        | (Some o, Some ys) and word held t and list every ys (y => word row o (arg type y)) =>
+          (step added sc (StepOp o (whole kind) (ys map (y => arg of y)))) ->
+            | (sn, x) => Some (value bound sn q x t)
         | (Some _, Some _) => Nothing
         | (Some _, Nothing) => Nothing
         | (Nothing, Some _) => Nothing
@@ -427,16 +448,9 @@ fn :: params bound Scalars [(MPlace, MType)] [LoopArg] => Maybe Scalars
         | list len ps != list len vs => Nothing
         | otherwise => (zipped ps vs) fold (acc pv => param bound acc pv) (Some sc)
 
--- A parameter of a join bound to the value an arm gives it. Every value a part binds is a word (a
--- step, an element of a region of whole numbers, a number), so a parameter held as a value or as a word of any type,
--- which an element of the kind a copy for kinds put in place still is in the types of the function it
--- copies (16 R17), or as a counted value is that word: an Int.
+-- A parameter of a join bound to the value an arm gives it, which is a word as every value a part binds is.
 fn :: param bound (Maybe Scalars) ((MPlace, MType), LoopArg) => Maybe Scalars
       param bound acc ((q, t), x) =  (acc, t) ->
-        | (Some sc, Counted) => Some (value bound sc q x WordInt)
-        | (Some sc, OwnBlock) => Some (value bound sc q x WordInt)
-        | (Some sc, AnyValue) => Some (value bound sc q x WordInt)
-        | (Some sc, PlainWord) => Some (value bound sc q x WordInt)
         | (Some sc, _) and word held t => Some (value bound sc q x t)
         | (Some _, _) => Nothing
         | (Nothing, _) => Nothing
@@ -503,7 +517,9 @@ fn :: truth word Bool => Int
 fn :: arm chosen LoopArg (Maybe (Scalars, Ending, [LoopArg])) (Int, MBody) => Maybe (Scalars, Ending, [LoopArg])
       arm chosen v acc (k, body) =  acc ->
         | Some (sc, e, later) => (scalar part sc body) ->
-          | Some (sa, ea, now) and ea == e and list len now == list len later => Some (values chosen (step added sa (StepOp (SOrder OrderEq) (whole kind) [v, ArgAtom (Num k)])) e now later)
+          | Some (sa, ea, now) and ea == e and list len now == list len later =>
+            equal = StepOp (SOrder OrderEq) (whole kind) [v, ArgAtom (Num k)]
+            Some (values chosen (step added sa equal) e now later)
           | Some _ => Nothing
           | Nothing => Nothing
         | Nothing => Nothing
@@ -526,7 +542,9 @@ fn :: value chosen LoopArg (Scalars, Ending, [LoopArg]) (LoopArg, LoopArg) => Sc
 -- none when there is no region, or one goes along none, or along more axes or fewer.
 fn :: axes alike [(MPlace, RegionSeen)] => Maybe ([MAtom], [(MAtom, MAtom)])
       axes alike regions =  (regions map (qr => gone counts (rs_ways (second of pair qr)) (rs_parts (second of pair qr)))) ->
-        | (ks:more) and ks != [] and list every more (js => list len js == list len ks) => Some (ks, more fold (acc js => acc :: ((zipped ks js) filter (ab => (first of pair ab) != (second of pair ab)))) [])
+        | (ks:more) and ks != [] and list every more (js => list len js == list len ks) =>
+          others = (js => (zipped ks js) filter (ab => (first of pair ab) != (second of pair ab)))
+          Some (ks, more fold (acc js => acc :: (others js)) [])
         | otherwise => Nothing
 
 -- What a round has in view with counter c, along one axis, with no region yet.

@@ -57,12 +57,17 @@ fn :: file header Processor Image Int => [Int]
       file header c img table =
         ident = [0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         places = (little bytes (img_entry img) 8) :: (little bytes 64 8) :: (little bytes table 8) :: (little bytes 0 4)
-        sizes = (little bytes 64 2) :: (little bytes 56 2) :: (little bytes ((list len (img_parts img)) + 1) 2) :: (little bytes section row 2) :: (little bytes (list len file sections) 2) :: (little bytes (section number FileTitles) 2)
+        heads = (little bytes 64 2) :: (little bytes 56 2) :: (little bytes ((list len (img_parts img)) + 1) 2)
+        rows = (little bytes section row 2) :: (little bytes (list len file sections) 2)
+        sizes = heads :: rows :: (little bytes (section number FileTitles) 2)
         ident :: (little bytes 2 2) :: (little bytes (machine number c) 2) :: (little bytes 1 4) :: places :: sizes
 
 -- The header of a part that is loaded (1).
 fn :: part header Int Image ImagePart => [Int]
-      part header page img p =  (little bytes 1 4) :: (little bytes (part rights (ip_part p)) 4) :: (little bytes ((ip_at p) - (img_load img)) 8) :: (little bytes (ip_at p) 8) :: (little bytes (ip_at p) 8) :: (little bytes (ip_bytes p) 8) :: (little bytes (ip_memory p) 8) :: (little bytes page 8)
+      part header page img p =
+        kind = (little bytes 1 4) :: (little bytes (part rights (ip_part p)) 4) :: (little bytes ((ip_at p) - (img_load img)) 8)
+        places = (little bytes (ip_at p) 8) :: (little bytes (ip_at p) 8)
+        kind :: places :: (little bytes (ip_bytes p) 8) :: (little bytes (ip_memory p) 8) :: (little bytes page 8)
 
 -- The header that says the rights of the stack (PT_GNU_STACK); without it the system may make a
 -- stack that is run.
@@ -115,7 +120,8 @@ fn :: section row => Int
 fn :: section header Int FileSection => [Int]
       section header title s =
         held = (little bytes (fse_flags s) 8) :: (little bytes (fse_at s) 8) :: (little bytes (fse_from s) 8) :: (little bytes (fse_size s) 8)
-        (little bytes title 4) :: (little bytes (fse_type s) 4) :: held :: (little bytes (fse_link s) 4) :: (little bytes (fse_info s) 4) :: (little bytes (fse_align s) 8) :: (little bytes (fse_row s) 8)
+        head = (little bytes title 4) :: (little bytes (fse_type s) 4) :: held :: (little bytes (fse_link s) 4)
+        head :: (little bytes (fse_info s) 4) :: (little bytes (fse_align s) 8) :: (little bytes (fse_row s) 8)
 
 -- The sections of the parts of an image, the first the one of none: the code after the headers of the file, what is only read, the data
 -- the file holds, the zeros after them. One the image has none of takes no bytes.
@@ -127,7 +133,9 @@ fn :: loaded sections Image => [FileSection]
         data = part held img DataPart
         ran = part section img ((alloc flag) or (exec flag)) (ImagePart CodePart ((ip_at code) + (img_head img)) ((ip_bytes code) - (img_head img)) 0)
         zeros = (part section img ((alloc flag) or (write flag)) data) with fse_type = nobits type
-        [none, ran, part section img (alloc flag) fixed, part section img ((alloc flag) or (write flag)) data, (zeros with fse_at = (ip_at data) + (ip_bytes data)) with fse_size = (ip_memory data) - (ip_bytes data)]
+        wide = part section img ((alloc flag) or (write flag)) data
+        rest = zeros with fse_at = (ip_at data) + (ip_bytes data), fse_size = (ip_memory data) - (ip_bytes data)
+        [none, ran, part section img (alloc flag) fixed, wide, rest]
 
 fn :: part held Image LoadPart => ImagePart
       part held img kind =  ((img_parts img) filter (p => (ip_part p) == kind)) ->
@@ -171,7 +179,9 @@ fn :: name rows [ImageName] [Int] => Bytes
 fn :: rows put Bytes Int [(Int, ImageName)] => ()
       rows put _ _ [] =  ()
       rows put all at ((text, n):rest) =
-        numbers put all at ((little bytes text 4) :: [name mark n, 0] :: (little bytes (section number (section of kind (imn_kind n))) 2) :: (little bytes (imn_at n) 8) :: (little bytes (imn_size n) 8))
+        held = (section number (section of kind (imn_kind n))) -> little bytes _ 2
+        row = (little bytes text 4) :: [name mark n, 0] :: held :: (little bytes (imn_at n) 8) :: (little bytes (imn_size n) 8)
+        numbers put all at row
         rows put all (at + name row) rest
 
 -- What a row says of a name: a function (2) or data (1), and in the high half whether every object may refer to it (1).

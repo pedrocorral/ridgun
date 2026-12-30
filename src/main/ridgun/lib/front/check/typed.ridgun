@@ -110,12 +110,14 @@ type RowsAsked = ra_unread: (Sym => Bool), ra_string: Type, ra_scalar: (Sym => M
 -- ── T written from the answer (11 §6, `written node`) ──
 -- The function of T with what solving said and what the verifier finds: each node of N with its type,
 -- the symbol chosen with its instantiation, and around it the conversions the answer has for it.
-fn :: t written Solve RowsAsked (KeyMap Int Algebra) NFn Bool => Out Diag TFn
+fn :: t written Solve RowsAsked (KeyMap Int Algebra) (NFn Int) Bool => Out Diag TFn
       t written s sc al f broken =
         body = written node s sc al (nfn_body f)
         lts = (int range 0 (nfn_locals f) []) fold (acc l => key map put acc l (resolved s (local type (Local l)))) MapEmpty
         tf = TFn (nfn_sym f) (nfn_params f) body (nfn_locals f) lts (nfn_places f)
-        faults ((all said s) :: (verify t sc tf (((all said s) map (d => diag_span d)) :: (read in error tf) :: (signature said (broken or (uses broken s)) (nx_at (nfn_body f)))))) tf
+        places = (signature said (broken or (uses broken s)) (nx_at (nfn_body f)))
+        said = ((all said s) map (d => diag_span d)) :: (read in error tf) :: places
+        faults ((all said s) :: (verify t sc tf said)) tf
 
 -- A function that uses a declaration whose signature holds the type of an error rests on what was
 -- said where that signature is written.
@@ -130,11 +132,11 @@ fn :: signature said Bool Span => [Span]
       signature said True at =  [at]
       signature said False _ =  []
 
-fn :: written node Solve RowsAsked (KeyMap Int Algebra) NExpr => TExpr
+fn :: written node Solve RowsAsked (KeyMap Int Algebra) (NExpr Int) => TExpr
       written node s sc al n =
         p = At (nx_id n) 0
         kind = written kind s sc al n
-        converted s p (each wrapped sc (TExpr (nx_at n) (nx_id n) (resolved s (node type n)) kind))
+        (each wrapped sc (TExpr (nx_at n) (nx_id n) (resolved s (node type n)) kind)) -> converted s p _
 
 -- ── Element-wise expressions (06, loops; FR-COMP-031) ──
 -- A node is an element-wise expression when it is an operation of the table of scalar operations
@@ -154,15 +156,22 @@ fn :: each wrapped RowsAsked TExpr => TExpr
         | Some body => eached e (TExpr (tx_at e) (tx_id e) (tx_ty e) body)
         | Nothing => e
 
+-- Whether some argument goes over the elements of a tensor, and every one is one value or goes over them.
+fn :: goes each [TExpr] => Bool
+      goes each args =  (list any args (a => goes over a)) and (list every args (a => one or each a))
+
 -- An operation between whole tensors read as one on their elements, the operands opened; none where it is not one.
 fn :: each body RowsAsked TExpr => Maybe TKind
       each body sc e =  (tx_is e) ->
-        | TECall s inst args and is tensor type (tx_ty e) and ((ra_scalar sc) s) != Nothing and list any args (a => goes over a) and list every args (a => one or each a) => Some (TECall s inst (args map (a => opened each a)))
+        | TECall s inst args and is tensor type (tx_ty e) and ((ra_scalar sc) s) != Nothing and goes each args =>
+          Some (TECall s inst (args map (a => opened each a)))
         | TEWidth x and goes over x => Some (TEWidth (opened each x))
         | TERead t ((TAxisAt i):[]) u and goes over i => Some (TERead t [TAxisAt (opened each i)] u)
         | TEWrite t axes v and (letters written axes) != Nothing and one or each v and one space e => Some (TEWrite t axes (opened each v))
         | TEWrite t axes v and goes diagonal axes => (letters written axes) ->
-          | Some ls => Some (TEWrite t axes (TExpr (tx_at v) (tx_id v) (tx_ty v) (TERead v (ls map (l => TAxisKept (RunsAs l) Nothing)) Outside)))
+          | Some ls =>
+            row = TERead v (ls map (l => TAxisKept (RunsAs l) Nothing)) Outside
+            Some (TEWrite t axes (TExpr (tx_at v) (tx_id v) (tx_ty v) row))
           | Nothing => Nothing
         | TEWrite t ((TAxisAt i):[]) v and goes over i and one or each v and one space e => Some (TEWrite t [TAxisAt (opened each i)] (opened each v))
         | TECall _ _ _ => Nothing
@@ -251,7 +260,9 @@ fn :: letters longest TExpr => [Int]
 
 -- The letters of the reads of a body that are none of the space it goes over, each once.
 fn :: letters beside [Int] TExpr => [Int]
-      letters beside space body =  numbers once (flat ((leaf letters body) map (ls => ls filter (l => not (letters fit space [l])))))
+      letters beside space body =
+        others = (leaf letters body) map (ls => ls filter (l => not (letters fit space [l])))
+        numbers once (flat others)
 
 -- The letters of a read are letters of the space, in any order: one rule of indices for the
 -- element-wise expression, the product and the transpose (FR-COMP-010 point 2), a read at axes of
@@ -441,7 +452,7 @@ fn :: whole function Type => Type
       whole function t =  t
 
 -- The kind of a typed expression from that of N, with what the solver found for its unknowns.
-fn :: written kind Solve RowsAsked (KeyMap Int Algebra) NExpr => TKind
+fn :: written kind Solve RowsAsked (KeyMap Int Algebra) (NExpr Int) => TKind
       written kind s sc al n =
         p = At (nx_id n) 0
         tops = top pats n
@@ -468,7 +479,9 @@ fn :: written kind Solve RowsAsked (KeyMap Int Algebra) NExpr => TKind
           | NList es => TEList (es map (e => written node s sc al e))
           | NUpdate r fields =>
             values = fields map (f => written node s sc al (nfield_value f))
-            (all given ((with places fields) map (jf => field chosen s (Within (nx_id n) ((place index jf) + 1) 0) (nfield_ref (place item jf))))) ->
+            slot = (jf => Within (nx_id n) ((place index jf) + 1) 0)
+            picks = (with places fields) map (jf => field chosen s (slot jf) (nfield_ref (place item jf)))
+            (all given picks) ->
               | Some syms => TEUpdate (written node s sc al r) ((zipped syms values) map (fv => TField (first of pair fv) (second of pair fv)))
               | Nothing => TEError ([written node s sc al r] :: values)
           | NFieldOf r fr => (field chosen s p fr) ->
@@ -496,17 +509,17 @@ fn :: written kind Solve RowsAsked (KeyMap Int Algebra) NExpr => TKind
 
 -- A value bound to a pattern. A statement the types decide that names no value (`NDone`) binds none:
 -- what it does is done before the rest.
-fn :: let written TPat (Maybe NExpr) (NExpr => TExpr) NExpr NExpr => TKind
+fn :: let written TPat (Maybe (NExpr Int)) ((NExpr Int) => TExpr) (NExpr Int) (NExpr Int) => TKind
       let written _ (Some e) t _ rest =  TEThen (t e) (t rest)
       let written tp Nothing t v rest =  TELet tp (t v) (t rest)
 
-fn :: done in Solve NExpr => Maybe NExpr
+fn :: done in Solve (NExpr Int) => Maybe (NExpr Int)
       done in s v =  (nx_is (kept node s v)) ->
         | NDone e => Some e
         | otherwise => Nothing
 
 -- The node the types kept: the meaning chosen, or the node itself when it has one.
-fn :: kept node Solve NExpr => NExpr
+fn :: kept node Solve (NExpr Int) => NExpr Int
       kept node s n =  (nx_is n) ->
         | NByType _ _ x y => (meta find (sv_meant s) (At (nx_id n) 0)) ->
           | Some True => kept node s (mg_node x)
@@ -555,14 +568,14 @@ fn :: field chosen Solve Meta FieldRef => Maybe Sym
         | (Nothing, FieldOne f) => Some f
         | (Nothing, FieldAmong _) => Nothing
 
-fn :: written axis Solve RowsAsked (KeyMap Int Algebra) NAxis => TAxis
+fn :: written axis Solve RowsAsked (KeyMap Int Algebra) (NAxis Int) => TAxis
       written axis s sc al (AxisAt e) =  TAxisAt (written node s sc al e)
       written axis s sc al (AxisKept l (Some r)) =  TAxisKept l (Some (TRange (written node s sc al (range_from r)) (written node s sc al (range_to r))))
       written axis _ _ _ (AxisKept l Nothing) =  TAxisKept l Nothing
       written axis s sc al (AxisNamed lt e) =  TAxisNamed lt (written node s sc al e)
 
 -- The arms of a match, the patterns of their ways side by side in the numbering of the node.
-fn :: written arms Solve RowsAsked (KeyMap Int Algebra) Int Int [NArm] [(Int, NPat)] [TArm] => [TArm]
+fn :: written arms Solve RowsAsked (KeyMap Int Algebra) Int Int [NArm Int] [(Int, NPat)] [TArm] => [TArm]
       written arms _ _ _ _ _ [] _ acc =  list reverse acc
       written arms s sc al n k (a:arms) tops acc =
         ways, left = written ways s sc n (narm_ways a) tops []
@@ -576,11 +589,11 @@ fn :: written ways Solve RowsAsked Int [[NPat]] [(Int, NPat)] [[TPat]] => [[TPat
         k = list len ps
         written ways s sc n others (list drop tops k) ([(list take tops k) map (kp => written pat s sc n kp)] :: acc)
 
-fn :: maybe written Solve RowsAsked (KeyMap Int Algebra) (Maybe NExpr) => Maybe TExpr
+fn :: maybe written Solve RowsAsked (KeyMap Int Algebra) (Maybe (NExpr Int)) => Maybe TExpr
       maybe written s sc al (Some e) =  Some (written node s sc al e)
       maybe written _ _ _ Nothing =  Nothing
 
-fn :: written binds Solve RowsAsked (KeyMap Int Algebra) Int [NBind] [(Int, NPat)] [TBind] => [TBind]
+fn :: written binds Solve RowsAsked (KeyMap Int Algebra) Int [NBind Int] [(Int, NPat)] [TBind] => [TBind]
       written binds s sc al n (b:bs) (t:ts) acc =  written binds s sc al n bs ts ([TBind (written pat s sc n t) (written node s sc al (nbind_value b))] :: acc)
       written binds _ _ _ _ _ _ acc =  list reverse acc
 
@@ -693,6 +706,22 @@ fn :: type held TFn TExpr => Type
 fn :: t sites TExpr (TExpr => [A]) => [A]
       t sites e pick =  gathered [e] (x => t kids x) pick
 
+-- Whether a node of a tree of T is one asked for.
+fn :: any site TExpr (TExpr => Bool) => Bool
+      any site e asked =  any under [e] (x => t kids x) asked
+
+-- The number of a `||` line: that of the node of its value.
+fn :: line number TBind => Int
+      line number b =  tx_id (tbind_value b)
+
+-- The lines of a group, each with the locals bound in the code it serves.
+fn :: lines served TExpr => [(TBind, KeyMap Int ())]
+      lines served e =  (tx_is e) ->
+        | TEPar binds rest =>
+          inner = numbers set (bound in rest)
+          binds map (b => (b, inner))
+        | otherwise => []
+
 fn :: flat arms [TArm] [TExpr] => [TExpr]
       flat arms [] acc =  list reverse acc
       flat arms ((TArm _ (Some c) r):arms) acc =  flat arms arms ([r, c] :: acc)
@@ -768,7 +797,7 @@ fn :: p kids TPat => [TPat]
 fn :: printed t SymNames TFn => String
       printed t name f =
         ps = str join ((tfn_params f) map (l => local text name f l)) " "
-        str join (list reverse (tn name (tfn_body f) [") = ", ps, "fn {sym spelled name (tfn_sym f)} ("])) ""
+        (list reverse (tn name (tfn_body f) [") = ", ps, "fn {sym spelled name (tfn_sym f)} ("])) -> str join _ ""
 
 fn :: local text SymNames TFn Local => String
       local text name f (Local l) =  "l{l}: {type as text (numbered name) (local type of f l)}"
@@ -965,7 +994,9 @@ fn :: has error pat TPat => Bool
         | otherwise => list any (p kids p) (q => has error pat q)
 
 fn :: verify t RowsAsked TFn [Span] => [Diag]
-      verify t sc f places =  t sites (tfn_body f) (e => (read faults sc e) :: (untyped local f e) :: (node faults places e) :: (p sites (t pats e) (q => pat faults places q)))
+      verify t sc f places =
+        pats = (e => p sites (t pats e) (q => pat faults places q))
+        t sites (tfn_body f) (e => (read faults sc e) :: (untyped local f e) :: (node faults places e) :: (pats e))
 
 -- A local read or set that the function gives no type.
 fn :: untyped local TFn TExpr => [Diag]
@@ -1246,7 +1277,7 @@ fn :: callee written Rows (Maybe Sym) Decl => String
         name = str join (slot words (decl_words d) []) " "
         | k == (Some (decl_module d)) => name
         | otherwise => (decl at r (decl_module d)) ->
-          | Some m => module dotted (str join (slot words (decl_words m) []) " ") name
+          | Some m => (str join (slot words (decl_words m) []) " ") -> module dotted _ name
           | Nothing => name
 
 -- A name after the name of its module; the module of the registry and of the prelude has none.

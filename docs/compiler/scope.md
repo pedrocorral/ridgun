@@ -15,8 +15,8 @@ Stage 3c of 04, the scopes (1.1.68.67, 08 step 2d, TASK-0189): the tiers of ADR-
 | `put` | 77 | One scope into the map by its section. |  |
 | `sections in order` | 81 | The sections, each with its number, in the order they were made. |  |
 | `sections from` | 84 | The sections from n on. |  |
-| `place word` | 92 | An import by the place of its item: its file and its first byte. |  |
 | `imports by place` | 95 | The imports of every file as 3a found them, by the place of their item. |  |
+| `written imports` | 96 | — | |
 | `numbers by path` | 98 | The number of each file by its path. |  |
 | `file modules` | 103 | The module of each file: that of its first `module ::` line, else the module it starts in (ADR-0036 point 3). |  |
 | `file module put` | 107 | The module a file has so far, and whether a `module ::` line gave it. |  |

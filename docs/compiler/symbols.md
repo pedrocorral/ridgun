@@ -20,7 +20,7 @@ Stage 10, the names of the output file (07): the symbol of each name of L (`rg_p
 | `entry conv` | 83 | The rule entry e is called by, as its row says. |
 | `conv left by` | 87 | The rule of a call by what it leaves: one the run ends in keeps nothing for anybody. |
 | `pool item data` | 96 | An entry of the pool as data: its count of holders (never let go), then its block. |
-| `pool data` | 109 | The data of the pool. |
-| `data size` | 112 | The bytes of an entry of the pool. |
+| `pool data` | 111 | The data of the pool. |
+| `data size` | 114 | The bytes of an entry of the pool. |
 
 When you change a function, change its row.

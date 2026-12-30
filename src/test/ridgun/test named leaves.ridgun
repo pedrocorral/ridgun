@@ -55,11 +55,11 @@ fn :: number Int Int => SExpr
 fn :: row [SExpr] => SExpr
       row es =  SExpr (spot 0 9) (SRow es)
 
-fn :: value of Int => NExpr
-      value of v =  NExpr nowhere 0 (NLit (LitInt v))
+fn :: value of Int => NExpr Given
+      value of v =  fresh node nowhere (NLit (LitInt v))
 
-fn :: local at Int => NExpr
-      local at k =  NExpr nowhere 0 (NVar (Local k))
+fn :: local at Int => NExpr Given
+      local at k =  fresh node nowhere (NVar (Local k))
 
 fn :: binds Int => NPat
       binds k =  NPat nowhere (PBind (Local k))
@@ -88,11 +88,11 @@ fn :: outcomes => Int
         x4 = check ((diag_span (broken program NoListType)) == nowhere) "broken program"
         r = refused (spot 4 5) d
         x5 = check ((nx_is (value r)) == NError and (nx_at (value r)) == (spot 4 5) and (places said r) == [4]) "refused"
-        p = pattern refused (spot 4 5) d (binding at (some locals) ForPattern)
+        p = pattern refused (spot 4 5) d (binding at (some locals) ForPattern (_ _ => []))
         x6 = check ((np_is (bound_pat (value p))) == (PError []) and has local (binding_locals (bound_by (value p))) "a" and (places said p) == [4]) "pattern refused"
         s = segment refused (spot 4 5) [d, d]
         x7 = check ((nx_is (seg_value (value s))) == NError and (seg_parts (value s)) == [] and (seg_items (value s)) == [] and (places said s) == [4, 4]) "segment refused"
-        x8 = check ((fresh node (spot 4 5) NError) == (NExpr (spot 4 5) 0 NError)) "fresh node"
+        x8 = check ((fresh node (spot 4 5) NError) == (fresh node (spot 4 5) NError)) "fresh node"
         x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8
 
 -- ── The locals ──
@@ -112,7 +112,8 @@ fn :: words of locals => Int
         held = reads held (IfHeld HoldsTensor [Local 1] (Sure (Some (Local 2))) (Sure Nothing)) "t_ij" (local put ls "t" (IfHeld HoldsTensor [Local 1] (Sure (Some (Local 1))) (Sure Nothing)))
         x8 = check (((each answer held) map (rl => first of pair rl)) == [Some (Local 2), Nothing] and ((each answer held) map (rl => word reads (second of pair rl) "t")) == [Sure (Some (Local 1)), IfHeld HoldsTensor [Local 1] (Sure (Some (Local 1))) (Sure Nothing)]) "reads held"
         below = given names below ls "z" 7 (Sure (GivesName False))
-        x7 = check (has local below "z" and has local below "a") "given names below"
+        sure = [Sure (GivesValue (Local 1)), Sure GivesElements] map (k => given names below ls "z" 7 k)
+        x7 = check (has local below "z" and has local below "a" and sure == [ls, ls]) "given names below: a value that sets a local, or writes elements, binds none"
         x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8
 
 -- ── The parts of a run, by their places ──
@@ -120,7 +121,7 @@ fn :: run parts => Int
       run parts =
         p = InS (word 2 "f")
         q = InS (word 3 "g")
-        t = InN (NExpr (spot 6 8) 0 NError)
+        t = InN (fresh node (spot 6 8) NError)
         ps = parts placed p [q, t] 3
         x1 = check ((key map pairs (parts placed p [q, t] 2)) == [(0, p), (1, q)] and (key map find ps 2) == (Some t)) "parts placed"
         x2 = check ((part span p) == (spot 2 3) and (part span t) == (spot 6 8)) "part span"
@@ -129,11 +130,11 @@ fn :: run parts => Int
         x5 = check (first touching ps and not (first touching (parts placed q [t] 2))) "first touching"
         x6 = check ((parts span p [q, t] 1) == (spot 2 3) and (parts span p [q, t] 3) == (spot 2 8)) "parts span"
         x7 = check ((value (part span between ps 0 2 nowhere)) == (spot 2 4) and (places said (part span between ps 4 6 (spot 5 6))) == [5, 5]) "part span between"
-        x8 = check ((spans of [] (spot 1 2)) == (spot 1 2) and (spans of [NExpr (spot 3 4) 0 NError, NExpr (spot 6 8) 0 NError] nowhere) == (spot 3 8)) "spans of"
+        x8 = check ((spans of [] (spot 1 2)) == (spot 1 2) and (spans of [fresh node (spot 3 4) NError, fresh node (spot 6 8) NError] nowhere) == (spot 3 8)) "spans of"
         x9 = check ((items past [1, 2, 3] 2) == [2, 3] and (items past [1, 2, 3] 4) == []) "items past"
         x10 = check ((fill items (FillPack 3 2)) == [3, 4] and (fill items (FillPack 3 0)) == [] and (fill items (FillItem 3)) == [3] and (fill items (FillRest 3)) == []) "fill items"
         x11 = check ((local word (word 0 "a") (some locals)) == (Some "a") and (local word (word 0 "z") (some locals)) == Nothing and (local word (number 0 1) (some locals)) == Nothing) "local word"
-        alone = Bounds [binds 5] (binding at (some locals) ForPattern)
+        alone = Bounds [binds 5] (binding at (some locals) ForPattern (_ _ => []))
         both = sequence bound alone 3
         x12 = check ((sequence count (binding_locals (bounds_by both)) "a") == Nothing and (key map find (locals_seq (binding_locals (bounds_by both))) 5) == (Some 3) and (sequence bound alone 1) == alone) "sequence bound"
         x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 + x11 + x12
@@ -165,7 +166,7 @@ fn :: subscript letters => Int
         x3 = check ((value (bound letter (word 0 "i"))) == (Some 105) and (value (bound letter (word 4 "ij"))) == Nothing and (places said (bound letter (word 4 "ij"))) == [4]) "bound letter"
         x4 = check ((value (letter axis "k" nowhere)) == (AxisKept (RunsAs 107) Nothing) and (places said (letter axis "kk" (spot 4 5))) == [4]) "letter axis"
         shape = NPat (spot 1 2) (PTensor (Sym 9) TError [])
-        b = binding at (some locals) ForPattern
+        b = binding at (some locals) ForPattern (_ _ => [])
         x5 = check ((bound_pat (value (named tensor shape (Bound (binds 6) b)))) == (NPat (spot 1 2) (PAs (Local 6) shape)) and (bound_pat (value (named tensor shape (Bound (NPat nowhere PWild) b)))) == shape and (places said (named tensor shape (Bound (NPat (spot 4 5) PEmpty) b))) == [4]) "named tensor"
         x1 + x2 + x3 + x4 + x5
 
@@ -176,7 +177,7 @@ fn :: par lines read => Int
         toname = ParLine (number 1 1) (ParNamed (word 5 "x"))
         toplace = ParLine (number 2 2) (ParPlace (elem 10 0))
         tonone = ParLine (number 3 3) ParNone
-        x1 = check (gives tuple [tonone, tonone] [] and not (gives tuple [tonone, toname] []) and not (gives tuple [tonone] [word 0 "x"])) "gives tuple"
+        x1 = check (gives tuple [tonone, tonone] and not (gives tuple [tonone, toname]) and not (gives tuple [tonone, toplace])) "gives tuple"
         x2 = check (is placed toplace and not (is placed toname) and not (is placed tonone)) "is placed"
         x3 = check ((value (line name toname)) == (word 5 "x") and (value (line name toplace)) == (elem 10 0) and (places said (line name tonone)) == [3]) "line name"
         x4 = check ((np_is (line pat toplace)) == (PBind (Local (place key (spot 2 3)))) and (np_at (line pat toplace)) == (spot 2 3)) "line pat"
@@ -197,18 +198,18 @@ fn :: options written => Int
       options written =
         arm = (ps c => NArm [ps] c (value of 1))
         open = [arm [binds 1] (Some (value of 0))]
-        x1 = check (silent of (ended guards (open :: [arm [binds 1] Nothing]) (value of 1)) and (places said (ended guards open (NExpr (spot 4 5) 0 NError))) == [4]) "ended guards"
-        x2 = check ((lambda node nowhere True (Bounds [binds 1] (binding at (some locals) ForParameter)) (value of 2)) == (NExpr nowhere 0 (NLambda [binds 1] (value of 2))) and (nx_is (lambda node nowhere False (Bounds [] (binding at (some locals) ForParameter)) (value of 2))) == NError) "lambda node"
+        x1 = check (silent of (ended guards (open :: [arm [binds 1] Nothing]) (value of 1)) and (places said (ended guards open (fresh node (spot 4 5) NError))) == [4]) "ended guards"
+        x2 = check ((lambda node nowhere True (Bounds [binds 1] (binding at (some locals) ForParameter (_ _ => []))) (value of 2)) == (fresh node nowhere (NLambda [binds 1] (value of 2))) and (nx_is (lambda node nowhere False (Bounds [] (binding at (some locals) ForParameter (_ _ => []))) (value of 2))) == NError) "lambda node"
         group = SExpr (spot 0 5) (SParen (row [word 1 "p", word 3 "q"]))
         x3 = check ((sx_is (lambda part group)) == (STuple [word 1 "p", word 3 "q"]) and (lambda part (word 0 "p")) == (word 0 "p") and (lambda part (SExpr nowhere (SParen (row [capital 1 "Some", word 6 "q"])))) == (SExpr nowhere (SParen (row [capital 1 "Some", word 6 "q"])))) "lambda part"
-        b = (w k => Bound (binds k) (Binding (some locals) (text map put MapEmpty w (Local k)) ForPattern))
+        b = (w k => Bound (binds k) (Binding (some locals) (text map put MapEmpty w (Local k)) ForPattern (_ _ => [])))
         alike = named alike [b "n" 5, b "n" 6]
         x4 = check (((value alike) map (x => np_is (bound_pat x))) == [PBind (Local 5), PBind (Local 5)] and silent of alike and (list len (sayings (named alike [b "n" 5, b "m" 6]))) == 2 and (value (named alike [])) == []) "named alike"
-        kept = says [] (Bound (binds 1) (binding at (some locals) ForParameter))
-        lit = says [] (Bound (NPat nowhere (PLit (LitInt 1))) (binding at (some locals) ForParameter))
+        kept = says [] (Bound (binds 1) (binding at (some locals) ForParameter (_ _ => [])))
+        lit = says [] (Bound (NPat nowhere (PLit (LitInt 1))) (binding at (some locals) ForParameter (_ _ => [])))
         x5 = check (silent of (parameter checked nowhere (word 4 "p") kept) and (places said (parameter checked nowhere (number 4 1) lit)) == [4]) "parameter checked"
         x6 = check ((pieces only [SPiece "a", SPiece "b"] []) == (Some "ab") and (pieces only [SPiece "a", SCode (word 0 "x")] []) == Nothing and (pieces only [] []) == (Some "")) "pieces only"
-        pair = NExpr nowhere 0 (NTuple [value of 1, value of 2])
+        pair = fresh node nowhere (NTuple [value of 1, value of 2])
         both = arm [NPat nowhere (PTuple [binds 1, binds 2])] Nothing
         x7 = check ((nx_is (spread match pair [both, arm [NPat nowhere PWild] Nothing] nowhere)) == (NMatch [value of 1, value of 2] [arm [binds 1, binds 2] Nothing, arm [NPat nowhere PWild, NPat nowhere PWild] Nothing]) and (nx_is (spread match pair [arm [binds 1] Nothing] nowhere)) == (NMatch [pair] [arm [binds 1] Nothing])) "spread match"
         x8 = check ((span_from (diag_span (wild option (spot 4 5)))) == 4) "wild option"

@@ -21,13 +21,19 @@ import front.meaning.spelling
 import front.meaning.signing
 
 fn :: printed signatures Rows Signed => String
-      printed signatures r sd =  str join (((key map pairs (signed_rows sd)) map (p => printed signature r sd p)) :: ((key map pairs (signed_choices sd)) map (p => printed choices r p))) (char from code 10)
+      printed signatures r sd =
+        own = (key map pairs (signed_rows sd)) map (p => printed signature r sd p)
+        str join (own :: ((key map pairs (signed_choices sd)) map (p => printed choices r p))) (char from code 10)
 
 fn :: printed choices Rows (Int, [Sig]) => String
-      printed choices r (k, sigs) =  "#{k} {sym spelled (SymNames r AsTemplate) (Sym k)}: {str join (sigs map (g => sig text (numbered (SymNames r AsTemplate)) g)) " | "}"
+      printed choices r (k, sigs) =
+        texts = str join (sigs map (g => sig text (numbered (SymNames r AsTemplate)) g)) " | "
+        "#{k} {sym spelled (SymNames r AsTemplate) (Sym k)}: {texts}"
 
 fn :: printed signature Rows Signed (Int, Signature) => String
-      printed signature r sd (k, sgn) =  "#{k} {slots as text (sign_words sgn)}: {sig text (numbered (SymNames r AsTemplate)) (sign_sig sgn)}" + (owner said r sd k) + (member said sd k)
+      printed signature r sd (k, sgn) =
+        text = sig text (numbered (SymNames r AsTemplate)) (sign_sig sgn)
+        "#{k} {slots as text (sign_words sgn)}: {text}" + (owner said r sd k) + (member said sd k)
 
 fn :: owner said Rows Signed Int => String
       owner said r sd k =  (key map find (signed_owners sd) k) ->

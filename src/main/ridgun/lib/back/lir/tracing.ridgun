@@ -25,8 +25,7 @@ import back.lir.lir
 -- statement of its function (`ls_labels`, the labels bound so far on the walk, both arms of each
 -- `If` included): a back end names a block by its label. `ls_unset`: every slot read on a path that
 -- has not set it, the slots a statement needs from what runs before it (`slots handed`).
--- `ls_before`: the slots set before each statement that holds others, by its number in the order the walk
--- meets all of them (`ls_count` the next), which is the order `loops apart` meets them in. Only such a
+-- `ls_before`: the slots set before each statement that holds others, by its place (`Placed`). Only such a
 -- statement can hold a loop, so a run of n statements keeps no set for each of them. `ls_links`: the number of the next link of a trail.
 type LSeen =
   ls_path: SetPath
@@ -36,7 +35,6 @@ type LSeen =
   ls_labels: KeyMap Int ()
   ls_unset: KeyMap Int ()
   ls_before: KeyMap Int (KeyMap Int ())
-  ls_count: Int
   ls_links: Int
 
 -- A path of a function: the slots set on it, the same in the order it set them, the last first, and how many.
@@ -53,46 +51,44 @@ type LScope = lc_fn: LFn, lc_entry: (RuntimeSym => Maybe EntryUse), lc_aside: Bo
 
 -- A walk that starts with the slots of `start` set.
 fn :: seen from (KeyMap Int ()) => LSeen
-      seen from start =  LSeen (SetPath start TrailStart 0) False [] MapEmpty MapEmpty MapEmpty MapEmpty 0 0
+      seen from start =  LSeen (SetPath start TrailStart 0) False [] MapEmpty MapEmpty MapEmpty MapEmpty 0
 
-fn :: stmts seen LScope LSeen [LStmt] => LSeen
-      stmts seen sc st ss =  ss fold (acc s => stmt seen sc acc s) st
+fn :: stmts seen LScope LSeen [Placed] => LSeen
+      stmts seen sc st ps =  ps fold (acc p => stmt walked sc (acc with ls_before = slots noted acc p) p) st
 
--- A statement met, given its number, then walked.
-fn :: stmt seen LScope LSeen LStmt => LSeen
-      stmt seen sc st s =  stmt walked sc ((st with ls_before = slots noted st s) with ls_count = (ls_count st) + 1) s
-
--- The slots set before each statement that holds others, with those before s when it is one.
-fn :: slots noted LSeen LStmt => KeyMap Int (KeyMap Int ())
-      slots noted st s =  (l kids s) ->
+-- The slots set before each statement that holds others, with those before p when it is one.
+fn :: slots noted LSeen Placed => KeyMap Int (KeyMap Int ())
+      slots noted st p =  (pl_inside p) ->
         | [] => ls_before st
-        | (_:_) => key map put (ls_before st) (ls_count st) (sph_set (ls_path st))
+        | (_:_) => key map put (ls_before st) (pl_at p) (sph_set (ls_path st))
 
 -- What the verifier of L has seen after a statement: the slots given a value on the path, and the faults.
-fn :: stmt walked LScope LSeen LStmt => LSeen
-      stmt walked sc st s =  s ->
-        | Set k e => slot given sc (lanes set sc (operands read sc st (expr reads e)) k e) k
-        | SetOr k o a b rest =>
+fn :: stmt walked LScope LSeen Placed => LSeen
+      stmt walked sc st p =  (pl_stmt p) ->
+        | Set k e => (lanes set sc (operands read sc st (expr reads e)) k e) -> slot given sc _ k
+        | SetOr k o a b _ =>
           read = lanes set sc (operands read sc st [a, b]) k (Op (fit op o) a b)
           before = way of read
           given = slot given sc (held before read k) k
           fits = way of given
-          arms met before fits (rest seen (stmts seen (sc with lc_aside = True) (given with ls_path = way_path before) rest) k)
+          held = stmts seen (sc with lc_aside = True) (given with ls_path = way_path before) (stmts inside p)
+          arms met before fits (rest seen held k)
         | Store a v => operands read sc st [addr base a, v]
         | StoreElem _ a i v _ => operands read sc st [addr base a, i, v]
         | StoreLanes a v => lanes form read sc (operands read sc st [addr base a, v]) [v]
         | CallRt e xs r => result given sc (rt count sc (operands read sc st xs) e (list len xs)) r
         | CallFn _ xs r => result given sc (operands read sc (straight call sc st) xs) r
         | CallPtr g xs r => result given sc (operands read sc (straight call sc st) ([g] :: xs)) r
-        | Aside ss => stmts seen (sc with lc_aside = True) st ss
-        | Block (LLabel l) ss => block seen sc (label bound st l) l ss
-        | Repeat (LLabel l) ss => stmts seen (sc with lc_repeats = key map put (lc_repeats sc) l ()) (label bound st l) ss
-        | If c yes no =>
+        | Aside _ => stmts seen (sc with lc_aside = True) st (stmts inside p)
+        | Block (LLabel l) _ => block seen sc (label bound st l) l (stmts inside p)
+        | Repeat (LLabel l) _ =>
+          stmts seen (sc with lc_repeats = key map put (lc_repeats sc) l ()) (label bound st l) (stmts inside p)
+        | If c _ _ =>
           read = operands read sc st (cond reads c)
           before = way of read
-          first = stmts seen sc read yes
+          first = stmts seen sc read (yes inside p)
           one = way of first
-          arms met before one (stmts seen sc (first with ls_path = way_path before, ls_ends = way_ends before) no)
+          arms met before one (stmts seen sc (first with ls_path = way_path before, ls_ends = way_ends before) (no inside p))
         | Leave (LLabel l) => path ended (leave noted sc st l)
         | Again (LLabel l) => path ended (named in st (lc_repeats sc) l "again")
         | Return v => path ended (return checked sc (operands read sc st [v]) v)
@@ -101,11 +97,15 @@ fn :: stmt walked LScope LSeen LStmt => LSeen
         | Trap _ => path ended st
         | Fault t => path ended (st with ls_faults = [t] :: (ls_faults st))
 
+-- A fault met on the way, the last first.
+fn :: fault met LSeen String => LSeen
+      fault met st said =  st with ls_faults = [said] :: (ls_faults st)
+
 -- The slot of a `SetOr` that held a value: a way out of its `rest` would leave that value to be read, which the
 -- operation may have written over.
 fn :: held before LSeen Int => LSeen
       held before st k =
-        | not (ls_ends st) and key map has (sph_set (ls_path st)) k => st with ls_faults = ["s{k} holds a value before an operation that may not fit it"] :: (ls_faults st)
+        | not (ls_ends st) and key map has (sph_set (ls_path st)) k => fault met st "s{k} holds a value before an operation that may not fit it"
         | otherwise => st
 
 -- The walk at the end of the `rest` of a `SetOr`, which has set its slot when a path comes here.
@@ -114,7 +114,7 @@ fn :: rest seen LSeen Int => LSeen
         | ls_ends st or key map has (sph_set (ls_path st)) k => st
         | otherwise => st with ls_faults = ["s{k} is set by no statement of what runs when it does not fit"] :: (ls_faults st)
 
-fn :: block seen LScope LSeen Int [LStmt] => LSeen
+fn :: block seen LScope LSeen Int [Placed] => LSeen
       block seen sc st l ss =
         before = way of st
         inside = stmts seen (sc with lc_blocks = key map put (lc_blocks sc) l ()) (st with ls_leaves = key map put (ls_leaves st) l []) ss
@@ -203,7 +203,8 @@ fn :: operand read LScope LSeen LOperand => LSeen
       operand read sc st x =  x ->
         | FromSlot k and k < 0 => st with ls_faults = ["a place of M is read that has no slot"] :: (ls_faults st)
         | FromSlot k and k >= lfn_slots (lc_fn sc) => st with ls_faults = ["s{k} is read and the frame has {lfn_slots (lc_fn sc)} slots"] :: (ls_faults st)
-        | FromSlot k and not (ls_ends st) and not (key map has (sph_set (ls_path st)) k) => (st with ls_faults = ["s{k} is read on a path that has not set it"] :: (ls_faults st)) with ls_unset = key map put (ls_unset st) k ()
+        | FromSlot k and not (ls_ends st) and not (key map has (sph_set (ls_path st)) k) =>
+          (fault met st "s{k} is read on a path that has not set it") with ls_unset = key map put (ls_unset st) k ()
         | FromSlot _ => st
         | Imm _ => st
         | AddrOf (Unlaid w) => st with ls_faults = ["layout could not lay {w}"] :: (ls_faults st)
@@ -230,8 +231,10 @@ fn :: straight call LScope LSeen => LSeen
 -- registers.
 fn :: rt count LScope LSeen RuntimeSym Int => LSeen
       rt count sc st e n =  ((lc_entry sc) e) ->
-        | Some u and eu_operands u != n => st with ls_faults = ["entry {place in table e} of the runtime is given {n} operands and takes {eu_operands u}"] :: (ls_faults st)
-        | Some u and lc_aside sc and not (eu_aside u) => st with ls_faults = ["entry {place in table e} of the runtime is called aside and keeps no register"] :: (ls_faults st)
+        | Some u and eu_operands u != n =>
+          fault met st "entry {place in table e} of the runtime is given {n} operands and takes {eu_operands u}"
+        | Some u and lc_aside sc and not (eu_aside u) =>
+          fault met st "entry {place in table e} of the runtime is called aside and keeps no register"
         | Some _ => st
         | Nothing => st with ls_faults = ["entry {place in table e} is called, and the runtime has no entry {place in table e}"] :: (ls_faults st)
 
@@ -261,7 +264,8 @@ fn :: return checked LScope LSeen LOperand => LSeen
       return checked sc st v =  (lfn_gives (lc_fn sc), v) ->
         | (Some l, FromSlot k) and (key map find (lfn_lanes (lc_fn sc)) k) == Some l => st
         | (Some _, _) => st with ls_faults = ["the function gives back lanes and returns what is not a slot of them"] :: (ls_faults st)
-        | (Nothing, FromSlot k) and key map has (lfn_lanes (lc_fn sc)) k => st with ls_faults = ["the function gives back a word and returns the lanes of s{k}"] :: (ls_faults st)
+        | (Nothing, FromSlot k) and key map has (lfn_lanes (lc_fn sc)) k =>
+          fault met st "the function gives back a word and returns the lanes of s{k}"
         | (Nothing, _) => st
 
 fn :: lanes form read LScope LSeen [LOperand] => LSeen

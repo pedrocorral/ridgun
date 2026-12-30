@@ -37,11 +37,11 @@ fn :: main => ()
         r1 = send 200 to ag
         sys sleep ms 20 -> ()
         r2 = send 1 to ag
-        || ended r2 -> told
+        || ended r2 -> got, t2
         || stopping ag -> t1
-        got, t2 = told
+        soon = (t2 - t1) < 100
         echo got
-        echo "soon:" ((t2 - t1) < 100)
+        echo "soon:" soon
         echo (receive from timeout r1 5000)
         echo (receive from timeout r2 0) (try receive from r2)
         t3 = sys time ms

@@ -7,9 +7,12 @@ Why the run is read as a list of operands and word operators, and the operators 
 | Function or type | Line | What it does | Notes |
 |---|---|---|---|
 | `read program` | 57 | Stage 4 (04; 10 §4): the function of every row whose declaration writes the clauses of a function, in the order of the rows. The type of lists of the built-ins, the rows a text with code is built of (`text syms`) and the trie of types are found once, before the functions (an internal error when one is missing), for the sight of 3d each function reads a written type with and for the builder of a text. | 1.1.68.105: the rows of a text; 1.1.68.148 |
+| `function reader` | 62 | The reader of a function of the program: what every one of them is read with is made once. | |
+| `function reread` | 74 | The reader of a function for one who reads it again and only hands on what it says (`ridgunc fmt`): its sayings as a build says them. | |
 | `read function` | 71 | One function: its clauses read in the scope of its section, the declarations written again checked (`duplicates said`), its arms merged, its locals and nodes numbered. | A parameter is known by the place of its type in the signature, where nothing binds.; 1.1.68.105: the rows of a text in its Env; 1.1.68.120; 1.1.68.148 |
 | `read expr` | 83 | One expression of S, by its kind. |
 | `read block` | 120 | A block: its statements in order, each binding its locals for those after it (10 §4: a fold, the locals grow); its value is the value of the last. | 1.1.68.83 |
+| `read statements` | 145 | The statements of a block in order, each binding its locals for those after it (10 §4: a fold, the locals grow); the value is the value of the last. With none after the lines of `\|\|`, nothing gives the value of the block, which is said; a block of the parser has one at least. | |
 | `read last` | 127 | The last statement gives the value of the block: a write gives `()`; one that binds a new name is said. | 1.1.68.83; 1.1.68.150: a left side of places alone writes them and gives `()` |
 | `read statement` | 136 | One statement before others: `p = e` and `e -> v` give a value its place (`read bound`), `||` lines bind for the rest (`Par`), any other is done before the rest (`Then`). | 1.1.68.83 |
 | `done before` | 146 | A statement that binds nothing, done before the rest: `\|\|` lines, whose binds the rest reads, or an expression. | — |
@@ -44,11 +47,13 @@ Why the run is read as a list of operands and word operators, and the operators 
 | `place write` | 341 | One place written: its tensor and axes. |   |
 | `after write` | 347 | The statements after a write; none gives `()`. | 1.1.68.83 |
 | `read let` | 352 | A value bound to a pattern: its words are locals of the statements after it. | 1.1.68.83; 1.1.68.150: nothing after it gives `()` (`after write`) |
+| `read served` | 412 | The `\|\|` lines of a block and its statements (04: `Par binds result`, the binds in the order written; which code reads which is all that N says of them). A line `e -> name` binds its name, `e -> k, p` one name for each part of a tuple. The names reach every statement and every line, and the value of a line reads every name of the block, for a line has no fixed moment: where it stood is writing. A line that writes an element binds its value to a local at the place written, and the element is written where the line stood (`line writes`). | |
+| `served by lines` | 419 | The same with the names bound: the value of each line, then the statements. | |
+| `below statement` | 426 | What the lines below a statement see: the locals it binds with those before it. | |
+| `below bound` | 437 | The same of a value given its place (`read bound` says what is wrong with it). | |
+| `line writes` | 450 | The elements that lines write, where they stood: the lines run apart, and each writes an element no other of its group writes. Then the statements after them. | |
 | `read par` | 363 | `||` lines and the statements after them (04: `Par binds result`, the binds in written order; their graph is found from the locals they use). | 1.1.68.83 |
-| `par of lines` | 368 | Lines with no name and nothing after them give the tuple of their values (spec, direct parallel pipe block); else each line names its value. | 1.1.68.83 |
 | `par tuple` | 374 | The tuple of the lines, each value bound to a local at the place of its line. | 1.1.68.83 |
-| `par from binds` | 378 | The values of the lines, read with the locals of every line, and the statements after. | 1.1.68.83 |
-| `par result` | 382 | The statements after the lines; none is said. | 1.1.68.83 |
 | `read guards` | 392 | Guards: each option a condition, or none when written `otherwise`, and its result (04: `Match []` with conditions). A guard block covers every case, so its last option is `otherwise` (FR-COMP-038 "Guards" 5, "Alternatives" 5): nothing falls to the next clause; else `ended guards` says it. Up to 1.1.68.114 stage 4 read such a block without a word, where the old reader refused it. | 1.1.68.83; 1.1.68.115: `ended guards` |
 | `guard arm` | 396 | One guard. | 1.1.68.83 |
 | `read alternatives` | 403 | Alternatives on a value: each option a pattern that binds its words for its condition and its result (04: `Match [e] arms`; FR-COMP-038 point 3). | 1.1.68.83 |
@@ -148,42 +153,53 @@ A leaf of stage 4, the reader of names: What every reading of stage 4 reads (10 
 
 | Function or type | Line | What it does | Notes |
 |---|---|---|---|
-| `Env` | 34 | What every function of the stage reads: the rows, the trie and the scope of the section, the locals, the table of marks, the sight of 3d, the variables of the signature, the rows a text with code is built of (`TextSyms`). | 1.1.68.75; 1.1.68.105 `env_program` is the trie of every module of the program, made once and asked only where no name of the scope reads (E850); `env_section` is the number of the section, which an error of a name not found is asked by. |
-| `FormSyms` | 49 | The rows a form of the grammar is built of, found once for the program: the text of a value and the join, the agent and the sink. In `Env` (`env_forms`). | 1.1.68.105; agents 1.1.68.142 (was `TextSyms`) |
-| `Segment` | 53 | A segment read: its value, the parts and their items after it, and the item its value is to a name written after it: the value a pipe gives as long as no name has taken it. | 1.1.68.75 |
-| `form syms` | 56 | The four rows by their keys (`form row key`), once; nothing when one is missing, which `read program` says as an internal error. | 1.1.68.142 (was `text syms`) |
-| `Axed` | 64 | A tensor and its axes (04: the tensor and its index list; ASSUMPTIONS A100). | 1.1.68.112 |
-| `env with locals` | 72 | The environment with other locals. | 1.1.68.81 |
-| `Joins` | 76 | The pieces of a pattern row read so far, the last first, and the words bound by them. | 1.1.68.81 |
-| `Reach` | 80 | Which modules a word in front of a name may name: those the section sees, or every module of the program. | 1.1.68.78 |
-| `Path` | 84 | A name written with dots: where it is read, its last piece, and the words of the module its first pieces name. | 1.1.68.82 |
-| `templates of` | 87 | The names of the scope as the diagnostics write them, by their templates. | — |
-| `lookup callee` | 91 | The declarations a reading ends on, of the kinds asked, for the section read. | — |
-| `segment refused` | 95 | The same of the head of a segment: what follows it, whose words it would have read, is read no further. | — |
-| `wild bound` | 99 | The option every value takes: it binds nothing. | — |
-| `in scope` | 103 | Whether a word has a meaning here: a local, or the first word of a name. | — |
-| `sub as name` | 108 | The spelling of a subscript of letters that the scope reads as a name; a group of places is always a subscript. | — |
-| `named subscript` | 113 | The rule of the scope: a name when the whole spelling is in scope, or when the word before the `_` is not. | — |
-| `reads elements` | 119 | Whether a value reads elements, by the types where they decide it: some node of it does. | — |
-| `either read` | 122 | — | — |
-| `node elements` | 128 | Whether a node reads elements: a subscript of letters where its whole spelling is no name, or one with an index at one of its places in parentheses (`t_(j, i)`, `m_(i=0..2, 1)`). | — |
-| `is index place` | 138 | A place that is an index of the algebra (`place axis`): a letter alone that is no name of the scope, or a letter that runs over a range. | — |
-| `tensor in scope` | 146 | A tensor of the scope by its word (FR-COMP-031 point 16, "a tensor in scope"): a local, or a name that is that word alone; a name of more words that begins with it (`first word _`) is none. | — |
-| `path of` | 154 | Where a name written with dots is read: the longest run of its first pieces that names a module (ADR-0028 rules 7 and 9; any module of the program, as ASSUMPTIONS A73), in the trie of that module, else of the scope; then its last piece alone, or a type and a constructor of that type (FR-COMP-045 point 7; ASSUMPTIONS A97), read with the names a nearer tier hides: the type says which (`Timeout.Timeout` beside a `Timeout Int` of the program). | — |
-| `module trie` | 162 | The trie a name is read in after the words of module m: the names of m, given operands the scope writes. | — |
-| `path left` | 166 | What is left of a path after the words of its module: a name, or a type and a constructor of it, read in that module, or in the scope with none. | — |
-| `ctors owned` | 172 | The constructors of the type a word leads to. | — |
-| `module named by` | 180 | The module the words at the front of a segment name: the longest run of bare words, none a local, that names one, a module word after a module word being its submodule (ADR-0028 rules 1, 3, 7); with those words. Words of several modules name none, unless a longer run names one. | — |
-| `longest module` | 185 | It ends: each turn adds one of the items after the first to the words. | — |
-| `longer module` | 191 | One more bare word, not a local, after the words of a module. | — |
-| `module by words` | 197 | A module by its words: one the section sees (its own, an import, an alias: ADR-0028 rule 2), a submodule of the module the words before named (rule 7), or any module of the program. | — |
-| `taker path` | 206 | The path of the name written with dots at the first of the parts, given the value before it (`i`): none for a part with no dot. After the value of a pipe it is of any name, a constructor with its type among them, whose first part that value is; after a value written there it is of a module alone, for a constructor stands before its parts (FR-COMP-014 points 1 and 2). | — |
-| `module path` | 214 | A path that begins with the words of a module, or with those of several; a type before its constructor is none. | — |
-| `dotted unread` | 221 | A name written with dots from whose last piece no reading starts: no such constructor of its type, or no such name of its module. | — |
-| `PlaceWrite` | 227 | The places of tensors a tuple writes (`t_(0), u_(1) = two 4`): each takes the value of its item through a local at its place, written after the binding and before the statements after it. | — |
-| `writes before` | 230 | The places written one after another, then r. | — |
-| type `ParTarget` | 66 | — | |
-| `Along` | 69 | A run read as far as it goes: what was made of it, the last first, and the parts and their items still to read. | — |
+| `Env` | 35 | What every function of the stage reads: the rows, the trie and the scope of the section, the locals, the table of marks, the sight of 3d, the variables of the signature, the rows a text with code is built of (`TextSyms`). | 1.1.68.75; 1.1.68.105 `env_program` is the trie of every module of the program, made once and asked only where no name of the scope reads (E850); `env_section` is the number of the section, which an error of a name not found is asked by. |
+| `FormSyms` | 50 | The rows a form of the grammar is built of, found once for the program: the text of a value and the join, the agent and the sink. In `Env` (`env_forms`). | 1.1.68.105; agents 1.1.68.142 (was `TextSyms`) |
+| `Segment` | 54 | A segment read: its value, the parts and their items after it, and the item its value is to a name written after it: the value a pipe gives as long as no name has taken it. | 1.1.68.75 |
+| `form syms` | 57 | The four rows by their keys (`form row key`), once; nothing when one is missing, which `read program` says as an internal error. | 1.1.68.142 (was `text syms`) |
+| `Axed` | 65 | A tensor and its axes (04: the tensor and its index list; ASSUMPTIONS A100). | 1.1.68.112 |
+| `env with locals` | 73 | The environment with other locals. | 1.1.68.81 |
+| `below word` | 79 | After a value given to word w of the left side p (`word given`), after `mut w`, and after a value taken apart by a pattern: the one home of which locals each binds, for the statements after it and for the `\|\|` lines, which see them wherever they stand. | — |
+| `below mutable` | 82 | — | — |
+| `below pattern` | 85 | — | — |
+| `word given` | 89 | What a value given to word w does, by what the word reads; `writes`: whether the statement may write the elements of a tensor. | — |
+| `elements given` | 96 | What a value given to a word that reads no local does. A word with letters writes the elements of the tensor of the word before its `_` when the value reads elements and that word reads a local (`a_i = a_i + b_i`; one that is no tensor is refused by its type, FR-COMP-031 AC-28); else it is a new name, as any other word. | — |
+| `elements give` | 101 | — | — |
+| `head told` | 107 | A word with letters names its first word where the new local at `spot` holds a tensor, and only there: what that word hides (FR-COMP-050) is said by the types, before the statements after it. | — |
+| `Joins` | 116 | The pieces of a pattern row read so far, the last first, and the words bound by them. | 1.1.68.81 |
+| `Reach` | 120 | Which modules a word in front of a name may name: those the section sees, or every module of the program. | 1.1.68.78 |
+| `Path` | 124 | A name written with dots: where it is read, its last piece, and the words of the module its first pieces name. | 1.1.68.82 |
+| `templates of` | 127 | The names of the scope as the diagnostics write them, by their templates. | — |
+| `lookup callee` | 131 | The declarations a reading ends on, of the kinds asked, for the section read. | — |
+| `segment refused` | 135 | The same of the head of a segment: what follows it, whose words it would have read, is read no further. | — |
+| `binding of` | 139 | The words bound nowhere yet, for a group at a place, in what is read here. | — |
+| `function hidden` | 144 | What is said of a variable with the whole name of a function that can be read here (FR-COMP-050): one of the module, of its imports, or of the language. A name whose first place is an operand (`s out`) is never written as its word alone, so no variable is taken for it. | — |
+| `begins with word` | 153 | — | — |
+| `hides function` | 158 | The place of the function is a note under it; one of the language stands in no file of the program. | — |
+| `wild bound` | 165 | The option every value takes: it binds nothing. | — |
+| `in scope` | 169 | Whether a word has a meaning here: a local, or the first word of a name. | — |
+| `sub as name` | 174 | The spelling of a subscript of letters that the scope reads as a name; a group of places is always a subscript. | — |
+| `named subscript` | 179 | The rule of the scope: a name when the whole spelling is in scope, or when the word before the `_` is not. | — |
+| `reads elements` | 185 | Whether a value reads elements, by the types where they decide it: some node of it does. | — |
+| `either read` | 188 | — | — |
+| `node elements` | 194 | Whether a node reads elements: a subscript of letters where its whole spelling is no name, or one with an index at one of its places in parentheses (`t_(j, i)`, `m_(i=0..2, 1)`). | — |
+| `is index place` | 207 | A place that is an index of the algebra (`place axis`): a letter alone that is no name of the scope, or a letter that runs over a range. | — |
+| `tensor in scope` | 215 | A tensor of the scope by its word (FR-COMP-031 point 16, "a tensor in scope"): a local, or a name that is that word alone; a name of more words that begins with it (`first word _`) is none. | — |
+| `path of` | 223 | Where a name written with dots is read: the longest run of its first pieces that names a module (ADR-0028 rules 7 and 9; any module of the program, as ASSUMPTIONS A73), in the trie of that module, else of the scope; then its last piece alone, or a type and a constructor of that type (FR-COMP-045 point 7; ASSUMPTIONS A97), read with the names a nearer tier hides: the type says which (`Timeout.Timeout` beside a `Timeout Int` of the program). | — |
+| `module trie` | 231 | The trie a name is read in after the words of module m: the names of m, given operands the scope writes. | — |
+| `path left` | 235 | What is left of a path after the words of its module: a name, or a type and a constructor of it, read in that module, or in the scope with none. | — |
+| `ctors owned` | 243 | The constructors of the type a word leads to. | — |
+| `module named by` | 252 | The module the words at the front of a segment name: the longest run of bare words, none a local, that names one, a module word after a module word being its submodule (ADR-0028 rules 1, 3, 7); with those words. Words of several modules name none, unless a longer run names one. | — |
+| `longest module` | 257 | It ends: each turn adds one of the items after the first to the words. | — |
+| `longer module` | 264 | One more bare word, not a local, after the words of a module. | — |
+| `module by words` | 270 | A module by its words: one the section sees (its own, an import, an alias: ADR-0028 rule 2), a submodule of the module the words before named (rule 7), or any module of the program. | — |
+| `taker path` | 279 | The path of the name written with dots at the first of the parts, given the value before it (`i`): none for a part with no dot. After the value of a pipe it is of any name, a constructor with its type among them, whose first part that value is; after a value written there it is of a module alone, for a constructor stands before its parts (FR-COMP-014 points 1 and 2). | — |
+| `module path` | 287 | A path that begins with the words of a module, or with those of several; a type before its constructor is none. | — |
+| `dotted unread` | 294 | A name written with dots from whose last piece no reading starts: no such constructor of its type, or no such name of its module. | — |
+| `PlaceWrite` | 300 | The places of tensors a tuple writes (`t_(0), u_(1) = two 4`): each takes the value of its item through a local at its place, written after the binding and before the statements after it. | — |
+| `writes before` | 303 | The places written one after another, then r. | — |
+| type `ParTarget` | 67 | — | |
+| `Along` | 70 | A run read as far as it goes: what was made of it, the last first, and the parts and their items still to read. | — |
 ## `lib/front/meaning/declaring.ridgun` (188 lines)
 
 A leaf of stage 4, the reader of names: The written items of a section joined into the functions of stage 4 (10 §5): their clauses, the rows of the functions, and what is declared twice or merged. Each function decides or says a fault from what it reads; front/meaning/compose joins them.
@@ -202,21 +218,21 @@ A leaf of stage 4, the reader of names: The written items of a section joined in
 | `declarations refused` | 95 | The arm each declaration refused is refused by, in their order. | 1.1.68.173 |
 | `arms after decl` | 105 | The arms that follow those of one declaration: drops the leading arms of that number and stops at the first of another. | 1.1.68.141 (was a filter of all the rest) |
 | `duplicate fn` | 112 | The fault of a declaration written again that does not join: "duplicate function definition '<name>'", in the function, at its signature. | 1.1.68.120 |
-| `arm ctor` | 116 | The first constructor the patterns of an arm take, if any (`first ctor`). | 1.1.68.120 |
-| `first ctor` | 119 | The first pattern of a list that is a constructor, as its callee. | 1.1.68.120 |
-| `arm ctors` | 124 | The constructors named so far by a declaration, with the first one of an arm added. | 1.1.68.120 |
-| `ctor taken earlier` | 131 | Whether an earlier declaration names a constructor the callee may be (any of its symbols in the map). | 1.1.68.141 (was `callee among`, a filter of a list) |
-| `ctors taken with` | 134 | The map of the constructors named, with the symbols of one callee put in. | 1.1.68.141 |
-| `arms merged` | 144 | The arms of a function written in one declaration or in several, in the order they are tried: those of one stay as written; of several, the arms with given shapes in the order written, then those that take every value, the last declaration first. One walk. | 1.1.68.107; 1.1.68.120 |
-| `of one declaration` | 152 | Whether every arm is of one declaration: they then stand as written. | 1.1.68.175 |
-| `arm takes all` | 157 | An arm with no condition and no guards whose every pattern is a new local or `_`. | 1.1.68.107 |
-| `has guards` | 162 | A result that is guards: a match of no value. | 1.1.68.107 |
-| `pat takes all` | 166 | A pattern that takes every value: a new local or `_`. | 1.1.68.107 |
-| `held in` | 173 | What the reading of a function says is said in that function: a type error with no holder gets the function (ADR-0035 point 5). | — |
-| `param places` | 178 | The parameters of a function: a local at the place 3d gives each parameter of its signature (the first type of its piece, FR-COMP-013 point 1), where nothing binds. | — |
-| `clauses of decl` | 183 | The clauses a declaration writes, in order. | — |
-| `decl spelled` | 187 | The words of a declaration, as its signature writes them. | — |
-| `unread function` | 191 | A function that could not be read: a body in error, no parameter. | — |
+| `arm ctor` | 120 | The first constructor the patterns of an arm take, if any (`first ctor`). | 1.1.68.120 |
+| `first ctor` | 123 | The first pattern of a list that is a constructor, as its callee. | 1.1.68.120 |
+| `arm ctors` | 128 | The constructors named so far by a declaration, with the first one of an arm added. | 1.1.68.120 |
+| `ctor taken earlier` | 135 | Whether an earlier declaration names a constructor the callee may be (any of its symbols in the map). | 1.1.68.141 (was `callee among`, a filter of a list) |
+| `ctors taken with` | 138 | The map of the constructors named, with the symbols of one callee put in. | 1.1.68.141 |
+| `arms merged` | 148 | The arms of a function written in one declaration or in several, in the order they are tried: those of one stay as written; of several, the arms with given shapes in the order written, then those that take every value, the last declaration first. One walk. | 1.1.68.107; 1.1.68.120 |
+| `of one declaration` | 156 | Whether every arm is of one declaration: they then stand as written. | 1.1.68.175 |
+| `arm takes all` | 161 | An arm with no condition and no guards whose every pattern is a new local or `_`. | 1.1.68.107 |
+| `has guards` | 166 | A result that is guards: a match of no value. | 1.1.68.107 |
+| `pat takes all` | 170 | A pattern that takes every value: a new local or `_`. | 1.1.68.107 |
+| `held in` | 177 | What the reading of a function says is said in that function: a type error with no holder gets the function (ADR-0035 point 5). | — |
+| `param places` | 182 | The parameters of a function: a local at the place 3d gives each parameter of its signature (the first type of its piece, FR-COMP-013 point 1), where nothing binds. | — |
+| `clauses of decl` | 187 | The clauses a declaration writes, in order. | — |
+| `decl spelled` | 191 | The words of a declaration, as its signature writes them. | — |
+| `unread function` | 195 | A function that could not be read: a body in error, no parameter. | — |
 
 ## `lib/front/meaning/letters.ridgun`
 
@@ -229,9 +245,9 @@ A leaf of stage 4, the reader of names: Names with letters (FR-COMP-010 point 2,
 | `held named` | 46 | The locals where one of ls holds what was asked. Of a tensor: the word before the `_` of w reads that local when it may read it, for one word names one tensor (FR-COMP-031 point 16). | — |
 | `reads held` | 54 | What a word reads in each answer of the types, with the locals of that answer: where a local is held as a tensor, the word before the `_` names it (`held named`). It ends with the choice, each side of which is smaller. | — |
 | `given axis` | 59 | An axis written after `arg`: kept, it is given to the function; a value fixes it, and is said. |
-| `bound letter` | 65 | The left side of `i=a..b`: one letter of an axis alone; any other is said at it. |
-| `letter of word` | 70 | — |
-| `letter axis` | 75 | The axis of a read at letter l plainly, the whole of its index. |
+| `bound letter` | 67 | The left side of `i=a..b`: one letter of an axis alone; any other is said at it. |
+| `letter of word` | 74 | — |
+| `letter axis` | 79 | The axis of a read at letter l plainly, the whole of its index. |
 ## `lib/front/meaning/shapes.ridgun`
 
 A leaf of stage 4, the reader of names: The shapes of values made and matched (spec.md "Tensors"; FR-COMP-020): calls of constructors, literals, the shapes of patterns of tensors and lists, a value made or whole. Each function decides or says a fault from what it reads; front/meaning/compose joins them.
@@ -244,35 +260,35 @@ A leaf of stage 4, the reader of names: The shapes of values made and matched (s
 | `shaped owner` | 55 | A constructor and the row of its type: that type, when it has a shape form. |   |
 | `made literal` | 63 | The literal of a tensor (FR-COMP-020 point 3): `TensorLiteral` with the tensor type and its dimensions from the list written after its name (`written shape`), the values in row order its parts; any other operand is said (`literal wanted`). Stage 5 types it by its form. | 1.1.68.102, ASSUMPTIONS A106 |
 | `literal wanted` | 69 | The diagnostic of the constructor of a tensor with no list written after it: a list value becomes a tensor by `tensor from list`. | 1.1.68.102, ASSUMPTIONS A106 |
-| `written shape` | 75 | The dimensions and the values of a list written: a level is a dimension while every item of it is a list written and all have one length (FR-COMP-020 point 3); where that stops, the items are the values (`Tensor [[1, 2], [3]]` is one dimension of two lists). Read on N, where a list written is `NList` and nothing else is, after its values were read once. | 1.1.68.102, ASSUMPTIONS A106 |
-| `list items` | 80 | The items of a list written, when the node is one. |   |
-| `shape levels` | 84 | The levels of a list written, one dimension each, while `same lists` holds. |   |
-| `same lists` | 90 | Every cell a list written and all of one length: that length, and their items in order. |   |
-| `list level` | 93 | The fold of `same lists`. |   |
-| `pattern callee` | 104 | A constructor in a pattern: one of a type with a shape form is said, a tensor is matched by its shape (`(Tensor[T * n] t)`). | 1.1.68.102, ASSUMPTIONS A106 |
-| `shaped of` | 110 | The kind of a shape pattern; `PError` for a head that was said. |   |
-| `size pattern` | 116 | A size where a pattern stands (FR-COMP-010 point 1): a number the literal, `0` any size, a word binds a local at its own place (`_` matches any); a name written twice is said by the rule of patterns; any other atom is said at it, "a size of a pattern is a number, `_` or a name". | 1.1.68.101, ASSUMPTIONS A104 |
-| `place of run` | 124 | The place of a run, from its first item to its last. | 1.1.68.81 |
-| `shape written` | 129 | The shape form of a node of S, when it is one. | 1.1.68.102 |
-| `ctor pattern` | 134 | The pattern of a constructor, and an item after its parts said. | 1.1.68.81 |
-| `run item at` | 139 | The item at a place of a run; one a reading gives is always there. | 1.1.68.81 |
-| `is rest` | 152 | Whether a fill is the hole that takes the rest. | 1.1.68.79 |
-| `made or whole` | 146 | The call of a name with the operands written; with none and holes open, the name as a value, as a name written whole in a hole is (`whole of`, design 10 §1). | 1.1.68.112 |
-| `named value` | 158 | A name written whole: with no operand, the value of its call; with operands open, the function as a value (a function, a constructor, a field). | 1.1.68.76: operands open (ASSUMPTIONS A87) |
-| `whole of` | 162 | A name written whole; the constructor of a tensor so written has no list of values, and is said. | 1.1.68.102, ASSUMPTIONS A106 |
-| `whole name` | 167 | The value of a name written whole: its call with no operand, the function itself with operands open. | 1.1.68.76 |
-| `size patterns` | 173 | The patterns of the sizes, in order; a rank `k` is k patterns of any size at it. | — |
-| `rest fill` | 180 | The place where the hole that takes the rest starts, if the reading has one. | — |
-| `rest operands` | 186 | The call of c with what it holds and the operands read, and the rest of the row. | — |
-| `settings before fault` | 193 | The settings of a quota before the first that could not be read, each with its place, its kind and its value, and what was said of that one; `ks`: those before, the last first. Each step takes one. | — |
-| `scopes around` | 199 | A block in the scope of each setting, the first the outermost. | — |
-| `called with` | 205 | A name and its operands, read, with `k` holes left open: what the name says, what they say, and the call, whether it heads an expression or fills a hole. Of the type of a tensor written in parentheses only that is said: what its operands say comes from the same fault. `touched`: whether the part after the name touches it. | — |
-| `call refused` | 209 | What is said of a call and its operands together, and the error that stands for it. | — |
-| `rank made` | 215 | The fault of a tensor made whose type writes a rank and no sizes. | — |
-| `shape pattern ended` | 219 | The fault of what follows the name of a shape pattern. | — |
-| `item span` | 223 | The place of a name written in several parts of a run of a pattern: from the part at i to the one before the part at j. | — |
-| `given fills` | 227 | The fills of a reading but the one that takes the rest. | — |
-| `called whole` | 231 | A name that fills a hole, with its operands: no hole of its own is left open. | — |
+| `written shape` | 77 | The dimensions and the values of a list written: a level is a dimension while every item of it is a list written and all have one length (FR-COMP-020 point 3); where that stops, the items are the values (`Tensor [[1, 2], [3]]` is one dimension of two lists). Read on N, where a list written is `NList` and nothing else is, after its values were read once. | 1.1.68.102, ASSUMPTIONS A106 |
+| `list items` | 82 | The items of a list written, when the node is one. |   |
+| `shape levels` | 86 | The levels of a list written, one dimension each, while `same lists` holds. |   |
+| `same lists` | 92 | Every cell a list written and all of one length: that length, and their items in order. |   |
+| `list level` | 95 | The fold of `same lists`. |   |
+| `pattern callee` | 106 | A constructor in a pattern: one of a type with a shape form is said, a tensor is matched by its shape (`(Tensor[T * n] t)`). | 1.1.68.102, ASSUMPTIONS A106 |
+| `shaped of` | 112 | The kind of a shape pattern; `PError` for a head that was said. |   |
+| `size pattern` | 118 | A size where a pattern stands (FR-COMP-010 point 1): a number the literal, `0` any size, a word binds a local at its own place (`_` matches any); a name written twice is said by the rule of patterns; any other atom is said at it, "a size of a pattern is a number, `_` or a name". | 1.1.68.101, ASSUMPTIONS A104 |
+| `place of run` | 128 | The place of a run, from its first item to its last. | 1.1.68.81 |
+| `shape written` | 133 | The shape form of a node of S, when it is one. | 1.1.68.102 |
+| `ctor pattern` | 138 | The pattern of a constructor, and an item after its parts said. | 1.1.68.81 |
+| `run item at` | 145 | The item at a place of a run; one a reading gives is always there. | 1.1.68.81 |
+| `is rest` | 158 | Whether a fill is the hole that takes the rest. | 1.1.68.79 |
+| `made or whole` | 152 | The call of a name with the operands written; with none and holes open, the name as a value, as a name written whole in a hole is (`whole of`, design 10 §1). | 1.1.68.112 |
+| `named value` | 164 | A name written whole: with no operand, the value of its call; with operands open, the function as a value (a function, a constructor, a field). | 1.1.68.76: operands open (ASSUMPTIONS A87) |
+| `whole of` | 168 | A name written whole; the constructor of a tensor so written has no list of values, and is said. | 1.1.68.102, ASSUMPTIONS A106 |
+| `whole name` | 173 | The value of a name written whole: its call with no operand, the function itself with operands open. | 1.1.68.76 |
+| `size patterns` | 179 | The patterns of the sizes, in order; a rank `k` is k patterns of any size at it. | — |
+| `rest fill` | 186 | The place where the hole that takes the rest starts, if the reading has one. | — |
+| `rest operands` | 192 | The call of c with what it holds and the operands read, and the rest of the row. | — |
+| `settings before fault` | 199 | The settings of a quota before the first that could not be read, each with its place, its kind and its value, and what was said of that one; `ks`: those before, the last first. Each step takes one. | — |
+| `scopes around` | 205 | A block in the scope of each setting, the first the outermost. | — |
+| `called with` | 211 | A name and its operands, read, with `k` holes left open: what the name says, what they say, and the call, whether it heads an expression or fills a hole. Of the type of a tensor written in parentheses only that is said: what its operands say comes from the same fault. `touched`: whether the part after the name touches it. | — |
+| `call refused` | 217 | What is said of a call and its operands together, and the error that stands for it. | — |
+| `rank made` | 223 | The fault of a tensor made whose type writes a rank and no sizes. | — |
+| `shape pattern ended` | 227 | The fault of what follows the name of a shape pattern. | — |
+| `item span` | 231 | The place of a name written in several parts of a run of a pattern: from the part at i to the one before the part at j. | — |
+| `given fills` | 235 | The fills of a reading but the one that takes the rest. | — |
+| `called whole` | 239 | A name that fills a hole, with its operands: no hole of its own is left open. | — |
 
 ## `lib/front/meaning/targets.ridgun`
 
@@ -281,36 +297,33 @@ A leaf of stage 4, the reader of names: The left sides of statements: what a wri
 | Function or type | Line | What it does | Notes |
 |---|---|---|---|
 | `parenthesized left` | 29 | The names of a result of several values are bound without parentheses (ADR-0025): a tuple in parentheses at the left of `=` is said, `write a, b = e, not (a, b) = e`. | 1.1.68.129 |
-| `in parentheses` | 36 | A tuple written in parentheses starts before its first part; `a, b` starts with it (the spans of S say what was written). | 1.1.68.129 |
-| `unread binding` | 40 | A block whose last line binds a name. | — |
-| `mutable written` | 44 | A name that is not `mut`, written. | — |
-| `sub spelling` | 48 | A subscript as written, and the word of its tensor. | — |
-| `sub tensor word` | 52 | The word of the tensor of a subscript or an index, for a diagnostic. | — |
-| `rebound` | 62 | The diagnostic of a local bound without `mut` given a new value (spec: immutable by default). | 1.1.68.83 |
-| `field named` | 69 | The field of a name, by the readings of the scope from its word with one operand, its record; among several, stage 5 chooses by the type. | 1.1.68.83; 1.1.68.153: a field written with dots is read where its path says (`path of`) |
-| `field on path` | 74 | The field of the last piece of a path, in the trie of its module; a path of no module is said. | 1.1.68.153 |
-| `field in` | 80 | The field of a word in a trie, by its readings with one operand; none is said with the field as written. | 1.1.68.153 |
-| `field of lead` | 85 | The fields a reading ends on. | 1.1.68.83 |
-| `field of callee` | 89 | A callee as a reference to a field. | 1.1.68.83 |
-| `all places` | 94 | A left side of places alone (`v_(0), v_(5) = …`): it writes them, and binds no name. | — |
-| `elements given` | 103 | What a value given to a word that reads no local does. A word with letters writes the elements of the tensor of the word before its `_` when the value reads elements and that word reads a local (`a_i = a_i + b_i`; one that is no tensor is refused by its type, FR-COMP-031 AC-28); else it is a new name, as any other word. | — |
-| `elements give` | 108 | — | — |
-| `value there` | 113 | The value of a block that ends by writing an element: `()` where that is what was asked, else the value named. | — |
-| `let given` | 118 | The value x given the name or the pattern p, then the rest. | — |
-| `let one` | 125 | — | — |
-| `set there` | 130 | What the local of a word is given, once the value has its own: the value, where it is a name; the setting of the local bound with `mut`; nothing, where the value was written into a tensor. | — |
-| `done there` | 136 | — | — |
-| `given names below` | 140 | The locals the lines after `w = …` see. | — |
-| `word said` | 146 | What is said of a word given a value: a name bound already, and one that no line after it reads. | — |
-| `mutable gives` | 155 | What a new local that may change is given; none where the word would write the elements of a tensor, which is refused. | — |
-| `mutable give` | 160 | — | — |
-| `mutable settled` | 165 | What a block gives that ends with the elements of a name written. | — |
-| `reads nothing` | 173 | Whether the last statement of a block gives its value to a name, which no line after it reads: a word bound for the first time, one written with `mut`, or a pattern that is not of places alone. | — |
-| `WordUse` | 185 | What a statement that gives a value to a word does, `ss` the statements after it: writes the elements of a tensor, sets a local, names the value for nothing that reads it, or for the statements after it, a name of its own or one bound already (`NameAgain`, which is a fault); or one of these by the types. | — |
-| `use of word` | 188 | Which of the six it does: known at once, or decided by the types. | — |
-| `writes by types` | 197 | Whether the word writes the elements of a tensor, where the types decide it; none where it is known. | — |
-| `meaning told` | 203 | One meaning of a word, read: the node and what reading it said, which waits there and is said when the types keep this meaning. | — |
-| `node read` | 209 | The node a reading gave; of one that gave none, the node of an error at the place of the word. | — |
+| `in parentheses` | 38 | A tuple written in parentheses starts before its first part; `a, b` starts with it (the spans of S say what was written). | 1.1.68.129 |
+| `unread binding` | 42 | A block whose last line binds a name. | — |
+| `mutable written` | 46 | A name that is not `mut`, written. | — |
+| `sub spelling` | 53 | A subscript as written, and the word of its tensor. | — |
+| `sub tensor word` | 57 | The word of the tensor of a subscript or an index, for a diagnostic. | — |
+| `rebound` | 67 | The diagnostic of a local bound without `mut` given a new value (spec: immutable by default). | 1.1.68.83 |
+| `field named` | 76 | The field of a name, by the readings of the scope from its word with one operand, its record; among several, stage 5 chooses by the type. | 1.1.68.83; 1.1.68.153: a field written with dots is read where its path says (`path of`) |
+| `field on path` | 81 | The field of the last piece of a path, in the trie of its module; a path of no module is said. | 1.1.68.153 |
+| `field in` | 87 | The field of a word in a trie, by its readings with one operand; none is said with the field as written. | 1.1.68.153 |
+| `field of lead` | 94 | The fields a reading ends on. | 1.1.68.83 |
+| `field of callee` | 98 | A callee as a reference to a field. | 1.1.68.83 |
+| `all places` | 103 | A left side of places alone (`v_(0), v_(5) = …`): it writes them, and binds no name. | — |
+| `value there` | 109 | The value of a block that ends by writing an element: `()` where that is what was asked, else the value named. | — |
+| `let given` | 114 | The value x given the name or the pattern p, then the rest. | — |
+| `let one` | 123 | — | — |
+| `set there` | 128 | What the local of a word is given, once the value has its own: the value, where it is a name; the setting of the local bound with `mut`; nothing, where the value was written into a tensor. | — |
+| `done there` | 134 | — | — |
+| `word said` | 138 | What is said of a word given a value: a name bound already, and one that no line after it reads. | — |
+| `mutable gives` | 147 | What a new local that may change is given; none where the word would write the elements of a tensor, which is refused. | — |
+| `mutable give` | 152 | — | — |
+| `mutable settled` | 157 | What a block gives that ends with the elements of a name written. | — |
+| `reads nothing` | 165 | Whether the last statement of a block gives its value to a name, which no line after it reads: a word bound for the first time, one written with `mut`, or a pattern that is not of places alone. | — |
+| `WordUse` | 177 | What a statement that gives a value to a word does, `ss` the statements after it: writes the elements of a tensor, sets a local, names the value for nothing that reads it, or for the statements after it, a name of its own or one bound already (`NameAgain`, which is a fault); or one of these by the types. | — |
+| `use of word` | 180 | Which of the six it does: known at once, or decided by the types. | — |
+| `writes by types` | 189 | Whether the word writes the elements of a tensor, where the types decide it; none where it is known. | — |
+| `meaning told` | 195 | One meaning of a word, read: the node and what reading it said, which waits there and is said when the types keep this meaning. | — |
+| `node read` | 201 | The node a reading gave; of one that gave none, the node of an error at the place of the word. | — |
 
 ## `lib/front/meaning/lines.ridgun`
 
@@ -320,29 +333,39 @@ A leaf of stage 4, the reader of names: The `||` lines (FR-COMP-009): the names 
 |---|---|---|---|
 | `ParLine` | 34 | A line of `||`: the value it computes and the name it binds, if one. | 1.1.68.83 |
 | `line name` | 50 | The name a line binds; one with none is said. | 1.1.68.83 |
-| `line pat` | 66 | The pattern of the local of a line with no name. | 1.1.68.83 |
-| `line var` | 70 | The local of a line with no name, as a value. | 1.1.68.83 |
-| `no par name` | 121 | The diagnostic of a line of `||` with no name where one is needed. | 1.1.68.83 |
-| `par line parts` | 125 | `ss`: the statements after these lines, which read what each names. | |
-| `par line split` | 133 | A line whose pipe goes to a name or a place has the value before that pipe; one whose pipe goes on into a call names nothing, and its value is the whole line. | |
-| `par target` | 142 | What a line's pipe goes to: an element of a tensor, a name, or nothing a line binds. The word at the end of a line whose value is read after it names that value, a name of the scope too (FR-COMP-014 point 3); in lines that give the tuple of their values it is a call where the scope says so. | |
-| `is bare word` | 153 | — | |
-| `par lines in` | 159 | The lines of `\|\|` a row ends with, and the statements after them: what is written before the lines, which reads their names; none in a row that ends with no such line. | — |
-| `gives tuple` | 166 | Whether the lines give the tuple of their values: none names its value, and nothing is written after them. | — |
-| `named lines` | 170 | The lines that name their value; the others write an element. | — |
-| `no value line` | 174 | The fault of lines of `\|\|` with no line below them that gives their value. | — |
-| `written tensor` | 113 | — | |
-| `element told` | 118 | The first name written twice of an element with its place, when there is one. | 1.1.68.175 |
+| `line pat` | 68 | The pattern of the local of a line with no name. | 1.1.68.83 |
+| `line var` | 72 | The local of a line with no name, as a value. | 1.1.68.83 |
+| `no par name` | 129 | The diagnostic of a line of `||` with no name where one is needed. | 1.1.68.83 |
+| `par line parts` | 133 | `ss`: the statements after these lines, which read what each names. | |
+| `par line split` | 141 | A line whose pipe goes to a name or a place has the value before that pipe; one whose pipe goes on into a call names nothing, and its value is the whole line. | |
+| `par target` | 150 | What a line's pipe goes to: an element of a tensor, a name, or nothing a line binds. The word at the end of a line whose value is read after it names that value, a name of the scope too (FR-COMP-014 point 3); in lines that give the tuple of their values it is a call where the scope says so. | |
+| `bare names alone` | 162 | Whether what stands after a pipe is a word, or words with commas between. | — |
+| `is bare word` | 167 | — | |
+| `par lines in` | 173 | The lines of `\|\|` a row ends with, and the statements after them: what is written before the lines, which reads their names; none in a row that ends with no such line. | — |
+| `gives tuple` | 180 | Whether the lines give the tuple of their values: none names its value, and nothing is written after them. | — |
+| `BlockRead` | 184 | The statements of a block with no `\|\|` line, or its lines and the statements they serve, none where nothing is below them. | — |
+| `block apart` | 189 | The statements of a block with the `\|\|` lines taken out, and those lines, which serve the whole block wherever they stand (FR-COMP-003). Where a line writes an element, the write stays in its place, after the statements before it: the value alone is a line. A last group that gives the tuple of its values is the value of the block, and stays. | — |
+| `value apart` | 199 | The statements of a block before a last group of lines that gives the tuple of its values, and that group; all of them where none does. | — |
+| `tuple of lines` | 204 | — | — |
+| `valued lines` | 210 | Lines with nothing after them, which give the tuple of their values; none where one names a value, which no code reads. | — |
+| `serving lines` | 217 | The lines a statement is, which serve what is read after them. | — |
+| `served of statement` | 222 | — | — |
+| `par written` | 226 | The lines of `\|\|` a statement is, alone or as the one item of a row. | — |
+| `left of statement` | 230 | A statement as it stays in its place: of a group of lines, those that write an element. | — |
+| `named lines` | 238 | The lines that name their value; the others write an element. | — |
+| `no value line` | 242 | The fault of lines of `\|\|` with no line below them that gives their value. | — |
+| `written tensor` | 121 | — | |
+| `element told` | 126 | The first name written twice of an element with its place, when there is one. | 1.1.68.175 |
 | `is placed` | 43 | Whether a line of `\|\|` writes a place of a tensor. | |
 | `binds nothing` | 36 | — | |
-| `woven` | 58 | The patterns of the lines in their order: those read for the named lines, and a local at its place for a line that writes an element. | |
-| `twice written` | 100 | A tensor word and its numbers, for each place; one written again by a later line is said there. | |
-| `unnumbered at` | 90 | — | |
-| `element written` | 108 | The element a place writes, as a text that says one element and no other; none when a number is not known. | |
-| `par places said` | 81 | The places the lines write: each written with numbers, and no two lines one element of one tensor. | |
-| `line target` | 74 | The place or the name a line of `\|\|` gives its value to. | |
-| `places unnumbered` | 86 | — | |
-| `written indices` | 94 | The places after the tensor, as written: `t[i, j]` and `t_(i, j)`. | |
+| `woven` | 60 | The patterns of the lines in their order: those read for the named lines, and a local at its place for a line that writes an element. | |
+| `twice written` | 106 | A tensor word and its numbers, for each place; one written again by a later line is said there. | |
+| `unnumbered at` | 94 | — | |
+| `element written` | 116 | The element a place writes, as a text that says one element and no other; none when a number is not known. | |
+| `par places said` | 85 | The places the lines write: each written with numbers, and no two lines one element of one tensor. | |
+| `line target` | 78 | The place or the name a line of `\|\|` gives its value to. | |
+| `places unnumbered` | 90 | — | |
+| `written indices` | 100 | The places after the tensor, as written: `t[i, j]` and `t_(i, j)`. | |
 ## `lib/front/meaning/guarding.ridgun`
 
 A leaf of stage 4, the reader of names: Guards, spreads, wild options and the parameters of lambdas: what ends a guard, what a spread matches, and the faults of a parameter. Each function decides or says a fault from what it reads; front/meaning/compose joins them.
@@ -351,24 +374,24 @@ A leaf of stage 4, the reader of names: Guards, spreads, wild options and the pa
 |---|---|---|---|
 | `ended guards` | 33 | A guard block whose last option is `otherwise`, else the same block with a diagnostic at it (FR-COMP-038 "Guards" 5, "Alternatives" 5). | 1.1.68.115 |
 | `guards unended` | 38 | The diagnostic of a guard block that does not end with `otherwise`. | 1.1.68.115 |
-| `spread match` | 43 | Alternatives on a tuple written in place, whose every option is a tuple pattern of that width or `_`, are a match of the elements, no tuple made (FR-COMP-038 point 9); any other alternatives a match of the one value. | 1.1.68.109 |
-| `spread arms` | 51 | Each option as the patterns of the elements: a tuple pattern of the width gives its parts, `_` one `_` for each; any other option, no spread. | 1.1.68.109 |
-| `tuple parts each` | 59 | A pattern of the tuple as patterns of its n elements: a tuple pattern of the width, its parts; `_`, one `_` for each; any other, none. | 1.1.68.169 |
-| `wild option` | 66 | The diagnostic of an option written `| _ =>` (FR-COMP-038 "Alternatives" 3), in the words of the old reader. | 1.1.68.117 |
-| `parameter checked` | 71 | A parameter read: one kept stays with what its reading says (a keyword, a name bound twice); any other is the one fault said at it, its names bound as written so that the body says nothing more about them. | 1.1.68.129 |
-| `parameter refused` | 75 | The fault of a parameter that is not kept, with its names. | — |
-| `kept parameter` | 82 | Names, `_` and tuples of them are kept, and a word alone whose reading refused it (`lone word`): what that reading said is the fault. | 1.1.68.129 |
-| `names only` | 86 | A pattern of names, `_` and non-empty tuples of them. | 1.1.68.129 |
-| `parameter fault` | 94 | What a lambda does not take: `()`, no parameter, says that a lambda of none is written `(=> e)`; any other the text both readers say (`lambda parameter text` of common/builtins). | 1.1.68.129 |
-| `lambda part` | 100 | A parameter of a lambda: a group of several items with no constructor first is one tuple (FR-COMP-013). | 1.1.68.83 |
-| `pieces only` | 107 | The text the pieces write, when no part is code. | 1.1.68.105 |
-| `option scope` | 114 | What the condition and the result of an option see: the locals its first pattern binds, which are those of each other. | — |
-| `named alike` | 120 | The patterns `or` joins give the same names (FR-COMP-038, several patterns for one result, point 4), each name one local: the one the first pattern binds. A name one pattern lacks is said at it. | — |
-| `bound as` | 126 | — | — |
-| `way said` | 135 | A pattern of which something was said is one in error, with the pattern written under it. | — |
-| `local paired` | 139 | — | — |
-| `names lacking` | 144 | The names of one pattern that another, x, does not give; none of a pattern in error, which was said. | — |
-| `lambda node` | 151 | A lambda whose parameters were refused is a node in error: nothing that follows from it is said (01-rules E2). | — |
+| `spread match` | 46 | Alternatives on a tuple written in place, whose every option is a tuple pattern of that width or `_`, are a match of the elements, no tuple made (FR-COMP-038 point 9); any other alternatives a match of the one value. | 1.1.68.109 |
+| `spread arms` | 54 | Each option as the patterns of the elements: a tuple pattern of the width gives its parts, `_` one `_` for each; any other option, no spread. | 1.1.68.109 |
+| `tuple parts each` | 62 | A pattern of the tuple as patterns of its n elements: a tuple pattern of the width, its parts; `_`, one `_` for each; any other, none. | 1.1.68.169 |
+| `wild option` | 69 | The diagnostic of an option written `| _ =>` (FR-COMP-038 "Alternatives" 3), in the words of the old reader. | 1.1.68.117 |
+| `parameter checked` | 76 | A parameter read: one kept stays with what its reading says (a keyword, a name bound twice); any other is the one fault said at it, its names bound as written so that the body says nothing more about them. | 1.1.68.129 |
+| `parameter refused` | 80 | The fault of a parameter that is not kept, with its names. | — |
+| `kept parameter` | 87 | Names, `_` and tuples of them are kept, and a word alone whose reading refused it (`lone word`): what that reading said is the fault. | 1.1.68.129 |
+| `names only` | 91 | A pattern of names, `_` and non-empty tuples of them. | 1.1.68.129 |
+| `parameter fault` | 99 | What a lambda does not take: `()`, no parameter, says that a lambda of none is written `(=> e)`; any other the text both readers say (`lambda parameter text` of common/builtins). | 1.1.68.129 |
+| `lambda part` | 105 | A parameter of a lambda: a group of several items with no constructor first is one tuple (FR-COMP-013). | 1.1.68.83 |
+| `pieces only` | 112 | The text the pieces write, when no part is code. | 1.1.68.105 |
+| `option scope` | 119 | What the condition and the result of an option see: the locals its first pattern binds, which are those of each other. | — |
+| `named alike` | 125 | The patterns `or` joins give the same names (FR-COMP-038, several patterns for one result, point 4), each name one local: the one the first pattern binds. A name one pattern lacks is said at it. | — |
+| `bound as` | 131 | — | — |
+| `way said` | 140 | A pattern of which something was said is one in error, with the pattern written under it. | — |
+| `local paired` | 144 | — | — |
+| `names lacking` | 149 | The names of one pattern that another, x, does not give; none of a pattern in error, which was said. | — |
+| `lambda node` | 160 | A lambda whose parameters were refused is a node in error: nothing that follows from it is said (01-rules E2). | — |
 
 ## `lib/front/meaning/agents.ridgun`
 
@@ -397,30 +420,30 @@ A leaf of stage 4, the reader of names: The runs of a row: pipes, placeholders, 
 |---|---|---|---|
 | `held part` | 49 | An element of a run as a part: the value of the pipe for the placeholder. | 1.1.68.78 |
 | `joint value` | 57 | The tree of operators as nodes of N: an operator with its operands is a call of the symbols declared for it; with none, the operator as a value. An operand and a suffix: what the suffix makes of the value of the operand (1.1.68.128). | 1.1.68.75 |
-| `selector of` | 66 | A local that holds a sequence of n values followed by a group of two numbers or more: n, the numbers and the group (docs/lang/spec.md, the index selector). | 1.1.68.150 |
-| `numbers written` | 73 | The numbers of a row of literals alone. | 1.1.68.150 |
-| `number onto` | 77 | One more number onto those of a row so far; any other item ends them. | 1.1.68.150 |
-| `reversed` | 81 | The numbers in the other order. | 1.1.68.150 |
-| `selected` | 88 | A selector as a mask: the value matched against a tuple of its n places, a local for each place taken, the value or the tuple of those taken in the order written; a place past the last is said. | 1.1.68.150 |
-| `place patterns` | 96 | The patterns of the places from j on. | 1.1.68.150 |
-| `taken place` | 102 | The pattern of a place: the local of the first number that takes it, or `_`. | 1.1.68.150 |
-| `first taken` | 108 | The local of the first number that takes a place. | 1.1.68.150 |
-| `mask of` | 115 | The places of a mask and its span, when the part is one. |   |
-| `masked` | 124 | A value matched against a tuple of the places of a mask: a local for each place kept, `_` for each dropped; the value kept, or the tuple of those kept. | The local of place k is numbered by the place k + 1 after the start of the mask, inside it, where nothing else binds: S writes a mask as its places (`Mask [Bool]`, 03 §4), without a place for each. |
-| `MaskPlace` | 131 | A place of a mask: kept or not, and its local. |   |
-| `mask places` | 133 | The places of a mask with their locals. |   |
-| `mask pat` | 137 | The pattern of a place: its local when kept, `_` when dropped. |   |
-| `kept value` | 141 | The one value kept, or the tuple of those kept. |   |
-| `mask alone` | 146 | A mask with no value before it. |   |
-| `suffixes ended` | 151 | What follows a suffix and its type is an operator, or the end of the run: a value there is said, and is no part of the run. Each step takes what it reads from the list. | — |
-| `operands applied` | 157 | A value given its operands, as one more operand of its run, whose parts go on where they end. | — |
-| `closed tie` | 167 | An operator written before its operand, in parentheses at the front of a run, where a template declared with a hole first takes it as its first operand too: two readings of one length, said (ADR-0031 rule 4). | 1.1.68.84 |
-| `subject unread` | 179 | A value no reading takes as the first operand of the name after it. When a name of the scope takes a value written before the word that follows, that value is its operand whatever follows the name (ADR-0031 rule 2): a reading of that name from its word, of its own, is not given the value, and its words stand out of their places, which is said (`no reading`, design 10 §6), and the rest of the expression is read no further: it is a node in error. A word that reads nothing as a head is said where it is read. A constructor that takes parts is said at its place, and the rest is read no further. Before anything else the value stands alone. | — |
-| `name unread` | 186 | The same before a name that is no constructor with parts. | — |
-| `word unpiped` | 193 | A word after the last pipe that no statement reads and that names no local. | — |
-| `width suffix` | 197 | An operator with the type written after it: the value before it at that width (FR-COMP-031 point 13). `to`: where the type ends. | — |
-| `operator callee` | 202 | The symbols declared for an operator that the scope sees, of every tier: the built-in one and every overload. Stage 5 chooses among them by the types (FR-COMP-030); this leaf chooses none. | — |
-| `callee of placed` | 207 | The symbols as a callee: one, or the symbols among which stage 5 chooses. | — |
+| `selector of` | 68 | A local that holds a sequence of n values followed by a group of two numbers or more: n, the numbers and the group (docs/lang/spec.md, the index selector). | 1.1.68.150 |
+| `numbers written` | 75 | The numbers of a row of literals alone. | 1.1.68.150 |
+| `number onto` | 79 | One more number onto those of a row so far; any other item ends them. | 1.1.68.150 |
+| `reversed` | 83 | The numbers in the other order. | 1.1.68.150 |
+| `selected` | 90 | A selector as a mask: the value matched against a tuple of its n places, a local for each place taken, the value or the tuple of those taken in the order written; a place past the last is said. | 1.1.68.150 |
+| `place patterns` | 102 | The patterns of the places from j on. | 1.1.68.150 |
+| `taken place` | 108 | The pattern of a place: the local of the first number that takes it, or `_`. | 1.1.68.150 |
+| `first taken` | 114 | The local of the first number that takes a place. | 1.1.68.150 |
+| `mask of` | 121 | The places of a mask and its span, when the part is one. |   |
+| `masked` | 130 | A value matched against a tuple of the places of a mask: a local for each place kept, `_` for each dropped; the value kept, or the tuple of those kept. | The local of place k is numbered by the place k + 1 after the start of the mask, inside it, where nothing else binds: S writes a mask as its places (`Mask [Bool]`, 03 §4), without a place for each. |
+| `MaskPlace` | 137 | A place of a mask: kept or not, and its local. |   |
+| `mask places` | 139 | The places of a mask with their locals. |   |
+| `mask pat` | 143 | The pattern of a place: its local when kept, `_` when dropped. |   |
+| `kept value` | 147 | The one value kept, or the tuple of those kept. |   |
+| `mask alone` | 152 | A mask with no value before it. |   |
+| `suffixes ended` | 159 | What follows a suffix and its type is an operator, or the end of the run: a value there is said, and is no part of the run. Each step takes what it reads from the list. | — |
+| `operands applied` | 167 | A value given its operands, as one more operand of its run, whose parts go on where they end. | — |
+| `closed tie` | 177 | An operator written before its operand, in parentheses at the front of a run, where a template declared with a hole first takes it as its first operand too: two readings of one length, said (ADR-0031 rule 4). | 1.1.68.84 |
+| `subject unread` | 192 | A value no reading takes as the first operand of the name after it. When a name of the scope takes a value written before the word that follows, that value is its operand whatever follows the name (ADR-0031 rule 2): a reading of that name from its word, of its own, is not given the value, and its words stand out of their places, which is said (`no reading`, design 10 §6), and the rest of the expression is read no further: it is a node in error. A word that reads nothing as a head is said where it is read. A constructor that takes parts is said at its place, and the rest is read no further. Before anything else the value stands alone. | — |
+| `name unread` | 199 | The same before a name that is no constructor with parts. | — |
+| `word unpiped` | 208 | A word after the last pipe that no statement reads and that names no local. | — |
+| `width suffix` | 212 | An operator with the type written after it: the value before it at that width (FR-COMP-031 point 13). `to`: where the type ends. | — |
+| `operator callee` | 217 | The symbols declared for an operator that the scope sees, of every tier: the built-in one and every overload. Stage 5 chooses among them by the types (FR-COMP-030); this leaf chooses none. | — |
+| `callee of placed` | 222 | The symbols as a callee: one, or the symbols among which stage 5 chooses. | — |
 | `pipe bound` | 45 | — | |
 | `takes no pipe` | 42 | — | |
 | `unpiped word` | 36 | What is said of a word after a pipe that takes nothing: a word that starts no name of the scope and follows no operand is no name of it; any other is a word of names that do not take the value. | |
@@ -434,11 +457,11 @@ A leaf of stage 4, the reader of names: Paths of names (FR-COMP-014 point 1): th
 | `misplaced constructor` | 35 | The fault of a constructor that takes parts, written after a value (FR-COMP-014 point 1); none for anything else, a constructor of no parts among them, whatever other type has the same word with parts (FR-COMP-045 point 7). | — |
 | `arrives not` | 41 | The reading ends in names the file does not see: the first of them, and the module that has it. | — |
 | `names unseen` | 46 | — | — |
-| `NameRead` | 51 | A name a reading reads: the place of its first part, from 0, and where its words end. | — |
-| `names read` | 54 | The names a reading reads, in the order they are written: its own, then those in its holes. | — |
-| `names filling` | 57 | — | — |
-| `name filling` | 60 | — | — |
-| `past module` | 68 | What follows the words of a module: the part and the item its name is read from, with those after each; none where nothing does. | — |
+| `NameRead` | 53 | A name a reading reads: the place of its first part, from 0, and where its words end. | — |
+| `names read` | 56 | The names a reading reads, in the order they are written: its own, then those in its holes. | — |
+| `names filling` | 59 | — | — |
+| `name filling` | 62 | — | — |
+| `past module` | 70 | What follows the words of a module: the part and the item its name is read from, with those after each; none where nothing does. | — |
 
 ## `lib/front/meaning/reached.ridgun` (87 lines)
 
@@ -447,15 +470,15 @@ Which functions stage 4 reads (04): all those of a file this compiler has not ch
 | Function or type | Line | What it does |
 |---|---|---|
 | `functions asked` | 28 | The rows of the functions with a line in a file not checked yet. |
-| `read reached` | 35 | The rows asked and those they reach, each read once by `read`, in the order of the rows. What is said of a function is said in the order they are read. |
-| `in row order` | 41 | The functions in the order of their rows, whatever the order they were reached in. |
-| `rows named` | 45 | The rows of the functions one function names. |
-| `syms led to` | 50 | The symbols one node leads to: those it names, the functions of the library that carry them, and for a group of `\|\|` lines the one that carries the group. |
-| `carriers` | 55 | The functions of the library some calls name. |
-| `unread sym` | 60 | Whether a symbol is a function written in a file, or a row carried by one, that is not among those read. |
-| `lines carried` | 65 | The call that carries a group of `\|\|` lines; none for another node. |
-| `function rows` | 69 | The rows of functions, with their declarations and items. |
-| `row of function` | 75 | Row k before those given, when it is of a function of the source. |
+| `read reached` | 36 | The rows asked and those they reach, each read once by `read`, in the order of the rows. What is said of a function is said in the order they are read. |
+| `in row order` | 44 | The functions in the order of their rows, whatever the order they were reached in. |
+| `rows named` | 48 | The rows of the functions one function names. |
+| `syms led to` | 53 | The symbols one node leads to: those it names, the functions of the library that carry them, and for a group of `\|\|` lines the one that carries the group. |
+| `carriers` | 58 | The functions of the library some calls name. |
+| `unread sym` | 63 | Whether a symbol is a function written in a file, or a row carried by one, that is not among those read. |
+| `lines carried` | 68 | The call that carries a group of `\|\|` lines; none for another node. |
+| `function rows` | 72 | The rows of functions, with their declarations and items. |
+| `row of function` | 78 | Row k before those given, when it is of a function of the source. |
 
 ## `lib/front/meaning/results.ridgun` (68 lines)
 
@@ -463,17 +486,17 @@ What a reading of stage 4 says (02, "Diagnostics"): a list in the order found, e
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `Saying` | 20 | — |
-| `Unread` | 26 | An error of a name not found: its place, the section that reads there and the names it reads; what the reader says of it, and its first word; the word after it, when names begin with the first and none goes on so; the first word after the head that is no name of the scope; the names whose words are all there, as the text says them; and what is said of a word written with `_`. It is of what a name may see, so it says its place and no holder (ADR-0035 point 5). |
-| `says` | 38 | A value with diagnostics of the reader, whose texts are written. |
-| `stage said` | 42 | What a stage before this one gave, with what it said. |
-| `held said` | 46 | One saying with the holder of what is said in it; an error that waits has none. |
-| `not found` | 52 | What is said of a name not found. Only the word after the first and one that is no name of the scope ask something of the program: with neither, the text is whole. |
-| `text whole` | 59 | The error of a name not found with its text whole: what the reader says, what is said of a word out of its place, and of the word after the first. |
-| `text here` | 63 | The same with what the reader knows alone. |
-| `said now` | 66 | — |
-| `refused` | 71 | A part of an expression that does not read: the one fault said, and a node in error at its place. |
-| `literal` | 76 | A literal of S as a literal of N. 9223372036854775808 with no minus before it is no Int: the minus makes it the smallest (`signed numbers`). |
+| `Saying` | 21 | — |
+| `Unread` | 27 | An error of a name not found: its place, the section that reads there and the names it reads; what the reader says of it, and its first word; the word after it, when names begin with the first and none goes on so; the first word after the head that is no name of the scope; the names whose words are all there, as the text says them; and what is said of a word written with `_`. It is of what a name may see, so it says its place and no holder (ADR-0035 point 5). |
+| `says` | 39 | A value with diagnostics of the reader, whose texts are written. |
+| `stage said` | 43 | What a stage before this one gave, with what it said. |
+| `held said` | 47 | One saying with the holder of what is said in it; an error that waits has none. |
+| `not found` | 53 | What is said of a name not found. Only the word after the first and one that is no name of the scope ask something of the program: with neither, the text is whole. |
+| `text whole` | 60 | The error of a name not found with its text whole: what the reader says, what is said of a word out of its place, and of the word after the first. |
+| `text here` | 64 | The same with what the reader knows alone. |
+| `said now` | 67 | — |
+| `refused` | 72 | A part of an expression that does not read: the one fault said, and a node in error at its place. |
+| `literal` | 77 | A literal of S as a literal of N. 9223372036854775808 with no minus before it is no Int: the minus makes it the smallest (`signed numbers`). |
 
 ## `lib/front/meaning/notfound.ridgun` (158 lines)
 
@@ -488,22 +511,22 @@ What is said of a name not found (design 10 §6). The reader keeps such an error
 | `Texts` | 40 | What the texts have found so far: what they are asked of, made when the first of them waits, and the shared words of each section that has an error. |
 | `texts asked` | 44 | What the reader gives, with a diagnostic made of each error whose text waits, where it stands: what stage 4 gives has none left. |
 | `one said` | 47 | — |
-| `out of place` | 62 | Where the reading fails after the head: at the first word that is no name of the scope and no local. A word of no name at all is said so; a word some name has, with the words of names all in the segment, is a word out of its place, and the names are said (ADR-0031 rule 2: the error names the template). |
-| `going on` | 68 | The words that go on from the first word in the names of the section, when the word after it is none of them. |
-| `words going on` | 78 | The words that go on, in a name the section sees, from a first word `w` (`cpu` and the instructions of the processors): those of each module seen, no two of which have one, and the shared words of the section. What it asks is of the modules seen, whatever the program holds and however many names a module has. |
-| `words known` | 90 | Every word of a template, of the names and of the operators. |
-| `nodes next` | 94 | The nodes one word, one operand or the rest after a node. |
-| `onwards of` | 99 | The words that go on from each first word, those of one in their order. A name that takes a value before its first word begins with a hole, so what stands below a word is entered by its plain form. |
-| `second words put` | 104 | — |
-| `led put` | 109 | Two first words with all the symbols they lead to: a word of one module alone, or one each of the modules shares. `several`: the symbols of the names several modules declare. |
-| `placed ended` | 117 | The symbols that end at a node by their plain form. |
-| `own put` | 121 | A word of module m alone, put with those of the same first word. |
-| `onward longer` | 130 | The words of one module after one word with the next in their order: it is written while they are fewer than a diagnostic writes, and counted. |
-| `words shared` | 141 | The shared words of the modules a sight sees that lead to a symbol it does not hide, by the first word, each once whatever modules have it. A name is hidden by its words, whatever the places of its operands, so a hidden name may be the only one with a word there (`pick twin _`, hidden by `pick _ twin`): such a word would read nothing. |
-| `shared told` | 147 | One shared word, when a symbol it leads to is not hidden. |
-| `onward of` | 155 | The words of a set, as a diagnostic lists them. |
-| `program trie` | 162 | Every module a file could import seen, none hidden: where no name of the scope reads, the names of the modules a section does not see (FR-COMP-032 point 5). A module of the runtime library is none: no import names it. |
-| `module seen` | 167 | A row of a module a file could import put in the set of `program trie`; a module of the runtime library is none. |
+| `out of place` | 63 | Where the reading fails after the head: at the first word that is no name of the scope and no local. A word of no name at all is said so; a word some name has, with the words of names all in the segment, is a word out of its place, and the names are said (ADR-0031 rule 2: the error names the template). |
+| `going on` | 69 | The words that go on from the first word in the names of the section, when the word after it is none of them. |
+| `words going on` | 79 | The words that go on, in a name the section sees, from a first word `w` (`cpu` and the instructions of the processors): those of each module seen, no two of which have one, and the shared words of the section. What it asks is of the modules seen, whatever the program holds and however many names a module has. |
+| `words known` | 92 | Every word of a template, of the names and of the operators. |
+| `nodes next` | 98 | The nodes one word, one operand or the rest after a node. |
+| `onwards of` | 103 | The words that go on from each first word, those of one in their order. A name that takes a value before its first word begins with a hole, so what stands below a word is entered by its plain form. |
+| `second words put` | 109 | — |
+| `led put` | 114 | Two first words with all the symbols they lead to: a word of one module alone, or one each of the modules shares. `several`: the symbols of the names several modules declare. |
+| `placed ended` | 122 | The symbols that end at a node by their plain form. |
+| `own put` | 126 | A word of module m alone, put with those of the same first word. |
+| `onward longer` | 135 | The words of one module after one word with the next in their order: it is written while they are fewer than a diagnostic writes, and counted. |
+| `words shared` | 146 | The shared words of the modules a sight sees that lead to a symbol it does not hide, by the first word, each once whatever modules have it. A name is hidden by its words, whatever the places of its operands, so a hidden name may be the only one with a word there (`pick twin _`, hidden by `pick _ twin`): such a word would read nothing. |
+| `shared told` | 153 | One shared word, when a symbol it leads to is not hidden. |
+| `onward of` | 161 | The words of a set, as a diagnostic lists them. |
+| `program trie` | 168 | Every module a file could import seen, none hidden: where no name of the scope reads, the names of the modules a section does not see (FR-COMP-032 point 5). A module of the runtime library is none: no import names it. |
+| `module seen` | 173 | A row of a module a file could import put in the set of `program trie`; a module of the runtime library is none. |
 
 ## `lib/front/meaning/forms.ridgun` (205 lines)
 
@@ -517,36 +540,38 @@ A leaf of stage 4, the reader of names: What is written, told apart before it is
 | `PatternForm` | 60 | How a part written where a pattern stands is read (`read pattern`). A word binds a local, and so does a name that begins as a variable does and a subscript of letters, by its whole spelling (`msg_i`); any other name, and a path with dots, is a constructor. What starts no pattern is `NoPattern`, said where it is told apart: a part the parser refused by what the parser found, any other by what it is. |
 | `pattern form` | 73 | How one part is read; the fault of a part that starts no pattern is said here. |
 | `no pattern` | 105 | A form that cannot start a pattern, where a pattern stands: said with what it is (docs/lang/spec.md: never read as `_`). |
-| `word form` | 109 | `x`: the part itself, the first of a run when it is a constructor. |
-| `name form` | 115 | A name with a capital letter or of more than one word: a local when it begins as a variable does, else the head of a run. |
-| `LonePart` | 125 | The first part of a run of a pattern no constructor reads from, with the parts after it.   LoneLocal w       a word alone: a local   LoneWhole         a part alone, read by its own kind   LoneUnknown w     a name of S no constructor of the scope has, with or without parts   LoneFollowed x xs a part that is no constructor and has another after it: x, and those after x |
-| `lone part` | 128 | Which of the four the first part is, by itself and by whether another follows it. |
-| `constructor unknown` | 136 | The fault of a name no constructor of the scope has with these parts. |
-| `part following` | 140 | The fault of a part written after one that is no constructor. |
-| `list whole` | 144 | What is said where a pattern stands: a list written whole, a pipe, and a constructor with its parts beside others. |
-| `pipe in pattern` | 148 | The fault of a pipe where a pattern stands. |
-| `constructor bare` | 152 | The fault of a constructor written with its parts beside other parts, with no parentheses. |
-| `LeftSide` | 157 | What stands on the left of `=`: a literal, which takes one value of its type and not every one, and is said (docs/lang/spec.md, what binds; ADR-0040); or a pattern. |
-| `literal left` | 160 | Which of the two stands there; the fault of a literal is said here. |
-| `RunStart` | 168 | What a run goes on with: an operator with a type after it, any other word operator, or a segment. |
-| `run starts` | 171 | How a run starts: with an operator written after its operand, with one that is a word, or with a segment. |
-| `width written` | 178 | The type after an operator written after its operand, with the parts and the items after it. |
-| `PipedTo` | 184 | Where the value of a pipe goes in the row after it: into the row, at the placeholder written there or as the first operand of the function it begins with; before it, as its first part; or nowhere, as it has one place and more are written. |
-| `piped to` | 187 | Where the value of a pipe goes, by the places marked for it in what follows, and by whether that begins with a function. |
-| `piped often` | 195 | The fault of a value given to more than one place. |
-| `path taken` | 199 | The path written with the words of a module after a value, and the items after it (`chained`). |
-| `clause refused` | 209 | The arm of a clause whose head was refused by the parser: every hole a pattern in error; none for any other. |
-| `holes in` | 215 | How many holes a template has. |
-| `word operator first` | 220 | A word operator at the front of a run when no reading from it takes its word (ASSUMPTIONS A77); one written before its operand, alone in parentheses (ADR-0031 rule 4: `(not)` is a word of no name). |
-| `word operator unread` | 230 | Whether a word operator stands as an operator: no reading takes it, and it is written as a word. |
-| `function written` | 237 | A function value written as such: a local, a lambda, options in parentheses. |
-| `lambda written` | 244 | Whether an item is a lambda. |
-| `options in paren` | 248 | Whether an item is options in parentheses. |
-| `form starts` | 257 | A word operator where its form starts: one written after its operand with a type after it (`as`) is the keyword only before a capital word; anywhere else its word is a name (docs/lang/spec.md, keywords and names). |
-| `type first` | 263 | Whether the first part is a capital word, the type `form starts` asks for. |
-| `placeholder after first` | 267 | The pieces with a `_` after their first item, where the value goes. |
-| `placeholders` | 271 | The placeholders written at the top of the pieces of a row. |
-| `function first` | 279 | Whether what follows a pipe starts with a function value, a local, a lambda or options in parentheses: the value is its first operand (FR-COMP-001 §1, ADR-0043), so it goes after it, as at a `_` written there. |
+| `word form` | 111 | `x`: the part itself, the first of a run when it is a constructor. |
+| `name form` | 117 | A name with a capital letter or of more than one word: a local when it begins as a variable does, else the head of a run. |
+| `LonePart` | 127 | The first part of a run of a pattern no constructor reads from, with the parts after it.   LoneLocal w       a word alone: a local   LoneWhole         a part alone, read by its own kind   LoneUnknown w     a name of S no constructor of the scope has, with or without parts   LoneFollowed x xs a part that is no constructor and has another after it: x, and those after x |
+| `lone part` | 130 | Which of the four the first part is, by itself and by whether another follows it. |
+| `constructor unknown` | 138 | The fault of a name no constructor of the scope has with these parts. |
+| `part following` | 144 | The fault of a part written after one that is no constructor. |
+| `list whole` | 148 | What is said where a pattern stands: a list written whole, a pipe, and a constructor with its parts beside others. |
+| `pipe in pattern` | 152 | The fault of a pipe where a pattern stands. |
+| `constructor bare` | 156 | The fault of a constructor written with its parts beside other parts, with no parentheses. |
+| `LeftSide` | 161 | What stands on the left of `=`: a literal, which takes one value of its type and not every one, and is said (docs/lang/spec.md, what binds; ADR-0040); or a pattern. |
+| `literal left` | 164 | Which of the two stands there; the fault of a literal is said here. |
+| `RunStart` | 172 | What a run goes on with: an operator with a type after it, any other word operator, or a segment. |
+| `run starts` | 175 | How a run starts: with an operator written after its operand, with one that is a word, or with a segment. |
+| `width written` | 182 | The type after an operator written after its operand, with the parts and the items after it. |
+| `PipedTo` | 188 | Where the value of a pipe goes in the row after it: into the row, at the placeholder written there or as the first operand of the function it begins with; before it, as its first part; or nowhere, as it has one place and more are written. |
+| `piped to` | 191 | Where the value of a pipe goes, by the places marked for it in what follows, and by whether that begins with a function. |
+| `piped often` | 199 | The fault of a value given to more than one place. |
+| `Taker` | 203 | A name of a module written after a value that it takes: where it is read, and the parts and items from that name on (`chained`). |
+| `path taken` | 205 | The path written with the words of a module after a value, and the items after it (`chained`). |
+| `words taken` | 214 | The words of a module after a pipe: the name after them is read in that module, and the value of the pipe is its first operand (FR-COMP-014 point 2, ADR-0028 rule 4). After a value written there, those words begin an operand of their own. |
+| `clause refused` | 226 | The arm of a clause whose head was refused by the parser: every hole a pattern in error; none for any other. |
+| `holes in` | 232 | How many holes a template has. |
+| `word operator first` | 237 | A word operator at the front of a run when no reading from it takes its word (ASSUMPTIONS A77); one written before its operand, alone in parentheses (ADR-0031 rule 4: `(not)` is a word of no name). |
+| `word operator unread` | 247 | Whether a word operator stands as an operator: no reading takes it, and it is written as a word. |
+| `function written` | 254 | A function value written as such: a local, a lambda, options in parentheses. |
+| `lambda written` | 261 | Whether an item is a lambda. |
+| `options in paren` | 265 | Whether an item is options in parentheses. |
+| `form starts` | 274 | A word operator where its form starts: one written after its operand with a type after it (`as`) is the keyword only before a capital word; anywhere else its word is a name (docs/lang/spec.md, keywords and names). |
+| `type first` | 280 | Whether the first part is a capital word, the type `form starts` asks for. |
+| `placeholder after first` | 284 | The pieces with a `_` after their first item, where the value goes. |
+| `placeholders` | 288 | The placeholders written at the top of the pieces of a row. |
+| `function first` | 296 | Whether what follows a pipe starts with a function value, a local, a lambda or options in parentheses: the value is its first operand (FR-COMP-001 §1, ADR-0043), so it goes after it, as at a `_` written there. |
 
 ## `lib/front/meaning/refusing.ridgun` (66 lines)
 
@@ -555,9 +580,9 @@ A leaf of stage 4, the reader of names: What becomes of a part that does not rea
 | Function or type | Line | What it does |
 |---|---|---|
 | `Unmet` | 22 | What the parser and the earlier stages hold and a part given to the reader does not: each is an internal error, never a fault of the program.   NoListType    the rows have the type of lists         NoFormRow     the rows have what the forms of the grammar are built of   NoScope       a section with a function has a scope   NoStatement   a block has a statement   RangeAlone    a range stands in a place of a subscript, ArgAlone      and so does `arg`   NoAxis        what writes a tensor has an axis        NoPlace       a left side taken for a place writes one   NoPart        a run of a pattern has a part           NoTypeAfter   an operator read as a suffix has a type after it   RestInCtor    no hole of a constructor takes the rest, PackInCtor   nor several operands   RestAlone     the hole that takes the rest is read with the operands after it |
-| `unmet text` | 37 | What did not hold, in words: the text of an internal error. |
-| `broken promise` | 53 | The internal error of a promise that did not hold, at the place read. |
-| `broken program` | 57 | The same of the whole program, which has no place. |
+| `unmet text` | 36 | What did not hold, in words: the text of an internal error. |
+| `broken promise` | 51 | The internal error of a promise that did not hold, at the place read. |
+| `broken program` | 55 | The same of the whole program, which has no place. |
 
 ## `lib/front/meaning/piecing.ridgun` (369 lines)
 
@@ -589,41 +614,59 @@ The pieces of a row and of a pattern (10 §2): a row cut at its marks and at its
 | `after side` | 133 | Nothing after a pipe. |
 | `pipe form` | 143 | What follows a pipe, the one home of FR-COMP-014 point 3: a list of options is matched against the value; `()` drops it; a bare word alone (on the line or below) is bound to the value when it is a local or when no name of the scope takes a value written before it (a template that begins with a hole and that word, by `takes subject`: a function, an operator, a field); anything else is a call the value enters. Whether the call would be whole, and whether the word is written again, do not count. The word bound is the item as written, so `e -> b_ji` is `b_ji = e` (FR-COMP-010 point 2). |
 | `one after pipe` | 147 | One item after a pipe: options, `()`, a bare word, or a call. |
-| `word after pipe` | 154 | A bare word after a pipe: bound when it is a local or when no name of the scope takes a value before it. |
-| `unit written` | 161 | Whether an item is `()`. |
-| `Assign` | 169 | How the left side of `=`, or the word after the last pipe of a line, gives a value its place: a word, whose reading says what the value does (`giving`); a pattern of new locals; `mut x`, a new local whose value may change; `x.f`, the field `f` of the record the word `x` reads; elements of a tensor by an index in parentheses (docs/lang/spec.md, immutable by default; FR-COMP-031, mutable fields). |
-| `assign form` | 172 | What the left of `=` asks for: a name bound, a name made anew, a field, an element. |
-| `mutable sub` | 183 | `mut a_(i)`: `mut` binds a name, and a left side with an index writes the content of a tensor (FR-COMP-031 point 16). |
-| `mutable named` | 189 | `mut x`: the word and its place. |
-| `mutable pair` | 195 | The same, from its two items. |
-| `statement form` | 203 | One statement of a block: `p = e` binds; a row whose last pipe is followed by one item ends in a pipe, and `pipe form` says whether that item is bound (FR-COMP-014 point 3: only the last pipe of a line may bind); any other statement gives its value. The value is not read. |
-| `bind parts` | 211 | The pattern and the value of `p = e`. |
-| `last pipe at` | 216 | The place of the last pipe among the items of a row. |
-| `is pipe mark` | 222 | Whether an item is a mark of the operator that joins as the pipe. |
-| `spelled pipe` | 227 | Whether a spelling is the pipe's. |
-| `piped statement` | 234 | A row whose last pipe is followed by one item: the items before that pipe as a row of their own. |
-| `apply` | 242 | The head of a segment with the operands written after it: its value alone, or that value applied to them. Whether the value can be applied is for stage 5 to judge. |
-| `called value` | 246 | The value of a head alone. |
-| `Binding` | 252 | The words a group of patterns binds (those of a clause, of an alternative, of a lambda), the locals the group sees, those around it and its own, and the place the group stands. |
-| `BindPlace` | 256 | Where a group of patterns stands: the patterns of a clause or of an alternative, the parameters of a lambda, the left of `=`, the names of the lines of `\|\|`. |
-| `place words` | 259 | The place of a group as what is said of a word bound there says it. |
-| `keyword bound` | 266 | What is said of a word that names nothing (`unbindable`), bound at a place. |
-| `binding at` | 272 | The words bound nowhere yet, for a group at a place. |
-| `Bound` | 276 | A pattern read, and the words bound once it is read. |
-| `Bounds` | 279 | The patterns of a group, in the order written, and the words bound by them. |
-| `bounds read` | 283 | Items read one after another into patterns, each with the binding those before it left. Every item is read; what is said is in the order of the items. |
-| `word pattern` | 288 | A word where a pattern stands: `_` matches anything; any other word binds a new local at its place, seen from there on. A word this group already bound is said at the second place. |
-| `bound word` | 294 | The local of a word, or the diagnostic of a word bound twice by one group. |
-| `nth part` | 300 | The part k places from the first, or the last when the run is shorter. |
-| `part span` | 307 | Where a part of a row is written. |
-| `pattern refused` | 313 | The same of a pattern: it binds nothing more. |
-| `lead operand` | 317 | The value of the pipe before, standing before an operator. |
-| `parts placed` | 322 | The first n parts of a run whose first part is read apart, by their places from 0: the rest of the run is walked, never copied with the first in front of it. |
-| `parts span` | 326 | The place of the first n parts: from the start of the first to the end of the last. |
-| `first touching` | 330 | Whether the head of a run and the part after it touch. |
-| `touching` | 335 | Whether the part at a place and the one after it touch, as `Tensor(Int)` and never `Tensor (Int)`. It is asked of the parts and not of what they are read as: the value of a group in parentheses stands where what it holds does. |
-| `part at` | 342 | The part at a place of a segment; one the reading gives is always there, so its absence is an internal error at the segment. |
-| `part span between` | 348 | The place of a name written in several parts: from the part at i to the one before the part at j. |
-| `part pieces` | 352 | The words of a dotted path, where a part of a row is one. |
-| `value item` | 358 | The item a part is to a name written after it, once its value is read. |
-| `sequence bound` | 365 | The patterns of a clause: one local where the template has two holes or more binds them all as one sequence, and holds their number (`sequence held`). |
+| `word after pipe` | 155 | A bare word after a pipe: bound when it is a local or when no name of the scope takes a value before it. |
+| `unit written` | 162 | Whether an item is `()`. |
+| `Assign` | 170 | How the left side of `=`, or the word after the last pipe of a line, gives a value its place: a word, whose reading says what the value does (`giving`); a pattern of new locals; `mut x`, a new local whose value may change; `x.f`, the field `f` of the record the word `x` reads; elements of a tensor by an index in parentheses (docs/lang/spec.md, immutable by default; FR-COMP-031, mutable fields). |
+| `assign form` | 173 | What the left of `=` asks for: a name bound, a name made anew, a field, an element. |
+| `mutable sub` | 184 | `mut a_(i)`: `mut` binds a name, and a left side with an index writes the content of a tensor (FR-COMP-031 point 16). |
+| `mutable named` | 190 | `mut x`: the word and its place. |
+| `mutable pair` | 196 | The same, from its two items. |
+| `statement form` | 205 | One statement of a block: `p = e` binds; a row whose last pipe is followed by one item ends in a pipe, and `pipe form` says whether that item is bound (FR-COMP-014 point 3: only the last pipe of a line may bind); any other statement gives its value. The value is not read. |
+| `bind parts` | 216 | The pattern and the value of `p = e`. |
+| `last pipe at` | 221 | The place of the last pipe among the items of a row. |
+| `is pipe mark` | 227 | Whether an item is a mark of the operator that joins as the pipe. |
+| `spelled pipe` | 232 | Whether a spelling is the pipe's. |
+| `piped statement` | 239 | A row whose last pipe is followed by one item: the items before that pipe as a row of their own. |
+| `apply` | 247 | The head of a segment with the operands written after it: its value alone, or that value applied to them. Whether the value can be applied is for stage 5 to judge. |
+| `called value` | 251 | The value of a head alone. |
+| `Binding` | 257 | The words a group of patterns binds (those of a clause, of an alternative, of a lambda), the locals the group sees, those around it and its own, and the place the group stands. |
+| `BindPlace` | 261 | Where a group of patterns stands: the patterns of a clause or of an alternative, the parameters of a lambda, the left of `=`, the names of the lines of `\|\|`. |
+| `place words` | 264 | The place of a group as what is said of a word bound there says it. |
+| `keyword bound` | 271 | What is said of a word that names nothing (`unbindable`), bound at a place. |
+| `binding at` | 280 | The words bound nowhere yet, for a group at a place. |
+| `Bound` | 284 | A pattern read, and the words bound once it is read. |
+| `Bounds` | 287 | The patterns of a group, in the order written, and the words bound by them. |
+| `bounds read` | 291 | Items read one after another into patterns, each with the binding those before it left. Every item is read; what is said is in the order of the items. |
+| `word pattern` | 296 | A word where a pattern stands: `_` matches anything; any other word binds a new local at its place, seen from there on. A word this group already bound is said at the second place. |
+| `bound word` | 302 | The local of a word, or the diagnostic of a word bound twice by one group. |
+| `nth part` | 314 | The part k places from the first, or the last when the run is shorter. |
+| `part span` | 321 | Where a part of a row is written. |
+| `pattern refused` | 327 | The same of a pattern: it binds nothing more. |
+| `lead operand` | 331 | The value of the pipe before, standing before an operator. |
+| `parts placed` | 336 | The first n parts of a run whose first part is read apart, by their places from 0: the rest of the run is walked, never copied with the first in front of it. |
+| `parts span` | 340 | The place of the first n parts: from the start of the first to the end of the last. |
+| `first touching` | 344 | Whether the head of a run and the part after it touch. |
+| `touching` | 349 | Whether the part at a place and the one after it touch, as `Tensor(Int)` and never `Tensor (Int)`. It is asked of the parts and not of what they are read as: the value of a group in parentheses stands where what it holds does. |
+| `part at` | 356 | The part at a place of a segment; one the reading gives is always there, so its absence is an internal error at the segment. |
+| `part span between` | 362 | The place of a name written in several parts: from the part at i to the one before the part at j. |
+| `part pieces` | 366 | The words of a dotted path, where a part of a row is one. |
+| `value item` | 372 | The item a part is to a name written after it, once its value is read. |
+| `sequence bound` | 379 | The patterns of a clause: one local where the template has two holes or more binds them all as one sequence, and holds their number (`sequence held`). |
+
+## `lib/front/meaning/parens.ridgun` (87 lines)
+
+The pairs of parentheses of a file that change nothing (04, *What was written and N does not keep*; FR-TOOL-001): asked by the formatter and by nothing else, so a build pays nothing for it. One rule: a pair is left out when its function, read again without it and without the pairs already out, says the same. The reader of this stage is what judges, so no operator, name or form is known here. What is given is the places of the pairs: the printer writes the text without them (`front/read/print`), here to be read again and in the end to be kept. A file with a function that does not read keeps every pair. What a function says to who compares two writings of it: its N with no place in it (`without places`), and how much strict mode says of the writing. What a function is read again with: its lines written without some pairs, or nothing where a file of it has no text; the spellings of the marks; and what a function says, given a text and the function with its lines taken from that text, or nothing where it has a fault.
+
+| Function or type | Line | What it does |
+|---|---|---|
+| `SaidOnce` | 25 | What a function says to who compares two writings of it: its N with no place in it (`without places`), and how much strict mode says of the writing. |
+| `Rereading` | 29 | What a function is read again with: its lines written without some pairs, or nothing where a file of it has no text; the spellings of the marks; and what a function says, given a text and the function with its lines taken from that text, or nothing where it has a fault. |
+| `needless pairs` | 32 | The pairs that change nothing in the functions of a file. |
+| `function freed` | 39 | The pairs of one function that go, each asked one time, from the inside out: a pair is asked for when those inside it are settled, and one around it says nothing of what it holds. No pair of another function is looked at, so a file costs the sum over its functions. |
+| `pair tried` | 45 | The pairs out with one more, when its function says the same without them. |
+| `said again` | 53 | What a function says when it is read again without some pairs, or nothing where it does not read. Its lines are a text of their own, each item at its column, so all its places are of one text. |
+| `said of text` | 59 | A text that has not as many items as the function is another function. |
+| `is of entry` | 64 | — |
+| `enclosed in` | 69 | Each pair in what an item writes of a function, those inside a pair before it. |
+| `enclosing under` | 79 | — |
+| `enclosing at` | 83 | The pairs under an expression, with its own after them. |

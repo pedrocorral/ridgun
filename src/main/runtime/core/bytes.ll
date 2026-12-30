@@ -235,7 +235,12 @@ first:
   %f0 = call i64 @rg_ld(i64 %fa)
   %f = call i64 @rg_fuse_leaf(i64 %f0)
   %n = call i64 @rg_t_len(i64 %f)
-  %total = mul i64 %n, %k
+  %pair = alloca [2 x i64], align 8
+  %pa = ptrtoint ptr %pair to i64
+  call void @rg_st(i64 %pa, i64 %n)
+  %pb = add i64 %pa, 8
+  call void @rg_st(i64 %pb, i64 %k)
+  %total = call i64 @rg_product(i64 %pa, i64 2)
   %dims = alloca i64, align 8
   store i64 %total, ptr %dims, align 8
   %dp = ptrtoint ptr %dims to i64

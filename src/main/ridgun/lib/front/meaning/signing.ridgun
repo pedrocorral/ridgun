@@ -24,18 +24,20 @@ import front.meaning.spelling
 type Signature = sign_words: [Slot], sign_sig: Sig, sign_vars: KeyMap String Int
 
 -- Stage 3d: the signature of each row that writes one, by the number of the row; the owner of each
--- constructor and field; the constructors of each type, by its number, the last first; the constructors that are members of a union (FR-COMP-005 point 4); the
--- templates of the names of the program, every row but the types and the modules; the place of each
--- parameter written; the types of a row of the registry that writes several (`choices put`); the templates of the types.
+-- constructor and field; the constructors of each type, by its number, the last first; the constructors that are members of a union (FR-COMP-005 point 4);
+-- the place of each parameter written; the types of a row of the registry that writes several (`choices put`).
 type Signed =
   signed_rows: KeyMap Int Signature
   signed_owners: KeyMap Int Int
   signed_ctors: KeyMap Int [Sym]
   signed_members: KeyMap Int ()
-  signed_templates: Templates
   signed_places: KeyMap Int [Int]
   signed_choices: KeyMap Int [Sig]
-  signed_types: Templates
+
+-- What stage 4 reads the functions with: the scope of each section, the signatures, and the names a program may write, as templates: every row
+-- but the types and the modules, and the types. No stage after it meets a name, so the templates go with this value when the last
+-- function is read, and only the signatures go on.
+type NamesSigned = nsg_scopes: KeyMap Int Scope, nsg_signed: Signed, nsg_names: Templates, nsg_types: Templates
 
 -- What says whether a type holds a kind of part: whether it holds one as it is written, and the types it
 -- names, by number, any of which may hold one.
@@ -43,6 +45,12 @@ type KindRests = kdr_here: Bool, kdr_named: [Int]
 
 fn :: kind here Bool => KindRests
       kind here b =  KindRests b []
+
+-- A type is one of a function, or is not; a type inside it is asked for itself.
+fn :: function leaf Type => KindRests
+      function leaf t =  t ->
+        | TFun _ _ => kind here True
+        | otherwise => kind here False
 
 -- A declared type holds a kind of part when a row of it is marked (`seed`: a `mut` field) or when a
 -- part one of its rows puts in it holds that kind. What each row rests on is read once, and the kind goes

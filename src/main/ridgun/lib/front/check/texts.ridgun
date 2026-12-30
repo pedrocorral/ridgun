@@ -47,7 +47,12 @@ fn :: idem compared Shown Signed String TFn => [Diag]
 -- variables of the signature a letter names.
 fn :: shown fault Shown String [Int] TExpr => [Diag]
       shown fault sh holder ks e =  (tx_is e) ->
-        | TECall s _ args and makes text (shown_rows sh) s => ((args filter (a => holds unwritten ks (tx_ty a))) map (a => error at ErrType (tx_at a) holder "showing a tensor needs the element type of the tensor (FR-COMP-020 point 7)")) :: (args filter (a => has no text sh (tx_ty a))) map (a => error at ErrType (tx_at a) holder "a value of type '{(shown_type sh) (tx_ty a)}' has no text: a function, an agent, a sink and the place of a reply are not shown, nor a value that holds one")
+        | TECall s _ args and makes text (shown_rows sh) s =>
+          needs = "showing a tensor needs the element type of the tensor (FR-COMP-020 point 7)"
+          never = "a function, an agent, a sink and the place of a reply are not shown, nor a value that holds one"
+          open = (args filter (a => holds unwritten ks (tx_ty a))) map (a => error at ErrType (tx_at a) holder needs)
+          none = (a => error at ErrType (tx_at a) holder ("a value of type '{(shown_type sh) (tx_ty a)}' has no text: " + never))
+          open :: ((args filter (a => has no text sh (tx_ty a))) map (a => none a))
         | TELit _ => []
         | TELocal _ => []
         | TERef _ _ => []
@@ -104,17 +109,12 @@ fn :: var of letter (String, Int) => Int
 
 fn :: makes text Rows Sym => Bool
       makes text r s =  (decl at r s) ->
-        | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => list contains (shown rows) (bi_name b)
+        | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => does_shows (bi_does b)
         | Some _ => False
         | Nothing => False
 
 fn :: has no text Shown Type => Bool
-      has no text sh t =  holds part (shown_none sh) (x => textless leaf x) t
-
-fn :: textless leaf Type => KindRests
-      textless leaf t =  t ->
-        | TFun _ _ => kind here True
-        | otherwise => kind here False
+      has no text sh t =  holds part (shown_none sh) (x => function leaf x) t
 
 -- The name a built-in type is spelled by in the registry; a type of a source has none.
 fn :: type spelling Rows Sym => Maybe String
@@ -127,5 +127,6 @@ fn :: type spelling Rows Sym => Maybe String
 -- The types with no text: those of threads, and the declared types a part of which has none, at any depth.
 fn :: textless types Rows Signed => KeyMap Int ()
       textless types r sd =
-        threads = ((key map pairs (rows_decls r)) map (kd => first of pair kd)) filter (k => list any (maybe list (type spelling r (Sym k))) (w => is thread type w))
-        kinds held r sd threads (k => False) (t => textless leaf t)
+        thread = (k => list any (maybe list (type spelling r (Sym k))) (w => is thread type w))
+        threads = ((key map pairs (rows_decls r)) map (kd => first of pair kd)) filter (k => thread k)
+        kinds held r sd threads (k => False) (t => function leaf t)

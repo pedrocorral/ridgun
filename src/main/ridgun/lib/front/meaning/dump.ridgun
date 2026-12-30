@@ -13,26 +13,32 @@
 module :: ndump
 
 import common.id
+import common.map
 import common.span
+import common.compose
 import common.builtins
 import front.meaning.symbols
 import front.meaning.core
 import front.meaning.types
 import front.meaning.spelling
 
-fn :: function text SymNames NFn => String
-      function text t (NFn s params body count _) =  str join (list reverse (dn t body [" = ", ") locals {count}", str join (local texts params []) " ", "fn " + (sym spelled t s) + " ("])) ""
+fn :: function text SymNames (NFn Int) => String
+      function text t (NFn s params body count _ _) =
+        head = [" = ", ") locals {count}", str join (local texts params []) " ", "fn " + (sym spelled t s) + " ("]
+        str join (list reverse (dn t body head)) ""
 
 fn :: local texts [Local] [String] => [String]
       local texts [] acc =  list reverse acc
       local texts ((Local l):ls) acc =  local texts ls (["l{l}"] :: acc)
 
 -- A node: its form and parts, then its number and its place.
-fn :: dn SymNames NExpr [String] => [String]
-      dn t (NExpr at id k) acc =  [")^{id}@{span_from at}-{span_to at}"] :: (dk t k (["("] :: acc))
+fn :: dn SymNames (NExpr Int) [String] => [String]
+      dn t e acc =
+        at = nx_at e
+        [")^{nx_id e}@{span_from at}-{span_to at}"] :: (dk t (nx_is e) (["("] :: acc))
 
 -- The words of the dump of N for an expression, put before those given.
-fn :: dk SymNames NKind [String] => [String]
+fn :: dk SymNames (NKind Int) [String] => [String]
       dk t (NLit l) acc =  [literal written l] :: (["lit "] :: acc)
       dk t (NVar (Local l)) acc =  ["var l{l}"] :: acc
       dk t (NRef c) acc =  [callee text t c] :: (["ref "] :: acc)
@@ -58,7 +64,7 @@ fn :: dk SymNames NKind [String] => [String]
       dk t (NWidth e w) acc =  dn t e ([(type as text (numbered t) w) + " "] :: (["width "] :: acc))
       dk t (NIndexed ls v) acc =  dn t v ([(letters word ls) + " "] :: (["indexed "] :: acc))
       dk t (NDone e) acc =  dn t e (["done "] :: acc)
-      dk t (NByType h ls x y) acc =  dn t (mg_node y) ([" "] :: (dn t (mg_node x) (["by {held word h} " + (str join (local texts ls []) " ") + " "] :: acc)))
+      dk t (NByType h ls x y) acc =  ([" "] :: (dn t (mg_node x) (["by {held word h} " + (str join (local texts ls []) " ") + " "] :: acc))) -> dn t (mg_node y) _
       dk t NError acc =  ["error"] :: acc
 
 -- The word of what a question asks of its locals.
@@ -71,7 +77,7 @@ fn :: letters word [Int] => String
 
 -- Each axis after a space: the value it is taken at, or `(kept` with how it goes (`along`, `whole`,
 -- `runs i`) and its range (`range a b`) when it has one, and `)`.
-fn :: daxes SymNames [NAxis] [String] => [String]
+fn :: daxes SymNames [NAxis Int] [String] => [String]
       daxes _ [] acc =  acc
       daxes t ((AxisAt e):xs) acc =  daxes t xs (dn t e ([" "] :: acc))
       daxes t ((AxisKept g r):xs) acc =  daxes t xs ([")"] :: (drange t r ([going word g] :: (["(kept"] :: ([" "] :: acc)))))
@@ -89,18 +95,18 @@ fn :: lettered word Lettered => String
         | lt_given lt => (char from code (lt_letter lt)) + "="
         | otherwise => char from code (lt_letter lt)
 
-fn :: drange SymNames (Maybe NRange) [String] => [String]
+fn :: drange SymNames (Maybe (NRange Int)) [String] => [String]
       drange t (Some r) acc =  dn t (range_to r) ([" "] :: (dn t (range_from r) ([" range "] :: acc)))
       drange _ Nothing acc =  acc
 
 -- Each node after a space.
-fn :: dns SymNames [NExpr] [String] => [String]
+fn :: dns SymNames [NExpr Int] [String] => [String]
       dns _ [] acc =  acc
       dns t (e:es) acc =  dns t es (dn t e ([" "] :: acc))
 
-fn :: darms SymNames [NArm] [String] => [String]
+fn :: darms SymNames [NArm Int] [String] => [String]
       darms _ [] acc =  acc
-      darms t ((NArm ways c r):arms) acc =  darms t arms ([")"] :: (dn t r ([" => "] :: (dcond t c (dways t ways ([" (arm"] :: acc))))))
+      darms t ((NArm ways c r):arms) acc =  ([")"] :: (dn t r ([" => "] :: (dcond t c (dways t ways ([" (arm"] :: acc)))))) -> darms t arms _
 
 -- The ways to take an arm, `or` between two.
 fn :: dways SymNames [[NPat]] [String] => [String]
@@ -108,15 +114,15 @@ fn :: dways SymNames [[NPat]] [String] => [String]
       dways t (ps:[]) acc =  dps t ps acc
       dways t (ps:others) acc =  dways t others ([" or"] :: (dps t ps acc))
 
-fn :: dcond SymNames (Maybe NExpr) [String] => [String]
+fn :: dcond SymNames (Maybe (NExpr Int)) [String] => [String]
       dcond _ Nothing acc =  acc
       dcond t (Some c) acc =  dn t c ([" if "] :: acc)
 
-fn :: dbinds SymNames [NBind] [String] => [String]
+fn :: dbinds SymNames [NBind Int] [String] => [String]
       dbinds _ [] acc =  acc
       dbinds t ((NBind p v):bs) acc =  dbinds t bs (["; "] :: (dn t v ([" = "] :: (dp t p acc))))
 
-fn :: dfields SymNames [NField] [String] => [String]
+fn :: dfields SymNames [NField Int] [String] => [String]
       dfields _ [] acc =  acc
       dfields t ((NField f v):fs) acc =  dfields t fs (dn t v ([" = "] :: ([field text t f] :: ([" "] :: acc))))
 

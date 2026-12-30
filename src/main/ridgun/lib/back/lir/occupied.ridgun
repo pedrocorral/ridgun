@@ -54,10 +54,14 @@ fn :: housing faults Entries [RegFile] LFn => [String]
         asked = (key map pairs (ty_asks end)) filter (ma => key map has lost (place index ma))
         placed :: (list reverse (ty_faults end)) :: (asked map (ma => place item ma))
 
+-- Whether a file of registers is of this kind and has the register, kept or lost by a call.
+fn :: file offers RegFile RegKind Int => Bool
+      file offers rf kd r =  rf_kind rf == kd and (list contains (rf_kept rf) r or list contains (rf_lost rf) r)
+
 -- What the home of slot k breaks by itself.
 fn :: home faults Housed Int => [String]
       home faults hs k =  (key map find (hs_homes hs) k) ->
-        | Some (InReg kd r) and not (list any (hs_files hs) (rf => rf_kind rf == kd and (list contains (rf_kept rf) r or list contains (rf_lost rf) r))) => ["s{k} lies in register {r}, which the target does not offer"]
+        | Some (InReg kd r) and not (list any (hs_files hs) (rf => file offers rf kd r)) => ["s{k} lies in register {r}, which the target does not offer"]
         | Some _ => []
         | Nothing => ["s{k} has no home"]
 
@@ -162,7 +166,9 @@ fn :: operand asked Housed (KeyMap Int Tenant) Tenancy LOperand => Tenancy
         | FromSlot k => (key map find (hs_homes hs) k) ->
           | Some (InReg kd r) => ((maybe list (place of slot hs k)) fold (acc p => key map find held p) Nothing) ->
             | Some (Tenant j 0) and j == k => ty
-            | Some (Tenant j m) and j == k => ty with ty_asks = key map put (ty_asks ty) m "s{k} is read from register {r}, which does not hold it on every way there"
+            | Some (Tenant j m) and j == k =>
+              never = "s{k} is read from register {r}, which does not hold it on every way there"
+              ty with ty_asks = key map put (ty_asks ty) m never
             | Some (Tenant j _) => ty with ty_faults = ["s{k} is read from register {r}, which holds s{j}"] :: (ty_faults ty)
             | Nothing => ty with ty_faults = ["s{k} is read from register {r}, which does not hold it"] :: (ty_faults ty)
           | Some (SavedIn _) => ty with ty_faults = ["s{k} is read as a value, and is a word a call saves in"] :: (ty_faults ty)
@@ -187,7 +193,9 @@ fn :: slot emptied Housed (KeyMap Int Tenant) Int => KeyMap Int Tenant
 fn :: way called Housed (KeyMap Int Tenant) AfterCall (Maybe Int) => Way
       way called hs held after d =  after ->
         | LeavesChanged => WayGoes (result housed hs (files changed hs held (rf => rf_lost rf)) d)
-        | LeavesKept => WayGoes (result housed hs (files changed hs held (rf => (rf_lost rf) filter (r => not (list contains (rf_spared rf) r)))) d)
+        | LeavesKept =>
+          lost = (rf => (rf_lost rf) filter (r => not (list contains (rf_spared rf) r)))
+          WayGoes (result housed hs (files changed hs held lost) d)
         | NeverBack => WayEnds
 
 fn :: result housed Housed (KeyMap Int Tenant) (Maybe Int) => KeyMap Int Tenant
@@ -195,7 +203,10 @@ fn :: result housed Housed (KeyMap Int Tenant) (Maybe Int) => KeyMap Int Tenant
 
 -- What the registers hold without those of each file that `which` gives.
 fn :: files changed Housed (KeyMap Int Tenant) (RegFile => [Int]) => KeyMap Int Tenant
-      files changed hs held which =  (hs_files hs) fold (acc rf => ((which rf) map (r => InReg (rf_kind rf) r)) fold (m h => (maybe list (place number h)) fold (left p => key map without left p) m) acc) held
+      files changed hs held which =
+        homes = flat ((hs_files hs) map (rf => (which rf) map (r => InReg (rf_kind rf) r)))
+        places = flat (homes map (h => maybe list (place number h)))
+        places fold (left p => key map without left p) held
 
 -- A way that jumps to label l.
 fn :: way jumped Tenancy Int => Tenancy
@@ -249,7 +260,10 @@ fn :: meeting made Tenancy [Int] => Tenancy
 
 -- The start of a repeat: each register that holds a slot holds it by a meeting of its own, numbered in the order of the registers.
 fn :: repeat opened Tenancy (KeyMap Int Tenant) => Tenancy
-      repeat opened ty held =  (key map pairs held) fold (acc rt => tenant put (meeting made acc ([tn_by (place item rt)] filter (b => b != 0))) (place index rt) (Tenant (tn_slot (place item rt)) (ty_next acc))) ty
+      repeat opened ty held =
+        met = (acc t => meeting made acc ([tn_by t] filter (b => b != 0)))
+        one = (acc r t => tenant put (met acc t) r (Tenant (tn_slot t) (ty_next acc)))
+        (key map pairs held) fold (acc rt => one acc (place index rt) (place item rt)) ty
 
 -- The end of a repeat with label l, whose meetings are numbered from `first` in the order of what the registers held before it: each holds when every way back brings the
 -- slot it was made for.

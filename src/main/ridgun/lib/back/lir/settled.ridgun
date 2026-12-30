@@ -546,38 +546,38 @@ fn :: sure of Bool Bool => Maybe Bool
       sure of False False =  Nothing
 
 -- ── What no statement needs ──
--- Which slots cross the end of a statement that holds others. The statements stand at points, each before
--- those inside it, as a walk of the tree meets them. A slot is named from its first point to its last; one
+-- Which slots cross the end of a statement that holds others. A statement stands at its place (`Placed`), before
+-- those inside it. A slot is named from its first point to its last; one
 -- set inside a statement and named only there holds nothing anybody reads after it, nor from one round of a
 -- `Repeat` to the next, since every path of L sets a slot before it reads it (the verifier, back/lir/lir);
--- a parameter is set at the entry, point 0. So most slots of a function cross no end, and a slot set under n
+-- a parameter is set at the entry, place 0. So most slots of a function cross no end, and a slot set under n
 -- statements is met again only at the ends it crosses, never at the n.
+-- `cr_point`: the place of the last statement met.
 type SlotCross = cr_point: Int, cr_sets: [Int], cr_out: KeyMap Int [Int]
 
-fn :: slots crossing Int [LStmt] => KeyMap Int [Int]
-      slots crossing n ss =
+fn :: slots crossing Int [Placed] => KeyMap Int [Int]
+      slots crossing n ps =
         given = (int range 0 n []) fold (acc k => named at point acc 0 k) MapEmpty
-        spans = (with places (l sites ss (s => [stmt slots s]))) fold (acc iks => (place item iks) fold (a k => named at point a (1 + (place index iks)) k) acc) given
-        cr_out (list crossed spans (SlotCross 0 [] MapEmpty) ss)
+        spans = l folded ps given (acc p => (stmt slots (pl_stmt p)) fold (a k => named at point a (pl_at p) k) acc)
+        cr_out (list crossed spans (SlotCross 0 [] MapEmpty) ps)
 
 -- Slot k named at a point past every one before it.
 fn :: named at point (KeyMap Int (Int, Int)) Int Int => KeyMap Int (Int, Int)
-      named at point spans p k =  (key map find spans k) ->
-        | Some (lo, _) => key map put spans k (lo, p)
-        | Nothing => key map put spans k (p, p)
+      named at point spans p k =  key map grown spans k (p, p) ((lo, _) => (lo, p))
 
-fn :: list crossed (KeyMap Int (Int, Int)) SlotCross [LStmt] => SlotCross
-      list crossed spans cr ss =  ss fold (acc s => stmt crossed spans acc s) cr
+fn :: list crossed (KeyMap Int (Int, Int)) SlotCross [Placed] => SlotCross
+      list crossed spans cr ps =  ps fold (acc p => stmt crossed spans acc p) cr
 
-fn :: stmt crossed (KeyMap Int (Int, Int)) SlotCross LStmt => SlotCross
-      stmt crossed spans cr s =
-        p = cr_point cr + 1
-        (l kids s) ->
-          | [] => cr with cr_point = p, cr_sets = (stmt sets s) :: (cr_sets cr)
+fn :: stmt crossed (KeyMap Int (Int, Int)) SlotCross Placed => SlotCross
+      stmt crossed spans cr p =
+        at = pl_at p
+        own = stmt sets (pl_stmt p)
+        (pl_inside p) ->
+          | [] => cr with cr_point = at, cr_sets = own :: (cr_sets cr)
           | parts =>
-            inside = parts fold (acc ss => list crossed spans acc ss) (cr with cr_point = p, cr_sets = stmt sets s)
-            out = (once by (cr_sets inside) (k => k) (k => k)) filter (k => named outside spans p (cr_point inside) k)
-            inside with cr_sets = out :: (cr_sets cr), cr_out = key map put (cr_out inside) p out
+            inside = parts fold (acc ps => list crossed spans acc ps) (cr with cr_point = at, cr_sets = own)
+            out = (once by (cr_sets inside) (k => k) (k => k)) filter (k => named outside spans at (cr_point inside) k)
+            inside with cr_sets = out :: (cr_sets cr), cr_out = key map put (cr_out inside) at out
 
 -- Whether slot k is named at a point that is not past p and up to q.
 fn :: named outside (KeyMap Int (Int, Int)) Int Int Int => Bool
@@ -585,7 +585,7 @@ fn :: named outside (KeyMap Int (Int, Int)) Int Int Int => Bool
         | Some (lo, hi) => lo <= p or hi > q
         | Nothing => False
 
--- What the walk that names each value set knows: the point it is at and the slots that cross the end of
+-- What the walk that names each value set knows: the place it is at and the slots that cross the end of
 -- each statement (`slots crossing`); the value each slot holds, by a number of its own; the next number;
 -- the values each is made of; those read by a statement that does more than set a slot; the slots set
 -- since the statements around the point began that a statement after them may read, each with its value;
@@ -613,42 +613,43 @@ type Outside = ot_now: KeyMap Int Int, ot_set: [(Int, Int)], ot_out: [Int]
 -- slot, read after or not.
 fn :: needless dropped Int [LStmt] => [LStmt]
       needless dropped n ss =
-        named = values named (ValueWalk 0 (slots crossing n ss) MapEmpty 0 MapEmpty [] [] []) ss
+        ps = l placed ss
+        named = values named (ValueWalk 0 (slots crossing n ps) MapEmpty 0 MapEmpty [] [] []) ps
         wanted = values needed (vw_made named) (vw_asked named) MapEmpty
         kept, _ = sets kept ss ((list reverse (vw_given named)) map (v => key map has wanted v))
         kept
 
-fn :: values named ValueWalk [LStmt] => ValueWalk
-      values named nm ss =  ss fold (acc s => value named (acc with vw_point = vw_point acc + 1) s) nm
+fn :: values named ValueWalk [Placed] => ValueWalk
+      values named nm ps =  ps fold (acc p => value named (acc with vw_point = pl_at p) p) nm
 
 -- A `Block`, a `Repeat` or an `If` sets a slot on some of the paths through it: after it, and from the
 -- start of a `Repeat`, a slot that crosses its end holds a value made of the one before it and of each one
 -- set inside.
-fn :: value named ValueWalk LStmt => ValueWalk
-      value named nm s =  s ->
+fn :: value named ValueWalk Placed => ValueWalk
+      value named nm p =  (pl_stmt p) ->
         | Set k e and only gives e =>
           from = values held (vw_now nm) (expr slots e)
           value numbered (nm with vw_given = [vw_next nm] :: (vw_given nm)) k from
-        | Aside ss => values named nm ss
-        | Block _ ss =>
+        | Aside _ => values named nm (stmts inside p)
+        | Block _ _ =>
           out = outside of nm
-          insides joined out (values named (nm with vw_set = []) ss)
-        | If _ yes no =>
+          insides joined out (values named (nm with vw_set = []) (stmts inside p))
+        | If _ _ _ =>
           out = outside of nm
-          first = values named ((values asked nm s) with vw_set = []) yes
-          insides joined out (values named (first with vw_now = ot_now out) no)
-        | SetOr k _ _ _ rest =>
+          first = values named ((values asked nm (pl_stmt p)) with vw_set = []) (yes inside p)
+          insides joined out (values named (first with vw_now = ot_now out) (no inside p))
+        | SetOr k _ _ _ _ =>
           out = outside of nm
-          made = value numbered ((values asked nm s) with vw_set = []) k []
-          after = insides joined out (values named made rest)
+          made = value numbered ((values asked nm (pl_stmt p)) with vw_set = []) k []
+          after = insides joined out (values named made (stmts inside p))
           after with vw_asked = (values held (vw_now after) [k]) :: (vw_asked after)
-        | Repeat _ ss =>
+        | Repeat _ _ =>
           out = outside of nm
           begun = joins made out nm
           met = outside of begun
-          inside = values named (begun with vw_set = []) ss
+          inside = values named (begun with vw_set = []) (stmts inside p)
           joins fed out met (vw_set inside) inside
-        | otherwise => (stmt sets s) fold (acc k => value numbered acc k []) (values asked nm s)
+        | otherwise => (stmt sets (pl_stmt p)) fold (acc k => value numbered acc k []) (values asked nm (pl_stmt p))
 
 -- Slot k given a new value, made of others.
 fn :: value numbered ValueWalk Int [Int] => ValueWalk

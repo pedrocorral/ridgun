@@ -58,7 +58,9 @@ fn :: change flow (KeyMap Int [(MName, Int)]) ModeFlow FnNodes => ModeFlow
       change flow firsts acc fnn =
         vf = var facts (fnn_code fnn)
         nd, start = nodes begun acc fnn vf
-        (m sites (mfn_body (fnn_code fnn)) (b => flat ((site positions b) map (ap => changing spot ap)))) fold (fl ap => given flow firsts vf nd fl (wanted node nd (grown param vf (position atom ap))) (position taken ap)) start
+        spots = m sites (mfn_body (fnn_code fnn)) (b => flat ((site positions b) map (ap => changing spot ap)))
+        asked = (ap => wanted node nd (grown param vf (position atom ap)))
+        spots fold (fl ap => given flow firsts vf nd fl (asked ap) (position taken ap)) start
 
 -- What an atom is, or is read from (`asked param`), when a copy of the atom is of the size of it (`may grow`).
 fn :: grown param VarFacts MAtom => Maybe MPlace
@@ -112,7 +114,9 @@ fn :: copies above CopyEnv CopiesBelow RunLet => CopiesBelow
           | Inc _ => near
           | Dec _ a => let go before near a
           | Unpack _ a _ _ _ => let go before near a
-          | PartOf sh j MayChange (Var r) => copies reading env (near with cyb_copied = (copy standing (cyb_changes below) (rl_place l) (h => still held env h (Some r))) :: (cyb_copied below)) l
+          | PartOf sh j MayChange (Var r) =>
+            second = copy standing (cyb_changes below) (rl_place l) (h => still held env h (Some r))
+            copies reading env (near with cyb_copied = second :: (cyb_copied below)) l
           | otherwise => copies reading env near l
 
 -- A holder of a value let go before the next operation changes it: one made above this point is the one let go.
@@ -148,7 +152,9 @@ fn :: copies told CopyEnv CopiesBelow [(MAtom, Position)] Ahead => CopiesBelow
         unread = flat ((zipped spots around) map (sa => changed unread env sa))
         lent = unread filter (vs => second of pair vs)
         near = unread filter (vs => not (second of pair vs))
-        below with cyb_reads = reads, cyb_next = changes put MapEmpty near (cyb_holds below), cyb_changes = changes put (cyb_changes below) near (cyb_holds below), cyb_copied = (lent map (vs => first of pair vs)) :: (cyb_copied below)
+        copied = (lent map (vs => first of pair vs)) :: (cyb_copied below)
+        next = changes put MapEmpty near (cyb_holds below)
+        below with cyb_reads = reads, cyb_next = next, cyb_changes = changes put (cyb_changes below) near (cyb_holds below), cyb_copied = copied
 
 -- Values changed by an operation, each with what is held after it, put among the changes.
 fn :: changes put (KeyMap MPlace Ahead) [(MPlace, Bool)] Ahead => KeyMap MPlace Ahead
@@ -221,7 +227,7 @@ fn :: reads with CopyEnv Ahead [MAtom] => Ahead
 
 -- What is held before atoms are given or let go: each value, and all it is read from.
 fn :: holds with CopyEnv Ahead [MAtom] => Ahead
-      holds with env after xs =  ahead reading (cye_held env) after ((places members (uses of (cye_facts env) (places none) xs)) map (q => Var q))
+      holds with env after xs =  (((places members (uses of (cye_facts env) (places none) xs)) map (q => Var q)) -> ahead reading (cye_held env) after _)
 
 -- The names the read of an atom counts under: its own, and the part or the whole value it was read from.
 fn :: atoms meant VarFacts MAtom => [MAtom]
@@ -250,7 +256,9 @@ fn :: copies ending CopyEnv MBody => CopiesBelow
           within = without places (cyb_reads inside) ps
           keeps = without places (cyb_holds inside) ps
           after = copies below (env with cye_joins = put at label (cye_joins env) l within, cye_held = put at label (cye_held env) l keeps) rest
-          CopiesBelow (ahead past (cye_joins env) (cyb_reads after) l within) (ahead past (cye_held env) (cyb_holds after) l keeps) MapEmpty MapEmpty ((cyb_copied inside) :: (cyb_copied after))
+          asked = ahead past (cye_joins env) (cyb_reads after) l within
+          kept = ahead past (cye_held env) (cyb_holds after) l keeps
+          CopiesBelow asked kept MapEmpty MapEmpty ((cyb_copied inside) :: (cyb_copied after))
         | Switch a cases other =>
           arms = ((cases map (c => mcase_body c)) :: (maybe list other)) map (x => copies below env x)
           asked = (list any cases (c => asks whole (mcase_test c))) ->
@@ -259,7 +267,7 @@ fn :: copies ending CopyEnv MBody => CopiesBelow
           arms fold (acc g => copies beside env acc g) (CopiesBelow asked (holds with env (ahead none) [a]) MapEmpty MapEmpty [])
         | Jump l _ => copies leaving env b (jump ahead (cye_joins env) l) (jump ahead (cye_held env) l)
         | Ret _ => copies leaving env b (ahead none) (ahead none)
-        | TailCall _ _ => copies leaving env b (ahead none) (ahead none)
+        | TailCall _ => copies leaving env b (ahead none) (ahead none)
         | Stop _ => CopiesBelow (ahead none) (ahead none) MapEmpty MapEmpty []
         | Let _ _ _ _ => copies below env b
 
@@ -269,11 +277,16 @@ fn :: without places Ahead [(MPlace, MType)] => Ahead
 
 -- Two ways out of a choice: a change in one is met in it.
 fn :: copies beside CopyEnv CopiesBelow CopiesBelow => CopiesBelow
-      copies beside env a b =  CopiesBelow (ahead joined (cye_joins env) (cyb_reads a) (cyb_reads b)) (ahead joined (cye_held env) (cyb_holds a) (cyb_holds b)) MapEmpty MapEmpty ((cyb_copied b) :: (cyb_copied a))
+      copies beside env a b =
+        reads = ahead joined (cye_joins env) (cyb_reads a) (cyb_reads b)
+        holds = ahead joined (cye_held env) (cyb_holds a) (cyb_holds b)
+        CopiesBelow reads holds MapEmpty MapEmpty ((cyb_copied b) :: (cyb_copied a))
 
 -- A way out of the body: what it gives, by what is read and held past it.
 fn :: copies leaving CopyEnv MBody Ahead Ahead => CopiesBelow
-      copies leaving env b after held =  copies told env (CopiesBelow after (holds with env held (site atoms b)) MapEmpty MapEmpty []) (end positions b) (reads with env after (site atoms b))
+      copies leaving env b after held =
+        below = CopiesBelow after (holds with env held (site atoms b)) MapEmpty MapEmpty []
+        copies told env below (end positions b) (reads with env after (site atoms b))
 
 -- Whether a test reads what the value holds: a constructor and a truth are told by the word alone.
 fn :: asks whole MTest => Bool

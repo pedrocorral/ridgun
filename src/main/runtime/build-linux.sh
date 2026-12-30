@@ -29,7 +29,10 @@ made() {
   # Every function starts on a line too, as those of a program do (`code line bits`, common/target): the bytes that bring a loop to
   # its line are run on the way into it, and how many they are hangs on where the function starts. With the default a comparison of
   # two texts took more instructions, or fewer, by the size of the functions before it.
-  llc -O2 -align-loops=64 -align-all-functions=6 -mtriple=$triple -relocation-model=pic -filetype=obj "$tmp/$1.opt.bc" -o "$2"
+  # Every function and every value has a section of its own, so the link leaves out of a program those it does not reach
+  # (back/out/reaching). Their sections need no names of their own.
+  llc -O2 -align-loops=64 -align-all-functions=6 -function-sections -data-sections -unique-section-names=false -mtriple=$triple \
+    -relocation-model=pic -filetype=obj "$tmp/$1.opt.bc" -o "$2"
   # A symbol the runtime needs but no file defines would become address 0 in the program: stop here instead. The one symbol the
   # program gives the runtime, `rg_program_main`, is weak (nm: w).
   undefined=$(nm "$2" | grep " U " || true)

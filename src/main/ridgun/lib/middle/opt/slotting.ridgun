@@ -85,20 +85,20 @@ fn :: form uses MBody => [(MPlace, ParamUse)]
         | Jump _ xs => read else xs
         | Switch a _ _ => read else [a]
         | Ret a => read else [a]
-        | TailCall (Declared m) xs => handed uses m xs 0
-        | TailCall (Through (Var g) _) xs => [(g, AppliedHere)] :: (read else xs)
-        | TailCall c xs => read else ((callee atoms c) :: xs)
+        | TailCall (MCall (Declared m) xs _) => handed uses m xs 0
+        | TailCall (MCall (Through (Var g) _) xs _) => [(g, AppliedHere)] :: (read else xs)
+        | TailCall (MCall c xs _) => read else ((callee atoms c) :: xs)
         | Stop _ => []
 
 -- The places an operation reads, each with what it does with a function held there: applies it, hands it on, or something else.
 fn :: rhs uses MRhs => [(MPlace, ParamUse)]
       rhs uses r =  r ->
-        | Call (Through (Var g) _) xs => [(g, AppliedHere)] :: (read else xs)
-        | Call (Declared m) xs => handed uses m xs 0
+        | Call (MCall (Through (Var g) _) xs _) => [(g, AppliedHere)] :: (read else xs)
+        | Call (MCall (Declared m) xs _) => handed uses m xs 0
         | Prim (RowOp k _) ((Var g):[]) and row asks waits k => [(g, AppliedHere)]
         | Closure m xs => handed uses m xs 0
         | Use _ => read else (rhs atoms r)
-        | Call _ _ => read else (rhs atoms r)
+        | Call _ => read else (rhs atoms r)
         | Prim _ _ => read else (rhs atoms r)
         | Make _ _ => read else (rhs atoms r)
         | MakeList _ => read else (rhs atoms r)

@@ -110,8 +110,10 @@ fn :: code appended Int CodeMade CodedFn => CodeMade
         here = aligned up ((cm_len cm) + (list len marks)) (1 shl code line bits)
         gap = ((int range (cm_len cm) (here - (list len marks)) []) map (_ => filler)) :: marks
         refs = (asm_names a) map (r => r with nr_at = (nr_at r) + here)
-        faults = (asm_faults a) map (why => (name, why))
-        CodeMade ((cm_chunks cm) :: [bytes of list gap, asm_bytes a]) (here + (by_len (asm_bytes a))) ((cm_names cm) :: [NamePut name here (by_len (asm_bytes a))]) ((cm_refs cm) :: refs) ((cm_faults cm) :: faults)
+        broken = (asm_faults a) map (why => (name, why))
+        size = by_len (asm_bytes a)
+        chunks = (cm_chunks cm) :: [bytes of list gap, asm_bytes a]
+        CodeMade chunks (here + size) ((cm_names cm) :: [NamePut name here size]) ((cm_refs cm) :: refs) ((cm_faults cm) :: broken)
 
 -- An entry of the pool: its words (an address is eight zero bytes and a reference of 64 bits), then
 -- its bytes, at a multiple of 8.
@@ -123,7 +125,9 @@ fn :: data appended CodeMade LinkData => CodeMade
         refs = (with places (ld_words d)) fold (acc iw => acc :: (word ref of (here + 8 * (place index iw)) (place item iw))) []
         chars = text bytes (ld_bytes d)
         body = words :: chars
-        CodeMade ((cm_chunks cm) :: [bytes of list gap, bytes of list body]) (here + (list len body)) ((cm_names cm) :: [NamePut (ld_name d) here (list len body)]) ((cm_refs cm) :: refs) (cm_faults cm)
+        size = list len body
+        chunks = (cm_chunks cm) :: [bytes of list gap, bytes of list body]
+        CodeMade chunks (here + size) ((cm_names cm) :: [NamePut (ld_name d) here size]) ((cm_refs cm) :: refs) (cm_faults cm)
 
 fn :: word bytes of LinkWord => [Int]
       word bytes of w =  w ->

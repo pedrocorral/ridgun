@@ -479,7 +479,9 @@ fn :: literal faults SLiteral Span => [Diag]
         | LRaw _ => []
 
 fn :: unsigned least Span => Diag
-      unsigned least at =  error at ErrSyntax at "" "integer literal '9223372036854775808' is out of range for Int (-9223372036854775808 .. 9223372036854775807): it is a number only after a minus"
+      unsigned least at =
+        past = "integer literal '9223372036854775808' is out of range for Int (-9223372036854775808 .. 9223372036854775807): "
+        error at ErrSyntax at "" (past + "it is a number only after a minus")
 
 -- The bare words that stand right before an item, in their order; the items before it come nearest
 -- first.
@@ -660,3 +662,6 @@ fn :: processor named [SExpr] Int [SExpr] => [SExpr] (Maybe (String, Int))
         | o == processor word => (list reverse rest, Some (p, n))
         | otherwise => (xs, Nothing)
       processor named _ _ xs =  (xs, Nothing)
+
+-- A pair of parentheses a writing goes without: its place, and whether it stands in the code of a text, whose bytes are written as they are.
+type LeftOut = lft_at: Span, lft_quoted: Bool

@@ -19,6 +19,7 @@ import middle.lower.mprogram
 import middle.lower.mir
 import middle.opt.alike
 import middle.opt.entering
+import middle.opt.roots
 import back.lir.lir
 import back.lir.layout
 import back.lir.homes
@@ -38,16 +39,16 @@ import back.runtime.entries
 -- The words of the program: L for each function and the pool. Functions of one code are one from here on
 -- (middle/opt/alike): what is left to do with a function is read from its code alone.
 fn :: laid out Rows Signed Catalog MProgram => Words
-      laid out r sd cat p =  p -> one for each code -> (q => to words q (ctor facts r sd cat (mp_parts q)) (runtime entries r sd))
+      laid out r sd cat p =  p -> one for each code -> (q => to words q (ctor facts r sd cat (mp_parts q)) (runtime entries r sd) (main of r))
 
 -- An `MFn` is let go when its `LFn` is made (`spent each`), so what else the program is asked is asked before.
-fn :: to words MProgram (Sym => Maybe CtorFact) Entries => Words
-      to words p ctor table =
+fn :: to words MProgram (Sym => Maybe CtorFact) Entries (Maybe Sym) => Words
+      to words p ctor table start =
         ly = lay env p ctor table
         alone = asked alone p
         entries = value entries p
         one = functions joined alone (spent each (fns of p) (f => laid function ly f))
-        program words ly (spent each one (f => read once (frame shared f))) entries
+        program words ly (spent each one (f => read once (frame shared f))) entries start
 
 -- A function: its slots, the words of its body, and both as an `LFn`.
 fn :: laid function LayEnv MFn => LFn
@@ -65,7 +66,7 @@ fn :: node words LayEnv FnSlots Int MBody => Laid
         | Jump l xs => Laid (jump words ly fs l xs) n
         | Switch a cases other => choice words ly fs n a cases other
         | Ret a => Laid [Return (operand of ly fs a)] n
-        | TailCall c xs => tail words ly fs n c xs
+        | TailCall (MCall c xs _) => tail words ly fs n c xs
         | Stop text => stop words ly fs n text
 
 -- The cases tested in order, each an `If`; when none holds, the case for the rest.
@@ -95,7 +96,7 @@ fn :: bound words LayEnv FnSlots Int MPlace MType MRhs => Laid
 fn :: rhs words LayEnv FnSlots Int (Maybe Int) MType MRhs => Laid
       rhs words ly fs n dst t r =  r ->
         | Use a => Laid (set to dst (Plain (operand of ly fs a))) n
-        | Call c xs => call words ly fs n c xs dst
+        | Call (MCall c xs _) => call words ly fs n c xs dst
         | Prim op xs => operation words ly fs n t op xs dst
         | Loop lp => loop words ly fs n lp dst
         | Make m xs => value words ly fs n m xs dst
@@ -137,7 +138,9 @@ fn :: housed Entries Generator LFn => LFn
 
 -- A home for each slot, among these registers and the words of the frame; where none is offered every slot is a word of the frame.
 fn :: homed Entries [RegFile] LFn => LFn
-      homed t files f =  f -> (g => moves joined t files g) -> (g => slots housed t files g) -> (h => faults first (turns broken (shd_was h) (shd_numbers h)) (shd_fn h)) -> (g => calls saved t files g)
+      homed t files f =
+        homes = (moves joined t files f) -> (g => slots housed t files g)
+        homes -> (h => faults first (turns broken (shd_was h) (shd_numbers h)) (shd_fn h)) -> (g => calls saved t files g)
 
 -- What the verifier of L finds in every function: in it and in those made of its loops, and of its elements as it was laid out.
 fn :: laid faults Rows Signed Words SymNames => [Diag]
@@ -152,7 +155,7 @@ fn :: laid faults Rows Signed Words SymNames => [Diag]
 fn :: laid text Rows Signed Words SymNames => String
       laid text r sd ws name =
         t = runtime entries r sd
-        words text name (e => entry name of t e) (Words ((words_fns ws) map (f => homed t [] f)) (words_pool ws))
+        words text name (e => entry name of t e) (ws with words_fns = (words_fns ws) map (f => homed t [] f))
 
 -- LLVM builds a part again only when its text changes, so the symbol of a function and of an entry
 -- of the pool must not change when another one is added or taken away. The number of a symbol is
@@ -162,7 +165,13 @@ fn :: laid text Rows Signed Words SymNames => String
 -- the pool the hash of its content (`link sym`, `pool number`). Two of them whose hashes meet are
 -- refused (`link faults`), never one symbol for two things.
 fn :: names linked Rows Words => Words
-      names linked r ws =  (pool keyed r ws) -> ((keys, pool) => Words (spent each (words_fns ws) (f => l named (l => link renamed r keys pool l) f)) (pool linked r keys pool ws))
+      names linked r ws =
+        keys, items = pool keyed r ws
+        name = (l => link renamed r keys items l)
+        begins = (words_start ws) ->
+          | Some l => Some (name l)
+          | Nothing => Nothing
+        Words (spent each (words_fns ws) (f => l named name f)) (pool linked r keys items ws) begins
 
 -- The text each module is hashed by, and the number of each entry of the pool made with them.
 fn :: pool keyed Rows Words => (KeyMap Int String) (KeyMap Int Int)

@@ -57,15 +57,16 @@ fn :: said machine BuildFor => String
       said machine (Machine m) =  " ({m})"
 
 -- A program built into a folder. What is built for this machine keeps the mark of its sources, so a run after it
--- builds nothing.
+-- builds nothing. The mark is of the sources as they stood before the build read them: one written meanwhile is built again.
 fn :: build program Project BuildFor String Program => Int
       build program p to dir g =
         out = dir + "/" + (pg_name g) + (ending for to)
         | is file (pg_entry g) =>
           ensure folder dir
+          met = source mark for to
           log info ("Building native executable '{out}'" + (said machine to) + " from {pg_entry g} (v{pj_version p}) ...")
           | builds well (pj_strict p) (words for to) (pg_entry g) out =>
-            mark sources to out
+            mark kept out met
             well done "Built native executable: {out}"
           | otherwise =>
             discard file (mark of out)
@@ -105,8 +106,8 @@ fn :: library entry Project String => String
 type BuildAsked = AskPrograms BuildFor | AskProgram String BuildFor | AskEverywhere | AskLibrary (Maybe String) | AskNoMachine
 
 fn :: build asked [String] => BuildAsked
-      build asked ("lib":rest) =  AskLibrary (first word rest)
-      build asked ("--lib":rest) =  AskLibrary (first word rest)
+      build asked ("lib":more) =  AskLibrary (first word more)
+      build asked ("--lib":more) =  AskLibrary (first word more)
       build asked ("all-targets":_) =  AskEverywhere
       build asked ("--target":m:name:_) =  AskProgram name (Machine m)
       build asked ("--target":m:[]) =  AskPrograms (Machine m)
@@ -121,14 +122,16 @@ fn :: first word [String] => Maybe String
       first word [] =  Nothing
 
 fn :: build Project BuildAsked => Int
-      build p asked =  asked ->
+      build p what =  what ->
         | AskEverywhere => build everywhere p
         | AskProgram name to => build program p to (pj_output p) (program named p name)
         | AskPrograms ThisMachine => build kinds p (pj_builds p)
         | AskPrograms to => build each p to (pj_output p) (programs p)
         | AskLibrary (Some name) => build library p name
         | AskLibrary Nothing => build library p (pj_name p)
-        | AskNoMachine => refused "The target is missing after --target. Usage: stable build --target <arch> [name], for example: stable build --target arm64-linux"
+        | AskNoMachine =>
+          usage = "Usage: stable build --target <arch> [name], for example: stable build --target arm64-linux"
+          refused ("The target is missing after --target. " + usage)
 
 -- What a project builds when nothing is named: its programs, its library, or the library and then the programs.
 fn :: build kinds Project Builds => Int
@@ -152,7 +155,8 @@ fn :: digest String => String
 fn :: source mark => String
       source mark =
         met = flat (((names in ".") filter (n => n != "target" and n != ".git")) map (n => files marked n n))
-        digest ((str join (met map (f => (digest (read file f)) + "  {f}\n")) "") + (compiler mark (compiler path)))
+        lines = met map (f => (digest (read file f)) + "  {f}\n")
+        digest ((str join lines "") + (compiler mark (compiler path)))
 
 fn :: compiler mark String => String
       compiler mark path =
@@ -167,11 +171,15 @@ fn :: files marked String String => [String]
         | is file path and ((is source file name) or (is library file name) or name == "omni.lock") => [path]
         | otherwise => []
 
-fn :: mark sources BuildFor String => ()
-      mark sources ThisMachine out =  (write file (mark of out) (source mark)) ->
+fn :: source mark for BuildFor => Maybe String
+      source mark for ThisMachine =  Some (source mark)
+      source mark for (Machine _) =  Nothing
+
+fn :: mark kept String (Maybe String) => ()
+      mark kept _ Nothing =  ()
+      mark kept out (Some met) =  (write file (mark of out) met) ->
         | Ok _ => ()
         | Err _ => discard file (mark of out)
-      mark sources (Machine _) _ =  ()
 
 fn :: is current String => Bool
       is current out =  (is file out) and (is file (mark of out)) and (source mark) == (read file (mark of out))
@@ -223,4 +231,6 @@ fn :: clean Project => Int
         well done "Cleaned bytecode and library artifacts in {dir}/."
 
 fn :: is left by build String => Bool
-      is left by build name =  (is library file name) or (list any [".rgc", ".so"] (e => ends with name e)) or (list any [".stable_", ".ridgunc_"] (s => str starts with name s))
+      is left by build name =
+        ends = list any [".rgc", ".so"] (e => ends with name e)
+        (is library file name) or ends or (list any [".stable_", ".ridgunc_"] (s => str starts with name s))

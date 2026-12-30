@@ -40,7 +40,9 @@ type NumberFacts =
 fn :: facts told MFn => NumberFacts
       facts told f =
         ks = mfn_known f
-        begun = NumberFacts (knowns found ks) (numbers beside (ks map (k => known place k)) (mfn_body f)) (sizes read (mfn_body f)) (ks fold (acc k => word asked acc k) MapEmpty)
+        beside = numbers beside (ks map (k => known place k)) (mfn_body f)
+        words = ks fold (acc k => word asked acc k) MapEmpty
+        begun = NumberFacts (knowns found ks) beside (sizes read (mfn_body f)) words
         (m sites (mfn_body f) (b => [b])) fold (acc b => extent noted acc b) begun
 
 -- A parameter asked a word is `word margin` from both ends of the words. The ends of a range of items are places of a list, or its count.
@@ -167,9 +169,12 @@ fn :: in words Int Int => Maybe Extent
 
 -- What the products of two extents go between: their corners, when each is a number of its own.
 fn :: products between Extent Extent => Maybe Extent
-      products between x y =  (all given [times in words (ext_low x) (ext_low y), times in words (ext_low x) (ext_high y), times in words (ext_high x) (ext_low y), times in words (ext_high x) (ext_high y)]) ->
-        | Some ps => corners ps
-        | Nothing => Nothing
+      products between x y =
+        least = [times in words (ext_low x) (ext_low y), times in words (ext_low x) (ext_high y)]
+        most = [times in words (ext_high x) (ext_low y), times in words (ext_high x) (ext_high y)]
+        (all given (least :: most)) ->
+          | Some ps => corners ps
+          | Nothing => Nothing
 
 -- The product of two words, when its size is at most 2 to the 62; it is asked by a division, as a product
 -- past 64 bits gives another number, which may be a word: 255 times 2 to the 56 gives one. The sum and

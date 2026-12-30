@@ -131,7 +131,7 @@ fn :: two calls => Entries
 -- The instructions of a function of the program of two parameters, in x0 and x1, whose third slot is in x9.
 fn :: written [LStmt] => [String]
       written body =
-        f = LFn (FnLink (OfSym (Sym 7))) 2 3 MapEmpty MapEmpty body Nothing [] [InReg ForWord 0, InReg ForWord 1, InReg ForWord 9]
+        f = LFn (FnLink (OfSym (Sym 7))) 2 3 MapEmpty MapEmpty body Nothing [] Nothing [InReg ForWord 0, InReg ForWord 1, InReg ForWord 9]
         (native items (a64 encoder) (two calls) f) map (it => code item text (a64 encoder) (two calls) it)
 
 fn :: functions checked => Int

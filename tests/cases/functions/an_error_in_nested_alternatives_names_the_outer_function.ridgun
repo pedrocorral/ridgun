@@ -10,7 +10,7 @@ fn :: twice String => String
 fn :: shout Int String => [String]
       shout n s =  n ->
         | 0 => [s]
-        | k => [s] map (twice => twice (twice + "?"))
+        | k => [s] map (other => other (other + "?"))
 
 fn :: main => ()
       main =  echo (shout 1 "b")

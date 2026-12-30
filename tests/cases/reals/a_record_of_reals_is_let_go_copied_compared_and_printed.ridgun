@@ -23,7 +23,7 @@ fn :: turned Int Mixed Int => Int
       turned 0 _ acc =  acc
       turned n m acc =
         k = m with mx_a = (mx_a m) + 1.0, mx_name = "t{n}"
-        turned (n - 1) k (acc + (str len (str slice (mx_name k) 0 1)))
+        (acc + (str len (str slice (mx_name k) 0 1))) -> turned (n - 1) k _
 
 fn :: main => ()
       main =

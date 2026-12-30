@@ -1,10 +1,9 @@
 -- @tests TS-COMP-011
 -- aspect: speed, result, neighbours
--- case: `||map` of one addition against `map` of the same, over a list and over a tensor of 200 000 and of 800 000 numbers: at each size `||map` takes at most 1.1 times `map`, each time the least of nine, once the workers are started
+-- case: `||map` of one addition against `map` of the same, over a list and over a tensor of 200 000 and of 800 000 numbers: at each size `||map` takes at most 1.1 times `map`, each time the least of nine, once the workers are started. The sum of what each timed round made is read after its clock, and a round with another sum than the one asked is no measure: the case fails
 -- source: FR-COMP-047 point 15; docs/compiler/design 16 R15; FINDINGS E721
 -- needs-threads
 -- expect-output:
---   same: True True True True
 --   a list of 200000: ok
 --   a list of 800000: ok
 --   a tensor of 200000: ok
@@ -25,51 +24,75 @@ fn :: smaller Int Int => Int
         | a <= b => a
         | otherwise => b
 
--- The least time of n runs of an act that gives a number the program reads.
-fn :: least time Int (Int => Int) Int => Int
-      least time 0 _ best =  best
-      least time n act best =
-        t0 = sys time ns
-        read = act n
-        t1 = sys time ns
-        | read < 0 => 0
-        | otherwise => least time (n - 1) act (smaller best (t1 - t0))
+fn :: list total [Int] Int => Int
+      list total [] acc =  acc
+      list total (x:rest) acc =  list total rest (acc + x)
 
-fn :: list mapped [Int] => Int
+-- The sum of the numbers of t from place i to the one before n.
+fn :: tensor total Tensor[I64] Int Int Int => Int
+      tensor total t i n acc =
+        | i >= n    => acc
+        | otherwise => tensor total t (i + 1) n (acc + t_(i))
+
+-- One round of each: its time, and the sum of what it made, read after the clock.
+fn :: list mapped [Int] => Int Int
       list mapped xs =
+        t0 = sys time ns
         ys = xs map plus one
-        ys[1]
+        t1 = sys time ns
+        (t1 - t0, list total ys 0)
 
-fn :: list spread [Int] => Int
+fn :: list spread [Int] => Int Int
       list spread xs =
+        t0 = sys time ns
         ys = xs ||map plus one
-        ys[1]
+        t1 = sys time ns
+        (t1 - t0, list total ys 0)
 
-fn :: tensor mapped Tensor[I64] => Int
-      tensor mapped t =
+fn :: tensor mapped Tensor[I64] Int => Int Int
+      tensor mapped t n =
+        t0 = sys time ns
         u = t map plus one
-        u_(1)
+        t1 = sys time ns
+        (t1 - t0, tensor total u 0 n 0)
 
-fn :: tensor spread Tensor[I64] => Int
-      tensor spread t =
+fn :: tensor spread Tensor[I64] Int => Int Int
+      tensor spread t n =
+        t0 = sys time ns
         u = t ||map plus one
-        u_(1)
+        t1 = sys time ns
+        (t1 - t0, tensor total u 0 n 0)
 
-fn :: verdict String Int Int => String
-      verdict what took base =
+-- The least time of n rounds, and how many of them gave another sum than the one asked.
+fn :: least time Int (Int => (Int, Int)) Int Int Int => Int Int
+      least time 0 _ _ best missed =  (best, missed)
+      least time n round asked best missed =
+        took, sum = round n
+        least time (n - 1) round asked (smaller best took) (missed + (apart sum asked))
+
+fn :: apart Int Int => Int
+      apart a b =
+        | a == b => 0
+        | otherwise => 1
+
+-- The line of one size: ok when every round of the two gave the sum asked and the parallel one is within its bound.
+fn :: verdict String Int (Int => (Int, Int)) (Int => (Int, Int)) => String
+      verdict what asked shared plain =
+        far = 1000000000000
+        took, wrong = least time 9 shared asked far 0
+        base, other = least time 9 plain asked far 0
         echo "measure: {what}: {took} ns, yardstick {base} ns, bound {(11 * base) / 10} ns"
+        | wrong + other > 0 => "{what}: {wrong + other} rounds of 18 gave another sum than {asked}"
         | took * 10 <= base * 11 => "{what}: ok"
         | otherwise => "{what}: {took} ns, the bound {(11 * base) / 10} ns"
 
 fn :: main => ()
       main =
-        far = 1000000000000
         small = upto 0 200000 []
         large = upto 0 800000 []
         ts = Tensor[I64 * 200000] with 7
         tl = Tensor[I64 * 800000] with 7
-        echo "same:" (list spread small == list mapped small) (list spread large == list mapped large) (tensor spread ts == tensor mapped ts) (tensor spread tl == tensor mapped tl)
-        echo (verdict "a list of 200000" (least time 9 (_ => list spread small) far) (least time 9 (_ => list mapped small) far))
-        echo (verdict "a list of 800000" (least time 9 (_ => list spread large) far) (least time 9 (_ => list mapped large) far))
-        echo (verdict "a tensor of 200000" (least time 9 (_ => tensor spread ts) far) (least time 9 (_ => tensor mapped ts) far))
-        echo (verdict "a tensor of 800000" (least time 9 (_ => tensor spread tl) far) (least time 9 (_ => tensor mapped tl) far))
+        echo (verdict "a list of 200000" 20000100000 (_ => list spread small) (_ => list mapped small))
+        echo (verdict "a list of 800000" 320000400000 (_ => list spread large) (_ => list mapped large))
+        echo (verdict "a tensor of 200000" 1600000 (_ => tensor spread ts 200000) (_ => tensor mapped ts 200000))
+        echo (verdict "a tensor of 800000" 6400000 (_ => tensor spread tl 800000) (_ => tensor mapped tl 800000))

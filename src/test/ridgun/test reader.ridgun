@@ -216,7 +216,7 @@ fn :: mark index String [String] Int => Int
 fn :: e8 => Int
       e8 =
         ls = bind local no locals "x" 3
-        got = [InS (SExpr at (SWord "x")), InS (SExpr at (SWord "f")), InS (SExpr at (SName "Some")), InS (SExpr at (SMark (mark index "||map" (mark spellings) 0))), InS (SExpr at (SLit (LInt 2))), InS (SExpr at (SParen (SExpr at (SWord "x")))), InN (NExpr at 0 (NLit (LitInt 1))), InS (SExpr at (SMark 100000))] map (p => item text (classify p ls marks))
+        got = [InS (SExpr at (SWord "x")), InS (SExpr at (SWord "f")), InS (SExpr at (SName "Some")), InS (SExpr at (SMark (mark index "||map" (mark spellings) 0))), InS (SExpr at (SLit (LInt 2))), InS (SExpr at (SParen (SExpr at (SWord "x")))), InN (fresh node at (NLit (LitInt 1))), InS (SExpr at (SMark 100000))] map (p => item text (classify p ls marks))
         same text (str join got ", ") "local x, word f, word Some, word ||map, value, value, value, value said: a mark of a row is not in the table of marks" "e8 a part is a word of a name, with whether it is a local, or a value; a group is a value and is not opened"
 
 fn :: lead text Program Trie (Out Saying Lead) => String
@@ -270,7 +270,7 @@ fn :: program of String => Program
         rl = value (rows of files (value loaded))
         r = rln_rows rl
         sc = scopes of (bare files (value loaded)) r
-        Program r (value sc) (signed_templates (value (signatures of rl (value sc))))
+        Program r (value sc) (nsg_names (value (signatures of rl (value sc))))
 
 -- The trie of the section of `main`.
 fn :: program trie Program => Maybe Trie
@@ -402,14 +402,14 @@ fn :: e14 => Int
         got = (block of text) map (st => statement word src (statement form st marks))
         same text (str join got "; ") "binds y to 1 + 2; pipes y + 1 into [z]; pipes xs map f -> filter g into [found]; gives x -> f y; gives -> w; gives echo y" "e14 a statement binds, ends in a pipe to one item (the last pipe only), or gives its value"
 
-fn :: n text NExpr => String
+fn :: n text (NExpr Given) => String
       n text (NExpr _ _ (NLit (LitInt v))) =  "{v}"
       n text (NExpr _ _ (NCall (CallOne (Sym k)) ops)) =  "call #{k}(" + (str join (ops map (o => n text o)) ", ") + ")"
       n text (NExpr _ _ (NApply f ops)) =  "apply " + (n text f) + "(" + (str join (ops map (o => n text o)) ", ") + ")"
       n text _ =  "?"
 
-fn :: lit Int => NExpr
-      lit v =  NExpr at 0 (NLit (LitInt v))
+fn :: lit Int => NExpr Given
+      lit v =  fresh node at (NLit (LitInt v))
 
 fn :: e15 => Int
       e15 =

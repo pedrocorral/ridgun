@@ -88,7 +88,7 @@ fn :: same text String String String => Int
 -- ── the print of N ──────────────────────────────────────────
 
 -- `nm`: the word of a local, by its place.
-fn :: n text Rows (Int => String) NExpr => String
+fn :: n text Rows (Int => String) (NExpr Given) => String
       n text r nm (NExpr _ _ (NLit (LitInt v))) =  "{v}"
       n text r nm (NExpr _ _ (NVar (Local k))) =  nm k
       n text r nm (NExpr _ _ (NCall c ops)) =  "(" + (filled (callee template r c) (ops map (o => n text r nm o)) []) + ")"
@@ -110,21 +110,21 @@ fn :: n text Rows (Int => String) NExpr => String
       n text r nm (NExpr _ _ (NScope k a b)) =  "scope " + (quota word k) + " " + (n text r nm a) + " {{" + (n text r nm b) + "}"
       n text _ _ _ =  "other"
 
-fn :: field text Rows (Int => String) NField => String
+fn :: field text Rows (Int => String) (NField Given) => String
       field text r nm (NField (FieldOne f) v) =  (sym spelled (SymNames r AsTemplate) f) + " = " + (n text r nm v)
       field text r nm (NField (FieldAmong fs) v) =  "among " + (str join (fs map (f => sym spelled (SymNames r AsTemplate) f)) " ") + " = " + (n text r nm v)
 
-fn :: arms text Rows (Int => String) [NArm] => String
+fn :: arms text Rows (Int => String) [NArm Given] => String
       arms text r nm arms =  str join (arms map (a => arm text r nm a)) " "
 
-fn :: arm text Rows (Int => String) NArm => String
+fn :: arm text Rows (Int => String) (NArm Given) => String
       arm text r nm (NArm ways c v) =  "|" + (str join (ways map (ps => str join (ps map (p => " " + (pat text r nm p))) "")) " or") + (cond text r nm c) + " => " + (n text r nm v)
 
-fn :: cond text Rows (Int => String) (Maybe NExpr) => String
+fn :: cond text Rows (Int => String) (Maybe (NExpr Given)) => String
       cond text r nm (Some c) =  " if " + (n text r nm c)
       cond text _ _ Nothing =  ""
 
-fn :: binds text Rows (Int => String) NBind => String
+fn :: binds text Rows (Int => String) (NBind Given) => String
       binds text r nm (NBind p v) =  (pat text r nm p) + " = " + (n text r nm v)
 
 -- The word of a local of the checks, by its place in `local words`.
@@ -226,7 +226,7 @@ fn :: parts counted Program Decl [Clause] => String
         | Nothing => "no scope"
       parts counted _ _ [] =  "no clause"
 
-fn :: join parts NExpr => Int
+fn :: join parts (NExpr Given) => Int
       join parts (NExpr _ _ (NCall _ ops)) =  list len ops
       join parts _ =  0
 
@@ -237,7 +237,7 @@ fn :: lets counted Program Decl [Clause] => String
         | Nothing => "no scope"
       lets counted _ _ [] =  "no clause"
 
-fn :: lets in NExpr Int => Int
+fn :: lets in (NExpr Given) Int => Int
       lets in (NExpr _ _ (NLet _ _ r)) k =  lets in r (k + 1)
       lets in _ k =  k
 
@@ -253,7 +253,7 @@ fn :: pats counted Program Decl [Clause] => String
         | Nothing => "no scope"
       pats counted _ _ [] =  "no clause"
 
-fn :: arm print Rows (Int => String) (Out Diag NArm) => String
+fn :: arm print Rows (Int => String) (Out Diag (NArm Given)) => String
       arm print r nm out =  (str join ((flat (narm_ways (value out))) map (p => pat text r nm p)) " ") + " => " + (n text r nm (narm_result (value out))) + (said text (sayings out))
 
 fn :: first decl Rows Int => Maybe (Int, Decl)
@@ -309,7 +309,7 @@ fn :: read in Program => String
           | (Some env, Some e) => out text (prog_rows pg) (asked env (read expr e env))
           | otherwise => "no main"
 
-fn :: out text Rows Out Diag NExpr => String
+fn :: out text Rows Out Diag (NExpr Given) => String
       out text r out =  (n text r (k => unit word k) (value out)) + (said text (sayings out))
 
 -- What a reading in an environment gives, the text of each name not found asked of the names of the program.
@@ -358,7 +358,7 @@ fn :: chain words Int Int [String] => [String]
         | (k % 2) == 0 => chain words (k + 1) n (["low"] :: acc)
         | otherwise => chain words (k + 1) n (["up"] :: acc)
 
-fn :: calls in NExpr => Int
+fn :: calls in (NExpr Given) => Int
       calls in (NExpr _ _ (NCall _ ops)) =  ops fold (acc o => acc + (calls in o)) 1
       calls in _ =  0
 
@@ -375,7 +375,7 @@ fn :: e9 => Int
 -- ── the golden examples of ADR-0031 and FR-COMP-014 ─────────
 
 -- A row as calls by their templates, each with its operands: tells apart two names that print alike.
-fn :: shape text Rows NExpr => String
+fn :: shape text Rows (NExpr Given) => String
       shape text r (NExpr _ _ (NCall c ops)) =  "<" + (callee template r c) + ">(" + (str join (ops map (o => shape text r o)) ", ") + ")"
       shape text r (NExpr _ _ (NApply v ops)) =  "apply(" + (shape text r v) + "; " + (str join (ops map (o => shape text r o)) ", ") + ")"
       shape text r e =  n text r (k => unit word k) e
@@ -446,7 +446,7 @@ fn :: e19 => Int
 fn :: e20 => Int
       e20 =
         f = "fn :: probe Int => Int"
-        clause reads [(f, "probe x =\n        a = x + 1\n        a", "x => let a = (x + 1); a"), (f, "probe x =\n        low x\n        x", "x => (low x); x"), (f, "probe x =\n        x + 1 -> a\n        a", "x => let a = (x + 1); a"), (f, "probe x =\n        | x > 0 => x\n        | otherwise => 0", "x => match(| if (x > 0) => x | => 0)"), (f, "probe x =  x ->\n        | 0 => 1\n        | k and k > 2 => k\n        | otherwise => 0", "x => x -> match(| 0 => 1 | k if (k > 2) => k | _ => 0)"), ("fn :: probe Int => (Int => Int)", "probe x =  (y => y + x)", "x => (\\y => (y + x))"), (f, "probe x =\n        || x + 1 -> a\n        || x + 2 -> b\n        a + b", "x => par [a = (x + 1), b = (x + 2)] (a + b)"), (f, "probe x =\n        a = x + 1\n        | a > 3 => a\n        | otherwise => 0", "x => let a = (x + 1); match(| if (a > 3) => a | => 0)"), (f, "probe x =\n        a = x + 1", "x => ? said: the last line of a block gives its value: this line binds a name that no line after it reads"), (f, "probe x =\n        || x + 1 -> a", "x => par [a = (x + 1)] ? said: the lines of `||` give the value of the line after them: write it below them"), ("fn :: probe Maybe Int => Int", "probe m =  m ->\n        | Some y and y > 2 => y\n        | Some y => low y\n        | Nothing => 0", "m => m -> match(| (Some y) if (y > 2) => y | (Some y) => (low y) | (Nothing) => 0)"), (f, "probe x =\n        | x > 0 and x < 9 => x\n        | otherwise => 0", "x => match(| if ((x > 0) and (x < 9)) => x | => 0)"), (f, "probe x =\n        a = x\n        a = a + 1\n        a", "x => let a = x; let a = (a + 1); a said: 'a' is bound already: a name takes a new value only after `mut a = …` (docs/lang/spec.md, immutable by default)"), (f, "probe x =\n        mut a = x\n        a = a + 1\n        a", "x => mut a = x; set a = (a + 1); a"), ("type Cnt = hits: Int\nfn :: probe Cnt => Int", "probe c =\n        c.hits = 3\n        0", "c => set c.hits = 3; 0"), (f, "probe x =  a + b\n        || x + 1 -> a\n        || x + 2 -> b", "x => par [a = (x + 1), b = (x + 2)] (a + b)"), ("fn :: probe Int => Int Int", "probe x =\n        || low x\n        || up x", "x => par [low = (low x), up = (up x)] <low, up>"), (f, "probe x =\n        x = x + 1\n        x", "x => let x = (x + 1); x"), ("fn :: probe Int => Int", "probe x =  (x % 2) ->\n        | 0 => x\n        | otherwise =>\n          k = x\n          k = k * 2\n          k", "x => (x % 2) -> match(| 0 => x | _ => let k = x; let k = (k * 2); k) said: 'k' is bound already: a name takes a new value only after `mut k = …` (docs/lang/spec.md, immutable by default)"), (f, "probe x =  (=> x)", "x => (\\ => x)"), (f, "probe x =  (a b => a + b)", "x => (\\a b => (a + b))"), (f, "probe x =  ((a b) => a + b)", "x => (\\(a, b) => (a + b))"), ("fn :: probe Maybe Int => Int", "probe m =  m -> (| Some y => y | Nothing => 0)", "m => [(\\l51 => l51 -> match(| (Some y) => y | (Nothing) => 0)) m]"), ("fn :: probe Int => Int", "probe x =  x -> (y => y + 1)", "x => [(\\y => (y + 1)) x]"), ("fn :: probe (Int => Int) Int => Int", "probe g n =  n -> g", "g n => [g n]"), ("type Cnt = hits: Int\nfn :: probe Cnt => ()", "probe c =\n        c.hits = 3", "c => set c.hits = 3; <>"), (f, "probe x =\n        || low x\n        x", "x => par [_ = (low x)] x said: a line of `||` is a value and the name it binds: `e -> name`")] "e20 the builders of a body"
+        clause reads [(f, "probe x =\n        a = x + 1\n        a", "x => let a = (x + 1); a"), (f, "probe x =\n        low x\n        x", "x => (low x); x"), (f, "probe x =\n        x + 1 -> a\n        a", "x => let a = (x + 1); a"), (f, "probe x =\n        | x > 0 => x\n        | otherwise => 0", "x => match(| if (x > 0) => x | => 0)"), (f, "probe x =  x ->\n        | 0 => 1\n        | k and k > 2 => k\n        | otherwise => 0", "x => x -> match(| 0 => 1 | k if (k > 2) => k | _ => 0)"), ("fn :: probe Int => (Int => Int)", "probe x =  (y => y + x)", "x => (\\y => (y + x))"), (f, "probe x =\n        || x + 1 -> a\n        || x + 2 -> b\n        a + b", "x => par [a = (x + 1), b = (x + 2)] (a + b)"), (f, "probe x =\n        a = x + 1\n        | a > 3 => a\n        | otherwise => 0", "x => let a = (x + 1); match(| if (a > 3) => a | => 0)"), (f, "probe x =\n        a = x + 1", "x => ? said: the last line of a block gives its value: this line binds a name that no line after it reads"), (f, "probe x =\n        || x + 1 -> a", "x => par [a = (x + 1)] ? said: the lines of `||` give the value of the line after them: write it below them"), ("fn :: probe Maybe Int => Int", "probe m =  m ->\n        | Some y and y > 2 => y\n        | Some y => low y\n        | Nothing => 0", "m => m -> match(| (Some y) if (y > 2) => y | (Some y) => (low y) | (Nothing) => 0)"), (f, "probe x =\n        | x > 0 and x < 9 => x\n        | otherwise => 0", "x => match(| if ((x > 0) and (x < 9)) => x | => 0)"), (f, "probe x =\n        a = x\n        a = a + 1\n        a", "x => let a = x; let a = (a + 1); a said: 'a' is bound already: a name takes a new value only after `mut a = …` (docs/lang/spec.md, immutable by default)"), (f, "probe x =\n        mut a = x\n        a = a + 1\n        a", "x => mut a = x; set a = (a + 1); a"), ("type Cnt = hits: Int\nfn :: probe Cnt => Int", "probe c =\n        c.hits = 3\n        0", "c => set c.hits = 3; 0"), (f, "probe x =  a + b\n        || x + 1 -> a\n        || x + 2 -> b", "x => par [a = (x + 1), b = (x + 2)] (a + b)"), ("fn :: probe Int => Int Int", "probe x =\n        || low x\n        || up x", "x => par [low = (low x), up = (up x)] <low, up>"), (f, "probe x =\n        x = x + 1\n        x", "x => let x = (x + 1); x"), ("fn :: probe Int => Int", "probe x =  (x % 2) ->\n        | 0 => x\n        | otherwise =>\n          k = x\n          k = k * 2\n          k", "x => (x % 2) -> match(| 0 => x | _ => let k = x; let k = (k * 2); k) said: 'k' is bound already: a name takes a new value only after `mut k = …` (docs/lang/spec.md, immutable by default)"), (f, "probe x =  (=> x)", "x => (\\ => x)"), (f, "probe x =  (a b => a + b)", "x => (\\a b => (a + b))"), (f, "probe x =  ((a b) => a + b)", "x => (\\(a, b) => (a + b))"), ("fn :: probe Maybe Int => Int", "probe m =  m -> (| Some y => y | Nothing => 0)", "m => [(\\l51 => l51 -> match(| (Some y) => y | (Nothing) => 0)) m]"), ("fn :: probe Int => Int", "probe x =  x -> (y => y + 1)", "x => [(\\y => (y + 1)) x]"), ("fn :: probe (Int => Int) Int => Int", "probe act n =  n -> act", "act n => [act n]"), ("type Cnt = hits: Int\nfn :: probe Cnt => ()", "probe c =\n        c.hits = 3", "c => set c.hits = 3; <>"), (f, "probe x =\n        || low x\n        x", "x => par [_ = (low x)] x said: a line of `||` is a value and the name it binds: `e -> name`")] "e20 the builders of a body"
 
 fn :: e18 => Int
       e18 =
@@ -479,7 +479,7 @@ fn :: functions printed String => String
       functions printed text =
         pg = program from (decls + "type Opt = Nope | Has Int\n" + text)
         r = prog_rows pg
-        got = read program (RowsLined r (prog_lines pg)) (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty (prog_ctors pg) MapEmpty (prog_templates pg) (prog_places pg) MapEmpty (type templates r (prog_scopes pg))) (function rows r (prog_lines pg) 0 [])
+        got = read program (RowsLined r (prog_lines pg)) (NamesSigned (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty (prog_ctors pg) MapEmpty (prog_places pg) MapEmpty) (prog_templates pg) (type templates r (prog_scopes pg))) (function rows r (prog_lines pg) 0 [])
         mine = (value got) filter (f => str starts with (sym spelled (SymNames r AsTemplate) (nfn_sym f)) "probe")
         str join (mine map (f => (unplaced (function text (SymNames r AsTemplate) f) 0 "") + (str join ((verify n r f) map (d => " fault: " + (diag_text d))) ""))) " / "
 
@@ -488,7 +488,7 @@ fn :: diags printed String => String
       diags printed text =
         pg = program from (decls + "type Opt = Nope | Has Int\n" + text)
         r = prog_rows pg
-        got = read program (RowsLined r (prog_lines pg)) (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty (prog_ctors pg) MapEmpty (prog_templates pg) (prog_places pg) MapEmpty (type templates r (prog_scopes pg))) (function rows r (prog_lines pg) 0 [])
+        got = read program (RowsLined r (prog_lines pg)) (NamesSigned (prog_scopes pg) (Signed (prog_sigs pg) MapEmpty (prog_ctors pg) MapEmpty (prog_places pg) MapEmpty) (prog_templates pg) (type templates r (prog_scopes pg))) (function rows r (prog_lines pg) 0 [])
         str join (((sayings got) filter (d => (span_file (diag_span d)) == (File 1))) map (d => diag_text d)) " / "
 
 -- The dump without the numbers of rows (`#12`) and the places (`@3-9`), which change with the
@@ -608,7 +608,7 @@ fn :: e35 => Int
         op = "op :: put Int into Int => Int\n      put a into b =  a + b\n"
         a = same text (diags printed (op + "fn :: probe Int => Int\n      probe n =  n put 3 into\n")) "no name of the scope reads from 'put' here; the words of 'put _ into _' are all here: a name is read with its words in the order of its declaration and an operand at each `_`" "e35 the words of a name out of their places after a value are said"
         b = same text (diags printed (op + "fn :: probe Int => Int\n      probe n =  n put into 3\n")) "" "e35 a value before the name with its words in place is its first operand"
-        c = same text (diags printed (op + "fn :: probe (Int => Int) => Int\n      probe f =  f (put 3 into)\n")) "" "e35 a reading of the name in parentheses is a value the value before it is applied to"
+        c = same text (diags printed (op + "fn :: probe (Int => Int) => Int\n      probe act =  act (put 3 into)\n")) "" "e35 a reading of the name in parentheses is a value the value before it is applied to"
         a + b + c
 
 -- A declaration written again joins the first when each of its clauses takes a constructor the
@@ -881,13 +881,13 @@ fn :: read project String String (KeyMap String ()) => KeyMap String ()
         rl = value (rows of files trees)
         r = rln_rows rl
         sc = value (scopes of files r)
-        sd = value (signatures of rl sc)
+        ns = value (signatures of rl sc)
         fresh = files filter (l => not (loaded_lib l) and not (text map has done (loaded_path l)))
-        fs = read program rl sc sd (function rows r (rln_lines rl) 0 [])
+        fs = read program rl ns (function rows r (rln_lines rl) 0 [])
         fresh map (l => read loaded r fs l) -> ()
         fresh fold (acc l => text map put acc (loaded_path l) ()) done
 
-fn :: read loaded Rows (Out Diag [NFn]) Loaded => ()
+fn :: read loaded Rows (Out Diag [NFn Int]) Loaded => ()
       read loaded r fs l =
         ds = (sayings fs) filter (d => (span_file (diag_span d)) == (loaded_file l))
         mine = (value fs) filter (f => (span_file (nx_at (nfn_body f))) == (loaded_file l))
@@ -928,10 +928,10 @@ fn :: is internal Diag => Bool
 fn :: e54 => Int
       e54 =
         at = Span (File 1) 3 4
-        a = check ((value (literal at (LInt 3))) == (NExpr at 0 (NLit (LitInt 3))) and silent (literal at (LReal "1.5"))) "e54 a literal is a node of its value"
-        b = check ((value (literal at LMinInt)) == (NExpr at 0 NError) and (list len (sayings (literal at LMinInt))) == 1) "e54 the number that only a minus makes is said without one"
+        a = check ((value (literal at (LInt 3))) == (fresh node at (NLit (LitInt 3))) and silent (literal at (LReal "1.5"))) "e54 a literal is a node of its value"
+        b = check ((value (literal at LMinInt)) == (fresh node at NError) and (list len (sayings (literal at LMinInt))) == 1) "e54 the number that only a minus makes is said without one"
         c = check ((value (literal pattern at (LRaw "x"))) == (NPat at (PLit (LitRaw "x"))) and (value (literal pattern at LMinInt)) == (NPat at (PError []))) "e54 a literal of a pattern, and the same number there"
-        none = binding at (no locals) ForPattern
+        none = binding at (no locals) ForPattern (_ _ => [])
         wild = word pattern none "_" at
         once = word pattern none "x" at
         d = check (silent wild and (np_is (bound_pat (value wild))) == PWild) "e54 `_` binds nothing"

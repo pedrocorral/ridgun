@@ -25,7 +25,8 @@ fn :: names in MProgram MFn => FnNames
       names in p f =
         b = mfn_body f
         makes = (m sites b (x => closures here x)) fold (acc mn => acc :: (made width p mn)) []
-        FnNames ((m sites b (x => calls here x)) fold (acc m => acc :: (maybe list (number of p m))) []) makes (m sites b (x => applied widths x)) (m size b) (calls known p f)
+        named = (m sites b (x => calls here x)) fold (acc m => acc :: (maybe list (number of p m))) []
+        FnNames named makes (m sites b (x => applied widths x)) (m size b) (calls known p f)
 
 -- The rows of every function, by its number.
 fn :: rows of names MProgram => KeyMap Int FnNames
@@ -44,7 +45,9 @@ fn :: made width MProgram (MName, Int) => [(Int, Int)]
 -- graph like any other.
 fn :: call edges MProgram CallNodes CallNode => [CallNode]
       call edges p cn x =  x ->
-        | NodeFn k => ((named edges p (cn_rows cn) k) map (j => NodeFn j)) :: (((applied of cn k) filter (n => key map has (cn_made cn) n)) map (n => NodeWidth n))
+        | NodeFn k =>
+          widths = (applied of cn k) filter (n => key map has (cn_made cn) n)
+          ((named edges p (cn_rows cn) k) map (j => NodeFn j)) :: (widths map (n => NodeWidth n))
         | NodeWidth n => (key map group (cn_made cn) n) map (j => NodeFn j)
 
 fn :: applied of CallNodes Int => [Int]
@@ -67,11 +70,15 @@ type CallNodes = cn_rows: KeyMap Int FnNames, cn_made: KeyMap Int [Int]
 
 -- The values some functions make, by their numbers of arguments.
 fn :: values built (KeyMap Int FnNames) => KeyMap Int [Int]
-      values built rows =  (key map pairs rows) fold (t kr => (fnn_made (second of pair kr)) fold (acc gn => key map grouped acc (second of pair gn) (first of pair gn)) t) MapEmpty
+      values built rows =
+        one = (t r => (fnn_made r) fold (acc gn => key map grouped acc (second of pair gn) (first of pair gn)) t)
+        (key map pairs rows) fold (t kr => one t (second of pair kr)) MapEmpty
 
 -- The nodes of the graph among the functions of some rows and the values built of them.
 fn :: nodes among CallNodes => [CallNode]
-      nodes among cn =  ((key map pairs (cn_rows cn)) map (kr => NodeFn (first of pair kr))) :: ((key map pairs (cn_made cn)) map (nv => NodeWidth (first of pair nv)))
+      nodes among cn =
+        widths = (key map pairs (cn_made cn)) map (nv => NodeWidth (first of pair nv))
+        ((key map pairs (cn_rows cn)) map (kr => NodeFn (first of pair kr))) :: widths
 
 -- What function k names: the functions it calls, those whose values it makes, its variants for one group.
 fn :: named edges MProgram (KeyMap Int FnNames) Int => [Int]
@@ -133,7 +140,8 @@ fn :: reached program MProgram ReadBy => MProgram
 fn :: reached numbers MProgram (KeyMap Int FnNames) ReadBy => KeyMap Int ()
       reached numbers p rows by =
         cn = CallNodes rows (values built rows)
-        seen = closure from ((root numbers p) map (k => NodeFn k)) (x => node key x) (number order) (i x => x) (x => (call edges p cn x) :: (passes read p by x))
+        begun = (root numbers p) map (k => NodeFn k)
+        seen = closure from begun (x => node key x) (number order) (i x => x) (x => (call edges p cn x) :: (passes read p by x))
         (functions among seen) fold (acc k => key map put acc k ()) MapEmpty
 
 fn :: passes read MProgram ReadBy CallNode => [CallNode]

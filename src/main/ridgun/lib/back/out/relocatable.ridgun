@@ -39,7 +39,10 @@ type ElfShdr = sh_name: String, sh_type: Int, sh_flags: Int, sh_offset: Int, sh_
 -- name past that table gives Nothing.
 fn :: elf shdr Bytes Bytes Int => Maybe ElfShdr
       elf shdr bs names h =  (name at names (little at bs h 4)) ->
-        | Some s => Some (ElfShdr s (little at bs (h + 4) 4) (little at bs (h + 8) 8) (little at bs (h + 24) 8) (little at bs (h + 32) 8) (little at bs (h + 40) 4) (little at bs (h + 44) 4) (little at bs (h + 48) 8))
+        | Some s =>
+          wide = (k => little at bs (h + k) 8)
+          half = (k => little at bs (h + k) 4)
+          Some (ElfShdr s (half 4) (wide 8) (wide 24) (wide 32) (half 40) (half 44) (wide 48))
         | Nothing => Nothing
 
 -- The headers of the sections of the file, each read where the file holds it: a file that is not an
@@ -82,7 +85,9 @@ fn :: unread object String => Out Diag A
 -- The magic number, 64 bits, least significant byte first, relocatable, the processor (read in the first
 -- 64 bytes, which the file holds).
 fn :: elf header holds Processor Bytes => Bool
-      elf header holds c bs =  (little at bs 0 4) == 0x464c457f and (little at bs 4 1) == 2 and (little at bs 5 1) == 1 and (little at bs 16 2) == 1 and (little at bs 18 2) == (machine number c)
+      elf header holds c bs =
+        own = (little at bs 0 4) == 0x464c457f and (little at bs 4 1) == 2 and (little at bs 5 1) == 1
+        own and (little at bs 16 2) == 1 and (little at bs 18 2) == (machine number c)
 
 -- The object of a relocatable file: every section the program holds when it runs, the names the
 -- file offers, and every address of a kept section. A section of a type the link does not know, a
@@ -99,14 +104,17 @@ fn :: sections kept of Processor Bytes [ElfShdr] => Out Diag Object
 -- A section whose bytes the file does not hold: said, so no byte is read past the end of the file.
 fn :: range fault Bytes ElfShdr => [Diag]
       range fault bs h =
-        | (sh_type h) != nobits type and (sh_offset h) + (sh_size h) > (by_len bs) => [ice "object" nowhere ("it ends before the bytes of its section '" + (sh_name h) + "'")]
+        | (sh_type h) != nobits type and (sh_offset h) + (sh_size h) > (by_len bs) =>
+          [ice "object" nowhere ("it ends before the bytes of its section '" + (sh_name h) + "'")]
         | otherwise => []
 
 fn :: elf object of Processor Bytes [ElfShdr] (KeyMap Int Int) => Out Diag Object
       elf object of c bs hs km =
         secs = ((with places hs) filter (kh => key map has km (place index kh))) map (kh => section kept bs (place item kh))
         tables = hs filter (h => (sh_type h) == symtab type)
-        unknown = (hs filter (h => kind fault h)) map (h => ice "object" nowhere ("it holds the section '" + (sh_name h) + "' of type " + (int to str (sh_type h)) + " and flags " + (int to str (sh_flags h)) + ", which the link does not know"))
+        ways = (h => (int to str (sh_type h)) + " and flags " + (int to str (sh_flags h)))
+        holds = (h => "it holds the section '" + (sh_name h) + "' of type " + (ways h) + ", which the link does not know")
+        unknown = (hs filter (h => kind fault h)) map (h => ice "object" nowhere (holds h))
         (tables, unknown) ->
           | (t:[], []) => symbols and relocs c bs hs km t secs
           | (_, d:ds) => no value d ds
@@ -130,7 +138,9 @@ fn :: flags known => Int
       flags known =  (write flag) or (alloc flag) or (exec flag) or 16 or 32 or 64 or 512
 
 fn :: is kept ElfShdr => Bool
-      is kept h =  ((sh_flags h) and (alloc flag)) != 0 and ((sh_flags h) or (flags known)) == flags known and ((sh_type h) == progbits type or (sh_type h) == nobits type)
+      is kept h =
+        known = ((sh_flags h) or (flags known)) == flags known
+        ((sh_flags h) and (alloc flag)) != 0 and known and ((sh_type h) == progbits type or (sh_type h) == nobits type)
 
 -- A section the program would hold that is not code, data or zeros, or that has a flag the link has no rule for, as one each thread
 -- has for itself.
@@ -183,8 +193,11 @@ fn :: symbols named Processor Bytes [ElfShdr] (KeyMap Int Int) ElfShdr [ObjSecti
         found = (int range 0 ((sh_size t) / 24) []) map (k => elf sym bs t names k)
         syms = found fold (acc ms => sym kept acc ms) []
         named = syms fold (acc s => acc :: (symbol defined km s)) []
-        common = (syms filter (s => (es_shndx s) == 0xfff2)) map (s => "it puts '" + (es_name s) + "' in the zeros a file shares (COMMON), which the link does not lay out")
-        strange = (syms filter (s => name fault s)) map (s => "it holds the name '" + (es_name s) + "' of type " + (int to str (es_type s)) + " and binding " + (int to str (es_bind s)) + ", which the link does not know")
+        shared = syms filter (s => (es_shndx s) == 0xfff2)
+        common = shared map (s => "it puts '" + (es_name s) + "' in the zeros a file shares (COMMON), which the link does not lay out")
+        ways = (s => (int to str (es_type s)) + " and binding " + (int to str (es_bind s)))
+        holds = (s => "it holds the name '" + (es_name s) + "' of type " + (ways s) + ", which the link does not know")
+        strange = (syms filter (s => name fault s)) map (s => holds s)
         tables = hs filter (h => (sh_type h) == rela type and key map has km (sh_info h))
         numbered = key map of places syms
         rows = tables fold (acc h => acc :: (relas of table c bs hs numbered km h)) []
@@ -194,7 +207,10 @@ fn :: symbols named Processor Bytes [ElfShdr] (KeyMap Int Int) ElfShdr [ObjSecti
         (list len syms < list len found, bad) ->
           | (True, _) => unread object "it names a symbol past its table of names"
           | (False, d:ds) => no value d ds
-          | (False, []) => plain (Object ((with places secs) map (ks => loads straight (key map group direct (place index ks)) (place item ks))) named (relocs fold (acc r => symbol asked acc numbered r) MapEmpty) relocs)
+          | (False, []) =>
+            lying = (with places secs) map (ks => loads straight (key map group direct (place index ks)) (place item ks))
+            asked = relocs fold (acc r => symbol asked acc numbered r) MapEmpty
+            plain (Object lying named asked relocs)
 
 -- The names the addresses refer to, each with its text, by its number in the table of symbols.
 fn :: symbol asked (KeyMap Int String) (KeyMap Int ElfSym) ObjReloc => KeyMap Int String
@@ -212,7 +228,8 @@ fn :: name fault ElfSym => Bool
 -- A name the file gives to something of a kept section: no section or file name. One bound outside its file (global or weak) is for all.
 fn :: symbol defined (KeyMap Int Int) ElfSym => [ObjSymbol]
       symbol defined km s =  (key map find km (es_shndx s)) ->
-        | Some sec and (es_shndx s) != 0 and (es_type s) != 3 and (es_type s) != 4 => [ObjSymbol (es_name s) sec (es_value s) (es_size s) (reach bound (es_bind s))]
+        | Some sec and (es_shndx s) != 0 and (es_type s) != 3 and (es_type s) != 4 =>
+          [ObjSymbol (es_name s) sec (es_value s) (es_size s) (reach bound (es_bind s))]
         | Some _ => []
         | Nothing => []
 

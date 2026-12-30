@@ -1,0 +1,53 @@
+-- @tests TS-COMP-003
+-- aspect: result
+-- case: a condition that asks a function for a value it may not give, read on several paths of one choice: each path holds what it was given
+-- source: FINDINGS E1142
+-- expect-output:
+--   offered l h w p
+--   read
+--   moved p 1
+--   spared [q, s]
+--   put a i v
+--   read
+--   kept [m, n, o]
+--   read
+--   spared []
+--   kept [r]
+--   read
+--   [v, p]
+
+type Way = Spares | Offers | Kept String
+type Row = Act Int [String] | Ended Int
+
+fn :: way of Int [String] => Maybe Way
+      way of k names =
+        | k == 1 => Some Spares
+        | k == 2 => Some Offers
+        | otherwise => (names filter (n => str len n == k)) ->
+          | (n:_) => Some (Kept n)
+          | [] => Nothing
+
+fn :: known [String] String => Bool
+      known seen x =  list contains seen x
+
+fn :: after row [String] [String] Row => [String] String
+      after row all seen r =  r ->
+        | Act k (lo:hi:w:p:[]) and (way of k all) == (Some Offers) and known seen p => (seen, "offered {lo} {hi} {w} {p}")
+        | Act k (x:xs) and known seen x => (seen, "moved {x} {list len xs}")
+        | Act k (b:i:v:[]) and k == 5 and known all b => ([v] :: seen, "put {b} {i} {v}")
+        | Act k xs and (way of k all) == (Some Spares) => (seen, "spared {xs}")
+        | Act k xs and (way of k all) == (Some (Kept "abc")) => (seen, "kept {xs}")
+        | otherwise => (seen, "read")
+
+fn :: main => ()
+      main =
+        all = ["a", "bcde", "abc"]
+        rows = [Act 2 ["l", "h", "w", "p"], Act 2 ["l", "h", "w", "q"], Act 1 ["p", "s"], Act 1 ["q", "s"], Act 5 ["a", "i", "v"], Act 5 ["z", "i", "v"], Act 3 ["m", "n", "o"], Act 4 [], Act 1 [], Act 3 ["r"], Ended 3]
+        last = rows fold (acc r => told all acc r) ["p"]
+        echo "{last}"
+
+fn :: told [String] [String] Row => [String]
+      told all seen r =
+        after, said = after row all seen r
+        echo said
+        after

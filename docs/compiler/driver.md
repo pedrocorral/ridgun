@@ -14,53 +14,52 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 | `checked table` | 78 | The files of a program as the report names them, the prelude first (file 0). |
 | `kept key` | 87 | The key of the cache of executables: all a build is made from but the compiler and the target, so two builds of one key say the same. It is the mode, then for each file read, in the order of reading, its path, whether it is of a library, the files its imports lead to, and its text. A program whose files gave an error has no key: the error is not in the files, and an executable kept for them would hide it. |
 | `file key text` | 92 | A file as the key has it: its path, whether it is of a library, the files its imports lead to, its text. |
-| `mode mark` | 95 | The mark of the strict mode in the key. |
-| `lib mark` | 99 | The text " lib" for a library build and the empty text otherwise. |
-| `build program` | 106 | `strict`: the rules of strict mode are checked over the files no library brought. |
-| `build source` | 114 | Builds an executable from a source text: loads the sources (the phase "load source and imports" of `--timings`, which holds the lexer of every file: ADR-0036 point 7), reuses a cached executable when one matches, and otherwise runs the stages and keeps the result in the cache. |
-| `exe cache path` | 128 | The file of the cache for this build (driver/cache); none when the build keeps none. |
-| `build loaded` | 134 | Runs the front stages and the checks of stage 6 on the loaded sources, timing each, and goes on to the later stages with the status of the diagnostics. |
-| `LineBuilt` | 145 | What the stages make of a program: its files, for the report, and its words; no words when stages 1 to 6 said anything, for then none after them runs. |
-| `line built` | 148 | A program from the end of its checks to its words. |
-| `words built` | 154 | Stage 7, and the program let go before stage 8: only what the back end reads of it is kept. |
-| `words lowered` | 164 | Stages 8 and 9 of the program stage 7 gave. Nothing here holds the trees of the files, the typed functions or the facts of the checks. |
-| `built table` | 172 | The table of the files of a program built, for what is told of it. |
-| `ended build` | 178 | The end of a build, from what was made and how many diagnostics were told: those of a program that has its words are of the verifiers of M and L, internal errors (70), and so is a stage that gave no value. |
-| `build started` | 184 | Checks that the program has a `main` without parameters and starts the build with the tools found, or says the error. |
-| `main params` | 194 | The number of parameters of the functions that carry the link name of `main`. |
-| `build by first` | 202 | The first generator of the row whose tools are there makes the code. LLVM passed over for a missing tool is said once, naming the tools (FR-COMP-043 AC-2); a program with processor operations is not built without LLVM (AC-3). |
-| `build without tools` | 212 | Handles a build when some LLVM tools are missing: an error if they are required, otherwise a note and a build with the compiler's own encoder. |
-| `tools lacking` | 220 | Each tool that is not there, with what needs it. |
-| `build without llvm` | 224 | The build of a target whose tools of LLVM are not there, by the encoder of its row when it has one. |
-| `encoder there` | 234 | The processor of the first encoder among the generators of a row. |
-| `encoder name` | 241 | The processor as a message says it. |
-| `has processor ops` | 248 | A program with processor code: a variant of a function for a processor (`arch ::`, FR-COMP-034), or a version of a round written for a set of features, into which variants are opened (16 R18); asked for x86_64-linux, it needs the tools of LLVM. |
-| `is processor link` | 251 | Whether a link names processor code: a variant, or a function written for a set of features (`set written for`). |
-| `build by encoder` | 264 | Builds with the x86-64 encoder of the compiler, refusing programs with processor operations. |
-| `encoded and written` | 267 | Encodes and links the image of the program, timing it, and writes the file. |
-| `encoded file` | 275 | The executable of a program: its object and that of the runtime. |
-| `runtime given` | 279 | The object of the runtime for a processor, as the bytes the compiler holds. |
-| `runtime bytes` | 282 | — |
-| `tool given` | 288 | An object `llc` wrote in a file for a processor. |
-| `file written` | 291 | — |
-| `build by wasm` | 300 | The module of the program: the runtime of wasm32, read before the code is written, with the program put into it. |
-| `web written` | 307 | — |
-| `build with tools` | 313 | Writes the LLVM IR parts of the program and builds them with the tools found. |
-| `parts built` | 332 | — |
-| `sources built` | 339 | The objects of the parts, each made where the cache has none, and linked. |
-| `kept ir` | 353 | RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to read what a build made; the parts built are the same with it and without it. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. |
-| `build in folder` | 317 | Compiles each IR part to an object (in parallel, through the object cache of the folder the build options give, none when it is ""), links the objects, then removes the work folder. |
-| `pruned where kept` | 357 | The old files of the cache of executables pruned, when an executable was kept |
-| `objects linked` | 362 | Links the objects of the parts with the runtime of their processor into the output, or says an error when any part failed to compile. |
-| `file bytes` | 370 | The bytes of a file as an object is read from. |
-| `chmod said` | 373 | 0 when the change of mode succeeded, otherwise 1. |
-| `build shared library` | 385 | A shared library (`--so`): the program is read and checked first (`shared source`), then refused when it has no error (ADR-0016, E408); an unknown target says the refusal of targets. |
-| `shared source` | 392 | Reads the program, runs `checked line` and the lacks of the target, and says what they find (`shared refused`). |
-| `shared refused` | 398 | With no error, the refusal of ADR-0016 and status 1; else the status of the errors said. |
-| `write rglib file` | 406 | Reads a source file and writes its library file. |
-| `rglib text` | 409 | Writes a library file from a source text: front stages and checks, then the library, or an error for an empty source. |
-| `rglib checked` | 418 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
-| `rglib header` | 422 | The header lines of a library file: format, compiler name and number of functions. |
+| `mode mark` | 98 | The mark of the strict mode in the key. |
+| `lib mark` | 102 | The text " lib" for a library build and the empty text otherwise. |
+| `build program` | 109 | `strict`: the rules of strict mode are checked over the files no library brought. |
+| `build source` | 117 | Builds an executable from a source text: loads the sources (the phase "load source and imports" of `--timings`, which holds the lexer of every file: ADR-0036 point 7), reuses a cached executable when one matches, and otherwise runs the stages and keeps the result in the cache. |
+| `exe cache path` | 131 | The file of the cache for this build (driver/cache); none when the build keeps none. |
+| `build loaded` | 137 | Runs the front stages and the checks of stage 6 on the loaded sources, timing each, and goes on to the later stages with the status of the diagnostics. |
+| `LineBuilt` | 148 | What the stages make of a program: its files, for the report, and its words; no words when stages 1 to 6 said anything, for then none after them runs. |
+| `line built` | 151 | A program from the end of its checks to its words. |
+| `words built` | 157 | Stage 7, and the program let go before stage 8: only what the back end reads of it is kept. |
+| `words lowered` | 167 | Stages 8 and 9 of the program stage 7 gave. Nothing here holds the trees of the files, the typed functions or the facts of the checks. |
+| `built table` | 175 | The table of the files of a program built, for what is told of it. |
+| `ended build` | 181 | The end of a build, from what was made and how many diagnostics were told: those of a program that has its words are of the verifiers of M and L, internal errors (70), and so is a stage that gave no value. |
+| `build started` | 187 | Checks that the program has a `main` without parameters and starts the build with the tools found, or says the error. |
+| `main params` | 197 | The number of parameters of the functions that carry the link name of `main`. |
+| `build by first` | 205 | The first generator of the row whose tools are there makes the code. LLVM passed over for a missing tool is said once, naming the tools (FR-COMP-043 AC-2); a program with processor operations is not built without LLVM (AC-3). |
+| `build without tools` | 215 | Handles a build when some LLVM tools are missing: an error if they are required, otherwise a note and a build with the compiler's own encoder. |
+| `tools lacking` | 223 | Each tool that is not there, with what needs it. |
+| `build without llvm` | 227 | The build of a target whose tools of LLVM are not there, by the encoder of its row when it has one. |
+| `encoder there` | 238 | The processor of the first encoder among the generators of a row. |
+| `encoder name` | 245 | The processor as a message says it. |
+| `has processor ops` | 252 | A program with processor code: a variant of a function for a processor (`arch ::`, FR-COMP-034), or a version of a round written for a set of features, into which variants are opened (16 R18); asked for x86_64-linux, it needs the tools of LLVM. |
+| `build by encoder` | 257 | Builds with the x86-64 encoder of the compiler, refusing programs with processor operations. |
+| `encoded and written` | 260 | Encodes and links the image of the program, timing it, and writes the file. |
+| `encoded file` | 268 | The executable of a program: its object and that of the runtime. |
+| `runtime given` | 274 | The object of the runtime for a processor, as the bytes the compiler holds. |
+| `runtime bytes` | 277 | — |
+| `tool given` | 283 | An object `llc` wrote in a file for a processor. |
+| `file written` | 286 | — |
+| `build by wasm` | 295 | The module of the program: the runtime of wasm32, read before the code is written, with the program put into it. |
+| `web written` | 302 | — |
+| `build with tools` | 308 | Writes the LLVM IR parts of the program and builds them with the tools found. |
+| `parts built` | 327 | — |
+| `sources built` | 334 | The objects of the parts, each made where the cache has none, and linked. |
+| `kept ir` | 348 | RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to read what a build made; the parts built are the same with it and without it. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. Such a build uses no cache (driver/settings), so the IR of each of its n parts is in the work folder. |
+| `build in folder` | 312 | Compiles each IR part to an object (in parallel, through the object cache of the folder the build options give, none when it is ""), links the objects, then removes the work folder. |
+| `pruned where kept` | 352 | The old files of the cache of executables pruned, when an executable was kept |
+| `objects linked` | 357 | Links the objects of the parts with the runtime of their processor into the output, or says an error when any part failed to compile. |
+| `file bytes` | 367 | The bytes of a file as an object is read from. |
+| `chmod said` | 370 | 0 when the change of mode succeeded, otherwise 1. |
+| `build shared library` | 382 | A shared library (`--so`): the program is read and checked first (`shared source`), then refused when it has no error (ADR-0016, E408); an unknown target says the refusal of targets. |
+| `shared source` | 389 | Reads the program, runs `checked line` and the lacks of the target, and says what they find (`shared refused`). |
+| `shared refused` | 395 | With no error, the refusal of ADR-0016 and status 1; else the status of the errors said. |
+| `write rglib file` | 403 | Reads a source file and writes its library file. |
+| `rglib text` | 406 | Writes a library file from a source text: front stages and checks, then the library, or an error for an empty source. |
+| `rglib checked` | 415 | A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2, `bundle v2 text`): the files no library brought, the file built first; its header counts the functions of T (ASSUMPTIONS A121). |
+| `rglib header` | 419 | The header lines of a library file: format, compiler name and number of functions. |
 
 ## `lib/driver/cache.ridgun` (74 lines)
 
@@ -68,11 +67,11 @@ The commands that build (design 02, 01 S2): only `driver/` reads files, the cloc
 |---|---|---|
 | `exe cache tools` | 24 | The cache tag for an executable built with LLVM (".llvm") or without it (".plain"). |
 | `exe cache join` | 28 | A mark of 0 is what the hash gives for a key or a range it does not take: no cache then, or every program would have the same name. |
-| `exe cache mark` | 32 | 64 bits of the text under a key of 16 bytes. |
-| `exe cache name` | 37 | The file of a build in the folder `dir`: none without the bytes of the compiler or without a source, since every program would then have one name. |
-| `exe cache copy` | 44 | True when the file `cached` of the cache is there and is not empty: it is copied to `output_bin`, marked as used now, and the copy has its size. |
-| `file size` | 56 | The bytes of a file, when there is one: 0 is an empty file. |
-| `exe cache keep` | 63 | After a build that gave 0: the executable is kept as `cached`, written to a name of this process and renamed, and the old files of the folder are removed. The status is given back. |
+| `exe cache mark` | 34 | 64 bits of the text under a key of 16 bytes. |
+| `exe cache name` | 39 | The file of a build in the folder `dir`: none without the bytes of the compiler or without a source, since every program would then have one name. |
+| `exe cache copy` | 49 | True when the file `cached` of the cache is there and is not empty: it is copied to `output_bin`, marked as used now, and the copy has its size. |
+| `file size` | 61 | The bytes of a file, when there is one: 0 is an empty file. |
+| `exe cache keep` | 68 | After a build that gave 0: the executable is kept as `cached`, written to a name of this process and renamed, and the old files of the folder are removed. The status is given back. |
 
 ## `lib/driver/paths.ridgun` (76 lines)
 
@@ -102,50 +101,52 @@ What the compiler and `stable` ask of a path and write to it. A module of its ow
 
 | Function or type | Line | What it does |
 |---|---|---|
-| type `Tool` | 25 | A tool: its name, and the file found for it on PATH, when one is. |
-| type `Toolchain` | 27 | The outside tools of a build by LLVM: `opt`, `llc` and the linker, each found once. |
-| `found tools` | 29 | The opt and llc tools found in the folders of the PATH. |
-| `tool on path` | 34 | A tool with its name and the first existing file of that name in the given folders. |
-| `first file` | 37 | The first existing path of a list, or the empty text. |
-| `is there` | 43 | Whether a path names an existing file. |
-| `tools run` | 49 | The tools a build by LLVM runs, for any processor. |
-| `missing tools` | 53 | Those of them that are not on PATH. |
-| `path folders` | 57 | The folders of PATH, in order; an empty entry is no folder. |
-| `tools mark` | 61 | What an object depends on beside its IR: the files of `opt` and `llc`, each its size and time. |
-| `tool mark` | 64 | What tells a tool from another of its name: its bytes and time, or that it is gone |
-| `file mark` | 68 | A text of the size and time of a file, used as its mark, or "gone" when absent. |
-| `run tools` | 75 | The run of tools one after the other, each with its arguments, up to the first that fails, which is said. A tool is run with no environment: every path it reads is an argument. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. |
-| `tool run` | 78 | — |
-| `tool ended` | 83 | — |
-| `said written` | 88 | The status of a file that was to be written: 0, or 1 with the reason said. |
-| `work folder` | 98 | A new folder of this build, made with mode 0700 and a name of 128 random bits; none when none can be made. `mkdir` fails on a path that is there, so no file present before is ever read. |
-| `temp base` | 105 | The temporary folder, "/tmp" when none is set. |
-| `folder made` | 109 | The path when the folder was made (status 0), otherwise the empty text. |
-| `random text` | 114 | A text of 32 hex digits from 16 random bytes of the system, when it gives them. |
-| `random digits` | 124 | — |
-| `work removed` | 129 | The work folder and every file in it go. |
-| `part key` | 138 | The key of the object of one part: the hash of its IR by two different keys of 64 bits, so two parts never share an object, and that of the tools and of what they are told. |
-| `PartSource` | 145 | Where the object of a part comes from: the cache, which has it; its IR, in the work folder as the part of that number, with the folder of the cache and the file it is kept as, where there is a cache. |
-| `source placed` | 149 | The IR of part i, put where its object is made of it unless the cache has that object; none when its file could not be written, which is told there as of any file. |
-| `ir placed` | 158 | — |
-| `ir file` | 163 | — |
-| `opt told` | 167 | What `opt` is told, beside the file it reads and the one it writes. |
-| `llc told` | 171 | What `llc` is told: every function starts at a line of the cache. |
-| `part object` | 176 | The object of a part, made in the work folder by `opt` and `llc` where the cache had none, and then kept where there is a cache; none when a tool failed, which is said. |
-| `object made` | 181 | Writes an IR part, compiles it with opt and llc into an object and places it in the cache. |
-| `object put away` | 188 | An object made is kept in the cache. |
-| `file put away` | 194 | A file put away in a folder of the cache; one that could not be copied whole is not kept. |
-| `folders made` | 200 | Every folder of a path, from the first, made where it is not there. |
-| `file touched` | 207 | A file of the cache read now is marked as used now (`utimensat` with no times), so the files that go are those no build used for long. |
-| `old files pruned` | 212 | A folder of the cache keeps its files in two bounds: one no build used for two days goes, and over 2 GiB every one not used in the last two hours goes. |
-| type `FileAge` | 221 | A file of the cache: its path, its size, how long ago it was used. |
-| `file age` | 223 | — |
-| `fact size` | 227 | The size of an object of the cache. |
-| `bound of` | 230 | The idle time past which objects are removed: short when the cache is over its size limit, long otherwise. |
-| `cache bytes` | 235 | The size limit of the object cache: 2 GiB. |
-| `idle long` | 238 | The idle time limit when the cache is small: two days in milliseconds. |
-| `idle short` | 241 | The idle time limit when the cache is big: two hours in milliseconds. |
-| `file pruned` | 244 | — |
+| type `Tool` | 26 | A tool: its name, and the file found for it on PATH, when one is. |
+| type `Toolchain` | 28 | The outside tools of a build by LLVM: `opt`, `llc` and the linker, each found once. |
+| `found tools` | 30 | The opt and llc tools found in the folders of the PATH. |
+| `tool on path` | 35 | A tool with its name and the first existing file of that name in the given folders. |
+| `first file` | 38 | The first existing path of a list, or the empty text. |
+| `is there` | 44 | Whether a path names an existing file. |
+| `tools run` | 50 | The tools a build by LLVM runs, for any processor. |
+| `missing tools` | 54 | Those of them that are not on PATH. |
+| `path folders` | 58 | The folders of PATH, in order; an empty entry is no folder. |
+| `tools mark` | 62 | What an object depends on beside its IR: the files of `opt` and `llc`, each its size and time. |
+| `tool mark` | 65 | What tells a tool from another of its name: its bytes and time, or that it is gone |
+| `file mark` | 69 | A text of the size and time of a file, used as its mark, or "gone" when absent. |
+| `run tools` | 76 | The run of tools one after the other, each with its arguments, up to the first that fails, which is said. A tool is run with no environment: every path it reads is an argument. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. One that is not there fails, with the status the shell gives a command not found. |
+| `tool run` | 79 | — |
+| `tool ended` | 84 | — |
+| `said written` | 89 | The status of a file that was to be written: 0, or 1 with the reason said. |
+| `work folder` | 99 | A new folder of this build, made with mode 0700 and a name of 128 random bits; none when none can be made. `mkdir` fails on a path that is there, so no file present before is ever read. |
+| `temp base` | 106 | The temporary folder, "/tmp" when none is set. |
+| `folder made` | 110 | The path when the folder was made (status 0), otherwise the empty text. |
+| `random text` | 115 | A text of 32 hex digits from 16 random bytes of the system, when it gives them. |
+| `random digits` | 125 | — |
+| `work removed` | 130 | The work folder and every file in it go. |
+| `part key` | 139 | The key of the object of one part: the hash of its IR by two different keys of 64 bits, so two parts never share an object, and that of the tools and of what they are told. |
+| `PartSource` | 147 | Where the object of a part comes from: the cache, which has it; its IR, in the work folder as the part of that number, with the folder of the cache and the file it is kept as, where there is a cache. |
+| `source placed` | 151 | The IR of part i, put where its object is made of it unless the cache has that object; none when its file could not be written, which is told there as of any file. |
+| `ir placed` | 160 | — |
+| `part file` | 166 | The file of a part in the work folder: its IR (`ll`), the IR made better (`bc`), its object (`o`). |
+| `part text` | 169 | — |
+| `ir texts` | 174 | The text of the IR of a part that is in the work folder; one the cache had the object of has none there. |
+| `opt told` | 179 | What `opt` is told, beside the file it reads and the one it writes. |
+| `llc told` | 183 | What `llc` is told: every function starts at a line of the cache. |
+| `part object` | 188 | The object of a part, made in the work folder by `opt` and `llc` where the cache had none, and then kept where there is a cache; none when a tool failed, which is said. |
+| `object made` | 193 | Writes an IR part, compiles it with opt and llc into an object and places it in the cache. |
+| `object put away` | 200 | An object made is kept in the cache. |
+| `file put away` | 206 | A file put away in a folder of the cache; one that could not be copied whole is not kept. |
+| `folders made` | 212 | Every folder of a path, from the first, made where it is not there. |
+| `file touched` | 219 | A file of the cache read now is marked as used now (`utimensat` with no times), so the files that go are those no build used for long. |
+| `old files pruned` | 224 | A folder of the cache keeps its files in two bounds: one no build used for two days goes, and over 2 GiB every one not used in the last two hours goes. |
+| type `FileAge` | 233 | A file of the cache: its path, its size, how long ago it was used. |
+| `file age` | 235 | — |
+| `fact size` | 239 | The size of an object of the cache. |
+| `bound of` | 242 | The idle time past which objects are removed: short when the cache is over its size limit, long otherwise. |
+| `cache bytes` | 247 | The size limit of the object cache: 2 GiB. |
+| `idle long` | 250 | The idle time limit when the cache is small: two days in milliseconds. |
+| `idle short` | 253 | The idle time limit when the cache is big: two hours in milliseconds. |
+| `file pruned` | 256 | — |
 
 ## `lib/driver/settings.ridgun` (50 lines)
 
@@ -163,42 +164,43 @@ What the compiler and `stable` ask of a path and write to it. A module of its ow
 
 | Function or type | Line | What it does |
 |---|---|---|
-| type `Dumped` | 65 | What a dump gives: the files it read, by number from `dumped_from` (each its path and its text, for the places of the diagnostics), and the text printed. |
-| `stage dumps` | 68 | The stages that have a dump: its number, and the reading and printing of one file. |
-| `surface dump` | 89 | Stage 2: S of the entry, file 1, each node with its place, then the places of the comments. |
-| `rows dump` | 94 | Stage 3b: the rows of every file the graph of the entry reaches, the built-ins first, with the diagnostics of 3a and 3b; the files are those of the graph, the prelude first (file 0). |
-| `dumped stages` | 98 | The numbers of the stages that have a dump, for the words of a refusal. |
-| `scopes dump` | 104 | Stage 3c: the scope of every section of every file the graph of the entry reaches, with the diagnostics of 3a, 3b and 3c. |
-| `signatures dump` | 110 | Stage 3d: the signature of every row of every file the graph of the entry reaches, with the diagnostics of 3a to 3d. |
-| `functions dump` | 117 | Stage 4: N, the function of every row of a function of the files the graph of the entry reaches, in the order of the rows, with the diagnostics of 3a to 4 and the faults the verifier of N finds in each function (02: each stage has its verifier). |
-| `functions unasked` | 122 | Stage 4 of every function, those a build does not ask for too. |
-| `functions printed` | 128 | The functions of stage 4 printed, with the faults the verifier of N finds in each. |
-| `front text` | 132 | The printed text of every function of the front line, one per line. |
-| `types dump` | 137 | Stage 5: T, every function of N with a type on each node, the declaration each name chose and the conversions, with the diagnostics of 3a to 5 and the faults the verifiers of N and T find. |
-| `checks dump` | 143 | Stage 6: what the checks say of T, after the diagnostics of the stages before; the dump of the program is that of T (the checks change nothing). Stage 6s: the same with the rules of strict mode over the files no library brought. |
-| `optimised dump` | 153 | Stage 7: M, each unit of the program in its normal form, after the diagnostics of the stages before, with the faults the verifier of M finds. Stage 8: M as stage 8 gives it, with the holders of every value, from the roots of the entry; then how many copies were made of a body whose rows had been read as groups (`grouped line`), how many times it was asked whether a function nobody knows may wait (`unsaid line`), how many copies the walk of ranges refused and for what (`unmade line`), and a line for each function that calls itself: what a round pays (`round costs`). |
-| `copies dump` | 158 | What the program of stage 8 copies where it could grow in place: a line for each value an operation changes while a second holder stands and nothing reads it again (`copied unread`). |
-| `optimised out` | 161 | The text of stage 7 or 8 of a program the front and stage 6 take, after their diagnostics. |
-| `past front` | 170 | The front and stage 6 of a source, once; a program they refuse gives its diagnostics and no text, where the build stops (`stops build`); one they take is given to the stage of the dump with its facts and diagnostics. Why one combinator: the five dumps after stage 6 differ only in their stage (law 4). Why not each dump checking for itself: each did the front and the check and went on to lower a program they refused, so the lowering met a node stage 5 could not type and said an internal error of M after the error of the program (FINDINGS E485). |
-| `stage dumped` | 177 | The program given to the stage. Its files are read first, so the stage is the last to hold it. |
-| `laid dump` | 184 | Stage 9: L, the words of every function as layout gives them, then the pool, with the faults the verifiers of M and L find. |
-| `laid out` | 187 | The text of stage 9 of a program the front and stage 6 take. |
-| `table dump` | 196 | The table of the entries of the runtime, one line for each (the build of the runtime checks that it exports every symbol). |
-| `repr dump` | 200 | The values file of the runtime: the numbers of `repr` and the constructors of the program. |
-| `lowered dump` | 204 | The dump of the lowered functions of a source, with the faults of the check and of verifying each function. |
-| `lowered out` | 207 | The lowered functions of a program the front and stage 6 take, with the faults of verifying each. |
-| `ir dump` | 215 | Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`. |
-| `ir out` | 218 | The IR of a program the front and stage 6 take, with the faults of stages 9 and 10. |
-| `ir printed` | 222 | The text of a module, with each statement that has no form in it as an internal error. |
-| `ir module` | 225 | The LLVM module of a program for the Linux x86-64 target, whole, with the start when it has a `main`. |
-| `main held` | 232 | The one module of the dump, with the start when the program has a `main` (a library has none). |
-| `functions shown` | 237 | The functions of the program as an encoder shows them, a line between two. |
-| `encoder dump` | 241 | Stage 10 by the encoder of a processor: the instructions of each function for the row given, printed by `shown`. |
-| `encoder out` | 244 | The instructions of a program the front and stage 6 take. |
-| `web dump` | 249 | Stage 10 for wasm32: the code of each function as it stands in the module, whose places it holds. A library has no module of its own, and the dump says so. |
-| `web out` | 252 | The diagnostics of the stages before, and the code. |
-| `web words` | 255 | The code of each function of a program; a file with no `main` is said to be no module. |
-| `web shown` | 261 | Each function as its bytes; what the module has no room for, or does not have, is said, and then none is shown. |
+| type `Dumped` | 66 | What a dump gives: the files it read, by number from `dumped_from` (each its path and its text, for the places of the diagnostics), and the text printed. |
+| `stage dumps` | 69 | The stages that have a dump: its number, and the reading and printing of one file. |
+| `surface dump` | 90 | Stage 2: S of the entry, file 1, each node with its place, then the places of the comments. |
+| `rows dump` | 97 | Stage 3b: the rows of every file the graph of the entry reaches, the built-ins first, with the diagnostics of 3a and 3b; the files are those of the graph, the prelude first (file 0). |
+| `dumped stages` | 103 | The numbers of the stages that have a dump, for the words of a refusal. |
+| `scopes dump` | 109 | Stage 3c: the scope of every section of every file the graph of the entry reaches, with the diagnostics of 3a, 3b and 3c. |
+| `signatures dump` | 117 | Stage 3d: the signature of every row of every file the graph of the entry reaches, with the diagnostics of 3a to 3d. |
+| `functions dump` | 126 | Stage 4: N, the function of every row of a function of the files the graph of the entry reaches, in the order of the rows, with the diagnostics of 3a to 4 and the faults the verifier of N finds in each function (02: each stage has its verifier). |
+| `functions unasked` | 131 | Stage 4 of every function, those a build does not ask for too. |
+| `functions printed` | 137 | The functions of stage 4 printed, with the faults the verifier of N finds in each. |
+| `front text` | 142 | The printed text of every function of the front line, one per line. |
+| `types dump` | 147 | Stage 5: T, every function of N with a type on each node, the declaration each name chose and the conversions, with the diagnostics of 3a to 5 and the faults the verifiers of N and T find. |
+| `checks dump` | 153 | Stage 6: what the checks say of T, after the diagnostics of the stages before; the dump of the program is that of T (the checks change nothing). Stage 6s: the same with the rules of strict mode over the files no library brought. |
+| `optimised dump` | 163 | Stage 7: M, each unit of the program in its normal form, after the diagnostics of the stages before, with the faults the verifier of M finds. Stage 8: M as stage 8 gives it, with the holders of every value, from the roots of the entry; then how many copies were made of a body whose rows had been read as groups (`grouped line`), how many times it was asked whether a function nobody knows may wait (`unsaid line`), how many copies the walk of ranges refused and for what (`unmade line`), and a line for each function that calls itself: what a round pays (`round costs`). |
+| `copies dump` | 168 | What the program of stage 8 copies where it could grow in place: a line for each value an operation changes while a second holder stands and nothing reads it again (`copied unread`). |
+| `optimised out` | 173 | The text of stage 7 or 8 of a program the front and stage 6 take, after their diagnostics. |
+| `past front` | 184 | The front and stage 6 of a source, once; a program they refuse gives its diagnostics and no text, where the build stops (`stops build`); one they take is given to the stage of the dump with its facts and diagnostics. Why one combinator: the five dumps after stage 6 differ only in their stage (law 4). Why not each dump checking for itself: each did the front and the check and went on to lower a program they refused, so the lowering met a node stage 5 could not type and said an internal error of M after the error of the program (FINDINGS E485). |
+| `stage dumped` | 191 | The program given to the stage. Its files are read first, so the stage is the last to hold it. |
+| `laid dump` | 198 | Stage 9: L, the words of every function as layout gives them, then the pool, with the faults the verifiers of M and L find. |
+| `laid out` | 201 | The text of stage 9 of a program the front and stage 6 take. |
+| `table dump` | 210 | The table of the entries of the runtime, one line for each (the build of the runtime checks that it exports every symbol). |
+| `repr dump` | 214 | The values file of the runtime: the numbers of `repr` and the constructors of the program. |
+| `lowered dump` | 219 | The dump of the lowered functions of a source, with the faults of the check and of verifying each function. |
+| `lowered out` | 222 | The lowered functions of a program the front and stage 6 take, with the faults of verifying each. |
+| `ir dump` | 231 | Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`. |
+| `ir out` | 234 | The IR of a program the front and stage 6 take, with the faults of stages 9 and 10. |
+| `ir printed` | 238 | The text of a module, with each statement that has no form in it as an internal error. |
+| `ir module` | 241 | The LLVM module of a program for the Linux x86-64 target, whole, with the start when it has a `main`. |
+| `main held` | 248 | The one module of the dump, with the start when the program has a `main` (a library has none). |
+| `functions shown` | 253 | The functions of the program as an encoder shows them, a line between two. |
+| `encoder dump` | 257 | Stage 10 by the encoder of a processor: the instructions of each function for the row given, printed by `shown`. |
+| `encoder out` | 260 | The instructions of a program the front and stage 6 take. |
+| `web dump` | 265 | Stage 10 for wasm32: the code of each function as it stands in the module, whose places it holds. A library has no module of its own, and the dump says so. |
+| `web out` | 268 | The diagnostics of the stages before, and the code. |
+| `web words` | 271 | The code of each function of a program; a file with no `main` is said to be no module. |
+| `web shown` | 277 | Each function as its bytes; what the module has no room for, or does not have, is said, and then none is shown. |
+| `bodies in hex` | 281 | The code of each function in digits, given up as its line is written. |
 
 ## `lib/driver/report.ridgun` (44 lines)
 
@@ -220,8 +222,8 @@ What the compiler and `stable` ask of a path and write to it. A module of its ow
 | `seen for lint` | 25 | The prelude read to S: what every file sees of it with no import. |
 | `one for lint` | 29 | One file read to S. |
 | `place under` | 35 | Where a file stands under the root: the words of its folders and its name, a folder module (`x/mod.ridgun`) by its folder. Nothing for a file outside the root or not of Ridgun. The root is written with or without its last `/`. |
-| `no last slash` | 42 | The path without a final slash, unless it is only one character. |
-| `folder module` | 49 | The words of a path with `mod` as the name of its file taken as its folder. |
+| `no last slash` | 43 | The path without a final slash, unless it is only one character. |
+| `folder module` | 50 | The words of a path with `mod` as the name of its file taken as its folder. |
 
 When you change a function, change its row.
 
@@ -245,8 +247,8 @@ The source files of a folder, as `ridgunc modules` gives them (FR-TOOL-008): tho
 | `source named` | 38 | — |
 | `sources below` | 44 | A folder whose name starts with a point holds what the tools keep, and no source of the project. |
 | `sources at link` | 51 | What a link gives: a source, or the files of the folder it leads to. A link to a folder the walk is inside of would give the same files again without an end, so it gives none. |
-| `stands below` | 58 | Whether a folder is another or lies below it. |
-| `full path` | 62 | A path from the root of the disk, written once. |
+| `stands below` | 59 | Whether a folder is another or lies below it. |
+| `full path` | 63 | A path from the root of the disk, written once. |
 
 **Why a name says what is a source and no file is read** (`projectfiles`). `stable` asks for the files of a folder to check and format them, and a file that does not read is one of them: it is the one its author wants to hear about. Reading them would also cost each file twice, here and in the command that follows. Not chosen: the files the entries of the project reach. A module that no program uses yet would never be checked.
 
@@ -262,12 +264,12 @@ What `ridgunc operations` says of a file: the operations of the processor it dec
 | `operation told` | 43 | An operation as a line: what the file does with it, its words, the place of its signature and the project of that place, with a tab between two. All but the first are the same from the file that declares it and from any program that calls it. |
 | `place in file` | 49 | The first byte of a place in its file. |
 | `variants declared` | 53 | The operations with a variant a file declares, in their order: its own items, with no import read. |
-| `variants in` | 59 | The operations with a variant among the items of a file. |
-| `item operations` | 63 | The operation an item declares, when it is one with a variant. |
-| `variants used` | 70 | The operations with a variant that the functions of the entry call or give as a value, each once. |
-| `calls of entry` | 77 | The operations a function of the entry names; none for a function of another file. |
-| `operation called` | 83 | The line of a symbol that is an operation with a variant. |
-| `file of span` | 90 | The number of the file of a place. |
+| `variants in` | 60 | The operations with a variant among the items of a file. |
+| `item operations` | 64 | The operation an item declares, when it is one with a variant. |
+| `variants used` | 73 | The operations with a variant that the functions of the entry call or give as a value, each once. |
+| `calls of entry` | 81 | The operations a function of the entry names; none for a function of another file. |
+| `operation called` | 88 | The line of a symbol that is an operation with a variant. |
+| `file of span` | 95 | The number of the file of a place. |
 
 ## `lib/driver/commandline.ridgun` (59 lines)
 The line `ridgunc` was given, read once (FINDINGS E1070). An option is ridgunc's up to the file of `run`; every word after that file is the program's. Not chosen: a set of options no program may have, which is what there was, and which takes a word from whoever writes a program.
@@ -282,6 +284,6 @@ The line `ridgunc` was given, read once (FINDINGS E1070). An option is ridgunc's
 | `option given` | 23 | — |
 | `line apart` | 27 | `had` holds the words in the order opposite to the line's. Each round takes a word. |
 | `after word` | 36 | What comes after a word that is no option of any place. |
-| `path ends with file` | 45 | Whether a path is a file name or ends with `/` and it. |
-| `strip script prefix` | 48 | Drops a leading `run <script of ridgunc>` or `<script of ridgunc>`, so that ridgunc started as a script sees only its own arguments. |
-| `strip runner args` | 57 | The arguments without the name of the program. |
+| `path ends with file` | 47 | Whether a path is a file name or ends with `/` and it. |
+| `strip script prefix` | 50 | Drops a leading `run <script of ridgunc>` or `<script of ridgunc>`, so that ridgunc started as a script sees only its own arguments. |
+| `strip runner args` | 59 | The arguments without the name of the program. |

@@ -1,0 +1,31 @@
+-- @tests TS-COMP-003, TS-COMP-014
+-- aspect: result, neighbours
+-- case: a plain line and a `||` line that end in several names give a name to each part of the tuple, as `k, p = e` does; the `||` line is not computed where no name of it is used
+-- source: FR-COMP-014 point 3; FR-COMP-003 "A line may end in several names"
+-- expect-output:
+--   3 1
+--   31
+--   0
+--   5
+
+fn :: divided Int Int => Int Int
+      divided a b =
+        whole = a / b
+        rest = a % b
+        (whole, rest)
+
+fn :: shown Int Int => Int
+      shown a b =
+        | b == 0 => 0
+        | a > 9 => whole * 10 + rest
+        | otherwise => rest
+
+        || divided a b -> whole, rest
+
+fn :: main => ()
+      main =
+        divided 10 3 -> k, p
+        echo k p
+        echo (shown 10 3)
+        echo (shown 10 0)
+        echo (shown 5 9)

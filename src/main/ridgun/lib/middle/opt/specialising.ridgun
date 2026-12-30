@@ -82,11 +82,17 @@ fn :: sites known SiteKind MProgram Slots Int => Bool
 
 -- The program with the copy a site asks for.
 fn :: copy put MProgram CopyAsk => MProgram
-      copy put p a =  (number of p (asked name a), fn named p (ask_callee a)) ->
-        | (Nothing, Some g) => (copy for p a g) ->
-          | Some (q, made) => copy counted (ask_fixed a) g (with fn q made)
-          | Nothing => p
-        | otherwise => p
+      copy put p a =  (copy once p (asked name a) (q => copy written q a)) ->
+        | Some q => q
+        | Nothing => p
+
+-- The program with the copy written: none when what is called is no function of the program, or the value given is none.
+fn :: copy written MProgram CopyAsk => Maybe MProgram
+      copy written p a =  (fn named p (ask_callee a)) ->
+        | Some g => (copy for p a g) ->
+          | Some (q, made) => Some (copy counted (ask_fixed a) g (with fn q made))
+          | Nothing => Nothing
+        | Nothing => Nothing
 
 -- ── The slots ──
 -- By the part of the graph of calls of each function (the first function of the part): the functions that can
@@ -94,7 +100,9 @@ fn :: copy put MProgram CopyAsk => MProgram
 fn :: applied slots MProgram (KeyMap Int Int) (KeyMap Int FnUses) Slots => Slots
       applied slots p parts uses was =
         fed = (key map pairs uses) fold (acc ku => (fed slots p parts (first of pair ku) (second of pair ku)) fold (m nj => slot fed p m nj) acc) MapEmpty
-        slots held p uses was (Slots ((key map pairs uses) fold (acc ku => key map put acc (first of pair ku) (first slots (key map table fed (first of pair ku)) (fnu_params (second of pair ku)))) MapEmpty))
+        begin = (k u => first slots (key map table fed k) (fnu_params u))
+        begun = (key map pairs uses) fold (acc ku => key map put acc (first of pair ku) (begin (first of pair ku) (second of pair ku))) MapEmpty
+        slots held p uses was (Slots begun)
 
 -- The slots of a function to start from: those not fed a value made again (`fed slots`).
 fn :: first slots (KeyMap Int ()) [[ParamUse]] => [Bool]
@@ -139,7 +147,9 @@ fn :: params used (KeyMap Int FnUses) Int => [[ParamUse]]
 fn :: slot edges MProgram Slots (KeyMap Int [Bool]) (KeyMap Int Int) Int SlotWalk (Int, (Bool, [ParamUse])) => SlotWalk
       slot edges p was t bases b w iu =
         x = b + (place index iu)
-        | first of pair (place item iu) => (second of pair (place item iu)) fold (acc u => use edge p was t bases x acc u) (w with slw_open = key map put (slw_open w) x True)
+        | first of pair (place item iu) =>
+          met = w with slw_open = key map put (slw_open w) x True
+          (second of pair (place item iu)) fold (acc u => use edge p was t bases x acc u) met
         | otherwise => w with slw_closed = [x] :: (slw_closed w)
 
 -- A use of slot x: applied, nothing; handed to a slot of a function whose code the run does not
@@ -225,7 +235,8 @@ fn :: sent walk MProgram Slots SiteView MBody => Sent
       sent walk p s sv b =  b ->
         | Let q t r rest =>
           site = rhs sent p s sv r
-          after = sent walk (sent_with site) s (sv with sw_built = closure seen (sw_built sv) q (sent_rhs site), sw_regions = region seen (sw_regions sv) q r) rest
+          known = sv with sw_built = closure seen (sw_built sv) q (sent_rhs site), sw_regions = region seen (sw_regions sv) q r
+          after = sent walk (sent_with site) s known rest
           Sent (Let q t (sent_rhs site) (sent_body after)) (sent_program after)
         | Join l ps code rest =>
           inside = sent walk p s sv code
@@ -238,10 +249,10 @@ fn :: sent walk MProgram Slots SiteView MBody => Sent
         | Switch a cases Nothing =>
           arms, q = sent cases p s sv cases
           Sent (Switch a arms Nothing) q
-        | TailCall (Declared m) xs => (call sent p s sv m xs) ->
-          | Some (ask, ys) => Sent (TailCall (Declared (asked name ask)) ys) (copy put p ask)
+        | TailCall (MCall (Declared m) xs how) => (call sent p s sv m xs) ->
+          | Some (asking, ys) => Sent (TailCall (MCall (Declared (asked name asking)) ys how)) (copy put p asking)
           | Nothing => Sent b p
-        | TailCall _ _ => Sent b p
+        | TailCall _ => Sent b p
         | Jump _ _ => Sent b p
         | Ret _ => Sent b p
         | Stop _ => Sent b p
@@ -251,14 +262,14 @@ type SentRhs = sent_rhs: MRhs, sent_with: MProgram
 -- An operation sent so.
 fn :: rhs sent MProgram Slots SiteView MRhs => SentRhs
       rhs sent p s sv r =  r ->
-        | Call (Declared m) xs => (call sent p s sv m xs) ->
-          | Some (ask, ys) => SentRhs (Call (Declared (asked name ask)) ys) (copy put p ask)
+        | Call (MCall (Declared m) xs how) => (call sent p s sv m xs) ->
+          | Some (asking, ys) => SentRhs (Call (MCall (Declared (asked name asking)) ys how)) (copy put p asking)
           | Nothing => SentRhs r p
         | Closure m xs => (call sent p s sv m xs) ->
-          | Some (ask, ys) => SentRhs (Closure (asked name ask) ys) (one numbered (copy put p ask) (asked name ask))
+          | Some (asking, ys) => SentRhs (Closure (asked name asking) ys) (one numbered (copy put p asking) (asked name asking))
           | Nothing => SentRhs r p
         | Use _ => SentRhs r p
-        | Call _ _ => SentRhs r p
+        | Call _ => SentRhs r p
         | Prim _ _ => SentRhs r p
         | Make _ _ => SentRhs r p
         | MakeList _ => SentRhs r p
@@ -314,7 +325,9 @@ fn :: call sent MProgram Slots SiteView MName [MAtom] => Maybe (CopyAsk, [MAtom]
 fn :: known forms MProgram SiteView MName [MAtom] => [(Int, ([AxisWay], [MAtom]))]
       known forms p sv m xs =  (number of p m) ->
         | Some k and not (is unmet m) => (fn at p k) ->
-          | Some g => (zipped (int range 0 (list len xs) []) (zipped ((mfn_params g) map (pt => second of pair pt)) xs)) fold (acc jx => acc :: (region given sv jx)) []
+          | Some g =>
+            typed = zipped ((mfn_params g) map (pt => second of pair pt)) xs
+            (zipped (int range 0 (list len xs) []) typed) fold (acc jx => acc :: (region given sv jx)) []
           | Nothing => []
         | otherwise => []
 
@@ -358,7 +371,8 @@ fn :: one numbered MProgram MName => MProgram
         | (Some _, Nothing) =>
           g = mp_given p
           k = gvn_count g
-          p with mp_given = (g with gvn_count = k + 1, gvn_numbers = key map grouped (gvn_numbers g) (mname key v) (v, k), gvn_rows = key map put (gvn_rows g) k (GivenFn v (tree of p v)))
+          rows = key map put (gvn_rows g) k (GivenFn v (tree of p v))
+          p with mp_given = (g with gvn_count = k + 1, gvn_numbers = key map grouped (gvn_numbers g) (mname key v) (v, k), gvn_rows = rows)
         | otherwise => p
 
 fn :: number given MProgram MName => Maybe Int
@@ -474,7 +488,7 @@ fn :: grouped rows MFn => Bool
 -- Whether a place holds the lanes of a row, in the function that read it or opened into another.
 fn :: lanes of row MPlace => Bool
       lanes of row q =  q ->
-        | MadeAt RowTaken _ 0 => True
+        | MadeOf RowLanes _ => True
         | Inlined _ inner => lanes of row inner
         | otherwise => False
 
@@ -497,12 +511,14 @@ fn :: forms copy MName [(Int, [AxisWay])] MFn => MFn
       forms copy name fs g =
         fixed = forms by number fs
         params = (with places (mfn_params g)) fold (acc jp => acc :: (form params fixed jp)) []
-        MFn name params (mfn_result g) (regions remade (mfn_params g) fs (mfn_body g)) (mfn_operation g) (known kept (mfn_known g) params)
+        MFn name params (mfn_result g) (regions remade (mfn_params g) fs (mfn_body g)) (mfn_operation g) (known kept (mfn_known g) params) (mfn_set g)
 
 -- The parameters in the place of parameter j, `fs` the forms a copy fixes by the number of the parameter.
 fn :: form params (KeyMap Int [AxisWay]) (Int, (MPlace, MType)) => [(MPlace, MType)]
       form params fs (j, (q, t)) =  (key map find fs j, t) ->
-        | (Some ws, RegionOf el) => [(MadeAt RegionPart q 0, TensorOf el)] :: ((int range 1 ((way parts ws) + 1) []) map (i => (MadeAt RegionPart q i, WordInt)))
+        | (Some ws, RegionOf el) =>
+          words = (int range 1 ((way parts ws) + 1) []) map (i => (MadeAt RegionPart q i, WordInt))
+          [(MadeAt RegionPart q 0, TensorOf el)] :: words
         | otherwise => [(q, t)]
 
 -- The copy of g for a function value v of f that took n values: slot j is replaced by the values the
@@ -517,6 +533,10 @@ fn :: value copy MProgram CopyAsk Int MName Int MFn MFn => MProgram MFn
           b = gvn_way_count (mp_given p)
           taken = (with places held) map (ip => (HeldIn z (place index ip) (b + place index ip), second of pair (place item ip)))
           params = (list take (mfn_params g) j) :: taken :: (list drop (mfn_params g) (j + 1))
-          copy = MFn (asked name a) params (mfn_result g) (Let (place of held slot) (second of pair slot) (Closure v (taken map (pt => Var (place of held pt)))) (mfn_body g)) (mfn_operation g) (known kept (mfn_known g) params)
+          shut = Closure v (taken map (pt => Var (place of held pt)))
+          body = Let (place of held slot) (second of pair slot) shut (mfn_body g)
+          copy = MFn (asked name a) params (mfn_result g) body (mfn_operation g) (known kept (mfn_known g) params) (mfn_set g)
           (held fold (acc pt => way numbered acc over (above place p v (place of held pt))) p, copy)
-        | Nothing => (p, g with mfn_name = asked name a, mfn_body = Let Unread WordUnit (Unlowered "a copy is made for parameter {j} of a function that has {list len (mfn_params g)}") (mfn_body g))
+        | Nothing =>
+          never = Unlowered "a copy is made for parameter {j} of a function that has {list len (mfn_params g)}"
+          (p, g with mfn_name = asked name a, mfn_body = Let Unread WordUnit never (mfn_body g))

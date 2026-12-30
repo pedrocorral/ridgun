@@ -2,9 +2,20 @@
 id: TS-COMP-005
 title: Operator words and keywords are valid words of a function name, and a function of the program wins over a builtin of the same name
 level: functional
-covers: [FR-COMP-005, FR-COMP-007]
+covers: [FR-COMP-005, FR-COMP-007, FR-COMP-050]
 status: automated
 automated_in:
+  - tests/cases/names/a_line_of_parallel_work_with_the_name_of_a_function_does_not_build.ridgun
+  - tests/cases/names/a_name_given_a_value_with_the_name_of_a_function_does_not_build.ridgun
+  - tests/cases/names/a_name_that_is_one_word_of_a_function_builds.ridgun
+  - tests/cases/names/a_name_that_may_change_with_the_name_of_a_function_does_not_build.ridgun
+  - tests/cases/names/a_name_with_that_of_a_function_that_takes_an_argument_does_not_build.ridgun
+  - tests/cases/names/a_parameter_of_a_lambda_with_the_name_of_a_function_does_not_build.ridgun
+  - tests/cases/names/a_parameter_that_is_a_function_with_the_name_of_a_function_does_not_build.ridgun
+  - tests/cases/names/a_parameter_with_the_name_of_a_function_does_not_build.ridgun
+  - tests/cases/names/a_value_piped_to_the_words_of_a_module_is_the_first_operand_of_its_name.ridgun
+  - tests/cases/names/a_word_of_a_pattern_with_the_name_of_a_function_does_not_build.ridgun
+  - tests/cases/runtime/a_program_holds_the_functions_of_the_runtime_it_calls_and_no_other.ridgun
   - tests/cases/names/two_modules_that_declare_one_name_each_call_their_own.ridgun
   - tests/cases/names/a_function_two_modules_declare_is_said_by_its_name.ridgun
   - tests/cases/names/an_error_inside_a_function_two_modules_declare_names_it_as_written.ridgun
@@ -26,7 +37,6 @@ automated_in:
   - tests/cases/names/a_lambda_takes_with_as_a_parameter_name.ridgun
   - tests/cases/names/a_local_with_an_underscore_is_the_same_name_inside_a_lambda_and_a_parallel_block.ridgun
   - tests/cases/names/a_name_with_an_underscore_and_no_local_of_it_is_read_the_same_inside_a_lambda.ridgun
-  - tests/cases/names/local_named_like_a_shadowed_builtin.ridgun
   - tests/cases/names/not_and_with_in_function_names.ridgun
   - tests/cases/names/operator_words_in_function_names.ridgun
   - tests/cases/names/space_fn_called_with_underscore_fails.ridgun
@@ -113,4 +123,4 @@ These files proved a criterion of this TS, or a point of its requirement, and ca
 - `src/test/ridgun/test lib and plugins.ridgun` → FR-COMP-007 AC-1 to AC-4. It carried `@tests FR-COMP-007`, a requirement id in the place of a TS id; the line is `@tests TS-COMP-005` now.
 - `src/test/ridgun/test basics.ridgun` → FR-COMP-005 AC-5 (a suite file name with a space, names of several words, `assert equals`). It names no requirement.
 - `tests/cases/functions/syscall_variadic_padding_and_agent_dce.ridgun` → FR-COMP-007 AC-2, partly (`sys call` with 1 to 7 arguments).
-- `tests/cases/names/local_named_like_a_shadowed_builtin.ridgun` → FR-COMP-007 AC-5, a neighbour (a local named like a function that shadows a builtin). Its `source:` line names no requirement.
+- the cases `tests/cases/names/*_with_the_name_of_a_function_does_not_build.ridgun` and `a_name_with_that_of_a_function_that_takes_an_argument_does_not_build.ridgun` → FR-COMP-050 AC1 to AC3, one for each place that binds a variable; `a_name_that_is_one_word_of_a_function_builds.ridgun` → AC4.

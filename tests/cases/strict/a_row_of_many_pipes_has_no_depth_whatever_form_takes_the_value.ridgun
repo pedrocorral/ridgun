@@ -1,0 +1,42 @@
+-- @tests FR-COMP-051 FR-COMP-014
+-- aspect: result, context, neighbours
+-- case: rows of eight pipes and more, in strict mode: the value a pipe gives goes to a function as its first operand, to a placeholder among its operands, beside an operator, into a lambda, a record, a list, and through functions that make and take a tuple; a value a pipe gives adds no depth, whatever the row does with it
+-- source: FR-COMP-051; design 04, `Written`
+-- expect-output:
+--   28
+--   29
+--   64
+--   9
+--   37
+type Box = held: Int, name: String
+
+fn :: add Int Int => Int
+      add a b =  a + b
+
+fn :: boxed Int String => Box
+      boxed n s =  Box n s
+
+fn :: named Box => Int
+      named b =  held b
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+fn :: pair Int Int => Int Int
+      pair a b =  (a, b)
+
+fn :: main => ()
+      main =
+        n = str len "seven77"
+        n -> add 1 -> add _ 2 -> twice -> _ + 1 -> 3 + _ -> add 4 -> echo
+        n -> add 1 -> (x => x + 1) -> add 2 -> twice -> add 3 -> (-1) + _ -> add 5 -> echo
+        n -> twice -> boxed _ "a" -> named -> add 1 -> twice -> add 2 -> twice -> echo
+        [n, 2, 3] -> map (x => x + 1) -> filter (x => x > 2) -> list len -> add 1 -> twice -> add 1 -> echo
+        k = n -> add 1 -> twice -> add 2 -> tuple of -> first of -> twice -> add 1
+        echo k
+
+fn :: tuple of Int => Int Int
+      tuple of n =  (n, n)
+
+fn :: first of (Int, Int) => Int
+      first of (a, _) =  a

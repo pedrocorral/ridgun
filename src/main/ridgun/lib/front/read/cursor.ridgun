@@ -60,7 +60,9 @@ type Parsed A = got: A, rest: Cursor
 -- The roles of the marks, by their spelling: the one table the grammar reads (15 §1, a new operator
 -- is a mark row of the table of marks and nothing here).
 fn :: grammar marks => [(String, MarkRole)]
-      grammar marks =  [("=", MEquals), ("=>", MArrow), (",", MComma), ("|", MBar), ("||", MBars), ("::", MColons), (":", MColon), ("...", MDots), ("..", MRange), ("*", MStar), ("^", MRank), ("+", MPlus)]
+      grammar marks =
+        parts = [("=", MEquals), ("=>", MArrow), (",", MComma), ("|", MBar), ("||", MBars), ("::", MColons), (":", MColon)]
+        parts :: [("...", MDots), ("..", MRange), ("*", MStar), ("^", MRank), ("+", MPlus)]
 
 -- A cursor at the first of the tokens `ts` of the source `src`, lexed with the marks `marks`.
 fn :: first cursor [Token] String [String] File => Cursor
@@ -254,8 +256,10 @@ fn :: closer missing Cursor TokKind String => Diag
       closer missing p k what =  (og_openers (cur_groups p)) ->
         | (Opener o _) and is group closer k =>
           came, hint = what came p
-          error at ErrSyntax (tok_span o) "" ("the '" + (spelling p o) + "' is not closed: " + came + " before its '" + (closer spelling (tok_kind o)) + "'" + hint + " (FR-COMP-041 point 10)")
-        | otherwise => said at p (lines end text p what ("' stands where " + what + " closes the group" + (hint of (hand text p) hand hints)))
+          ends = closer spelling (tok_kind o)
+          open = "the '" + (spelling p o) + "' is not closed: " + came + " before its '" + ends + "'"
+          error at ErrSyntax (tok_span o) "" (open + hint + " (FR-COMP-041 point 10)")
+        | otherwise => (lines end text p what ("' stands where " + what + " closes the group" + (hint of (hand text p) hand hints))) -> said at p _
 
 -- What a token that stands where a group closes is written in, when a form of the language holds it:
 -- the words of a lambda without its parentheses are those of FR-COMP-013 point 2.
@@ -273,7 +277,9 @@ fn :: hint of String [(String, String)] => String
 fn :: what came Cursor => String String
       what came p =
         | only closes (cur_toks p) and not (source ends a line p) => ("the file ends", "")
-        | only closes (cur_toks p) or hand is p (k => line ended k) => ("the line ends", ": a group goes on to the next line only where its expression does, and a comma does not take the next line")
+        | only closes (cur_toks p) or hand is p (k => line ended k) =>
+          ends = ": a group goes on to the next line only where its expression does, "
+          ("the line ends", ends + "and a comma does not take the next line")
         | otherwise => ("'" + (hand text p) + "' comes", "")
 
 -- The source ends with a line break: its last line ends before the file does.
@@ -325,7 +331,7 @@ fn :: recover Cursor String => Parsed Diag
 -- diagnostic for the same fault, and the node holds the diagnostic. Any other is noted (`recover`).
 fn :: closer fault Cursor TokKind Diag => Parsed Diag
       closer fault p k d =
-        | kept by modes k and only closes (cur_toks p) => Parsed d (skip level p 0)
+        | kept by modes k and only closes (cur_toks p) => Parsed d (skip level p)
         | (og_count (cur_groups p)) == 0 or not (is group closer k) => recover with p d
         | otherwise => Parsed d (skip group (noted p d) (og_count (cur_groups p)) 0)
 
@@ -347,22 +353,42 @@ fn :: kept by modes TokKind => Bool
       kept by modes k =  k == TTextClose or k == TCodeClose
 
 fn :: recover with Cursor Diag => Parsed Diag
-      recover with p d =  Parsed d (skip level (noted p d) 0)
+      recover with p d =  Parsed d (skip level (noted p d))
 
--- Skip to the end of the level in hand: `depth` counts the parts and groups opened since.
-fn :: skip level Cursor Int => Cursor
-      skip level p depth =  (in hand p) ->
+-- Skip to the end of the level in hand, which is also where its next element starts: the parts and the groups opened on the way are
+-- passed whole. The cursor knows the groups; the parts are counted.
+fn :: skip level Cursor => Cursor
+      skip level p =  skip inside p (og_count (cur_groups p)) 0
+
+-- `n`: the groups open where the level was left; `depth`: the parts opened since.
+fn :: skip inside Cursor Int Int => Cursor
+      skip inside p n depth =  (in hand p) ->
         | Nothing => p
-        | Some t => skip by kind p depth (tok_kind t)
+        | Some t =>
+          kind = nest of (tok_kind t)
+          | level ends p n depth kind => p
+          | otherwise => skip inside (take p) n (depth + (depth change kind))
 
-fn :: skip by kind Cursor Int TokKind => Cursor
-      skip by kind p depth k =
-        | (is open kind k) => skip level (take p) (depth + 1)
-        | (is group closer k) and depth == 0 and (og_count (cur_groups p)) == 0 => skip level (take p) depth
-        | (is end kind k) and depth == 0 => p
-        | (is end kind k) and k == TNext => skip level (take p) depth
-        | (is end kind k) => skip level (take p) (depth - 1)
-        | otherwise => skip level (take p) depth
+-- Whether the level ends at the token in hand. A closer of a group ends it when it closes one open where the level was left, and is passed
+-- when it closes one opened since, or none. A cut, or a next element, inside a group opened since is not the level's.
+fn :: level ends Cursor Int Int Nest => Bool
+      level ends p n depth kind =  kind ->
+        | ClosesPart => depth == 0
+        | NextPart => depth == 0 and (og_count (cur_groups p)) == n
+        | ClosesGroup => (og_count (cur_groups (take p))) < n
+        | OpensPart => False
+        | OpensGroup => False
+        | Flat => False
+
+-- What a token adds to the number of parts open.
+fn :: depth change Nest => Int
+      depth change kind =  kind ->
+        | OpensPart => 1
+        | ClosesPart => 0 - 1
+        | NextPart => 0
+        | OpensGroup => 0
+        | ClosesGroup => 0
+        | Flat => 0
 
 -- The token in hand is taken when `pick` says yes of it; else the diagnostic that `what` is
 -- missing, and on to the end of the level. True when it was taken. `before`: the diagnostics said

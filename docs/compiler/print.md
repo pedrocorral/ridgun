@@ -34,6 +34,13 @@ S back to text (04 stage 2, `print`): the base of the formatter. The walk of S g
 | `file` | print.ridgun | 49 | The text of a file from its S and its source. |  |
 | `put` | print.ridgun | 63 | One piece more. |  |
 | `mark` | print.ridgun | 67 | A text of the print that does not open, and one that opens. An empty text is no piece. |  |
+| `without pairs` | print.ridgun | 65 | ── A text without some pairs of parentheses (FR-TOOL-001) ── Each byte of a pair is left out, and what stands for it moves nothing that comes after it. | |
+| `lines without` | print.ridgun | 69 | The lines of an item without the pairs, from the first byte of its first line, so it stands at its column. | |
+| `part without` | print.ridgun | 72 | — | |
+| `pair stands` | print.ridgun | 79 | What stands for each byte of a pair, by its place. | |
+| `byte passed` | print.ridgun | 86 | The parts so far, the last first, and the place after them, once a byte left out is passed. | |
+| `first of its line` | print.ridgun | 97 | — | |
+| `begin of line` | print.ridgun | 101 | The first byte of the line a byte is in. | |
 | `opener` | print.ridgun | 71 | A text of the print that opens (`=`, `=>`, `do`, `(`, `[`). |  |
 | `before of` | print.ridgun | 75 | What the last piece is: a new line, a piece that opens, or other code; a space between atoms is passed over. |  |
 | `p items` | print.ridgun | 85 | Items, each on a line of its own at `col`. |  |
@@ -87,6 +94,7 @@ S back to text (04 stage 2, `print`): the base of the formatter. The walk of S g
 | `p sizes` | print.ridgun | 428 | The sizes of a shape form by the printer of expressions: each after ` * `, a rank after `^`. The printers of types take the source for them. | 1.1.68.101, ASSUMPTIONS A104 |
 | `p mark body` | print.ridgun | 434 | A body after a mark that asks for one (`=`, `=>`, `do`): a block goes on the lines after it, and the space after the mark is then never written; anything else after the space. |  |
 | `p block` | print.ridgun | 438 | The statements of a block, each on a line of its own at `col`. |  |
+| `set apart` | print.ridgun | 502 | A statement, those after it, and the pieces up to its end: an empty line where options end and `\|\|` lines begin, or the other way round (FR-TOOL-001). Both stand at the column of the block, where the eye does not tell `\|` from `\|\|`. | |
 | `p options` | print.ridgun | 448 | Options and `\|\|` lines where the layout reads them (front/read/layout, `option mark` and `options at line`): on the line after a piece that opens; one a line at the column of the line when they start it (a statement that is only options); after other code, the guards of the row (FR-COMP-048), one a line two columns right of its line. |  |
 | `p par options` | print.ridgun | 454 | `\|\|` lines by the rule of `p options`. |  |
 | `p arm lines` | print.ridgun | 460 | Each option on a line of its own at the column given. |  |
@@ -113,6 +121,7 @@ S back to text (04 stage 2, `print`): the base of the formatter. The walk of S g
 | `text` | print.ridgun | 610 | A text on the line in hand: its indent first when nothing is written on it; a line that goes on (four columns right) when a comment ended the line before the code of it that is left; else the spaces held before it. The spaces that end it are held. |  |
 | `spaces at end` | print.ridgun | 622 | The place in `s` where the spaces that end it start. |  |
 | `new line` | print.ridgun | 630 | A new line at `c`, after the blank lines the source has before `at`. A line with nothing written on it is moved to `c`, not ended. |  |
+| `next break` | print.ridgun | 707 | — | |
 | `line breaks` | print.ridgun | 636 | One line break, and one more for each blank line of the source between two places, two at most. |  |
 | `inside dropped` | print.ridgun | 644 | The comments inside bytes written as they are (the code of a text) are written with them. |  |
 | `notes from` | print.ridgun | 647 | The comments that start at or after a place. |  |

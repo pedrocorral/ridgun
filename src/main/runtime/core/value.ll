@@ -35,6 +35,7 @@ declare i64 @rg_alloc_size(i64)
 declare void @rg_copy(i64, i64, i64)
 declare i64 @__rg_pal_write(i64, i64, i64)
 declare void @__rg_pal_exit(i64)
+declare void @__rg_pal_yield()
 
 declare void @rg_live_add(i64)
 declare void @rg_rc_inc(i64)
@@ -134,9 +135,27 @@ define i64 @rg_bool(i1 %c) alwaysinline {
 @rg_msg_rterr = private constant [15 x i8] c"runtime error: "
 @rg_msg_nl = private constant [1 x i8] c"\0A"
 
+; The stop of a program: of threads that stop at once, the first writes its message and ends the program, and the others wait for that
+; end and write nothing. Which one is the first is the first met as the program runs, whatever its place in a group: one that waited for
+; the pieces written before it would say nothing at all when one of them never ends.
+@rg_stopped = internal global i64 0, align 8
+
+define void @rg_stop_begins() {
+entry:
+  %was = atomicrmw xchg ptr @rg_stopped, i64 1 seq_cst
+  %first = icmp eq i64 %was, 0
+  br i1 %first, label %mine, label %other
+mine:
+  ret void
+other:
+  call void @__rg_pal_yield()
+  br label %other
+}
+
 ; fatal at (at, its length, why, its length): writes "runtime error: ", the place in the source, why and
 ; a newline to standard error, and ends the program with status 1.
 define void @rg_fatal_at(ptr %at, i64 %alen, ptr %why, i64 %wlen) noreturn {
+  call void @rg_stop_begins()
   %pre = ptrtoint ptr @rg_msg_rterr to i64
   %w1 = call i64 @__rg_pal_write(i64 2, i64 %pre, i64 15)
   %a = ptrtoint ptr %at to i64
@@ -152,6 +171,7 @@ define void @rg_fatal_at(ptr %at, i64 %alen, ptr %why, i64 %wlen) noreturn {
 ; fatal (message, length): writes "runtime error: <message>" to standard
 ; error, then a newline, and ends the program with status 1.
 define void @rg_fatal(ptr %msg, i64 %len) noreturn {
+  call void @rg_stop_begins()
   %pre = ptrtoint ptr @rg_msg_rterr to i64
   %w1 = call i64 @__rg_pal_write(i64 2, i64 %pre, i64 15)
   %m = ptrtoint ptr %msg to i64
@@ -168,6 +188,7 @@ define void @rg_fatal(ptr %msg, i64 %len) noreturn {
 define void @rg_fatal_count(ptr %pre, i64 %plen, i64 %n, ptr %post, i64 %qlen) noreturn {
 entry:
   %buf = alloca [24 x i8], align 1
+  call void @rg_stop_begins()
   %rt = ptrtoint ptr @rg_msg_rterr to i64
   %w1 = call i64 @__rg_pal_write(i64 2, i64 %rt, i64 15)
   %pa = ptrtoint ptr %pre to i64
@@ -780,7 +801,8 @@ define i64 @rg_part(i64 %o, i64 %i) {
   ret i64 %v
 }
 
-; The header word of a block of kind k with n parts at place p.
+; The header word of a block of kind k with n parts at place p. The count has the 23 bits from parts_shift to mutable_shift, and what
+; has parts is written in the source, part by part: what grows as the program runs keeps its length in a word.
 define i64 @rg_header(i64 %k, i64 %n, i64 %p) {
   %ps = call i64 @rg_repr_parts_shift()
   %as = call i64 @rg_repr_alternative_shift()

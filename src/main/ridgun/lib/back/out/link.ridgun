@@ -72,7 +72,8 @@ type SectionsPlaced = spl_added: WordsAdded, spl_placed: [Placed], spl_at: KeyMa
 fn :: words added [Object] => WordsAdded
       words added inputs =
         gots = words of targets inputs
-        WordsAdded (inputs :: [Object [ObjSection DataSec 8 (bytes zero (8 * (gw_count gots)))] [] MapEmpty []]) gots
+        table = ObjSection DataSec 8 (bytes zero (8 * (gw_count gots)))
+        WordsAdded (inputs :: [Object [table] [] MapEmpty []]) gots
 
 -- Each section at its address: by its kind, in the order of the objects, after the headers of the file, each part of the image from a page of its own.
 fn :: sections placed LoadedAs WordsAdded => SectionsPlaced
@@ -134,7 +135,9 @@ fn :: part start Int LoadPart LoadPart Int => Int
 type Names = names_table: KeyMap String Int, names_count: KeyMap String Int, names_faults: [String]
 
 fn :: names of [Object] (KeyMap Int (KeyMap Int Placed)) => Names
-      names of objs laid =  (with places objs) fold (acc ko => (obj_symbols (place item ko)) fold (inner s => name added inner (place index ko) laid s) acc) (Names MapEmpty MapEmpty [])
+      names of objs laid =
+        one = (acc k o => (obj_symbols o) fold (inner s => name added inner k laid s) acc)
+        (with places objs) fold (acc ko => one acc (place index ko) (place item ko)) (Names MapEmpty MapEmpty [])
 
 fn :: name added Names Int (KeyMap Int (KeyMap Int Placed)) ObjSymbol => Names
       name added ns o laid s =
@@ -142,7 +145,9 @@ fn :: name added Names Int (KeyMap Int (KeyMap Int Placed)) ObjSymbol => Names
         (osym_reach s, section at laid o (osym_section s)) ->
           | (ForOwn, _) => ns
           | (ForAll, Some p) => Names (text map put (names_table ns) (osym_name s) ((pl_at p) + (osym_offset s))) counted (names_faults ns)
-          | (ForAll, Nothing) => Names (names_table ns) counted (["object {o} defines '" + (osym_name s) + "' in its section {osym_section s}, which it does not have"] :: (names_faults ns))
+          | (ForAll, Nothing) =>
+            lacks = "object {o} defines '" + (osym_name s) + "' in its section {osym_section s}, which it does not have"
+            Names (names_table ns) counted ([lacks] :: (names_faults ns))
 
 fn :: names given twice Names => [String]
       names given twice ns =  (key map pairs (names_count ns)) fold (acc nc => acc :: (twice said nc)) []
@@ -187,7 +192,9 @@ fn :: image filled SectionsPlaced (KeyMap String Int) Int Int Int => Out Diag Im
 -- Every name of the objects with the place and the kind of what it names, in their order; one put in a section its object does not have
 -- is said by `names placed`.
 fn :: names laid [Object] (KeyMap Int (KeyMap Int Placed)) => [ImageName]
-      names laid objs table =  (with places objs) fold (acc ko => acc :: (flat ((obj_symbols (place item ko)) map (s => name laid table (place index ko) s)))) []
+      names laid objs table =
+        one = (k o => flat ((obj_symbols o) map (s => name laid table k s)))
+        flat ((with places objs) map (ko => one (place index ko) (place item ko)))
 
 fn :: name laid (KeyMap Int (KeyMap Int Placed)) Int ObjSymbol => [ImageName]
       name laid table o s =  (section at table o (osym_section s)) ->
@@ -324,7 +331,9 @@ fn :: word aim Int (KeyMap Int String) RelTarget => Maybe WordAim
           | Nothing => Nothing
 
 fn :: words of targets [Object] => GotWords
-      words of targets objs =  (with places objs) fold (acc ko => (obj_relocs (place item ko)) fold (inner r => word added inner (place index ko) (obj_asked (place item ko)) r) acc) (GotWords (list len objs) MapEmpty 0)
+      words of targets objs =
+        one = (acc k o => (obj_relocs o) fold (inner r => word added inner k (obj_asked o) r) acc)
+        (with places objs) fold (acc ko => one acc (place index ko) (place item ko)) (GotWords (list len objs) MapEmpty 0)
 
 fn :: word added GotWords Int (KeyMap Int String) ObjReloc => GotWords
       word added gw o asked r =

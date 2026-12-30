@@ -145,7 +145,7 @@ fn :: refuses String String String String => Int
 -- A function of M with one parameter whose place 1 is defined on each path of a choice, then place
 -- 2 after it on the second path.
 fn :: two paths fn => MFn
-      two paths fn =  MFn (OfSym (Sym 1)) [(InLocal 0, WordBool)] WordInt (Switch (Var (InLocal 0)) [MCase (OnBool True) (Let (InLocal 1) WordInt (Use (Num 1)) (Ret (Var (InLocal 1))))] (Some (Let (InLocal 1) WordInt (Use (Num 2)) (Let (InLocal 2) WordInt (Use (Var (InLocal 1))) (Ret (Var (InLocal 2))))))) False []
+      two paths fn =  MFn (OfSym (Sym 1)) [(InLocal 0, WordBool)] WordInt (Switch (Var (InLocal 0)) [MCase (OnBool True) (Let (InLocal 1) WordInt (Use (Num 1)) (Ret (Var (InLocal 1))))] (Some (Let (InLocal 1) WordInt (Use (Num 2)) (Let (InLocal 2) WordInt (Use (Var (InLocal 1))) (Ret (Var (InLocal 2))))))) False [] Nothing
 
 fn :: slot is (Maybe Int) Int => Bool
       slot is (Some k) n =  k == n
@@ -274,9 +274,9 @@ fn :: small tiny => String
 -- once each are none.
 fn :: labels once => Int
       labels once =
-        twice = verify l (k => no operands k) (LFn (Unlaid "twice") 0 1 MapEmpty MapEmpty [Block (LLabel 3) [], Block (LLabel 3) [], Return (Imm 1)] Nothing [] [])
-        apart = verify l (k => no operands k) (LFn (Unlaid "apart") 0 1 MapEmpty MapEmpty [Block (LLabel 3) [], Block (LLabel 4) [], Return (Imm 1)] Nothing [] [])
-        armed = verify l (k => no operands k) (LFn (Unlaid "armed") 1 1 MapEmpty MapEmpty [If (Cond IsEq (FromSlot 0) (Imm 1)) [Block (LLabel 5) []] [Block (LLabel 5) []], Return (Imm 1)] Nothing [] [])
+        twice = verify l (k => no operands k) (LFn (Unlaid "twice") 0 1 MapEmpty MapEmpty [Block (LLabel 3) [], Block (LLabel 3) [], Return (Imm 1)] Nothing [] Nothing [])
+        apart = verify l (k => no operands k) (LFn (Unlaid "apart") 0 1 MapEmpty MapEmpty [Block (LLabel 3) [], Block (LLabel 4) [], Return (Imm 1)] Nothing [] Nothing [])
+        armed = verify l (k => no operands k) (LFn (Unlaid "armed") 1 1 MapEmpty MapEmpty [If (Cond IsEq (FromSlot 0) (Imm 1)) [Block (LLabel 5) []] [Block (LLabel 5) []], Return (Imm 1)] Nothing [] Nothing [])
         (check (twice == ["b3 is the label of two statements of the function"]) "a label bound by two statements is a fault of L: {str join twice " | "}") + (check (apart == []) "labels bound once each are no fault: {str join apart " | "}") + (check (armed == ["b5 is the label of two statements of the function"]) "a label bound in both arms of an If is bound twice: {str join armed " | "}") + (left to 3 [] "a Leave to the Block around it is no fault") + (left to 9 ["L of 'ghost fn'"] "a Leave to a label no Block around it has is one fault, said with the name of the function")
 
 -- An element of a tensor is read and written at the address of the data of one: the words of a text read as elements are refused, as are a value and
@@ -286,7 +286,7 @@ fn :: elements of tensors => Int
         s0 = FromSlot 0
         s1 = FromSlot 1
         s2 = FromSlot 2
-        said = (ss => elements astray (LFn (Unlaid "elements") 1 4 MapEmpty MapEmpty (ss :: [Return s2]) Nothing [] []))
+        said = (ss => elements astray (LFn (Unlaid "elements") 1 4 MapEmpty MapEmpty (ss :: [Return s2]) Nothing [] Nothing []))
         read = (b => Set 2 (LoadElem (ElemWord 8 False) (LAddr b 24) (Imm 0) (any block)))
         write = (b => StoreElem (ElemWord 4 False) (LAddr b 0) (Imm 0) (Imm 1) (any block))
         data = Set 1 (Load DataOfTensor (LAddr s0 8))
@@ -303,7 +303,7 @@ fn :: elements of tensors => Int
 -- A `SetOr`: its slot held nothing, and what runs when the result does not fit sets it or goes elsewhere.
 fn :: fits asked => Int
       fits asked =
-        read = (ss => verify l (e => no operands e) (LFn (Unlaid "fits") 2 3 MapEmpty MapEmpty ss Nothing [] []))
+        read = (ss => verify l (e => no operands e) (LFn (Unlaid "fits") 2 3 MapEmpty MapEmpty ss Nothing [] Nothing []))
         s0 = FromSlot 0
         s1 = FromSlot 1
         s2 = FromSlot 2
@@ -333,7 +333,7 @@ fn :: names of every kind => [MName]
         ways = [GonePart, GoneWhole, GivenPart, GivenRows 16 0, GivenRows 1 60, GivenRows 160 0, FixedOne]
         formed = ways map (w => ForForms f [(0, [w]), (2, [w, FixedOne])])
         fixed = (kinds of every copy) map (ks => ForKinds f ks)
-        formed :: fixed :: [f, LambdaIn (Sym 12) 3, PackedIn (Sym 12) 3, IdemCode (Sym 12), VariantOf (Sym 12) 3 OnX64 0, ForFunction f 1 2 3, RoundOf f, ValueOf f, VersionOf f [set, set], RowOf f, RowsOf f [set] 4, BoundedOf f, CheckedOf f, ApartOf f, UnmetOf f, LentOf f [0, 2] 1, RoundOf (ApartOf f), TakenOf f 0, TakenOf f 1, OpenOf f 0, OpenOf f 1, FilledOf f 0 1, FilledOf f 1 0, TakenOf (OpenOf f 0) 1, OpenOf (TakenOf f 1) 0]
+        formed :: fixed :: [f, LambdaIn (Sym 12) 3, LineIn (Sym 12) 3, PackedIn (Sym 12) 3, IdemCode (Sym 12), VariantOf (Sym 12) 3 OnX64 0, ForFunction f 1 2 3, RoundOf f, ValueOf f, VersionOf f [set, set], RowOf f, RowsOf f [set] 4, BoundedOf f, CheckedOf f, ApartOf f, UnmetOf f, LentOf f [0, 2] 1, RoundOf (ApartOf f), TakenOf f 0, TakenOf f 1, OpenOf f 0, OpenOf f 1, FilledOf f 0 1, FilledOf f 1 0, TakenOf (OpenOf f 0) 1, OpenOf (TakenOf f 1) 0]
 
 -- Every kind a copy is made for, the holder left out and the holders by variable too, one for a variable and two for two.
 fn :: kinds of every copy => [[(Int, SaidOf)]]
@@ -435,21 +435,21 @@ fn :: compared words String Int => Int
 fn :: slots after ways => Int
       slots after ways =
         ways = [Block (LLabel 3) [If (Cond IsEq (FromSlot 0) (Imm 1)) [Set 2 (Plain (Imm 5)), Set 3 (Plain (Imm 6)), Leave (LLabel 3)] [Set 2 (Plain (Imm 7))]]]
-        read = (k => verify l (e => no operands e) (LFn (Unlaid "ways") 1 4 MapEmpty MapEmpty ([Set 1 (Plain (Imm 4))] :: ways :: [Return (FromSlot k)]) Nothing [] []))
+        read = (k => verify l (e => no operands e) (LFn (Unlaid "ways") 1 4 MapEmpty MapEmpty ([Set 1 (Plain (Imm 4))] :: ways :: [Return (FromSlot k)]) Nothing [] Nothing []))
         (check ((read 1) == [] and (read 2) == []) "a slot set before a block, and one set on every way out of it, are set after it") + (check ((read 3) == ["s3 is read on a path that has not set it"]) "a slot one way out of a block has not set is not set after it: {str join (read 3) " | "}") + (slots after nest)
 
 -- Ways out of a nest, each after one choice more: the way out of choice i sets slots 1 to i, and the last way every one.
 fn :: slots after nest => Int
       slots after nest =
         deep = [4, 3, 2, 1] fold (inner i => [Set i (Plain (Imm i)), If (Cond IsEq (FromSlot 0) (Imm i)) [Set 5 (Plain (Imm i)), Leave (LLabel 3)] inner]) [Set 5 (Plain (Imm 9))]
-        read = (k => verify l (e => no operands e) (LFn (Unlaid "nest") 1 6 MapEmpty MapEmpty [Block (LLabel 3) deep, Return (FromSlot k)] Nothing [] []))
+        read = (k => verify l (e => no operands e) (LFn (Unlaid "nest") 1 6 MapEmpty MapEmpty [Block (LLabel 3) deep, Return (FromSlot k)] Nothing [] Nothing []))
         (check ((read 1) == [] and (read 5) == []) "what every way out of a nest set is set after it: before the first choice, and on each way") + (check (list every [2, 3, 4] (k => (read k) == ["s{k} is read on a path that has not set it"])) "what is set after the first way out is not: {str join (read 4) " | "}")
 
 -- A function whose only `Block`, labelled 3, holds a `Leave` to k: what the verifier says of it, each
 -- diagnostic cut to the words given.
 fn :: left to Int [String] String => Int
       left to k words what =
-        f = LFn (FnLink (OfSym (Sym 1))) 0 0 MapEmpty MapEmpty [Block (LLabel 3) [Leave (LLabel k)], Return (Imm 1)] Nothing [] []
+        f = LFn (FnLink (OfSym (Sym 1))) 0 0 MapEmpty MapEmpty [Block (LLabel 3) [Leave (LLabel k)], Return (Imm 1)] Nothing [] Nothing []
         said = (l faults (ghosts) f (verify l (e => no operands e) f)) map (d => diag_text d)
         check ((list len said) == (list len words) and (list every (zipped said words) (sw => str contains (first of pair sw) (second of pair sw)))) "{what}: {str join said " | "}"
 
@@ -461,23 +461,29 @@ fn :: left to Int [String] String => Int
 -- verifier says so. The call of the nest hands in s0 only: s1 and s2 are set inside before they are
 -- read. A loop that sets s2 on one way only hands s2 in and back when s2 is set before it (the value
 -- it keeps on the other way), and neither when it is not.
+-- A statement at its place in a body of it alone.
+fn :: lone placed LStmt => Placed
+      lone placed s =  (l placed [s]) ->
+        | (p:[]) => p
+        | otherwise => Placed 0 (Fault "one statement has one place") []
+
 fn :: loops apart checked => Int
       loops apart checked =
         el = ElemWord 8 True
         inner = Block (LLabel 3) [Repeat (LLabel 4) [Set 2 (LoadElem el (LAddr (FromSlot 0) 0) (FromSlot 1) (any block)), Leave (LLabel 3)]]
         outer = Block (LLabel 1) [Repeat (LLabel 2) [Set 1 (LoadElem el (LAddr (FromSlot 0) 0) (Imm 0) (any block)), inner, Leave (LLabel 1)]]
-        nest = LFn (Unlaid "nest") 1 3 MapEmpty MapEmpty [outer, Return (Imm 1)] Nothing [] []
+        nest = LFn (Unlaid "nest") 1 3 MapEmpty MapEmpty [outer, Return (Imm 1)] Nothing [] Nothing []
         parts = loops apart nest
         found = flat (([ap_fn parts] :: (ap_loops parts)) map (g => verify l (k => no operands k) g))
         zero = key map put MapEmpty 0 ()
-        inside = slots handed nest inner (key map put zero 1 ())
+        inside = slots handed nest (lone placed inner) (key map put zero 1 ())
         made = Block (LLabel 1) [Repeat (LLabel 2) ([Set 1 (LoadElem el (LAddr (FromSlot 0) 0) (Imm 0) (any block))] :: (loop call nest 0 inside) :: [Leave (LLabel 1)])]
-        around = slots handed nest made zero
+        around = slots handed nest (lone placed made) zero
         old = verify l (k => no operands k) (loop fn nest 1 around made)
-        handed = (key map pairs (hd_in (slots handed nest outer zero))) map (kb => first of pair kb)
+        handed = (key map pairs (hd_in (slots handed nest (lone placed outer) zero))) map (kb => first of pair kb)
         some = Block (LLabel 5) [Repeat (LLabel 6) [If (Cond IsEq (FromSlot 1) (Imm 0)) [Leave (LLabel 5)] [], Set 2 (LoadElem el (LAddr (FromSlot 0) 0) (FromSlot 1) (any block)), Leave (LLabel 5)]]
-        kept = slots handed nest some (key map put (key map put zero 1 ()) 2 ())
-        unset = slots handed nest some (key map put zero 1 ())
+        kept = slots handed nest (lone placed some) (key map put (key map put zero 1 ()) 2 ())
+        unset = slots handed nest (lone placed some) (key map put zero 1 ())
         a = (check (found == []) "the functions of a nest taken out as written are no fault of L: {str join found " | "}") + (check (list len (ap_loops parts) == 1) "a nest taken out as written is one function of a loop") + (check (list any old (t => str contains t "s4 is read and the frame has 4 slots")) "a function of a loop that holds the call of another, past its frame, is refused by the rule of the size of the frame: {str join old " | "}")
         b = (check (handed == [0]) "the call of the nest hands in only the slot it reads before it sets it: {str join (handed map (k => int to str k)) " "}") + (check (list contains (tk sets (ap_fn parts)) 3) "the caller sets the slot of its block of words at its start (frame block)")
         c = (check (key map has (hd_in kept) 2 and ((key map pairs (hd_out kept)) map (kb => first of pair kb)) == [2]) "a slot set before a loop that sets it on one way only is handed in and back") + (check (not (key map has (hd_in unset) 2) and (key map pairs (hd_out unset)) == []) "a slot nothing set before a loop that sets it on one way only is handed neither in nor back")
@@ -492,7 +498,7 @@ fn :: nested read checked => Int
         inner = Block (LLabel 3) [Repeat (LLabel 4) [Set 2 (LoadElem el (LAddr (FromSlot 1) 0) (Imm 0) (any block)), Leave (LLabel 3)]]
         other = [Set 3 (Plain (Imm 7)), Set 4 (Plain (FromSlot 3)), Set 5 (Plain (Imm 8)), Store (LAddr (FromSlot 0) 0) (FromSlot 4), Store (LAddr (FromSlot 0) 8) (FromSlot 5)]
         body = [Set 1 (Load (Fixed EveryValue) (LAddr (FromSlot 0) 8)), Repeat (LLabel 2) [If (Cond IsEq (FromSlot 0) (Imm 1)) [inner] other, Again (LLabel 2)]]
-        shared = homed (table of rows MapEmpty) [] (LFn (Unlaid "nested") 1 6 (key map put MapEmpty 0 ()) MapEmpty body Nothing [] [])
+        shared = homed (table of rows MapEmpty) [] (LFn (Unlaid "nested") 1 6 (key map put MapEmpty 0 ()) MapEmpty body Nothing [] Nothing [])
         (check (list len (lfn_body shared) == 2 and list len (sets of 1 (lfn_body shared)) == 1) "a word read only in a loop inside another keeps its number through the whole of the outer loop") + (check (lfn_slots shared == 4) "the words of the other way share the numbers that are free: {lfn_slots shared} slots")
 
 -- A word that may change, read in a repeat after its test: once before the repeat when no round writes,
@@ -506,7 +512,7 @@ fn :: quiet repeat checked => Int
         ends = [Set 1 (Op Add (FromSlot 1) (FromSlot 2)), Again (LLabel 1)]
         stops = If (Cond IsBelow (FromSlot 1) (Imm 9)) [] [CallRt (EntryAt 5) [] Nothing, Trap 0]
         writes = Store (LAddr (FromSlot 0) 16) (FromSlot 1)
-        kept = (ss => lfn_body (read once (LFn (Unlaid "quiet") 2 3 MapEmpty MapEmpty [Repeat (LLabel 1) ss] Nothing [] [])))
+        kept = (ss => lfn_body (read once (LFn (Unlaid "quiet") 2 3 MapEmpty MapEmpty [Repeat (LLabel 1) ss] Nothing [] Nothing [])))
         before = [Set 3 (Load (Fixed EveryValue) (LAddr (FromSlot 0) 8)), Set 4 (Load (Changing EveryValue) (LAddr (FromSlot 3) 8))]
         copies = [Set 2 (Plain (FromSlot 3)), Set 2 (Plain (FromSlot 4))]
         a = check (kept ([leaves, stops, outer, (inner EveryValue)] :: ends) == (before :: [Repeat (LLabel 1) ([leaves, stops] :: copies :: ends)])) "a word that may change is read once where no round writes"
@@ -646,7 +652,7 @@ fn :: two entries RuntimeSym => Maybe EntryUse
 -- What stands aside calls entries that keep the registers, and nothing else.
 fn :: calls aside => Int
       calls aside =
-        read = (ss => verify l (e => two entries e) (LFn (Unlaid "beside") 2 3 MapEmpty MapEmpty ss Nothing [] []))
+        read = (ss => verify l (e => two entries e) (LFn (Unlaid "beside") 2 3 MapEmpty MapEmpty ss Nothing [] Nothing []))
         s0 = FromSlot 0
         s2 = FromSlot 2
         beside = (e => [SetOr 2 SumOf s0 (FromSlot 1) [CallRt e [s0] (Some 2)], Return s2])
@@ -667,12 +673,12 @@ fn :: two ways => MProgram
       two ways =
         me = OfSym (Sym 1)
         pair = [(InLocal 0, Counted), (InLocal 1, Counted)]
-        taken = MFn (OfSym (Sym 2)) [(InLocal 0, Counted)] Counted (Let (OfNode 1) Counted (Closure me []) (Let (OfNode 2) Counted (Closure me [Var (InLocal 0)]) (Let (OfNode 3) Counted (Make AsTuple [Var (OfNode 1), Var (OfNode 2)]) (Ret (Var (OfNode 3)))))) False []
-        program of [MFn me pair Counted (Ret (Var (InLocal 0))) False [], taken] [] MapEmpty
+        taken = MFn (OfSym (Sym 2)) [(InLocal 0, Counted)] Counted (Let (OfNode 1) Counted (Closure me []) (Let (OfNode 2) Counted (Closure me [Var (InLocal 0)]) (Let (OfNode 3) Counted (Make AsTuple [Var (OfNode 1), Var (OfNode 2)]) (Ret (Var (OfNode 3)))))) False [] Nothing
+        program of [MFn me pair Counted (Ret (Var (InLocal 0))) False [] Nothing, taken] [] MapEmpty
 
 -- The entries of function values a program is laid with: the number of values each says its value took, its parameters, and the parts it reads of the value.
 fn :: held entries MProgram => [(Int, Int, Int)]
-      held entries p =  flat ((words_fns (to words p (_ => Nothing) (table of rows MapEmpty))) map (f => entry shape f))
+      held entries p =  flat ((words_fns (to words p (_ => Nothing) (table of rows MapEmpty) Nothing)) map (f => entry shape f))
 
 fn :: entry shape LFn => [(Int, Int, Int)]
       entry shape f =  (lfn_name f) ->
@@ -737,7 +743,7 @@ fn :: main => ()
         e47 = check (slot is (found at place (fs_slots (slots of (two paths fn))) (InLocal 1)) 1) "a place defined on two paths keeps the one slot it has (E344, place numbered)"
         e48 = check (slot is (found at place (fs_slots (slots of (two paths fn))) (InLocal 2)) 2) "the place defined after it takes the next slot (place numbered)"
         e49 = check (no slot (found at place (fs_slots (slots of (two paths fn))) (InLocal 9))) "a place the function did not number has no slot, never one made up (E339, found at place)"
-        e50 = check (l fault place (LFn (ClosureLink (LambdaIn (Sym 1) 4) 0) 0 0 MapEmpty MapEmpty [] Nothing [] []) == 5) "an internal error of the verifier of L is said at the declaration of its function (E320, l faults)"
+        e50 = check (l fault place (LFn (ClosureLink (LambdaIn (Sym 1) 4) 0) 0 0 MapEmpty MapEmpty [] Nothing [] Nothing []) == 5) "an internal error of the verifier of L is said at the declaration of its function (E320, l faults)"
         e51 = shows "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "= tested [s1 + 24]; [s1 + 24] := " "a field written in place is read, then stored at its place, with no index read or checked (E449, written words)"
         e52 = lacks "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "field_put" "a field written in place calls no entry of the runtime (E449, written words)"
         e53 = clean "9" (lines ["type Counter = mut total: Int, mut label: String", "", "fn :: relabel Counter => Int", "      relabel c =", "        c.label = \"xy\"", "        str len (label c)", "", "fn :: main => ()", "      main =", "        c = Counter 0 \"abc\"", "        echo (relabel c)"]) "a field written in place lays with no fault of L (written words)"
@@ -784,11 +790,11 @@ fn :: main => ()
         e95 = prints times "8" (small counted) "shape count" 2 "the counts its types do not write are asked of M: the tensor written in place and the tensor summed; the copy back reads its own after the loop (count asked, elements counted)"
         e96 = clean "9" (small shaped) "the rank and the sizes a tensor pattern asks, read in place of a tensor of numbers and of one of values, laid with every slot set on each path (axes count, part found)"
         e97 = lacks "9" (small element) "= shr s" "the header of a tensor whose type writes its rank is not read (rank asked)"
-        worded = lines ["fn :: main => ()", "      main =", "        t = Tensor[String * 4 * 2] with \"a\"", "        i = str to int \"2\"", "        t_(i, 1) = \"b\"", "        echo t_(i, 0)"]
-        e131 = lacks "9" worded "rt tensor_get" "an element of a tensor of texts is read where it lies, as one of numbers is (element read words)"
-        e132 = lacks "9" worded "rt tensor_set" "and written there, the value that was there let go after (value written at)"
-        e133 = prints times "9" worded "rt index_outside" 4 "the index known only at run is asked to be an Int in a word and below the size of its axis, for the read and for the write, as an element of numbers asks"
-        e134 = clean "9" worded "elements of a tensor of values read and written in place laid with no fault of M or of L"
+        program = lines ["fn :: main => ()", "      main =", "        t = Tensor[String * 4 * 2] with \"a\"", "        i = str to int \"2\"", "        t_(i, 1) = \"b\"", "        echo t_(i, 0)"]
+        e131 = lacks "9" program "rt tensor_get" "an element of a tensor of texts is read where it lies, as one of numbers is (element read words)"
+        e132 = lacks "9" program "rt tensor_set" "and written there, the value that was there let go after (value written at)"
+        e133 = prints times "9" program "rt index_outside" 4 "the index known only at run is asked to be an Int in a word and below the size of its axis, for the read and for the write, as an element of numbers asks"
+        e134 = clean "9" program "elements of a tensor of values read and written in place laid with no fault of M or of L"
         itemed = lines ["fn :: main => ()", "      main =", "        xs = list drop [\"a\", \"b\", \"c\"] 1", "        i = str to int \"1\"", "        echo (xs[i])"]
         e341 = lacks "9" itemed "rt tensor" "an item of a list is read where it lies and no entry reads the list as a tensor (element read words, start of places)"
         e342 = prints times "9" itemed "rt index_outside" 2 "its index is asked to be an Int in a word and below the count of the items (axis length)"

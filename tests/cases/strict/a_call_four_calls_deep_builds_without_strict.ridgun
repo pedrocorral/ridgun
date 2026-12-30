@@ -1,0 +1,25 @@
+-- @tests TS-COMP-087
+-- aspect: result, neighbours
+-- case: the same call builds when --strict is not asked
+-- source: FR-COMP-051 AC1, point 4
+-- expect-output:
+--   45
+
+-- no-strict: the rule is one of --strict
+
+fn :: f Int => Int
+      f x =  x + 1
+
+fn :: g Int => Int
+      g x =  x * 2
+
+fn :: h Int => Int
+      h x =  x - 3
+
+fn :: k Int => Int
+      k x =  x * x
+
+fn :: main => ()
+      main =
+        deep = f (g (h (k 5)))
+        echo deep

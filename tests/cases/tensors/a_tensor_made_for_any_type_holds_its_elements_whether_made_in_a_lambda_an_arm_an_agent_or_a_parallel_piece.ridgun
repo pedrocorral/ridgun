@@ -29,7 +29,7 @@ fn :: main => ()
         echo "{[7, 8, 9] map (k => tensor to list (full k 2))}"
         echo "{picked True}"
         echo "{picked False}"
-        echo "{tensor to list (full (tensor to list (full 1 2)) 2)}"
+        echo "{((full (tensor to list (full 1 2)) 2) -> tensor to list _)}"
         || full 3 2 -> a
         || full "a" 2 -> b
         echo "{tensor to list a} {tensor to list b}"

@@ -21,7 +21,8 @@ import back.lir.renaming
 fn :: functions joined [MName] [LFn] => [LFn]
       functions joined alone fs =
         named = alone fold (acc m => key map grouped acc (mname key m) m) MapEmpty
-        inside = (fs filter (f => stands inside named f)) fold (acc f => acc :: (flat ((called link (lfn_name f)) map (m => [(m, f)])))) []
+        pairs = (f => flat ((called link (lfn_name f)) map (m => [(m, f)])))
+        inside = (fs filter (f => stands inside named f)) fold (acc f => acc :: (pairs f)) []
         table = inside fold (acc mf => key map grouped acc (mname key (first of pair mf)) mf) MapEmpty
         (fs filter (f => not (stands inside named f))) map (f => call joined table f)
 
@@ -51,7 +52,9 @@ fn :: laid inside (KeyMap Int [(MName, LFn)]) LStmt => [LFn]
         | otherwise => []
 
 fn :: named inside (KeyMap Int [(MName, LFn)]) LinkName => [LFn]
-      named inside table n =  (called link n) fold (acc m => acc :: (((key map group table (mname key m)) filter (mf => (first of pair mf) == m)) map (mf => second of pair mf))) []
+      named inside table n =
+        met = (m => (key map group table (mname key m)) filter (mf => (first of pair mf) == m))
+        flat ((called link n) map (m => (met m) map (mf => second of pair mf)))
 
 -- Function f with the statements of g where it calls it.
 fn :: fn holding LFn LFn => LFn
@@ -61,7 +64,8 @@ fn :: fn holding LFn LFn => LFn
         body = (slots renamed (lfn_body g) (SlotsOn n)) map (s => numbers raised s (end + 1) n)
         ptrs = (key map pairs (lfn_ptrs g)) fold (acc ku => key map put acc ((first of pair ku) + n) ()) (lfn_ptrs f)
         lanes = (key map pairs (lfn_lanes g)) fold (acc kl => key map put acc ((first of pair kl) + n) (second of pair kl)) (lfn_lanes f)
-        f with lfn_body = flat ((lfn_body f) map (s => call opened (lfn_name g) n (LLabel end) body s)), lfn_slots = n + (lfn_slots g), lfn_ptrs = ptrs, lfn_lanes = lanes
+        whole = flat ((lfn_body f) map (s => call opened (lfn_name g) n (LLabel end) body s))
+        f with lfn_body = whole, lfn_slots = n + (lfn_slots g), lfn_ptrs = ptrs, lfn_lanes = lanes
 
 -- A statement with the call of function g replaced by its statements, whose slots begin at n. A call in the last place stays there: what
 -- they return is what the function returns.

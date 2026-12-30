@@ -13,6 +13,7 @@ import common.map
 import common.diag
 import common.compose
 import common.builtins
+import common.names
 import front.read.surface
 import front.read.lexer
 import front.meaning.declare
@@ -50,7 +51,7 @@ type FormSyms = text_value: Sym, text_join: Sym, agent_step: Sym, agent_sink: Sy
 
 -- A segment read: its value, the parts and their items after it, and the item its value is to a name written after it: the
 -- value a pipe gives as long as no name has taken it.
-type Segment = seg_value: NExpr, seg_parts: [Part], seg_items: [Item], seg_item: Item
+type Segment = seg_value: NExpr Given, seg_parts: [Part], seg_items: [Item], seg_item: Item
 
 -- The rows a form is built of, found once by their keys; nothing when one is missing.
 fn :: form syms Rows => Maybe FormSyms
@@ -61,7 +62,7 @@ fn :: form syms Rows => Maybe FormSyms
 -- The word of a tensor before its subscript: a word, or a name with a capital (`M_ij`).
 -- A tensor and its axes (04: the tensor and its index list; the answer of the design of 2026-12-16,
 -- ASSUMPTIONS A100).
-type Axed = axed_tensor: NExpr, axed_axes: [NAxis]
+type Axed = axed_tensor: NExpr Given, axed_axes: [NAxis Given]
 
 type ParTarget = ParNamed SExpr | ParPlace SExpr | ParNone
 
@@ -71,6 +72,45 @@ type Along A = al_made: [A], al_parts: [Part], al_items: [Item]
 -- The same surroundings with other locals.
 fn :: env with locals Env Locals => Env
       env with locals env ls =  env with env_locals = ls
+
+-- ── What the statements after one see ──
+-- After a value given to word w of the left side p (`word given`), after `mut w`, and after a value taken apart by a pattern: the one home
+-- of which locals each binds, for the statements after it and for the `||` lines, which see them wherever they stand.
+fn :: below word Env SExpr String (Choice Giving) => Env
+      below word env p w g =  (given names below (env_locals env) w (place key (sx_at p)) g) -> env with locals env _
+
+fn :: below mutable Env String Span => Env
+      below mutable env w at =  env with locals env (bind mutable (env_locals env) w (place key at))
+
+fn :: below pattern Env Binding => Env
+      below pattern env b =  env with locals env (binding_locals b)
+
+-- What a value given to word w does, by what the word reads; `writes`: whether the statement may write the elements of a tensor.
+fn :: word given String Bool SExpr Env => Choice Giving
+      word given w writes v env =  giving (env_locals env) w (elements given w writes v env)
+
+-- What a value given to a word that reads no local does. A word with letters writes the elements of
+-- the tensor of the word before its `_` when the value reads elements and that word reads a local
+-- (`a_i = a_i + b_i`; one that is no tensor is refused by its type, FR-COMP-031 AC-28); else it is a
+-- new name, as any other word.
+fn :: elements given String Bool SExpr Env => Choice Giving
+      elements given w writes v env =  (word letters w) ->
+        | Some (h, _) and writes => choice then (reads elements v env) (e => choice then (word reads (env_locals env) h) (r => Sure (elements give e r)))
+        | otherwise => Sure (GivesName False)
+
+fn :: elements give Bool (Maybe Local) => Giving
+      elements give True (Some _) =  GivesElements
+      elements give _ _ =  GivesName False
+
+-- A word with letters names its first word where the new local at `spot` holds a tensor, and only there: what that word hides (FR-COMP-050)
+-- is said by the types, before the statements after it.
+fn :: head told SExpr String Int Env (NExpr Given) => NExpr Given
+      head told p w spot env rest =
+        at = sx_at p
+        hidden = flat ((maybe list (word letters w)) map (hk => function hidden env (first of pair hk) at))
+        asked = IfHeld HoldsTensor [Local spot] (Sure hidden) (Sure [])
+        | hidden == [] => rest
+        | otherwise => fresh node at (NThen (node by types at asked (ds => Meaning (fresh node at (NTuple [])) ds)) rest)
 
 -- The pieces of a pattern of row read so far, the last first, and the words bound by them.
 type Joins = joins_list: [Joined NPat], joins_by: Binding
@@ -95,9 +135,35 @@ fn :: lookup callee Lookup Env TrieEnd [SymKind] Span => Out Saying Callee
 fn :: segment refused Span [Diag] => Out Saying Segment
       segment refused at ds =  says ds (Segment (fresh node at NError) [] [] Value)
 
+-- The words bound nowhere yet, for a group at a place, in what is read here.
+fn :: binding of Env BindPlace => Binding
+      binding of env place =  binding at (env_locals env) place (w at => function hidden env w at)
+
+-- What is said of a variable with the whole name of a function that can be read here (FR-COMP-050): one of the module, of its imports, or of the language.
+-- A name whose first place is an operand (`s out`) is never written as its word alone, so no variable is taken for it.
+fn :: function hidden Env String Span => [Diag]
+      function hidden env w at =
+        t = env_trie env
+        row = (p => maybe list (decl at (env_rows env) (placed_sym p)))
+        met = flat ((word ends w t) map (e => nearest declared t (env_scope env) e [IsFn]))
+        (flat (met map row) filter (d => begins with word (decl_words d) w)) ->
+          | [] => []
+          | (d:_) => [hides function w at d]
+
+fn :: begins with word [Slot] String => Bool
+      begins with word ((Word x):_) w =  x == w
+      begins with word _ _ =  False
+
+-- The place of the function is a note under it; one of the language stands in no file of the program.
+fn :: hides function String Span Decl => Diag
+      hides function w at d =
+        said = error at ErrVisibility at "" "'{w}' is already a function: give the variable another name (FR-COMP-050)"
+        | (decl_span d) == nowhere => said
+        | otherwise => said with diag_notes = [Note (decl_span d) "the function is defined here"]
+
 -- The option every value takes: it binds nothing.
 fn :: wild bound SExpr Env => Bound
-      wild bound p env =  Bound (NPat (sx_at p) PWild) (binding at (env_locals env) ForPattern)
+      wild bound p env =  Bound (NPat (sx_at p) PWild) (binding of env ForPattern)
 
 -- Whether a word has a meaning here: a local, or the first word of a name.
 fn :: in scope String Env => Bool
@@ -127,7 +193,10 @@ fn :: either read Bool SExpr Env => Choice Bool
 -- with an index at one of its places in parentheses (`t_(j, i)`, `m_(i=0..2, 1)`).
 fn :: node elements SExpr Env => Choice Bool
       node elements (SExpr _ (SSub t (SubLetters ls))) env =  (sub full t (SubLetters ls)) ->
-        | Some full => choice then (word reads (env_locals env) full) (r => Sure (r == Nothing and (sub as name t (SubLetters ls) (env with locals env (local put (env_locals env) full (Sure Nothing)))) == Nothing))
+        | Some full =>
+          read = env with locals env (local put (env_locals env) full (Sure Nothing))
+          alone = (sub as name t (SubLetters ls) read) == Nothing
+          choice then (word reads (env_locals env) full) (r => Sure (r == Nothing and alone))
         | Nothing => Sure True
       node elements (SExpr _ (SSub _ (SubPlaces ps))) env =  Sure (list any ps (q => is index place q env))
       node elements (SExpr _ (SIndex _ ps)) env =  Sure (list any ps (q => is index place q env))
@@ -165,7 +234,9 @@ fn :: module trie Sym Env => Trie
 -- What is left of a path after the words of its module: a name, or a type and a constructor of it, read in that module, or in the scope with none.
 fn :: path left [String] Trie [String] (Maybe Sym) Env => Led Path
       path left (q:[]) t ws _ _ =  LedTo (Path (Lookup t AnyOwner) q ws)
-      path left (y:(q:[])) t ws m env =  LedTo (Path (lookup of type (ctors owned (type led (sight_types (env_sight env)) (env_scope env) m y) env) y q t) q ws)
+      path left (y:(q:[])) t ws m env =
+        owner = type led (sight_types (env_sight env)) (env_scope env) m y
+        LedTo (Path (lookup of type (ctors owned owner env) y q t) q ws)
       path left _ _ _ _ _ =  NotLed
 
 -- The constructors of the type a word leads to.
@@ -176,7 +247,8 @@ fn :: ctors owned (Led Sym) Env => Led [Sym]
 
 -- The module the words at the front of a segment name: the longest run of bare words, none a local,
 -- that names one, a module word after a module word being its submodule (ADR-0028 rules 1, 3, 7);
--- with those words. Words of several modules name none, unless a longer run names one.
+-- with those words. Words of several modules name none, unless a longer run names one. Words that name none
+-- and begin the name of one are read on.
 fn :: module named by Reach Item [Item] Env => Led (Sym, [String])
       module named by reach (Bare w False) rest env =  longest module reach [w] rest NotLed env
       module named by _ _ _ _ =  NotLed
@@ -186,6 +258,7 @@ fn :: longest module Reach [String] [Item] (Led (Sym, [String])) Env => Led (Sym
       longest module reach ws rest found env =  (module by words reach ws found env) ->
         | LedTo m => longer module reach ws rest (LedTo (m, ws)) env
         | LedTwice _ => longer module reach ws rest (LedTwice ws) env
+        | NotLed and text map has (rows_ways (env_rows env)) (str join ws " ") => longer module reach ws rest found env
         | NotLed => found
 
 fn :: longer module Reach [String] [Item] (Led (Sym, [String])) Env => Led (Sym, [String])
@@ -227,6 +300,8 @@ fn :: dotted unread Path Span Rows => Diag
 type PlaceWrite = pw_at: Span, pw_axed: Axed
 
 -- The places written one after another, then r.
-fn :: writes before [PlaceWrite] NExpr => NExpr
+fn :: writes before [PlaceWrite] (NExpr Given) => NExpr Given
       writes before [] r =  r
-      writes before ((PlaceWrite at ax):ws) r =  NExpr at 0 (NThen (NExpr at 0 (NWrite (axed_tensor ax) (axed_axes ax) (NExpr at 0 (NVar (Local (place key at)))))) (writes before ws r))
+      writes before ((PlaceWrite at ax):ws) r =
+        write = NWrite (axed_tensor ax) (axed_axes ax) (fresh node at (NVar (Local (place key at))))
+        fresh node at (NThen (fresh node at write) (writes before ws r))

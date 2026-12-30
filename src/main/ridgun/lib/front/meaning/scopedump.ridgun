@@ -24,11 +24,15 @@ fn :: printed scopes Rows (KeyMap Int Scope) => String
 fn :: printed scope Rows (Int, Scope) => String
       printed scope r (k, s) =
         pairs = key map pairs (scope_tiers s)
-        tiers = str join ([(TierOwn, "own"), (TierDirect, "direct"), (TierExported, "exported"), (TierBuiltin, "builtin")] map (tw => printed tier r pairs tw)) ""
-        "scope {k}:" + tiers + " words " + (str join ((flat ((key map pairs (scope_words s)) map (wm => (second of pair wm) map (m => (first of pair wm, m))))) map (p => printed word r p)) ", ")
+        order = [(TierOwn, "own"), (TierDirect, "direct"), (TierExported, "exported"), (TierBuiltin, "builtin")]
+        tiers = str join (order map (tw => printed tier r pairs tw)) ""
+        words = flat ((key map pairs (scope_words s)) map (wm => (second of pair wm) map (m => (first of pair wm, m))))
+        "scope {k}:" + tiers + " words " + (str join (words map (p => printed word r p)) ", ")
 
 fn :: printed tier Rows [(Int, Tier)] (Tier, String) => String
-      printed tier r pairs (tier, word) =  " " + word + " " + (str join ((pairs filter (p => (pair tier p) == tier)) map (p => sym spelled (SymNames r AsNumbered) (Sym (pair module p)))) ", ") + ";"
+      printed tier r pairs (tier, word) =
+        own = pairs filter (p => (pair tier p) == tier)
+        " " + word + " " + (str join (own map (p => sym spelled (SymNames r AsNumbered) (Sym (pair module p)))) ", ") + ";"
 
 fn :: pair tier (Int, Tier) => Tier
       pair tier (_, t) =  t

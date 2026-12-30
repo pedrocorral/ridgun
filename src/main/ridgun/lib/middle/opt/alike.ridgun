@@ -33,7 +33,9 @@ type OneCode = onc_program: MProgram, onc_stands: KeyMap Int [(MName, MName)], o
 
 -- The program with one function for each code its functions have.
 fn :: one for each code MProgram => MProgram
-      one for each code p =  onc_program ((named parts p (rows of names p)) fold (acc ks => part coded acc ks) (OneCode p MapEmpty MapEmpty (set of names (mp_roots p))))
+      one for each code p =
+        begun = OneCode p MapEmpty MapEmpty (set of names (mp_roots p))
+        onc_program ((named parts p (rows of names p)) fold (acc ks => part coded acc ks) begun)
 
 -- The functions of one part of the graph of calls, each with what it calls named by those that stand.
 fn :: part coded OneCode [Int] => OneCode
@@ -54,7 +56,9 @@ fn :: function coded OneCode Int MFn Bool => OneCode
 
 -- Function k, which is f, left out: the one named m stands for it.
 fn :: joined to OneCode Int MFn MName => OneCode
-      joined to o k f m =  o with onc_program = function left out (onc_program o) k f, onc_stands = key map grouped (onc_stands o) (mname key (mfn_name f)) (mfn_name f, m)
+      joined to o k f m =
+        stands = key map grouped (onc_stands o) (mname key (mfn_name f)) (mfn_name f, m)
+        o with onc_program = function left out (onc_program o) k f, onc_stands = stands
 
 -- Whether something other than a call asks which function it is: a variant is chosen by its name at start
 -- (16 R18), and the code of an `idem` function is what its value is kept by.
@@ -73,11 +77,14 @@ fn :: code noted (KeyMap Int [Int]) Int MFn => KeyMap Int [Int]
         | a == b => key map grouped codes a k
         | otherwise => key map grouped (key map grouped codes a k) b k
 
--- Whether function j has the code of function k, which is f: it takes and gives the same, the same way, and does
--- the same, a call f makes of itself being one of j.
+-- Whether function j has the code of function k, which is f: the two are the same in everything but the name, a call f makes of itself being
+-- one of j. Every field is compared and none is listed: whatever a function comes to say of its code makes two codes of two that differ in it.
 fn :: same code MProgram Int Int MFn => Bool
       same code p j k f =  (fn at p j) ->
-        | Some g => taken alike f g and (key map find (mp_modes p) j) == (key map find (mp_modes p) k) and (functions renamed (mfn_body f) (m => put for (mfn_name f) (mfn_name g) m)) == (mfn_body g)
+        | Some g =>
+          modes = (key map find (mp_modes p) j) == (key map find (mp_modes p) k)
+          body = functions renamed (mfn_body f) (m => put for (mfn_name f) (mfn_name g) m)
+          modes and (f with mfn_name = mfn_name g, mfn_body = body) == g
         | Nothing => False
 
 -- The name m, or b when m is a.
@@ -85,10 +92,6 @@ fn :: put for MName MName MName => MName
       put for a b m =
         | m == a => b
         | otherwise => m
-
--- Whether two functions have the same parameters and result, and know the same of what they are given.
-fn :: taken alike MFn MFn => Bool
-      taken alike f g =  (mfn_params f) == (mfn_params g) and (mfn_result f) == (mfn_result g) and (mfn_operation f) == (mfn_operation g) and (mfn_known f) == (mfn_known g)
 
 -- A function with each one it calls, or makes a value of, named by the one that stands for it.
 fn :: callees named OneCode MFn => MFn
@@ -114,7 +117,7 @@ fn :: site number [MName] MBody => Int
         | Jump _ xs => hashed ([3] :: (atoms numbered xs))
         | Switch a cs _ => hashed ([4, atom number a] :: (cs map (c => case number (mcase_test c))))
         | Ret a => hashed [5, atom number a]
-        | TailCall c xs => hashed ([6, callee number own c] :: (atoms numbered xs))
+        | TailCall (MCall c xs _) => hashed ([6, callee number own c] :: (atoms numbered xs))
         | Stop t => hashed [7, text hashed t]
 
 -- An atom by its constant; every place alike.
@@ -122,8 +125,8 @@ fn :: atom number MAtom => Int
       atom number a =  a ->
         | Var _ => 1
         | Num n => hashed [2, n]
-        | Fraction t => hashed [3, text hashed t]
-        | RealBlock t => hashed [4, text hashed t]
+        | Fraction r => hashed [3, r]
+        | RealBlock r => hashed [4, r]
         | Text t => hashed [5, text hashed t]
         | Glyph c => hashed [6, c]
         | Truth x => hashed [7, bool word x]
@@ -140,7 +143,7 @@ fn :: atoms numbered [MAtom] => [Int]
 -- An operation by its kind, what it names and its atoms.
 fn :: rhs number [MName] MRhs => Int
       rhs number own r =  r ->
-        | Call c xs => hashed ([1, callee number own c] :: (atoms numbered xs))
+        | Call (MCall c xs _) => hashed ([1, callee number own c] :: (atoms numbered xs))
         | Closure m xs => hashed ([2, name number own m] :: (atoms numbered xs))
         | Make m xs => hashed ([3, made number m] :: (atoms numbered xs))
         | PartOf sh k _ a => hashed [4, shape number sh, k, atom number a]
@@ -177,7 +180,7 @@ fn :: case number MTest => Int
         | OnCtor s _ _ => hashed [1, sym number s]
         | OnInt n => hashed [2, n]
         | OnText s => hashed [3, text hashed s]
-        | OnReal s => hashed [4, text hashed s]
+        | OnReal r => hashed [4, r]
         | OnGlyph c => hashed [5, c]
         | otherwise => 6
 

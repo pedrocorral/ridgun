@@ -1,0 +1,17 @@
+-- @tests TS-COMP-003
+-- aspect: errors, neighbours
+-- case: a `||` line that writes to the screen and code it serves that writes there before the first use of its value: the moment of the line would be seen, so the build stops and says to write it as a plain line
+-- source: FR-COMP-003 "conditional and lazy": nothing reads or changes what the line changes
+-- expect-build-error: plain line
+
+fn :: said Int => Int
+      said n =
+        echo "said {n}"
+        n
+
+fn :: main => ()
+      main =
+        || said 3 -> told
+
+        echo "first"
+        echo (told + 1)

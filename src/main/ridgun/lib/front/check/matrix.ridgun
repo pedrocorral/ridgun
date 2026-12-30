@@ -85,7 +85,8 @@ fn :: leaves Catalog Int => [(Sym, Int)]
 -- whole.
 fn :: catalog made (KeyMap Int [(Int, CtorIs)]) (Maybe Sym) (KeyMap Int MemberKind) => Catalog
       catalog made named lists told =
-        byctor = (key map pairs named) fold (acc tv => (second of pair tv) fold (inner c => key map put inner (first of pair c) (second of pair c)) acc) MapEmpty
+        all = (key map pairs named) fold (acc tv => acc :: (second of pair tv)) []
+        byctor = all fold (acc c => key map put acc (first of pair c) (second of pair c)) MapEmpty
         bare = Catalog named byctor lists told MapEmpty
         bare with cat_heads = (key map pairs named) fold (acc tv => heads entered bare acc (first of pair tv)) MapEmpty
 
@@ -192,7 +193,8 @@ fn :: seated among Catalog Type (KeyMap Int (Sym, Int)) TPat => TPat
         | TPAs l q => TPat at ty (TPAs l (seated among cat ty hs q))
         | TPAmong m cs q => TPat at ty (TPAmong m (cs map (c => seat of ctor cat hs c)) q)
         | TPCtor c is ps => (held in member cat (sym number c), ps) ->
-          | (Some (TCon (Sym h) _), (q:[])) and opens in union cat h and (head of q) == Nothing => TPat at ty (TPAmong c ((leaves cat h) map (x => seat of ctor cat hs x)) q)
+          | (Some (TCon (Sym h) _), (q:[])) and opens in union cat h and (head of q) == Nothing =>
+            TPat at ty (TPAmong c ((leaves cat h) map (x => seat of ctor cat hs x)) q)
           | (Some (TCon (Sym h) _), (q:[])) and opens in union cat h => seated among cat ty hs q
           | (Some _, _) => TPat at ty (TPCtor (first of pair (seat of ctor cat hs (c, 1))) is ps)
           | (Nothing, _) => (member with cat c hs) ->
@@ -212,7 +214,8 @@ fn :: seat of ctor Catalog (KeyMap Int (Sym, Int)) (Sym, Int) => Sym Int
 -- types told so are a few of the language, whatever the program declares.
 fn :: member with Catalog Sym (KeyMap Int (Sym, Int)) => Maybe (Sym, Int)
       member with cat c hs =
-        owners = (key map pairs (cat_told cat)) filter (hk => list any (key map group (cat_variants cat) (first of pair hk)) (x => first of pair x == sym number c))
+        variants = (hk => key map group (cat_variants cat) (first of pair hk))
+        owners = (key map pairs (cat_told cat)) filter (hk => list any (variants hk) (x => first of pair x == sym number c))
         owners fold (found hk => member seat hs found (first of pair hk)) Nothing
 
 fn :: member seat (KeyMap Int (Sym, Int)) (Maybe (Sym, Int)) Int => Maybe (Sym, Int)
@@ -358,7 +361,7 @@ fn :: head rank Head => Int
 
 fn :: literal order Literal Literal => Int
       literal order (LitInt x) (LitInt y) =  number order x y
-      literal order (LitReal x) (LitReal y) =  text order x y
+      literal order (LitReal x) (LitReal y) =  number order x y
       literal order (LitRaw x) (LitRaw y) =  text order x y
       literal order (LitText x) (LitText y) =  text order x y
       literal order (LitChar x) (LitChar y) =  number order x y
@@ -575,7 +578,9 @@ fn :: catalog of Rows Signed => Catalog
         catalog made (variants by type r sd) (list type of r) (kinds of types r)
 
 fn :: kinds of types Rows => KeyMap Int MemberKind
-      kinds of types r =  [("Int", KindInt), ("Char", KindChar), ("Bool", KindBool), ("Real", KindReal), ("String", KindText)] fold (acc wk => type told acc (type of word r (first of pair wk)) (second of pair wk)) MapEmpty
+      kinds of types r =
+        words = [("Int", KindInt), ("Char", KindChar), ("Bool", KindBool), ("Real", KindReal), ("String", KindText)]
+        words fold (acc wk => type told acc (type of word r (first of pair wk)) (second of pair wk)) MapEmpty
 
 fn :: type told (KeyMap Int MemberKind) (Maybe Sym) MemberKind => KeyMap Int MemberKind
       type told acc (Some s) k =  key map put acc (sym number s) k
@@ -589,7 +594,8 @@ fn :: variants by type Rows Signed => KeyMap Int [(Int, CtorIs)]
 
 fn :: variant of type Rows Signed (KeyMap Int [(Int, CtorIs)]) (Int, Int) => KeyMap Int [(Int, CtorIs)]
       variant of type r sd acc (k, t) =  (decl at r (Sym k), key map find (signed_rows sd) k) ->
-        | (Some d, Some g) and (decl_kind d) == IsCtor and not (refused expansion r (k, t)) => key map grouped acc t (k, ctor told sd k (sig_params (sign_sig g)))
+        | (Some d, Some g) and (decl_kind d) == IsCtor and not (refused expansion r (k, t)) =>
+          (k, ctor told sd k (sig_params (sign_sig g))) -> key map grouped acc t _
         | otherwise => acc
 
 -- A constructor by its parts: a member of a union has one, the value it holds.

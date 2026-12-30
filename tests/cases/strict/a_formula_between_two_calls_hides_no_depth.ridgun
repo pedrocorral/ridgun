@@ -1,0 +1,22 @@
+-- @tests TS-COMP-087
+-- aspect: errors, neighbours
+-- case: a formula among the nested calls adds no level and hides none: with one between the first call and the second the depth is still 3 and the build stops
+-- source: FR-COMP-051 point 3
+-- expect-build-error: write it as a pipe
+
+fn :: f Int => Int
+      f x =  x + 1
+
+fn :: g Int => Int
+      g x =  x * 2
+
+fn :: h Int => Int
+      h x =  x - 3
+
+fn :: k Int => Int
+      k x =  x * x
+
+fn :: main => ()
+      main =
+        deep = f (10 + (g (h (k 5))))
+        echo deep

@@ -21,9 +21,11 @@ import front.check.typed
 import front.check.matrix
 import front.check.cover
 import front.check.marks
+import front.check.placing
 import front.check.declarations
 import front.check.texts
 import front.check.safety
+import front.check.meetings
 import front.check.tensors
 import front.check.processors
 import front.check.strictness
@@ -37,23 +39,29 @@ import front.meaning.spelling
 import front.meaning.signing
 
 -- The typed core of every function, with what each said.
-fn :: type program Rows Signed [NFn] => Out Diag [TFn]
+fn :: type program Rows Signed [NFn Int] => Out Diag [TFn]
       type program r sd fs =
         read = bodies read fs
         ops = operators typed r sd
-        (known of r sd) then (kn => fs each (f => checked in kn (SymNames r AsTemplate) (RowsAsked (s => unread sym r read s) (kn_string kn) (s => scalar of r s) ops) (c => contraction called r c) f) -> gather)
+        asked = (kn => RowsAsked (s => unread sym r read s) (kn_string kn) (s => scalar of r s) ops)
+        one = (kn f => checked in kn (SymNames r AsTemplate) (asked kn) (c => contraction called r c) f)
+        (known of r sd) then (kn => fs each (f => one kn f) -> gather)
 
 -- What typing a function says is said in that function: a type error names it (ADR-0035 point 5).
-fn :: checked in Known SymNames RowsAsked (Callee => Bool) NFn => Out Diag TFn
-      checked in kn name asked contracts f =  (type function kn name asked contracts f) retold (d => held by (written holder (name with names_way = AsWords) (nfn_sym f)) d)
+fn :: checked in Known SymNames RowsAsked (Callee => Bool) (NFn Int) => Out Diag TFn
+      checked in kn name asked contracts f =
+        holder = written holder (name with names_way = AsWords) (nfn_sym f)
+        (type function kn name asked contracts f) retold (d => held by holder d)
 
-fn :: type function Known SymNames RowsAsked (Callee => Bool) NFn => Out Diag TFn
+fn :: type function Known SymNames RowsAsked (Callee => Bool) (NFn Int) => Out Diag TFn
       type function kn name asked contracts f =
         nodes = n hand down (nfn_body f) (sig result kn f) (n w => kid wants kn n w)
         al = read algebras contracts (_ => Nothing) (nfn_body f)
         lr = letter reads kn (nfn_body f)
         cs = (signature equations kn f) :: (nodes each (nw => node equations kn al lr nw) -> flat) :: (mutable equations (nodes map (nw => first of pair nw)))
-        s = solved kn cs (same name equations (nodes map (nw => first of pair nw))) (fresh solve ((kn_makers kn) map (mk => mk_type mk)) (kn_notes kn) (fn sites kn f) (Namer name (signed letters kn f) MetaBlank))
+        agents = (kn_makers kn) map (mk => mk_type mk)
+        begun = fresh solve agents (kn_notes kn) (fn sites kn f) (Namer name (signed letters kn f) MetaBlank)
+        s = solved kn cs (same name equations (nodes map (nw => first of pair nw))) begun
         t written s asked (read algebras contracts (k => algebra meant s k) (nfn_body f)) f (signature in error (kn_signed kn) (nfn_sym f))
 
 -- ── Stage 6, the checks (12) ──
@@ -65,25 +73,35 @@ fn :: check program Rows Signed (KeyMap Int String) [TFn] => Out Diag Facts
       check program r sd texts all =
         fs = functions signed sd all
         cat = catalog of r sd
-        facts = program facts r all
+        facts = program facts r sd (env => function asks env) all
         name = SymNames r AsWords
         said = (t => type as text (Namer (SymNames r AsTemplate) MapEmpty MetaBlank) t)
         holder = (f => naming_fn (naming of r texts f))
         local = (f l => local written texts f l)
-        faults ((declaration rules r sd cat name) :: (opaque rules r sd cat name fs) :: (clauseless rules r name fs) :: (tensor faults r said holder local (x => source shown texts x) fs) :: (arch faults r sd name fs) :: (text faults r sd said holder fs) :: (thread faults r sd all name said local fs) :: (fs each (f => function faults r cat facts said (naming of r texts f) f) -> flat)) facts
+        rules = (declaration rules r sd cat name) :: (opaque rules r sd cat name fs) :: (clauseless rules r name fs)
+        tensors = tensor faults r said holder local (x => source shown texts x) fs
+        several = (arch faults r sd name fs) :: (text faults r sd said holder fs) :: (thread faults r sd all name said local fs) :: (line faults r facts holder (f => line places r facts f) fs)
+        own = fs each (f => function faults r cat facts said (naming of r texts f) f) -> flat
+        faults (rules :: tensors :: several :: own) facts
 
 -- The strict rules (12), over the files that no library brought, in two entries, as each reads another data: how the files are
--- written (S), asked while the trees stand, and what the lines of the functions drop (T, with the facts of the checks).
-fn :: strict program Rows [FileTree] => [Diag]
-      strict program r trees =  flat ((own trees trees) map (ft => strict faults (rows_marks r) ft))
+-- written (S, and N for the depth of a call), asked while the trees stand, and what the lines of the functions drop (T, with the facts of the checks).
+fn :: strict program Rows [FileTree] [NFn Int] => [Diag]
+      strict program r trees fs =
+        mine = own functions (bare files trees) fs (f => nx_at (nfn_body f))
+        deep = mine map (f => deep calls r (written holder (SymNames r AsWords) (nfn_sym f)) f)
+        flat (((own trees trees) map (ft => strict faults (rows_marks r) ft)) :: deep)
 
 -- What strict mode says of the values dropped in the functions of the project.
 fn :: strict values Rows [Loaded] Facts [TFn] => [Diag]
-      strict values r files facts all =  flat ((own functions files all) map (f => dropped values r facts (written holder (SymNames r AsWords) (tfn_sym f)) f))
+      strict values r files facts all =  flat ((own functions files all (f => tx_at (tfn_body f))) map (f => dropped values r facts (written holder (SymNames r AsWords) (tfn_sym f)) f))
 
 -- All that is said of one function once its types are known.
 fn :: function faults Rows Catalog Facts (Type => String) Naming TFn => [Diag]
-      function faults r cat facts said nm f =  (match faults f cat nm ((attr_variants (decl attrs r (tfn_sym f))) map (v => variant_at v))) :: (idle lines r facts f (naming_fn nm)) :: (untold lines r facts said f (naming_fn nm))
+      function faults r cat facts said nm f =
+        variants = (attr_variants (decl attrs r (tfn_sym f))) map (v => variant_at v)
+        loose = (idle lines r facts f (naming_fn nm)) :: (untold lines r facts said f (naming_fn nm))
+        (match faults f cat nm variants) :: loose
 
 -- ── Solving (11 §5) ──
 -- The constraints `cs` are all woken at the start, each at its node, so the first time one is met and

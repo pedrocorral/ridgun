@@ -509,10 +509,9 @@ fn :: main => ()
         start = sys time ms
         gate = agent opened 0
         r = send start to (agent (other gate))
-        || spun (start + 500) 10 -> q
-        || spun (start + 250) 20 -> p
+        ends = [500, 250] ||map (k => spun (start + k) (5000 / k))
         s = ask 1 to gate
-        echo (q + p) s (receive from r)
+        echo (ends[0] + ends[1]) s (receive from r)
 R
 cat > "$tmp/outsideb.ridgun" <<'R'
 -- held to three processors: the piece `far` is offered while three threads run, so no worker takes it before the first thread waits
@@ -549,10 +548,9 @@ fn :: main => ()
         start = sys time ms
         gate = agent opened 0
         r = send start to (agent (other gate))
-        || spun (start + 250) 20 -> p
-        || spun (start + 500) 10 -> q
+        ends = [250, 500] ||map (k => spun (start + k) (5000 / k))
         s = ask 1 to gate
-        echo (q + p) s (receive from r)
+        echo (ends[0] + ends[1]) s (receive from r)
 R
 
 cat > "$tmp/ranged.ridgun" <<'R'

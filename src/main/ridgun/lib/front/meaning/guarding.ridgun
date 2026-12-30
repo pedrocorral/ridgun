@@ -30,25 +30,28 @@ import front.meaning.reading
 import front.meaning.piecing
 
 -- The value of guards whose last written is e; it says nothing when an arm takes every other value, else what is missing.
-fn :: ended guards [NArm] NExpr => Out Saying NExpr
+fn :: ended guards [NArm Given] (NExpr Given) => Out Saying (NExpr Given)
       ended guards arms e =
         | list any arms (a => (narm_cond a) == Nothing) => plain e
         | otherwise => says [guards unended (nx_at e)] e
 
 fn :: guards unended Span => Diag
-      guards unended at =  error at ErrSyntax at "" "a guard block covers every case: end it with `| otherwise => result`; to go on to another case when a condition fails, write alternatives: `v ->` then `| pattern and condition => result` (FR-COMP-038)"
+      guards unended at =
+        covers = "a guard block covers every case: end it with `| otherwise => result`; "
+        another = "to go on to another case when a condition fails, write alternatives: "
+        error at ErrSyntax at "" (covers + another + "`v ->` then `| pattern and condition => result` (FR-COMP-038)")
 
 -- Alternatives on a tuple written in place, whose every pattern is a tuple pattern of that width or
 -- `_`, make no tuple: they are a match of the elements (FR-COMP-038 point 9).
-fn :: spread match NExpr [NArm] Span => NExpr
+fn :: spread match (NExpr Given) [NArm Given] Span => NExpr Given
       spread match v arms at =  (nx_is v, arms) ->
         | (NTuple es, (_:_)) => (spread arms (list len es) arms []) ->
-          | Some xs => NExpr at 0 (NMatch es xs)
-          | Nothing => NExpr at 0 (NMatch [v] arms)
-        | otherwise => NExpr at 0 (NMatch [v] arms)
+          | Some xs => fresh node at (NMatch es xs)
+          | Nothing => fresh node at (NMatch [v] arms)
+        | otherwise => fresh node at (NMatch [v] arms)
 
 -- Each option with its patterns given as those of the elements, when each can be.
-fn :: spread arms Int [NArm] [NArm] => Maybe [NArm]
+fn :: spread arms Int [NArm Given] [NArm Given] => Maybe [NArm Given]
       spread arms _ [] acc =  Some (list reverse acc)
       spread arms n (a:rest) acc =  (all given ((narm_ways a) map (ps => tuple parts each n ps))) ->
         | Some ways => spread arms n rest ([a with narm_ways = ways] :: acc)
@@ -64,7 +67,9 @@ fn :: tuple parts each Int [NPat] => Maybe [NPat]
 
 -- `| _ =>` where `| otherwise =>` is meant.
 fn :: wild option Span => Diag
-      wild option at =  error at ErrSyntax at "" "the alternative that takes every other value is written `| otherwise => result`, not `| _ => result` (FR-COMP-038)"
+      wild option at =
+        other = "the alternative that takes every other value is written `| otherwise => result`, "
+        error at ErrSyntax at "" (other + "not `| _ => result` (FR-COMP-038)")
 
 -- A parameter read: one kept stays with what its reading says; any other is the one fault said, its
 -- names bound as written so that the body says nothing more about them. `at`: the lambda.
@@ -113,7 +118,7 @@ fn :: pieces only [STextPart] [String] => Maybe String
 -- those of each other.
 fn :: option scope [Bound] Env => Env
       option scope [] env =  env
-      option scope (b:_) env =  env with locals env (binding_locals (bound_by b))
+      option scope (b:_) env =  below pattern env (bound_by b)
 
 -- The patterns `or` joins give the same names (FR-COMP-038, several patterns for one result, point
 -- 4), each name one local: the one the first pattern binds. A name one pattern lacks is said at it.
@@ -129,7 +134,7 @@ fn :: bound as Bound Bound => Out Saying Bound
         there = binding_here (bound_by x)
         own = (key map pairs here) fold (m wl => local paired m (text map find there (first of pair wl)) (second of pair wl)) MapEmpty
         lacks = (names lacking here there x) :: (names lacking there here b)
-        says lacks (x with bound_pat = way said lacks (pattern renamed own (bound_pat x)))
+        (x with bound_pat = way said lacks (pattern renamed own (bound_pat x))) -> says lacks _
 
 -- A pattern of which something was said is one in error, with the pattern written under it.
 fn :: way said [Diag] NPat => NPat
@@ -144,10 +149,14 @@ fn :: local paired (KeyMap Int Local) (Maybe Local) Local => KeyMap Int Local
 fn :: names lacking (KeyMap String Local) (KeyMap String Local) Bound => [Diag]
       names lacking given has x =
         | pattern in error (bound_pat x) => []
-        | otherwise => ((key map pairs given) filter (wl => not (text map has has (first of pair wl)))) map (wl => error at ErrSyntax (np_at (bound_pat x)) "" "this pattern does not give '{first of pair wl}', which another pattern of the alternative gives: patterns joined by `or` give the same names, for the result reads them whichever matched (FR-COMP-038)")
+        | otherwise =>
+          lacks = "which another pattern of the alternative gives: patterns joined by `or` give the same names, "
+          why = lacks + "for the result reads them whichever matched (FR-COMP-038)"
+          lost = (key map pairs given) filter (wl => not (text map has has (first of pair wl)))
+          lost map (wl => error at ErrSyntax (np_at (bound_pat x)) "" ("this pattern does not give '{first of pair wl}', " + why))
 
 -- A lambda whose parameters were refused is a node in error: nothing that follows from it is said
 -- (01-rules E2).
-fn :: lambda node Span Bool Bounds NExpr => NExpr
-      lambda node at True b x =  NExpr at 0 (NLambda (bounds_pats b) x)
-      lambda node at False _ _ =  NExpr at 0 NError
+fn :: lambda node Span Bool Bounds (NExpr Given) => NExpr Given
+      lambda node at True b x =  fresh node at (NLambda (bounds_pats b) x)
+      lambda node at False _ _ =  fresh node at NError

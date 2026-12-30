@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/lib/front/check/deeds.ridgun
--- What the functions of a program do (11 §8): who calls whom, and which calls act; the leaves that judge a program read it.
+-- What the functions of a program do (11 §8): who calls whom, which calls act, and the marks of a function, with what it touches; the leaves that judge a program read it.
 -- @implements FR-COMP-047
 -- ============================================================
 
@@ -13,20 +13,90 @@ import common.builtins
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.types
+import front.meaning.signing
 import front.check.typed
+
+-- What code may touch: what is outside the program; its agents, with the messages they have; the tensors parameter j of the function
+-- holds; one made at a node; a `mut` local; a tensor read where names are not followed; and whatever a function given as parameter j does.
+type Thing = OutsideAll | AgentsAll | GivenAt Int | MadeAt Int | LocalSet Int | FromAnywhere | DoneBy Int
+
+-- What code reads and what it changes, each thing once.
+type Touch = tch_reads: [Thing], tch_writes: [Thing]
+
+-- What a value holds: the tensors it is or has inside, and what a call of a function it is or has inside may do.
+type Holding = hdg_things: [Thing], hdg_does: Touch
+
+-- What the function given as parameter j must not do, since lines with no order call it: act outside the program, or change a tensor.
+type Demand = NoActAt Int | NoWriteAt Int
+
+-- What a function touches, and what the value it gives holds, as its caller sees them; and what it asks of the functions it is given.
+type Deed = dee_touch: Touch, dee_gives: Holding, dee_asks: [Demand]
 
 -- The facts for one function: whether it acts, and whether it may wait.
 type Marks = mark_acts: Bool, mark_waits: Bool
 
--- The facts for every function of the program, by its symbol.
-type Facts = facts_of: KeyMap Int Marks
+-- The facts for every function of the program, by its symbol; the declared types that hold a tensor or a function; and what a function
+-- does with what it is given, for those a `||` line may ask it of (`asked deeds`): a program with no such line has none.
+type Facts = facts_of: KeyMap Int Marks, facts_holds: KeyMap Int (), facts_deeds: KeyMap Int Deed
 
 -- What the marks read of the program: the functions by their place in the graph, the place of each
 -- by its symbol, and the rows.
 type CallGraph = cg_fns: KeyMap Int TFn, cg_at: KeyMap Int Int, cg_rows: Rows
 
 fn :: no marks => Marks
-      no marks =  Marks False False
+      no marks =  bare marks False False
+
+-- The marks of one node: whether it acts and whether it may wait. What it touches is read of a whole function, whose locals say what a node is given.
+fn :: bare marks Bool Bool => Marks
+      bare marks acting waiting =  Marks acting waiting
+
+-- ── What is touched ──
+fn :: no touch => Touch
+      no touch =  Touch [] []
+
+fn :: holds none => Holding
+      holds none =  Holding [] no touch
+
+fn :: no deed => Deed
+      no deed =  Deed no touch holds none []
+
+fn :: things joined [Thing] [Thing] => [Thing]
+      things joined xs ys =  ys fold (acc y => put once acc y) xs
+
+fn :: touch joined Touch Touch => Touch
+      touch joined a b =  Touch (things joined (tch_reads a) (tch_reads b)) (things joined (tch_writes a) (tch_writes b))
+
+fn :: holding joined Holding Holding => Holding
+      holding joined a b =  Holding (things joined (hdg_things a) (hdg_things b)) (touch joined (hdg_does a) (hdg_does b))
+
+fn :: touch over [A] (A => Touch) => Touch
+      touch over xs f =  xs fold (acc x => touch joined acc (f x)) no touch
+
+fn :: holding over [A] (A => Holding) => Holding
+      holding over xs f =  xs fold (acc x => holding joined acc (f x)) holds none
+
+fn :: touch size Touch => Int
+      touch size t =  (list len (tch_reads t)) + (list len (tch_writes t))
+
+fn :: holding size Holding => Int
+      holding size h =  (list len (hdg_things h)) + (touch size (hdg_does h))
+
+fn :: deed size Deed => Int
+      deed size d =  (touch size (dee_touch d)) + (holding size (dee_gives d)) + (list len (dee_asks d))
+
+fn :: is tensor thing Thing => Bool
+      is tensor thing x =  x ->
+        | GivenAt _ => True
+        | MadeAt _ => True
+        | FromAnywhere => True
+        | OutsideAll => False
+        | AgentsAll => False
+        | LocalSet _ => False
+        | DoneBy _ => True
+
+fn :: is done by Thing => Bool
+      is done by (DoneBy _) =  True
+      is done by _ =  False
 
 fn :: program graph Rows [TFn] => CallGraph
       program graph r fs =  CallGraph (key map of places fs) (places of symbols fs) r
@@ -42,8 +112,12 @@ fn :: place put (KeyMap Int Int, Int) TFn => (KeyMap Int Int) Int
 -- calls, takes as a value, or calls in a closure it makes.
 fn :: calls of CallGraph Int => [Int]
       calls of g k =  (key map find (cg_fns g) k) ->
-        | Some f => t sites (tfn_body f) (e => callee place g e)
+        | Some f => calls under g (tfn_body f)
         | Nothing => []
+
+-- The places in the graph of the functions an expression calls.
+fn :: calls under CallGraph TExpr => [Int]
+      calls under g e =  t sites e (x => callee place g x)
 
 -- The place in the graph of calls of the function an expression names.
 fn :: callee place CallGraph TExpr => [Int]
@@ -87,44 +161,115 @@ fn :: facts for Facts Sym => Marks
         | Some m => m
         | Nothing => no marks
 
+fn :: deed for Facts Sym => Deed
+      deed for t (Sym s) =  (key map find (facts_deeds t) s) ->
+        | Some d => d
+        | Nothing => no deed
+
 -- Whether one node acts by itself: a call of what acts, a function that acts given as a value, a
 -- function held by a local, a call of a value, a write.
-fn :: acts here Rows Facts TExpr => [Bool]
+fn :: acts here Rows Facts TExpr => Bool
       acts here r t e =  (tx_is e) ->
-        | TECall s _ _ => [callee acts r t s]
-        | TERef s _ => [mark_acts (facts for t s)]
-        | TEApply _ _ => [True]
-        | TELocal _ => [is function (tx_ty e)]
-        | TEFieldSet _ _ _ => [True]
-        | TEWrite _ _ _ => [True]
-        | TESet _ _ => [True]
-        | TELit _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TERead _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEError _ => []
+        | TECall s _ _ => callee acts r t s
+        | TERef s _ => mark_acts (facts for t s)
+        | TEApply _ _ => True
+        | TELocal _ => is function (tx_ty e)
+        | TEFieldSet _ _ _ => True
+        | TEWrite _ _ _ => True
+        | TESet _ _ => True
+        | TELit _ => False
+        | TELambda _ _ => False
+        | TELet _ _ _ => False
+        | TELetMut _ _ _ => False
+        | TEThen _ _ => False
+        | TEMatch _ _ => False
+        | TEPar _ _ => False
+        | TETuple _ => False
+        | TEList _ => False
+        | TEUpdate _ _ => False
+        | TEFieldOf _ _ => False
+        | TERead _ _ _ => False
+        | TETensor _ _ => False
+        | TEDiscard _ => False
+        | TEScope _ _ _ => False
+        | TEWidth _ => False
+        | TEInject _ _ => False
+        | TESized _ => False
+        | TESpread _ => False
+        | TEPack _ _ _ => False
+        | TEDrop _ => False
+        | TEEach _ _ => False
+        | TEIndexed _ _ => False
+        | TEError _ => False
 
 fn :: callee acts Rows Facts Sym => Bool
       callee acts r t s =  (decl at r s) ->
         | Some (Decl _ _ _ _ _ attrs _ (WrittenRow b) _) => does_acts (bi_does b) or attr_idem attrs
         | Some d => mark_acts (facts for t s) or attr_idem (decl_attrs d)
         | Nothing => False
+
+-- Every function with nothing found of it yet, and the types that hold a tensor or a function.
+fn :: facts begun Rows Signed [TFn] => Facts
+      facts begun r sd fs =
+        held = kinds held r sd [] (_ => False) (y => touch leaf y)
+        Facts (fs fold (m f => key map put m (sym number (tfn_sym f)) no marks) MapEmpty) held MapEmpty
+
+-- ── The types that hold what may be touched ──
+fn :: touch leaf Type => KindRests
+      touch leaf t =  t ->
+        | TTensor _ _ _ => kind here True
+        | TFun _ _ => kind here True
+        | TVar _ => kind here True
+        | otherwise => kind here False
+
+fn :: may touch Facts Type => Bool
+      may touch facts t =  holds part (facts_holds facts) (x => touch leaf x) t
+
+-- Whether a value of a type has a function in it: only such a value does anything.
+fn :: holds function Facts Type => Bool
+      holds function facts t =  holds part (facts_holds facts) (x => function leaf x) t
+
+-- What is kept of a value by its type. Only a value with a function in it does anything. One of a type variable is called by no code that
+-- does not know its type: it can only be given on, and what the function it is given to does with it is said of that function where it is
+-- named or written, whose parameters are taken for unknown there (`unknown holding`, `done anywhere`).
+fn :: held of type Facts Type Holding => Holding
+      held of type facts t h =
+        | not (may touch facts t) => holds none
+        | holds function facts t => h
+        | otherwise => h with hdg_does = no touch
+
+-- ── What is seen of it from outside ──
+-- The part of what a function touches that is not its own: its `mut` locals and the tensors it makes are.
+fn :: seen outside Touch => Touch
+      seen outside t =  Touch ((tch_reads t) filter (x => not (is own thing x))) ((tch_writes t) filter (x => not (is own thing x)))
+
+fn :: held outside Holding => Holding
+      held outside h =  Holding ((hdg_things h) filter (x => not (is own thing x))) (seen outside (hdg_does h))
+
+fn :: is own thing Thing => Bool
+      is own thing x =  x ->
+        | MadeAt _ => True
+        | LocalSet _ => True
+        | GivenAt _ => False
+        | OutsideAll => False
+        | AgentsAll => False
+        | FromAnywhere => False
+        | DoneBy _ => False
+
+-- Whether the changes of a thing have an order the program sees. Two messages of lines that do not need each other have none: an agent
+-- takes them as they come (ASSUMPTIONS A235).
+fn :: has order Thing => Bool
+      has order x =  x != AgentsAll
+
+-- Whether something whose changes have an order is changed by the code itself, whatever a function given does.
+fn :: acts alone Touch => Bool
+      acts alone t =  list any (tch_writes t) (x => has order x and not (is done by x))
+
+-- ── What is asked of a function given ──
+fn :: asks of Facts Sym => [Demand]
+      asks of facts s =  dee_asks (deed for facts s)
+
+fn :: demand place Demand => Int
+      demand place d =  d ->
+        | NoActAt j => j
+        | NoWriteAt j => j

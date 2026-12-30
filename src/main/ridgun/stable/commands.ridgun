@@ -39,26 +39,38 @@ fn :: starting rows => [Row]
 -- The commands on the packages of a project.
 fn :: package rows => [Row]
       package rows =
-        ra = Row ["deps"] [("deps", "Synchronize the omni-installed packages build.ridgun lists into .stable/deps/")] (at _ => on project at (p => synchronize packages))
+        sync = ("deps", "Synchronize the omni-installed packages build.ridgun lists into .stable/deps/")
+        ra = Row ["deps"] [sync] (at _ => on project at (p => synchronize packages))
         rb = Row ["add"] [("add <package>", "Add a package installed by omni to build.ridgun and sync .stable/deps/")] (_ typed => add package typed)
-        rc = Row ["dev"] [("dev link <package> <folder>", "For developers: build <package> from a local checkout on this machine (~/.stable/dev-links)"), ("dev unlink <package>", "Remove a developer link; dev links lists them")] (_ typed => develop typed)
+        link = ("dev link <package> <folder>", "For developers: build <package> from a local checkout on this machine (~/.stable/dev-links)")
+        rc = Row ["dev"] [link, ("dev unlink <package>", "Remove a developer link; dev links lists them")] (_ typed => develop typed)
         [ra, rb, rc]
 
 -- The commands that build and run.
 fn :: build rows => [Row]
       build rows =
-        ra = Row ["install"] [("install [target]", "Build and install native executable(s) into ~/.local/bin/ and bin/")] (at typed => on project at (p => install p typed))
-        rb = Row ["build", "built"] [("build | built [target]", "Compile all executables (or [target]) into target/<target>"), ("build --target <arch> [target]", "Compile for another system: x86_64-linux, arm64-linux, x86_64-macos, arm64-macos, x86_64-windows, arm64-windows"), ("build all-targets", "Compile for each of those six systems into target/dist/<arch>/"), ("build lib | built lib", "Compile reusable library (.ridgunlib) into target/ (also: build --lib)")] (at typed => on project at (p => build p (build asked typed)))
-        rc = Row ["run"] [("run [target] [args...]", "Build (if needed) and run executable (default: main_entry)")] (at typed => on project at (p => run program p typed))
-        rd = Row ["test"] [("test", "Discover, typecheck, compile, and execute all test suites in src/test/ridgun/")] (at _ => on project at (p => test project p))
+        into = ("install [target]", "Build and install native executable(s) into ~/.local/bin/ and bin/")
+        ra = Row ["install"] [into] (at typed => on project at (p => install p typed))
+        one = ("build | built [target]", "Compile all executables (or [target]) into target/<target>")
+        six = "x86_64-linux, arm64-linux, x86_64-macos, arm64-macos, x86_64-windows, arm64-windows"
+        other = ("build --target <arch> [target]", "Compile for another system: " + six)
+        every = ("build all-targets", "Compile for each of those six systems into target/dist/<arch>/")
+        lib = ("build lib | built lib", "Compile reusable library (.ridgunlib) into target/ (also: build --lib)")
+        rb = Row ["build", "built"] [one, other, every, lib] (at typed => on project at (p => build p (build asked typed)))
+        runs = ("run [target] [args...]", "Build (if needed) and run executable (default: main_entry)")
+        rc = Row ["run"] [runs] (at typed => on project at (p => run program p typed))
+        tests = ("test", "Discover, typecheck, compile, and execute all test suites in src/test/ridgun/")
+        rd = Row ["test"] [tests] (at _ => on project at (p => test project p))
         re = Row ["clean"] [("clean", "Remove compiled .ridgunlib artifacts from target/")] (at _ => on project at (p => clean p))
         [ra, rb, rc, rd, re]
 
 -- The commands on the sources of a project.
 fn :: source rows => [Row]
       source rows =
-        ra = Row ["check"] [("check", "Typecheck and run static analysis across all modules in src/main/ridgun/")] (at _ => on project at (p => check project p))
-        rb = Row ["format", "fmt"] [("format | fmt [file...]", "Write .ridgun files in the layout of the compiler's printer (spaces and line breaks)")] (at typed => format asked at typed)
+        all = ("check", "Typecheck and run static analysis across all modules in src/main/ridgun/")
+        ra = Row ["check"] [all] (at _ => on project at (p => check project p))
+        layout = ("format | fmt [file...]", "Write .ridgun files in the layout of the compiler's printer (spaces and line breaks)")
+        rb = Row ["format", "fmt"] [layout] (at typed => format asked at typed)
         [ra, rb]
 
 -- The commands that say what there is.
@@ -83,18 +95,18 @@ fn :: leaving words => [String]
 -- its name.
 fn :: run typed (Maybe Project) [String] => Int
       run typed _ [] =  0
-      run typed at (word:rest) =  (rows filter (r => list contains (rw_words r) word)) ->
-        | (r:_) => run row (rw_does r) at rest
-        | [] => (task asked (own tasks at) ([word] :: rest)) ->
+      run typed at (word:more) =  (rows filter (r => list contains (rw_words r) word)) ->
+        | (r:_) => run row (rw_does r) at more
+        | [] => (task asked (own tasks at) ([word] :: more)) ->
           | Some (t, left) => run own task t left
-          | Nothing => run named plugin at word rest
+          | Nothing => run named plugin at word more
 
 fn :: run row ((Maybe Project) [String] => Int) (Maybe Project) [String] => Int
-      run row does at rest =  does at rest
+      run row does at more =  does at more
 
 fn :: run named plugin (Maybe Project) String [String] => Int
-      run named plugin at word rest =  (plugin path word) ->
-        | Some path => run plugin at path rest
+      run named plugin at word more =  (plugin path word) ->
+        | Some path => run plugin at path more
         | Nothing => refused "Unknown command: '{word}'. Type 'help' or 'tasks' for available commands."
 
 -- A command that needs the project of the folder.

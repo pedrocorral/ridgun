@@ -9,9 +9,11 @@
 -- program writes its name. In the bodies of the clauses: a choice whose one line is
 -- `| otherwise => e` says nothing (the owner, 2026-12-05), and alternatives on the tuple of the
 -- parameters that can be the clauses of the function are written as its clauses (FR-COMP-038
--- Alternatives 12, the rule of front/meaning/alternatives).
+-- Alternatives 12, the rule of front/meaning/alternatives). S does not know which words are calls, so one rule reads N: how deep a
+-- call stands in others (FR-COMP-051).
 -- @implements FR-COMP-008
 -- @implements FR-COMP-038
+-- @implements FR-COMP-051
 -- ============================================================
 module :: strictness
 
@@ -22,12 +24,14 @@ import common.map
 import common.names
 import common.diag
 import common.compose
+import common.extremes
 import front.read.surface
 import front.meaning.alternatives
 import front.meaning.files
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.types
+import front.meaning.core
 import front.meaning.spelling
 import front.check.typed
 import front.check.wording
@@ -119,9 +123,12 @@ fn :: pipe target SExpr => [Int]
 fn :: clause alternatives (KeyMap Int String) String [SSlot] String SExpr SExpr => [Diag]
       clause alternatives marks src slots name lhs rhs =
         (tuple piped marks (unwrapped rhs)) ->
-          | Some (elems, arms) and list every arms (a => spread on (list len elems) a) => (lone names (clause params slots (lhs parts lhs) []), lone names elems) ->
-            | (Some params, Some names) => (alternative clause groups params names (arm shapes arms (list len elems) src)) -> (gs => as clauses fault gs rhs name)
-            | otherwise => []
+          | Some (elems, arms) and list every arms (a => spread on (list len elems) a) =>
+            (lone names (clause params slots (lhs parts lhs) []), lone names elems) ->
+              | (Some params, Some names) =>
+                own = alternative clause groups params names (arm shapes arms (list len elems) src)
+                own -> (gs => as clauses fault gs rhs name)
+              | otherwise => []
           | Some _ => []
           | Nothing => []
 
@@ -130,7 +137,10 @@ fn :: lone names [SExpr] => Maybe [String]
       lone names es =  all given (es map (e => param of e))
 
 fn :: as clauses fault (Maybe [ClauseGroup]) SExpr String => [Diag]
-      as clauses fault (Some _) rhs name =  [fault at (sx_at rhs) name ("strict mode: the alternatives of `" + name + "` take its parameters as they are: write them as clauses of the function, one clause for each pattern (FR-COMP-038)")]
+      as clauses fault (Some _) rhs name =
+        kept = "strict mode: the alternatives of `" + name + "` take its parameters as they are: "
+        write = "write them as clauses of the function, one clause for each pattern (FR-COMP-038)"
+        [fault at (sx_at rhs) name (kept + write)]
       as clauses fault Nothing _ _ =  []
 
 fn :: lhs parts SExpr => [SExpr]
@@ -239,7 +249,9 @@ fn :: fault at Span String String => Diag
 fn :: underscore diags [SSlot] String => [Diag]
       underscore diags [] _ =  []
       underscore diags ((SlotWord at w):ss) name =
-        | (first place of 95 w) != Nothing => [fault at at name ("strict mode: '_' is forbidden in fn/op declaration '" + name + "' (token '" + w + "'); use spaces instead")] :: (underscore diags ss name)
+        | (first place of 95 w) != Nothing =>
+          spaces = "strict mode: '_' is forbidden in fn/op declaration '" + name + "' (token '" + w + "'); use spaces instead"
+          [fault at at name spaces] :: (underscore diags ss name)
         | otherwise => underscore diags ss name
       underscore diags ((SlotNumber _ _):ss) name =  underscore diags ss name
       underscore diags ((SlotMark _ _):ss) name =  underscore diags ss name
@@ -251,9 +263,70 @@ fn :: underscore diags [SSlot] String => [Diag]
 -- the empty group, the type `()`; a tuple beside another type is a value of its own or an argument,
 -- in the first place as in any other.
 fn :: result diags [SType] String => [Diag]
-      result diags ((SType at (SGroupOf (_:_))):[]) name =  [fault at at name ("strict mode: the output of '" + name + "' is written in parentheses: write it without them (e.g. '=> Int Int', not '=> (Int Int)'; '=> Page Int', not '=> (Page Int)')")]
-      result diags ((SType at (STupleOf _)):[]) name =  [fault at at name ("strict mode: tuple output in '" + name + "' must use space-separated types (e.g. '=> Int Int'), not '(Int, Int)'")]
+      result diags ((SType at (SGroupOf (_:_))):[]) name =
+        group = "strict mode: the output of '" + name + "' is written in parentheses: "
+        [fault at at name (group + "write it without them (e.g. '=> Int Int', not '=> (Int Int)'; '=> Page Int', not '=> (Page Int)')")]
+      result diags ((SType at (STupleOf _)):[]) name =
+        tuple = "strict mode: tuple output in '" + name + "' must use space-separated types "
+        [fault at at name (tuple + "(e.g. '=> Int Int'), not '(Int, Int)'")]
       result diags _ _ =  []
+
+-- ── The depth of a call (FR-COMP-051) ──
+-- How many calls stand one inside another at a node, and what is said of the nodes under it and of it.
+type Nested = nst_calls: Int, nst_said: [Diag]
+
+-- What strict mode says of the calls of one function: a call with three calls one inside another in its operands is said, once for
+-- each line of calls, at the first that has them. `holder`: the function as a diagnostic says it.
+fn :: deep calls Rows String (NFn Int) => [Diag]
+      deep calls r holder f =  nst_said (built up (nfn_body f) (x => n kids x) (x under => nested at r holder (nfn_piped f) x under))
+
+fn :: nested at Rows String (KeyMap Int ()) (NExpr Int) [Nested] => Nested
+      nested at r holder piped x under =
+        below = zipped (n kids x) under
+        inner = below fold (most (k, n) => greater of most (calls inside r x piped k n)) 0
+        said = flat (under map (n => nst_said n))
+        | not (written call r x) => Nested inner said
+        | inner == 3 => Nested 4 (said :: [deep call (nx_at x) holder])
+        | otherwise => Nested (inner + 1) said
+
+-- The calls a part brings to the node over it: none from a value a pipe gives, from the body of a lambda, from a value in the
+-- braces of a text, or from what a node does before it gives its value.
+fn :: calls inside Rows (NExpr Int) (KeyMap Int ()) (NExpr Int) Nested => Int
+      calls inside r x piped k n =
+        | key map has piped (nx_id k) => 0
+        | list any (parts inside r x) (p => (nx_id p) == (nx_id k)) => nst_calls n
+        | otherwise => 0
+
+-- The parts of a node written inside it: those that give its value, else all of them.
+fn :: parts inside Rows (NExpr Int) => [NExpr Int]
+      parts inside _ (NExpr _ _ (NLambda _ _)) =  []
+      parts inside r x =  (value parts x) ->
+        | _ and shows value r x => []
+        | [] => n kids x
+        | ps => ps
+
+-- Whether a node is the text of a value written in the braces of a text.
+fn :: shows value Rows (NExpr Int) => Bool
+      shows value r (NExpr _ _ (NCall c _)) =  list any (callee syms c) (s => (form declared r TextOfValue) == (Some (Sym s)))
+      shows value _ _ =  False
+
+-- A name with its operands after it, or a value applied to operands. No call: a name alone, a constructor, an operator, a form of the
+-- grammar. Declarations that share a name are written alike.
+fn :: written call Rows (NExpr Int) => Bool
+      written call r (NExpr _ _ (NCall c (_:_))) =  list every (callee syms c) (s => called by name r (Sym s))
+      written call _ (NExpr _ _ (NApply _ (_:_))) =  True
+      written call _ _ =  False
+
+fn :: called by name Rows Sym => Bool
+      called by name r s =  (decl at r s) ->
+        | Some d => (decl_kind d) != IsCtor and not (attr_op (decl_attrs d))
+        | Nothing => False
+
+fn :: deep call Span String => Diag
+      deep call at holder =
+        deep = "strict mode: this call has three calls one inside another in its operands (FR-COMP-051): "
+        ways = "write it as a pipe (`value -> step -> call … _`), or give each value a `||` line under the call"
+        error at ErrSyntax at holder (deep + ways)
 
 -- ── A value a line drops (FR-COMP-040 point 3) ──
 -- A line of a block before its last one that acts and gives a value (not `()`), with no `-> ()`
@@ -287,11 +360,13 @@ fn :: dropped value Rows Facts (Type => String) String (Maybe Sym) TExpr => [Dia
         | (tx_ty l) == TTuple [] => []
         | left freely r l => []
         | told ctors r (tx_ty l) != [] => []
-        | list any (t sites l (e => acts here r t e)) (b => b) => [error at ErrType (tx_at l) holder "strict mode: {line said r k l} drops the value it gives ({said (tx_ty l)}): write `-> ()` after the call to say so"]
+        | any site l (e => acts here r t e) =>
+          drops = "strict mode: {line said r k l} drops the value it gives ({said (tx_ty l)}): "
+          [error at ErrType (tx_at l) holder (drops + "write `-> ()` after the call to say so")]
         | otherwise => []
 
--- The functions of the files that no library brought.
-fn :: own functions [Loaded] [TFn] => [TFn]
-      own functions files all =
+-- The functions of the files that no library brought, each found by the place of its body.
+fn :: own functions [Loaded] [A] (A => Span) => [A]
+      own functions files all at =
         numbers = (own files files) fold (m l => key map put m (file number (loaded_file l)) ()) MapEmpty
-        all filter (f => key map has numbers (file number (span_file (tx_at (tfn_body f)))))
+        all filter (f => (file number (span_file (at f))) -> key map has numbers _)

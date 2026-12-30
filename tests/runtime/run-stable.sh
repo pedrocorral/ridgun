@@ -80,6 +80,14 @@ else
   bad "stable run after a change did not build again"; cat run2.txt
 fi
 
+# neighbours (E1120): a source written while the build runs is not in what was built, so the next run builds again
+mkdir -p "$tmp/slow"
+printf '#!/bin/sh\n"%s" "$@"; s=$?\n[ "$1" = build ] && [ -f %s/slow/once ] && { rm %s/slow/once; echo "-- while it runs" >> %s/demo/src/main/ridgun/demo/main.ridgun; }\nexit $s\n' "$(command -v ridgunc)" "$tmp" "$tmp" "$tmp" > "$tmp/slow/ridgunc"
+chmod +x "$tmp/slow/ridgunc"; : > "$tmp/slow/once"; echo "-- another" >> src/main/ridgun/demo/main.ridgun
+RIDGUNC="$tmp/slow/ridgunc" PATH="$tmp/slow:$PATH" timeout 300 stable build > slow.txt 2>&1
+timeout 300 stable run 2>&1 | plain > run3.txt
+if [ ! -f "$tmp/slow/once" ] && grep -q "Building native executable" run3.txt; then ok "a source written while a build runs is built by the next run"; else bad "a source written while a build ran was taken for built"; cat slow.txt run3.txt; fi
+
 # errors: a source two folders down with a type error is seen by `stable check`
 mkdir -p src/main/ridgun/a
 printf 'fn :: near bad Int => Int\n      near bad n =  n + "x"\n' > src/main/ridgun/a/near.ridgun
@@ -255,6 +263,9 @@ if [ "$(grep -c 'gadget' build.ridgun)" -eq 1 ]; then ok "stable add of a packag
 printf '\nfn :: task say hello => String\n      task say hello =  "echo said"\n' >> build.ridgun
 timeout 120 stable say hello there 2>&1 | plain > say.txt
 if grep -q "said there" say.txt; then ok "a task of two words takes the words after its name"; else bad "a task of two words did not take the words after its name"; cat say.txt; fi
+# boundaries (E1121): a word typed after a task is one word, whatever is in it
+timeout 120 stable say hello 'a  b; echo two' '$HOME' 2>&1 | plain > say2.txt
+if grep -qxF 'said a  b; echo two $HOME' say2.txt; then ok "a word after a task reaches it as it was typed"; else bad "a word after a task was read by the shell"; cat say2.txt; fi
 
 # E33 (FR-TOOL-007, ADR-0038): stable reads a build file through `ridgunc values`, the parser of the
 # compiler, and never by its lines. Up to 1.1.44 it took the line that started with a name for its
@@ -364,7 +375,7 @@ idem :: binomial Int Int => Int
 
 fn :: total [Int] => Int
       total xs    =
-        xs -> map (x => x * 2) -> sum
+        xs -> map (x => x * 2) -> list len
 EOF
 cat > fmt.want <<'EOF'
 arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
@@ -375,16 +386,60 @@ idem :: binomial Int Int => Int
         binomial n   k   =
           | k == 0 => 1
           | k == n => 1
-          | otherwise => (binomial (n - 1) (k - 1)) + (binomial (n - 1) k)
+          | otherwise => binomial (n - 1) (k - 1) + binomial (n - 1) k
 
 fn :: total [Int] => Int
       total xs    =
-        xs -> map (x => x * 2) -> sum
+        xs -> map (x => x * 2) -> list len
 EOF
 timeout 120 stable format fmt.ridgun > fmt1.txt 2>&1; rc1=$?
 cp fmt.want fmt2.ridgun
 timeout 120 stable format fmt2.ridgun > fmt2.txt 2>&1; rc2=$?
 if cmp -s fmt.ridgun fmt.want && cmp -s fmt2.ridgun fmt.want && [ "$rc1" -eq 0 ] && [ "$rc2" -eq 0 ] && grep -q 'already formatted' fmt2.txt; then ok "stable format writes the print of S, and a second run changes nothing"; else bad "stable format: status $rc1 and $rc2: $(diff fmt.want fmt.ridgun | tr '\n' ' ')"; fi
+
+# result: pairs of parentheses that change nothing go (FR-TOOL-001 AC6): the file still passes the strict check, the program built
+# from it is byte for byte the one built before, and a second run changes nothing. The pairs that group what the order of the
+# operators does not, or an operand of a call, stay, and those in the types of a signature or of a `type` line are not touched; a file
+# with a name that does not resolve keeps every pair.
+mkdir "$tmp/pairs"; cd "$tmp/pairs" || exit 1
+cat > pairs.ridgun <<'EOF'
+fn :: area Int Int => Int
+      area w h =  ((w) * (h)) + (2 * (w + h))
+
+type Box = Box (Int)
+
+fn :: far (Int) => Bool
+      far n =  (n > 10) and (not (n == 20))
+
+fn :: main => ()
+      main =
+        ns = [1, 2, 3] -> map (n => (area (n) (n + 1)))
+        echo "{(area 2 3)} {(list len ns)} {far 11}"
+EOF
+cat > pairs.want <<'EOF'
+fn :: area Int Int => Int
+      area w   h   =  w * h + 2 * (w + h)
+
+type Box = Box (Int)
+
+fn :: far (Int) => Bool
+      far n     =  n > 10 and not n == 20
+
+fn :: main => ()
+      main =
+        ns = [1, 2, 3] -> map (n => area n (n + 1))
+        echo "{area 2 3} {list len ns} {far 11}"
+EOF
+sed 's/far 11/fur 11/' pairs.ridgun > lost.ridgun
+timeout 120 ridgunc build pairs.ridgun -o before --strict --quiet > pairs0.txt 2>&1; rc0=$?
+timeout 120 ridgunc format pairs.ridgun > pairs1.txt 2>&1; rc1=$?
+cp pairs.ridgun pairs.once
+timeout 120 ridgunc format pairs.ridgun > pairs2.txt 2>&1; rc2=$?
+timeout 120 ridgunc build pairs.ridgun -o after --strict --quiet > pairs3.txt 2>&1; rc3=$?
+timeout 120 ridgunc format lost.ridgun > pairs4.txt 2>&1; rc4=$?
+if [ "$rc0$rc1$rc2$rc3$rc4" = 00000 ] && cmp -s pairs.once pairs.want && cmp -s pairs.once pairs.ridgun && cmp -s before after; then ok "stable format leaves out the parentheses that change nothing, and the program is the same bytes"; else bad "parentheses that change nothing: status $rc0 $rc1 $rc2 $rc3 $rc4: $(diff pairs.want pairs.once | tr '\n' ' ')$(cat pairs0.txt pairs3.txt)"; fi
+if grep -qF '((w) * (h)) + (2 * (w + h))' lost.ridgun; then ok "a file with a name that does not resolve keeps its parentheses"; else bad "a file that does not resolve lost parentheses: $(cat lost.ridgun)"; fi
+cd "$tmp/other" || exit 1
 
 # neighbours: a line right of the clause heads is in a body even when it starts like a head
 # (FINDINGS E26); a text whose braces hold a text with an escaped quote (FR-COMP-039) ends where the

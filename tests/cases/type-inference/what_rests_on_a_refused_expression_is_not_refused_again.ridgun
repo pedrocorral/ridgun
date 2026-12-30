@@ -1,0 +1,12 @@
+-- @tests TS-COMP-042
+-- aspect: errors, neighbours
+-- case: a list read at two numbers is refused, and an element is read of what it would give: the one error said is that of the list, for what it gives has no type to be wrong about
+-- source: FR-COMP-041; FINDINGS E1124; up to 1.1.69.0 the element was refused too
+-- expect-build-error: 11:13 in function 'main': a list is read at one number
+-- expect-errors: 1
+
+fn :: main => ()
+      main =
+        xs = [1, 2]
+        a = xs[0, 1]
+        echo a[0]

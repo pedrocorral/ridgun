@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-039]
 status: automated
 automated_in:
+  - tests/cases/strings/an_escape_before_a_character_of_several_bytes_is_that_character.ridgun
   - tests/cases/strings/a_text_inside_the_braces_of_a_text_is_read_as_a_text.ridgun
 ---
 # TS-COMP-039 — The code in the braces of a text may hold texts of its own

@@ -32,4 +32,4 @@ fn :: build str Int String => String
 fn :: main => ()
       main =
         src = build str 20000 ""
-        echo (int to str (count toks (loop at src 0 (str len src) []) 0))
+        echo ((count toks (loop at src 0 (str len src) []) 0) -> int to str _)

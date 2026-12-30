@@ -1,0 +1,10 @@
+-- @tests TS-COMP-016
+-- aspect: errors, targets
+-- case: `char from code` of a number below 0 stops the run with the number; one over 10FFFF does the same
+-- source: ASSUMPTIONS A240; FINDINGS E1132
+-- expect-exit: 1
+-- expect-output:
+--   runtime error: char from code: -1 is the number of no character
+
+fn :: main => ()
+      main =  echo (str len (char from code (0 - (str to int "1"))))

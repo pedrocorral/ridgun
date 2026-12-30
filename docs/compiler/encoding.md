@@ -19,12 +19,12 @@ Stage 10 with no tool (FR-COMP-043): the object of a program, and its text, from
 | `code held` | 87 | The code of a program: its functions in their order, then the start the runtime calls, which calls `m`. |
 | `program object` | 94 | The object of a program: its code and its pool as data, with the name of each function and of each entry of the pool. What could not be written is said, and then there is none. Here the names become texts, as an object holds them. |
 | `code appended` | 107 | A function after those before it, at the start of a line of code: the bytes between are `filler`, but the words of marks of the code of a function value, which end where its code starts, the first last. |
-| `data appended` | 118 | An entry of the pool: its words (an address is eight zero bytes and a reference of 64 bits), then its bytes, at a multiple of 8. |
-| `word bytes of` | 128 | — |
-| `word ref of` | 133 | — |
-| `symbol at place` | 139 | A name of a section at its place. |
-| `RelocsMade` | 144 | The addresses of an object made so far: the number of each name they refer to, by its text; the text of each, by its number; how many names there are; the addresses. |
-| `reloc added` | 147 | A reference of a section to a name, after those before it. A name asked before keeps its number, and its text is not held again. |
-| `reloc to` | 156 | — |
-| `items shown` | 162 | A function: its symbol, then its instructions, a label on a line of its own. |
-| `code item text` | 167 | — |
+| `data appended` | 120 | An entry of the pool: its words (an address is eight zero bytes and a reference of 64 bits), then its bytes, at a multiple of 8. |
+| `word bytes of` | 132 | — |
+| `word ref of` | 137 | — |
+| `symbol at place` | 143 | A name of a section at its place. |
+| `RelocsMade` | 148 | The addresses of an object made so far: the number of each name they refer to, by its text; the text of each, by its number; how many names there are; the addresses. |
+| `reloc added` | 151 | A reference of a section to a name, after those before it. A name asked before keeps its number, and its text is not held again. |
+| `reloc to` | 160 | — |
+| `items shown` | 166 | A function: its symbol, then its instructions, a label on a line of its own. |
+| `code item text` | 171 | — |

@@ -43,10 +43,12 @@ fn :: range shape MFn => Maybe RangeShape
       range shape f =  (lines before (mfn_body f) []) ->
         | (before, Switch t cases other) => (before filter (l => (Var (line_place l)) == t), truth arms cases other) ->
           | ((l:_), Some arms) and list every before (b => works out b) => (line_rhs l, arm staying (mfn_name f) arms) ->
-            | (Prim (RowOp k _) ((Var c):end:[]), Some ((on, go), stop)) and goes under (row scalar k) on and counter param f c and moves by one f c => (region counted (round viewed f c) before end, same atom (round viewed f c) end) ->
-              | (Some rs, _) => Some (RangeShape c end (Some rs) before stop go t (not on))
-              | (Nothing, True) => Some (RangeShape c end Nothing before stop go t (not on))
-              | (Nothing, False) => Nothing
+            | (Prim (RowOp k _) ((Var c):end:[]), Some ((on, go), leave)) and goes under (row scalar k) on and counter param f c and moves by one f c =>
+              seen = round viewed f c
+              (region counted seen before end, same atom seen end) ->
+                | (Some rs, _) => Some (RangeShape c end (Some rs) before leave go t (not on))
+                | (Nothing, True) => Some (RangeShape c end Nothing before leave go t (not on))
+                | (Nothing, False) => Nothing
             | otherwise => Nothing
           | otherwise => Nothing
         | otherwise => Nothing
@@ -54,8 +56,8 @@ fn :: range shape MFn => Maybe RangeShape
 -- Of two arms the one that calls the round, with its truth and read, and the other; nothing when both do, or none.
 fn :: arm staying MName [(Bool, MBody)] => Maybe ((Bool, ArmRead), MBody)
       arm staying me arms =  (arms map (xb => (xb, arm read me (second of pair xb)))) ->
-        | (((on, _), Some a):((_, stop), Nothing):[]) => Some ((on, a), stop)
-        | (((_, stop), Nothing):((on, _), Some a):[]) => Some ((on, a), stop)
+        | (((on, _), Some a):((_, leave), Nothing):[]) => Some ((on, a), leave)
+        | (((_, leave), Nothing):((on, _), Some a):[]) => Some ((on, a), leave)
         | otherwise => Nothing
 
 -- The region of those made before the test whose places the number `end` counts: the count read of it (`places asked`), or the number of rows a region
@@ -76,7 +78,7 @@ fn :: places asked MRhs => [MPlace]
 
 -- Whether a region says that the rows it goes along are as many as a.
 fn :: rows as many RegionSeen MAtom => Bool
-      rows as many rs a =  list any (maybe list (rows of form (rs_ways rs) (rs_parts rs))) (said => (rsd_count said) == a)
+      rows as many rs a =  (maybe list (rows of form (rs_ways rs) (rs_parts rs))) -> list any _ (said => (rsd_count said) == a)
 
 -- Whether a comparison of this truth says that the first number is under the second.
 fn :: goes under (Maybe ScalarOp) Bool => Bool
@@ -126,9 +128,12 @@ fn :: region staying RoundView TurnLine => [(MPlace, RegionSeen)]
 
 -- The work at a place as scalar steps and one loop on regions, for a loop along so many axes, when it is that, writes and ends in the round again.
 fn :: steps read MFn MPlace Int PlaceWork (KeyMap MPlace RegionSeen) => Maybe Scalars
-      steps read f c along pw regions =  (scalar part (Scalars [] (words given f c) ((round viewed f c) with rv_regions = regions, rv_along = along) [] [] [] MapEmpty []) (lines body (pwk_lines pw) (pwk_tail pw))) ->
-        | Some (sc, EndsSelf, _) and (sc_writes sc) != [] => Some sc
-        | otherwise => Nothing
+      steps read f c along pw regions =
+        seen = (round viewed f c) with rv_regions = regions, rv_along = along
+        begun = Scalars [] (words given f c) seen [] [] [] MapEmpty []
+        (scalar part begun (lines body (pwk_lines pw) (pwk_tail pw))) ->
+          | Some (sc, EndsSelf, _) and (sc_writes sc) != [] => Some sc
+          | otherwise => Nothing
 
 -- For each count the product of those after it, the first first, and that of all: the statements and the next number of a place.
 fn :: products inward PlaceNames Int [MAtom] => [TurnLine] Int [MAtom] MAtom

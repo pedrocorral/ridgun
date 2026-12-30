@@ -12,6 +12,7 @@ module :: locals
 import common.id
 import common.map
 import common.compose
+import common.names
 import common.span
 import front.meaning.core
 import front.read.surface
@@ -91,11 +92,13 @@ fn :: answers before (Choice A) [A] => [A]
 
 -- The locals with a word bound at a place (the start of the word that binds it).
 fn :: bind local Locals String Int => Locals
-      bind local ls w place =  ls with locals_by = text map put (locals_by ls) w (Sure (Some (Local place))), locals_here = key map put (locals_here ls) place ()
+      bind local ls w place =
+        words = text map put (locals_by ls) w (Sure (Some (Local place)))
+        ls with locals_by = words, locals_here = key map put (locals_here ls) place ()
 
 -- The same, for a local bound with `mut`.
 fn :: bind mutable Locals String Int => Locals
-      bind mutable ls w place =  ls with locals_by = text map put (locals_by ls) w (Sure (Some (Local place))), locals_mut = key map put (locals_mut ls) place (), locals_here = key map put (locals_here ls) place ()
+      bind mutable ls w place =  (bind local ls w place) with locals_mut = key map put (locals_mut ls) place ()
 
 -- The locals as a block begins: all still seen, none bound in its scope yet.
 fn :: block start Locals => Locals
@@ -179,7 +182,7 @@ fn :: after lettered Locals String String Int (Choice Giving) => Locals
       after lettered ls h full place g =
         l = Local place
         headed = local put (here put ls place) h (either HoldsTensor [l] (Sure (Some l)) (word reads ls h))
-        local put headed full (either HoldsTensor [l] (Sure Nothing) (given reads l g (word reads ls full)))
+        (either HoldsTensor [l] (Sure Nothing) (given reads l g (word reads ls full))) -> local put headed full _
 
 -- What the word reads after the statement: its new local, or, where that holds nothing, what the word
 -- read before; not asked of a statement that names its value in every answer.
@@ -188,28 +191,36 @@ fn :: given reads Local (Choice Giving) (Choice (Maybe Local)) => Choice (Maybe 
         | list every (each answer g) (k => gives name k) => Sure (Some l)
         | otherwise => either HoldsNothing [l] before (Sure (Some l))
 
+-- The locals the lines after `w = …` see. A value that is sure to set a local or to write the elements of a tensor binds no name.
+fn :: given names below Locals String Int (Choice Giving) => Locals
+      given names below ls w place g =  (g, word letters w) ->
+        | (Sure (GivesValue _), _) => ls
+        | (Sure GivesElements, _) => ls
+        | (_, Some (h, _)) => after lettered ls h w place g
+        | (_, Nothing) => after given ls w place g
+
 fn :: here put Locals Int => Locals
       here put ls place =  ls with locals_here = key map put (locals_here ls) place ()
 
 -- The node of a choice, with the meaning each answer has.
-fn :: node by types Span (Choice A) (A => Meaning) => NExpr
+fn :: node by types Span (Choice A) (A => (Meaning Given)) => NExpr Given
       node by types _ (Sure k) f =  mg_node (f k)
-      node by types at (IfHeld h ls a b) f =  NExpr at 0 (NByType h ls (meaning by types at a f) (meaning by types at b f))
+      node by types at (IfHeld h ls a b) f =  fresh node at (NByType h ls (meaning by types at a f) (meaning by types at b f))
 
-fn :: meaning by types Span (Choice A) (A => Meaning) => Meaning
+fn :: meaning by types Span (Choice A) (A => (Meaning Given)) => Meaning Given
       meaning by types _ (Sure k) f =  f k
       meaning by types at (IfHeld h ls a b) f =  Meaning (node by types at (IfHeld h ls a b) f) []
 
 -- What the answers say of the word, before the statements after it; nothing is written when none says
 -- anything, or there is one answer, whose statement said it.
-fn :: said by types Span (Choice Giving) (Giving => Maybe Meaning) NExpr => NExpr
+fn :: said by types Span (Choice Giving) (Giving => Maybe (Meaning Given)) (NExpr Given) => NExpr Given
       said by types at g f rest =  (g) ->
-        | IfHeld _ _ _ _ and list any (each answer g) (k => is given (f k)) => NExpr at 0 (NThen (node by types at g (k => some meaning (f k) at)) rest)
+        | IfHeld _ _ _ _ and list any (each answer g) (k => is given (f k)) => fresh node at (NThen (node by types at g (k => some meaning (f k) at)) rest)
         | otherwise => rest
 
-fn :: some meaning (Maybe Meaning) Span => Meaning
+fn :: some meaning (Maybe (Meaning Given)) Span => Meaning Given
       some meaning (Some m) _ =  m
-      some meaning Nothing at =  Meaning (NExpr at 0 (NTuple [])) []
+      some meaning Nothing at =  Meaning (fresh node at (NTuple [])) []
 
 -- A word, or a variable letter a pattern bound (A102), that may name a local.
 fn :: local word SExpr Locals => Maybe String

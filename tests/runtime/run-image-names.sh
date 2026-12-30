@@ -3,8 +3,9 @@
 # aspect: result, neighbours
 # The names of a program in its file, for a tool that measures it or shows its state (`nm`, `perf report`): a program by each generator of
 # machine code for x86-64.
-#   result:     every function and every datum the object of the runtime names is in the file under its name, with its kind and its bytes; the
-#               functions of the program are there; from the first function to the last no byte of the code is outside one, but fewer than 128
+#   result:     every function and every datum of the runtime the program reaches is in the file under its name, with the kind and the bytes the
+#               object of the runtime gives it; what it does not reach is not there (07, a program holds the sections it reaches): this one
+#               starts no program and makes no folder; the functions of the program are there; from the first function to the last no byte of the code is outside one, but fewer than 128
 #               between two (the start of a line of the cache, and the words of marks before the code of a function value); each name lies in
 #               its section.
 #   neighbours: no part the system loads reaches the names, and the program without them ends the same.
@@ -38,9 +39,16 @@ for target in x86_64-linux x86_64-elf; do
   if ! RIDGUN_NO_CACHE=1 timeout 120 "$ridgunc" build "$tmp/p.ridgun" --target "$target" -o "$tmp/p" --quiet > "$tmp/told" 2>&1; then fault "$target: not built"; cat "$tmp/told"; continue; fi
   said=$("$tmp/p" one)
   named "$tmp/p" > "$tmp/names"
-  comm -23 "$tmp/runtime.names" "$tmp/names" > "$tmp/lost"
-  echo "$target: $(wc -l < "$tmp/names") names with bytes, $(wc -l < "$tmp/runtime.names") of them of the runtime, $(grep -c '^rg_p_' "$tmp/names") functions of the program"
-  [ -s "$tmp/lost" ] && { fault "$target: $(wc -l < "$tmp/lost") names of the runtime are not in the program as it has them:"; cat "$tmp/lost"; }
+  # Of the names of the file, those the runtime has too, and of these the ones it has otherwise.
+  awk 'NR == FNR { of[$1] = 1; next } $1 in of' "$tmp/runtime.names" "$tmp/names" > "$tmp/held"
+  comm -13 "$tmp/runtime.names" "$tmp/held" > "$tmp/other"
+  echo "$target: $(wc -l < "$tmp/names") names with bytes, $(wc -l < "$tmp/held") of the $(wc -l < "$tmp/runtime.names") of the runtime, $(grep -c '^rg_p_' "$tmp/names") functions of the program"
+  [ -s "$tmp/other" ] && { fault "$target: $(wc -l < "$tmp/other") names of the runtime are in the program with another kind or other bytes:"; cat "$tmp/other"; }
+  grep -q "^_start " "$tmp/names" || fault "$target: the start of the program has no name in its file"
+  for name in rg_sys_execve rg_sys_mkdir; do
+    grep -q "^$name " "$tmp/runtime.names" || fault "the runtime has no $name: name here another function this program does not use"
+    grep -q "^$name " "$tmp/names" && fault "$target: the program holds $name, which nothing in it reaches"
+  done
   [ "$(grep -c '^rg_p_' "$tmp/names")" -ge 1 ] || fault "$target: no function of the program is named"
   # The section of the code, then every function by its address: `from` is where the code named so far ends.
   readelf -SW "$tmp/p" | sed 's/^ *\[ *//; s/\]//' > "$tmp/sections"

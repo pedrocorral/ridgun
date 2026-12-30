@@ -460,13 +460,32 @@ fn :: text met (KeyMap String (), [String]) String => (KeyMap String ()) [String
 fn :: numbers once [Int] => [Int]
       numbers once ls =  once by ls (l => l) (l => l)
 
--- The slots of one set put into another.
+-- ── Sets of numbers ──
+fn :: numbers set [Int] => KeyMap Int ()
+      numbers set ks =  ks fold (m k => key map put m k ()) MapEmpty
+
+-- The numbers of one set put into another.
 fn :: added onto (KeyMap Int ()) (KeyMap Int ()) => KeyMap Int ()
       added onto base more =  (key map pairs more) fold (acc kv => key map put acc (first of pair kv) ()) base
 
--- The slots of a set that another holds too.
+-- The numbers of a set that another holds too.
 fn :: both set (KeyMap Int ()) (KeyMap Int ()) => KeyMap Int ()
-      both set a b =  ((key map pairs a) filter (kv => key map has b (first of pair kv))) fold (acc kv => key map put acc (first of pair kv) ()) MapEmpty
+      both set a b =  set of kept a (k => key map has b k)
+
+-- Those of a set that `keep` holds of.
+fn :: set of kept (KeyMap Int ()) (Int => Bool) => KeyMap Int ()
+      set of kept a keep =
+        kept = (key map pairs a) filter (kv => keep (first of pair kv))
+        kept fold (m kv => key map put m (first of pair kv) ()) MapEmpty
+
+-- Whether every number of one is in the other.
+fn :: set inside (KeyMap Int ()) (KeyMap Int ()) => Bool
+      set inside a b =  list every (key map pairs a) (kv => key map has b (first of pair kv))
+
+fn :: set empty (KeyMap Int ()) => Bool
+      set empty a =  a ->
+        | MapEmpty => True
+        | MapNode _ _ _ _ _ => False
 
 -- The list a table has at a number; the empty one where it has none.
 fn :: key map list (KeyMap Int [V]) Int => [V]

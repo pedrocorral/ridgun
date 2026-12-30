@@ -60,7 +60,8 @@ fn :: changes any FlowKinds => Bool
 
 fn :: flows settled FlowKinds CallGraph Int => Flows
       flows settled ks g n =
-        by = settle over (components n (edges read n (k => calls of g k))) MapEmpty with (k t => flow put ks g k t) by (t nodes => component flow g t nodes)
+        edges = edges read n (k => calls of g k)
+        by = settle over (components n edges) edges MapEmpty with (k t => flow put ks g k t) by (t nodes => component flow g t nodes)
         Flows by (list any (key map pairs by) (kf => list any (fw_keeps (second of pair kf)) (x => x == CapturedHere or x == MakesOne)))
 
 fn :: flow kinds Rows Signed => FlowKinds
@@ -105,7 +106,7 @@ fn :: flow put FlowKinds CallGraph Int (KeyMap Int Flow) => KeyMap Int Flow
       flow put ks g k t =  (key map find (cg_fns g) k) ->
         | Some f =>
           s = tfn_sym f
-          key map put t (sym number s) (flow joined (settled flow t s) (function flow (flow env ks t f)))
+          (flow joined (settled flow t s) (function flow (flow env ks t f))) -> key map put t (sym number s) _
         | Nothing => t
 
 fn :: function flow FlowEnv => Flow
@@ -129,7 +130,9 @@ fn :: flow env FlowKinds (KeyMap Int Flow) TFn => FlowEnv
       flow env ks t f =
         nodes = t sites (tfn_body f) (e => [e])
         argued = nodes fold (acc e => argued put acc e) MapEmpty
-        params = (with places (tfn_params f)) fold (acc jl => local flowing acc (local number (place item jl)) [FromParam (place index jl) False False]) (FlowEnv ks t f MapEmpty argued)
+        begun = FlowEnv ks t f MapEmpty argued
+        one = (acc j l => local flowing acc (local number l) [FromParam j False False])
+        params = (with places (tfn_params f)) fold (acc jl => one acc (place index jl) (place item jl)) begun
         params until stable (x => nodes fold (acc e => node flowing acc e) x) by locals size
 
 fn :: locals size FlowEnv => Int
@@ -166,7 +169,9 @@ fn :: node flowing FlowEnv TExpr => FlowEnv
         | TELet p v _ => pattern flowing env p (sources of env v)
         | TELetMut (Local l) v _ => local flowing env l (sources of env v)
         | TESet (Local l) v => local flowing env l (sources of env v)
-        | TEMatch es arms => (flat (arms map (a => tarm_ways a))) fold (acc ps => (zipped ps es) fold (in pv => pattern flowing in (first of pair pv) (sources of in (second of pair pv))) acc) env
+        | TEMatch es arms =>
+          pairs = flat ((flat (arms map (a => tarm_ways a))) map (ps => zipped ps es))
+          pairs fold (in pv => pattern flowing in (first of pair pv) (sources of in (second of pair pv))) env
         | TEPar binds _ => binds fold (acc b => pattern flowing acc (tbind_pat b) (sources of acc (tbind_value b))) env
         | TECall _ _ args => arguments flowing env args
         | TEApply _ args => arguments flowing env args
@@ -191,7 +196,7 @@ fn :: given to FlowEnv [TExpr] Int => [HeldFrom]
 fn :: anything given FlowEnv => [HeldFrom]
       anything given env =
         f = fe_fn env
-        held = (with places (tfn_params f)) filter (jl => may carry (fe_kinds env) (local type of f (local number (place item jl))))
+        held = (with places (tfn_params f)) filter (jl => (local type of f (local number (place item jl))) -> may carry (fe_kinds env) _)
         [KeptAside] :: (held map (jl => FromParam (place index jl) False False))
 
 -- ── What a value may hold ──
@@ -216,7 +221,8 @@ fn :: kind sources FlowEnv TExpr => [HeldFrom]
         | TEPar _ rest => sources of env rest
         | TEMatch _ arms => sources over arms (a => sources of env (tarm_result a))
         | TERead x _ _ => sources joined [KeptAside] (sources joined (sources of env x) (held as param env e))
-        | TEFieldOf x fl and attr_mut (decl attrs (fk_rows (fe_kinds env)) fl) => sources joined [KeptAside] (sources joined (sources of env x) (held as param env e))
+        | TEFieldOf x fl and ((decl attrs (fk_rows (fe_kinds env)) fl) -> attr_mut _) =>
+          sources joined [KeptAside] (sources joined (sources of env x) (held as param env e))
         | otherwise => sources over (t kids e) (x => sources of env x)
 
 -- A value of a type that is a parameter, read where names are not followed, came from a parameter
@@ -346,7 +352,9 @@ fn :: handed arguments FlowEnv Sym [TExpr] => [TExpr]
 -- A row that takes a function calls it with what its other arguments hold, and with what it gave
 -- before: kept aside when the function is not written there, where its parameters are given them.
 fn :: row keeps FlowEnv [TExpr] => [HeldFrom]
-      row keeps env args =  sources over ((with places args) filter (ja => is unseen function (place item ja))) (ja => sources joined (given to env args (place index ja)) (call sources env (place item ja)))
+      row keeps env args =
+        unseen = (with places args) filter (ja => is unseen function (place item ja))
+        sources over unseen (ja => sources joined (given to env args (place index ja)) (call sources env (place item ja)))
 
 fn :: is unseen function TExpr => Bool
       is unseen function a =  (tx_ty a, tx_is a) ->

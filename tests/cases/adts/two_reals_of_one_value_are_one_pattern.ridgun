@@ -1,0 +1,13 @@
+-- @tests TS-COMP-009
+-- aspect: errors
+-- case: two clauses with the patterns 1.0 and 1.00 have one value, written in two ways: the second is never reached, and the program is refused as with 1 and 1
+-- source: FINDINGS E1125; up to 1.1.69.0 it built
+-- expect-build-error: is never reached
+
+fn :: name Real => String
+      name 1.0 =  "one"
+      name 1.00 =  "one again"
+      name _ =  "another"
+
+fn :: main => ()
+      main =  echo (name 1.0)

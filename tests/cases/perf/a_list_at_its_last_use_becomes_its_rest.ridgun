@@ -69,7 +69,7 @@ fn :: skipped Bag => Bag
 
 fn :: rounds Int Int => Int
       rounds 0 acc =  acc
-      rounds k acc =  rounds (k - 1) (acc + (total (upto 1000 []) 0) + (total (turned (upto 1000 []) []) 0) - 1000 + (list len (upto 1000 [])))
+      rounds k acc =  (acc + (total (upto 1000 []) 0) + (total (turned (upto 1000 []) []) 0) - 1000 + (list len (upto 1000 []))) -> rounds (k - 1) _
 
 fn :: words [Int] => String
       words xs =  str join (xs map (x => "{x}")) " "

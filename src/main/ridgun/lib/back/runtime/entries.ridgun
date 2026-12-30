@@ -242,7 +242,12 @@ fn :: holder written MElem => OperandHolder
 
 -- The entries of the table that are not one for each kind of element, in the order of their numbers.
 fn :: plain layout calls => [LayoutCall]
-      plain layout calls =  [NewBlock, IncValue, DecValue, FreeBlock, NewList, RestOfList, StopRun, TensorSized, CpuWord, TensorLike, ElementWord, ElementValue, ShapesDiffer, IndexOutside, TensorOfList, TensorShaped, RegionNew, RegionLike, RegionStacked, RegionRead, RegionWrite, RestTaken, ItemBefore, ItemAfter, IncNumber, DecNumber, BoxNumber, TensorOfValues, ListOwned, ListEnded, EndValue, EndBlock]
+      plain layout calls =
+        values = [NewBlock, IncValue, DecValue, FreeBlock, NewList, RestOfList, StopRun]
+        tensors = [TensorSized, CpuWord, TensorLike, ElementWord, ElementValue, ShapesDiffer, IndexOutside, TensorOfList, TensorShaped]
+        regions = [RegionNew, RegionLike, RegionStacked, RegionRead, RegionWrite]
+        numbers = [RestTaken, ItemBefore, ItemAfter, IncNumber, DecNumber, BoxNumber]
+        values :: tensors :: regions :: numbers :: [TensorOfValues, ListOwned, ListEnded, EndValue, EndBlock]
 
 -- The entries of a kind of element, in the order of their numbers.
 fn :: elem calls MElem => [LayoutCall]
@@ -254,7 +259,9 @@ fn :: layout calls => [LayoutCall]
 
 -- The kinds of the elements of a tensor (M's `MElem`).
 fn :: element kinds => [MElem]
-      element kinds =  [ElemWord 1 False, ElemWord 1 True, ElemWord 2 False, ElemWord 2 True, ElemWord 4 False, ElemWord 4 True, ElemWord 8 False, ElemWord 8 True, ElemReal, ElemCounted Nothing]
+      element kinds =
+        narrow = [ElemWord 1 False, ElemWord 1 True, ElemWord 2 False, ElemWord 2 True]
+        narrow :: [ElemWord 4 False, ElemWord 4 True, ElemWord 8 False, ElemWord 8 True, ElemReal, ElemCounted Nothing]
 
 -- A value at its width is written inline for the kinds of whole numbers, where it is held in a word: the entry stands beside.
 fn :: after width MElem => AfterCall
@@ -283,7 +290,9 @@ fn :: own rows => KeyMap Int EntryRow
       own rows =  own calls fold (acc c => own row acc (own call row c)) MapEmpty
 
 fn :: own row (KeyMap Int EntryRow) OwnRow => KeyMap Int EntryRow
-      own row acc r =  key map put acc (own base + (own_number r)) (EntryRow (own_spelling r) (all shared (own_takes r)) ((own_takes r) == Nothing) (Some EntryWord) LeavesChanged)
+      own row acc r =
+        row = EntryRow (own_spelling r) (all shared (own_takes r)) ((own_takes r) == Nothing) (Some EntryWord) LeavesChanged
+        key map put acc (own base + (own_number r)) row
 
 -- k operands, or one tuple when the number is not fixed: a call the compiler makes itself may keep or give back what it is given, as
 -- stage 8 takes it (`runtime held`).
@@ -300,7 +309,7 @@ fn :: runtime entries Rows Signed => Entries
 
 -- A table of the rows given, with the symbol of each.
 fn :: table of rows (KeyMap Int EntryRow) => Entries
-      table of rows rs =  Entries rs ((key map pairs rs) fold (acc ke => key map put acc (place index ke) (entry symbol (entry_name (place item ke)))) MapEmpty)
+      table of rows rs =  Entries rs ((key map pairs rs) fold (acc ke => (entry symbol (entry_name (place item ke))) -> key map put acc (place index ke) _) MapEmpty)
 
 -- A declaration whose body is a row of the registry gives that row its entry: its name, a word for
 -- each parameter and one for the rest.
@@ -337,7 +346,8 @@ fn :: row holders Int Int => [OperandHolder]
         takes, more = (registry row k) ->
           | Some b => (template takes (bi_template b), shared operands b n)
           | Nothing => ([], [])
-        (with places (msig_takes (registry ways k n))) map (p => operand holder (place item p) (list at takes (place index p)) (list contains more (place index p)))
+        one = (i t => operand holder t (list at takes i) (list contains more i))
+        (with places (msig_takes (registry ways k n))) map (p => one (place index p) (place item p))
 
 -- What a row does with the holder of one operand, by how it is held in the call, how the template takes it, and whether it may have one
 -- holder more after the call.

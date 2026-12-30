@@ -97,7 +97,7 @@ fn :: read once MBody Places [(MPlace, MType)] => [(MPlace, MType)]
         | Jump _ _ => list reverse acc
         | Switch _ _ _ => list reverse acc
         | Ret _ => list reverse acc
-        | TailCall _ _ => list reverse acc
+        | TailCall _ => list reverse acc
         | Stop _ => list reverse acc
 
 -- The entry: the body, whose self calls go to the round with the parts read once.
@@ -110,7 +110,9 @@ fn :: entry of MFn [(MPlace, MType)] => MFn
 fn :: round of MFn [(MPlace, MType)] => MFn
       round of f once =
         ps = (mfn_params f) :: once
-        MFn (RoundOf (mfn_name f)) ps (mfn_result f) (calls sent (mfn_name f) (RoundOf (mfn_name f)) once (without reads (mfn_body f) (places added (places none) (once map (qt => place of held qt))))) (mfn_operation f) (known kept (mfn_known f) ps)
+        one = RoundOf (mfn_name f)
+        code = without reads (mfn_body f) (places added (places none) (once map (qt => place of held qt)))
+        MFn one ps (mfn_result f) (calls sent (mfn_name f) one once code) (mfn_operation f) (known kept (mfn_known f) ps) (mfn_set f)
 
 -- The statements in a run without those that bind a place of the set; what comes after the run stays as it is.
 fn :: without reads MBody Places => MBody
@@ -121,7 +123,7 @@ fn :: without reads MBody Places => MBody
         | Jump _ _ => b
         | Switch _ _ _ => b
         | Ret _ => b
-        | TailCall _ _ => b
+        | TailCall _ => b
         | Stop _ => b
 
 -- ── A round whose writes ask nothing (16 R12, FR-COMP-036 AC-20) ──
@@ -145,7 +147,9 @@ fn :: guards let (KeyMap MPlace Int) MBody => [(Int, Int)]
 
 fn :: guards out (KeyMap MPlace Int) LoopOut => [(Int, Int)]
       guards out at (LoopOut o _ _) =  o ->
-        | MOut (Into a gs) _ _ => flat ((param holding at a) map (i => ((flat (gs map (g => param holding at g))) filter (j => j != i)) map (j => (i, j))))
+        | MOut (Into a gs) _ _ =>
+          held = flat (gs map (g => param holding at g))
+          flat ((param holding at a) map (i => (held filter (j => j != i)) map (j => (i, j))))
         | otherwise => []
 
 -- The place among the parameters of the one an atom is.
@@ -163,8 +167,9 @@ fn :: apart entered MName [(Int, Int)] [MFn] => [MFn]
         | (e:r:[]) =>
           s = free site e
           asked = (with places pairs) map (jx => Inlined s (OfValues (place index jx)))
-          sent = e with mfn_body = (list reverse (zipped asked pairs)) fold (inner cx => pair asked (mfn_params e) cx inner) (calls parted (mfn_name r) to asked (mfn_body e))
-          copy = (r with mfn_name = to) with mfn_body = calls sent (mfn_name r) to [] (guards left (guards named (mfn_params r) pairs) (mfn_body r))
+          routed = calls parted (mfn_name r) to asked (mfn_body e)
+          sent = e with mfn_body = (list reverse (zipped asked pairs)) fold (inner cx => pair asked (mfn_params e) cx inner) routed
+          copy = (r with mfn_name = to) with mfn_body = ((guards left (guards named (mfn_params r) pairs) (mfn_body r)) -> calls sent (mfn_name r) to [] _)
           [sent, copy, r]
         | otherwise => fs
 
@@ -179,7 +184,9 @@ fn :: param atom [(MPlace, MType)] Int => MAtom
 -- Every call of r in a body sent to `to` when each of the answers asked is yes.
 fn :: calls parted MName MName [MPlace] MBody => MBody
       calls parted r to asked b =  b ->
-        | TailCall (Declared m) xs and m == r => (list reverse asked) fold (inner c => Switch (Var c) [MCase (OnBool True) inner] (Some b)) (TailCall (Declared to) xs)
+        | TailCall (MCall (Declared m) xs how) and m == r =>
+          one = (c inner => Switch (Var c) [MCase (OnBool True) inner] (Some b))
+          (list reverse asked) fold (inner c => one c inner) (TailCall (MCall (Declared to) xs how))
         | otherwise => m map kids b (x => calls parted r to asked x)
 
 -- The tensors of each pair, as the round names them.
@@ -197,7 +204,9 @@ fn :: guards left (MetItems MAtom (MAtom, MAtom)) MBody => MBody
 
 fn :: out parted (MetItems MAtom (MAtom, MAtom)) LoopOut => LoopOut
       out parted known (LoopOut o el x) =  o ->
-        | MOut (Into a gs) place r => LoopOut (MOut (Into a (gs filter (g => (ordered placed at (atom order) known a (a, g)) == Nothing))) place r) el x
+        | MOut (Into a gs) place r =>
+          kept = gs filter (g => (ordered placed at (atom order) known a (a, g)) == Nothing)
+          LoopOut (MOut (Into a kept) place r) el x
         | otherwise => LoopOut o el x
 
 -- ── Groups a round carries as lanes (FR-COMP-047 points 5 and 14, ASSUMPTIONS A186) ──
@@ -229,7 +238,12 @@ fn :: lanes carried MFn MFn => [MFn]
         kept = (with places (mfn_params round)) fold (acc jp => acc :: (group param he round wholes jp)) []
         laned = carried by kept
         | list len kept == 0 => [entry, round]
-        | otherwise => [entry with mfn_body = handed to round (mfn_name round) kept (mfn_body entry), round with mfn_params = (with places (mfn_params round)) map (jp => param laned laned jp), mfn_body = kept fold (b c => tensor where read c (whole reads laned (cr_place c) b)) (handed to round (mfn_name round) kept (mfn_body round))]
+        | otherwise =>
+          name = mfn_name round
+          params = (with places (mfn_params round)) map (jp => param laned laned jp)
+          read = (c b => tensor where read c (whole reads laned (cr_place c) b))
+          body = kept fold (b c => read c b) (handed to round name kept (mfn_body round))
+          [entry with mfn_body = handed to round name kept (mfn_body entry), round with mfn_params = params, mfn_body = body]
 
 fn :: hand env MName [CarriedGroup] MBody => HandEnv
       hand env rn kept b =
@@ -244,9 +258,13 @@ fn :: group param HandEnv MFn (KeyMap MPlace [(MElem, Int)]) (Int, (MPlace, MTyp
         | (u, Some (el, n)) and on heap u => carried if (CarriedGroup i q el n) he round
         | otherwise => []
 
+-- Whether a round never reads the tensor of c but as its lanes.
+fn :: unread whole CarriedGroup MFn => Bool
+      unread whole c round =  not (tu_read (going read (mfn_name round) c MapEmpty (mfn_body round)))
+
 fn :: carried if CarriedGroup HandEnv MFn => [CarriedGroup]
       carried if c he round =
-        | list every (self calls round) (xs => list holds at xs (cr_index c) (x => (lanes at hand he c x) != Nothing)) and not (tu_read (going read (mfn_name round) c MapEmpty (mfn_body round))) => [c]
+        | list every (self calls round) (xs => list holds at xs (cr_index c) (x => (lanes at hand he c x) != Nothing)) and unread whole c round => [c]
         | otherwise => []
 
 -- The lanes of the whole reads of a tensor, when all are the lanes of one group.
@@ -278,8 +296,8 @@ fn :: going read MName CarriedGroup (KeyMap Label ()) MBody => TensorUse
         | Jump l xs =>
           reaches = has label joins l
           TensorUse reaches (reaches and list any xs (x => x == Var (cr_place c)))
-        | TailCall (Declared m) xs and m == rn => TensorUse True (list any xs (x => x == Var (cr_place c)))
-        | TailCall _ _ => TensorUse False False
+        | TailCall (MCall (Declared m) xs _) and m == rn => TensorUse True (list any xs (x => x == Var (cr_place c)))
+        | TailCall _ => TensorUse False False
         | Ret _ => TensorUse False False
         | Stop _ => TensorUse False False
 
@@ -301,17 +319,21 @@ fn :: carried by [CarriedGroup] => KeyMap Int CarriedGroup
 -- The whole reads of q are the lanes it is given as.
 fn :: whole reads laned MPlace MBody => MBody
       whole reads laned q b =  b ->
-        | Let h _ (OnLanes LanesRead ((Var x):(Num 0):(Num 0):(Num 1):[])) rest and x == q => atoms mapped (whole reads laned q rest) (AtomsFor (put at place MapEmpty h (Var (MadeOf LanesIn q))))
+        | Let h _ (OnLanes LanesRead ((Var x):(Num 0):(Num 0):(Num 1):[])) rest and x == q =>
+          lanes = put at place MapEmpty h (Var (MadeOf LanesIn q))
+          atoms mapped (whole reads laned q rest) (AtomsFor lanes)
         | otherwise => m map kids b (x => whole reads laned q x)
 
 -- On each path, the tensor of the group made of its lanes before the first statement that reads it,
 -- or before a join whose code reads it, so the code and what jumps to it read one tensor.
 fn :: tensor where read CarriedGroup MBody => MBody
-      tensor where read c b =  tensor put c (cdr_joins (codes reading (cr_place c) b MapEmpty)) b
+      tensor where read c b =  (cdr_joins (codes reading (cr_place c) b MapEmpty)) -> tensor put c _ b
 
 fn :: tensor put CarriedGroup (KeyMap Label ()) MBody => MBody
       tensor put c joins b =
-        | list any (site atoms b) (x => x == Var (cr_place c)) or code reads joins b => Let (cr_place c) (TensorOf (cr_elem c)) (TensorMade (cr_elem c) MadeLanes [Var (MadeOf LanesIn (cr_place c))]) b
+        | list any (site atoms b) (x => x == Var (cr_place c)) or code reads joins b =>
+          made = TensorMade (cr_elem c) MadeLanes [Var (MadeOf LanesIn (cr_place c))]
+          Let (cr_place c) (TensorOf (cr_elem c)) made b
         | otherwise => m map kids b (x => tensor put c joins x)
 
 fn :: code reads (KeyMap Label ()) MBody => Bool
@@ -363,14 +385,14 @@ fn :: changed besides round MName MBody => Places
 
 fn :: statement changed besides MName MBody => [MAtom]
       statement changed besides rn b =  b ->
-        | TailCall (Declared m) _ and m == rn => []
+        | TailCall (MCall (Declared m) _ _) and m == rn => []
         | otherwise => site changed b
 
 fn :: calls handed HandEnv MBody => MBody
       calls handed he b =  b ->
-        | TailCall (Declared m) xs and m == he_round he =>
+        | TailCall (MCall (Declared m) xs how) and m == he_round he =>
           lets = (with places xs) fold (acc jx => acc :: (group let he jx)) []
-          lets fold (inner l => Let (hl_place l) (hl_type l) (hl_rhs l) inner) (TailCall (Declared m) ((with places xs) map (jx => group atom he jx)))
+          lets fold (inner l => Let (hl_place l) (hl_type l) (hl_rhs l) inner) (TailCall (MCall (Declared m) ((with places xs) map (jx => group atom he jx)) how))
         | otherwise => m map kids b (x => calls handed he x)
 
 -- A read of lanes before a call of the round: its place, its lanes, the read.
@@ -440,7 +462,7 @@ fn :: round costs MProgram => [(MName, [RoundCost])]
 -- what the build does.
 fn :: told costs MProgram MProgram => [(MName, [RoundCost])]
       told costs compiled authored =
-        reached = (list reverse (round costs compiled)) fold (acc nc => key map grouped acc (sym number (name sym (first of pair nc))) nc) MapEmpty
+        reached = (list reverse (round costs compiled)) fold (acc nc => (sym number (name sym (first of pair nc))) -> key map grouped acc _ nc) MapEmpty
         (one line each (round costs authored)) map (nc => (first of pair nc, built costs reached nc))
 
 -- One line for each function of the file: the names stage 8 makes of one function (a copy for each
@@ -449,7 +471,7 @@ fn :: told costs MProgram MProgram => [(MName, [RoundCost])]
 -- copies differ in the kinds and the sets they run on, not in the calls they make.
 fn :: one line each [(MName, [RoundCost])] => [(MName, [RoundCost])]
       one line each ncs =
-        mine = (ncs filter (nc => is own name (first of pair nc))) fold (acc nc => key map put acc (sym number (name sym (first of pair nc))) ()) MapEmpty
+        mine = (ncs filter (nc => is own name (first of pair nc))) fold (acc nc => (sym number (name sym (first of pair nc))) -> key map put acc _ ()) MapEmpty
         first told ncs mine MapEmpty []
 
 fn :: first told [(MName, [RoundCost])] (KeyMap Int ()) (KeyMap Int ()) [(MName, [RoundCost])] => [(MName, [RoundCost])]
@@ -467,7 +489,9 @@ fn :: is own name MName => Bool
 -- What a round of n pays in the program of the build: that of n itself when it is the function as written, else
 -- that of the first copy of it (the names of the copies are of one program each: their numbers differ).
 fn :: built costs (KeyMap Int [(MName, [RoundCost])]) (MName, [RoundCost]) => [RoundCost]
-      built costs reached (n, cs) =  first costs ((key map group reached (sym number (name sym n))) filter (mc => first of pair mc == n or not (is own name n))) cs
+      built costs reached (n, cs) =
+        mine = (key map group reached (sym number (name sym n))) filter (mc => first of pair mc == n or not (is own name n))
+        first costs mine cs
 
 fn :: first costs [(MName, [RoundCost])] [RoundCost] => [RoundCost]
       first costs [] cs =  cs
@@ -486,8 +510,8 @@ fn :: round paid MName (KeyMap Label ()) MBody => RoundPaid
           RoundPaid (rp_reaches after) ((rp_costs after) :: (rp_costs inside))
         | Switch _ cases fallback => paid arms (((cases map (c => mcase_body c)) :: (maybe list fallback)) map (x => round paid n joins x))
         | Jump l _ => RoundPaid (has label joins l) []
-        | TailCall (Declared m) _ and is self n m => RoundPaid True []
-        | TailCall _ _ => RoundPaid False []
+        | TailCall (MCall (Declared m) _ _) and is self n m => RoundPaid True []
+        | TailCall _ => RoundPaid False []
         | Ret _ => RoundPaid False []
         | Stop _ => RoundPaid False []
 
@@ -523,9 +547,9 @@ fn :: applied value MAtom => [RoundCost]
 -- reserves its block.
 fn :: rhs paid MName MPlace MRhs => [RoundCost]
       rhs paid n q r =  r ->
-        | Call (Declared m) _ and is self n m => [NotLast]
-        | Call (Declared m) _ => [CallsOther m]
-        | Call (Through g _) _ => applied value g
+        | Call (MCall (Declared m) _ _) and is self n m => [NotLast]
+        | Call (MCall (Declared m) _ _) => [CallsOther m]
+        | Call (MCall (Through g _) _ _) => applied value g
         | Make _ _ => [Reserves q]
         | MakeList _ => [Reserves q]
         | Closure _ _ => [Reserves q]
@@ -533,7 +557,7 @@ fn :: rhs paid MName MPlace MRhs => [RoundCost]
         | Loop lp => (loop_outs lp) fold (acc o => acc :: (out cost q o)) []
         | Reuse Asked _ _ _ => [Asks q]
         | Unpack Asked _ _ _ _ => [Asks q]
-        | Call (Entry _) _ => []
+        | Call (MCall (Entry _) _ _) => []
         | Use _ => []
         | Prim _ _ => []
         | PartOf _ _ _ _ => []
@@ -581,7 +605,9 @@ fn :: step line SymNames SymNames (MName, [RoundCost]) => String
 fn :: copies line MProgram => String
       copies line p =
         c = mp_copies p
-        "copies made: {cpm_values c} for a function given, {cpm_forms c} for the form of a region, {cpm_kinds c} for a kind, {cpm_lent c} for a value lent; {cpm_rounds c} rounds, {cpm_walks c} walks of a function, {cpm_asked c} asked of the graph, at most {cpm_largest c} on a cycle"
+        kinds = "{cpm_values c} for a function given, {cpm_forms c} for the form of a region, {cpm_kinds c} for a kind, {cpm_lent c} for a value lent"
+        walks = "{cpm_rounds c} rounds, {cpm_walks c} walks of a function, {cpm_asked c} asked of the graph"
+        "copies made: {kinds}; {walks}, at most {cpm_largest c} on a cycle"
 
 -- The line the dump of stage 8 prints of the copies made of a body whose rows had been read as groups (16 R18): none is what is meant, as a round of one is no loop.
 fn :: grouped line MProgram => String
@@ -597,7 +623,8 @@ fn :: unmade line MProgram => String
       unmade line p =
         us = cpm_unmade (mp_copies p)
         many = (w => list len (us filter (ws => list contains ws w)))
-        "copies refused by the walk of ranges: {list len us}; items {many OverItems}, ways {many OverWays}, shares {many OverShares}, pieces {many OverPieces}, offers {many OverOffers}, handles {many OverHandles}"
+        held = "items {many OverItems}, ways {many OverWays}, shares {many OverShares}, pieces {many OverPieces}"
+        "copies refused by the walk of ranges: {list len us}; {held}, offers {many OverOffers}, handles {many OverHandles}"
 
 -- The line the dump of stage 8 prints of the lists a function goes over (16 R21): those the modes give a function to own, then those whose
 -- items a copy of it takes, in the same order, and after them any that was not owned. The two are answered on two programs, so each is
@@ -629,7 +656,7 @@ fn :: lists keyed [(MName, Int)] => KeyMap Int [(MName, Int)]
 
 -- Whether a table of lists has this one.
 fn :: list among (KeyMap Int [(MName, Int)]) (MName, Int) => Bool
-      list among table mj =  list contains (key map group table (mname key (first of pair mj))) mj
+      list among table mj =  (key map group table (mname key (first of pair mj))) -> list contains _ mj
 
 -- The list whose items a function takes, by its name, when it is a copy that does: its place among the parameters of the code under the copies.
 fn :: list taken MName => Maybe (MName, Int)
@@ -658,6 +685,7 @@ fn :: name as written SymNames SymNames MName => String
         | OfSym s => sym spelled words s
         | RoundOf g => name as written words named g
         | LambdaIn _ _ => mname text named n
+        | LineIn _ _ => mname text named n
         | PackedIn _ _ => mname text named n
         | IdemCode _ => mname text named n
         | VariantOf _ _ _ _ => mname text named n

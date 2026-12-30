@@ -37,6 +37,8 @@
 #             node of T to a body of M),
 #             test lowered steps (the steps of stage 7 that its joins
 #             call, each on a node of a small program),
+#             test placed lines (the place of each `||` line, what is said
+#             of one with more than one moment, the depth of a call),
 #             test matching (the decision tree of a choice, run on values beside the
 #             rows it is made of),
 #             test ordered (the order of places, labels, atoms and heads);
@@ -90,6 +92,7 @@ test lowered leaves	[PASS] test lowered leaves
 test lowered steps	[PASS] test lowered steps
 test matching	[PASS] test matching
 test ordered	[PASS] test ordered
+test placed lines	[PASS] test placed lines
 TABLE
 
 mkdir -p target

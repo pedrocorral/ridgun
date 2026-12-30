@@ -147,7 +147,49 @@ define i64 @rgp_len(i64 %v) {
   ret i64 %n
 }
 
-; A NUL-terminated copy of a String value, in a fresh block.
+; What is wrong with a String value a system is to read as a text that ends in 0, or as a path: 0 when nothing is.
+declare i64 @rg_text_wrong(i64, i64)
+declare i64 @rg_path_wrong(i64, i64)
+
+define internal i64 @rgp_text_wrong(i64 %v) {
+  %a = call i64 @rgp_addr(i64 %v)
+  %n = call i64 @rgp_len(i64 %v)
+  %w = call i64 @rg_text_wrong(i64 %a, i64 %n)
+  ret i64 %w
+}
+
+define internal i64 @rgp_path_wrong(i64 %v) {
+  %a = call i64 @rgp_addr(i64 %v)
+  %n = call i64 @rgp_len(i64 %v)
+  %w = call i64 @rg_path_wrong(i64 %a, i64 %n)
+  ret i64 %w
+}
+
+; What is wrong with the first String of a list that cannot be given so.
+define internal i64 @rgp_texts_wrong(i64 %list) {
+entry:
+  %n = call i64 @rg_llen(i64 %list)
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %body, label %fine
+body:
+  %a = call i64 @rg_list_at(i64 %list, i64 %i)
+  %v = call i64 @rg_ld(i64 %a)
+  %w = call i64 @rgp_text_wrong(i64 %v)
+  %bad = icmp ne i64 %w, 0
+  br i1 %bad, label %stop, label %next
+next:
+  %i1 = add i64 %i, 1
+  br label %loop
+stop:
+  ret i64 %w
+fine:
+  ret i64 0
+}
+
+; A NUL-terminated copy of a String value, in a fresh block. A value with a 0 in it is asked for first (`rgp_text_wrong`).
 define i64 @rgp_cstr(i64 %v) {
   %a = call i64 @rgp_addr(i64 %v)
   %n = call i64 @rgp_len(i64 %v)
@@ -487,9 +529,20 @@ no:
 }
 
 ; sys exec (prog, args, env): runs prog with args (argv[0] is prog), waits and
-; gives how it ended (`rgp_code`); -1 when no process can be made. No shell.
+; gives how it ended (`rgp_code`); -1 when no process can be made, as for a name, an argument or a variable with a 0 in it, which
+; the program would get cut. No shell.
 define internal i64 @rgp_sys_exec(i64 %prog, i64 %args, i64 %env) {
 entry:
+  %w0 = call i64 @rgp_text_wrong(i64 %prog)
+  %w1 = call i64 @rgp_texts_wrong(i64 %args)
+  %w2 = call i64 @rgp_texts_wrong(i64 %env)
+  %w3 = or i64 %w0, %w1
+  %w4 = or i64 %w3, %w2
+  %refused = icmp ne i64 %w4, 0
+  br i1 %refused, label %none, label %start
+none:
+  ret i64 -1
+start:
   %path = call i64 @rgp_cstr(i64 %prog)
   %argv = call i64 @rgp_table(i64 %args, i64 %prog)
   %nlen = call i64 @rgp_len(i64 %prog)
@@ -531,6 +584,18 @@ fail:
 
 ; sys execve (path, argv, envp): replaces the process; gives -errno when it fails.
 define internal i64 @rgp_execve(i64 %prog, i64 %argv, i64 %envp) {
+entry:
+  %w0 = call i64 @rgp_path_wrong(i64 %prog)
+  %w1 = call i64 @rgp_texts_wrong(i64 %argv)
+  %w2 = call i64 @rgp_texts_wrong(i64 %envp)
+  %has0 = icmp ne i64 %w0, 0
+  %w3 = or i64 %w1, %w2
+  %wrong = select i1 %has0, i64 %w0, i64 %w3
+  %refused = icmp ne i64 %wrong, 0
+  br i1 %refused, label %none, label %start
+none:
+  ret i64 %wrong
+start:
   %path = call i64 @rgp_cstr(i64 %prog)
   %av = call i64 @rgp_table(i64 %argv, i64 0)
   %ev = call i64 @rgp_table(i64 %envp, i64 0)
@@ -610,6 +675,13 @@ start:
 chmod:
   %cp = call i64 @rgp_peek(i64 %slots, i64 0)
   %cm = call i64 @rgn_iarg(i64 %slots, i64 1)
+  %cw = call i64 @rgp_path_wrong(i64 %cp)
+  %cbad = icmp ne i64 %cw, 0
+  br i1 %cbad, label %crefused, label %cgo
+crefused:
+  %cwi = call i64 @rg_int(i64 %cw)
+  ret i64 %cwi
+cgo:
   %cs = call i64 @rgp_cstr(i64 %cp)
   %nr10 = call i64 @rg_nr_fchmodat()
   %cr = call i64 @rgp_sc(i64 %nr10, i64 -100, i64 %cs, i64 %cm)
@@ -971,7 +1043,10 @@ connect:
   %pbad1 = icmp sgt i64 %port, 65535
   %pbad = or i1 %pbad0, %pbad1
   %hlong = icmp sge i64 %hl, 256
-  %abad = or i1 %pbad, %hlong
+  %hw = call i64 @rgp_text_wrong(i64 %hv)
+  %hcut = icmp ne i64 %hw, 0
+  %hbad = or i1 %hlong, %hcut
+  %abad = or i1 %pbad, %hbad
   br i1 %abad, label %cinval, label %cres
 cinval:
   call void @rg_free(i64 %h)
@@ -1014,8 +1089,11 @@ listen:
   %lp = or i1 %lp0, %lp1
   %lb = icmp slt i64 %lback, 1
   %lhl = icmp sge i64 %llen, 256
+  %lw = call i64 @rgp_text_wrong(i64 %lh)
+  %lcut = icmp ne i64 %lw, 0
   %lbad0 = or i1 %lp, %lb
-  %lbad = or i1 %lbad0, %lhl
+  %lbad1 = or i1 %lbad0, %lcut
+  %lbad = or i1 %lbad1, %lhl
   br i1 %lbad, label %linval, label %lres
 linval:
   call void @rg_free(i64 %lc)
@@ -1217,7 +1295,10 @@ option:
   %oname = call i64 @rgp_cstr(i64 %onm)
   %olen = call i64 @rgp_len(i64 %onm)
   %olong = icmp sge i64 %olen, 32
-  br i1 %olong, label %oinval, label %oidx
+  %ow = call i64 @rgp_text_wrong(i64 %onm)
+  %ocut = icmp ne i64 %ow, 0
+  %obad = or i1 %olong, %ocut
+  br i1 %obad, label %oinval, label %oidx
 oinval:
   call void @rg_free(i64 %oname)
   %oi = call i64 @rg_int(i64 -22)
@@ -1287,7 +1368,10 @@ resolve:
   %nlong = icmp sge i64 %nl, 256
   %nip = alloca i64, align 8
   %nipa = ptrtoint ptr %nip to i64
-  br i1 %nlong, label %nempty, label %nres
+  %nw = call i64 @rgp_text_wrong(i64 %nv)
+  %ncut = icmp ne i64 %nw, 0
+  %nbad = or i1 %nlong, %ncut
+  br i1 %nbad, label %nempty, label %nres
 nres:
   %nok = call i1 @rgn_resolve4(i64 %nc, i64 %nipa)
   br i1 %nok, label %ntext, label %nempty

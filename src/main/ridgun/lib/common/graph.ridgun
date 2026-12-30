@@ -32,6 +32,12 @@ type GraphWalk = tj_next: Int, tj_visits: KeyMap Int Visit, tj_stack: [(Int, Int
 fn :: edges read Int (Int => [Int]) => KeyMap Int [Int]
       edges read n leads =  key map of places ((int range 0 n []) map (k => leads k))
 
+-- The same edges the other way: by node, those that lead to it.
+fn :: edges turned (KeyMap Int [Int]) => KeyMap Int [Int]
+      edges turned edges =
+        led = flat ((key map pairs edges) map (ks => (second of pair ks) map (k => (k, first of pair ks))))
+        led fold (acc kj => key map grouped acc (first of pair kj) (second of pair kj)) MapEmpty
+
 -- The components of the graph of the nodes 0 to n - 1, whose edges from a node are its row of `edges`.
 -- In each component the nodes are from the top of the stack down to the node that closed it; the
 -- components are in the order they were closed: none before a component it reaches. The walk cannot fail: a component
@@ -45,23 +51,33 @@ fn :: components among [N] (N => Int) (N => [N]) => [[N]]
       components among ks key edges =
         nodes = (with places ks) fold (acc ik => key map put acc (place index ik) (place item ik)) MapEmpty
         seats = (with places ks) fold (acc ik => key map put acc (key (place item ik)) (place index ik)) MapEmpty
-        inner = key map of places (ks map (k => (edges k) fold (got j => got :: (maybe list (key map find seats (key j)))) []))
+        seat = (j => maybe list (key map find seats (key j)))
+        inner = key map of places (ks map (k => (edges k) fold (got j => got :: (seat j)) []))
         (components (list len ks) inner) map (comp => comp fold (acc i => acc :: (maybe list (key map find nodes i))) [])
 
 -- The least table over the components of a graph (09 §2): the components in the order `components`
 -- gives them, callees first; in each, `mark` is given every node until `by` says the table did not
--- grow over the nodes of the component. It ends when `mark` only grows the table and `by` counts
+-- grow over the nodes of the component. A node alone that does not lead to itself (`edges`) is marked once:
+-- all it rests on was settled before it. It ends when `mark` only grows the table and `by` counts
 -- what is set for the nodes it is given: the marks of the checks (12), the modes of the parameters
 -- (13). `by` reads the nodes of one component only, so the whole costs the size of the graph and not
 -- its square.
-fn :: settle over [[Int]] T with (Int T => T) by (T [Int] => Int) => T
-      settle over parts start with mark by measure =  parts fold (t part => settled part part t mark measure) start
+fn :: settle over [[Int]] (KeyMap Int [Int]) T with (Int T => T) by (T [Int] => Int) => T
+      settle over parts edges start with mark by measure =
+        step = (t part => settled part part (in cycle edges part) t mark measure)
+        parts fold (t part => step t part) start
 
-fn :: settled part [Int] T (Int T => T) (T [Int] => Int) => T
-      settled part part t mark measure =
+-- Whether a component goes back to where it began: one of several nodes, or a node that leads to itself.
+fn :: in cycle (KeyMap Int [Int]) [Int] => Bool
+      in cycle edges (k:[]) =  list contains (key map group edges k) k
+      in cycle _ (_:(_:_)) =  True
+      in cycle _ [] =  False
+
+fn :: settled part [Int] Bool T (Int T => T) (T [Int] => Int) => T
+      settled part part round t mark measure =
         next = part fold (acc v => mark v acc) t
-        | (measure next part) == (measure t part) => next
-        | otherwise => settled part part next mark measure
+        | not round or (measure next part) == (measure t part) => next
+        | otherwise => settled part part round next mark measure
 
 fn :: visit from Int Int (KeyMap Int [Int]) GraphWalk => GraphWalk
       visit from v n edges w =
@@ -143,7 +159,9 @@ type Learnt V S = learnt_value: V, learnt_state: S
 
 -- The same walk, each node made with what the walk learnt from those before it, and what is said of it said of the whole.
 fn :: closure learning [N] (N => K) (K K => Int) (Int N S => Out D (Learnt V S)) (V => [N]) (KeyMap K ()) Int S => Out D (Learnt [V] S)
-      closure learning roots key by make next seen count st =  (roots followed along ((NodesMet seen count), st) (k n => learnt one key by make next k n)) give (r => all learnt r)
+      closure learning roots key by make next seen count st =
+        met = roots followed along ((NodesMet seen count), st) (k n => learnt one key by make next k n)
+        met give (r => all learnt r)
 
 -- One node of a walk that learns; nothing when it was reached before.
 fn :: learnt one (N => K) (K K => Int) (Int N S => Out D (Learnt V S)) (V => [N]) (NodesMet K, S) N => Out D ((Maybe V), [N], (NodesMet K, S))

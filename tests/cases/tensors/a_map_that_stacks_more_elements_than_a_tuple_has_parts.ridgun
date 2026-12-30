@@ -1,0 +1,19 @@
+-- @tests TS-COMP-001
+-- aspect: result, memory, context
+-- case: a map whose function gives rows of sizes its type does not write stacks nine million elements, more than the 2^23 parts a tuple can say it has: the first and the last element and the sum are right
+-- source: FR-COMP-010 point 3; FINDINGS E1132
+-- max-rss-mb: 220
+-- expect-output:
+--   1 9000 40504500000
+
+fn :: row Int => Tensor[Int]
+      row n =  Tensor[Int * (1000 + (n % 1))] with n
+
+fn :: down from Int [Int] => [Int]
+      down from 0 acc =  acc
+      down from n acc =  down from (n - 1) ([n] :: acc)
+
+fn :: main => ()
+      main =
+        t = (tensor from list (down from 9000 [])) map row
+        echo t_(0, 0) t_(8999, 999) (tensor sum t)

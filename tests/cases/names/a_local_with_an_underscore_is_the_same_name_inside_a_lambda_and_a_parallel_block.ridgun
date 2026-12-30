@@ -8,8 +8,9 @@
 --   8
 
 fn :: sum of Int Int => Int
-      sum of a a_i =  b + a
+      sum of a a_i =  b + c
         || a_i * 2 -> b
+        || a -> c
 
 fn :: main => ()
       main =

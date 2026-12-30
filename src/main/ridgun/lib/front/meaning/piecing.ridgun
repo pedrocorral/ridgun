@@ -35,7 +35,7 @@ type Joined A = Operand Span A | Oper Operator Span | Suffix Operator Span (A =>
 
 -- A part of a run: an item as written, in S; or a value already read, in N: the one a pipe gives, or any other (the head
 -- read before the rest of its segment, the value a mask makes).
-type Part = InS SExpr | InPipe NExpr | InN NExpr
+type Part = InS SExpr | InPipe (NExpr Given) | InN (NExpr Given)
 
 -- What follows a pipe: a call the value enters, a word the value is bound to, a drop, or options
 -- matched against the value.
@@ -47,7 +47,7 @@ type PipeForm = Into | Bind SExpr | Drop | Alternatives [SArm]
 type Statement = Binds SExpr SExpr | Gives SExpr | EndsInPipe SExpr [RowPiece] SExpr
 
 -- The value of a head: a call of its callee with the operands of its holes, or its first part.
-type Called = Calls Callee [NExpr] | Valued NExpr
+type Called = Calls Callee [NExpr Given] | Valued (NExpr Given)
 
 -- The items of a row, cut at each mark the table of operators has; a mark it has not (`||map`, a
 -- word of a name written with marks) stays an item of its run. `marks`: the table of marks by
@@ -145,10 +145,11 @@ fn :: pipe form [RowPiece] Locals Trie => PipeForm
       pipe form _ _ _ =  Into
 
 fn :: one after pipe SExpr Locals Trie => PipeForm
-      one after pipe e ls t =  (arms written e, unit written e, word item (named whole e) ls) ->
-        | (Some arms, _, _) => Alternatives arms
-        | (_, True, _) => Drop
-        | (_, _, Some (Bare w local)) => word after pipe e w local t
+      one after pipe e ls t =  (arms written e, unit written e, word item (named whole e) ls, tuple written e) ->
+        | (Some arms, _, _, _) => Alternatives arms
+        | (_, True, _, _) => Drop
+        | (_, _, Some (Bare w local), _) => word after pipe e w local t
+        | (_, _, _, Some (x:xs)) and list every ([x] :: xs) (y => (pipe form [Run [y]] ls t) == (Bind (unwrapped y))) => Bind e
         | otherwise => Into
 
 fn :: word after pipe SExpr String Bool Trie => PipeForm
@@ -199,13 +200,17 @@ fn :: mutable pair SExpr SExpr => Maybe (String, Span)
 
 -- One statement of a block: `p = e` binds; a row whose last pipe is followed by one item ends in a
 -- pipe, and `pipe form` says whether that item is bound (FR-COMP-014 point 3: only the last pipe of
--- a line may bind); any other statement gives its value. The value is not read.
+-- a line may bind); any other statement gives its value. The value is not read. A line that ends in several names (`e -> k, p`) is written
+-- as a tuple whose first part ends in a pipe: what follows that pipe is the names.
 fn :: statement form SExpr (KeyMap Int String) => Statement
-      statement form e marks =  (bind parts e, row items e) ->
-        | (Some (p, v), _) => Binds p v
-        | (_, Some written) =>
+      statement form e marks =  (bind parts e, row items e, tuple written e) ->
+        | (Some (p, v), _, _) => Binds p v
+        | (_, Some written, _) =>
           items = line whole written
           piped statement e items (last pipe at items marks 0 Nothing)
+        | (_, _, Some (x:(y:ys))) => (statement form x marks) ->
+          | EndsInPipe before ((Run (k:[])):[]) _ => EndsInPipe before [Run [SExpr (place from (sx_at k) to (sx_at e)) (STuple ([k, y] :: ys))]] e
+          | otherwise => Gives e
         | otherwise => Gives e
 
 fn :: bind parts SExpr => Maybe (SExpr, SExpr)
@@ -239,17 +244,17 @@ fn :: piped statement SExpr [SExpr] (Maybe Int) => Statement
 
 -- The head of a segment with the operands written after it: its value alone, or that value applied
 -- to them. Whether the value can be applied is for stage 5 to judge.
-fn :: apply Span Called [NExpr] => NExpr
+fn :: apply Span Called [NExpr Given] => NExpr Given
       apply at c [] =  called value at c
-      apply at c rest =  NExpr at 0 (NApply (called value at c) rest)
+      apply at c rest =  fresh node at (NApply (called value at c) rest)
 
-fn :: called value Span Called => NExpr
-      called value at (Calls c ops) =  NExpr at 0 (NCall c ops)
+fn :: called value Span Called => NExpr Given
+      called value at (Calls c ops) =  fresh node at (NCall c ops)
       called value _ (Valued v) =  v
 
 -- The words a group of patterns binds (those of a clause, of an alternative, of a lambda), the
 -- locals the group sees, those around it and its own, and the place the group stands.
-type Binding = binding_locals: Locals, binding_here: KeyMap String Local, binding_place: BindPlace
+type Binding = binding_locals: Locals, binding_here: KeyMap String Local, binding_place: BindPlace, binding_hides: (String Span => [Diag])
 
 -- Where a group of patterns stands: the patterns of a clause or of an alternative, the parameters
 -- of a lambda, the left of `=`, the names of the lines of `||`.
@@ -265,12 +270,15 @@ fn :: place words BindPlace => String
 -- What is said of a word that names nothing (`unbindable`), bound at a place.
 fn :: keyword bound String Span BindPlace => Diag
       keyword bound w at place =
-        | w == pattern word and place == ForPattern => error at ErrSyntax at "" "`or` joins whole patterns of an alternative and stands inside none: write `| Some 1 or Some 2 => result`, not `| Some (1 or 2) => result`; a clause takes one pattern for each parameter (FR-COMP-038)"
+        | w == pattern word and place == ForPattern =>
+          whole = "`or` joins whole patterns of an alternative and stands inside none: "
+          write = "write `| Some 1 or Some 2 => result`, not `| Some (1 or 2) => result`; "
+          error at ErrSyntax at "" (whole + write + "a clause takes one pattern for each parameter (FR-COMP-038)")
         | otherwise => error at ErrSyntax at "" (nothing named w (place words place))
 
 -- The words bound nowhere yet, for a group at a place.
-fn :: binding at Locals BindPlace => Binding
-      binding at ls place =  Binding ls MapEmpty place
+fn :: binding at Locals BindPlace (String Span => [Diag]) => Binding
+      binding at ls place hides =  Binding ls MapEmpty place hides
 
 -- A pattern read, and the words bound once it is read.
 type Bound = bound_pat: NPat, bound_by: Binding
@@ -293,8 +301,14 @@ fn :: word pattern Binding String Span => Out Saying Bound
 
 fn :: bound word Binding String Span => Out Saying Bound
       bound word b w at =
-        | text map has (binding_here b) w => says [error at ErrSyntax at "" "'{w}' is bound twice by these patterns: each word of a pattern names a part of its own"] (Bound (NPat at (PError [])) b)
-        | otherwise => plain (Bound (NPat at (PBind (Local (place key at)))) (Binding (bind local (binding_locals b) w (place key at)) (text map put (binding_here b) w (Local (place key at))) (binding_place b)))
+        | text map has (binding_here b) w =>
+          twice = "'{w}' is bound twice by these patterns: each word of a pattern names a part of its own"
+          says [error at ErrSyntax at "" twice] (Bound (NPat at (PError [])) b)
+        | otherwise =>
+          own = place key at
+          locals = bind local (binding_locals b) w own
+          here = text map put (binding_here b) w (Local own)
+          says ((binding_hides b) w at) (Bound (NPat at (PBind (Local own))) (b with binding_locals = locals, binding_here = here))
 
 -- The part k places from the first, or the last when the run is shorter.
 fn :: nth part Part [Part] Int => Part
@@ -314,7 +328,7 @@ fn :: pattern refused Span Diag Binding => Out Saying Bound
       pattern refused at d b =  says [d] (Bound (NPat at (PError [])) b)
 
 -- The value of the pipe before, standing before an operator.
-fn :: lead operand NExpr => Joined NExpr
+fn :: lead operand (NExpr Given) => Joined (NExpr Given)
       lead operand v =  Operand (nx_at v) v
 
 -- The first n parts of a run whose first part is read apart, by their places from 0: the rest of
@@ -342,7 +356,7 @@ fn :: touching (KeyMap Int Part) Int => Bool
 fn :: part at (KeyMap Int Part) Int Span => Out Saying Part
       part at ps i at =  (key map find ps i) ->
         | Some q => plain q
-        | Nothing => says [ice "reader" at "a fill names a part the segment does not have"] (InN (NExpr at 0 NError))
+        | Nothing => says [ice "reader" at "a fill names a part the segment does not have"] (InN (fresh node at NError))
 
 -- The place of a name written in several parts: from the part at i to the one before the part at j.
 fn :: part span between (KeyMap Int Part) Int Int Span => Out Saying Span
@@ -364,5 +378,7 @@ fn :: value item Part => Item
 -- sequence, and holds their number (`sequence held`).
 fn :: sequence bound Bounds Int => Bounds
       sequence bound b n =  (bounds_pats b) ->
-        | ((NPat _ (PBind (Local place))):[]) and n > 1 => b with bounds_by = (bounds_by b) with binding_locals = sequence held (binding_locals (bounds_by b)) place n
+        | ((NPat _ (PBind (Local place))):[]) and n > 1 =>
+          within = bounds_by b
+          b with bounds_by = (within with binding_locals = sequence held (binding_locals within) place n)
         | otherwise => b

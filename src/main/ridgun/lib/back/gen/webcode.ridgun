@@ -36,10 +36,13 @@ type WasmNames =
 type WebOffer = wbo_types: Int, wbo_fns: Int, wbo_named: [(String, Int)], wbo_slots: Int, wbo_heap: Int, wbo_record: Int, wbo_stack: Int
 
 -- The places of a program in that module: what its code reads by name, how many words each type it adds takes, and its data with the
--- address of the first.
-type WebPlaces = wbp_names: WasmNames, wbp_arities: [Int], wbp_data: [LinkData], wbp_base: Int
+-- address of the first, and where its start stands.
+type WebPlaces = wbp_names: WasmNames, wbp_arities: [Int], wbp_data: [LinkData], wbp_base: Int, wbp_start: StartPlace
 
--- What stage 10 gives of a program: its functions in their order, the start last, and the places they were written for.
+-- Where the start of a program stands in the module: its number among the functions, and its place in the table.
+type StartPlace = stp_fn: Int, stp_slot: Int
+
+-- What stage 10 gives of a program: its functions and its start, in the order of the places they were written for, and those places.
 type WebCode = wbc_fns: [WasmFn], wbc_places: WebPlaces
 
 -- A function written: its name, the index of its type, its body; or the names it reaches that the

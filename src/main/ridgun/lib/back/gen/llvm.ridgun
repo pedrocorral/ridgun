@@ -60,9 +60,21 @@ type LlCallee = ByName CodeName | ByValue LlVal
 -- given, or a word, the same in every lane.
 type LlLane = LaneAt Int Int (MElem, Int) | LaneWord LlVal
 
--- What a part of an operation on lanes does: the operation, or an instruction of a processor in its
--- form for the bytes of the part.
-type PartOp = PartLanes LaneOp | PartCpu CpuInstruction
+-- What a part of an operation on lanes does, each with what its text is written from (`lanes form`): elements read one after the other from an
+-- address and a place; elements looked up from an address, below a count, at places of the kind given; lanes picked; the bytes of a group as other
+-- lanes; a row of the table at each lane; a cut of each lane to the kind; words put lane by lane; or an instruction of a processor, in its form
+-- for the bytes of the part.
+type PartOp = PartReads LlVal LlVal
+            | PartLooks LlLane LlLane (MElem, Int)
+            | PartPicks [LanePick]
+            | PartAs (MElem, Int)
+            | PartEach ScalarOp
+            | PartCuts LlLane
+            | PartGives
+            | PartCpu CpuInstruction
+
+-- A lane picked: its position among the lanes of all the operands, the operand that holds it, the lanes of that one, and its place in them.
+type LanePick = lpk_position: Int, lpk_operand: Int, lpk_lanes: (MElem, Int), lpk_place: Int
 
 -- A part of an operation on lanes: the lanes it gives, from lane f of the slot, of the kind and
 -- number given, what it does, and the lanes and words it reads.
@@ -184,8 +196,10 @@ type LlFrom =
 -- held in registers of `held` bits.
 fn :: ll function Entries (Maybe Processor) Int LFn => LlFn
       ll function t c held f =
-        made = ll stmts (LlFrom t (lfn_lanes f) c (lfn_gives f) held (labels aside (lfn_body f)) (scopes opened (lfn_body f))) (LlMade "start" [] [] 0 True) (lfn_body f)
-        LlFn (OfLink (lfn_name f)) (link conv (lfn_name f)) (lfn_params f) (lfn_slots f) [] (lm_blocks (ll ended made LlStop "end")) (lfn_lanes f) (lfn_gives f) (lfn_kinds f)
+        begin = LlFrom t (lfn_lanes f) c (lfn_gives f) held (labels aside (lfn_body f)) (scopes opened (lfn_body f))
+        made = ll stmts begin (LlMade "start" [] [] 0 True) (lfn_body f)
+        blocks = lm_blocks (ll ended made LlStop "end")
+        LlFn (OfLink (lfn_name f)) (link conv (lfn_name f)) (lfn_params f) (lfn_slots f) [] blocks (lfn_lanes f) (lfn_gives f) (lfn_kinds f)
 
 -- The labels of the `Block`s that end where what stands aside starts: a way out to one is a way few runs take.
 fn :: labels aside [LStmt] => KeyMap Int ()
@@ -211,7 +225,9 @@ fn :: starts aside [LStmt] => Bool
 -- its registers, each one part of every operation on it, so no vector wider than the registers is
 -- written.
 fn :: register held RTarget [FeatureMask] [CpuInstruction] => Int
-      register held tg fs is =  is fold (acc i => greater of acc (register of instruction fs i)) (greater of (tg_part_bits tg) (level bits (level within (tg_versions tg) fs)))
+      register held tg fs is =
+        least = (level bits (level within (tg_versions tg) fs)) -> greater of (tg_part_bits tg) _
+        is fold (acc i => greater of acc (register of instruction fs i)) least
 
 -- The bits of the register an instruction reads, when the set holds its needs; else none.
 fn :: register of instruction [FeatureMask] CpuInstruction => Int
@@ -238,14 +254,11 @@ fn :: param of lanes Int (KeyMap Int (MElem, Int)) (Int, (MElem, Int)) => KeyMap
 -- returns, or leaves a block around it) keeps its function, which then has the versions. The rest
 -- of a function is one: its code is not copied for each level. It comes before the homes of the slots, as a function taken out has homes of its own.
 fn :: loops stay LlWhole LFn => Bool
-      loops stay wh f =  written once (lfn_name f) or list len (tg_versions (lwh_target wh)) == 0 or not (holds loop (lfn_body f))
+      loops stay wh f =  written once f or list len (tg_versions (lwh_target wh)) == 0 or not (holds loop (lfn_body f))
 
 -- Whether a function has no version of its own: a variant for a processor, and what is written for one set of features (16 R18).
-fn :: written once LinkName => Bool
-      written once l =  l ->
-        | FnLink (VariantOf _ _ _ _) => True
-        | FnLink m => set written for m != Nothing
-        | otherwise => False
+fn :: written once LFn => Bool
+      written once f =  (lfn_set f) != Nothing or variant link (lfn_name f)
 
 -- A function with the loops taken out of it, each in its versions: a version for each level under its symbol and the number, and the
 -- function that chooses.
@@ -261,11 +274,14 @@ fn :: versions made Entries RTarget LFn => LlWritten
         | otherwise => LlWritten [one] []
 
 fn :: level written Entries RTarget LFn CpuVersion => LlFn CpuVersion
-      level written t tg f v =  (version of (lfn_name f) (ll function t Nothing (register held tg (ver_needs v) []) f) v, v)
+      level written t tg f v =  (((ll function t Nothing (register held tg (ver_needs v) []) f) -> version of (lfn_name f) _ v), v)
 
 -- The versions and their choice: the highest the processor has first, the plain one last.
 fn :: versions chosen LinkName LlFn [(LlFn, CpuVersion)] => LlWritten
-      versions chosen l f (p:higher) =  choice written f ([first of pair p] :: (higher map (gv => first of pair gv))) (ChoiceOptions l AmongLevels ((list reverse higher) map (gv => version option l (second of pair gv))) (level name l (second of pair p)))
+      versions chosen l f (p:higher) =
+        fns = [first of pair p] :: (higher map (gv => first of pair gv))
+        options = (list reverse higher) map (gv => version option l (second of pair gv))
+        choice written f fns (ChoiceOptions l AmongLevels options (level name l (second of pair p)))
       versions chosen _ f [] =  LlWritten [f] []
 
 fn :: both written LlWritten LlWritten => LlWritten
@@ -293,7 +309,9 @@ fn :: chooser of LlFn CodeName => LlFn
       chooser of f slot =
         w = llf_params f
         args = (int range 0 w []) map (k => param lane (llf_lanes f) k)
-        LlFn (llf_name f) (llf_conv f) w (w + 1) [] [LlBlock "start" [LlLoad w (LlKnown (WordAt slot 0)) 0] (LlTail (llf_conv f) (ByValue (LlSlot w)) args (llf_gives f))] (llf_lanes f) (llf_gives f) (llf_kinds f)
+        tail = LlTail (llf_conv f) (ByValue (LlSlot w)) args (llf_gives f)
+        body = LlBlock "start" [LlLoad w (LlKnown (WordAt slot 0)) 0] tail
+        LlFn (llf_name f) (llf_conv f) w (w + 1) [] [body] (llf_lanes f) (llf_gives f) (llf_kinds f)
 
 -- Parameter k as an operand: its lanes, or its word.
 fn :: param lane (KeyMap Int (MElem, Int)) Int => LlLane
@@ -305,7 +323,9 @@ fn :: param lane (KeyMap Int (MElem, Int)) Int => LlLane
 -- else the one it falls back to, its address kept in the slot of the choice. A need is a mask of one word of the features
 -- the runtime found when the program started (`rg_cpu_word`); an option with no need is taken.
 fn :: choice made ChoiceOptions => LlFn
-      choice made o =  LlFn (ChoiceOf (cop_of o) (cop_among o)) CConv 0 2 [] ([LlBlock "start" [] (LlGo "c0")] :: (chosen blocks o (cop_options o) 0)) MapEmpty Nothing []
+      choice made o =
+        blocks = [LlBlock "start" [] (LlGo "c0")] :: (chosen blocks o (cop_options o) 0)
+        LlFn (ChoiceOf (cop_of o) (cop_among o)) CConv 0 2 [] blocks MapEmpty Nothing []
 
 -- Option j: its needs tested from block `c{j}`, its address kept in block `v{j}`; past the options, the one the choice falls back to.
 fn :: chosen blocks ChoiceOptions [(CodeName, [FeatureMask])] Int => [LlBlock]
@@ -330,7 +350,11 @@ fn :: chosen slot ChoiceOptions => CodeName
 fn :: need blocks [FeatureMask] Int Int => [LlBlock]
       need blocks ns j i =  ns ->
         | [] => [LlBlock (need label j i) [] (LlGo "v{j}")]
-        | (m:rest) => [LlBlock (need label j i) [LlCall (Some 0) CConv (ByName (OfEntry (entry number CpuWord))) [LaneWord (LlKnown (WordIs (mask_word m)))] Nothing, LlArith 1 BitAnd (LlSlot 0) (LlKnown (WordIs (mask_bits m)))] (LlEither IsEq (LlSlot 1) (LlKnown (WordIs (mask_bits m))) (need label j (i + 1)) "c{j + 1}" RareNone)] :: (need blocks rest j (i + 1))
+        | (m:rest) =>
+          bits = LlKnown (WordIs (mask_bits m))
+          asked = LlCall (Some 0) CConv (ByName (OfEntry (entry number CpuWord))) [LaneWord (LlKnown (WordIs (mask_word m)))] Nothing
+          went = LlEither IsEq (LlSlot 1) bits (need label j (i + 1)) "c{j + 1}" RareNone
+          [LlBlock (need label j i) [asked, LlArith 1 BitAnd (LlSlot 0) bits] went] :: (need blocks rest j (i + 1))
 
 fn :: need label Int Int => String
       need label j 0 =  "c{j}"
@@ -361,13 +385,16 @@ fn :: variants by sym (KeyMap Int (KeyMap Int LFn)) Sym => KeyMap Int LFn
 fn :: fn written Entries RTarget (KeyMap Int (KeyMap Int LFn)) LoopsTaken => LlWritten
       fn written t tg alts a =
         f = ap_fn a
-        (lfn_name f) ->
-          | FnLink (VariantOf _ _ c _) => LlWritten [(ll function t (Some c) (register held tg (instruction needs (variant instructions c f)) (variant instructions c f)) f) with llf_features = variant features c f] []
-          | FnLink (OfSym s) and key map has alts (sym number s) => portable written t tg a (key map pairs (variants by sym alts s))
-          | FnLink m => (set written for m) ->
-            | Some fs => LlWritten [(ll function t (tg_processor tg) (register held tg fs (opened instructions (tg_processor tg) f)) f) with llf_features = version features tg fs] []
-            | Nothing => ll versions t tg a
-          | otherwise => ll versions t tg a
+        (lfn_name f, lfn_set f) ->
+          | (FnLink (VariantOf _ _ c _), _) =>
+            is = variant instructions c f
+            made = ll function t (Some c) (register held tg (instruction needs is) is) f
+            LlWritten [made with llf_features = variant features c f] []
+          | (FnLink (OfSym s), _) and key map has alts (sym number s) => portable written t tg a (key map pairs (variants by sym alts s))
+          | (_, Some fs) =>
+            made = (register held tg fs (opened instructions (tg_processor tg) f)) -> ll function t (tg_processor tg) _ f
+            LlWritten [made with llf_features = version features tg fs] []
+          | (_, Nothing) => ll versions t tg a
 
 fn :: portable written Entries RTarget LoopsTaken [(Int, LFn)] => LlWritten
       portable written t tg a vs =  (tg_processor tg) ->
@@ -376,7 +403,9 @@ fn :: portable written Entries RTarget LoopsTaken [(Int, LFn)] => LlWritten
           l = lfn_name f
           top = LlFn (OfLink l) (link conv (lfn_name f)) (lfn_params f) 0 [] [] (params of lanes f) (lfn_gives f) (lfn_kinds f)
           mine = ll versions t tg a
-          both written (LlWritten ((lw_fns mine) map (g => portable named l g)) (lw_chosen mine)) (choice written top [] (ChoiceOptions l AmongVariants (vs map (kv => variant option c (place item kv))) (OfOption (PortableOf l))))
+          named = LlWritten ((lw_fns mine) map (g => portable named l g)) (lw_chosen mine)
+          options = ChoiceOptions l AmongVariants (vs map (kv => variant option c (place item kv))) (OfOption (PortableOf l))
+          both written named (choice written top [] options)
         | Nothing => ll versions t tg a
 
 -- What the portable definition is written as: the function under its symbol takes the name of that definition, and its versions keep theirs.
@@ -401,7 +430,7 @@ fn :: features listed [String] => [String]
 -- (`set features`): a version runs only where its set does, and the versions of one set, which call
 -- one another, are told the same, so LLVM may open one in another.
 fn :: version features RTarget [FeatureMask] => [String]
-      version features tg fs =  features listed ((level features (level within (tg_versions tg) fs)) :: (set features (tg_processor tg) fs))
+      version features tg fs =  ((level features (level within (tg_versions tg) fs)) :: (set features (tg_processor tg) fs)) -> features listed _
 
 fn :: level features (Maybe CpuVersion) => [String]
       level features (Some v) =  ver_features v
@@ -419,7 +448,9 @@ fn :: need held [FeatureMask] CpuNeed => [String]
 
 -- The needs of the instructions of processor c and of their forms for several groups.
 fn :: processor needs Processor => [CpuNeed]
-      processor needs c =  flat ((cpu instructions filter (i => (instr_on i) == c)) map (i => (instr_needs i) :: (flat ((instr_wide i) map (w => form_needs w)))))
+      processor needs c =
+        own = cpu instructions filter (i => (instr_on i) == c)
+        flat (own map (i => (instr_needs i) :: (flat ((instr_wide i) map (w => form_needs w)))))
 
 -- The instructions of the processor a function names, none when it has no processor.
 fn :: opened instructions (Maybe Processor) LFn => [CpuInstruction]
@@ -449,7 +480,9 @@ fn :: ll stmt LlFrom LlMade LStmt => LlMade
         | Store (LAddr b off) v => ll put m (LlStore (ll val b) off (ll val v))
         | StoreElem el (LAddr b off) i v r => ll put m (LlStoreElem el (ll val b) off (ll val i) (ll val v) r)
         | StoreLanes (LAddr b off) (FromSlot v) => (key map find (lx_lanes t) v) ->
-          | Some (el, n) => (lane parts (lx_held t) (el, n)) fold (acc fc => ll put acc (LlStoreLanes (ll val b) (off + ((first of pair fc) * (element bytes el))) v (first of pair fc) (el, second of pair fc))) m
+          | Some (el, n) =>
+            put = (f c => LlStoreLanes (ll val b) (off + (f * (element bytes el))) v f (el, c))
+            (lane parts (lx_held t) (el, n)) fold (acc fc => ll put acc (put (first of pair fc) (second of pair fc))) m
           | Nothing => ll dead m (LlUnwritten "the lanes of s{v} are stored, and it holds none")
         | StoreLanes _ _ => ll dead m (LlUnwritten "lanes are stored from what is no slot")
         | CallRt e xs r => ll put m (LlCall r (entry conv (lx_entries t) e) (ByName (OfEntry e)) (xs map (x => LaneWord (ll val x))) Nothing)
@@ -501,7 +534,7 @@ fn :: ll chosen LlFrom LlMade LCond [LStmt] [LStmt] => LlMade
           | (Nothing, Nothing) and no == [] => ll fitted t m (y z => ll either c z y rare) yes
           | (Nothing, Nothing) and yes == [] => ll fitted t m (y z => ll either c y z rare) no
           | otherwise =>
-            first = ll ended (ll stmts t (ll opened m (ll either c "t{n}" "f{n}" rare) "t{n}") yes) (LlGo "j{n}") "f{n}"
+            first = (ll stmts t (ll opened m (ll either c "t{n}" "f{n}" rare) "t{n}") yes) -> ll ended _ (LlGo "j{n}") "f{n}"
             ll ended (ll stmts t first no) (LlGo "j{n}") "j{n}"
 
 -- Whether an arm is a way few runs take: it stands aside, or is a jump to where what stands aside starts.
@@ -527,7 +560,7 @@ fn :: ll fitted LlFrom LlMade (String String => LlEnd) [LStmt] => LlMade
         n = lm_count m
         (jumped label rest) ->
           | Some l => ll opened m (asked "j{n}" l) "j{n}"
-          | Nothing => ll ended (ll stmts t (ll opened m (asked "j{n}" "f{n}") "f{n}") rest) (LlGo "j{n}") "j{n}"
+          | Nothing => (ll stmts t (ll opened m (asked "j{n}" "f{n}") "f{n}") rest) -> ll ended _ (LlGo "j{n}") "j{n}"
 
 -- The block `next` opened, one more counted.
 fn :: ll opened LlMade LlEnd String => LlMade
@@ -565,41 +598,60 @@ fn :: ll set LlFrom LlMade Int LExpr => LlMade
 -- An operation on lanes into slot k, which holds lanes (the verifier of L says so of every one), as
 -- its parts, one for each register of the function the lanes take (`lane parts`, 16 R18): each part
 -- reads the lanes of its operands it gives (`lanes part`). A part with nothing to read it from, one
--- whose operands have no form its operation is written from (`lanes formed`), or an instruction with no
+-- whose operands have no form its operation is written from (`lanes form`), or an instruction with no
 -- form for the bytes of a part or no processor known, is not written (`LlUnwritten`).
 fn :: ll lanes LlFrom LlMade Int LaneOp [LOperand] => LlMade
       ll lanes t m k o xs =  (key map find (lx_lanes t) k) ->
         | Some l =>
           ys = xs map (x => ll lane t x)
           tried = (lane parts (lx_held t) l) map (fc => lanes part t l o ys fc)
-          made = (flat (tried map (q => maybe list q))) filter (q => part formed q)
+          made = flat (tried map (q => maybe list q))
           | list len made == list len tried => ll put m (LlLanes k made)
           | otherwise => ll dead m (LlUnwritten "s{k} is set to '{lane op text o}', which has no form on its lanes for the features of the function")
         | Nothing => ll dead m (LlUnwritten "s{k} is set to lanes and holds none")
 
--- Whether a part has the operands its operation is written from (`lanes text`); an instruction has
--- them by its row.
-fn :: part formed LlPart => Bool
-      part formed (LlPart _ _ o xs) =  o ->
-        | PartLanes u => lanes formed u xs
-        | PartCpu _ => True
+-- A part of an operation, from lane f, of lanes l, on the lanes and words xs; none when they have no form it is written from.
+fn :: lanes formed Int (MElem, Int) LaneOp [LlLane] => Maybe LlPart
+      lanes formed f l o xs =  (lanes form o xs) ->
+        | Some u => Some (LlPart f l u xs)
+        | Nothing => Nothing
 
--- Whether what an operation on lanes is given has the form it asks: how many, and which are lanes.
-fn :: lanes formed LaneOp [LlLane] => Bool
-      lanes formed o xs =  (o, xs) ->
-        | (LanesRead, ((LaneWord _):(LaneWord _):[])) => True
-        | (LanesRead, _) => False
-        | (LanesLooked, (_:_:(LaneAt _ _ _):[])) => True
-        | (LanesLooked, _) => False
-        | (LanesAs, ((LaneAt _ _ _):[])) => True
-        | (LanesAs, _) => False
-        | (LanesCut, (_:[])) => True
-        | (LanesCut, _) => False
-        | (LanesPicked ps, _) => list every ps (q => (lane holder xs q 0) != Nothing)
-        | (LanesEach _, _) => True
-        | (LanesGiven, _) => True
-        | (LanesCpu _, _) => False
-        | (LanesWritten, _) => False
+-- The form of an operation on what it is given: how many, and which are lanes. An instruction has its form by its row, and lanes are written by
+-- a statement of their own.
+fn :: lanes form LaneOp [LlLane] => Maybe PartOp
+      lanes form o xs =  (o, xs) ->
+        | (LanesRead, ((LaneWord a):(LaneWord i):[])) => Some (PartReads a i)
+        | (LanesRead, _) => Nothing
+        | (LanesLooked, (a:c:(LaneAt _ _ g):[])) => Some (PartLooks a c g)
+        | (LanesLooked, _) => Nothing
+        | (LanesAs, ((LaneAt _ _ g):[])) => Some (PartAs g)
+        | (LanesAs, _) => Nothing
+        | (LanesCut, (x:[])) => Some (PartCuts x)
+        | (LanesCut, _) => Nothing
+        | (LanesPicked ps, _) => picks form (ps map (q => lane holder xs q))
+        | (LanesEach r, _) => Some (PartEach r)
+        | (LanesGiven, _) => Some PartGives
+        | (LanesCpu _, _) => Nothing
+        | (LanesWritten, _) => Nothing
+
+-- A pick when every position is found.
+fn :: picks form [Maybe LanePick] => Maybe PartOp
+      picks form found =
+        ks = flat (found map (k => maybe list k))
+        | list len ks == list len found => Some (PartPicks ks)
+        | otherwise => Nothing
+
+-- The lane at position q of the operands xs, one after the other; none past them, or at a word.
+fn :: lane holder [LlLane] Int => Maybe LanePick
+      lane holder xs q =  lane sought q xs q 0
+
+-- The same among the operands from the j-th on, r lanes after the first of that one.
+fn :: lane sought Int [LlLane] Int Int => Maybe LanePick
+      lane sought _ [] _ _ =  Nothing
+      lane sought q (x:rest) r j =  x ->
+        | LaneAt _ _ (el, n) and r < n => Some (LanePick q j (el, n) r)
+        | LaneAt _ _ (_, n) => lane sought q rest (r - n) (j + 1)
+        | LaneWord _ => Nothing
 
 -- Part (f, c) of an operation giving lanes l from the operands ys: an instruction of a processor by
 -- its row of the registry, in its form for the bytes of the part, on the processor of the variant,
@@ -615,10 +667,10 @@ fn :: lanes part LlFrom (MElem, Int) LaneOp [LlLane] (Int, Int) => Maybe LlPart
         | (LanesCpu _, Nothing) => Nothing
         | (LanesPicked ps, _) => picked part (lx_held t) (el, c) f (items within ps f c) ys
         | (LanesAs, _) => (lanes found (ys map (y => bytes as lanes el (f, c) y))) ->
-          | Some zs => Some (LlPart f (el, c) (PartLanes o) zs)
+          | Some zs => lanes formed f (el, c) o zs
           | Nothing => Nothing
-        | (LanesGiven, _) => Some (LlPart f (el, c) (PartLanes o) (items within ys f c))
-        | otherwise => Some (LlPart f (el, c) (PartLanes o) (ys map (y => lanes read (f, c) y)))
+        | (LanesGiven, _) => lanes formed f (el, c) o (items within ys f c)
+        | otherwise => lanes formed f (el, c) o (ys map (y => lanes read (f, c) y))
 
 -- Items f to f + c - 1 of a list.
 fn :: items within [A] Int Int => [A]
@@ -634,8 +686,13 @@ fn :: lanes read (Int, Int) LlLane => LlLane
 -- whole lanes of it.
 fn :: bytes as lanes MElem (Int, Int) LlLane => Maybe LlLane
       bytes as lanes el (f, c) y =  y ->
-        | LaneAt k g (ge, _) and ((f * (element bytes el)) % (element bytes ge)) == 0 and ((c * (element bytes el)) % (element bytes ge)) == 0 => Some (LaneAt k (g + ((f * (element bytes el)) / (element bytes ge))) (ge, (c * (element bytes el)) / (element bytes ge)))
-        | LaneAt _ _ _ => Nothing
+        | LaneAt k g (ge, _) =>
+          unit = element bytes ge
+          start = f * (element bytes el)
+          long = c * (element bytes el)
+          ((start % unit) == 0 and (long % unit) == 0) ->
+            | True => Some (LaneAt k (g + (start / unit)) (ge, long / unit))
+            | False => Nothing
         | LaneWord v => Some (LaneWord v)
 
 -- Every operand found, or none.
@@ -655,7 +712,7 @@ fn :: picked part Int (MElem, Int) Int [Int] [LlLane] => Maybe LlPart
         sources = flat (found map (z => maybe list z))
         | list len sources == list len found =>
           taken = sources fold (acc z => window picked acc z) ([], [])
-          Some (LlPart f l (PartLanes (LanesPicked (second of pair taken))) (first of pair taken))
+          lanes formed f l (LanesPicked (second of pair taken)) (first of pair taken)
         | otherwise => Nothing
 
 -- The part of an operand that holds position q of the lanes of ys, and the place of the lane in it.
@@ -713,7 +770,10 @@ fn :: ll val LOperand => LlVal
 -- The start the runtime calls (C, no operand): it makes every choice of the program, cs, each once,
 -- then calls the program's `main`.
 fn :: program start LinkName [(LinkName, Choosing)] => LlFn
-      program start m cs =  LlFn ProgramStart CConv 0 0 [] [LlBlock "start" (cs map ((l, c) => LlCall Nothing CConv (ByName (ChoiceOf l c)) [] Nothing)) (LlTail (link conv m) (ByName (OfLink m)) [] Nothing)] MapEmpty Nothing []
+      program start m cs =
+        choices = cs map ((l, c) => LlCall Nothing CConv (ByName (ChoiceOf l c)) [] Nothing)
+        body = LlBlock "start" choices (LlTail (link conv m) (ByName (OfLink m)) [] Nothing)
+        LlFn ProgramStart CConv 0 0 [] [body] MapEmpty Nothing []
 
 -- A module with the start beside what it holds: the start makes the choices of the program cs and calls
 -- `main`, and what it names and the module does not hold is declared, a choice as every choice is.
@@ -761,13 +821,16 @@ fn :: ll module LlWhole [LoopsTaken] [LinkData] => LlModule
         t = lwh_entries wh
         names = (made map (f => llf_name f)) :: ((lw_chosen wrote) map ((l, c) => ChosenOf l c)) :: (data map (d => ld_name d))
         held = names fold (acc n => name held t acc n) MapEmpty
-        LlModule (tg_triple tg) (tg_layout tg) (tg_processor tg) (declared once t syms held (lwh_known wh)) data made (intrinsics declared made) (lw_chosen wrote) (lwh_widths wh) t
+        declares = declared once t syms held (lwh_known wh)
+        own = intrinsics declared made
+        LlModule (tg_triple tg) (tg_layout tg) (tg_processor tg) declares data made own (lw_chosen wrote) (lwh_widths wh) t
 
 -- Every symbol the program may use, with how it is declared.
 fn :: known symbols Entries Words => KeyMap String LlDeclare
       known symbols t ws =
         rows = (key map pairs (en_rows t)) fold (acc kr => declared among t acc (entry declared (EntryAt (place index kr)) (place item kr))) MapEmpty
-        fns = (words_fns ws) fold (acc f => declared among t acc (DeclaredFn (OfLink (lfn_name f)) (link conv (lfn_name f)) (lfn_params f) (params of lanes f) (lfn_gives f))) rows
+        said = (f => DeclaredFn (OfLink (lfn_name f)) (link conv (lfn_name f)) (lfn_params f) (params of lanes f) (lfn_gives f))
+        fns = (words_fns ws) fold (acc f => declared among t acc (said f)) rows
         (words_pool ws) fold (acc kp => declared among t acc (DeclaredData (OfLink (PoolLink (place index kp))))) fns
 
 -- A declaration put among those a program may use, by the text of its name.
@@ -816,7 +879,7 @@ fn :: ins symbols LlIns => [CodeName]
         | LlScope _ => []
 
 fn :: part symbols LlPart => [CodeName]
-      part symbols (LlPart _ _ (PartLanes LanesLooked) xs) =  [index outside symbol] :: (lane symbols xs)
+      part symbols (LlPart _ _ (PartLooks _ _ _) xs) =  [index outside symbol] :: (lane symbols xs)
       part symbols (LlPart _ _ _ xs) =  lane symbols xs
 
 fn :: lane symbols [LlLane] => [CodeName]
@@ -834,7 +897,9 @@ fn :: index outside symbol => CodeName
 -- The intrinsics on vectors the functions call, each declared once, in the order first called.
 fn :: intrinsics declared [LlFn] => [String]
       intrinsics declared fs =
-        wanted = fs fold (acc f => acc :: ((llf_blocks f) fold (inner b => inner :: ((llb_body b) fold (most i => most :: (ins intrinsics i)) [])) [])) []
+        named = (b => (llb_body b) fold (most i => most :: (ins intrinsics i)) [])
+        inside = (f => (llf_blocks f) fold (inner b => inner :: (named b)) [])
+        wanted = fs fold (acc f => acc :: (inside f)) []
         declares made (wanted fold (acc u => text once acc u) ([], MapEmpty))
 
 fn :: text once ([String], KeyMap String ()) String => [String] (KeyMap String ())
@@ -852,10 +917,12 @@ fn :: ins intrinsics LlIns => [String]
 
 fn :: part intrinsics LlPart => [String]
       part intrinsics (LlPart _ l o _) =  (o, l) ->
-        | (PartLanes (LanesEach SRotl), _) => [funnel declared "fshl" l]
-        | (PartLanes (LanesEach SRotr), _) => [funnel declared "fshr" l]
-        | (PartLanes LanesLooked, (_, n)) => ["declare i1 @llvm.vector.reduce.or.v{n}i1(<{n} x i1>)"]
-        | (PartCpu c, _) => ["declare {lanes type c} @{intrinsic name c}(" + (str join ((int range 0 (instr_operands c) []) map (j => operand type c (lanes type c) j)) ", ") + ")"]
+        | (PartEach SRotl, _) => [funnel declared "fshl" l]
+        | (PartEach SRotr, _) => [funnel declared "fshr" l]
+        | (PartLooks _ _ _, (_, n)) => ["declare i1 @llvm.vector.reduce.or.v{n}i1(<{n} x i1>)"]
+        | (PartCpu c, _) =>
+          types = (int range 0 (instr_operands c) []) map (j => operand type c (lanes type c) j)
+          ["declare {lanes type c} @{intrinsic name c}(" + (str join types ", ") + ")"]
         | otherwise => []
 
 fn :: funnel declared String (MElem, Int) => String
@@ -889,8 +956,14 @@ fn :: module text LlModule => String
         nl = char from code 10
         q = char from code 34
         en = llm_entries md
-        head = ["target datalayout = " + q + (llm_layout md) + q, "target triple = " + q + (llm_triple md) + q, "declare void @llvm.trap() cold noreturn nounwind"] :: ([SumOf, DiffOf, ProductOf] map (o => "declare {fit pair} {fit intrinsic o}(i64, i64)")) :: (row declares (llm_processor md)) :: (rare weights)
-        join str tree ((head :: ((llm_declares md) map (d => declare text en (llm_widths md) d)) :: ((llm_data md) map (d => data text en d)) :: ((llm_chosen md) map (z => slot text en z)) :: (fns text en (llm_processor md) (llm_widths md) (list len (rare weights)) (llm_fns md)) :: (llm_intrinsics md)) map (x => x + nl))
+        machine = ["target datalayout = " + q + (llm_layout md) + q, "target triple = " + q + (llm_triple md) + q]
+        fits = [SumOf, DiffOf, ProductOf] map (o => "declare {fit pair} {fit intrinsic o}(i64, i64)")
+        head = machine :: ["declare void @llvm.trap() cold noreturn nounwind"] :: fits :: (row declares (llm_processor md)) :: (rare weights)
+        declares = (llm_declares md) map (d => declare text en (llm_widths md) d)
+        constants = (llm_data md) map (d => data text en d)
+        chosen = (llm_chosen md) map (z => slot text en z)
+        written = fns text en (llm_processor md) (llm_widths md) (list len (rare weights)) (llm_fns md)
+        join str tree ((head :: declares :: constants :: chosen :: written :: (llm_intrinsics md)) map (x => x + nl))
 
 -- What a choice says of the way few runs take, each a metadata of the module: the weights LLVM itself gives a way that is
 -- not expected. It moves that way's code after the rest and gives no register of the straight way for it; it
@@ -898,7 +971,8 @@ fn :: module text LlModule => String
 fn :: rare weights => [String]
       rare weights =
         q = char from code 34
-        (with places [(1, 2000), (2000, 1)]) map (jw => "!{place index jw} = !" + (in braces ("!" + q + "branch_weights" + q + ", i32 {first of pair (place item jw)}, i32 {second of pair (place item jw)}")))
+        weights = ((a, b) => in braces ("!" + q + "branch_weights" + q + ", i32 {a}, i32 {b}"))
+        (with places [(1, 2000), (2000, 1)]) map (jw => "!{place index jw} = !" + (weights (place item jw)))
 
 -- The words after a choice whose first or second way few runs take.
 fn :: rare text LlRare => String
@@ -935,7 +1009,8 @@ fn :: operand type CpuInstruction String Int => String
 -- product with no carries of the runtime, and what the processor of the target has beside.
 fn :: row declares (Maybe Processor) => [String]
       row declares processor =
-        rotations = [8, 16, 32, 64] fold (acc w => acc :: ["declare i{w} @llvm.fshl.i{w}(i{w}, i{w}, i{w})", "declare i{w} @llvm.fshr.i{w}(i{w}, i{w}, i{w})"]) []
+        turned = (w => ["declare i{w} @llvm.fshl.i{w}(i{w}, i{w}, i{w})", "declare i{w} @llvm.fshr.i{w}(i{w}, i{w}, i{w})"])
+        rotations = [8, 16, 32, 64] fold (acc w => acc :: (turned w)) []
         soft = ["declare i64 @" + (product in runtime) + "(i64, i64, i64) nounwind"]
         rotations :: soft :: (processor declares processor)
 
@@ -962,7 +1037,10 @@ fn :: conv word LinkConv => String
 -- A symbol declared: a function, its lanes crossing in the width its calls cross in, or data.
 fn :: declare text Entries CallWidths LlDeclare => String
       declare text en cw d =  d ->
-        | DeclaredFn s c n lz g => "declare {conv word c}{crossing type (width of call cw (ByName s)) g} @{symbol text en s}(" + (str join ((int range 0 n []) map (k => param crossing type (width of call cw (ByName s)) (key map find lz k))) ", ") + ") nounwind"
+        | DeclaredFn s c n lz g =>
+          bits = width of call cw (ByName s)
+          types = (int range 0 n []) map (k => param crossing type bits (key map find lz k))
+          "declare {conv word c}{crossing type bits g} @{symbol text en s}(" + (str join types ", ") + ") nounwind"
         | DeclaredData s => "@{symbol text en s} = external constant i8"
 
 fn :: data text Entries LinkData => String
@@ -1019,8 +1097,11 @@ fn :: fn scoped Entries (Maybe Processor) CallWidths Int (MetItems Int Int) LlFn
         frame = framed text f nl
         mc = LlMachine processor (carryless there processor (llf_features f))
         blocks = (with places (llf_blocks f)) map (jb => block text en mc cw bits (ScopesAt origin ks) bases jb)
-        opening = "define {conv word (llf_conv f)}{crossing type bits (llf_gives f)} @{symbol text en (llf_name f)}(" + params + ") nounwind " + (features text (llf_features f)) + (marks text (llf_kinds f)) + (char from code 123) + nl + "entry:" + nl
-        join str tree ([opening] :: slots :: addresses :: vectors :: frame :: given :: blocks :: [(char from code 125)] :: (scopes text (symbol text en (llf_name f)) origin ks))
+        named = "define {conv word (llf_conv f)}{crossing type bits (llf_gives f)} @{symbol text en (llf_name f)}(" + params + ")"
+        marked = " nounwind " + (features text (llf_features f)) + (marks text (llf_kinds f))
+        top = named + marked + (char from code 123) + nl + "entry:" + nl
+        closing = [(char from code 125)] :: (scopes text (symbol text en (llf_name f)) origin ks)
+        join str tree ([top] :: slots :: addresses :: vectors :: frame :: given :: blocks :: closing)
 
 -- The words of marks before the code of a function value, the first last, after a word more when their
 -- number is odd: the code after them starts at a multiple of 16, as every function.
@@ -1056,7 +1137,7 @@ fn :: ins base LlIns => [Int]
 -- The slot a row of lanes is read from: its address is a pointer as an element's is.
 fn :: part base LlPart => [Int]
       part base q =  q ->
-        | LlPart _ _ (PartLanes LanesRead) ((LaneWord (LlSlot k)):_) => [k]
+        | LlPart _ _ (PartReads (LlSlot k) _) _ => [k]
         | otherwise => []
 
 -- The slot an instruction sets, if it sets a word.
@@ -1089,7 +1170,9 @@ fn :: address kept (KeyMap Int ()) String LlIns => String
 fn :: slot address (KeyMap Int ()) String Int => String
       slot address bases n k =
         nl = char from code 10
-        | key map has bases k => "  %pw{n} = load i64, ptr %s{k}, align 8" + nl + "  %pu{n} = inttoptr i64 %pw{n} to ptr" + nl + "  store ptr %pu{n}, ptr %p{k}, align 8" + nl
+        | key map has bases k =>
+          read = "  %pw{n} = load i64, ptr %s{k}, align 8" + nl
+          read + "  %pu{n} = inttoptr i64 %pw{n} to ptr" + nl + "  store ptr %pu{n}, ptr %p{k}, align 8" + nl
         | otherwise => ""
 
 -- The address an element is a step from: the pointer of its slot, or a symbol, then the bytes after it.
@@ -1170,7 +1253,9 @@ fn :: scope meta String ScopesAt [Int] => String
 
 -- Some scopes of a function as a list of metadata.
 fn :: scope list ScopesAt [Int] => String
-      scope list at ks =  "!" + (in braces (str join (flat (ks map (k => (maybe list (placed at (sca_known at) k k)) map (j => "!{(sca_origin at) + 1 + j}")))) ", "))
+      scope list at ks =
+        marks = flat (ks map (k => (maybe list (placed at (sca_known at) k k)) map (j => "!{(sca_origin at) + 1 + j}")))
+        "!" + (in braces (str join marks ", "))
 
 -- The metadata of the scopes of function `name`, after its text.
 fn :: scopes text String Int (MetItems Int Int) => [String]
@@ -1178,9 +1263,10 @@ fn :: scopes text String Int (MetItems Int Int) => [String]
         nl = char from code 10
         q = char from code 34
         domain = "!{origin} = distinct !" + (in braces ("!{origin}, !" + q + name + q)) + nl
-        each = (with places (placed items ks)) map (jk => "!{origin + 1 + (place index jk)} = distinct !" + (in braces "!{origin + 1 + (place index jk)}, !{origin}") + nl)
-        | each == [] => []
-        | otherwise => [nl, domain] :: each
+        own = (j => "!{origin + 1 + j} = distinct !" + (in braces "!{origin + 1 + j}, !{origin}") + nl)
+        scopes = (with places (placed items ks)) map (jk => own (place index jk))
+        | scopes == [] => []
+        | otherwise => [nl, domain] :: scopes
 
 -- Parameter k kept in its slot: lanes in their slot of lanes, each part at its place; a word in
 -- its slot.
@@ -1199,12 +1285,16 @@ fn :: module written LlModule => Out Diag PartWritten
 
 -- What stage 10 has no form for in the functions of a module, each with the symbol of its function.
 fn :: module faults LlModule => [String]
-      module faults md =  flat ((llm_fns md) map (f => flat ((llf_blocks f) map (b => (end unwritten (llm_entries md) f (llb_end b)) :: (flat ((llb_body b) map (i => record unmade md f i)))))))
+      module faults md =
+        told = (f b => (end unwritten (llm_entries md) f (llb_end b)) :: (flat ((llb_body b) map (i => record unmade md f i))))
+        flat ((llm_fns md) map (f => flat ((llf_blocks f) map (b => told f b))))
 
 -- Only a processor whose instructions are known has a way to its record (`record text`).
 fn :: record unmade LlModule LlFn LlIns => [String]
       record unmade md f i =  (i, llm_processor md) ->
-        | (LlRecord k, Nothing) => ["the LLVM form of '{symbol text (llm_entries md) (llf_name f)}': s{k} is set to the record of the thread, and the target names no processor"]
+        | (LlRecord k, Nothing) =>
+          name = symbol text (llm_entries md) (llf_name f)
+          ["the LLVM form of '{name}': s{k} is set to the record of the thread, and the target names no processor"]
         | otherwise => []
 
 fn :: end unwritten Entries LlFn LlEnd => [String]
@@ -1218,7 +1308,7 @@ fn :: unwritten text String => String
       unwritten text why =  "  ; no form: " + why + (char from code 10)
 
 -- The widths lanes cross the calls of the program in (16 R18): a function written for a set of
--- features (`link set`) crosses in the register that set holds (`register held`); LLVM then passes
+-- features (`lfn_set`) crosses in the register that set holds (`register held`); LLVM then passes
 -- the lanes the same way on both sides, as each side has the features of the set. Three things keep
 -- a function in parts of `tg_part_bits`: it has no set (versions of every level call it); it is met
 -- from another set (`links met`); or a last call that gives lanes joins it to one kept in parts
@@ -1228,25 +1318,34 @@ fn :: unwritten text String => String
 fn :: call widths RTarget [LFn] => CallWidths
       call widths tg fs =
         part = tg_part_bits tg
-        met = flat (fs map (f => l sites (lfn_body f) (s => links met part f s)))
-        joined = fs fold (acc f => (l sites (lfn_body f) (s => last called part f s)) fold (inner l => tails joined inner (symbol of link (lfn_name f)) l) acc) MapEmpty
+        sets = fs fold (acc f => set noted acc f) MapEmpty
+        met = flat (fs map (f => l sites (lfn_body f) (s => links met part sets f s)))
+        calls = (f => l sites (lfn_body f) (s => last called part f s))
+        joined = fs fold (acc f => (calls f) fold (inner l => tails joined inner (symbol of link (lfn_name f)) l) acc) MapEmpty
         severed = (closure from met (l => l) (text order) (i l => l) (l => text map group joined l)) fold (acc l => text map put acc l ()) MapEmpty
         CallWidths part (fs fold (acc f => set width tg severed acc f) MapEmpty)
 
--- The set of features a function of a link name is written for; none for any other link.
-fn :: link set LinkName => Maybe [FeatureMask]
-      link set l =  l ->
-        | FnLink m => set written for m
+-- The functions written for one set of features, each with its set, by the key of its name; and the set of the function at a link.
+fn :: set noted (KeyMap Int [(MName, [FeatureMask])]) LFn => KeyMap Int [(MName, [FeatureMask])]
+      set noted acc f =  (lfn_name f, lfn_set f) ->
+        | (FnLink m, Some fs) => key map grouped acc (mname key m) (m, fs)
+        | otherwise => acc
+
+fn :: link set (KeyMap Int [(MName, [FeatureMask])]) LinkName => Maybe [FeatureMask]
+      link set sets l =  l ->
+        | FnLink m => ((key map group sets (mname key m)) filter (nf => (first of pair nf) == m)) ->
+          | ((_, fs):_) => Some fs
+          | [] => Nothing
         | otherwise => Nothing
 
 -- The functions a statement of f shows to code that may have other features: one called that is
 -- written for another set, one whose address is taken, and f itself when it gives back, in parts,
 -- the lanes a function reached through a value gives.
-fn :: links met Int LFn LStmt => [String]
-      links met part f s =
+fn :: links met Int (KeyMap Int [(MName, [FeatureMask])]) LFn LStmt => [String]
+      links met part sets f s =
         taken = flat ((stmt operands s) map (x => address named x))
         (link called s, s) ->
-          | (Some l, _) and (link set l) != (link set (lfn_name f)) => [symbol of link l] :: taken
+          | (Some l, _) and (link set sets l) != (lfn_set f) => [symbol of link l] :: taken
           | (_, TailPtr _ _) and gives in parts part f => [symbol of link (lfn_name f)] :: taken
           | otherwise => taken
 
@@ -1280,7 +1379,7 @@ fn :: tails joined (KeyMap String [String]) String String => KeyMap String [Stri
 
 -- The width a function crosses in, kept when it is written for a set and not kept in parts.
 fn :: set width RTarget (KeyMap String ()) (KeyMap String Int) LFn => KeyMap String Int
-      set width tg severed acc f =  (link set (lfn_name f)) ->
+      set width tg severed acc f =  (lfn_set f) ->
         | Some fs and not (text map has severed (symbol of link (lfn_name f))) => text map put acc (symbol of link (lfn_name f)) (register held tg fs [])
         | otherwise => acc
 
@@ -1340,7 +1439,10 @@ fn :: param crossing type Int (Maybe (MElem, Int)) => String
 -- it has several.
 fn :: param text Int (KeyMap Int (MElem, Int)) Int => String
       param text bits lz k =  (key map find lz k) ->
-        | Some (el, n) => str join ((with places (lane parts bits (el, n))) map (qp => "{vector type (el, second of pair (place item qp))} {part name "%a{k}" (list len (lane parts bits (el, n))) (place index qp)}")) ", "
+        | Some (el, n) =>
+          ps = lane parts bits (el, n)
+          piece = (qp => "{vector type (el, second of pair (place item qp))} {part name "%a{k}" (list len ps) (place index qp)}")
+          str join ((with places ps) map (qp => piece qp)) ", "
         | Nothing => "i64 %a{k}"
 
 -- The name of part q of the value `v` of `count` parts: the value itself when it is one.
@@ -1359,7 +1461,8 @@ fn :: parts kept Int (MElem, Int) String Int => String
 fn :: part kept (MElem, Int) String Int (Int, (Int, Int)) => String
       part kept (el, _) v k (q, (f, c)) =
         nl = char from code 10
-        "  {v}.{q}.at = getelementptr i8, ptr %l{k}, i64 {f * (element bytes el)}" + nl + "  store {vector type (el, c)} {v}.{q}, ptr {v}.{q}.at, align {element bytes el}" + nl
+        place = "  {v}.{q}.at = getelementptr i8, ptr %l{k}, i64 {f * (element bytes el)}" + nl
+        place + "  store {vector type (el, c)} {v}.{q}, ptr {v}.{q}.at, align {element bytes el}" + nl
 
 -- The lanes given back, operand 0 of instruction p: the vector, or the structure of its parts.
 fn :: lanes back text Entries Int String LlLane => String
@@ -1369,7 +1472,8 @@ fn :: lanes back text Entries Int String LlLane => String
           | LaneAt _ _ l and (list len (lane parts bits l)) > 1 =>
             ps = lane parts bits l
             t = lanes crossing type bits l
-            (join str tree ((with places ps) map (qp => part put t p (place index qp) (second of pair (place item qp)) (first of pair l)))) + "  ret {t} %t{p}.{(list len ps) - 1}" + nl
+            puts = (with places ps) map (qp => part put t p (place index qp) (second of pair (place item qp)) (first of pair l))
+            (join str tree puts) + "  ret {t} %t{p}.{(list len ps) - 1}" + nl
           | otherwise => "  ret {kind of operand x} {lane text en p 0 x}" + nl
 
 fn :: part put String String Int Int MElem => String
@@ -1405,7 +1509,9 @@ fn :: frame laid LlIns String => [String]
 
 fn :: features text [String] => String
       features text [] =  ""
-      features text fs =  (char from code 34) + "target-features" + (char from code 34) + "=" + (char from code 34) + (str join fs ",") + (char from code 34) + " "
+      features text fs =
+        q = char from code 34
+        q + "target-features" + q + "=" + q + (str join fs ",") + q + " "
 
 -- A block: the jump into it from the first block (for the first only), its label, its
 -- instructions, its end. Instruction j of block b names its temporaries `b.j`, its end `b.e`.
@@ -1414,7 +1520,8 @@ fn :: features text [String] => String
 fn :: block text Entries LlMachine CallWidths Int ScopesAt (KeyMap Int ()) (Int, LlBlock) => String
       block text en mc cw own sc bases (b, k) =
         nl = char from code 10
-        body = (with places (llb_body k)) map (ji => (ins text en mc cw sc "{b}.{place index ji}" (place item ji)) + (address kept bases "{b}.{place index ji}" (place item ji)))
+        written = (p i => (ins text en mc cw sc p i) + (address kept bases p i))
+        body = (with places (llb_body k)) map (ji => written "{b}.{place index ji}" (place item ji))
         join str tree ([entered from b (llb_label k), (llb_label k) + ":" + nl] :: body :: [end text en cw own bases "{b}.e" (llb_end k)])
 
 fn :: entered from Int String => String
@@ -1441,7 +1548,9 @@ fn :: args text Entries Int String [LlLane] => String
 -- Operand j of a call: a word, or its lanes, each part when they are several.
 fn :: operand passed text Entries Int String (Int, LlLane) => String
       operand passed text en bits p (j, x) =  x ->
-        | LaneAt _ _ (el, n) and (list len (lane parts bits (el, n))) > 1 => str join ((with places (lane parts bits (el, n))) map (qp => "{vector type (el, second of pair (place item qp))} %v{p}.{j}.{place index qp}")) ", "
+        | LaneAt _ _ (el, n) and (list len (lane parts bits (el, n))) > 1 =>
+          part = (qp => "{vector type (el, second of pair (place item qp))} %v{p}.{j}.{place index qp}")
+          str join ((with places (lane parts bits (el, n))) map (qp => part qp)) ", "
         | otherwise => (kind of operand x) + " " + (lane text en p j x)
 
 fn :: slot stored String Int => String
@@ -1454,20 +1563,37 @@ fn :: ins text Entries LlMachine CallWidths ScopesAt String LlIns => String
         i ->
           | LlSet k v => (loads of p [v]) + (slot stored (val text en p 0 v) k)
           | LlArith k o a b => (loads of p [a, b]) + (arith text p o (val text en p 0 a) (val text en p 1 b)) + (slot stored "%r{p}" k)
-          | LlTest k c a b => (loads of p [a, b]) + "  %c{p} = icmp {cond word c} i64 {val text en p 0 a}, {val text en p 1 b}" + nl + "  %r{p} = zext i1 %c{p} to i64" + nl + (slot stored "%r{p}" k)
-          | LlLoad k a off => (loads of p [a]) + (address text p (val text en p 0 a) off) + "  %r{p} = load i64, ptr %g{p}, align 8" + nl + (slot stored "%r{p}" k)
-          | LlLoadShared k a off => (loads of p [a]) + (address text p (val text en p 0 a) off) + "  %r{p} = load atomic i64, ptr %g{p} monotonic, align 8" + nl + (slot stored "%r{p}" k)
+          | LlTest k c a b =>
+            test = "  %c{p} = icmp {cond word c} i64 {val text en p 0 a}, {val text en p 1 b}" + nl
+            (loads of p [a, b]) + test + "  %r{p} = zext i1 %c{p} to i64" + nl + (slot stored "%r{p}" k)
+          | LlLoad k a off =>
+            spot = (loads of p [a]) + (address text p (val text en p 0 a) off)
+            spot + "  %r{p} = load i64, ptr %g{p}, align 8" + nl + (slot stored "%r{p}" k)
+          | LlLoadShared k a off =>
+            spot = (loads of p [a]) + (address text p (val text en p 0 a) off)
+            spot + "  %r{p} = load atomic i64, ptr %g{p} monotonic, align 8" + nl + (slot stored "%r{p}" k)
           | LlStore a off v => (loads of p [a, v]) + (address text p (val text en p 0 a) off) + "  store i64 {val text en p 1 v}, ptr %g{p}, align 8" + nl
           | LlCall res c callee xs g => call text en (width of call cw callee) p res c callee xs g
-          | LlLoadElem k el a off i r => (loads of p [i]) + (base text en p a off) + (element text p el i (val text en p 0 i)) + "  %e{p} = load {elem type el}, ptr %h{p}, align {element bytes el}" + (reach meta sc r) + nl + (widened text el "%e{p}" "%r{p}") + (slot stored "%r{p}" k)
-          | LlStoreElem el a off i v r => (loads of p [i, v]) + (base text en p a off) + (element text p el i (val text en p 0 i)) + (narrowed text el (val text en p 1 v) "%n{p}") + "  store {elem type el} %n{p}, ptr %h{p}, align {element bytes el}" + (reach meta sc r) + nl
+          | LlLoadElem k el a off i r =>
+            spot = (loads of p [i]) + (base text en p a off) + (element text p el i (val text en p 0 i))
+            load = "  %e{p} = load {elem type el}, ptr %h{p}, align {element bytes el}" + (reach meta sc r) + nl
+            spot + load + (widened text el "%e{p}" "%r{p}") + (slot stored "%r{p}" k)
+          | LlStoreElem el a off i v r =>
+            spot = (loads of p [i, v]) + (base text en p a off) + (element text p el i (val text en p 0 i))
+            store = "  store {elem type el} %n{p}, ptr %h{p}, align {element bytes el}" + (reach meta sc r) + nl
+            spot + (narrowed text el (val text en p 1 v) "%n{p}") + store
           | LlScalar k o n s a b => (loads of p [a, b]) + (row text mc p o n s (val text en p 0 a) (val text en p 1 b)) + (slot stored "%r{p}" k)
           | LlReal k r a b => (loads of p [a, b]) + (real row text p r (val text en p 0 a) (val text en p 1 b)) + (slot stored "%r{p}" k)
           | LlRecord k => (record text (lmc_processor mc) p) + (slot stored "%r{p}" k)
           | LlScope k => "  call void @llvm.experimental.noalias.scope.decl(metadata " + (scope list sc [k]) + ")" + nl
           | LlFrame k _ => "  %fw{p} = ptrtoint ptr %fb{k} to i64" + nl + (slot stored "%fw{p}" k)
-          | LlLanes k ps => (join str tree ((with places ps) map (qp => lane part text en mc "{p}.{place index qp}" (place item qp)))) + (join str tree ((with places ps) map (qp => part stored "{p}.{place index qp}" k (place item qp))))
-          | LlStoreLanes a off k f g => (loads of p [a]) + (address text p (val text en p 0 a) off) + (lanes loaded "%x{p}" k f g) + "  store {vector type g} %x{p}, ptr %g{p}, align {element bytes (first of pair g)}" + nl
+          | LlLanes k ps =>
+            made = (with places ps) map (qp => lane part text en mc "{p}.{place index qp}" (place item qp))
+            kept = (with places ps) map (qp => part stored "{p}.{place index qp}" k (place item qp))
+            (join str tree made) + (join str tree kept)
+          | LlStoreLanes a off k f g =>
+            spot = (loads of p [a]) + (address text p (val text en p 0 a) off)
+            spot + (lanes loaded "%x{p}" k f g) + "  store {vector type g} %x{p}, ptr %g{p}, align {element bytes (first of pair g)}" + nl
 
 -- The address of the record of the calling thread. The register of a thread holds it: x86-64 reads memory by that register and not the register
 -- itself, so the record holds its own address; ARM64 reads the register. A target that names no processor has no form of it (`record unmade`).
@@ -1475,7 +1601,9 @@ fn :: record text (Maybe Processor) String => String
       record text processor p =
         nl = char from code 10
         processor ->
-          | Some OnX64 => "  %q{p} = inttoptr i64 {record self offset} to ptr addrspace(257)" + nl + "  %r{p} = load i64, ptr addrspace(257) %q{p}, align 8" + nl
+          | Some OnX64 =>
+            slotted = "  %q{p} = inttoptr i64 {record self offset} to ptr addrspace(257)" + nl
+            slotted + "  %r{p} = load i64, ptr addrspace(257) %q{p}, align 8" + nl
           | Some OnArm64 => "  %q{p} = call ptr @llvm.thread.pointer()" + nl + "  %r{p} = ptrtoint ptr %q{p} to i64" + nl
           | Nothing => unwritten text "the record of a thread of no known processor"
 
@@ -1488,13 +1616,23 @@ fn :: lane part text Entries LlMachine String LlPart => String
 
 fn :: part op text Entries LlMachine String Int (MElem, Int) PartOp [LlLane] => String
       part op text en mc p f l o xs =  o ->
-        | PartLanes r => lanes text en mc p f l r xs
+        | PartReads a i =>
+          el = first of pair l
+          place = (base text en p a (f * (element bytes el))) + (element text p el i (val text en p 1 i))
+          place + "  %r{p} = load {vector type l}, ptr %h{p}, align {element bytes el}" + (char from code 10)
+        | PartLooks a c g => looked text en p l (lane text en p 0 a) c g
+        | PartPicks ks => picked text p l ks xs
+        | PartAs g => "  %r{p} = bitcast {vector type g} %v{p}.0 to {vector type l}" + (char from code 10)
+        | PartEach r => each text en mc p l r xs
+        | PartCuts x => cut text en p l x
+        | PartGives => given text en p l xs
         | PartCpu c => cpu text en p l c xs
 
 fn :: part stored String Int LlPart => String
       part stored p k (LlPart f (el, c) _ _) =
         nl = char from code 10
-        "  %w{p} = getelementptr i8, ptr %l{k}, i64 {f * (element bytes el)}" + nl + "  store {vector type (el, c)} %r{p}, ptr %w{p}, align {element bytes el}" + nl
+        place = "  %w{p} = getelementptr i8, ptr %l{k}, i64 {f * (element bytes el)}" + nl
+        place + "  store {vector type (el, c)} %r{p}, ptr %w{p}, align {element bytes el}" + nl
 
 fn :: lane loads String [LlLane] => String
       lane loads p xs =  join str tree ((with places xs) fold (acc jx => acc :: (lane load p jx)) [])
@@ -1508,7 +1646,8 @@ fn :: lane load String (Int, LlLane) => [String]
 fn :: lanes loaded String Int Int (MElem, Int) => String
       lanes loaded v k f (el, c) =
         nl = char from code 10
-        "  {v}.at = getelementptr i8, ptr %l{k}, i64 {f * (element bytes el)}" + nl + "  {v} = load {vector type (el, c)}, ptr {v}.at, align {element bytes el}" + nl
+        place = "  {v}.at = getelementptr i8, ptr %l{k}, i64 {f * (element bytes el)}" + nl
+        place + "  {v} = load {vector type (el, c)}, ptr {v}.at, align {element bytes el}" + nl
 
 -- The operands of a call, each loaded: a word; lanes as the parts they cross a call in (`lane parts`,
 -- A189), each from its place in the slot (`%v` p `.` j `.` q), or as one vector (`%v` p `.` j).
@@ -1517,31 +1656,15 @@ fn :: crossing loads Int String [LlLane] => String
 
 fn :: crossing load Int String (Int, LlLane) => [String]
       crossing load bits p (j, x) =  x ->
-        | LaneAt k f (el, n) and (list len (lane parts bits (el, n))) > 1 => (with places (lane parts bits (el, n))) map (qp => lanes loaded "%v{p}.{j}.{place index qp}" k (f + (first of pair (place item qp))) (el, second of pair (place item qp)))
+        | LaneAt k f (el, n) and (list len (lane parts bits (el, n))) > 1 =>
+          load = (q (from, count) => lanes loaded "%v{p}.{j}.{q}" k (f + from) (el, count))
+          (with places (lane parts bits (el, n))) map (qp => load (place index qp) (place item qp))
         | otherwise => lane load p (j, x)
 
 fn :: lane text Entries String Int LlLane => String
       lane text en p j x =  x ->
         | LaneAt _ _ _ => "%v{p}.{j}"
         | LaneWord v => val text en p j v
-
--- The operation of a part from lane f into `%r` p: a row read whole from its element f; a look-up
--- (`looked text`); a pick as a shuffle of the vectors; a conversion of widths as the same bits of
--- another type; a row of the table at each lane (`each text`); a cut of each lane to the kind; words
--- given put lane by lane. An instruction is `PartCpu`, never met here.
-fn :: lanes text Entries LlMachine String Int (MElem, Int) LaneOp [LlLane] => String
-      lanes text en mc p f l o xs =
-        nl = char from code 10
-        vt = vector type l
-        (o, xs) ->
-          | (LanesRead, ((LaneWord a):(LaneWord i):[])) => (base text en p a (f * (element bytes (first of pair l)))) + (element text p (first of pair l) i (val text en p 1 i)) + "  %r{p} = load {vt}, ptr %h{p}, align {element bytes (first of pair l)}" + nl
-          | (LanesLooked, (a:c:(LaneAt _ _ g):[])) => looked text en p l (lane text en p 0 a) c g
-          | (LanesPicked ps, _) => picked text p l ps xs
-          | (LanesAs, ((LaneAt _ _ g):[])) => "  %r{p} = bitcast {vector type g} %v{p}.0 to {vt}" + nl
-          | (LanesEach r, _) => each text en mc p l r xs
-          | (LanesCut, (x:[])) => cut text en p l x
-          | (LanesGiven, _) => given text en p l xs
-          | otherwise => unwritten text (lane op text o)
 
 -- A look-up: the places, lanes of kind g, as words; unless the count is past every place their kind
 -- holds, the run stops when one is not below it; then each element read at its place from the first
@@ -1553,8 +1676,12 @@ fn :: looked text Entries String (MElem, Int) String LlLane (MElem, Int) => Stri
         et = elem type (first of pair l)
         wide = "<{n} x i64>"
         places = "  %x{p} = {lane widening (first of pair g)} {vector type g} %v{p}.2 to {wide}" + nl
-        reads = (int range 0 n []) map (i => "  %i{p}.{i} = extractelement {wide} %x{p}, i32 {i}" + nl + "  %e{p}.{i} = getelementptr {et}, ptr %gp{p}, i64 %i{p}.{i}" + nl + "  %k{p}.{i} = load {et}, ptr %e{p}.{i}, align {element bytes (first of pair l)}" + nl)
-        places + (look check en p n c g) + "  %gp{p} = inttoptr i64 {a} to ptr" + nl + (join str tree reads) + (lanes built p l ((int range 0 n []) map (i => "%k{p}.{i}")))
+        index = (i => "  %i{p}.{i} = extractelement {wide} %x{p}, i32 {i}" + nl)
+        place = (i => "  %e{p}.{i} = getelementptr {et}, ptr %gp{p}, i64 %i{p}.{i}" + nl)
+        load = (i => "  %k{p}.{i} = load {et}, ptr %e{p}.{i}, align {element bytes (first of pair l)}" + nl)
+        reads = (int range 0 n []) map (i => (index i) + (place i) + (load i))
+        table = "  %gp{p} = inttoptr i64 {a} to ptr" + nl
+        places + (look check en p n c g) + table + (join str tree reads) + (lanes built p l ((int range 0 n []) map (i => "%k{p}.{i}")))
 
 -- The places in `%x` p checked below the count: none when the count is past every place; else the
 -- run stops at the first block when one is not below it.
@@ -1563,7 +1690,14 @@ fn :: look check Entries String Int LlLane (MElem, Int) => String
         nl = char from code 10
         wide = "<{n} x i64>"
         | count past c (first of pair g) => ""
-        | otherwise => "  %hi{p} = insertelement {wide} poison, i64 {lane text en p 1 c}, i32 0" + nl + "  %h{p} = shufflevector {wide} %hi{p}, {wide} poison, <{n} x i32> zeroinitializer" + nl + "  %o{p} = icmp uge {wide} %x{p}, %h{p}" + nl + "  %a{p} = call i1 @llvm.vector.reduce.or.v{n}i1(<{n} x i1> %o{p})" + nl + "  br i1 %a{p}, label %out{p}, label %in{p}" + (rare text RareFirst) + nl + "out{p}:" + nl + "  %u{p} = call {conv word (row conv (entry row IndexOutside))}i64 @{symbol text en (index outside symbol)}()" + nl + "  unreachable" + nl + "in{p}:" + nl
+        | otherwise =>
+          one = "  %hi{p} = insertelement {wide} poison, i64 {lane text en p 1 c}, i32 0" + nl
+          spread = "  %h{p} = shufflevector {wide} %hi{p}, {wide} poison, <{n} x i32> zeroinitializer" + nl
+          test = "  %o{p} = icmp uge {wide} %x{p}, %h{p}" + nl
+          any = "  %a{p} = call i1 @llvm.vector.reduce.or.v{n}i1(<{n} x i1> %o{p})" + nl
+          went = "  br i1 %a{p}, label %out{p}, label %in{p}" + (rare text RareFirst) + nl
+          failing = "  %u{p} = call {conv word (row conv (entry row IndexOutside))}i64 @{symbol text en (index outside symbol)}()" + nl
+          one + spread + test + any + went + "out{p}:" + nl + failing + "  unreachable" + nl + "in{p}:" + nl
 
 -- Whether count c is a number past every place a lane of kind g holds: g has no sign and fewer than
 -- 64 bits.
@@ -1581,32 +1715,18 @@ fn :: lane widening MElem => String
 
 -- A pick: one vector, or two of the same lanes, shuffled by the positions; else lane by lane, each
 -- from the operand whose lanes hold its position.
-fn :: picked text String (MElem, Int) [Int] [LlLane] => String
-      picked text p l ps xs =
+fn :: picked text String (MElem, Int) [LanePick] [LlLane] => String
+      picked text p l ks xs =
         nl = char from code 10
-        mask = "<{list len ps} x i32> <" + (str join (ps map (q => "i32 {q}")) ", ") + ">"
+        mask = "<{list len ks} x i32> <" + (str join (ks map (k => "i32 {lpk_position k}")) ", ") + ">"
         xs ->
           | ((LaneAt _ _ a):[]) => "  %r{p} = shufflevector {vector type a} %v{p}.0, {vector type a} poison, {mask}" + nl
           | ((LaneAt _ _ a):(LaneAt _ _ b):[]) and a == b => "  %r{p} = shufflevector {vector type a} %v{p}.0, {vector type a} %v{p}.1, {mask}" + nl
-          | otherwise => (join str tree ((with places ps) map (iq => pick lane p xs iq))) + (lanes built p l ((with places ps) map (iq => pick name p xs iq)))
+          | otherwise => (join str tree ((with places ks) map (ik => pick lane p ik))) + (lanes built p l ((with places ks) map (ik => "%k{p}.{place index ik}")))
 
--- Lane i of a pick, position q: the lane of the operand whose lanes hold it (`pick name` names it).
-fn :: pick lane String [LlLane] (Int, Int) => String
-      pick lane p xs (i, q) =  (lane holder xs q 0) ->
-        | Some (j, (g, r)) => "  %k{p}.{i} = extractelement {vector type g} %v{p}.{j}, i32 {r}" + (char from code 10)
-        | Nothing => unwritten text "a pick of position {q}"
-
-fn :: pick name String [LlLane] (Int, Int) => String
-      pick name p xs (i, q) =  (lane holder xs q 0) ->
-        | Some _ => "%k{p}.{i}"
-        | Nothing => "poison"
-
--- The operand j whose lanes hold position q, its lanes and the place of q in them.
-fn :: lane holder [LlLane] Int Int => Maybe (Int, ((MElem, Int), Int))
-      lane holder xs q j =  xs ->
-        | ((LaneAt _ _ (el, n)):_) and q < n => Some (j, ((el, n), q))
-        | ((LaneAt _ _ (_, n)):rest) => lane holder rest (q - n) (j + 1)
-        | otherwise => Nothing
+-- Lane i of a pick, read out of the operand that holds it.
+fn :: pick lane String (Int, LanePick) => String
+      pick lane p (i, k) =  "  %k{p}.{i} = extractelement {vector type (lpk_lanes k)} %v{p}.{lpk_operand k}, i32 {lpk_place k}" + (char from code 10)
 
 -- An operand of a row at each lane: a vector of the lanes as it is; a word cut to the kind and put
 -- in every lane.
@@ -1617,7 +1737,10 @@ fn :: each operand Entries String (MElem, Int) (Int, LlLane) => String String
         et = elem type (first of pair l)
         x ->
           | LaneAt _ _ _ => ("", "%v{p}.{j}")
-          | LaneWord v => ((narrowed text (first of pair l) (val text en p j v) "%t{p}.{j}") + "  %si{p}.{j} = insertelement {vt} poison, {et} %t{p}.{j}, i32 0" + nl + "  %sp{p}.{j} = shufflevector {vt} %si{p}.{j}, {vt} poison, <{second of pair l} x i32> zeroinitializer" + nl, "%sp{p}.{j}")
+          | LaneWord v =>
+            one = "  %si{p}.{j} = insertelement {vt} poison, {et} %t{p}.{j}, i32 0" + nl
+            spread = "  %sp{p}.{j} = shufflevector {vt} %si{p}.{j}, {vt} poison, <{second of pair l} x i32> zeroinitializer" + nl
+            ((narrowed text (first of pair l) (val text en p j v) "%t{p}.{j}") + one + spread, "%sp{p}.{j}")
 
 -- A row of the table of scalar operations at each lane: on the vectors where LLVM has the operation
 -- on them (a shift and a rotation count modulo the width, as `row text` does); else lane by lane,
@@ -1651,7 +1774,9 @@ fn :: each text Entries LlMachine String (MElem, Int) ScalarOp [LlLane] => Strin
 
 -- A row LLVM has no operation on vectors for, lane by lane, the lanes then built (`lanes built`).
 fn :: lanes by row LlMachine String (MElem, Int) ScalarOp String String => String
-      lanes by row mc p l r a b =  (join str tree ((int range 0 (second of pair l) []) map (i => lane row text mc p l r a b i))) + (lanes built p l ((int range 0 (second of pair l) []) map (i => "%n{p}x{i}")))
+      lanes by row mc p l r a b =
+        places = int range 0 (second of pair l) []
+        (join str tree (places map (i => lane row text mc p l r a b i))) + (lanes built p l (places map (i => "%n{p}x{i}")))
 
 -- The two operands of a row (one: itself twice).
 fn :: operand pair [String] => String String
@@ -1668,7 +1793,9 @@ fn :: lane row text LlMachine String (MElem, Int) ScalarOp String String Int => 
         n, s = lane width el
         vt = vector type l
         q = "{p}x{i}"
-        "  %ea{q} = extractelement {vt} {a}, i32 {i}" + nl + (widened text el "%ea{q}" "%wa{q}") + "  %eb{q} = extractelement {vt} {b}, i32 {i}" + nl + (widened text el "%eb{q}" "%wb{q}") + (row text mc q r n s "%wa{q}" "%wb{q}") + (narrowed text el "%r{q}" "%n{q}")
+        left = "  %ea{q} = extractelement {vt} {a}, i32 {i}" + nl + (widened text el "%ea{q}" "%wa{q}")
+        right = "  %eb{q} = extractelement {vt} {b}, i32 {i}" + nl + (widened text el "%eb{q}" "%wb{q}")
+        left + right + (row text mc q r n s "%wa{q}" "%wb{q}") + (narrowed text el "%r{q}" "%n{q}")
 
 -- The bytes of a lane and whether it has a sign: a lane is a whole number, one of a kind that is none
 -- the 64 bits of its word (`elem type`).
@@ -1690,7 +1817,10 @@ fn :: cut text Entries String (MElem, Int) LlLane => String
         vt = vector type l
         x ->
           | LaneAt _ _ g => "  %r{p} = {width cast (first of pair g) (first of pair l)} {vector type g} %v{p}.0 to {vt}" + nl
-          | LaneWord v => (narrowed text (first of pair l) (val text en p 0 v) "%t{p}.0") + "  %si{p}.0 = insertelement {vt} poison, {elem type (first of pair l)} %t{p}.0, i32 0" + nl + "  %r{p} = shufflevector {vt} %si{p}.0, {vt} poison, <{second of pair l} x i32> zeroinitializer" + nl
+          | LaneWord v =>
+            one = "  %si{p}.0 = insertelement {vt} poison, {elem type (first of pair l)} %t{p}.0, i32 0" + nl
+            spread = "  %r{p} = shufflevector {vt} %si{p}.0, {vt} poison, <{second of pair l} x i32> zeroinitializer" + nl
+            (narrowed text (first of pair l) (val text en p 0 v) "%t{p}.0") + one + spread
 
 fn :: width cast MElem MElem => String
       width cast from to =
@@ -1728,9 +1858,12 @@ fn :: lanes built String (MElem, Int) [String] => String
         m = piece lanes el
         sum = pieces for (list len (gw_words seen)) m 1
         puts = (int range 0 sum []) map (q => piece put p el m (gw_words seen) q)
-        joined = halves joined p (el, m) ((int range 0 sum []) map (q => lane before p q (piece count m (list len (gw_words seen)) q))) 0
+        joined = halves joined p (el, m) ((int range 0 sum []) map (q => (piece count m (list len (gw_words seen)) q) -> lane before p q _)) 0
         marks = (gw_lanes seen) map (j => int to str j)
-        (join str tree (puts :: [first of pair joined])) + "  %r{p} = shufflevector {vector type (el, sum * m)} {second of pair joined}, {vector type (el, sum * m)} poison, <{second of pair l} x i32> <i32 " + (str join marks ", i32 ") + ">" + (char from code 10)
+        wide = vector type (el, sum * m)
+        order = "<{second of pair l} x i32> <i32 " + (str join marks ", i32 ") + ">"
+        chosen = "  %r{p} = shufflevector {wide} {second of pair joined}, {wide} poison, " + order + (char from code 10)
+        (join str tree (puts :: [first of pair joined])) + chosen
 
 -- The values of the lanes, each once in the order first met; for each lane, in order, the place of its
 -- value among them; and that place by the key of the value.
@@ -1760,7 +1893,7 @@ fn :: pieces for Int Int Int => Int
 -- Piece q: the values q * m on, one a lane, into `%pc` p `.` q `.` c (`lane before`); the lanes past
 -- them are left poison, and a piece with none is poison.
 fn :: piece put String MElem Int [String] Int => String
-      piece put p el m vals q =  join str tree ((with places (list take (list drop vals (q * m)) m)) map (iv => lane put p el m q iv))
+      piece put p el m vals q =  ((with places (list take (list drop vals (q * m)) m)) map (iv => lane put p el m q iv)) -> join str tree _
 
 -- The values piece q holds, of d, m a piece.
 fn :: piece count Int Int Int => Int
@@ -1770,7 +1903,9 @@ fn :: piece count Int Int Int => Int
         | otherwise => 0
 
 fn :: lane put String MElem Int Int (Int, String) => String
-      lane put p el m q (i, v) =  "  %pc{p}.{q}.{i + 1} = insertelement {vector type (el, m)} {lane before p q i}, {elem type el} {v}, i32 {i}" + (char from code 10)
+      lane put p el m q (i, v) =
+        put = "insertelement {vector type (el, m)} {lane before p q i}, {elem type el} {v}, i32 {i}"
+        "  %pc{p}.{q}.{i + 1} = " + put + (char from code 10)
 
 fn :: lane before String Int Int => String
       lane before p q i =
@@ -1799,7 +1934,9 @@ fn :: by twos [String] => [(String, String)]
 fn :: half joined String (MElem, Int) Int (Int, (String, String)) => String
       half joined p (el, w) level (i, (a, b)) =
         marks = (int range 0 (2 * w) []) map (k => int to str k)
-        "  %pj{p}.{level}.{i} = shufflevector {vector type (el, w)} {a}, {vector type (el, w)} {b}, <{2 * w} x i32> <i32 " + (str join marks ", i32 ") + ">" + (char from code 10)
+        t = vector type (el, w)
+        order = "<{2 * w} x i32> <i32 " + (str join marks ", i32 ") + ">"
+        "  %pj{p}.{level}.{i} = shufflevector {t} {a}, {t} {b}, " + order + (char from code 10)
 
 -- An instruction of a processor: each group as the lanes the instruction reads (the same bytes,
 -- which stage 5 checked), each immediate the number written in the source, the intrinsic called,
@@ -1809,7 +1946,9 @@ fn :: cpu text Entries String (MElem, Int) CpuInstruction [LlLane] => String
         nl = char from code 10
         ivt = lanes type c
         taken = (with places xs) map (jx => cpu operand en p ivt jx)
-        (join str tree (taken map (a => first of pair a))) + "  %x{p} = call {ivt} @{intrinsic name c}(" + (str join (taken map (a => second of pair a)) ", ") + ")" + nl + "  %r{p} = bitcast {ivt} %x{p} to {vector type l}" + nl
+        before = join str tree (taken map (a => first of pair a))
+        call = "  %x{p} = call {ivt} @{intrinsic name c}(" + (str join (taken map (a => second of pair a)) ", ") + ")" + nl
+        before + call + "  %r{p} = bitcast {ivt} %x{p} to {vector type l}" + nl
 
 fn :: cpu operand Entries String String (Int, LlLane) => String String
       cpu operand en p ivt (j, x) =  x ->
@@ -1873,7 +2012,11 @@ fn :: row text LlMachine String ScalarOp Int Bool String String => String
           | SShr => ins + "  %m{p} = and {ty} %b{p}, {w - 1}" + nl + "  %w{p} = lshr {ty} %a{p}, %m{p}" + nl + (widened text el "%w{p}" "%r{p}")
           | SRotl => ins + "  %w{p} = call {ty} @llvm.fshl.{ty}({ty} %a{p}, {ty} %a{p}, {ty} %b{p})" + nl + (widened text el "%w{p}" "%r{p}")
           | SRotr => ins + "  %w{p} = call {ty} @llvm.fshr.{ty}({ty} %a{p}, {ty} %a{p}, {ty} %b{p})" + nl + (widened text el "%w{p}" "%r{p}")
-          | SMulHi => ins + "  %x{p} = zext {ty} %a{p} to i{2 * w}" + nl + "  %y{p} = zext {ty} %b{p} to i{2 * w}" + nl + "  %z{p} = mul i{2 * w} %x{p}, %y{p}" + nl + "  %h{p} = lshr i{2 * w} %z{p}, {w}" + nl + "  %w{p} = trunc i{2 * w} %h{p} to {ty}" + nl + (widened text el "%w{p}" "%r{p}")
+          | SMulHi =>
+            wide = "  %x{p} = zext {ty} %a{p} to i{2 * w}" + nl + "  %y{p} = zext {ty} %b{p} to i{2 * w}" + nl
+            product = "  %z{p} = mul i{2 * w} %x{p}, %y{p}" + nl
+            high = "  %h{p} = lshr i{2 * w} %z{p}, {w}" + nl + "  %w{p} = trunc i{2 * w} %h{p} to {ty}" + nl
+            ins + wide + product + high + (widened text el "%w{p}" "%r{p}")
           | SClMul => ins + (carryless text mc p el False) + (widened text el "%w{p}" "%r{p}")
           | SClMulHi => ins + (carryless text mc p el True) + (widened text el "%w{p}" "%r{p}")
           | SDiv => (divided text p a b "sdiv" True) + (fit text p el)
@@ -1896,7 +2039,11 @@ fn :: divided text String String String String Bool => String
       divided text p a b op quotient =
         nl = char from code 10
         minus = minus text p quotient
-        "  %s{p} = sub i64 0, {a}" + nl + "  %z{p} = icmp eq i64 {b}, 0" + nl + "  %m{p} = icmp eq i64 {b}, -1" + nl + "  %o{p} = or i1 %z{p}, %m{p}" + nl + "  %d{p} = select i1 %o{p}, i64 1, i64 {b}" + nl + "  %q{p} = {op} i64 {a}, %d{p}" + nl + "  %n{p} = select i1 %m{p}, i64 {minus}, i64 %q{p}" + nl + "  %w{p} = select i1 %z{p}, i64 0, i64 %n{p}" + nl
+        negated = "  %s{p} = sub i64 0, {a}" + nl
+        tests = "  %z{p} = icmp eq i64 {b}, 0" + nl + "  %m{p} = icmp eq i64 {b}, -1" + nl + "  %o{p} = or i1 %z{p}, %m{p}" + nl
+        ratio = "  %d{p} = select i1 %o{p}, i64 1, i64 {b}" + nl + "  %q{p} = {op} i64 {a}, %d{p}" + nl
+        chosen = "  %n{p} = select i1 %m{p}, i64 {minus}, i64 %q{p}" + nl + "  %w{p} = select i1 %z{p}, i64 0, i64 %n{p}" + nl
+        negated + tests + ratio + chosen
 
 fn :: minus text String Bool => String
       minus text p True =  "%s{p}"
@@ -1936,8 +2083,13 @@ fn :: product made LlMachine String => String
       product made mc p =
         nl = char from code 10
         (lmc_carryless mc, lmc_processor mc) ->
-          | (True, Some OnX64) => "  %va{p} = insertelement <2 x i64> zeroinitializer, i64 %ua{p}, i32 0" + nl + "  %vb{p} = insertelement <2 x i64> zeroinitializer, i64 %ub{p}, i32 0" + nl + "  %vp{p} = call <2 x i64> @llvm.x86.pclmulqdq(<2 x i64> %va{p}, <2 x i64> %vb{p}, i8 0)" + nl
-          | (True, Some OnArm64) => "  %vb{p} = call <16 x i8> @llvm.aarch64.neon.pmull64(i64 %ua{p}, i64 %ub{p})" + nl + "  %vp{p} = bitcast <16 x i8> %vb{p} to <2 x i64>" + nl
+          | (True, Some OnX64) =>
+            left = "  %va{p} = insertelement <2 x i64> zeroinitializer, i64 %ua{p}, i32 0" + nl
+            right = "  %vb{p} = insertelement <2 x i64> zeroinitializer, i64 %ub{p}, i32 0" + nl
+            left + right + "  %vp{p} = call <2 x i64> @llvm.x86.pclmulqdq(<2 x i64> %va{p}, <2 x i64> %vb{p}, i8 0)" + nl
+          | (True, Some OnArm64) =>
+            wide = "  %vb{p} = call <16 x i8> @llvm.aarch64.neon.pmull64(i64 %ua{p}, i64 %ub{p})" + nl
+            wide + "  %vp{p} = bitcast <16 x i8> %vb{p} to <2 x i64>" + nl
           | (_, _) => ""
 
 fn :: product half LlMachine String Bool => String
@@ -2019,7 +2171,8 @@ fn :: call text Entries Int String (Maybe Int) LinkConv LlCallee [LlLane] (Maybe
         nl = char from code 10
         fetched = crossing loads bits p (xs :: (callee lanes callee))
         aim = reached text en p callee
-        fetched + (code text en p callee (list len xs)) + "  %r{p} = call {conv word c}{crossing type bits g} {aim}(" + (args text en bits p xs) + ")" + nl + (result stored bits p res g)
+        said = "  %r{p} = call {conv word c}{crossing type bits g} {aim}(" + (args text en bits p xs) + ")" + nl
+        fetched + (code text en p callee (list len xs)) + said + (result stored bits p res g)
 
 fn :: callee lanes LlCallee => [LlLane]
       callee lanes c =  (callee vals c) map (v => LaneWord v)
@@ -2049,7 +2202,9 @@ fn :: result stored Int String (Maybe Int) (Maybe (MElem, Int)) => String
 
 -- The parts of the structure `%r` p a call gave back, each taken out as `%r` p `.` q.
 fn :: parts out Int (MElem, Int) String => String
-      parts out bits l p =  join str tree ((with places (lane parts bits l)) map (qp => "  %r{p}.{place index qp} = extractvalue {lanes crossing type bits l} %r{p}, {place index qp}" + (char from code 10)))
+      parts out bits l p =
+        part = (q => "  %r{p}.{q} = extractvalue {lanes crossing type bits l} %r{p}, {q}" + (char from code 10))
+        join str tree ((with places (lane parts bits l)) map (qp => part (place index qp)))
 
 -- The end of a block: lanes given back in the function's width (`own`); a last call with its operands
 -- in the callee's, what it gives given back as it comes (`call widths` gives both one width when
@@ -2059,8 +2214,13 @@ fn :: end text Entries CallWidths Int (KeyMap Int ()) String LlEnd => String
         nl = char from code 10
         e ->
           | LlGo l => "  br label %" + l + nl
-          | LlEither c a b yes no rare => (loads of p [a, b]) + "  %c{p} = icmp {cond word c} i64 {val text en p 0 a}, {val text en p 1 b}" + nl + "  br i1 %c{p}, label %" + yes + ", label %" + no + (rare text rare) + nl
-          | LlFits k o a b yes no rare => (loads of p [a, b]) + (fits text p o (val text en p 0 a) (val text en p 1 b)) + (slot stored "%r{p}" k) + (slot address bases "k{p}" k) + "  br i1 %c{p}, label %" + no + ", label %" + yes + (rare text (rare turned rare)) + nl
+          | LlEither c a b yes no rare =>
+            test = "  %c{p} = icmp {cond word c} i64 {val text en p 0 a}, {val text en p 1 b}" + nl
+            (loads of p [a, b]) + test + "  br i1 %c{p}, label %" + yes + ", label %" + no + (rare text rare) + nl
+          | LlFits k o a b yes no rare =>
+            made = (loads of p [a, b]) + (fits text p o (val text en p 0 a) (val text en p 1 b))
+            kept = (slot stored "%r{p}" k) + (slot address bases "k{p}" k)
+            made + kept + "  br i1 %c{p}, label %" + no + ", label %" + yes + (rare text (rare turned rare)) + nl
           | LlGive x => (crossing loads own p [x]) + (lanes back text en own p x)
           | LlTail c callee xs g => last call text en (width of call cw callee) own p c callee xs g
           | LlTrap => "  call void @llvm.trap()" + nl + "  unreachable" + nl
@@ -2071,7 +2231,8 @@ fn :: end text Entries CallWidths Int (KeyMap Int ()) String LlEnd => String
 fn :: fits text String FitOp String String => String
       fits text p o a b =
         nl = char from code 10
-        "  %w{p} = call {fit pair} {fit intrinsic o}(i64 {a}, i64 {b})" + nl + "  %r{p} = extractvalue {fit pair} %w{p}, 0" + nl + "  %c{p} = extractvalue {fit pair} %w{p}, 1" + nl
+        both = "  %w{p} = call {fit pair} {fit intrinsic o}(i64 {a}, i64 {b})" + nl
+        both + "  %r{p} = extractvalue {fit pair} %w{p}, 0" + nl + "  %c{p} = extractvalue {fit pair} %w{p}, 1" + nl
 
 -- The operation of LLVM that gives a result and whether it wrapped, which is the overflow flag of the processor.
 fn :: fit intrinsic FitOp => String
@@ -2088,4 +2249,5 @@ fn :: last call text Entries Int Int String LinkConv LlCallee [LlLane] (Maybe (M
       last call text en bits own p c callee xs g =
         nl = char from code 10
         made = (crossing loads bits p (xs :: (callee lanes callee))) + (code text en p callee (list len xs))
-        made + "  %r{p} = tail call {conv word c}{crossing type bits g} {reached text en p callee}(" + (args text en bits p xs) + ")" + nl + "  ret {crossing type own g} %r{p}" + nl
+        said = "  %r{p} = tail call {conv word c}{crossing type bits g} {reached text en p callee}(" + (args text en bits p xs) + ")" + nl
+        made + said + "  ret {crossing type own g} %r{p}" + nl

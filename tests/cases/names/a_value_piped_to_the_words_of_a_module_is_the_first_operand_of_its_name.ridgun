@@ -1,0 +1,43 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours, context
+-- case: a value piped to a name written after the words of its module (`k -> words trimmed`, `k -> words joined "d"`) is the first operand of that name, as after a dot; so is the value of a call before the pipe, in a chain of such pipes, in a lambda and before an operator of the module; with `_` written, and with the module's words after a value that no pipe gives, the readings are as they were (neighbours)
+-- source: FR-COMP-014 point 2; ADR-0028 rules 4 and 5; the report of 2026-12-30 on `up k -> strlib trim`
+-- expect-output:
+--   a!.
+--   a.
+--   cd
+--   a!d.
+--   a!. b!.
+--   a+c
+--   da!
+--   a. a.
+
+module :: words
+
+fn :: trimmed String => String
+      trimmed s =  s + "."
+
+fn :: joined String String => String
+      joined s t =  s + t
+
+op :: String plus String => String
+      s plus t =  s + "+" + t
+
+module :: main
+
+import words
+
+fn :: up String => String
+      up s =  s + "!"
+
+fn :: main => ()
+      main =
+        k = "a"
+        echo (up k -> words trimmed)
+        echo (k -> words trimmed)
+        echo ("c" -> words joined "d")
+        echo (up k -> words joined "d" -> words trimmed)
+        echo (str join ([k, "b"] map (x => up x -> words trimmed)) " ")
+        echo (k -> words plus "c")
+        echo (up k -> words joined "d" _)
+        echo "{words trimmed k} {k -> words.trimmed}"

@@ -15,7 +15,9 @@ module :: roles
 type Role = AsksBody | Pipes | StartsOption Int Bool | Removed String | Alone | Waits
 
 fn :: structural marks => [(String, Role)]
-      structural marks =  [("=", AsksBody), ("=>", AsksBody), ("->", Pipes), ("|", StartsOption 1 True), ("||", StartsOption 2 False), ("|.", Removed "|."), ("||.", Removed "||."), (",", Alone), ("...", Alone), ("@", Alone)]
+      structural marks =
+        bodies = [("=", AsksBody), ("=>", AsksBody), ("->", Pipes), ("|", StartsOption 1 True), ("||", StartsOption 2 False)]
+        bodies :: [("|.", Removed "|."), ("||.", Removed "||."), (",", Alone), ("...", Alone), ("@", Alone)]
 
 fn :: line role of String [(String, Role)] => Role
       line role of _ [] =  Waits

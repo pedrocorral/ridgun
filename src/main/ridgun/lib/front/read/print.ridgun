@@ -21,14 +21,15 @@ import common.span
 import common.compose
 import common.builtins
 import common.names
+import common.map
 import front.read.surface
 import front.read.roles
 
 -- A piece of the print: the bytes of a span of the source; a text of the print (`=`, `(`); one
 -- space between two atoms; a new line at a column, before the source byte its first token stands
 -- at. A piece of bytes or of text is True when it opens: a mark that asks for a body, `(` or `[`,
--- after which the layout reads `|` and `||` as a list inside the line.
-type Piece = Bytes Span Bool | Mark String Bool | Gap | Line Int Int
+-- after which the layout reads `|` and `||` as a list inside the line. `Apart`: one empty line after what is written so far.
+type Piece = Bytes Span Bool | Mark String Bool | Gap | Line Int Int | Apart
 
 -- The columns of a signature and its clauses (FR-TOOL-001 §2 and §3): the slots of the signature,
 -- each with the pieces it prints and their width; the column of each slot; the column of `=>` and
@@ -38,20 +39,69 @@ type Columns = cols_slots: [([Piece], Int)], cols_starts: [Int], cols_arrow: Int
 -- What the last piece written is, the spaces between atoms passed over.
 type Before = OnNewLine | AfterOpener | AfterCode
 
+-- What a statement is made of, as the empty line between two of them reads it: options alone, `||` lines alone, or code.
+type Made = MadeOptions | MadeParallel | MadeCode
+
+-- The next line break: with the empty lines of the source, or with one, whatever the source has.
+type NextBreak = AsWritten | OneEmpty
+
 -- The writer: the text written, the last piece first; the comments not yet placed, in their order;
 -- the source byte after the last thing written; the column of the line in hand; True while nothing
 -- is written on it; True when a comment ended the line in hand and its code goes on; the spaces
 -- that end the last text, written only when more code follows on the line (a comment after code
--- takes one space, a line break none).
-type Pen = pen_out: [String], pen_notes: [Span], pen_last: Int, pen_col: Int, pen_fresh: Bool, pen_owed: Bool, pen_pad: String
+-- takes one space, a line break none); the next line break.
+type Pen = pen_out: [String], pen_notes: [Span], pen_last: Int, pen_col: Int, pen_fresh: Bool, pen_owed: Bool, pen_pad: String, pen_break: NextBreak
 
 -- The text of a file from its S and its source.
 fn :: file String SFile => String
       file src (SFile _ items notes) =
         pieces = list reverse (p items src items 0 [])
-        pen = write all src pieces (Pen [] notes 0 0 True False "")
+        pen = write all src pieces (Pen [] notes 0 0 True False "" AsWritten)
         ended = notes before src pen ((str len src) + 1) 0
         str join (list reverse (["\n"] :: (pen_out ended))) ""
+
+-- ── A text without some pairs of parentheses (FR-TOOL-001) ──
+-- Each byte of a pair is left out, and what stands for it moves nothing that comes after it.
+fn :: without pairs String [LeftOut] => String
+      without pairs src out =  part without src out 0 (str len src)
+
+-- The lines of an item without the pairs, from the first byte of its first line, so it stands at its column.
+fn :: lines without String [LeftOut] Span => String
+      lines without src out at =  (part without src out (begin of line src (span_from at)) (span_to at)) + "\n"
+
+fn :: part without String [LeftOut] Int Int => String
+      part without src out from to =
+        within = out filter (b => (span_from (lft_at b)) >= from and (span_to (lft_at b)) <= to)
+        parts, last = (key map pairs (within fold (m b => pair stands src m b) MapEmpty)) fold (acc o => byte passed src acc o) ([], from)
+        str join (list reverse ([str slice src last to] :: parts)) ""
+
+-- What stands for each byte of a pair, by its place.
+fn :: pair stands String (KeyMap Int String) LeftOut => KeyMap Int String
+      pair stands src m b =
+        open = span_from (lft_at b)
+        close = (span_to (lft_at b)) - 1
+        key map put (key map put m open (standing for src b open)) close (standing for src b close)
+
+-- The parts so far, the last first, and the place after them, once a byte left out is passed.
+fn :: byte passed String ([String], Int) (Int, String) => [String] Int
+      byte passed src (parts, last) (at, stands) =  ([stands, str slice src last at] :: parts, at + 1)
+
+-- What stands for a byte left out: a blank, which moves nothing that comes after it. It is nothing where a blank would be seen or would count:
+-- in a text, unless two words would meet; and before the first word of a line, whose column is that word's.
+fn :: standing for String LeftOut Int => String
+      standing for src b at =
+        | lft_quoted b and not ((is word byte (str char at src (at - 1))) and (is word byte (str char at src (at + 1)))) => ""
+        | first of its line src at => ""
+        | otherwise => " "
+
+fn :: first of its line String Int => Bool
+      first of its line src at =  (blank trimmed (str slice src (begin of line src at) at)) == ""
+
+-- The first byte of the line a byte is in.
+fn :: begin of line String Int => Int
+      begin of line src i =
+        | starts its line src i => i
+        | otherwise => begin of line src (i - 1)
 
 -- ── The walk of S: each function takes the pieces so far, the last first ──
 -- Every node of S is taken apart by its patterns, and every list is walked by a function of its
@@ -76,6 +126,7 @@ fn :: before of [Piece] => Before
       before of [] =  OnNewLine
       before of ((Line _ _):_) =  OnNewLine
       before of (Gap:rest) =  before of rest
+      before of (Apart:rest) =  before of rest
       before of ((Mark _ True):_) =  AfterOpener
       before of ((Mark _ False):_) =  AfterCode
       before of ((Bytes _ True):_) =  AfterOpener
@@ -97,8 +148,10 @@ fn :: p item String SItem Int [Piece] => [Piece]
             under = col + (str len (kind prefix kind))
             headed = mark (kind prefix kind) lined
             (group columns src under slots result nested) ->
-              | Some cs => p clauses src nested under cs slots (p types src result "" (mark "=> " (p celled (cols_slots cs) (later starts (cols_starts cs)) (cols_arrow cs) under headed)))
-              | Nothing => p items src nested under (p types src result "" (mark " => " (p slots src slots "" headed)))
+              | Some cs =>
+                cells = p celled (cols_slots cs) (later starts (cols_starts cs)) (cols_arrow cs) under headed
+                p clauses src nested under cs slots (p types src result "" (mark "=> " cells))
+              | Nothing => (p types src result "" (mark " => " (p slots src slots "" headed))) -> p items src nested under _
           | SClause head b => p expression src b col (opener " =  " (p expression src head col lined))
           | STypeDecl words name params parts => p type decl src at (str join (words :: ["type", name] :: params) " ") parts col lined
           | SImport _ _ => put (Bytes at False) lined
@@ -160,6 +213,7 @@ fn :: pieces width String [Piece] Int => Maybe Int
       pieces width src ((Mark m _):ps) n =  pieces width src ps (n + (str len m))
       pieces width src (Gap:ps) n =  pieces width src ps (n + 1)
       pieces width _ ((Line _ _):_) _ =  Nothing
+      pieces width _ (Apart:_) _ =  Nothing
 
 fn :: holes of [SSlot] Int => Int
       holes of [] n =  n
@@ -284,7 +338,7 @@ fn :: slot fits String SSlot [SExpr] => Bool
 
 fn :: cell source String [SExpr] => String
       cell source _ [] =  ""
-      cell source src (x:xs) =  str slice src (span_from (sx_at x)) (span_to (sx_at (last among x xs)))
+      cell source src (x:xs) =  (span_to (sx_at (last among x xs))) -> str slice src (span_from (sx_at x)) _
 
 -- Cells at their columns: the first where the line has it, each other at its column or one space
 -- after the cell before when that one is wider (a cell past the columns too); then the column of
@@ -319,7 +373,9 @@ fn :: p clauses String [SItem] Int Columns [SSlot] [Piece] => [Piece]
 fn :: p clause at String SItem Int Columns [SSlot] [Piece] => [Piece]
       p clause at src (SItem at k) col cs slots acc =  k ->
         | SClause head b => (aligned cells src slots head col) ->
-          | Some cells => p expression src b col (opener "=  " (p celled cells (later starts (cols_starts cs)) (cols_arrow cs) col (put (Line col (span_from at)) acc)))
+          | Some cells =>
+            line = put (Line col (span_from at)) acc
+            p expression src b col ((p celled cells (later starts (cols_starts cs)) (cols_arrow cs) col line) -> opener "=  " _)
           | Nothing => p item src (SItem at k) col acc
         | SSignature _ _ _ _ => p item src (SItem at k) col acc
         | STypeDecl _ _ _ _ => p item src (SItem at k) col acc
@@ -371,7 +427,7 @@ fn :: p barred variants String [SPart] Int [Piece] => [Piece]
       p barred variants _ [] _ acc =  acc
       p barred variants src (q:qs) bar acc =
         from = span_from (part at q)
-        p barred variants src qs bar (p part src q (mark "| " (put (Line bar from) acc)))
+        (p part src q (mark "| " (put (Line bar from) acc))) -> p barred variants src qs bar _
 
 fn :: p field lines String [SPart] Int [Piece] => [Piece]
       p field lines _ [] _ acc =  acc
@@ -414,7 +470,7 @@ fn :: p type String SType [Piece] => [Piece]
         | SGroupOf tys => mark ")" (p types src tys "" (mark "(" acc))
         | STupleOf parts => mark ")" (p type groups src parts "" (mark "(" acc))
         | SFunOf [] b => mark ")" (p types src b "" (mark "(=> " acc))
-        | SFunOf a b => mark ")" (p types src b "" (mark " => " (p types src a "" (mark "(" acc))))
+        | SFunOf a b => (mark "(" acc) -> p types src a "" _ -> mark " => " _ -> p types src b "" _ -> mark ")" _
         | STensorOf sh => p shape src sh acc
         | SRest t => mark "..." (p type src t acc)
         | STypeError _ => put (Bytes at False) acc
@@ -422,7 +478,7 @@ fn :: p type String SType [Piece] => [Piece]
 
 -- A shape form: its name, `[`, its element, its sizes, `]`.
 fn :: p shape String SShape [Piece] => [Piece]
-      p shape src (SShape n elem sizes) acc =  mark "]" (p sizes src sizes (p types src elem "" (mark (n + "[") acc)))
+      p shape src (SShape n elem sizes) acc =  (p sizes src sizes (p types src elem "" (mark (n + "[") acc))) -> mark "]" _
 
 -- The sizes of a shape form by the printer of expressions: each after ` * `, a rank after `^`.
 fn :: p sizes String SSizes [Piece] => [Piece]
@@ -439,7 +495,22 @@ fn :: p block String [SExpr] Int [Piece] => [Piece]
       p block _ [] _ acc =  acc
       p block src (x:xs) col acc =
         from = span_from (sx_at x)
-        p block src xs col (p expression src x col (put (Line col from) acc))
+        (set apart x xs (p expression src x col (put (Line col from) acc))) -> p block src xs col _
+
+-- A statement, those after it, and the pieces up to its end: an empty line where options end and `||` lines begin, or the other
+-- way round (FR-TOOL-001). Both stand at the column of the block, where the eye does not tell `|` from `||`.
+fn :: set apart SExpr [SExpr] [Piece] => [Piece]
+      set apart _ [] acc =  acc
+      set apart x (y:_) acc =  (made of x, made of y) ->
+        | (MadeOptions, MadeParallel) => put Apart acc
+        | (MadeParallel, MadeOptions) => put Apart acc
+        | otherwise => acc
+
+fn :: made of SExpr => Made
+      made of e =  (sx_is (unwrapped e)) ->
+        | SArms _ => MadeOptions
+        | SPar _ => MadeParallel
+        | otherwise => MadeCode
 
 -- Options and `||` lines where the layout reads them (front/read/layout, `option mark` and
 -- `options at line`): on the line after a piece that opens; one a line at the column of the line
@@ -467,7 +538,7 @@ fn :: p par lines String [SExpr] Int [Piece] => [Piece]
       p par lines _ [] _ acc =  acc
       p par lines src (l:ls) col acc =
         from = span_from (sx_at l)
-        p par lines src ls col (p expression src l col (mark "|| " (put (Line col from) acc)))
+        (p expression src l col (mark "|| " (put (Line col from) acc))) -> p par lines src ls col _
 
 fn :: p arms String [SArm] Int String [Piece] => [Piece]
       p arms _ [] _ _ acc =  acc
@@ -475,7 +546,7 @@ fn :: p arms String [SArm] Int String [Piece] => [Piece]
 
 fn :: p pars String [SExpr] Int String [Piece] => [Piece]
       p pars _ [] _ _ acc =  acc
-      p pars src (l:ls) col before acc =  p pars src ls col " " (p expression src l col (mark "|| " (mark before acc)))
+      p pars src (l:ls) col before acc =  (p expression src l col (mark "|| " (mark before acc))) -> p pars src ls col " " _
 
 fn :: p arm String SArm Int [Piece] => [Piece]
       p arm src (SArm _ head b) col acc =  p mark body src " =>" b col (p expression src head col (mark "| " acc))
@@ -502,7 +573,7 @@ fn :: p places String [SExpr] Int Int [Piece] => [Piece]
       p places _ [] _ _ acc =  acc
       p places src (x:xs) col state acc =
         | place left x => p places src xs col 2 (mark (place mark state True) acc)
-        | otherwise => p places src xs col 1 (p expression src x col (mark (place mark state False) acc))
+        | otherwise => (p expression src x col (mark (place mark state False) acc)) -> p places src xs col 1 _
 
 fn :: place mark Int Bool => String
       place mark 0 _ =  ""
@@ -516,7 +587,7 @@ fn :: place left SExpr => Bool
 
 fn :: p field sets String [SFieldSet] Int String [Piece] => [Piece]
       p field sets _ [] _ _ acc =  acc
-      p field sets src ((SFieldSet _ n v):fs) col before acc =  p field sets src fs col ", " (p expression src v col (mark (n + " = ") (mark before acc)))
+      p field sets src ((SFieldSet _ n v):fs) col before acc =  (p expression src v col (mark (n + " = ") (mark before acc))) -> p field sets src fs col ", " _
 
 -- An expression where the parser reads one: a tuple there is written without its `( )`.
 fn :: p expression String SExpr Int [Piece] => [Piece]
@@ -554,14 +625,14 @@ fn :: p atom String SExpr Int String String [Piece] => [Piece]
         | SError _ => put (Bytes at False) acc
         | SRow items => p atoms src items col acc
         | SArg w y => p expression src y col (gap w (sx_at y) (put (Bytes w False) acc))
-        | SRange a mk b => p expression src b col (gap mk (sx_at b) (put (Bytes mk False) (gap (sx_at a) mk (p expression src a col acc))))
+        | SRange a mk b => p expression src b col ((put (Bytes mk False) (gap (sx_at a) mk (p expression src a col acc))) -> gap mk (sx_at b) _)
         | SParen y => mark ")" (p expression src y col (opener "(" acc))
         | STuple parts => mark close (p exprs src parts col "" (opener open acc))
         | SList parts => mark "]" (p exprs src parts col "" (opener "[" acc))
-        | SLambda ps b => mark ")" (p mark body src " =>" b col (p exprs src ps col "" (opener "(" acc)))
-        | SIndex y is => mark "]" (p exprs src is col "" (opener "[" (p atom src y col "(" ")" acc)))
+        | SLambda ps b => (opener "(" acc) -> p exprs src ps col "" _ -> p mark body src " =>" b col _ -> mark ")" _
+        | SIndex y is => (p exprs src is col "" (opener "[" (p atom src y col "(" ")" acc))) -> mark "]" _
         | SSub _ (SubLetters _) => put (Bytes at False) acc
-        | SSub y (SubPlaces ps) => mark ")" (p places src ps col 0 (opener "_(" (p atom src y col "(" ")" acc)))
+        | SSub y (SubPlaces ps) => (p atom src y col "(" ")" acc) -> opener "_(" _ -> p places src ps col 0 _ -> mark ")" _
         | SBlock stmts => p block src stmts (col + 2) acc
         | SArms arms => p options src arms col acc
         | SPar ls => p par options src ls col acc
@@ -570,7 +641,7 @@ fn :: p atom String SExpr Int String String [Piece] => [Piece]
         | SQuota ss b => p mark body src " do" b col (p settings src ss col "" (mark "with " acc))
         | SWrittenType sh => p shape src sh acc
         | SFilled sh v => p expression src v col (mark " with " (p shape src sh acc))
-        | SAgent k items opts => p agent options opts (p atoms src items col (mark ((str join (agent kind words k) " ") + " ") acc))
+        | SAgent k items opts => p agent options opts ((mark ((str join (agent kind words k) " ") + " ") acc) -> p atoms src items col _)
 
 -- The options of a sink, each after `, `: in their canonical words, or the bytes of one not read.
 fn :: p agent options [SSinkOption] [Piece] => [Piece]
@@ -580,7 +651,7 @@ fn :: p agent options [SSinkOption] [Piece] => [Piece]
 
 -- True for a mark that asks for a body, by the table of the layout.
 fn :: mark opens String Span => Bool
-      mark opens src at =  opens body (line role of (str slice src (span_from at) (span_to at)) structural marks)
+      mark opens src at =  (line role of (str slice src (span_from at) (span_to at)) structural marks) -> opens body _
 
 -- ── The writer ──
 
@@ -597,26 +668,27 @@ fn :: write String Pen Piece => Pen
         | Bytes at _ =>
           further = (pen_col q) + 4
           placed = notes before src q (span_from at) further
-          inside dropped (text (str slice src (span_from at) (span_to at)) placed) (span_to at)
+          (text (str slice src (span_from at) (span_to at)) placed) -> inside dropped _ (span_to at)
         | Mark s _ => text s q
         | Gap => text " " q
         | Line c at =>
           placed = notes before src q at c
           new line src placed c at
+        | Apart => q with pen_break = OneEmpty
 
 -- A text on the line in hand: its indent first when nothing is written on it; a line that goes on
 -- (four columns right) when a comment ended the line before the code of it that is left; else the
 -- spaces held before it. The spaces that end it are held.
 fn :: text String Pen => Pen
-      text s (Pen out notes last col fresh owed pad) =
+      text s (Pen out notes last col fresh owed pad brk) =
         cut = spaces at end s (str len s)
         body = str slice s 0 cut
         ends = str slice s cut (str len s)
-        | body == "" and (fresh or owed) => Pen out notes last col fresh owed pad
-        | body == "" => Pen out notes last col fresh owed (pad + ends)
-        | owed => Pen ([body, indent (col + 4), "\n"] :: out) notes last col False False ends
-        | fresh => Pen ([body, indent col] :: out) notes last col False False ends
-        | otherwise => Pen ([body, pad] :: out) notes last col fresh owed ends
+        | body == "" and (fresh or owed) => Pen out notes last col fresh owed pad brk
+        | body == "" => Pen out notes last col fresh owed (pad + ends) brk
+        | owed => Pen ([body, indent (col + 4), "\n"] :: out) notes last col False False ends brk
+        | fresh => Pen ([body, indent col] :: out) notes last col False False ends brk
+        | otherwise => Pen ([body, pad] :: out) notes last col fresh owed ends brk
 
 -- The place in `s` where the spaces that end it start.
 fn :: spaces at end String Int => Int
@@ -628,9 +700,13 @@ fn :: spaces at end String Int => Int
 -- A new line at `c`, after the blank lines the source has before `at`. A line with nothing written
 -- on it is moved to `c`, not ended.
 fn :: new line String Pen Int Int => Pen
-      new line src (Pen out notes last _ fresh _ _) c at =
-        | fresh or (nothing written out) => Pen out notes at c True False ""
-        | otherwise => Pen ([line breaks src last at] :: out) notes at c True False ""
+      new line src (Pen out notes last _ fresh _ _ brk) c at =
+        | fresh or (nothing written out) => Pen out notes at c True False "" brk
+        | otherwise => Pen ([next break brk src last at] :: out) notes at c True False "" AsWritten
+
+fn :: next break NextBreak String Int Int => String
+      next break AsWritten src from to =  line breaks src from to
+      next break OneEmpty _ _ _ =  "\n\n"
 
 -- One line break, and one more for each blank line of the source between two places, two at most.
 fn :: line breaks String Int Int => String
@@ -642,7 +718,7 @@ fn :: line breaks String Int Int => String
 
 -- The comments inside bytes written as they are (the code of a text) are written with them.
 fn :: inside dropped Pen Int => Pen
-      inside dropped (Pen out notes _ col fresh owed pad) to =  Pen out (notes from notes to) to col fresh owed pad
+      inside dropped (Pen out notes _ col fresh owed pad brk) to =  Pen out (notes from notes to) to col fresh owed pad brk
 
 fn :: notes from [Span] Int => [Span]
       notes from [] _ =  []
@@ -654,9 +730,9 @@ fn :: notes from [Span] Int => [Span]
 -- the last thing written, else on a line of its own at column 0 when the source has it there, or
 -- at `c`.
 fn :: notes before String Pen Int Int => Pen
-      notes before src (Pen out notes last col fresh owed pad) at c =  (due note notes at) ->
-        | Some n => notes before src (note src (Pen out (after first notes) last col fresh owed pad) n c) at c
-        | Nothing => Pen out notes last col fresh owed pad
+      notes before src (Pen out notes last col fresh owed pad brk) at c =  (due note notes at) ->
+        | Some n => notes before src (note src (Pen out (after first notes) last col fresh owed pad brk) n c) at c
+        | Nothing => Pen out notes last col fresh owed pad brk
 
 -- The first comment when it starts before `at`. The list is read, not taken apart: a list taken
 -- apart in a guard that fails and then used whole is copied.
@@ -671,11 +747,11 @@ fn :: after first [Span] => [Span]
       after first (_:ns) =  ns
 
 fn :: note String Pen Span Int => Pen
-      note src (Pen out notes last col fresh owed _) n c =
+      note src (Pen out notes last col fresh owed _ brk) n c =
         words = str slice src (span_from n) (span_to n)
-        | nothing written out => Pen ([words, indent (note column src n c)] :: out) notes (span_to n) col False True ""
-        | (breaks between src last (span_from n)) == 0 and not owed and not fresh => Pen ([words, " "] :: out) notes (span_to n) col False True ""
-        | otherwise => Pen ([words, indent (note column src n c), line breaks src last (span_from n)] :: out) notes (span_to n) col False True ""
+        | nothing written out => Pen ([words, indent (note column src n c)] :: out) notes (span_to n) col False True "" brk
+        | (breaks between src last (span_from n)) == 0 and not owed and not fresh => Pen ([words, " "] :: out) notes (span_to n) col False True "" brk
+        | otherwise => Pen ([words, indent (note column src n c), next break brk src last (span_from n)] :: out) notes (span_to n) col False True "" AsWritten
 
 fn :: note column String Span Int => Int
       note column src n c =

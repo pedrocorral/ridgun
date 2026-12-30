@@ -1,0 +1,42 @@
+-- @tests TS-COMP-087
+-- aspect: result, neighbours, context
+-- case: a formula, a word operator, a subscript, a name with no argument and a constructor among the arguments of calls add no depth
+-- source: FR-COMP-051 point 3, AC3
+-- expect-output:
+--   0
+--   19
+--   15
+--   9
+
+fn :: f Int => Int
+      f x =  x + 1
+
+fn :: g Int => Int
+      g x =  x * 2
+
+fn :: h Int => Int
+      h x =  x - 3
+
+fn :: k Int => Int
+      k x =  x * x
+
+type Box = Box Int
+
+fn :: wide word => Int
+      wide word =  8
+
+fn :: sum of Int Int => Int
+      sum of a b =  a + b
+
+fn :: opened Box => Int
+      opened (Box n) =  n
+
+fn :: main => ()
+      main =
+        t = Tensor[Int * 4] with 7
+        a, b, c, d = (1, 2, 9, 11)
+        echo (f (a + (b * (c - d)) + 2))
+        inside = f (sum of (g (t_(b + 1) - 2)) (wide word))
+        echo inside
+        echo (f (g ((1 shl 3) - 1)))
+        echo (f (opened (Box (1 shl 3))))

@@ -145,7 +145,10 @@ fn :: meta text Meta => String
 -- A signature as text: its parameters side by side, the last that takes the rest followed by
 -- `...`, then `=>` and the result.
 fn :: sig text Namer Sig => String
-      sig text name (Sig ps rest r _ sets) =  str join ((arg texts name ps []) :: (rest texts name rest) :: ["=>", type as text name r] :: ((key map pairs sets) map (p => set text name p))) " "
+      sig text name (Sig ps rest r _ sets) =
+        takes = (arg texts name ps []) :: (rest texts name rest)
+        sizes = (key map pairs sets) map (p => set text name p)
+        str join (takes :: ["=>", type as text name r] :: sizes) " "
 
 -- The set of a variable: `(v0: Int U8)`.
 fn :: set text Namer (Int, [Type]) => String

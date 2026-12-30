@@ -10,6 +10,7 @@ import common.map
 import common.names
 import common.compose
 import common.builtins
+import common.repr
 import front.meaning.declare
 import front.meaning.spelling
 import middle.lower.mir
@@ -17,7 +18,10 @@ import back.runtime.entries
 import back.lir.lir
 
 fn :: printed l SymNames (RuntimeSym => String) LFn => String
-      printed l name entry f =  "fn {link text name (lfn_name f)} ({lfn_params f} of {lfn_slots f}{ptrs text (lfn_ptrs f)}{lanes slots text (lfn_lanes f)}{gives text (lfn_gives f)}) = " + (text of tree (lfn_body f) (ss => stmts written name entry ss))
+      printed l name entry f =
+        slots = "{ptrs text (lfn_ptrs f)}{lanes slots text (lfn_lanes f)}{gives text (lfn_gives f)}"
+        head = "fn {link text name (lfn_name f)} ({lfn_params f} of {lfn_slots f}{slots}) = "
+        head + (text of tree (lfn_body f) (ss => stmts written name entry ss))
 
 fn :: ptrs text (KeyMap Int ()) => String
       ptrs text ks =
@@ -213,11 +217,17 @@ fn :: pool text SymNames PoolItem => String
       pool text name p =  p ->
         | PoolValue h m => "block {h} code {link text name (ClosureLink m 0)}"
         | PoolText t => "text {str len t} bytes"
-        | PoolReal r => "real {r}"
+        | PoolReal r => "real {bits written r}"
         | PoolNumber n => "number {n}"
         | PoolForm k ms => "form name pool{k} marks [" + (str join (ms map (m => "{m}")) " ") + "]"
         | PoolCtor h k => "block {h} form pool{k}"
 
--- The text of L: every function, then the pool, an entry a line.
+-- The text of L: every function, then the pool, an entry a line, then where the program starts.
 fn :: words text SymNames (RuntimeSym => String) Words => String
-      words text name entry ws =  str join (((words_fns ws) map (f => printed l name entry f)) :: ((words_pool ws) map (ki => "pool{place index ki} = {pool text name (place item ki)}"))) (char from code 10)
+      words text name entry ws =
+        fns = (words_fns ws) map (f => printed l name entry f)
+        items = (words_pool ws) map (ki => "pool{place index ki} = {pool text name (place item ki)}")
+        begins = (words_start ws) ->
+          | Some l => ["start = {link text name l}"]
+          | Nothing => []
+        str join (fns :: items :: begins) (char from code 10)

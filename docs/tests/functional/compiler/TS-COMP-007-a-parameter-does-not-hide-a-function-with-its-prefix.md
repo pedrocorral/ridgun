@@ -6,7 +6,6 @@ covers: [FR-COMP-005]
 status: automated
 automated_in:
   - tests/cases/names/param_prefix_does_not_hide_underscore_fn.ridgun
-  - tests/cases/names/parameter_shadows_top_level.ridgun
 ---
 # TS-COMP-007 — A parameter does not hide a function with its prefix
 
@@ -41,5 +40,5 @@ The number of this TS is not the number of the requirement it covers. The `sourc
 ## Tests that got the marker on 2026-11-25
 These files proved a criterion of this TS, or a point of its requirement, and carried no marker. They carry `@tests TS-COMP-007` now and are in `automated_in`. What each one proves, as it was written when the list was made:
 
-- `tests/cases/names/parameter_shadows_top_level.ridgun` → the neighbour rule (a parameter named like a function without arguments is the parameter). No criterion of FR-COMP-005 states it, and its `source:` line names no requirement.
+- the neighbour rule, a variable with the whole name of a function, is FR-COMP-050: it does not build (TS-COMP-005).
 - The other tests that name FR-COMP-005 carry the marker of TS-COMP-005 and are listed there.

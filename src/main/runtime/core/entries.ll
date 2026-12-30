@@ -117,6 +117,9 @@ declare i64 @rg_list_tensor(i64)
 declare i64 @rg_live_total()
 declare i64 @rg_llen(i64)
 declare i64 @rg_mkdir_all(i64, i64, i64)
+declare i1 @rg_leads_to_folder(i64, i64)
+declare i1 @rg_names_variable(i64, i64)
+declare i64 @rg_text_wrong(i64, i64)
 declare i64 @rg_mode_flags(i64)
 declare void @rg_no_builtin(ptr, i64)
 declare i64 @rg_now_ms()
@@ -1463,11 +1466,10 @@ made:
 ; region stacked (ek, r, ys): a new tensor of element kind ek of the results of a map at the places
 ; of region r, List ys of one result for each place in order, each a tensor of the sizes of the
 ; first: its axes those r goes along, then those of a result; its elements the leaves of the results
-; in order (`rg_result_leaves`). Results of other sizes stop the run. ys is left as it was.
+; in order (`rg_result_put`). Results of other sizes stop the run. ys is left as it was.
 define i64 @rg_region_stacked(i64 %ek, i64 %r, i64 %ys) {
 entry:
   %g = alloca i64, align 8
-  %pos = alloca i64, align 8
   %np = call i64 @rg_llen(i64 %ys)
   %pv = call i64 @rg_part(i64 %r, i64 2)
   %places = call i64 @rg_int_of(i64 %pv)
@@ -1478,10 +1480,11 @@ some:
   br i1 %any, label %first, label %ranked
 first:
   %fa = call i64 @rg_list_at(i64 %ys, i64 0)
-  %y0 = call i64 @rg_ld(i64 %fa)
-  %fr0 = call i64 @rg_result_rank(i64 %y0)
+  %yf = call i64 @rg_ld(i64 %fa)
+  %fr0 = call i64 @rg_result_rank(i64 %yf)
   br label %ranked
 ranked:
+  %y0 = phi i64 [ 0, %some ], [ %yf, %first ]
   %fr = phi i64 [ 0, %some ], [ %fr0, %first ]
   %sizes = call i64 @rg_region_sizes(i64 %r, i64 %fr, ptr %g)
   %gone = load i64, ptr %g, align 8
@@ -1493,9 +1496,7 @@ floop:
   %fmore = icmp ult i64 %e, %fr
   br i1 %fmore, label %fbody, label %sized
 fbody:
-  %ya = call i64 @rg_list_at(i64 %ys, i64 0)
-  %y = call i64 @rg_ld(i64 %ya)
-  %z = call i64 @rg_tn_dim(i64 %y, i64 %e)
+  %z = call i64 @rg_tn_dim(i64 %y0, i64 %e)
   %zv = call i64 @rg_int(i64 %z)
   %zat = add i64 %gone, %e
   call void @rg_word_set(i64 %sb, i64 %zat, i64 %zv)
@@ -1503,36 +1504,53 @@ fbody:
   %e1 = add i64 %e, 1
   br label %floop
 sized:
-  %leaves = mul i64 %np, %each
-  %items = call i64 @rg_tuple_new(i64 %leaves)
-  %ib = call i64 @rg_parts_at(i64 %items)
-  store i64 0, ptr %pos, align 8
+  %t = call i64 @rg_tn_unset(i64 %ek, i64 %sizes)
+  %d = call i64 @rg_drop(i64 %sizes)
   br label %iloop
 iloop:
   %q = phi i64 [ 0, %sized ], [ %q1, %inext ]
+  %at = phi i64 [ 0, %sized ], [ %at1, %inext ]
   %imore = icmp ult i64 %q, %np
   br i1 %imore, label %ibody, label %filled
 ibody:
   %qa = call i64 @rg_list_at(i64 %ys, i64 %q)
   %yq = call i64 @rg_ld(i64 %qa)
-  %before = load i64, ptr %pos, align 8
-  call void @rg_result_leaves(i64 %yq, i64 %fr, i64 %ib, ptr %pos, i64 %leaves)
-  %after = load i64, ptr %pos, align 8
-  %got = sub i64 %after, %before
-  %whole = icmp eq i64 %got, %each
-  br i1 %whole, label %inext, label %bad
+  %fits = call i1 @rg_result_fits(i64 %yq, i64 %y0, i64 %fr)
+  br i1 %fits, label %inext, label %bad
 inext:
+  call void @rg_result_put(i64 %ek, i64 %t, i64 %at, i64 %yq, i64 %fr)
+  %at1 = add i64 %at, %each
   %q1 = add i64 %q, 1
   br label %iloop
 filled:
-  %fill = call i64 @rg_int(i64 0)
-  %t = call i64 @rg_tn_made(i64 %ek, i64 %sizes, i64 %items, i64 %fill)
-  %d1 = call i64 @rg_drop(i64 %items)
-  %d2 = call i64 @rg_drop(i64 %sizes)
   ret i64 %t
 bad:
   call void @rg_oob()
   unreachable
+}
+
+; Whether result y of a map has the fr axes of the first one, y0, each of its size.
+define internal i1 @rg_result_fits(i64 %y, i64 %y0, i64 %fr) {
+entry:
+  %r = call i64 @rg_result_rank(i64 %y)
+  %same = icmp eq i64 %r, %fr
+  br i1 %same, label %loop, label %no
+loop:
+  %a = phi i64 [ 0, %entry ], [ %a1, %next ]
+  %more = icmp ult i64 %a, %fr
+  br i1 %more, label %axis, label %yes
+axis:
+  %z = call i64 @rg_tn_dim(i64 %y, i64 %a)
+  %z0 = call i64 @rg_tn_dim(i64 %y0, i64 %a)
+  %eq = icmp eq i64 %z, %z0
+  br i1 %eq, label %next, label %no
+next:
+  %a1 = add i64 %a, 1
+  br label %loop
+yes:
+  ret i1 true
+no:
+  ret i1 false
 }
 
 ; The axes of result y of a map: those of a tensor, none of any other value.
@@ -1547,52 +1565,44 @@ value:
   ret i64 0
 }
 
-; The leaves of result y of a map of fr axes, written into the parts at b from place pos on, each
-; with a holder of its own: y itself when fr is 0; else each element of tensor y in order, its rank fr.
-define internal void @rg_result_leaves(i64 %y, i64 %fr, i64 %b, ptr %pos, i64 %cap) {
+; The leaves of result y of a map, of fr axes, set as the elements of tensor t of kind ek from place at on: y itself
+; when fr is 0, else each element of tensor y in order. y is left as it was.
+define internal void @rg_result_put(i64 %ek, i64 %t, i64 %at, i64 %y, i64 %fr) {
 entry:
   %leaf = icmp eq i64 %fr, 0
   br i1 %leaf, label %one, label %many
 one:
-  %at = load i64, ptr %pos, align 8
-  %room = icmp ult i64 %at, %cap
-  br i1 %room, label %put, label %bad
-put:
-  %c = call i64 @rg_clone(i64 %y)
-  call void @rg_word_set(i64 %b, i64 %at, i64 %c)
-  %at1 = add i64 %at, 1
-  store i64 %at1, ptr %pos, align 8
+  call void @rg_leaf_put(i64 %ek, i64 %t, i64 %at, i64 %y)
   ret void
 many:
-  %r = call i64 @rg_result_rank(i64 %y)
-  %same = icmp eq i64 %r, %fr
-  br i1 %same, label %elems, label %bad
-elems:
   %lg = call i64 @rg_t_lg(i64 %y)
   %src = call i64 @rg_t_data(i64 %y)
-  %ne = call i64 @rg_t_len(i64 %y)
-  br label %nloop
-nloop:
-  %e = phi i64 [ 0, %elems ], [ %e1, %nput ]
-  %nmore = icmp ult i64 %e, %ne
-  br i1 %nmore, label %nbody, label %ndone
-nbody:
-  %nat = load i64, ptr %pos, align 8
-  %nroom = icmp ult i64 %nat, %cap
-  br i1 %nroom, label %nput, label %bad
-nput:
+  %n = call i64 @rg_t_len(i64 %y)
+  br label %loop
+loop:
+  %e = phi i64 [ 0, %many ], [ %e1, %body ]
+  %more = icmp ult i64 %e, %n
+  br i1 %more, label %body, label %done
+body:
   %w = call i64 @rg_fuse_get(i64 %src, i64 %e, i64 %lg)
   %v = call i64 @rg_tn_value(i64 %y, i64 %w)
-  call void @rg_word_set(i64 %b, i64 %nat, i64 %v)
-  %nat1 = add i64 %nat, 1
-  store i64 %nat1, ptr %pos, align 8
+  %o = add i64 %at, %e
+  call void @rg_leaf_put(i64 %ek, i64 %t, i64 %o, i64 %v)
+  %d = call i64 @rg_drop(i64 %v)
   %e1 = add i64 %e, 1
-  br label %nloop
-ndone:
+  br label %loop
+done:
   ret void
-bad:
-  call void @rg_oob()
-  unreachable
+}
+
+; Value v (borrowed) set as element o of tensor t of kind ek, which none was set at before.
+define internal void @rg_leaf_put(i64 %ek, i64 %t, i64 %o, i64 %v) {
+  %w = call i64 @rg_ek_put(i64 %ek, i64 %v)
+  %h = call i64 @rg_ek_held(i64 %ek, i64 %w)
+  %d = call i64 @rg_t_data(i64 %t)
+  %lg = call i64 @rg_t_lg(i64 %t)
+  call void @rg_fuse_put(i64 %d, i64 %o, i64 %lg, i64 %h)
+  ret void
 }
 
 ; A value at the width of element kind ek, a number of whole kind or a value: an Int cut, any value of
@@ -2370,9 +2380,22 @@ define i64 @rg_real_ceil(i64 %v) {
   ret i64 %r
 }
 
-; char from code (c): the text of one Unicode code point, in UTF-8.
+; char from code (c): the text of one Unicode code point, in UTF-8. A number that is of no character (below 0, above 10FFFF, or one of
+; the halves of a pair of UTF-16, D800 to DFFF) has no bytes in UTF-8 and stops the run.
+@rg_msg_code = private constant [16 x i8] c"char from code: "
+@rg_msg_code_end = private constant [30 x i8] c" is the number of no character"
 define i64 @rg_char_from_code(i64 %cv) {
+entry:
   %c = call i64 @rg_int_of(i64 %cv)
+  %out = icmp ugt i64 %c, 1114111
+  %top = lshr i64 %c, 11
+  %half = icmp eq i64 %top, 27
+  %bad = or i1 %out, %half
+  br i1 %bad, label %none, label %char
+none:
+  call void @rg_fatal_count(ptr @rg_msg_code, i64 16, i64 %c, ptr @rg_msg_code_end, i64 30)
+  unreachable
+char:
   %r = call i64 @rg_char(i64 %c)
   ret i64 %r
 }
@@ -2875,14 +2898,21 @@ define i64 @rg_file_lstat(i64 %p) {
   ret i64 %r
 }
 
-; sys mkdir (path, mode): makes the missing folders; 0 also when it is there.
+; sys mkdir (path, mode): makes the missing folders; 0 also when the folder is there; -17 when what is there is no folder.
 define i64 @rg_sys_mkdir(i64 %p, i64 %mv) {
+entry:
   %m = call i64 @rg_int_of(i64 %mv)
   %d = call i64 @rg_str_data(i64 %p)
   %n = call i64 @rg_slen(i64 %p)
   %c = call i64 @rg_mkdir_all(i64 %d, i64 %n, i64 %m)
   %ex = icmp eq i64 %c, -17
-  %v = select i1 %ex, i64 0, i64 %c
+  br i1 %ex, label %there, label %told
+there:
+  %is = call i1 @rg_leads_to_folder(i64 %d, i64 %n)
+  %held = select i1 %is, i64 0, i64 %c
+  br label %told
+told:
+  %v = phi i64 [ %c, %entry ], [ %held, %there ]
   %r = call i64 @rg_int(i64 %v)
   ret i64 %r
 }
@@ -2913,11 +2943,26 @@ define i64 @rg_sys_hasenv(i64 %k) {
   ret i64 %r
 }
 
-; sys setenv (key, value): the variable for this process and its children; gives 0.
+; sys setenv (key, value): the variable for this process and its children; gives 0, or -22 for a key that names no variable and for a
+; value with a 0 in it, and then nothing is set.
 define i64 @rg_sys_setenv(i64 %k, i64 %v) {
+entry:
+  %kd = call i64 @rg_str_data(i64 %k)
+  %kl = call i64 @rg_slen(i64 %k)
+  %vd = call i64 @rg_str_data(i64 %v)
+  %vl = call i64 @rg_slen(i64 %v)
+  %named = call i1 @rg_names_variable(i64 %kd, i64 %kl)
+  %w = call i64 @rg_text_wrong(i64 %vd, i64 %vl)
+  %whole = icmp eq i64 %w, 0
+  %ok = and i1 %named, %whole
+  br i1 %ok, label %put, label %refused
+put:
   call void @rg_env_put(i64 %k, i64 %v)
   %r = call i64 @rg_int(i64 0)
   ret i64 %r
+refused:
+  %x = call i64 @rg_int(i64 -22)
+  ret i64 %x
 }
 
 define i64 @rg_sys_exit(i64 %cv) {

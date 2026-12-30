@@ -1,0 +1,16 @@
+-- @tests TS-COMP-005
+-- aspect: errors, context
+-- case: a word an alternative binds has the name of a function with no argument (AC2)
+-- source: FR-COMP-050
+-- expect-build-error: main.ridgun:12:16: 'second' is already a function: give the variable another name
+
+fn :: second => Int
+      second =  1000000000
+
+fn :: held (Maybe Int) => Int
+      held m =  m ->
+        | Some second => second
+        | Nothing => 0
+
+fn :: main => ()
+      main =  echo (int to str (held (Some 3)))

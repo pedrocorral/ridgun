@@ -656,10 +656,10 @@ fn :: quotient made Frame Int LOperand LOperand Bool => [A64Ins]
           | (Some n, True) => bring :: (raised to p n) :: [ShiftNumber ToRightSigned (x17) (x17) n, ThreeShifted OpSub d p (x17) ToLeft n]
           | (Nothing, _) =>
             along, q = word read fr (x17) b
-            divided = (rest) ->
+            after = (rest) ->
               | True => [Three OpDiv (x8) p q, LessProduct d p (x8) q]
               | False => [Three OpDiv d p q]
-            bring :: along :: divided
+            bring :: along :: after
 
 -- The word p with 2 to the n less 1 added when it is below 0, in x17.
 fn :: raised to Int Int => [A64Ins]
@@ -687,7 +687,8 @@ fn :: fit code Frame Int FitOp LOperand LOperand Bool Int => [A64Ins]
           | (ProductOf, _) =>
             bring, p = word read fr (x16) x
             along, q = word read fr (x17) y
-            bring :: along :: [Three OpMulHigh (x8) p q, Three OpMul d p q, ThreeShifted OpSubs (zero word) (x8) d ToRightSigned 63] :: (home given fr k d) :: [JumpWhen (condition said 0 truth) l]
+            halves = [Three OpMulHigh (x8) p q, Three OpMul d p q, ThreeShifted OpSubs (zero word) (x8) d ToRightSigned 63]
+            bring :: along :: halves :: (home given fr k d) :: [JumpWhen (condition said 0 truth) l]
 
 -- An operation with a number that the instruction holds.
 fn :: flagged with Frame Int A64Op LOperand Int => [A64Ins]
@@ -762,8 +763,8 @@ fn :: entered Frame => [A64Ins]
       entered fr =
         comers = zipped (passing regs) (int range 0 (fr_params fr) [])
         others = comers filter (ri => not (lies in words fr (place item ri)))
-        worded = comers filter (ri => lies in words fr (place item ri))
-        ms = worded map (ri => RegMove (made in fr (place item ri)) (FromReg (place index ri)))
+        wide = comers filter (ri => lies in words fr (place item ri))
+        ms = wide map (ri => RegMove (made in fr (place item ri)) (FromReg (place index ri)))
         lodged = (int range 8 (fr_params fr) []) filter (i => slot lies fr i != LiesFrame (CameWord (i - 8)))
         stack = lodged fold (acc i => acc :: (came loaded fr i)) []
         (frame made fr) :: (flat (others map (ri => home given fr (place item ri) (place index ri)))) :: (moves code fr ms) :: stack
@@ -863,7 +864,9 @@ fn :: call code Frame Callee [LOperand] (Maybe Int) => [A64Ins]
         area = stack area (greater of (n - 8) 0)
         lent = paired (registers lent fr (callee conv c))
         ms = ((zipped (passing regs) xs) map (rx => move asked fr (place index rx) (place item rx))) :: (code asked fr c (x16))
-        made = (lent map (ab => PushPair (place index ab) (place item ab) 16)) :: (stack moved (0 - area)) :: (stack given fr (with places (list drop xs 8))) :: (moves code fr ms) :: [code called c] :: (stack moved (area - (taken back (callee conv c) n)))
+        held = (lent map (ab => PushPair (place index ab) (place item ab) 16)) :: (stack moved (0 - area))
+        last = stack moved (area - (taken back (callee conv c) n))
+        made = held :: (stack given fr (with places (list drop xs 8))) :: (moves code fr ms) :: [code called c] :: last
         (lent, r) ->
           | (_, Nothing) => made :: (saved given back lent)
           | ([], Some k) => made :: (home given fr k 0)
@@ -910,18 +913,21 @@ fn :: args laid Frame Callee [LOperand] => [A64Ins]
         read = ((callee given c) :: xs) fold (acc x => came read put acc (lies in fr x)) MapEmpty
         going = (with places (list drop xs 8)) filter (jx => lies in fr (place item jx) != LiesFrame (CameWord (goes (place index jx))))
         straight = going filter (jx => is free word read (goes (place index jx)))
-        waits = with places (going filter (jx => not (is free word read (goes (place index jx)))))
+        waiting = with places (going filter (jx => not (is free word read (goes (place index jx)))))
         size = frame size fr
-        held = 8 * (list len waits)
+        held = 8 * (list len waiting)
         room = ((greater of held (held - size - gone) + 15) / 16) * 16
         early = flat (straight map (jx => came given fr (goes (place index jx)) (place item jx)))
         regs = moves code fr (((zipped (passing regs) xs) map (rx => move asked fr (place index rx) (place item rx))) :: (code asked fr c (x16)))
-        waits ->
+        waiting ->
           | [] => early :: regs :: (frame closed fr) :: (stack moved gone) :: [aim of c]
           | otherwise =>
-            saved = stack given fr (waits map (kx => (place index kx, place item (place item kx))))
-            late = flat (waits map (kx => word carried (8 * (place index kx)) (room + size + 8 * (goes (place index (place item kx))))))
-            (stack moved (0 - room)) :: saved :: early :: regs :: (kept given back fr) :: [LoadPair (x29) (x30) (x29) 0] :: late :: (stack moved (room + size + gone)) :: [aim of c]
+            saved = stack given fr (waiting map (kx => (place index kx, place item (place item kx))))
+            seat = (kx => room + size + 8 * (goes (place index (place item kx))))
+            late = flat (waiting map (kx => word carried (8 * (place index kx)) (seat kx)))
+            body = saved :: early :: regs :: (kept given back fr)
+            freed = stack moved (room + size + gone)
+            (stack moved (0 - room)) :: body :: [LoadPair (x29) (x30) (x29) 0] :: late :: freed :: [aim of c]
 
 -- Whether word j is one of the stack arguments a function was given, and no operand is read from it.
 fn :: is free word (KeyMap Int ()) Int => Bool
@@ -958,7 +964,16 @@ fn :: element stored Frame MElem LAddr LOperand LOperand => [A64Ins]
 
 -- What the generator asks of this processor, a function for each form of L.
 fn :: a64 target code => TargetCode A64Ins
-      a64 target code =  TargetCode (fr k e => set code fr k e) (fr a v => word stored fr a v) (fr el a i v => element stored fr el a i v) (l => [JumpTo l]) (fr c truth l => test code fr c truth l) (_ ins => ins) (fr k o a b truth l => fit code fr k o a b truth l) (fr => entered fr) (fr c xs r => call code fr c xs r) (fr v => return code fr v) (fr c xs => tail code fr c xs) [Stop]
+      a64 target code =
+        puts = (fr a v => word stored fr a v)
+        store = (fr el a i v => element stored fr el a i v)
+        tested = (fr c truth l => test code fr c truth l)
+        fits = (fr k o a b truth l => fit code fr k o a b truth l)
+        calls = (fr c xs r => call code fr c xs r)
+        sets = (fr k e => set code fr k e)
+        gives = (fr v => return code fr v)
+        last = (fr c xs => tail code fr c xs)
+        TargetCode sets puts store (l => [JumpTo l]) tested (_ ins => ins) fits (fr => entered fr) calls gives last [Stop]
 
 -- The start the runtime calls (C, no operand): it calls the program's `main`, by its name, and returns.
 fn :: start code CodeName => [A64Ins]
@@ -966,7 +981,9 @@ fn :: start code CodeName => [A64Ins]
 
 -- The encoder of ARM64. The bytes between two functions are 0: four of them are the instruction that is none.
 fn :: a64 encoder => NativeCode A64Ins
-      a64 encoder =  NativeCode OnArm64 (passing regs) (a64 target code) (n i => encoded word n i) (t i => instruction text t i) (s => start code s) 0 (n => idle words n)
+      a64 encoder =
+        text = (t i => instruction text t i)
+        NativeCode OnArm64 (passing regs) (a64 target code) (n i => encoded word n i) text (s => start code s) 0 (n => idle words n)
 
 -- As many bytes as asked of the instruction that does nothing, four each.
 fn :: idle words Int => [Int]

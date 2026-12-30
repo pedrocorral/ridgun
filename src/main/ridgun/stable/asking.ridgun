@@ -42,10 +42,10 @@ fn :: beside stable [String] => [String]
 
 -- The status of a command of the compiler and the lines it gives.
 fn :: asked String [String] => Int [String]
-      asked command words =
+      asked order words =
         ensure folder ".stable"
-        out = ".stable/{command}-{sys getpid}.txt"
-        status = sys exec (compiler path) ([command] :: words :: ["-o", out]) []
+        out = ".stable/{order}-{sys getpid}.txt"
+        status = sys exec (compiler path) ([order] :: words :: ["-o", out]) []
         text = text left out
         discard file out
         (status, (split text "\n") filter (l => l != ""))
@@ -60,15 +60,17 @@ fn :: text left String => String
 -- not, and `stable` stops there.
 fn :: lines or stop String String (Int, [String]) => [String]
       lines or stop _ _ (0, found) =  found
-      lines or stop command what _ =
-        log error "{what} cannot be read: the errors are above (ridgunc {command})."
+      lines or stop order what _ =
+        log error "{what} cannot be read: the errors are above (ridgunc {order})."
         sys exit 1
         []
 
 -- The values a build file declares (FR-TOOL-007), asked of the compiler each time: who needs them twice keeps them.
 fn :: values in file String => [ValueLine]
       values in file path =
-        | file exists path => lines read or stop (lines of form "the answer of the compiler" (lines or stop "values" path (asked "values" [path])) (l => answer read l))
+        | file exists path =>
+          told = lines or stop "values" path (asked "values" [path])
+          lines read or stop (lines of form "the answer of the compiler" told (l => answer read l))
         | otherwise => []
 
 -- A line of `ridgunc values`, or what it lacks.

@@ -1,0 +1,47 @@
+-- @tests FR-COMP-002 FR-COMP-010 FR-COMP-047
+-- aspect: result, context
+-- case: 1.1.69.0 stopped with an internal error of `own`: the result was said to have one holder, and a real has none
+-- source: E1105
+-- expect-output:
+--   4.0 3.0 2.0 0.0 1.0 0.0
+fn :: product Tensor[Real * n] Tensor[Real * n] Int => Real
+      product a b k =
+        | k > 0     => product a b (k - 1)
+        | otherwise => tensor sum (a_i * b_i)
+
+fn :: widest Tensor[Real * n] Int => Real
+      widest a k =
+        | k > 0     => widest a (k - 1)
+        | otherwise => tensor max a
+
+fn :: top of many Tensor[Real * n] Int => Real
+      top of many a k =
+        total = tensor sum (a_i * a_i)
+        top   = tensor max a
+        | k > 0        => top of many a (k - 1)
+        | total == 0.0 => 0.0
+        | otherwise    => top
+
+fn :: scaled Tensor[Real * n] => Real Tensor[Real * n]
+      scaled v =  (tensor max v) ->
+        | top and top == 0.0 => (1.0, v)
+        | top                => (top, v_i / top)
+
+fn :: one long Tensor[Real * n] => Tensor[Real * n]
+      one long (Tensor[Real * n] v) =
+        _, s = scaled v
+        size = tensor sum (s_i * s_i)
+        | size == 0.0 => Tensor[Real * n]
+        | otherwise   => s_i / size
+
+fn :: cosine Tensor[Real * n] Tensor[Real * n] => Real
+      cosine a b =  product (one long a) (one long b) 0
+
+fn :: main => ()
+      main =
+        a = Tensor[Real * 3]
+        b = Tensor[Real * 3]
+        a[0] = 2.0
+        c = Tensor[Real * 3]
+        c[1] = 3.0
+        echo (product a a 3) (widest c 2) (top of many a 1) (top of many b 1) (cosine a a) (cosine a c)

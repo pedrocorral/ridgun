@@ -18,11 +18,11 @@ fn :: hit Counter => ()
         c.hits = (hits c) + 1
 
 fn :: run (Int => Int) Acc Counter Int Int => Acc
-      run g a c i stop =
-        | i >= stop => a
+      run g a c i end =
+        | i >= end => a
         | otherwise =>
           hit c
-          run g (step g a i) c (i + 1) stop
+          run g (step g a i) c (i + 1) end
 
 fn :: main => ()
       main =

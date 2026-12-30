@@ -40,7 +40,7 @@ fn :: placed Int => MAtom
 
 -- `f7 1 2`: an `Int` and a counted value; its body puts a text in the pool, and jumps with one value to a join.
 fn :: sample => MFn
-      sample =  MFn (OfSym (Sym 7)) [(InLocal 1, WordInt), (InLocal 2, Counted)] Counted (Join (ExitOf 5) [(OfNode 5, WordInt)] (Ret (placed 2)) (Let (OfNode 6) Counted (Use (Text "held")) (Jump (ExitOf 5) [placed 1]))) False []
+      sample =  MFn (OfSym (Sym 7)) [(InLocal 1, WordInt), (InLocal 2, Counted)] Counted (Join (ExitOf 5) [(OfNode 5, WordInt)] (Ret (placed 2)) (Let (OfNode 6) Counted (Use (Text "held")) (Jump (ExitOf 5) [placed 1]))) False [] Nothing
 
 fn :: env => LayEnv
       env =  LayEnv (s => facts s) (table of rows MapEmpty) MapEmpty MapEmpty (pool of [sample] MapEmpty (s => facts s))

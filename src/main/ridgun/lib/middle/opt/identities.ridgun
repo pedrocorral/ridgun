@@ -37,9 +37,18 @@ type ListWritten = AllItems ItemsSeen | AsWritten MRhs
 fn :: simplified program MProgram => MProgram
       simplified program p =  program again p ((fns of p) map (f => (simplify function p f)))
 
+-- One round over a function: the values known in it told, then those nobody reads taken out.
+fn :: values simplified MProgram MFn => MFn
+      values simplified p g =
+        b = mfn_body g
+        own = (mfn_name g, (mfn_params g) map (pt => place of held pt))
+        once = lists joined once b
+        view = InView MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (jump counts b) MapEmpty (changed places b) once MapEmpty own (block origins g)
+        g with mfn_body = ((known values p (held given view (mfn_params g)) b) -> unused values _)
+
 -- The values known and those nobody reads taken out of a function, until none is left.
 fn :: simplify function MProgram MFn => MFn
-      simplify function p f =  f until stable (g => g with mfn_body = unused values (known values p (held given (InView MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty (jump counts (mfn_body g)) MapEmpty (changed places (mfn_body g)) (lists joined once (mfn_body g)) MapEmpty (mfn_name g, (mfn_params g) map (pt => place of held pt)) (block origins g)) (mfn_params g)) (mfn_body g))) by (g => m size (mfn_body g))
+      simplify function p f =  f until stable (g => values simplified p g) by (g => m size (mfn_body g))
 
 -- The view with how each of the variables is held.
 fn :: held given InView [(MPlace, MType)] => InView
@@ -64,14 +73,14 @@ fn :: known path MProgram InView Instead MBody => MBody
           | 1 => known values p (iv with iv_once = put at label (iv_once iv) l (ps, code)) rest
           | otherwise => Join l ps (known values p (held given iv ps) code) (known values p iv rest)
         | Jump l xs => (opened code iv l) ->
-          | Some (ps, code) => known values p iv ((list reverse (zipped ps (atoms instead now xs))) fold (inner pa => param let inner pa) code)
+          | Some (ps, code) => ((list reverse (zipped ps (atoms instead now xs))) fold (inner pa => param let inner pa) code) -> known values p iv _
           | Nothing => Jump l (atoms instead now xs)
         | Switch a cases fallback => known switch p iv (atom instead now a) cases fallback
         | Ret a => Ret (atom instead now a)
-        | TailCall (Through (Var g) sig) xs => (closure called p iv g sig (atoms instead now xs)) ->
-          | Some (Call c ys) => TailCall c ys
-          | otherwise => TailCall (Through (atom instead now (Var g)) sig) (atoms instead now xs)
-        | TailCall c xs => TailCall (callee mapped c now) (given again iv now c (atoms instead now xs))
+        | TailCall (MCall (Through (Var g) sig) xs how) => (closure called p iv g sig (atoms instead now xs)) ->
+          | Some cl => TailCall cl
+          | Nothing => TailCall (MCall (Through (atom instead now (Var g)) sig) (atoms instead now xs) how)
+        | TailCall (MCall c xs how) => TailCall (MCall (callee mapped c now) (given again iv now c (atoms instead now xs)) how)
         | Stop why => Stop why
 
 -- The arguments of a call at the end of a path. Of one the function makes of itself, an argument that is what its parameter is known to be on
@@ -95,16 +104,15 @@ fn :: known let MProgram InView MPlace MType MRhs MBody => MBody
         | PartOf sh k CannotChange (Var x) => (part in view iv sh x k) ->
           | Some a => atom placed p iv q t a rest
           | Nothing => Let q t r (known values p (part noted iv sh q x k) rest)
-        | Call (Through (Var g) sig) xs => (closure called p iv g sig xs) ->
-          | Some (Call c ys) => last call q t c ys (known values p iv rest)
-          | Some call => Let q t call (known values p iv rest)
+        | Call (MCall (Through (Var g) sig) xs _) => (closure called p iv g sig xs) ->
+          | Some cl => last call q t cl (known values p iv rest)
           | Nothing => Let q t r (known values p iv rest)
         | Make m xs => (rebuilt from iv m xs) ->
           | Some x => atom placed p iv q t (Var x) rest
-          | Nothing => Let q t r (known values p (ctor made (iv with iv_made = put at place (iv_made iv) q r) q m) rest)
+          | Nothing => Let q t r ((ctor made (iv with iv_made = put at place (iv_made iv) q r) q m) -> known values p _ rest)
         | Closure _ _ => Let q t r (known values p (iv with iv_made = put at place (iv_made iv) q r) rest)
         | PartOf _ _ _ _ => Let q t r (known values p iv rest)
-        | Call c xs => last call q t c xs (known values p iv rest)
+        | Call cl => last call q t cl (known values p iv rest)
         | Prim (RowOp k _) _ and (row list k) != Nothing => list let p iv q t r (lists written iv k r) rest
         | Prim (ListGrown e tk) (l:xs) => list let p iv q t r (list put iv e tk l (TheItems xs)) rest
         | Prim (ListGrown _ _) [] => Let q t r (known values p iv rest)
@@ -212,7 +220,8 @@ fn :: compared InView Int [MAtom] => Maybe Bool
       compared iv k xs =  (row scalar k, xs) ->
         | (Some (SOrder o), ((Num x):(Num y):[])) => Some (order judged o x y)
         | (Some (SOrder o), ((Glyph x):(Glyph y):[])) => Some (order judged o x y)
-        | (Some (SOrder o), (a:b:[])) and a == b and list contains [Some WordInt, Some WordChar, Some PlainWord] (atom held (iv_held iv) a) => Some (order judged o 0 0)
+        | (Some (SOrder o), (a:b:[])) and a == b and list contains [Some WordInt, Some WordChar, Some PlainWord] (atom held (iv_held iv) a) =>
+          Some (order judged o 0 0)
         | otherwise => Nothing
 
 fn :: order judged OrderKind Int Int => Bool
@@ -276,7 +285,9 @@ fn :: row taken (KeyMap MPlace MRhs) MBody => MBody
         | Let q t (Prim (RowOp k ts) (r:c:[])) rest and (row region k) == (Some RegionPartRead) => (rows in view made r) ->
           | Some (x, el, rs) =>
             asks, lo = row origin rs q c
-            run put (asks :: [(MadeAt RowTaken q 0, Lanes el (rsd_lanes rs), OnLanes LanesRead [x, lo, c, rsd_count rs]), (q, t, TensorMade el MadeLanes [Var (MadeAt RowTaken q 0)])]) (row taken made rest)
+            lanes = MadeOf RowLanes q
+            read = (lanes, Lanes el (rsd_lanes rs), OnLanes LanesRead [x, lo, c, rsd_count rs])
+            run put (asks :: [read, (q, t, TensorMade el MadeLanes [Var lanes])]) (row taken made rest)
           | Nothing => Let q t (Prim (RowOp k ts) [r, c]) (row taken made rest)
         | otherwise => m map kids b (x => row taken made x)
 
@@ -293,7 +304,9 @@ fn :: jumps passed [MAtom] MPlace MAtom Int MAtom => [(MPlace, MType, MRhs)] MAt
           past = MadeAt RowTaken q (k + 1)
           at = MadeAt RowTaken q (k + 2)
           more, end = jumps passed rest q c (k + 3) (Var at)
-          ([(times, WordInt, carried row SDiv [c, every]), (past, WordInt, carried row SMul [Var times, rows]), (at, WordInt, carried row SAdd [lo, Var past])] :: more, end)
+          one = (times, WordInt, carried row SDiv [c, every])
+          two = (past, WordInt, carried row SMul [Var times, rows])
+          ([one, two, (at, WordInt, carried row SAdd [lo, Var past])] :: more, end)
         | otherwise => ([], lo)
 
 -- Statements before a body, in their order.
@@ -390,7 +403,7 @@ fn :: part in view InView PartShape MPlace Int => Maybe MAtom
             | Some (w, _) and w == m => list at xs k
             | otherwise => Nothing
           | Use _ => Nothing
-          | Call _ _ => Nothing
+          | Call _ => Nothing
           | Prim _ _ => Nothing
           | Loop _ => Nothing
           | MakeList xs => (sh, xs) ->
@@ -419,14 +432,18 @@ fn :: part in view InView PartShape MPlace Int => Maybe MAtom
 -- A function value built in view and given every argument its function takes: a call of it, with
 -- what it took from around it first. Where the call asks the function value how it takes a real
 -- (03 §7), it is that call only when the function takes a value there, as the caller holds it.
-fn :: closure called MProgram InView MPlace MSig [MAtom] => Maybe MRhs
+fn :: closure called MProgram InView MPlace MSig [MAtom] => Maybe MCall
       closure called p iv g sig xs =  (found at place (iv_made iv) g) ->
-        | Some (Closure m taken) and takes all p m ((list len taken) + (list len xs)) and takes as asked p m (list len taken) sig => Some (Call (Declared m) (taken :: xs))
+        | Some (Closure m taken) and takes all p m ((list len taken) + (list len xs)) and takes as asked p m (list len taken) sig =>
+          Some (newly called (Declared m) (taken :: xs))
         | otherwise => Nothing
 
 fn :: takes as asked MProgram MName Int MSig => Bool
       takes as asked p m n sig =  (fn named p m) ->
-        | Some f => (answered (msig_gives sig) (mfn_result f)) and (list every (zipped (msig_takes sig) (list drop (mfn_params f) n)) (kp => answered (first of pair kp) (second of pair (second of pair kp))))
+        | Some f =>
+          pairs = zipped (msig_takes sig) (list drop (mfn_params f) n)
+          same = list every pairs (kp => answered (first of pair kp) (second of pair (second of pair kp)))
+          (answered (msig_gives sig) (mfn_result f)) and same
         | Nothing => False
 
 -- Whether a question of this kind has one answer for every value of the type.
@@ -555,7 +572,7 @@ fn :: put again InView CallTake MAtom [MAtom] => MRhs
 -- The list a place is the rest of, when it was read so on this path.
 fn :: rest of list InView MPlace => Maybe MPlace
       rest of list iv r =  (found at place (iv_part iv) r) ->
-        | Some (v, InList, 1) => Some v
+        | Some (v, sh, k) and (rest read (PartOf sh k CannotChange (Var v))) != Nothing => Some v
         | otherwise => Nothing
 
 -- The list q, which r makes, by what it is with the lists in view. One that a join alone reads stays as
@@ -719,10 +736,11 @@ fn :: reads below MBody => MBody Places
         | Switch a cases fallback =>
           arms = cases map (c => read case c)
           rests = other read fallback
-          (Switch a (arms map (x => case of read x)) (other of read rests), (arms fold (acc x => places joined acc (case reads x)) (rests fold (acc x => places joined acc (body reads x)) (atoms read (places none) [a]))))
+          seen = rests fold (acc x => places joined acc (body reads x)) (atoms read (places none) [a])
+          (Switch a (arms map (x => case of read x)) (other of read rests), arms fold (acc x => places joined acc (case reads x)) seen)
         | Jump _ xs => (b, atoms read (places none) xs)
         | Ret a => (b, atoms read (places none) [a])
-        | TailCall c xs => (b, atoms read (places none) ((callee atoms c) :: xs))
+        | TailCall (MCall c xs _) => (b, atoms read (places none) ((callee atoms c) :: xs))
         | Stop _ => (b, (places none))
 
 fn :: read case MCase => MCase Places

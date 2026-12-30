@@ -1,0 +1,24 @@
+-- needs-processes
+-- @tests TS-COMP-005
+-- aspect: result, memory, neighbours
+-- case: a program holds the functions of the runtime it calls and no other. This one sets a variable of the system and never makes a folder nor starts a program: its own file names the function that sets, and neither of the others. The names looked for are put together as it runs, so the file does not hold them for being asked
+-- source: FR-COMP-047; docs/compiler/design/07-back.md, stage 11 (a program holds the sections it reaches); FINDINGS E1143
+-- expect-output:
+--   set: here
+--   sets a variable: True
+--   makes a folder: False
+--   starts a program: False
+--   smaller than the whole runtime: True
+
+fn :: held in String String => Bool
+      held in own last =  str contains own (str join ["rg", "sys", last] "_")
+
+fn :: main => ()
+      main =
+        sys setenv "RG_CASE_REACHED" "here" -> ()
+        echo ("set: " + (sys getenv "RG_CASE_REACHED"))
+        own = read file "/proc/self/exe"
+        echo "sets a variable: {held in own "setenv"}"
+        echo "makes a folder: {held in own "mkdir"}"
+        echo "starts a program: {held in own "execve"}"
+        echo "smaller than the whole runtime: {str len own < 163000}"

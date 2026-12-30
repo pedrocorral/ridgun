@@ -63,7 +63,9 @@ fn :: operand of [Joined A] Span => Out Saying (Joint A, [Joined A])
       operand of ((Oper o sp):rest) row =
         | (op_join o) == JoinPrefix => prefix operand o sp rest row
         | otherwise => says [error at ErrSyntax sp "" "an operand is missing before '{op_spelling o}'"] (Missing sp, [Oper o sp] :: rest)
-      operand of ((Suffix o sp f):rest) _ =  says [error at ErrSyntax sp "" "an operand is missing before '{op_spelling o}'"] (Missing sp, [Suffix o sp f] :: rest)
+      operand of ((Suffix o sp f):rest) _ =
+        none = "an operand is missing before '{op_spelling o}'"
+        says [error at ErrSyntax sp "" none] (Missing sp, [Suffix o sp f] :: rest)
 
 fn :: prefix operand Operator Span [Joined A] Span => Out Saying (Joint A, [Joined A])
       prefix operand o sp rest row =
@@ -106,7 +108,10 @@ fn :: right level Operator => Int
 -- Two operators of one level that join neither way, one after the other (`a < b < c`).
 fn :: no chain Operator (Joint A, [Joined A]) => Out Saying (Joint A, [Joined A])
       no chain o (v, ((Oper o2 sp2):rest)) =
-        | (op_join o) == JoinNone and (op_join o2) == JoinNone and (op_level o2) == (op_level o) => says [error at ErrSyntax sp2 "" "'{op_spelling o}' and '{op_spelling o2}' join neither way: write `a {op_spelling o} b and b {op_spelling o2} c`, or parentheses"] (v, [Oper o2 sp2] :: rest)
+        | (op_join o) == JoinNone and (op_join o2) == JoinNone and (op_level o2) == (op_level o) =>
+          neither = "'{op_spelling o}' and '{op_spelling o2}' join neither way: "
+          write = "write `a {op_spelling o} b and b {op_spelling o2} c`, or parentheses"
+          says [error at ErrSyntax sp2 "" (neither + write)] (v, [Oper o2 sp2] :: rest)
         | otherwise => plain (v, [Oper o2 sp2] :: rest)
       no chain _ p =  plain p
 
@@ -126,7 +131,9 @@ fn :: whole joined (Joint A, [Joined A]) => Out Saying (Joint A)
 -- An operator left after the whole expression: one written before its operand, after an operand;
 -- the pipe, which `pipe pieces` cuts before the operators are joined.
 fn :: left over Operator Span => Diag
-      left over (Operator w _ _ JoinPrefix _ _ _) sp =  error at ErrSyntax sp "" "'{w}' stands after an operand, but it is written before its operand: join the two with an operator, or write parentheses"
+      left over (Operator w _ _ JoinPrefix _ _ _) sp =
+        after = "'{w}' stands after an operand, but it is written before its operand: "
+        error at ErrSyntax sp "" (after + "join the two with an operator, or write parentheses")
       left over (Operator w _ _ JoinPipe _ _ _) sp =  ice "reader" sp "the pipe '{w}' is cut before the operators are joined"
       left over (Operator w _ _ JoinLeft _ _ _) sp =  ice "reader" sp "'{w}' was left by a level under the least"
       left over (Operator w _ _ JoinRight _ _ _) sp =  ice "reader" sp "'{w}' was left by a level under the least"
@@ -231,7 +238,9 @@ fn :: unfilled words [Fill] Int Int Int => Int
 -- not x or glow`, a local `over`, the template `_ over _ not _ or glow`). A word or a local in a hole
 -- is compared by its spelling, any other operand by its place.
 fn :: same reading [Item] Trie Reading Reading => Bool
-      same reading items t a b =  (next a) == (next b) and (syms ending t (end a)) == (syms ending t (end b)) and (same fills t (fills as written items (fills a)) (fills as written items (fills b)))
+      same reading items t a b =
+        filled = (r => fills as written items (fills r))
+        (next a) == (next b) and (syms ending t (end a)) == (syms ending t (end b)) and (same fills t (filled a) (filled b))
 
 -- Fills are one when they are of one kind, span the same items and end on the same symbols.
 fn :: same fills Trie [Fill] [Fill] => Bool
@@ -271,7 +280,9 @@ fn :: first bare [Item] String Bool Int => Int
 
 fn :: one reading Reading [Reading] Trie Span SymNames => Out Saying Lead
       one reading r [] _ _ _ =  plain (ByName r)
-      one reading r (x:_) t at named =  says [error at ErrVisibility at "" "two names read these words with as many words: '{end named t named (end r)}' and '{end named t named (end x)}'; write the one meant with parentheses or with the word of its module"] NoLead
+      one reading r (x:_) t at named =
+        two = "two names read these words with as many words: '{end named t named (end r)}' and '{end named t named (end x)}'; "
+        says [error at ErrVisibility at "" (two + "write the one meant with parentheses or with the word of its module")] NoLead
 
 -- The head where no reading starts: a first part that is a value or a local; a bare word is said, as a name not found. `n`:
 -- the number of the section that reads, `t` the names it reads.
@@ -283,8 +294,10 @@ fn :: no reading Item [Item] Int Trie Span SymNames => Out Saying Lead
       no reading (Bare w False) later n t at named =
         | unbindable w => says [error at ErrVisibility at "" (nothing named w "a value")] NoLead
         | otherwise =>
-          opening = "no name of the scope reads from '{w}' here" + (removed name said ([w] :: (flat (later map (i => maybe list (bare word i))))))
-          faults [not found (Unread at n t opening w (word next w later t) (stray word later t) (other order (Bare w False) later t named) (spaced name w t))] NoLead
+          onward = flat (later map (i => maybe list (bare word i)))
+          begun = "no name of the scope reads from '{w}' here" + (removed name said ([w] :: onward))
+          unread = Unread at n t begun w (word next w later t) (stray word later t) (other order (Bare w False) later t named) (spaced name w t)
+          faults [not found unread] NoLead
 
 -- The word written right after the first, when names of the scope begin with the first and none goes on with it.
 fn :: word next String [Item] Trie => Maybe String
@@ -310,7 +323,8 @@ fn :: stray word [Item] Trie => Maybe String
 -- spaces between its words.
 fn :: spaced name String Trie => String
       spaced name w t =  (ident words w) ->
-        | (a:(b:more)) and (goes along (tpl_root (trie_templates t)) (([a, b] :: more) map (x => Word x))) => "; a name is written with spaces between its words: '" + (str join ([a, b] :: more) " ") + "'"
+        | (a:(b:more)) and (goes along (tpl_root (trie_templates t)) (([a, b] :: more) map (x => Word x))) =>
+          "; a name is written with spaces between its words: '" + (str join ([a, b] :: more) " ") + "'"
         | otherwise => ""
 
 -- The names whose words are all in the segment from a word, in another order (design 10 §6).
@@ -328,10 +342,6 @@ fn :: order names [String] => String
 
 -- ── Options and `||` lines ────────────────────────────────────
 
--- The lines of `||` a statement is, alone or as the one item of a row.
-fn :: par written SExpr => Maybe [SExpr]
-      par written e =  par lines of (unwrapped e)
-
 -- ── Clauses and patterns ──────────────────────────────────────
 
 -- The word `mut` binds: said when it names nothing; true when it names a local.
@@ -347,11 +357,21 @@ fn :: mutable checked String Span => Out Saying Bool
 fn :: head items [Slot] [SExpr] (KeyMap Int String) Span => Out Saying [SExpr]
       head items slots es marks at =  head from slots es marks (slots as text slots) at []
 
+-- A word of a template that is not in its place in a clause, said at what stands there.
+fn :: word missing String String Span [SExpr] => Out Saying [SExpr]
+      word missing t w at acc =
+        here = "the template '{t}' has the word '{w}' here: "
+        says [error at ErrSyntax at "" (here + "a clause writes the words of its template in their places")] (list reverse acc)
+
 -- The operands of a clause read against the template of its signature, word by word; the walk ends with the items of the clause.
 fn :: head from [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out Saying [SExpr]
       head from [] [] _ _ _ acc =  plain (list reverse acc)
-      head from [] (e:_) _ t _ acc =  says [error at ErrSyntax (sx_at e) "" "the template '{t}' ends before this: a clause writes the words and the parameters of its template, no more"] (list reverse acc)
-      head from (_:_) [] _ t at acc =  says [error at ErrSyntax at "" "a parameter of the template '{t}' is missing: a clause writes the words and the parameters of its template"] (list reverse acc)
+      head from [] (e:_) _ t _ acc =
+        ends = "the template '{t}' ends before this: "
+        says [error at ErrSyntax (sx_at e) "" (ends + "a clause writes the words and the parameters of its template, no more")] (list reverse acc)
+      head from (_:_) [] _ t at acc =
+        missing = "a parameter of the template '{t}' is missing: "
+        says [error at ErrSyntax at "" (missing + "a clause writes the words and the parameters of its template")] (list reverse acc)
       head from (Hole:(Hole:ss)) (e:[]) marks t at acc =
         | binds the sequence e and holes only ss => plain (list reverse ([e] :: acc))
         | otherwise => hole taken (Hole:ss) [e] marks t at acc
@@ -360,8 +380,8 @@ fn :: head from [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out Sa
       head from (Pack:ss) (e:es) marks t at acc =  hole taken ss (e:es) marks t at acc
       head from ((Word w):ss) (e:es) marks t at acc =  (word of item (named whole e) marks) ->
         | Some x and x == w => head from ss es marks t at acc
-        | Some _ => says [error at ErrSyntax (sx_at e) "" "the template '{t}' has the word '{w}' here: a clause writes the words of its template in their places"] (list reverse acc)
-        | Nothing => says [error at ErrSyntax (sx_at e) "" "the template '{t}' has the word '{w}' here: a clause writes the words of its template in their places"] (list reverse acc)
+        | Some _ => word missing t w (sx_at e) acc
+        | Nothing => word missing t w (sx_at e) acc
 
 -- A word alone in parentheses where the parameters of a clause stand, and no word of the template
 -- after them: its one pattern binds them all as one sequence (docs/lang/spec.md, seq binding
@@ -402,11 +422,12 @@ fn :: word of item SExpr (KeyMap Int String) => Maybe String
         | (_, _, Some v) => Some (int to str v)
         | otherwise => Nothing
 
--- A literal of S where a pattern stands: the pattern of that value.
+-- A literal of S where a pattern stands: the pattern of that value. A pattern asks whether two are equal, and `-0.0` and `0.0` are: it is
+-- held as `0.0`, which the sum makes of both.
 fn :: literal pattern Span SLiteral => Out Saying NPat
       literal pattern at (LInt v) =  plain (NPat at (PLit (LitInt v)))
       literal pattern at LMinInt =  says (literal faults LMinInt at) (NPat at (PError []))
-      literal pattern at (LReal s) =  plain (NPat at (PLit (LitReal s)))
+      literal pattern at (LReal s) =  plain (NPat at (PLit (LitReal (real to bits ((str to real s) + 0.0)))))
       literal pattern at (LRaw s) =  plain (NPat at (PLit (LitRaw s)))
 
 -- A text where a pattern stands: the pattern of that text; a text with code in it matches no one
@@ -414,7 +435,9 @@ fn :: literal pattern Span SLiteral => Out Saying NPat
 fn :: text pattern Span [STextPart] => Out Saying NPat
       text pattern at parts =  (text pieces parts "") ->
         | Some t => plain (NPat at (PLit (LitText t)))
-        | Nothing => says [error at ErrSyntax at "" "a text with code in it stands where a pattern stands: a pattern matches one text, written with no code"] (NPat at (PError []))
+        | Nothing =>
+          code = "a text with code in it stands where a pattern stands: "
+          says [error at ErrSyntax at "" (code + "a pattern matches one text, written with no code")] (NPat at (PError []))
 
 fn :: text pieces [STextPart] String => Maybe String
       text pieces [] acc =  Some acc
@@ -433,7 +456,9 @@ fn :: joint pattern (Joint NPat) => Out Saying NPat
       joint pattern (One p) =  plain p
       joint pattern (Missing at) =  plain (NPat at (PError []))
       joint pattern (Applied o sp parts) =  operator pattern o sp parts
-      joint pattern (Suffixed _ j) =  joint pattern j then (p => says [ice "reader" (np_at p) "a suffix is read in the runs of an expression, never of a pattern"] p)
+      joint pattern (Suffixed _ j) =
+        never = "a suffix is read in the runs of an expression, never of a pattern"
+        joint pattern j then (p => says [ice "reader" (np_at p) never] p)
 
 fn :: operator pattern Operator Span [Joint NPat] => Out Saying NPat
       operator pattern o sp (l:(r:[])) =
@@ -442,7 +467,9 @@ fn :: operator pattern Operator Span [Joint NPat] => Out Saying NPat
       operator pattern o sp _ =  says [no operator pattern o sp] (NPat sp (PError []))
 
 fn :: no operator pattern Operator Span => Diag
-      no operator pattern o sp =  error at ErrSyntax sp "" "'{op_spelling o}' joins no pattern: a pattern joins only a head to the rest of a list, `head : rest`"
+      no operator pattern o sp =
+        none = "'{op_spelling o}' joins no pattern: "
+        error at ErrSyntax sp "" (none + "a pattern joins only a head to the rest of a list, `head : rest`")
 
 -- The readings that use the most words.
 fn :: fullest [Reading] => [Reading]

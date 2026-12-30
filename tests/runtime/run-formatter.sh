@@ -9,6 +9,7 @@
 #                 that must build formats with no diagnostic, and a second format changes nothing;
 #   speed, memory: n lines with comments, blank lines and odd spaces formatted at n = 10 000,
 #                 20 000 and 40 000: the lines they give grow by one step, the instructions and the
-#                 peak grow as n or n log n (tests/runtime/growth.sh, FR-COMP-047 points 10 to 13).
+#                 peak grow as n or n log n (tests/runtime/growth.sh, FR-COMP-047 points 10 to 13); and the same of
+#                 n / 40 functions with four pairs of parentheses each that change nothing (FR-TOOL-001).
 # Run from the repository root:  sh tests/runtime/run-formatter.sh     RIDGUNC=/path/to/ridgunc
-exec sh tests/runtime/reading-stage.sh formatter "format" lines "stable format is the print of S"
+exec sh tests/runtime/reading-stage.sh formatter "format" lines "stable format is the print of S" pairs "pairs of parentheses left out"

@@ -1,0 +1,37 @@
+-- @tests TS-COMP-003
+-- aspect: result, neighbours, context
+-- case: one function written with its `||` lines before the alternatives and with them after gives the same results, and neither computes a line the alternative taken does not use: an element outside the list, a division by zero
+-- source: FR-COMP-003 AC2c2
+-- expect-output:
+--   7 7
+--   -1 -1
+--   35 35
+--   4 4
+
+fn :: before [Int] Int Int => Int
+      before xs i d =
+        || xs[i] -> item
+        || 100 / d -> part
+
+        | d == 0 => item
+        | i >= (list len xs) => 0 - 1
+        | item > part => item + part
+        | otherwise => item
+
+fn :: after [Int] Int Int => Int
+      after xs i d =
+        | d == 0 => item
+        | i >= (list len xs) => 0 - 1
+        | item > part => item + part
+        | otherwise => item
+
+        || xs[i] -> item
+        || 100 / d -> part
+
+fn :: main => ()
+      main =
+        xs = [7, 25, 4]
+        echo (before xs 0 0) (after xs 0 0)
+        echo (before xs 9 5) (after xs 9 5)
+        echo (before xs 1 10) (after xs 1 10)
+        echo (before xs 2 10) (after xs 2 10)

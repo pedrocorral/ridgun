@@ -46,7 +46,7 @@ fn :: pipe bound => String
       pipe bound =  ", and a value is bound by `->` only at the end of a line of a block (FR-COMP-014 point 3)"
 
 -- A part of a row, with the value before the pipe in the place of its word.
-fn :: held part SExpr (Maybe NExpr) => Part
+fn :: held part SExpr (Maybe (NExpr Given)) => Part
       held part x (Some v) =
         | is placeholder x => InN v
         | otherwise => InS x
@@ -54,12 +54,14 @@ fn :: held part SExpr (Maybe NExpr) => Part
 
 -- The tree of operators as nodes of N: an operator with its operands is a call of the symbols
 -- declared for it; with none, the operator as a value.
-fn :: joint value (Joint NExpr) Env => Out Saying NExpr
+fn :: joint value (Joint (NExpr Given)) Env => Out Saying (NExpr Given)
       joint value (One v) _ =  plain v
-      joint value (Missing sp) _ =  plain (NExpr sp 0 NError)
+      joint value (Missing sp) _ =  plain (fresh node sp NError)
       joint value (Suffixed f j) env =  joint value j env give f
-      joint value (Applied o sp []) env =  operator callee o (env_trie env) sp give (c => NExpr sp 0 (NRef c))
-      joint value (Applied o sp xs) env =  xs each (x => joint value x env) -> gather -> then (vs => operator callee o (env_trie env) sp give (c => NExpr (spans of vs sp) 0 (NCall c vs)))
+      joint value (Applied o sp []) env =  operator callee o (env_trie env) sp give (c => fresh node sp (NRef c))
+      joint value (Applied o sp xs) env =
+        called = (vs => operator callee o (env_trie env) sp give (c => fresh node (spans of vs sp) (NCall c vs)))
+        xs each (x => joint value x env) -> gather -> then (vs => called vs)
 
 -- A selector (docs/lang/spec.md, the index selector `s(0 3)`): a local that holds a sequence of n
 -- values, followed by a group of two numbers or more, the places taken in the order written.
@@ -85,12 +87,16 @@ fn :: reversed (Maybe [Int]) => Maybe [Int]
 -- The places of a selector as a mask: the value matched against a tuple of its n places, a local
 -- for each place taken, numbered by the place of its first number inside the group; the value is
 -- the one taken, or the tuple of those taken in the order written. A place past the last is said.
-fn :: selected NExpr Int [Int] Span => Out Saying NExpr
+fn :: selected (NExpr Given) Int [Int] Span => Out Saying (NExpr Given)
       selected v n ks at =
-        | (list len (ks filter (k => k < 0 or k >= n))) > 0 => says [error at ErrSyntax at "" "a selector takes places of the sequence by number, from 0 to {n - 1}: this sequence holds {n} values"] (NExpr at 0 NError)
+        | (list len (ks filter (k => k < 0 or k >= n))) > 0 =>
+          takes = "a selector takes places of the sequence by number, from 0 to {n - 1}: "
+          says [error at ErrSyntax at "" (takes + "this sequence holds {n} values")] (fresh node at NError)
         | otherwise =>
           pats = place patterns ks n 0 at []
-          plain (NExpr at 0 (NMatch [v] [NArm [[NPat at (PTuple pats)]] Nothing (kept value (ks map (k => NExpr at 0 (NVar (first taken ks k 0 at)))) at)]))
+          picks = ks map (k => fresh node at (NVar (first taken ks k 0 at)))
+          arm = NArm [[NPat at (PTuple pats)]] Nothing (kept value picks at)
+          plain (fresh node at (NMatch [v] [arm]))
 
 -- The patterns of the places from j to n - 1.
 fn :: place patterns [Int] Int Int Span [NPat] => [NPat]
@@ -121,12 +127,12 @@ fn :: mask of Part => Maybe ([Bool], Span)
 -- A value matched against a tuple of the places of the mask: a local for each place kept, `_` for
 -- each dropped; the value is the one kept, or the tuple of those kept. The local of place k is
 -- numbered by the place k + 1 after the start of the mask, inside it, where nothing else binds.
-fn :: masked NExpr [Bool] Span => NExpr
+fn :: masked (NExpr Given) [Bool] Span => NExpr Given
       masked v bs at =
         places = mask places bs ((place key at) + 1) []
-        kept = (places filter (p => place_keeps p)) map (p => NExpr at 0 (NVar (place_local p)))
+        kept = (places filter (p => place_keeps p)) map (p => fresh node at (NVar (place_local p)))
         pats = places map (p => mask pat p at)
-        NExpr at 0 (NMatch [v] [NArm [[NPat at (PTuple pats)]] Nothing (kept value kept at)])
+        fresh node at (NMatch [v] [NArm [[NPat at (PTuple pats)]] Nothing (kept value kept at)])
 
 type MaskPlace = place_keeps: Bool, place_local: Local
 
@@ -138,26 +144,30 @@ fn :: mask pat MaskPlace Span => NPat
       mask pat (MaskPlace True l) at =  NPat at (PBind l)
       mask pat (MaskPlace False _) at =  NPat at PWild
 
-fn :: kept value [NExpr] Span => NExpr
+fn :: kept value [NExpr Given] Span => NExpr Given
       kept value (v:[]) _ =  v
-      kept value vs at =  NExpr at 0 (NTuple vs)
+      kept value vs at =  fresh node at (NTuple vs)
 
 -- A mask with no value before it.
 fn :: mask alone Span => Diag
-      mask alone at =  error at ErrSyntax at "" "a mask takes the value written just before it: `s(+ _)`, or `-> (+ _) ->` after a pipe (docs/lang/spec.md, sequence masks)"
+      mask alone at =
+        before = "a mask takes the value written just before it: "
+        error at ErrSyntax at "" (before + "`s(+ _)`, or `-> (+ _) ->` after a pipe (docs/lang/spec.md, sequence masks)")
 
 -- What follows a suffix and its type is an operator, or the end of the run: a value there is said, and is no part of the run. Each step
 -- takes what it reads from the list.
-fn :: suffixes ended [Joined NExpr] => Out Saying [Joined NExpr]
-      suffixes ended ((Suffix o at f):((Operand sp _):rest)) =  says [error at ErrSyntax sp "" "a value stands after '{op_spelling o}' and its type: join the two with an operator, or write parentheses"] () then (_ => suffixes ended ([Suffix o at f] :: rest))
+fn :: suffixes ended [Joined (NExpr Given)] => Out Saying [Joined (NExpr Given)]
+      suffixes ended ((Suffix o at f):((Operand sp _):rest)) =
+        after = "a value stands after '{op_spelling o}' and its type: join the two with an operator, or write parentheses"
+        says [error at ErrSyntax sp "" after] () then (_ => suffixes ended ([Suffix o at f] :: rest))
       suffixes ended (j:rest) =  suffixes ended rest give (js => [j] :: js)
       suffixes ended [] =  plain []
 
 -- A value given its operands, as one more operand of its run, whose parts go on where they end.
-fn :: operands applied NExpr (Along NExpr) [Joined NExpr] => Along (Joined NExpr)
+fn :: operands applied (NExpr Given) (Along (NExpr Given)) [Joined (NExpr Given)] => Along (Joined (NExpr Given))
       operands applied v (Along ops parts items) js =
         given = list reverse ops
-        applied = apply (place from (nx_at v) to (nx_at (last among v given))) (Valued v) given
+        applied = (place from (nx_at v) to (nx_at (last among v given))) -> apply _ (Valued v) given
         Along ([Operand (nx_at applied) applied] :: js) parts items
 
 -- An operator written before its operand, in parentheses at the front of a run, where a template
@@ -167,7 +177,10 @@ fn :: operands applied NExpr (Along NExpr) [Joined NExpr] => Along (Joined NExpr
 fn :: closed tie Operator Item [Item] Span Env => [Diag]
       closed tie o it rest at env =  ((readings from (env_trie env) it rest) filter (r => not (end_subject (end r)))) ->
         | [] => []
-        | (r:_) => [error at ErrVisibility at "" "two readings of one length: the operator '{op_spelling o}' before its operand, and '{end named (env_trie env) (templates of env) (end r)}' with it as its first operand; write `{op_spelling o} (…)` (ADR-0031 rule 4)"]
+        | (r:_) =>
+          two = "two readings of one length: the operator '{op_spelling o}' before its operand, "
+          other = "and '{end named (env_trie env) (templates of env) (end r)}' with it as its first operand; "
+          [error at ErrVisibility at "" (two + other + "write `{op_spelling o} (…)` (ADR-0031 rule 4)")]
 
 -- A value no reading takes as the first operand of the name after it. When a name of the scope takes
 -- a value written before the word that follows, that value is its operand whatever follows the name
@@ -185,7 +198,9 @@ fn :: subject unread Segment Env => Out Saying Segment
 -- The same before a name that is no constructor with parts.
 fn :: name unread Segment Env => Out Saying Segment
       name unread (Segment v (p:ps) ((Bare w False):later) i) env =
-        | takes subject (env_trie env) w and (list len (readings from (env_trie env) (Bare w False) later)) > 0 => no reading (Bare w False) later (env_section env) (env_trie env) (part span p) (templates of env) give (_ => Segment (NExpr (nx_at v) 0 NError) [] [] Value)
+        | takes subject (env_trie env) w and (list len (readings from (env_trie env) (Bare w False) later)) > 0 =>
+          unread = no reading (Bare w False) later (env_section env) (env_trie env) (part span p) (templates of env)
+          unread give (_ => Segment (fresh node (nx_at v) NError) [] [] Value)
         | otherwise => plain (Segment v ([p] :: ps) ([Bare w False] :: later) i)
       name unread s _ =  plain s
 
@@ -194,7 +209,7 @@ fn :: word unpiped SExpr Trie => Diag
       word unpiped e t =  error at ErrVisibility (sx_at e) "" (unpiped word e t)
 
 -- An operator with the type written after it: the value before it at that width (FR-COMP-031 point 13). `to`: where the type ends.
-fn :: width suffix Operator Span Span Type => Joined NExpr
+fn :: width suffix Operator Span Span Type => Joined (NExpr Given)
       width suffix o at to t =  Suffix o at (v => fresh node (place from (nx_at v) to to) (NWidth v t))
 
 -- The symbols declared for an operator that the scope sees, of every tier: the built-in one and

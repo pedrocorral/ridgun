@@ -13,7 +13,9 @@ import common.id
 import common.map
 import common.compose
 import common.diag
+import common.span
 import front.read.surface
+import front.read.print
 import front.meaning.files
 import front.meaning.prelude
 import front.meaning.declare
@@ -21,6 +23,10 @@ import front.meaning.template
 import front.meaning.scope
 import front.meaning.sigs
 import front.meaning.compose
+import front.meaning.results
+import front.meaning.declaring
+import front.meaning.dump
+import front.meaning.parens
 import front.meaning.reached
 import front.meaning.verify
 import front.meaning.core
@@ -28,6 +34,8 @@ import front.meaning.spelling
 import front.meaning.signing
 import front.check.typed
 import front.check.compose
+import common.builtins
+import front.check.strictness
 import front.check.declarations
 import back.lir.lir
 import back.lir.compose
@@ -72,21 +80,60 @@ fn :: loaded sources [Loaded] => [(String, String)]
 
 -- What stages 1 to 4 read of a program (04): its files with their trees, the prelude first, the table of its
 -- symbols and the lines of its functions, their signatures and the functions of N (`ridgunc struct` reads N, stage 5 goes on from it).
-type ReadN = readn_files: [FileTree], readn_rows: Rows, readn_lines: KeyMap Int [SItem], readn_signed: Signed, readn_fns: [NFn]
+type ReadN = readn_files: [FileTree], readn_rows: Rows, readn_lines: KeyMap Int [SItem], readn_signed: Signed, readn_fns: [NFn Int]
 
 -- Stages 3b to 4 of the files stage 3a loaded, with what each stage said: the one line of them.
 fn :: read n of (Out Diag [FileTree]) => Out Diag ReadN
       read n of got =  got then (trees => (rows of files trees) then (rl => functions read trees rl))
 
 -- Stages 3c and 3d of the files whose rows are read: the scope of each section, and the signatures.
-fn :: scopes signed [FileTree] RowsLined => Out Diag (KeyMap Int Scope, Signed)
-      scopes signed trees rl =  (scopes of (bare files trees) (rln_rows rl)) then (s => (signatures of rl s) give (sd => (s, sd)))
+fn :: scopes signed [FileTree] RowsLined => Out Diag NamesSigned
+      scopes signed trees rl =  (scopes of (bare files trees) (rln_rows rl)) then (s => signatures of rl s)
 
 -- Stage 4 of the functions a build asks for.
 fn :: functions read [FileTree] RowsLined => Out Diag ReadN
       functions read trees rl =
         asked = functions asked rl (bare files trees)
-        (scopes signed trees rl) then ((s, sd) => (read program rl s sd asked) give (fs => ReadN trees (rln_rows rl) (rln_lines rl) sd fs))
+        (scopes signed trees rl) then (ns => (read program rl ns asked) give (fs => ReadN trees (rln_rows rl) (rln_lines rl) (nsg_signed ns) fs))
+
+-- The text of a file without the pairs of parentheses that change nothing (FR-TOOL-001): what a function says is its N but for places and how
+-- much strict mode says of its writing, so a file that builds with `--strict` still does. A file that has a fault, or names that do not
+-- resolve, is given back as it is.
+fn :: freed of needless (Out Diag RgWorld) String String => String
+      freed of needless w path src =
+        got = (program files w path src) then (trees => (rows of files trees) then (rl => file freed trees rl))
+        (clean value got) ->
+          | Some out => without pairs src out
+          | Nothing => src
+
+-- The pairs of the file a text is of that change nothing.
+fn :: file freed [FileTree] RowsLined => Out Diag [LeftOut]
+      file freed trees rl =
+        r = rln_rows rl
+        texts = trees fold (m ft => (file number (loaded_file (ftr_file ft))) -> key map put m _ (loaded_text (ftr_file ft))) MapEmpty
+        own = (functions asked rl (bare files trees)) filter (f => list any (fnrow_items f) (i => is of entry (item_at i)))
+        reread = (one => Rereading (f out => function written texts f out) (mark spellings) (written f => said by function r one written f))
+        (scopes signed trees rl) then (ns => (function reread r ns) give (one => needless pairs (reread one) own))
+
+-- The lines of a function without some pairs of the file asked for; it may have clauses in another, which are written whole.
+fn :: function written (KeyMap Int String) FnRow [LeftOut] => Maybe String
+      function written texts f out =  (all given ((fnrow_items f) map (i => item written texts out (item_at i)))) ->
+        | Some parts => Some (str join parts "")
+        | Nothing => Nothing
+
+fn :: item written (KeyMap Int String) [LeftOut] Span => Maybe String
+      item written texts out at =  (key map find texts (file number (span_file at))) ->
+        | Some src and is of entry at => Some (lines without src out at)
+        | Some src => Some (lines without src [] at)
+        | Nothing => Nothing
+
+-- What a function says, its lines taken from a text: its N but for places, and how much strict mode says of its writing; nothing where its
+-- reading says a fault.
+fn :: said by function Rows (FnRow => Out Diag (NFn Int)) String FnRow => Maybe SaidOnce
+      said by function r one written f =
+        strict = list len (writing faults (rows_marks r) written (fnrow_items f))
+        told = (one f) give (n => SaidOnce (without places n) strict)
+        clean value told
 
 -- Stage 5 after stages 3b to 4.
 fn :: front of loaded (Out Diag [FileTree]) Bool => Out Diag FrontLine
@@ -97,15 +144,15 @@ fn :: front of loaded (Out Diag [FileTree]) Bool => Out Diag FrontLine
 fn :: front typed ReadN Bool => Out Diag FrontLine
       front typed (ReadN trees r _ sd fs) strict =
         files = bare files trees
-        wrong = asked writing strict r trees
+        wrong = asked writing strict r trees fs
         checked = flat (fs map (f => verify n r f))
         texts = files fold (acc l => key map put acc (file number (loaded_file l)) (loaded_text l)) MapEmpty
         (faults (wrong :: checked) ()) then (_ => (type program r sd fs) give (ts => FrontLine files r sd ts texts strict))
 
 -- What strict mode says of the writing of the files; nothing is asked in the other mode.
-fn :: asked writing Bool Rows [FileTree] => [Diag]
-      asked writing True r trees =  strict program r trees
-      asked writing False _ _ =  []
+fn :: asked writing Bool Rows [FileTree] [NFn Int] => [Diag]
+      asked writing True r trees fs =  strict program r trees fs
+      asked writing False _ _ _ =  []
 
 fn :: front sources FrontLine => [(String, String)]
       front sources tl =  loaded sources (fl_files tl)
@@ -113,7 +160,8 @@ fn :: front sources FrontLine => [(String, String)]
 -- Stage 6: the facts of the checks and, in strict mode, what its rules say of the files no library brought.
 fn :: checked line FrontLine => Out Diag CheckedLine
       checked line tl =
-        (check program (fl_rows tl) (fl_signed tl) (fl_texts tl) (fl_fns tl)) then (facts => faults (asked dropping (fl_strict tl) tl facts) (CheckedLine tl facts))
+        facts = check program (fl_rows tl) (fl_signed tl) (fl_texts tl) (fl_fns tl)
+        facts then (fs => faults (asked dropping (fl_strict tl) tl fs) (CheckedLine tl fs))
 
 -- What the target of a build lacks and the program calls (ASSUMPTIONS A148), as errors of stage 6.
 fn :: lacks of RTarget FrontLine => [Diag]
@@ -156,15 +204,14 @@ fn :: optimised line RTarget FrontLine Facts => MProgram
 fn :: file rooted line RTarget FrontLine Facts => MProgram
       file rooted line tg tl facts =
         low = lowered line tl facts (file roots (fl_rows tl))
-        optimise (low with mp_roots = turning roots low (entry roots (fl_rows tl))) tg
+        (low with mp_roots = turning roots low (entry roots (fl_rows tl))) -> optimise _ tg
 
 -- Stage 9 of the program stage 8 gave.
 fn :: laid line LineKept MProgram => Words
       laid line lk p =  laid out (lk_rows lk) (lk_signed lk) (catalog of (lk_rows lk) (lk_signed lk)) p
 
--- What the back end gets of a program the checks let through: its words, the table of the runtime
--- entries, and the function the program starts at (none for a library).
-type WordsLine = wl_words: Words, wl_entries: Entries, wl_main: Maybe LinkName
+-- What the back end gets of a program the checks let through: its words and the table of the runtime entries.
+type WordsLine = wl_words: Words, wl_entries: Entries
 
 -- Stages 8 and 9 of the program stage 7 gave, with the faults the verifiers of M and L find, each an internal error. M is verified
 -- before it is laid out, which is the last thing that reads it, and L before its names are linked: each function is let go when what
@@ -177,9 +224,4 @@ fn :: words line RTarget LineKept MProgram => Out Diag WordsLine
         broken = optimised faults p named
         ws = laid line lk p
         wrong = broken :: (laid faults r (lk_signed lk) ws named) :: (link faults r ws)
-        faults wrong (WordsLine (names linked r ws) (runtime entries r (lk_signed lk)) (main link r))
-
-fn :: main link Rows => Maybe LinkName
-      main link r =  (main of r) ->
-        | Some s => Some (FnLink (OfSym (link sym r (module keys r) s)))
-        | Nothing => Nothing
+        faults wrong (WordsLine (names linked r ws) (runtime entries r (lk_signed lk)))

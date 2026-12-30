@@ -57,33 +57,35 @@ Tests: `src/test/ridgun/test common.ridgun` (TS-COMP-049, AC-13 to AC-16): each 
 | `all given`, `both given` | 85 | Every value of a list of `Maybe`, when each is given; else none. | — |
 | `maybe list` | 254 | The value a `Maybe` holds, as a list of none or one. | — |
 | `list at` | 260 | The item of a list at a place counted from 0, when the list has one there: a reader that may ask past the end says what it does then (law 5: no value stands in for one that is not there). | — |
-| `last among` | 268 | The last of an item and those after it: there is always one. | 1.1.68.174 |
-| `last apart` | 274 | The items before the last, and the last, when the list has one. | 1.1.68.174 |
-| `list holds at` | 282 | Whether a list has an item at a place and it is as `f` asks. | — |
-| `with places` | 290 | The items of a list each with its place from 0, in one pass: a walk that needs the place of an item reads it here, and never asks a list for the item at a place (law 5: no value stands in for one the list does not have). | — |
-| `places from` | 293 | The items of a list from a place, each with its place. | — |
-| `place index` | 297 | The place of an item with its place. | — |
-| `place item` | 300 | The item of an item with its place. | — |
-| `fold tree` | 311 | A state through every node of a tree, the node before the nodes under it, those in the order `kids` gives them. | Each node once; as deep as the tree. |
-| `gathered` | 316 | What `pick` gives of every node of the trees of a list, in the order of the walk: put in front of what was gathered (A3), each list of `pick` reversed, and the whole reversed once. | Each node once and each item twice: linear in the nodes and the items. Why not the list of each part joined to the list gathered (the shape it replaced, 51 places of `acc :: (` at cb3b28f2): such a join copies what the part gathered once for each node above it, a square in a deep tree (FINDINGS E475, E476, E498). Why not a work list with the parts put in front: each such join copies the work left, the same square in a wide tree. |
-| `hand down` | 321 | The same, each node with the value its parent handed it: `kids` gives the nodes under a node, each with the value it hands that node (`hand down` of 09 §2). | As `gathered`: the values handed are made once for each node. |
-| `built up` | 326 | What `step` makes of a node and of what it made of the nodes under it, those in the order `kids` gives them: the walk that goes from the ends of a tree to its root. | — |
-| `first of pair` | 330 | The two items of a pair. | |
-| `second of pair` | 333 | The second of a pair. | |
-| `zipped` | 337 | The items of two lists side by side, as many as the shorter has. | — |
-| `padded zip` | 343 | Every item of the first list with the item of the second at its place, or the one given where the second is shorter. Linear. | |
-| `padded onto` | 346 | The loop of `padded zip`, in front. | |
-| `in braces` | 353 | A text between braces, a space inside each: the braces of a file another tool reads (LLVM IR), written by their codes since a text of the source holds none. | — |
-| `first items` | 357 | The first k items of a list. | — |
-| `number place` | 365 | The place of letter r among the letters ls, when it is one of them (stages 5 and 7 read the axes of the algebra of indices by it). | — |
-| `number place from` | 368 | — | — |
-| `longest of` | 374 | — | — |
-| `both summed` | 380 | The sum of two counts, when both are known. | — |
-| `listed for` | 385 | What a table written as pairs has for a key; none for a key it has not. | — |
-| `without one` | 392 | A list with the first item that is x taken out. | — |
-| `items past` | 399 | What stands from the place n of a run on, `xs` those after its head, which is at the place 0. | — |
-| `slot place` | 403 | The place of a value among the values met, counted from i, if it was met. | — |
-| `slot number` | 411 | The number of a value and the values met with it: a value met before keeps its number, a new one takes the next. Every value has a number, so a slot never needs one that names no pattern. | — |
+| `last among` | 266 | The last of an item and those after it: there is always one. | 1.1.68.174 |
+| `last apart` | 272 | The items before the last, and the last, when the list has one. | 1.1.68.174 |
+| `list holds at` | 280 | Whether a list has an item at a place and it is as `f` asks. | — |
+| `with places` | 288 | The items of a list each with its place from 0, in one pass: a walk that needs the place of an item reads it here, and never asks a list for the item at a place (law 5: no value stands in for one the list does not have). | — |
+| `places from` | 291 | The items of a list from a place, each with its place. | — |
+| `place index` | 295 | The place of an item with its place. | — |
+| `place item` | 298 | The item of an item with its place. | — |
+| `fold tree` | 309 | A state through every node of a tree, the node before the nodes under it, those in the order `kids` gives them. | Each node once; as deep as the tree. |
+| `gathered` | 314 | What `pick` gives of every node of the trees of a list, in the order of the walk: put in front of what was gathered (A3), each list of `pick` reversed, and the whole reversed once. | Each node once and each item twice: linear in the nodes and the items. Why not the list of each part joined to the list gathered (the shape it replaced, 51 places of `acc :: (` at cb3b28f2): such a join copies what the part gathered once for each node above it, a square in a deep tree (FINDINGS E475, E476, E498). Why not a work list with the parts put in front: each such join copies the work left, the same square in a wide tree. |
+| `given before` | 318 | The items ys in front of a list, the last of them first: nothing is made for a node that gives none. | — |
+| `any under` | 323 | Whether a node of the trees of a list is one asked for: the walk ends at the first that is, and makes no list. | — |
+| `hand down` | 328 | The same, each node with the value its parent handed it: `kids` gives the nodes under a node, each with the value it hands that node (`hand down` of 09 §2). | As `gathered`: the values handed are made once for each node. |
+| `built up` | 333 | What `step` makes of a node and of what it made of the nodes under it, those in the order `kids` gives them: the walk that goes from the ends of a tree to its root. | — |
+| `first of pair` | 337 | The two items of a pair. | |
+| `second of pair` | 340 | The second of a pair. | |
+| `zipped` | 344 | The items of two lists side by side, as many as the shorter has. | — |
+| `padded zip` | 350 | Every item of the first list with the item of the second at its place, or the one given where the second is shorter. Linear. | |
+| `padded onto` | 353 | The loop of `padded zip`, in front. | |
+| `in braces` | 360 | A text between braces, a space inside each: the braces of a file another tool reads (LLVM IR), written by their codes since a text of the source holds none. | — |
+| `first items` | 364 | The first k items of a list. | — |
+| `number place` | 372 | The place of letter r among the letters ls, when it is one of them (stages 5 and 7 read the axes of the algebra of indices by it). | — |
+| `number place from` | 375 | — | — |
+| `longest of` | 381 | — | — |
+| `both summed` | 387 | The sum of two counts, when both are known. | — |
+| `listed for` | 392 | What a table written as pairs has for a key; none for a key it has not. | — |
+| `without one` | 399 | A list with the first item that is x taken out. | — |
+| `items past` | 406 | What stands from the place n of a run on, `xs` those after its head, which is at the place 0. | — |
+| `slot place` | 410 | The place of a value among the values met, counted from i, if it was met. | — |
+| `slot number` | 418 | The number of a value and the values met with it: a value met before keeps its number, a new one takes the next. Every value has a number, so a slot never needs one that names no pattern. | — |
 
 ## A state beside an outcome (09 §7)
 Some walks hand a state from item to item and say something on the way. Until 1.1.68.189 the state held the list of what was said, each stage in its own field, and a reader of the state could let it go with no word (FINDINGS E990, E1009). There is one shape for each question, and the state holds only what the next item needs: `folded along`, a state alone; `passed along`, a value of each item too; `led along` and `followed along`, where an item adds items to be gone through next (the graph of files). `passed along` rests on `folded along`: one loop, so the two cannot come to say things in another order. Where a state is only learnt from (which functions are reached), the walk is `closure learning` (common/graph), over an outcome too. A value that may be wrong as a whole is another question, and has its own part, `judged whole`: that one fault is said in place of what its parts said, and the work goes on with the value given beside it; else it is `then`. Two readers (the type of a parameter, a call through a value) had each opened the outcome to ask it. Not chosen: a field for the sayings in each state (each user joins it by hand, and one that forgets is right by its type); an outcome opened at each item and closed again (the rule of who may open one would have nothing to refuse). `then` takes its first outcome apart by its pattern, so that nothing of it is held while the second function runs: that function is the rest of the stage.

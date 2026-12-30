@@ -25,8 +25,10 @@ are lists. `closed from` takes the record apart by its pattern, so each part has
 | Function | What it does | Cost and notes |
 |---|---|---|
 | `edges read` | 32 | The edges of a graph of the nodes 0 to n - 1: by node, the nodes it leads to, each read once by `leads`. A node with no row leads to none. The walks read them as a table, so each is written once for every graph. |
-| `closed from` | 97 | The nodes of the stack numbered from i up are a component. |
-| `numbered from` | 103 | The nodes at the top of the stack that are numbered from i up, the top first, and the stack below them. |
+| `edges turned` | 36 | The same edges the other way: by node, those that lead to it. | — |
+| `in cycle` | 71 | Whether a component goes back to where it began: one of several nodes, or a node that leads to itself. | — |
+| `closed from` | 113 | The nodes of the stack numbered from i up are a component. |
+| `numbered from` | 119 | The nodes at the top of the stack that are numbered from i up, the top first, and the stack below them. |
 | `Visit` | What the walk knows of a node it has met. A node not in the map is not visited yet: that is a case of the walk, not a missing value. `Open i`: visited with the number i, and on the stack. `Done`: its component is closed. No read of the walk can miss: the number and the lowest number of the node being visited are arguments, and a visit gives back the lowest number it reached. | one for each node met |
 | `GraphWalk` | The state of the walk (a record, 03): the number the next node visited gets; what the walk knows of each node met; the nodes met whose component is not closed, each with its number, the last met first; the components found, the last closed first. | one for a walk |
 | `components among` | The components of the part of a graph that lies among some nodes, in the same order; edges to other nodes are not followed. `key` tells the nodes apart. | n + e steps of those nodes, each a search of a map, however large the graph. |
@@ -42,16 +44,16 @@ are lists. `closed from` takes the record apart by its pattern, so each part has
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `closure from` | 117 | The values of the nodes reached from the roots, in the order first reached. | Each node made once, each edge followed once; the keys seen are a level tree: (nodes + edges) × log nodes. |
-| `closure beyond` | 121 | The same walk past nodes made before: their keys are seen, and the numbers go on (the graph of files, once the packages answer what the project does not have). | 1.1.68.62 |
-| `NodesMet` | 125 | What a walk has reached: the keys of the nodes, and how many it numbered. | — |
-| `node first met` | 128 | One node: nothing when it was reached before; else its value, the nodes it leads to, and itself among those reached. | — |
-| `value met` | 134 | A node made: its value, those it leads to, and the walk with it. | — |
-| `node met` | 138 | One key more reached. | — |
-| `Learnt` | 142 | What a walk made, and what it knows after it. | 1.1.68.172 |
-| `closure learning` | 145 | The same walk, each node made with what the walk learnt from those before it, and what is said of it said of the whole. | 1.1.68.172 |
-| `learnt one` | 149 | One node of a walk that learns; nothing when it was reached before. | — |
-| `learnt on` | 155 | A node made, with what the walk knows now. | — |
-| `all learnt` | 159 | What the walk made and what it knows after the last. | — |
+| `closure from` | 133 | The values of the nodes reached from the roots, in the order first reached. | Each node made once, each edge followed once; the keys seen are a level tree: (nodes + edges) × log nodes. |
+| `closure beyond` | 137 | The same walk past nodes made before: their keys are seen, and the numbers go on (the graph of files, once the packages answer what the project does not have). | 1.1.68.62 |
+| `NodesMet` | 141 | What a walk has reached: the keys of the nodes, and how many it numbered. | — |
+| `node first met` | 144 | One node: nothing when it was reached before; else its value, the nodes it leads to, and itself among those reached. | — |
+| `value met` | 150 | A node made: its value, those it leads to, and the walk with it. | — |
+| `node met` | 154 | One key more reached. | — |
+| `Learnt` | 158 | What a walk made, and what it knows after it. | 1.1.68.172 |
+| `closure learning` | 161 | The same walk, each node made with what the walk learnt from those before it, and what is said of it said of the whole. | 1.1.68.172 |
+| `learnt one` | 167 | One node of a walk that learns; nothing when it was reached before. | — |
+| `learnt on` | 173 | A node made, with what the walk knows now. | — |
+| `all learnt` | 177 | What the walk made and what it knows after the last. | — |
 
 Tests: src/test/ridgun/test files.ridgun (through `load sources`), tests/runtime/run-files.sh (a chain of n files, linear).

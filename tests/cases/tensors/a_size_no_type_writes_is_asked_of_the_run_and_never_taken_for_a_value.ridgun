@@ -40,4 +40,4 @@ fn :: main => ()
         echo "{tensor to list (pick wide (tensor from str "ABC") (up (Tensor[Int * 256]) 0))}"
         rows = raised (table of (str len "AB") (str len "ABCD"))
         echo "{tensor to list rows_(1,)}"
-        echo (list len (tensor to list (pick (tensor from str "") (down (Tensor[U8 * 256]) 0))))
+        echo ((tensor to list (pick (tensor from str "") (down (Tensor[U8 * 256]) 0))) -> list len _)

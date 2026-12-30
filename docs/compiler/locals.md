@@ -30,6 +30,7 @@ The locals of stage 4 (10 §3; 1.1.68.73, 08 step 2f, TASK-0191): the words a ro
 | `after given` | 172 | The names after a value was given to word w, its new local at a place: the word reads that local where the value bound it. | 1.1.68.164 |
 | `after lettered` | 178 | The same for a word with letters, `full`, of the word h before its `_`: where the value bound the local and is a tensor, h reads it and the whole spelling reads its elements, as a word that names no local; where it is no tensor, the whole spelling reads it and h what it read before. | 1.1.68.164 |
 | `given reads` | 186 | What the word reads after the statement: its new local, or, where that holds nothing, what the word read before; not asked of a statement that names its value in every answer. | 1.1.68.164 |
+| `given names below` | 195 | The locals the lines after `w = …` see. A value that is sure to set a local or to write the elements of a tensor binds no name. | |
 | `here put` | 191 | — | 1.1.68.164 |
 | `node by types` | 195 | The node of a choice, with the meaning each answer has. | — |
 | `meaning by types` | 199 | — | — |

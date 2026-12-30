@@ -1,0 +1,26 @@
+-- @tests TS-VM-002
+-- aspect: result, errors, targets
+-- case: `sys mkdir` gives 0 where nothing stands and where a folder does, and minus the number of the error where a file has the name; the file stays as it was, and a folder under it is not made either
+-- source: FR-VM-002; FINDINGS E1130; up to 1.1.69.0 it gave 0 over a file
+-- expect-output:
+--   0 0
+--   -17 kept
+--   True kept
+
+fn :: main => ()
+      main =
+        made = sys mkdir "of_the_case_of_names" 493
+        again = sys mkdir "of_the_case_of_names" 493
+        echo made again
+        file = "of_the_case_of_names/a"
+        write file file "kept" -> was written
+        over = sys mkdir file 493
+        echo over (read file file)
+        under = sys mkdir (file + "/b") 493
+        echo (under < 0) (read file file)
+        remove file file -> ()
+        remove dir "of_the_case_of_names" -> ()
+
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _) =  ()
+      was written (Err e) =  echo "'{path e}' was not written: {reason e} ({errno e})"

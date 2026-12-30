@@ -28,7 +28,7 @@ import front.read.surface
 fn :: file placed SFile [String] => String
       file placed (SFile _ items notes) marks =
         tree = d items marks (sp => place text sp) items "" []
-        str join (list reverse (d notes notes (put "\n-- comments" tree))) ""
+        (list reverse (d notes notes (put "\n-- comments" tree))) -> str join _ ""
 
 fn :: place text Span => String
       place text sp =  "@" + (int to str (span_from sp)) + "-" + (int to str (span_to sp))
@@ -65,7 +65,7 @@ fn :: d item kind [String] (Span => String) SItemKind [String] => [String]
           head = d slots marks at slots "" (put ((kind text kind) + ":: ") (put "{{" acc))
           typed = d types marks at result "" (put " => " head)
           put "}" (d items marks at nested " " typed)
-        | SClause head b => put "}" (d expr marks at b (put " = " (d expr marks at head (put "{{" acc))))
+        | SClause head b => put "}" ((put " = " (d expr marks at head (put "{{" acc))) -> d expr marks at b _)
         | STypeDecl words name params parts =>
           named = put (str join (words :: ["type", name] :: params) " ") (put "{{" acc)
           put "}" (d parts marks at parts "" (put " = " named))
@@ -98,8 +98,8 @@ fn :: d parts [String] (Span => String) [SPart] String [String] => [String]
 
 fn :: d part [String] (Span => String) SPart [String] => [String]
       d part marks at q acc =  q ->
-        | SVariant sp _ tys => put (at sp) (d types marks at tys " " (put (part head q) acc))
-        | SField sp _ _ _ tys => put (at sp) (d types marks at tys " " (put (part head q) acc))
+        | SVariant sp _ tys => (d types marks at tys " " (put (part head q) acc)) -> put (at sp) _
+        | SField sp _ _ _ tys => (d types marks at tys " " (put (part head q) acc)) -> put (at sp) _
 
 fn :: d types [String] (Span => String) [SType] String [String] => [String]
       d types _ _ [] _ acc =  acc
@@ -111,7 +111,7 @@ fn :: d type groups [String] (Span => String) [[SType]] String [String] => [Stri
 
 -- A shape form: `<` its name, `[`, its element, its sizes, `]>`.
 fn :: d shape [String] (Span => String) SShape [String] => [String]
-      d shape marks at (SShape n elem sizes) acc =  put "]>" (d sizes marks at sizes (d types marks at elem "" (put "[" (put n (put "<" acc)))))
+      d shape marks at (SShape n elem sizes) acc =  put "]>" (d sizes marks at sizes ((put "[" (put n (put "<" acc))) -> d types marks at elem "" _))
 
 -- The sizes of a shape form by the dump of expressions, each at its place: after ` * `, a rank
 -- after `^`.
@@ -128,7 +128,7 @@ fn :: d type kind [String] (Span => String) STypeKind [String] => [String]
         | SListOf tys => put "]>" (d types marks at tys "" (put "<[" acc))
         | SGroupOf tys => put ")>" (d types marks at tys "" (put "<(" acc))
         | STupleOf parts => put ">" (d type groups marks at parts "" (put "<T" acc))
-        | SFunOf a b => put ">" (d types marks at b "" (put " -> " (d types marks at a "" (put "<" acc))))
+        | SFunOf a b => put ">" ((put " -> " (d types marks at a "" (put "<" acc))) -> d types marks at b "" _)
         | STensorOf sh => d shape marks at sh acc
         | SRest t => put "..." (d type marks at t acc)
         | STypeError _ => put "<!>" acc
@@ -145,7 +145,7 @@ fn :: d settings [String] (Span => String) [SSetting] String [String] => [String
       d settings marks at (s:ss) before acc =  d settings marks at ss ", " (d setting marks at s (put before acc))
 
 fn :: d setting [String] (Span => String) SSetting [String] => [String]
-      d setting marks at (SSetting sp k v) acc =  put (at sp) (d expr marks at v (put ((quota word k) + " ") acc))
+      d setting marks at (SSetting sp k v) acc =  (d expr marks at v (put ((quota word k) + " ") acc)) -> put (at sp) _
       d setting _ _ (SSettingError _ _) acc =  put "!" acc
 
 fn :: d expr [String] (Span => String) SExpr [String] => [String]
@@ -163,22 +163,25 @@ fn :: d kind [String] (Span => String) SKind [String] => [String]
         | SParen e => put ")" (d expr marks at e (put "P(" acc))
         | STuple es => put "]" (d exprs marks at es ", " "" (put "T[" acc))
         | SList es => put "]" (d exprs marks at es ", " "" (put "L[" acc))
-        | SLambda ps b => d expr marks at b (put " -> " (d exprs marks at ps ", " "" (put "\\" acc)))
+        | SLambda ps b => (put " -> " (d exprs marks at ps ", " "" (put "\\" acc))) -> d expr marks at b _
         | SMask bs => put "]" (put (mask text bs) (put "M[" acc))
-        | SIndex e is => put "]" (d exprs marks at is ", " "" (put "@[" (d expr marks at e acc)))
+        | SIndex e is => (d exprs marks at is ", " "" (put "@[" (d expr marks at e acc))) -> put "]" _
         | SSub e (SubLetters ls) => put (str join ls "") (put "@_" (d expr marks at e acc))
-        | SSub e (SubPlaces ps) => put ")" (d exprs marks at ps ", " "" (put "@_(" (d expr marks at e acc)))
+        | SSub e (SubPlaces ps) => (put "@_(" (d expr marks at e acc)) -> d exprs marks at ps ", " "" _ -> put ")" _
         | SBlock es => put "]" (d exprs marks at es " ; " "" (put "B[" acc))
         | SArms arms => put "]" (d arms marks at arms "" (put "A[" acc))
         | SPar es => put "]" (d exprs marks at es " ; " "" (put "P[" acc))
         | SBind a b => d expr marks at b (put " := " (d expr marks at a acc))
         | SArg _ x => put ")" (d expr marks at x (put "G(" acc))
-        | SRange a mk b => put ")" (d expr marks at b (put " " (put (at mk) (put " .." (d expr marks at a (put "R(" acc))))))
-        | SWith base fields => put "}" (d fields marks at fields "" (put " with{{" (d expr marks at base acc)))
-        | SQuota ss b => d expr marks at b (put "] " (d settings marks at ss "" (put "Q[" acc)))
+        | SRange a mk b => (put "R(" acc) -> d expr marks at a _ -> put " .." _ -> put (at mk) _ -> put " " _ -> d expr marks at b _ -> put ")" _
+        | SWith base fields => (d fields marks at fields "" (put " with{{" (d expr marks at base acc))) -> put "}" _
+        | SQuota ss b => (put "] " (d settings marks at ss "" (put "Q[" acc))) -> d expr marks at b _
         | SWrittenType sh => put ")" (d shape marks at sh (put "W(" acc))
-        | SFilled sh v => put ")" (d expr marks at v (put " with " (d shape marks at sh (put "W(" acc))))
-        | SAgent k es os => put "]" ((os map (o => agent option text o)) fold (a t => put t a) (d exprs marks at es " " "" (put ((str join (agent kind words k) " ") + ": ") (put "G[" acc))))
+        | SFilled sh v => put ")" ((put " with " (d shape marks at sh (put "W(" acc))) -> d expr marks at v _)
+        | SAgent k es os =>
+          named = (str join (agent kind words k) " ") + ": "
+          parts = d exprs marks at es " " "" (put named (put "G[" acc))
+          put "]" ((os map (o => agent option text o)) fold (a t => put t a) parts)
         | SError _ => put "!" acc
 
 -- An option of a sink after its `,`; one not read, `!`.
@@ -188,17 +191,19 @@ fn :: agent option text SSinkOption => String
 
 fn :: d arms [String] (Span => String) [SArm] String [String] => [String]
       d arms _ _ [] _ acc =  acc
-      d arms marks at ((SArm sp head b):rs) before acc =  d arms marks at rs " " (put (at sp) (d expr marks at b (put " => " (d expr marks at head (put "| " (put before acc))))))
+      d arms marks at ((SArm sp head b):rs) before acc =
+        opened = d expr marks at head (put "| " (put before acc))
+        (put (at sp) (d expr marks at b (put " => " opened))) -> d arms marks at rs " " _
 
 fn :: d fields [String] (Span => String) [SFieldSet] String [String] => [String]
       d fields _ _ [] _ acc =  acc
-      d fields marks at ((SFieldSet sp n v):fs) before acc =  d fields marks at fs ", " (put (at sp) (d expr marks at v (put " := " (put n (put before acc)))))
+      d fields marks at ((SFieldSet sp n v):fs) before acc =  d fields marks at fs ", " (put (at sp) ((put " := " (put n (put before acc))) -> d expr marks at v _))
 
 fn :: d text parts [String] (Span => String) [STextPart] [String] => [String]
       d text parts _ _ [] acc =  acc
       d text parts marks at (q:qs) acc =  q ->
         | SPiece s => d text parts marks at qs (put s acc)
-        | SCode e => d text parts marks at qs (put "}" (d expr marks at e (put "{{" acc)))
+        | SCode e => (put "}" (d expr marks at e (put "{{" acc))) -> d text parts marks at qs _
 
 fn :: mask text [Bool] => String
       mask text bs =  str join (bs map (b => mask char b)) ""

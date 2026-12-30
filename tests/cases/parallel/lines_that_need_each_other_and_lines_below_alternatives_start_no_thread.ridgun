@@ -1,0 +1,48 @@
+-- @tests TS-COMP-003, TS-COMP-036
+-- aspect: context, result
+-- case: `||` lines where each needs the one before, in the order of the steps and in the reverse order, and lines below alternatives of which each uses one, run a hundred thousand times each: the program has as many threads after them as before
+-- source: FR-COMP-047 point 17, AC-15, AC-16
+-- expect-output:
+--   results: 2100000 2100000 800000
+--   threads started: 0
+
+fn :: ordered Int => Int
+      ordered x =
+        c + 1
+
+        || x + 2 -> a
+        || a * 3 -> b
+        || b + 11 -> c
+
+fn :: reversed Int => Int
+      reversed x =
+        c + 1
+
+        || b + 11 -> c
+        || a * 3 -> b
+        || x + 2 -> a
+
+fn :: chosen Int Int => Int
+      chosen kind x =
+        | kind == 0 => a
+        | kind == 1 => b
+        | otherwise => 1
+
+        || x + 7 -> a
+        || x * 9 -> b
+
+fn :: threads => Int
+      threads =  list len (list dir "/proc/self/task")
+
+fn :: again Int (Int => Int) Int => Int
+      again 0 _ acc =  acc
+      again n f acc =  again (n - 1) f (acc + (f n))
+
+fn :: main => ()
+      main =
+        before = threads
+        p = again 100000 (n => ordered (n - n + 1)) 0
+        q = again 100000 (n => reversed (n - n + 1)) 0
+        r = again 100000 (n => chosen (n - n) 1) 0
+        echo "results: {p} {q} {r}"
+        echo "threads started: {threads - before}"

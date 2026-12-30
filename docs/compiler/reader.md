@@ -55,6 +55,7 @@ Why `pipe form` asks the modules below a node of the trie (template, `takes subj
 | `par written` | 332 | The lines of `||` a statement is, alone or as the one item of a row. | 1.1.68.83 |
 | `mutable checked` | 338 | The word `mut` binds: said when it names nothing (`mut otherwise = 1`); true when it names a local. | 1.1.68.116 |
 | `head items` | 347 | The items of a clause's row in the holes of the template of its own symbol (10 §6): a word as that word, a mark by its spelling, a number by its digits; a word not in its place, an item more or one missing said with the template; no other name looked up. | 1.1.68.81 |
+| `word missing` | 361 | A word of a template that is not in its place in a clause, said at what stands there. | |
 | `head from` | 351 | The items from one slot on, kept in a list the last first. | 1.1.68.81; 1.1.68.152: a subscript of letters there is its whole word (`named whole`) |
 | `holes only` | 369 | Whether only holes are left of a template: where `(s)` binds every parameter as one sequence. |   |
 | `slot is hole` | 835 | A hole or a last hole that takes the rest; not a word of the template. |   |

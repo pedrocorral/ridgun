@@ -25,6 +25,7 @@ import front.meaning.scope
 import front.meaning.scopedump
 import front.meaning.sigs
 import front.meaning.sigsdump
+import front.meaning.signing
 import front.meaning.compose
 import front.meaning.core
 import front.meaning.verify
@@ -87,12 +88,16 @@ fn :: stage dumps => [(String, ((Out Diag RgWorld) String String => Out Diag Dum
 
 -- Stage 2: S of the entry, file 1, each node with its place, then the places of the comments.
 fn :: surface dump String String => Out Diag Dumped
-      surface dump path src =  (read surface src (entry file) (mark spellings)) give (t => Dumped (file number (entry file)) [(path, src)] (dump.file placed t (mark spellings)))
+      surface dump path src =
+        marks = mark spellings
+        (read surface src (entry file) marks) give (t => Dumped (file number (entry file)) [(path, src)] (dump.file placed t marks))
 
 -- Stage 3b: the rows of every file the graph of the entry reaches, the built-ins first, with the
 -- diagnostics of 3a and 3b; the files are those of the graph, the prelude first (file 0).
 fn :: rows dump (Out Diag RgWorld) String String => Out Diag Dumped
-      rows dump w path src =  (program files w path src) then (trees => (rows of files trees) give (rl => Dumped 0 (loaded sources (bare files trees)) (printed rows rl)))
+      rows dump w path src =
+        shown = (trees rl => Dumped 0 (loaded sources (bare files trees)) (printed rows rl))
+        (program files w path src) then (trees => (rows of files trees) give (rl => shown trees rl))
 
 -- The numbers of the stages that have a dump, for the words of a refusal.
 fn :: dumped stages [(String, ((Out Diag RgWorld) String String => Out Diag Dumped))] => [String]
@@ -103,13 +108,17 @@ fn :: dumped stages [(String, ((Out Diag RgWorld) String String => Out Diag Dump
 -- diagnostics of 3a, 3b and 3c.
 fn :: scopes dump (Out Diag RgWorld) String String => Out Diag Dumped
       scopes dump w path src =
-        (program files w path src) then (trees => (rows of files trees) then (rl => (scopes of (bare files trees) (rln_rows rl)) give (s => Dumped 0 (loaded sources (bare files trees)) (printed scopes (rln_rows rl) s))))
+        shown = (trees rl s => Dumped 0 (loaded sources (bare files trees)) (printed scopes (rln_rows rl) s))
+        seen = (trees rl => (scopes of (bare files trees) (rln_rows rl)) give (s => shown trees rl s))
+        (program files w path src) then (trees => (rows of files trees) then (rl => seen trees rl))
 
 -- Stage 3d: the signature of every row of every file the graph of the entry reaches, with the
 -- diagnostics of 3a to 3d.
 fn :: signatures dump (Out Diag RgWorld) String String => Out Diag Dumped
       signatures dump w path src =
-        (program files w path src) then (trees => (rows of files trees) then (rl => (scopes signed trees rl) give ((_, sd) => Dumped 0 (loaded sources (bare files trees)) (printed signatures (rln_rows rl) sd))))
+        shown = (trees rl sd => Dumped 0 (loaded sources (bare files trees)) (printed signatures (rln_rows rl) sd))
+        signed = (trees rl => (scopes signed trees rl) give (ns => shown trees rl (nsg_signed ns)))
+        (program files w path src) then (trees => (rows of files trees) then (rl => signed trees rl))
 
 -- Stage 4: N, the function of every row of a function of the files the graph of the entry reaches,
 -- in the order of the rows, with the diagnostics of 3a to 4 and the faults the verifier of N finds
@@ -122,12 +131,13 @@ fn :: functions dump (Out Diag RgWorld) String String => Out Diag Dumped
 fn :: functions unasked [FileTree] RowsLined => Out Diag Dumped
       functions unasked trees rl =
         rows = function rows (rln_rows rl) (rln_lines rl) 0 []
-        (scopes signed trees rl) then ((s, sd) => (read program rl s sd rows) then (fs => functions printed trees (rln_rows rl) fs))
+        (scopes signed trees rl) then (ns => (read program rl ns rows) then (fs => functions printed trees (rln_rows rl) fs))
 
 -- The functions of stage 4 printed, with the faults the verifier of N finds in each.
-fn :: functions printed [FileTree] Rows [NFn] => Out Diag Dumped
+fn :: functions printed [FileTree] Rows [NFn Int] => Out Diag Dumped
       functions printed trees r fs =
-        faults (flat (fs map (f => verify n r f))) (Dumped 0 (loaded sources (bare files trees)) (str join (fs map (f => function text (SymNames r AsNumbered) f)) (char from code 10)))
+        text = str join (fs map (f => function text (SymNames r AsNumbered) f)) (char from code 10)
+        faults (flat (fs map (f => verify n r f))) (Dumped 0 (loaded sources (bare files trees)) text)
 
 fn :: front text FrontLine => String
       front text tl =  str join ((fl_fns tl) map (f => printed t (SymNames (fl_rows tl) AsTemplate) f)) (char from code 10)
@@ -156,13 +166,17 @@ fn :: optimised dump (Out Diag RgWorld) String String => Out Diag Dumped
 -- What the program of stage 8 copies where it could grow in place: a line for each value an operation changes
 -- while a second holder stands and nothing reads it again (`copied unread`).
 fn :: copies dump (Out Diag RgWorld) String String => Out Diag Dumped
-      copies dump w path src =  past front w path src (tl facts => plain (str join (copied lines (optimised line (linux x86) tl facts) (SymNames (fl_rows tl) AsTemplate)) (char from code 10)))
+      copies dump w path src =
+        shown = (tl facts => copied lines (optimised line (linux x86) tl facts) (SymNames (fl_rows tl) AsTemplate))
+        past front w path src (tl facts => plain (str join (shown tl facts) (char from code 10)))
 
 fn :: optimised out FrontLine Facts => Out Diag String
       optimised out tl facts =
         p = optimised line (linux x86) tl facts
         named = SymNames (fl_rows tl) AsTemplate
-        faults (optimised faults p named) (str join (((fns of p) map (u => printed m named u)) :: (given lines p named) :: (lists lines named p) :: [(grouped line p), (unsaid line p), (unmade line p)] :: ((round costs p) map (rc => round line named rc))) (char from code 10))
+        shown = ((fns of p) map (u => printed m named u)) :: (given lines p named) :: (lists lines named p)
+        costs = (round costs p) map (rc => round line named rc)
+        faults (optimised faults p named) (str join (shown :: [(grouped line p), (unsaid line p), (unmade line p)] :: costs) (char from code 10))
 
 -- The dumps of the stages after the front and stage 6 (7 and on) run their stage on a program
 -- those take; a program they refuse gives its diagnostics and no text, where the build stops, so the lowering never reads a node
@@ -199,7 +213,8 @@ fn :: table dump (Out Diag RgWorld) String String => Out Diag Dumped
 -- The values file of the runtime: the numbers of `repr` and the constructors of the program.
 fn :: repr dump (Out Diag RgWorld) String String => Out Diag Dumped
       repr dump w path src =
-        (front line w path src False) give (tl => Dumped 0 (front sources tl) (values ir (fl_rows tl) (fl_signed tl) (catalog of (fl_rows tl) (fl_signed tl)) (real parts (fl_signed tl) (words of (fl_rows tl) (fl_signed tl)))))
+        own = (r sd => values ir r sd (catalog of r sd) (real parts sd (words of r sd)))
+        (front line w path src False) give (tl => Dumped 0 (front sources tl) (own (fl_rows tl) (fl_signed tl)))
 
 fn :: lowered dump (Out Diag RgWorld) String String => Out Diag Dumped
       lowered dump w path src =  past front w path src (tl facts => lowered out tl facts)
@@ -209,7 +224,8 @@ fn :: lowered out FrontLine Facts => Out Diag String
         p = lower program (fl_files tl) (fl_rows tl) (fl_signed tl) facts (fl_fns tl) []
         ms = fns of p
         named = SymNames (fl_rows tl) AsTemplate
-        faults (flat (ms map (u => m faults FormRules named u ((verify m named u) :: (real faults named p u))))) (str join (ms map (u => printed m named u)) (char from code 10))
+        said = (u => m faults FormRules named u ((verify m named u) :: (real faults named p u)))
+        faults (flat (ms map (u => said u))) (str join (flat (ms map (u => [printed m named u] :: (printed versions named u)))) (char from code 10))
 
 -- Stage 10 by LLVM: the IR of the whole program as one module, with the start beside `main`.
 fn :: ir dump (Out Diag RgWorld) String String => Out Diag Dumped
@@ -226,7 +242,7 @@ fn :: ir module WordsLine => LlModule
       ir module wl =
         ws = wl_words wl
         wh = whole told (wl_entries wl) (linux x86) ws
-        main held wh (ll module wh ((words_fns ws) map (f => function housed wh f)) (pool data ws)) (wl_main wl)
+        main held wh (ll module wh ((words_fns ws) map (f => function housed wh f)) (pool data ws)) (words_start ws)
 
 -- The one module of the dump, with the start when the program has a `main` (a library has none).
 fn :: main held LlWhole LlModule (Maybe LinkName) => LlModule
@@ -253,8 +269,8 @@ fn :: web out FrontLine Facts => Out Diag String
       web out tl facts =  (words line (wasi wasm) (line kept tl) (entry lowered tl facts)) then (wl => web words wl)
 
 fn :: web words WordsLine => Out Diag String
-      web words wl =  (wl_main wl) ->
-        | Some m => (runtime read (rt module bytes)) then (rr => web shown rr (web bodies (rrd_offer rr) (wl_entries wl) (wl_words wl) m))
+      web words wl =  (words_start (wl_words wl)) ->
+        | Some _ => (runtime read (rt module bytes)) then (rr => web shown rr (web bodies (rrd_offer rr) (wl_entries wl) (wl_words wl)))
         | Nothing => plain "a file with no `main` is no module of wasm32"
 
 -- Each function as its bytes; what the module has no room for, or does not have, is said, and then none is shown.

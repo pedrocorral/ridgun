@@ -1,0 +1,53 @@
+-- @tests FR-COMP-003 FR-COMP-047
+-- aspect: result, neighbours, targets
+-- case: three `||` lines of a number, a text and a list, whose work is not known, of which one alternative uses each alone, others two of them in every pair, and one all three: each gives what the same values written in the alternative give, and so when the line used first in one is second in another
+-- source: FR-COMP-003 point 3; FR-COMP-047 point 17; FINDINGS E1136
+-- expect-output:
+--   10
+--   aaaa
+--   3
+--   10 aaaa
+--   aaaa 3
+--   10 3
+--   10 aaaa 3
+--   3 aaaa 10
+fn :: added Int Int => Int
+      added n acc =
+        | n <= 0 => acc
+        | otherwise => added (n - 1) (acc + n)
+
+fn :: written Int String => String
+      written n acc =
+        | n <= 0 => acc
+        | otherwise => written (n - 1) (acc + "a")
+
+fn :: listed Int [Int] => [Int]
+      listed n acc =
+        | n <= 0 => acc
+        | otherwise => listed (n - 1) ([n] :: acc)
+
+fn :: told Int Int => String
+      told kind n =
+        | kind == 0 => "{a}"
+        | kind == 1 => b
+        | kind == 2 => "{list len c}"
+        | kind == 3 => "{a} {b}"
+        | kind == 4 => "{b} {list len c}"
+        | kind == 5 => "{a} {list len c}"
+        | kind == 6 => "{a} {b} {list len c}"
+        | otherwise => "{list len c} {b} {a}"
+
+        || added n 0 -> a
+        || written n "" -> b
+        || listed (n - 1) [] -> c
+
+fn :: main => ()
+      main =
+        echo (told 0 4)
+        echo (told 1 4)
+        echo (told 2 4)
+        echo (told 3 4)
+        echo (told 4 4)
+        echo (told 5 4)
+        echo (told 6 4)
+        echo (told 7 4)

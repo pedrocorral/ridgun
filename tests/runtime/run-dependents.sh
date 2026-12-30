@@ -17,8 +17,14 @@ ulimit -v 6000000
 ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
 case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
 libs=${LIBS:-$PWD/../libs}
-if [ ! -f "$libs/src/main/ridgun/lib/crypto.ridgun" ]; then
-  echo "FAIL  dependents: no crypto library at $libs (set LIBS)"
+# the bundles the library itself makes, as the gate takes them
+bundles=$libs/target/bundles
+if [ ! -f "$bundles/crypto.ridgunlib" ]; then
+  echo "FAIL  dependents: no bundle of the crypto library in $libs/target/bundles (set LIBS)"
+  exit 1
+fi
+if [ ! -d "$libs/src/main/ridgun/lib" ]; then
+  echo "FAIL  dependents: no sources of the crypto library at $libs (set LIBS)"
   exit 1
 fi
 base=${XDG_CACHE_HOME:-$HOME/.cache}/ridgun-tests
@@ -26,14 +32,11 @@ mkdir -p "$base" || exit 1
 tmp=$(mktemp -d "$base/dependents.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/.stable/deps"
-for f in "$libs"/src/main/ridgun/lib/*.ridgun; do
-  cp "$f" "$tmp/.stable/deps/$(basename "$f" .ridgun).ridgunlib"
-done
+cp "$bundles"/*.ridgunlib "$tmp/.stable/deps/" || exit 1
 cd "$tmp" || exit 1
 # `sha256 bytes`: the crypto library dropped `sha256 raw`, which only called it (libs e521969,
 # 2026-12-06; the 1.1.28 gate found the program no longer built, with 1.1.27 too).
 cat > main.ridgun <<'EOF'
-import str
 import crypto
 
 fn :: rep (Int => Int) Int Int => Int
@@ -47,10 +50,16 @@ fn :: ns each (Int => Int) Int => Int
         r = rep f 0 n
         ((sys time ns) - t + r - r) / n
 
+-- Written here: the program names no module of the library but the one it measures.
+fn :: letters Int => String
+      letters n =
+        | n <= 0 => ""
+        | otherwise => "s" + (letters (n - 1))
+
 fn :: main => ()
       main =
-        m40 = str repeat "s" 40
-        m4096 = str repeat "s" 4096
+        m40 = letters 40
+        m4096 = letters 4096
         k = sha256 bytes "key"
         echo (sha256 hex "abc")
         echo (ns each (i => str len (sha256 bytes m40)) 2000)
@@ -120,7 +129,7 @@ peak_kb() {
 # The layout where it showed: the libraries as files of the project itself (as in libs, whose
 # suites import ../../main/ridgun/lib), so the strict pass reads the headers of all of them.
 mkdir -p "$tmp/own/src/main/ridgun/lib" "$tmp/own/src/test/ridgun"
-cp "$libs"/src/main/ridgun/lib/*.ridgun "$tmp/own/src/main/ridgun/lib/"
+cp -r "$libs/src/main/ridgun/lib/." "$tmp/own/src/main/ridgun/lib/"  # with the folders its modules are in
 cp "$libs/build.ridgun" "$tmp/own/"
 { echo "import tls"; echo "import mail"; cat main.ridgun; } > "$tmp/own/src/test/ridgun/main.ridgun"
 cd "$tmp/own" || exit 1

@@ -1,0 +1,16 @@
+-- @tests TS-COMP-039
+-- aspect: result, neighbours
+-- case: `\` before a character that is no escape gives that character, whole, whatever its bytes; `\n` and `\t` give theirs, `\"` and `\\` themselves, and what follows each is as written
+-- source: FR-COMP-039; FINDINGS E1135; up to 1.1.69.0 the first byte of the character was read as a character
+-- expect-output:
+--   aéb 2 True
+--   ñ€🙂 9 True
+--   "\ 2
+--   x	y
+
+fn :: main => ()
+      main =
+        echo "a\éb" (str len "\é") ("\é" == "é")
+        echo "\ñ\€\🙂" (str len "\ñ\€\🙂") ("\€" == "€")
+        echo "\"\\" (str len "\"\\")
+        echo "x\ty"

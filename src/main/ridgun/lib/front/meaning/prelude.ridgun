@@ -195,14 +195,22 @@ fn :: prr est [Int] Int => Int
 fn :: prr is digit Int => Bool
       prr is digit c =  c >= 48 and c <= 57
 
--- The digits of the text from `pos` as a big number; gives (number, how many digits, next place).
-fn :: prr read digits String Int Int [Int] Int => [Int] Int Int
-      prr read digits s pos len acc count =
-        | pos < len and (prr is digit (str char at s pos)) => prr read digits s (pos + 1) len (prr add digit acc ((str char at s pos) - 48)) (count + 1)
-        | otherwise => (acc, count, pos)
+-- The digits of the text from `pos` on, after those read before: `held` is the number of the whole limbs read, `part` that of the
+-- digits after them, `n` how many digits both are, without the zeros in front, and `shift` the power of ten the number is times.
+-- `point` is 0 before the point of the text and -1 after it. No Real and no half way between two has more than 767 digits: past 800
+-- a digit only says, by one more in `n`, whether the number is over what is held.
+fn :: prr read digits String Int Int Int [Int] Int Int Int => [Int] Int Int Int Int
+      prr read digits s pos len point held part n shift =
+        | pos >= len or not (prr is digit (str char at s pos)) => (held, part, n, shift, pos)
+        | n >= 800 => prr read digits s (pos + 1) len point held part (prr digits past n (str char at s pos)) (shift + point + 1)
+        | n == 0 and (str char at s pos) == 48 => prr read digits s (pos + 1) len point held part n (shift + point)
+        | (n % 9) == 8 => prr read digits s (pos + 1) len point (prb mul held 1000000000 ((part * 10) + ((str char at s pos) - 48))) 0 (n + 1) (shift + point)
+        | otherwise => prr read digits s (pos + 1) len point held ((part * 10) + ((str char at s pos) - 48)) (n + 1) (shift + point)
 
-fn :: prr add digit [Int] Int => [Int]
-      prr add digit acc d =  prb mul acc 10 d
+fn :: prr digits past Int Int => Int
+      prr digits past n c =
+        | c == 48 => n
+        | otherwise => 801
 
 fn :: prr read int String Int Int Int => Int
       prr read int s pos len acc =
@@ -252,13 +260,15 @@ fn :: prr after digits String Int Int => Int
         | otherwise => pos
 
 fn :: prr number whole String Int Int => Bool
-      prr number whole s start len =  prr number frac s start (prr after digits s start len) len
+      prr number whole s from len =  prr number frac s from (prr after digits s from len) len
 
 -- `pos`: after the digits before the point. The digits so far are `pos - start`.
 fn :: prr number frac String Int Int Int => Bool
-      prr number frac s start pos len =
-        | pos < len and (str char at s pos) == 46 => prr number exp s ((pos - start) + ((prr after digits s (pos + 1) len) - (pos + 1))) (prr after digits s (pos + 1) len) len
-        | otherwise => prr number exp s (pos - start) pos len
+      prr number frac s from pos len =
+        | pos < len and (str char at s pos) == 46 =>
+          last = prr after digits s (pos + 1) len
+          prr number exp s ((pos - from) + (last - (pos + 1))) last len
+        | otherwise => prr number exp s (pos - from) pos len
 
 -- `count`: the digits of the number before its exponent.
 fn :: prr number exp String Int Int Int => Bool
@@ -269,20 +279,28 @@ fn :: prr number exp String Int Int Int => Bool
         | otherwise => False
 
 fn :: prr number exp digits String Int Int => Bool
-      prr number exp digits s pos len =  (prr after digits s pos len) > pos and (prr after digits s pos len) == len
+      prr number exp digits s pos len =
+        last = prr after digits s pos len
+        last > pos and last == len
 
 fn :: prr parse unsigned String Int Int => Real
-      prr parse unsigned s pos len =  prr parse frac s len (prr read digits s pos len [] 0)
+      prr parse unsigned s pos len =  prr parse frac s len (prr read digits s pos len 0 [] 0 0 0)
 
-fn :: prr parse frac String Int ([Int], Int, Int) => Real
-      prr parse frac s len (whole, _, pos) =
-        | pos < len and (str char at s pos) == 46 => prr parse exp s len (prr read digits s (pos + 1) len whole 0)
-        | otherwise => prr parse exp s len (whole, 0, pos)
+fn :: prr parse frac String Int ([Int], Int, Int, Int, Int) => Real
+      prr parse frac s len (held, part, n, shift, pos) =
+        | pos < len and (str char at s pos) == 46 => prr parse exp s len (prr read digits s (pos + 1) len (0 - 1) held part n shift)
+        | otherwise => prr parse exp s len (held, part, n, shift, pos)
 
-fn :: prr parse exp String Int ([Int], Int, Int) => Real
-      prr parse exp s len (digits, frac_count, pos) =
-        | pos < len and ((str char at s pos) == 101 or (str char at s pos) == 69) => prr finish digits ((prr exp value s (pos + 1) len) - frac_count)
-        | otherwise => prr finish digits (0 - frac_count)
+fn :: prr parse exp String Int ([Int], Int, Int, Int, Int) => Real
+      prr parse exp s len (held, part, n, shift, pos) =
+        | pos < len => prr whole number held part n (shift + (prr exp value s (pos + 1) len))
+        | otherwise => prr whole number held part n shift
+
+-- The digits held as one number; one more, a 1, stands for those past the last when they are over 0.
+fn :: prr whole number [Int] Int Int Int => Real
+      prr whole number held part n e10 =
+        | n > 800 => prr finish (prb mul (prb mul held (prb pow10 8) part) 10 1) (e10 - 1)
+        | otherwise => prr finish (prb mul held (prb pow10 (n % 9)) part) e10
 
 fn :: prr exp value String Int Int => Int
       prr exp value s pos len =
@@ -469,7 +487,7 @@ fn :: prl chosen [A] (A => Bool) Int [A] => [A]
         | otherwise => prl chosen xs f (i + 1) acc
 
 fn :: prl fold [A] (B A => B) B => B
-      prl fold xs f start =  prl folded xs f start 0
+      prl fold xs f first =  prl folded xs f first 0
 
 fn :: prl folded [A] (B A => B) B Int => B
       prl folded xs f acc i =
@@ -637,7 +655,7 @@ fn :: ptm part given (Region A) (Tensor[A] => ()) Int => ()
         region part written at r k y
 
 fn :: ptm fold (Region A) (B A => B) B => B
-      ptm fold r f start =  ptm folded r f start 0
+      ptm fold r f first =  ptm folded r f first 0
 
 fn :: ptm folded (Region A) (B A => B) B Int => B
       ptm folded r f acc k =
@@ -645,7 +663,7 @@ fn :: ptm folded (Region A) (B A => B) B Int => B
         | otherwise => ptm folded r f (f acc (region read at r k)) (k + 1)
 
 fn :: ptm fold of parts (Region A) (B Tensor[A] => B) B => B
-      ptm fold of parts r f start =  ptm folded parts r f start 0
+      ptm fold of parts r f first =  ptm folded parts r f first 0
 
 fn :: ptm folded parts (Region A) (B Tensor[A] => B) B Int => B
       ptm folded parts r f acc k =
@@ -665,7 +683,14 @@ fn :: ptm folded parts (Region A) (B Tensor[A] => B) B Int => B
 -- runs and grows in place; its mailbox code (N > 0: `mailbox N drop`, 0 - N: `mailbox N block`, 0: no bound); whether its step may wait
 -- (stage 6); and for `mailbox N block` the queue of its free places, N at the start, one taken by
 -- each sender before its put and given back by the drain when it takes the message out.
-opaque type PraAgent M R S = pra_step: ((S, M) => (S, R)), pra_mail: PraQueue (PraItem M R), pra_count: PraQueue PraCount, pra_state: PraQueue S, pra_cap: Int, pra_waits: Bool, pra_room: Maybe (PraQueue ())
+opaque type PraAgent M R S =
+  pra_step: ((S, M) => (S, R))
+  pra_mail: PraQueue (PraItem M R)
+  pra_count: PraQueue PraCount
+  pra_state: PraQueue S
+  pra_cap: Int
+  pra_waits: Bool
+  pra_room: Maybe (PraQueue ())
 
 -- The count of an agent: the messages that wait, whether a drain runs, the thread of the step in
 -- work (0 - 1 when none), whether the agent is alive, how many messages it dropped, and the queues

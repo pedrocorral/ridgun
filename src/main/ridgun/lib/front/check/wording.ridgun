@@ -23,7 +23,7 @@ fn :: naming of Rows (KeyMap Int String) TFn => Naming
 
 -- A node as it is written in its file.
 fn :: source shown (KeyMap Int String) TExpr => String
-      source shown texts e =  (key map find texts (file number (span_file (tx_at e)))) ->
+      source shown texts e =  ((file number (span_file (tx_at e))) -> key map find texts _) ->
         | Some text => source at text (tx_at e)
         | Nothing => "..."
 

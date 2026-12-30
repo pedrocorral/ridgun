@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-042]
 status: automated
 automated_in:
+  - tests/cases/type-inference/what_rests_on_a_refused_expression_is_not_refused_again.ridgun
   - tests/cases/type-inference/
   - tests/cases/type-inference/a_scope_gives_the_last_binding_of_a_name.ridgun
   - tests/cases/tuples/places_written_from_a_result_of_another_size_do_not_build.ridgun

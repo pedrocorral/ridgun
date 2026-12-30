@@ -36,7 +36,9 @@ fn :: match faults TFn Catalog Naming [Span] => [Diag]
       match faults f cat nm variants =  (t sites (tfn_body f) (e => as match f e)) fold (acc m => acc :: (check match f cat nm (written for all variants m))) []
 
 fn :: written for all [Span] (TExpr, MatchKind) => TExpr MatchKind
-      written for all variants (TExpr at id ty (TEMatch es arms), OfClauses) =  (TExpr at id ty (TEMatch es (arms filter (a => not (list any variants (v => lies inside (arm span a) v))))), OfClauses)
+      written for all variants (TExpr at id ty (TEMatch es arms), OfClauses) =
+        kept = arms filter (a => not (list any variants (v => lies inside (arm span a) v)))
+        (TExpr at id ty (TEMatch es kept), OfClauses)
       written for all _ m =  m
 
 -- A node as a match with its kind, or nothing. The body of a function is the match of its clauses on its parameters (`function of clauses`), of no value when
@@ -88,7 +90,9 @@ fn :: check match TFn Catalog Naming (TExpr, MatchKind) => [Diag]
           rows = arm rows cat (list len es) arms
           ts = es map (x => type held f x)
           spare = needless cat ts rows
-          (missing said cat nm e kind rows ts) :: (spare map (ws => needless said nm kind ws)) :: (useless said cat nm kind (rows filter (r => not (list any spare (ws => list any (second of pair ws) (o => (row_number o) == (row_number r)))))) ts)
+          same = (r ws => list any (second of pair ws) (o => (row_number o) == (row_number r)))
+          needed = rows filter (r => not (list any spare (ws => same r ws)))
+          (missing said cat nm e kind rows ts) :: (spare map (ws => needless said nm kind ws)) :: (useless said cat nm kind needed ts)
         | TELit _ => []
         | TELocal _ => []
         | TERef _ _ => []
@@ -156,11 +160,21 @@ fn :: tested parts TPat => [TPat]
         | Some _ => pat parts p
         | Nothing => []
 
+-- No alternative takes the value a text shows.
+fn :: alternative missing String => String
+      alternative missing shown =
+        none = "the alternatives do not take every value: no alternative takes '{shown}'; "
+        none + "write an alternative for it, or one that takes every value ('| otherwise =>') (ADR-0040)"
+
 fn :: missing text Catalog Naming Bool [Witness] => String
-      missing text cat nm True (w:[]) =  "the clauses do not take every value: no clause takes the value '{witness text cat (naming_sym nm) w}'; write a clause for it, or one that takes every value (a name or '_') (ADR-0040)"
-      missing text cat nm True ws =  "the clauses do not take every value: no clause takes the arguments '{witnesses text cat nm ws}'; write a clause for them, or one that takes every value (names or '_') (ADR-0040)"
-      missing text cat nm False (w:[]) =  "the alternatives do not take every value: no alternative takes '{witness text cat (naming_sym nm) w}'; write an alternative for it, or one that takes every value ('| otherwise =>') (ADR-0040)"
-      missing text cat nm False ws =  "the alternatives do not take every value: no alternative takes '{witness text cat (naming_sym nm) (WitTuple ws)}'; write an alternative for it, or one that takes every value ('| otherwise =>') (ADR-0040)"
+      missing text cat nm True (w:[]) =
+        none = "the clauses do not take every value: no clause takes the value '{witness text cat (naming_sym nm) w}'; "
+        none + "write a clause for it, or one that takes every value (a name or '_') (ADR-0040)"
+      missing text cat nm True ws =
+        none = "the clauses do not take every value: no clause takes the arguments '{witnesses text cat nm ws}'; "
+        none + "write a clause for them, or one that takes every value (names or '_') (ADR-0040)"
+      missing text cat nm False (w:[]) =  alternative missing (witness text cat (naming_sym nm) w)
+      missing text cat nm False ws =  alternative missing (witness text cat (naming_sym nm) (WitTuple ws))
 
 fn :: witnesses text Catalog Naming [Witness] => String
       witnesses text cat nm ws =  str join (ws map (w => witness text cat (naming_sym nm) w)) " "
@@ -210,7 +224,10 @@ fn :: wide among Catalog [Type] [Row] => [(Row, [Row])]
         | [] => []
 
 fn :: needless said Naming MatchKind (Row, [Row]) => Diag
-      needless said nm kind (w, others) =  error at ErrType (row_at w) (naming_fn nm) "'{pats text nm kind w}' takes every value, so what `or` joins to it is never needed: remove {some listed others (o => in quotes (pats text nm kind o)) ", "}, or write it as an alternative of its own before (FR-COMP-038)"
+      needless said nm kind (w, others) =
+        whole = "'{pats text nm kind w}' takes every value, so what `or` joins to it is never needed: "
+        spare = some listed others (o => in quotes (pats text nm kind o)) ", "
+        error at ErrType (row_at w) (naming_fn nm) (whole + "remove {spare}, or write it as an alternative of its own before (FR-COMP-038)")
 
 -- ── An arm no value reaches ──
 -- The arms in their order, each checked against the rows before it with no condition, held by head
@@ -254,7 +271,9 @@ fn :: takes every value Row => Bool
 fn :: after every value Naming MatchKind Row Row => String
       after every value nm OfClauses _ r =  after some values nm OfClauses r
       after every value nm kind q r =  (named in q) ->
-        | Some l and kind == OfAlternatives => "the alternative '{pats text nm kind r}' is never reached: the name '{(naming_local nm) l}' ends the alternatives, as an alternative that takes every value does"
+        | Some l and kind == OfAlternatives =>
+          never = "the alternative '{pats text nm kind r}' is never reached: "
+          never + "the name '{(naming_local nm) l}' ends the alternatives, as an alternative that takes every value does"
         | Some _ => "`| otherwise =>` ends the block: a guard or an alternative written after it is never reached"
         | Nothing => "`| otherwise =>` ends the block: a guard or an alternative written after it is never reached"
 
@@ -270,9 +289,15 @@ fn :: first named (Maybe Local) (Maybe Local) => Maybe Local
       first named Nothing y =  y
 
 fn :: after some values Naming MatchKind Row => String
-      after some values _ OfClauses (Row [] _ _ _ _) =  "this clause is never reached: the function has no parameters, so the clause before it is always the one that runs; remove it"
-      after some values nm OfClauses r =  "the clause with the patterns '{pats text nm OfClauses r}' is never reached: the clauses before it take every value it takes; remove it, or write it before the clause that takes those values"
-      after some values nm OfAlternatives r =  "the alternative '{pats text nm OfAlternatives r}' is never reached: the alternatives before it take every value it takes; remove it, or write it before the alternative that takes those values"
+      after some values _ OfClauses (Row [] _ _ _ _) =
+        none = "this clause is never reached: the function has no parameters, "
+        none + "so the clause before it is always the one that runs; remove it"
+      after some values nm OfClauses r =
+        never = "the clause with the patterns '{pats text nm OfClauses r}' is never reached: "
+        never + "the clauses before it take every value it takes; remove it, or write it before the clause that takes those values"
+      after some values nm OfAlternatives r =
+        never = "the alternative '{pats text nm OfAlternatives r}' is never reached: "
+        never + "the alternatives before it take every value it takes; remove it, or write it before the alternative that takes those values"
       after some values nm OfGuards _ =  "`| otherwise =>` ends the block: a guard or an alternative written after it is never reached"
 
 -- The patterns of a row as written: the parameters of a clause one after another, the values of
@@ -303,10 +328,12 @@ fn :: useful Catalog Grouped [TPat] [Type] => Bool
       useful cat g (q:qs) (t:ts) =  (head of q) ->
         | Some (HeadAmong cs) =>
           met = (heads among cs) filter (h => head held g h)
-          ((list len met) < (list len cs) and useful cat (by head (default rows g)) qs ts) or list any (heads alike g met) (x => useful under cat g q qs ts (hal_first x))
+          others = (list len met) < (list len cs) and useful cat (by head (default rows g)) qs ts
+          others or list any (heads alike g met) (x => useful under cat g q qs ts (hal_first x))
         | Some h => useful cat (by head (specialise h g)) ((pat parts q) :: qs) (((pat parts q) map (p => tp_ty p)) :: ts)
         | Nothing => (universe cat t) ->
-          | Closed all and (gp_heads g) != [] and list every all (h => head held g h) => list any (heads alike g all) (x => useful under cat g q qs ts (hal_first x))
+          | Closed all and (gp_heads g) != [] and list every all (h => head held g h) =>
+            list any (heads alike g all) (x => useful under cat g q qs ts (hal_first x))
           | Closed _ => useful cat (by head (default rows g)) qs ts
           | Open => useful cat (by head (default rows g)) qs ts
       useful _ _ (_:_) [] =  False

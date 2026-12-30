@@ -12,6 +12,7 @@ import common.id
 import common.map
 import common.compose
 import common.builtins
+import common.repr
 import front.meaning.types
 import front.meaning.declare
 import front.meaning.signing
@@ -35,6 +36,12 @@ type WordsHeld =
   words_lists: Maybe Sym
   words_truths: [(Sym, Bool)]
 
+-- An element of a tensor of numbers of a kind.
+fn :: element of kind NumberKind => MElem
+      element of kind k =
+        | nk_real k => ElemReal
+        | otherwise => ElemWord (nk_bytes k) (nk_signed k)
+
 -- How M holds the values of each type (07, `repr`): the types whose values are one word; the
 -- numeric types, the elements of a tensor of numbers, each with its width and sign (a tensor of any
 -- other element holds counted values, docs/lang/spec.md "Tensors"); the default value of an element of a tensor made with none given ("Initial values"); the
@@ -44,8 +51,10 @@ type WordsHeld =
 fn :: words of Rows Signed => WordsHeld
       words of r sd =
         held = [("Int", WordInt), ("Real", RealWord), ("Bool", WordBool), ("Char", WordChar)] fold (acc wh => word row r acc wh) [(TTuple [], WordUnit)]
-        elems = [("Int", ElemWord 8 True), ("Real", ElemReal), ("U8", ElemWord 1 False), ("U16", ElemWord 2 False), ("U32", ElemWord 4 False), ("U64", ElemWord 8 False), ("I8", ElemWord 1 True), ("I16", ElemWord 2 True), ("I32", ElemWord 4 True), ("I64", ElemWord 8 True), ("Usize", ElemWord 8 False)] fold (acc we => word row r acc we) []
-        truths = flat ([("True", True), ("False", False)] map (wb => (ctors named r sd (first of pair wb)) map (c => (c, second of pair wb)))) filter (cb => ctor belongs sd (prim of r "Bool") (first of pair cb))
+        elems = ((number kinds) map (k => (nk_word k, element of kind k))) fold (acc we => word row r acc we) []
+        means = (w b => (ctors named r sd w) map (c => (c, b)))
+        both = (means "True" True) :: (means "False" False)
+        truths = both filter (cb => ctor belongs sd (prim of r "Bool") (first of pair cb))
         defaults = [("String", Use (Text "")), ("Char", Use (Glyph 0)), ("Bool", Use (Truth False))] fold (acc wd => word row r acc wd) []
         mutable = mutable types r sd
         tensors = kinds held r sd [] (k => False) (t => kind here (crossing part t))
@@ -148,11 +157,17 @@ fn :: local held WordsHeld TFn MPlace => MType
         | HolderAsk => WordBool
         | TakenBack => AnyValue
         | RangeEnded => WordUnit
+        | RowLanes => AnyValue
+        | LineCode => Counted
+        | LineGave => AnyValue
+        | LineList => list held ws
+        | LineResults => Counted
+        | LineTuple => Counted
       local held _ _ (MadeAt w _ k) =  w ->
         | ShapeOf => WordInt
         | CountOf => WordInt
         | RegionPart and k > 0 => WordInt
-        | RowTaken and k > 0 => WordInt
+        | RowTaken => WordInt
         | otherwise => AnyValue
       local held _ _ (UpdatedAt _) =  AnyValue
       local held _ _ (WayPlace _ _) =  AnyValue

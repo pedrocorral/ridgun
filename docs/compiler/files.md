@@ -175,7 +175,6 @@ Not chosen: the text of a file as its name, for two files with one text are two 
 | `not found import` | 1090 | When the search finds none: the packages that both have the module, an error at the import (FR-COMP-028 point 3); else what is said of a package that hides it (`hidden import message`, FR-COMP-029). |  |
 | `bundle import` | 1096 | An import that finds a bundle names the library's own file, the first it holds, and leads to every file it holds; a bundle that holds no file, or not the whole of one, is an error at the import. |  |
 | `not whole` | 1101 | — | — |
-| `link reach` | 1107 | An import a bundle of form 1 wrote beside the text: it names a file of the bundle; the bundle wrote no place for it, so its place is the start of the file (ASSUMPTIONS A44). |  |
 | `module key` | 1110 | The key of a module, by its name (the root has the empty name). | — |
 
 Tests: src/test/ridgun/test files.ridgun and tests/runtime/run-files.sh (the graph, in a world made of a map); tests/cases/modules and tests/cases/packages (the search, through the build). The old loader and its tests are gone: the graph is the only one.

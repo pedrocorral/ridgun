@@ -51,14 +51,14 @@ fn :: faults Asked String Bool => Int
 fn :: places Asked Int Int => Int
       places q at acc =
         | at >= (str len (whole q)) => acc
-        | otherwise => places q (at + 1) (acc + (faults q (remade (whole q) 0 at "") False))
+        | otherwise => (acc + (faults q (remade (whole q) 0 at "") False)) -> places q (at + 1) _
 
 -- The text without its last byte, when it has one; and how many that is.
 fn :: shorter Asked => Int Int
       shorter q =
         n = str len (whole q)
         | n == 0 => (0, 0)
-        | otherwise => (faults q (remade (str slice (whole q) 0 (n - 1)) 0 (-1) "") False, 1)
+        | otherwise => (((remade (str slice (whole q) 0 (n - 1)) 0 (-1) "") -> faults q _ False), 1)
 
 fn :: judged Asked => ()
       judged q =

@@ -34,16 +34,18 @@ type Want = Returned Type | Wanted Type | Compared Type | Free
 
 -- ── Where a read stands for the algebra of indices (FR-COMP-010 point 2) ──
 -- What each node of an expression does to the axes, by its number.
-fn :: read algebras (Callee => Bool) (Int => Maybe Bool) NExpr => KeyMap Int Algebra
+fn :: read algebras (Callee => Bool) (Int => Maybe Bool) (NExpr Int) => KeyMap Int Algebra
       read algebras contracts meant e =  algebra put contracts meant Outside MapEmpty e
 
-fn :: algebra put (Callee => Bool) (Int => Maybe Bool) Algebra (KeyMap Int Algebra) NExpr => KeyMap Int Algebra
+fn :: algebra put (Callee => Bool) (Int => Maybe Bool) Algebra (KeyMap Int Algebra) (NExpr Int) => KeyMap Int Algebra
       algebra put contracts meant u acc e =  (nx_is e) ->
         | NIndexed ls v and meant (nx_id e) != Some False => algebra put contracts meant (Indexing (Some ls)) acc v
         | NCall c args and contracts c => args fold (inner a => algebra put contracts meant (operand algebra u) inner a) acc
         | NCall _ args => args fold (inner a => algebra put contracts meant u inner a) acc
         | NWidth x _ => algebra put contracts meant u acc x
-        | NWrite _ axes v => algebra put contracts meant (written algebra axes u) ((n kids e) fold (inner k => algebra put contracts meant Outside inner k) acc) v
+        | NWrite _ axes v =>
+          kids = (n kids e) fold (inner k => algebra put contracts meant Outside inner k) acc
+          algebra put contracts meant (written algebra axes u) kids v
         | NRead _ _ => (n kids e) fold (inner k => algebra put contracts meant Outside inner k) (key map put acc (nx_id e) u)
         | NDone x => algebra put contracts meant u acc x
         | NByType _ _ x y => algebra put contracts meant u (algebra put contracts meant u acc (mg_node x)) (mg_node y)
@@ -51,7 +53,7 @@ fn :: algebra put (Callee => Bool) (Int => Maybe Bool) Algebra (KeyMap Int Algeb
 
 -- The value of a write at letters (`a_ij = …`) stands under the algebra with those letters, as that
 -- of a tensor made with them; the value of any other write, under that of the write.
-fn :: written algebra [NAxis] Algebra => Algebra
+fn :: written algebra [NAxis Int] Algebra => Algebra
       written algebra axes u =  (letters of axes axes []) ->
         | Some ls => Indexing (Some (numbers once ls))
         | Nothing => u
@@ -66,12 +68,12 @@ fn :: operand algebra Algebra => Algebra
 -- A read out of the algebra with a letter alone that names nothing: it reads no tensor that a type
 -- could say, so it is of the type of an error and nothing is said of it here; stage 6 says the one
 -- fault at the letter (FR-COMP-010 point 2).
-fn :: names nothing (KeyMap Int Algebra) NExpr [NAxis] => Bool
+fn :: names nothing (KeyMap Int Algebra) (NExpr Int) [NAxis Int] => Bool
       names nothing al n axes =  (algebra at al (nx_id n)) ->
         | Outside => list any axes (a => lone letter a)
         | Indexing _ => False
 
-fn :: lone letter NAxis => Bool
+fn :: lone letter (NAxis Int) => Bool
       lone letter (AxisKept (Indexed _) Nothing) =  True
       lone letter (AxisKept _ _) =  False
       lone letter (AxisAt _) =  False
@@ -80,7 +82,7 @@ fn :: lone letter NAxis => Bool
 -- ── The places ──
 -- The patterns of a node, numbered from 1 in the order of the walk, each before its parts: every
 -- pattern (`all pats`), and the patterns the node binds with their numbers (`top pats`).
-fn :: all pats NExpr => [(Int, NPat)]
+fn :: all pats (NExpr Int) => [(Int, NPat)]
       all pats n =  numbered pats (gathered (bound pats n) (q => pattern kids q) (q => [q])) 1 []
 
 fn :: numbered pats [NPat] Int [(Int, NPat)] => [(Int, NPat)]
@@ -95,7 +97,7 @@ fn :: numbered place Int (Int, NPat) => Meta
 
 -- ── Signature equations ──
 -- Each parameter's local is its parameter type; a last parameter that takes the rest is a list of it.
-fn :: signature equations Known NFn => [Constraint]
+fn :: signature equations Known (NFn Int) => [Constraint]
       signature equations kn f =  (body sig kn f) ->
         | Some g => param equations kn g (nfn_params f) (sig_params g) []
         | Nothing => []
@@ -103,13 +105,13 @@ fn :: signature equations Known NFn => [Constraint]
 -- The signature as the body sees it: each variable a type written alone made is an unknown of the
 -- body (`OfAlone`), for that type stands for any value of it (FR-COMP-013 point 1, ASSUMPTIONS A128);
 -- every variable the signature writes is a `TVar`, fixed (05).
-fn :: body sig Known NFn => Maybe Sig
+fn :: body sig Known (NFn Int) => Maybe Sig
       body sig kn f =  (fn sig kn f, key map find (signed_rows (kn_signed kn)) (sym number (nfn_sym f))) ->
         | (Some g, Some sgn) => Some (alone opened g (alone vars g sgn))
         | otherwise => Nothing
 
 -- The variables of types written alone in the function's signature.
-fn :: body alone Known NFn => [Int]
+fn :: body alone Known (NFn Int) => [Int]
       body alone kn f =  (fn sig kn f, key map find (signed_rows (kn_signed kn)) (sym number (nfn_sym f))) ->
         | (Some g, Some sgn) => (key map pairs (alone vars g sgn)) map (kv => alone key kv)
         | otherwise => []
@@ -124,7 +126,9 @@ fn :: alone vars Sig Signature => KeyMap Int ()
         key map less every named (_ _ => Nothing)
 
 fn :: alone opened Sig (KeyMap Int ()) => Sig
-      alone opened g alone =  g with sig_params = (sig_params g) map (t => alone put alone t), sig_rest = alone rest alone (sig_rest g), sig_result = alone put alone (sig_result g)
+      alone opened g alone =
+        params = (sig_params g) map (t => alone put alone t)
+        g with sig_params = params, sig_rest = alone rest alone (sig_rest g), sig_result = alone put alone (sig_result g)
 
 fn :: alone rest (KeyMap Int ()) (Maybe Type) => Maybe Type
       alone rest alone (Some t) =  Some (alone put alone t)
@@ -151,7 +155,7 @@ fn :: alone dim (KeyMap Int ()) Dim => Dim
       alone dim _ (DimMeta m) =  DimMeta m
       alone dim _ DimRun =  DimRun
 
-fn :: fn sig Known NFn => Maybe Sig
+fn :: fn sig Known (NFn Int) => Maybe Sig
       fn sig kn f =  (row sigs (kn_signed kn) (nfn_sym f)) ->
         | (g:[]) => Some g
         | otherwise => Nothing
@@ -164,7 +168,7 @@ fn :: param equations Known Sig [Local] [Type] [Constraint] => [Constraint]
       param equations _ _ _ _ acc =  list reverse acc
 
 -- What the body of a function is wanted as: its result.
-fn :: sig result Known NFn => Want
+fn :: sig result Known (NFn Int) => Want
       sig result kn f =  (body sig kn f) ->
         | Some g => Returned (sig_result g)
         | Nothing => Free
@@ -176,7 +180,7 @@ fn :: sig result Known NFn => Want
 -- there are each a result of the lambda (a value of a member holds where its union is the result);
 -- result; a condition `Bool`; an index, a size and the setting of a scope `Int`; every
 -- other part is `Free`.
-fn :: kid wants Known NExpr Want => [Want]
+fn :: kid wants Known (NExpr Int) Want => [Want]
       kid wants kn n w =  (nx_is n) ->
         | NCall c args => call wants kn n c args
         | NLambda _ b => [lambda want w b]
@@ -206,7 +210,7 @@ fn :: kid wants Known NExpr Want => [Want]
         | NRef _ => []
         | NError => []
 
-fn :: call wants Known NExpr Callee [NExpr] => [Want]
+fn :: call wants Known (NExpr Int) Callee [NExpr Int] => [Want]
       call wants kn n c args =  (map of kn c, callee cands kn n c args) ->
         | (Some _, _) => args map (_ => Free)
         | (Nothing, cs) => one call wants kn args cs
@@ -218,7 +222,7 @@ fn :: operand asks Known Sym Type => Want
         | otherwise => Wanted t
 
 -- An operand of a call with one candidate gets that parameter; else nothing is wanted of it.
-fn :: one call wants Known [NExpr] [Candidate] => [Want]
+fn :: one call wants Known [NExpr Int] [Candidate] => [Want]
       one call wants kn args cands =  (cands) ->
         | (one:[]) => (operand types one (list len args)) ->
           | Some ts and (list len ts) == (list len args) => ts map (t => operand asks kn (cand_sym one) t)
@@ -226,25 +230,25 @@ fn :: one call wants Known [NExpr] [Candidate] => [Want]
           | Nothing => args map (_ => Free)
         | otherwise => args map (_ => Free)
 
-fn :: lambda want Want NExpr => Want
+fn :: lambda want Want (NExpr Int) => Want
       lambda want (Returned (TFun _ r)) _ =  Returned r
       lambda want (Wanted (TFun _ r)) _ =  Returned r
       lambda want _ b =  Returned (node type b)
 
-fn :: arm wants Known NArm Want => [Want]
+fn :: arm wants Known (NArm Int) Want => [Want]
       arm wants kn (NArm _ (Some _) _) w =  [Wanted (kn_bool kn), w]
       arm wants _ (NArm _ Nothing _) w =  [w]
 
-fn :: axis wants [NAxis] => [Want]
+fn :: axis wants [NAxis Int] => [Want]
       axis wants axes =  axes fold (acc a => acc :: (axis want a)) []
 
-fn :: axis want NAxis => [Want]
+fn :: axis want (NAxis Int) => [Want]
       axis want (AxisAt _) =  [Free]
       axis want (AxisKept _ (Some _)) =  [Free, Free]
       axis want (AxisKept _ Nothing) =  []
       axis want (AxisNamed _ _) =  [Free]
 
-fn :: tensor wants Known TensorForm [NExpr] => [Want]
+fn :: tensor wants Known TensorForm [NExpr Int] => [Want]
       tensor wants _ (TensorLiteral _ _) parts =  parts map (_ => Free)
       tensor wants kn (TensorZeros _ _) parts =  parts map (_ => Wanted (kn_int kn))
       tensor wants kn (TensorFilled _ ty) (_:sizes) =  [Wanted (stored as kn ty)] :: (sizes map (_ => Wanted (kn_int kn)))
@@ -263,7 +267,7 @@ fn :: stored one Type Type (Type, Type) => Type
 -- ── Value equations ──
 -- A node with value parts: equal to what is wanted, or, when nothing is, to each value part. A node
 -- with none and wanted: a value of its type where the type wanted is asked.
-fn :: value equations NExpr Want => [Constraint]
+fn :: value equations (NExpr Int) Want => [Constraint]
       value equations n w =  (value parts n, w) ->
         | ([], Free) => []
         | ([], Wanted t) => [Member (At (nx_id n) 0) (node type n) t AtOperand AsGiven]
@@ -277,17 +281,19 @@ fn :: value equations NExpr Want => [Constraint]
 -- ── The values of a `mut` local ──
 -- A local that is set holds several values, the first and each one set: its type is where they meet.
 -- One never set again is its one value.
-fn :: mutable equations [NExpr] => [Constraint]
-      mutable equations nodes =  (key map pairs (nodes fold (acc n => (may mean n) fold (t m => mutable given t m) acc) MapEmpty)) map (lv => mutable equation (first of pair lv) (second of pair lv))
+fn :: mutable equations [NExpr Int] => [Constraint]
+      mutable equations nodes =
+        given = nodes fold (acc n => (may mean n) fold (t m => mutable given t m) acc) MapEmpty
+        (key map pairs given) map (lv => mutable equation (first of pair lv) (second of pair lv))
 
-fn :: mutable given (KeyMap Int [(Meta, Type)]) NExpr => KeyMap Int [(Meta, Type)]
+fn :: mutable given (KeyMap Int [(Meta, Type)]) (NExpr Int) => KeyMap Int [(Meta, Type)]
       mutable given acc n =  (nx_is n) ->
         | NLetMut (Local l) v _ => key map grouped acc l (At (nx_id v) 0, node type v)
         | NSet (Local l) v => key map grouped acc l (At (nx_id v) 0, node type v)
         | otherwise => acc
 
 -- The nodes a node may stand for: the two readings of one the types decide, else the node itself.
-fn :: may mean NExpr => [NExpr]
+fn :: may mean (NExpr Int) => [NExpr Int]
       may mean n =  (nx_is n) ->
         | NByType _ _ x y => (may mean (mg_node x)) :: (may mean (mg_node y))
         | otherwise => [n]
@@ -297,7 +303,7 @@ fn :: mutable equation Int [(Meta, Type)] => Constraint
       mutable equation l given =  Meet (OfLocal (Local l)) (local type (Local l)) given AsBound
 
 -- ── Kind equations (the table of 05) ──
-fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) NExpr => [Constraint]
+fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) (NExpr Int) => [Constraint]
       kind equations kn al lr n =
         p = At (nx_id n) 0
         me = node type n
@@ -322,7 +328,9 @@ fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) NExpr
           | NFieldSet r fr v => [HasField p (field syms fr) (node type r) (node type v) (Some (At (nx_id v) 0)), Eq p me (kn_unit kn) AsResult]
           | NRead _ axes and names nothing al n axes => [Eq p me TError AsResult]
           | NRead t axes => read equations kn n t axes me
-          | NWrite t axes v => (write equations kn n t axes (node type v) (write access lr axes v)) :: [Eq p me (kn_unit kn) AsResult] :: (write sized lr n t axes v)
+          | NWrite t axes v =>
+            told = write equations kn n t axes (node type v) (write access lr axes v)
+            told :: [Eq p me (kn_unit kn) AsResult] :: (write sized lr n t axes v)
           | NTensor form parts => tensor equations n form parts
           | NDiscard _ => [Eq p me (kn_unit kn) AsResult]
           | NScope sk _ b => scope equations kn n sk b
@@ -334,7 +342,7 @@ fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) NExpr
 
 -- A quota whose value is made of two constructors: the one that holds the body's value, and the one
 -- with nothing (ASSUMPTIONS A127).
-fn :: scope equations Known NExpr ScopeKind NExpr => [Constraint]
+fn :: scope equations Known (NExpr Int) ScopeKind (NExpr Int) => [Constraint]
       scope equations kn n sk b =  ((kn_wraps kn) filter (kw => wraps kind kw == sk)) ->
         | ((_, held, over):_) =>
           kept = ChooseOf (Within (nx_id n) 1 0) (Offer held (nx_id n) 1 AskedCall) [At (nx_id b) 0] [node type b] (node type n)
@@ -361,15 +369,21 @@ fn :: literal equations Known Meta Type Literal => [Constraint]
 -- A call of a map that has its collection, its function and what it folds from among its operands: it
 -- waits on whether the collection is a tensor. Nothing for any other call, which is a choice of its
 -- declarations.
-fn :: map asked Known NExpr Callee [NExpr] => Maybe Constraint
+fn :: map asked Known (NExpr Int) Callee [NExpr Int] => Maybe Constraint
       map asked kn n c args =  (map of kn c) ->
         | Some (s, mp) => (list at args (mapping_over mp), list at args (mapping_fn mp), map makes (mapping_gives mp) args) ->
-          | (Some over, Some f, Some made) => Some (OnTensor (At (nx_id n) 0) [node type over] (ForkMap (MapForm s (candidates kn (nx_id n) 0 (list len args) c) (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (node type n) made (At (nx_id over) 0) (mapping_fn mp) (node type f) (marks of over) (whole of over) (TMeta (Within (nx_id n) 2 0)))))
+          | (Some over, Some f, Some made) =>
+            id = nx_id n
+            chosen = candidates kn id 0 (list len args) c
+            sites = args map (a => At (nx_id a) 0)
+            types = args map (a => node type a)
+            form = (at m => MapForm s chosen sites types (node type n) made at (mapping_fn mp) (node type f) (marks of over) (whole of over) m)
+            Some (OnTensor (At id 0) [node type over] (ForkMap (form (At (nx_id over) 0) (TMeta (Within id 2 0)))))
           | otherwise => Nothing
         | Nothing => Nothing
 
 -- What a map makes, by its row; nothing for a fold whose call has no first value.
-fn :: map makes MapResult [NExpr] => Maybe MapMakes
+fn :: map makes MapResult [NExpr Int] => Maybe MapMakes
       map makes r args =  r ->
         | IntoNew => Some MakesNew
         | WhereRead => Some MakesInPlace
@@ -377,7 +391,7 @@ fn :: map makes MapResult [NExpr] => Maybe MapMakes
           | Some a => Some (MakesFold (node type a))
           | Nothing => Nothing
 
-fn :: call equations Known (KeyMap Int [LetterReads]) NExpr Callee [NExpr] => [Constraint]
+fn :: call equations Known (KeyMap Int [LetterReads]) (NExpr Int) Callee [NExpr Int] => [Constraint]
       call equations kn lr n c args =  (maker of kn c) ->
         | Some mk => [MakeAgent (At (nx_id n) 0) mk (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (TMeta (Within (nx_id n) 0 0)) (node type n)]
         | Nothing =>
@@ -385,10 +399,12 @@ fn :: call equations Known (KeyMap Int [LetterReads]) NExpr Callee [NExpr] => [C
           wanted = Offer c (nx_id n) 0 (call asks reads)
           (map asked kn n c args) ->
             | Some e => [e]
-            | Nothing => [ChooseOf (At (nx_id n) 0) wanted (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (node type n)] :: (picked size kn n c args) :: (regrouped size kn n c args) :: (operation sized n reads)
+            | Nothing =>
+              chosen = ChooseOf (At (nx_id n) 0) wanted (args map (a => At (nx_id a) 0)) (args map (a => node type a)) (node type n)
+              [chosen] :: (picked size kn n c args) :: (regrouped size kn n c args) :: (operation sized n reads)
 
 -- What gives the function of an application.
-fn :: what gave NExpr => Applied
+fn :: what gave (NExpr Int) => Applied
       what gave f =  (nx_is f) ->
         | NCall c args => CallGave (callee candidates c) (list len args)
         | otherwise => ValueGave
@@ -398,7 +414,7 @@ fn :: call asks [LetterReads] => Asking
       call asks _ =  AskedOnElements
 
 -- The reads at letters an operation on elements takes (`letter reads`); none of any other call.
-fn :: operation reads Known (KeyMap Int [LetterReads]) NExpr Callee => [LetterReads]
+fn :: operation reads Known (KeyMap Int [LetterReads]) (NExpr Int) Callee => [LetterReads]
       operation reads kn lr n c =
         | is scalar kn c => flat ((operand reads lr n) map (o => reads taken o))
         | otherwise => []
@@ -411,7 +427,7 @@ fn :: reads taken LetterReads => [LetterReads]
 fn :: is scalar Known Callee => Bool
       is scalar kn c =  list any (callee candidates c) (s => (scalar of (kn_rows kn) s) != Nothing)
 
-fn :: operation sized NExpr [LetterReads] => [Constraint]
+fn :: operation sized (NExpr Int) [LetterReads] => [Constraint]
       operation sized n reads =  reads ->
         | [] => []
         | (_:_) => [OnLetters (At (nx_id n) 0) True reads (node type n)]
@@ -425,7 +441,7 @@ fn :: map of Known Callee => Maybe (Sym, Mapping)
 
 -- Which axes kept of the collection of a map are gone along: of a subscript, each but those written
 -- after `arg` (FR-COMP-010 point 3); none is said of a collection with no subscript, nor of a diagonal, which is a tensor of its own.
-fn :: marks of NExpr => Maybe [Bool]
+fn :: marks of (NExpr Int) => Maybe [Bool]
       marks of e =  (nx_is e) ->
         | NRead _ axes and kept again axes => Nothing
         | NRead _ axes => Some (axes fold (acc a => acc :: (axis gone a)) [])
@@ -456,7 +472,7 @@ fn :: marks of NExpr => Maybe [Bool]
         | NDone _ => Nothing
         | NError => Nothing
 
-fn :: axis gone NAxis => [Bool]
+fn :: axis gone (NAxis Int) => [Bool]
       axis gone (AxisAt _) =  []
       axis gone (AxisKept GoesAlong _) =  [True]
       axis gone (AxisKept (RunsAs _) _) =  [True]
@@ -468,18 +484,18 @@ fn :: axis gone NAxis => [Bool]
 -- point 2): of a read, those of the axes it keeps; of an operation, those of its read with the most
 -- letters, whose axes an element-wise expression has (FR-COMP-031 point 2); none for another value,
 -- or a read that keeps an axis with no letter.
-fn :: value letters NExpr => [Int]
+fn :: value letters (NExpr Int) => [Int]
       value letters v =  (nx_is v) ->
         | NRead _ axes => (kept letters axes []) ->
           | Some ls => ls
           | Nothing => []
         | otherwise => (lettered reads v) fold (acc ls => longest of acc ls) []
 
-fn :: lettered reads NExpr => [[Int]]
+fn :: lettered reads (NExpr Int) => [[Int]]
       lettered reads v =  gathered [v] (x => lettered kids x) (x => lettered here x)
 
 -- The letters of a read at its letters.
-fn :: lettered here NExpr => [[Int]]
+fn :: lettered here (NExpr Int) => [[Int]]
       lettered here v =  (nx_is v) ->
         | NRead _ axes => maybe list (kept letters axes [])
         | otherwise => []
@@ -487,7 +503,7 @@ fn :: lettered here NExpr => [[Int]]
 -- The nodes under a node that make its value, where reads at letters are looked for: the operands
 -- of an operation, a width, and the tensor meaning of a name a left side with letters binds (the one
 -- kept when its value is a tensor, the only case its letters are read in); a read is a leaf.
-fn :: lettered kids NExpr => [NExpr]
+fn :: lettered kids (NExpr Int) => [NExpr Int]
       lettered kids v =  (nx_is v) ->
         | NCall _ _ => n kids v
         | NWidth _ _ => n kids v
@@ -495,7 +511,7 @@ fn :: lettered kids NExpr => [NExpr]
         | otherwise => []
 
 -- The letters of the axes a read keeps, when each has one, each once.
-fn :: kept letters [NAxis] [Int] => Maybe [Int]
+fn :: kept letters [NAxis Int] [Int] => Maybe [Int]
       kept letters [] acc =  Some (numbers once (list reverse acc))
       kept letters ((AxisKept (RunsAs k) _):rest) acc =  kept letters rest ([k] :: acc)
       kept letters ((AxisKept (Indexed lt) _):rest) acc =  kept letters rest ([lt_letter lt] :: acc)
@@ -510,12 +526,12 @@ fn :: kept letters [NAxis] [Int] => Maybe [Int]
 -- do not wait for the order the constraints are solved in. Those of every node of a function are
 -- found once, from the leaves up (`letter reads`), and an operation holds those of its operands as they
 -- are (`LettersOf`), so a call nested n deep costs n, not n times n.
-fn :: letter reads Known NExpr => KeyMap Int [LetterReads]
+fn :: letter reads Known (NExpr Int) => KeyMap Int [LetterReads]
       letter reads kn e =  reads under kn MapEmpty e
 
 -- The reads at letters of every node of e, put into the table after those of the nodes under it; a
 -- node that makes none has no row.
-fn :: reads under Known (KeyMap Int [LetterReads]) NExpr => KeyMap Int [LetterReads]
+fn :: reads under Known (KeyMap Int [LetterReads]) (NExpr Int) => KeyMap Int [LetterReads]
       reads under kn acc e =
         below = (n kids e) fold (m x => reads under kn m x) acc
         (reads made kn below e) ->
@@ -523,7 +539,7 @@ fn :: reads under Known (KeyMap Int [LetterReads]) NExpr => KeyMap Int [LetterRe
           | own => key map put below (nx_id e) own
 
 -- The reads at letters node v makes, from those of the nodes under it.
-fn :: reads made Known (KeyMap Int [LetterReads]) NExpr => [LetterReads]
+fn :: reads made Known (KeyMap Int [LetterReads]) (NExpr Int) => [LetterReads]
       reads made kn lr v =
         beneath = flat ((lettered kids v) map (x => operand reads lr x))
         (nx_is v, beneath) ->
@@ -534,14 +550,14 @@ fn :: reads made Known (KeyMap Int [LetterReads]) NExpr => [LetterReads]
           | otherwise => beneath
 
 -- The reads at letters of node v, found by `letter reads`.
-fn :: operand reads (KeyMap Int [LetterReads]) NExpr => [LetterReads]
+fn :: operand reads (KeyMap Int [LetterReads]) (NExpr Int) => [LetterReads]
       operand reads lr v =  key map group lr (nx_id v)
 
 -- How a write takes its value. A value at letters written at letters is a tensor whose axes are its
 -- own letters, in their order, which need not be those of the write (`a_ij = b_ji`): the write joins
 -- its element only, and its sizes are joined by letter (`write sized`). Any other value is joined
 -- whole.
-fn :: write access (KeyMap Int [LetterReads]) [NAxis] NExpr => Access
+fn :: write access (KeyMap Int [LetterReads]) [NAxis Int] (NExpr Int) => Access
       write access lr axes v =  (letters of axes axes [], operand reads lr v) ->
         | (Some _, (_:_)) => AccessLettered (At (nx_id v) 0)
         | otherwise => AccessWrite (At (nx_id v) 0)
@@ -549,13 +565,13 @@ fn :: write access (KeyMap Int [LetterReads]) [NAxis] NExpr => Access
 -- A write at letters of a value at letters: the tensor written and the value have the sizes of their
 -- letters as the operands of one operation; the write gives unit, so no type is given sizes. The
 -- tensor is the part written: a written subscript keeps no range (`place fault` refuses one).
-fn :: write sized (KeyMap Int [LetterReads]) NExpr NExpr [NAxis] NExpr => [Constraint]
+fn :: write sized (KeyMap Int [LetterReads]) (NExpr Int) (NExpr Int) [NAxis Int] (NExpr Int) => [Constraint]
       write sized lr n t axes v =  (letters of axes axes [], operand reads lr v) ->
         | (Some ls, (o:rest)) => [OnLetters (At (nx_id n) 0) False ([(LettersAt ls (node type t))] :: (o:rest)) (TTuple [])]
         | otherwise => []
 
 -- The letter of each axis of a read, when every axis is kept by one.
-fn :: letters of axes [NAxis] [Int] => Maybe [Int]
+fn :: letters of axes [NAxis Int] [Int] => Maybe [Int]
       letters of axes [] [] =  Nothing
       letters of axes [] acc =  Some (list reverse acc)
       letters of axes ((AxisKept (RunsAs k) _):rest) acc =  letters of axes rest ([k] :: acc)
@@ -566,7 +582,7 @@ fn :: letters of axes [NAxis] [Int] => Maybe [Int]
       letters of axes ((AxisNamed _ _):_) _ =  Nothing
 
 -- The whole tensor the collection of a map is read from: the tensor of a subscript that names each letter once, else itself.
-fn :: whole of NExpr => Type
+fn :: whole of (NExpr Int) => Type
       whole of e =  (nx_is e) ->
         | NRead t axes and not (kept again axes) => node type t
         | otherwise => node type e
@@ -575,23 +591,27 @@ fn :: whole of NExpr => Type
 -- group: `listed groups`) has as many elements as the list: its size is the one fact of the type
 -- that the node holds and the row does not. The element is the unknown of
 -- slot 1 of the call, a slot no candidate of a call takes.
-fn :: picked size Known NExpr Callee [NExpr] => [Constraint]
+fn :: picked size Known (NExpr Int) Callee [NExpr Int] => [Constraint]
       picked size kn n (CallOne f) args =  (kn_sized_by kn) fold (acc pk => acc :: (picked by kn n f args pk)) []
       picked size _ _ (CallAmong _) _ =  []
 
-fn :: picked by Known NExpr Sym [NExpr] (Sym, Int) => [Constraint]
+fn :: picked by Known (NExpr Int) Sym [NExpr Int] (Sym, Int) => [Constraint]
       picked by kn n f args (g, i) =
         | f == g => (list drop args i) map (x => nx_is x) -> picked from kn n
         | otherwise => []
 
-fn :: picked from [NKind] Known NExpr => [Constraint]
-      picked from ((NList (e:es)):_) kn n =  [Eq (At (nx_id n) 0) (node type n) (TTensor (kn_tensor kn) (TMeta (Within (nx_id n) 1 0)) (Ranked [DimSize (list len (e:es))])) AsSize]
+fn :: picked from [NKind Int] Known (NExpr Int) => [Constraint]
+      picked from ((NList (e:es)):_) kn n =
+        sized = Ranked [DimSize (list len (e:es))]
+        [Eq (At (nx_id n) 0) (node type n) (TTensor (kn_tensor kn) (TMeta (Within (nx_id n) 1 0)) sized) AsSize]
       picked from _ _ _ =  []
 
 -- A group seen at another width (`regroups of`) keeps the bytes of the group it takes: the
 -- size of the group it gives is said once that of its argument is known (`Regroup`).
-fn :: regrouped size Known NExpr Callee [NExpr] => [Constraint]
-      regrouped size kn n (CallOne f) (x:[]) =  ((kn_regroups kn) filter (sw => (first of pair sw) == f)) map (sw => Regroup (At (nx_id n) 0) (node type x) (second of pair sw) (node type n))
+fn :: regrouped size Known (NExpr Int) Callee [NExpr Int] => [Constraint]
+      regrouped size kn n (CallOne f) (x:[]) =
+        own = (kn_regroups kn) filter (sw => (first of pair sw) == f)
+        own map (sw => Regroup (At (nx_id n) 0) (node type x) (second of pair sw) (node type n))
       regrouped size _ _ _ _ =  []
 
 fn :: field syms FieldRef => [Sym]
@@ -601,13 +621,13 @@ fn :: field syms FieldRef => [Sym]
 -- The patterns of each way to take an arm, side by side, each of the type of its scrutinee, the
 -- scrutinees taken again for each way; one pattern over several scrutinees is of the tuple of them (the binding of a
 -- sequence, `(s)`); a condition is wanted as `Bool` above.
-fn :: way equations Int [NExpr] [[NPat]] [(Int, NPat)] [Constraint] => [Constraint]
+fn :: way equations Int [NExpr Int] [[NPat]] [(Int, NPat)] [Constraint] => [Constraint]
       way equations _ _ [] _ acc =  list reverse acc
       way equations n es (ps:ways) tops acc =
         k = list len ps
         way equations n es ways (list drop tops k) (pair arm n (arm scrutinees es k) (list take tops k) acc)
 
-fn :: arm scrutinees [NExpr] Int => [Type]
+fn :: arm scrutinees [NExpr Int] Int => [Type]
       arm scrutinees es k =
         | k == 1 and (list len es) > 1 => [TTuple (es map (e => node type e))]
         | otherwise => es map (e => node type e)
@@ -617,18 +637,21 @@ fn :: pair arm Int [Type] [(Int, NPat)] [Constraint] => [Constraint]
       pair arm _ _ _ acc =  acc
 
 -- The pattern of each `||` line is of the type of its value.
-fn :: pair binds Int [NBind] [(Int, NPat)] [Constraint] => [Constraint]
+fn :: pair binds Int [NBind Int] [(Int, NPat)] [Constraint] => [Constraint]
       pair binds n (b:bs) (t:ts) acc =  pair binds n bs ts ([Eq (numbered place n t) (numbered type n t) (node type (nbind_value b)) AsBound] :: acc)
       pair binds _ _ _ acc =  list reverse acc
 
 -- Each field changed is one of the fields its name may be, of the record's type; the choice is at
 -- place j of the node, unknown 0, for field j counted from 1.
-fn :: update equations Int Type [NField] Int [Constraint] => [Constraint]
+fn :: update equations Int Type [NField Int] Int [Constraint] => [Constraint]
       update equations _ _ [] _ acc =  list reverse acc
-      update equations n r (f:fs) j acc =  update equations n r fs (j + 1) ([HasField (Within n j 0) (field syms (nfield_ref f)) r (node type (nfield_value f)) (Some (At (nx_id (nfield_value f)) 0))] :: acc)
+      update equations n r (f:fs) j acc =
+        v = nfield_value f
+        one = HasField (Within n j 0) (field syms (nfield_ref f)) r (node type v) (Some (At (nx_id v) 0))
+        update equations n r fs (j + 1) ([one] :: acc)
 
 -- The elements of a list are of one type, unknown 0 of the node.
-fn :: list equations Known NExpr [NExpr] => [Constraint]
+fn :: list equations Known (NExpr Int) [NExpr Int] => [Constraint]
       list equations kn n es =
         el = TMeta (Within (nx_id n) 0 0)
         [Eq (At (nx_id n) 0) (node type n) (TCon (kn_list kn) [el]) AsResult, Meet (At (nx_id n) 0) el (es map (e => (At (nx_id e) 0, node type e))) AsElement]
@@ -637,13 +660,13 @@ fn :: list equations Known NExpr [NExpr] => [Constraint]
 -- unknown size for each of a list, unknown j of the node for the j-th, from 1) and elements of
 -- unknown type, unknown 0; what the read gives is decided by the types of its indices (`Read`).
 -- `t_` keeps every axis: the value is the tensor. A write is a read whose value is the one written.
-fn :: read equations Known NExpr NExpr [NAxis] Type => [Constraint]
+fn :: read equations Known (NExpr Int) (NExpr Int) [NAxis Int] Type => [Constraint]
       read equations kn n t axes me =  access equations kn n t axes me AccessRead
 
-fn :: write equations Known NExpr NExpr [NAxis] Type Access => [Constraint]
+fn :: write equations Known (NExpr Int) (NExpr Int) [NAxis Int] Type Access => [Constraint]
       write equations kn n t axes v acc =  access equations kn n t axes v acc
 
-fn :: access equations Known NExpr NExpr [NAxis] Type Access => [Constraint]
+fn :: access equations Known (NExpr Int) (NExpr Int) [NAxis Int] Type Access => [Constraint]
       access equations _ n t [] me _ =  [Eq (At (nx_id n) 0) me (node type t) AsIndex]
       access equations kn n t axes me acc =
         el = TMeta (Within (nx_id n) 0 0)
@@ -656,19 +679,19 @@ fn :: axis dims Int [A] Int [Dim] => [Dim]
 
 -- The size of an axis of a tensor made: the number written, else a size known when the program
 -- runs, which no type joined to it makes known.
-fn :: size made NExpr => Dim
+fn :: size made (NExpr Int) => Dim
       size made z =  (nx_is z) ->
         | NLit (LitInt k) => DimSize k
         | otherwise => DimRun
 
 -- What each axis of a read or a write is taken at, in their order. One kept by a letter that stands before goes along with the axis kept first by it.
-fn :: indices of [NAxis] => [Index]
+fn :: indices of [NAxis Int] => [Index]
       indices of axes =
         got, _ = (with places axes) fold (acc ja => index joined acc ja) ([], MapEmpty)
         list reverse got
 
 -- The indices so far, the last first, and the place of the axis each letter kept first, with one axis more.
-fn :: index joined ([Index], KeyMap Int Int) (Int, NAxis) => [Index] (KeyMap Int Int)
+fn :: index joined ([Index], KeyMap Int Int) (Int, (NAxis Int)) => [Index] (KeyMap Int Int)
       index joined (got, places) (j, a) =
         l = kept letter a
         before = l ->
@@ -680,7 +703,7 @@ fn :: index joined ([Index], KeyMap Int Int) (Int, NAxis) => [Index] (KeyMap Int
           | (Nothing, Nothing) => ([index of axis a] :: got, places)
 
 -- What one axis is taken at.
-fn :: index of axis NAxis => Index
+fn :: index of axis (NAxis Int) => Index
       index of axis a =  a ->
         | AxisAt e => IndexAt (node type e)
         | AxisNamed _ e => IndexAt (node type e)
@@ -694,14 +717,14 @@ fn :: index again Int Index => Index
         | otherwise => i
 
 -- The letter an axis is kept by.
-fn :: kept letter NAxis => Maybe Int
+fn :: kept letter (NAxis Int) => Maybe Int
       kept letter a =  a ->
         | AxisKept (RunsAs k) _ => Some k
         | AxisKept (Indexed lt) _ => Some (lt_letter lt)
         | otherwise => Nothing
 
 -- Whether a letter keeps two axes of a read or a write.
-fn :: kept again [NAxis] => Bool
+fn :: kept again [NAxis Int] => Bool
       kept again axes =
         ls = flat (axes map (a => maybe list (kept letter a)))
         list len (numbers once ls) < list len ls
@@ -709,29 +732,34 @@ fn :: kept again [NAxis] => Bool
 -- The size of the axis a range keeps (FR-COMP-010 point 2: `a..b` is that axis from a to b, b not
 -- read): b - a when both ends are numbers written, else a size known when the program runs. Never
 -- the size of the axis it reads: the part a range gives has its own.
-fn :: range size NRange => Dim
+fn :: range size (NRange Int) => Dim
       range size r =  (nx_is (range_from r), nx_is (range_to r)) ->
         | (NLit (LitInt a), NLit (LitInt b)) and b >= a => DimSize (b - a)
         | otherwise => DimRun
 
 -- The ends of a range are numbers.
-fn :: range equations Known [NAxis] => [Constraint]
+fn :: range equations Known [NAxis Int] => [Constraint]
       range equations kn axes =  axes fold (acc a => acc :: (range equation kn a)) []
 
-fn :: range equation Known NAxis => [Constraint]
-      range equation kn (AxisKept _ (Some r)) =  [Eq (At (nx_id (range_from r)) 0) (node type (range_from r)) (kn_int kn) AsIndex, Eq (At (nx_id (range_to r)) 0) (node type (range_to r)) (kn_int kn) AsIndex]
+fn :: range equation Known (NAxis Int) => [Constraint]
+      range equation kn (AxisKept _ (Some r)) =
+        [range_from r, range_to r] map (e => Eq (At (nx_id e) 0) (node type e) (kn_int kn) AsIndex)
       range equation _ (AxisKept _ Nothing) =  []
       range equation _ (AxisAt _) =  []
       range equation _ (AxisNamed _ _) =  []
 
 -- A tensor made: a literal of the sizes written, its parts its elements of one type; zeros or a
 -- value filling a tensor of the element type written, one unknown size for each size given.
-fn :: tensor equations NExpr TensorForm [NExpr] => [Constraint]
+fn :: tensor equations (NExpr Int) TensorForm [NExpr Int] => [Constraint]
       tensor equations n (TensorLiteral s sizes) parts =
         el = TMeta (Within (nx_id n) 0 0)
-        [Eq (At (nx_id n) 0) (node type n) (TTensor s el (Ranked (sizes map (z => DimSize z)))) AsResult, Meet (At (nx_id n) 0) el (parts map (e => (At (nx_id e) 0, node type e))) AsElement]
+        at = At (nx_id n) 0
+        whole = TTensor s el (Ranked (sizes map (z => DimSize z)))
+        [Eq at (node type n) whole AsResult, Meet at el (parts map (e => (At (nx_id e) 0, node type e))) AsElement]
       tensor equations n (TensorZeros s ty) parts =  [Eq (At (nx_id n) 0) (node type n) (TTensor s ty (shape of sizes (parts map (z => size made z)))) AsResult]
-      tensor equations n (TensorFilled s ty) (_:sizes) =  [Eq (At (nx_id n) 0) (node type n) (TTensor s ty (shape of sizes (sizes map (z => size made z)))) AsResult]
+      tensor equations n (TensorFilled s ty) (_:sizes) =
+        sized = shape of sizes (sizes map (z => size made z))
+        [Eq (At (nx_id n) 0) (node type n) (TTensor s ty sized) AsResult]
       tensor equations n (TensorFilled s ty) [] =  [Eq (At (nx_id n) 0) (node type n) (TTensor s ty AnyRank) AsResult]
 
 -- ── Pattern equations ──
@@ -741,7 +769,7 @@ fn :: tensor equations NExpr TensorForm [NExpr] => [Constraint]
 -- pattern takes a tensor of its elements of any number of dimensions, for it chooses by them when
 -- the program runs (FR-COMP-020: clauses by rank): a shape of its own, not found yet, which the type
 -- matched gives (its number is past those of its sizes); its sizes are numbers.
-fn :: node pat equations Known NExpr => [Constraint]
+fn :: node pat equations Known (NExpr Int) => [Constraint]
       node pat equations kn n =
         firsts, _ = names bound (all pats n)
         firsts fold (acc kf => acc :: (pat equations kn (nx_id n) (first of pair kf) (second of pair kf))) []
@@ -761,13 +789,14 @@ fn :: name counted ([((Int, NPat), Bool)], [((Int, NPat), Local)], KeyMap Int ()
 
 -- A name that several patterns joined by `or` give has one type (FR-COMP-038, several patterns for one
 -- result, point 4). These compare types the patterns themselves give (`solved`, front/check/compose).
-fn :: same name equations [NExpr] => [Constraint]
+fn :: same name equations [NExpr Int] => [Constraint]
       same name equations nodes =  nodes fold (acc n => acc :: (names again n)) []
 
-fn :: names again NExpr => [Constraint]
+fn :: names again (NExpr Int) => [Constraint]
       names again n =
         _, agains = names bound (all pats n)
-        agains map (kl => Eq (numbered place (nx_id n) (first of pair kl)) (numbered type (nx_id n) (first of pair kl)) (local type (second of pair kl)) AsSameName)
+        id = nx_id n
+        agains map ((k, l) => Eq (numbered place id k) (numbered type id k) (local type l) AsSameName)
 
 -- The local a pattern binds itself.
 fn :: n pat local NPat => Maybe Local
@@ -820,7 +849,9 @@ fn :: pat equations Known Int (Int, NPat) Bool => [Constraint]
           | PCons _ _ => cons equations kn p me (parts map (x => numbered type n x))
           | PEmpty => [Eq p me (TCon (kn_list kn) [TMeta (Within n k 0)]) AsPattern]
           | PAs l inner => (local equation p (local type l) (as type n k inner me) first) :: (parts map (x => Eq p me (numbered type n x) AsPattern))
-          | PTensor s ty ps => [Eq p me (TTensor s ty (RankMeta (Within n k (list len ps)))) AsPattern] :: (parts map (x => Eq p (numbered type n x) (kn_int kn) AsSize))
+          | PTensor s ty ps =>
+            whole = Eq p me (TTensor s ty (RankMeta (Within n k (list len ps)))) AsPattern
+            [whole] :: (parts map (x => Eq p (numbered type n x) (kn_int kn) AsSize))
           | PError _ => [Eq p me TError AsPattern] :: (parts map (x => Eq p (numbered type n x) TError AsPattern))
 
 -- What the first pattern that binds a local says of its type.
@@ -836,7 +867,7 @@ fn :: cons equations Known Meta Type [Type] => [Constraint]
 -- Each place of a node and of its patterns, with the span written there, for the diagnostics, and its
 -- type, which must be known at the end (`free at`). A place a node asks for has the span of the
 -- node (`said at`).
-fn :: node sites NExpr (MetaMap Site) => MetaMap Site
+fn :: node sites (NExpr Int) (MetaMap Site) => MetaMap Site
       node sites n mm =  (all pats n) fold (acc kp => pat site (nx_id n) acc kp) (meta put mm (At (nx_id n) 0) (Site (nx_at n) (node type n)))
 
 fn :: pat site Int (MetaMap Site) (Int, NPat) => MetaMap Site
@@ -847,7 +878,7 @@ fn :: contraction called Rows Callee => Bool
       contraction called r c =  list any (callee candidates c) (s => is contraction r s)
 
 -- The letters written for the variables of the function's signature, by number, for what is said.
-fn :: signed letters Known NFn => KeyMap Int String
+fn :: signed letters Known (NFn Int) => KeyMap Int String
       signed letters kn f =  (key map find (signed_rows (kn_signed kn)) (sym number (nfn_sym f))) ->
         | Some sgn => (key map pairs (sign_vars sgn)) fold (acc kv => letter put acc kv) MapEmpty
         | Nothing => MapEmpty
@@ -857,9 +888,11 @@ fn :: letter put (KeyMap Int String) (String, Int) => KeyMap Int String
 
 -- A name of two meanings waits on the type of its local, and holds the constraints of each meaning
 -- until it is known (FR-COMP-031 point 16; ASSUMPTIONS A158).
-fn :: node equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) (NExpr, Want) => [Constraint]
+fn :: node equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) ((NExpr Int), Want) => [Constraint]
       node equations kn al lr (n, w) =  (nx_is n) ->
-        | NByType h ls x y => [OnTensor (At (nx_id n) 0) (ls map (l => local type l)) (ForkName h (node type n) (meaning held kn al lr n x w) (meaning held kn al lr n y w))]
+        | NByType h ls x y =>
+          form = ForkName h (node type n) (meaning held kn al lr n x w) (meaning held kn al lr n y w)
+          [OnTensor (At (nx_id n) 0) (ls map (l => local type l)) form]
         | otherwise =>
           || value equations n w -> flows
           || kind equations kn al lr n -> rules
@@ -867,32 +900,36 @@ fn :: node equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) (NExp
           flows :: rules :: shapes
 
 -- One meaning of a name, held: its constraints, the places of its nodes, what reading it said.
-fn :: meaning held Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) NExpr Meaning Want => Meant
-      meaning held kn al lr named m w =  Meant (meaning equations kn al lr named (mg_node m) w) (meta pairs ((spanned nodes (mg_node m)) fold (acc x => node sites x acc) no metas)) (mg_said m)
+fn :: meaning held Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) (NExpr Int) (Meaning Int) Want => Meant
+      meaning held kn al lr named m w =
+        sites = (spanned nodes (mg_node m)) fold (acc x => node sites x acc) no metas
+        Meant (meaning equations kn al lr named (mg_node m) w) (meta pairs sites) (mg_said m)
 
 -- The nodes whose places are known at once: every node but those of a meaning of a name, whose
 -- places are known when that meaning is kept.
-fn :: spanned nodes NExpr => [NExpr]
+fn :: spanned nodes (NExpr Int) => [NExpr Int]
       spanned nodes e =  gathered [e] (x => spanned kids x) (x => [x])
 
 -- The nodes under a node whose places are known at once: none under a meaning of a name.
-fn :: spanned kids NExpr => [NExpr]
+fn :: spanned kids (NExpr Int) => [NExpr Int]
       spanned kids e =  (nx_is e) ->
         | NByType _ _ _ _ => []
         | otherwise => n kids e
 
 -- The constraints of one meaning of a name: the node is it, and what each of its nodes must hold.
-fn :: meaning equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) NExpr NExpr Want => [Constraint]
-      meaning equations kn al lr named x w =  [Eq (At (nx_id named) 0) (node type named) (node type x) AsBound] :: ((n hand down x w (m v => kid wants kn m v)) fold (acc mv => acc :: (node equations kn al lr mv)) [])
+fn :: meaning equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) (NExpr Int) (NExpr Int) Want => [Constraint]
+      meaning equations kn al lr named x w =
+        bound = Eq (At (nx_id named) 0) (node type named) (node type x) AsBound
+        [bound] :: ((n hand down x w (m v => kid wants kn m v)) fold (acc mv => acc :: (node equations kn al lr mv)) [])
 
 -- The places of every node and pattern, of every local, and of every variable of a type written
 -- alone in the signature, with their spans and their types.
-fn :: fn sites Known NFn => MetaMap Site
+fn :: fn sites Known (NFn Int) => MetaMap Site
       fn sites kn f =
         nodal = (spanned nodes (nfn_body f)) fold (acc x => node sites x acc) no metas
         locals = (int range 0 (nfn_locals f) []) fold (acc l => own site f acc (OfLocal (Local l))) nodal
         (body alone kn f) fold (acc k => own site f acc (OfAlone k)) locals
 
 -- A place with an unknown of its own and none written for it: it stands where the body does.
-fn :: own site NFn (MetaMap Site) Meta => MetaMap Site
+fn :: own site (NFn Int) (MetaMap Site) Meta => MetaMap Site
       own site f mm m =  meta put mm m (Site (nx_at (nfn_body f)) (TMeta m))

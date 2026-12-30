@@ -5,6 +5,7 @@ level: functional
 covers: [FR-VM-003]
 status: automated
 automated_in:
+  - tests/cases/net/a_text_with_a_zero_byte_names_no_host_and_no_option.ridgun
   - tests/cases/net/socket_builtins_give_up_their_buffers.ridgun
   - tests/cases/net/tcp_argument_errors_partial_reads_and_options.ridgun
   - tests/cases/net/tcp_errors_and_options.ridgun

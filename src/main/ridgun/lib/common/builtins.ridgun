@@ -188,7 +188,27 @@ type MapResult = IntoNew | WhereRead | FoldedFrom Int
 -- caller) is copied where the runtime library says it leaves, before the agent's next step (`pra
 -- crossed`, ADR-0041 decision 5): a copy at the call that takes it would come after that step may
 -- have begun, and would copy a second time what the library copied.
-type RowDoes = does_acts: Bool, does_stops: Bool, does_waits: Bool, does_crosses: Bool, does_message: Sent
+-- `does_shows`: it shows its operands, each given its text (docs/lang/spec.md, "What has a text"). `does_keeps`: it reads a value out of the
+-- place of a reply (its operand, `Reply R`), where that value stays; what it gives is one of its own in its mutable parts (ADR-0041), since whoever
+-- takes the reply again is given it as it came. `does_needs`: what it asks of the system that not every system has.
+type RowDoes =
+  does_acts: Bool
+  does_stops: Bool
+  does_waits: Bool
+  does_crosses: Bool
+  does_message: Sent
+  does_shows: Bool
+  does_keeps: Bool
+  does_needs: Maybe SystemPart
+  does_reaches: RowReach
+
+-- What a row reaches besides the value it gives, by which the order of two calls is seen or not: nothing; what is outside the program,
+-- which it reads (a file, the clock) or changes; the elements of a tensor it is given; or the agents of the program, to which it gives a
+-- message or from which it takes a reply. A question about an agent (whether it lives) reaches nothing.
+type RowReach = ReachesNothing | ReadsOutside | ChangesOutside | ChangesGiven | ChangesAgents
+
+-- A part of a system that a target may lack.
+type SystemPart = Sockets
 
 -- The operands of a call that go to another agent by value: none, the one at a place, every one.
 type Sent = SentNone | SentAt Int | SentAll
@@ -247,7 +267,8 @@ fn :: put types Builtin Int => [RowType]
 fn :: types put RowType Int => [RowType]
       types put (WFun ts _) j =
         beside = ((with places ts) filter (kt => (place index kt) != j and is written through (place item kt))) map (kt => place item kt)
-        flat (beside map (o => flat ((types within o) map (p => flat ((type of operand ts j) map (t => types shared p t))))))
+        met = (p => flat ((type of operand ts j) map (t => types shared p t)))
+        flat (beside map (o => flat ((types within o) map met)))
       types put _ _ =  []
 
 -- Whether a value of the type is written where it lies, so that a row may put another in it and give nothing back: a tensor, and what a value stands for
@@ -321,16 +342,35 @@ fn :: types within RowType => [RowType]
 -- stops (its entry reads its operands and makes its value, nothing else); one that acts; one that
 -- acts and may wait.
 fn :: computes => RowDoes
-      computes =  RowDoes False True False False SentNone
+      computes =  total with does_stops = True
 
 fn :: total => RowDoes
-      total =  RowDoes False False False False SentNone
+      total =  RowDoes False False False False SentNone False False Nothing ReachesNothing
 
 fn :: acts => RowDoes
-      acts =  RowDoes True True False False SentNone
+      acts =  computes with does_acts = True, does_reaches = ChangesOutside
+
+-- It asks what is outside the program and changes nothing there.
+fn :: looks => RowDoes
+      looks =  acts with does_reaches = ReadsOutside
+
+-- It acts on what the program gives it, or by the function it is given, whose acts are its own; by itself it reaches nothing outside.
+fn :: acts within => RowDoes
+      acts within =  acts with does_reaches = ReachesNothing
+
+-- It writes in a tensor it is given.
+fn :: fills => RowDoes
+      fills =  acts with does_reaches = ChangesGiven
 
 fn :: waits => RowDoes
-      waits =  RowDoes True True True False SentNone
+      waits =  acts with does_waits = True
+
+-- One that acts and hands every operand to another thread; one that waits, and gives another agent its first operand by value.
+fn :: hands over => RowDoes
+      hands over =  acts within with does_crosses = True
+
+fn :: gives message => RowDoes
+      gives message =  waits with does_crosses = True, does_message = SentAt 0, does_reaches = ChangesAgents
 
 -- The takes of a row that reads its n operands.
 fn :: borrows Int => [Take]
@@ -347,7 +387,9 @@ type RowSeen = SeenByAll | SeenByLibrary
 -- the operators on operands of one type. Of the library: threads, regions, what leaves an agent.
 fn :: registry parts => [(RowSeen, [Builtin])]
       registry parts =
-        open = builtin fn rows :: ((called operators) map (o => operator row o)) :: rest fn rows :: world op rows :: cpu instruction rows :: ((form rows) map (f => form row f)) :: typed rows
+        signs = (called operators) map (o => operator row o)
+        forms = (form rows) map (f => form row f)
+        open = builtin fn rows :: signs :: rest fn rows :: world op rows :: cpu instruction rows :: forms :: typed rows
         [(SeenByAll, open), (SeenByLibrary, thread fn rows :: region fn rows :: leaving rows)]
 
 -- Every row of the registry, in order: row k is the k-th (a symbol whose body is row k reads it here).
@@ -407,7 +449,9 @@ fn :: operands written RowType => [RowType]
 -- same type with each of the types of the language for the variable.
 fn :: types without variable RowType => [RowType]
       types without variable f =  f ->
-        | WFun ts r and list any ts (t => is row variable t) => (plain types) map (wt => WFun (ts map (t => given at t (second of pair wt))) (given at r (second of pair wt)))
+        | WFun ts r and list any ts (t => is row variable t) =>
+          filled = (w => WFun (ts map (t => given at t w)) (given at r w))
+          (plain types) map (wt => filled (second of pair wt))
         | WFun ts _ and list every ts (t => word of operand t != []) => [f]
         | otherwise => []
 
@@ -499,7 +543,7 @@ fn :: text fn rows => [Builtin]
         [Builtin "str_slice" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WString)] ByEntry computes] ::
         [Builtin "str_contains" (NameThen (borrows 2)) [(WFun [WString, WString] WBool)] ByEntry total] ::
         [Builtin "str_starts_with" (NameThen (borrows 2)) [(WFun [WString, WString] WBool)] ByEntry total] ::
-        [Builtin "str_concat" (NameThen [Reused, Borrowed]) [(WFun [WString, WString] WString)] ByEntry acts] ::
+        [Builtin "str_concat" (NameThen [Reused, Borrowed]) [(WFun [WString, WString] WString)] ByEntry acts within] ::
         [Builtin "int_to_str" (NameThen (borrows 1)) [(WFun [WInt] WString)] ByEntry total] ::
         [Builtin "str_to_int" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry computes] ::
         [Builtin "int_to_real" (NameThen (borrows 1)) [(WFun [WInt] WReal)] ByEntry total] ::
@@ -513,38 +557,46 @@ fn :: text fn rows => [Builtin]
 
 -- Tensors, bytes, sorting and hashes.
 fn :: tensor fn rows => [Builtin]
-      tensor fn rows =  [Builtin "tensor_from_list" (NameThen (borrows 1)) [(WFun [WList (WVar "A")] (WTensor (WVar "A") []))] MakesTensor computes] ::
-        [Builtin "sort_by_ints" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WList WInt] (WList (WVar "A")))] ByEntry computes] ::
-        [Builtin "sort_by_texts" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WList WString] (WList (WVar "A")))] ByEntry computes] ::
-        [Builtin "tensor_to_list" (NameThen (borrows 1)) [(WFun [WTensor (WVar "A") []] (WList (WVar "B")))] ByEntry computes] ::
-        [Builtin "tensor_sum" (NameThen (borrows 1)) (number reads) (Folds ReduceSum) computes] ::
-        [Builtin "tensor_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] u8 tensor ty), (WFun [WTensor (WNamed "U16" []) []] u8 tensor ty), (WFun [WTensor (WNamed "U32" []) []] u8 tensor ty)] ByEntry computes] ::
-        [Builtin "tensor_put_le16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WNamed "U16" []) []] WUnit)] (InBytes (BytesRow BytesWritten 2 LittleFirst)) acts] ::
-        [Builtin "tensor_put_le32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WNamed "U32" []) []] WUnit)] (InBytes (BytesRow BytesWritten 4 LittleFirst)) acts] ::
-        [Builtin "tensor_put_le64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WInt) []] WUnit)] (InBytes (BytesRow BytesWritten 8 LittleFirst)) acts] ::
-        [Builtin "tensor_put_be16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WNamed "U16" []) []] WUnit)] (InBytes (BytesRow BytesWritten 2 BigFirst)) acts] ::
-        [Builtin "tensor_put_be32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WNamed "U32" []) []] WUnit)] (InBytes (BytesRow BytesWritten 4 BigFirst)) acts] ::
-        [Builtin "tensor_put_be64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WTensor (WInt) []] WUnit)] (InBytes (BytesRow BytesWritten 8 BigFirst)) acts] ::
-        [Builtin "tensor_get_le16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WNamed "U16" []) []))] (InBytes (BytesRow BytesRead 2 LittleFirst)) computes] ::
-        [Builtin "tensor_get_le32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WNamed "U32" []) []))] (InBytes (BytesRow BytesRead 4 LittleFirst)) computes] ::
-        [Builtin "tensor_get_le64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WInt) []))] (InBytes (BytesRow BytesRead 8 LittleFirst)) computes] ::
-        [Builtin "tensor_get_be16" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WNamed "U16" []) []))] (InBytes (BytesRow BytesRead 2 BigFirst)) computes] ::
-        [Builtin "tensor_get_be32" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WNamed "U32" []) []))] (InBytes (BytesRow BytesRead 4 BigFirst)) computes] ::
-        [Builtin "tensor_get_be64" (NameThen (borrows 4)) [(WFun [u8 tensor ty, WInt, WInt, WInt] (WTensor (WInt) []))] (InBytes (BytesRow BytesRead 8 BigFirst)) computes] ::
-        [Builtin "tensor_u16_from_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] (WTensor (WNamed "U16" []) []))] ByEntry computes] ::
-        [Builtin "tensor_u32_from_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] (WTensor (WNamed "U32" []) []))] ByEntry computes] ::
-        [Builtin "tensor_interleave" (NameThen (borrows 1)) [(WFun [WList (WTensor (WVar "A") [])] (WTensor (WVar "A") []))] ByEntry computes] ::
-        [Builtin "tensor_min" (NameThen (borrows 1)) (number reads) (Folds ReduceMin) computes] ::
-        [Builtin "tensor_max" (NameThen (borrows 1)) (number reads) (Folds ReduceMax) computes] ::
-        [Builtin "crc32_range" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WInt, WInt, WInt] WInt)] ByEntry computes] ::
-        [Builtin "siphash13_range" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WOneOf [WString, u8 tensor ty], WInt, WInt] WInt)] ByEntry computes] ::
-        [Builtin "group_pick" (NameThen (borrows 2)) [(WFun [WTensor (WVar "A") [wildcard word], WList WInt] (WTensor (WVar "A") [wildcard word]))] (ByLanes RowPicked) computes] ::
-        [Builtin "group_pick_two" (NameThen (borrows 3)) [(WFun [WTensor (WVar "A") [wildcard word], WTensor (WVar "A") [wildcard word], WList WInt] (WTensor (WVar "A") [wildcard word]))] (ByLanes RowPicked) computes] ::
-        [Builtin "siphash13_range_low" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WOneOf [WString, u8 tensor ty], WInt, WInt] WInt)] ByEntry computes] ::
-        [Builtin "tensor_from_str" (NameThen (borrows 1)) [(WFun [WString] u8 tensor ty)] ByEntry computes] ::
-        [Builtin "tensor_u8_from_list" (NameThen (borrows 1)) [(WFun [WList WInt] u8 tensor ty)] ByEntry computes] ::
-        [Builtin "tensor_to_str" (NameThen (borrows 1)) [(WFun [u8 tensor ty] WString)] ByEntry computes] ::
-        (group widths map (wt => group as row wt)) :: (group widths map (wt => group made row wt))
+      tensor fn rows =
+        halves = WTensor (WNamed "U16" []) []
+        words = WTensor (WNamed "U32" []) []
+        longs = WTensor WInt []
+        read = WOneOf [WString, u8 tensor ty]
+        lanes = WTensor (WVar "A") [wildcard word]
+        put = (name ty n o => Builtin name (NameThen (borrows 4)) [WFun [u8 tensor ty, WInt, WInt, ty] WUnit] (InBytes (BytesRow BytesWritten n o)) fills)
+        got = (name ty n o => Builtin name (NameThen (borrows 4)) [WFun [u8 tensor ty, WInt, WInt, WInt] ty] (InBytes (BytesRow BytesRead n o)) computes)
+        [Builtin "tensor_from_list" (NameThen (borrows 1)) [(WFun [WList (WVar "A")] (WTensor (WVar "A") []))] MakesTensor computes] ::
+          [Builtin "sort_by_ints" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WList WInt] (WList (WVar "A")))] ByEntry computes] ::
+          [Builtin "sort_by_texts" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WList WString] (WList (WVar "A")))] ByEntry computes] ::
+          [Builtin "tensor_to_list" (NameThen (borrows 1)) [(WFun [WTensor (WVar "A") []] (WList (WVar "B")))] ByEntry computes] ::
+          [Builtin "tensor_sum" (NameThen (borrows 1)) (number reads) (Folds ReduceSum) computes] ::
+          [Builtin "tensor_bytes" (NameThen (borrows 1)) ([u8 tensor ty, halves, words] map (t => WFun [t] u8 tensor ty)) ByEntry computes] ::
+          [put "tensor_put_le16" halves 2 LittleFirst] ::
+          [put "tensor_put_le32" words 4 LittleFirst] ::
+          [put "tensor_put_le64" longs 8 LittleFirst] ::
+          [put "tensor_put_be16" halves 2 BigFirst] ::
+          [put "tensor_put_be32" words 4 BigFirst] ::
+          [put "tensor_put_be64" longs 8 BigFirst] ::
+          [got "tensor_get_le16" halves 2 LittleFirst] ::
+          [got "tensor_get_le32" words 4 LittleFirst] ::
+          [got "tensor_get_le64" longs 8 LittleFirst] ::
+          [got "tensor_get_be16" halves 2 BigFirst] ::
+          [got "tensor_get_be32" words 4 BigFirst] ::
+          [got "tensor_get_be64" longs 8 BigFirst] ::
+          [Builtin "tensor_u16_from_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] (WTensor (WNamed "U16" []) []))] ByEntry computes] ::
+          [Builtin "tensor_u32_from_bytes" (NameThen (borrows 1)) [(WFun [u8 tensor ty] (WTensor (WNamed "U32" []) []))] ByEntry computes] ::
+          [Builtin "tensor_interleave" (NameThen (borrows 1)) [(WFun [WList (WTensor (WVar "A") [])] (WTensor (WVar "A") []))] ByEntry computes] ::
+          [Builtin "tensor_min" (NameThen (borrows 1)) (number reads) (Folds ReduceMin) computes] ::
+          [Builtin "tensor_max" (NameThen (borrows 1)) (number reads) (Folds ReduceMax) computes] ::
+          [Builtin "crc32_range" (NameThen (borrows 4)) [(WFun [WOneOf [WString, u8 tensor ty], WInt, WInt, WInt] WInt)] ByEntry computes] ::
+          [Builtin "siphash13_range" (NameThen (borrows 4)) [(WFun [read, read, WInt, WInt] WInt)] ByEntry computes] ::
+          [Builtin "group_pick" (NameThen (borrows 2)) [(WFun [lanes, WList WInt] lanes)] (ByLanes RowPicked) computes] ::
+          [Builtin "group_pick_two" (NameThen (borrows 3)) [(WFun [lanes, lanes, WList WInt] lanes)] (ByLanes RowPicked) computes] ::
+          [Builtin "siphash13_range_low" (NameThen (borrows 4)) [(WFun [read, read, WInt, WInt] WInt)] ByEntry computes] ::
+          [Builtin "tensor_from_str" (NameThen (borrows 1)) [(WFun [WString] u8 tensor ty)] ByEntry computes] ::
+          [Builtin "tensor_u8_from_list" (NameThen (borrows 1)) [(WFun [WList WInt] u8 tensor ty)] ByEntry computes] ::
+          [Builtin "tensor_to_str" (NameThen (borrows 1)) [(WFun [u8 tensor ty] WString)] ByEntry computes] ::
+          (group widths map (wt => group as row wt)) :: (group widths map (wt => group made row wt))
 
 -- What a write of a file gives: `Ok ()`, or `Err` with the file, the number of the error and its text (FR-COMP-013 point 6).
 fn :: write ty => RowType
@@ -552,62 +604,68 @@ fn :: write ty => RowType
 
 -- Files, processes, the clock and the command line.
 fn :: system fn rows => [Builtin]
-      system fn rows =  [Builtin "read_file" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry acts] ::
-        [Builtin "load_rg_source" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry acts] ::
-        [Builtin "read_bytes" (NameThen (borrows 1)) [(WFun [WString] u8 tensor ty)] ByEntry acts] ::
-        [Builtin "write_bytes" (NameThen (borrows 2)) [(WFun [WString, WOneOf [u8 tensor ty, WList WInt]] write ty)] (library row [LibraryCall 2 (SuitsType 1 tensor type word) False ["prf", "write", "bytes"] Nothing False, LibraryCall 2 (SuitsType 1 list type word) False ["prf", "write", "list"] Nothing False]) acts] ::
-        [Builtin "write_file" (NameThen (borrows 2)) [(WFun [WString, WString] write ty)] (library row [LibraryCall 2 SuitsAny False ["prf", "write", "file"] Nothing False]) acts] ::
-        [Builtin "shell_exec" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry waits] ::
-        [Builtin "list_dir" (NameThen (borrows 1)) [(WFun [WString] (WList WString))] ByEntry acts] ::
-        [Builtin "file_lstat" (NameThen (borrows 1)) [(WFun [WString] (WTuple [WBool, WString, WInt, WInt, WInt, WString, WString, WInt, WString]))] ByEntry acts] ::
-        [Builtin "sys_mkdir" (NameThen (borrows 2)) [(WFun [WString, WInt] WInt)] ByEntry acts] ::
-        [Builtin "sys_chmod" (NameThen (borrows 2)) [(WFun [WString, WInt] WInt)] ByEntry acts] ::
-        [Builtin "sys_exec" (NameThen (borrows 3)) [(WFun [WString, WList WString, WList WString] WInt)] ByEntry waits] ::
-        [Builtin "sys_chdir" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry acts] ::
-        [Builtin "sys_getcwd" (NameThen (borrows 0)) [(WFun [] WString)] ByEntry acts] ::
-        [Builtin "sys_getenv" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry acts] ::
-        [Builtin "sys_hasenv" (NameThen (borrows 1)) [(WFun [WString] WBool)] ByEntry acts] ::
-        [Builtin "sys_setenv" (NameThen (borrows 2)) [(WFun [WString, WString] WInt)] ByEntry acts] ::
-        [Builtin "sys_exit" (NameThen (borrows 1)) [(WFun [WInt] WUnit)] ByEntry acts] ::
-        [Builtin "sys_getuid" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts] ::
-        [Builtin "sys_getgid" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts] ::
-        [Builtin "sys_getpid" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts] ::
-        [Builtin "sys_time_ms" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts] ::
-        [Builtin "sys_time_ns" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts] ::
-        [Builtin "sys_wall_time_ms" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts] ::
-        [Builtin "sys_read_into" (NameThen (borrows 4)) [(WFun [WInt, u8 tensor ty, WInt, WInt] WInt)] ByEntry acts] ::
-        [Builtin "sys_write_from" (NameThen (borrows 4)) [(WFun [WInt, u8 tensor ty, WInt, WInt] WInt)] ByEntry acts] ::
-        [Builtin "sys_deadline_ms" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts] ::
-        [Builtin "sys_remaining_ms" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts] ::
-        [Builtin "sys_sleep_ms" (NameThen (borrows 1)) [(WFun [WInt] WUnit)] ByEntry waits] ::
-        [Builtin "sys_open_mode" (NameThen (borrows 2)) [(WFun [WString, WString] WInt)] ByEntry acts] ::
-        [Builtin "sys_open" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WInt)] ByEntry acts] ::
-        [Builtin "sys_close" (NameThen (borrows 1)) [(WFun [WInt] WInt)] ByEntry acts] ::
-        [Builtin "sys_read_fd" (NameThen (borrows 2)) [(WFun [WInt, WInt] WString)] ByEntry waits] ::
-        [Builtin "sys_write_fd" (NameThen (borrows 2)) [(WFun [WInt, WString] WInt)] ByEntry waits] ::
-        [Builtin "sys_poll" (NameThen (borrows 3)) [(WFun [WInt, WInt, WInt] WInt)] ByEntry waits] ::
-        [Builtin "sys_terminate" (NameThen (borrows 2)) [(WFun [WInt, WBool] WInt)] ByEntry acts] ::
-        [Builtin "sys_kill" (NameThen (borrows 2)) [(WFun [WInt, WInt] WInt)] ByEntry acts] ::
-        [Builtin "sys_call" (NameThen (borrows 7)) [(WFun [WInt, WRest (WOneOf [WInt, u8 tensor ty])] WInt)] ByEntry waits] ::
-        [Builtin "sys_pipe" (NameThen (borrows 0)) [(WFun [] (WTuple [WInt, WInt]))] ByEntry waits] ::
-        [Builtin "sys_waitpid" (NameThen (borrows 2)) [(WFun [WInt, WInt] (WTuple [WInt, WInt]))] ByEntry waits] ::
-        [Builtin "sys_username" (NameThen (borrows 1)) [(WFun [WInt] WString)] ByEntry acts] ::
-        [Builtin "sys_user_groups" (NameThen (borrows 1)) [(WFun [WString] (WList WString))] ByEntry acts] ::
-        [Builtin "sys_lookup_uid_gid" (NameThen (borrows 1)) [(WFun [WString] (WTuple [WInt, WInt]))] ByEntry acts] ::
-        [Builtin "sys_setresgid" (NameThen (borrows 1)) [(WFun [WInt] WInt)] ByEntry acts] ::
-        [Builtin "sys_setgroups" (NameThen (borrows 1)) [(WFun [WList WInt] WInt)] ByEntry acts] ::
-        [Builtin "sys_setresuid" (NameThen (borrows 1)) [(WFun [WInt] WInt)] ByEntry acts] ::
-        [Builtin "sys_execve" (NameThen (borrows 3)) [(WFun [WString, WList WString, WList WString] WInt)] ByEntry acts] ::
-        [Builtin "remove_file" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry acts] ::
-        [Builtin "remove_dir" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry acts] ::
-        [Builtin "rename_path" (NameThen (borrows 2)) [(WFun [WString, WString] WInt)] ByEntry acts] ::
-        [Builtin "sys_read_pass" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry acts] ::
-        [Builtin "cli_args" (NameThen (borrows 0)) [(WFun [] (WList WString))] ByEntry acts]
+      system fn rows =
+        bytes = LibraryCall 2 (SuitsType 1 tensor type word) False ["prf", "write", "bytes"] Nothing False
+        items = LibraryCall 2 (SuitsType 1 list type word) False ["prf", "write", "list"] Nothing False
+        whole = LibraryCall 2 SuitsAny False ["prf", "write", "file"] Nothing False
+        status = WTuple [WBool, WString, WInt, WInt, WInt, WString, WString, WInt, WString]
+        [Builtin "read_file" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry looks] ::
+          [Builtin "load_rg_source" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry looks] ::
+          [Builtin "read_bytes" (NameThen (borrows 1)) [(WFun [WString] u8 tensor ty)] ByEntry looks] ::
+          [Builtin "write_bytes" (NameThen (borrows 2)) [(WFun [WString, WOneOf [u8 tensor ty, WList WInt]] write ty)] (library row [bytes, items]) acts] ::
+          [Builtin "write_file" (NameThen (borrows 2)) [(WFun [WString, WString] write ty)] (library row [whole]) acts] ::
+          [Builtin "shell_exec" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry waits] ::
+          [Builtin "list_dir" (NameThen (borrows 1)) [(WFun [WString] (WList WString))] ByEntry looks] ::
+          [Builtin "file_lstat" (NameThen (borrows 1)) [(WFun [WString] status)] ByEntry looks] ::
+          [Builtin "sys_mkdir" (NameThen (borrows 2)) [(WFun [WString, WInt] WInt)] ByEntry acts] ::
+          [Builtin "sys_chmod" (NameThen (borrows 2)) [(WFun [WString, WInt] WInt)] ByEntry acts] ::
+          [Builtin "sys_exec" (NameThen (borrows 3)) [(WFun [WString, WList WString, WList WString] WInt)] ByEntry waits] ::
+          [Builtin "sys_chdir" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry acts] ::
+          [Builtin "sys_getcwd" (NameThen (borrows 0)) [(WFun [] WString)] ByEntry looks] ::
+          [Builtin "sys_getenv" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry looks] ::
+          [Builtin "sys_hasenv" (NameThen (borrows 1)) [(WFun [WString] WBool)] ByEntry looks] ::
+          [Builtin "sys_setenv" (NameThen (borrows 2)) [(WFun [WString, WString] WInt)] ByEntry acts] ::
+          [Builtin "sys_exit" (NameThen (borrows 1)) [(WFun [WInt] WUnit)] ByEntry acts] ::
+          [Builtin "sys_getuid" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry looks] ::
+          [Builtin "sys_getgid" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry looks] ::
+          [Builtin "sys_getpid" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry looks] ::
+          [Builtin "sys_time_ms" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry looks] ::
+          [Builtin "sys_time_ns" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry looks] ::
+          [Builtin "sys_wall_time_ms" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry looks] ::
+          [Builtin "sys_read_into" (NameThen (borrows 4)) [(WFun [WInt, u8 tensor ty, WInt, WInt] WInt)] ByEntry acts] ::
+          [Builtin "sys_write_from" (NameThen (borrows 4)) [(WFun [WInt, u8 tensor ty, WInt, WInt] WInt)] ByEntry acts] ::
+          [Builtin "sys_deadline_ms" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry looks] ::
+          [Builtin "sys_remaining_ms" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry looks] ::
+          [Builtin "sys_sleep_ms" (NameThen (borrows 1)) [(WFun [WInt] WUnit)] ByEntry (waits with does_reaches = ReadsOutside)] ::
+          [Builtin "sys_open_mode" (NameThen (borrows 2)) [(WFun [WString, WString] WInt)] ByEntry acts] ::
+          [Builtin "sys_open" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WInt)] ByEntry acts] ::
+          [Builtin "sys_close" (NameThen (borrows 1)) [(WFun [WInt] WInt)] ByEntry acts] ::
+          [Builtin "sys_read_fd" (NameThen (borrows 2)) [(WFun [WInt, WInt] WString)] ByEntry waits] ::
+          [Builtin "sys_write_fd" (NameThen (borrows 2)) [(WFun [WInt, WString] WInt)] ByEntry waits] ::
+          [Builtin "sys_poll" (NameThen (borrows 3)) [(WFun [WInt, WInt, WInt] WInt)] ByEntry waits] ::
+          [Builtin "sys_terminate" (NameThen (borrows 2)) [(WFun [WInt, WBool] WInt)] ByEntry acts] ::
+          [Builtin "sys_kill" (NameThen (borrows 2)) [(WFun [WInt, WInt] WInt)] ByEntry acts] ::
+          [Builtin "sys_call" (NameThen (borrows 7)) [(WFun [WInt, WRest (WOneOf [WInt, u8 tensor ty])] WInt)] ByEntry waits] ::
+          [Builtin "sys_pipe" (NameThen (borrows 0)) [(WFun [] (WTuple [WInt, WInt]))] ByEntry waits] ::
+          [Builtin "sys_waitpid" (NameThen (borrows 2)) [(WFun [WInt, WInt] (WTuple [WInt, WInt]))] ByEntry waits] ::
+          [Builtin "sys_username" (NameThen (borrows 1)) [(WFun [WInt] WString)] ByEntry looks] ::
+          [Builtin "sys_user_groups" (NameThen (borrows 1)) [(WFun [WString] (WList WString))] ByEntry looks] ::
+          [Builtin "sys_lookup_uid_gid" (NameThen (borrows 1)) [(WFun [WString] (WTuple [WInt, WInt]))] ByEntry looks] ::
+          [Builtin "sys_setresgid" (NameThen (borrows 1)) [(WFun [WInt] WInt)] ByEntry acts] ::
+          [Builtin "sys_setgroups" (NameThen (borrows 1)) [(WFun [WList WInt] WInt)] ByEntry acts] ::
+          [Builtin "sys_setresuid" (NameThen (borrows 1)) [(WFun [WInt] WInt)] ByEntry acts] ::
+          [Builtin "sys_execve" (NameThen (borrows 3)) [(WFun [WString, WList WString, WList WString] WInt)] ByEntry acts] ::
+          [Builtin "remove_file" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry acts] ::
+          [Builtin "remove_dir" (NameThen (borrows 1)) [(WFun [WString] WInt)] ByEntry acts] ::
+          [Builtin "rename_path" (NameThen (borrows 2)) [(WFun [WString, WString] WInt)] ByEntry acts] ::
+          [Builtin "sys_read_pass" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry acts] ::
+          [Builtin "cli_args" (NameThen (borrows 0)) [(WFun [] (WList WString))] ByEntry looks]
 
 -- What the program is built for: the system and the processor. They read nothing of the world when
 -- the program runs; the target answers them (01 S2 counts the system rows, not these).
 fn :: target fn rows => [Builtin]
-      target fn rows =  [Builtin "sys_os" (NameThen (borrows 0)) [(WFun [] (WNamed "SysOs" []))] ByEntry acts, Builtin "sys_arch" (NameThen (borrows 0)) [(WFun [] (WNamed "SysArch" []))] ByEntry acts]
+      target fn rows =  [Builtin "sys_os" (NameThen (borrows 0)) [(WFun [] (WNamed "SysOs" []))] ByEntry looks] ::
+        [Builtin "sys_arch" (NameThen (borrows 0)) [(WFun [] (WNamed "SysArch" []))] ByEntry looks]
 
 -- The functions of the registry whose last parameter takes the rest (`T...`, one or more operands):
 -- their words, then a hole for each operand before it (docs/lang/spec.md: `fn :: echo String... => ()`;
@@ -617,20 +675,26 @@ fn :: target fn rows => [Builtin]
 -- a map whose function gives a tensor: the axes gone along of the region, then those of the results,
 -- each of the sizes of the first (its entry stops at another), once for the map.
 fn :: region fn rows => [Builtin]
-      region fn rows =  [Builtin "region_places" (NameThen (borrows 1)) [(WFun [region ty] WInt)] (OnRegion RegionPlaces) total] ::
-        [Builtin "region_read_at" (NameThen (borrows 2)) [(WFun [region ty, WInt] (WVar "A"))] (OnRegion RegionRead) computes] ::
-        [Builtin "region_written_at" (NameThen (borrows 3)) [(WFun [region ty, WInt, WVar "A"] WUnit)] (OnRegion RegionWritten) acts] ::
-        [Builtin "region_part_at" (NameThen (borrows 2)) [(WFun [region ty, WInt] (WTensor (WVar "A") []))] (OnRegion RegionPartRead) computes] ::
-        [Builtin "region_part_written_at" (NameThen (borrows 3)) [(WFun [region ty, WInt, WTensor (WVar "A") []] WUnit)] (OnRegion RegionPartWritten) acts] ::
-        [Builtin "region_tensor" (NameThen (borrows 1)) [(WFun [region ty] (WTensor (WVar "A") []))] (OnRegion RegionTensor) total] ::
-        [Builtin "region_stacked" (NameThen (borrows 2)) [(WFun [region ty, WList (WTensor (WVar "B") [])] (WTensor (WVar "B") []))] (OnRegion RegionStacked) computes]
+      region fn rows =
+        part = WTensor (WVar "B") []
+        [Builtin "region_places" (NameThen (borrows 1)) [(WFun [region ty] WInt)] (OnRegion RegionPlaces) total] ::
+          [Builtin "region_read_at" (NameThen (borrows 2)) [(WFun [region ty, WInt] (WVar "A"))] (OnRegion RegionRead) computes] ::
+          [Builtin "region_written_at" (NameThen (borrows 3)) [(WFun [region ty, WInt, WVar "A"] WUnit)] (OnRegion RegionWritten) acts] ::
+          [Builtin "region_part_at" (NameThen (borrows 2)) [(WFun [region ty, WInt] (WTensor (WVar "A") []))] (OnRegion RegionPartRead) computes] ::
+          [Builtin "region_part_written_at" (NameThen (borrows 3)) [(WFun [region ty, WInt, WTensor (WVar "A") []] WUnit)] (OnRegion RegionPartWritten) acts] ::
+          [Builtin "region_tensor" (NameThen (borrows 1)) [(WFun [region ty] (WTensor (WVar "A") []))] (OnRegion RegionTensor) total] ::
+          [Builtin "region_stacked" (NameThen (borrows 2)) [(WFun [region ty, WList part] part)] (OnRegion RegionStacked) computes]
 
 -- The type of a region of a tensor of elements `A`.
 fn :: region ty => RowType
       region ty =  WNamed "Region" [WVar "A"]
 
 fn :: rest fn rows => [Builtin]
-      rest fn rows =  [Builtin "echo" (Pieces [PieceWord "echo", PieceRest]) [(WFun [WRest (WVar "A")] WUnit)] ByEntry acts, Builtin "ask" (Pieces [PieceWord "ask", PieceOperand Borrowed, PieceRest]) [(WFun [agent ty (WVar "M") (WVar "R") (WVar "S"), WRest (WVar "M")] (WVar "R"))] (library row [LibraryCall 2 SuitsAny True ["pra", "ask"] Nothing True]) waits]
+      rest fn rows =
+        asked = agent ty (WVar "M") (WVar "R") (WVar "S")
+        call = LibraryCall 2 SuitsAny True ["pra", "ask"] Nothing True
+        [Builtin "echo" (Pieces [PieceWord "echo", PieceRest]) [(WFun [WRest (WVar "A")] WUnit)] ByEntry (acts with does_shows = True)] ::
+          [Builtin "ask" (Pieces [PieceWord "ask", PieceOperand Borrowed, PieceRest]) [(WFun [asked, WRest (WVar "M")] (WVar "R"))] (library row [call]) (waits with does_reaches = ChangesAgents)]
 
 -- The operators of the grammar that act on the world: `out` writes its text and gives it (docs/lang/spec.md: `op :: String out =>
 -- String`), the template `_ out`, so a declared name that ends with `out` is the longer.
@@ -643,63 +707,83 @@ fn :: world statements => [String]
 
 -- The network.
 fn :: net fn rows => [Builtin]
-      net fn rows =  [Builtin "net_connect" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WInt)] ByEntry waits] ::
-        [Builtin "net_listen" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WInt)] ByEntry acts] ::
-        [Builtin "net_accept" (NameThen (borrows 2)) [(WFun [WInt, WInt] WInt)] ByEntry waits] ::
-        [Builtin "net_send" (NameThen (borrows 3)) [(WFun [WInt, WOneOf [WString, u8 tensor ty], WInt] WInt)] ByEntry waits] ::
-        [Builtin "net_recv_into" (NameThen (borrows 5)) [(WFun [WInt, u8 tensor ty, WInt, WInt, WInt] WInt)] ByEntry waits] ::
-        [Builtin "net_recv" (NameThen (borrows 3)) [(WFun [WInt, WInt, WInt] WString)] ByEntry waits] ::
-        [Builtin "net_shutdown" (NameThen (borrows 2)) [(WFun [WInt, WInt] WInt)] ByEntry acts] ::
-        [Builtin "net_option" (NameThen (borrows 3)) [(WFun [WInt, WString, WInt] WInt)] ByEntry acts] ::
-        [Builtin "net_local_port" (NameThen (borrows 1)) [(WFun [WInt] WInt)] ByEntry acts] ::
-        [Builtin "net_peer_ip" (NameThen (borrows 1)) [(WFun [WInt] WString)] ByEntry acts] ::
-        [Builtin "net_resolve" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry acts]
+      net fn rows =
+        does = acts with does_needs = Some Sockets
+        pauses = waits with does_needs = Some Sockets
+        [Builtin "net_connect" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WInt)] ByEntry pauses] ::
+          [Builtin "net_listen" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WInt)] ByEntry does] ::
+          [Builtin "net_accept" (NameThen (borrows 2)) [(WFun [WInt, WInt] WInt)] ByEntry pauses] ::
+          [Builtin "net_send" (NameThen (borrows 3)) [(WFun [WInt, WOneOf [WString, u8 tensor ty], WInt] WInt)] ByEntry pauses] ::
+          [Builtin "net_recv_into" (NameThen (borrows 5)) [(WFun [WInt, u8 tensor ty, WInt, WInt, WInt] WInt)] ByEntry pauses] ::
+          [Builtin "net_recv" (NameThen (borrows 3)) [(WFun [WInt, WInt, WInt] WString)] ByEntry pauses] ::
+          [Builtin "net_shutdown" (NameThen (borrows 2)) [(WFun [WInt, WInt] WInt)] ByEntry does] ::
+          [Builtin "net_option" (NameThen (borrows 3)) [(WFun [WInt, WString, WInt] WInt)] ByEntry does] ::
+          [Builtin "net_local_port" (NameThen (borrows 1)) [(WFun [WInt] WInt)] ByEntry does] ::
+          [Builtin "net_peer_ip" (NameThen (borrows 1)) [(WFun [WInt] WString)] ByEntry does] ::
+          [Builtin "net_resolve" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry does]
 
 -- Agents: their messages, their replies and their state.
 fn :: agent fn rows => [Builtin]
-      agent fn rows =  [Builtin "send_to" (Pieces [PieceWord "send", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] (reply ty (WVar "B"))), (WFun [WVar "A", any sink agent ty] WUnit)] (library row [LibraryCall 2 (SuitsType 1 "Agent") False ["pra", "sent"] (Some ["pra", "send"]) False, LibraryCall 2 (SuitsType 1 "SinkAgent") False ["pra", "send"] Nothing False]) (RowDoes True True True True (SentAt 0))] ::
-        [Builtin "ask_to" (Pieces [PieceWord "ask", PiecePacked, PieceWord "to", PieceOperand Borrowed]) [(WFun [WVar "A", any agent ty] (WVar "B"))] (library row [LibraryCall 2 SuitsAny False ["pra", "ask", "to"] Nothing True]) (RowDoes True True True True (SentAt 0))] ::
-        [Builtin "receive_from" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] (WVar "A"))] (library row [LibraryCall 1 SuitsAny False ["pra", "received"] Nothing True]) (RowDoes True True True False SentNone)] ::
-        [Builtin "try_receive_from" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] (make option type (WVar "A")))] ByEntry (RowDoes True True True False SentNone)] ::
-        [Builtin "receive_from_timeout" (NameThen (borrows 2)) [(WFun [reply ty (WVar "A"), WInt] (WNamed "Result" [WVar "A", WNamed "ReplyErr" []]))] ByEntry (RowDoes True True True False SentNone)] ::
-        [Builtin "stop" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 SuitsAny False ["pra", "stop"] Nothing False]) acts] ::
-        [Builtin "agent_alive" (NameThen (borrows 1)) [(WFun [any agent ty] WBool), (WFun [any sink agent ty] WBool)] (library row [LibraryCall 1 SuitsAny False ["pra", "alive"] Nothing False]) acts] ::
-        [Builtin "agent_dropped" (NameThen (borrows 1)) [(WFun [any agent ty] WInt), (WFun [any sink agent ty] WInt)] (library row [LibraryCall 1 SuitsAny False ["pra", "dropped"] Nothing False]) acts] ::
-        [Builtin "agent_flush" (NameThen (borrows 1)) [(WFun [any agent ty] WUnit), (WFun [any sink agent ty] WUnit)] (library row [LibraryCall 1 SuitsAny False ["pra", "settle"] Nothing False]) acts] ::
-        [Builtin "agent_state" (NameThen (borrows 1)) [(WFun [any agent ty] (WVar "S")), (WFun [any sink agent ty] (WVar "B"))] (library row [LibraryCall 1 SuitsAny False ["pra", "state"] Nothing False]) (RowDoes True True False False SentNone)]
+      agent fn rows =
+        either = (ty => [WFun [any agent ty] ty, WFun [any sink agent ty] ty])
+        called = (w => LibraryCall 1 SuitsAny False ["pra", w] Nothing False)
+        packed = (w => Pieces [PieceWord w, PiecePacked, PieceWord "to", PieceOperand Borrowed])
+        sent = LibraryCall 2 (SuitsType 1 "Agent") False ["pra", "sent"] (Some ["pra", "send"]) False
+        sunk = LibraryCall 2 (SuitsType 1 "SinkAgent") False ["pra", "send"] Nothing False
+        asked = LibraryCall 2 SuitsAny False ["pra", "ask", "to"] Nothing True
+        gives = [WFun [WVar "A", any agent ty] (reply ty (WVar "B")), WFun [WVar "A", any sink agent ty] WUnit]
+        answer = WNamed "Result" [WVar "A", WNamed "ReplyErr" []]
+        waiting = waits with does_keeps = True, does_reaches = ChangesAgents
+        settles = acts with does_reaches = ChangesAgents
+        received = LibraryCall 1 SuitsAny False ["pra", "received"] Nothing True
+        states = [WFun [any agent ty] (WVar "S"), WFun [any sink agent ty] (WVar "B")]
+        [Builtin "send_to" (packed "send") gives (library row [sent, sunk]) gives message] ::
+          [Builtin "ask_to" (packed "ask") [(WFun [WVar "A", any agent ty] (WVar "B"))] (library row [asked]) gives message] ::
+          [Builtin "receive_from" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] (WVar "A"))] (library row [received]) waiting] ::
+          [Builtin "try_receive_from" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] (make option type (WVar "A")))] ByEntry waiting] ::
+          [Builtin "receive_from_timeout" (NameThen (borrows 2)) [(WFun [reply ty (WVar "A"), WInt] answer)] ByEntry waiting] ::
+          [Builtin "stop" (NameThen (borrows 1)) (either WUnit) (library row [called "stop"]) settles] ::
+          [Builtin "agent_alive" (NameThen (borrows 1)) (either WBool) (library row [called "alive"]) acts within] ::
+          [Builtin "agent_dropped" (NameThen (borrows 1)) (either WInt) (library row [called "dropped"]) acts within] ::
+          [Builtin "agent_flush" (NameThen (borrows 1)) (either WUnit) (library row [called "settle"]) settles] ::
+          [Builtin "agent_state" (NameThen (borrows 1)) states (library row [called "state"]) acts within]
 
 -- What the functions of the library alone are written over: the bytes put in a file, with the number of the error (`file_put`);
 -- for the protocol of agents and the parallel pieces: the work offered to other threads, the block of
 -- the results of pieces, the queue of an agent (`pra_queue_...`), the place of a reply.
 fn :: thread fn rows => [Builtin]
-      thread fn rows =  [Builtin "file_put" (NameThen (borrows 2)) [(WFun [WString, WOneOf [WString, u8 tensor ty]] WInt)] ByEntry acts] ::
-        [Builtin "start" (NameThen [Stored]) [(WFun [WFun [] WUnit] WUnit)] ByEntry acts] ::
-        [Builtin "range_offered" (NameThen [Borrowed, Borrowed, Borrowed, Stored]) [(WFun [WInt, WInt, WBool, WFun [WInt, WInt] WUnit] (WNamed "Offered" []))] (OnRanges OffersRange) acts] ::
-        [Builtin "part_taken" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WBool)] (OnRanges GivesPart) acts] ::
-        [Builtin "part_first" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WInt)] (OnRanges PartBegins) acts] ::
-        [Builtin "part_end" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WInt)] (OnRanges PartEnds) acts] ::
-        [Builtin "rest_given_back" (NameThen (borrows 2)) [(WFun [WNamed "Offered" [], WInt] WUnit)] (OnRanges GivesBack) acts] ::
-        [Builtin "range_ended" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WUnit)] (OnRanges HasEnded) acts] ::
-        [Builtin "asked_word" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WInt)] ByEntry total] ::
-        [Builtin "free_word" (NameThen (borrows 1)) [(WFun [WBool] WInt)] ByEntry total] ::
-        [Builtin "told" (NameThen (borrows 1)) [(WFun [WInt] WBool)] ToldAt acts] ::
-        [Builtin "may_wait" (NameThen (borrows 1)) [(WFun [WFun [WInt] WUnit] WBool)] WaitsAsked total] ::
-        [Builtin "block_made" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Block" [WVar "A"]))] (OnRanges HoldsNothing) acts] ::
-        [Builtin "place_written" (NameThen [Borrowed, Borrowed, Stored]) [(WFun [WNamed "Block" [WVar "A"], WInt, WVar "A"] WUnit)] PutAtPlace acts] ::
-        [Builtin "pages_spanned" (NameThen (borrows 1)) [(WFun [WVar "A"] WInt)] (OnRanges SparesPlaces) acts] ::
-        [Builtin "page_opened" (NameThen (borrows 2)) [(WFun [WVar "A", WInt] WUnit)] (OnRanges SparesPlaces) acts] ::
-        [Builtin "block_as_list" (NameThen [Stored]) [(WFun [WNamed "Block" [WVar "A"]] (WList (WVar "A")))] (OnRanges IsThatBlock) acts] ::
-        [Builtin "thread_here" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts] ::
-        [Builtin "pra_queue_made" (NameThen (borrows 0)) [(WFun [] (agent queue ty (WVar "A")))] ByEntry acts] ::
-        [Builtin "pra_queue_put" (NameThen (borrows 2)) [(WFun [WVar "A", agent queue ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0))] ::
-        [Builtin "pra_queue_taken" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (WVar "A"))] ByEntry waits] ::
-        [Builtin "pra_queue_tried" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (make option type (WVar "A")))] ByEntry waits] ::
-        [Builtin "pra_close" (NameThen [Borrowed, Stored]) [(WFun [agent queue ty (WVar "A"), WString] WUnit)] ByEntry acts] ::
-        [Builtin "reply_made" (NameThen (borrows 0)) [(WFun [] (reply ty (WVar "A")))] ByEntry acts] ::
-        [Builtin "reply_put" (NameThen (borrows 2)) [(WFun [WVar "A", reply ty (WVar "A")] WUnit)] ByEntry (RowDoes True True True True (SentAt 0))] ::
-        [Builtin "reply_taken" (NameThen (borrows 2)) [(WFun [reply ty (WVar "A"), WString] (WVar "A"))] ByEntry waits] ::
-        [Builtin "reply_closed" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] WUnit)] ByEntry acts] ::
-        [Builtin "pra_fault" (NameThen (borrows 1)) [(WFun [WString] (WVar "A"))] ByEntry acts]
+      thread fn rows =
+        offers = WFun [WInt, WInt, WBool, WFun [WInt, WInt] WUnit] (WNamed "Offered" [])
+        queue = agent queue ty (WVar "A")
+        giving = gives message
+        [Builtin "file_put" (NameThen (borrows 2)) [(WFun [WString, WOneOf [WString, u8 tensor ty]] WInt)] ByEntry acts] ::
+          [Builtin "start" (NameThen [Stored]) [(WFun [WFun [] WUnit] WUnit)] ByEntry acts] ::
+          [Builtin "range_offered" (NameThen [Borrowed, Borrowed, Borrowed, Stored]) [offers] (OnRanges OffersRange) acts] ::
+          [Builtin "part_taken" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WBool)] (OnRanges GivesPart) acts] ::
+          [Builtin "part_first" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WInt)] (OnRanges PartBegins) acts] ::
+          [Builtin "part_end" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WInt)] (OnRanges PartEnds) acts] ::
+          [Builtin "rest_given_back" (NameThen (borrows 2)) [(WFun [WNamed "Offered" [], WInt] WUnit)] (OnRanges GivesBack) acts] ::
+          [Builtin "range_ended" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WUnit)] (OnRanges HasEnded) acts] ::
+          [Builtin "asked_word" (NameThen (borrows 1)) [(WFun [WNamed "Offered" []] WInt)] ByEntry total] ::
+          [Builtin "free_word" (NameThen (borrows 1)) [(WFun [WBool] WInt)] ByEntry total] ::
+          [Builtin "told" (NameThen (borrows 1)) [(WFun [WInt] WBool)] ToldAt acts] ::
+          [Builtin "may_wait" (NameThen (borrows 1)) [(WFun [WFun [WInt] WUnit] WBool)] WaitsAsked total] ::
+          [Builtin "block_made" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Block" [WVar "A"]))] (OnRanges HoldsNothing) acts] ::
+          [Builtin "place_written" (NameThen [Borrowed, Borrowed, Stored]) [(WFun [WNamed "Block" [WVar "A"], WInt, WVar "A"] WUnit)] PutAtPlace acts] ::
+          [Builtin "pages_spanned" (NameThen (borrows 1)) [(WFun [WVar "A"] WInt)] (OnRanges SparesPlaces) acts] ::
+          [Builtin "page_opened" (NameThen (borrows 2)) [(WFun [WVar "A", WInt] WUnit)] (OnRanges SparesPlaces) acts] ::
+          [Builtin "block_as_list" (NameThen [Stored]) [(WFun [WNamed "Block" [WVar "A"]] (WList (WVar "A")))] (OnRanges IsThatBlock) acts] ::
+          [Builtin "thread_here" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts] ::
+          [Builtin "pra_queue_made" (NameThen (borrows 0)) [(WFun [] (agent queue ty (WVar "A")))] ByEntry acts] ::
+          [Builtin "pra_queue_put" (NameThen (borrows 2)) [(WFun [WVar "A", queue] WUnit)] ByEntry giving] ::
+          [Builtin "pra_queue_taken" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (WVar "A"))] ByEntry waits] ::
+          [Builtin "pra_queue_tried" (NameThen (borrows 1)) [(WFun [agent queue ty (WVar "A")] (make option type (WVar "A")))] ByEntry waits] ::
+          [Builtin "pra_close" (NameThen [Borrowed, Stored]) [(WFun [agent queue ty (WVar "A"), WString] WUnit)] ByEntry acts] ::
+          [Builtin "reply_made" (NameThen (borrows 0)) [(WFun [] (reply ty (WVar "A")))] ByEntry acts] ::
+          [Builtin "reply_put" (NameThen (borrows 2)) [(WFun [WVar "A", reply ty (WVar "A")] WUnit)] ByEntry giving] ::
+          [Builtin "reply_taken" (NameThen (borrows 2)) [(WFun [reply ty (WVar "A"), WString] (WVar "A"))] ByEntry waits] ::
+          [Builtin "reply_closed" (NameThen (borrows 1)) [(WFun [reply ty (WVar "A")] WUnit)] ByEntry acts] ::
+          [Builtin "pra_fault" (NameThen (borrows 1)) [(WFun [WString] (WVar "A"))] ByEntry acts]
 
 -- The processors a variant of an `arch` function is for (FR-COMP-034 points 1 and 9), by the word
 -- a variant writes after `on`.
@@ -769,24 +853,27 @@ type InstrForm = form_groups: Int, form_code: String, form_needs: [CpuNeed]
 
 -- The instructions of a processor a program may name, with what each needs and its forms on wider groups.
 fn :: cpu instructions => [CpuInstruction]
-      cpu instructions =  [CpuInstruction "aesenc" OnX64 2 "aesni.aesenc" [NeedAes] 2 64 [] [InstrForm 2 "aesni.aesenc.256" [NeedAes, NeedVaesYmm], InstrForm 4 "aesni.aesenc.512" [NeedAes, NeedVaesZmm]]] ::
-        [CpuInstruction "aesenclast" OnX64 2 "aesni.aesenclast" [NeedAes] 2 64 [] [InstrForm 2 "aesni.aesenclast.256" [NeedAes, NeedVaesYmm], InstrForm 4 "aesni.aesenclast.512" [NeedAes, NeedVaesZmm]]] ::
-        [CpuInstruction "aesdec" OnX64 2 "aesni.aesdec" [NeedAes] 2 64 [] [InstrForm 2 "aesni.aesdec.256" [NeedAes, NeedVaesYmm], InstrForm 4 "aesni.aesdec.512" [NeedAes, NeedVaesZmm]]] ::
-        [CpuInstruction "aesdeclast" OnX64 2 "aesni.aesdeclast" [NeedAes] 2 64 [] [InstrForm 2 "aesni.aesdeclast.256" [NeedAes, NeedVaesYmm], InstrForm 4 "aesni.aesdeclast.512" [NeedAes, NeedVaesZmm]]] ::
-        [CpuInstruction "aesimc" OnX64 1 "aesni.aesimc" [NeedAes] 2 64 [] []] ::
-        [CpuInstruction "sha256rnds2" OnX64 3 "sha256rnds2" [NeedSha] 4 32 [] []] ::
-        [CpuInstruction "sha256msg1" OnX64 2 "sha256msg1" [NeedSha] 4 32 [] []] ::
-        [CpuInstruction "sha256msg2" OnX64 2 "sha256msg2" [NeedSha] 4 32 [] []] ::
-        [CpuInstruction "pclmulqdq" OnX64 3 "pclmulqdq" [NeedPclmul] 2 64 [(2, 17)] []] ::
-        [CpuInstruction "aese" OnArm64 2 "crypto.aese" [NeedArmAes] 16 8 [] []] ::
-        [CpuInstruction "aesd" OnArm64 2 "crypto.aesd" [NeedArmAes] 16 8 [] []] ::
-        [CpuInstruction "aesmc" OnArm64 1 "crypto.aesmc" [NeedArmAes] 16 8 [] []] ::
-        [CpuInstruction "aesimc" OnArm64 1 "crypto.aesimc" [NeedArmAes] 16 8 [] []] ::
-        [CpuInstruction "sha256h" OnArm64 3 "crypto.sha256h" [NeedArmSha2] 4 32 [] []] ::
-        [CpuInstruction "sha256h2" OnArm64 3 "crypto.sha256h2" [NeedArmSha2] 4 32 [] []] ::
-        [CpuInstruction "sha256su0" OnArm64 2 "crypto.sha256su0" [NeedArmSha2] 4 32 [] []] ::
-        [CpuInstruction "sha256su1" OnArm64 3 "crypto.sha256su1" [NeedArmSha2] 4 32 [] []] ::
-        [CpuInstruction "pmull" OnArm64 2 "neon.pmull64" [NeedArmPmull] 2 64 [] []]
+      cpu instructions =
+        wide = (w => [InstrForm 2 "aesni.{w}.256" [NeedAes, NeedVaesYmm], InstrForm 4 "aesni.{w}.512" [NeedAes, NeedVaesZmm]])
+        aes = (w => CpuInstruction w OnX64 2 "aesni.{w}" [NeedAes] 2 64 [] (wide w))
+        [aes "aesenc"] ::
+          [aes "aesenclast"] ::
+          [aes "aesdec"] ::
+          [aes "aesdeclast"] ::
+          [CpuInstruction "aesimc" OnX64 1 "aesni.aesimc" [NeedAes] 2 64 [] []] ::
+          [CpuInstruction "sha256rnds2" OnX64 3 "sha256rnds2" [NeedSha] 4 32 [] []] ::
+          [CpuInstruction "sha256msg1" OnX64 2 "sha256msg1" [NeedSha] 4 32 [] []] ::
+          [CpuInstruction "sha256msg2" OnX64 2 "sha256msg2" [NeedSha] 4 32 [] []] ::
+          [CpuInstruction "pclmulqdq" OnX64 3 "pclmulqdq" [NeedPclmul] 2 64 [(2, 17)] []] ::
+          [CpuInstruction "aese" OnArm64 2 "crypto.aese" [NeedArmAes] 16 8 [] []] ::
+          [CpuInstruction "aesd" OnArm64 2 "crypto.aesd" [NeedArmAes] 16 8 [] []] ::
+          [CpuInstruction "aesmc" OnArm64 1 "crypto.aesmc" [NeedArmAes] 16 8 [] []] ::
+          [CpuInstruction "aesimc" OnArm64 1 "crypto.aesimc" [NeedArmAes] 16 8 [] []] ::
+          [CpuInstruction "sha256h" OnArm64 3 "crypto.sha256h" [NeedArmSha2] 4 32 [] []] ::
+          [CpuInstruction "sha256h2" OnArm64 3 "crypto.sha256h2" [NeedArmSha2] 4 32 [] []] ::
+          [CpuInstruction "sha256su0" OnArm64 2 "crypto.sha256su0" [NeedArmSha2] 4 32 [] []] ::
+          [CpuInstruction "sha256su1" OnArm64 3 "crypto.sha256su1" [NeedArmSha2] 4 32 [] []] ::
+          [CpuInstruction "pmull" OnArm64 2 "neon.pmull64" [NeedArmPmull] 2 64 [] []]
 
 -- The words a variant writes after `on`, and the numbers of groups it takes at once (FR-COMP-034
 -- points 6 and 9); a group holds 1 to 64 elements of these words.
@@ -796,11 +883,9 @@ fn :: variant processors => [String]
 fn :: variant widths => [Int]
       variant widths =  [1, 2, 4]
 
--- The words of the elements of a group, each with its number of bits.
-type GroupWord = gw_word: String, gw_bits: Int
-
-fn :: group elements => [GroupWord]
-      group elements =  [GroupWord "U8" 8, GroupWord "U16" 16, GroupWord "U32" 32, GroupWord "U64" 64, GroupWord "Int" 64]
+-- The types a group may have lanes of.
+fn :: group elements => [NumberKind]
+      group elements =  (number kinds) filter (k => nk_lane k)
 
 fn :: group most => Int
       group most =  64
@@ -824,7 +909,9 @@ fn :: instruction row [Builtin] CpuInstruction => [Builtin]
       instruction row rows c =
         spelling = cpu spelling (instr_name c)
         | list contains (rows map (r => bi_name r)) spelling => rows
-        | otherwise => rows :: [Builtin spelling (NameThen (borrows (instr_operands c))) [WFun ((int seq 0 (instr_operands c)) map (k => operand word c k)) (WVar "A")] (ByLanes RowInstruction) computes]
+        | otherwise =>
+          taken = (int seq 0 (instr_operands c)) map (k => operand word c k)
+          rows :: [Builtin spelling (NameThen (borrows (instr_operands c))) [WFun taken (WVar "A")] (ByLanes RowInstruction) computes]
 
 -- The type an instruction takes at operand k: a number at an immediate place, else the group.
 fn :: operand word CpuInstruction Int => RowType
@@ -895,21 +982,34 @@ fn :: instruction spelled String => Maybe String
 -- `list len`, `list nth or`, `list last or` and `list drop` read what the run time keeps of a list, in a constant time
 -- (FR-COMP-024 point 4).
 fn :: list fn rows => [Builtin]
-      list fn rows =  [Builtin "seq_map" (Pieces [PieceOperand Borrowed, PieceWord "seq", PieceWord "map", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] (WVar "B")] (WList (WVar "B")))] (library row [serial list map]) acts] ::
-        [Builtin "par_map" (Pieces [PieceOperand Borrowed, PieceWord "par", PieceWord "map", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] (WVar "B")] (WList (WVar "B")))] (library row [parallel list map]) (RowDoes True True False True SentNone)] ::
-        [Builtin "seq_filter" (Pieces [PieceOperand Borrowed, PieceWord "seq", PieceWord "filter", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] WBool] (WList (WVar "A")))] (library row [serial list filter]) acts] ::
-        [Builtin "par_filter" (Pieces [PieceOperand Borrowed, PieceWord "par", PieceWord "filter", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] WBool] (WList (WVar "A")))] (library row [parallel list filter]) (RowDoes True True False True SentNone)] ::
-        [Builtin "map" (Pieces [PieceOperand Borrowed, PieceWord "map", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] (WVar "B")] (WList (WVar "B"))), (WFun [WTensor (WVar "A") [], WFun [WVar "A"] (WVar "B")] (WTensor (WVar "B") []))] (MapsTensor (Mapping False IntoNew 1 0)) computes] ::
-        [Builtin "||map" (Pieces [PieceOperand Borrowed, PieceWord "||map", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] (WVar "B")] (WList (WVar "B"))), (WFun [WTensor (WVar "A") [], WFun [WVar "A"] (WVar "B")] (WTensor (WVar "B") []))] (MapsTensor (Mapping True IntoNew 1 0)) (RowDoes False True False True SentNone)] ::
-        [Builtin "filter" (Pieces [PieceOperand Borrowed, PieceWord "filter", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] WBool] (WList (WVar "A")))] (library row [serial list filter]) computes] ::
-        [Builtin "||filter" (Pieces [PieceOperand Borrowed, PieceWord "||filter", PieceOperand Borrowed]) [(WFun [WList (WVar "A"), WFun [WVar "A"] WBool] (WList (WVar "A")))] (library row [parallel list filter]) (RowDoes False True False True SentNone)] ::
-        [Builtin "fold" (Pieces [PieceOperand Borrowed, PieceWord "fold", PieceOperand Borrowed, PieceOperand Reused]) [(WFun [WList (WVar "A"), WFun [WVar "B", WVar "A"] (WVar "B"), WVar "B"] (WVar "B")), (WFun [WTensor (WVar "A") [], WFun [WVar "B", WVar "A"] (WVar "B"), WVar "B"] (WVar "B"))] (MapsTensor (Mapping False (FoldedFrom 2) 1 0)) computes] ::
-        [Builtin "map_in_place" (Pieces [PieceOperand Borrowed, PieceWord "map", PieceOperand Borrowed, PieceWord "in", PieceWord "place"]) [(WFun [WTensor (WVar "A") [], WFun [WVar "A"] (WVar "A")] (WTensor (WVar "A") [])), (WFun [WTensor (WVar "A") [], WFun [WVar "A"] WUnit] (WTensor (WVar "A") []))] (MapsTensor (Mapping False WhereRead 1 0)) acts] ::
-        [Builtin "||map_in_place" (Pieces [PieceOperand Borrowed, PieceWord "||map", PieceOperand Borrowed, PieceWord "in", PieceWord "place"]) [(WFun [WTensor (WVar "A") [], WFun [WVar "A"] (WVar "A")] (WTensor (WVar "A") [])), (WFun [WTensor (WVar "A") [], WFun [WVar "A"] WUnit] (WTensor (WVar "A") []))] (MapsTensor (Mapping True WhereRead 1 0)) (RowDoes True True False True SentNone)] ::
-        [Builtin "list_len" (NameThen (borrows 1)) [(WFun [WList (WVar "A")] WInt)] (CountRead ListItems) total] ::
-        [Builtin "list_nth_or" (NameThen (borrows 3)) [(WFun [WList (WVar "A"), WInt, WVar "A"] (WVar "A"))] ByEntry total] ::
-        [Builtin "list_last_or" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WVar "A"] (WVar "A"))] ByEntry total] ::
-        [Builtin "list_drop" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WInt] (WList (WVar "A")))] ByEntry computes]
+      list fn rows =
+        a = WVar "A"
+        b = WVar "B"
+        keeps = [WFun [WList a, WFun [a] WBool] (WList a)]
+        lists = WFun [WList a, WFun [a] b] (WList b)
+        maps = [lists, WFun [WTensor a [], WFun [a] b] (WTensor b [])]
+        folds = [WList a, WTensor a []] map (xs => WFun [xs, WFun [b, a] b, b] b)
+        places = [a, WUnit] map (ty => WFun [WTensor a [], WFun [a] ty] (WTensor a []))
+        called = (w => [PieceOperand Borrowed, PieceWord w, PieceOperand Borrowed])
+        said = (how w => Pieces [PieceOperand Borrowed, PieceWord how, PieceWord w, PieceOperand Borrowed])
+        within = (w => Pieces ((called w) :: [PieceWord "in", PieceWord "place"]))
+        apart = hands over
+        shared = computes with does_crosses = True
+        [Builtin "seq_map" (said "seq" "map") [lists] (library row [serial list map]) acts within] ::
+          [Builtin "par_map" (said "par" "map") [lists] (library row [parallel list map]) apart] ::
+          [Builtin "seq_filter" (said "seq" "filter") keeps (library row [serial list filter]) acts within] ::
+          [Builtin "par_filter" (said "par" "filter") keeps (library row [parallel list filter]) apart] ::
+          [Builtin "map" (Pieces (called "map")) maps (MapsTensor (Mapping False IntoNew 1 0)) computes] ::
+          [Builtin "||map" (Pieces (called "||map")) maps (MapsTensor (Mapping True IntoNew 1 0)) shared] ::
+          [Builtin "filter" (Pieces (called "filter")) keeps (library row [serial list filter]) computes] ::
+          [Builtin "||filter" (Pieces (called "||filter")) keeps (library row [parallel list filter]) shared] ::
+          [Builtin "fold" (Pieces ((called "fold") :: [PieceOperand Reused])) folds (MapsTensor (Mapping False (FoldedFrom 2) 1 0)) computes] ::
+          [Builtin "map_in_place" (within "map") places (MapsTensor (Mapping False WhereRead 1 0)) fills] ::
+          [Builtin "||map_in_place" (within "||map") places (MapsTensor (Mapping True WhereRead 1 0)) (apart with does_reaches = ChangesGiven)] ::
+          [Builtin "list_len" (NameThen (borrows 1)) [(WFun [WList (WVar "A")] WInt)] (CountRead ListItems) total] ::
+          [Builtin "list_nth_or" (NameThen (borrows 3)) [(WFun [WList (WVar "A"), WInt, WVar "A"] (WVar "A"))] ByEntry total] ::
+          [Builtin "list_last_or" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WVar "A"] (WVar "A"))] ByEntry total] ::
+          [Builtin "list_drop" (NameThen (borrows 2)) [(WFun [WList (WVar "A"), WInt] (WList (WVar "A")))] ByEntry computes]
 
 -- ── The table of operators (04 stages 1a and 4) ──
 -- An operator of the language: its spelling, whether it is written with a mark or as a word, its
@@ -1128,6 +1228,12 @@ fn :: row region Int => Maybe RegionRow
           | OnLists _ => Nothing
           | PutAtPlace => Nothing
         | Nothing => Nothing
+
+-- The scalar steps of a stretch, about (16 R18). A range longer than one is offered while a processor is free, so a stretch is the work of ten offers that
+-- nobody comes for, at least: the power of two next above ten such offers over the shortest step, that of an operation on a group. It stays short beside the
+-- 50 microseconds a worker takes to wake (core/agents.ll, `rg_look_ns`), for a thread hears that others would take work at most one stretch late.
+fn :: stretch steps => Int
+      stretch steps =  16384
 
 -- The scalar steps row k takes, by how it is carried; none said where the operands decide them, or the entry does the work.
 fn :: row steps Int => Maybe Int
@@ -1454,7 +1560,9 @@ fn :: one over [RowType] => [RowType]
 
 -- What is said where a comparison asks more of tensors than there is (FR-COMP-020 point 10).
 fn :: tensors compared => String
-      tensors compared =  "tensors are compared with `==` and `!=` only, each with another tensor: an order between tensors, or a tensor against a number, has no meaning"
+      tensors compared =
+        rule = "tensors are compared with `==` and `!=` only, each with another tensor: "
+        rule + "an order between tensors, or a tensor against a number, has no meaning"
 
 fn :: any two => RowType
       any two =  WFun [WVar "A", WVar "A"] WBool
@@ -1491,19 +1599,16 @@ fn :: contraction word => String
 -- The whole number types a tensor may hold, each with the number an element of it is read as: `Int`
 -- (FR-COMP-031 point 4).
 fn :: element types => [(RowType, RowType)]
-      element types =  ([WInt] :: (sized element words map (w => WNamed w []))) map (t => (t, WInt))
-
-fn :: sized element words => [String]
-      sized element words =  ["U8", "U16", "U32", "U64", "I8", "I16", "I32", "I64", "Usize"]
+      element types =  ([WInt] :: ((list drop (whole number words) 1) map (w => WNamed w []))) map (t => (t, WInt))
 
 -- The words of the number types, whole and real (docs/lang/spec.md, "Element types"), and of the
 -- types whose values have a default ("Initial values": a number, a character, a text, a truth
 -- value; a list has one too).
 fn :: whole number words => [String]
-      whole number words =  ["Int"] :: sized element words
+      whole number words =  ((number kinds) filter (k => not (nk_real k))) map (k => nk_word k)
 
 fn :: number type words => [String]
-      number type words =  whole number words :: ["Real", "Float"]
+      number type words =  (number kinds) map (k => nk_word k)
 
 fn :: words of defaulted types => [String]
       words of defaulted types =  number type words :: ["Char", "String", "Bool"]
@@ -1555,7 +1660,9 @@ fn :: group widths => [(String, RowType)]
 -- use has an unknown size of its own, which stage 5 joins with the others by union in any order (05
 -- Shapes), and the sizes that differ (a pick, another width) are said by `picked size` and `Regroup`.
 fn :: group as row (String, RowType) => Builtin
-      group as row (w, t) =  Builtin (group as name w) (NameThen (borrows 1)) [WFun [WTensor (WVar "A") [wildcard word]] (WTensor t [wildcard word])] (ByLanes RowWidth) computes
+      group as row (w, t) =
+        ty = WFun [WTensor (WVar "A") [wildcard word]] (WTensor t [wildcard word])
+        Builtin (group as name w) (NameThen (borrows 1)) [ty] (ByLanes RowWidth) computes
 
 fn :: group as name String => String
       group as name w =  "group_as_" + w
@@ -1621,7 +1728,9 @@ fn :: argument word => String
 -- What both readers say of a parameter of a lambda that is no name, `_` or tuple of them (ADR-0040
 -- point 1): the grammar of a lambda, said in one place.
 fn :: lambda parameter text => String
-      lambda parameter text =  "a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | otherwise => ...)'; " + signature type text
+      lambda parameter text =
+        rule = "a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): "
+        rule + "to choose on a value, write alternatives '(| pattern => ... | otherwise => ...)'; " + signature type text
 
 -- Where a function type may stand, for whoever wrote one as a value.
 fn :: signature type text => String
@@ -1691,11 +1800,14 @@ fn :: comment start => String
 
 -- The counters of the memory manager.
 fn :: check fn rows => [Builtin]
-      check fn rows =  [Builtin "cmm_live_blocks" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "cmm_cond_spared" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "cmm_cond_freed" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts, Builtin "cmm_same_ptr" (NameThen (borrows 2)) [(WFun [WVar "A", WVar "A"] WBool)] ByEntry acts]
+      check fn rows =  [Builtin "cmm_live_blocks" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts] ::
+        [Builtin "cmm_cond_spared" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts] ::
+        [Builtin "cmm_cond_freed" (NameThen (borrows 0)) [(WFun [] WInt)] ByEntry acts] ::
+        [Builtin "cmm_same_ptr" (NameThen (borrows 2)) [(WFun [WVar "A", WVar "A"] WBool)] ByEntry acts]
 
 -- The primitive types, by name.
 fn :: prim type names => [String]
-      prim type names =  ["Int", "U8", "U16", "U32", "U64", "I8", "I16", "I32", "I64", "Usize", "Real", "Float", "String", "Char", "Bool"]
+      prim type names =  (number type words) :: ["String", "Char", "Bool"]
 
 -- The built-in types with a declaration: their parameters, their constructors and members, where what
 -- they stand for lives. The one home of these facts: stage 3b makes a row of each, as of the types of
@@ -1720,7 +1832,9 @@ idem :: builtin typedefs => [TypeRow]
 -- `Region` is a region of a tensor, made by the lowering from a subscript and walked by the functions of the library
 -- that carry the maps of a tensor (16 R16). A program sees `Reply`, the place of the reply to one message (`reply ty`).
 fn :: library typedefs => [TypeRow]
-      library typedefs =  [TypeRow agent queue word ["A"] [] OnThreads LeftFreely, TypeRow "Offered" [] [] OnThreads LeftFreely, TypeRow "Block" ["A"] [] OnThreads LeftFreely, TypeRow "Region" ["A"] [] OnThreads LeftFreely]
+      library typedefs =
+        shared = (name vars => TypeRow name vars [] OnThreads LeftFreely)
+        [shared (agent queue word) ["A"], shared "Offered" [], shared "Block" ["A"], shared "Region" ["A"]]
 
 -- The word of the row of the type of lists: `[A]` is that type applied to `A` (03 §3). No source
 -- writes it as a name: a list type is written with `[`.
@@ -1736,10 +1850,6 @@ fn :: tensor type word => String
 -- type of another name gets one when a text of the language gives it a literal.
 fn :: undeclared ctors => [TypeRow]
       undeclared ctors =  [TypeRow tensor type word [] [CtorRow tensor type word [WAny]] InValues LeftFreely]
-
--- The types with constructors of the registry: those declared and the constructors of the undeclared.
-idem :: registry typedefs => [TypeRow]
-        registry typedefs =  (builtin typedefs) :: (library typedefs) :: undeclared ctors
 
 -- The built-in types the runtime gives with no declaration: known by their name only.
 fn :: undeclared runtime types => [String]
@@ -1844,18 +1954,22 @@ fn :: form rows => [FormRow]
 -- thread of its own, that state by value.
 fn :: form row FormRow => Builtin
       form row f =  f ->
-        | TextOfValue => Builtin (form row name f) (Unnamed [Borrowed]) [WFun [WAny] WString] ByEntry computes
+        | TextOfValue => Builtin (form row name f) (Unnamed [Borrowed]) [WFun [WAny] WString] ByEntry (computes with does_shows = True)
         | TextJoin => Builtin (form row name f) (Unnamed []) [WFun [WRest WString] WString] ByEntry computes
         | ValuesSame => Builtin (form row name f) (Unnamed (borrows 2)) [any two] (ByWords (SOrder OrderEq)) computes
         | ValuesApart => Builtin (form row name f) (Unnamed (borrows 2)) [any two] (ByWords (SOrder OrderNe)) computes
-        | AgentRow k => Builtin (form row name f) (Unnamed []) [WFun [WRest WAny] WAny] (library row (agent makers k)) (RowDoes True True False True SentAll)
+        | AgentRow k => Builtin (form row name f) (Unnamed []) [WFun [WRest WAny] WAny] (library row (agent makers k)) (hands over with does_message = SentAll)
 
 -- The functions of the runtime library that make an agent, by what the form gives (06): the step,
 -- the first state if any, the mailbox and the drain of a sink, and last whether the step may wait
 -- (stage 6).
 fn :: agent makers AgentKind => [LibraryCall]
-      agent makers AgentOfStep =  [LibraryCall 2 (SuitsFn 0) False ["pra", "of", "step"] Nothing False, LibraryCall 3 (SuitsFn 0) False ["pra", "of", "state"] Nothing False]
-      agent makers AgentOfSink =  [LibraryCall 4 (SuitsFn 0) False ["pra", "sink", "of", "step"] Nothing False, LibraryCall 5 (SuitsFn 0) False ["pra", "sink", "of", "state"] Nothing False]
+      agent makers AgentOfStep =  [agent maker 2 ["pra", "of", "step"], agent maker 3 ["pra", "of", "state"]]
+      agent makers AgentOfSink =  [agent maker 4 ["pra", "sink", "of", "step"], agent maker 5 ["pra", "sink", "of", "state"]]
+
+-- The call of n operands of a function that makes an agent, whose first operand is the step.
+fn :: agent maker Int [String] => LibraryCall
+      agent maker n name =  LibraryCall n (SuitsFn 0) False name Nothing False
 
 -- The functions of the runtime library that run the pieces of a list at once (16 R15): a map, whose
 -- first operand is a list (a map on threads of a tensor gives its function to the runtime, `prp map`
@@ -2047,17 +2161,17 @@ fn :: decl type word String => RowType
 -- Each word with a meaning, once.
 idem :: type words => KeyMap String RowType
         type words =
-          whole = ["Int", "Byte", "U8", "U16", "U32", "U64", "I8", "I16", "I32", "I64", "Usize"] map (w => (w, WInt))
-          rest = [("Real", WReal), ("Float", WReal), ("Char", WChar), ("String", WString), ("Bool", WBool), ("Unit", WUnit), ("Actor", WVar "Agent"), ("Tensor", WTensor WAny []), ("Tensor_GPU", WTensor WAny [])]
-          (whole :: rest) fold (acc wt => text map put acc (first of pair wt) (second of pair wt)) MapEmpty
+          whole = (["Byte"] :: (whole number words)) map (w => (w, WInt))
+          single = [("Real", WReal), ("Float", WReal), ("Char", WChar), ("String", WString), ("Bool", WBool), ("Unit", WUnit)]
+          rest = [("Actor", WVar "Agent"), ("Tensor", WTensor WAny []), ("Tensor_GPU", WTensor WAny [])]
+          (whole :: single :: rest) fold (acc wt => text map put acc (first of pair wt) (second of pair wt)) MapEmpty
 
 -- The word of an element type that has a meaning of its own in that place, and that meaning.
 fn :: packed elem String => Maybe RowType
-      packed elem "U8" =  Some u8 elem ty
       packed elem "Byte" =  Some u8 elem ty
-      packed elem "U16" =  Some (WNamed "U16" [])
-      packed elem "U32" =  Some (WNamed "U32" [])
-      packed elem _ =  Nothing
+      packed elem w =  ((number kinds) filter (k => nk_packed k and (nk_word k) == w)) ->
+        | (_:_) => Some (WNamed w [])
+        | [] => Nothing
 
 -- The type of an agent: what it takes, what it gives and what it keeps (its state; `()` for an
 -- agent made without one, whose `agent state` is `()`). `agent state` gives the third (FR-COMP-009
@@ -2097,24 +2211,16 @@ fn :: agent queue ty RowType => RowType
 -- What a call is told when the built-in type of the first name is given where one of the second is
 -- asked: how what it asks is written.
 fn :: type notes => [(String, String, String)]
-      type notes =  [("Agent", reply type word, "a reply comes to the place of its message, not to the agent: write 'r = send m to ag' and then 'receive from r', or 'ask m to ag'"), ("SinkAgent", reply type word, "a sink agent gives no replies"), ("SinkAgent", "Agent", "a sink agent gives no replies")]
+      type notes =
+        place = "a reply comes to the place of its message, not to the agent: write 'r = send m to ag' and then 'receive from r', or 'ask m to ag'"
+        none = "a sink agent gives no replies"
+        [("Agent", reply type word, place), ("SinkAgent", reply type word, none), ("SinkAgent", "Agent", none)]
 
 fn :: any agent ty => RowType
       any agent ty =  agent ty (WVar "A") (WVar "B") (WVar "S")
 
 fn :: any sink agent ty => RowType
       any sink agent ty =  sink agent ty (WVar "A") (WVar "B")
-
--- The rows that show their operands: each operand is given its text (docs/lang/spec.md, "What has
--- a text").
-fn :: shown rows => [String]
-      shown rows =  ["echo", form row name TextOfValue]
-
--- The rows that read a value out of the place of a reply (their operand, `Reply R`), where it stays: what
--- they give is a value of its own in its mutable parts (ADR-0041), since whoever takes the reply
--- again is given it as it came.
-fn :: place rows => [String]
-      place rows =  ["receive_from", "try_receive_from", "receive_from_timeout"]
 
 -- ── The calls of the runtime that the compiler makes itself (ADR-0032 rule 1) ──
 -- No name of a program calls them, so they are not built-in functions: the cache of `idem`
@@ -2161,7 +2267,9 @@ fn :: is sign Operator => Bool
 -- is read, and nothing is said.
 fn :: removed names => [([String], String)]
       removed names =
-        said = "is not in the language, which has no channel: hand a value on to an agent, 'send v to ag' with 'ag = agent f' or 'ag = agent sink f'; " + "wait for what its step gives with 'r = send v to ag' and 'receive from r', or 'ask v to ag'; " + "a sender that must wait uses 'agent sink f, mailbox 4 block' (FR-COMP-009 point 5)"
+        hand = "is not in the language, which has no channel: hand a value on to an agent, 'send v to ag' with 'ag = agent f' or 'ag = agent sink f'; "
+        reply = "wait for what its step gives with 'r = send v to ag' and 'receive from r', or 'ask v to ag'; "
+        said = hand + reply + "a sender that must wait uses 'agent sink f, mailbox 4 block' (FR-COMP-009 point 5)"
         [(["new", "channel"], said), (["new", "bounded", "channel"], said), (["send", "through"], said), (["Channel"], said)]
 
 -- What is said of a removed name among the words written, from the first: its words are all there, in

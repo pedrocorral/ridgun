@@ -32,7 +32,7 @@ It stands after `declare` in the order of the folder, since it reads the rows, a
 | `dim texts` | 131 | The sizes of a tensor after its element: ` * 4 * v0`. |
 | `meta text` | 139 | An unknown by its place: the node and the number it was made at. |
 | `sig text` | 147 | A signature as text: its parameters side by side, the last that takes the rest followed by `...`, then `=>` and the result. |
-| `set text` | 151 | The set of a variable: `(v0: Int U8)`. |
-| `rest texts` | 155 | The last parameter that takes the rest, when there is one. |
-| `end named` | 160 | What a reading ends on, by its names: one, or those declared alike. |
-| `written holder` | 164 | A function as a diagnostic says what it stands in. |
+| `set text` | 154 | The set of a variable: `(v0: Int U8)`. |
+| `rest texts` | 158 | The last parameter that takes the rest, when there is one. |
+| `end named` | 163 | What a reading ends on, by its names: one, or those declared alike. |
+| `written holder` | 167 | A function as a diagnostic says what it stands in. |

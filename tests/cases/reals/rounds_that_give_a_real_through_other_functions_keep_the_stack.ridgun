@@ -1,0 +1,46 @@
+-- @tests FR-COMP-047 FR-COMP-002
+-- aspect: result, context, neighbours
+-- case: three million rounds of two functions that call each other last, one of which gives now and then the real of a third for a value of a union; and of one that calls itself last through a function it is given: none makes the stack grow; the last through a function it takes out of a list gives its result (the list is let go after the call, FINDINGS E1138)
+-- source: FR-COMP-047 point 1; FINDINGS E1106
+-- expect-output:
+--   True
+--   0.25
+--   0.75
+type Num = Null | Float
+
+fn :: down Int => Num
+      down n =
+        | n <= 0 => Null
+        | otherwise => across n
+
+fn :: across Int => Num
+      across n =
+        | n > 5000000 => Float (half n)
+        | otherwise => down (n - 1)
+
+fn :: half Int => Real
+      half n =  (n as Real) / 2.0
+
+fn :: ran (Int => Real) Int => Real
+      ran f n =  f n
+
+fn :: falls Int => Real
+      falls n =
+        | n <= 0 => 0.25
+        | otherwise => ran (k => falls k) (n - 1)
+
+fn :: held in [(Int => A)] Int => A
+      held in ((f:_)) n =  f n
+      held in [] n =  held in [] n
+
+fn :: goes Int => Real
+      goes n =
+        | n <= 0 => 0.75
+        | otherwise => held in [(k => goes k)] (n - 1)
+
+fn :: main => ()
+      main =
+        n = 1000000 * (str len "abc")
+        echo ((down n) == Null)
+        echo (falls n)
+        echo (goes 1000)

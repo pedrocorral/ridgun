@@ -1,0 +1,31 @@
+-- @tests TS-COMP-003
+-- aspect: result, context
+-- case: four `||` lines of which each alternative uses some: a line that would stop the program in an alternative that does not use it is not computed there, one that needs another brings it, and a condition further down brings what it reads
+-- source: FR-COMP-003 AC2c; FR-COMP-047 point 17
+-- expect-output:
+--   0
+--   25
+--   70
+--   5
+--   2
+
+fn :: picked Int Int Int => Int
+      picked kind x y =
+        | kind == 0 => 0
+        | kind == 1 => a
+        | kind == 2 => b + c
+        | d > 3 => d
+        | otherwise => 2
+
+        || 100 / x -> a
+        || 100 / y -> b
+        || (b * 2) - 50 -> c
+        || x + y -> d
+
+fn :: main => ()
+      main =
+        echo (picked 0 0 0)
+        echo (picked 1 4 0)
+        echo ((picked 2 0 2) - 30)
+        echo (picked 3 5 0)
+        echo (picked 3 0 0)

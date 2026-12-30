@@ -103,7 +103,8 @@ fn :: kind reads MProgram => KindReads
         numbered = with places (fns of p)
         named = numbered fold (acc kf => (namings p kf) fold (t cb => key map grouped t (first of pair cb) (second of pair cb)) acc) MapEmpty
         own = numbered fold (acc kf => acc :: ((variables read (place item kf)) map (r => (place index kf, r)))) []
-        all = closure from own (kr => read key kr) (keys order) (_ kr => kr) (kr => (key map group named (first of pair kr)) fold (acc by => acc :: (hands variable (second of pair kr) by)) [])
+        onward = (k r => flat ((key map group named k) map (by => hands variable r by)))
+        all = closure from own (kr => read key kr) (keys order) (_ kr => kr) (kr => onward (first of pair kr) (second of pair kr))
         KindReads (all fold (acc kr => key map grouped acc (first of pair kr) (second of pair kr)) MapEmpty)
 
 -- What tells a read from another: the function, the variable, the way.
@@ -186,8 +187,8 @@ fn :: body places MBody => [PlaceKind]
 
 fn :: sigs asked MBody => [PlaceKind]
       sigs asked b =  b ->
-        | Let _ _ (Call (Through _ sig) _) _ => [msig_gives sig] :: (msig_takes sig)
-        | TailCall (Through _ sig) _ => [msig_gives sig] :: (msig_takes sig)
+        | Let _ _ (Call (MCall (Through _ sig) _ _)) _ => [msig_gives sig] :: (msig_takes sig)
+        | TailCall (MCall (Through _ sig) _ _) => [msig_gives sig] :: (msig_takes sig)
         | otherwise => []
 
 -- ── A function with its variables known ──
@@ -195,7 +196,9 @@ fn :: sigs asked MBody => [PlaceKind]
 -- place and tensor, on every kind read, written or made, in every crossing of a real and in what a
 -- call through a function value says (16 R17). A variable ks gives no kind stands for values.
 fn :: kinds put [(Int, SaidOf)] MFn => MFn
-      kinds put ks f =  ((f with mfn_params = (mfn_params f) map (pt => (first of pair pt, type put ks (second of pair pt)))) with mfn_result = type put ks (mfn_result f)) with mfn_body = names agreed (body put ks (mfn_body f))
+      kinds put ks f =
+        params = (mfn_params f) map (pt => (first of pair pt, type put ks (second of pair pt)))
+        f with mfn_params = params, mfn_result = type put ks (mfn_result f), mfn_body = names agreed (body put ks (mfn_body f))
 
 -- The body b with one type for all the names of a value. A crossing that is no work in a copy (`crossing put`) is a move: what
 -- a step gave as any value, and the value of the variable, which the copy knows, are one value with two names, and the first is
@@ -217,7 +220,9 @@ fn :: moves typed MBody => MBody (KeyMap MPlace MType)
         | Join l ps code rest =>
           body, said = moves typed rest
           (Join l ps (names agreed code) body, said)
-        | Switch a cases other => (Switch a (cases map (c => MCase (mcase_test c) (names agreed (mcase_body c)))) (other kid (o => names agreed o) other), MapEmpty)
+        | Switch a cases other =>
+          ways = cases map (c => MCase (mcase_test c) (names agreed (mcase_body c)))
+          (Switch a ways (other kid (o => names agreed o) other), MapEmpty)
         | otherwise => (b, MapEmpty)
 
 -- The type of the name q, written t: where t says nothing of the value, what the moves of q say.
@@ -258,9 +263,11 @@ fn :: type put [(Int, SaidOf)] MType => MType
         | Standing v => variable held (kind said ks v)
         | otherwise => t
 
--- The type of a value of a variable of the signature the copy is made for as k says.
+-- The type of a value of a variable of the signature the copy is made for as k says: a number where the variable stands for a type of whole
+-- numbers, whatever the width of its elements.
 fn :: variable held MKind => MType
       variable held k =  k ->
+        | KindIs (ElemWord _ _) => WordInt
         | KindIs el => kind held (element place el)
         | KindLies w => wyr_type (way row w)
 
@@ -269,7 +276,7 @@ fn :: body put [(Int, SaidOf)] MBody => MBody
         | Let q t r rest => Let q (type put ks t) (rhs put ks r) (body put ks rest)
         | Join l ps code rest => Join l (ps map (pt => (first of pair pt, type put ks (second of pair pt)))) (body put ks code) (body put ks rest)
         | Switch a cases fallback => Switch a (cases map (c => MCase (mcase_test c) (body put ks (mcase_body c)))) (fallback put ks fallback)
-        | TailCall c xs => TailCall (callee put ks c) xs
+        | TailCall (MCall c xs how) => TailCall (MCall (callee put ks c) xs how)
         | otherwise => b
 
 fn :: fallback put [(Int, SaidOf)] (Maybe MBody) => Maybe MBody
@@ -284,7 +291,7 @@ fn :: callee put [(Int, SaidOf)] MCallee => MCallee
 -- What a binding computes, with the types known for this copy put in the place of those it was given.
 fn :: rhs put [(Int, SaidOf)] MRhs => MRhs
       rhs put ks r =  r ->
-        | Call c xs => Call (callee put ks c) xs
+        | Call (MCall c xs how) => Call (MCall (callee put ks c) xs how)
         | Prim (RowCompared k vs) xs => row called (row known ks k vs) xs
         | Prim (RealHeld k) xs => crossing put (held put ks k) (w => RealHeld w) xs
         | Prim (RealRead k) xs => crossing put (held put ks k) (w => RealRead w) xs

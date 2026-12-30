@@ -100,9 +100,13 @@ fn :: one character String => Maybe Int
       one character t =  (text bytes (bytes taken t 0 4)) ->
         | (b:bs) =>
           n = bs fold (acc x => acc * 64 + (x % 64)) (lead bits b)
-          | (char from code n) == t => Some n
+          | is character number n and (char from code n) == t => Some n
           | otherwise => Nothing
         | [] => Nothing
+
+-- Whether a number is that of a character: Unicode has 1114112 numbers, and gives none to the halves of a pair (D800 to DFFF).
+fn :: is character number Int => Bool
+      is character number n =  (n >= 0 and n < 55296) or (n >= 57344 and n < 1114112)
 
 -- The bits of the number in the first byte: all those of a byte alone, those after its marks in a byte
 -- others follow. Each of these has six bits more, and a character has four bytes at most.

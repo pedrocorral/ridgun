@@ -19,7 +19,7 @@ Source: `src/main/ridgun/lib/common/diag.ridgun` (module `diag`, 1.1.68.24, 08 s
 | `first listed` | 81 | The same for `count` items of which `xs` holds the first, `most listed` of them when there are as many. |
 | `more said` | 85 | How many items a list leaves out, when it leaves some. |
 | `in quotes` | 91 | A name as a list writes it. |
-| `spot words` | 104 | Where it stands; nothing of what stands at no place of a source. |
+| `spot words` | 105 | Where it stands; nothing of what stands at no place of a source. |
 | `ErrKind` | `ErrSyntax`, `ErrVisibility`, `ErrType`: the kind of an error of the program (ADR-0035). It lived in the old tree of common/ast; it is a fact of a diagnostic, so it is here. |
 | `Severity` | `Error ErrKind`, `Breaks` (the source breaks a rule the compiler keeps for its own code, 01 §9; `diag_code` names the rule; 1.1.68.44), `Internal String` (the stage). Each stops the build: no stage gives a warning, so nothing asks a diagnostic whether it does. A kind `Warning` and the functions that asked for it went in 1.1.68.175; the draft that wants warnings (FR-COMP-019) brings its own kind with what it asks of it. |
 | `Note` | `Note Span String`: a place and what it adds. |

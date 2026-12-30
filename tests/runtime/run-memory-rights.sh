@@ -78,11 +78,9 @@ fn :: held Int => Int
 
 fn :: main => ()
       main =
-        || held 1 -> a
-        || held 2 -> b
-        || held 3 -> c
+        ns = [1, 2, 3] ||map (n => held n)
         m = read file "/proc/self/maps"
-        echo (a + b + c)
+        echo (ns fold (a b => a + b) 0)
         echo m
 R
 if timeout 60 "$ridgunc" build "$tmp/threads.ridgun" -o "$tmp/threads" --quiet > "$tmp/out" 2>&1 && timeout 20 "$tmp/threads" > "$tmp/maps" 2>&1; then

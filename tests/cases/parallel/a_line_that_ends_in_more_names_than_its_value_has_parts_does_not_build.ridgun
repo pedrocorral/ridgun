@@ -1,0 +1,16 @@
+-- @tests TS-COMP-014
+-- aspect: errors
+-- case: a line that ends in three names and gives a tuple of two does not build
+-- source: FR-COMP-014 point 3, "The number of names is the number of parts"
+-- expect-build-error: main.ridgun:15:
+
+fn :: divided Int Int => Int Int
+      divided a b =
+        whole = a / b
+        rest = a % b
+        (whole, rest)
+
+fn :: main => ()
+      main =
+        divided 10 3 -> k, p, q
+        echo k p q

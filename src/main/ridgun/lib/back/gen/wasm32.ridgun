@@ -115,7 +115,8 @@ fn :: element code WasmNames MElem LAddr LOperand => WasmCode Int
 
 fn :: element at code WasmNames MElem LAddr LOperand => WasmCode Int
       element at code wn el (LAddr b off) i =
-        sum = code joined [operand code wn b, operand code wn i, code of ([(op i64 const)] :: (sleb (element bytes el))), code of [word op code Mul, word op code Add]]
+        size = code of ([(op i64 const)] :: (sleb (element bytes el)))
+        sum = code joined [operand code wn b, operand code wn i, size, code of [word op code Mul, word op code Add]]
         | off >= 0 => (code joined [sum, code of [(op wrap)]], off)
         | otherwise => (code joined [sum, code of ([(op i64 const)] :: (sleb off)), code of [0x7C, (op wrap)]], 0)
 
@@ -134,9 +135,15 @@ fn :: expr code WasmNames LExpr => WasmCode
         | LoadElem el a i _ => elem memory op (element code wn el a i) (load elem code el)
         | OnReals r a b => code joined [operand code wn a, code of [0xBF], operand code wn b, code of [0xBF], code of (real code r)]
         | Scalar _ _ _ _ _ => code of []                    -- a fault of the function (`lanes left`)
-        | KindsOf g w => memory op (code joined [operand code wn g, code of ([(op i64 const)] :: (sleb (8 * (wn_row wn))) :: [word op code Mul, (op i64 const)] :: (sleb (wn_marks wn)) :: [word op code Add, (op wrap)])], 8 * w) 0x29
+        | KindsOf g w =>
+          row = [(op i64 const)] :: (sleb (8 * (wn_row wn))) :: [word op code Mul]
+          marks = [(op i64 const)] :: (sleb (wn_marks wn)) :: [word op code Add, (op wrap)]
+          memory op (code joined [operand code wn g, code of (row :: marks)], 8 * w) 0x29
         | RecordHere => code of ([(op i64 const)] :: (sleb (wn_record wn)))
-        | FrameBlock n => code joined [stack moved wn (0 - (frame room n)), code of ([(op global get)] :: (uleb (wn_stack wn)) :: [(op extend unsigned)])]
+        | FrameBlock n =>
+          room = frame room n
+          above = [(op global get)] :: (uleb (wn_stack wn)) :: [(op extend unsigned)]
+          code joined [stack moved wn (0 - room), code of above]
         | OnLanes _ _ => code of []                         -- the same
 
 -- An element in memory: the alignment the instruction is told is that of one byte, which every
@@ -256,22 +263,24 @@ fn :: stmts code WasmNames Entries Int OpenBlocks WasmCode [LStmt] => WasmCode
 -- The code of a statement of L, added to what comes before it; the blocks open around it give each way out its depth.
 fn :: stmt code WasmNames Entries Int OpenBlocks WasmCode LStmt => WasmCode
       stmt code wn t room open acc s =  s ->
-        | Set k e => code added acc (code joined [expr code wn e, code of ([(op local set)] :: (uleb k))])
+        | Set k e => (code joined [expr code wn e, code of ([(op local set)] :: (uleb k))]) -> code added acc _
         | SetOr k o a b rest =>
-          tested = code added acc (code joined [misfit code wn o a b, operand code wn a, operand code wn b, code of ([word op code (fit op o), (op local set)] :: (uleb k)), code of [0x04, 0x40]])
+          set = code of ([word op code (fit op o), (op local set)] :: (uleb k))
+          tested = code added acc (code joined [misfit code wn o a b, operand code wn a, operand code wn b, set, code of [0x04, 0x40]])
           block closed (stmts code wn t room (opened choice open) tested rest)
         | Store a v => code added acc (store code wn (address code wn a) v)
         | StoreElem el a i v _ => code added acc (elem stored wn (element code wn el a i) el v)
         | StoreLanes _ _ => acc                             -- a fault of the function (`lanes left`)
-        | CallRt e xs r => code added acc (code joined [named call wn (OfEntry e) xs 0x10, code of (result put r)])
-        | CallFn l xs r => code added acc (code joined [named call wn (OfLink l) xs 0x10, code of (result put r)])
-        | CallPtr g xs r => code added acc (code joined [pointer call wn g xs 0x11, code of (result put r)])
+        | CallRt e xs r => (code joined [named call wn (OfEntry e) xs 0x10, code of (result put r)]) -> code added acc _
+        | CallFn l xs r => (code joined [named call wn (OfLink l) xs 0x10, code of (result put r)]) -> code added acc _
+        | CallPtr g xs r => (code joined [pointer call wn g xs 0x11, code of (result put r)]) -> code added acc _
         | Aside ss => stmts code wn t room open acc ss
-        | Block (LLabel l) ss => block closed (stmts code wn t room (opened label open l) (code added acc (code of [0x02, 0x40])) ss)
-        | Repeat (LLabel l) ss => block closed (stmts code wn t room (opened label open l) (code added acc (code of [0x03, 0x40])) ss)
+        | Block (LLabel l) ss => (stmts code wn t room (opened label open l) (code added acc (code of [0x02, 0x40])) ss) -> block closed _
+        | Repeat (LLabel l) ss => (stmts code wn t room (opened label open l) (code added acc (code of [0x03, 0x40])) ss) -> block closed _
         | If (Cond c a b) yes no =>
           inside = opened choice open
-          tested = code added acc (code joined [operand code wn a, operand code wn b, code of [cond op code c, 0x04, 0x40]])
+          asked = code joined [operand code wn a, operand code wn b, code of [cond op code c, 0x04, 0x40]]
+          tested = code added acc asked
           first = code added (stmts code wn t room inside tested yes) (code of [0x05])
           block closed (stmts code wn t room inside first no)
         | Leave (LLabel l) => code added acc (leave code open l)
@@ -290,7 +299,7 @@ fn :: misfit code WasmNames FitOp LOperand LOperand => WasmCode
       misfit code wn o a b =
         x = operand code wn a
         y = operand code wn b
-        made = code joined [x, y, code of [word op code (fit op o)]]
+        made = code joined [x, y, code of [(fit op o) -> word op code]]
         signs = [word op code BitXor, word op code BitAnd, (op i64 const), 0, cond op code IsLt]
         wide = [(op i64 const)] :: (sleb (word bit 31)) :: [word op code Add, (op i64 const), 32, word op code ShiftRight]
         o ->
@@ -323,7 +332,10 @@ fn :: places given WebOffer Entries Words => WebPlaces
         marksat = aligned up (data end shared base) 8
         arities = once by ([0] :: (flat (fs map (f => arities of f)))) (a => a) (a => a)
         types = (with places arities) fold (acc ka => key map put acc (place item ka) ((wbo_types offer) + (place index ka))) MapEmpty
-        WebPlaces (WasmNames offered slots (data places t pooled base) types (wbo_stack offer) (wbo_record offer) (marksat - (8 * (kinds row word (wbo_slots offer) row 0))) row t) arities pooled base
+        at = marksat - (8 * (kinds row word (wbo_slots offer) row 0))
+        names = WasmNames offered slots (data places t pooled base) types (wbo_stack offer) (wbo_record offer) at row t
+        begins = StartPlace ((wbo_fns offer) + (list len fs)) ((wbo_slots offer) + (list len fs))
+        WebPlaces names arities pooled base begins
 
 -- The names of the functions with one of the runtime added; a name the program has stays its own.
 fn :: name offered (KeyMap String Int) (String, Int) => KeyMap String Int
@@ -355,7 +367,7 @@ fn :: data placed from Entries [LinkData] Int (KeyMap String Int) => KeyMap Stri
       data placed from _ [] _ acc =  acc
       data placed from t (d:rest) at acc =
         here = aligned up at 8
-        data placed from t rest (here + (data size d)) (text map put acc (symbol text t (ld_name d)) here)
+        (text map put acc (symbol text t (ld_name d)) here) -> data placed from t rest (here + (data size d)) _
 
 -- Where a run of data placed from an address ends.
 fn :: data end [LinkData] Int => Int
@@ -364,7 +376,10 @@ fn :: data end [LinkData] Int => Int
 -- The words of marks of the functions of the program, a row for each in the order of their places in
 -- the table, each of as many words as the longest (common/repr, `kinds row word`).
 fn :: marks rows Int [LFn] => LinkData
-      marks rows n fs =  LinkData MarkRows (flat (fs map (f => ((lfn_kinds f) map (k => WordIs k)) :: ((int range (list len (lfn_kinds f)) n []) map (_ => WordIs 0))))) ""
+      marks rows n fs =
+        own = (f => (lfn_kinds f) map (k => WordIs k))
+        rest = (f => (int range (list len (lfn_kinds f)) n []) map (_ => WordIs 0))
+        LinkData MarkRows (flat (fs map (f => (own f) :: (rest f)))) ""
 
 -- How many words a function takes, and how many each of its calls through a function value gives: a type
 -- of the module for each number met, and none for the numbers between them.

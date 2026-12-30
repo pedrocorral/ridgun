@@ -282,9 +282,7 @@ RIDGUN_NEAR_EXPECTED
 timeout 60 "$ridgunc" struct near.ridgun > near.out 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && cmp -s near.out near.expected; then ok "a text over lines stays whole, a function declared twice moves as one, op :: is ordered"; else bad "neighbours: status $rc, diff: $(diff near.expected near.out)"; fi
 
-# ── neighbours: a local named as a function is not a call of it (FINDINGS E27) ──
-# `other` binds a local `count`, and the function `count` is used by nobody: it is not ordered before
-# `other` (up to 1.1.36 the walk of struct counted the local as a call, and moved `count` up).
+# ── neighbours: a local named as a function is refused, as every command refuses it (FR-COMP-050) ──
 cat > local.ridgun <<'RIDGUN_LOCAL'
 fn :: main => ()
       main =  echo (other 3)
@@ -298,7 +296,7 @@ fn :: count Int => Int
       count n =  n + 1
 RIDGUN_LOCAL
 timeout 60 "$ridgunc" struct local.ridgun > local.out 2>&1; rc=$?
-if [ "$rc" -eq 0 ] && [ "$(grep '^fn ::' local.out | tr '\n' '|')" = "fn :: other Int => Int|fn :: main => ()|fn :: count Int => Int|" ]; then ok "a local named as a function is not a call of it"; else bad "local named as a function: status $rc, $(grep '^fn ::' local.out | tr '\n' '|')"; fi
+if [ "$rc" -eq 1 ] && grep -q "local.ridgun:6:9: 'count' is already a function" local.out; then ok "a local named as a function is refused at its place"; else bad "local named as a function: status $rc, $(cat local.out)"; fi
 
 # ── speed and memory: parser.ridgun ─────────────────────────
 src="$repo/src/main/ridgun/lib/front/read/parser.ridgun"
@@ -345,6 +343,10 @@ timeout 60 "$ridgunc" struct part.ridgun --part "p a" > part2.out 2>&1
 if [ "$(tail -n +2 part.out)" = "$(tail -n +2 part2.out)" ] && grep -q "^part p a: 2 functions" part2.out; then ok "--part: a prefix of two words takes the same part"; else bad "--part with two words: $(diff part.out part2.out)"; fi
 timeout 60 "$ridgunc" struct part.ridgun --part q > out.txt 2>&1; rc=$?
 if [ "$rc" -eq 1 ] && grep -q "no function of the program" out.txt; then ok "--part with a prefix that names nothing ends with status 1"; else bad "--part q: status $rc, $(cat out.txt)"; fi
+# neighbours: helpers in a chain, each called by the one before alone: the last joins as the first does
+{ echo 'fn :: p => Int'; echo '      p =  h0'; for i in $(seq 0 398); do echo; echo "fn :: h$i => Int"; echo "      h$i =  h$((i + 1))"; done; printf '\nfn :: h399 => Int\n      h399 =  1\n\nfn :: main => ()\n      main =  echo p\n'; } > chain.ridgun
+timeout 60 "$ridgunc" struct chain.ridgun --part p > chain.out 2>&1; rc=$?
+if [ "$rc" -eq 0 ] && grep -q "^part p: 401 functions, 802 lines, 400 joined as helpers" chain.out && grep -qx "interface: 1 functions called from outside, 1 calls in" chain.out; then ok "--part: a chain of 400 helpers joins whole"; else bad "--part with a chain of helpers: status $rc, $(cat chain.out)"; fi
 timeout 60 "$ridgunc" struct part.ridgun --part > out.txt 2>&1; rc=$?
 if [ "$rc" -eq 1 ] && grep -q "needs a prefix" out.txt; then ok "--part without a prefix ends with status 1"; else bad "--part alone: status $rc, $(cat out.txt)"; fi
 start=$(date +%s)

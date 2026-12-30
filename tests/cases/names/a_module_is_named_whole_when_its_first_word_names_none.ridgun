@@ -1,0 +1,29 @@
+-- @tests TS-COMP-028
+-- aspect: result, neighbours, targets
+-- case: a function of the module `pub internals` is named with the words of its module in front, where the program has no module `pub`; with a module of one word beside another of two that begin with it, each name goes to its own; with dots all are read as before
+-- source: ADR-0028 rules 1, 3 and 7; FINDINGS E1126; up to 1.1.69.0 `pub internals deep` was not found and `pub.internals.deep` was
+-- expect-output:
+--   7 7
+--   10 100
+
+module :: pub internals
+
+fn :: deep => Int
+      deep =  7
+
+module :: hall
+
+fn :: size => Int
+      size =  10
+
+module :: hall north
+
+fn :: size => Int
+      size =  100
+
+module :: main
+
+fn :: main => ()
+      main =
+        echo (pub internals deep) (pub.internals.deep)
+        echo (hall size) (hall north size)

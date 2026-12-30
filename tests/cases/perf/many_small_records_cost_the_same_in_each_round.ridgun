@@ -39,7 +39,7 @@ fn :: vcopy [Vv] [Vv] => [Vv]
       vcopy (v:rest) acc =  vcopy rest ([v] :: acc)
 
 fn :: once Int => Int
-      once n =  total (stage (stage (rev (build n []) []) []) []) 0
+      once n =  total ((stage (rev (build n []) []) []) -> stage _ []) 0
 
 fn :: reps Int Int Int => Int
       reps n k acc =

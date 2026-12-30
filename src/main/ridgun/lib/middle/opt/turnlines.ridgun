@@ -52,14 +52,18 @@ fn :: arm read MName MBody => Maybe ArmRead
           | Switch t cases other => (truth arms cases other) ->
             | Some arms => (arms map (xb => (xb, arm read me (second of pair xb)))) ->
               | ((_, Nothing):(_, Nothing):[]) => whole
-              | (((on, _), Some a):((off, stop), Nothing):[]) => Some (ways ahead made (LeavesBy [] t [(off, LeavesHere)]) (x => Switch t [MCase (OnBool on) x] (Some stop)) a)
-              | (((off, stop), Nothing):((_, _), Some a):[]) => Some (ways ahead made (LeavesBy [] t [(off, LeavesHere)]) (x => Switch t [MCase (OnBool off) stop] (Some x)) a)
+              | (((on, _), Some a):((off, leave), Nothing):[]) =>
+                leaves = LeavesBy [] t [(off, LeavesHere)]
+                Some (ways ahead made leaves (x => Switch t [MCase (OnBool on) x] (Some leave)) a)
+              | (((off, leave), Nothing):((_, _), Some a):[]) =>
+                leaves = LeavesBy [] t [(off, LeavesHere)]
+                Some (ways ahead made leaves (x => Switch t [MCase (OnBool off) leave] (Some x)) a)
               | otherwise => Some (arm whole b)
             | Nothing => (list any (m kids end) (x => arm read me x != Nothing)) ->
               | True => Some (arm whole b)
               | False => whole
-          | TailCall (Declared m) _ and m == me => Some (arm whole b)
-          | TailCall _ _ => whole
+          | TailCall (MCall (Declared m) _ _) and m == me => Some (arm whole b)
+          | TailCall _ => whole
           | Let _ _ _ _ => whole
           | Jump _ _ => whole
           | Ret _ => whole
@@ -68,7 +72,7 @@ fn :: arm read MName MBody => Maybe ArmRead
 -- Whether a right side is a call of the round.
 fn :: calls itself MName MRhs => Bool
       calls itself me r =  r ->
-        | Call (Declared m) _ => m == me
+        | Call (MCall (Declared m) _ _) => m == me
         | otherwise => False
 
 -- An arm with no way out.
@@ -105,7 +109,7 @@ fn :: ways leaving Label MBody => Maybe WaysOut
           | Let _ _ _ _ => Some LeavesHere
           | Jump _ _ => Some LeavesHere
           | Ret _ => Some LeavesHere
-          | TailCall _ _ => Some LeavesHere
+          | TailCall _ => Some LeavesHere
           | Stop _ => Some LeavesHere
 
 -- A body whose way is no choice by a truth value: it leaves when nothing inside it goes to l.
@@ -137,7 +141,9 @@ fn :: ways asked Places [TurnLine] [WaysOut] => Maybe WaysAsked
         (ws fold (acc w => way asked same acc w) (Some [])) ->
           | Some tests =>
             back = ws fold (acc w => way lines acc w) (list reverse before)
-            Some (WaysAsked (first of pair (back fold (got l => line wanted got l) ([], tests fold (acc tb => atom place added acc (first of pair tb)) places none))) (list reverse tests))
+            tested = tests fold (acc tb => atom place added acc (first of pair tb)) places none
+            asked = first of pair (back fold (got l => line wanted got l) ([], tested))
+            Some (WaysAsked asked (list reverse tests))
           | Nothing => Nothing
 
 -- The tests asked so far, the last first, with those of one tree more.
@@ -195,3 +201,30 @@ fn :: works out TurnLine => Bool
 -- The right side that makes each place.
 fn :: lines by place [TurnLine] => KeyMap MPlace MRhs
       lines by place ls =  ls fold (acc l => put at place acc (line_place l) (line_rhs l)) MapEmpty
+
+-- ── The questions asked before a turn or a round ──
+-- A test of the turn: the statements it needs, and the truth it asks.
+type TurnAsk = ask_lines: [TurnLine], ask_holds: MAtom
+
+-- The questions a turn, or the entry of a round, asks before it: the next free site, the place its new places are under, the statements
+-- made for the next question and the questions so far, the last first in both.
+type Questions = akn_next: Int, akn_root: MPlace, akn_lines: [TurnLine], akn_asks: [TurnAsk]
+
+fn :: asks from Int MPlace => Questions
+      asks from s root =  Questions s root [] []
+
+-- A value made before the next question, at the next free site. Nothing else gives a place to a value a question reads.
+fn :: value entered Questions MType MRhs => Questions MAtom
+      value entered ak t r =
+        q = Inlined (akn_next ak) (akn_root ak)
+        (ak with akn_next = (akn_next ak) + 1, akn_lines = [TurnLine q t r] :: (akn_lines ak), Var q)
+
+-- A question: whether truth a holds, after the statements it reads.
+fn :: truth entered Questions MAtom => Questions
+      truth entered ak a =  ak with akn_lines = [], akn_asks = [TurnAsk (list reverse (akn_lines ak)) a] :: (akn_asks ak)
+
+-- The question whether a and b stand in an order.
+fn :: order entered Questions OrderKind MAtom MAtom => Questions
+      order entered ak o a b =
+        given, c = value entered ak WordBool (carried row (SOrder o) [a, b])
+        truth entered given c

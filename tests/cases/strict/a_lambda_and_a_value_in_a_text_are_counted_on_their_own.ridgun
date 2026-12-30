@@ -1,0 +1,27 @@
+-- @tests TS-COMP-087
+-- aspect: result, neighbours
+-- case: a lambda given to a call three deep, and a value inside a text given to one, start their own count: neither adds to the call around it
+-- source: FR-COMP-051 point 3
+-- expect-output:
+--   [5, 7]
+--   <<5>>
+
+fn :: f Int => Int
+      f x =  x + 1
+
+fn :: g Int => Int
+      g x =  x * 2
+
+fn :: h Int => Int
+      h x =  x - 3
+
+fn :: k Int => Int
+      k x =  x * x
+
+fn :: wrapped String => String
+      wrapped s =  "<" + s + ">"
+
+fn :: main => ()
+      main =
+        echo ([5, 6] map (x => f (g (h x))))
+        echo (wrapped (wrapped "{f (g (h 5))}"))

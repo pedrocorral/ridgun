@@ -67,8 +67,8 @@ fn :: row [SExpr] => SExpr
 fn :: lettered Int String String => SExpr
       lettered i w l =  SExpr (spot i (i + 4)) (SSub (word i w) (SubLetters [l]))
 
-fn :: value of Int => NExpr
-      value of v =  NExpr nowhere 0 (NLit (LitInt v))
+fn :: value of Int => NExpr Given
+      value of v =  fresh node nowhere (NLit (LitInt v))
 
 fn :: oper String => Operator
       oper w =
@@ -173,7 +173,9 @@ fn :: dotted paths Env => Int
         x3 = check (list every under (u => (list len (readings from u (Bare "deep" False) [Value])) > 0 and (readings from u (Bare "double" False) [Value]) == [])) "module trie"
         x4 = check (((led to area) map (p => places of [dotted unread p at (env_rows env)])) == [[4]]) "dotted unread"
         dotted = Segment (value of 1) [InS (word 2 "geo.area")] [Value, Value] Value
-        x5 = check (((led to (path taken dotted env)) map (hl => second of pair hl)) == [[Value]] and (path taken (Segment (value of 1) [InS (word 2 "x")] [Value] Value) env) == NotLed) "path taken"
+        x5 = check (((led to (path taken dotted env)) map (k => tak_items k)) == [[Bare "area" False, Value]] and (path taken (Segment (value of 1) [InS (word 2 "x")] [Value] Value) env) == NotLed) "path taken"
+        called = (i => path taken (Segment (value of 1) [InS (word 2 "geo"), InS (word 6 "area"), InS (number 11 2)] [Bare "geo" False, Bare "area" False, Value] i) env)
+        x18 = check (((led to (called AfterPipe)) map (k => (tak_items k, list len (tak_parts k)))) == [([Bare "area" False, Value], 2)] and (called Value) == NotLed) "the words of a module after a pipe leave its name to take the value, and after a value written there begin an operand (words taken)"
         far = first reading (env_program env) "area" [Value, Value]
         near = first reading (env_trie env) "double" [Value]
         x6 = check ((places of (arrives not far (env_program env) (InS (word 4 "area")) [InS (number 9 1), InS (number 11 2)] env)) == [4]) "arrives not"
@@ -230,11 +232,11 @@ fn :: calls read Env => Int
         x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 + x11 + x12 + x13 + x14
 
 -- A value applied and what it is applied to, of a part of a run.
-fn :: applied in (Joined NExpr) => [NExpr]
+fn :: applied in (Joined (NExpr Given)) => [NExpr Given]
       applied in (Operand _ (NExpr _ _ (NApply v ops))) =  [v] :: ops
       applied in _ =  []
 
-fn :: operands in NExpr => [NExpr]
+fn :: operands in (NExpr Given) => [NExpr Given]
       operands in (NExpr _ _ (NCall _ vs)) =  vs
       operands in _ =  []
 
@@ -256,7 +258,7 @@ fn :: written targets Env => Int
         x8 = check ((args apart within []) == ([spot 3 4, spot 1 2], word 0 "x") and (args apart (word 0 "x") []) == (([at] filter (s => s == nowhere)), word 0 "x")) "args apart"
         free = wild bound (word 4 "p") env
         x7 = check ((bound_pat free) == (NPat (spot 4 5) PWild) and has local (binding_locals (bound_by free)) "x") "wild bound"
-        inner = Bound (NPat nowhere PWild) (binding at (bind local (env_locals env) "fresh" 90) ForPattern)
+        inner = Bound (NPat nowhere PWild) (binding at (bind local (env_locals env) "fresh" 90) ForPattern (_ _ => []))
         x9 = check (has local (env_locals (option scope [inner] env)) "fresh" and not (has local (env_locals (option scope [] env)) "fresh")) "option scope"
         x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9
 
@@ -280,11 +282,32 @@ fn :: clauses declared Program Env => Int
         one = read reached lined asked (f => says [] (unread function (Sym (fnrow_sym f)) at))
         x6 = check (((value one) map (f => sym number (nfn_sym f))) == [k] and (value (read reached lined [] (f => says [] (unread function (Sym (fnrow_sym f)) at)))) == []) "read reached"
         x7 = check ((line to (body read (named program "x -> w")) env) == [ParNamed (word 0 "w")] and (line to (body read (named program "double x")) env) == [ParNone]) "par line parts"
-        x1 + x2 + x3 + x4 + x5 + x6 + x7
+        x1 + x2 + x3 + x4 + x5 + x6 + x7 + (blocks with lines env)
+
+-- What the statements of a block are made of: with no `||` line they stay; with lines, these and what they serve; a last group that
+-- gives its tuple stays; lines with nothing below them serve no statement.
+fn :: blocks with lines Env => Int
+      blocks with lines env =
+        named = body read (named program "x -> w")
+        bare = body read (named program "double x")
+        apart = (ls => SExpr nowhere (SPar ls))
+        parts = (ss => block apart ss env)
+        x1 = check ((parts [bare, bare]) == (OnlyStatements [bare, bare])) "block apart: no line"
+        x2 = check ((served by (parts [bare, apart [named]])) == [(1, 1)] and (served by (parts [apart [named], bare, bare])) == [(1, 2)]) "block apart: the lines serve what stands before and after them"
+        x3 = check ((served by (parts [apart [named], apart [bare, bare]])) == [(1, 1)] and (parts [bare, apart [bare]]) == (OnlyStatements [bare, apart [bare]])) "block apart: a last group that gives its tuple stays"
+        x4 = check ((served by (parts [apart [named]])) == [(1, 0)] and (served by (parts [apart [bare, named]])) == [(2, 0)]) "block apart: lines with nothing below them serve no statement"
+        x5 = check (((maybe list (valued lines [bare, bare] env)) map (ls => list len ls)) == [2] and (valued lines [bare, named] env) == Nothing) "valued lines"
+        x6 = check (((serving lines (apart [named, named]) env) -> maybe list _ -> flat _ -> list len _) == 2 and (serving lines bare env) == Nothing) "serving lines"
+        x1 + x2 + x3 + x4 + x5 + x6
+
+-- How many lines a block has, and how many statements they serve.
+fn :: served by BlockRead => [(Int, Int)]
+      served by (OnlyStatements _) =  []
+      served by (LinesServe pls ss) =  [(list len pls, list len ss)]
 
 -- Where a line of `||` puts its value, its name at place 0 wherever it was written.
 fn :: line to SExpr Env => [ParTarget]
-      line to l env =  [at zero (par_to (value (par line parts l [] env)))]
+      line to l env =  [at zero (par_to (par line parts l False env))]
 
 fn :: at zero ParTarget => ParTarget
       at zero (ParNamed (SExpr _ (SWord w))) =  ParNamed (word 0 w)
@@ -305,8 +328,8 @@ fn :: read by others Env => Int
         x = word 1 "x"
         block = (e => SExpr (spot 0 9) (SBlock [e]))
         y1 = check ((unwrapped (block (row [x]))) == x and (unwrapped x) == x and (unwrapped (block (row [x, number 3 1]))) == (row [x, number 3 1])) "unwrapped"
-        pair = NExpr nowhere 9 (NMatch [value of 1, value of 2] [])
-        deep = NExpr nowhere 8 (NMatch [pair] [])
+        pair = fresh node nowhere (NMatch [value of 1, value of 2] [])
+        deep = fresh node nowhere (NMatch [pair] [])
         steps = n hand down deep 10 (n v => (n kids n) map (_ => v + 1))
         y2 = check (steps == [(deep, 10), (pair, 11), (value of 1, 12), (value of 2, 12)]) "n hand down"
         written = declared as [Word "top_k", Hole] r

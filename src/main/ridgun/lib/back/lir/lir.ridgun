@@ -268,6 +268,7 @@ fn :: in frame Home => Bool
 -- its lanes (ASSUMPTIONS A186), its statements, and the lanes it gives back when it gives back a
 -- group (an operation, ASSUMPTIONS A189: its parameters of lanes are among `lfn_lanes`), and the words
 -- of marks beside its code when it is the code of a function value (`KindsOf`; none for any other),
+-- the set of features its code is written for (`mfn_set`),
 -- and the home of each slot, which the last pass gives for the registers of a generator
 -- (back/lir/homes): none before it.
 type LFn =
@@ -279,28 +280,36 @@ type LFn =
   lfn_body: [LStmt]
   lfn_gives: Maybe (MElem, Int)
   lfn_kinds: [Int]
+  lfn_set: Maybe [FeatureMask]
   lfn_homes: [Home]
+
+-- Whether a link is that of a variant of an `arch` function for a processor, or of a loop taken out of one.
+fn :: variant link LinkName => Bool
+      variant link l =  l ->
+        | FnLink (VariantOf _ _ _ _) => True
+        | LoopIn g _ => variant link g
+        | otherwise => False
 
 -- An entry of the pool of constants: the bytes of a text, a real, an `Int` outside the 63 bits of a
 -- word (a number block), the form of a constructor (the entry of the text of its name and its words of
 -- marks, common/repr), or a value that holds no part, which is a block never let go: of a constructor
 -- (its header and the entry of the form of its constructor), or of a function that takes nothing from
 -- around it (its header and the function, whose second entry is its code).
-type PoolItem = PoolText String | PoolReal String | PoolNumber Int | PoolForm Int [Int] | PoolCtor Int Int | PoolValue Int MName
+type PoolItem = PoolText String | PoolReal Int | PoolNumber Int | PoolForm Int [Int] | PoolCtor Int Int | PoolValue Int MName
 
 -- What an entry of the pool holds, whole, as a text: its kind and every byte or word, an entry it
 -- points at by its number. Two entries of one text are one entry.
 fn :: pool words PoolItem => String
       pool words p =  p ->
         | PoolText t => "t" + t
-        | PoolReal r => "r" + r
+        | PoolReal r => "r{r}"
         | PoolNumber n => "n{n}"
         | PoolCtor h j => "c{h}.{j}"
         | PoolForm j ms => "m" + (str join ((ms :: [j]) map (w => "{w}")) ".")
         | PoolValue h m => "f{h}." + (mname code m)
 
--- What stage 9 gives (14 §2): the functions and the pool.
-type Words = words_fns: [LFn], words_pool: [(Int, PoolItem)]
+-- What stage 9 gives (14 §2): the functions, the pool, and the function the program starts at, none for a library.
+type Words = words_fns: [LFn], words_pool: [(Int, PoolItem)], words_start: Maybe LinkName
 
 -- ── The walk of L ──
 -- The lists of statements directly inside a statement.
@@ -349,6 +358,59 @@ fn :: l map lists LStmt ([LStmt] => [LStmt]) => LStmt
         | TailPtr _ _ => s
         | Trap _ => s
         | Fault _ => s
+
+-- A statement with its place in the walk of its body, each before those inside it, and those inside it, list by list as `l kids` gives them. Only
+-- `l placed` makes one. It is of the body it was made from: what a pass keeps by statement it keeps by `pl_at`, gives this same value to each of
+-- its walks, and lets it go with the body.
+type Placed = pl_at: Int, pl_stmt: LStmt, pl_inside: [[Placed]]
+
+-- The statements of a body at their places, from 1: 0 is the entry, where the parameters are set.
+fn :: l placed [LStmt] => [Placed]
+      l placed ss =
+        ps, _ = list placed ss 1 []
+        ps
+
+-- A list of statements from a place on, with those done before it, the last first, and the place after the last inside it. A statement
+-- that holds no other costs its `Placed` and its seat in the list: most are such, and every pass that walks a body asks for this.
+fn :: list placed [LStmt] Int [Placed] => [Placed] Int
+      list placed ss at done =  ss ->
+        | [] => (list reverse done, at)
+        | (s:rest) => (l kids s) ->
+          | [] => list placed rest (at + 1) ([Placed at s []] :: done)
+          | lists =>
+            inside, after = lists placed lists (at + 1) []
+            list placed rest after ([Placed at s inside] :: done)
+
+-- The lists a statement holds, one after the other, and the place after the last.
+fn :: lists placed [[LStmt]] Int [[Placed]] => [[Placed]] Int
+      lists placed lists at done =  lists ->
+        | [] => (list reverse done, at)
+        | (ss:rest) =>
+          ps, after = list placed ss at []
+          lists placed rest after ([ps] :: done)
+
+-- The lists inside a statement by what they are. Their order is that of `l kids`, and it is said here alone, beside it: a statement holds one list
+-- (what stands aside, the body of a block or of a repeat, what runs when a result does not fit), and an `If` two, its yes and then its no.
+fn :: stmts inside Placed => [Placed]
+      stmts inside p =  list inside p 0
+
+fn :: yes inside Placed => [Placed]
+      yes inside p =  list inside p 0
+
+fn :: no inside Placed => [Placed]
+      no inside p =  list inside p 1
+
+-- The k-th list inside a statement, from 0. One asked of a statement that has none there is a fault of the walk that asks, never no statements: it
+-- is a fault of L at that place, which the verifier says and no generator writes (`faults told`).
+fn :: list inside Placed Int => [Placed]
+      list inside p k =  (list at (pl_inside p) k) ->
+        | Some ps => ps
+        | Nothing => [Placed (pl_at p) (Fault "list {k} was asked of the statement at place {pl_at p} (stage 9), which has {list len (pl_inside p)}") []]
+
+-- A state through every statement of a body and of the lists inside it, in the order of their places. The lists inside a statement are
+-- walked where they are: made one first, each would be copied.
+fn :: l folded [Placed] A (A Placed => A) => A
+      l folded ps start f =  ps fold (acc p => (pl_inside p) fold (a inside => l folded inside a f) (f acc p)) start
 
 -- The words of the widest block of the frame a function sets; 0 for none.
 fn :: frame words LFn => Int

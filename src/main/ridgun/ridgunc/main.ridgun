@@ -1,3 +1,10 @@
+-- A line of the help: a command, and what it does from column 53 on.
+fn :: help row String String => ()
+      help row command does =
+        left = 51 - (str len command)
+        gap = (int range 0 left []) fold (acc _ => acc + " ") ""
+        echo ("  " + command + gap + does)
+
 -- ============================================================
 -- src/main/ridgun/ridgunc/main.ridgun
 -- The command line of ridgunc: each command reads the program by the line of stages
@@ -57,13 +64,14 @@ fn :: run cli help => ()
         echo "  build   --lib <file.ridgun> [-o out.ridgunlib]     Build reusable Ridgun library (.ridgunlib)"
         echo "  build   --so  <file.ridgun> [-o out.so]            Shared libraries: not supported by any target yet (ADR-0016)"
         echo "  steps   <file.ridgun>                              The functions that call themselves: each is one loop, or what its round pays"
-        echo "  struct  <file.ridgun>                              Print the file with its functions in an order of definition (each after what it calls); writes nothing"
-        echo "  struct  <file.ridgun> --part <prefix>              Print the measures of a part: functions, lines, interface, what it uses from outside; writes nothing"
-        echo "  values  <file.ridgun> [-o out]                     The values the file declares (a build file), each with its bytes in the file; writes only <out>"
-        echo "  operations [--declared | --called] [-o out] <file.ridgun>...   The processor operations with a variant the files declare and call; writes only <out>"
+        help row "struct  <file.ridgun>" "Print the file with its functions in an order of definition (each after what it calls); writes nothing"
+        help row "struct  <file.ridgun> --part <prefix>" "Print the measures of a part: functions, lines, interface, what it uses from outside; writes nothing"
+        help row "values  <file.ridgun> [-o out]" "The values the file declares (a build file), each with its bytes in the file; writes only <out>"
+        called = "The processor operations with a variant the files declare and call; writes only <out>"
+        echo ("  operations [--declared | --called] [-o out] <file.ridgun>...   " + called)
         echo "  modules <folder> [-o out]                          The source files of a folder, at any depth, a line each; writes only <out>"
         echo "  format  [-o out] <file.ridgun>...                  Write each file in the layout of the printer, and say what was done to it"
-        echo "  dump    --stage <n> <file.ridgun>                  Print the file read to stage n by the printer of its type, then its diagnostics; writes nothing"
+        help row "dump    --stage <n> <file.ridgun>" "Print the file read to stage n by the printer of its type, then its diagnostics; writes nothing"
         echo "  lint    --root <dir> [--design <file>] <file.ridgun>...  The rules of 01 §9 read over S: what breaks each, by rule and place; writes nothing"
         echo "  prelude                                            Print the prelude: helpers every program calls without import"
         echo "  version | -v | --version                           Show compiler version"
@@ -160,15 +168,17 @@ fn :: run cli steps text String String => ()
 fn :: steps said String (Maybe CheckedLine, Int) => ()
       steps said input_path (Some (CheckedLine tl facts), 0) =
         built = optimised line (linux x86) tl facts
-        print steps lines input_path ((told costs built (file rooted line (linux x86) tl facts)) map (rc => step line (SymNames (fl_rows tl) AsWords) (SymNames (fl_rows tl) AsTemplate) rc))
+        steps = told costs built (file rooted line (linux x86) tl facts)
+        said = (rc => step line (SymNames (fl_rows tl) AsWords) (SymNames (fl_rows tl) AsTemplate) rc)
+        print steps lines input_path (steps map (rc => said rc))
         echo (copies line built)
       steps said _ (_, _) =  sys exit 1
 
 fn :: print steps lines String [String] => ()
       print steps lines input_path [] =
         echo "[ridgunc steps] {input_path}: no function calls itself"
-      print steps lines _ lines =
-        lines -> say each
+      print steps lines _ shown =
+        shown -> say each
 
 -- ── `ridgunc struct` ──
 
@@ -179,18 +189,21 @@ fn :: struct calls of ReadN => StructCalls
       struct calls of n =
         placed = (readn_fns n) fold (m f => placed fn m (rows_decls (readn_rows n)) (nfn_sym f)) MapEmpty
         c = (readn_fns n) fold (acc f => calls of fn acc placed f) (StructCalls [] MapEmpty MapEmpty MapEmpty)
-        c with calls_order = list reverse (calls_order c), calls_at = (readn_fns n) fold (m f => signatures at m (readn_rows n) (readn_lines n) (nfn_sym f)) MapEmpty
+        signs = (readn_fns n) fold (m f => signatures at m (readn_rows n) (readn_lines n) (nfn_sym f)) MapEmpty
+        c with calls_order = list reverse (calls_order c), calls_at = signs
 
 -- Each signature of a function by its place, to the place of the function: its first signature.
 fn :: signatures at (KeyMap Int Int) Rows (KeyMap Int [SItem]) Sym => KeyMap Int Int
       signatures at m r ls s =  (decl at r s) ->
         | Some d => (decl_written d) ->
-          | WrittenFn => ((key map group ls (sym number s)) filter (it => is signature item it)) fold (acc it => key map put acc (place key (item_at it)) (place key (decl_span d))) m
+          | WrittenFn =>
+            own = (key map group ls (sym number s)) filter (it => is signature item it)
+            own fold (acc it => key map put acc (place key (item_at it)) (place key (decl_span d))) m
           | WrittenType _ _ _ => m
           | WrittenParts _ => m
           | WrittenRecord _ => m
           | WrittenRow _ => m
-          | WrittenMember _ => m
+          | WrittenMember _ _ => m
           | WrittenField _ => m
           | WrittenModule => m
           | WrittenAlias _ => m
@@ -199,14 +212,16 @@ fn :: signatures at (KeyMap Int Int) Rows (KeyMap Int [SItem]) Sym => KeyMap Int
 -- The place of the declaration of each function of N and its words, by the number of its symbol.
 fn :: placed fn (KeyMap Int (Int, String)) (KeyMap Int Decl) Sym => KeyMap Int (Int, String)
       placed fn m decls s =  (key map find decls (sym number s)) ->
-        | Some d => key map put m (sym number s) (place key (decl_span d), str join (slot words (decl_words d) []) " ")
+        | Some d => (place key (decl_span d), str join (slot words (decl_words d) []) " ") -> key map put m (sym number s) _
         | Nothing => m
 
 -- A function of N in the program `struct` reads: its place, its words, the places it names (after
 -- those of another function of the same symbol, a variant).
 fn :: calls of fn StructCalls (KeyMap Int (Int, String)) NFn => StructCalls
       calls of fn c placed f =  (key map find placed (sym number (nfn_sym f))) ->
-        | Some (p, w) => StructCalls ([p] :: (calls_order c)) (key map put (calls_names c) p w) (key map put (calls_named c) p ((struct named of c p) :: (places named (n named (nfn_body f)) placed []))) (calls_at c)
+        | Some (p, w) =>
+          named = (struct named of c p) :: (places named (n named (nfn_body f)) placed [])
+          StructCalls ([p] :: (calls_order c)) (key map put (calls_names c) p w) (key map put (calls_named c) p named) (calls_at c)
         | Nothing => c
 
 -- The places of the symbols that are functions of N, in their order; a built-in has none.
@@ -221,7 +236,9 @@ fn :: run cli struct part of String StructCalls [Loaded] => ()
         | (list len (struct part seeds calls prefix)) == 0 =>
           echo ("[ridgunc struct] no function of the program is `" + prefix + "` or starts with `" + prefix + " `")
           sys exit 1
-        | otherwise => struct said (told out (struct part report prefix calls (files map (l => (file number (loaded_file l), loaded_text l)))) (_ => source table (loaded sources files) 0 MapEmpty))
+        | otherwise =>
+          texts = files map (l => (file number (loaded_file l), loaded_text l))
+          struct said (told out (struct part report prefix calls texts) (_ => source table (loaded sources files) 0 MapEmpty))
 
 -- What `struct` prints; status 1 when something was told of the files.
 fn :: struct said (Maybe [String], Int) => ()
@@ -230,12 +247,14 @@ fn :: struct said (Maybe [String], Int) => ()
 
 -- The files of a program read by stages 1 to 4, as the report names them, the prelude first (file 0).
 fn :: read table (Maybe ReadN) => KeyMap Int SourceText
-      read table (Some n) =  source table (loaded sources (bare files (readn_files n))) 0 MapEmpty
+      read table (Some n) =  (loaded sources (bare files (readn_files n))) -> source table _ 0 MapEmpty
       read table Nothing =  MapEmpty
 
 fn :: run cli struct part loaded String String String => ()
       run cli struct part loaded input_path _ "" =  no source text "struct" input_path
-      run cli struct part loaded input_path prefix text =  run cli struct part read prefix (told out (read by stages (disk world) input_path text) (n => read table n))
+      run cli struct part loaded input_path prefix text =
+        tree = read by stages (disk world) input_path text
+        run cli struct part read prefix (told out tree (n => read table n))
 
 fn :: run cli struct part read String (Maybe ReadN, Int) => ()
       run cli struct part read prefix (Some n, 0) =  run cli struct part of prefix (struct calls of n) (bare files (readn_files n))
@@ -248,7 +267,9 @@ fn :: run cli struct part String String => ()
 
 fn :: run cli struct text String String => ()
       run cli struct text input_path "" =  no source text "struct" input_path
-      run cli struct text input_path text =  run cli struct read input_path text (told out (struct file blocks text) (_ => source table [(input_path, text)] 1 MapEmpty))
+      run cli struct text input_path text =
+        table = (_ => source table [(input_path, text)] 1 MapEmpty)
+        run cli struct read input_path text (told out (struct file blocks text) table)
 
 -- The blocks of the file read to S, then the program read by stages 1 to 4 for its calls.
 fn :: run cli struct read String String (Maybe StructFile, Int) => ()
@@ -324,7 +345,7 @@ fn :: code place String String Int => String
 fn :: run cli operations OperationsAsked (Maybe String, [String]) => ()
       run cli operations _ (_, []) =  refused "operations" "no file given: ridgunc operations [--declared | --called] [-o <out>] <file.ridgun>..." 1
       run cli operations asked (out, paths) =  (all given (paths map (p => asked of path asked p (disk text p)))) ->
-        | Some found => text written "operations" (str join (texts once (flat found)) "\n") out
+        | Some found => (str join (texts once (flat found)) "\n") -> text written "operations" _ out
         | Nothing => sys exit 1
 
 fn :: asked of path OperationsAsked String (Maybe String) => Maybe [String]
@@ -386,12 +407,17 @@ fn :: formatted at String (Maybe String) => FormatDone
       formatted at path Nothing =
         echo ("[ridgunc format] Error: no file '" + path + "'")
         NotRead
-      formatted at path (Some src) =  (told out (format ridgun source src) (_ => source table [(path, src)] 1 MapEmpty)) ->
+      formatted at path (Some src) =  (told out (file laid at path src) (_ => source table [(path, src)] 1 MapEmpty)) ->
         | (Some laid, 0) and laid == src => Unchanged
         | (Some laid, 0) =>
           saved "format" (replace text path laid)
           Formatted
         | (_, _) => NotRead
+
+-- A source in the layout of the printer, then without the pairs of parentheses that change nothing, laid out again: the pairs are asked of a
+-- text already laid out, so a second run asks the same and changes nothing.
+fn :: file laid at String String => Out Diag String
+      file laid at path src =  (format ridgun source src) then (laid => format ridgun source (freed of needless (disk world) path laid))
 
 -- ── `ridgunc build` ──
 
@@ -475,7 +501,9 @@ fn :: build kind BuildWords LibKind => BuildWords
 fn :: build word error String => String
       build word error "--target" =  "'--target' needs the name of a target, as in '--target arm64-linux'"
       build word error "-o" =  "'-o' needs the name of the file to write"
-      build word error word =  "unknown option '" + word + "': the options of build are --lib, --so, --target <target>, -o <file>, --strict, --quiet and --timings"
+      build word error word =
+        options = "--lib, --so, --target <target>, -o <file>, --strict, --quiet and --timings"
+        "unknown option '" + word + "': the options of build are " + options
 
 fn :: given or (Maybe String) String => String
       given or Nothing d =  d
@@ -585,7 +613,9 @@ fn :: design given String String String [String] => ()
 fn :: run cli lint String [Declared] [String] => ()
       run cli lint root design paths =
         sources = read sources paths []
-        (told out ((seen for lint (embedded text)) then (every => (read for lint root sources 1) then (trees => faults (rule faults every trees design) ()))) (_ => source table sources 1 MapEmpty)) ->
+        judged = (every trees => faults (rule faults every trees design) ())
+        found = (seen for lint (embedded text)) then (every => (read for lint root sources 1) then (trees => judged every trees))
+        (told out found (_ => source table sources 1 MapEmpty)) ->
           | (_, 0) => ()
           | (_, _) => sys exit 1
 

@@ -103,7 +103,9 @@ fn :: pattern form SExpr => Out Saying PatternForm
 
 -- A form that cannot start a pattern, where a pattern stands: said with what it is (docs/lang/spec.md: never read as `_`).
 fn :: no pattern SExpr String => Out Saying PatternForm
-      no pattern x what =  says [error at ErrSyntax (sx_at x) "" "{what} stands where a pattern stands: a pattern is a word, `_`, a literal, a constructor and its parts, a tuple, a list, or `head : rest`"] NoPattern
+      no pattern x what =
+        is = "a pattern is a word, `_`, a literal, a constructor and its parts, a tuple, a list, or `head : rest`"
+        says [error at ErrSyntax (sx_at x) "" ("{what} stands where a pattern stands: " + is)] NoPattern
 
 -- `x`: the part itself, the first of a run when it is a constructor.
 fn :: word form String SExpr => PatternForm
@@ -134,7 +136,9 @@ fn :: lone part SExpr [SExpr] => LonePart
 
 -- The fault of a name no constructor of the scope has with these parts.
 fn :: constructor unknown String Span => Diag
-      constructor unknown w at =  error at ErrSyntax at "" "no constructor of the scope reads from '{w}' with these parts: a name with a capital letter in a pattern is a constructor"
+      constructor unknown w at =
+        none = "no constructor of the scope reads from '{w}' with these parts: "
+        error at ErrSyntax at "" (none + "a name with a capital letter in a pattern is a constructor")
 
 -- The fault of a part written after one that is no constructor.
 fn :: part following Span => Diag
@@ -195,18 +199,31 @@ fn :: piped to [RowPiece] Locals => PipedTo
 fn :: piped often Span => Diag
       piped often at =  error at ErrVisibility at "" "the value of a pipe goes to one place: write `{placeholder word}` once after `->`"
 
--- The path written with the words of a module after a value, and the items after it (`chained`).
-fn :: path taken Segment Env => Led (Path, [Item])
-      path taken (Segment _ parts items i) env =  (taker path i parts env, items) ->
-        | (LedTo h, (_:later)) => LedTo (h, later)
+-- A name of a module written after a value that it takes: where it is read, and the parts and items from that name on (`chained`).
+type Taker = tak_names: Lookup, tak_parts: [Part], tak_items: [Item]
+
+fn :: path taken Segment Env => Led Taker
+      path taken (Segment v parts items i) env =  (taker path i parts env, items) ->
+        | (LedTo h, (_:later)) => LedTo (Taker (path_in h) parts ([Bare (path_last h) False] :: later))
         | (LedTo _, []) => NotLed
         | (LedTwice ws, _) => LedTwice ws
-        | (NotLed, _) => NotLed
+        | (NotLed, _) => words taken (Segment v parts items i) env
+
+-- The words of a module after a pipe: the name after them is read in that module, and the value of the pipe is its first operand
+-- (FR-COMP-014 point 2, ADR-0028 rule 4). After a value written there, those words begin an operand of their own.
+fn :: words taken Segment Env => Led Taker
+      words taken (Segment _ parts (x:xs) AfterPipe) env =  (module named by InScope x xs env) ->
+        | LedTo (m, ws) =>
+          n = list len ws
+          LedTo (Taker (Lookup (module trie m env) AnyOwner) (list drop parts n) (list drop ([x] :: xs) n))
+        | LedTwice ws => LedTwice ws
+        | NotLed => NotLed
+      words taken _ _ =  NotLed
 
 -- ── A clause ─────────────────────────────────────────────────
 
 -- The arm of a clause whose head was refused by the parser: every hole a pattern in error; none for any other.
-fn :: clause refused [Slot] SExpr => Maybe NArm
+fn :: clause refused [Slot] SExpr => Maybe (NArm Given)
       clause refused tpl lhs =  (sx_is lhs) ->
         | SError _ => Some (NArm [(tpl filter (x => value slot x)) map (_ => NPat (sx_at lhs) (PError []))] Nothing (fresh node (sx_at lhs) NError))
         | otherwise => Nothing

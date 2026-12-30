@@ -185,7 +185,9 @@ The state of the parser (04 stage 2): the tokens left, the end of the last token
 | `kept by modes` | cursor.ridgun | 344 | The closers the lexer keeps by its modes (FR-COMP-039): the end of a text and of its code. |  |
 | `recover with` | cursor.ridgun | 347 | A diagnostic noted, and the cursor moved past the rest of the part in hand (`skip level`). |  |
 | `skip level` | cursor.ridgun | 351 | Skip to the end of the level in hand: `depth` counts the parts and groups opened since. |  |
-| `skip by kind` | cursor.ridgun | 356 | One token of `skip level`: an opener goes one deeper, a closer one up, a stray closer is taken, an end at depth 0 stops. |  |
+| `skip inside` | cursor.ridgun | 364 | `n`: the groups open where the level was left; `depth`: the parts opened since. | |
+| `level ends` | cursor.ridgun | 374 | Whether the level ends at the token in hand. A closer of a group ends it when it closes one open where the level was left, and is passed when it closes one opened since, or none. A cut, or a next element, inside a group opened since is not the level's. | |
+| `depth change` | cursor.ridgun | 384 | What a token adds to the number of parts open. | |
 | `is open kind` | cursor.ridgun | 365 | `TOpen` and the openers of groups. |  |
 | `expect` | cursor.ridgun | 378 | The token in hand is taken when `pick` says yes of it; else the diagnostic that `what` is missing, and on to the end of the level. True when it was taken. `before`: the diagnostics said when the rule that asks began; when one was said since, the token missing is its consequence and is not said again (one fault, one diagnostic). |  |
 | `many` | cursor.ridgun | 387 | Repetition (15 §3): `rule` while the token in hand can start it, the results in order. |  |

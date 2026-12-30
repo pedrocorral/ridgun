@@ -60,7 +60,8 @@ type SoleSeen = ss_body: MBody, ss_given: [(Int, Maybe OneHolder)], ss_shared: [
 fn :: owners MProgram Modes => Owners
       owners p ms =
         begun = first nodes p
-        start = Owners p ms (st_fns begun) ((st_fns begun) fold (acc fnn => key map put acc (fnn_number fnn) (fnn_first fnn)) MapEmpty) (st_next begun) MapEmpty MapEmpty
+        firsts = (st_fns begun) fold (acc fnn => key map put acc (fnn_number fnn) (fnn_first fnn)) MapEmpty
+        start = Owners p ms (st_fns begun) firsts (st_next begun) MapEmpty MapEmpty
         results = (st_fns begun) fold (acc fnn => greater of acc ((fnn_number fnn) + 1)) 0
         byvalue = reached as values p
         given = (st_fns begun) fold (acc fnn => values given start byvalue acc fnn) (flow begun ((st_next begun) + results))
@@ -91,7 +92,7 @@ fn :: claims found MProgram Modes => SoleClaims
 fn :: values given Owners (KeyMap Int [MName]) ModeFlow FnNodes => ModeFlow
       values given env byvalue fl fnn =
         vf = var facts (fnn_code fnn)
-        held = (joined places vf) filter (q => (holding of vf (fn modes (ow_program env) (ow_modes env) (mfn_name (fnn_code fnn))) q) == Owning)
+        held = (joined places vf) filter (q => ((fn modes (ow_program env) (ow_modes env) (mfn_name (fnn_code fnn))) -> holding of vf _ q) == Owning)
         joins = (with places held) map (iq => (place item iq, (flow_next fl) + (place index iq)))
         begun = (joins) ->
           | [] => fl
@@ -143,10 +144,10 @@ fn :: sole walk Owners WithinFn OnPath MBody => SoleSeen
           remaining = sole kept env s r gained
           found = sole before take env s r gained
           marked = sole marked found r
-          onward = sole walk env wf ((also held ph gained) with ph_alone = sole born env s remaining q marked) rest
+          onward = sole walk env wf ((also held ph gained) with ph_alone = sole born env (wf_facts wf) s remaining q marked) rest
           SoleSeen (Let q t marked (ss_body onward)) ((sole calls env wf s (rhs positions r)) :: (ss_given onward)) (ss_shared onward)
         | Join l ps code rest =>
-          after = sole walk env wf (ph with ph_open = put at label (ph_open ph) l (list len (ph_shared ph))) rest
+          after = (ph with ph_open = put at label (ph_open ph) l (list len (ph_shared ph))) -> sole walk env wf _ rest
           met = also held ph (((ss_shared after) filter (lv => (first of pair lv) == l)) map (lv => Var (second of pair lv)))
           inside = sole walk env wf (met with ph_alone = (ps map (pt => place of held pt)) fold (acc q => join given env wf acc q) (ph_alone met)) code
           outward = (ss_shared after) filter (lv => (first of pair lv) != l)
@@ -154,10 +155,12 @@ fn :: sole walk Owners WithinFn OnPath MBody => SoleSeen
         | Switch a cases fallback =>
           arms = cases map (c => sole walk env wf ph (mcase_body c))
           rests = (maybe list fallback) map (x => sole walk env wf ph x)
-          SoleSeen (Switch a (sole cases cases arms) (sole other rests)) ((arms :: rests) fold (acc x => acc :: (ss_given x)) []) ((arms :: rests) fold (acc x => acc :: (ss_shared x)) [])
+          all = arms :: rests
+          lent = flat (all map (x => ss_shared x))
+          SoleSeen (Switch a (sole cases cases arms) (sole other rests)) (flat (all map (x => ss_given x))) lent
         | Ret a => SoleSeen b [(wf_result wf, atom alone (ph_alone ph) a)] []
-        | TailCall (Declared m) _ => SoleSeen b ([(wf_result wf, call alone env m)] :: (sole calls env wf (ph_alone ph) (end positions b))) []
-        | TailCall _ _ => SoleSeen b [(wf_result wf, Nothing)] []
+        | TailCall (MCall (Declared m) _ _) => SoleSeen b ([(wf_result wf, call alone env m)] :: (sole calls env wf (ph_alone ph) (end positions b))) []
+        | TailCall _ => SoleSeen b [(wf_result wf, Nothing)] []
         | Jump l _ => SoleSeen b (sole calls env wf (ph_alone ph) (end positions b)) ((shared since ph l) map (v => (l, v)))
         | Stop _ => SoleSeen b [] []
 
@@ -222,7 +225,7 @@ fn :: blocks taken MRhs => [MAtom]
         | ItemsEnd _ _ _ => []
         | Loop lp => (loop renewed lp) map (v => Var v)
         | Use _ => []
-        | Call _ _ => []
+        | Call _ => []
         | Prim _ _ => []
         | Make _ _ => []
         | MakeList _ => []
@@ -273,17 +276,24 @@ fn :: gives holder Owners (MAtom, Position) => Bool
         | WrittenIn => False
         | OnlyRead => False
 
--- A variable bound to a value made there (`makes new`), or to the new result of a function, has one holder; so
--- has the block a value of one holder gave up, and each place the values of a loop of one holder
+-- The variables of one holder after an operation: each place it binds whose value has one. A value the machine holds as a number, a
+-- real or a truth, has no holder, so nothing is said of its place, whatever made it.
+fn :: sole born Owners VarFacts (KeyMap MPlace OneHolder) (KeyMap MPlace OneHolder) MPlace MRhs => KeyMap MPlace OneHolder
+      sole born env vf before s q r =
+        places, why = born alone env before q r
+        alone from env s (places filter (p => is counted vf p)) why
+
+-- The places whose value an operation leaves with one holder, and why. A variable bound to a value made there (`makes new`), or to the
+-- new result of a function, has one; so has the block a value of one holder gave up, and each place the values of a loop of one holder
 -- hand their parts to: every value a loop gives is new, a tensor it made or renewed or a fold
 -- (FR-COMP-047 point 14: a round that joins loops of several outputs asks no holder).
-fn :: sole born Owners (KeyMap MPlace OneHolder) (KeyMap MPlace OneHolder) MPlace MRhs => KeyMap MPlace OneHolder
-      sole born env before s q r =  r ->
-        | Call (Declared m) _ => alone from env s [q] (call alone env m)
-        | Unpack Sole (Var x) _ ps _ and loop values place x => alone from env s ([q] :: ps) (found at place before x)
-        | Unpack Sole a _ _ _ => alone from env s [q] (atom alone before a)
-        | otherwise and makes new r => put at place s q MadeHere
-        | otherwise => s
+fn :: born alone Owners (KeyMap MPlace OneHolder) MPlace MRhs => [MPlace] (Maybe OneHolder)
+      born alone env before q r =  r ->
+        | Call (MCall (Declared m) _ _) => ([q], call alone env m)
+        | Unpack Sole (Var x) _ ps _ and loop values place x => ([q] :: ps, found at place before x)
+        | Unpack Sole a _ _ _ => ([q], atom alone before a)
+        | otherwise and makes new r => ([q], Some MadeHere)
+        | otherwise => ([q], Nothing)
 
 -- Places that have one holder for the reason given, if there is one.
 fn :: alone from Owners (KeyMap MPlace OneHolder) [MPlace] (Maybe OneHolder) => KeyMap MPlace OneHolder
@@ -307,7 +317,7 @@ fn :: sole marked (KeyMap MPlace OneHolder) MRhs => MRhs
         | Unpack Asked (Var x) sh ps ks and has one s x => Unpack Sole (Var x) sh ps ks
         | Dec Asked (Var x) and has one s x => Dec Sole (Var x)
         | Use _ => r
-        | Call _ _ => r
+        | Call _ => r
         | Prim _ _ => r
         | Make _ _ => r
         | MakeList _ => r

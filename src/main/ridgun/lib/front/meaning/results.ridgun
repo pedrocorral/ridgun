@@ -13,6 +13,7 @@ module :: results
 import common.span
 import common.diag
 import common.compose
+import common.repr
 import front.meaning.template
 import front.meaning.core
 import front.read.surface
@@ -68,13 +69,13 @@ fn :: said now Saying => Diag
       said now (Waits u) =  text here u
 
 -- A part of an expression that does not read: the one fault said, and a node in error at its place.
-fn :: refused Span Diag => Out Saying NExpr
+fn :: refused Span Diag => Out Saying (NExpr Given)
       refused at d =  says [d] (fresh node at NError)
 
 -- A literal of S as a literal of N. 9223372036854775808 with no minus before it is no Int: the minus
 -- makes it the smallest (`signed numbers`).
-fn :: literal Span SLiteral => Out Saying NExpr
-      literal at (LInt v) =  plain (NExpr at 0 (NLit (LitInt v)))
-      literal at LMinInt =  says (literal faults LMinInt at) (NExpr at 0 NError)
-      literal at (LReal s) =  plain (NExpr at 0 (NLit (LitReal s)))
-      literal at (LRaw s) =  plain (NExpr at 0 (NLit (LitRaw s)))
+fn :: literal Span SLiteral => Out Saying (NExpr Given)
+      literal at (LInt v) =  plain (fresh node at (NLit (LitInt v)))
+      literal at LMinInt =  says (literal faults LMinInt at) (fresh node at NError)
+      literal at (LReal s) =  plain (fresh node at (NLit (LitReal (bits read s))))
+      literal at (LRaw s) =  plain (fresh node at (NLit (LitRaw s)))

@@ -5,6 +5,8 @@ level: functional
 covers: [FR-VM-002, FR-COMP-007]
 status: automated
 automated_in:
+  - tests/cases/files/a_folder_is_made_where_none_stands_and_not_over_a_file.ridgun
+  - tests/cases/runtime/a_text_with_a_zero_byte_names_no_program_and_no_file.ridgun
   - tests/cases/files/remove_file_dir_and_rename_path_return_errno.ridgun
   - tests/cases/files/sys_mkdir_makes_the_parent_folders.ridgun
   - tests/cases/functions/syscall_variadic_padding_and_agent_dce.ridgun

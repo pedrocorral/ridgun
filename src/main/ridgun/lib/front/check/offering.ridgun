@@ -96,7 +96,9 @@ fn :: result stated Known Sym => Bool
 
 fn :: made candidates [(Sym, Sig)] Int Int Int Int [Candidate] => [Candidate]
       made candidates [] _ _ _ _ acc =  list reverse acc
-      made candidates ((s, g):rest) n k argc base acc =  made candidates rest n k argc (base + (sig_vars g) + argc) ((list reverse (forms at n k argc base s g)) :: acc)
+      made candidates ((s, g):rest) n k argc base acc =
+        own = list reverse (forms at n k argc base s g)
+        made candidates rest n k argc (base + (sig_vars g) + argc) (own :: acc)
 
 -- The ways a declaration takes argc operands: all its parameters; fewer, a function of the rest
 -- (FR-COMP-014); one operand for several parameters, their tuple or the first of them.
@@ -123,7 +125,8 @@ fn :: candidate at Int Int Int Int Sym Sig => Candidate
           | Some (TVar j) =>
             m = Within n k (base + j)
             pk = packed rest rests
-            Candidate s (ps map (t => meta replaced t m pk)) rest rests (meta replaced (put vars n k base (sig_result g)) m pk) (inst map (i => inst replaced i m pk)) sets
+            result = meta replaced (put vars n k base (sig_result g)) m pk
+            Candidate s (ps map (t => meta replaced t m pk)) rest rests result (inst map (i => inst replaced i m pk)) sets
           | Some _ => Candidate s ps rest rests (put vars n k base (sig_result g)) inst sets
           | Nothing => Candidate s ps rest rests (put vars n k base (sig_result g)) inst sets
 
@@ -267,7 +270,7 @@ fn :: maker is Sym (Maybe Maker) Maker => Maybe Maker
 -- The candidates of a call of one signature, the only one that hands its parameters down: a call of
 -- several has its candidates made once, where its constraint is first met. An agent form has none: its
 -- rule reads its operands.
-fn :: callee cands Known NExpr Callee [NExpr] => [Candidate]
+fn :: callee cands Known (NExpr Int) Callee [NExpr Int] => [Candidate]
       callee cands kn n c args =  (maker of kn c) ->
         | Some _ => []
         | Nothing => (callee sigs kn c) ->

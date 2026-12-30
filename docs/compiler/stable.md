@@ -124,7 +124,6 @@ What a project builds: its programs and its library, for this machine or for ano
 | `source mark` | 154 | The mark of the sources there are now, with that of the compiler. |
 | `compiler mark` | 159 | The number of the bytes of the compiler; its name when it is one of the `PATH`. |
 | `files marked` | 166 | The files a build reads below a path. `.stable/deps` is read on purpose: tests and scripts write the libraries there without `stable deps`, also twice in one second. |
-| `mark sources` | 172 | The mark written beside a program built for this machine. |
 | `is current` | 178 | Whether a program is there and was built of the sources there are now. |
 | `run program` | 184 | The first word names a program, when there is one of that name; without it, the main entry is run with every word. |
 | `run built` | 189 | A program run, built before when its sources changed. |

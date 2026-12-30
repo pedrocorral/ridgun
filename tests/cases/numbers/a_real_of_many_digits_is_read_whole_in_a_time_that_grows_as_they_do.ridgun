@@ -1,0 +1,38 @@
+-- @tests TS-COMP-011
+-- aspect: result, speed
+-- case: `str to real` reads every digit of a text, however many: the half of two reals goes to the even one, and to the next with a 1 after nine hundred zeros; ten thousand digits after the point change nothing they should not; four times the digits take at most eight times the time
+-- source: FR-COMP-011; FINDINGS E1128; up to 1.1.69.0 four times the digits took sixteen times the time
+-- expect-output:
+--   9007199254740992.0 9007199254740994.0
+--   0.3333333333333333 True
+--   the time: ok
+
+fn :: times String Int => String
+      times _ 0 =  ""
+      times s n =  s + (times s (n - 1))
+
+fn :: read often String Int Real => Real
+      read often _ 0 acc =  acc
+      read often s n acc =  read often s (n - 1) (acc + (str to real s))
+
+fn :: timed String => Int
+      timed s =
+        began = sys time ns
+        got = read often s 200 0.0
+        took = (sys time ns) - began
+        | got > 0.0 => took
+        | otherwise => 0
+
+fn :: verdict Int Int => String
+      verdict few many =
+        echo "measure: reading: {many} ns, a quarter of the digits {few} ns, bound {8 * few} ns"
+        | many <= 8 * few => "ok"
+        | otherwise => "{many} ns for four times the digits of {few} ns"
+
+fn :: main => ()
+      main =
+        half = "9007199254740993." + (times "0" 900)
+        echo (real to str (str to real half)) (real to str (str to real (half + "1")))
+        third = "0." + (times "3" 10000)
+        echo (real to str (str to real third)) ((str to real (third + "9")) == (str to real third))
+        echo "the time:" (verdict (timed third) (timed ("0." + (times "3" 40000))))

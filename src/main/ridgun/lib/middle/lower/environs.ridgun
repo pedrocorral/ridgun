@@ -14,29 +14,31 @@ import front.meaning.declare
 import front.meaning.signing
 import front.check.typed
 import front.check.matrix
+import front.check.placing
 import middle.lower.mir
 import middle.lower.holding
 
--- What a call of the runtime library is told besides its operands: for each node that makes an agent,
--- whether its step may wait (stage 6), and the files whose places a call may have to say, each as a
--- diagnostic names it (`sources told`).
-type CallsTold = told_waits: KeyMap Int Bool, told_sources: KeyMap Int SourceText
+-- What the lowering of a function is told besides its tree: for each node that makes an agent, whether its step may wait (stage 6); the
+-- files whose places a call may have to say, each as a diagnostic names it (`sources told`); the place of each `||` line (stage 6); and the
+-- steps of each line whose work is known (`line steps`).
+type FnTold = told_waits: KeyMap Int Bool, told_sources: KeyMap Int SourceText, told_lines: LinePlaces, told_steps: KeyMap Int Int
 
 -- What the lowering of a function reads: the rows, the signatures, the constructors of each type
 -- (the catalog cover reads), the constructor and the fields in order of each record type, how
 -- values are held, the function, the name of the unit being lowered, the atom that holds each
--- local where the code stands, and the path of the decision tree the code is on (`pathed`).
+-- local where the code stands, the `||` lines computed on the way to it, by their numbers, and the path that leads to it (`pathed`).
 type LEnv =
   le_rows: Rows
   le_signed: Signed
   le_catalog: Catalog
   le_records: KeyMap Int (Sym, [Sym])
   le_words: WordsHeld
-  le_told: CallsTold
+  le_told: FnTold
   le_fn: TFn
   le_unit: MName
   le_held: KeyMap Int MAtom
-  le_path: [Int]
+  le_known: KeyMap Int ()
+  le_path: CodePath
   le_back: Crossing
 
 -- How a value crosses a call of an operation (the portable definition and every variant of an

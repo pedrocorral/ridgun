@@ -1,0 +1,37 @@
+-- @tests TS-COMP-003
+-- aspect: result, neighbours
+-- case: a `||` line that writes to a file writes once in the alternative that uses its value, also when it uses it twice, and does not write in the one that does not
+-- source: FR-COMP-003 AC2d
+-- expect-output:
+--   0 marks 0
+--   8 marks 1
+--   8 marks 2
+
+fn :: marked String Int => Int
+      marked path v =
+        write file path ((read file path) + "x") -> was written
+        v
+
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _)  =  ()
+      was written (Err e) =  echo "not written: {reason e}"
+
+fn :: taken Bool => Int
+      taken wanted =
+        | wanted => told + told
+        | otherwise => 0
+
+        || marked "marks.txt" 4 -> told
+
+fn :: shown Bool => ()
+      shown wanted =
+        n = taken wanted
+        marks = str len (read file "marks.txt")
+        echo "{n} marks {marks}"
+
+fn :: main => ()
+      main =
+        write file "marks.txt" "" -> was written
+        shown False
+        shown True
+        shown True

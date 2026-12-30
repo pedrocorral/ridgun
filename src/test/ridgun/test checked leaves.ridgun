@@ -32,6 +32,7 @@ import front.check.solve
 import front.check.givens
 import front.check.captures
 import front.check.marks
+import front.check.meetings
 import front.check.cover
 import front.check.safety
 import front.check.processors
@@ -72,7 +73,7 @@ fn :: one of [A] A => A
       one of (x:_) _ =  x
       one of [] none =  none
 
-fn :: fns read [NFn] Rows String => [NFn]
+fn :: fns read [NFn Int] Rows String => [NFn Int]
       fns read fs r w =  fs filter (f => list contains (syms begun r IsFn w) (nfn_sym f))
 
 fn :: fns typed [TFn] Rows String => [TFn]
@@ -91,7 +92,7 @@ fn :: second unknown => Meta
 fn :: holding Constraint => Solve
       holding c =  (nothing settled) with sv_held = meta put (no metas) (second unknown) (key map put MapEmpty 1 (Posed 1 c))
 
-fn :: value of Int => NExpr
+fn :: value of Int => NExpr Int
       value of n =  NExpr nowhere n (NLit (LitInt n))
 
 fn :: solving Known => Int
@@ -120,7 +121,7 @@ fn :: solving Known => Int
 
 -- A diagnostic of a text that stands from one place of the program to another.
 fn :: fault standing Int Int String => Diag
-      fault standing k stop text =  error at ErrType (Span (File 0) k stop) "" text
+      fault standing k end text =  error at ErrType (Span (File 0) k end) "" text
 
 -- What solving says is there once, by its place, and each thing said is a step of the work.
 fn :: keeping Solve => Int
@@ -155,7 +156,7 @@ fn :: nodes asked Known => Int
         a5 = check ((value equations a Free) == [] and (value equations a (Wanted int)) == [Member (At 3 0) (TMeta (At 3 0)) int AtOperand AsGiven] and (value equations a (Returned int)) == [Member (At 3 0) (TMeta (At 3 0)) int AtResult AsResult]) "a value is asked to be what is wanted at its place"
         a1 + a2 + a3 + a4 + a5
 
-fn :: function asked Known Rows NFn => Int
+fn :: function asked Known Rows (NFn Int) => Int
       function asked kn r f =
         int = kn_int kn
         spot = TCon (one of (syms begun r IsType "Spot") (Sym 0)) []
@@ -180,18 +181,18 @@ fn :: checking FrontLine => Int
         sd = fl_signed tl
         fs = fl_fns tl
         by = (w => fns typed fs r w)
-        facts = program facts r fs
+        facts = program facts r sd (env => function asks env) fs
         a1 = check (((by "bigger") map (f => list contains (t sites (tfn_body f) (e => (as match f e) map (ek => second of pair ek))) OfGuards)) == [True]) "a choice by conditions is a match of guards"
         a2 = check (((by "level") map (f => t sites (tfn_body f) (e => (as match f e) map (ek => second of pair ek)))) == [[OfClauses]]) "a function with no choice has one match, that of its clauses"
-        lines = flat ((by "telling") map (f => t sites (tfn_body f) (e => as dropped e)))
-        a3 = check ((list len lines) == 2) "the lines before the last are the values dropped: {list len lines}"
-        a4 = check ((lines map (l => list len (idle line r facts "" Nothing l))) == [0, 1]) "a line that prints is not idle; one that only gives a value is said"
+        laid = flat ((by "telling") map (f => t sites (tfn_body f) (e => as dropped e)))
+        a3 = check ((list len laid) == 2) "the lines before the last are the values dropped: {list len laid}"
+        a4 = check ((laid map (l => list len (idle line r facts "" Nothing l))) == [0, 1]) "a line that prints is not idle; one that only gives a value is said"
         a5 = check (((by "telling") map (f => list len (dropped values r facts "it" f))) == [1] and ((by "level") map (f => list len (dropped values r facts "it" f))) == [0]) "strict mode asks a word for the value of the line that acts"
         g = program graph r fs
         at = (w => ((with places fs) filter (kf => list contains (syms begun r IsFn w) (tfn_sym (place item kf)))) map (kf => place index kf))
         a6 = check (((at "main") map (k => (list contains (calls of g k) (one of (at "telling") (-1))) and (list contains (calls of g k) (one of (at "squared") (-1))) and not (list contains (calls of g k) (one of (at "shout") (-1))))) == [True]) "a function calls those its body names, and not those they call"
-        marked = (w => (at w) map (k => (key map pairs (facts_of (mark function g k (Facts MapEmpty)))) map (sm => mark_acts (second of pair sm))))
-        a7 = check ((marked "shout") == [[True]] and (marked "level") == [[False]] and (marked "squared") == [[True]]) "printing acts, a sum does not, and an `idem` function acts by what it keeps"
+        marks = (w => (at w) map (k => maybe list (key map find (cg_fns g) k) map (f => mark_acts (facts for (mark function g k (facts begun r sd fs)) (tfn_sym f)))))
+        a7 = check ((marks "shout") == [[True]] and (marks "level") == [[False]] and (marks "squared") == [[True]]) "printing acts, a sum does not, and an `idem` function acts by what it keeps"
         kinds = flow kinds r sd
         sf = Safety r sd (program flows kinds fs) (SymNames r AsWords) (_ => "a type") (_ _ => "a local")
         ruled = (w => (by w) map (f => list len (idem rule sf (flow env kinds (flows_by (sf_flows sf)) f) "")))

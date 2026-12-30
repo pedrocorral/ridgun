@@ -56,16 +56,16 @@ fn :: pairs text [(Int, Int)] => String
 
 -- Of each kind, two for each thing it holds, which differ in that thing alone.
 fn :: every literal => [Literal]
-      every literal =  [LitInt 1, LitInt 2, LitReal "1", LitReal "2", LitRaw "1", LitRaw "2", LitText "1", LitText "2", LitChar 1, LitChar 2]
+      every literal =  [LitInt 1, LitInt 2, LitReal 1, LitReal 2, LitRaw "1", LitRaw "2", LitText "1", LitText "2", LitChar 1, LitChar 2]
 
 fn :: every head => [Head]
       every head =  [HeadCtor (Sym 1) 1, HeadCtor (Sym 1) 2, HeadCtor (Sym 2) 1, HeadTuple 1, HeadTuple 2, HeadCons, HeadEmpty, HeadRank 1, HeadRank 2, HeadAmong [(Sym 1, 1)], HeadAmong [(Sym 1, 2)], HeadAmong [(Sym 1, 1), (Sym 2, 1)]] :: (every literal map (l => HeadLit l))
 
 fn :: every label => [Label]
-      every label =  [ArmOf 1 1, ArmOf 1 2, ArmOf 2 1, ExitOf 1, ExitOf 2, BindOf 1, BindOf 2, PathLabel [1] (ExitOf 1), PathLabel [1] (ExitOf 2), PathLabel [2] (ExitOf 1), PathLabel [1, 1] (ExitOf 1), InlinedLabel 1 (ExitOf 1), InlinedLabel 1 (ExitOf 2), InlinedLabel 2 (ExitOf 1), CopyEnd 1, CopyEnd 2, WayOf (ExitOf 1) 1, WayOf (ExitOf 1) 2, WayOf (ExitOf 2) 1, BelowOf (ExitOf 1) 1, BelowOf (ExitOf 1) 2, BelowOf (ExitOf 2) 1]
+      every label =  [ArmOf 1 1, ArmOf 1 2, ArmOf 2 1, ExitOf 1, ExitOf 2, BindOf 1, BindOf 2, PathLabel (CaseTaken 1 AtTop) (ExitOf 1), PathLabel (CaseTaken 1 AtTop) (ExitOf 2), PathLabel (CaseTaken 2 AtTop) (ExitOf 1), PathLabel (CaseTaken 1 (CaseTaken 1 AtTop)) (ExitOf 1), PathLabel (LinesAt 1 AtTop) (ExitOf 1), PathLabel (LinesAt 2 AtTop) (ExitOf 1), PathLabel (LinesKnown 1 [1] AtTop) (ExitOf 1), PathLabel (LinesKnown 1 [1, 2] AtTop) (ExitOf 1), PathLabel (LinesKnown 2 [1] AtTop) (ExitOf 1), InlinedLabel 1 (ExitOf 1), InlinedLabel 1 (ExitOf 2), InlinedLabel 2 (ExitOf 1), CopyEnd 1, CopyEnd 2, WayOf (ExitOf 1) 1, WayOf (ExitOf 1) 2, WayOf (ExitOf 2) 1, BelowOf (ExitOf 1) 1, BelowOf (ExitOf 1) 2, BelowOf (ExitOf 2) 1, WithLines [1] (ExitOf 1), WithLines [1] (ExitOf 2), WithLines [1, 2] (ExitOf 1)]
 
 fn :: every whole => [Whole]
-      every whole =  [BlockOf, LoopsOf, Unpacked, Reread, LanesIn, GivenAs, EarlyRead, ItemsIn, ItemCount, HolderAsk, TakenBack, RangeEnded]
+      every whole =  [BlockOf, LoopsOf, Unpacked, Reread, LanesIn, GivenAs, EarlyRead, ItemsIn, ItemCount, HolderAsk, TakenBack, RangeEnded, RowLanes, LineCode, LineGave, LineList, LineResults, LineTuple]
 
 fn :: every numbered => [Numbered]
       every numbered =  [ShapeOf, LanesOf, CountOf, Handed, BackLanes, BackJoined, BackPart, RegionPart, TakenBy, SlotOf, TakenAt, RowTaken, AxisCount, AxisWithin]
@@ -74,13 +74,13 @@ fn :: every place => [MPlace]
       every place =
         a = OfNode 1
         b = OfNode 2
-        plain = [a, b, InLocal 1, InLocal 2, OfJoin 1 1, OfJoin 1 2, OfJoin 2 1, OfValues 1, OfValues 2, OfStep 1 1, OfStep 1 2, OfStep 2 1, OfConversion 1 1, OfConversion 1 2, OfConversion 2 1, Unread, EndValue, Returned, UpdatedAt 1, UpdatedAt 2]
+        simple = [a, b, InLocal 1, InLocal 2, OfJoin 1 1, OfJoin 1 2, OfJoin 2 1, OfValues 1, OfValues 2, OfStep 1 1, OfStep 1 2, OfStep 2 1, OfConversion 1 1, OfConversion 1 2, OfConversion 2 1, Unread, EndValue, Returned, UpdatedAt 1, UpdatedAt 2]
         within = [Inlined 1 a, Inlined 1 b, Inlined 2 a, HeldIn 1 1 1, HeldIn 1 1 2, HeldIn 1 2 1, HeldIn 2 1 1, OfPart b HeadCons 0, OfPart a HeadCons 1, MadeOf BlockOf b, MadeAt ShapeOf a 2, MadeAt ShapeOf b 1, WayPlace (ExitOf 1) b]
         crossed = [Crossed IsReal Nothing a, Crossed IsReal Nothing b, Crossed IsValue Nothing a, Crossed IsAsked Nothing a, Crossed (IsKindOf 0) Nothing a, Crossed (IsKindOf 1) Nothing a, Crossed IsReal (Some (ExitOf 1)) a, Crossed IsReal (Some (ExitOf 2)) a]
-        plain :: within :: crossed :: (every head map (h => OfPart a h 0)) :: (every whole map (w => MadeOf w a)) :: (every numbered map (w => MadeAt w a 1)) :: (every label map (l => WayPlace l a))
+        simple :: within :: crossed :: (every head map (h => OfPart a h 0)) :: (every whole map (w => MadeOf w a)) :: (every numbered map (w => MadeAt w a 1)) :: (every label map (l => WayPlace l a))
 
 fn :: every atom => [MAtom]
-      every atom =  [Var (OfNode 1), Var (OfNode 2), Num 1, Num 2, Fraction "1", Fraction "2", RealBlock "1", RealBlock "2", Text "1", Text "2", Glyph 1, Glyph 2, Truth True, Truth False, NoValue]
+      every atom =  [Var (OfNode 1), Var (OfNode 2), Num 1, Num 2, Fraction 1, Fraction 2, RealBlock 1, RealBlock 2, Text "1", Text "2", Glyph 1, Glyph 2, Truth True, Truth False, NoValue]
 
 -- One of each kind of fact, and of each more than one that differ in one thing alone.
 fn :: every known => [Known]

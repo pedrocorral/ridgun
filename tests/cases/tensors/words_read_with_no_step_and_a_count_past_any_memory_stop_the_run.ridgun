@@ -1,0 +1,16 @@
+-- @tests TS-COMP-031
+-- aspect: neighbours, errors
+-- case: with a step of 0 every word read is the one at the start, so any count lies inside the bytes: three such words are read, and 2^61 of them, whose bytes no number holds, stop the run before any is written
+-- source: FR-COMP-031 AC-21; FINDINGS E1117, where the maker of the tensor did not ask it itself
+-- expect-exit: 1
+-- expect-output:
+--   3 True
+--   runtime error: a tensor of more elements than a machine has memory to hold
+
+fn :: main => ()
+      main =
+        b = tensor from str "abcdefgh"
+        few = tensor get le64 b 0 0 3
+        echo (tensor sum (few_i * 0 + 1)) (few_(0) == few_(2))
+        many = tensor get le64 b 0 0 2305843009213693952
+        echo many_(0)

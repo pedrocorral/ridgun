@@ -9,7 +9,8 @@
 #               the line below; a call in the last place is a tail call, and so is a call whose
 #               value is given back at once (16 R1, which the verifier checks); `||` lines are grouped by
 #               their data, a group of several run by one call of the runtime with a lambda for each
-#               line; a quota is entered, its body bound, left; a lambda takes the locals it reads
+#               line; a line that only some ways use is computed on those ways, and the code after them is
+#               written once for each set of lines the ways come with, and says how often; a quota is entered, its body bound, left; a lambda takes the locals it reads
 #               first; a pattern of a `Let` takes the value apart before the rest; a record made
 #               again keeps the parts it reads, in the order of its fields with those an expansion
 #               adds; an `idem` function has its wrapper, an `arch` function a unit for its variant;
@@ -92,22 +93,43 @@ shows "a call whose value is given back at once is a tail call" tests/cases/name
   '^fn run local target _ \(l0: int\) int = join arm0\.0\(l1: int\) = \(tail bump _ \[l1\]\)' '!= call [^;]*; ret '
 
 cat > "$tmp/par.ridgun" <<'PYEND'
-fn :: square Int => Int
-      square n =  n * n
+fn :: summed Int => Int
+      summed 0 =  0
+      summed n =  n + (summed (n - 1))
 
 fn :: main => ()
       main =
-        || square b -> c
-        || square 3 -> a
-        || square 4 -> b
-        t = with timeout 100 do (square 9)
+        || summed b -> c
+        || summed 3 -> a
+        || summed 4 -> b
+        t = with timeout 100 do (summed 9)
         echo a c t
 PYEND
 shows "par lines run by their data, a group of several given as a list to prp lines (16 R15)" "$tmp/par.ridgun" \
-  'let s[0-9]+\.0: own = list \[n[0-9]+ n[0-9]+\]; let s[0-9]+\.1: counted = call prp lines _ \[s[0-9]+\.0\]; let s[0-9]+\.2: counted = call entry183 \[s[0-9]+\.1\]; let s[0-9]+\.2\.0: int = part 0 tuple s[0-9]+\.2; let s[0-9]+\.2\.1: int = part 1 tuple s[0-9]+\.2; let n[0-9]+: int = call square _ \[s[0-9]+\.2\.1\]' \
-  '^fn main/lambda[0-9]+ \(\) int = tail square _ \[3\]$' '^fn main/lambda[0-9]+ \(\) int = tail square _ \[4\]$'
+  'let lines\(n[0-9]+\): own = list \[line\(n[0-9]+\) line\(n[0-9]+\)\]; let results\(n[0-9]+\): counted = call prp lines _ \[lines\(n[0-9]+\)\]; let tuple\(n[0-9]+\): counted = call entry183 \[results\(n[0-9]+\)\]; let gave\(n[0-9]+\): int = part 0 tuple tuple\(n[0-9]+\); let gave\(n[0-9]+\): int = part 1 tuple tuple\(n[0-9]+\); let n[0-9]+: int = call summed _ \[gave\(n[0-9]+\)\]' \
+  '^fn main/line[0-9]+ \(\) int = tail summed _ \[3\]$' '^fn main/line[0-9]+ \(\) int = tail summed _ \[4\]$'
+cat > "$tmp/ways.ridgun" <<'PYEND'
+fn :: picked Int Int => Int
+      picked n m =
+        k = n ->
+          | 0 => 1
+          | 1 and a > 3 => 2
+          | otherwise => 3
+        k + a
+
+        || m * 3 -> a
+
+fn :: main => ()
+      main =  echo "{picked 0 2} {picked 1 2} {picked 5 2}"
+PYEND
+shows "a || line is computed on the ways that use it, before the condition that asks it, and the code after the choice is written with it and without (06)" "$tmp/ways.ridgun" \
+  'join with4\(exit8\)\(n8: int with4\(exit8\)\.l4: int\) = \(let n[0-9]+: int = prim Int_Int_\+ (takes [0-9]+ )?\[n8 with4\(exit8\)\.l4\]' \
+  'join exit8\(n8: int\) = \(let n4: int = prim Int_Int_\* \[l3 3\]' \
+  '1 => \(let n4: int = prim Int_Int_\* \[l3 3\]; let n[0-9]+: bool = prim Int_Int_> \[n4 3\]' 'join arm8\.0\(\) = \(jump exit8 \[1\]\)' \
+  '^  picked _ _: the code after exit8 is written 2 times$' '!the code after arm8\.0 is written'
+shows "code after a choice that no || line reaches is written once" "$tmp/shapes.ridgun" '!is written [0-9]+ times'
 shows "a quota is entered, its body bound, left" "$tmp/par.ridgun" \
-  'let s[0-9]+\.0: unit = call entry84 \[100\]; let n[0-9]+: int = call square _ \[9\]; let n[0-9]+: int = call entry85 \[100 n[0-9]+\]'
+  'let s[0-9]+\.0: unit = call entry84 \[100\]; let n[0-9]+: int = call summed _ \[9\]; let n[0-9]+: int = call entry85 \[100 n[0-9]+\]'
 
 cat > "$tmp/lambda.ridgun" <<'PYEND'
 fn :: main => ()

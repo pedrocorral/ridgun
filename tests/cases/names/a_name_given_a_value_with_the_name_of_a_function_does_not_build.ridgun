@@ -1,0 +1,13 @@
+-- @tests TS-COMP-005
+-- aspect: errors, result
+-- case: a variable bound with `=` has the name of a function with no argument: the build stops at the variable; before 1.1.70.0 the program gave 10 and nothing was said (AC1)
+-- source: FR-COMP-050
+-- expect-build-error: main.ridgun:12:9: 'second' is already a function: give the variable another name
+
+fn :: second => Int
+      second =  1000000000
+
+fn :: main => ()
+      main =
+        second = 2
+        echo (int to str (5 * second))

@@ -94,5 +94,5 @@ The role of a mark at the end of a line and at the start of the next (04 stage 1
 |---|---|---|
 | `Role` | 15 | What a mark of the table of marks, or a word of `body words`, does to the lines: it asks for a body on the next line (`=`, `=>`, `do`); it asks for a body at the end of a line and goes on with the line before at its start (`->`); it starts an option of the list of `\|` (1) or of `\|\|` (2); it is no part of the language (`\|.`, `\|\|.`, FR-COMP-041 point 9); it stands alone (`,`, `...`, `@`: a line does not go on after it); or it is an operator, which waits for its right operand. |
 | `structural marks` | 17 | The marks that do something to the lines, with their roles. |
-| `line role of` | 20 | — |
-| `opens body` | 28 | True for a role that asks for a body (`=`, `=>`, `do`, `->`): after it a `\|` or `\|\|` starts a list of options inside the line (the printer reads the same rule to write such a list on its line). |
+| `line role of` | 22 | — |
+| `opens body` | 30 | True for a role that asks for a body (`=`, `=>`, `do`, `->`): after it a `\|` or `\|\|` starts a list of options inside the line (the printer reads the same rule to write such a list on its line). |

@@ -99,9 +99,11 @@ fn :: pool item data (Int, PoolItem) => LinkData
         name = OfLink (PoolLink k)
         p ->
           | PoolText s => LinkData name [held, WordIs text heap tag, WordIs (str len s)] (whole words s)
-          | PoolReal r => LinkData name [held, WordIs real mark, WordIs (real to bits (str to real r)), WordIs 0] ""
+          | PoolReal r => LinkData name [held, WordIs real mark, WordIs r, WordIs 0] ""
           | PoolNumber n => LinkData name [held, WordIs boxed int mark, WordIs n, WordIs 0] ""
-          | PoolForm j ms => LinkData name ([held, WordAt (OfLink (PoolLink j)) (link offset (PoolLink j)), WordIs (list len ms)] :: (ms map (m => WordIs m))) ""
+          | PoolForm j ms =>
+            form = WordAt (OfLink (PoolLink j)) (link offset (PoolLink j))
+            LinkData name ([held, form, WordIs (list len ms)] :: (ms map (m => WordIs m))) ""
           | PoolCtor h j => LinkData name [held, WordIs h, WordAt (OfLink (PoolLink j)) (link offset (PoolLink j))] ""
           | PoolValue h m => LinkData name [held, WordIs h, WordAt (OfLink (ClosureLink m 0)) (link offset (ClosureLink m 0))] ""
 

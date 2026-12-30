@@ -41,7 +41,8 @@ fn :: items before HeldRange Spot => Maybe Int
 -- place taken before waits for its value, and where nothing says how the range ends.
 fn :: range taken HeldRange Spot => Maybe HeldRange
       range taken r a =  (hrg_ends r, hrg_open r) ->
-        | (Some ends, Nothing) and some left r and a == (hrg_from r) => Some (r with hrg_from = spot moved a 1, hrg_left = left beyond (hrg_left r) 1, hrg_open = open left ends a)
+        | (Some ends, Nothing) and some left r and a == (hrg_from r) =>
+          Some (r with hrg_from = spot moved a 1, hrg_left = left beyond (hrg_left r) 1, hrg_open = open left ends a)
         | otherwise => Nothing
 
 -- What waits for a value once the item at a place is taken: the place, where the range ends filled.
@@ -89,8 +90,11 @@ fn :: range faults (MName => FnItems) (MName => Bool) (MName => [Int]) MFn => [R
         held = ((mfn_params f) filter (pt => (second of pair pt) == ItemsOf)) map (pt => place of held pt)
         offers = flat ((mfn_known f) map (k => offer begun begun k))
         named = flat ((mfn_known f) map (k => part items k))
-        bare = (held :: (named filter (q => not (list contains held q)))) filter (q => not (list any begun (r => (hrg_items r) == q)) and not (list any offers (s => (srn_items s) == q)))
-        out = ranges walked (range facts begun (given) (spares)) (RangesNow begun [] offers Nothing (handles lent f (lent (mfn_name f)))) (mfn_body f) (RangesOut (bare map (q => ItemsUnowned q)) MapEmpty)
+        all = held :: (named filter (q => not (list contains held q)))
+        bare = all filter (q => not (list any begun (r => (hrg_items r) == q)) and not (list any offers (s => (srn_items s) == q)))
+        now = RangesNow begun [] offers Nothing (handles lent f (lent (mfn_name f)))
+        none = RangesOut (bare map (q => ItemsUnowned q)) MapEmpty
+        out = ranges walked (range facts begun (given) (spares)) now (mfn_body f) none
         list reverse (rgo_faults out)
 
 -- The items a fact says the function holds a part of: another fact says which it owns.
@@ -108,7 +112,9 @@ fn :: range begun Known => [HeldRange]
 fn :: offer begun [HeldRange] Known => [SharedNow]
       offer begun begun k =  k ->
         | SharesItems r xs w ends => [SharedNow r xs w ends PartUnasked OwesNone]
-        | HoldsPart r xs => flat ((begun filter (h => (hrg_items h) == xs)) map (h => (maybe list (hrg_ends h)) map (e => SharedNow r xs (hrg_when h) e PartIsHeld OwesPart)))
+        | HoldsPart r xs =>
+          parts = (h => (maybe list (hrg_ends h)) map (e => SharedNow r xs (hrg_when h) e PartIsHeld OwesPart))
+          flat ((begun filter (h => (hrg_items h) == xs)) map (h => parts h))
         | otherwise => []
 
 -- One walk of a body, with what is known and what is held where it starts; the code of a join is walked once, with what the ways to it agree on.
@@ -122,12 +128,12 @@ fn :: ranges walked RangeFacts RangesNow MBody RangesOut => RangesOut
           (at label after l) ->
             | Some met => ranges walked rf met code after
             | Nothing => after
-        | Jump l xs => jump met (faults put out ((kept back rf now xs) :: (handles read rf now (end positions b)))) l (now with rn_asked = Nothing)
+        | Jump l xs => (faults put out ((kept back rf now xs) :: (handles read rf now (end positions b)))) -> jump met _ l (now with rn_asked = Nothing)
         | Switch a cases other => (truth arms cases other) ->
           | Some arms => arms fold (acc xb => arm passed rf now a xb acc) (faults put out (kept back rf now [a]))
           | Nothing => (m kids b) fold (acc x => ranges walked rf now x acc) (faults put out (kept back rf now [a]))
         | Ret a => faults put out ((kept back rf now [a]) :: (handles read rf now (end positions b)) :: (range remains now))
-        | TailCall c xs =>
+        | TailCall (MCall c xs _) =>
           next, said = after call rf now c xs
           faults put out (said :: (handles read rf now (end positions b)) :: (range remains next))
         | Stop _ => out
@@ -141,7 +147,7 @@ fn :: after statement RangeFacts RangesNow MPlace MRhs => RangesNow [RangeFault]
       after statement rf now q r =  r ->
         | Prim (ListAsked k) ((Var xs):[]) => (now with rn_asked = Some (AskedNow q k xs), kept back rf now [Var xs])
         | PartOf EveryItem _ _ (Var xs) => range opened rf now q xs
-        | otherwise => handles moved rf (after other rf (asked still rf now (rhs atoms r)) q r) q r
+        | otherwise => (after other rf (asked still rf now (rhs atoms r)) q r) -> handles moved rf _ q r
 
 -- ── Who may hold a handle ──
 -- What a way holds after a statement, of the handles it names, by what its row says: a range offered owes its end, and pays it once. A handle let go is no
@@ -149,7 +155,8 @@ fn :: after statement RangeFacts RangesNow MPlace MRhs => RangesNow [RangeFault]
 fn :: handles moved RangeFacts (RangesNow, [RangeFault]) MPlace MRhs => RangesNow [RangeFault]
       handles moved rf (now, said) q r =  r ->
         | Dec _ _ => (now, said)
-        | Prim (RowOp k _) _ and (row range k) == (Some OffersRange) => (now with rn_handles = [HandleNow q OwedHere] :: (rn_handles now), said :: (handles read rf now (rhs positions r)))
+        | Prim (RowOp k _) _ and (row range k) == (Some OffersRange) =>
+          (now with rn_handles = [HandleNow q OwedHere] :: (rn_handles now), said :: (handles read rf now (rhs positions r)))
         | Prim (RowOp k _) ((Var x):_) and (row range k) == (Some HasEnded) => handle paid now (said :: (handles read rf now (rhs positions r))) (whole of rf x)
         | otherwise => (now, said :: (handles read rf now (rhs positions r)))
 
@@ -203,14 +210,17 @@ fn :: outlives Position => Bool
 
 -- The handles a function is given, by the numbers of the parameters that are one.
 fn :: handles lent MFn [Int] => [HandleNow]
-      handles lent f js =  ((with places (mfn_params f)) filter (ip => list contains js (place index ip))) map (ip => HandleNow (place of held (place item ip)) LentHere)
+      handles lent f js =
+        lent = (with places (mfn_params f)) filter (ip => list contains js (place index ip))
+        lent map (ip => HandleNow (place of held (place item ip)) LentHere)
 
 -- The parameters at which each function of a program is given a handle, by its number: those the functions that offer a range give theirs to, and those these give it on
 -- to. A handle goes nowhere else (`handles read`), so none is missed. Its time is that of the program, and of the functions given one.
 fn :: handles given MProgram => KeyMap Int [Int]
       handles given p =
         begun = flat ((fns of p) map (f => handles passed p f (m sites (mfn_body f) (b => handle offered b))))
-        (closure from begun (kj => kj) (pair order) (_ kj => kj) (kj => handles onward p kj)) fold (acc kj => key map grouped acc (first of pair kj) (second of pair kj)) MapEmpty
+        all = closure from begun (kj => kj) (pair order) (_ kj => kj) (kj => handles onward p kj)
+        all fold (acc kj => key map grouped acc (first of pair kj) (second of pair kj)) MapEmpty
 
 -- Those of the function of a name.
 fn :: handles named MProgram (KeyMap Int [Int]) MName => [Int]
@@ -248,8 +258,8 @@ fn :: name joined Places MPlace MPlace => Places
 -- The parameters a statement gives one of some places to.
 fn :: handles called MProgram Places MBody => [(Int, Int)]
       handles called p all b =  b ->
-        | Let _ _ (Call (Declared m) xs) _ => handles at p all m xs
-        | TailCall (Declared m) xs => handles at p all m xs
+        | Let _ _ (Call (MCall (Declared m) xs _)) _ => handles at p all m xs
+        | TailCall (MCall (Declared m) xs _) => handles at p all m xs
         | otherwise => []
 
 -- The parameters of the function of a name at which some atoms stand that are handles.
@@ -277,7 +287,7 @@ fn :: after other RangeFacts RangesNow MPlace MRhs => RangesNow [RangeFault]
         | ItemsEnd (Var xs) w ends => range ended now xs w ends
         | Inc b and (is filled now b or is offer now b) => (now, [])
         | Dec _ b and (is filled now b or is offer now b) => (now, [])
-        | Call c xs => after call rf now c xs
+        | Call (MCall c xs _) => after call rf now c xs
         | Closure m xs and ((rfc_items rf) m) != (no items) => piece made rf now q m xs
         | Prim (RowOp k _) (lo:hi:w:(Var p):[]) and (row range k) == (Some OffersRange) and is piece now p => range offered rf now q lo hi w p
         | Prim (RowOp k _) (x:xs) and is offer now x => (offer act k xs) ->
@@ -336,17 +346,23 @@ fn :: range opened RangeFacts RangesNow MPlace MPlace => RangesNow [RangeFault]
           ((now with rn_ranges = [r] :: (rn_ranges now), rn_asked = Nothing), [])
         | otherwise => (now, [ListUnasked xs])
 
+-- Whether a range is its own when w, from its first item, and nothing says yet how its items end.
+fn :: unread when HeldRange MAtom => Bool
+      unread when r w =  (hrg_when r) == w and (hrg_ends r) == Nothing and (hrg_from r) == (Spot Nothing 0)
+
 -- A block for the values made of the items of a list: the list was asked whether its own may be it, none of its items is taken yet, the row
 -- gives a block that holds nothing, and it has as many places.
 fn :: block opened RangeFacts RangesNow MPlace MPlace MAtom Int MAtom => RangesNow [RangeFault]
       block opened rf now b xs w k n =  (rn_ranges now) filter (r => list any (maybe list (hrg_begun r)) (g => g == (ListOpened xs HeldWhole))) ->
-        | (r:_) and (hrg_when r) == w and (hrg_ends r) == Nothing and (hrg_from r) == (Spot Nothing 0) and (spot of rf n) == (Some (hrg_to r)) and (row range k) == (Some HoldsNothing) => (range put now (r with hrg_ends = Some (Filled (Var b))), [])
+        | (r:_) and unread when r w and (spot of rf n) == (Some (hrg_to r)) and (row range k) == (Some HoldsNothing) =>
+          (range put now (r with hrg_ends = Some (Filled (Var b))), [])
         | otherwise => (now, [BlockUnmade b xs now])
 
 -- A list let go: its range is over, with the truth value and the end that go with it.
 fn :: range ended RangesNow MPlace MAtom RangeEnds => RangesNow [RangeFault]
       range ended now xs w ends =  ((rn_ranges now) filter (r => opened here r xs)) ->
-        | (r:_) and range over r and (hrg_when r) == w and ends alike (hrg_ends r) ends => (now with rn_ranges = (rn_ranges now) filter (h => not (opened here h xs)), [])
+        | (r:_) and range over r and (hrg_when r) == w and ends alike (hrg_ends r) ends =>
+          (now with rn_ranges = (rn_ranges now) filter (h => not (opened here h xs)), [])
         | otherwise => (now, [EndRefused xs w now])
 
 -- Whether a range was opened here on the items of list xs.
@@ -372,7 +388,9 @@ fn :: after call RangeFacts RangesNow MCallee [MAtom] => RangesNow [RangeFault]
 
 -- The places among its parameters at which a function is given items, a block for their values or the handle of a range.
 fn :: items places FnItems => [Int]
-      items places given =  (flat ((fni_owned given) map (ow => [ow_items ow] :: (maybe list (ow_block ow))))) :: (flat ((fni_shared given) map (sh => shared places sh)))
+      items places given =
+        owned = (fni_owned given) map (ow => [ow_items ow] :: (maybe list (ow_block ow)))
+        (flat owned) :: (flat ((fni_shared given) map (sh => shared places sh)))
 
 -- The places of the parameters by which a function is given items on offer.
 fn :: shared places SharedParam => [Int]
@@ -382,14 +400,16 @@ fn :: shared places SharedParam => [Int]
 
 -- The part of a range one parameter of a call is given, with its truth value as it is and its block.
 fn :: share given RangeFacts [MAtom] (RangesNow, [RangeFault]) OwnedParam => RangesNow [RangeFault]
-      share given rf xs (now, said) ow =  (all given ([ow_items ow, ow_low ow, ow_high ow, ow_when ow] map (j => list at xs j)), all given ((maybe list (ow_block ow)) map (j => list at xs j))) ->
-        | (Some ((Var q):lo:hi:w:_), Some bs) => (range of now q, spot of rf lo, spot of rf hi) ->
-          | (Some r, Some a, Some b) and (hrg_when r) == w => (range given r a b (ends into bs)) ->
-            | Some next => (range put now next, said)
-            | Nothing => (now, said :: [ShareRefused q lo hi r])
-          | (Some r, _, _) => (now, said :: [ShareRefused q lo hi r])
-          | (Nothing, _, _) => (now, said :: [ShareUnheld q])
-        | otherwise => (now, said :: [ShareNoItems])
+      share given rf xs (now, said) ow =
+        four = [ow_items ow, ow_low ow, ow_high ow, ow_when ow] map (j => list at xs j)
+        (all given four, all given ((maybe list (ow_block ow)) map (j => list at xs j))) ->
+          | (Some ((Var q):lo:hi:w:_), Some bs) => (range of now q, spot of rf lo, spot of rf hi) ->
+            | (Some r, Some a, Some b) and (hrg_when r) == w => (range given r a b (ends into bs)) ->
+              | Some next => (range put now next, said)
+              | Nothing => (now, said :: [ShareRefused q lo hi r])
+            | (Some r, _, _) => (now, said :: [ShareRefused q lo hi r])
+            | (Nothing, _, _) => (now, said :: [ShareUnheld q])
+          | otherwise => (now, said :: [ShareNoItems])
 
 -- How a part ends that is given with some blocks: filled into the one, or emptied.
 fn :: ends into [MAtom] => RangeEnds
@@ -438,7 +458,9 @@ fn :: range offered RangeFacts RangesNow MPlace MAtom MAtom MAtom MPlace => Rang
 fn :: items offered RangeFacts (RangesNow, [RangeFault]) MPlace MAtom MAtom PieceValue => RangesNow [RangeFault]
       items offered rf (now, said) q lo hi v =  (range of now (pcv_items v), spot of rf lo, spot of rf hi) ->
         | (Some r, Some a, Some b) and a == (hrg_from r) and b == (hrg_to r) => (range given r a b (pcv_ends v)) ->
-          | Some next => ((range put now next) with rn_shared = [SharedNow q (pcv_items v) (pcv_when v) (pcv_ends v) PartUnasked OwesEnd] :: (rn_shared now), said)
+          | Some next =>
+            piece = SharedNow q (pcv_items v) (pcv_when v) (pcv_ends v) PartUnasked OwesEnd
+            ((range put now next) with rn_shared = [piece] :: (rn_shared now), said)
           | Nothing => (now, said :: [ShareRefused (pcv_items v) lo hi r])
         | (Some r, _, _) => (now, said :: [ShareRefused (pcv_items v) lo hi r])
         | (Nothing, _, _) => (now, said :: [ShareUnheld (pcv_items v)])
@@ -476,7 +498,7 @@ fn :: offer moved RangeFacts (RangesNow, [RangeFault]) MPlace OfferAct SharedNow
 fn :: no part held RangesNow SharedNow => Bool
       no part held now s =  (srn_stage s) ->
         | PartUnasked => True
-        | PartIsHeld => list every (maybe list (range of now (srn_items s))) (r => range over r)
+        | PartIsHeld => (maybe list (range of now (srn_items s))) -> list every _ (r => range over r)
         | PartAsked _ => False
         | PartGiven _ _ => False
         | NoneToBegin => False
@@ -488,7 +510,9 @@ fn :: range gone RangesNow MPlace => RangesNow
 -- A range on offer once an end of its part was read: with both, the way holds the part, a range of the items as any other.
 fn :: part begun RangesNow SharedNow => RangesNow
       part begun now s =  (srn_stage s, range of now (srn_items s)) ->
-        | (PartGiven (Some b) (Some e), Nothing) => offer put (now with rn_ranges = [HeldRange (srn_items s) (Spot (Some b) 0) (Spot (Some e) 0) (srn_when s) LeftUnasked Nothing (Some (srn_ends s)) Nothing] :: (rn_ranges now)) (s with srn_stage = PartIsHeld)
+        | (PartGiven (Some b) (Some e), Nothing) =>
+          piece = HeldRange (srn_items s) (Spot (Some b) 0) (Spot (Some e) 0) (srn_when s) LeftUnasked Nothing (Some (srn_ends s)) Nothing
+          offer put (now with rn_ranges = [piece] :: (rn_ranges now)) (s with srn_stage = PartIsHeld)
         | otherwise => offer put now s
 
 -- The part held of a range on offer once its places from a on are given back: a is the first not taken.
@@ -516,7 +540,8 @@ fn :: offer instead SharedNow SharedNow => SharedNow
 fn :: offer given [MAtom] (RangesNow, [RangeFault]) SharedParam => RangesNow [RangeFault]
       offer given xs (now, said) sh =  sh ->
         | SharesWhole i j v b => (offer at now xs i j, list at xs v, all given ((maybe list b) map (k => list at xs k))) ->
-          | (Some s, Some w, Some bs) and no part held now s and (srn_when s) == w and (srn_ends s) == (ends into bs) => (offer put (range gone now (srn_items s)) (s with srn_stage = NoneToBegin), said)
+          | (Some s, Some w, Some bs) and no part held now s and (srn_when s) == w and (srn_ends s) == (ends into bs) =>
+            (offer put (range gone now (srn_items s)) (s with srn_stage = NoneToBegin), said)
           | (Some s, _, _) => (now, said :: [OfferRefused GivenWholly (srn_range s) (srn_stage s)])
           | (Nothing, _, _) => (now, said :: [ShareNoItems])
         | SharesPart i j => (offer at now xs i j) ->
@@ -556,7 +581,10 @@ fn :: range remains RangesNow => [RangeFault]
       range remains now =
         ranges = (rn_ranges now) filter (r => not (range over r) or (hrg_begun r) != Nothing)
         offers = (rn_shared now) filter (s => not (offer paid now s))
-        (ranges map (r => RangeLeft r)) :: ((rn_values now) map (v => PieceLeft (pcv_place v))) :: (offers map (s => OfferLeft (srn_range s))) :: (((rn_handles now) filter (h => (hnn_is h) == OwedHere)) map (h => OfferLeft (hnn_place h)))
+        pieces = (rn_values now) map (v => PieceLeft (pcv_place v))
+        owed = (rn_handles now) filter (h => (hnn_is h) == OwedHere)
+        left = (offers map (s => OfferLeft (srn_range s))) :: (owed map (h => OfferLeft (hnn_place h)))
+        (ranges map (r => RangeLeft r)) :: pieces :: left
 
 -- Whether a range on offer is where a way ends as it is owed.
 fn :: offer paid RangesNow SharedNow => Bool
@@ -575,8 +603,12 @@ fn :: range fault text SymNames RangeFault => String
         | WaysDiffer l a b => "the ways to {label text l} do not leave the same items of a list: {ranges text name a}, and {ranges text name b}"
         | ListUnasked xs => "the items of {mplace text name xs} are gone over, and the list was not asked just before for its holders, or not for its count"
         | BlockUnmade b xs now => "{mplace text name b} is no block for the values of the items of {mplace text name xs}: {ranges text name now}"
-        | EndRefused xs w now => "the list {mplace text name xs} is let go when {atom text name w}, which is not how its items were gone over: {ranges text name now}"
-        | ShareRefused q lo hi r => "items {atom text name lo} to {atom text name hi} of {mplace text name q} are given on, and are not an end of what is held, or not cut at a number between, or without what goes with them: {range text name r}"
+        | EndRefused xs w now =>
+          gone = "the list {mplace text name xs} is let go when {atom text name w}"
+          "{gone}, which is not how its items were gone over: {ranges text name now}"
+        | ShareRefused q lo hi r =>
+          span = "items {atom text name lo} to {atom text name hi} of {mplace text name q} are given on, "
+          span + "and are not an end of what is held, or not cut at a number between, or without what goes with them: {range text name r}"
         | ShareUnheld q => "{mplace text name q} is given to a function that owns the items of a list, and none are held there"
         | ShareNoItems => "a function that owns the items of a list is not given them"
         | PieceMisused p => "{mplace text name p} holds items of a list, and is made of more than them or given to what does not offer it"
@@ -630,7 +662,8 @@ fn :: range text SymNames HeldRange => String
         open = (hrg_open r) ->
           | Some s => ", place {spot text name s} not written"
           | Nothing => ""
-        "items {spot text name (hrg_from r)} to {spot text name (hrg_to r)} of {mplace text name (hrg_items r)}, its own when {atom text name (hrg_when r)}{left text (hrg_left r)}{open}"
+        span = "items {spot text name (hrg_from r)} to {spot text name (hrg_to r)} of {mplace text name (hrg_items r)}"
+        "{span}, its own when {atom text name (hrg_when r)}{left text (hrg_left r)}{open}"
 
 -- Whether an item is left, as a text; nothing when it was not asked.
 fn :: left text ItemLeft => String

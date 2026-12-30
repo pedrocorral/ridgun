@@ -147,9 +147,6 @@ fn :: row sorted ([NameRow], [NameRow]) NameRow => [NameRow] [NameRow]
         | is operator template (nrow_slots e) => ([e] :: ops, names)
         | otherwise => (ops, [e] :: names)
 
-fn :: no templates => Templates
-      no templates =  templates made []
-
 -- A symbol with its template, as it is entered. A module is named by a word in front of a name
 -- (ADR-0028), and a template of no words names nothing: neither is entered.
 fn :: name entered Sym SymKind Sym [Slot] => [NameRow]
@@ -177,7 +174,10 @@ type SharedName = shn_group: Int, shn_sym: Sym
 
 -- The names more than one module declares, by the module.
 fn :: shared by module Templates => KeyMap Int [SharedName]
-      shared by module t =  (with places (shared names t)) fold (acc kg => (place item kg) fold (inner p => key map grouped inner (sym number (placed_module p)) (SharedName (place index kg) (placed_sym p))) acc) MapEmpty
+      shared by module t =
+        pairs = flat ((with places (shared names t)) map (kg => (place item kg) map (p => (place index kg, p))))
+        one = (acc k p => key map grouped acc (sym number (placed_module p)) (SharedName k (placed_sym p)))
+        pairs fold (acc kp => one acc (first of pair kp) (second of pair kp)) MapEmpty
 
 fn :: several modules [[Placed]] (String, [Placed]) => [[Placed]]
       several modules acc (_, ps) =  (ps map (p => sym number (placed_module p))) ->
@@ -189,11 +189,11 @@ fn :: several modules [[Placed]] (String, [Placed]) => [[Placed]]
 -- is entered as the plain one. A constructor stands before its parts (FR-COMP-014 point 1): it has its plain form alone.
 fn :: row forms [NameRow] NameRow => [NameRow]
       row forms acc (NameRow p slots) =
-        plain = [NameRow p slots] :: acc
+        kept = [NameRow p slots] :: acc
         (subject form slots, name first form slots) ->
-          | (Some moved, _) and (placed_kind p) != IsCtor => [NameRow (p with placed_subject = True) moved] :: plain
-          | (_, Some first) => [NameRow p first] :: plain
-          | otherwise => plain
+          | (Some moved, _) and (placed_kind p) != IsCtor => [NameRow (p with placed_subject = True) moved] :: kept
+          | (_, Some first) => [NameRow p first] :: kept
+          | otherwise => kept
 
 -- A constructor by what stands after its first part, put in front of those before it: `x -> Has 2` is `Has x 2` (FR-COMP-014
 -- point 2). Any other name takes the value of a pipe as it takes one written before it.
@@ -251,9 +251,9 @@ fn :: node made (KeyMap String ()) [NameRow] => TrieNode
       node made packs rows =
         b = rows fold (acc e => branch grown acc e) (Branch [] MapEmpty [] [] MapEmpty)
         words = (key map pairs (brn_words b)) fold (acc wr => word made acc wr) MapEmpty
-        plain = ends made ((brn_ended b) filter (p => not (placed_subject p)))
+        direct = ends made ((brn_ended b) filter (p => not (placed_subject p)))
         subject = ends made ((brn_ended b) filter (p => placed_subject p))
-        TrieNode words (edge made (brn_packs b) (brn_hole b)) (edge made MapEmpty (brn_rest b)) packs plain subject (below made rows)
+        TrieNode words (edge made (brn_packs b) (brn_hole b)) (edge made MapEmpty (brn_rest b)) packs direct subject (below made rows)
 
 fn :: word made (KeyMap String TrieNode) (String, [NameRow]) => KeyMap String TrieNode
       word made words (w, rows) =  text map put words w (node made MapEmpty (list reverse rows))
@@ -267,7 +267,7 @@ fn :: ends made [Placed] => Ends
       ends made ps =  ps fold (e p => ends put e p) (Ends MapEmpty 0)
 
 fn :: below made [NameRow] => Below
-      below made rows =  rows fold (b e => below with b (sym number (placed_module (nrow_placed e)))) (Below MapEmpty 0)
+      below made rows =  rows fold (b e => (sym number (placed_module (nrow_placed e))) -> below with b _) (Below MapEmpty 0)
 
 fn :: edge of TrieNode Slot => Maybe TrieNode
       edge of n (Word w) =  text map find (node_words n) w
@@ -298,7 +298,8 @@ fn :: seen ends Trie TrieEnd => [Placed]
 fn :: ends of words Trie String [Item] => [TrieEnd]
       ends of words t w items =
         o = Order (item words items) False
-        list reverse (ends by words t (tpl_signs (trie_templates t)) w o (ends by words t (tpl_root (trie_templates t)) w o []))
+        both = trie_templates t
+        (ends by words t (tpl_root both) w o []) -> ends by words t (tpl_signs both) w o _ -> list reverse _
 
 -- A walk of `ends of words`: the words not yet used, and whether it used `w`.
 type Order = order_left: [String], order_used: Bool
@@ -444,8 +445,10 @@ fn :: met ends Ends Trie => [Placed]
 
 fn :: modules met Ends Trie => [Placed]
       modules met ends t =
-        | (ends_count ends) <= (tsg_count (trie_sight t)) => list reverse ((key map pairs (ends_by ends)) fold (acc mp => seen of mp (tsg_seen (trie_sight t)) acc) [])
-        | otherwise => list reverse ((key map pairs (tsg_seen (trie_sight t))) fold (acc mp => ends of mp (ends_by ends) acc) [])
+        | (ends_count ends) <= (tsg_count (trie_sight t)) =>
+          sight = tsg_seen (trie_sight t)
+          list reverse ((key map pairs (ends_by ends)) fold (acc mp => seen of mp sight acc) [])
+        | otherwise => ((key map pairs (tsg_seen (trie_sight t))) fold (acc mp => ends of mp (ends_by ends) acc) []) -> list reverse _
 
 fn :: shown of [Placed] Shown => [Placed]
       shown of ps (AllBut MapEmpty) =  ps
@@ -506,7 +509,7 @@ fn :: readings from Trie Item [Item] => [Reading]
       readings from _ (Bare _ True) [] =  []
       readings from t it rest =
         root = tpl_root (trie_templates t)
-        (list reverse (along pipe t it rest (along hole t root it rest 0 0 [] (along word t root it rest 0 0 [] [])))) filter (r => own word it rest r)
+        ((along pipe t it rest (along hole t root it rest 0 0 [] (along word t root it rest 0 0 [] []))) -> list reverse _) filter (r => own word it rest r)
 
 -- The value a pipe gives as the first part of a constructor written after it.
 fn :: along pipe Trie Item [Item] [Reading] => [Reading]
@@ -519,10 +522,10 @@ fn :: own word Item [Item] Reading => Bool
       own word it rest r =  own word from it rest (fills r) 0 (next r)
 
 fn :: own word from Item [Item] [Fill] Int Int => Bool
-      own word from it rest fs p stop =
-        | p >= stop => False
+      own word from it rest fs p end =
+        | p >= end => False
         | not (covered fs p) and (named at it rest p) => True
-        | otherwise => own word from it rest fs (p + 1) stop
+        | otherwise => own word from it rest fs (p + 1) end
 
 fn :: covered [Fill] Int => Bool
       covered fs p =  list len (fs filter (f => fill covers f p)) > 0
@@ -707,7 +710,7 @@ fn :: along spelled Trie TrieNode Spelled Int [Fill] [Reading] => [Reading]
 -- the name as a value, of no operand or with its operands open (design 10 §1, `xs map to upper`;
 -- ASSUMPTIONS A87).
 fn :: spelled fills Trie String Bool [Item] Int => [Spelled]
-      spelled fills t w local rest from =  (text map find (node_words (tpl_root (trie_templates t))) w) ->
+      spelled fills t w local rest from =  ((node_words (tpl_root (trie_templates t))) -> text map find _ w) ->
         | Some child => (spelled paths t child rest (from + 1) (not local) []) fold (acc p => spelled path fills t p from acc) []
         | Nothing => []
 
@@ -772,7 +775,7 @@ fn :: open end Trie TrieNode Int [Item] Int Int [Spelled] => [Spelled]
 
 -- The words of the name a declaration has, as a program writes them.
 fn :: placed words Rows Placed => String
-      placed words r p =  str join (slot words (words of sym r (placed_sym p)) []) " "
+      placed words r p =  (slot words (words of sym r (placed_sym p)) []) -> str join _ " "
 
 -- Each question asks one kind of node of S.
 fn :: word item SExpr Locals => Maybe Item

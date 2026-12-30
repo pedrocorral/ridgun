@@ -1,0 +1,20 @@
+-- @tests TS-COMP-087
+-- aspect: errors, context
+-- case: a call of depth 3 inside a lambda is said as one in the body of a function is
+-- source: FR-COMP-051 point 3
+-- expect-build-error: write it as a pipe
+
+fn :: f Int => Int
+      f x =  x + 1
+
+fn :: g Int => Int
+      g x =  x * 2
+
+fn :: h Int => Int
+      h x =  x - 3
+
+fn :: k Int => Int
+      k x =  x * x
+
+fn :: main => ()
+      main =  echo ([5, 6] map (x => f (g (h (k x)))))

@@ -29,6 +29,9 @@
 #                    (`rg_p_u<set>.…`, its round `rg_p_ru<set>.…`), chosen before the round by the
 #                    words of features read in the record of the thread (no call), the variant of the set
 #                    in each copy: the lines under each RIDGUN_CPU are those of the variant chosen;
+#   targets (16 R18): a copy is entered only after the features of its own set were asked: two copies of one
+#                    body were once made one, and a processor without AVX-512 then ran the copy told it
+#                    (FINDINGS E1107); read in the code, as this machine has every set;
 #   speed, memory:   n calls of the operation: the instructions grow as n (tests/runtime/growth.sh):
 #                    the features are found once and a call reads one word; the IR calls the word of
 #                    features (`rg_cpu_word`) only in the functions of the choices (`.choose`), which
@@ -53,6 +56,9 @@ trap 'rm -rf "$tmp"' EXIT
 failed=0
 ok() { echo "ok    arch variants: $1"; }
 bad() { echo "FAIL  arch variants: $1"; failed=1; }
+
+# Each call of a copy for a set, by a function told no feature, that does not follow the question of that set's last mask.
+unasked() { awk '/^define / { told = /target-features/; last = ""; name = $0 } told { next } /= and i64 %/ { last = $NF } /call [a-z]* *i64 @rg_p_u[0-9]+x[0-9x_]+\./ { s = $0; sub(/.*@rg_p_u/, "", s); sub(/\..*/, "", s); set = s; sub(/.*x/, "", s); if (s != last) print "set " set " after mask " last } /call [a-z]* *i64 @rg_p_u[0-9]+x/ { met++ } END { if (!met) print "no call of a copy" }' "$1"; }
 
 cat > "$tmp/marks.ridgun" <<'EOF'
 arch :: mark Tensor[U32 * 4] Int => Tensor[U32 * 4]
@@ -98,6 +104,8 @@ if RIDGUN_KEEP_IR="$tmp/marks.ll" timeout 300 "$ridgunc" build marks.ridgun -o m
   else
     bad "the IR of the markers has no copy of the round, or its choice reads no word of the record"
   fi
+  loose=$(unasked marks.ll)
+  if [ -z "$loose" ]; then ok "each copy for a set of features is entered only after that set was asked"; else bad "a copy is entered without its set asked: $loose"; fi
   got=$(timeout 60 ./marks 2>&1)
   want="2000011 2000014
 2 5"

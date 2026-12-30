@@ -1,0 +1,23 @@
+-- @tests TS-COMP-003
+-- aspect: result, neighbours
+-- case: a `||` line reads an element of a tensor that is written only after the first use of the value: it builds, and each use, those after the write too, reads the value of before the write
+-- source: FR-COMP-003 AC2e
+-- expect-output:
+--   5
+--   14 9
+
+fn :: moved Tensor[Int * 4] Int => Int
+      moved t i =
+        | i < 0 => 0
+        | otherwise =>
+          echo old
+          t_(i) = 9
+          old + t_(i)
+
+        || t_(1) -> old
+
+fn :: main => ()
+      main =
+        t = Tensor[Int * 4] with 5
+        sum = moved t 1
+        echo sum (t_(1))

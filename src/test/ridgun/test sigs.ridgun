@@ -73,7 +73,7 @@ fn :: map of [(String, String)] (KeyMap String String) => KeyMap String String
       map of ((p, t):ps) acc =  map of ps (text map put acc p t)
 
 -- The program of a world of the pairs given, the entry `main.ridgun`, read to its signatures.
-type Read = read_rows: Rows, read_scopes: KeyMap Int Scope, read_signed: Signed, read_diags: [Diag]
+type Read = read_rows: Rows, read_scopes: KeyMap Int Scope, read_signed: Signed, read_names: Templates, read_diags: [Diag]
 
 fn :: read in [(String, String)] => Read
       read in pairs =
@@ -83,8 +83,8 @@ fn :: read in [(String, String)] => Read
         rl = value lined
         r = rln_rows rl
         s = scopes of (bare files (value loaded)) r
-        sd = signatures of rl (value s)
-        Read r (value s) (value sd) ((sayings loaded) :: (sayings lined) :: (sayings s) :: (sayings sd))
+        ns = signatures of rl (value s)
+        Read r (value s) (nsg_signed (value ns)) (nsg_names (value ns)) ((sayings loaded) :: (sayings lined) :: (sayings s) :: (sayings ns))
 
 fn :: program source String => Read
       program source text =  read in [("main.ridgun", text + "fn :: main => ()\n      main =  ()\n")]
@@ -210,7 +210,7 @@ fn :: e8 => Int
         rd = program source "fn :: tree of Maybe Int => Int\n      tree of m =  1\n"
         s = words scope of rd "tree of _"
         n = s ->
-          | Some sc => list len ((all readings (trie for (signed_templates (read_signed rd)) sc Nothing) [Bare "tree" False, Bare "of" False, Value]) filter (x => (next x) == 3))
+          | Some sc => list len ((all readings (trie for (read_names rd) sc Nothing) [Bare "tree" False, Bare "of" False, Value]) filter (x => (next x) == 3))
           | Nothing => 0
         check (n == 1) "the trie reads `tree of _` with one hole: {n} reading(s)"
 

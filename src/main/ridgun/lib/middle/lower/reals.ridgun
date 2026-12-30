@@ -124,7 +124,10 @@ fn :: kind given [(Int, SaidOf)] PlaceKind => PlaceKind
 -- `Real`; a row for several types takes values.
 fn :: registry ways Int Int => MSig
       registry ways k n =  (registry row k) ->
-        | Some b => MSig ((int range 0 n []) map (j => where real (bi_types b) (t => list holds at (operands written t) j (w => w == WReal)))) (where real (bi_types b) (t => fun gives t == WReal))
+        | Some b =>
+          params = where real (bi_types b)
+          taken = (j => where real (bi_types b) (t => list holds at (operands written t) j (w => w == WReal)))
+          MSig ((int range 0 n []) map (j => taken j)) (where real (bi_types b) (t => fun gives t == WReal))
         | Nothing => values sig n
 
 -- How a row takes and gives reals given its operands: one that reads or writes an element of a region
@@ -157,7 +160,7 @@ fn :: fun gives RowType => RowType
 -- What a right side asks of each of its atoms, in the order of `rhs atoms`.
 fn :: rhs wants MProgram CrossView MRhs => [PlaceKind]
       rhs wants p v r =  r ->
-        | Call c xs => ((callee atoms c) map (_ => IsValue)) :: (msig_takes (call sig p (cr_symbol v) c (list len xs)))
+        | Call (MCall c xs _) => ((callee atoms c) map (_ => IsValue)) :: (msig_takes (call sig p (cr_symbol v) c (list len xs)))
         | Prim (RowOp k _) xs => msig_takes (row ways v k xs)
         | Prim (RowCompared k _) xs => msig_takes (row ways v k xs)
         | AtWidth el a => [width taken v el a]
@@ -201,7 +204,9 @@ fn :: part kinds MProgram Sym Int => [PlaceKind]
 -- A loop reads the numbers of its steps and its outputs at the kind of each; its sizes, tensors and
 -- places are none.
 fn :: loop wants MLoop => [PlaceKind]
-      loop wants lp =  ((loop_space lp) map (_ => IsValue)) :: (flat ((loop_steps lp) map (st => step wants st))) :: (flat ((loop_outs lp) map (o => out wants o)))
+      loop wants lp =
+        steps = flat ((loop_steps lp) map (st => step wants st))
+        ((loop_space lp) map (_ => IsValue)) :: steps :: (flat ((loop_outs lp) map (o => out wants o)))
 
 fn :: step wants LoopStep => [PlaceKind]
       step wants st =  st ->
@@ -223,7 +228,7 @@ fn :: out wants LoopOut => [PlaceKind]
 -- when they are.
 fn :: rhs gives MProgram CrossView MRhs => PlaceKind
       rhs gives p v r =  r ->
-        | Call c xs => msig_gives (call sig p (cr_symbol v) c (list len xs))
+        | Call (MCall c xs _) => msig_gives (call sig p (cr_symbol v) c (list len xs))
         | Prim (RowOp k _) xs => msig_gives (row ways v k xs)
         | Prim (RowCompared k _) xs => msig_gives (row ways v k xs)
         | AtWidth el _ => element place el
@@ -237,12 +242,15 @@ fn :: rhs gives MProgram CrossView MRhs => PlaceKind
         | otherwise => IsValue
 
 -- ── The crossings written ──
--- An atom held one way given where the other is asked: a real of the source as its bits or its block,
--- a place as the place it is crossed to. Two ways neither of which is a value have no crossing: the
--- types of the two sides do not agree, and the verifier says it.
+-- Whether what is held one way and asked another is crossed. Two ways neither of which is a value have no crossing: the types of the
+-- two sides do not agree, and the verifier says it.
+fn :: is crossed PlaceKind PlaceKind => Bool
+      is crossed have want =  have != want and (have == IsValue or want == IsValue)
+
+-- An atom held one way given where the other is asked: a real of the source as its bits or its block, a place as the place it is crossed to.
 fn :: atom crossed CrossView PlaceKind MAtom => MAtom
       atom crossed v want a =  (atom way v a) ->
-        | Some have and have != want and (have == IsValue or want == IsValue) => a ->
+        | Some have and is crossed have want => a ->
           | Fraction t => RealBlock t
           | RealBlock t => Fraction t
           | Var q => Var (crossing place v want q)
@@ -275,8 +283,10 @@ fn :: crossed place MAtom => [(PlaceKind, MPlace)]
 fn :: with crossings CrossView [MAtom] (CrossView => MBody) => MBody
       with crossings v xs after =
         news = (ordered once (place order) (flat (xs map (x => crossed place x))) (kq => kq) (kq => second of pair kq)) filter (kq => new crossing v kq)
-        inside = v with cr_seen = news fold (acc kq => put at place acc (Crossed (first of pair kq) Nothing (second of pair kq)) (crossing place v (first of pair kq) (second of pair kq))) (cr_seen v)
-        (list reverse news) fold (inner kq => Let (crossing place v (first of pair kq) (second of pair kq)) (kind held (first of pair kq)) (crossing made v (first of pair kq) (second of pair kq)) inner) (after inside)
+        seen = (acc k q => put at place acc (Crossed k Nothing q) (crossing place v k q))
+        inside = v with cr_seen = news fold (acc kq => seen acc (first of pair kq) (second of pair kq)) (cr_seen v)
+        one = (k q inner => Let (crossing place v k q) (kind held k) (crossing made v k q) inner)
+        (list reverse news) fold (inner kq => one (first of pair kq) (second of pair kq) inner) (after inside)
 
 fn :: new crossing CrossView (PlaceKind, MPlace) => Bool
       new crossing v (k, q) =  (found at place (cr_seen v) (Crossed k Nothing q)) ->
@@ -296,7 +306,10 @@ fn :: crossed body MProgram CrossView MBody => MBody
         | Let q t r rest =>
           xs = atoms crossed v (rhs wants p v r) (rhs atoms r)
           with crossings v xs (w => given crossed p w q t (rhs given r xs) rest)
-        | Join l ps code rest => Join l ps (crossed body p (v with cr_types = types bound (cr_types v) ps, cr_in = Some l) code) (crossed body p (v with cr_joins = put at label (cr_joins v) l (ps map (pt => second of pair pt))) rest)
+        | Join l ps code rest =>
+          inner = v with cr_types = types bound (cr_types v) ps, cr_in = Some l
+          later = v with cr_joins = put at label (cr_joins v) l (ps map (pt => second of pair pt))
+          Join l ps (crossed body p inner code) (crossed body p later rest)
         | Jump l xs =>
           ys = atoms crossed v ((join types v l) map (t => place kind t)) xs
           with crossings v ys (_ => Jump l ys)
@@ -304,9 +317,10 @@ fn :: crossed body MProgram CrossView MBody => MBody
         | Ret a =>
           x = atom crossed v (place kind (cr_result v)) a
           with crossings v [x] (_ => Ret x)
-        | TailCall c xs =>
-          ys = atoms crossed v (msig_takes (call sig p (cr_symbol v) c (list len xs))) xs
-          with crossings v ys (w => tail crossed w c ys)
+        | TailCall (MCall c xs how) =>
+          sig = call sig p (cr_symbol v) c (list len xs)
+          ys = atoms crossed v (msig_takes sig) xs
+          with crossings v ys (w => tail crossed w (msig_gives sig) (MCall c ys how))
         | Stop _ => b
 
 fn :: differs CrossView PlaceKind MAtom => Bool
@@ -326,22 +340,23 @@ fn :: given crossed MProgram CrossView MPlace MType MRhs MBody => MBody
       given crossed p v q t r rest =
         gives = rhs gives p v r
         (way held t) ->
-          | Some want and want != gives and (want == IsValue or gives == IsValue) => Let (MadeOf GivenAs q) (kind held gives) r (Let q t (crossing made (bound here v (MadeOf GivenAs q) (kind held gives)) want (MadeOf GivenAs q)) (crossed body p (bound here v q t) rest))
+          | Some want and is crossed gives want =>
+            g = MadeOf GivenAs q
+            made = crossing made (bound here v g (kind held gives)) want g
+            Let g (kind held gives) r (Let q t made (crossed body p (bound here v q t) rest))
           | otherwise => Let q t r (crossed body p (bound here v q t) rest)
 
--- A call in the last place gives what its caller gives. The runtime gives a value: where the caller
--- gives a real, the real is read after the call, which calls nothing of the program again.
-fn :: tail crossed CrossView MCallee [MAtom] => MBody
-      tail crossed v c xs =  (c, cr_result v) ->
-        | (Entry _, RealWord) => given last v c xs IsReal
-        | (Entry _, Standing k) => given last v c xs (IsKindOf k)
-        | otherwise => TailCall c xs
-
-fn :: given last CrossView MCallee [MAtom] PlaceKind => MBody
-      given last v c xs want =
-        got = MadeOf GivenAs EndValue
-        at = crossing place v want got
-        Let got AnyValue (Call c xs) (Let at (kind held want) (crossing made v want got) (Ret (Var at)))
+-- A call in the last place gives what its caller gives, when the two give it in one way. Where they do not (a function that gives a
+-- real called last by one that gives a value of a union, a call of the runtime, which gives a value, by one that gives a real), the
+-- value is crossed after the call, and what is given back is the value crossed.
+fn :: tail crossed CrossView PlaceKind MCall => MBody
+      tail crossed v gives cl =  (way held (cr_result v)) ->
+        | Some want and is crossed gives want =>
+          got = MadeOf GivenAs EndValue
+          after = bound here v got (kind held gives)
+          at = crossing place after want got
+          Let got (kind held gives) (Call cl) (Let at (kind held want) (crossing made after want got) (Ret (Var at)))
+        | otherwise => TailCall cl
 
 -- ── The verifier ──
 -- What a function holds one way and gives the other: an atom, the value of a statement, the arguments
@@ -352,12 +367,17 @@ fn :: real faults SymNames MProgram MFn => [String]
 fn :: body ways SymNames MProgram CrossView MBody [String] => [String]
       body ways name p v b said =  b ->
         | Let q t (Use a) rest => body ways name p (bound here v q t) rest (said :: (atom told name v (place kind t) a))
-        | Let q t r rest => body ways name p (bound here (places unpacked p v r) q t) rest (said :: (atoms told name v (rhs wants p v r) (rhs atoms r)) :: (value told name q t (rhs gives p v r)))
-        | Join l ps code rest => body ways name p (v with cr_joins = put at label (cr_joins v) l (ps map (pt => second of pair pt))) rest (body ways name p (v with cr_types = types bound (cr_types v) ps) code said)
+        | Let q t r rest =>
+          read = atoms told name v (rhs wants p v r) (rhs atoms r)
+          told = said :: read :: (value told name q t (rhs gives p v r))
+          body ways name p (bound here (places unpacked p v r) q t) rest told
+        | Join l ps code rest =>
+          inner = body ways name p (v with cr_types = types bound (cr_types v) ps) code said
+          body ways name p (v with cr_joins = put at label (cr_joins v) l (ps map (pt => second of pair pt))) rest inner
         | Jump l xs => said :: (atoms told name v ((join types v l) map (t => place kind t)) xs)
         | Switch _ _ _ => (m kids b) fold (acc x => body ways name p v x acc) said
         | Ret a => said :: (atom told name v (place kind (cr_result v)) a)
-        | TailCall c xs =>
+        | TailCall (MCall c xs _) =>
           sig = call sig p (cr_symbol v) c (list len xs)
           said :: (atoms told name v (msig_takes sig) xs) :: (value told name EndValue (cr_result v) (msig_gives sig))
         | Stop _ => said
@@ -365,8 +385,12 @@ fn :: body ways SymNames MProgram CrossView MBody [String] => [String]
 -- The places an `Unpack` binds: each part as its constructor holds it.
 fn :: places unpacked MProgram CrossView MRhs => CrossView
       places unpacked p v r =  r ->
-        | Unpack _ _ (InCtor s _ _) qs ks => v with cr_types = types bound (cr_types v) ((zipped qs ks) map (qk => (first of pair qk, kind held (part kind (mp_parts p) s (second of pair qk)))))
-        | Unpack _ _ (InLoop held) qs ks => v with cr_types = types bound (cr_types v) ((zipped qs ks) map (qk => (first of pair qk, kind held (loop kind held (second of pair qk)))))
+        | Unpack _ _ (InCtor s _ _) qs ks =>
+          held = (zipped qs ks) map (qk => (first of pair qk, kind held (part kind (mp_parts p) s (second of pair qk))))
+          v with cr_types = types bound (cr_types v) held
+        | Unpack _ _ (InLoop held) qs ks =>
+          parts = (zipped qs ks) map (qk => (first of pair qk, kind held (loop kind held (second of pair qk))))
+          v with cr_types = types bound (cr_types v) parts
         | otherwise => v
 
 -- Each atom against the way it is asked; and that as many are given as are asked, for the crossings are written pair by pair.

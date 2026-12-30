@@ -16,6 +16,7 @@ import common.diag
 import common.compose
 import common.graph
 import common.builtins
+import common.repr
 import front.meaning.types
 import front.meaning.declare
 import front.meaning.core
@@ -26,9 +27,27 @@ import front.check.offering
 
 -- What stage 5 reads of the table: the types the language names, and the rows that act on them.
 fn :: known of Rows Signed => Out Diag Known
-      known of r sd =  (list type of r, type of word r tensor type word, prim of r "Bool", prim of r "String", prim of r "Int", prim of r "Real", prim of r "Char") ->
-        | (Some l, Some t, Some b, Some st, Some i, Some re, Some ch) => plain (Known sd l t b st i (TTuple []) [i] [re] [st, ch] ((element types) map (en => read pair r en)) (makers of r) (members told sd) (held types sd) (follows by type sd l) (scope ctors r sd) (rows written r (elements listed)) (lists of r) (lanes of r) (regroups of r i) r (mappings of r) (met notes r) (orders of rows r))
-        | otherwise => faults [ice "check" nowhere "the built-ins lack a type stage 5 reads"] (Known sd (Sym 0) (Sym 0) TError TError TError TError [] [] [] [] [] MapEmpty MapEmpty MapEmpty [] [] [] [] [] r MapEmpty [] MapEmpty)
+      known of r sd =
+        basic = (w => prim of r w)
+        (list type of r, type of word r tensor type word, basic "Bool", basic "String", basic "Int", basic "Real", basic "Char") ->
+          | (Some l, Some t, Some b, Some st, Some i, Some re, Some ch) =>
+            elems = (element types) map (en => read pair r en)
+            own = makers of r
+            told = members told sd
+            follow = follows by type sd l
+            ctors = scope ctors r sd
+            listing = rows written r (elements listed)
+            maps = mappings of r
+            notes = met notes r
+            sorted = orders of rows r
+            whole = held types sd
+            seqs = lists of r
+            wide = lanes of r
+            halves = regroups of r i
+            plain (Known sd l t b st i (TTuple []) [i] [re] [st, ch] elems own told whole follow ctors listing seqs wide halves r maps notes sorted)
+          | otherwise =>
+            none = Known sd (Sym 0) (Sym 0) TError TError TError TError [] [] [] [] [] MapEmpty MapEmpty MapEmpty [] [] [] [] [] r MapEmpty [] MapEmpty
+            faults [ice "check" nowhere "the built-ins lack a type stage 5 reads"] none
 
 -- The order each row of the operators that compare two values asks, by the number of the row, that of the symbol they are read by among them.
 fn :: orders of rows Rows => KeyMap Int OrderKind
@@ -68,9 +87,9 @@ fn :: lists of Rows => [(Sym, Int)]
 fn :: lanes of Rows => [(Type, Int)]
       lanes of r =  (group elements) fold (acc w => acc :: (lane row r w)) []
 
-fn :: lane row Rows GroupWord => [(Type, Int)]
-      lane row r w =  (type of word r (gw_word w)) ->
-        | Some s => [(TCon s [], gw_bits w)]
+fn :: lane row Rows NumberKind => [(Type, Int)]
+      lane row r w =  (type of word r (nk_word w)) ->
+        | Some s => [(TCon s [], kind width w)]
         | Nothing => []
 
 -- The rows that see a group at another width (`group widths`), each with the type of the lanes of the group it gives; i is the
@@ -178,7 +197,9 @@ fn :: type of member Signed Int => [Int]
         | Nothing => []
 
 fn :: held types Signed => KeyMap Int ()
-      held types sd =  (key map pairs (signed_members sd)) fold (acc kb => (type of member sd (first of pair kb)) fold (inner t => key map put inner t ()) acc) MapEmpty
+      held types sd =
+        types = (key map pairs (signed_members sd)) fold (acc kb => acc :: (type of member sd (first of pair kb))) []
+        types fold (acc t => key map put acc t ()) MapEmpty
 
 -- What a place in a part rests on: it follows a member when each parameter it is given to does, by the type and
 -- the place of each; or it never does.
@@ -196,12 +217,14 @@ fn :: follows by type Signed Sym => KeyMap Int [Bool]
       follows by type sd (Sym l) =
         made = (key map pairs (signed_owners sd)) fold (acc kt => params counted sd acc kt) (key map put MapEmpty l 1)
         stood = (key map pairs (signed_owners sd)) fold (acc kt => parts stood sd made acc kt) (ParamsStood [] MapEmpty)
-        lost = (closure from (pst_fixed stood) (x => x) (pair order) (_ x => x) (x => params resting stood x)) fold (m tj => key map put under m (first of pair tj) (second of pair tj) ()) MapEmpty
-        (key map pairs made) fold (acc tn => key map put acc (first of pair tn) ((int range 0 (second of pair tn) []) map (j => not (key map has (key map table lost (first of pair tn)) j)))) MapEmpty
+        reached = closure from (pst_fixed stood) (x => x) (pair order) (_ x => x) (x => params resting stood x)
+        lost = reached fold (m tj => key map put under m (first of pair tj) (second of pair tj) ()) MapEmpty
+        kept = (t n => (int range 0 n []) map (j => not (key map has (key map table lost t) j)))
+        (key map pairs made) fold (acc tn => key map put acc (first of pair tn) (kept (first of pair tn) (second of pair tn))) MapEmpty
 
 fn :: params counted Signed (KeyMap Int Int) (Int, Int) => KeyMap Int Int
       params counted sd acc (k, t) =  (key map find (signed_rows sd) k) ->
-        | Some g and makes type t (sig_result (sign_sig g)) => key map put acc t (params of made (sig_result (sign_sig g)))
+        | Some g and makes type t (sig_result (sign_sig g)) => (params of made (sig_result (sign_sig g))) -> key map put acc t _
         | otherwise => acc
 
 -- Whether a row with that result is a constructor of type t: a field of it gives what it holds.
@@ -211,7 +234,10 @@ fn :: makes type Int Type => Bool
 
 fn :: parts stood Signed (KeyMap Int Int) ParamsStood (Int, Int) => ParamsStood
       parts stood sd made acc (k, t) =  (key map find (signed_rows sd) k) ->
-        | Some g and makes type t (sig_result (sign_sig g)) => (hand down ((sig_params (sign_sig g)) map (x => (x, StandsBy []))) (x v => places under made x v) (x v => param stands x v)) fold (st jv => param stood t st jv) acc
+        | Some g and makes type t (sig_result (sign_sig g)) =>
+          begun = (sig_params (sign_sig g)) map (x => (x, StandsBy []))
+          stands = hand down begun (x v => places under made x v) (x v => param stands x v)
+          stands fold (st jv => param stood t st jv) acc
         | otherwise => acc
 
 fn :: places under (KeyMap Int Int) Type StandsBy => [(Type, StandsBy)]
@@ -259,7 +285,7 @@ fn :: scope ctor pair Rows Signed ScopeKind => [(ScopeKind, Callee, Callee)]
 fn :: ctors paired Signed [Sym] [Sym] => [Sym]
       ctors paired sd cs others =
         whose = others fold (acc c => (maybe list (key map find (signed_owners sd) (sym number c))) fold (m t => key map put m t ()) acc) MapEmpty
-        cs filter (c => list any (maybe list (key map find (signed_owners sd) (sym number c))) (t => key map has whose t))
+        cs filter (c => (maybe list (key map find (signed_owners sd) (sym number c))) -> list any _ (t => key map has whose t))
 
 -- The rows of the registry written for a built-in of that name.
 fn :: rows written Rows String => [Sym]

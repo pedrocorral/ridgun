@@ -37,7 +37,8 @@ fn :: bound by pipes [Int] => [Int] [Int] [Int]
 fn :: bound then given [Int] => [Int]
       bound then given xs =
         || grow xs -> ys
-        (xs :: [5]) :: ys
+        || [5] -> zs
+        (xs :: zs) :: ys
 
 fn :: main => ()
       main =

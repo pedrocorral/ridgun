@@ -44,9 +44,9 @@ fn :: coded program (NativeCode T) Entries Words LinkName => Out Diag Object
 fn :: function code (NativeCode T) Entries LFn => CodedFn
       function code na t f =  (housed t (ByEncoder (nat_on na)) f) -> (g => items assembled na g (faults of homes na t g) (native items na t g))
 
--- What the homes of a function break: what the verifier of L finds in them, then what the pass that gave them asks of itself.
+-- What the homes of a function break, as the verifier of L finds it.
 fn :: faults of homes (NativeCode T) Entries LFn => [String]
-      faults of homes na t f =  (housing faults t (encoder files na) f) :: (walk faults t f)
+      faults of homes na t f =  housing faults t (encoder files na) f
 
 -- The instructions of a function whose slots have homes.
 fn :: native items (NativeCode T) Entries LFn => [CodeItem T]
@@ -56,14 +56,15 @@ fn :: native items (NativeCode T) Entries LFn => [CodeItem T]
 fn :: native text (NativeCode T) Entries Words => [String]
       native text na t ws =  (words_fns ws) map (f => (housed t (ByEncoder (nat_on na)) f) -> (g => items shown na t g (native items na t g)))
 
--- The texts of a program for LLVM, one for each part and then the start, which makes the choices of them all. Each is given to `hand` with its number as
+-- The texts of a program for LLVM, one for each part and then the start, which makes the choices of them all. Each is given to `hand` with its name as
 -- soon as it is written and the functions of its part are let go, so one text is held at a time; what `hand` gives of each is given, the start first.
-fn :: ll modules RTarget Entries Words LinkName (Int String => A) => Out Diag [A]
+fn :: ll modules RTarget Entries Words LinkName (PartName String => A) => Out Diag [A]
       ll modules tg t ws m hand =
         wh = whole told t tg ws
         data = pool data ws
-        made = spent each (program parts (words_fns ws)) ((k, fs) => (part written wh fs [] (x => x)) give (w => (hand k (ptw_text w), ptw_chosen w)))
-        (gather made) then (ps => (part written wh [] data (x => start held wh x m (flat (ps map (p => second of pair p))))) give (w => [hand (start part) (ptw_text w)] :: (ps map (p => first of pair p))))
+        made = spent each (program parts (words_fns ws)) ((p, fs) => (part written wh fs [] (x => x)) give (w => (hand p (ptw_text w), ptw_chosen w)))
+        opened = (ps => part written wh [] data (x => start held wh x m (flat (ps map (p => second of pair p)))))
+        (gather made) then (ps => (opened ps) give (w => [hand StartPart (ptw_text w)] :: (ps map (p => first of pair p))))
 
 -- The text of a part: these functions and these data, and what `more` puts to the module they make.
 fn :: part written LlWhole [LFn] [LinkData] (LlModule => LlModule) => Out Diag PartWritten
@@ -77,9 +78,18 @@ fn :: loops taken LlWhole LFn => LoopsTaken
 
 -- A function as LLVM writes it: its loops taken out, then a home for every slot of each; LLVM offers no register, so each is a word of the frame.
 fn :: function housed LlWhole LFn => LoopsTaken
-      function housed wh f =  (loops taken wh f) -> (a => LoopsTaken (housed (lwh_entries wh) ByLlvm (ap_fn a)) ((ap_loops a) map (g => housed (lwh_entries wh) ByLlvm g)))
+      function housed wh f =
+        one = (g => housed (lwh_entries wh) ByLlvm g)
+        (loops taken wh f) -> (a => LoopsTaken (one (ap_fn a)) ((ap_loops a) map (g => one g)))
 
--- The functions of a program for WebAssembly, at their places in the module of the runtime, the start last. Each is let go when its code is written, so the
--- words and the code of a program are never whole at one time: what is asked of all of them, their places, is asked before.
-fn :: web bodies WebOffer Entries Words LinkName => WebCode
-      web bodies offer t ws m =  (places given offer t ws) -> (wp => WebCode ((spent each (words_fns ws) (f => web function (wbp_names wp) t (housed t ByWasm f))) :: [start function (wbp_names wp) m]) wp)
+-- The functions of a program for WebAssembly, in the order of their places in the module of the runtime (`places given`), and its
+-- start; a library has none. The words are taken apart once their places are asked, and each function is let go when its code is
+-- written, so the words and the code of a program are never whole at one time.
+fn :: web bodies WebOffer Entries Words => WebCode
+      web bodies offer t ws =
+        wp = places given offer t ws
+        wn = wbp_names wp
+        ws ->
+          | (Words fs _ start) =>
+            fns = spent each fs (f => web function wn t (housed t ByWasm f))
+            WebCode (fns :: ((maybe list start) map (m => start function wn m))) wp

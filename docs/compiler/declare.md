@@ -56,6 +56,7 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `library module` | declare.ridgun | 425 | The rows with the module in hand among those the library keeps for itself. |
 | `start module` | 428 | The module a file starts in, at the start of the file. |  |
 | `module at` | 433 | The module of a line: its row when the walk met it before, else a new row. |  |
+| `ways put` | 455 | The ways to the modules: the first words of each, fewer than all, joined by a blank. What the words of a name lead to may be no module while more of them lead to one (`pub internals` where the program has no module `pub`). | |
 | `module words` | 442 | The words of a module: those written on its line, else its name (the stem of its file, A45); the root is `main`. |  |
 | `slots of words` | 450 | Each word a `Word` slot. |  |
 | `signature` | 458 | A signature: a new row, or the row of its template in this module, which it joins (FR-COMP-005 point 3; whether the clauses may be joined is told where their patterns are read, stage 4). One that is refused is in hand for no line after it. |; 1.1.68.150: a template of a sign and words declares nothing (ASSUMPTIONS A116) |
@@ -64,6 +65,7 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `join signature` | 476 | A second signature of one template in one module: its item joins the row, and its processors the variants. |  |
 | `join clause` | 482 | A clause at the level of the file joins the signature before it. |  |
 | `kind attrs` | 491 | The facts of a signature by its kind: `idem`; `arch` with the processors its clauses name. |  |
+| `row attrs` | 521 | The facts of a row of the registry: every template but a name with its operands after it is that of an operator or of a form. | |
 | `attrs joined` | declare.ridgun | 498 | The facts of a function with the clauses of a signature written again for it: a processor is named by a clause of an `arch` function alone; in any other, `on` is a word of its template. |
 | `items of decl` | 505 | The items of a clause's row that the template of its symbol reads: all of them, but the head of the variant at the end of a clause of `arch`. | 1.1.68.81 |
 | `type declared` | 514 | A type: `expand type` declares its parts for the type it names; a name of one capital letter is said (`word class` of the lexer: a variable letter) and makes no row; else `new type`. |  |
@@ -82,6 +84,7 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `registry module` | declare.ridgun | 627 | The module of the rows seen by all, or by the runtime library alone: its row is made first. |
 | `registry part` | declare.ridgun | 632 | Each row of a part of the registry in the module of who sees it, numbered on from k (common/builtins, `registry rows`). |
 | `registry next` | declare.ridgun | 636 | One row more of the registry, and the number of the next. | — |
+| `row unnamed` | declare.ridgun | 684 | A row of the registry that no template of words reads. |
 | `written builtin`, `written name` | 31 | The row of the registry a declaration is written by (`WrittenRow`), and its name, when it is one; every constructor of `Written` named. | The one place a stage asks whether a declaration is a row. |
 | `registry part`, `registry decl` | 430 | Each row of the registry (common/builtins, `registry rows`), numbered in its order: a name by its template, the words of its name then a hole for each operand, or a slot for each piece; a form of the grammar has no words, so no template enters the trie and no name reaches it, and stage 4 finds it by its key (`form key`). |
 | `form key` | 649 | — |  |
@@ -89,6 +92,7 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `registry form` | 659 | The form of a type of the registry, read once where its row is made from the meaning the registry gives its word: a tensor is shaped, any other type plain. A type of a source is plain whatever its name (ASSUMPTIONS A106). | 1.1.68.102 |
 | `builtin type row` | 678 | A type of the registry, in the module of who may name it (`registry module`): its parameters as the registry writes them (`TypeRow`), read there once, and the spelling of its row and its form (`WrittenType params (Some name) (registry form name)`). |  |
 | `builtin typedef` | 681 | A declared built-in type (`builtin typedefs`, `library typedefs`): its row, in the module of who may name it, then one for each constructor, owned by it. |  |
+| `builtin part` | 740 | A row that belongs to a built-in type: a constructor or a field, with what its row of the registry writes. | |
 | `builtin variant` | 688 | A constructor of a declared built-in type (`CtorRow`), or a member (`MemberRow`), which makes a constructor of its word owned by the union, as a source writes a member (FR-COMP-005 point 4). |  |
 | `builtin field` | declare.ridgun | 696 | A field of a built-in record: its word, and the type its row writes. |
 | `undeclared ctor` | 700 | The constructors of an undeclared built-in type (`undeclared ctors`), owned by its row: `Tensor _` of the type `Tensor`. | 1.1.68.102, ASSUMPTIONS A106 |

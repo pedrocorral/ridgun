@@ -259,10 +259,8 @@ fn :: maybe list (Maybe A) => [A]
 -- past the end says what it does then (law 5: no value stands in for one that is not there).
 fn :: list at [A] Int => Maybe A
       list at xs k =
-        | k < 0 => Nothing
-        | otherwise => (list drop xs k) ->
-          | (x:_) => Some x
-          | [] => Nothing
+        | k >= 0 and k < list len xs => Some (xs[k])
+        | otherwise => Nothing
 
 -- The last of an item and those after it: there is always one.
 fn :: last among A [A] => A
@@ -311,12 +309,21 @@ fn :: place item (Int, A) => A
 fn :: fold tree N A (N => [N]) (A N => A) => A
       fold tree n start kids f =  (kids n) fold (a k => fold tree k a kids f) (f start n)
 
--- What `pick` gives of every node of the trees of a list, in the order of the walk: put in front
--- of what was gathered (A3), each list of `pick` reversed, and the whole reversed once.
+-- What `pick` gives of every node of the trees of a list, in the order of the walk: put in front of what was gathered
+-- (A3), each list of `pick` reversed, and the whole reversed once.
 fn :: gathered [N] (N => [N]) (N => [A]) => [A]
-      gathered roots kids pick =  list reverse (roots fold (a n => fold tree n a kids (b x => (list reverse (pick x)) :: b)) [])
+      gathered roots kids pick =  list reverse (roots fold (a n => fold tree n a kids (b x => given before b (pick x))) [])
 
--- The same, each node with the value its parent handed it: `kids` gives the nodes under a node,
+-- The items ys in front of a list, the last of them first: nothing is made for a node that gives none.
+fn :: given before [A] [A] => [A]
+      given before xs [] =  xs
+      given before xs ys =  (list reverse ys) :: xs
+
+-- Whether a node of the trees of a list is one asked for: the walk ends at the first that is, and makes no list.
+fn :: any under [N] (N => [N]) (N => Bool) => Bool
+      any under roots kids asked =  list any roots (n => asked n or any under (kids n) kids asked)
+
+-- What `gathered` gives, each node with the value its parent handed it: `kids` gives the nodes under a node,
 -- each with the value it hands that node (`hand down` of 09 §2).
 fn :: hand down [(N, W)] (N W => [(N, W)]) (N W => [A]) => [A]
       hand down roots kids pick =  gathered roots ((x, v) => kids x v) ((x, v) => pick x v)

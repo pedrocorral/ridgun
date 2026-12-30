@@ -817,9 +817,9 @@ fn :: count up Int Int => [Int]
         | otherwise => [i] :: (count up (i + 1) last)
 
 fn :: spin (Int => Int) Int Int Int => Int
-      spin g i stop acc =
-        | i >= stop => acc
-        | otherwise => spin g (i + 1) stop (acc + (g i))
+      spin g i end acc =
+        | i >= end => acc
+        | otherwise => spin g (i + 1) end (acc + (g i))
 
 fn :: main => ()
       main =

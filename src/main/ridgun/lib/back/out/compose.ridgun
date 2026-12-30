@@ -12,13 +12,17 @@ import common.packed
 import back.gen.object
 import back.gen.webcode
 import back.out.relocatable
+import back.out.reaching
 import back.out.link
 import back.out.elf
 import back.out.wasm
 
--- The executable of some objects for a processor, in the order given.
+-- The executable of some objects for a processor, in the order given, with what the program reaches of them.
 fn :: linked file Processor [ObjectGiven] => Out Diag Bytes
-      linked file c gs =  ((objects read gs) then (os => image linked (executable loading c) os)) give (img => file as elf c img)
+      linked file c gs =
+        w = executable loading c
+        img = (objects read gs) then (os => image linked w (objects reached (lda_entry w) os))
+        img give (i => file as elf c i)
 
 -- The file of an image, one block: the image in its place and what stands around it.
 fn :: file as elf Processor Image => Bytes

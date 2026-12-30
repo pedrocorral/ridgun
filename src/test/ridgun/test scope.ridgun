@@ -81,7 +81,7 @@ fn :: read in [(String, String)] => Read
         r = rln_rows rl
         s = scopes of (bare files (value loaded)) r
         sd = signatures of rl (value s)
-        Read r (value s) (signed_templates (value sd)) ((sayings loaded) :: (sayings lined) :: (sayings s))
+        Read r (value s) (nsg_names (value sd)) ((sayings loaded) :: (sayings lined) :: (sayings s))
 
 -- The scope of the section a row of a function was declared in.
 fn :: fn scope of Read [Slot] => Maybe Scope
@@ -326,6 +326,29 @@ fn :: e25 => Int
 fn :: e26 => Int
       e26 =  same (told texts (read_diags (read in [("main.ridgun", "import geo\nfn :: geo twice Int => Int\n      geo twice x =  x + x\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: area Int => Int\n      area x =  x\n")]))) ["'geo twice _' starts with the name of the module 'geo', seen where it is declared: inside 'geo' call it 'twice _', and from outside 'geo …' (ADR-0028 rule 2)"] "e26 a function whose name starts with a module it imports is said"
 
+-- A bundle of form 1: its file writes `import util` at its first byte, and the bundle writes beside the text an import of its own.
+fn :: beside world => [(String, String)]
+      beside world =
+        head = "-- RIDGUNLIB1\n@__rg_file__ \"src/old.ridgun\"\n@__rg_mod_enter__ part \"src/part.ridgun\"\nfn :: p Int => Int\n      p x =  x\n@__rg_mod_exit__\n@__rg_mod_import__ part \"src/part.ridgun\"\n"
+        kept = head + "import util\nfn :: g Int => Int\n      g x =  x\n"
+        [("main.ridgun", "import old\nfn :: main => ()\n      main =  ()\n"), ("old.ridgunlib", kept), ("old/src/util.ridgun", "fn :: h Int => Int\n      h x =  x\n")]
+
+fn :: e35 => Int
+      e35 =  same (declared in (read in beside world) [Word "g", Hole] [spoken "h", Value]) ["h _ of util"] "e35 an import at the first byte of a file is its own, whatever the bundle wrote beside the file"
+
+-- Two modules of which the first word of one names none.
+fn :: deep world => [(String, String)]
+      deep world =  [("main.ridgun", "module :: pub internals\nfn :: deep Int => Int\n      deep x =  x\nmodule :: main\nfn :: main => ()\n      main =  ()\n")]
+
+fn :: e36 => Int
+      e36 =
+        ways = rows_ways (read_rows (read in deep world))
+        same (["pub", "pub internals", "internals"] map (w => bool text (text map has ways w))) ["yes", "no", "no"] "e36 the first words of a module lead on to it, and its whole name does not"
+
+fn :: bool text Bool => String
+      bool text True =  "yes"
+      bool text False =  "no"
+
 fn :: e27 => Int
       e27 =  same (told texts (read_diags (read in [("main.ridgun", "import geo\nfn :: main => ()\n      main =  ()\n"), ("geo.ridgun", "module :: geo\nfn :: geo area Int => Int\n      geo area x =  x\n")]))) ["'geo area _' starts with the name of the module 'geo', seen where it is declared: inside 'geo' call it 'area _', and from outside 'geo …' (ADR-0028 rule 2)"] "e27 a function whose name starts with its own module is said"
 
@@ -357,6 +380,6 @@ fn :: main => ()
           rd = read in (many source (str to int n))
           echo "{seen count rd} {entry readings rd}"
         | otherwise =>
-          failed = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31
+          failed = e35 + e36 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31
           | failed == 0 => echo "[PASS] test scope"
           | otherwise => echo "[FAIL] test scope ({failed} error(s))"

@@ -27,7 +27,7 @@ type PoolIndex =
   pi_items: [PoolItem]
   pi_count: Int
   pi_texts: KeyMap String Int
-  pi_reals: KeyMap String Int
+  pi_reals: KeyMap Int Int
   pi_numbers: KeyMap Int Int
   pi_blocks: KeyMap String Int
   pi_ctors: KeyMap Int Int
@@ -71,10 +71,10 @@ fn :: operand of LayEnv FnSlots MAtom => LOperand
           | Some k => FromSlot k
           | Nothing => AddrOf (Unlaid "the slot of a place of M")
         | Num k and in a word k => Imm (int word k)
-        | Num k => AddrOf (pool link (key map find (pi_numbers (ly_pool ly)) k) "the number {k}")
-        | Fraction r => Imm (real to bits (str to real r))
-        | RealBlock r => AddrOf (pool link (text map find (pi_reals (ly_pool ly)) r) "the real {r}")
-        | Text t => AddrOf (pool link (text map find (pi_texts (ly_pool ly)) t) "a text")
+        | Num k => AddrOf ((key map find (pi_numbers (ly_pool ly)) k) -> pool link _ "the number {k}")
+        | Fraction r => Imm r
+        | RealBlock r => AddrOf ((key map find (pi_reals (ly_pool ly)) r) -> pool link _ "the real {bits written r}")
+        | Text t => AddrOf ((text map find (pi_texts (ly_pool ly)) t) -> pool link _ "a text")
         | Glyph c => Imm (char word c)
         | Truth b => Imm (bool word b)
         | NoValue => Imm unit word

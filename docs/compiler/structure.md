@@ -60,20 +60,16 @@ Up to 1.1.68.58 the file had a scanner of lines of its own (`struct split lines`
 | `struct fn names` | 277 | The places of the functions of the file, each once, in the order of the file. |  |
 | `struct unused` | 284 | The roots: the functions no other function of the file uses, in the order of the file. |  |
 | `struct used` | 290 | The functions that another function of the file uses. |  |
-| `struct walk` | 296 | The functions a branch reaches, not placed and not being placed, in the order of a walk in depth that takes the uses in order. |  |
 | `struct visit` | 302 | A function met by the walk: passed over when seen, placed or being placed; else seen, put in front of those met before, and each function it calls walked. Why not a list of the work left with the calls put in front of it: each such join copied the work left, a square in the nodes of a wide or deep tree (a list of 4 000, 8 000 and 16 000 pairs: 33, 109 and 508 ms for `n hand down` alone, 12 and 55 ms against 103 and 3 793 ms for a nest 8 000 and 50 000 deep; FINDINGS E475). The recursion goes as deep as the tree: a nest a million deep is walked in under a second. |  |
-| `struct walks` | 307 | The walk of each branch. |  |
-| `struct mark owners` | 311 | The same for one walk. |  |
-| `struct owners` | 318 | For each function met: the first branch that meets it, and whether another branch meets it. |  |
+| `struct met` | 316 | The branches with what each is the first to meet, in the order of its walk, and those a second one meets. | |
+| `struct branch met` | 322 | — | |
+| `struct below` | 328 | A function and all it leads to, of what is not placed and not being placed. | |
 | `struct free` | 322 | The uses not placed and not being placed (a use of one being placed is a cycle). |  |
 | `struct put in order` | 328 | Adds a function to the order. |  |
 | `struct order new` | 333 | Orders its branches, then places it. |  |
 | `struct order one` | 340 | Places a function not placed yet, marking it as being placed. |  |
-| `struct first of common` | 346 | True when branch i is the first that meets a function another branch meets too. |  |
-| `struct met first by` | 349 | True when the first branch that met the function is i. |  |
-| `struct order common` | 354 | Places the shared functions whose first branch is this one, in the order of its walk. |  |
-| `struct branches` | 360 | For each branch: its shared functions, then the branch. |  |
 | `struct order kids` | 369 | The branches in turn; before branch i the shared functions branch i meets first. |  |
+| `struct order branch` | 364 | — | |
 | `struct state order` | 375 | The order, first placed first. |  |
 | `struct order rest` | 379 | Places, in the order of the file, the functions no root reached (they are only in cycles). |  |
 | `struct block lines` | 384 | The lines of the blocks, one blank line between two; `ridgunc/main` prints them, one `echo` for each line (joining 10 000 lines with `str join` copies the text each time). |  |
@@ -91,8 +87,9 @@ Up to 1.1.68.58 the file had a scanner of lines of its own (`struct split lines`
 | `struct texts blocks` | 464 | The blocks of each text of the program, each read as the file of its number, the numbers of the files N read (`--part`). |  |
 | `struct add caller` | 468 | Adds a caller to each function it calls. |  |
 | `struct callers` | 473 | The edges turned round: who calls each function. | The callers stand last first; `struct interface lines` turns them. |
-| `struct joiners` | 478 | The functions out of the part that something calls and only the part calls. | A function nothing calls does not join. Whether every caller is in the part is `all names in` of names.ridgun; up to 1.1.50 the file had its own copy, `struct all in` (ADR-0018 note of 1.1.51). |
 | `struct grow` | 486 | Adds the joiners again and again until none is left. | Two helpers that call each other and only the part calls do not join: each has a caller out of the part. |
+| `struct joined` | 477 | — | |
+| `struct caller joined` | 483 | One caller of a function has joined: the function with it, when no other was left. | |
 | `struct line counts` | 492 | The lines of the blocks of each function. |  |
 | `struct file counts` | 497 | The lines of the functions of each file, added. |  |
 | `struct outside` | 502 | The places that are not in the part. |  |

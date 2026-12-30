@@ -1,0 +1,19 @@
+-- @tests TS-COMP-003
+-- aspect: errors
+-- case: a block of lines `||` that name a value and have no line below them is refused at its own place in the file, and a fault of another function of the same file is said beside it: the first is no end of the reading
+-- source: FR-COMP-003, the lines of `||` serve the line after them; design 01 (a fault stops nothing that can still be read)
+-- expect-build-error: :12:9: the lines of `||` give the value of the line after them: write it below them
+-- expect-build-error: :16:14: no name of the scope reads from 'missing' here
+
+module :: main
+
+fn :: probe Int => Int
+      probe x =
+        || x + 1 -> a
+
+fn :: other Int => Int
+      other n =
+        n + (missing word)
+
+fn :: main => ()
+      main =  echo (probe 1) (other 2)

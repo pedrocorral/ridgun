@@ -46,6 +46,7 @@ Stage 3d of 04, the signatures (1.1.68.68, 08 step 2e, TASK-0190): each written 
 | `cut put` | 300 | A signature and the places of its parameters, put at its row. | — |
 | `other signature` | 305 | A signature written again for one row: what reading it says, and whether its template or types are others than the first's. |  |
 | `written otherwise` | 309 | What is said when the template or the types of a signature written again are others than the first's. | — |
+| `no signature` | 331 | An item asked for its signature that writes none. | |
 | `Cut` | 316 | A signature read from its row, and the place (`place key`) of each of its parameters: that of the first type of its piece (FR-COMP-013 point 1), where stage 4 binds the parameter. | 1.1.68.111 |
 | `item signature` | 319 | The signature of a `fn ::`, `op ::`, `idem ::` or `arch ::` item, with the places of its parameters (`Cut`). |  1.1.68.111: gives `Cut` |
 | `open vars` | 329 | No variable yet; a letter makes a new one. |  |
@@ -94,8 +95,6 @@ Stage 3d of 04, the signatures (1.1.68.68, 08 step 2e, TASK-0190): each written 
 | `member held` | 648 | The type a member holds: the type its name means (`applied`), the type with its variables when it has parameters. |  |
 | `registry ctor` | 654 | A constructor of a built-in type: its fields as the registry writes them. |  |
 | `registry signature` | 662 | The signature of a constructor of the registry, from the types of its fields. | — |
-| `variants written` | 669 | What the registry writes of the built-in type named w; nothing for `Bool`, whose variants are rows of their own (`prim ctor rows`). | — |
-| `fields of variant` | 676 | The fields of the variant c. |  |
 | `registry list` | 684 | Types of the registry read one after another, with their variables. |  |
 | `field signed` | 688 | A field: one parameter, its record; its type is the types written after it, as one type. |  |
 | `owned field` | 691 | A field with its owner, as `owned ctor`. |   |
@@ -189,25 +188,27 @@ What stage 3d gives, the signature of each row (03 §4), and what is asked of it
 | Function or type | Line | What it does |
 |---|---|---|
 | `Signature` | 24 | The signature of a row: its template, a hole for each parameter, its `Sig`, and the number of each variable by the name it is written with (`T`, `n`): a type written in a clause is read with the variables of its signature (ASSUMPTIONS A103). |
-| `Signed` | 30 | Stage 3d: the signature of each row that writes one, by the number of the row; the owner of each constructor and field; the constructors of each type, by its number, the last first; the constructors that are members of a union (FR-COMP-005 point 4); the templates of the names of the program, every row but the types and the modules; the place of each parameter written; the types of a row of the registry that writes several (`choices put`); the templates of the types. |
-| `KindRests` | 42 | What says whether a type holds a kind of part: whether it holds one as it is written, and the types it names, by number, any of which may hold one. |
-| `kind here` | 44 | A part that is of the kind, or is not, and rests on nothing. |
-| `kinds held` | 52 | A declared type holds a kind of part when a row of it is marked (`seed`: a `mut` field) or when a part one of its rows puts in it holds that kind. What each row rests on is read once, and the kind goes from each type that holds it to those that name it (`own`: the built-in types that are of the kind), each type once: a chain of types costs its length, in whatever order they are written. A parameter of a declared type holds nothing there; the arguments a use gives it are read at the use. |
-| `row rests` | 60 | What the row k of type t puts in it, and what that rests on. |
-| `naming noted` | 65 | The types a row names, each with the type that names it. |
-| `rests joined` | 68 | What two parts rest on, together. |
-| `declared leaf` | 72 | A leaf inside a declared type: a parameter of the type is none. |
-| `loose types` | 79 | The types a value of which may be a word: those given, and each union with a member that is one of them, as a value of a member is a value of the union as it is (ADR-0039). |
-| `kinds with parts` | 87 | The types none of whose values is without parts, by their numbers: those given, and each that has constructors, all with parts. A union has such a value when a member is of a type that is not among them, as a value of a member is a value of the union as it is. A text has no parts, so its type is not among them, nor is a union a text is a value of. |
-| `bare constructor` | 96 | Whether a value of constructor k may be a block of no parts: it takes none; or it is a member whose type may have such a value, or is not known. |
-| `union noted` | 103 | The union member k is of, put with each type the member names. |
-| `member named` | 109 | The type a member holds, with the union it is a member of; one with no name of its own holds no word a program names. |
-| `owner parts` | 116 | The types a row puts in its owner: the type of a field (what reading it gives), the parts of a constructor. |
-| `holds part` | 122 | Whether a type holds a part of the kind, `known` the types that do. |
-| `kind rests` | 129 | What a type rests on for a kind of part: the type it names, a list, a tuple and the arguments of a type what those inside do, and any other (a function, a tensor, a parameter) what the kind says of it. |
-| `mutable types` | 142 | The declared types a `mut` field or a part of a mutable type makes mutable (FR-COMP-037). A function holds what it captured, which its type does not say; a tensor keeps its own rule (point 6). |
-| `row sigs` | 146 | The signatures of a symbol: of its row, or each type the registry writes for it. |
-| `ctors named` | 151 | — |
-| `ctor if named` | 154 | — |
-| `real leaf` | 160 | What of a type may be a real, its variables apart (`variables held`): an element of a tensor, and a type the source left out. |
-| `signature in error` | 173 | A signature that holds the type of an error: it was said where it was written, and the function rests on it. |
+| `Signed` | 29 | Stage 3d: the signature of each row that writes one, by the number of the row; the owner of each constructor and field; the constructors of each type, by its number, the last first; the constructors that are members of a union (FR-COMP-005 point 4); the templates of the names of the program, every row but the types and the modules; the place of each parameter written; the types of a row of the registry that writes several (`choices put`); the templates of the types. |
+| `NamesSigned` | 40 | What stage 4 reads the functions with: the scope of each section, the signatures, and the names a program may write, as templates: every row but the types and the modules, and the types. No stage after it meets a name, so the templates go with this value when the last function is read, and only the signatures go on. |
+| `KindRests` | 44 | What says whether a type holds a kind of part: whether it holds one as it is written, and the types it names, by number, any of which may hold one. |
+| `kind here` | 46 | A part that is of the kind, or is not, and rests on nothing. |
+| `function leaf` | 50 | A type is one of a function, or is not; a type inside it is asked for itself. |
+| `kinds held` | 60 | A declared type holds a kind of part when a row of it is marked (`seed`: a `mut` field) or when a part one of its rows puts in it holds that kind. What each row rests on is read once, and the kind goes from each type that holds it to those that name it (`own`: the built-in types that are of the kind), each type once: a chain of types costs its length, in whatever order they are written. A parameter of a declared type holds nothing there; the arguments a use gives it are read at the use. |
+| `row rests` | 68 | What the row k of type t puts in it, and what that rests on. |
+| `naming noted` | 73 | The types a row names, each with the type that names it. |
+| `rests joined` | 76 | What two parts rest on, together. |
+| `declared leaf` | 80 | A leaf inside a declared type: a parameter of the type is none. |
+| `loose types` | 87 | The types a value of which may be a word: those given, and each union with a member that is one of them, as a value of a member is a value of the union as it is (ADR-0039). |
+| `kinds with parts` | 95 | The types none of whose values is without parts, by their numbers: those given, and each that has constructors, all with parts. A union has such a value when a member is of a type that is not among them, as a value of a member is a value of the union as it is. A text has no parts, so its type is not among them, nor is a union a text is a value of. |
+| `bare constructor` | 104 | Whether a value of constructor k may be a block of no parts: it takes none; or it is a member whose type may have such a value, or is not known. |
+| `union noted` | 111 | The union member k is of, put with each type the member names. |
+| `member named` | 117 | The type a member holds, with the union it is a member of; one with no name of its own holds no word a program names. |
+| `owner parts` | 124 | The types a row puts in its owner: the type of a field (what reading it gives), the parts of a constructor. |
+| `holds part` | 130 | Whether a type holds a part of the kind, `known` the types that do. |
+| `kind rests` | 137 | What a type rests on for a kind of part: the type it names, a list, a tuple and the arguments of a type what those inside do, and any other (a function, a tensor, a parameter) what the kind says of it. |
+| `mutable types` | 150 | The declared types a `mut` field or a part of a mutable type makes mutable (FR-COMP-037). A function holds what it captured, which its type does not say; a tensor keeps its own rule (point 6). |
+| `row sigs` | 154 | The signatures of a symbol: of its row, or each type the registry writes for it. |
+| `ctors named` | 159 | — |
+| `ctor if named` | 162 | — |
+| `real leaf` | 168 | What of a type may be a real, its variables apart (`variables held`): an element of a tensor, and a type the source left out. |
+| `signature in error` | 181 | A signature that holds the type of an error: it was said where it was written, and the function rests on it. |

@@ -12,7 +12,7 @@
 --               0 to m - 1 (`number locals`), which the verifier then finds right;
 --   neighbours: a type with no argument, a signature with no parameter, a symbol with no row, a
 --               match arm with no condition, the `||` lines joined by their data; a function
---               already numbered, which `number locals` leaves as it is; a function of no
+--               whose locals stand in order already, which keep their numbers; a function of no
 --               parameter made by `function of clauses`;
 --   errors:     a local used where no binding reaches (after its let, in another arm, outside its
 --               lambda), bound twice, outside the count; a symbol of no row (in a call, in a
@@ -20,7 +20,7 @@
 --               binding, numbered and still said by the verifier;
 --   targets:    tests/runtime/run-core.sh builds these checks for LLVM and for the x86-64 encoder.
 -- Mode `<n>`: a function of n lets in a chain, its locals at scattered places and all its nodes
--- numbered 0, numbered by `number locals`, verified and dumped; prints the number of faults and the
+-- not numbered yet, numbered by `number locals`, verified and dumped; prints the number of faults and the
 -- length of the dump (tests/runtime/run-core.sh measures its growth: speed, memory).
 import common.id
 import common.span
@@ -55,7 +55,7 @@ fn :: tint => Type
       tint =  TCon (Sym 0) []
 
 -- A node of number `id` at the bytes `id` to `id + 1`.
-fn :: nx Int NKind => NExpr
+fn :: nx Int (NKind Int) => NExpr Int
       nx id k =  NExpr (Span (File 1) id (id + 1)) id k
 
 fn :: pat PKind => NPat
@@ -68,23 +68,23 @@ fn :: row SymKind [Slot] => Decl
 fn :: table => Rows
       table =  add decl (add decl empty rows (row IsFn [Word "add", Hole, Word "to", Hole])) (row IsCtor [Word "Some", Hole])
 
--- A node at the bytes `at` to `at + 1`, its number 0 till `number locals` gives it one.
-fn :: nz Int NKind => NExpr
-      nz at k =  NExpr (Span (File 1) at (at + 1)) 0 k
+-- A node at the bytes `at` to `at + 1`, with no number till `number locals` gives it one.
+fn :: nz Int (NKind Given) => NExpr Given
+      nz at k =  fresh node (Span (File 1) at (at + 1)) k
 
-fn :: ids [NExpr] => [Int]
+fn :: ids [NExpr Int] => [Int]
       ids es =  es map (e => nx_id e)
 
-fn :: faults of NFn => [String]
+fn :: faults of (NFn Int) => [String]
       faults of f =  (verify n table f) map (d => diag_text d)
 
-fn :: fn of [Local] Int NExpr => NFn
-      fn of params count body =  NFn (Sym 0) params body count MapEmpty
+fn :: fn of [Local] Int (NExpr I) => NFn I
+      fn of params count body =  NFn (Sym 0) params body count ((int range 0 count []) fold (m l => key map put m l l) MapEmpty) MapEmpty
 
-fn :: var Int Int => NExpr
+fn :: var Int Int => NExpr Int
       var id l =  nx id (NVar (Local l))
 
-fn :: one Int => NExpr
+fn :: one Int => NExpr Int
       one id =  nx id (NLit (LitInt 1))
 
 fn :: typing checks => Int
@@ -139,7 +139,7 @@ fn :: verify checks => Int
         c = same texts (faults of (fn of [Local 0] 2 (nx 0 (NLet (pat (PBind (Local 0))) (one 1) (var 2 0))))) ["local 0 is bound twice in the function"] "a local bound twice"
         d = same texts (faults of (fn of [Local 5] 2 (one 0))) ["local 5 is not one of the 2 locals of the function"] "a local outside the count"
         e = same texts (faults of (fn of [] 0 (nx 0 (NCall (CallOne (Sym 9)) [])))) ["symbol 9 is not a row of the table"] "a call of no row"
-        f = same texts (faults of (fn of [] 0 (nx 0 (NTuple [one 0])))) ["node number 0 is given twice"] "a node number twice"
+        f = same texts (faults of (fn of [] 0 (nx 0 (NTuple [one 0])))) ["node number 0 is given twice"] "a number twice"
         g = same texts (faults of (fn of [] 0 (nx 0 (NTuple [one 5])))) ["the node numbers are not 0 to n - 1: the greatest is 5, with 2 nodes"] "numbers that are not dense"
         h = same texts (faults of (fn of [Local 0] 2 (nx 0 (NMatch [var 1 0] [NArm [[pat (PBind (Local 1))]] Nothing (var 2 1), NArm [[pat PWild]] Nothing (var 3 1)])))) ["local 1 is used where no binding of it reaches"] "the local of an arm in the next arm"
         i = same texts (faults of (fn of [] 2 (nx 0 (NThen (nx 1 (NLet (pat (PBind (Local 1))) (one 2) (var 3 1))) (var 4 1))))) ["local 1 is used where no binding of it reaches"] "a local after its let"
@@ -150,10 +150,11 @@ fn :: verify checks => Int
         n = same texts (faults of (two ways [pat (PBind (Local 1))] [pat PWild])) ["two patterns of one arm do not bind the same locals"] "a way that binds less than the first"
         o = same texts (faults of (two ways [pat (PBind (Local 1))] [pat (PBind (Local 0))])) ["local 0 is bound twice in the function", "two patterns of one arm do not bind the same locals"] "a way that binds a local of outside"
         q = same texts (faults of (fn of [Local 0] 2 (nx 0 (NMatch [var 1 0] [NArm [] Nothing (var 2 0)])))) ["an arm has no pattern"] "an arm with no way to take it"
-        a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + q
+        x = same texts (faults of (fn of [] 0 (nx 0 (NTuple [one (0 - 1)])))) ["node number -1 is below 0"] "a number below 0"
+        a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + q + x
 
 -- A function whose match has one arm of two ways, its result the local 1.
-fn :: two ways [NPat] [NPat] => NFn
+fn :: two ways [NPat] [NPat] => NFn Int
       two ways ps qs =  fn of [Local 0] 2 (nx 0 (NMatch [var 1 0] [NArm [ps, qs] Nothing (var 2 1)]))
 
 fn :: dump checks => Int
@@ -170,15 +171,33 @@ fn :: numbering checks => Int
         f = number locals (fn of [Local 900, Local 700] 0 (nz 0 (NLet (pat (PBind (Local 50))) (nz 1 (NVar (Local 900))) (nz 2 (NCall (CallOne (Sym 0)) [nz 3 (NVar (Local 50)), nz 4 (NVar (Local 700))])))))
         g = number locals (fn of [Local 30] 0 (nz 0 (NApply (nz 1 (NLambda [pat (PBind (Local 8))] (nz 2 (NTuple [nz 3 (NVar (Local 8)), nz 4 (NVar (Local 30))])))) [nz 5 (NVar (Local 30))])))
         good = fn of [Local 0] 2 (nx 0 (NLet (pat (PBind (Local 1))) (var 1 0) (nx 2 (NCall (CallOne (Sym 0)) [var 3 1, one 4]))))
+        inorder = fn of [Local 0] 0 (nz 0 (NLet (pat (PBind (Local 1))) (nz 1 (NVar (Local 0))) (nz 2 (NCall (CallOne (Sym 0)) [nz 3 (NVar (Local 1)), nz 4 (NLit (LitInt 1))]))))
         c = number locals (function of clauses (Sym 0) [] [NArm [[]] Nothing (nz 9 (NLit (LitInt 1)))] (Span (File 1) 0 9))
         u = number locals (fn of [] 0 (nz 0 (NVar (Local 40))))
         a = same text (function text (SymNames table AsNumbered) f) "fn add _ to _#0 (l0 l1) locals 3 = (let l2 (var l0)^1@1-2 (call add _ to _#0 (var l2)^3@3-4 (var l1)^4@4-5)^2@2-3)^0@0-1" "the parameters first, then the locals in the order of the walk; the nodes 0 to m - 1"
         b = same texts (faults of f) [] "a function numbered is right for the verifier"
         d = same text (function text (SymNames table AsNumbered) g) "fn add _ to _#0 (l0) locals 2 = (apply (lambda l1 (tuple (var l1)^3@3-4 (var l0)^4@4-5)^2@2-3)^1@1-2 (var l0)^5@5-6)^0@0-1" "a local met twice keeps its number; a lambda's own local after the parameters"
-        e = same text (function text (SymNames table AsNumbered) (number locals good)) (function text (SymNames table AsNumbered) good) "a function already numbered stays as it is"
+        e = same text (function text (SymNames table AsNumbered) (number locals inorder)) (function text (SymNames table AsNumbered) good) "locals that stand in order already keep their numbers"
         h = same text (function text (SymNames table AsNumbered) c) "fn add _ to _#0 () locals 0 = (match [] (arm => (lit 1)^1@9-10))^0@0-9" "a function of no parameter, made of its clauses"
         i = same texts (faults of u) ["local 0 is used where no binding of it reaches"] "a local of no binding is numbered and still said"
         a + b + d + e + h + i
+
+-- Two readings of a function that differ in places are the same when these are left out, and two that differ in anything else are not.
+fn :: places checks => Int
+      places checks =
+        far = (k => NPat (Span (File 1) 70 80) k)
+        moved = (id k => NExpr (Span (File 1) (id + 40) (id + 50)) id k)
+        kept = (n => [AxisAt (one 2), AxisKept (ArgumentAt (Span (File 1) n (n + 1))) Nothing])
+        chosen = (n => fn of [Local 0] 2 (nx 0 (NMatch [var 1 0] [NArm [[pat (PTuple [pat (PBind (Local 1)), pat (PLit (LitInt n))])]] Nothing (var 2 1)])))
+        other = fn of [Local 0] 2 (moved 0 (NMatch [moved 1 (NVar (Local 0))] [NArm [[far (PTuple [far (PBind (Local 1)), far (PLit (LitInt 7))])]] Nothing (moved 2 (NVar (Local 1)))]))
+        read = (axes => fn of [Local 0] 1 (nx 0 (NRead (var 1 0) axes)))
+        same = (f g => (without places f) == (without places g))
+        a = check (same (chosen 7) other) "nodes and patterns moved are the same"
+        b = check ((chosen 7) != other) "with their places they are not"
+        c = check (not (same (chosen 8) other)) "another number in a pattern is another function"
+        d = check (same (read (kept 3)) (read (kept 30))) "an axis moved is the same"
+        e = check (not (same (read (kept 3)) (read [AxisAt (one 2)]))) "an axis less is another function"
+        a + b + c + d + e
 
 -- A tensor read and written along its axes: a value, the axis left out, a range, `arg`, a letter.
 fn :: tensor checks => Int
@@ -192,17 +211,17 @@ fn :: tensor checks => Int
         d = same texts (faults of f) [] "a right read and write"
         e = same texts (faults of (fn of [] 1 (nx 0 (NRead (one 1) [AxisAt (var 2 0)])))) ["local 0 is used where no binding of it reaches"] "a local of no binding in an axis is said"
         h = same text (function text (SymNames table AsNumbered) g) "fn add _ to _#0 (l0) locals 1 = (read (var l0)^1@1-2 (var l0)^2@2-3 (kept runs i range (var l0)^3@3-4 (lit 9)^4@4-5))^0@0-1" "the locals of an axis numbered in the walk, its letter kept, its range numbered"
-        z = fn of [Local 0] 1 (nx 0 (NMatch [var 1 0] [NArm [[NPat (Span (File 1) 2 3) (PAs (Local 5) (NPat (Span (File 1) 3 4) (PTensor (Sym 0) (TCon (Sym 0) []) [NPat (Span (File 1) 4 5) (PBind (Local 7)), NPat (Span (File 1) 5 6) PWild, NPat (Span (File 1) 6 7) (PLit (LitInt 4))])))]] Nothing (nx 2 (NTensor (TensorZeros (Sym 0) (TCon (Sym 0) [])) [var 3 7, one 4]))]))
+        z = fn of [Local 0] 1 (nz 0 (NMatch [nz 1 (NVar (Local 0))] [NArm [[NPat (Span (File 1) 2 3) (PAs (Local 5) (NPat (Span (File 1) 3 4) (PTensor (Sym 0) (TCon (Sym 0) []) [NPat (Span (File 1) 4 5) (PBind (Local 7)), NPat (Span (File 1) 5 6) PWild, NPat (Span (File 1) 6 7) (PLit (LitInt 4))])))]] Nothing (nz 2 (NTensor (TensorZeros (Sym 0) (TCon (Sym 0) [])) [nz 3 (NVar (Local 7)), nz 4 (NLit (LitInt 1))]))]))
         m = same text (function text (SymNames table AsNumbered) (number locals z)) "fn add _ to _#0 (l0) locals 3 = (match [ (var l0)^1@1-2] (arm l1@(shape add _ to _#0[add _ to _#0] l2 _ 4) => (tensor zeros add _ to _#0[add _ to _#0] (var l2)^3@3-4 (lit 1)^4@4-5)^2@2-3))^0@0-1" "a shape pattern and a tensor made: the tensor and its element, a pattern or a value for each size; the locals of the sizes numbered in the walk"
         q = same texts (faults of (number locals z)) [] "the locals a shape pattern binds reach its arm"
         a + b + c + d + e + h + m + q
 
 -- A function of n lets in a chain: `l(k+1) = l(k) + 1`, the last local its result; its locals at
--- the places 5k + 3 and its nodes all numbered 0, so `number locals` gives every number.
-fn :: chain Int => NFn
+-- the places 5k + 3 and its nodes with no number, so `number locals` gives every number.
+fn :: chain Int => NFn Int
       chain n =  number locals (fn of [Local 3] 0 (chain from n n (nz (2 * n) (NVar (Local (5 * n + 3))))))
 
-fn :: chain from Int Int NExpr => NExpr
+fn :: chain from Int Int (NExpr Given) => NExpr Given
       chain from 0 _ acc =  acc
       chain from k n acc =  chain from (k - 1) n (nz (2 * k - 2) (NLet (pat (PBind (Local (5 * k + 3)))) (nz (2 * k - 1) (NCall (CallOne (Sym 0)) [])) acc))
 
@@ -211,11 +230,11 @@ fn :: main => ()
         | (_:n:_) => sized (chain (str to int n))
         | otherwise => unit checks
 
-fn :: sized NFn => ()
+fn :: sized (NFn Int) => ()
       sized f =  echo "{list len (verify n table f)} {str len (function text (SymNames table AsNumbered) f)}"
 
 fn :: unit checks => ()
       unit checks =
-        n = typing checks + symbol checks + kids checks + verify checks + dump checks + numbering checks + tensor checks
+        n = typing checks + symbol checks + kids checks + verify checks + dump checks + numbering checks + places checks + tensor checks
         | n == 0 => echo "[PASS] test core"
         | otherwise => echo "[FAIL] test core: {n} check(s)"

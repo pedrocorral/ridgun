@@ -1,0 +1,27 @@
+-- @tests TS-COMP-003
+-- aspect: result, neighbours
+-- case: one `||` line alone that the first condition does not read, and a later condition does, builds; and so do two lines that every path needs at once, which are parallel work
+-- source: FR-COMP-003 AC2f; FR-COMP-047 point 17
+-- expect-output:
+--   False
+--   True
+--   7
+
+fn :: waits Int => Bool
+      waits n =
+        | n == 0 => False
+        | wanted == 2 => True
+        | otherwise => n > wanted
+
+        || 6 / n -> wanted
+
+fn :: both Int => Int
+      both n =  a + b
+        || n * 2 -> a
+        || n - 2 -> b
+
+fn :: main => ()
+      main =
+        echo (waits 0)
+        echo (waits 3)
+        echo (both 3)

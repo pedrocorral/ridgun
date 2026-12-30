@@ -81,55 +81,55 @@ Stage 10 for ARM64 with no tool (FR-COMP-043): the `TargetCode` of ARM64, its in
 | `raised to` | 665 | The word p with 2 to the n less 1 added when it is below 0, in x17. |
 | `power written` | 669 | The place of the one bit of a number that is a power of two. |
 | `fit code` | 676 | A sum, a difference or a product into slot k, then the jump on the flag of overflow (condition 6 when it did not fit, 7 when it did), which the operation sets and no move changes. A product fits when its high word is the sign of its low one. |
-| `flagged with` | 693 | An operation with a number that the instruction holds. |
-| `flagged of` | 699 | An operation of two operands, each read to a register. |
-| `words compared` | 707 | The flags of two words compared, and the condition that says the comparison holds. A number goes second, which turns the condition round; one below 0 is added with its sign turned, which sets the same flags. |
-| `words flagged` | 718 | Two words compared: the flags set, and the number of the condition that reads them. |
-| `test code` | 725 | A jump taken when the comparison is what `truth` says. A word compared with 0, for being it or not, needs no flag. |
-| `zero jump` | 734 | A jump taken when a word is zero, or when it is not. |
-| `real set` | 740 | An operation on Reals, or a comparison of two as a truth. |
-| `real made in` | 751 | The register of Reals a Real for slot k is made in: that of its home, else d0. |
-| `entered` | 761 | The start of a function: its frame, the kept registers it uses saved, then each parameter into the home of its slot: first those that go to the frame or to a register of Reals, which write no register another comes in, then the others at once (`moves ordered`), then those that come on the stack and live in a register; one that lives in the frame is there (`slot lies`). |
-| `came loaded` | 772 | A stack argument into the register its slot lives in. |
-| `frame made` | 777 | — |
-| `kept moved` | 787 | The kept registers saved in the words of the frame from word j, or given back: two at a time where an instruction reaches them. |
-| `kept pair` | 796 | Two kept registers saved at a byte of the frame, or given back. |
-| `kept one` | 801 | One kept register saved at a place, or given back. |
-| `kept given back` | 806 | The kept registers given back. |
-| `frame closed` | 810 | The end of a function: the kept registers given back, then the frame. |
-| `moves code` | 818 | The moves of operands into registers, none writing one another still reads; x17 opens a ring. |
-| `move code` | 821 | — |
-| `stack area` | 828 | The area of m stack arguments: 8 bytes for each, a multiple of 16. LLVM lays `tailcc` out so, and the runtime, built by LLVM, calls the code of a function value by it. |
-| `taken back` | 832 | The bytes of arguments a function takes back as it returns: its stack arguments by the program's own rule, none by the C rule. |
-| `registers lent` | 840 | The registers saved beside a call that leaves the others: each register an argument may go in, x0 to x7, where a slot lies in one, and the address to return to where no frame holds it. Any other call is crossed by no slot in a register it may change. |
-| `paired` | 851 | Registers two by two, the last of an odd number with the one that reads as 0. |
-| `call code` | 860 | A call: the registers lent to it saved, the stack arguments in their area, the others into their registers at once, the code of a function value into x16, the call; then the area back, when the callee does not take it, the registers lent as they were, the result into its slot. The result comes in x0, which may be one lent. |
-| `saved given back` | 873 | Registers saved two by two at the top of the stack, given back. |
-| `stack given` | 877 | Operands into the words from the top of the stack, each at its place. |
-| `stack put` | 881 | A word put at a place from the top of the stack. |
-| `code called` | 886 | — |
-| `return code` | 891 | — |
-| `tail code` | 896 | A call in the last place. Between two functions of the program's own rule (a function by its name or the code of a function value) it is a jump, with any number of arguments (`args laid`). A call from or to the C rule in the last place is a call and a return. |
-| `args laid` | 906 | The arguments of a call in the last place put where the callee reads them, and the jump. The area of its stack arguments ends where the area this function was given ends, so it starts `gone` bytes past where that one starts, or before it when it is the larger. An argument that lies in its word is not moved. Of the others, one whose word is a word this function was given that no operand is read from is written first; one whose word another operand still lies in, or that lies in the frame itself, is kept below the frame until the frame is given back, and goes to its word last. `room` is what is kept there, with so much more that no word written last is one still to be read. |
-| `is free word` | 927 | Whether word j is one of the stack arguments a function was given, and no operand is read from it. |
-| `came given` | 931 | A word this function was given on the stack set to an operand. |
-| `word carried` | 937 | A word some bytes from the top of the stack copied to another. |
-| `aim of` | 944 | The jump that ends a tail call; the code of a function value is in x16, a register no argument is passed in. |
-| `word stored` | 949 | — |
-| `element stored` | 954 | — |
-| `a64 target code` | 960 | What the generator asks of this processor, a function for each form of L. |
-| `start code` | 964 | The start the runtime calls (C, no operand): it calls the program's `main`, by its name, and returns. |
-| `a64 encoder` | 968 | The encoder of ARM64. The bytes between two functions are 0: four of them are the instruction that is none. |
-| `idle words` | 972 | As many bytes as asked of the instruction that does nothing, four each. |
-| `op text` | 978 | The name of an operation in the text of stage 10e. |
-| `shift text` | 995 | The name of a shift there. |
-| `reg text` | 1002 | The name of a register there; number 31 is the one that is always zero. |
-| `base text` | 1008 | A register where 31 is the stack. |
-| `place text` | 1013 | The place of a node in the dump of stage 2: `@from-to`, the bytes of its span. |
-| `cond text` | 1019 | — |
-| `real text` | 1025 | The name of an operation on reals there. |
-| `instruction text` | 1034 | An instruction as the assembler of ARM64 writes it, for `dump --stage 10e`. |
-| `load text` | 1076 | A load of n bytes, and the letter of its register: `x` for a word whole, `w` for its low half, which clears the high one. |
-| `save text` | 1086 | The name of a store there, with the letter of its register. |
-| `number text` | 1094 | The number of a register after its letter. |
-| `summed text` | 1100 | The register a sum with a number sets: 31 is the stack, but where the flags are set, which forget the sum there. |
+| `flagged with` | 694 | An operation with a number that the instruction holds. |
+| `flagged of` | 700 | An operation of two operands, each read to a register. |
+| `words compared` | 708 | The flags of two words compared, and the condition that says the comparison holds. A number goes second, which turns the condition round; one below 0 is added with its sign turned, which sets the same flags. |
+| `words flagged` | 719 | Two words compared: the flags set, and the number of the condition that reads them. |
+| `test code` | 726 | A jump taken when the comparison is what `truth` says. A word compared with 0, for being it or not, needs no flag. |
+| `zero jump` | 735 | A jump taken when a word is zero, or when it is not. |
+| `real set` | 741 | An operation on Reals, or a comparison of two as a truth. |
+| `real made in` | 752 | The register of Reals a Real for slot k is made in: that of its home, else d0. |
+| `entered` | 762 | The start of a function: its frame, the kept registers it uses saved, then each parameter into the home of its slot: first those that go to the frame or to a register of Reals, which write no register another comes in, then the others at once (`moves ordered`), then those that come on the stack and live in a register; one that lives in the frame is there (`slot lies`). |
+| `came loaded` | 773 | A stack argument into the register its slot lives in. |
+| `frame made` | 778 | — |
+| `kept moved` | 788 | The kept registers saved in the words of the frame from word j, or given back: two at a time where an instruction reaches them. |
+| `kept pair` | 797 | Two kept registers saved at a byte of the frame, or given back. |
+| `kept one` | 802 | One kept register saved at a place, or given back. |
+| `kept given back` | 807 | The kept registers given back. |
+| `frame closed` | 811 | The end of a function: the kept registers given back, then the frame. |
+| `moves code` | 819 | The moves of operands into registers, none writing one another still reads; x17 opens a ring. |
+| `move code` | 822 | — |
+| `stack area` | 829 | The area of m stack arguments: 8 bytes for each, a multiple of 16. LLVM lays `tailcc` out so, and the runtime, built by LLVM, calls the code of a function value by it. |
+| `taken back` | 833 | The bytes of arguments a function takes back as it returns: its stack arguments by the program's own rule, none by the C rule. |
+| `registers lent` | 841 | The registers saved beside a call that leaves the others: each register an argument may go in, x0 to x7, where a slot lies in one, and the address to return to where no frame holds it. Any other call is crossed by no slot in a register it may change. |
+| `paired` | 852 | Registers two by two, the last of an odd number with the one that reads as 0. |
+| `call code` | 861 | A call: the registers lent to it saved, the stack arguments in their area, the others into their registers at once, the code of a function value into x16, the call; then the area back, when the callee does not take it, the registers lent as they were, the result into its slot. The result comes in x0, which may be one lent. |
+| `saved given back` | 876 | Registers saved two by two at the top of the stack, given back. |
+| `stack given` | 880 | Operands into the words from the top of the stack, each at its place. |
+| `stack put` | 884 | A word put at a place from the top of the stack. |
+| `code called` | 889 | — |
+| `return code` | 894 | — |
+| `tail code` | 899 | A call in the last place. Between two functions of the program's own rule (a function by its name or the code of a function value) it is a jump, with any number of arguments (`args laid`). A call from or to the C rule in the last place is a call and a return. |
+| `args laid` | 909 | The arguments of a call in the last place put where the callee reads them, and the jump. The area of its stack arguments ends where the area this function was given ends, so it starts `gone` bytes past where that one starts, or before it when it is the larger. An argument that lies in its word is not moved. Of the others, one whose word is a word this function was given that no operand is read from is written first; one whose word another operand still lies in, or that lies in the frame itself, is kept below the frame until the frame is given back, and goes to its word last. `room` is what is kept there, with so much more that no word written last is one still to be read. |
+| `is free word` | 933 | Whether word j is one of the stack arguments a function was given, and no operand is read from it. |
+| `came given` | 937 | A word this function was given on the stack set to an operand. |
+| `word carried` | 943 | A word some bytes from the top of the stack copied to another. |
+| `aim of` | 950 | The jump that ends a tail call; the code of a function value is in x16, a register no argument is passed in. |
+| `word stored` | 955 | — |
+| `element stored` | 960 | — |
+| `a64 target code` | 966 | What the generator asks of this processor, a function for each form of L. |
+| `start code` | 979 | The start the runtime calls (C, no operand): it calls the program's `main`, by its name, and returns. |
+| `a64 encoder` | 983 | The encoder of ARM64. The bytes between two functions are 0: four of them are the instruction that is none. |
+| `idle words` | 989 | As many bytes as asked of the instruction that does nothing, four each. |
+| `op text` | 995 | The name of an operation in the text of stage 10e. |
+| `shift text` | 1012 | The name of a shift there. |
+| `reg text` | 1019 | The name of a register there; number 31 is the one that is always zero. |
+| `base text` | 1025 | A register where 31 is the stack. |
+| `place text` | 1030 | The place of a node in the dump of stage 2: `@from-to`, the bytes of its span. |
+| `cond text` | 1036 | — |
+| `real text` | 1042 | The name of an operation on reals there. |
+| `instruction text` | 1051 | An instruction as the assembler of ARM64 writes it, for `dump --stage 10e`. |
+| `load text` | 1093 | A load of n bytes, and the letter of its register: `x` for a word whole, `w` for its low half, which clears the high one. |
+| `save text` | 1103 | The name of a store there, with the letter of its register. |
+| `number text` | 1111 | The number of a register after its letter. |
+| `summed text` | 1117 | The register a sum with a number sets: 31 is the stack, but where the flags are set, which forget the sum there. |

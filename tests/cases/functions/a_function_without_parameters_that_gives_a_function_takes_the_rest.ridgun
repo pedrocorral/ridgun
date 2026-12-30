@@ -1,0 +1,29 @@
+-- @tests FR-COMP-009
+-- aspect: result, neighbours, targets
+-- case: a function value without parameters that gives a function, called with `()` and the arguments of what it gives, all in one application: `()` is of the first and the rest are of the second; with fewer than the second takes it is a function that waits; alone it gives its function; and the same for one kept in a list
+-- source: FR-COMP-009; up to 1.1.69.0 what came after `()` was lost and the program printed a function
+-- expect-output:
+--   6
+--   12
+--   12
+--   41
+--   7
+
+fn :: later => (=> (Int => Int))
+      later =  (=> (x => x + 1))
+
+fn :: added => (=> (Int Int => Int))
+      added =  (=> (x y => x + y))
+
+fn :: main => ()
+      main =
+        l = later
+        echo (l () 5)
+        a = added
+        echo (a () 5 7)
+        w = a () 5
+        echo (w 7)
+        g = l ()
+        echo (g 40)
+        ls = [later, later]
+        echo (ls fold (acc f => f () acc) 5)

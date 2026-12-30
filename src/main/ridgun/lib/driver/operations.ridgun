@@ -53,7 +53,8 @@ fn :: place in file Span => Int
 fn :: variants declared (Out Diag RgWorld) String String => Out Diag [String]
       variants declared w path text =
         roots = w then (x => entering x (folders known x) [plain found path text False (Span (entry file) 0 0)])
-        roots then (ent => (read surface text (entry file) (mark spellings)) give (f => flat ((entered_files ent) map (e => variants in (declaring file (ent_home e) (ent_key e) text) f))))
+        within = (f ent => flat ((entered_files ent) map (e => variants in (declaring file (ent_home e) (ent_key e) text) f)))
+        roots then (ent => (read surface text (entry file) (mark spellings)) give (f => within f ent))
 
 -- The operations with a variant among the items of a file.
 fn :: variants in DeclaredIn SFile => [String]
@@ -61,22 +62,26 @@ fn :: variants in DeclaredIn SFile => [String]
 
 -- The operation an item declares, when it is one with a variant.
 fn :: item operations DeclaredIn SItem => [String]
-      item operations d (SItem sp (SSignature KindArch slots _ nested)) =  (arch variants nested [], slots template (places put (mark spellings) 0 MapEmpty) slots []) ->
-        | ((_:_), Some template) => [operation told "declared" d sp template]
-        | otherwise => []
+      item operations d (SItem sp (SSignature KindArch slots _ nested)) =
+        template = slots template (places put (mark spellings) 0 MapEmpty) slots []
+        (arch variants nested [], template) ->
+          | ((_:_), Some template) => [operation told "declared" d sp template]
+          | otherwise => []
       item operations _ _ =  []
 
 -- The operations with a variant that the functions of the entry call or give as a value, each once.
 fn :: variants used ReadN => [String]
       variants used rn =
         rows = readn_rows rn
-        ins = (bare files (readn_files rn)) fold (m l => key map put m (file number (loaded_file l)) (declaring file (loaded_home l) (loaded_key l) (loaded_text l))) MapEmpty
+        told = (l => declaring file (loaded_home l) (loaded_key l) (loaded_text l))
+        ins = (bare files (readn_files rn)) fold (m l => key map put m (file number (loaded_file l)) (told l)) MapEmpty
         texts once (flat ((readn_fns rn) map (f => calls of entry ins rows f)))
 
 -- The operations a function of the entry names; none for a function of another file.
-fn :: calls of entry (KeyMap Int DeclaredIn) Rows NFn => [String]
+fn :: calls of entry (KeyMap Int DeclaredIn) Rows (NFn Int) => [String]
       calls of entry ins rows f =  (decl at rows (nfn_sym f)) ->
-        | Some d and (file of span (decl_span d)) == (file number (entry file)) => flat ((n named (nfn_body f)) map (k => operation called ins (decl at rows (Sym k))))
+        | Some d and (file of span (decl_span d)) == (file number (entry file)) =>
+          flat ((n named (nfn_body f)) map (k => operation called ins (decl at rows (Sym k))))
         | otherwise => []
 
 -- The line of a symbol that is an operation with a variant.

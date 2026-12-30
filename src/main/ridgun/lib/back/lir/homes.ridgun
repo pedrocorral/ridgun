@@ -43,10 +43,10 @@ import back.lir.lir
 import back.lir.renaming
 import back.runtime.entries
 
--- The walk: the point it is at, the span of each slot so far (its first and last point), for each
+-- The walk: the point it is at, the span of each slot so far (the first point it was named at and the last), for each
 -- repeat open around the point (the innermost first) the slots met in it with whether each was read
 -- there first (True) or set, the repeats closed, the moves; the calls; what the reads of each slot count and what its
--- sets do; what the statement at the point counts, and each one after it, in their order; the last point each slot was named at,
+-- sets do; what the statement at the point counts, and what each counts, in the order of their places (`counts told`);
 -- the points of the jumps that have not landed, those of the jumps to each label, the point the innermost branch started after,
 -- and the gaps of each slot, the last point of each by its first.
 type Spans =
@@ -59,8 +59,7 @@ type Spans =
   sn_reads: KeyMap Int Int
   sn_sets: KeyMap Int Int
   sn_weight: Int
-  sn_ahead: [Int]
-  sn_last: KeyMap Int Int
+  sn_counts: [Int]
   sn_jumps: KeyMap Int ()
   sn_ways: KeyMap Int [Int]
   sn_list: Int
@@ -112,9 +111,11 @@ fn :: moves joined Entries [RegFile] LFn => LFn
       moves joined t files f =
         walked = spans walked t f
         floats = reals held files f
-        knit = (sn_moves walked) fold (acc m => move joined (lfn_params f) (k => home kind files floats f k) acc m) (Knit (spans lived walked) MapEmpty MapEmpty)
+        none = Knit (spans lived walked) MapEmpty MapEmpty
+        knit = (sn_moves walked) fold (acc m => move joined (lfn_params f) (k => home kind files floats f k) acc m) none
         alias = jn_alias knit
-        f with lfn_body = self moves dropped (slots renamed (lfn_body f) (SlotsBy ((key map pairs alias) fold (acc ks => key map put acc (first of pair ks) (aliased slot alias (first of pair ks))) MapEmpty)))
+        named = (key map pairs alias) fold (acc ks => key map put acc (first of pair ks) (aliased slot alias (first of pair ks))) MapEmpty
+        f with lfn_body = self moves dropped (slots renamed (lfn_body f) (SlotsBy named))
 
 -- A function with its slots in their homes: as it was, the number each slot of it got, and it by those numbers. The first two are what a
 -- check of the numbers reads (back/lir/sharing).
@@ -143,7 +144,9 @@ fn :: slots housed Entries [RegFile] LFn => SlotsHoused
         ptrs = (key map pairs (lfn_ptrs f)) fold (acc kb => ptr painted numbered acc kb) MapEmpty
         lz = (key map pairs (lfn_lanes f)) fold (acc kl => lanes painted numbered acc kl) MapEmpty
         body = self moves dropped (slots renamed (lfn_body f) (SlotsBy (pa_slot numbered)))
-        SlotsHoused f (pa_slot numbered) (LFn (lfn_name f) n (size + (list len held)) ptrs lz body (lfn_gives f) (lfn_kinds f) (numbers housed n size (rs_home swept) held))
+        kinds = numbers housed n size (rs_home swept) held
+        housed = LFn (lfn_name f) n (size + (list len held)) ptrs lz body (lfn_gives f) (lfn_kinds f) (lfn_set f) kinds
+        SlotsHoused f (pa_slot numbered) housed
 
 -- The home of each number, from 0: a parameter its register or a word of the frame, the words of the
 -- frame in their order, then the registers of the slots `held`. `given` is by the slots as the walk met
@@ -313,7 +316,9 @@ fn :: counted to (KeyMap Int Int) Int => Int
 fn :: register taken RegSweep RegFile Lived Int => RegSweep
       register taken rs rf li r =
         kept = list contains (rf_kept rf) r
-        RegSweep ([HeldReg (rf_kind rf) r (li_slot li) (li_to li) (li_gaps li)] :: (rs_held rs)) (key map put (rs_home rs) (li_slot li) (InReg (rf_kind rf) r)) (saved with kept (rs_saved rs) r)
+        one = HeldReg (rf_kind rf) r (li_slot li) (li_to li) (li_gaps li)
+        home = key map put (rs_home rs) (li_slot li) (InReg (rf_kind rf) r)
+        RegSweep ([one] :: (rs_held rs)) home (saved with kept (rs_saved rs) r)
 
 fn :: saved with Bool (KeyMap Int ()) Int => KeyMap Int ()
       saved with True m r =  key map put m r ()
@@ -325,7 +330,8 @@ fn :: register changed Homing RegSweep RegFile Lived => RegSweep
       register changed hg rs rf li =
         asked = (registers worth hg rs rf li) map (r => register asked hg rs rf li r)
         (asked fold (acc a => read least acc a) Nothing) ->
-          | Some a and rga_reads a < (key map count (hg_reads hg) (li_slot li)) => register taken ((rga_slots a) fold (acc k => slot turned out acc k) rs) rf li (rga_reg a)
+          | Some a and rga_reads a < (key map count (hg_reads hg) (li_slot li)) =>
+            register taken ((rga_slots a) fold (acc k => slot turned out acc k) rs) rf li (rga_reg a)
           | otherwise => rs
 
 -- What it takes to give register r to a slot.
@@ -469,44 +475,38 @@ fn :: call saving [(Int, Int)] LStmt => [LStmt]
         backs = kept map (x => Set (place index x) (Plain (FromSlot (place item x))))
         saves :: [s] :: backs
 
--- ── What this pass asks of itself ──
--- What the homes break is said by a walk of its own (back/lir/occupied), which reads no span.
-fn :: walk faults Entries LFn => [String]
-      walk faults t f =  weighing faults (sn_point (spans walked t f) / 2) (list len (counts told (lfn_body f)))
-
--- That the walk of the spans met as many statements as were weighed: with one more or one less each would count what another does.
-fn :: weighing faults Int Int => [String]
-      weighing faults met counted =
-        | met == counted => []
-        | otherwise => ["{met} statements were met and {counted} were weighed"]
-
 -- ── What a statement counts ──
--- The walk from the last statement to the first: what each statement from here on counts, in their order, and the repeats a path
+-- The walk from the last statement to the first: what each statement from here on counts, in the order of their places, and the repeats a path
 -- from here comes round in, that is whose `Again` it reaches, each by how many are open around it and itself, the deepest first.
 type Rounds = rd_counts: [Int], rd_round: [Int]
 
 -- Where the walk stands: how many repeats are open, the rounds a jump to each label comes to, and whether it stands aside.
 type Weighing = st_open: Int, st_to: KeyMap Int [Int], st_aside: Bool
 
--- What each statement of a function counts. The way out of a loop stands inside its `Repeat` and runs once each time the loop is
--- entered, so a statement counts by the repeats it comes round in, not by those it stands in (07).
-fn :: counts told [LStmt] => [Int]
-      counts told ss =  rd_counts (stmts weighed (Weighing 0 MapEmpty False) (Rounds [] []) ss)
+-- What each statement of a function counts, in the order of their places. The places go from 1 with none left out, so the k-th is that
+-- of the place k: a list says it whole, put in front one by one by the walk and read by its place. The way out of a loop stands inside
+-- its `Repeat` and runs once each time the loop is entered, so a statement counts by the repeats it comes round in, not by those it stands in (07).
+fn :: counts told [Placed] => [Int]
+      counts told ps =  rd_counts (stmts weighed (Weighing 0 MapEmpty False) (Rounds [] []) ps)
 
 -- The rounds of a list of statements, from the last to the first: `after` is what runs after them.
-fn :: stmts weighed Weighing Rounds [LStmt] => Rounds
-      stmts weighed st after ss =  (list reverse ss) fold (acc s => stmt weighed st acc s) after
+fn :: stmts weighed Weighing Rounds [Placed] => Rounds
+      stmts weighed st after ps =  (list reverse ps) fold (acc p => stmt weighed st acc p) after
 
 -- The same of one statement, and of those inside it: what stands aside, each way of a choice, the body of a block or of a loop.
-fn :: stmt weighed Weighing Rounds LStmt => Rounds
-      stmt weighed st r s =  s ->
-        | Aside ss => within weighed st (stmts weighed (st with st_aside = True) r ss)
-        | SetOr _ _ _ _ rest => way weighed st r (stmts weighed (st with st_aside = True) r rest)
-        | If _ yes no =>
-          other = stmts weighed st r no
-          way weighed st other (stmts weighed st (Rounds (rd_counts other) (rd_round r)) yes)
-        | Block (LLabel l) ss => within weighed st (stmts weighed (st with st_to = key map put (st_to st) l (rd_round r)) r ss)
-        | Repeat (LLabel l) ss => repeat weighed st (st_open st + 1) l r ss
+fn :: stmt weighed Weighing Rounds Placed => Rounds
+      stmt weighed st r p =  (pl_stmt p) ->
+        | Aside _ => within weighed st (stmts weighed (st with st_aside = True) r (stmts inside p))
+        | SetOr _ _ _ _ _ =>
+          onward = rd_round r
+          way weighed st onward (stmts weighed (st with st_aside = True) r (stmts inside p))
+        | If _ _ _ =>
+          onward = rd_round r
+          other = stmts weighed st r (no inside p)
+          round = rd_round other
+          way weighed st round (stmts weighed st (Rounds (rd_counts other) onward) (yes inside p))
+        | Block (LLabel l) _ => (stmts weighed (st with st_to = key map put (st_to st) l (rd_round r)) r (stmts inside p)) -> within weighed st _
+        | Repeat (LLabel l) _ => repeat weighed st (st_open st + 1) l r (stmts inside p)
         | Leave (LLabel l) => count put st r (key map group (st_to st) l)
         | Again (LLabel l) => count put st r (key map group (st_to st) l)
         | Return _ => count put st r []
@@ -526,17 +526,18 @@ fn :: stmt weighed Weighing Rounds LStmt => Rounds
 fn :: within weighed Weighing Rounds => Rounds
       within weighed st r =  count put st r (rd_round r)
 
--- A statement with two ways from it: one goes into `inner`, what it holds first, and the other into `other`.
-fn :: way weighed Weighing Rounds Rounds => Rounds
-      way weighed st other inner =  count put st inner (rounds joined (rd_round inner) (rd_round other))
+-- A statement with two ways from it: one goes into `inner`, what it holds first, and the other comes round in the repeats given. Only those are
+-- given of the other: with the whole of it the counts would be held twice, and copied at the first put in front.
+fn :: way weighed Weighing [Int] Rounds => Rounds
+      way weighed st other inner =  count put st inner (rounds joined (rd_round inner) other)
 
 -- A repeat, the d-th open: a path that comes to its `Again` comes round in it; from outside, it comes round in those its body leaves to.
-fn :: repeat weighed Weighing Int Int Rounds [LStmt] => Rounds
-      repeat weighed st d l r ss =
-        inner = stmts weighed (st with st_open = d, st_to = key map put (st_to st) l [d]) r ss
+fn :: repeat weighed Weighing Int Int Rounds [Placed] => Rounds
+      repeat weighed st d l r ps =
+        inner = stmts weighed (st with st_open = d, st_to = key map put (st_to st) l [d]) r ps
         count put st inner ((rd_round inner) filter (x => x != d))
 
--- One statement in front of the rest, from which a path comes round in the repeats given.
+-- One statement in front of the rest, from which a path comes round in the repeats given: the walk goes from the last place to the first.
 fn :: count put Weighing Rounds [Int] => Rounds
       count put st r rounds =
         | st_aside st => Rounds ([0] :: (rd_counts r)) rounds
@@ -559,7 +560,11 @@ fn :: rounds joined [Int] [Int] => [Int]
 
 -- ── The spans ──
 fn :: spans walked Entries LFn => Spans
-      spans walked t f =  stmts met t (lfn_body f) (Spans 0 ((int range 0 (lfn_params f) []) fold (acc k => key map put acc k (0, 0)) MapEmpty) [] [] [] (CallPoints MapEmpty MapEmpty) MapEmpty MapEmpty 1 (counts told (lfn_body f)) MapEmpty MapEmpty MapEmpty 0 MapEmpty)
+      spans walked t f =
+        params = (int range 0 (lfn_params f) []) fold (acc k => key map put acc k (0, 0)) MapEmpty
+        ps = l placed (lfn_body f)
+        none = Spans 0 params [] [] [] (CallPoints MapEmpty MapEmpty) MapEmpty MapEmpty 1 (counts told ps) MapEmpty MapEmpty 0 MapEmpty
+        stmts met t ps none
 
 fn :: spans lived Spans => KeyMap Int (Int, Int)
       spans lived walked =  (sn_closed walked) fold (acc r => region spanned acc r) (sn_span walked)
@@ -586,6 +591,10 @@ fn :: painted slot Paint Int => Int
         | Some n => n
         | Nothing => k
 
+-- Whether two spans meet at a move alone: the first starts after it, or the other does.
+fn :: meets Int Int Move => Bool
+      meets lo start m =  lo > mv_over m or start > mv_point m
+
 -- A move `k = j` joins the two slots, of one kind and one of them no parameter, when the life of j ends
 -- at it and what k held before is needed by nobody once j is set (`mv_over`): the value made in j is
 -- made in k at once, and the move is `s = s` (`self moves dropped`). So `t = k - 1; k = t` counts down
@@ -597,7 +606,8 @@ fn :: move joined Int (Int => HomeKind) Knit Move => Knit
         r = aliased slot (jn_alias jn) (mv_from m)
         k = aliased slot (jn_alias jn) (mv_to m)
         (key map find (jn_spans jn) r, key map find (jn_spans jn) k) ->
-          | (Some (lo, hi), Some (start, _)) and r >= n and r != k and (kind r) == (kind k) and hi == mv_point m and (lo > mv_over m or start > mv_point m) => slots joined n jn k r
+          | (Some (lo, hi), Some (start, _)) and r >= n and r != k and (kind r) == (kind k) and hi == mv_point m and meets lo start m =>
+            slots joined n jn k r
           | otherwise => jn
 
 -- Two slots made one: a parameter stays itself; of two others, the one more slots go with.
@@ -616,7 +626,7 @@ fn :: span given (KeyMap Int (Int, Int)) Int Int => KeyMap Int (Int, Int)
 
 -- The span of slot k made to hold the points from `lo` to `hi`.
 fn :: span taken in (KeyMap Int (Int, Int)) Int (Int, Int) => KeyMap Int (Int, Int)
-      span taken in spans k (lo, hi) =  key map put spans k (span widened (Some (span widened (key map find spans k) lo)) hi)
+      span taken in spans k (lo, hi) =  key map grown spans k (lo, hi) ((from, to) => (lesser of from lo, greater of to hi))
 
 -- A move of a slot into itself, left by the moves joined, is no statement.
 fn :: self moves dropped [LStmt] => [LStmt]
@@ -676,13 +686,14 @@ fn :: scan painted (Int => HomeKind) [Lived] Sweep Paint => Paint
           swept = given back kind pt (li_from li) sw
           kd = kind k
           gr = number taken (sw_spare swept) kd
-          scan painted kind rest (swept with sw_spare = gr_spare gr) (Paint (key map put (pa_slot pt) k (gr_number gr)) (greater of (pa_size pt) (gr_number gr + 1)))
+          size = greater of (pa_size pt) (gr_number gr + 1)
+          scan painted kind rest (swept with sw_spare = gr_spare gr) (Paint (key map put (pa_slot pt) k (gr_number gr)) size)
 
 -- The slots whose spans end before point lo give their numbers back, each to the numbers free of
 -- its kind. Each began before lo, so it took its number already.
 fn :: given back (Int => HomeKind) Paint Int Sweep => Sweep
       given back kind pt lo sw =  (sw_ends sw) ->
-        | (e:rest) and li_to e < lo => given back kind pt lo (Sweep rest (number freed (sw_spare sw) (painted slot pt (li_slot e)) (kind (li_slot e))))
+        | (e:rest) and li_to e < lo => (Sweep rest (number freed (sw_spare sw) (painted slot pt (li_slot e)) (kind (li_slot e)))) -> given back kind pt lo _
         | waiting => sw
 
 fn :: number freed Spare Int HomeKind => Spare
@@ -706,42 +717,39 @@ fn :: free kept Spare HomeKind [Int] => Spare
 
 -- The statements of a list in their order, each two points further: what it reads is met at the
 -- first, what it sets at the second.
-fn :: stmts met Entries [LStmt] Spans => Spans
-      stmts met t ss sn =  ss fold (acc s => stmt met t s (stmt begun acc)) sn
+fn :: stmts met Entries [Placed] Spans => Spans
+      stmts met t ps sn =  ps fold (acc p => stmt met t p (stmt begun acc p)) sn
 
 -- The statements of a branch, which not every path that comes to the statement around them goes through.
-fn :: branch met Entries [LStmt] Spans => Spans
-      branch met t ss sn =
+fn :: branch met Entries [Placed] Spans => Spans
+      branch met t ps sn =
         outer = sn_list sn
-        inside = stmts met t ss (sn with sn_list = sn_point sn + 1)
+        inside = stmts met t ps (sn with sn_list = sn_point sn + 1)
         inside with sn_list = outer
 
--- The point of the next statement, and what it counts: the walk meets the statements in the order they were counted in, each once, which the verifier asks (`housing
--- faults`).
-fn :: stmt begun Spans => Spans
-      stmt begun sn =
-        now = sn with sn_point = sn_point sn + 2
-        (sn_ahead sn) ->
-          | (w:rest) => now with sn_weight = w, sn_ahead = rest
-          | [] => now
+-- The point of a statement, two for each place: it reads at the first and sets at the second; and what it counts.
+fn :: stmt begun Spans Placed => Spans
+      stmt begun sn p =
+        counts = sn_counts sn
+        sn with sn_point = 2 * (pl_at p), sn_weight = counts[pl_at p - 1]
 
 -- One statement: the slots it reads, then the slot it sets; the branches of an `If` one after the
 -- other; a `SetOr` sets its slot, then its `rest` is a branch, so what `rest` reads lies in another home; the body of a `Repeat` as a region.
-fn :: stmt met Entries LStmt Spans => Spans
-      stmt met t s sn =  s ->
+fn :: stmt met Entries Placed Spans => Spans
+      stmt met t p sn =  (pl_stmt p) ->
         | Set k (Plain (FromSlot j)) => slot set (move noted (slots read sn [FromSlot j]) k j) k
         | Set k e => slot set (slots read sn (expr reads e)) k
-        | SetOr k _ a b rest => branch met t rest (slot set (slots read sn [a, b]) k)
+        | SetOr k _ a b _ => branch met t (stmts inside p) (slot set (slots read sn [a, b]) k)
         | Store a v => slots read sn [addr base a, v]
         | StoreElem _ a i v _ => slots read sn [addr base a, i, v]
         | StoreLanes a v => slots read sn [addr base a, v]
         | CallRt e xs d => call met sn (entry leaves t e) d xs
         | CallFn _ xs d => call met sn LeavesChanged d xs
-        | CallPtr p xs d => call met sn LeavesChanged d ([p] :: xs)
-        | If c yes no => branch met t no (branch met t yes (slots read sn (cond reads c)))
-        | Aside body => stmts met t body sn
-        | Block (LLabel l) body => jumps landed (stmts met t body sn) l
-        | Repeat _ body => repeat met t body sn
+        | CallPtr g xs d => call met sn LeavesChanged d ([g] :: xs)
+        | If c _ _ => (branch met t (yes inside p) (slots read sn (cond reads c))) -> branch met t (no inside p) _
+        | Aside _ => stmts met t (stmts inside p) sn
+        | Block (LLabel l) _ => jumps landed (stmts met t (stmts inside p) sn) l
+        | Repeat _ _ => repeat met t (stmts inside p) sn
         | Leave (LLabel l) => jump noted sn l
         | Again (LLabel l) => jump noted sn l
         | Return v => slots read sn [v]
@@ -753,11 +761,12 @@ fn :: stmt met Entries LStmt Spans => Spans
 -- The body of a repeat, with a region of its own open around it, from the point of the repeat to the
 -- last point of its body.
 -- A slot met only in it is met in every repeat around it too.
-fn :: repeat met Entries [LStmt] Spans => Spans
+fn :: repeat met Entries [Placed] Spans => Spans
       repeat met t body sn =
         start = sn_point sn
         walked = stmts met t body (sn with sn_open = [MapEmpty] :: (sn_open sn))
-        walked with sn_open = list drop (sn_open walked) 1, sn_closed = [Region start (sn_point walked + 1) (innermost met (sn_open walked))] :: (sn_closed walked)
+        region = Region start (sn_point walked + 1) (innermost met (sn_open walked))
+        walked with sn_open = list drop (sn_open walked) 1, sn_closed = [region] :: (sn_closed walked)
 
 -- The slots met in the innermost open region.
 fn :: innermost met [KeyMap Int Bool] => KeyMap Int Bool
@@ -788,8 +797,8 @@ fn :: old value over Spans Int => Int
         since = (key map at most (sn_jumps sn) (sn_point sn)) ->
           | Some (at, _) => greater of at (sn_list sn)
           | Nothing => sn_list sn
-        (key map find (sn_last sn) k) ->
-          | Some at => greater of at since
+        (key map find (sn_span sn) k) ->
+          | Some (_, last) => greater of last since
           | Nothing => since
 
 -- A call: what it reads, its point, by what it leaves of the registers of who calls it, the slot of its result.
@@ -827,10 +836,12 @@ fn :: gap noted Spans Int => Spans
         | key map has (sn_span sn) k and from <= sn_point sn => sn with sn_gaps = key map put under (sn_gaps sn) k from (sn_point sn)
         | otherwise => sn
 
--- Slot k met at a point, read (True) or set: its span takes the point, and each open region where it
+-- Slot k met at a point, read (True) or set: its span goes on to the point, which is past every one before it, and each open region where it
 -- was not met yet marks how it was met first.
 fn :: slot met Spans Int Int Bool => Spans
-      slot met sn k at read =  sn with sn_span = key map put (sn_span sn) k (span widened (key map find (sn_span sn) k) at), sn_open = (sn_open sn) map (m => first met m k read), sn_last = key map put (sn_last sn) k at
+      slot met sn k at read =
+        span = key map grown (sn_span sn) k (at, at) ((from, _) => (from, at))
+        sn with sn_span = span, sn_open = (sn_open sn) map (m => first met m k read)
 
 -- How slot k was met first in a region: True when it was read, False when it was set.
 fn :: first met (KeyMap Int Bool) Int Bool => KeyMap Int Bool
@@ -848,10 +859,3 @@ fn :: head live (KeyMap Int (Int, Int)) Region (Int, Bool) => KeyMap Int (Int, I
         | Some (lo, _) and (read or lo < re_start r) => span taken in spans k (re_start r, re_end r)
         | Some _ => spans
         | Nothing => spans
-
-fn :: span widened (Maybe (Int, Int)) Int => Int Int
-      span widened sp p =  sp ->
-        | Some (lo, hi) and p < lo => (p, hi)
-        | Some (lo, hi) and p > hi => (lo, p)
-        | Some (lo, hi) => (lo, hi)
-        | Nothing => (p, p)

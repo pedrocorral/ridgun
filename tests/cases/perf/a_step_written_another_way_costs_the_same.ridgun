@@ -70,12 +70,12 @@ fn :: rounds Int Int Int Bool => Int Int Bool
 
 fn :: main => ()
       main =
-        first, wide, same = rounds 5 1000000000000000 1000000000000000 True
+        yard, other, same = rounds 5 1000000000000000 1000000000000000 True
         echo "same words:" same
-        verdict first wide
+        verdict yard other
 
 fn :: verdict Int Int => ()
-      verdict first wide =
-        echo "measure: any way of writing: {wide} ns, yardstick {first} ns, bound {(first * 13) / 10} ns"
-        | wide * 10 <= first * 13 => echo "any way of writing: ok"
-        | otherwise => echo ("any way of writing: " + (int to str (wide / 1000000)) + " ms against " + (int to str (first / 1000000)) + " ms in the way 1.0.87 took")
+      verdict yard other =
+        echo "measure: any way of writing: {other} ns, yardstick {yard} ns, bound {(yard * 13) / 10} ns"
+        | other * 10 <= yard * 13 => echo "any way of writing: ok"
+        | otherwise => echo ("any way of writing: " + (int to str (other / 1000000)) + " ms against " + (int to str (yard / 1000000)) + " ms in the way 1.0.87 took")

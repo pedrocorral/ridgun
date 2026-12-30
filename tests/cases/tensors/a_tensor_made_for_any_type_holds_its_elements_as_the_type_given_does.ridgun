@@ -43,11 +43,11 @@ fn :: size of Tensor[V * n] => Int
 fn :: main => ()
       main =
         n = str len "abc"
-        echo "{tensor to list (up bytes (first of (held (one of (Tensor[U8 * 1] with 5)) n) (Tensor[U8 * 1])))}"
-        echo "{tensor to list (up halves (first of (held (one of (Tensor[U16 * 1] with 300)) n) (Tensor[U16 * 1])))}"
-        echo "{tensor to list (up words (first of (held (one of (Tensor[U32 * 1] with 70000)) n) (Tensor[U32 * 1])))}"
-        echo "{tensor to list (up ints (first of (held (0 - 5) n) (Tensor[Int * 1])))}"
-        echo "{tensor to list (up reals (first of (held 1.5 n) (Tensor[Real * 1])))}"
+        echo "{tensor to list ((first of (held (one of (Tensor[U8 * 1] with 5)) n) (Tensor[U8 * 1])) -> up bytes _)}"
+        echo "{tensor to list ((first of (held (one of (Tensor[U16 * 1] with 300)) n) (Tensor[U16 * 1])) -> up halves _)}"
+        echo "{tensor to list ((first of (held (one of (Tensor[U32 * 1] with 70000)) n) (Tensor[U32 * 1])) -> up words _)}"
+        echo "{((up ints (first of (held (0 - 5) n) (Tensor[Int * 1]))) -> tensor to list _)}"
+        echo "{((up reals (first of (held 1.5 n) (Tensor[Real * 1]))) -> tensor to list _)}"
         texts = first of (held "ab" n) (Tensor[String * 1] with "")
         echo "{size of texts} {texts_(2)}"
         bytes = first of (held (one of (Tensor[U8 * 1] with 5)) n) (Tensor[U8 * 1])

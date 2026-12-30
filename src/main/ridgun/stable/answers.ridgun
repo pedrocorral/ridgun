@@ -23,7 +23,7 @@ fn :: value line read String => Maybe ValueLine
 fn :: value line from String Int (Maybe (Int, Int)) => Maybe ValueLine
       value line from l from (Some (to, gap)) =
         (held value read l (gap + 1)) ->
-          | Some (held, stop) => Some (ValueLine (str slice l (gap + 1) stop) from to held)
+          | Some (held, till) => Some (ValueLine (str slice l (gap + 1) till) from to held)
           | Nothing => Nothing
       value line from _ _ Nothing =  Nothing
 
@@ -33,7 +33,7 @@ fn :: held value read String Int => Maybe (ValueHeld, Int)
       held value read l i =
         | i >= str len l => Nothing
         | stands at l i " = " => (literal read l (i + 3)) ->
-          | Some (x, stop) and stop == str len l => Some (HeldLiteral x, i)
+          | Some (x, till) and till == str len l => Some (HeldLiteral x, i)
           | otherwise => Nothing
         | stands at l i " is code at " => Some (HeldCode (str slice l (i + 12) (str len l)), i)
         | otherwise => held value read l (i + 1)
@@ -49,7 +49,7 @@ fn :: literal read String Int => Maybe (FileLiteral, Int)
         | stands at s i "True" => Some (LitBool True, i + 4)
         | stands at s i "False" => Some (LitBool False, i + 5)
         | otherwise => (signed number read s i) ->
-          | Some (n, stop) => Some (LitInt n, stop)
+          | Some (n, till) => Some (LitInt n, till)
           | Nothing => Nothing
 
 -- A text from its byte `i` to its closing quote; `from` is where the piece being read starts, and `pieces` are
@@ -59,7 +59,7 @@ fn :: text read String Int Int [String] => Maybe (FileLiteral, Int)
         | i >= str len s => Nothing
         | stands at s i "\"" => Some (LitText (str join (list reverse ([str slice s from i] :: pieces)) ""), i + 1)
         | otherwise => (escape read s i) ->
-          | Some (piece, stop) => text read s stop stop ([piece, str slice s from i] :: pieces)
+          | Some (piece, till) => text read s till till ([piece, str slice s from i] :: pieces)
           | Nothing => text read s from (i + 1) pieces
 
 -- The byte an escape at a place stands for.
@@ -71,20 +71,20 @@ fn :: escape read String Int => Maybe (String, Int)
 -- The values of a list from its next one to its closing bracket; `met` are those before it, the last first.
 fn :: literals read String Int [FileLiteral] => Maybe (FileLiteral, Int)
       literals read s i met =  (literal read s i) ->
-        | Some (x, stop) and stands at s stop ", " => literals read s (stop + 2) ([x] :: met)
-        | Some (x, stop) and stands at s stop "]" => Some (LitList (list reverse ([x] :: met)), stop + 1)
+        | Some (x, till) and stands at s till ", " => literals read s (till + 2) ([x] :: met)
+        | Some (x, till) and stands at s till "]" => Some (LitList (list reverse ([x] :: met)), till + 1)
         | otherwise => Nothing
 
 fn :: signed number read String Int => Maybe (Int, Int)
       signed number read s i =
         | stands at s i "-" => (whole number read s (i + 1)) ->
-          | Some (n, stop) => Some (0 - n, stop)
+          | Some (n, till) => Some (0 - n, till)
           | Nothing => Nothing
         | otherwise => whole number read s i
 
 fn :: whole number read String Int => Maybe (Int, Int)
       whole number read s i =  (digits stop s i) ->
-        | stop and stop > i => Some (str to int (str slice s i stop), stop)
+        | end and end > i => Some (str to int (str slice s i end), end)
         | otherwise => Nothing
 
 fn :: digits stop String Int => Int

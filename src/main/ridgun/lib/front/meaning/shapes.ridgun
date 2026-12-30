@@ -31,17 +31,17 @@ import front.meaning.piecing
 -- A call: a constructor of a type with a shape form makes the literal of that tensor (ASSUMPTIONS
 -- A106), any other is a call. No spelling is compared here: the type of the constructor is asked.
 -- A callee of no declaration was said where it was read: the node is in error (01-rules E2).
-fn :: made call Span Callee [NExpr] Env => Out Saying NExpr
-      made call at (CallAmong []) _ _ =  plain (NExpr at 0 NError)
+fn :: made call Span Callee [NExpr Given] Env => Out Saying (NExpr Given)
+      made call at (CallAmong []) _ _ =  plain (fresh node at NError)
       made call at c ops env =  (shaped ctor c (env_rows env)) ->
         | Some t => made literal t ops at
         | Nothing => plain (apply at (Calls c ops) [])
 
 -- What is said of a call that writes the type of a tensor in parentheses, `Tensor(Int, 2)`: the constructor of a type with a
 -- shape, touched (`touching`) by an operand that is no list written.
-fn :: brackets asked Span Bool Callee [NExpr] Env => Maybe Diag
+fn :: brackets asked Span Bool Callee [NExpr Given] Env => Maybe Diag
       brackets asked at True c (o:[]) env =  (shaped ctor c (env_rows env), written shape o) ->
-        | (Some t, Nothing) => Some (error at ErrType at "" (brackets text (slots as text (words of sym (env_rows env) t))))
+        | (Some t, Nothing) => Some (error at ErrType at "" ((slots as text (words of sym (env_rows env) t)) -> brackets text _))
         | otherwise => Nothing
       brackets asked _ _ _ _ _ =  Nothing
 
@@ -60,37 +60,39 @@ fn :: shaped owner SymKind Owner Rows => Maybe Sym
 
 -- The literal of a tensor (FR-COMP-020 point 3): its dimensions and its values, from the list written
 -- after its name (`written shape`); the values in row order are its parts. Any other operand is said.
-fn :: made literal Sym [NExpr] Span => Out Saying NExpr
+fn :: made literal Sym [NExpr Given] Span => Out Saying (NExpr Given)
       made literal t (o:[]) at =  (written shape o) ->
-        | Some (ds, vs) => plain (NExpr at 0 (NTensor (TensorLiteral t ds) vs))
-        | Nothing => says [literal wanted (nx_at o)] (NExpr at 0 NError)
-      made literal _ _ at =  says [ice "reader" at "a constructor of a tensor takes one operand, the list of its values"] (NExpr at 0 NError)
+        | Some (ds, vs) => plain (fresh node at (NTensor (TensorLiteral t ds) vs))
+        | Nothing => says [literal wanted (nx_at o)] (fresh node at NError)
+      made literal _ _ at =  says [ice "reader" at "a constructor of a tensor takes one operand, the list of its values"] (fresh node at NError)
 
 fn :: literal wanted Span => Diag
-      literal wanted at =  error at ErrType at "" "a tensor literal is the list of its values written after its name, `Tensor [1, 2, 3]`; a list value becomes a tensor by `tensor from list` (FR-COMP-020 point 3)"
+      literal wanted at =
+        given = "a tensor literal is the list of its values written after its name, `Tensor [1, 2, 3]`; "
+        error at ErrType at "" (given + "a list value becomes a tensor by `tensor from list` (FR-COMP-020 point 3)")
 
 -- The dimensions and the values of a list written: a level is a dimension while every item of it is
 -- a list written and all have one length; where that stops, the items are the values (`Tensor [[1,
 -- 2], [3]]` is one dimension of two lists).
-fn :: written shape NExpr => Maybe ([Int], [NExpr])
+fn :: written shape (NExpr Given) => Maybe ([Int], [NExpr Given])
       written shape o =  (list items o) ->
         | Some _ => Some (shape levels [o] [])
         | Nothing => Nothing
 
-fn :: list items NExpr => Maybe [NExpr]
+fn :: list items (NExpr Given) => Maybe [NExpr Given]
       list items (NExpr _ _ (NList vs)) =  Some vs
       list items _ =  Nothing
 
-fn :: shape levels [NExpr] [Int] => [Int] [NExpr]
+fn :: shape levels [NExpr Given] [Int] => [Int] [NExpr Given]
       shape levels cells dims =  (same lists cells) ->
         | Some (k, items) => shape levels items ([k] :: dims)
         | Nothing => (list reverse dims, cells)
 
 -- Every cell a list written, all of one length: that length, and their items in order.
-fn :: same lists [NExpr] => Maybe (Int, [NExpr])
+fn :: same lists [NExpr Given] => Maybe (Int, [NExpr Given])
       same lists cells =  list level (cells map (c => list items c)) Nothing []
 
-fn :: list level [Maybe [NExpr]] (Maybe Int) [[NExpr]] => Maybe (Int, [NExpr])
+fn :: list level [Maybe [NExpr Given]] (Maybe Int) [[NExpr Given]] => Maybe (Int, [NExpr Given])
       list level [] (Some k) acc =  Some (k, flat (list reverse acc))
       list level [] Nothing _ =  Nothing
       list level (Nothing:_) _ _ =  Nothing
@@ -118,7 +120,9 @@ fn :: size pattern SExpr Binding => Out Saying Bound
         | SizeNumber n and n == 0 => plain (Bound (NPat (sx_at e) PWild) b)
         | SizeNumber n => plain (Bound (NPat (sx_at e) (PLit (LitInt n))) b)
         | SizeWord w => word pattern b w (sx_at e)
-        | SizeOther => says [error at ErrType (sx_at e) "" "a size of a pattern is a number, `_` or a name (FR-COMP-010 point 1)"] (Bound (NPat (sx_at e) (PError [])) b)
+        | SizeOther =>
+          takes = "a size of a pattern is a number, `_` or a name (FR-COMP-010 point 1)"
+          says [error at ErrType (sx_at e) "" takes] (Bound (NPat (sx_at e) (PError [])) b)
 
 -- Where a run of patterns begins.
 fn :: place of run [SExpr] => Span
@@ -133,7 +137,9 @@ fn :: shape written SExpr => Maybe SShape
 -- A constructor with its patterns; what stands after them is read as more of them, or said.
 fn :: ctor pattern Callee Bounds [SExpr] [SExpr] => Out Saying Bound
       ctor pattern c s [] them =  plain (Bound (NPat (place of run them) (PCtor c (bounds_pats s))) (bounds_by s))
-      ctor pattern c s (x:_) them =  says [error at ErrSyntax (sx_at x) "" "a constructor and its parts end before this: a pattern names each part of a constructor once"] (Bound (NPat (place of run them) (PCtor c (bounds_pats s))) (bounds_by s))
+      ctor pattern c s (x:_) them =
+        ends = "a constructor and its parts end before this: a pattern names each part of a constructor once"
+        says [error at ErrSyntax (sx_at x) "" ends] (Bound (NPat (place of run them) (PCtor c (bounds_pats s))) (bounds_by s))
 
 -- The item at a place of a run; one a reading gives is always there.
 fn :: run item at (KeyMap Int SExpr) Int Span => Out Saying SExpr
@@ -143,7 +149,7 @@ fn :: run item at (KeyMap Int SExpr) Int Span => Out Saying SExpr
 
 -- The call of a name with the operands written; with none and `k` holes open, the name as a value,
 -- as a name written whole in a hole is (`whole of`, design 10 §1).
-fn :: made or whole Span Callee [NExpr] Int Env => Out Saying NExpr
+fn :: made or whole Span Callee [NExpr Given] Int Env => Out Saying (NExpr Given)
       made or whole at c [] k env =
         | k > 0 => whole of at c k env
         | otherwise => made call at c [] env
@@ -155,19 +161,19 @@ fn :: is rest Fill => Bool
 
 -- A name written whole: with no operand, the value of its call; with operands open, the function
 -- as a value (ASSUMPTIONS A87).
-fn :: named value TrieEnd Int Trie Span Env => Out Saying NExpr
+fn :: named value TrieEnd Int Trie Span Env => Out Saying (NExpr Given)
       named value e k t at env =  stage said (declarations of (env_rows env) t (env_scope env) e [IsFn, IsCtor, IsField] at) then (c => whole of at c k env)
 
 -- A name written whole; the constructor of a tensor so written has no list of values, and is said.
-fn :: whole of Span Callee Int Env => Out Saying NExpr
+fn :: whole of Span Callee Int Env => Out Saying (NExpr Given)
       whole of at c k env =  (shaped ctor c (env_rows env)) ->
-        | Some _ => says [literal wanted at] (NExpr at 0 NError)
+        | Some _ => says [literal wanted at] (fresh node at NError)
         | Nothing => plain (whole name at c k)
 
-fn :: whole name Span Callee Int => NExpr
-      whole name at (CallAmong []) _ =  NExpr at 0 NError
-      whole name at c 0 =  NExpr at 0 (NCall c [])
-      whole name at c _ =  NExpr at 0 (NRef c)
+fn :: whole name Span Callee Int => NExpr Given
+      whole name at (CallAmong []) _ =  fresh node at NError
+      whole name at c 0 =  fresh node at (NCall c [])
+      whole name at c _ =  fresh node at (NRef c)
 
 -- The patterns of the sizes, in order; a rank `k` is k patterns of any size at it.
 fn :: size patterns SSizes Binding => Out Saying Bounds
@@ -183,7 +189,7 @@ fn :: rest fill [Fill] => Maybe Int
       rest fill (_:fs) =  rest fill fs
 
 -- The call of c with what it holds and the operands read, and the rest of the row.
-fn :: rest operands Span Callee [NExpr] (Along NExpr) Env => Out Saying Segment
+fn :: rest operands Span Callee [NExpr Given] (Along (NExpr Given)) Env => Out Saying Segment
       rest operands at c fixed (Along ops parts items) env =
         all = fixed :: (list reverse ops)
         made call (spans from at all) c all env give (v => Segment v parts items Value)
@@ -196,19 +202,21 @@ fn :: settings before fault [SSetting] [(Span, ScopeKind, SExpr)] => [(Span, Sco
       settings before fault [] ks =  (list reverse ks, Nothing)
 
 -- A block in the scope of each setting, the first the outermost.
-fn :: scopes around [(Span, ScopeKind, NExpr)] NExpr => NExpr
+fn :: scopes around [(Span, ScopeKind, (NExpr Given))] (NExpr Given) => NExpr Given
       scopes around vs x =  (list reverse vs) fold (inner (at, k, a) => fresh node at (NScope k a inner)) x
 
 -- A name and its operands, read, with `k` holes left open: what the name says, what they say, and the call, whether it heads an
 -- expression or fills a hole. Of the type of a tensor written in parentheses only that is said: what its operands say comes
 -- from the same fault. `touched`: whether the part after the name touches it.
-fn :: called with Span Bool (Out Saying Callee) (Out Saying [NExpr]) Int Env => Out Saying NExpr
-      called with at touched c ops k env =  judged whole (c then (f => ops give (vs => (f, vs)))) (fv => call refused at touched fv env) (fv => made or whole at (first of pair fv) (second of pair fv) k env)
+fn :: called with Span Bool (Out Saying Callee) (Out Saying [NExpr Given]) Int Env => Out Saying (NExpr Given)
+      called with at touched c ops k env =
+        read = c then (f => ops give (vs => (f, vs)))
+        judged whole read (fv => call refused at touched fv env) (fv => made or whole at (first of pair fv) (second of pair fv) k env)
 
 -- What is said of a call and its operands together, and the error that stands for it.
-fn :: call refused Span Bool (Callee, [NExpr]) Env => Maybe (Saying, NExpr)
+fn :: call refused Span Bool (Callee, [NExpr Given]) Env => Maybe (Saying, (NExpr Given))
       call refused at touched (f, vs) env =  (brackets asked at touched f vs env) ->
-        | Some d => Some (Said d, NExpr at 0 NError)
+        | Some d => Some (Said d, fresh node at NError)
         | Nothing => Nothing
 
 -- The fault of a tensor made whose type writes a rank and no sizes.
@@ -228,5 +236,5 @@ fn :: given fills Reading => [Fill]
       given fills r =  (fills r) filter (f => not (is rest f))
 
 -- A name that fills a hole, with its operands: no hole of its own is left open.
-fn :: called whole Span Bool (Out Saying Callee) (Out Saying [NExpr]) Env => Out Saying NExpr
+fn :: called whole Span Bool (Out Saying Callee) (Out Saying [NExpr Given]) Env => Out Saying (NExpr Given)
       called whole at touched c ops env =  called with at touched c ops 0 env

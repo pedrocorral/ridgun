@@ -21,7 +21,7 @@ fn :: check Bool String => Int
 
 -- The statements a function of n parameters and these statements is left with.
 fn :: left by Int [LStmt] => [LStmt]
-      left by n body =  lfn_body (words settled (LFn (Unlaid "small") n 9 MapEmpty MapEmpty body Nothing [] []))
+      left by n body =  lfn_body (words settled (LFn (Unlaid "small") n 9 MapEmpty MapEmpty body Nothing [] Nothing []))
 
 fn :: op at Int WordOp LOperand LOperand => LStmt
       op at k o a b =  Set k (Op o a b)
@@ -61,8 +61,8 @@ fn :: main => ()
         between = [Set 2 (Plain (Imm 0)), Repeat (LLabel 1) ([op at 1 Add s1 s2] :: (round [op at 3 ShiftLeft s1 (Imm 3), op at 2 Add s2 s3]))]
         stays = [Set 2 (Plain (Imm 0)), Repeat (LLabel 1) ([op at 1 Add s1 s2, op at 9 ShiftLeft s1 (Imm 3)] :: (round [op at 2 Add s2 (FromSlot 9)]))]
         e15 = check (left by 2 between == stays) "and stays in the one that changes it"
-        divided = round [op at 3 Quot s0 s1, op at 2 Add s2 s3]
-        e16 = check (left by 3 divided == divided) "a division stays after the test of its divisor"
+        quotient = round [op at 3 Quot s0 s1, op at 2 Add s2 s3]
+        e16 = check (left by 3 quotient == quotient) "a division stays after the test of its divisor"
         masks = [op at 1 BitAnd s0 (Imm 100), op at 2 Quot s1 (Imm 8), op at 3 Rem s1 (Imm 8), Store (LAddr s0 0) s2, Return s3]
         shifts = [op at 1 BitAnd s0 (Imm 100), op at 2 ShiftRightSigned s1 (Imm 3), op at 3 BitAnd s1 (Imm 7), Store (LAddr s0 0) s2, Return s3]
         e17 = check (left by 1 masks == shifts) "a number not below 0 divided by a power of two is shifted, and what is left is its low bits"
@@ -77,7 +77,7 @@ fn :: main => ()
         downwards = [Repeat (LLabel 1) [Store (LAddr s1 0) s0, op at 0 Add s0 (Imm (-1)), If (Cond IsEq s1 (Imm 0)) [Return s1] [], Again (LLabel 1)]]
         e22 = check (left by 2 downwards == downwards) "a parameter only a repeat names is still carried from one round to the next"
         deep = (int range 0 50 []) fold (acc k => [If (Cond IsEq s0 (Imm k)) ([op at (k + 3) Add s0 (Imm k), Store (LAddr s1 0) (FromSlot (k + 3))] :: acc) []]) [Set 2 (Plain one)]
-        crossed = key map pairs (slots crossing 2 (deep :: [Return s2]))
+        crossed = key map pairs (slots crossing 2 (l placed (deep :: [Return s2])))
         e23 = check (list len crossed == 50 and list every crossed (pks => place item pks == [2])) "of 50 choices, each in the one before, only the slot read after them all crosses their ends"
         lowbyte = op at 1 BitAnd s0 (Imm 255)
         e24 = check (left by 1 [lowbyte, SetOr 2 SumOf s1 (Imm 5) [Trap 0], Return s2] == [lowbyte, op at 2 Add s1 (Imm 5), Return s2]) "a sum of two numbers whose ends are known to fit is the operation alone"

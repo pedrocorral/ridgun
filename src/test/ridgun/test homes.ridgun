@@ -31,6 +31,16 @@ import back.lir.renaming
 import back.runtime.entries
 import back.gen.frames
 
+-- What each statement of a body counts, and the place it has, in the order of their places.
+fn :: counts in order [LStmt] => [Int]
+      counts in order ss =  counts told (l placed ss)
+
+fn :: stmts of [Placed] => [LStmt]
+      stmts of ps =  ps map (p => pl_stmt p)
+
+fn :: places in order [LStmt] => [Int]
+      places in order ss =  l folded (l placed ss) [] (acc p => acc :: [pl_at p])
+
 fn :: check Bool String => Int
       check True _ =  0
       check False what =
@@ -39,7 +49,7 @@ fn :: check Bool String => Int
 
 -- A function of n parameters and s slots, no slot an address.
 fn :: small fn Int Int [LStmt] => LFn
-      small fn n s body =  LFn (Unlaid "small") n s MapEmpty MapEmpty body Nothing [] []
+      small fn n s body =  LFn (Unlaid "small") n s MapEmpty MapEmpty body Nothing [] Nothing []
 
 -- Two registers a call changes, the first of which a call that stands aside spares, and one every call keeps; two of Reals.
 fn :: few => [RegFile]
@@ -167,9 +177,9 @@ fn :: main => ()
         out = homed (calls) (few) leaving
         e29 = check ((real home (home of 2 out)) and housing faults (calls) (few) out == []) "a Real a loop adds to keeps its register when the call it crosses is on the way out: {str join (housing faults (calls) (few) out) "; "}"
         e30 = check ((frame moves (lfn_body out)) == 0 and (frame moves (l sites (lfn_body out) (s => straight of s))) <= 1) "it is saved on the way out, and the round moves nothing"
-        e31 = check ((counts told [Repeat (LLabel 1) [If (Cond IsLe s1 (Imm 0)) [Set 1 (Plain s0), Return s1] [Set 1 (Plain s0)], Again (LLabel 1)], Return s0]) == [1, 8, 1, 1, 8, 8, 1]) "the way out of a loop counts as what is outside it, a round eight times more"
+        e31 = check ((counts in order [Repeat (LLabel 1) [If (Cond IsLe s1 (Imm 0)) [Set 1 (Plain s0), Return s1] [Set 1 (Plain s0)], Again (LLabel 1)], Return s0]) == [1, 8, 1, 1, 8, 8, 1]) "the way out of a loop counts as what is outside it, a round eight times more"
         nested = [Block (LLabel 3) [Repeat (LLabel 1) [Repeat (LLabel 2) [If (Cond IsLe s1 (Imm 0)) [Again (LLabel 1)] [], If (Cond IsLe s0 (Imm 0)) [Leave (LLabel 3)] [], Again (LLabel 2)]]], Return s0]
-        e32 = check ((counts told nested) == [1, 1, 8, 64, 8, 64, 1, 64, 1]) "a way out of the inner loop that comes round in the outer one counts as the outer one: {str join ((counts told nested) map (c => int to str c)) " "}"
+        e32 = check ((counts in order nested) == [1, 1, 8, 64, 8, 64, 1, 64, 1]) "a way out of the inner loop that comes round in the outer one counts as the outer one: {str join ((counts in order nested) map (c => int to str c)) " "}"
         e35 = check ((slots renamed [Set 0 (Plain (FromSlot 1)), Return (FromSlot 2)] (SlotsBy (key map put (key map put MapEmpty 1 5) 0 4))) == [Set 4 (Plain (FromSlot 5)), Return (FromSlot 2)]) "a slot goes to its row of the table; one with no row stays"
         e36 = check ((slots renamed [Set 0 (Plain (FromSlot 1)), Return (Imm 3)] (SlotsOn 2)) == [Set 2 (Plain (FromSlot 3)), Return (Imm 3)]) "or every slot so many places on, and a number is no slot"
         -- a count down whose value before, s0, nobody reads once s2 is made; then the same where a way out made after s2 reads s0
@@ -200,7 +210,13 @@ fn :: main => ()
         stale = (small fn 1 2 [Set 1 (Plain s0), CallRt (EntryAt 3) [s0] Nothing, Set 0 (Plain (FromSlot 1)), CallRt (EntryAt 3) [s0] Nothing, Set 0 (Plain (FromSlot 1)), Return s0]) with lfn_homes = [InReg ForWord 7, SavedIn 0]
         e50 = check (housing faults (calls) (few) stale == ["s0 is read from register 7, which does not hold it"]) "what was saved for one call is not given back after the next: {str join (housing faults (calls) (few) stale) "; "}"
         counting = small fn 1 2 [Repeat (LLabel 1) [If (Cond IsLe s0 (Imm 0)) [Return s0] [], Set 1 (Op Sub s0 (Imm 1)), Set 0 (Plain s1), Again (LLabel 1)]]
-        e57 = check ((walk faults (calls) counting) == [] and (weighing faults 3 2) == ["3 statements were met and 2 were weighed"]) "the walk of the spans meets the statements that are weighed, each once, in a round too"
+        e57 = check ((places in order (lfn_body counting)) == [1, 2, 3, 4, 5, 6] and (places in order nested) == [1, 2, 3, 4, 5, 6, 7, 8, 9] and ((l folded (l placed nested) [] (acc p => acc :: [pl_stmt p])) == (l sites nested (s => [s])))) "each statement has one place, before those inside it, in the order the lists of a statement are said in"
+        choice = l placed [If (Cond IsLe s0 (Imm 0)) [Set 1 (Plain (Imm 1))] [Set 1 (Plain s0), Return s1]]
+        e58 = check ((choice map (p => stmts of (yes inside p))) == [[Set 1 (Plain (Imm 1))]] and (choice map (p => stmts of (no inside p))) == [[Set 1 (Plain s0), Return s1]]) "of a choice the yes and the no are each given as what they are"
+        holding = [Aside [Trap 1], Block (LLabel 1) [Trap 2], Repeat (LLabel 1) [Trap 3], SetOr 2 SumOf s0 s1 [Trap 4]]
+        e59 = check (((l placed holding) map (p => stmts of (stmts inside p))) == [[Trap 1], [Trap 2], [Trap 3], [Trap 4]]) "every other statement that holds statements gives its one list"
+        lacking = (l placed [Return s0]) map (p => stmts of (stmts inside p))
+        e60 = check (lacking == [[Fault "list 0 was asked of the statement at place 1 (stage 9), which has 0"]]) "a list a statement does not have is a fault and never no statements"
         joined = moves joined (calls) (few) counting
         e52 = check ((moves left counting) == 1 and (moves left joined) == 0 and (lfn_homes joined) == []) "the moves are joined before any slot has a home"
         placed = slots housed (calls) (few) joined
@@ -210,7 +226,7 @@ fn :: main => ()
         e55 = check ((code reader (ByEncoder OnX64)) == ReadByNone and (code reader (ByEncoder OnArm64)) == ReadByNone and (code reader ByLlvm) == ReadByTool) "the words of an encoder are read by no tool after it"
         given = small fn 1 4 [Set 1 (Plain (Imm 0)), If (Cond IsEq s1 (Imm 0)) [Set 2 (Plain s0)] [Set 2 (Plain (Imm 9))], Return s2]
         e56 = check ((list len (lfn_body (housed (calls) (ByEncoder OnX64) given))) == 1 and (list len (lfn_body (housed (calls) ByLlvm given))) == 3) "for an encoder the words are settled before the homes; for LLVM they are as they were written"
-        report (e57 + e52 + e53 + e54 + e55 + e56 + e50 + e47 + e48 + e49 + e42 + e43 + e44 + e45 + e46 + e37 + e38 + e39 + e40 + e41 + e35 + e36 + e32 + e31 + e30 + e29 + e34 + e33 + e28 + e26 + e27 + e22 + e23 + e24 + e51 + e25 + e19 + e20 + e21 + e17 + e18 + e16 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15)
+        report (e58 + e59 + e60 + e57 + e52 + e53 + e54 + e55 + e56 + e50 + e47 + e48 + e49 + e42 + e43 + e44 + e45 + e46 + e37 + e38 + e39 + e40 + e41 + e35 + e36 + e32 + e31 + e30 + e29 + e34 + e33 + e28 + e26 + e27 + e22 + e23 + e24 + e51 + e25 + e19 + e20 + e21 + e17 + e18 + e16 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15)
 
 -- A choice in a block it leaves at the end of its second way; any other statement as it is.
 fn :: within block LStmt => [LStmt]

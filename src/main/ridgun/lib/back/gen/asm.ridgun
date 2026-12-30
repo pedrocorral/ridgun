@@ -22,7 +22,7 @@ import back.gen.symbols
 type CodeItem T = Emit T | PlaceLabel Int | StartLine
 
 -- What a reference reaches: a label of the function, or a name the link gives an address.
-type CodeRef = RefLabel Int | RefName CodeName | RefLost Int
+type CodeRef = RefLabel Int | RefName CodeName | RefLost Int | RefOver Int Int
 
 -- A reference in the bytes of one instruction: where its field starts, what it reaches, how it is written, the number added.
 type EncRef = er_at: Int, er_to: CodeRef, er_kind: RelKind, er_addend: Int
@@ -88,6 +88,7 @@ fn :: is given here CodeRef => Bool
       is given here c =  c ->
         | RefLabel _ => True
         | RefLost _ => True
+        | RefOver _ _ => True
         | RefName _ => False
 
 -- The field of a reference to a label given how far the label, with the number added, is from the place of the field. One the
@@ -105,14 +106,16 @@ fn :: label away (KeyMap Int Int) EncRef => Maybe Int
           | Nothing => Nothing
         | RefName _ => Nothing
         | RefLost _ => Nothing
+        | RefOver _ _ => Nothing
 
 -- What is said of a reference inside the function that nothing gives, or that its field cannot hold: a label never placed or
 -- too far, a slot with no home.
 fn :: ref lost (KeyMap Int Int) EncRef => [String]
       ref lost placed r =  (er_to r, label away placed r) ->
-        | (RefLabel l, Some v) => (maybe list (field fault (rk_field (er_kind r)) v)) map (why => "the way to label {l} " + (fault wording why) + ": {v}")
+        | (RefLabel l, Some v) => ((field fault (rk_field (er_kind r)) v) -> maybe list _) map (why => "the way to label {l} " + (fault wording why) + ": {v}")
         | (RefLabel l, Nothing) => ["label {l} is referred to and never placed"]
         | (RefLost k, _) => ["an instruction reads or sets s{k}, which has no home"]
+        | (RefOver n b, _) => ["an instruction is given {n}, more than its field of {b} bits holds"]
         | (RefName _, _) => []
 
 fn :: name ref of EncRef => [NameRef]
@@ -120,3 +123,4 @@ fn :: name ref of EncRef => [NameRef]
         | RefName n => [NameRef (er_at r) n (er_kind r) (er_addend r)]
         | RefLabel _ => []
         | RefLost _ => []
+        | RefOver _ _ => []

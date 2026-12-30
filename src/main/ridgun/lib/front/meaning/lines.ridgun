@@ -51,7 +51,9 @@ fn :: line name ParLine => Out Saying SExpr
       line name q =  (par_to q) ->
         | ParNamed w => plain w
         | ParPlace e => plain e
-        | ParNone => says [no par name (sx_at (par_value q))] (SExpr (sx_at (par_value q)) (SWord wildcard word))
+        | ParNone =>
+          at = sx_at (par_value q)
+          says [no par name at] (SExpr at (SWord wildcard word))
 
 -- The patterns of the lines in their order: those read for the named lines, and a local at its
 -- place for a line that writes an element.
@@ -67,8 +69,10 @@ fn :: line pat ParLine => NPat
       line pat q =  NPat (sx_at (par_value q)) (PBind (Local (place key (sx_at (par_value q)))))
 
 -- The same local, read.
-fn :: line var ParLine => NExpr
-      line var q =  NExpr (sx_at (par_value q)) 0 (NVar (Local (place key (sx_at (par_value q)))))
+fn :: line var ParLine => NExpr Given
+      line var q =
+        at = sx_at (par_value q)
+        fresh node at (NVar (Local (place key at)))
 
 -- The place or the name a line of `||` gives its value to.
 fn :: line target ParLine => SExpr
@@ -88,7 +92,9 @@ fn :: places unnumbered SExpr => [Diag]
       places unnumbered e =  ((written indices e) filter (i => (digits written (unwrapped i)) == Nothing)) map (i => unnumbered at (sx_at i))
 
 fn :: unnumbered at Span => Diag
-      unnumbered at at =  error at ErrSyntax at "" "the place of a parallel write is written with numbers: each line of `||` writes an element no other line writes, which the numbers show"
+      unnumbered at at =
+        place = "the place of a parallel write is written with numbers: "
+        error at ErrSyntax at "" (place + "each line of `||` writes an element no other line writes, which the numbers show")
 
 -- The places after the tensor, as written: `t[i, j]` and `t_(i, j)`.
 fn :: written indices SExpr => [SExpr]
@@ -100,7 +106,9 @@ fn :: written indices SExpr => [SExpr]
 fn :: twice written [SExpr] (KeyMap String ()) => [Diag]
       twice written [] _ =  []
       twice written (e:es) seen =  (element written e) ->
-        | Some k and text map has seen k => [error at ErrSyntax (sx_at e) "" "two lines of this `||` write the element {k}: each line writes an element no other line writes"] :: (twice written es seen)
+        | Some k and text map has seen k =>
+          two = "two lines of this `||` write the element {k}: each line writes an element no other line writes"
+          [error at ErrSyntax (sx_at e) "" two] :: (twice written es seen)
         | Some k => twice written es (text map put seen k ())
         | Nothing => twice written es seen
 
@@ -121,12 +129,12 @@ fn :: element told String [Int] => String
 fn :: no par name Span => Diag
       no par name at =  error at ErrSyntax at "" "a line of `||` is a value and the name it binds: `e -> name`"
 
--- `ss`: the statements after these lines, which read what each names.
-fn :: par line parts SExpr [SExpr] Env => Out Saying ParLine
-      par line parts l ss env =  (statement form l (env_marks env)) ->
-        | EndsInPipe before ps _ => plain (par line split l before (par target ps ss env))
-        | Binds _ _ => plain (ParLine l ParNone)
-        | Gives _ => plain (ParLine l ParNone)
+-- `served`: whether the lines serve code that reads what each names; else they give the tuple of their values.
+fn :: par line parts SExpr Bool Env => ParLine
+      par line parts l served env =  (statement form l (env_marks env)) ->
+        | EndsInPipe before ps _ => par line split l before (par target ps served env)
+        | Binds _ _ => ParLine l ParNone
+        | Gives _ => ParLine l ParNone
 
 -- A line whose pipe goes to a name or a place has the value before that pipe; one whose pipe goes on
 -- into a call names nothing, and its value is the whole line.
@@ -139,16 +147,22 @@ fn :: par line split SExpr SExpr ParTarget => ParLine
 -- What a line's pipe goes to: an element of a tensor, a name, or nothing a line binds. The word at the
 -- end of a line whose value is read after it names that value, a name of the scope too (FR-COMP-014
 -- point 3); in lines that give the tuple of their values it is a call where the scope says so.
-fn :: par target [RowPiece] [SExpr] Env => ParTarget
-      par target ((Run (e:[])):[]) ss env =
+fn :: par target [RowPiece] Bool Env => ParTarget
+      par target ((Run (e:[])):[]) served env =
         | place written e => ParPlace e
-        | (list len ss) > 0 and (is bare word (word item (named whole e) (env_locals env))) => ParNamed e
+        | served and bare names alone e (env_locals env) => ParNamed e
         | otherwise => (pipe form [Run [e]] (env_locals env) (env_trie env)) ->
           | Bind w => ParNamed w
           | Into => ParNone
           | Drop => ParNone
           | Alternatives _ => ParNone
       par target _ _ _ =  ParNone
+
+-- Whether what stands after a pipe is a word, or words with commas between.
+fn :: bare names alone SExpr Locals => Bool
+      bare names alone e ls =  (tuple written e) ->
+        | Some (x:xs) => list every ([x] :: xs) (y => is bare word (word item (named whole y) ls))
+        | otherwise => is bare word (word item (named whole e) ls)
 
 fn :: is bare word (Maybe Item) => Bool
       is bare word (Some (Bare _ _)) =  True
@@ -162,9 +176,63 @@ fn :: par lines in [SExpr] Span => Maybe ([SExpr], [SExpr])
         | ([], ls) => Some (ls, [])
         | (front, ls) => Some (ls, [items row front at])
 
--- Whether the lines give the tuple of their values: none names its value, and nothing is written after them.
-fn :: gives tuple [ParLine] [SExpr] => Bool
-      gives tuple pls ss =  ss == [] and list every pls (q => binds nothing q)
+-- Whether the lines, with nothing after them, give the tuple of their values: none names its value or writes an element.
+fn :: gives tuple [ParLine] => Bool
+      gives tuple pls =  list every pls (q => binds nothing q)
+
+-- The statements of a block with no `||` line, or its lines and the statements they serve, none where nothing is below them.
+type BlockRead = OnlyStatements [SExpr] | LinesServe [ParLine] [SExpr]
+
+-- The statements of a block with the `||` lines taken out, and those lines, which serve the whole block wherever they stand
+-- (FR-COMP-003). Where a line writes an element, the write stays in its place, after the statements before it: the value alone is
+-- a line. A last group that gives the tuple of its values is the value of the block, and stays.
+fn :: block apart [SExpr] Env => BlockRead
+      block apart ss env =
+        before, last = value apart ss env
+        pls = flat (before map (x => served of statement x env))
+        plains = (flat (before map (x => left of statement x env))) :: last
+        (pls) ->
+          | [] => OnlyStatements ss
+          | otherwise => LinesServe pls plains
+
+-- The statements of a block before a last group of lines that gives the tuple of its values, and that group; all of them where none does.
+fn :: value apart [SExpr] Env => [SExpr] [SExpr]
+      value apart ss env =  (list reverse ss) ->
+        | (s:before) and tuple of lines s env => (list reverse before, [s])
+        | otherwise => (ss, [])
+
+fn :: tuple of lines SExpr Env => Bool
+      tuple of lines s env =  (par written s) ->
+        | Some ls => gives tuple (ls map (l => par line parts l False env))
+        | Nothing => False
+
+-- Lines with nothing after them, which give the tuple of their values; none where one names a value, which no code reads.
+fn :: valued lines [SExpr] Env => Maybe [ParLine]
+      valued lines ls env =
+        pls = ls map (l => par line parts l False env)
+        | gives tuple pls => Some pls
+        | otherwise => Nothing
+
+-- The lines a statement is, which serve what is read after them.
+fn :: serving lines SExpr Env => Maybe [ParLine]
+      serving lines s env =  (par written s) ->
+        | Some ls => Some (ls map (l => par line parts l True env))
+        | Nothing => Nothing
+
+fn :: served of statement SExpr Env => [ParLine]
+      served of statement s env =  flat (maybe list (serving lines s env))
+
+-- The lines of `||` a statement is, alone or as the one item of a row.
+fn :: par written SExpr => Maybe [SExpr]
+      par written e =  par lines of (unwrapped e)
+
+-- A statement as it stays in its place: of a group of lines, those that write an element.
+fn :: left of statement SExpr Env => [SExpr]
+      left of statement s env =  (par written s) ->
+        | Some ls => (ls filter (l => is placed (par line parts l True env))) ->
+          | [] => []
+          | writes => [SExpr (sx_at s) (SPar writes)]
+        | Nothing => [s]
 
 -- The lines that name their value; the others write an element.
 fn :: named lines [ParLine] => [ParLine]

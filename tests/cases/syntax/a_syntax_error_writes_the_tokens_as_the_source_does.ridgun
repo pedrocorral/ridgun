@@ -2,13 +2,16 @@
 -- aspect: errors
 -- case: a syntax error shows the tokens it stopped at as the source writes them: `||` and `*`, not `?` (up to 1.1.34 38 of the 54 tokens were written `?`)
 -- source: FINDINGS E32
--- expect-build-error: main.ridgun:9:9 in function 'f': a line gives a value that nothing uses, and does nothing else (it prints, writes, sends and changes nothing): use the value (`echo`, a
+-- expect-build-error: main.ridgun:10:9: the '(' is not closed: '||' comes before its ')' (FR-COMP-041 point 10)
+-- expect-build-error: main.ridgun:14:13: an operand is missing before '*'
 
 fn :: f Int => Int
       f n =
-        | n > 0 => n + 1
-        | otherwise => n
-        || n * 2 -> k
+        (n || 2)
+
+fn :: g Int => Int
+      g n =
+        n + * 2
 
 fn :: main => ()
-      main =  echo (f 3)
+      main =  echo (f 3) (g 3)
