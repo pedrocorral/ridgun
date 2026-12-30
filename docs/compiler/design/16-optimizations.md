@@ -133,6 +133,33 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
   any other value takes it apart there, once. So a join that must keep the value whole is no
   member, nothing it gives counts as built for the next, and no round of the pass writes again
   what the round before wrote. A row of joins costs one walk (01 A8; FR-COMP-047 point 11).
+  **On the table of the statements (01 A4) it is two rules**, each about one join and what
+  touches it, in place of the three walks and the two forms (`AsWays`, `AsTagged`) of the pass
+  (the executor's form, 2026-12-30, with the design session's changes; not built):
+  1. *A parameter taken apart.* It leaves its join, and its number and its slots come in its
+     place, when no read of it takes it whole and some jump gives it a value built in view. A
+     read is not whole when it reads a part, chooses by constructor, or gives it to a parameter
+     that nothing takes whole. How many take it whole is a count kept with the parameter; one
+     that comes to 0 puts due those that give to it. A join goes only forward, so the counts
+     give the same set as the two steps above. What it is given on to, and a slot that may be
+     empty and is given to it, are taken apart with it.
+     The number that stands for a constructor is told by the type alone, never by which joins
+     were met: so a parameter taken apart later hands its number on to one taken apart before.
+  2. *A jump whose choice is known.* Where the code of a join begins with a choice on a
+     parameter of its own, and what a jump gives answers it (a literal, a constructor in view,
+     a fact of the path to the jump), the jump goes to that arm. The arms that are more than a
+     last statement are made joins first, each with the parameters it reads. It holds for a
+     number, a truth value and a text as for a constructor.
+  A join whose code is one jump is that jump at each place that goes to it. A value not built in
+  view that several jumps give is taken apart in one join they all go to, so the code does not
+  grow with the jumps. An arm that takes a parameter whole and also reads its parts gets the
+  value and reads them from it: where one jump reaches that arm the value is in view and the
+  read is no load; where several do it is one load of a value that is made in any case.
+  A choice whose every way is the same code is asked when nothing else is due, once, for all the
+  choices of the function from the innermost out, by the number of a code (`numbered fn`): what
+  is joined puts due what follows it. Not when the first statement of an arm changes: two arms
+  made equal by a change deep inside would stay two, and which are found would rest on which
+  statement changed last.
   The mark of a `||` value rests on this (06, *A join is written once*): a bind known on some
   ways at one join and asked after another that computes nothing of it is the common case.
   How it is known to hold: after stage 8, a function whose text makes no optional holds no
