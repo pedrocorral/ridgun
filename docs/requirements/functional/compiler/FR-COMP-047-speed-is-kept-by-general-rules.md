@@ -87,6 +87,12 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
       fact, never the whole group at each round. One way does it for every such computation of
       the compiler (point 10). Its cost is written beside it: each function is read again at most
       as many times as a fact it reads can change.
+    - **The names of a program are held once.** No file holds a copy of the names of the modules
+      it sees: one index of the names of the program is built once, and each file holds only
+      which modules it sees and at which tier (its own, imported, exported to it, built-in). A
+      name is found by one search of that index, keeping the declarations the file sees, the
+      nearest tier first (ADR-0031 rule 1). Building costs in proportion to the program; a search
+      in proportion to the name and its candidates, never to the number of modules seen.
     **One exception, the time of an outside tool.** Where the code is made by LLVM, this point
     holds for the stages of the compiler up to what it hands to LLVM, and what it hands is
     proportional to the program. The time LLVM then takes on one function is LLVM's: it grows
@@ -99,6 +105,11 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
 13. **Memory is kept like time.** The bytes that a value takes (a text, a list, a tuple, a record,
     for each size) and the peak memory of every measured program are not above what the installed
     compiler gives. A program that ends leaves no block.
+    - **Opening a function never makes the stack deeper.** A function opened in the one place that
+      calls it (16 R23) is opened when that worsens neither the time, nor the code, nor the stack:
+      where the room of the function opened would grow the room that each level takes of a
+      function that calls itself and goes on after the call, the call stays. The size of the room
+      of each is the datum that decides it.
 14. **Work on tensors repeated by a function costs one loop, however it is written.** A function
     that calls itself after work on the elements of tensors pays, each round, the work on the
     elements and nothing else: no call, no tuple of results, no tensor opened again, no block
@@ -107,6 +118,11 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
       stop is written (a guard, an earlier clause, an alternative), new names or writes in place.
     - No number ends it silently: not a count of tensors in one expression, not a count of
       statements, not a count of element types.
+    - **A function is made fast when what it holds is final.** Its rounds are bounded and turned
+      only once every call it makes has been opened into it, as far as any call will be; a call
+      opened afterwards never finds a round already closed. The work goes from the inside out:
+      the function called first, then the one that calls it. No round stays slow for the place
+      its function holds in the order of the steps.
     - When a round pays more, the reason is one the program has: its own call is not its last
       act; it calls a function that cannot be opened or is not known; it reads at other places
       the tensor it replaces. `ridgunc steps` says it for every function that calls itself, with
@@ -286,6 +302,40 @@ join or a result of several values, are the design's choice (design 07 and 16, "
 review does not report the absence of a loop in M as a fault of the design.
 
 ## History
+- 2026-12-30, point 14, a function made fast when what it holds is final. The fixed line of
+  stage 8 (16 §2) bounded and turned the rounds of a function, and opened calls into it later: a
+  round that the second opening made was not bounded and took no turn, and the design wrote it
+  as one of its limits. The owner asked: "porque se escribe codigo optimizado si no se sabe que
+  va haber dentro?", and said: "Esto SI es un tema de diseño de algoritmo." The rule is the
+  owner's; the owner approved it ("he aprobado la D") and the design carries it out (16 §2,
+  commit f218b523: its four limits go, and row L6 of 17 with them). Why: code made fast before
+  its content is known is either thrown away or kept slow; built on the final content it is
+  built once. Not chosen: the limits as written (a function stayed slow for the order of the
+  passes, a limit no program has: against "no number ends it silently" and point 9); one more
+  round of bounds and turns after the second opening (the first proposal of the requirements
+  session: it mends the rounds one opening makes and leaves the same limit for the next one,
+  and does the work twice; a patch).
+- 2026-12-30, point 13, opening and the stack. 16 R23 opened a function called from one place
+  "whatever its size". In a function that calls itself and goes on after the call, each level then
+  took the room of the function opened, even on the levels where it does not run: a deep
+  recursion that ran ran out of stack. The design already asks it elsewhere (07: "the stack is
+  never deeper than it was"). Chosen: the opening is decided by its measure, the stack in it, as
+  any opening should be: an optimization never makes a program that runs fail. Not chosen:
+  - R23 as it was: it breaks programs that run.
+  - Room for a part of a function taken only while that part runs, in the three back ends. It is
+    more general (it also spares the stack of code written by hand), but it is not taken for its
+    design and its risk: new machinery in three back ends, two instructions at each entry of a
+    branch, and LLVM optimises worse a function whose room changes inside it. Against the
+    choice taken it would save only the call to the function opened, less than 1 % of its time,
+    and no memory. Whoever reopens it must answer the design and the risk, not the 1 %.
+  The owner: "Escojo la 1".
+- 2026-12-30, point 11, the names held once. The design said two things: each file builds its
+  own tries of the templates of every module it sees (04, 3c), and the templates are one value
+  beside the scopes, not a copy in each (the next sentence). Read the first way, a module seen by
+  200 files is copied 200 times: the time and memory of stage 3 grow as files times names. Not
+  chosen: one index for each module and a list of them for each file, which copies nothing but
+  makes each search walk every module a file sees, long along chains of `export`. The owner:
+  "Ok, acepto tu solución".
 - 2026-12-30, point 11, fixed points. The design gave every pass a cost in proportion to the
   program except its fixed points, which had none; the marks of stage 6 were written as "repeat
   until nothing changes" over a whole group of functions that call each other. On a ring of n
@@ -307,7 +357,11 @@ review does not report the absence of a loop in M as a fault of the design.
   of the one with none, data past what `wasm32` can address: "De acuerdo con la solución 2".
 - 2026-12-30, point 9, when the build stops. The owner: "el compilador solo se para si encuentra
   una incongruencia del lenguaje". So no limit of the compiler, of an optimization or of the
-  machine is a diagnostic that stops a build; it leaves the optimization out and says so.
+  machine is a diagnostic that stops a build; it leaves the optimization out and says so. Why: a
+  program that keeps the rules of the language is right, and a limit of the compiler is the
+  compiler's to bear, never the programmer's; there is always the general code to fall back on.
+  Not chosen: a limit that stops with a diagnostic naming it (01 A5 as it was, and C++, Rust and
+  Haskell for their own limits), which refuses right programs.
 - 2026-12-30, point 6, copies up to the limit, then calls. The design said that a program asking
   for more copies than the machine holds ends by the limit of memory or of time of the machine,
   with no diagnostic of its own (measured: a row of 12 functions, each handing the next two

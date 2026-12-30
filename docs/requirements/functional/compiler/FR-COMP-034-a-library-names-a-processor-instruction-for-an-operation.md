@@ -4,7 +4,7 @@ title: A library names a processor instruction for an operation on tensors
 status: approved
 priority: should
 created: 2026-11-21
-updated: 2026-12-13
+updated: 2026-12-30
 depends_on:
   - FR-COMP-031
 related:
@@ -54,8 +54,10 @@ written in quotes: `on x64`, `cpu aesenc`. The older form `cpu op ::` does not b
    without a portable definition. `ridgunc check` stops on the same errors with the same messages:
    it does not pass a program the build refuses.
 10. **The elements of a group.** A group has elements of 8, 16, 32 or 64 bits (`U8`, `U16`, `U32`,
-    `U64`), 64 elements at most. A group of 64-bit elements is a tensor of `Int`: its elements are
-    the 64-bit words. The portable definition and the variants take the same groups.
+    `U64`), as many as the program gives. How many are held in registers is the compiler's,
+    computed from the target; a larger group is held as a tensor, as a group of 64-bit elements
+    is a tensor of `Int` whose elements are the 64-bit words. The portable definition and the
+    variants take the same groups.
 11. **Group code.** The body of an operation is made of:
     - the element-wise operators `+ - * mulhi clmul clmulhi and or xor shl shr rotl rotr`, for
       every width of element;
@@ -67,8 +69,9 @@ written in quotes: `on x64`, `cpu aesenc`. The older form `cpu op ::` does not b
     `group pick` and `group as` are functions of the language too: outside an operation they give
     the same groups.
 12. **A group written with its numbers.** `group u8 [..]`, `group u16 [..]`, `group u32 [..]`,
-    `group u64 [..]`: 1 to 64 numbers written in the source. A number wider than the element is
-    cut to it. In an operation it is a constant, with no tensor behind it (the start state of a
+    `group u64 [..]`: one element or more, each a number written in the source or any other value
+    of a number type. A number wider than the element is cut to it, when the program is built or
+    when it runs. In an operation it is a constant, with no tensor behind it (the start state of a
     hash). In ordinary code it is a tensor with those elements. An operation may have no
     parameters.
 13. **Over the rows of a table.** A function that repeats an operation over the rows of a table
@@ -153,7 +156,8 @@ arch :: aes round Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
    11, what the operator gives on single numbers, as vector code and on WebAssembly.
 10. **AC-10 (a group written with its numbers)**: an operation without parameters gives the start
     state of SHA-256 from two such groups. The same expression in ordinary code gives a tensor
-    with the same elements. A name in the list stops the build.
+    with the same elements. A name in the list builds: its value is cut to the element when the
+    program runs.
 11. **AC-11 (rows of a flat tensor)**: a loop over rows reads and writes a tensor of one dimension
     with the same result as a table of two, in no more time, on every target. A tensor that is
     not whole rows stops the program.
@@ -248,3 +252,7 @@ the compiler does not follow it yet.
 - 2026-12-13: restated as behaviour (ADR-0048). Point 2 no longer speaks of a table of the
   compiler and of the names the code generator has. The rule of 1.0.81 in the second "Facts
   checked" section is said without the name of the function that held it.
+- 2026-12-30, points 10 and 12, AC-10: no number of elements of a group, and no element that is a
+  value and not a number written in the source, stops the build. The 64 elements at most and the
+  name in the list that stopped the build were limits of the compiler written as rules
+  (FR-COMP-047 point 9). The owner: "Pues que lo escriba y BIEN escrito".
