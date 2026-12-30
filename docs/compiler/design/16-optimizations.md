@@ -93,6 +93,12 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
   when the type has a `mut` field: a write tells the two apart (FR-COMP-037), so it is a new value.
 - A list written before a list written before `xs` is one list written before `xs`.
 - A `Let` whose variable nobody reads and whose right side cannot act is removed.
+- A block that only gives its parameter back is no block: a jump to it is the return of what the
+  jump hands it, and a call of a function of the program or of a function value whose value that
+  return gives, with nothing between, is a call in tail position. It is asked of every such block
+  after any identity, since an identity can take away the work that stood after a call (06,
+  "A tail position is known by the continuation"; FR-COMP-047 point 1; said 2026-12-30 by the
+  design session, not built in 1.1.70.1).
 
 **R7. `specialise`: a function given a known function gets a copy for it.** A call that gives a
 function known at the call (a declared function, or a closure built in view) to a slot of the

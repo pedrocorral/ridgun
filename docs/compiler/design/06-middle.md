@@ -25,19 +25,24 @@ lambdas are first written with simpler forms, is in `13-compose-middle.md`.
 - `Let p e rest`: a simple pattern binds; any other is `Match [e] [p => rest]`.
 - A tail position is known by the continuation: the same function lowers a body in tail position
   (`Ret`, `TailCall`) and elsewhere. There is no second copy "for tail".
-  It is known there and by nothing after (FR-COMP-047 point 1; decided 2026-12-30 by the design
+  It is known there when M is made (FR-COMP-047 point 1; decided 2026-12-30 by the design
   session; not built in 1.1.70.1). The arms of a match in tail position are each in tail position:
   such a match makes no block where its arms meet, and each arm ends in its own `Ret` or
   `TailCall`. A value bound to a name that is then the value of the body (`f x -> r`, then `r`) is
   that value in tail position: a call written with a pipe and a name is the call written alone. A
   pass that opens a call in tail position puts the ends of the callee in its place as they are; a
   pass that opens a call elsewhere makes plain calls of the callee's tail calls, since work
-  follows them. So in M no call of a function of the program or of a function value is followed,
-  with nothing between but jumps, by the `Ret` of its own value. The verifier of M refuses that
-  shape after lowering and after every pass: the pass that loses a tail call is named where it
-  loses it, and no program finds it by its stack. Not chosen: an identity of R6 (16) that finds
-  the shape and writes a tail call again; the fact would have two makers, and between them the
-  form would hold what FR-COMP-047 says it cannot hold.
+  follows them. And work that followed a call can go away in stage 8: in
+  `r = (n -> | 0 => acc | otherwise => f (n - 1) (acc + 1))` then `r + 0`, the block where the
+  options meet holds an addition when it is lowered, and an identity takes it away. What is left
+  is a block that only gives its parameter back. That is an identity of R6 (16), asked of every
+  such block after any identity: it is no block, its jumps are the return, and a call whose value
+  that return gives is a `TailCall`. So in M no call of a function of the program or of a function
+  value is followed, with nothing between but jumps, by the `Ret` of its own value. The verifier
+  of M refuses that shape after lowering and after every pass: the pass that leaves a call so is
+  named where it leaves it, and no program finds it by its stack. (The same day this paragraph
+  first refused the identity of R6, on the ground that the position is known when M is made; the
+  case above, found by the executor, shows a position that comes to be only in stage 8.)
 
 ### Matches to decision trees (`match`)
 The method is Maranget's "Compiling pattern matching to good decision trees" (2008), with the matrix
