@@ -110,6 +110,29 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
   after any identity, since an identity can take away the work that stood after a call (06,
   "A tail position is known by the continuation"; FR-COMP-047 point 1; said 2026-12-30 by the
   design session, not built in 1.1.70.1).
+- A value given to a join and only taken apart after it is not made (FR-COMP-047 point 5;
+  `joins parted`): the join is given what tells the value from the others of its type and the
+  parts its code reads, in place of the value. **Through any number of joins** (decided
+  2026-12-30 by the design session, on the executor's reading of the pass: as built, a join
+  whose every jump only passes on the parameter of another join is left whole, and so is the
+  one before it, and the block is made; not built in 1.1.70.2). The parameters taken apart are
+  one set of the function, found in two steps, each of which ends:
+  1. the largest set of parameters of joins of which the code of the join does nothing but
+     take the parameter apart (a choice on it, a read of a part) or give it to a parameter of
+     the set. Begun with every parameter; one given whole to anything else (a call, a value
+     that is made, the return, a parameter outside the set) leaves it, until none does;
+  2. of those, the parameters a value built in view reaches: given by a jump, or given on by a
+     parameter of the set that one reaches. A parameter no built value reaches stays whole:
+     to take it apart would read parts on paths that never ask for them.
+  A jump that gives a parameter of the set a value built in view gives the atoms it was built
+  with; one that gives it a parameter of the set gives what that one stands for; one that gives
+  any other value takes it apart there, once. So a join that must keep the value whole is no
+  member, nothing it gives counts as built for the next, and no round of the pass writes again
+  what the round before wrote. A row of joins costs one walk (01 A8; FR-COMP-047 point 11).
+  The mark of a `||` value rests on this (06, *A join is written once*): a bind known on some
+  ways at one join and asked after another that computes nothing of it is the common case.
+  How it is known to hold: after stage 8, a function whose text makes no optional holds no
+  `Make` of one, over cases with such a bind through one join, two and a round.
 
 **R7. `specialise`: a function given a known function gets a copy for it.** A call that gives a
 function known at the call (a declared function, or a closure built in view) to a slot of the
