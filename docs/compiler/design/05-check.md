@@ -497,6 +497,14 @@ each list of types** its variables take, and the call is chosen in the copy.
 - **Cost.** As many copies as lists of types reach each function along the calls, each proportional
   to its function, in stage 5 and in every stage after it (FR-COMP-047 point 11 counts copies so,
   as for the known functions of point 6).
+  A function that is copied or asks a copy is solved twice: its solution is found again when the
+  copies are made and serves all of them, so that the solutions of the whole program never stand
+  at one time. The question of the endless chain reads, for a new copy, the copies of the same
+  function above it and no other: what stands above a copy is kept by function, so a chain of n
+  functions that each ask the next costs n and not n times n.
+  A size in the type of a copy is compared as the types are. Whether a size can be one the
+  program does not write, worked out from the sizes of the copy that asked, is not read yet; if
+  it can, sizes that grow have no equal pair and the question needs the order of the numbers.
 - *The first place of this step, the same day, was the last of stage 6*, so that what stage 6
   found served every copy by the number of the node and a fault was said once. It asked for a
   callee that waits in T (`Chosen | Waits`), an unknown in T, the facts of stage 6 joined over
