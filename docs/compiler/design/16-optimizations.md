@@ -2067,7 +2067,12 @@ and the choice on it is its arm (R6). The copies are the optimisation; the mark 
   along the jumps of the function, which are its copies (as many as reach it, not two to the
   number of binds); the size of the code each copy repeats, joins inside it with theirs; and
   the work of the cheapest path that passes a use that asks. One walk of the function gathers
-  them, a set for each join (01 A8). The unit is the one `weighing` counts in (R15).
+  them, a set for each join (01 A8). The unit is the step, the one `weighing` counts in (R15) and
+  the stretches too (R18). The pass is on M and asks the work of a path of statements, so it
+  reads the steps of each right side where the stretches read them (`rhs work`); `weighing`
+  gives the steps of a whole function of T and is not asked here. A right side whose steps
+  that function does not know is the call of unknown work of rule 1. (Made exact 2026-12-30 on
+  the executor's reading: this said only "the one `weighing` counts in".)
 - **Rule 1, the cost.** The copies are written when the tests of the marks on the cheapest path
   that asks one are more than 5 in 100 of the work of that path. A call whose work the build
   does not know counts as large: a path with one asks for no copy.
