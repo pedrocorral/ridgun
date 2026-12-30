@@ -89,6 +89,12 @@ A constraint is stored in `waiting` under the `Meta`s it needs, and tried again 
   - none fits with the variables fixed, and one at least would fit for some types of the variables:
     the call **waits for the copies** (below). It is no fault of the function;
   - none would fit for any type: a `Diag` now, listing the candidates and the types found.
+  The rule is one for every candidate, a declaration of the sources or a row of the registry of
+  operators, and no clause tells them apart: a program may add `op :: Vec + Vec` to the rows of
+  `+`, so they stand mixed in any case. So `fn :: add T T => T` with `add a b = a + b`, refused
+  before this decision, waits and is chosen in each copy; the copy for a type no row of `+` takes
+  is the `Diag`, at the call that asked for it (the executor's reading, 2026-12-30; the design
+  session's ruling: law 4, and the requirement speaks of functions and operators alike).
 - `HasField node fields record result` — when the record type is known, the field of that type.
 - `Member node have want` — the directed rule of ADR-0039. When `want` is a union and `have` is one of
   its members (through nested unions too): write `Inject member` on the node. When they are the same
@@ -439,6 +445,20 @@ each list of types** its variables take, and the call is chosen in the copy.
 - **The data.** In T the callee of a call is chosen, or waits with the candidates left:
   `Chosen Sym [Type] | Waits [Sym]` (03 §6). A copy is known by the function and the list of
   types: asked twice, it is made once.
+- **What a call that waits gives.** An unknown, as any call. It is told at once when one type
+  over the variables of the function is what every candidate left gives (for `suma Int Int =>
+  Int` and `suma Real Real => Real` on `T`: `T`; for two that give `String`: `String`). Where
+  more than one such type fits (one candidate `Int => Int` on `T`: `Int` or `T`, the same type
+  in every copy that builds) or none does (`norm Int => Int` and `norm Vec => Real` on `T`),
+  nothing is told by the call: the unknown is told by what reads it, or it waits for the copy,
+  and with it every constraint that holds it. Those constraints are kept with the function, by
+  the list of who waits for what that the solving keeps (*The solution*), and each copy runs
+  them as stage 5 runs any, after its types are put in. So a node of T has a type, or an
+  unknown that waits for the copies, in such a function alone and between the same two steps
+  as `Waits`.
+  No program is refused for it: `to text (norm x)` builds, each copy with its own `to text`
+  (FR-COMP-047 point 9: no right program is refused for want of code). A type the function
+  writes and a copy does not give is a `Diag` in that copy, with the chain.
 - **The step.** From the functions that need no copy, each call of one that does asks for its copy
   with the types of the call. The copy is the function with its variables replaced by those types;
   each call that waited is tried again as `Choose` tries it, with the same function: one candidate
@@ -459,11 +479,26 @@ each list of types** its variables take, and the call is chosen in the copy.
   with a call that waits and no caller gets no code.
 - **What stage 6 found serves the copies.** A copy has the tree of its function, node for node:
   only types and callees differ. So the facts of stage 6 (the place of each `||` line, the marks,
-  the cover) are read by the number of the node for every copy, and a fault of the function is
-  said once, of the function. That is why this step is the last of stage 6 and not the first.
+  the cover) are read by the number of the node for every copy. That is why this step is the last
+  of stage 6 and not the first.
+- **A check is asked where what it reads is known.** A check of stage 6 that reads the tree is
+  asked once, of the function, and its fault is said once. A check that reads the callee of a
+  node or the type of an operand (two whole tensors added with no subscripts, a value with no
+  text given to `echo`, a value with a field that changes given to another thread) is asked
+  where that is written: at once for a node that is chosen, and in each copy for a node whose
+  callee or type waited, with the chain of calls in its message. No other node is asked again:
+  a node that did not wait is judged as in any function for any type, so that a call that waits
+  never changes what the lines beside it are told.
+  At a node that waits the facts by number are those of all its candidates joined. What is
+  joined places and orders, and holds for every copy; nothing joined stops a build: a fault
+  that rests on what one candidate does is asked in the copy that chooses it.
 - **Cost.** As many copies as lists of types reach each function along the calls, each proportional
   to its function (FR-COMP-047 point 11 counts copies so, as for the known functions of point 6).
-- Not chosen: the choice when the program runs, by a table or by a test of the value (the
+- Not chosen: a `Diag` where no type over the variables says what a call that waits gives (the
+  executor's first reading: it refuses a program the language allows, for want of the code that
+  types it in the copy); the constant type taken at the end where two fit (not needed: the
+  unknown waits for the copy); a clause for the rows of the registry of operators;
+  the choice when the program runs, by a table or by a test of the value (the
   requirement forbids it); a copy of every function for any type for each type (code for nothing:
   such a function with no call that waits runs on any value as it does now); the copies in stage 8
   beside those by kind (16 R17), on M (a call no declaration fits must be a `Diag` with its place,

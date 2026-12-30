@@ -191,7 +191,10 @@ The shape of N with `ty: Type` on every node and pattern, and these differences:
   in a function written for any type may wait for the copies of that function, with the candidates
   left: the callee in T is `Chosen Sym [Type] | Waits [Sym]`. `Waits` exists only between stage 5
   and the last step of stage 6 (05, *Copies by type*); what stage 7 receives has none, and the
-  verifier of T refuses one there.
+  verifier of T refuses one there. In such a function, and between the same two steps, the type
+  of a node may be an unknown that waits for the copies, where no type over the variables of the
+  function says what a call that waits gives; the verifier refuses that too in what stage 7
+  receives.
 - Conversions the types asked for are nodes: `Inject Sym e` (a member into its union), `Spread e`
   (a tuple given to a function of several parameters), `Drop e` (a value where `()` is wanted),
   `Each loop` (an element-wise expression: its index space and its scalar body, 06).
