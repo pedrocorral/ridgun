@@ -45,13 +45,14 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
 6. **A function given a known function calls it directly.** This holds for every function with a
    function parameter, the user's own as well as `map`, `filter` and `fold`, and for a lambda that
    captures values: what it captured is passed beside the other arguments.
-   - The copies this asks for are counted before any is made, in one walk of the graph of calls.
-     Each function gets one copy for each different known function that reaches it, at any depth.
-     Functions that each hand the next new lambdas holding what they got ask for twice as many
-     copies at each level. When the copies do not fit in the memory of the machine, the build
-     stops with a diagnostic that names the function and the chain of calls that asks for them.
-     It never ends by the limit of memory or of time of the machine with no word of its own
-     (point 9). Below that, every copy is made: no other size bounds them.
+   - Each function gets one copy for each different known function that reaches it, at any
+     depth. Functions that each hand the next new lambdas holding what they got ask for twice as
+     many copies at each level. The copies are made up to the limit of the memory of the machine;
+     each is counted before it is made. Past that limit no more copies are made and the build
+     goes on: the calls left take the function as a value and call it through it, the only way
+     left. The build never stops for this, and never ends by the limit of memory or of time of
+     the machine. `ridgunc steps` says which functions were left without their copies (point 9:
+     never in silence). Below that limit, every copy is made: no other size bounds them.
 7. **Every parameter that the callee does not keep is borrowed.** Not only parameters that every
    clause matches with a pattern. No list of functions is excluded by hand; point 1 and the rule
    that finds who keeps what are enough.
@@ -61,6 +62,11 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
 9. **No size at which a guarantee stops.** No guarantee ends silently at a number of parameters, of
    locals or of arguments. A size may change how many registers are used; it does not change whether
    a call is a jump, whether a value is copied, or whether a count is touched.
+   - **The build stops only for a fault of the program against the language.** A limit of the
+     compiler, of an optimization or of the machine never stops it: what does not fit is left
+     out, `ridgunc steps` says so, and the build goes on with the general code (point 6 is one
+     case). A fault of the compiler itself (an internal error) is a fault to repair, never a
+     rule that stops a program.
 10. **One way.** Each guarantee is obtained in one place. There is no second copy of a rule for
     tail position, for borrowed parameters or for one back end; a back end that lacks a guarantee is
     not a target (point 1).
@@ -271,17 +277,24 @@ join or a result of several values, are the design's choice (design 07 and 16, "
 review does not report the absence of a loop in M as a fault of the design.
 
 ## History
-- 2026-12-30, point 6, copies counted first. The design said that a program asking for more
-  copies than the machine holds ends by the limit of memory or of time of the machine, with no
-  diagnostic of its own (measured: a row of 12 functions, each handing the next two lambdas that
-  hold what it got, asked for 1 170 copies; a row of 16 did not end in 60 s). No program met so
-  far asks for it. The owner: "Vale, estamos previniendo antes que curando"; "estamos aplicando
-  una solución a un problema teórico que nunca hemos enfrentado". Not chosen: a bound by the cache
-  of instructions, proposed by the requirements session and withdrawn by it the same day. The
-  copies of one function for different functions run at different places of a program, not
-  together, so they do not compete for that cache; the bound would have taken the direct call
-  from `map` in a large program with many lambdas. A fixed number of levels stays not chosen
-  (point 9, as the design says).
+- 2026-12-30, point 9, when the build stops. The owner: "el compilador solo se para si encuentra
+  una incongruencia del lenguaje". So no limit of the compiler, of an optimization or of the
+  machine is a diagnostic that stops a build; it leaves the optimization out and says so.
+- 2026-12-30, point 6, copies up to the limit, then calls. The design said that a program asking
+  for more copies than the machine holds ends by the limit of memory or of time of the machine,
+  with no diagnostic of its own (measured: a row of 12 functions, each handing the next two
+  lambdas that hold what it got, asked for 1 170 copies; a row of 16 did not end in 60 s). No
+  program met so far asks for it. The owner: "intenta duplicar hasta el límite, y a partir de ahí
+  no se para y da un error, detiene las copias y sigue compilando sin copias, llamando a funciones
+  porque es la única vía". Earlier the same day this point said that the build stops there with a
+  diagnostic (commit f4ebf10a). That was the requirements session's proposal, written as the
+  owner's by mistake; the owner did not decide it. Each copy is counted before it is made, round
+  by round: a function value handed back by a call, or held in a pair or a record, comes into
+  view only when that call is opened (a fact of the code from the design session). Not chosen: a
+  stop with a diagnostic (above); a bound by the cache of instructions (proposed by the
+  requirements session and withdrawn the same day: the copies of one function for different
+  functions run at different places, so they do not compete for that cache); a fixed number of
+  levels (point 9, as the design says).
 - 2026-12-30, point 17, a mark where ways meet. The old rule (no test, nothing kept) wrote the
   code after a place where ways meet once for each set of values the ways computed. Each value
   computed on one way and read again later doubled that code: 3 such values gave 8 copies, 20
