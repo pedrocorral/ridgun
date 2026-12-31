@@ -2255,6 +2255,9 @@ and the choice on it is its arm (R6). The copies are the optimisation; the mark 
   the target and stands in its row (07), with the size of a statement of M on it, measured
   over the compiler itself and written with its date. A target whose cache is not known has
   a prudent one in its row: half of the smallest known.
+  A join refused by this rule alone is said: `ridgunc steps` has a line for each function with
+  such joins, with how many and the size (01 A5). A join refused by rule 1 is not said, as
+  nothing that pays was left out. (Seen by the executor, 2026-12-31: the limit was silent.)
 - **One form, whatever is copied.** A join whose copies are refused is not a second kind of
   code: it is the code of the lowering, right by itself, and the copies change no value. No
   flag asks for them or refuses them, and the same program gives the same bytes.

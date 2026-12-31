@@ -141,8 +141,8 @@ optimise                                       fold over m passes: each pass mak
    │  └─ groups read                           each function: groups in
    │     └─ groups in                          choose on rows taken L: simplify function
    └─ passes ended                             line: forms sent back L → group code laned → joins for ways → guarded program L → fused program L → reached program L → owned program
-      ├─ joins for ways                        choose on copy room L: none, the program; some, each function: copies settled   (16, R27)
-      │  └─ copies settled                     choose on written for ways L: a function, body settled; none, the function as it was
+      ├─ joins for ways                        choose on copy room L: none, the program; some, line: written for ways L → each function: copies settled (on ways of fn L) → ways kept L   (16, R27)
+      │  └─ copies settled                     choose on the function as written: a function, body settled; none, the function as it was
       └─ owned program                         line: lists owned L → modes of L, by rooms asked → each function: reads alone L → calls lent L → program taking L → modes of L, by rooms of L → each function: counted function L → known owners → modes told L (with lists named L)
          ├─ rooms asked                        line: rooms of L · rooms owned L
          └─ known owners                       line: owners L → each function: blocks chosen (then program again)
@@ -254,7 +254,9 @@ encloses the code of what follows it.
 | `answered` (`identities`) | a kind of question, a type | whether the question has one answer for every value of the type | — |
 | `has loops`, `fresh loops`, `joined loops`, `once loops`, `laned fn` (`loops`) | a function | whether it repeats; a loop whose one output is a tensor made for it making that tensor itself (16 R16); two loops in a row over one space as one, when each read or write of a tensor the other writes is at the element in hand (FR-COMP-031 points 6, 7, 16); each value of a loop made once; a loop over a group of 1 to 64 elements as operations on lanes (FR-COMP-034 points 10, 11) | joins loops over two spaces; changes the order in which elements are written |
 | `copy room` (`forways`) | the program, the target | what the copies of the code of joins are decided with (the most a function may grow, what stands around each join, the functions that repeat), or nothing for a program no join of which takes a mark | changes the program |
-| `written for ways` (`forways`) | that room, the program, a function | the function with the code of its joins that take the mark of a `||` line written once for each way, where that pays and fits (16 R27), or nothing when no join of it is | writes a copy that does not fit |
+| `written for ways` (`forways`) | that room, the program | the functions with the code of their joins that take the mark of a `||` line written once for each way, where that pays and fits (16 R27), by number; and, for each function with joins whose copies pay and do not fit, how many | writes a copy that does not fit; leaves a join out for want of room and does not count it |
+| `ways of fn` (`forways`) | what `written for ways` gave, the program, a function | that function as written for its ways, or nothing when it stays as it was | — |
+| `ways kept` (`forways`) | the program, what `written for ways` gave | the program with the count of the joins left for want of room, by function, which `ridgunc steps` prints (01 A5) | changes a function |
 | `room given` (`specialising`) | the program, the memory the build was given | the program with that memory and the count of its own statements, which the sum of the copies begins at (16 R7) | — |
 | `guarded program`, `forms sent back`, `unmet put` (`loops`) | the program | a write at the elements of a tensor made apart and then copied where the loop reads another place of it (16 R6, R10, R13); a copy made for forms whose round is still a round sent back to the function it was made from; a function put under its name when the program has none | — |
 | `bounded rounds` (`bounding`) | the program | it with the looks at the clock and the bounds its rounds share taken out of them | changes how often a bound is asked beyond what the rule of 16 gives |
