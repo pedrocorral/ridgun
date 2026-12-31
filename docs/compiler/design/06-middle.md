@@ -217,8 +217,8 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
   *What this does not repair, said so that it is no silent limit*: k counted values read in the
   innermost of d choices and nowhere after are let go on each of the d ways out, d × k
   statements of M. It is so of plain names today, and the cells neither make it nor mend it
-  (the executor's reading, 2026-12-31). It is a row of its own with its shape of growth; its
-  form is owed by the design session.
+  (the executor's reading, 2026-12-31). It is the row FINDINGS E1265, with its shape of
+  growth (`held_nested`); its form is owed by the design session.
   **Each name in the set has the level of its read** (the design session, 2026-12-31, on the
   executor's reading that `counts` asks it: a way may not give up a part of a value that the
   code of a join around it reads). The level of a point is how many joins stand around it: the
