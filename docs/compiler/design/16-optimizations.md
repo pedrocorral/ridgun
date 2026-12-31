@@ -903,7 +903,8 @@ watched it as long, it sets the word of the asking. What follows:
      - **So a look is said once.** (The executor's form after that measure, 2026-12-31. By its
        measure, median of nine, groups of 5, 15, 30 and 70 µs: on 2 processors at most 1.05 times
        plain lines; on 4 and 16 0.94, 0.62, 0.48 and 0.41 at most, beside 1.1.70.1. On 8 the two
-       largest are not settled: one median of 30 µs stood at 3.2 and is measured again.) Who comes to look at groups says it in one word all threads read, asks for the barrier
+       largest stood once at 3.2 and 0.58; in two later runs that did not come back, and the last gave
+       0.46 and 0.39. No cause was found, so it stays open.) Who comes to look at groups says it in one word all threads read, asks for the barrier
        once, and stays among those that look until it parks or takes a turn. While that word is above
        0 every thread has a fence of its own between what it writes and what it reads, and takes its
        lock before it leaves a room. One that begins beside another whose barrier has been asked for
@@ -915,6 +916,11 @@ watched it as long, it sets the word of the asking. What follows:
        back every look whose worker is at work; that worker, when it is back, finds it gone and begins
        one anew, with its barrier. Not chosen: the look ended at each take (a barrier a take, measured
        above); a clock read at each group (it costs what a light group costs).
+     - **A look takes only what lay there when it began to watch.** (The executor's, 2026-12-31.) The
+       groups of a thread are numbered, so it is a bound on the number. Else the watcher sees a long
+       line that lasts and takes from the light groups inside it. Where nothing older is left to take
+       it asks that thread no more in this look, and says that it looks no more. By its measure light
+       groups beside a long line then take 1.01 to 1.04 times what they take alone.
      - "Nothing of this thread can begin" is a fact kept in its record, with the number of its last
        group, so nobody looks there again until a new group comes or a line of a room it rests on ends.
      - After a take nothing is asked with a barrier. The take knows, from what it read under the lock,
@@ -950,8 +956,12 @@ watched it as long, it sets the word of the asking. What follows:
   and a look late when only light groups ran before it, and 50 µs and a look late when none did
   after the first call. *What must hold, and is to be tried*: the same steps in `||` lines and in
   plain lines, of work the compiler cannot weigh, within 1.05 times of each other on 1, 2 and 16
-  processors (FR-COMP-047 AC-16), and groups worth 5, 15, 30 and 70 µs too, on 4, 8 and 16; two lines of 20 ms in 22, alone and after a second of light
-  groups; a line that takes a helper's place while it is being taken, many times over (each line
+  processors, and groups worth 5, 15, 30 and 70 µs too, on 4, 8 and 16. That holds from about 100 ns
+  a group on. Below it the fixed cost of FR-COMP-047 point 15 is what is seen: two lines worth 28.5 ns
+  took 32.8 (the executor's measure, 2026-12-31). It is bounded by a count, which has no noise: of a group
+  of two lines that read two words, nobody coming, 125 instructions more than of the plain lines (122
+  as built that day; 186 before the way was opened where it stands). Also: two lines of 20 ms in 22,
+  alone and after a second of light groups; a line that takes a helper's place while it is being taken, many times over (each line
   done once); no more than one worker awake for a program whose groups never last.
   *What is lent and counted.* A helper may count a value it was lent up and down for itself, while
   the thread does the same. That is right as the runtime counts today: from the moment a second
@@ -2182,7 +2192,8 @@ statements.
   the shapes of growth already ask of each stage. A stage that grows faster on the longer
   functions this makes is the fault, and gets its row; the rule is not bounded to hide it.
   LLVM's time on a long function is the exception FR-COMP-047 point 11 names.
-- **It moves first.** (The executor's finding, 2026-12-31.) Such a function is moved before the
+- **It moves first.** (The executor's finding, 2026-12-31.) Such a function is moved before values
+  are unmade across a cycle (R6), whose copies would give it a second call, and before the
   small functions of a cycle are opened (R22), and what is left with one call by that opening is
   moved after it. In the other order the opening of a small function that calls it gives it a
   second call: it is then reached from two places, stays a call, and makes its value each round.
