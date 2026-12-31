@@ -184,6 +184,22 @@ Its limits, said so that they are not silent: it follows a slot over the whole f
 path by path; a read of lanes is not asked; and a word read by a shifted index that a later step
 turns into an element read is made after the loops are taken out, so it is not seen.
 
+### The cache of instructions and the size of a statement
+Two facts of the row of a target that stage 8 reads (16 R27, rule 2) and no other stage does, as
+they stand in the tree of 1.1.70.3 (2026-12-31):
+
+| Target | Cache of instructions, bytes | A statement of M, bytes |
+|---|---|---|
+| `x86_64-linux` | 32 768 | 13 |
+| `x86_64-elf` | 32 768 | 20 |
+| `arm64-linux` | 16 384, prudent | 20, taken from the encoder of x86-64 |
+| `wasm32` | 16 384, prudent | 16 |
+
+A cache nobody can know (wasm32 runs on any processor) or that nobody has read has the prudent
+number: half of the smallest known. The size of a statement is a mean over the compiler itself, so
+it is measured again when a back end changes what it writes. Neither changes what a program gives:
+they decide only which joins are written for each way.
+
 ### A reference further than its field: the program is written again with far references
 (Decided 2026-12-31 by the design session on FINDINGS E1232, by reasoning; built nowhere.) A
 reference of a native program (a call, a jump to another function, an address of data) is a

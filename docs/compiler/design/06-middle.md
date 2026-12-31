@@ -468,10 +468,8 @@ type MLoop = space: [MAtom]                    -- the size of each index
   as statements of M inside a loop (the counts of stage 8 are over variables of a function, and
   an element is none: a second home for the count of an element, which stage 9 already has);
   a tensor made apart as an empty block filled before the loop (two forms of one tensor, and a
-  place that is neither set nor not). *Owed, a rule of 16 and not this one*: where the tensor
-  read has one holder and is read for the last time, its elements are taken and not copied, no
-  count changes, and its block is freed with its parts kept, as a block of a constructor whose
-  parts are taken is (R21).
+  place that is neither set nor not). Where the tensor read has one holder and is read for the
+  last time, its elements are taken and not copied: 16 R28.
 - **An index the result lacks is folded.** The place of `out` names the indices of the space it
   uses. An index of the space that the place lacks is folded by a `ReduceOp`: the element of
   `out` starts at the value that leaves the operation as it is (0 for a sum), and each place of
@@ -574,12 +572,30 @@ type MLoop = space: [MAtom]                    -- the size of each index
     reading of middle/opt/turns, 2026-12-30): a turn is written out for its rows, one
     statement a row for each read, write, counter and operation on words of the round, and one
     position a lane for each pick, so a turn costs g times what a row costs. g is a number the
-    program writes, and every g builds and runs, 3 and 5 as well as 8 and 16. *Owed, the row
-    FINDINGS E1242, open in 1.1.70.3, with the growth to be measured at two sizes of g*: a turn past
-    the bound written over its rows by loops, so that what the build writes does not grow
-    with g. *Not chosen*: a variant not run when its turn passes the bound (it changes what
-    present programs do, for a bound that is about registers); the second form now (a second
-    form of every kind of statement of a turn, for a g no processor has).
+    program writes, and every g builds and runs, 3 and 5 as well as 8 and 16. *Not chosen*: a
+    variant not run when its turn passes the bound (it changes what present programs do, for a
+    bound that is about registers).
+  - **A turn past the bound is rounds of one row around its operations** (decided 2026-12-31 by
+    the design session on FINDINGS E1242, by reasoning; built nowhere). A turn whose g rows are
+    past the bound in registers is cut at each operation it gives g rows to. What stands before,
+    between and after them is, each, a round of its own from row 0 to row g, and its body is the
+    statements of one row, those the round of one row a turn (`RowOf`) already has. So:
+    - a value of a row that is read past a cut has a tensor of g times its lanes: the round
+      that makes it writes it at its row, the one that reads it reads it there, and an operation
+      is given the whole tensor and gives one. A value that is the same in every row, and a
+      number that moves, cross no cut: the round has the first, and works out the second from
+      the row it is at;
+    - those tensors are made once, before the turns, and written again at each turn (`Into`, with
+      its guard: an operation that kept the one it was given has it, and the turn makes another);
+    - the order is that of a turn today: a statement that can stop does so row after row, before
+      any operation that follows it. What may be cut is what may be a turn, and the entry asks
+      the same;
+    - the build writes one row, two or more rounds and one call for each operation, whatever g is.
+    There is no second form of any statement: a round of one row is code there is. Its case: the
+    same program with `by` 256 and 1 024 gives the same answers as the portable definition, and the
+    statements written are the same number for both.
+    *Not chosen*: each statement of a turn written as a `Loop` over rows and lanes (a second form
+    of every kind of statement).
   *Not chosen*: 64 kept as a rule of the language with its reason unsaid; a second way to hold
   a large group; a variant with no form left out in silence for the portable definition (a
   misspelt width would build and run slower with no word).

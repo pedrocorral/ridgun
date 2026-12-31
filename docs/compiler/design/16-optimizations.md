@@ -2324,6 +2324,34 @@ and the choice on it is its arm (R6). The copies are the optimisation; the mark 
   top of a program do neither: the rule is cost and room, not a number); the decision in the
   lowering (it does not know what is opened into what, nor what repeats).
 
+**R28. The elements of a tensor at its last use are taken by the loop that reads them.** (Decided
+2026-12-31 by the design session, by reasoning; built nowhere.) A tensor of values holds one holder
+of each element (06, *Elements of any kind*). So a loop that only moves them, as a table of texts
+with its axes in another order, gained a holder for each element, and lost one for each when the
+tensor it read was let go just after: two changes a value for nothing.
+- **Which.** A tensor of a kind with holders that is let go just after the loop, that the loop
+  reads by one read and names nowhere else, where the place of that read is every index of the
+  space once and each alone, in any order. So each element is read exactly once. A diagonal, a part
+  and an element read twice are not this and are copied as before. It is asked where the block
+  of a tensor at its last use is given to an output (`Renew`), by the same walk, and a tensor
+  whose block an output takes is not taken here: that output has its own rule.
+- **The datum.** The read says how it has its elements: *lent*, as today, or *taken*, with the
+  holders of the tensor known to be one or asked (`Holders`, as `Renew` has them). A read that
+  takes gives its value with a holder. Each output that stores the value needs one: the first has
+  that of the read, each other gains one, and a value no output stores is let go.
+- **Asked once.** Whether the tensor has one holder, and is the whole of its data with nobody else
+  on it, is asked before the loop, and the answer is a word the loop reads (R21): where it is not,
+  the read gains the holder, so one code serves both. After the loop the tensor is let go, and
+  when it was whole its elements are not walked.
+- **The verifier.** A loop that takes a tensor ends its variable, as one that renews it does. It
+  refuses a read that takes where an index is missing, written twice, or not alone.
+- *Its tests*: a table of texts with its axes changed, with one holder and with two; the blocks
+  alive at the end are none in both, and with one holder no count of a text changes in the loop;
+  the diagonal of the same table, which copies.
+- *What it gains* is not measured. *Not chosen*: any set of places shown by reasoning to be read
+  once (nothing but whole axes is known to need it); a runtime routine for the axes changed (a
+  second way to move elements).
+
 ## 2. Where stage 8 changes
 From 1.1.70.3 the line of stage 8 is data (13, `m passes`): `optimise` is the fold over its rows, and
 `open calls` and `opened program` below are no functions any more, their steps being rows of that list.
