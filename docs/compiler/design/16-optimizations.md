@@ -2233,9 +2233,18 @@ and the choice on it is its arm (R6). The copies are the optimisation; the mark 
   gives the steps of a whole function of T and is not asked here. A right side whose steps
   that function does not know is the call of unknown work of rule 1. (Made exact 2026-12-30 on
   the executor's reading: this said only "the one `weighing` counts in".)
-- **Rule 1, the cost.** The copies are written when the tests of the marks on the cheapest path
-  that asks one are more than 5 in 100 of the work of that path. A call whose work the build
-  does not know counts as large: a path with one asks for no copy.
+- **Rule 1, the cost.** The copies are written when what the marks cost on the cheapest path
+  that asks one is more than 5 in 100 of the work of that path. What a mark costs is all it
+  adds to the path: each test of it, and each word a jump gives to hand it on, with the word
+  given in the place of a value that was not computed. A jump is one step and one more for each
+  word it gives, whatever the word is, so the path and the part of the marks are counted in one
+  unit. A mark kept in a cell (06, *Cells*) costs its writes and its reads there. A call whose
+  work the build does not know counts as large: a path with one asks for no copy.
+  (Corrected 2026-12-31. The owner's rule is "the marks cost more than 5 %"; this text of the
+  design session said "the tests of the marks", which is a part of it, and 1.1.70.3 was first
+  written so: a mark handed on by d joins cost nothing in the count. The executor saw it when
+  the owner reminded them of the limit. A word given may cost nothing in the end, when it is in
+  its register already: the count is then on the side of writing copies, which rule 2 bounds.)
 - **Rule 3, a repetition.** In a function on a cycle of the calls of the program, by itself or
   through others, and in any code that runs inside a repetition (the body of a round or of a
   loop, a function given to one), the copies are written also under 5 in 100.
