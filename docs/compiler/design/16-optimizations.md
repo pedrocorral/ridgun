@@ -880,7 +880,12 @@ watched it as long, it sets the word of the asking. What follows:
        and read that it is on the list: tried in every order, lost, whoever asks for a barrier later.)
      - A take has the two barriers of the table, under the lock of the one thread it takes from, and is
        counted at work before the second. One for both would write the cut into a room whose thread
-       has left it (the first model shows it).
+       has left it (the first model shows it). The executor writes it with one, asked for with no lock
+       held (its form, 2026-12-31): who comes raises the word of the thread, is counted, asks for the
+       barrier, and only then takes the lock and cuts; the thread of the group, when that word is not
+       0, has a fence between the line it begins and the end it reads, and takes its lock before it
+       leaves the room; who comes has a fence between the end it writes and the `first` it reads. By
+       its word, tried in every order with one helper and with two.
      - After a take nothing is asked with a barrier. The take knows, from what it read under the lock,
        whether a line that may begin is left there; of the other threads the plain word of their
        groups is enough. A yes too many costs one wake for each take.
@@ -1327,7 +1332,12 @@ to itself has none). It gives no count for a round, a function given, what goes 
 a list or a tensor, nor for what may wait. The lines of a layer that have a count, and together
 are within one stretch (R18; `stretch steps`, whose one home is `common/builtins`, beside `row steps`: it is a number in the unit that counts in, and stages 7 and 8 both read it), are computed where
 they stand, one after the other; every other line of the layer is offered. A line with no count
-is always offered. Before this rule every group of two lines was offered however little it did:
+is offered when another without a count can run beside it; alone it is computed where it stands.
+Every kind of declaration a call may name has its answer in `weighing`: a field called (`am m`) is a
+part read. (In the executor's build of 2026-12-31 it had none. In dryfire written
+with `||` lines 68 lines of 204 read a field: each was offered, and its value counted. On one
+processor the program took 1.56 times the instructions of its plain form; with those 68 lines
+written plainly, 1.007.) Before this rule every group of two lines was offered however little it did:
 the case of AC-16 took 4 times the form written by hand, against a bound of 1.05.
 `range offered` is the row of the registry that hands a function to a thread (03 §2): the check of safety
 between threads reads that flag (12).
