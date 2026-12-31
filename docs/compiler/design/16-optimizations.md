@@ -812,7 +812,8 @@ watched it as long, it sets the word of the asking. What follows:
      newest range of its record. Before line q it writes `first = q + 1` and reads `end`: below
      it, the line is its own. At the end it takes the range off its record and reads whether
      somebody looks at that range. These are writes followed by a read of a word of the other
-     side, so each needs a barrier between, and the barrier is the helper's: it writes its word,
+     side, so each needs a barrier between, and the barrier is the helper's (its cost is in 4): it
+     writes its word,
      asks the system for a barrier on every thread of the process (`membarrier`, private and
      expedited), and then reads the word of the thread. Of two that meet one sees the other, as
      above, and goes to the lock. On a system without that call the thread has its locked
@@ -858,11 +859,40 @@ watched it as long, it sets the word of the asking. What follows:
      that changes what it is counted as (it begins to wait, it found work, it watches no more, it
      looks no more) and then reads the offers has a barrier on every thread between the two. Without
      it each may miss the other: the group is on offer, nobody is called, and it runs on one thread to
-     its end, with the right result, so that no test of answers sees it. The place is one, where the
-     offers are read (`rg_places_on_offer`), and only when the list of threads with offers is not
-     empty: a thread goes on that list by a locked step, so a program with no group pays nothing at
-     a wait. (Found 2026-12-31 by the design session in the executor's tree, where one of the
-     ways had it; tried in every order by a model of the four ways: lost in all without, in none with.)
+     its end, with the right result, so that no test of answers sees it. It is asked for only when the
+     list of threads with offers is not empty: a thread goes on that list by a locked step, so a
+     program with no group pays nothing at a wait. (Found 2026-12-31 by the design session in the
+     executor's tree, where one of the ways had it; tried in every order by a model of the four ways:
+     lost in all without, in none with.)
+     **A barrier is not free for who comes, and no list is held over one.** The first text said that
+     the barrier is the helper's and stopped there. The system serves the barriers of one process
+     one at a time: measured on the machine of the project, 1.4 µs with one thread asking, 12 with
+     seven, 21 with fifteen. In the executor's build of 2026-12-31 every worker that looked asked for
+     them with the lock of the list held, so all stood in one row, with them the worker that had taken
+     a line and not begun it. A group worth 6 to 70 µs then took up to 15 times what its lines take in
+     turn, on 4 processors and more, and up to 30 times what 1.1.70.1 takes; on 1 and 2 processors,
+     and below 2 µs, nothing showed. (That the row is the cause is read in the code and fits the
+     profile; the share of each barrier was not measured.) So:
+     - Nobody asks for a barrier while it holds the lock of a list. A worker that looks puts the
+       first thread of the list behind the others and takes none off. A thread leaves the list by its
+       own hand, under its lock, with nothing on offer: when it begins to wait and when it ends. (A
+       worker that takes another thread off may do so just as that thread has offered by a plain write
+       and read that it is on the list: tried in every order, lost, whoever asks for a barrier later.)
+     - A take has the two barriers of the table, under the lock of the one thread it takes from, and is
+       counted at work before the second. One for both would write the cut into a room whose thread
+       has left it (the first model shows it).
+     - After a take nothing is asked with a barrier. The take knows, from what it read under the lock,
+       whether a line that may begin is left there; of the other threads the plain word of their
+       groups is enough. A yes too many costs one wake for each take.
+     - Who begins to wait or parks asks for one barrier with no lock held, and then looks into the
+       groups of each thread exactly, one thread at a time, with the lock of the list given back. A
+       plain word is not enough here: while one heavy line runs with nothing left to begin, every
+       wait of the program would wake a worker.
+     - A worker that looks and finds the lock of a thread held goes to the next thread.
+     - A thread that waits for a line reads its state with no lock, and takes the lock when it has
+       changed or before it sleeps.
+     The first, and the two barriers and the count of the second, are tried in every order; the rest is
+     by reasoning. None is built or measured (2026-12-31).
   5. **A line that may wait** has no path of its own. It is in the same room, offered and taken as
      any other. Another line may have to end for it to end, and that one is always in view: what a
      thread has not begun is on offer, in its own range or in the part it took. Who comes for it is
@@ -884,7 +914,7 @@ watched it as long, it sets the word of the asking. What follows:
   and a look late when only light groups ran before it, and 50 µs and a look late when none did
   after the first call. *What must hold, and is to be tried*: the same steps in `||` lines and in
   plain lines, of work the compiler cannot weigh, within 1.05 times of each other on 1, 2 and 16
-  processors (FR-COMP-047 AC-16); two lines of 20 ms in 22, alone and after a second of light
+  processors (FR-COMP-047 AC-16), and groups worth 5, 15, 30 and 70 µs too, on 4, 8 and 16; two lines of 20 ms in 22, alone and after a second of light
   groups; a line that takes a helper's place while it is being taken, many times over (each line
   done once); no more than one worker awake for a program whose groups never last.
   *What is lent and counted.* A helper may count a value it was lent up and down for itself, while
