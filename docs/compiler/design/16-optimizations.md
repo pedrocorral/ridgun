@@ -838,7 +838,9 @@ watched it as long, it sets the word of the asking. What follows:
      group waits for ever. A second
      model has the lines that read lines of their group (6), a part taken that is a range of its
      taker, in view in its turn, and a thread that waits at the end of its range and helps others
-     meanwhile: 3 and 4 lines with one helper, 3 with two, right in every order. Neither model has
+     meanwhile: 3 and 4 lines with one helper, 3 with two, right in every order. A third has
+     the sleep of a thread that waits for a line and the bell of the one that ends it: it always goes on,
+     and stands still when the barrier, the fence before the last look, or that look is left out. None has
      a line that may wait (5), nor two groups one inside another. On ARM64, whose writes may pass
      one another, they say nothing: there each write another thread rests on is one that releases,
      and each read of it one that acquires.
@@ -851,6 +853,16 @@ watched it as long, it sets the word of the asking. What follows:
      and none lasted, it sleeps again twice as long, from 50 µs to 1 ms at most; when it saw
      none, or took one, the length begins again, and one that saw none parks as any other and
      clears the word. It clears the word too when it is called for a turn.
+     **Who reads what is on offer asks for the barrier first.** A group is offered by plain writes,
+     and its thread then reads whether a processor is free and whether somebody watches. So a thread
+     that changes what it is counted as (it begins to wait, it found work, it watches no more, it
+     looks no more) and then reads the offers has a barrier on every thread between the two. Without
+     it each may miss the other: the group is on offer, nobody is called, and it runs on one thread to
+     its end, with the right result, so that no test of answers sees it. The place is one, where the
+     offers are read (`rg_places_on_offer`), and only when the list of threads with offers is not
+     empty: a thread goes on that list by a locked step, so a program with no group pays nothing at
+     a wait. (Found 2026-12-31 by the design session in the executor's tree, where one of the
+     ways had it; tried in every order by a model of the four ways: lost in all without, in none with.)
   5. **A line that may wait** has no path of its own. It is in the same room, offered and taken as
      any other. Another line may have to end for it to end, and that one is always in view: what a
      thread has not begun is on offer, in its own range or in the part it took. Who comes for it is
@@ -2360,13 +2372,15 @@ and the choice on it is its arm (R6). The copies are the optimisation; the mark 
   lowering (it does not know what is opened into what, nor what repeats).
 
 **R28. The elements of a tensor at its last use are taken by the loop that reads them.** (Decided
-2026-12-31 by the design session, by reasoning; built nowhere.) A tensor of values holds one holder
+2026-12-31 by the design session, by reasoning; written in the executor's tree of 1.1.70.3, read, not
+measured.) A tensor of values holds one holder
 of each element (06, *Elements of any kind*). So a loop that only moves them, as a table of texts
 with its axes in another order, gained a holder for each element, and lost one for each when the
 tensor it read was let go just after: two changes a value for nothing.
 - **Which.** A tensor of a kind with holders that is let go just after the loop, that the loop
   reads by one read and names nowhere else, where the place of that read is every index of the
-  space once and each alone, in any order. So each element is read exactly once. A diagonal, a part
+  space once and each alone, in any order. So each element is read exactly once: an axis read at the whole of an index
+  has the size of that index (`placed sizes`), so the loop leaves none out. A diagonal, a part
   and an element read twice are not this and are copied as before. It is asked where the block
   of a tensor at its last use is given to an output (`Renew`), by the same walk, and a tensor
   whose block an output takes is not taken here: that output has its own rule.
