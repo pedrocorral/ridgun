@@ -130,12 +130,12 @@ rule of the trees (F7); of the other types it is held by review until the lint r
   body changed, or one it names gained a slot or may be opened); the solving of stage 5 (an
   unknown it waits for was told). Against it, two, each a fault with its row and its shape of
   growth, and each with the form it is repaired by (the design session's):
-  - *What stage 5 does when nothing else acts* (the flow of types, the defaults, the last
+  - *What stage 5 does when nothing else acts* (FINDINGS E1244; the flow of types, the defaults, the last
     settling) tries every constraint still held, each time: h held and freed one by one cost h
     times h. The form: a default and a flow are the telling of an unknown, as any other, and
     wake the constraints that wait for that unknown and no other. The list of who waits for
     what is the one the solving already keeps (05, *The solution*); no second one.
-  - *The identities of stage 8* read the whole body again at each round that made it shorter:
+  - *The identities of stage 8* (FINDINGS E1245) read the whole body again at each round that made it shorter:
     a chain of k gains, each seen only after the one before, costs the body times k. The form:
     a list of the statements due, all of them at first; a statement rewritten puts due the
     statements that read what it gives and the one it reads from, and no other. So a
@@ -169,7 +169,8 @@ rule of the trees (F7); of the other types it is held by review until the lint r
     The cost of a fact learnt later is the arms under it: said in the header, and a shape.
     Not chosen: the walk of the tree again, down the branches that hold something due (a
     sequence in M is as deep as it is long, so each visit costs what stands above it).
-  Neither is in 1.1.70.3; both are of the series, after the fixed point over the functions.
+  Neither repair is in 1.1.70.3, where both rows stay open: what they cost is time of the build and
+  no wrong answer. Both are of the series, after the fixed point over the functions.
 - **A5. A limit is derived, and reaching it is said.** A limit (20 parameters, 64 elements, 150
   statements, the memory of the machine) is computed from the thing it protects. Reaching it
   leaves the optimisation out: the general code is written, and `ridgunc steps` names the limit
