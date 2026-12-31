@@ -179,21 +179,56 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
   - the cell of a line is opened empty and its type is `Slot t`: a read asks whether it holds
     something, as the use of a line held or not does today. The cell of a `mut` name is written
     when it is opened and its type is `t`;
-  - **stage 8 turns cells into parameters of joins**, in one pass, before the others: those that
-    cross the fewest joins first, equal ones by their number, while all the parameters so made
-    are within n log n of the statements of the function. What remains is a cell to the end, and
-    stage 9 gives it a place in the frame. So a plain function has the code it has today, with
-    every value in a register, and only a function past that bound reads some from its frame.
-    The count of a cell stops where the bound is passed, so the count is within it too;
+  - **stage 8 turns cells into parameters of joins**, in one pass, before the others. A cell
+    needs a parameter at each join that is reached from a write of it and after which it is read.
+    A cell of w writes becomes parameters when those joins are at most w times the logarithm of
+    the statements of the function; if not, it is a cell to the end, stage 9 gives it a place in
+    the frame, and `ridgunc steps` says so (01 A5). So all the parameters are within n log n,
+    since the writes are statements; and a walk from the leaves that counts the joins of each
+    cell drops the cell where its count passes the limit, so the count is within it too. A plain
+    function has the code it has today, with every value in a register;
   - a cell belongs to the function that opens it. Code that runs beside it is given the value and
     never the cell, and gives its result back to the function, which writes it.
-  To settle before it is built: when the value of a cell that stays is let go. The rule of `own`
-  is the last read on each way; a cell read after many choices needs that said without a set for
-  each join, or it is the same square again. Until this is written the form is not ready.
+  - **when the value of a cell is let go** is the rule of every name: right after its last read,
+    on every way (FR-COMP-002 point 2). A write ends what is read of the value before it. A way
+    out of a choice where a cell is read no more, while another way reads it, lets it go at its
+    start; a write that nothing reads lets its value go at once.
   Not chosen: the lines of one choice packed in one value handed from join to join (a block made
   while the program runs, or taken apart and the square is back); a light line computed again
   where it is read (it leaves the heavy ones as they are: a clause for a shape); every cell left
   in the frame (it slows every program for the sake of a rare one).
+
+  **What is read from a point on is one set** (decided 2026-12-31 by the design session, by
+  reasoning, checked against no build; with the cells). The backward fold of `own` holds one
+  persistent set for each point: the counted names and cells read from there on. A jump has the
+  set of the join it goes to. A choice joins the sets of its ways, and each way lets go what the
+  whole has and it has not. For that to cost what the ways differ in, and not what they hold:
+  - each node of the tree of a set has a number, given when the node is made, from a count the
+    fold carries for the function. Two trees of one number are one tree. To join two sets or to
+    take one from another stops where the numbers are the same;
+  - an operation that changes nothing gives back the tree it was given; and where the two sides
+    hold the same, the one of the lower number, which is the older. Code is walked after what
+    follows it, so what comes back is the set of the join, and the next choice out finds it the
+    same again.
+  So a name read inside a choice and after it costs its reads and nothing for each choice around
+  them. What two ways differ in is what one of them lets go, which is a statement written. The
+  number is for the cost and for nothing else: with every number different the same text is
+  written, and that is its test.
+  *What this does not repair, said so that it is no silent limit*: k counted values read in the
+  innermost of d choices and nowhere after are let go on each of the d ways out, d × k
+  statements of M. It is so of plain names today, and the cells neither make it nor mend it
+  (the executor's reading, 2026-12-31). It is a row of its own with its shape of growth; its
+  form is owed by the design session.
+  This replaces the point that holds what it reads itself and a list of the joins it goes to
+  (`Ahead` with `JoinAhead`): two ways of keeping one fact would be two homes. Its other reader,
+  the count of the words held at once, asks the same set with the names that are not counted in
+  it, and says its cost in its header.
+  Not chosen: the difference taken on what each way reads before it meets the join (the
+  executor's offer; it is nothing for a cell read only after the join, but k names read in the
+  innermost of d choices and again after them are in what each way reads at every level: d × k);
+  the ways found name by name from the places it is read (a jump out of several joins has to be
+  met once for each name alive there); a question of the language "are these two the same block"
+  (a fact of the memory that a program could then rest on).
 - `Scope kind arg body` (`with timeout`, `with region`): enter, body, leave on every way out; the ways
   out are the `Ret`s and `Jump`s of the body, found by the fold.
 
