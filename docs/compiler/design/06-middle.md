@@ -219,24 +219,30 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
   statements of M. It is so of plain names today, and the cells neither make it nor mend it
   (the executor's reading, 2026-12-31). It is the row FINDINGS E1265, with its shape of
   growth (`held_nested`); its form is owed by the design session.
-  **Each name in the set has the level of its read** (the design session, 2026-12-31, on the
-  executor's reading that `counts` asks it: a way may not give up a part of a value that the
-  code of a join around it reads). The level of a point is how many joins stand around it: the
-  rest of `join l(params) = code in rest` is one deeper than the statement, its code is not. A
-  read enters its name with the level of the code it stands in; where two reads of a name meet,
-  on one way or on two, the lower level stays. Then a name in the set at a point of level e is
-  read by the code of a join around that point when its level is under e, and by the code of the
-  body itself when it is not: one comparison, and right for the joins that point goes to and for
-  no other, since only a jump to a join brings what its code reads. The level is a fact of the
-  tree of M, and a verifier can count it.
+  **Each name in the set has the place of its read** (the executor's, 2026-12-31, in the stead of
+  a rule of the design session that was wrong). `counts` asks it: a way may not give up a part of
+  a value that the code of a join around it reads. The place is the number of the statement in
+  the text of M, `join l(params) = code in rest` with the code before the rest. Where two reads
+  of a name meet, on one way or on two, the first in the text stays. All that a point reads from
+  outside the rest it stands in comes by a jump to a join around it, whose code is written
+  before that rest. So a name in the set is read by the code of a join around the point when its
+  place is before the beginning of the innermost rest around the point, and by that rest itself
+  when it is not: one comparison, and right for the joins the point goes to and for no other,
+  since only a jump to a join brings what its code reads. The place is a fact of the text and
+  not of the walk: a verifier counts it by reading M in order. A read of a name that is there
+  from the same place or an earlier one makes no node.
+  Tried on trees made at random, a program of the rule alone and no build: the executor's, 0
+  wrong of 1 324 321 points; the design session's own, 0 wrong of 2 235 424 names asked.
   Each node of the tree holds too the sum of the words of the names under it, so the words held
   at a point are read at the root.
   This replaces the point that holds what it reads itself and a list of the joins it goes to
   (`Ahead` with `JoinAhead`): two ways of keeping one fact would be two homes.
-  Not chosen for the level: the number of the read, from the count of the fold (the executor's
-  offer: it gives the same answer, but from the order the fold walks in, so the walk could never
-  change without changing what is let go, and the number that is only for the cost would have a
-  twin that is not); a second set of what the joins read (once a join is passed, what its code
+  Not chosen for the place: how many joins stand around the read (this text, for an hour of
+  2026-12-31: with a join inside the code of a join, `join a = (join b = (ret) in (read q; jump
+  b)) in (jump a)`, the read and the last jump are as deep as each other, and a way would have
+  let go what is still read; two branches were compared as if one lay inside the other); the
+  number of the read in the order the fold walks (the walk could never change without changing
+  what is let go); a second set of what the joins read (once a join is passed, what its code
   reads is the body's own, and a set of names cannot say whose each was).
   Not chosen: the difference taken on what each way reads before it meets the join (the
   executor's offer; it is nothing for a cell read only after the join, but k names read in the
