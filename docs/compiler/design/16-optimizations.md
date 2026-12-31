@@ -839,8 +839,9 @@ watched it as long, it sets the word of the asking. What follows:
      model has the lines that read lines of their group (6), a part taken that is a range of its
      taker, in view in its turn, and a thread that waits at the end of its range and helps others
      meanwhile: 3 and 4 lines with one helper, 3 with two, right in every order. Neither model has
-     a line that may wait (5), nor two groups one inside another. On ARM64, whose writes may pass one another, it says nothing: there each
-     write another thread rests on is one that releases, and each read of it one that acquires.
+     a line that may wait (5), nor two groups one inside another. On ARM64, whose writes may pass
+     one another, they say nothing: there each write another thread rests on is one that releases,
+     and each read of it one that acquires.
   4. **Nobody is called for a range that has not lasted.** While ranges are offered one worker
      *watches*. It is a parked worker, first on the list, whose sleep has an end, and a word says
      that there is one. Who offers places reads that word beside the word of the pool and calls
@@ -850,13 +851,21 @@ watched it as long, it sets the word of the asking. What follows:
      and none lasted, it sleeps again twice as long, from 50 µs to 1 ms at most; when it saw
      none, or took one, the length begins again, and one that saw none parks as any other and
      clears the word. It clears the word too when it is called for a turn.
-  5. **A line that may wait** is in the same room and is called by the same function. It is
-     offered with a call at once, and each place is taken in a step of its own, as today: another
-     line may have to end for it to end.
+  5. **A line that may wait** has no path of its own. It is in the same room, offered and taken as
+     any other. Another line may have to end for it to end, and that one is always in view: what a
+     thread has not begun is on offer, in its own range or in the part it took. Who comes for it is
+     called by the wait: a thread that begins to wait, for another or in the system, lets its processor
+     go and calls a worker for what is on offer (`rg_wait_begin`), so it is so on one processor too.
+     (As the executor wrote it, 2026-12-31. The first text called a worker at the offer and took one
+     place in each step for such groups: a second path, for what the wait already does.) What rests
+     on it: every wait of the runtime begins by that one function.
   6. **A line that reads lines of its group** stands after them in the order of the places. The
      thread goes in order, so what a line reads is there, or a helper has it and the thread waits
-     as at the end of the range. A helper that comes to a line whose reads are not there does
-     others of its part, and gives back what it cannot begin (`rest given back`).
+     as at the end of the range. A helper takes from a line that may begin. One further on in its part
+     whose reads are not there is waited for, and meanwhile the rest of the part is on offer. While it
+     waits so the helper takes nothing: what it took could read a line it has yet to do, below it on
+     its own stack, and would wait for ever. A line reads only lines before it, so the first that has
+     not ended never waits. (The second model has this form.)
   *What it costs.* When nobody comes: one write for each word the lines read, five for the range,
   and one write and one read for each line, all in the frame and in the record of the thread. No
   block, no count, no lock, no call. *What it loses.* The second of two heavy lines may begin 1 ms
@@ -2566,7 +2575,7 @@ of `layout function`.
 | `copy for` | the program, such a call | the program with the copy for that pair, made once, and the call sent to it. The pair is (callee, what the call fixes): known functions (R7), known kinds (R17), the form of a region (R16), whose parts become parameters, the width of a turn for an operation (R18) | makes a second copy for one pair |
 | `versions` (R18) | a function, its recursion shape, the sets of features of the target | the function; or, when a loop of it reaches an operation, the function with one copy of that loop for each set (the levels, the variants reached), each call of an operation in a copy sent to the variant its set gives, and the `Switch` of the choice before the loop | puts a choice in a round; makes a copy for a set that no level has and no variant reached needs; makes two copies for one set |
 | `wide turn` (R18; `wide turns` is each round of a version through it) | a round of a version, the set of that version, the width `turn width` gives | the round; or, when no group goes round in it and each number stays or goes up by one, the round that takes `g` rows a turn while `g` are left and then one | takes a width `turn width` did not give; changes what the round gives for any number of rows; lifts a round where a group goes round |
-| `turn width` (R18) | a round of a version, the set of that version, the `by` of the variants within it, the rows in flight of the target, the vector registers of the set, the groups alive at once in a row (`live after`) | `g`: the largest `by`; or, where none says, the largest of 1, 2, 4, 8 within the rows in flight whose rows fit the registers | holds a number of its own; gives a width whose rows do not fit the registers |
+| `turn width` (R18) | a round of a version, the set of that version, the `by` of the variants within it, the rows in flight of the target, the vector registers of the set, the groups alive at once in a row (`live after`) | `g`: the largest `by`, each no more than the rows whose widest group the registers of the set hold (06, E1242); or, where none says, the largest of 1, 2, 4, 8 within the rows in flight whose rows fit the registers | holds a number of its own; gives a width whose rows do not fit the registers |
 | `bounded round` (R19; `bounded rounds` is each round through it) | a round, its recursion shape (the count, the parameters that move by one) | the round; or, when a step of it can stop or leave the word only by such a parameter, the entry with its conditions asked once, the bounded round and the round as it is | asks a condition as a step that stops; changes where a program stops; copies a round with no such step |
 | `calls left` | the program | the number of `Apply`s, of such calls, and of calls of an operation through the choice inside a loop | — |
 | `take parts` | a function with its counts | `Unpack` by R4 | changes a value that has two owners |

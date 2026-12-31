@@ -212,6 +212,14 @@ distance of 32 bits from the instruction. Past 2 GB it does not reach, and the b
   that of any operand, so none is kept apart for it. An address is known to the link alone, and a
   field of 64 bits holds any, so the second run always ends. Jumps inside a function stay near.
 - The LLVM way has the same fact: its large code model where the row says `Far`.
+- The runtime is made before any program, with near references, and there is one of it. In a program
+  past the reach it stands in one piece: its code and its constants, then its data, its zeros
+  among it, and the words addresses are read from, with nothing of the program between. A distance is wrong only when
+  something of unknown size stands between its two ends, so those of the runtime reach in a program
+  of any size. Its one reference to the program, the function it starts, is a whole address always.
+  A program within the reach is laid by kind, as before. (The executor's, 2026-12-31, taken by the
+  design session. Not chosen: a second runtime with far references, which every compiler would
+  carry for the few programs past the reach.)
 A program within the reach pays nothing. One past it pays two runs of the last two stages, and
 `ridgunc steps` says so (01 A5). Its test needs no program of 2 GB: a row for tests whose field is
 said to hold fewer bits takes the way through the register with a small program, which must run
