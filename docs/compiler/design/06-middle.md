@@ -469,8 +469,8 @@ type MLoop = space: [MAtom]                    -- the size of each index
     reading of middle/opt/turns, 2026-12-30): a turn is written out for its rows, one
     statement a row for each read, write, counter and operation on words of the round, and one
     position a lane for each pick, so a turn costs g times what a row costs. g is a number the
-    program writes, and every g builds and runs, 3 and 5 as well as 8 and 16. *Owed, a row of
-    FINDINGS with the growth measured at two sizes of g, and not this version*: a turn past
+    program writes, and every g builds and runs, 3 and 5 as well as 8 and 16. *Owed, the row
+    FINDINGS E1242, open in 1.1.70.3, with the growth to be measured at two sizes of g*: a turn past
     the bound written over its rows by loops, so that what the build writes does not grow
     with g. *Not chosen*: a variant not run when its turn passes the bound (it changes what
     present programs do, for a bound that is about registers); the second form now (a second
