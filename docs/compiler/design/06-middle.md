@@ -163,6 +163,37 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
   beside each bind for the whole function and tested at every use (a test where the build
   knows the answer); the bind computed before the choice whenever a use follows it (work on
   paths that do not use it, which the same point forbids).
+  **Cells** (decided 2026-12-31 by the design session on FINDINGS E1227; not built; after `Slot t`
+  of 16 R6, which it rests on). A join that hands on a value it does not read still has a
+  parameter for it, so a value changed inside d choices and read after them all costs d
+  parameters, and k such values d × k. It is so for a `||` line held or not and for a `mut`
+  name alike: with 50, 100 and 200 choices one inside another the text of M is 173 020, 630 343
+  and 2 430 204 bytes for lines, and 24 568, 69 281 and 243 552 for `mut` names (measured by the
+  design session on the 1.1.70.3 of 2026-12-31, md5 4c9318c7…). The fault is in the type: M can
+  say "this value comes by this way" and cannot say "this name holds it". The form:
+  - a **cell** is a place of the function with a type. It is opened at the start of the code it
+    serves, written where the value is computed or changed, read where it is used. The lowering
+    makes one for each `mut` name and each line that the ways of some choice leave different, and
+    gives none of them to a join. So M holds the writes and the reads the program has, and
+    nothing for the joins between them;
+  - the cell of a line is opened empty and its type is `Slot t`: a read asks whether it holds
+    something, as the use of a line held or not does today. The cell of a `mut` name is written
+    when it is opened and its type is `t`;
+  - **stage 8 turns cells into parameters of joins**, in one pass, before the others: those that
+    cross the fewest joins first, equal ones by their number, while all the parameters so made
+    are within n log n of the statements of the function. What remains is a cell to the end, and
+    stage 9 gives it a place in the frame. So a plain function has the code it has today, with
+    every value in a register, and only a function past that bound reads some from its frame.
+    The count of a cell stops where the bound is passed, so the count is within it too;
+  - a cell belongs to the function that opens it. Code that runs beside it is given the value and
+    never the cell, and gives its result back to the function, which writes it.
+  To settle before it is built: when the value of a cell that stays is let go. The rule of `own`
+  is the last read on each way; a cell read after many choices needs that said without a set for
+  each join, or it is the same square again. Until this is written the form is not ready.
+  Not chosen: the lines of one choice packed in one value handed from join to join (a block made
+  while the program runs, or taken apart and the square is back); a light line computed again
+  where it is read (it leaves the heavy ones as they are: a clause for a shape); every cell left
+  in the frame (it slows every program for the sake of a rare one).
 - `Scope kind arg body` (`with timeout`, `with region`): enter, body, leave on every way out; the ways
   out are the `Ret`s and `Jump`s of the body, found by the fold.
 

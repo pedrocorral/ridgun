@@ -430,12 +430,18 @@ Not chosen for either: one set joined at each node on the way down (a block of m
 under code that reads m lines later joins m times two sets of m: a square in a plain shape,
 where the list has it only in a deep one); the sets closed under "the lines a line reads" (a
 row of lines that each read two that read the one before joins the same lines again at each).
-The two are the row FINDINGS E1227. It stays open, in 1.1.70.3 too: both costs are above the
-bound only in those shapes, and no answer is wrong by them.
-The form that keeps both within the bound is owed by the design session. Until then each of
-the two functions says its cost in its header as it is (01 A1), and the cases of point 12 for
-this check are three: the plain one (k lines, k statements, no nesting), which holds the
-bound, and the two shapes above, whose ratios are measured and written down as they come.
+The two are in the row FINDINGS E1227, with a third that is no cost of this stage: n choices one
+inside another, each on a line of its own, all read after them (`lines_nested`). There M itself
+holds joins × lines parameters, and every stage that reads M pays for them. The row stays open in
+1.1.70.3; no answer is wrong by any of the three. Each of the two functions says its cost in its
+header as it is (01 A1), and the shapes are measured and written down as they come.
+
+The form that was owed is one for the three, and it is not in this stage: **a value that the ways
+of a choice leave different is a cell, and no join of the lowering is given it** (06, *Cells*;
+decided 2026-12-31 by the design session; not built). With it this stage says where a line is
+computed and nothing of what each join must be given: the list of sets of what is read after a
+node (`lnw_later`) and the walk up the lines that wait (`still awaited`) go, and nothing takes
+their place here.
 
 **Not chosen:** a step from T to T that moves each bind to its place before the lowering. It makes
 two forms of T, placed and not placed, that no type tells apart. A mark "computed or not" tested
