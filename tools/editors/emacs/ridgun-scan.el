@@ -2,7 +2,7 @@
 
 ;; @implements FR-TOOL-004
 ;;; Commentary:
-;; The same rule as editors/vscode/ridgun-scan.js, written in Emacs Lisp.  The names of a
+;; The same rule as tools/editors/vscode/ridgun-scan.js, written in Emacs Lisp.  The names of a
 ;; file are read from its signatures, from the files it imports and from the prelude, and
 ;; every token of the text gets a class.  `ridgun-scan-string' gives a list of
 ;; (LINE COL LEN CLASS), lines from 0, in the order of the text; tests/editors compares it

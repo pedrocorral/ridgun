@@ -25,8 +25,8 @@ resolve_stable() {
     return 0
   fi
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  if [ -x "$script_dir/../../bin/stable" ]; then
-    printf '%s\n' "$script_dir/../../bin/stable"
+  if [ -x "$script_dir/../../../bin/stable" ]; then
+    printf '%s\n' "$script_dir/../../../bin/stable"
     return 0
   fi
   if [ -x "/home/boogie/ridgun/ridgun/bin/stable" ]; then

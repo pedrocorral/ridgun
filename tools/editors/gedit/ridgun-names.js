@@ -1,4 +1,4 @@
-// editors/gedit/ridgun-names.js — writes ridgun.lang with the names of the .ridgun files of folders.
+// tools/editors/gedit/ridgun-names.js — writes ridgun.lang with the names of the .ridgun files of folders.
 // usage: gjs ridgun-names.js <ridgun.lang> <output> <folder>...
 // GtkSourceView cannot read signatures, so the names of two words or more are written into the
 // language file (FR-TOOL-004, ADR-0023). The names are read by the scanner of VS Code.

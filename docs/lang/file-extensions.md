@@ -18,7 +18,7 @@ Since 1.0.10, Ridgun files use the language's name as their extension (ADR-0010)
 
 - An import with a file name finds the file under either name: `import "io.rglib"` reads `io.ridgunlib`.
 - New files always get the new names. This covers `stable new`, `stable init`, and `ridgunc build --lib` without `-o`.
-- The editor modes in `editors/` (VS Code, gedit, Emacs) open both names.
+- The editor modes in `tools/editors/` (VS Code, gedit, Emacs) open both names.
 
 ## What was removed
 

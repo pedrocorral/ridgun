@@ -1,6 +1,6 @@
-// editors/vscode/ridgun-resolve.js
+// tools/editors/vscode/ridgun-resolve.js
 // The files whose signatures a Ridgun file can use: the files it imports and the prelude.
-// Same places as ridgun--find-module of editors/emacs/ridgun-mode.el. No dependency on VS Code or
+// Same places as ridgun--find-module of tools/editors/emacs/ridgun-mode.el. No dependency on VS Code or
 // node: `io` gives readFile(path) -> text | null, and prelude() -> text.
 // @implements FR-TOOL-004
 (function (root) {

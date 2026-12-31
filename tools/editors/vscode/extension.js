@@ -1,4 +1,4 @@
-// editors/vscode/extension.js
+// tools/editors/vscode/extension.js
 // Semantic tokens for Ridgun (FR-TOOL-004, ADR-0023): the scanner of ridgun-scan.js tells a
 // function, an operator and a variable apart; the TextMate grammar colours the rest.
 // This file calls the VS Code API and is not run by any test of the repository (VS Code is not

@@ -8,7 +8,7 @@ const { GLib } = imports.gi;
 const read = (p) => new TextDecoder().decode(GLib.file_get_contents(p)[1]);
 const dir = GLib.path_get_dirname(imports.system.programInvocationName);
 const root = GLib.path_get_dirname(GLib.path_get_dirname(dir));
-const g = JSON.parse(read(root + '/editors/vscode/syntaxes/ridgun.tmLanguage.json'));
+const g = JSON.parse(read(root + '/tools/editors/vscode/syntaxes/ridgun.tmLanguage.json'));
 const re = (s) => new RegExp(s, 'dg');
 const expand = (list) => list.flatMap((p) => p.include ? expand([g.repository[p.include.slice(1)]]) : [p]);
 const stack = [];

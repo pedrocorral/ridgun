@@ -229,7 +229,7 @@ Ridgun Source (.ridgun) + build.ridgun
 ```text
 ridgun/
 ├── build.ridgun                  # Pure-Ridgun project manifest for `stable`
-├── editors/
+├── tools/editors/
 │   └── emacs/ridgun-mode.el      # GNU Emacs major mode with tabular alignment
 ├── src/
 │   ├── main/ridgun/

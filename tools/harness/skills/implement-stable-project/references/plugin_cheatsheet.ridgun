@@ -1,11 +1,11 @@
 -- ============================================================
--- harness/skills/implement-stable-project/references/plugin_cheatsheet.ridgun
+-- tools/harness/skills/implement-stable-project/references/plugin_cheatsheet.ridgun
 -- Canonical `stable` Plugin Reference (`plugins/web_router.ridgun`)
 -- Demonstrates:
 --   1. Plugin-contributed `fn :: task <words...> => String` commands
 --   2. Open ADT command extension (`expand type`) & clause merging
 --   3. Executable plugin entrypoint (`fn :: main => ()`)
--- Verify with: ./bin/ridgunc check harness/skills/implement-stable-project/references/plugin_cheatsheet.ridgun
+-- Verify with: ./bin/ridgunc check tools/harness/skills/implement-stable-project/references/plugin_cheatsheet.ridgun
 -- ============================================================
 
 -- 1. Tasks exported automatically to `stable tasks` when this plugin is loaded

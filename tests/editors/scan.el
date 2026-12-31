@@ -4,7 +4,7 @@
 ;; aspect: result
 (let* ((root (expand-file-name "../.." (file-name-directory load-file-name)))
        (args (cdr (member "--" command-line-args))))
-  (add-to-list 'load-path (expand-file-name "editors/emacs" root))
+  (add-to-list 'load-path (expand-file-name "tools/editors/emacs" root))
   (require 'ridgun-mode)
   (setq ridgun-prelude-source (with-temp-buffer (insert-file-contents (car args)) (buffer-string)))
   (with-temp-buffer

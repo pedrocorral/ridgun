@@ -6,9 +6,9 @@ date: 2026-11-29
 supersedes: []
 affects:
   - FR-TOOL-004
-  - editors/emacs/ridgun-mode.el
-  - editors/vscode
-  - editors/gedit
+  - tools/editors/emacs/ridgun-mode.el
+  - tools/editors/vscode
+  - tools/editors/gedit
 ---
 # ADR-0023 — The editors tell a function from a variable by the signatures
 

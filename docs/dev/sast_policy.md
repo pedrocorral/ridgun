@@ -10,7 +10,7 @@ Guidelines for integrating Static Application Security Testing into the Ridgun d
 - Define security policies, severity thresholds, and enforcement gates.
 - Identify coding standards to be verified through SAST.
 
-See [static_application_security_testing.md](../../tsk/static_application_security_testing.md) for the recommended tool stack.
+See [static_application_security_testing.md](security/static_application_security_testing.md) for the recommended tool stack.
 
 ---
 
@@ -71,7 +71,7 @@ Together these provide defense-in-depth coverage that no single tool can achieve
 ## Related Documents
 
 - [process.md](../etc/process.md) — OWASP SAMM verification practices
-- [SAST task](../../tsk/static_application_security_testing.md) — Tool stack and CI integration
-- [SCA task](../../tsk/software_composition_analysis.md) — Dependency analysis
-- [Secrets scanning task](../../tsk/secrets_scanning.md) — Credential leak detection
-- [Secure code review workflow](../../tsk/secure_code_review_workflow.md) — Manual review process
+- [SAST task](security/static_application_security_testing.md) — Tool stack and CI integration
+- [SCA task](security/software_composition_analysis.md) — Dependency analysis
+- [Secrets scanning task](security/secrets_scanning.md) — Credential leak detection
+- [Secure code review workflow](security/secure_code_review_workflow.md) — Manual review process

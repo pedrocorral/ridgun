@@ -25,7 +25,7 @@ asked for a built-in and for a function of the program.
 | errors | `a_group_of_lines_that_leaves_results_with_no_word_does_not_build` | the `\|\|` lines with no name that end a function leave the value of each |
 | errors, neighbours | `the_last_line_of_a_function_that_gives_nothing_leaves_no_result` | the last line of a function, and of an arm, is a line as any other; one of another type is left as before |
 | result, neighbours | `a_result_left_by_a_mark_or_read_builds` | with `-> ()` it builds and the call acts; a type of the program named `Result` that says nothing of a failure is left as any value |
-| result, targets | `run-examples.sh` | each program of `examples/` builds and prints its text of `tests/examples/`, but for those left out with a reason |
+| result, targets | `run-examples.sh` | each program of `docs/examples/` builds and prints its text of `tests/examples/`, but for those left out with a reason |
 
 ## Not covered here
 - Points 1 to 3, and the lines that act: TS-UNIT-001, TS-COMP-064 and TS-COMP-066.

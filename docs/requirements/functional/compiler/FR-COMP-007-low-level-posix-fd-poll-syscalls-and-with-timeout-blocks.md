@@ -106,7 +106,7 @@ The Ridgun compiler (`ridgunc`) MUST provide them in what it builds for x86-64 a
   literals, `sys open mode` / `sys open` / `sys write fd` / `sys read fd` / `sys close`,
   `sys poll` (ready and timeout `0`), `sys terminate` / `sys kill`, `sys call`, and
   `with timeout ... do` (`sys remaining ms`), and `docs/lang/pal-and-system-libraries.md` +
-  `harness/` are updated.
+  `tools/harness/` are updated.
 - **AC-5 (A user definition shadows a builtin)**: A program that defines `rename path`
   (returning `Bool`) and `remove file`, calls them and passes `remove file` to `map`, gets its
   own results on the LLVM and x86-64 backends

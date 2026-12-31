@@ -22,8 +22,8 @@ src/main/ridgun/lib/tools/ lint struct formatter
 src/main/ridgun/ridgunc/ cli dump
 src/main/ridgun/stable/ stable stable-history
 src/main/runtime/ system-numbers system-files cli ranges threads processors block-cost live-blocks memory-of-texts memory-rights hasenv heap limits texts dump memory-asks range-rows
-editors/ editors
-examples/ examples
+tools/editors/ editors
+docs/examples/ examples
 tests/cases/ checks build-errors
 tests/checked.sh install-record
 tests/may-install.sh install-record

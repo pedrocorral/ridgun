@@ -10,7 +10,7 @@ Preferences and guidelines for AI agents working on the Ridgun project.
 - If a command completes within the sync window, read the output immediately.
 - If a command goes to background, check status with `WaitDurationSeconds: 0` — do not set large wait durations.
 
-## Syntax Highlighting (`editors/vscode/`)
+## Syntax Highlighting (`tools/editors/vscode/`)
 
 - **Always validate JSON** after editing `ridgun.tmLanguage.json`, `package.json`, or `language-configuration.json`. Run: `python3 -c "import json; json.load(open('<file>'))"` after every edit.
 - A broken grammar file can crash or silently disable highlighting in the IDE — never skip validation.

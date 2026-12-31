@@ -4,7 +4,7 @@ description: Implement, refactor or review Ridgun (.ridgun) code and build.ridgu
 ---
 # implement-code-ridgun (`v0.9.30`)
 
-Reading budget: `harness/skills/implement-code-ridgun/references/cheatsheet.ridgun` (or `docs/lang/spec.md` when a construct is unfamiliar), `build.ridgun`, and the target `.ridgun` files under `src/main/ridgun/` or `src/test/ridgun/`.
+Reading budget: `tools/harness/skills/implement-code-ridgun/references/cheatsheet.ridgun` (or `docs/lang/spec.md` when a construct is unfamiliar), `build.ridgun`, and the target `.ridgun` files under `src/main/ridgun/` or `src/test/ridgun/`.
 
 ---
 

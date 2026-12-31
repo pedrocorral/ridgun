@@ -1,7 +1,7 @@
-// editors/vscode/ridgun-scan.js
+// tools/editors/vscode/ridgun-scan.js
 // The scanner of FR-TOOL-004 / ADR-0023: gives a class to every token of a Ridgun source.
 // No dependency on VS Code: it is loaded by the extension and by tests/editors (gjs).
-// The same rule is written in Emacs Lisp in editors/emacs/ridgun-mode.el; the test
+// The same rule is written in Emacs Lisp in tools/editors/emacs/ridgun-mode.el; the test
 // tests/editors/run-editors.sh compares the two.
 // @implements FR-TOOL-004
 (function (root) {

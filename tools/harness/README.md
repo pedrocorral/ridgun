@@ -4,7 +4,7 @@ This directory (`/home/boogie/ridgun/harness/`) contains the self-contained **sk
 
 ---
 
-## Contents of `harness/`
+## Contents of `tools/harness/`
 
 | File | Purpose | When an Agent Reads It |
 |---|---|---|
@@ -24,11 +24,11 @@ This directory (`/home/boogie/ridgun/harness/`) contains the self-contained **sk
 ### 1. AIX / Antigravity / Gemini CLI / Claude Code
 Copy the instructions and skills into your workspace's `.aix/` and `.agents/` directories (already synced in this repository):
 ```bash
-cp harness/instructions/ridgun.md .aix/custom/instructions/languages/ridgun.md
-cp harness/instructions/stable.md .aix/custom/instructions/tools/stable.md
-cp -r harness/skills/implement-code-ridgun/* .aix/custom/skills/implement/code-ridgun/
-cp -r harness/skills/implement-stable-project/* .aix/custom/skills/implement/stable-project/
+cp tools/harness/instructions/ridgun.md .aix/custom/instructions/languages/ridgun.md
+cp tools/harness/instructions/stable.md .aix/custom/instructions/tools/stable.md
+cp -r tools/harness/skills/implement-code-ridgun/* .aix/custom/skills/implement/code-ridgun/
+cp -r tools/harness/skills/implement-stable-project/* .aix/custom/skills/implement/stable-project/
 ```
 
 ### 2. Standalone Repository Setup
-For a new Ridgun repository without AIX, copy `harness/AGENTS.md` to the repository root as `AGENTS.md` (or `CLAUDE.md` / `GEMINI.md`) and keep `harness/` at the root so agents can load `harness/instructions/ridgun.md`, `harness/instructions/stable.md`, `harness/skills/implement-code-ridgun/SKILL.md`, and `harness/skills/implement-stable-project/SKILL.md`.
+For a new Ridgun repository without AIX, copy `tools/harness/AGENTS.md` to the repository root as `AGENTS.md` (or `CLAUDE.md` / `GEMINI.md`) and keep `tools/harness/` at the root so agents can load `tools/harness/instructions/ridgun.md`, `tools/harness/instructions/stable.md`, `tools/harness/skills/implement-code-ridgun/SKILL.md`, and `tools/harness/skills/implement-stable-project/SKILL.md`.

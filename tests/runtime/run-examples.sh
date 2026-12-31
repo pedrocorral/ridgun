@@ -1,7 +1,7 @@
 #!/bin/sh
 # @tests TS-COMP-014
 # aspect: result, targets
-# What the repository gives a user as an example is a program of today (FINDINGS E882): each file of examples/ builds and prints
+# What the repository gives a user as an example is a program of today (FINDINGS E882): each file of docs/examples/ builds and prints
 # what tests/examples/NAME.txt holds, on both back ends of x86-64.
 #   A file with no text of what it prints, a text with no file, and a file that stays out with no reason are failures.
 #   tests/examples/left-out.txt names the files that stay out, one a line: the name, then why.
@@ -20,7 +20,7 @@ trap 'rm -rf "$tmp"' EXIT
 fails=0; ran=0
 bad() { echo "FAIL  $1"; fails=$((fails + 1)); }
 said=$repo/tests/examples; out=$said/left-out.txt
-for f in "$repo"/examples/*.ridgun; do
+for f in "$repo"/docs/examples/*.ridgun; do
   n=${f##*/}; n=${n%.ridgun}
   why=$(awk -v n="$n" '$1 == n { sub(/^[^ ]+ */, ""); print; exit }' "$out")
   if grep -q "^$n\( \|$\)" "$out"; then
@@ -42,9 +42,9 @@ for f in "$repo"/examples/*.ridgun; do
 done
 for s in "$said"/*.txt; do
   n=${s##*/}; n=${n%.txt}
-  [ "$n" = left-out ] || [ -e "$repo/examples/$n.ridgun" ] || bad "tests/examples/$n.txt is of no example"
+  [ "$n" = left-out ] || [ -e "$repo/docs/examples/$n.ridgun" ] || bad "tests/examples/$n.txt is of no example"
 done
-while read -r n _; do [ -z "$n" ] || [ -e "$repo/examples/$n.ridgun" ] || bad "$out names $n, which is no example"; done < "$out"
+while read -r n _; do [ -z "$n" ] || [ -e "$repo/docs/examples/$n.ridgun" ] || bad "$out names $n, which is no example"; done < "$out"
 [ "$ran" -gt 0 ] || bad "no example ran"
 mkdir "$tmp/pages"; cp "$repo/src/test/ridgun/test.ridgun" "$tmp/pages/"; pages=0
 python3 -I "$repo/tests/runtime/pages.py" "$repo" "$tmp/pages" > "$tmp/list" || bad "the pages were not read"

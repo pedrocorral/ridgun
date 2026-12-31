@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# editors/gedit/install.sh
+# tools/editors/gedit/install.sh
 # Installs Ridgun syntax highlighting (ridgun.lang) for gedit and GNOME Text Editor,
 # and installs the canonical formatter tool (ridgun-format) for gedit External Tools.
 #   install.sh                      the language file as it is

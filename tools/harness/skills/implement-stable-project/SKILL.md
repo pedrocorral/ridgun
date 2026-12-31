@@ -4,7 +4,7 @@ description: Configure, scaffold, build, and extend Ridgun projects with `stable
 ---
 # implement-stable-project (`v0.9.30`)
 
-Reading budget: `harness/skills/implement-stable-project/references/build_cheatsheet.ridgun`, `harness/skills/implement-stable-project/references/plugin_cheatsheet.ridgun`, and the project's `build.ridgun`.
+Reading budget: `tools/harness/skills/implement-stable-project/references/build_cheatsheet.ridgun`, `tools/harness/skills/implement-stable-project/references/plugin_cheatsheet.ridgun`, and the project's `build.ridgun`.
 
 ---
 

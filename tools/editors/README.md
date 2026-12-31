@@ -6,9 +6,9 @@ several words, so the editors read the **signatures** to know which words are a 
 
 | Editor | Install | Names it knows |
 |---|---|---|
-| Emacs | `(add-to-list 'load-path "<repo>/editors/emacs")` then `(require 'ridgun-mode)` | the file, its imports, the prelude (`ridgunc prelude`) |
-| VS Code | link or copy `editors/vscode` to `~/.vscode/extensions/ridgun-lang-0.2.0` and restart | the same |
-| gedit | `editors/gedit/install.sh --names <repo>/src/main/ridgun` | the signature lines, the first word of a clause, and the listed names of two words or more |
+| Emacs | `(add-to-list 'load-path "<repo>/tools/editors/emacs")` then `(require 'ridgun-mode)` | the file, its imports, the prelude (`ridgunc prelude`) |
+| VS Code | link or copy `tools/editors/vscode` to `~/.vscode/extensions/ridgun-lang-0.2.0` and restart | the same |
+| gedit | `tools/editors/gedit/install.sh --names <repo>/src/main/ridgun` | the signature lines, the first word of a clause, and the listed names of two words or more |
 
 An import is looked for next to the file, in `src/main/ridgun/lib`, `src/main/ridgun`, `lib`, `src`
 and `.stable/deps/<name>.ridgunlib` of the project.

@@ -37,7 +37,7 @@ if need gjs scanner; then
   forms="agent_of receive send to try_receive"
   grep -o 'Builtin "[a-z_0-9]*"' src/main/ridgun/lib/common/builtins.ridgun | cut -d'"' -f2 | sort -u > "$t/compiler.lst"
   [ "$(wc -l < "$t/compiler.lst")" -gt 100 ] || fail "builtins: the list of the compiler was not found"
-  for f in editors/vscode/ridgun-scan.js editors/emacs/ridgun-scan.el; do
+  for f in tools/editors/vscode/ridgun-scan.js tools/editors/emacs/ridgun-scan.el; do
     awk '/BUILTINS = |ridgun-scan--builtins$/ { on = 1 } on { print } on && /agent_of/ { exit }' "$f" |
       sed 's,//.*,,; s/^.*BUILTINS = //; s/(defconst [^ ]*//; s/(split-string//; s/(concat//; s/\.split.*//' |
       grep -o '[a-z_0-9]*' | sort -u > "$t/editor.lst"
@@ -69,9 +69,9 @@ fi
 
 if need gjs gedit; then
   mkdir "$t/lang"
-  limit gjs editors/gedit/ridgun-names.js editors/gedit/ridgun.lang "$t/lang/ridgun.lang" tests/editors/fixtures >/dev/null ||
+  limit gjs tools/editors/gedit/ridgun-names.js tools/editors/gedit/ridgun.lang "$t/lang/ridgun.lang" tests/editors/fixtures >/dev/null ||
     fail "gedit: names"
-  for dir in editors/gedit "$t/lang"; do
+  for dir in tools/editors/gedit "$t/lang"; do
     for scheme in tango solarized-dark; do
       limit gjs tests/editors/gedit-colors.gjs.js "$dir" "$scheme" tests/editors/fixtures/mixfix.ridgun > "$t/g" 2> "$t/err" ||
         { cat "$t/err"; fail "gedit load $scheme"; continue; }
@@ -92,7 +92,7 @@ if need gjs gedit; then
   # GNOME Text Editor: function names are blue in its own schemes, not green
   for pair in Adwaita:#1c71d8 Adwaita-dark:#62a0ea; do
     scheme=${pair%:*} blue=${pair#*:}
-    RIDGUN_GSV=5 limit gjs tests/editors/gedit-colors.gjs.js editors/gedit "$scheme" tests/editors/fixtures/mixfix.ridgun > "$t/g" 2> "$t/err"
+    RIDGUN_GSV=5 limit gjs tests/editors/gedit-colors.gjs.js tools/editors/gedit "$scheme" tests/editors/fixtures/mixfix.ridgun > "$t/g" 2> "$t/err"
     if grep -q "describe{$blue} Shape" "$t/g" && grep -q "describe{$blue} s ={" "$t/g"
     then ok "GNOME Text Editor $scheme"; else cat "$t/err" "$t/g"; fail "GNOME Text Editor $scheme: function names are not $blue"; fi
   done

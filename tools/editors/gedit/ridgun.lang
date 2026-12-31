@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  editors/gedit/ridgun.lang
+  tools/editors/gedit/ridgun.lang
   GtkSourceView language specification for Ridgun (.ridgun): gedit and GNOME Text Editor.
   GtkSourceView matches patterns only, so a name is known from the shape of its line
   (a signature, the first word of a clause) or from a list of names written here by

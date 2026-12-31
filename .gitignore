@@ -15,9 +15,9 @@
 Thumbs.db
 
 # VS Code extension build output
-editors/vscode/*.vsix
-editors/vscode/node_modules/
-editors/vscode/out/
+tools/editors/vscode/*.vsix
+tools/editors/vscode/node_modules/
+tools/editors/vscode/out/
 
 # Agent/AI working directories
 .agents/scratchpad/

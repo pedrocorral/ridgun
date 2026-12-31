@@ -4,7 +4,7 @@ title: Source files use `.ridgun` and library bundles `.ridgunlib`; the old `.rg
 status: accepted
 date: 2026-11-12
 supersedes: []
-affects: [FR-COMP-006, FR-TOOL-002, FR-TOOL-003, src/main/ridgun/lib/front/read/parser.ridgun, src/main/ridgun/ridgunc/main.ridgun, src/main/ridgun/stable/main.ridgun, editors/]
+affects: [FR-COMP-006, FR-TOOL-002, FR-TOOL-003, src/main/ridgun/lib/front/read/parser.ridgun, src/main/ridgun/ridgunc/main.ridgun, src/main/ridgun/stable/main.ridgun, tools/editors/]
 ---
 # ADR-0010 — Source files use the `.ridgun` extension
 

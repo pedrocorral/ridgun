@@ -238,6 +238,6 @@ its form in memory and its speed.
   and a rule of its own for a type word that `(` touches, which in an expression is a call of a
   constructor. What it costs: nothing that built. The line written here first said that the form
   built in a signature; run on 1.1.68.180 it does not ("'2' cannot start a type"), so the change
-  is the message. `examples/06_tensors_and_einsum.ridgun` writes it in three signatures.
+  is the message. `docs/examples/06_tensors_and_einsum.ridgun` writes it in three signatures.
 - 2026-12-28 (the requirements session): point 10, two tensors of different sizes are not equal,
   with letters as without; before, the form with letters stopped the program (FINDINGS E1045).

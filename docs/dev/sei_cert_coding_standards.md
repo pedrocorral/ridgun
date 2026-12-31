@@ -85,4 +85,4 @@ Although Ridgun itself is a new language, the SEI CERT standards are directly re
 ## Related Documents
 
 - [SAST Policy](sast_policy.md) — SAST tools can automate CERT rule checking
-- [Secure Code Review Workflow](../../tsk/secure_code_review_workflow.md) — CERT rules feed into the review item list (Step 4)
+- [Secure Code Review Workflow](security/secure_code_review_workflow.md) — CERT rules feed into the review item list (Step 4)

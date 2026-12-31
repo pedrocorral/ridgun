@@ -3,9 +3,9 @@
 Drop-in agent instructions for any AI coding assistant working on a **Ridgun (`.ridgun`)** repository.
 
 ## 1. Before Touching Any `.ridgun` File or `build.ridgun`
-1. Read `harness/instructions/ridgun.md` (syntax & memory invariants) and `harness/instructions/stable.md` (`stable` project manager, `build.ridgun`, libraries, custom tasks, and plugins).
-2. Read `harness/skills/implement-code-ridgun/SKILL.md` (complete grammar, idiomatic `->` pipeline chaining, `(+ _ _ +)` sequence masks, `_ =`-free blocks, anti-patterns table, built-in runtime functions, and toolchain workflow) and `harness/skills/implement-stable-project/SKILL.md` (`stable` commands, `.ridgunlib`/`.so` library builds, custom tasks, and framework plugins).
-3. Inspect `harness/skills/implement-code-ridgun/references/cheatsheet.ridgun`, `harness/skills/implement-stable-project/references/build_cheatsheet.ridgun`, and `harness/skills/implement-stable-project/references/plugin_cheatsheet.ridgun` for canonical, verified examples.
+1. Read `tools/harness/instructions/ridgun.md` (syntax & memory invariants) and `tools/harness/instructions/stable.md` (`stable` project manager, `build.ridgun`, libraries, custom tasks, and plugins).
+2. Read `tools/harness/skills/implement-code-ridgun/SKILL.md` (complete grammar, idiomatic `->` pipeline chaining, `(+ _ _ +)` sequence masks, `_ =`-free blocks, anti-patterns table, built-in runtime functions, and toolchain workflow) and `tools/harness/skills/implement-stable-project/SKILL.md` (`stable` commands, `.ridgunlib`/`.so` library builds, custom tasks, and framework plugins).
+3. Inspect `tools/harness/skills/implement-code-ridgun/references/cheatsheet.ridgun`, `tools/harness/skills/implement-stable-project/references/build_cheatsheet.ridgun`, and `tools/harness/skills/implement-stable-project/references/plugin_cheatsheet.ridgun` for canonical, verified examples.
 
 ## 2. Core Golden Rules of Ridgun (`v0.9.30`)
 1. **100% Pure Ridgun Toolchain (Executables & Reusable Libraries)**:

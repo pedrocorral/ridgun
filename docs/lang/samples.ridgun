@@ -1,6 +1,6 @@
 -- ============================================================
 -- Samples of the language: one of each kind of thing, in the forms the compiler takes today.
--- The files of examples/ go further into each one.
+-- The files of docs/examples/ go further into each one.
 -- ============================================================
 
 -- ── Functions: the types first, then the clauses ──

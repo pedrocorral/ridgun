@@ -13,7 +13,7 @@
 ;; Features:
 ;; - Colours that tell a function, an operator and a variable apart, from the
 ;;   signatures of the file, its imports and the prelude (ridgun-scan.el,
-;;   FR-TOOL-004); `editors/README.md' says what cannot be told
+;;   FR-TOOL-004); `tools/editors/README.md' says what cannot be told
 ;; - Indentation-aware smart line indentation (2-space default)
 ;; - Imenu support for functions, types, operators, and state/hardware blocks
 ;; - Interactive compilation & execution commands via `C-c C-c', `C-c C-r',
@@ -21,13 +21,13 @@
 ;;
 ;; Installation:
 ;;
-;;   (add-to-list 'load-path "/path/to/ridgun/editors/emacs")
+;;   (add-to-list 'load-path "/path/to/ridgun/tools/editors/emacs")
 ;;   (require 'ridgun-mode)
 ;;
 ;; Or with `use-package':
 ;;
 ;;   (use-package ridgun-mode
-;;     :load-path "/path/to/ridgun/editors/emacs"
+;;     :load-path "/path/to/ridgun/tools/editors/emacs"
 ;;     :mode "\\.ridgun\\'")
 
 ;;; Code:
