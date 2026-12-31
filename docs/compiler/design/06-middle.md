@@ -163,8 +163,9 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
   beside each bind for the whole function and tested at every use (a test where the build
   knows the answer); the bind computed before the choice whenever a use follows it (work on
   paths that do not use it, which the same point forbids).
-  **Cells** (decided 2026-12-31 by the design session on FINDINGS E1227; not built; after `Slot t`
-  of 16 R6, which it rests on). A join that hands on a value it does not read still has a
+  **Cells** (decided 2026-12-31 by the design session on FINDINGS E1227; not built; they rest on
+  `Slot t`, 16 R6, and on nothing else that is not built, so they are the next work after it and
+  wait neither for the versions planned before them nor for the one walk below). A join that hands on a value it does not read still has a
   parameter for it, so a value changed inside d choices and read after them all costs d
   parameters, and k such values d × k. It is so for a `||` line held or not and for a `mut`
   name alike: with 50, 100 and 200 choices one inside another the text of M is 173 020, 630 343
