@@ -98,8 +98,8 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
   same rule.
   **A line waits for the lines it reads, and never for a layer** (decided 2026-12-30 by the
   design session; its ground is FR-COMP-003 point 3, "only a line that needs the value of
-  another waits for it"; FINDINGS E1253; of 1.1.70.3). Up to
-  1.1.70.3 the lines of a point are put in groups by depth and each group ends before the next
+  another waits for it"; FINDINGS E1253; of 1.1.70.3). Before
+  it the lines of a point are put in groups by depth and each group ends before the next
   begins (`par layers`): with `c` reading `a` alone, `c` also waits for `b`, so waits of 200,
   600 and 200 ms take 800 where 600 would do. The form:
   - the lines of a point are one group, given to the runtime with, for each, its code, how many
