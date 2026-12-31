@@ -817,6 +817,27 @@ watched it as long, it sets the word of the asking. What follows:
      expedited), and then reads the word of the thread. Of two that meet one sees the other, as
      above, and goes to the lock. On a system without that call the thread has its locked
      instruction, as today.
+     The steps, in their order; each write here is a plain one but where it says another:
+
+     | The thread with the group | One that comes to help |
+     |---|---|
+     | writes the room; writes the range as the newest of its record | takes the lock |
+     | before line q: writes `first = q + 1`, reads `end`; q < `end`: does the line | writes that it looks at this range; barrier on every thread |
+     | else: takes the lock, reads `end` again, gives the lock back; q < `end`: does the line; else the rest is another's | reads whether the range is on the record; no: goes to the last row |
+     | at the end: takes the range off the record; reads whether one looks at it; yes: takes the lock and gives it back | reads `first` and `end`; writes `end = m`, the middle of what is left; barrier on every thread |
+     | waits until `out` is 0; leaves the room | reads `first`; above m: writes the old `end` back and goes to the last row |
+     | | adds one to `out` in one locked step |
+     | | writes that it looks at nothing; gives the lock back; does its lines, m to the old `end`; takes one from `out` in one locked step |
+
+     Tried (2026-12-31, the design session): a model of these steps in which a write waits in the
+     buffer of its thread, as on x86-64, gone through in every order: 2, 3 and 5 lines with one
+     helper, 2, 3 and 4 with two, 2 with three. Each line is done once, nobody touches the room after its
+     thread has left it, and nothing stands still. It finds each fault put in on purpose: either
+     barrier left out, the second read of `first` left out, `out` not waited for. And it showed one
+     the text had not: `out` raised by a plain write is lost beside one that lowers it, and the
+     group waits for ever. The model has one group, and neither a line that may wait (5) nor one that
+     reads another (6). On ARM64, whose writes may pass one another, it says nothing: there each
+     write another thread rests on is one that releases, and each read of it one that acquires.
   4. **Nobody is called for a range that has not lasted.** While ranges are offered one worker
      *watches*. It is a parked worker, first on the list, whose sleep has an end, and a word says
      that there is one. Who offers places reads that word beside the word of the pool and calls
