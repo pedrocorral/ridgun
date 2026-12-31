@@ -835,8 +835,11 @@ watched it as long, it sets the word of the asking. What follows:
      thread has left it, and nothing stands still. It finds each fault put in on purpose: either
      barrier left out, the second read of `first` left out, `out` not waited for. And it showed one
      the text had not: `out` raised by a plain write is lost beside one that lowers it, and the
-     group waits for ever. The model has one group, and neither a line that may wait (5) nor one that
-     reads another (6). On ARM64, whose writes may pass one another, it says nothing: there each
+     group waits for ever. A second
+     model has the lines that read lines of their group (6), a part taken that is a range of its
+     taker, in view in its turn, and a thread that waits at the end of its range and helps others
+     meanwhile: 3 and 4 lines with one helper, 3 with two, right in every order. Neither model has
+     a line that may wait (5), nor two groups one inside another. On ARM64, whose writes may pass one another, it says nothing: there each
      write another thread rests on is one that releases, and each read of it one that acquires.
   4. **Nobody is called for a range that has not lasted.** While ranges are offered one worker
      *watches*. It is a parked worker, first on the list, whose sleep has an end, and a word says
