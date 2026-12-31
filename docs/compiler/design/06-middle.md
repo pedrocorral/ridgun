@@ -235,6 +235,28 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
   wrong of 1 324 321 points; the design session's own, 0 wrong of 2 235 424 names asked.
   Each node of the tree holds too the sum of the words of the names under it, so the words held
   at a point are read at the root.
+  **The tree is parted by the bits of its keys** (the executor's offer, 2026-12-31, taken). In a
+  tree kept level by turning, two sets that hold nearly the same can have two shapes, and what
+  they share does not stand at the same place, so nothing bounds what is walked. In a tree
+  parted by the bits of a key that is a number, the shape rests on the keys alone: what two
+  sets share meets itself, and to join them or to take one away costs at most the depth for
+  each key they differ in. The keys are numbers given in turn, so the depth is within the
+  logarithm of their count. It is a file of `common/` that knows nothing of Ridgun: numbered
+  keys, each with a mark of which the least stays and a weight that is summed. It is no second
+  map: it keeps no value for a key, and what asks for a value by a key asks `common/map`.
+  **One walk of M backwards, and the passes give it what is theirs** (the executor's offer,
+  2026-12-31, taken: law 6). Seven recursions went through the same tree with the same join,
+  choice and jump written seven times. The walk alone holds the count of the nodes, the numbers
+  of the text, the number of each key and the set of each join. A pass gives it four things and
+  no more: the names a statement or an end reads and those it ends; what comes down, and how a
+  statement changes it; what is made of a statement, an end, a join and a choice, with the set
+  after it; and the weight of a name. A name is a place, or a place with a kind where a pass
+  asks two things of a point (what is read, what is held): it is one set all the same. The
+  numbers of the text are counted on the way down, statements first, then the code of the join,
+  then its rest, which is the order it is written in; no walk is made for them. No pass sees a
+  number or a table of joins, and none of the seven has an arm for a join or a jump of its own.
+  Not chosen: the sets of all points made once in a table before the passes (each is asked at
+  its own point and once, and a pass that drops a statement makes the sets before it anew).
   This replaces the point that holds what it reads itself and a list of the joins it goes to
   (`Ahead` with `JoinAhead`): two ways of keeping one fact would be two homes.
   Not chosen for the place: how many joins stand around the read (this text, for an hour of
