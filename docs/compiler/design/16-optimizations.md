@@ -785,25 +785,75 @@ watched it as long, it sets the word of the asking. What follows:
   word` is an address). A range the compiler cannot weigh is offered whenever a processor is free: that one
   offer is the fixed cost FR-COMP-047 point 15 allows a parallel call. With R7 the piece is
   called directly in the copy of `places`, as in `map`.
-- *Left for later, and known* (said 2026-12-30 by the design session; FINDINGS E1156). A group
-  of two or more `||` lines whose work the compiler cannot weigh, or that may wait, pays on
-  every call for what carries its lines, before anybody asks whether a processor is free: a
-  function value for each line, with each counted value it reads counted in and out; the list
-  of those; a block for the results; the function value of the piece; and the tuple the
-  results are read out into. That is six blocks for two lines (read by the executor in
-  `lines handed` and in `prp lines` of the library), and the lines are called through function
-  values, so their bodies are not opened into the caller. A piece that may wait pays the offer
-  too, on any count of processors. Measured on a program of 1 470 functions that has such
-  groups in the functions it calls most (dryfire, built by 1.1.70.0): 3.2 to 3.7 times the
-  time of the same steps written as plain lines, and 2.8 times on one processor; two lines of
-  arithmetic, whose work is known, cost nothing. FR-COMP-047 point 17 asks that the way of
-  writing cost nothing, so this is a fault of this rule and no cost it allows. It is not
-  repaired in the series 1.1.70.x, whose work is the structure of the compiler. The rule that
-  repairs it is not written. Where it has to lead, to be worked out against R18 and R21: the
-  lines of a group are code of the function that holds them; what a line reads lies where a
-  worker can read it with no count, lent by a function that waits for the end of its range;
-  and what nobody has begun comes into view when the thread has worked a stretch or is about
-  to wait, and not before.
+- **A group nobody comes for costs what its lines cost** (decided 2026-12-31 by the design session on
+  FINDINGS E1156, by reasoning; built and measured nowhere). *The fault.* A group of two or more
+  `||` lines whose work the compiler cannot weigh, or that may wait, paid on every call for what
+  carries its lines, before anybody asked whether a processor is free: a function value for each
+  line, with each counted value it reads counted in and out; the list of those; a block for the
+  results; the function value of the piece; the tuple the results are read out into; and an offer
+  with its lock and its wake. Measured on a program of 1 470 functions with such groups in the
+  functions it calls most (dryfire): 3.2 to 3.7 times the time of the same steps as plain lines
+  built by 1.1.70.0, 2.8 on one processor. To ask first whether a processor is free is no
+  repair: a program of one thread on a machine of sixteen is told yes every time. *The form*:
+  1. **One code for each line, called two ways.** The code of a line is one function, as today.
+     The thread that holds the group calls it by its name, so it is opened into the caller by
+     the rule of every call, and its value is a variable. A thread that comes to help calls it by
+     its number, through one function of the group. The body of a line is not written a second
+     time by the lowering: written in place and apart, d groups one inside another would be 2^d.
+  2. **The room of a group is a place of the frame.** It holds the words the lines read, a place
+     for the value of each line with whether it is there, and the words of the range (first,
+     end, the function of the group, the range before it). Its type is known to the build; no
+     block is made. What the lines read is lent for the range: the function holds it until
+     `range ended`, which every way reaches (the rule of the handle, above), so nothing is
+     counted in or out. A line somebody else did is read from its place in the room after that.
+  3. **To offer is to write, and takes no lock.** The thread writes the room and makes it the
+     newest range of its record. Before line q it writes `first = q + 1` and reads `end`: below
+     it, the line is its own. At the end it takes the range off its record and reads whether
+     somebody looks at that range. These are writes followed by a read of a word of the other
+     side, so each needs a barrier between, and the barrier is the helper's: it writes its word,
+     asks the system for a barrier on every thread of the process (`membarrier`, private and
+     expedited), and then reads the word of the thread. Of two that meet one sees the other, as
+     above, and goes to the lock. On a system without that call the thread has its locked
+     instruction, as today.
+  4. **Nobody is called for a range that has not lasted.** While ranges are offered one worker
+     *watches*. It is a parked worker, first on the list, whose sleep has an end, and a word says
+     that there is one. Who offers places reads that word beside the word of the pool and calls
+     nobody while it is set; a turn calls it as any parked worker. When its sleep ends it looks
+     as every worker does (the watch and the 50 µs of *A look*). It takes a range that lay there
+     for the watch, and calls the next worker by the rule of *Who is called*. When it saw ranges
+     and none lasted, it sleeps again twice as long, from 50 µs to 1 ms at most; when it saw
+     none, or took one, the length begins again, and one that saw none parks as any other and
+     clears the word. It clears the word too when it is called for a turn.
+  5. **A line that may wait** is in the same room and is called by the same function. It is
+     offered with a call at once, and each place is taken in a step of its own, as today: another
+     line may have to end for it to end.
+  6. **A line that reads lines of its group** stands after them in the order of the places. The
+     thread goes in order, so what a line reads is there, or a helper has it and the thread waits
+     as at the end of the range. A helper that comes to a line whose reads are not there does
+     others of its part, and gives back what it cannot begin (`rest given back`).
+  *What it costs.* When nobody comes: one write for each word the lines read, five for the range,
+  and one write and one read for each line, all in the frame and in the record of the thread. No
+  block, no count, no lock, no call. *What it loses.* The second of two heavy lines may begin 1 ms
+  and a look late when only light groups ran before it, and 50 µs and a look late when none did
+  after the first call. *What must hold, and is to be tried*: the same steps in `||` lines and in
+  plain lines, of work the compiler cannot weigh, within 1.05 times of each other on 1, 2 and 16
+  processors (FR-COMP-047 AC-16); two lines of 20 ms in 22, alone and after a second of light
+  groups; a line that takes a helper's place while it is being taken, many times over (each line
+  done once); no more than one worker awake for a program whose groups never last.
+  *What is lent and counted.* A helper may count a value it was lent up and down for itself, while
+  the thread does the same. That is right as the runtime counts today: from the moment a second
+  thread is started, every count is changed in one locked step (`rg_mt`, `rg_rc_inc`). The thread
+  that offers starts the first worker itself, so the word is set before anybody can take.
+  *A limit that stays, said so that it is not silent.* So a program with one group nobody ever
+  comes for pays the locked step for every count of the whole program, from its first group on. This
+  form takes away the counts the group added and not what those of the program cost more. What
+  that is in a program that counts much is to be measured when the form is built; if it breaks
+  the 1.05 above, it has a row of its own. No other thread can set or clear that word safely while
+  the thread works: it may stand between reading the word and changing a count the plain way.
+  Not chosen: a clock read by the thread before each line (it costs what a light line costs, and a
+  heavy line with nothing to ask in it hides the next for as long as it lasts); a signal at every
+  beat to the thread at work (it breaks calls of the system, and signals belong to the program);
+  the group written twice, in place and to be sent, with a choice between them (2^d, above).
 
 The work a thread has on offer is a list of its ranges in its record, under a lock of that
 thread and of no other. A range is put there once and taken out once; a worker takes from it

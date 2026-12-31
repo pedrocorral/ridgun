@@ -184,6 +184,27 @@ Its limits, said so that they are not silent: it follows a slot over the whole f
 path by path; a read of lanes is not asked; and a word read by a shifted index that a later step
 turns into an element read is made after the loops are taken out, so it is not seen.
 
+### A reference further than its field: the program is written again with far references
+(Decided 2026-12-31 by the design session on FINDINGS E1232, by reasoning; built nowhere.) A
+reference of a native program (a call, a jump to another function, an address of data) is a
+distance of 32 bits from the instruction. Past 2 GB it does not reach, and the build stopped.
+- The target row in hand of stages 10 and 11 has one more fact, the **reach**: `Near` or `Far`.
+  Every build begins with `Near`. When the link finds one distance that does not fit, it says so
+  as a value and not as a fault, and stages 10 and 11 run once more over the same L with `Far`.
+- With `Far` every reference between functions, or to data, is its whole address, of 64 bits, in
+  a register, and the use goes through that register. The register is asked of the allocator as
+  that of any operand, so none is kept apart for it. An address is known to the link alone, and a
+  field of 64 bits holds any, so the second run always ends. Jumps inside a function stay near.
+- The LLVM way has the same fact: its large code model where the row says `Far`.
+A program within the reach pays nothing. One past it pays two runs of the last two stages, and
+`ridgunc steps` says so (01 A5). Its test needs no program of 2 GB: a row for tests whose field is
+said to hold fewer bits takes the way through the register with a small program, which must run
+and give the same.
+Not chosen: only the references that do not reach made long, again and again until none is left (a
+register would have to be found after the registers are given); steps between, laid among the
+functions (a jump reaches them and a read of data does not); a register kept for it always (every
+program would pay).
+
 ### A sum of `Int`: one operation that says when the word is too small (`SetOr`)
 An `Int` is a word while it fits 63 bits and a block beyond (`repr`). So a sum, a difference and a
 product of two `Int` are: both are words, the operation, the result still fits, else the entry of
