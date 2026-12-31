@@ -164,6 +164,18 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
   grow with the jumps. An arm that takes a parameter whole and also reads its parts gets the
   value and reads them from it: where one jump reaches that arm the value is in view and the
   read is no load; where several do it is one load of a value that is made in any case.
+- **The same across the calls of a cycle** (`values unmade`, middle/opt/unmaking; the executor's
+  rule, accepted by the design session on 2026-12-31; not measured). A parameter of a function
+  cannot leave it as a slot of a join does: a call gives a value at each place. So a function that
+  is given a value built in view, by itself or by another of its cycle, at a parameter it only
+  takes apart, gets a copy for what the value is made as. In the copy the choices on that parameter
+  are answered and the parts its code reads are parameters. A call that gives a value not in view
+  goes to the function as it is. The parameters are the greatest set, found as in 1 above. There is
+  one copy for each set of parameters and what each is made as, one constructor deep, so they end.
+  All the copies of a function are at most twice its size, and none that goes on after a call that
+  comes back holds more words at a point than it does (R23). Where that would be passed a parameter
+  is left whole: the one whose copies bring least, not the last written; and `steps` says which and
+  why.
   A choice whose every way is the same code is asked when nothing else is due, once, for all the
   choices of the function from the innermost out: what is joined puts due what follows it. Two
   ways are compared only when they have as many statements, so each choice a statement is
@@ -885,7 +897,24 @@ watched it as long, it sets the word of the asking. What follows:
        barrier, and only then takes the lock and cuts; the thread of the group, when that word is not
        0, has a fence between the line it begins and the end it reads, and takes its lock before it
        leaves the room; who comes has a fence between the end it writes and the `first` it reads. By
-       its word, tried in every order with one helper and with two.
+       its word, tried in every order with one helper and with two. Measured by it the same day: the 8
+       to 30 times were gone, but groups of 5 µs took 1.19 to 1.32 times plain lines, and all were
+       behind 1.1.70.1, for a barrier in each take.
+     - **So a look is said once.** (The executor's form after that measure, 2026-12-31; not measured
+       yet.) Who comes to look at groups says it in one word all threads read, asks for the barrier
+       once, and stays among those that look until it parks or takes a turn. While that word is above
+       0 every thread has a fence of its own between what it writes and what it reads, and takes its
+       lock before it leaves a room. One that begins beside another whose barrier has been asked for
+       needs none: every thread has its own fence already.
+     - **One that does what it took does not look, and who pays may take its look back.** (The design
+       session, the same day, by reasoning; not built.) Else one line of 10 s on a worker costs every
+       light group of the program its fences and a lock for those 10 s, with nobody able to come. A
+       thread that closes 64 groups in a row while it is looked at, and nothing taken of them, takes
+       back every look whose worker is at work; that worker, when it is back, finds it gone and begins
+       one anew, with its barrier. Not chosen: the look ended at each take (a barrier a take, measured
+       above); a clock read at each group (it costs what a light group costs).
+     - "Nothing of this thread can begin" is a fact kept in its record, with the number of its last
+       group, so nobody looks there again until a new group comes or a line of a room it rests on ends.
      - After a take nothing is asked with a barrier. The take knows, from what it read under the lock,
        whether a line that may begin is left there; of the other threads the plain word of their
        groups is enough. A yes too many costs one wake for each take.
@@ -2230,6 +2259,15 @@ the function still called itself. No rule refused them; the order did.
   the entry is used only for names, numbers, parameters and which are lent, so no use of a
   range is tied to the entry it was made in (read at every place that names a range; nothing
   was built to try it).
+- The entry that R19 makes is offered as any other: it is a function a step made.
+- **A call of a small round whose run is short is that run** (`short runs written`,
+  middle/opt/unrolling; the executor's rule, accepted by the design session on 2026-12-31; not
+  measured). The numbers written at a call may say how many rounds it takes. The round is opened
+  where it is called, then where it calls itself there, until no call of it is left. The call stays
+  as it is when a choice between ending and going on is left to the run, or when the rounds together
+  are over the size a body may have to be opened. That bound ends the tries too, and a function grows
+  by no more than an opened call may bring. The counts of the build say how many calls were tried
+  and given up; were they over 1 % of the build, the number of rounds is worked out first.
 Not chosen: the opening moved after those steps (they read what it leaves: a loop is fused and
 a list's items are taken in the code as opened); each maker writing its calls already opened
 (the rule of opening would then live in three places).
