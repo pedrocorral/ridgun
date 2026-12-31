@@ -206,10 +206,16 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
   - each node of the tree of a set has a number, given when the node is made, from a count the
     fold carries for the function. Two trees of one number are one tree. To join two sets or to
     take one from another stops where the numbers are the same;
-  - an operation that changes nothing gives back the tree it was given; and where the two sides
-    hold the same, the one of the lower number, which is the older. Code is walked after what
-    follows it, so what comes back is the set of the join, and the next choice out finds it the
-    same again.
+  - an operation that changes nothing gives back the tree it was given. To join two trees says who
+    holds what comes out: both, the first, the second, or neither (a type), and only for
+    neither is a node made; where both do, the one of the lower number comes back, which is the
+    older. (The executor's, 2026-12-31. This said "where the two sides hold the same, the lower
+    number": asked part by part, that makes a new node when each side has the older of one
+    half.) Code is walked after what follows it, so what comes back is the set of the join, and
+    the next choice out finds it the same again;
+  - two sets that hold the same and were made each by itself are walked whole once, which the
+    reads that made them pay for; two made one from the other cost what was put in and taken
+    out since.
   So a name read inside a choice and after it costs its reads and nothing for each choice around
   them. What two ways differ in is what one of them lets go, which is a statement written. The
   number is for the cost and for nothing else: with every number different the same text is
@@ -242,8 +248,10 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
   sets share meets itself, and to join them or to take one away costs at most the depth for
   each key they differ in. The keys are numbers given in turn, so the depth is within the
   logarithm of their count. It is a file of `common/` that knows nothing of Ridgun: numbered
-  keys, each with a mark of which the least stays and a weight that is summed. It is no second
-  map: it keeps no value for a key, and what asks for a value by a key asks `common/map`.
+  keys, each with a mark of which the least stays and a weight that is summed. A name gets its
+  number when the walk first meets it, for a place is a structure and some have no row; so what
+  is listed out of a set is put in the order of the names and never of the numbers, or the text
+  written would rest on the walk. It is no second map: it keeps no value for a key, and what asks for a value by a key asks `common/map`.
   **One walk of M backwards, and the passes give it what is theirs** (the executor's offer,
   2026-12-31, taken: law 6). Seven recursions went through the same tree with the same join,
   choice and jump written seven times. The walk alone holds the count of the nodes, the numbers
