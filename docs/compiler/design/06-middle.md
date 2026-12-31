@@ -227,23 +227,37 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
   (the executor's reading, 2026-12-31). It is the row FINDINGS E1265, with its shape of
   growth (`held_nested`).
   **A run of cells is let go by one statement** (decided 2026-12-31 by the design session on
-  E1265, by reasoning; built nowhere). The statement lets go whatever the cells a to b of the
-  frame still hold, in order, and leaves them empty; the type of such a cell is `Slot t`, so one
-  whose value was taken, or never written, is passed over. The rule:
-  - for each counted name `own` counts the ways on which it would be let go. A name with more of
-    them than the logarithm of the statements of the function is a cell of the frame, as a cell
-    of too many joins is, and `ridgunc steps` says so. Every other name stays in a register and
-    is let go as today, so a plain function has the code it has today;
-  - those cells lie in the frame in the order they are opened. On a way out of a choice what is to
-    be let go is what is held there and read no more: a run of the cells, cut only at a cell that
-    this way still reads, which the read pays for. So the statements written are within the
-    reads and the ways, and those of the other names within n log n;
-  - it runs over the cells of the run in turn and the work at run time is that of today: a test
-    and a let-go for each. It is right after the last read on every way (FR-COMP-002 point 2).
-  Not chosen: one code that lets go the k values, gone to from each way with where to go on after
-  (the code of a way reads names bound inside the choices, which that code does not see); a
-  function given the k values (d calls of k operands); the values kept in one block (a block made
-  at run time, for a fault of the length of the text).
+  E1265; the form below is the executor's of the same day, taken in the stead of the first one;
+  written in its tree of 1.1.70.3, read by the design session, not built). A function whose ways
+  would let go too much *notes* those values in its frame, and a way lets go a run of notes by one
+  statement (`NotesEnded a b`). The rule:
+  - **Which.** A set of names says what each way lets go. When all the ways of a function
+    together let go more than its statements times their logarithm, the values that more ways than
+    that logarithm let go are noted, and `ridgunc steps` says how many. Every other function has
+    the code it had. How many ways let go each name is counted over the shared parts of the sets,
+    so the count costs what the sets were made with and not the names they hold.
+  - **What a note is.** The holder of a value stands at a place of the frame in the stead of its
+    name: written there when the function gets it (`NoteHeld`), taken off before it goes elsewhere
+    (`NoteGone`). The value itself stays where it was, in its register, and is read there. A cell
+    that lies in the frame is noted in the same way, as what it holds.
+  - **Where.** A value has the next place after those of the values bound around it. So the values
+    a way reads no more are a run of places, cut only at one the way still reads, which that read
+    pays for; and the code of a join uses again the places of the rest it is not in. The names
+    noted have the greatest numbers of the set, in the order of their places, so a run of places is
+    a run of keys.
+  - **The runtime** goes over the run in order, and lets go what each place holds. A place is
+    emptied before what it held goes, so nothing let go is read there again. An empty place is
+    passed over. The work at run time is that of today, with one store for each value got and one for
+    each that goes elsewhere. It is right after the last read on every way (FR-COMP-002 point 2).
+  - **The verifier of the holders** knows the notes: a value is noted once, where it has a holder and
+    nothing stands; a note given back stands; a run is let go only where every way wrote each of its
+    places; the jumps to a join bring the same notes; and no way ends with one.
+  Not chosen: the values made cells of the frame (the first form, the design session's: each read
+  of such a value would be a read of memory, for a fault of the letting go alone); one code that
+  lets go the k values, gone to from each way with where to go on after (the code of a way reads
+  names bound inside the choices, which that code does not see); a function given the k values (d
+  calls of k operands); the values kept in one block (a block made at run time, for a fault of the
+  length of the text).
   **Each name in the set has the place of its read** (the executor's, 2026-12-31, in the stead of
   a rule of the design session that was wrong). `counts` asks it: a way may not give up a part of
   a value that the code of a join around it reads. The place is the number of the statement in

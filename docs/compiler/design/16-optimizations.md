@@ -794,7 +794,9 @@ watched it as long, it sets the word of the asking. What follows:
   with its lock and its wake. Measured on a program of 1 470 functions with such groups in the
   functions it calls most (dryfire): 3.2 to 3.7 times the time of the same steps as plain lines
   built by 1.1.70.0, 2.8 on one processor. To ask first whether a processor is free is no
-  repair: a program of one thread on a machine of sixteen is told yes every time. *The form*:
+  repair: a program of one thread on a machine of sixteen is told yes every time. Nor is it one
+  to ask before each line and to do the lines in turn while told no (the executor's tree of
+  2026-12-31): told yes, it pays all of the above. *The form*:
   1. **One code for each line, called two ways.** The code of a line is one function, as today.
      The thread that holds the group calls it by its name, so it is opened into the caller by
      the rule of every call, and its value is a variable. A thread that comes to help calls it by
