@@ -327,9 +327,9 @@ the byte. `optimise` above is the line as built; until this date the tree drew i
 
 ## 7. What the optimisation that follows adds
 
-Not built in the series 1.1.70.x, and no part of the trees and of the contracts above until it is
-(said 2026-12-30 by the design session, on the executor's word that the repairs of structure go
-out first, as 1.1.70.x, and the steps of 16 R22 to R25 after them, whole). When they are built,
+Of 1.1.70.3 since 2026-12-31 (the owner's order, as the executor relays it: every pending change
+at one go; until that day the steps of 16 R22 to R25 were to come after the series 1.1.70.x), and
+no part of the trees and of the contracts above until it is built. When they are built,
 these lines take their places in section 4 and the row its place in section 6, in the same
 change. Until then the rows of `m passes`, the line of `optimise`, and the line of `owned program` are as
 section 4 has them; the steps below enter as rows of that list. The join written once (06) and the

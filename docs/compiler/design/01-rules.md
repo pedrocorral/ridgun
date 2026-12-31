@@ -169,8 +169,9 @@ rule of the trees (F7); of the other types it is held by review until the lint r
     The cost of a fact learnt later is the arms under it: said in the header, and a shape.
     Not chosen: the walk of the tree again, down the branches that hold something due (a
     sequence in M is as deep as it is long, so each visit costs what stands above it).
-  Neither repair is in 1.1.70.3, where both rows stay open: what they cost is time of the build and
-  no wrong answer. Both are of the series, after the fixed point over the functions.
+  Both repairs are of 1.1.70.3, with every other change that was pending (the owner's order of
+  2026-12-31, as the executor relays it: all at one go). Until they are built both rows stay open:
+  what they cost is time of the build and no wrong answer.
 - **A5. A limit is derived, and reaching it is said.** A limit (20 parameters, 64 elements, 150
   statements, the memory of the machine) is computed from the thing it protects. Reaching it
   leaves the optimisation out: the general code is written, and `ridgunc steps` names the limit
