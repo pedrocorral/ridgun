@@ -174,8 +174,8 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
   one copy for each set of parameters and what each is made as, one constructor deep, so they end.
   All the copies of a function are at most twice its size, and none that goes on after a call that
   comes back holds more words at a point than it does (R23). Where that would be passed a parameter
-  is left whole: the one whose copies bring least, not the last written; and `steps` says which and
-  why.
+  is left whole: the one whose copies bring most code (statements, then words), never the last
+  written; equal ones are all left, so no order decides; and `steps` says which and why.
   A choice whose every way is the same code is asked when nothing else is due, once, for all the
   choices of the function from the innermost out: what is joined puts due what follows it. Two
   ways are compared only when they have as many statements, so each choice a statement is
@@ -900,14 +900,16 @@ watched it as long, it sets the word of the asking. What follows:
        its word, tried in every order with one helper and with two. Measured by it the same day: the 8
        to 30 times were gone, but groups of 5 µs took 1.19 to 1.32 times plain lines, and all were
        behind 1.1.70.1, for a barrier in each take.
-     - **So a look is said once.** (The executor's form after that measure, 2026-12-31; not measured
-       yet.) Who comes to look at groups says it in one word all threads read, asks for the barrier
+     - **So a look is said once.** (The executor's form after that measure, 2026-12-31. By its
+       measure, median of nine, groups of 5, 15, 30 and 70 µs: on 2 processors at most 1.05 times
+       plain lines; on 4 and 16 0.94, 0.62, 0.48 and 0.41 at most, beside 1.1.70.1. On 8 the two
+       largest are not settled: one median of 30 µs stood at 3.2 and is measured again.) Who comes to look at groups says it in one word all threads read, asks for the barrier
        once, and stays among those that look until it parks or takes a turn. While that word is above
        0 every thread has a fence of its own between what it writes and what it reads, and takes its
        lock before it leaves a room. One that begins beside another whose barrier has been asked for
        needs none: every thread has its own fence already.
      - **One that does what it took does not look, and who pays may take its look back.** (The design
-       session, the same day, by reasoning; not built.) Else one line of 10 s on a worker costs every
+       session, the same day, by reasoning; written by the executor, not measured.) Else one line of 10 s on a worker costs every
        light group of the program its fences and a lock for those 10 s, with nobody able to come. A
        thread that closes 64 groups in a row while it is looked at, and nothing taken of them, takes
        back every look whose worker is at work; that worker, when it is back, finds it gone and begins
@@ -2180,6 +2182,11 @@ statements.
   the shapes of growth already ask of each stage. A stage that grows faster on the longer
   functions this makes is the fault, and gets its row; the rule is not bounded to hide it.
   LLVM's time on a long function is the exception FR-COMP-047 point 11 names.
+- **It moves first.** (The executor's finding, 2026-12-31.) Such a function is moved before the
+  small functions of a cycle are opened (R22), and what is left with one call by that opening is
+  moved after it. In the other order the opening of a small function that calls it gives it a
+  second call: it is then reached from two places, stays a call, and makes its value each round.
+  To move copies nothing, so it takes nothing from what R22 may open.
 - Not chosen: a second, larger number for such a function. It would be a limit with no reason
   behind it, and the function just over it would keep its block.
 - **Opening never makes the stack deeper** (the owner, 2026-12-30: FR-COMP-047 point 13, commit
