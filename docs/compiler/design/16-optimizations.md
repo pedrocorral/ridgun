@@ -164,18 +164,6 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
   grow with the jumps. An arm that takes a parameter whole and also reads its parts gets the
   value and reads them from it: where one jump reaches that arm the value is in view and the
   read is no load; where several do it is one load of a value that is made in any case.
-- **The same across the calls of a cycle** (`values unmade`, middle/opt/unmaking; the executor's
-  rule, accepted by the design session on 2026-12-31; not measured). A parameter of a function
-  cannot leave it as a slot of a join does: a call gives a value at each place. So a function that
-  is given a value built in view, by itself or by another of its cycle, at a parameter it only
-  takes apart, gets a copy for what the value is made as. In the copy the choices on that parameter
-  are answered and the parts its code reads are parameters. A call that gives a value not in view
-  goes to the function as it is. The parameters are the greatest set, found as in 1 above. There is
-  one copy for each set of parameters and what each is made as, one constructor deep, so they end.
-  All the copies of a function are at most twice its size, and none that goes on after a call that
-  comes back holds more words at a point than it does (R23). Where that would be passed a parameter
-  is left whole: the one whose copies bring most code (statements, then words), never the last
-  written; equal ones are all left, so no order decides; and `steps` says which and why.
   A choice whose every way is the same code is asked when nothing else is due, once, for all the
   choices of the function from the innermost out: what is joined puts due what follows it. Two
   ways are compared only when they have as many statements, so each choice a statement is
@@ -236,6 +224,23 @@ block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
   Not chosen: the question kept in each pass (the next pass written forgets it, as this one
   did); a value made for the empty slot that any read may touch (a default: a wrong read would
   give a wrong answer in place of a fault).
+- **The same across the calls of a cycle** (`values unmade`, middle/opt/unmaking; the executor's
+  rule, accepted by the design session on 2026-12-31; not measured). A parameter of a function
+  cannot leave it as a slot of a join does: a call gives a value at each place. So a function that
+  is given a value built in view, by itself or by another of its cycle, at a parameter it only
+  takes apart, gets a copy for what the value is made as. In the copy the choices on that parameter
+  are answered and the parts its code reads are parameters. A call that gives a value not in view
+  goes to the function as it is. The parameters are the greatest set, found as in 1 above. There is
+  one copy for each set of parameters and what each is made as, one constructor deep, so they end.
+  All the copies of a function are at most twice its size, and none that goes on after a call that
+  comes back holds more words at a point than it does (R23). Where that would be passed a parameter
+  is left whole: the one whose copies bring most code (statements, then words), never the last
+  written; equal ones are all left, so no order decides; and `steps` says which and why. The
+  rule runs twice, before and after the small calls of a cycle are opened (R22), and the second time
+  meets the copies of the first. So the name of a copy says the function, what each parameter is made
+  as, and which parts it takes: two copies of one name are one function, and a call goes to the one
+  that is there. The bound of twice the size counts those already there. (By reading, the design
+  session, 2026-12-31; the fault was found by the executor's tests, one name given to two copies.)
 
 **R7. `specialise`: a function given a known function gets a copy for it.** A call that gives a
 function known at the call (a declared function, or a closure built in view) to a slot of the
