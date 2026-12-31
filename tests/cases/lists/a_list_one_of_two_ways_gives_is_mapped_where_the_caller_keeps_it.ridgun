@@ -1,0 +1,53 @@
+-- @tests TS-COMP-087
+-- aspect: result, neighbours, memory
+-- case: a function that calls itself is lent a pair its caller reads after, takes one of its two lists by a choice and maps it: the list is still the caller's, so the values of the map go to a block of their own
+-- source: FR-COMP-047 points 2 and 3; FINDINGS E1160: up to 1.1.70.1 the compiler took the parameter of the join for a list held there, and refused the program with an internal error
+-- expect-output:
+--   [False, True]
+--   []
+--   [True, False] [False]
+--   [True, True, True]
+--   0
+--   [False, True] [True, False]
+
+type Pair = on: [Bool], off: [Bool]
+
+fn :: turned Int Bool Pair => Pair
+      turned n c p =
+        | n > 0 =>
+          q = turned (n - 1) (not c) p
+          Pair (off q) (on q)
+        | otherwise =>
+          a = on p
+          b = off p
+          ys = c ->
+            | True => a
+            | otherwise => b
+          zs = ys map (x => not x)
+          Pair zs []
+
+-- One way gives a list made here, the other one of the caller.
+fn :: chosen Int Bool Pair => [Bool]
+      chosen n c p =
+        | n > 0 => chosen (n - 1) c p
+        | otherwise =>
+          ys = c ->
+            | True => [False] :: (off p) :: [False]
+            | otherwise => on p
+          ys map (x => not x)
+
+fn :: main => ()
+      main =
+        p = Pair [True, False] [False]
+        q = turned 2 True p
+        echo (on q)
+        echo (off q)
+        r = turned 3 False p
+        echo (on p) (off p)
+        s = chosen 2 True p
+        echo s
+        echo (len (on r))
+        echo (chosen 1 False p) (on p)
+
+fn :: len [Bool] => Int
+      len xs =  list len xs

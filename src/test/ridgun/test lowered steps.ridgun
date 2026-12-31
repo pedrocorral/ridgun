@@ -4,12 +4,14 @@
 -- The steps of stage 7 that its joins call (middle/lower/compose; 13 §4 and §6), each alone: a node of T, the atoms of its parts and the
 -- code that follows it in, a body of M out. The nodes are those of a small program read by stages 1 to 5.
 -- aspect: result, errors, neighbours, targets
---   result:     the eight steps of a value, each its one matter; the units of a function; the function values its nodes make; the layers
---               of `||` lines and the one call that runs a layer; the arms of a choice, their joins and the jumps to them; a quota
+--   result:     the eight steps of a value, each its one matter; the units of a function; the function values its nodes make; the groups
+--               of `||` lines and the one call that runs a group; the arms of a choice, their joins and the jumps to them; a quota
 --               entered and left; what the program is asked before any function (its words, its reals, its texts told);
 --               the steps of a function whose work is known, and the lines computed where they stand by them;
+--               a line some ways to a join computed and others did not: one join, which takes it held or not;
+--               each place of a function bound once, also where it matches one value twice;
 --   errors:     a node with no type, a choice no arm takes, a test of a value that is not there, a row with no arm: each said, none guessed;
---   neighbours: beside each step a node it asks nothing of, which goes on with its atoms as they were; a layer of one line and one of
+--   neighbours: beside each step a node it asks nothing of, which goes on with its atoms as they were; a group of one line and one of
 --               two; a function that comes back to itself, one that calls it, one that goes through a text and one that is given a function, whose work is not known;
 --               a parameter that is a name and one that is a pattern; an arm with a condition, with one way and with two;
 --   targets:    tests/runtime/run-units.sh builds these checks for LLVM and for the x86-64 encoder.
@@ -18,6 +20,7 @@ import common.id
 import common.map
 import common.span
 import common.diag
+import front.meaning.spelling
 import common.compose
 import common.builtins
 import front.meaning.files
@@ -27,6 +30,7 @@ import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.sigs
 import front.check.typed
+import front.check.needing
 import front.check.placing
 import front.check.matrix
 import front.check.deeds
@@ -80,7 +84,7 @@ fn :: inside of FrontLine TFn => LEnv
       inside of tl f =
         r = fl_rows tl
         sd = fl_signed tl
-        LEnv r sd (catalog of r sd) (record layouts r sd) (words of r sd) (FnTold MapEmpty MapEmpty (no line places) MapEmpty) f (OfSym (tfn_sym f)) MapEmpty MapEmpty AtTop AsHeld
+        LEnv r sd (catalog of r sd) (record layouts r sd) (words of r sd) (FnTold MapEmpty MapEmpty (no line places) MapEmpty MapEmpty) f (OfSym (tfn_sym f)) MapEmpty MapEmpty MapEmpty MapEmpty AtTop AsHeld
 
 fn :: known in FrontLine String => LEnv
       known in tl w =  inside of tl (fns begun tl w)[0]
@@ -116,6 +120,14 @@ fn :: made by MBody => [(MPlace, MType, MRhs)]
       made by (Let p t r rest) =  [(p, t, r)] :: (made by rest)
       made by _ =  []
 
+-- What the statements of a body make, in every way of it.
+fn :: made inside MBody => [(MPlace, MType, MRhs)]
+      made inside b =  m sites b (x => made first x)
+
+fn :: made first MBody => [(MPlace, MType, MRhs)]
+      made first (Let p t r _) =  [(p, t, r)]
+      made first _ =  []
+
 fn :: given at end MBody => [MAtom]
       given at end (Let _ _ _ rest) =  given at end rest
       given at end (Jump _ xs) =  xs
@@ -138,8 +150,7 @@ fn :: rows reached Decision => [Int]
         | Guard k rest => [k] :: (rows reached rest)
         | Test _ ways other => (flat (ways map (w => row of way w))) :: (flat ((maybe list other) map (o => rows reached o)))
         | Expand _ _ _ rest => rows reached rest
-        | NoArm => []
-        | NoColumn => []
+        | NoArm or NoColumn => []
 
 fn :: row of way (matrix.Head, MTest, [Type], Decision) => [Int]
       row of way (_, _, _, d) =  rows reached d
@@ -169,7 +180,7 @@ fn :: value steps FrontLine => Int
         a7 = check ((made by copied) == [(OfStep (tx_id sent) 1, TensorOf (ElemWord 8 True), Call (newly called (Entry (own number ValueCopied)) [Num 1, Num 1]))] and (given at end copied) == [Var (OfStep (tx_id sent) 1), Num 2]) "a tensor sent to an agent is copied, and the agent is not"
         shelf = inside of tl ((fl_fns tl) filter (f => of library (fl_rows tl) (tfn_sym f)))[0]
         a8 = check ((crossed sent [Num 1, Num 2] shelf (xs ev => atoms shown xs ev)) == (Jump (ExitOf 1) [Num 1, Num 2])) "inside the library nothing crosses"
-        waiting = env with le_told = FnTold (key map put MapEmpty (tx_id sent) True) MapEmpty (no line places) MapEmpty
+        waiting = env with le_told = FnTold (key map put MapEmpty (tx_id sent) True) MapEmpty (no line places) MapEmpty MapEmpty
         a9 = check ((given at end (waits given sent [Num 1] waiting (xs ev => atoms shown xs ev))) == [Num 1, Num 1] and (given at end (waits given sent [Num 1] env (xs ev => atoms shown xs ev))) == [Num 1]) "a call told whether the step may wait takes it last; another does not"
         question = (calls of env "ask")[0]
         at = OfStep (tx_id question) ((list len (args called question)) + 2)
@@ -211,7 +222,10 @@ fn :: last step FrontLine => Int
         rest = TExpr nowhere 7 int (TELit (LitInt 4))
         a3 = check ((node class env rest) == (NodeAtom (Num 4)) and (node class env none) == NodeUnread and (node class env (TExpr nowhere 6 int (TETuple [rest, none]))) == (NodeValue [rest, none])) "a number is an atom, a tuple is made of its parts, and a node with no type is neither"
         a4 = check ((node class env (TExpr nowhere 6 int (TEThen two rest))) == (NodeAssign (Local 3) none rest) and (node class env (TExpr nowhere 6 int (TEThen none rest))) == (NodeSeq none rest)) "a local set and then the rest, and any other node and then the rest"
-        a1 + a2 + a3 + a4
+        name = (l => TPat nowhere int (TPBind (Local l)))
+        named = (l rest => node class env (TExpr nowhere 6 int (TELet (name l) none (TExpr nowhere 7 int rest))))
+        a5 = check ((named 3 (TELocal (Local 3))) == (NodeNamed none) and (named 3 (TELocal (Local 4))) == (NodeBind (name 3) none (TExpr nowhere 7 int (TELocal (Local 4))))) "a value bound to a name that is the whole rest is the value of the node"
+        a1 + a2 + a3 + a4 + a5
 
 -- ── the units of a function, and the function values its nodes make ──
 fn :: units asked FrontLine => Int
@@ -239,7 +253,7 @@ fn :: units asked FrontLine => Int
         a8 = check ((unit made begun piece (Ret (Num 3))) == (MFn (OfSym me) two WordInt (Ret (Num 3)) False [] Nothing)) "a unit and its code are a function of M"
         a9 = check ((unit form piece) == PlainUnit) "parameters that are names are taken apart by nothing"
         pair = TPat nowhere (tx_ty (tfn_body f)) (TPTuple [bound to 4, bound to 6])
-        lambda = CodeUnit (LambdaIn me 3) 3 [(InLocal 1, WordInt), (OfStep 3 1, Counted)] [pair] (tfn_body f) WordInt
+        lambda = CodeUnit (LambdaIn me 3) 3 [(InLocal 1, WordInt), (OfStep 3 1, Counted)] [pair] (tfn_body f) WordInt Nothing
         a10 = check ((unit form lambda) == (PatternUnit [Var (OfStep 3 1)] [pair])) "a parameter written as a pattern is, and what a lambda takes from around it is not"
         valued = value units r (le_signed env) ws g
         a11 = check ((valued map (m => (mfn_name m, list len (mfn_params m)))) == [(ValueOf (OfSym (tfn_sym g)), 2)] and (value units r (le_signed env) ws f) == []) "an operation has an entry for a function value; a function that crosses no lanes needs none"
@@ -281,7 +295,7 @@ fn :: ways out FrontLine => Int
         a1 = check ((held atom three (Local 1)) == (Num 9) and (held atom three (Local 0)) == (Var (InLocal 0)) and (held atom env (Local 1)) == (Var (InLocal 1))) "a local held is that atom from there on, and no other changes"
         a2 = check ((made by (handed on [1, 2] env (x k ev => Let (OfNode x) WordInt (Use (Num x)) (k ev)) (_ => Ret NoValue))) == [(OfNode 1, WordInt, Use (Num 1)), (OfNode 2, WordInt, Use (Num 2))]) "things in order, each around what follows it"
         a3 = check ((atoms handed on [1, 2] env (x k ev => k (Num x) ev) (xs ev => atoms shown xs ev)) == (Jump (ExitOf 1) [Num 1, Num 2])) "the rest is given the atom of each, in order"
-        a4 = check ((goes with KRet (Num 1) env) == (Ret (Num 1)) and (goes with (KJump (JoinAt (ExitOf 4) 4 AtTop [1] [])) (Num 1) three) == (Jump (ExitOf 4) [Num 1, Num 9]) and (goes with (KLeft (_ => Ret NoValue)) (Num 1) env) == (Ret NoValue)) "an atom goes back, to a join with the `mut` locals as they are held, or nowhere"
+        a4 = check ((goes with KRet (Num 1) env) == (Ret (Num 1)) and (goes with (KJump (JoinAt (ExitOf 4) AtTop)) (Num 1) three) == (Jump (ExitOf 4) [Num 1]) and (goes with (KLeft (_ => Ret NoValue)) (Num 1) env) == (Ret NoValue)) "an atom goes back, to a join, or nowhere"
         wild = TPat nowhere TError TPWild
         a5 = check ((goes with (left or bound wild (_ => Stop "left") (a _ => Ret a)) (Num 1) env) == (Stop "left") and (goes with (left or bound (bound to 1) (_ => Stop "left") (a _ => Ret a)) (Num 1) env) == (Ret (Num 1))) "a pattern that takes nothing leaves the value where it is made; a name binds it"
         a6 = check ((le_path (branched (branched env 2) 1)) == (CaseTaken 1 (CaseTaken 2 AtTop)) and (le_path (first branched env)) == (CaseTaken 0 AtTop) and (le_path (last branched env [True, True])) == (CaseTaken 2 AtTop)) "the path of a way, of the first and of what follows them all"
@@ -306,7 +320,7 @@ fn :: arms asked FrontLine => Int
         found = choice read env 5 [Var (InLocal 0)] [TArm [[zero]] Nothing body, named]
         codes = chr_codes found
         a1 = check ((rows reached (chr_tree found)) == [0, 1]) "the first row is reached by its number, the second by any other"
-        goes = (y => arm at env 5 (way_arm y) (way_of y))
+        goes = (y => arm at env 5 (way_arm y))
         a2 = check ((arm jump goes codes 7 env) == (stop unread)) "a row that is not there has no jump: it is a fault of the compiler"
         a3 = check ((arm jump goes codes 1 env) == (Jump (ArmOf 5 1) [Var (InLocal 0)]) and (arm jump goes codes 0 env) == (Jump (ArmOf 5 0) [])) "a jump to an arm gives it what its pattern binds"
         nine = set held env (Local 1) (Num 9)
@@ -333,17 +347,83 @@ fn :: groups asked FrontLine => Int
         one = line 11 20 []
         two = line 12 30 [11]
         three = line 13 40 []
-        a1 = check ((par layers MapEmpty [one, two, three]) == [ManyLines [one, three], OneLine two]) "the lines that read none of the others are one layer, and one that reads them is after it"
+        four = line 14 50 [12, 13]
+        told = lines told [(one, []), (two, [20]), (three, []), (four, [30, 40])] MapEmpty
+        a1 = check ((lines grouped told [one, two, three]) == [ManyLines [one, three, two]] and (lines grouped told []) == []) "a line that reads one of two is in one group with both: it waits for the one it reads"
+        a7 = check ((lines grouped told [two, one]) == [OneLine one, OneLine two]) "lines that each read the one before are each computed where they stand"
+        forked = lines told [(one, []), (two, [20]), (three, [20]), (four, [30, 40])] MapEmpty
+        a8 = check ((lines grouped forked [four, three, two, one]) == [OneLine one, ManyLines [three, two], OneLine four]) "a line every other reads, and one that reads every other, have nothing beside them"
         e = TExpr nowhere 50 int (TETuple [])
         made = (w n => MadeOf w (OfNode n))
-        a2 = check ((lines given [one, three]) == [(one, Var (made LineGave 20)), (three, Var (made LineGave 40))]) "each line has what it gave"
-        ran = lines handed [one, three] env (Ret NoValue)
-        a3 = check ((places made ran) == [made LineCode 40, made LineCode 20, made LineList 20, made LineResults 20, made LineTuple 20, made LineGave 20, made LineGave 40]) "a function for each line, their list, the one call that runs them, the tuple of the results and its parts"
-        a4 = check (((made by ran) filter (ptr => (place first ptr) == (made LineList 20))) == [(made LineList 20, OwnBlock, MakeList [Var (made LineCode 20), Var (made LineCode 40)])]) "the list has the lines in the order written"
+        ran = lines handed [one, three, two] (env with le_told = told) (_ => Ret NoValue)
+        what = (w n => ((made by ran) filter (ptr => (place first ptr) == (made w n))) map (ptr => third given ptr))
+        r = Var (made LineRoom 20)
+        run = (n xs => Call (newly called (Declared (LineIn (tfn_sym (le_fn env)) n)) xs))
+        a2 = check ((what LineRoom 20) == [Prim (OnRoom (RoomMade [[], [], [0]] 0)) []] and (what LineCode 20) == [Closure (LinesIn (tfn_sym (le_fn env)) [20, 40, 30]) []]) "the room of a group says which lines each reads, and one function does any of them by its number"
+        a3 = check ((what LineGave 20) == [run 20 []] and (what LineMine 20) == [] and (what LineMine 30) == [Prim (OnRoom (RoomMine 2)) [r]] and (what LineDone 30) == [run 30 [Var (made LineGave 20)]] and (what LineBack 30) == [Prim (OnRoom (RoomTaken 5 IsValue)) [r]]) "the first line is done where it stands; of any other the room is asked, and its value is what its own function gives or what another left there"
+        deeds = flat ((made by ran) map (ptr => deed told ptr))
+        a4 = check (deeds == [(RoomOpened 3 [], [r, Var (made LineCode 20)]), (RoomShown 0 IsValue, [r, Var (made LineGave 20)]), (RoomEnded [IsValue], [r, Var (made LineGave 20)])]) "the lines are offered once; the value another line reads is put in the room, and lives until the room is left"
         entered = quota entered e ScopeTimeout (Num 50) (Ret NoValue)
         a5 = check ((made by entered) == [(OfStep 50 0, WordUnit, Call (newly called (Entry (own number ContextEnter)) [Num 50]))]) "a quota is entered with its setting, before its body"
         a6 = check ((quota left e ScopeTimeout (Num 50) (Num 3) KRet env) == (TailCall (newly called (Entry (own number ContextExit)) [Num 50, Num 3]))) "and left with the setting and the value of its body"
-        a1 + a2 + a3 + a4 + a5 + a6
+        a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8
+
+-- What the lowering is told of some lines: which of the others each reads, by their numbers, and the steps of those whose work is known.
+fn :: lines told [(TBind, [Int])] (KeyMap Int Int) => FnTold
+      lines told bs steps =
+        table = bs fold (m br => key map put m (line number (first of pair br)) (LineOf (LineWritten (first of pair br) (second of pair br) []) (LineReach MapEmpty 1) 0)) MapEmpty
+        read = bs fold (m br => key map put m (line number (first of pair br)) (second of pair br)) MapEmpty
+        FnTold MapEmpty MapEmpty ((no line places) with lpl_lines = table, lpl_reads = read) steps MapEmpty
+
+-- What a statement does with the room of a group and gives nothing, with its atoms.
+fn :: deed told (MPlace, MType, MRhs) => [(RoomDeed, [MAtom])]
+      deed told (Unread, _, Prim (OnRoom d) xs) =  [(d, xs)]
+      deed told _ =  []
+
+fn :: joins named MBody => [Label]
+      joins named (Join l _ _ _) =  [l]
+      joins named _ =  []
+
+-- ── a line some ways to a join computed ──
+fn :: lines held or not FrontLine => Int
+      lines held or not tl =
+        first = known in tl "addled"
+        int = tx_ty (tfn_body (le_fn first))
+        early = TBind (TPat nowhere int (TPBind (Local 1))) (TExpr nowhere 21 int (TETuple []))
+        beside = TBind (TPat nowhere int (TPBind (Local 2))) (TExpr nowhere 22 int (TETuple []))
+        env = first with le_told = (lines told [(early, []), (beside, [])] MapEmpty) with told_cells = numbers set [1]
+        open = env with le_open = numbers set [1]
+        shut = lines handed [early, beside] env (_ => Ret NoValue)
+        told = lines handed [early, beside] open (_ => Ret NoValue)
+        what = (b w n => ((made by b) filter (ptr => (place first ptr) == (MadeOf w (OfNode n)))) map (ptr => third given ptr))
+        room = Var (MadeOf LineRoom (OfNode 21))
+        b1 = check ((what shut LineMark 21) == [] and (what shut LineMine 21) == [] and (m sites shut (b => joins named b)) == [LineOf 22]) "a line no way has computed is asked for in no cell, and the first is its thread's"
+        b2 = check ((what told LineMark 21) == [OnCell CellHeld (cell place 1)] and (what told LineMine 21) == [Prim (OnRoom (RoomMine 0)) [room]] and (m sites told (b => joins named b)) == [BelowOf (LineOf 21) 0, LineOf 21, LineOf 22]) "one some way may have computed is asked before the lines are offered, and then the room says whose it is"
+        given = (flat ((made by told) map (ptr => deed told ptr))) filter (dx => (first of pair dx) == (RoomGiven 0 IsValue))
+        b3 = check (given == [(RoomGiven 0 IsValue, [room, Var (OfJoin 21 1)])]) "the way that holds it gives the room what its cell holds"
+        tried = line tried open early (_ => Ret (Num 1)) (Ret (Num 2))
+        alone = line tried env early (_ => Ret (Num 1)) (Ret (Num 2))
+        b4 = check ((m sites tried (b => ret shown b)) == [Num 1, Num 2] and alone == (Ret (Num 2))) "a line with no cell open is held by no way"
+        b1 + b2 + b3 + b4
+
+fn :: join shown MBody => [(Label, [MPlace], MBody)]
+      join shown (Join l ps code _) =  [(l, ps map (p => first of pair p), code)]
+      join shown _ =  []
+
+fn :: jump shown MBody => [(Label, [MAtom])]
+      jump shown (Jump l xs) =  [(l, xs)]
+      jump shown _ =  []
+
+fn :: ret shown MBody => [MAtom]
+      ret shown (Ret a) =  [a]
+      ret shown _ =  []
+
+fn :: third given (MPlace, MType, MRhs) => MRhs
+      third given (_, _, r) =  r
+
+fn :: rhs parts MRhs => [MAtom]
+      rhs parts (Make _ xs) =  xs
+      rhs parts _ =  [Text "not made"]
 
 -- ── how much work a line is ──
 fn :: weighed lines => [String]
@@ -383,10 +463,18 @@ fn :: lines weighed => Int
         line = (n reads => TBind (TPat nowhere int (TPBind (Local n))) (TExpr nowhere n int (TETuple (reads map (k => TExpr nowhere (n + 1) int (TELocal (Local k)))))))
         one, two, three = line 20 [], line 30 [20], line 40 []
         steps = (ns => ns fold (m kn => key map put m (first of pair kn) (second of pair kn)) MapEmpty)
-        c1 = check ((par layers (steps [(20, 3), (40, 5)]) [one, two, three]) == [OneLine one, OneLine three, OneLine two]) "lines whose work is known and small are each where they stand"
-        c2 = check ((par layers (steps [(20, 3)]) [one, three]) == [OneLine one, OneLine three]) "one line alone of unknown work is offered to nobody"
-        c3 = check ((par layers (steps [(20, 10000), (40, 10000)]) [one, three]) == [ManyLines [one, three]]) "lines that together are more than a stretch are offered"
-        c1 + c2 + c3
+        told = (ns => lines told [(one, []), (two, [20]), (three, [])] (steps ns))
+        c1 = check ((lines grouped (told [(20, 3), (40, 5)]) [one, two, three]) == [OneLine one, OneLine three, OneLine two]) "lines whose work is known and small are each where they stand"
+        c2 = check ((lines grouped (told [(20, 3)]) [one, three]) == [OneLine one, OneLine three]) "one line alone of unknown work is offered to nobody"
+        c3 = check ((lines grouped (told [(20, 10000), (40, 10000)]) [one, three]) == [ManyLines [one, three]]) "lines that together are more than a stretch are offered"
+        c4 = check ((lines grouped (told [(30, 3)]) [one, two, three]) == [ManyLines [one, three], OneLine two]) "a small line that no other reads is computed after those it reads"
+        a, b, s = line 20 [], line 40 [], line 50 [20, 40]
+        l, f, c, d = line 60 [50], line 90 [50], line 70 [60], line 80 [60]
+        spaced = lines told [(a, []), (b, []), (s, [20, 40]), (l, [50]), (c, [60]), (d, [60])] (steps [(60, 3)])
+        c5 = check ((lines grouped spaced [d, c, l, s, b, a]) == [ManyLines [b, a], OneLine s, OneLine l, ManyLines [d, c]]) "a small line between two groups is computed where it stands, after the one it reads"
+        worth = lines told [(a, []), (b, []), (s, [20, 40]), (l, [50]), (f, [50]), (c, [50]), (d, [50])] (steps [(60, 10000), (90, 10000)])
+        c6 = check ((lines grouped worth [a, b, s, l, f, c, d]) == [ManyLines [a, b], OneLine s, ManyLines [l, f, c, d]]) "lines of known work worth an offer go with the group after them"
+        c1 + c2 + c3 + c4 + c5 + c6
 
 -- ── the last call of a function that gives its value in another way ──
 fn :: last calls crossed => Int
@@ -437,6 +525,23 @@ fn :: program asked FrontLine => Int
         a5 = check ((list len (over filter (ptr => is crossing ptr))) == 1 and (list len over) == 2) "a real put in a tuple is put in a block first"
         a1 + a2 + a3 + a4 + a5
 
+-- A function that matches one value twice, one match after the other: each reads the part of it, and each read has a name of its own.
+fn :: matched lines => [String]
+      matched lines =  ["fn :: twinned (Maybe Int) Int => Int", "      twinned m k =", "        a = m ->", "          | Some x => x + k", "          | Nothing => 1", "        m ->", "          | Some x => x * a", "          | Nothing => a", "", "fn :: main => ()", "      main =  echo (twinned (Some 1) 2)", ""]
+
+-- What stage 7 gives of each function of a program is what the verifier of M asks.
+fn :: twinned reads => Int
+      twinned reads =
+        text = str join (matched lines) (char from code 10)
+        got = front line (rg world (_ => Some text) (_ => []) (_ _ => BundleOne) "/t" "/h" Nothing) "/t/main.ridgun" text False
+        c1 = check (silent got) "stages 1 to 5 say nothing of the function that matches one value twice"
+        tl = value got
+        low = entry lowered tl (ckl_facts (value (checked line tl)))
+        code = fns of low
+        said = flat (code map (f => verify m (SymNames (fl_rows tl) AsTemplate) f))
+        c2 = check ((list len code) > 1 and said == []) "of a function that matches one value twice, stage 7 binds each place once: {str join said " | "}"
+        c1 + c2
+
 fn :: main => ()
       main =
         got = program read
@@ -449,7 +554,7 @@ fn :: main => ()
         e6 = arms asked tl
         e7 = groups asked tl
         e8 = program asked tl
-        e9 = (last calls crossed) + (work known) + (lines weighed)
+        e9 = (last calls crossed) + (work known) + (lines weighed) + (twinned reads) + (lines held or not tl)
         report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9)
 
 fn :: report Int => ()

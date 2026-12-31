@@ -43,6 +43,7 @@
 -- diagnostics.
 import common.id
 import common.span
+import common.names
 import common.map
 import common.diag
 import common.compose
@@ -446,7 +447,7 @@ fn :: e19 => Int
 fn :: e20 => Int
       e20 =
         f = "fn :: probe Int => Int"
-        clause reads [(f, "probe x =\n        a = x + 1\n        a", "x => let a = (x + 1); a"), (f, "probe x =\n        low x\n        x", "x => (low x); x"), (f, "probe x =\n        x + 1 -> a\n        a", "x => let a = (x + 1); a"), (f, "probe x =\n        | x > 0 => x\n        | otherwise => 0", "x => match(| if (x > 0) => x | => 0)"), (f, "probe x =  x ->\n        | 0 => 1\n        | k and k > 2 => k\n        | otherwise => 0", "x => x -> match(| 0 => 1 | k if (k > 2) => k | _ => 0)"), ("fn :: probe Int => (Int => Int)", "probe x =  (y => y + x)", "x => (\\y => (y + x))"), (f, "probe x =\n        || x + 1 -> a\n        || x + 2 -> b\n        a + b", "x => par [a = (x + 1), b = (x + 2)] (a + b)"), (f, "probe x =\n        a = x + 1\n        | a > 3 => a\n        | otherwise => 0", "x => let a = (x + 1); match(| if (a > 3) => a | => 0)"), (f, "probe x =\n        a = x + 1", "x => ? said: the last line of a block gives its value: this line binds a name that no line after it reads"), (f, "probe x =\n        || x + 1 -> a", "x => par [a = (x + 1)] ? said: the lines of `||` give the value of the line after them: write it below them"), ("fn :: probe Maybe Int => Int", "probe m =  m ->\n        | Some y and y > 2 => y\n        | Some y => low y\n        | Nothing => 0", "m => m -> match(| (Some y) if (y > 2) => y | (Some y) => (low y) | (Nothing) => 0)"), (f, "probe x =\n        | x > 0 and x < 9 => x\n        | otherwise => 0", "x => match(| if ((x > 0) and (x < 9)) => x | => 0)"), (f, "probe x =\n        a = x\n        a = a + 1\n        a", "x => let a = x; let a = (a + 1); a said: 'a' is bound already: a name takes a new value only after `mut a = …` (docs/lang/spec.md, immutable by default)"), (f, "probe x =\n        mut a = x\n        a = a + 1\n        a", "x => mut a = x; set a = (a + 1); a"), ("type Cnt = hits: Int\nfn :: probe Cnt => Int", "probe c =\n        c.hits = 3\n        0", "c => set c.hits = 3; 0"), (f, "probe x =  a + b\n        || x + 1 -> a\n        || x + 2 -> b", "x => par [a = (x + 1), b = (x + 2)] (a + b)"), ("fn :: probe Int => Int Int", "probe x =\n        || low x\n        || up x", "x => par [low = (low x), up = (up x)] <low, up>"), (f, "probe x =\n        x = x + 1\n        x", "x => let x = (x + 1); x"), ("fn :: probe Int => Int", "probe x =  (x % 2) ->\n        | 0 => x\n        | otherwise =>\n          k = x\n          k = k * 2\n          k", "x => (x % 2) -> match(| 0 => x | _ => let k = x; let k = (k * 2); k) said: 'k' is bound already: a name takes a new value only after `mut k = …` (docs/lang/spec.md, immutable by default)"), (f, "probe x =  (=> x)", "x => (\\ => x)"), (f, "probe x =  (a b => a + b)", "x => (\\a b => (a + b))"), (f, "probe x =  ((a b) => a + b)", "x => (\\(a, b) => (a + b))"), ("fn :: probe Maybe Int => Int", "probe m =  m -> (| Some y => y | Nothing => 0)", "m => [(\\l51 => l51 -> match(| (Some y) => y | (Nothing) => 0)) m]"), ("fn :: probe Int => Int", "probe x =  x -> (y => y + 1)", "x => [(\\y => (y + 1)) x]"), ("fn :: probe (Int => Int) Int => Int", "probe act n =  n -> act", "act n => [act n]"), ("type Cnt = hits: Int\nfn :: probe Cnt => ()", "probe c =\n        c.hits = 3", "c => set c.hits = 3; <>"), (f, "probe x =\n        || low x\n        x", "x => par [_ = (low x)] x said: a line of `||` is a value and the name it binds: `e -> name`")] "e20 the builders of a body"
+        clause reads [(f, "probe x =\n        a = x + 1\n        a", "x => let a = (x + 1); a"), (f, "probe x =\n        low x\n        x", "x => (low x); x"), (f, "probe x =\n        x + 1 -> a\n        a", "x => let a = (x + 1); a"), (f, "probe x =\n        | x > 0 => x\n        | otherwise => 0", "x => match(| if (x > 0) => x | => 0)"), (f, "probe x =  x ->\n        | 0 => 1\n        | k and k > 2 => k\n        | otherwise => 0", "x => x -> match(| 0 => 1 | k if (k > 2) => k | _ => 0)"), ("fn :: probe Int => (Int => Int)", "probe x =  (y => y + x)", "x => (\\y => (y + x))"), (f, "probe x =\n        || x + 1 -> a\n        || x + 2 -> b\n        a + b", "x => par [a = (x + 1), b = (x + 2)] (a + b)"), (f, "probe x =\n        a = x + 1\n        | a > 3 => a\n        | otherwise => 0", "x => let a = (x + 1); match(| if (a > 3) => a | => 0)"), (f, "probe x =\n        a = x + 1", "x => ? said: the last line of a block gives its value: this line binds a name that no line after it reads"), (f, "probe x =\n        || x + 1 -> a", "x => par [a = (x + 1)] ? said: the lines of `||` give the value of the line after them: write it below them"), ("fn :: probe Maybe Int => Int", "probe m =  m ->\n        | Some y and y > 2 => y\n        | Some y => low y\n        | Nothing => 0", "m => m -> match(| (Some y) if (y > 2) => y | (Some y) => (low y) | (Nothing) => 0)"), (f, "probe x =\n        | x > 0 and x < 9 => x\n        | otherwise => 0", "x => match(| if ((x > 0) and (x < 9)) => x | => 0)"), (f, "probe x =\n        a = x\n        a = a + 1\n        a", "x => let a = x; let a = (a + 1); a said: 'a' is bound already: a name takes a new value only after `mut a = …` (docs/lang/spec.md, immutable by default)"), (f, "probe x =\n        mut a = x\n        a = a + 1\n        a", "x => mut a = x; set a = (a + 1); a"), ("type Cnt = hits: Int\nfn :: probe Cnt => Int", "probe c =\n        c.hits = 3\n        0", "c => set c.hits = 3; 0"), (f, "probe x =  a + b\n        || x + 1 -> a\n        || x + 2 -> b", "x => par [a = (x + 1), b = (x + 2)] (a + b)"), ("fn :: probe Int => Int Int", "probe x =\n        || low x\n        || up x", "x => par [l51 = (low x), l68 = (up x)] <l51, l68>"), (f, "probe x =\n        x = x + 1\n        x", "x => let x = (x + 1); x"), ("fn :: probe Int => Int", "probe x =  (x % 2) ->\n        | 0 => x\n        | otherwise =>\n          k = x\n          k = k * 2\n          k", "x => (x % 2) -> match(| 0 => x | _ => let k = x; let k = (k * 2); k) said: 'k' is bound already: a name takes a new value only after `mut k = …` (docs/lang/spec.md, immutable by default)"), (f, "probe x =  (=> x)", "x => (\\ => x)"), (f, "probe x =  (a b => a + b)", "x => (\\a b => (a + b))"), (f, "probe x =  ((a b) => a + b)", "x => (\\(a, b) => (a + b))"), ("fn :: probe Maybe Int => Int", "probe m =  m -> (| Some y => y | Nothing => 0)", "m => [(\\l51 => l51 -> match(| (Some y) => y | (Nothing) => 0)) m]"), ("fn :: probe Int => Int", "probe x =  x -> (y => y + 1)", "x => [(\\y => (y + 1)) x]"), ("fn :: probe (Int => Int) Int => Int", "probe act n =  n -> act", "act n => [act n]"), ("type Cnt = hits: Int\nfn :: probe Cnt => ()", "probe c =\n        c.hits = 3", "c => set c.hits = 3; <>"), (f, "probe x =\n        || low x\n        x", "x => par [_ = (low x)] x said: a line of `||` is a value and the name it binds: `e -> name`")] "e20 the builders of a body"
 
 fn :: e18 => Int
       e18 =
@@ -881,10 +882,12 @@ fn :: read project String String (KeyMap String ()) => KeyMap String ()
         rl = value (rows of files trees)
         r = rln_rows rl
         sc = value (scopes of files r)
-        ns = value (signatures of rl sc)
+        rs = value (signatures of rl sc)
+        jl = rsg_lined rs
+        jr = rln_rows jl
         fresh = files filter (l => not (loaded_lib l) and not (text map has done (loaded_path l)))
-        fs = read program rl ns (function rows r (rln_lines rl) 0 [])
-        fresh map (l => read loaded r fs l) -> ()
+        fs = read program jl (rsg_names rs) (function rows jr (rln_lines jl) 0 [])
+        fresh map (l => read loaded jr fs l) -> ()
         fresh fold (acc l => text map put acc (loaded_path l) ()) done
 
 fn :: read loaded Rows (Out Diag [NFn Int]) Loaded => ()
@@ -924,6 +927,15 @@ fn :: is internal Diag => Bool
         | otherwise => False
 
 
+-- A local that is the first word of a function, before and after a pipe: where the value of the pipe goes is what the reading of the row says.
+fn :: e55 => Int
+      e55 =
+        body = (row => "fn :: next start Int => Int\n      next start n =  n\nfn :: probe Int => Int\n      probe next =  {row}\n")
+        forms = ["next start 6", "6 next start", "6 -> next start", "6 -> next start _"] map (row => functions printed (body row))
+        a = check ((str contains (forms[0]) "call next start") and list every forms (f => f == (forms[0]))) "e55 the four forms of one call give one tree: {str join forms " / "}"
+        b = same text (diags printed (body "6 -> next")) "" "e55 a pipe into a local alone gives the value to the local"
+        a + b
+
 -- The leaves of the reader that read one part, each alone.
 fn :: e54 => Int
       e54 =
@@ -939,7 +951,7 @@ fn :: e54 => Int
         twice = word pattern (bound_by (value once)) "x" at
         f = check ((np_is (bound_pat (value twice))) == (PError []) and (list len (sayings twice)) == 1 and not (silent (word pattern none "or" at))) "e54 a word bound twice, and one of the language, are said"
         marks = rows_marks (empty rows)
-        items = [SExpr at (SWord "w"), SExpr at (SLit (LInt 3))]
+        items = [SExpr at (SWord "w" OneWord), SExpr at (SLit (LInt 3))]
         g = check ((value (head items [Word "w", Hole] items marks at)) == [SExpr at (SLit (LInt 3))] and silent (head items [Word "w", Hole] items marks at)) "e54 what stands in the holes of a template, in order"
         h = check (not (silent (head items [Word "v", Hole] items marks at)) and not (silent (head items [Word "w", Hole, Hole] items marks at)) and not (silent (head items [Word "w"] items marks at))) "e54 another word, a parameter missing and one more are said"
         i = check (((maybe list (env of (program of "double x"))) map (v => [Closed ["not"], Closed ["and"], Bare "and" False, Bare "double" False] map (x => spelled first (word operator first x [] v)))) == [["not", "", "and", ""]]) "e54 a word operator at the front that no name reads"
@@ -957,6 +969,8 @@ fn :: main => ()
         | (_:"text":n:_) => echo (text of codes (str to int n))
         | (_:n:_) => echo (chain calls (str to int n))
         | otherwise =>
-          fails = e54 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53
+          fails = e55 + e54 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53
           | fails == 0 => echo "[PASS] test reader compose"
-          | otherwise => echo "[FAIL] test reader compose: {fails}"
+          | otherwise =>
+            echo "[FAIL] test reader compose: {fails}"
+            sys exit 1

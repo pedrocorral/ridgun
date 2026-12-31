@@ -1,0 +1,53 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/rowgroups.ridgun
+-- The rows a map goes along read as groups of lanes (16 R18, 16 §2): a step that closes a function.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: rowgroups
+
+import common.map
+import common.compose
+import common.builtins
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.opt.viewing
+import middle.opt.settling
+
+-- A function that reads rows of a region a map goes along, each read as the lanes of that row, as the lowering reads a row
+-- by its index (`row read`); none when it reads none. So the walk of a map along rows is the round over them a program writes itself, and what holds
+-- for one holds for the other (16 R18). It is no identity: a round whose step is a loop on the row is one loop, which reads
+-- the table where it lies (`range as loop`), and a round that reads groups is no loop ever after; so it is a step that closes a function (`groups in`, 16 §2).
+fn :: rows taken MFn => Maybe MFn
+      rows taken f =
+        made = lets by place (mfn_body f)
+        | list len (m sites (mfn_body f) (b => row read there made b)) == 0 => Nothing
+        | otherwise => Some (f with mfn_body = row taken made (mfn_body f))
+
+-- A function with the rows it works on read as groups and the identities applied again; as it was where it has none.
+fn :: groups in MProgram MFn => MFn
+      groups in p f =  (rows taken f) ->
+        | Some g => simplify function p g
+        | Nothing => f
+
+-- Whether a statement reads a row of a region of the table `made` that says where its rows lie.
+fn :: row read there (KeyMap MPlace MRhs) MBody => [Bool]
+      row read there made b =  b ->
+        | Let _ _ (Prim (RowOp k _) (r:_:[])) _ and (row region k) == (Some RegionPartRead) and (rows in view made r) != Nothing => [True]
+        | otherwise => []
+
+-- A body with each such row read as lanes, and the tensor the statement gave made of them.
+fn :: row taken (KeyMap MPlace MRhs) MBody => MBody
+      row taken made b =  b ->
+        | Let q t (Prim (RowOp k ts) (r:c:[])) rest and (row region k) == (Some RegionPartRead) => (rows in view made r) ->
+          | Some (x, el, rs) =>
+            asks, lo = row origin rs q c
+            lanes = MadeOf RowLanes q
+            read = (lanes, Lanes el (rsd_lanes rs), OnLanes LanesRead [x, lo, c, rsd_count rs])
+            run put (asks :: [read, (q, t, TensorMade el MadeLanes [Var lanes])]) (row taken made rest)
+          | Nothing => Let q t (Prim (RowOp k ts) [r, c]) (row taken made rest)
+        | otherwise => m map kids b (x => row taken made x)
+
+-- Statements before a body, in their order.
+fn :: run put [(MPlace, MType, MRhs)] MBody => MBody
+      run put ls b =  (list reverse ls) fold (inner l => statement put l inner) b

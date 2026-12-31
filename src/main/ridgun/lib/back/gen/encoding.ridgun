@@ -52,8 +52,7 @@ fn :: instructions assembled (NativeCode T) [CodeItem T] => Assembled
 fn :: most instructions (CodeItem T) => Int
       most instructions it =  it ->
         | StartLine => 1 shl (code line bits - 2)
-        | PlaceLabel _ => 1
-        | Emit _ => 1
+        | PlaceLabel _ or Emit _ => 1
 
 -- The instructions of a function whose slots have homes, in bytes; what its homes break (`broken`) is said with what
 -- the assembler could not write.

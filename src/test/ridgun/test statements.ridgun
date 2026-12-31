@@ -1,0 +1,123 @@
+-- ============================================================
+-- @tests TS-COMP-047
+-- src/test/ridgun/test statements.ridgun
+-- The table of the statements of a function (middle/opt/statements, 16 R6) kept true: after each step that settles a function, what the table says of who
+-- reads, changes and takes whole each place, of what each jump gives and at which numbers, and of what binds each place, is what its statements say
+-- when they are read anew. A rule that changes a statement and leaves a row as it was would be seen at that step, and not by the code it spoils later.
+-- aspect: result, errors, neighbours
+--   result:     the table after each step, with the calls of the functions that call nothing opened and with none opened;
+--   errors:     a table with one row less is said, by the name of the row;
+--   neighbours: values given by one choice to the next, taken apart, given twice by one jump, and read by nobody.
+-- ============================================================
+import common.id
+import common.map
+import common.diag
+import common.compose
+import common.builtins
+import common.target
+import middle.lower.mir
+import middle.lower.mprogram
+import front.meaning.files
+import middle.opt.settling
+import middle.opt.statements
+import driver.stages
+import readout
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- ── The program ──
+fn :: text at String String => Maybe String
+      text at p src =
+        | p == "/t/main.ridgun" => Some src
+        | otherwise => Nothing
+
+fn :: joined text [String] => String
+      joined text xs =  str join (xs :: [""]) (char from code 10)
+
+fn :: read whole [String] => Out Diag CheckedLine
+      read whole src =  program checked (rg world (p => text at p (joined text src)) (_ => []) (_ _ => BundleOne) "/t" "/h" Nothing) "/t/main.ridgun" (joined text src) False
+
+fn :: halving => [String]
+      halving =  ["fn :: halved Int => Maybe Int", "      halved n =  (n % 2) ->", "        | 0 => Some (n / 2)", "        | otherwise => Nothing", "", "fn :: both (Int, Int) Int => Int", "      both (y, z) x =  x + y * z", ""]
+
+-- Choices one after another: each gives two values to what follows it, some built where they are given and some not, and the last reads them all.
+fn :: chosen => [String]
+      chosen =
+        first = ["fn :: worked Int Int => Int", "      worked n k =", "        a, b = n ->", "          | 0 => (k + 1, Some k)", "          | 1 => (k + 2, Nothing)", "          | otherwise => (n, halved n)"]
+        second = ["        c = b ->", "          | Some x => x + a", "          | Nothing => a", "        g, h = (c > 5) ->", "          | True => (a, a)", "          | False => (a, c)"]
+        third = ["        d, e = (c % 2) ->", "          | 0 => (b, (a, g))", "          | otherwise => (Some c, (h, a))", "        d ->", "          | Some x => both e x", "          | Nothing => g - h"]
+        halving :: first :: second :: third :: ["", "fn :: main => ()", "      main =  echo (worked (list len (cli args)) 3)"]
+
+-- ── The table read anew ──
+fn :: rows of Settling => [(Int, Does)]
+      rows of s =  (key map pairs (stl_rows s)) map (nm => (first of pair nm, sm_does (second of pair nm)))
+
+fn :: read anew Settling => Settling
+      read anew s =
+        naked = s with stl_readers = MapEmpty, stl_whole = MapEmpty, stl_changed = MapEmpty, stl_aparts = MapEmpty, stl_bound = MapEmpty
+        empty = naked with stl_joins = MapEmpty, stl_params = MapEmpty, stl_jumps = MapEmpty, stl_given = MapEmpty
+        bound = (rows of s) fold (t nd => binds noted t (first of pair nd) (second of pair nd)) empty
+        (rows of s) fold (t nd => reads noted t (first of pair nd) (second of pair nd)) bound
+
+-- A table of tables in the order of its keys, so that two built in another order are told alike.
+fn :: spread KeyMap K (KeyMap Int V) => [(K, [(Int, V)])]
+      spread m =  (key map pairs m) map (kt => (first of pair kt, key map pairs (second of pair kt)))
+
+fn :: jumps spread Settling => [(Label, [(Int, [(Int, MAtom)])])]
+      jumps spread s =  (key map pairs (stl_jumps s)) map (lt => (first of pair lt, spread (second of pair lt)))
+
+-- The rows of a table that are not what its statements say, by name.
+fn :: rows untrue Settling => [String]
+      rows untrue s =
+        t = read anew s
+        places = [("readers", (spread (stl_readers s)) == (spread (stl_readers t))), ("whole", (spread (stl_whole s)) == (spread (stl_whole t))), ("changed", (spread (stl_changed s)) == (spread (stl_changed t)))]
+        apart = [("aparts", (spread (stl_aparts s)) == (spread (stl_aparts t))), ("given", (spread (stl_given s)) == (spread (stl_given t))), ("bound", (key map pairs (stl_bound s)) == (key map pairs (stl_bound t)))]
+        joins = [("joins", (key map pairs (stl_joins s)) == (key map pairs (stl_joins t))), ("params", (spread (stl_params s)) == (spread (stl_params t))), ("jumps", (jumps spread s) == (jumps spread t))]
+        ((places :: apart :: joins) filter (nb => not (second of pair nb))) map (nb => first of pair nb)
+
+-- ── Each step ──
+-- The first step after which a row is untrue, with the rows; nothing when every step leaves the table true.
+fn :: kept true Settling Int => [String]
+      kept true s n =  (rows untrue s) ->
+        | [] => (due settled s) ->
+          | Further t => kept true t (n + 1)
+          | Ended _ => []
+        | found => ["after {n} steps: {str join found ", "}"]
+
+-- How many steps settle a table.
+fn :: steps to end Settling Int => Int
+      steps to end s n =  (due settled s) ->
+        | Further t => steps to end t (n + 1)
+        | Ended _ => n
+
+-- The functions of a program that call nothing, each by its number: a call of one may be opened.
+fn :: leaves of MProgram => KeyMap Int ()
+      leaves of p =  ((key map pairs (mp_fns p)) filter (kf => (callees (mfn_body (second of pair kf))) == [])) fold (acc kf => key map put acc (first of pair kf) ()) MapEmpty
+
+fn :: main => ()
+      main =
+        said = read whole (chosen)
+        line = value said
+        p = entry lowered (ckl_front line) (ckl_facts line)
+        alone = (fns of p) map (f => table made p Nothing f)
+        leafed = (fns of p) map (f => table made p (Some (OpenEnv (leaves of p) Nothing False False MapEmpty False)) f)
+        a = check ((sayings said) == []) "the program of this unit is read: {str join ((sayings said) map (d => diag_text d)) "; "}"
+        b = check ((flat (alone map (s => kept true s 0))) == []) "each step that settles a function with no call opened leaves its table true: {str join (flat (alone map (s => kept true s 0))) "; "}"
+        c = check ((flat (leafed map (s => kept true s 0))) == []) "and with the calls of the functions that call nothing opened: {str join (flat (leafed map (s => kept true s 0))) "; "}"
+        d = check (((leafed map (s => steps to end s 0)) fold (n k => n + k) 0) > 50) "the program has steps enough to ask"
+        jumping = alone filter (s => (stl_given s) != MapEmpty)
+        less = jumping map (s => rows untrue (s with stl_given = MapEmpty))
+        e = check (list len less > 0 and list every less (ns => ns == ["given"])) "a table without what its jumps give is said, by that name alone"
+        unread = jumping map (s => rows untrue (s with stl_params = MapEmpty))
+        f = check (list len unread > 0 and list every unread (ns => list contains ns "params")) "and one without the parameters of its joins"
+        report (a + b + c + d + e + f)
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test statements"
+      report n =
+        echo "[FAIL] test statements: {n}"
+        sys exit 1

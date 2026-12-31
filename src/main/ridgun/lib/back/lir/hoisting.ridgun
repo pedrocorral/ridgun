@@ -173,25 +173,9 @@ fn :: loop facts repeated LoopFacts => LoopFacts
 -- One mark for a statement that gives the result of the function, itself or by its last call.
 fn :: return site LStmt => [Bool]
       return site s =  s ->
-        | Return _ => [True]
-        | TailTo _ _ => [True]
-        | TailPtr _ _ => [True]
-        | Aside _ => []
-        | Block _ _ => []
-        | Repeat _ _ => []
-        | Set _ _ => []
-        | SetOr _ _ _ _ _ => []
-        | Store _ _ => []
-        | StoreElem _ _ _ _ _ => []
-        | StoreLanes _ _ => []
-        | CallRt _ _ _ => []
-        | CallFn _ _ _ => []
-        | CallPtr _ _ _ => []
-        | If _ _ _ => []
-        | Leave _ => []
-        | Again _ => []
-        | Trap _ => []
-        | Fault _ => []
+        | Return _ or TailTo _ _ or TailPtr _ _ => [True]
+        | Aside _ or Block _ _ or Repeat _ _ or Set _ _ or SetOr _ _ _ _ _ or Store _ _ or StoreElem _ _ _ _ _ or StoreLanes _ _ or CallRt _ _ _ => []
+        | CallFn _ _ _ or CallPtr _ _ _ or If _ _ _ or Leave _ or Again _ or Trap _ or Fault _ => []
 
 -- What the call of a loop hands over (`slots handed`), given the slots set before the statement:
 -- in, the slots it reads on a path that has not set them (walked from nothing set by the rules of

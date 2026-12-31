@@ -1,0 +1,64 @@
+-- @tests TS-COMP-003
+-- aspect: result, memory, context, targets
+-- case: a value is let go in one way of a choice and kept in the other, and one of the same size is made after both: once, with a choice of three ways, and in a round. What is made holds what it was given, what was kept is as it was, and nothing is held at the end
+-- source: FR-COMP-047 points 4 and 9; FINDINGS E1252; docs/compiler/design/16-optimizations.md, R4 and R6
+-- expect-output:
+--   once: 51 14072
+--   three ways: 1089371
+--   round: 73858
+--   nothing stays: True
+
+type Pair = Pair Int Int
+
+fn :: weight Pair => Int
+      weight (Pair a b) =  a * 1000 + b
+
+fn :: weights [Pair] => Int
+      weights ps =  ps fold (acc p => (acc * 7 + (weight p)) % 1000003) 1
+
+fn :: replaced Pair Int => Pair [Pair]
+      replaced p n =
+        kept = n ->
+          | 0 => []
+          | otherwise => [p]
+        (Pair n (n + 5), kept)
+
+fn :: once Int => Int
+      once n =
+        q, kept = replaced (Pair (n + 3) (n + 4)) n
+        (weight q) * 10 + (weights kept)
+
+-- Read and let go, kept, or read and kept.
+fn :: three Pair Int [Pair] => Pair [Pair]
+      three p n held =
+        sum, more = (n % 3) ->
+          | 0 => (weight p, held)
+          | 1 => (n, [p] :: held)
+          | otherwise => ((weight p) + 1, [p] :: held)
+        (Pair sum n, more)
+
+fn :: ways Int => Int
+      ways n =
+        q, a = three (Pair n 2) n []
+        r, b = three q (n + 1) a
+        (weights ([r] :: b))
+
+fn :: rounds Int Pair [Pair] => Int
+      rounds 0 p held =  (weights held) + (weight p)
+      rounds n p held =
+        more = (n % 3) ->
+          | 0 => held
+          | otherwise => [p] :: held
+        rounds (n - 1) (Pair n (n % 11)) more
+
+fn :: main => ()
+      main =
+        before = cmm live blocks
+        a, b = (once 0, once 1)
+        c = (ways 0) + (ways 1) + (ways 2)
+        d = rounds 3000 (Pair 1 2) []
+        after = cmm live blocks
+        echo "once: {a} {b}"
+        echo "three ways: {c}"
+        echo "round: {d}"
+        echo "nothing stays: {after == before}"

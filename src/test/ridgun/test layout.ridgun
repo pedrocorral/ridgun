@@ -171,4 +171,6 @@ fn :: unit checks => ()
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test layout"
-      report n =  echo "[FAIL] test layout ({n} error(s))"
+      report n =
+        echo "[FAIL] test layout ({n} error(s))"
+        sys exit 1

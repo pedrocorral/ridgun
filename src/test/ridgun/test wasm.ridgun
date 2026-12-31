@@ -196,7 +196,7 @@ fn :: module checked => Int
         e6 = assert true ((section items (section held got 9)) == [1, 0, 0x41, 1, 0x0B, 2, 1, 2]) "the element segment puts the two functions of the program after the place of the runtime"
         refused = module said (web made (hand runtime False) [prog])
         e7 = assert true (refused == ["the runtime of wasm32 does not define one table of functions"]) "a runtime without a table is refused"
-        e8 = assert true ((said of (runtime changed 4 [1, 0x70, 1, 1, 1])) == ["the program does not fit wasm32: the table of the runtime holds at most 1 functions; the program needs 3"]) "a table whose most is below the places the program needs is refused"
+        e8 = assert true ((said of (runtime changed 4 [1, 0x70, 1, 1, 1])) == ["the program does not fit wasm32: its 2 functions and those of the runtime are 3, and a table holds 1"]) "a table whose most is below the places the program needs is refused"
         e9 = assert true (str contains (str join (said of (runtime changed 7 (hand exports 8))) "") "in its exports") "a section of exports with fewer than it counts is refused at its exports"
         e10 = assert true (str contains (str join (said of (runtime changed 6 [1, 0x7F, 0, 0xFF, 0x0B])) "") "in its globals") "a global whose start this writer does not read is refused at its globals"
         e11 = assert true ((said of (runtime changed 3 [])) == ["the runtime of wasm32 has a section 3 that does not start with its number"]) "a section without its number is refused, never read past its end (E340)"
@@ -235,7 +235,13 @@ fn :: places checked => Int
         handed = LFn (fn named 1) 1 1 MapEmpty MapEmpty [Return (FromSlot 0)] Nothing [] Nothing []
         coding = (f => web function wn (one entry) (housed (one entry) ByWasm f))
         e7 = assert true ((fault of (coding handed)) != "" and (fault of (coding (handed with lfn_slots = 2, lfn_params = 2))) == "" and str contains (fault of (coding prog)) (symbol of link (fn named 1)) and str contains (fault of (web function wn (one entry) (handed with lfn_slots = 2, lfn_params = 2, lfn_body = [StoreLanes (LAddr (FromSlot 0) 0) (FromSlot 1), Return (FromSlot 0)]))) "lanes are written to memory") "a body is written when the places have a type for as many words as it is given; what it reaches and the module does not have is said with the name of the function: {fault of (coding prog)}"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7
+        wr = rrd_runtime rr
+        whole = 1 shl 32
+        e8 = assert true ((memory fault wr 8 whole) == [] and (memory fault (wr with wr_memory = (Limits 1 1 (Some 2) 0)) 8 131072) == []) "data that end where the memory does fit it"
+        e9 = assert true (((memory fault wr 4294967290 (whole + 16)) map (d => diag_text d)) == ["the program does not fit wasm32: its data takes 4294967290 bytes and ends at address 4294967312, and the memory holds 4294967296 bytes"]) "data past what an address of wasm32 reaches is said, with its size, whether the runtime says a most or not"
+        e10 = assert true (list len (memory fault (wr with wr_memory = (Limits 1 1 (Some 2) 0)) 8 131073) == 1 and list len (table fault wr whole) == 1 and (table fault wr 1) == []) "the most the runtime says holds where it is less, and a table past its places is said"
+        e11 = assert true ((bytes listed (list at (data segment (3 shl 30) [bytes of list [7]]) 0 -> maybe or _ (bytes of list []))) == [0, 0x41, 0x80, 0x80, 0x80, 0x80, 0x7C, 0x0B, 1]) "an address of the upper half of the memory is written as the constant of 32 bits it is"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11
 
 -- The faults of the bodies of a program.
 fn :: said faults [WasmFn] => [String]
@@ -295,9 +301,15 @@ fn :: absent entries WasmRuntime [String] => Int
         lacking = sought filter (n => (exported fn wr (entry symbol n)) == Nothing)
         assert true (lacking == []) "every entry of the layout and every row run by an entry is exported by the runtime of wasm32; not: {str join lacking ", "}"
 
+-- The most of a table or a memory of a module: what the runtime says, never more than the format may ask.
+fn :: limits checked => Int
+      limits checked =
+        said = (m => limit held (Limits 0 1 m 0) 100)
+        assert true ((said Nothing) == 100 and (said (Some 40)) == 40 and (said (Some 400)) == 100) "a limit is what the runtime says, and no more than a module may ask"
+
 fn :: main => ()
       main =
-        n = (numbers checked) + (code checked) + (module checked) + (places checked) + (lanes checked) + (crossing checked) + runtime exported
+        n = (numbers checked) + (code checked) + (module checked) + (places checked) + (lanes checked) + (crossing checked) + (limits checked) + runtime exported
         report n
         echo "test wasm: done"
 

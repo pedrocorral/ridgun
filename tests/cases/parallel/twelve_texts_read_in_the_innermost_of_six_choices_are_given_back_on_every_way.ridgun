@@ -1,0 +1,58 @@
+-- @tests TS-COMP-003
+-- aspect: result, memory, speed
+-- case: twelve texts, each held by a `||` line, that only the innermost of six choices one inside another reads: each other way goes without them, and every text made is given back, two hundred thousand times
+-- source: FR-COMP-003 AC2c; FR-COMP-047 points 5 and 17; docs/compiler/design/06-core-middle.md, *A join is written once*
+-- max-rss-mb: 24
+-- max-ms: 4000
+-- expect-output:
+--   534375
+--   True
+
+fn :: held Int Int => String
+      held i m =  int to str (i * 1000 + m)
+
+fn :: picked Int Int => Int
+      picked n m =
+        (n / 1) % 2 ->
+          | 0 => 1
+          | otherwise =>
+              (n / 2) % 2 ->
+                | 0 => 2
+                | otherwise =>
+                    (n / 4) % 2 ->
+                      | 0 => 3
+                      | otherwise =>
+                          (n / 8) % 2 ->
+                            | 0 => 4
+                            | otherwise =>
+                                (n / 16) % 2 ->
+                                  | 0 => 5
+                                  | otherwise =>
+                                      (n / 32) % 2 ->
+                                        | 0 => 6
+                                        | otherwise =>
+                                            (str len t1) + (str len t2) + (str len t3) + (str len t4) + (str len t5) + (str len t6) + (str len t7) + (str len t8) + (str len t9) + (str len t10) + (str len t11) + (str len t12)
+
+        || held 1 m -> t1
+        || held 2 m -> t2
+        || held 3 m -> t3
+        || held 4 m -> t4
+        || held 5 m -> t5
+        || held 6 m -> t6
+        || held 7 m -> t7
+        || held 8 m -> t8
+        || held 9 m -> t9
+        || held 10 m -> t10
+        || held 11 m -> t11
+        || held 12 m -> t12
+
+fn :: summed Int Int => Int
+      summed 200000 acc =  acc
+      summed k acc =  summed (k + 1) (acc + (picked (k % 64) (k % 7)))
+
+fn :: main => ()
+      main =
+        before = cmm live blocks
+        echo (summed 0 0)
+        left = (cmm live blocks) - before
+        echo (left < 100)

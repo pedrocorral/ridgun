@@ -39,6 +39,9 @@ type Signed =
 -- function is read, and only the signatures go on.
 type NamesSigned = nsg_scopes: KeyMap Int Scope, nsg_signed: Signed, nsg_names: Templates, nsg_types: Templates
 
+-- What stage 3d gives: the rows and the lines of the functions, each declaration of a function under its one row, and what stage 4 reads them with.
+type RowsSigned = rsg_lined: RowsLined, rsg_names: NamesSigned
+
 -- What says whether a type holds a kind of part: whether it holds one as it is written, and the types it
 -- names, by number, any of which may hold one.
 type KindRests = kdr_here: Bool, kdr_named: [Int]
@@ -138,12 +141,8 @@ fn :: kind rests (Type => KindRests) Type => KindRests
       kind rests leaf t =  t ->
         | TCon (Sym c) args => args fold (acc x => rests joined acc (kind rests leaf x)) (KindRests False [c])
         | TTuple ts => ts fold (acc x => rests joined acc (kind rests leaf x)) (kind here False)
-        | TFun _ _ => leaf t
-        | TTensor _ _ _ => leaf t
-        | TVar _ => leaf t
-        | TLeftOut => leaf t
-        | TMeta _ => kind here False
-        | TError => kind here False
+        | TFun _ _ or TTensor _ _ _ or TVar _ or TLeftOut => leaf t
+        | TMeta _ or TError => kind here False
 
 -- The declared types a `mut` field or a part of a mutable type makes mutable (FR-COMP-037). A
 -- function holds what it captured, which its type does not say; a tensor keeps its own rule (point 6).
@@ -169,12 +168,7 @@ fn :: real leaf Type => KindRests
       real leaf t =  t ->
         | TTensor _ el _ => kind rests (x => real leaf x) el
         | TLeftOut => kind here True
-        | TVar _ => kind here False
-        | TFun _ _ => kind here False
-        | TCon _ _ => kind here False
-        | TTuple _ => kind here False
-        | TMeta _ => kind here False
-        | TError => kind here False
+        | TVar _ or TFun _ _ or TCon _ _ or TTuple _ or TMeta _ or TError => kind here False
 
 -- A signature that holds the type of an error: it was said where it was written, and the function
 -- rests on it.
@@ -182,3 +176,7 @@ fn :: signature in error Signed Sym => Bool
       signature in error sd k =  (key map find (signed_rows sd) (sym number k)) ->
         | Some g => list any ([sig_result (sign_sig g)] :: (sig_params (sign_sig g))) (t => holds error t)
         | Nothing => False
+
+-- Whether what a function lacks is said elsewhere: where its signature is, or, when a call of it waits (`untold`), in its copies.
+fn :: said elsewhere Signed Sym Bool => Bool
+      said elsewhere sd s untold =  untold or (signature in error sd s)

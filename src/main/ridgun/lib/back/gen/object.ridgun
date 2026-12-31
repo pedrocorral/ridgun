@@ -11,7 +11,6 @@
 module :: object
 
 import common.map
-import common.compose
 import common.target
 import common.packed
 import common.binary
@@ -25,8 +24,7 @@ fn :: part of kind SecKind => LoadPart
       part of kind k =  k ->
         | CodeSec => CodePart
         | ReadOnlySec => ConstantPart
-        | DataSec => DataPart
-        | ZeroSec _ => DataPart
+        | DataSec or ZeroSec _ => DataPart
 
 -- A section: its kind, the power of two its start is a multiple of, its bytes (none for zeros).
 type ObjSection = os_kind: SecKind, os_align: Int, os_bytes: Bytes
@@ -44,15 +42,16 @@ type RelTarget = ToName Int | ToSection Int Int
 
 -- What is written of an address, S the address with the number added to it and P the place it is written at: S; how far S is
 -- from P; how far the page of S is from the page of P; where in its page S lies. The pages are those the instructions of ARM64
--- count in, 4096 bytes whatever the pages of the system are.
-type AimWay = AimWhole | AimAway | AimPages | AimInPage
+-- count in, 4096 bytes whatever the pages of the system are; the 16 bits of S from one of them on.
+type AimWay = AimWhole | AimAway | AimPages | AimInPage | AimShort Int
 
 -- What S is the address of: what the reference names, or the word that holds that address, as code made to be loaded anywhere
 -- reads a name (the link makes the word, one for each target).
 type AimBy = AimStraight | AimByWord
 
--- What the bits of a field are read as: a number with its sign, one without, or a word whole.
-type Holds = HoldsSigned | HoldsUnsigned | HoldsAny
+-- What the bits of a field are read as: a number with its sign, one without, or a word whole; or one with its sign that is less than so many from 0, as a row says it reaches no
+-- farther (`held near`).
+type Holds = HoldsSigned | HoldsUnsigned | HoldsAny | HoldsWithin Int
 
 -- Bits of a place that stand one after another: the first, and how many.
 type BitRun = BitRun Int Int
@@ -98,6 +97,22 @@ fn :: page away AimBy => RelKind
 fn :: place in page AimBy Int => RelKind
       place in page by rank =  RelKind AimInPage by (Field 4 [BitRun 10 12] rank HoldsUnsigned)
 
+-- Sixteen bits of an address, from bit k on, in an instruction of ARM64 that puts them in a register.
+fn :: short of address Int => RelKind
+      short of address k =  RelKind (AimShort k) AimStraight (Field 4 [BitRun 5 16] 0 HoldsUnsigned)
+
+-- An object whose references by distance reach so many bytes at the most, as the row it was made for says.
+fn :: held near Int Object => Object
+      held near most o =  o with obj_relocs = (obj_relocs o) map (r => r with or_kind = kind near most (or_kind r))
+
+fn :: kind near Int RelKind => RelKind
+      kind near most k =  (rk_way k, fld_holds (rk_field k)) ->
+        | (AimAway, HoldsSigned) => k with rk_field = field within (rk_field k) most
+        | (_, _) => k
+
+fn :: field within Field Int => Field
+      field within f most =  f with fld_holds = HoldsWithin (most shr (fld_drops f))
+
 -- The value a way writes of the address s at the place p.
 fn :: aim value AimWay Int Int => Int
       aim value way s p =  way ->
@@ -105,6 +120,7 @@ fn :: aim value AimWay Int Int => Int
         | AimAway => s - p
         | AimPages => (s - (s and 4095)) - (p - (p and 4095))
         | AimInPage => s and 4095
+        | AimShort k => (s shr k) and 65535
 
 -- Why a field cannot hold a value, or Nothing when it does.
 fn :: field fault Field Int => Maybe FieldFault
@@ -132,6 +148,7 @@ fn :: is held by Holds Int Int => Bool
         | HoldsAny => True
         | HoldsSigned => v >= 0 - (1 shl (n - 1)) and v < (1 shl (n - 1))
         | HoldsUnsigned => v >= 0 and v < (1 shl n)
+        | HoldsWithin m => v >= 0 - m and v < m and is held by HoldsSigned n v
 
 -- A value the field holds written into it at a place of some bytes; the bits beside it stay.
 fn :: field written Bytes Int Field Int => ()

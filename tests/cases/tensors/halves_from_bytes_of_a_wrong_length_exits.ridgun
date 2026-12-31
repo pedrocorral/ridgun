@@ -1,0 +1,16 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: tensor u16 from bytes of 3 bytes stops the program, and its line names the elements asked for
+-- source: FR-COMP-031; E1195, found by reading: the line said u32
+-- expect-exit: 1
+-- expect-output:
+--   2
+--   runtime error: tensor u16 from bytes: the number of bytes is not a multiple of the element size
+
+fn :: main => ()
+      main =
+        even = Tensor[U8 * 4]
+        echo (list len (tensor to list (tensor u16 from bytes even)))
+        odd = Tensor[U8 * 3]
+        bad = tensor u16 from bytes odd
+        echo (list len (tensor to list bad))

@@ -63,7 +63,7 @@ fn :: build program Project BuildFor String Program => Int
         out = dir + "/" + (pg_name g) + (ending for to)
         | is file (pg_entry g) =>
           ensure folder dir
-          met = source mark for to
+          met = source mark for p to
           log info ("Building native executable '{out}'" + (said machine to) + " from {pg_entry g} (v{pj_version p}) ...")
           | builds well (pj_strict p) (words for to) (pg_entry g) out =>
             mark kept out met
@@ -152,9 +152,9 @@ fn :: mark of String => String
 fn :: digest String => String
       digest bytes =  int to str (siphash13 range "ridgun-stable-st" bytes 0 (str len bytes))
 
-fn :: source mark => String
-      source mark =
-        met = flat (((names in ".") filter (n => n != "target" and n != ".git")) map (n => files marked n n))
+fn :: source mark Project => String
+      source mark p =
+        met = flat (((names in ".") filter (n => n != ".git")) map (n => files marked (pj_output p) n n))
         lines = met map (f => (digest (read file f)) + "  {f}\n")
         digest ((str join lines "") + (compiler mark (compiler path)))
 
@@ -163,26 +163,27 @@ fn :: compiler mark String => String
         | file exists path => digest (read file path)
         | otherwise => path
 
--- The files a build reads below a path. `.stable/deps` is read on purpose: tests and scripts write the libraries there
+-- The files a build reads below a path, what builds leave in the folder `left` aside. `.stable/deps` is read on purpose: tests and scripts write the libraries there
 -- without `stable deps`, also twice in one second.
-fn :: files marked String String => [String]
-      files marked path name =
-        | is dir path => flat ((names in path) map (n => files marked "{path}/{n}" n))
+fn :: files marked String String String => [String]
+      files marked left path name =
+        | path == left => []
+        | is dir path => flat ((names in path) map (n => files marked left "{path}/{n}" n))
         | is file path and ((is source file name) or (is library file name) or name == "omni.lock") => [path]
         | otherwise => []
 
-fn :: source mark for BuildFor => Maybe String
-      source mark for ThisMachine =  Some (source mark)
-      source mark for (Machine _) =  Nothing
+fn :: source mark for Project BuildFor => Maybe String
+      source mark for p ThisMachine =  Some (source mark p)
+      source mark for _ (Machine _) =  Nothing
 
 fn :: mark kept String (Maybe String) => ()
       mark kept _ Nothing =  ()
-      mark kept out (Some met) =  (write file (mark of out) met) ->
+      mark kept out (Some met) =  (replace text (mark of out) met) ->
         | Ok _ => ()
         | Err _ => discard file (mark of out)
 
-fn :: is current String => Bool
-      is current out =  (is file out) and (is file (mark of out)) and (source mark) == (read file (mark of out))
+fn :: is current Project String => Bool
+      is current p out =  (is file out) and (is file (mark of out)) and (source mark p) == (read file (mark of out))
 
 -- ── `stable run` ──
 
@@ -195,7 +196,7 @@ fn :: run program Project [String] => Int
 fn :: run built Project Program [String] => Int
       run built p g more =
         out = (pj_output p) + "/" + (pg_name g) + (host ending)
-        | is current out or (build program p ThisMachine (pj_output p) g) == 0 =>
+        | is current p out or (build program p ThisMachine (pj_output p) g) == 0 =>
           log info ("Running {out} " + (str join more " "))
           sys exec out more []
         | otherwise => 1

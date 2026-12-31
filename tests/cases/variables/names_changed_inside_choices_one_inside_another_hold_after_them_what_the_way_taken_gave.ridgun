@@ -1,0 +1,61 @@
+-- @tests TS-COMP-011
+-- aspect: result, context
+-- case: names changed inside choices one inside another, and read after all of them, hold there what the way the run took gave them last: a name each level changes on its own, a name an inner choice changes again after the outer one, and one whose change reads another changed before it; a way that changes none leaves each as it was. The same in a loop, where every way is taken in turn
+-- source: FINDINGS.md E1227 (what the ways of a choice leave different reaches the code after it)
+-- expect-output:
+--   [3, 7, 18, 37]
+--   (4, 0, 1)
+--   (3, 11, 12)
+--   (2, 24, 13)
+--   (1, 26, 364)
+--   1625000
+
+fn :: levels kept Int => Int
+      levels kept k =
+        mut a = 0
+        mut b = 1
+        mut c = 2
+        r =
+          | k > 0 =>
+            a = k * 3
+            | k > 1 =>
+              b = k * 4
+              | k > 2 =>
+                c = k * 5
+                1
+              | otherwise => 2
+            | otherwise => 1
+          | otherwise => 0
+        r + a + b + c
+
+fn :: levels changed Int => Int Int Int
+      levels changed k =
+        mut a = k
+        mut c = 1
+        r =
+          | k > 0 =>
+            a = a + 10
+            c = c + a
+            | k > 1 =>
+              a = a * 2
+              | k > 2 =>
+                c = c * a
+                1
+              | otherwise => 2
+            | otherwise => 3
+          | otherwise => 4
+        (r, a, c)
+
+fn :: every way Int Int => Int
+      every way n acc =
+        | n <= 0 => acc
+        | otherwise => every way (n - 1) (acc + levels kept (n % 4))
+
+fn :: main => ()
+      main =
+        echo ([0, 1, 2, 3] map (levels kept))
+        echo (levels changed 0)
+        echo (levels changed 1)
+        echo (levels changed 2)
+        echo (levels changed 3)
+        echo (every way 100000 0)

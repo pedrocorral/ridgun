@@ -5,6 +5,23 @@ level: functional
 covers: [FR-COMP-031]
 status: automated
 automated_in:
+  - tests/cases/lists/a_list_whose_name_ends_in_letters_is_read_at_an_index.ridgun
+  - tests/cases/tensors/a_letter_of_the_places_of_a_read_that_the_result_lacks_is_said.ridgun
+  - tests/cases/tensors/a_loop_joins_one_that_gives_several_tensors.ridgun
+  - tests/cases/tensors/a_loop_that_stores_values_counts_each_at_every_way_of_storing.ridgun
+  - tests/cases/tensors/a_map_joined_to_the_loop_it_reads_has_the_axes_of_that_loop.ridgun
+  - tests/cases/tensors/a_row_past_a_word_stops_the_program.ridgun
+  - tests/cases/tensors/a_table_added_up_keeps_its_axes_in_the_loop_after.ridgun
+  - tests/cases/tensors/a_table_of_texts_with_its_axes_changed_at_its_last_use_gives_its_texts.ridgun
+  - tests/cases/tensors/a_write_at_a_letter_that_goes_over_two_ranges_is_refused.ridgun
+  - tests/cases/tensors/halves_from_bytes_of_a_wrong_length_exits.ridgun
+  - tests/cases/tensors/part_of_a_tensor_of_a_rank_not_written_is_read_at_letters.ridgun
+  - tests/cases/tensors/texts_side_by_side_have_a_holder_each.ridgun
+  - tests/cases/tensors/the_axes_and_the_diagonal_of_a_tensor_of_values_are_read_and_written.ridgun
+  - tests/cases/tensors/the_end_of_a_range_past_a_word_stops_the_program.ridgun
+  - tests/cases/tensors/the_places_a_gather_reads_go_over_one_range_with_the_rest.ridgun
+  - tests/cases/tensors/the_places_of_a_read_are_written_with_letters_as_any_read_of_its_statement.ridgun
+  - tests/cases/tensors/the_second_letter_of_a_read_goes_over_one_range_too.ridgun
   - tests/cases/tensors/each_way_of_a_function_may_end_in_a_tensor_filled_with_a_value_it_owns.ridgun
   - tests/cases/tensors/words_read_with_no_step_and_a_count_past_any_memory_stop_the_run.ridgun
   - src/test/ridgun/test operator matrix.ridgun

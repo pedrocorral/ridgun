@@ -25,7 +25,6 @@ import front.meaning.sigs
 import front.meaning.compose
 import front.meaning.results
 import front.meaning.declaring
-import front.meaning.dump
 import front.meaning.parens
 import front.meaning.reached
 import front.meaning.verify
@@ -34,20 +33,20 @@ import front.meaning.spelling
 import front.meaning.signing
 import front.check.typed
 import front.check.compose
+import front.check.copying
 import common.builtins
 import front.check.strictness
 import front.check.declarations
 import back.lir.lir
 import back.lir.compose
-import back.lir.linked
 import back.runtime.entries
 import middle.lower.mir
 import middle.lower.mprogram
 import middle.lower.compose
+import middle.lower.lowering
 import front.check.matrix
 import front.check.cover
 import front.check.processors
-import front.check.wording
 import front.check.deeds
 import common.target
 import middle.opt.compose
@@ -56,7 +55,7 @@ import middle.opt.entering
 
 -- What stages 1 to 5 give of one entry: the files, the rows, the signatures and T; and whether the mode is strict, which stage 6
 -- asks too. No tree and no line of a file is here: stage 4 is the last that reads them. Every dump from stage 5 on reads it.
-type FrontLine = fl_files: [Loaded], fl_rows: Rows, fl_signed: Signed, fl_fns: [TFn], fl_texts: KeyMap Int String, fl_strict: Bool
+type FrontLine = fl_files: [Loaded], fl_rows: Rows, fl_signed: Signed, fl_fns: [TFn], fl_texts: KeyMap Int String, fl_strict: Bool, fl_uncopied: [Sym]
 
 -- A program whose checks have run: what the front gave, and the facts of stage 6.
 type CheckedLine = ckl_front: FrontLine, ckl_facts: Facts
@@ -87,14 +86,17 @@ fn :: read n of (Out Diag [FileTree]) => Out Diag ReadN
       read n of got =  got then (trees => (rows of files trees) then (rl => functions read trees rl))
 
 -- Stages 3c and 3d of the files whose rows are read: the scope of each section, and the signatures.
-fn :: scopes signed [FileTree] RowsLined => Out Diag NamesSigned
+fn :: scopes signed [FileTree] RowsLined => Out Diag RowsSigned
       scopes signed trees rl =  (scopes of (bare files trees) (rln_rows rl)) then (s => signatures of rl s)
 
 -- Stage 4 of the functions a build asks for.
 fn :: functions read [FileTree] RowsLined => Out Diag ReadN
-      functions read trees rl =
+      functions read trees rl =  (scopes signed trees rl) then (rs => functions asked for trees rs)
+
+fn :: functions asked for [FileTree] RowsSigned => Out Diag ReadN
+      functions asked for trees (RowsSigned rl ns) =
         asked = functions asked rl (bare files trees)
-        (scopes signed trees rl) then (ns => (read program rl ns asked) give (fs => ReadN trees (rln_rows rl) (rln_lines rl) (nsg_signed ns) fs))
+        (read program rl ns asked) give (fs => ReadN trees (rln_rows rl) (rln_lines rl) (nsg_signed ns) fs)
 
 -- The text of a file without the pairs of parentheses that change nothing (FR-TOOL-001): what a function says is its N but for places and how
 -- much strict mode says of its writing, so a file that builds with `--strict` still does. A file that has a fault, or names that do not
@@ -108,24 +110,30 @@ fn :: freed of needless (Out Diag RgWorld) String String => String
 
 -- The pairs of the file a text is of that change nothing.
 fn :: file freed [FileTree] RowsLined => Out Diag [LeftOut]
-      file freed trees rl =
+      file freed trees rl =  (scopes signed trees rl) then (rs => signed freed trees rs)
+
+fn :: signed freed [FileTree] RowsSigned => Out Diag [LeftOut]
+      signed freed trees (RowsSigned rl ns) =
         r = rln_rows rl
         texts = trees fold (m ft => (file number (loaded_file (ftr_file ft))) -> key map put m _ (loaded_text (ftr_file ft))) MapEmpty
+        aside = file after (trees map (ft => loaded_file (ftr_file ft)))
         own = (functions asked rl (bare files trees)) filter (f => list any (fnrow_items f) (i => is of entry (item_at i)))
-        reread = (one => Rereading (f out => function written texts f out) (mark spellings) (written f => said by function r one written f))
-        (scopes signed trees rl) then (ns => (function reread r ns) give (one => needless pairs (reread one) own))
+        reread = (one => Rereading (xs out => excerpts written texts xs out) aside (mark spellings) (rows_marks r) (written f => said by function r one written f))
+        (function reread r ns) give (one => needless pairs (reread one) own)
 
--- The lines of a function without some pairs of the file asked for; it may have clauses in another, which are written whole.
-fn :: function written (KeyMap Int String) FnRow [LeftOut] => Maybe String
-      function written texts f out =  (all given ((fnrow_items f) map (i => item written texts out (item_at i)))) ->
+-- The lines taken from a function without some pairs of the file asked for; it may have clauses in another, which are written whole.
+fn :: excerpts written (KeyMap Int String) [Excerpt] [LeftOut] => Maybe String
+      excerpts written texts xs out =  (all given (xs map (x => lines taken texts out x))) ->
         | Some parts => Some (str join parts "")
         | Nothing => Nothing
 
-fn :: item written (KeyMap Int String) [LeftOut] Span => Maybe String
-      item written texts out at =  (key map find texts (file number (span_file at))) ->
-        | Some src and is of entry at => Some (lines without src out at)
-        | Some src => Some (lines without src [] at)
-        | Nothing => Nothing
+fn :: lines taken (KeyMap Int String) [LeftOut] Excerpt => Maybe String
+      lines taken texts out x =
+        at = excerpt at x
+        (key map find texts (file number (span_file at))) ->
+          | Some src and is of entry at => Some (excerpt written src out x)
+          | Some src => Some (excerpt written src [] x)
+          | Nothing => Nothing
 
 -- What a function says, its lines taken from a text: its N but for places, and how much strict mode says of its writing; nothing where its
 -- reading says a fault.
@@ -147,7 +155,7 @@ fn :: front typed ReadN Bool => Out Diag FrontLine
         wrong = asked writing strict r trees fs
         checked = flat (fs map (f => verify n r f))
         texts = files fold (acc l => key map put acc (file number (loaded_file l)) (loaded_text l)) MapEmpty
-        (faults (wrong :: checked) ()) then (_ => (type program r sd fs) give (ts => FrontLine files r sd ts texts strict))
+        (faults (wrong :: checked) ()) then (_ => (type program r sd fs) give (tl => FrontLine files (tpl_rows tl) (tpl_signed tl) (tpl_fns tl) texts strict (tpl_uncopied tl)))
 
 -- What strict mode says of the writing of the files; nothing is asked in the other mode.
 fn :: asked writing Bool Rows [FileTree] [NFn Int] => [Diag]
@@ -162,14 +170,6 @@ fn :: checked line FrontLine => Out Diag CheckedLine
       checked line tl =
         facts = check program (fl_rows tl) (fl_signed tl) (fl_texts tl) (fl_fns tl)
         facts then (fs => faults (asked dropping (fl_strict tl) tl fs) (CheckedLine tl fs))
-
--- What the target of a build lacks and the program calls (ASSUMPTIONS A148), as errors of stage 6.
-fn :: lacks of RTarget FrontLine => [Diag]
-      lacks of tg tl =  lack faults (fl_rows tl) (SymNames (fl_rows tl) AsWords) (f => naming_fn (naming of (fl_rows tl) (fl_texts tl) f)) tg (fl_fns tl)
-
--- What the target of a build lacks and the program calls (ASSUMPTIONS A148), as errors of stage 6.
-fn :: lacking RTarget CheckedLine => Out Diag CheckedLine
-      lacking tg c =  faults (lacks of tg (ckl_front c)) c
 
 -- What strict mode says of the values the lines drop; nothing is asked in the other mode.
 fn :: asked dropping Bool FrontLine Facts => [Diag]
@@ -194,17 +194,17 @@ fn :: entry lowered FrontLine Facts => MProgram
       entry lowered tl facts =  lowered line tl facts (entry roots (fl_rows tl))
 
 -- Stages 7 and 8: M of every function the roots of the program reach, as stage 8 gives it for the
--- target.
-fn :: optimised line RTarget FrontLine Facts => MProgram
-      optimised line tg tl facts =  optimise (entry lowered tl facts) tg
+-- target. `most`: the bytes of memory the build may hold, when the driver knows them.
+fn :: optimised line RTarget (Maybe Int) FrontLine Facts => MProgram
+      optimised line tg most tl facts =  optimise (entry lowered tl facts) tg most
 
 -- Stages 7 and 8 from the entry and from every function of the file that a run can come back to, as `ridgunc steps`
 -- reads them. No other function of the file can have a line; as a root each would have its own copies for what
 -- it gives the ones after it, so a row of n functions that only the report asks for would have n times n.
-fn :: file rooted line RTarget FrontLine Facts => MProgram
-      file rooted line tg tl facts =
+fn :: file rooted line RTarget (Maybe Int) FrontLine Facts => MProgram
+      file rooted line tg most tl facts =
         low = lowered line tl facts (file roots (fl_rows tl))
-        (low with mp_roots = turning roots low (entry roots (fl_rows tl))) -> optimise _ tg
+        (low with mp_roots = turning roots low (entry roots (fl_rows tl))) -> optimise _ tg most
 
 -- Stage 9 of the program stage 8 gave.
 fn :: laid line LineKept MProgram => Words
@@ -216,12 +216,30 @@ type WordsLine = wl_words: Words, wl_entries: Entries
 -- Stages 8 and 9 of the program stage 7 gave, with the faults the verifiers of M and L find, each an internal error. M is verified
 -- before it is laid out, which is the last thing that reads it, and L before its names are linked: each function is let go when what
 -- is made of it is (`spent each`), so M and L are never whole at one time.
-fn :: words line RTarget LineKept MProgram => Out Diag WordsLine
-      words line tg lk low =
-        p = optimise low tg
+fn :: words line RTarget (Maybe Int) LineKept MProgram => Out Diag WordsLine
+      words line tg most lk low =
+        p = optimise low tg most
         r = lk_rows lk
         named = SymNames r AsTemplate
         broken = optimised faults p named
         ws = laid line lk p
-        wrong = broken :: (laid faults r (lk_signed lk) ws named) :: (link faults r ws)
-        faults wrong (WordsLine (names linked r ws) (runtime entries r (lk_signed lk)))
+        wrong = broken :: (laid faults r (lk_signed lk) ws named) :: (link faults r (lk_signed lk) ws)
+        faults wrong (WordsLine (names linked r (lk_signed lk) ws) (runtime entries r (lk_signed lk)))
+
+-- Each operation of the program with variants of which the row tg runs none, whose portable definition the build runs: one line for each.
+fn :: portable said RTarget FrontLine => [String]
+      portable said tg tl =
+        flat ((fl_fns tl) map (f => operation left tg (sym spelled (SymNames (fl_rows tl) AsWords) (tfn_sym f)) (variant places (fl_rows tl) f)))
+
+fn :: operation left RTarget String [(Span, Processor, Int)] => [String]
+      operation left tg name placed =
+        words = placed map (scg => variant words scg)
+        | placed == [] or list any placed (scg => variant run tg scg) => []
+        | otherwise => ["{name}: its portable definition: the build runs none of its variants ({str join words ", "})"]
+
+fn :: variant run RTarget (Span, Processor, Int) => Bool
+      variant run tg (_, c, _) =  (tg_processor tg) == Some c
+
+fn :: variant words (Span, Processor, Int) => String
+      variant words (_, c, 1) =  processor spelling c
+      variant words (_, c, g) =  "{processor spelling c} by {g}"

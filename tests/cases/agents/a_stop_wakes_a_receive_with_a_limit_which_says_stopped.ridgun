@@ -1,7 +1,7 @@
 -- @tests TS-COMP-009
 -- aspect: result, speed, context, neighbours
 -- needs-threads
--- case: an agent is in a step of 200 ms and a second message waits behind it; one line of parallel work waits for the second reply with a limit of 5 s and the other stops the agent 20 ms later: the wait ends less than 100 ms after the stop with `Err Stopped`. The step in work ends and its reply comes. Of the closed place a limit of 0 gives `Err Stopped` and `try receive from` `Nothing`, and a message sent after the stop gives `Err Stopped` at once
+-- case: an agent is in a step of 200 ms and a second message waits behind it; the program waits for the second reply with a limit of 5 s and another agent stops the first 20 ms later: the wait ends less than 100 ms after the stop with `Err Stopped`. The step in work ends and its reply comes. Of the closed place a limit of 0 gives `Err Stopped` and `try receive from` `Nothing`, and a message sent after the stop gives `Err Stopped` at once
 -- source: FR-COMP-009 points 2, 3 and 4, AC-16
 -- expect-output:
 --   (Err Stopped)
@@ -18,9 +18,9 @@ fn :: slow Int => Int
         n
 
 -- The time the agent was stopped at, 20 ms from now.
-fn :: stopping (Agent Int Int ()) => Int
-      stopping ag =
-        sys sleep ms 20 -> ()
+fn :: stopping (Agent Int Int ()) Int => Int
+      stopping ag n =
+        sys sleep ms n -> ()
         t = sys time ms
         stop ag
         t
@@ -31,14 +31,21 @@ fn :: ended (Reply Int) => (Result Int ReplyErr) Int
         got = receive from timeout r 5000
         (got, sys time ms)
 
+-- The wait and the stop at once, the stop by an agent: a line that stops an agent acts, and the other reads what it changes, so they are no `||` lines.
+fn :: ended and stopped (Agent Int Int ()) (Reply Int) => (Result Int ReplyErr) Int Int
+      ended and stopped ag r =
+        other = agent (stopping ag)
+        told = send 20 to other
+        got, t2 = ended r
+        (got, t2, receive from told)
+
 fn :: main => ()
       main =
         ag = agent slow
         r1 = send 200 to ag
         sys sleep ms 20 -> ()
         r2 = send 1 to ag
-        || ended r2 -> got, t2
-        || stopping ag -> t1
+        got, t2, t1 = ended and stopped ag r2
         soon = (t2 - t1) < 100
         echo got
         echo "soon:" soon

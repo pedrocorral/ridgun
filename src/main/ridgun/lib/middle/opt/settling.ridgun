@@ -1,0 +1,51 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/settling.ridgun
+-- A function settled (16 R6, 01 A4): the table of its statements made once, each rule applied to what is due until nothing is, and its body written once.
+-- Three kinds of rule change the table, and each puts due what it touched: the identities of a statement and the opening of a call, asked of each statement due, in the order of their
+-- numbers; and what a join is asked, a parameter of it taken apart or a jump to it sent on, when no statement is due. When nothing is due the choices whose ways are one code are that code,
+-- asked once.
+-- It ends, as each of its rules does (identities, opening, parted): so it costs the statements, and what each change touches.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: settling
+
+import common.map
+import common.compose
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.opt.statements
+import middle.opt.identities
+import middle.opt.opening
+import middle.opt.parted
+
+fn :: simplified program MProgram => MProgram
+      simplified program p =  program again p ((fns of p) map (f => simplify function p f))
+
+-- A function by the identities and its joins alone, no call opened.
+fn :: simplify function MProgram MFn => MFn
+      simplify function p f =  (table made p Nothing f) -> table settled _ -> fn of table _
+
+-- A function with its calls opened too, and those that stay for the room of a recursion.
+fn :: function settled MProgram OpenEnv MFn => MFn [CallStaying]
+      function settled p e f =
+        ended = table settled (table made p (Some e) f)
+        (fn of table ended, (key map pairs (stl_staying ended)) map (nc => second of pair nc))
+
+fn :: table settled Settling => Settling
+      table settled s =  (s until done (t => due settled t)) -> ways alike _ -> (u => u until done (t => due settled t))
+
+fn :: fn of table Settling => MFn
+      fn of table s =  (stl_fn s) with mfn_body = code written s 0
+
+-- The first statement due by its rules, else the first join asked, until none is.
+fn :: due settled Settling => Stepping Settling
+      due settled s =  (key map shifted (stl_due s), key map shifted (stl_asked s)) ->
+        | (Some (n, left), _) => Further (stmt ruled (s with stl_due = left) n)
+        | (Nothing, Some (n, left)) => Further (join parted (s with stl_asked = left) n)
+        | (Nothing, Nothing) => Ended s
+
+fn :: stmt ruled Settling Int => Settling
+      stmt ruled s n =  (call opened s n) ->
+        | (t, True) => t
+        | (t, False) => stmt settled t n

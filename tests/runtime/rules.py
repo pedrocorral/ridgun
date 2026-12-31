@@ -1,5 +1,5 @@
 # The rules of rules.txt in a copy of the sources, each of them there or not as the environment says, and what the unit files say without each.
-#   rules.py write TREE         the copy at TREE is changed: every rule of the table asks the environment whether it stands, and every check of the unit files whether it is asked for
+#   rules.py write TREE         said first: every rule whose text is not once in its file, and every check named that is not once in its unit. The copy at TREE is changed: every rule of the table asks the environment whether it stands, and every check of the unit files whether it is asked for
 #   rules.py units              the unit files of the table, one a line
 #   rules.py judge TREE FOLDER  FOLDER holds each unit file built, UNIT.x: every check named holds with all rules there, and fails with the one it is named beside left out
 #   rules.py every TREE FOLDER  no judgement: beside each rule that names no check, every check that fails without it. It is how the checks of a rule just written are found
@@ -85,6 +85,8 @@ def read(path): return open(path, encoding='utf-8', errors='replace').read()
 # The checks of a unit file as it stands before it is changed, one a line and each counted in a sum: the number of the line, and what stands on it.
 def checks(text): return {k: m.group(2) for k, m in ((k, CHECK.match(l)) for k, l in enumerate(text.split('\n'), 1)) if m and re.search(r'[( ]%s( \+|\)|$)' % m.group(1), text, re.M)}
 
+def begins(check, line): return '"' + check in line
+
 def write(tree):
     rules, units = table()
     held, bad = {}, 0
@@ -99,6 +101,9 @@ def write(tree):
     held[tree + ASKS] = read(tree + ASKS) + SAID
     for u in units:
         text = read(tree + UNIT % u); asked = checks(text)
+        for check in (c for r in rules for v, c in r['fails'] if v == u):
+            times = sum(begins(check, name) for name in asked.values())
+            if times != 1: print('FAIL  %d checks of the unit %s begin so: %s' % (times, u, check)); bad = 1
         with open(tree + UNIT % u + '.lines', 'w', encoding='utf-8') as f: f.write(''.join('%d\t%s\n' % kn for kn in asked.items()))
         held[tree + UNIT % u] = '\n'.join(asking(text.split('\n'), asked))
     for path, text in held.items():
@@ -206,10 +211,7 @@ def run(folder, u, out, lines, seconds=SECONDS):
 def judge(tree, folder):
     rules, units = table()
     names, bad = {u: named(tree, u) for u in units}, 0
-    def at(u, check): return [k for k, name in names[u].items() if '"' + check in name]
-    for r in rules:
-        for u, check in r['fails']:
-            if len(at(u, check)) != 1: print('FAIL  %d checks of the unit %s begin so: %s' % (len(at(u, check)), u, check)); bad = 1
+    def at(u, check): return [k for k, name in names[u].items() if begins(check, name)]
     for u in units:
         asked = sorted({k for r in rules for v, check in r['fails'] if v == u for k in at(u, check)})
         if not asked: continue

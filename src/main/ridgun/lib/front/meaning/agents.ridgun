@@ -14,6 +14,7 @@ import common.map
 import common.diag
 import common.compose
 import common.builtins
+import common.names
 import front.read.surface
 import front.read.lexer
 import front.meaning.symbols
@@ -33,13 +34,13 @@ import front.meaning.results
 -- point 2: a name of the program comes before a word of the grammar): `agent alive a`, `agent state
 -- ag`, `is big or agent like x`. Such a form is its words again, in the row.
 fn :: agent named AgentKind [SExpr] [String] Env => Bool
-      agent named k items before env =  (tails of before []) fold (hit ws => hit or (names through (env_trie env) (ws :: (agent kind words k)) items)) False
+      agent named k items before env =  (tails of before []) fold (hit ws => hit or (spells through (env_trie env) (ws :: (agent kind words k)) items)) False
 
 -- Whether a name begins with the words and the word that follows them, or with the words alone when
 -- they are more than one.
-fn :: names through Trie [String] [SExpr] => Bool
-      names through t ws ((SExpr _ (SWord w)):_) =  (begin a name t (ws :: [w])) or (named run t ws)
-      names through t ws _ =  named run t ws
+fn :: spells through Trie [String] [SExpr] => Bool
+      spells through t ws ((SExpr _ (SWord w _)):_) =  (begin a name t (ws :: [w])) or (named run t ws)
+      spells through t ws _ =  named run t ws
 
 fn :: named run Trie [String] => Bool
       named run t ws =  (list len ws) > 1 and (begin a name t ws)
@@ -59,11 +60,11 @@ fn :: unformed [SExpr] Env [SExpr] => [SExpr]
       unformed (e:es) env acc =  unformed es env ([e] :: acc)
 
 fn :: agent words Span AgentKind => [SExpr]
-      agent words at k =  (agent kind words k) map (w => SExpr at (SWord w))
+      agent words at k =  (agent kind words k) map (w => SExpr at (SWord w OneWord))
 
 -- The words at the head of the items.
 fn :: leading words [SExpr] [String] => [String]
-      leading words ((SExpr _ (SWord w)):es) acc =  leading words es ([w] :: acc)
+      leading words ((SExpr _ (SWord w _)):es) acc =  leading words es ([w] :: acc)
       leading words _ acc =  list reverse acc
 
 -- The number of the words at the head that make the longest name written whole; 1 when none does.
@@ -71,7 +72,7 @@ fn :: agent fn count Trie [String] Int => Int
       agent fn count t ws best =
         | (list len ws) <= best => best
         | is a name whole t ws => list len ws
-        | otherwise => agent fn count t (first items ws ((list len ws) - 1) []) best
+        | otherwise => agent fn count t (list take ws ((list len ws) - 1)) best
 
 -- The mailbox and the drain of a sink, its options read in order; an agent of a step has none. An
 -- option not read was said by the parser, at its first word.
@@ -95,5 +96,5 @@ fn :: agent row sym AgentKind FormSyms => Sym
 fn :: agent parts [SExpr] Span Env => SExpr [SExpr]
       agent parts items at env =
         n = agent fn count (env_trie env) (leading words items []) 1
-        head = SExpr at (SRow (first items items n []))
+        head = SExpr at (SRow (list take items n))
         (SExpr at (SParen head), list drop items n)

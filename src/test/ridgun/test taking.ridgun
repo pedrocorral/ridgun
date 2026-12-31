@@ -213,7 +213,7 @@ fn :: nodes judged => Int
         lo = InLocal 1
         beside = InLocal 2
         until = InLocal 3
-        item = (q i rest => Let q Counted (TensorRead (ElemCounted Nothing) MayChange (Var xs) (MAxes OfList [AtIndex (Var i) Nothing])) rest)
+        item = (q i rest => Let q Counted (ItemRead (ElemCounted Nothing) MayChange (Var xs) (Var i)) rest)
         round = (i j => MFn me [(xs, OwnBlock), (lo, WordInt), (beside, WordInt), (until, WordInt)] WordUnit (Let (InLocal 4) WordBool (carried row (SOrder OrderLt) [Var lo, Var until]) (Switch (Var (InLocal 4)) [MCase (OnBool True) (item (InLocal 5) i (item (InLocal 6) j (Ret NoValue)))] (Some (Ret NoValue)))) False [] Nothing)
         begins = (i j => tb_low (bounds of (lists known (program of [round i j] [] MapEmpty)) (lists seen (0, round i j)) (TakeNode 0 0 Nothing)))
         m11 = check ((begins lo beside) == (Some 1) and (begins beside lo) == (Some 1)) "of two numbers items are read beside, the range begins at the one the tests say an end of"

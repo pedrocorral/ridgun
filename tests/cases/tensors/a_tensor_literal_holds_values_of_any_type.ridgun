@@ -1,0 +1,40 @@
+-- @tests TS-COMP-020
+-- aspect: result, memory, targets
+-- case: a tensor is written with its values whatever their type: texts, lists and values of a type, along one axis and two, each held by the tensor and let go with it
+-- source: FR-COMP-047 point 9 (no right program is refused for want of code); FR-COMP-020 point 1
+-- expect-output:
+--   [a1, b]
+--   d2 c 2
+--   [[1, 2], [], [3]]
+--   [(Dot 4), (Line 5 6)]
+--   nothing stays: True
+
+type Mark = Dot Int | Line Int Int
+
+fn :: sized Int => Int
+      sized n =
+        t = Tensor [["a{n}", "b"], ["c", "d{n}"]]
+        (str len t_(0, 0)) + (str len t_(1, 1))
+
+fn :: rounds Int Int => Int
+      rounds 0 acc =  acc
+      rounds n acc =  rounds (n - 1) (acc + (sized n))
+
+fn :: main => ()
+      main =
+        k = 1
+        t = Tensor ["a{k}", "b"]
+        echo (tensor to list t)
+        m = Tensor [["a", "b"], ["c", "d{k + 1}"]]
+        echo m_(1, 1) m_(1, 0) (str len m_(1, 1))
+        two = [k, 2]
+        none = list drop two 2
+        last = [k + 2]
+        ls = Tensor [two, none, last]
+        echo (tensor to list ls)
+        ms = Tensor [Dot 4, Line 5 6]
+        echo (tensor to list ms)
+        first = rounds 1 0
+        before = cmm live blocks
+        all = rounds 1000 first
+        echo "nothing stays: {(cmm live blocks) == before and all > first}"

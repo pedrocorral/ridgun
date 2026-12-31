@@ -1,0 +1,67 @@
+-- @tests FR-COMP-047
+-- aspect: result, neighbours
+-- case: a value a loop makes only to take it apart in its next round, given in every way: a tuple the loop gives itself; one of several constructors, of which the loop ends on one; one two functions hand to each other; one built on two ways that meet; one of which the loop also keeps the last whole; and one built in view of a value that is given back
+-- source: 16 R6; FR-COMP-047 point 5
+-- expect-output:
+--   832040
+--   5050
+--   [10, 10]
+--   (Over 7)
+--   1024
+--   (9, 8)
+--   [3, 2, 1]
+type Step = Goes Int Int | Over Int
+
+type Parity = Even Int Int | Odd Int Int
+
+fn :: fib (Int, Int) Int => Int
+      fib (a, _) 0 =  a
+      fib (a, b) n =  fib (b, a + b) (n - 1)
+
+fn :: summed Step => Int
+      summed (Goes 0 acc) =  acc
+      summed (Goes n acc) =  summed (Goes (n - 1) (acc + n))
+      summed (Over n) =  n
+
+fn :: evens Parity [Int] => [Int]
+      evens (Even n k) acc =
+        | n == 0 => [k] :: acc
+        | otherwise => odds (Odd (n - 1) (k + 1)) acc
+      evens (Odd _ _) acc =  acc
+
+fn :: odds Parity [Int] => [Int]
+      odds (Odd n k) acc =  evens (Even (n - 1) (k + 1)) (([k + 1] :: acc) list take 1)
+      odds (Even _ _) acc =  acc
+
+fn :: kept Step => Step
+      kept (Goes 0 k) =  Over k
+      kept (Goes n k) =  kept (Goes (n - 1) (k + 1))
+      kept (Over k) =  Over k
+
+fn :: doubled (Int, Int) => Int
+      doubled (n, x) =
+        next = n % 2 ->
+          | 0 => (n - 1, x + x)
+          | otherwise => (n - 1, x * 2)
+        | n == 0 => x
+        | otherwise => doubled next
+
+fn :: last whole (Int, Int) Int => Int Int
+      last whole p n =
+        a, b = p
+        | n == 0 => p
+        | otherwise => last whole (a + 1, a) (n - 1)
+
+fn :: turned ([Int], [Int]) => [Int]
+      turned ([], acc) =  acc
+      turned ((x:rest), acc) =  turned (rest, [x] :: acc)
+
+fn :: main => ()
+      main =
+        echo (fib (0, 1) 30)
+        echo (summed (Goes 100 0))
+        echo (evens (Even 10 0) [])
+        echo (kept (Goes 3 4))
+        echo (doubled (10, 1))
+        echo (last whole (0, 0) 9)
+        echo (turned ([1, 2, 3], []))

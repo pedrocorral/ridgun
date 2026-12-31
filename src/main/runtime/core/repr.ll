@@ -36,6 +36,8 @@ define i64 @rg_repr_vector_items_offset() alwaysinline { ret i64 8 }
 define i64 @rg_repr_vector_length_offset() alwaysinline { ret i64 16 }
 define i64 @rg_repr_part_first_offset() alwaysinline { ret i64 40 }
 define i64 @rg_repr_part_end_offset() alwaysinline { ret i64 48 }
+define i64 @rg_repr_room_head() alwaysinline { ret i64 128 }
+define i64 @rg_repr_room_word_offset() alwaysinline { ret i64 1 }
 define i64 @rg_repr_record_self_offset() alwaysinline { ret i64 336 }
 define i64 @rg_repr_record_features_offset() alwaysinline { ret i64 352 }
 
@@ -125,7 +127,7 @@ define i64 @rg_ctor_PraAgent() alwaysinline { ret i64 81604380420 }
 define i64 @rg_ctor_form_PraAgent() alwaysinline { ret i64 ptrtoint (ptr @rg_form_PraAgent to i64) }
 @rg_name_PraCount = constant <{ i64, i64, i64, [8 x i8] }> <{ i64 4611686018427387904, i64 1, i64 8, [8 x i8] c"PraCount" }>, align 8
 @rg_form_PraCount = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8
-define i64 @rg_ctor_PraCount() alwaysinline { ret i64 85899347460 }
+define i64 @rg_ctor_PraCount() alwaysinline { ret i64 85899347716 }
 define i64 @rg_ctor_form_PraCount() alwaysinline { ret i64 ptrtoint (ptr @rg_form_PraCount to i64) }
 @rg_name_PraSent = constant <{ i64, i64, i64, [8 x i8] }> <{ i64 4611686018427387904, i64 1, i64 7, [8 x i8] c"PraSent\00" }>, align 8
 @rg_form_PraSent = global <{ i64, i64 }> <{ i64 0, i64 0 }>, align 8

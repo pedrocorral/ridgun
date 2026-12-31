@@ -77,7 +77,8 @@ fn :: registry entry Int => RuntimeSym
 -- its parts let go; a block freed whose parts were taken or let go one by one; a list of n elements,
 -- to be written; a list without its first element; two values compared (a truth value); the run
 -- stopped with a text; a new tensor of zeros of an element kind, its axes the sizes of a tuple of
--- Ints (the sizes of the space of a loop, in the order of the place of the new tensor). For each kind of element of a tensor: a read and a write at the axes given
+-- Ints (the sizes of the space of a loop, in the order of the place of the new tensor), and one so made of which no element is set
+-- (`TensorUnset`), for a loop that writes each. For each kind of element of a tensor: a read and a write at the axes given
 -- (one tuple: an index for each axis read at one place, for each axis kept its letter and its
 -- range), a tensor made of its elements, of zeros, of one value, and a value at the width of the
 -- element. For the loops over elements (06, loops), each number a word of the machine: a word of
@@ -92,10 +93,13 @@ fn :: registry entry Int => RuntimeSym
 -- element at a place of a region read, with a holder of its own, where its kind is not known or an axis
 -- is given whole, and one written, where the value given is not held in a word of the kind. The rest of a list
 -- at its last use, told whether its first item was given a holder (16 R4). An item put before a list or after it,
--- both given (16 R6). A tensor with the axes of a tuple: itself, or a new one on the same
--- data (`TensorShaped`, FR-COMP-034 point 13).
+-- both given (16 R6). A tensor with the kind of element given and the axes of a tuple: itself, or a new one on the same
+-- data (`TensorShaped`, FR-COMP-034 points 11 and 13).
 -- One holder less of a value: `DecValue`, which reads how many there are; of a value the build knows to have this one alone (16 R13), `EndValue`,
--- which asks whether its block is the one of the pool that every value of no parts is, and `EndBlock`, of a type that has no such value.
+-- which asks whether its block is the one of the pool that every value of no parts is, and `EndBlock`, of a type that has no such value;
+-- and `EndNotes`, of whatever some words of the frame hold, from an address on and as many as the number says, in order, each left empty.
+-- For a group of `||` lines (16 R15; M's `RoomDeed`), each given the word of its room: its lines offered, with the function that does one by its number and how many they are; whether
+-- line q is for its thread to do; the value of line q put in the room, which takes no holder; and the room left.
 -- Beside a form written inline: one more holder of an `Int`, and one less, asked where its word is no number (`IncNumber`,
 -- `DecNumber`), and the block of a number of 64 bits its word does not hold (`BoxNumber`). They do what `IncValue`,
 -- `DecValue` and `ElementValue` do, which the straight code calls for any other value: an entry of their own, so that
@@ -130,6 +134,12 @@ type LayoutCall = NewBlock
                 | DecNumber
                 | BoxNumber
                 | TensorOfValues
+                | TensorUnset
+                | EndNotes
+                | RoomOffered
+                | LineClaimed
+                | LinePut
+                | RoomLeft
                 | ListOwned
                 | ListEnded
                 | GetElem MElem
@@ -179,6 +189,12 @@ fn :: place of call LayoutCall => Int
         | ListEnded => 29
         | EndValue => 30
         | EndBlock => 31
+        | TensorUnset => 32
+        | EndNotes => 33
+        | RoomOffered => 34
+        | LineClaimed => 35
+        | LinePut => 36
+        | RoomLeft => 37
         | GetElem e => elem entry e 0
         | SetElem e => elem entry e 1
         | LiteralTensor e => elem entry e 2
@@ -197,12 +213,18 @@ fn :: entry row LayoutCall => EntryRow
         | IncValue => EntryRow "value_inc" [HolderShared] False Nothing LeavesChanged
         | EndValue => EntryRow "value_end" [HolderTaken] False Nothing LeavesChanged
         | EndBlock => EntryRow "value_own_end" [HolderTaken] False Nothing LeavesChanged
+        | EndNotes => EntryRow "notes_end" [NoHolder, NoHolder] False Nothing LeavesChanged
+        | RoomOffered => EntryRow "room_opened" [NoHolder, HolderLeft, NoHolder] False Nothing LeavesChanged
+        | LineClaimed => EntryRow "room_mine" [NoHolder, NoHolder] False (Some EntryWord) LeavesChanged
+        | LinePut => EntryRow "room_put" [NoHolder, NoHolder, NoHolder] False Nothing LeavesChanged
+        | RoomLeft => EntryRow "room_ended" [NoHolder] False Nothing LeavesChanged
         | DecValue => EntryRow "value_dec" [HolderTaken] False Nothing LeavesChanged
         | FreeBlock => EntryRow "block_free" [HolderTaken] False Nothing LeavesChanged
         | NewList => EntryRow "list_new" [NoHolder] False (Some EntryBlock) LeavesChanged
         | RestOfList => EntryRow "list_rest" [HolderLeft] False (Some EntryWord) LeavesChanged
         | StopRun => EntryRow "run_stops" [HolderLeft] False Nothing NeverBack
         | TensorSized => EntryRow "tensor_sized" [NoHolder, HolderLeft] False (Some EntryBlock) LeavesChanged
+        | TensorUnset => EntryRow "tensor_unset" [NoHolder, HolderLeft] False (Some EntryBlock) LeavesChanged
         | CpuWord => EntryRow "cpu_word" [NoHolder] False (Some EntryWord) LeavesChanged
         | TensorLike => EntryRow "tensor_like" [NoHolder, HolderLeft] False (Some EntryBlock) LeavesChanged
         | ElementWord => EntryRow "element_word" [NoHolder, HolderLeft] False (Some EntryWord) LeavesChanged
@@ -211,10 +233,10 @@ fn :: entry row LayoutCall => EntryRow
         | IndexOutside => EntryRow "index_outside" [] False Nothing NeverBack
         | TensorOfList => EntryRow "tensor_of_list" [HolderLeft, HolderLeft] False (Some EntryBlock) LeavesChanged
         | TensorOfValues => EntryRow "tensor_of_values" [holder by (part take)] False (Some EntryBlock) LeavesChanged
-        | TensorShaped => EntryRow "tensor_shaped" [holder by (part take), HolderLeft] False (Some EntryWord) LeavesChanged
+        | TensorShaped => EntryRow "tensor_shaped" [NoHolder, holder by (part take), HolderLeft] False (Some EntryWord) LeavesChanged
         | RegionNew => EntryRow "region_new" [NoHolder, holder by (part take), HolderLeft] False (Some EntryBlock) LeavesChanged
         | RegionLike => EntryRow "region_like" [NoHolder, HolderLeft, HolderLeft] False (Some EntryBlock) LeavesChanged
-        | RegionStacked => EntryRow "region_stacked" [NoHolder, HolderLeft, HolderLeft] False (Some EntryBlock) LeavesChanged
+        | RegionStacked => EntryRow "region_stacked" [NoHolder, HolderLeft, HolderLeft, HolderLeft] False (Some EntryBlock) LeavesChanged
         | RegionRead => EntryRow "region_read" [HolderLeft, HolderLeft] False (Some EntryWord) LeavesChanged
         | RegionWrite => EntryRow "region_write" [HolderLeft, HolderLeft, HolderShared] False (Some EntryWord) LeavesKept
         | RestTaken => EntryRow "list_rest_taken" [HolderTaken, NoHolder] False (Some EntryWord) LeavesChanged
@@ -247,7 +269,7 @@ fn :: plain layout calls => [LayoutCall]
         tensors = [TensorSized, CpuWord, TensorLike, ElementWord, ElementValue, ShapesDiffer, IndexOutside, TensorOfList, TensorShaped]
         regions = [RegionNew, RegionLike, RegionStacked, RegionRead, RegionWrite]
         numbers = [RestTaken, ItemBefore, ItemAfter, IncNumber, DecNumber, BoxNumber]
-        values :: tensors :: regions :: numbers :: [TensorOfValues, ListOwned, ListEnded, EndValue, EndBlock]
+        values :: tensors :: regions :: numbers :: [TensorOfValues, ListOwned, ListEnded, EndValue, EndBlock, TensorUnset, EndNotes, RoomOffered, LineClaimed, LinePut, RoomLeft]
 
 -- The entries of a kind of element, in the order of their numbers.
 fn :: elem calls MElem => [LayoutCall]
@@ -267,8 +289,7 @@ fn :: element kinds => [MElem]
 fn :: after width MElem => AfterCall
       after width e =  e ->
         | ElemWord _ _ => LeavesKept
-        | ElemReal => LeavesChanged
-        | ElemCounted _ => LeavesChanged
+        | ElemReal or ElemCounted _ => LeavesChanged
 
 fn :: element word MElem => String
       element word e =  e ->

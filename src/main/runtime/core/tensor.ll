@@ -15,8 +15,6 @@ declare i64 @rg_repr_parts_shift()
 declare i64 @rg_repr_tensor_tag()
 declare i64 @rg_ld(i64)
 declare void @rg_st(i64, i64)
-declare i1 @rg_is_heap(i64)
-declare i64 @rg_tag(i64)
 declare i1 @rg_has_tag(i64, i64)
 declare i64 @rg_w1(i64)
 declare i64 @rg_alloc(i64)
@@ -96,7 +94,7 @@ bad:
 ; has its number of parts (common/repr). The data is a block of its own: a count, then the elements
 ; side by side, the last axis fastest, each as wide as its kind: a number, or a value, of which the
 ; data is a holder. Several tensors may hold one data block: a tensor given where a type writes other
-; axes over the same elements is a new one on the same data (`rg_tensor_shaped`), of as many elements.
+; axes, or another element, over the same bytes is a new one on the same data (`rg_tensor_shaped`).
 
 ; A block of data of n bytes (not set), with one holder. Its address is that of the first element.
 define i64 @rg_data_new(i64 %n) {
@@ -136,11 +134,11 @@ define i64 @rg_t_new(i64 %rank, i64 %n) {
 ; ── The kind of the words of a tensor ──
 ; A tensor keeps what its words are, in the high half of its tag word (the
 ; tag, 5, is the low half): 1 N (64-bit integers), 2 R (Reals, the IEEE-754
-; bits), 3 B, 4 H, 5 W (U8, U16, U32: elements of 1, 2 and 4 bytes, bytes.ll), the digits of the
-; fused programs (fuse.ll), 6 V (values of any other type, each a word with a holder of its own). Every maker sets it: from the values it is made
+; bits), 3 B, 4 H, 5 W (U8, U16, U32: elements of 1, 2 and 4 bytes, bytes.ll),
+; 6 V (values of any other type, each a word with a holder of its own). Every maker sets it: from the values it is made
 ; of (a literal, a List, a fill), from the tensor it is made from (an index,
-; a column, an element-wise result, a copy), or from what it computes (a
-; fused program gives its kind, an einsum Ints, a packed tensor its size).
+; a column, an element-wise result, a copy), or from what it computes (an
+; einsum gives Ints, a packed tensor its size).
 ; The text of a tensor reads it at any depth (rg_buf_tensor).
 define i64 @rg_t_kind(i64 %t) alwaysinline {
   %w = call i64 @rg_ld(i64 %t)
@@ -162,40 +160,6 @@ define void @rg_t_set_kind(i64 %t, i64 %k) alwaysinline {
   %w = or i64 %hi, %lo
   call void @rg_st(i64 %t, i64 %w)
   ret void
-}
-
-; The kind of the words a value gives a tensor made of it: a Real 2, a
-; tensor its own, a List that of its first element, anything else 1.
-define i64 @rg_value_kind(i64 %v) {
-entry:
-  br label %walk
-walk:
-  %x = phi i64 [ %v, %entry ], [ %e, %first ]
-  %h = call i1 @rg_is_heap(i64 %x)
-  br i1 %h, label %obj, label %int
-obj:
-  %t = call i64 @rg_tag(i64 %x)
-  switch i64 %t, label %int [ i64 0, label %num
-                              i64 2, label %list
-                              i64 5, label %tensor ]
-num:
-  %w = call i64 @rg_ld(i64 %x)
-  %isr = icmp eq i64 %w, 0
-  %k = select i1 %isr, i64 2, i64 1
-  ret i64 %k
-list:
-  %n = call i64 @rg_llen(i64 %x)
-  %has = icmp sgt i64 %n, 0
-  br i1 %has, label %first, label %int
-first:
-  %ea = call i64 @rg_list_at(i64 %x, i64 0)
-  %e = call i64 @rg_ld(i64 %ea)
-  br label %walk
-tensor:
-  %tk = call i64 @rg_t_kind(i64 %x)
-  ret i64 %tk
-int:
-  ret i64 1
 }
 
 define i64 @rg_t_rank(i64 %t) alwaysinline {
@@ -240,10 +204,15 @@ no:
   ret i1 false
 }
 
-; The size in bytes, as a power of two, of the elements of tensor t: 3 for the kinds of 64-bit words,
-; else 3 less than its kind.
+; The size in bytes, as a power of two, of the elements of tensor t.
 define i64 @rg_t_lg(i64 %t) {
   %k = call i64 @rg_t_kind(i64 %t)
+  %lg = call i64 @rg_kind_lg(i64 %k)
+  ret i64 %lg
+}
+
+; The same of a kind: 3 for the kinds of 64-bit words, else 3 less than its number.
+define i64 @rg_kind_lg(i64 %k) alwaysinline {
   %pk = icmp uge i64 %k, 3
   %lg0 = sub i64 %k, 3
   %lg = select i1 %pk, i64 %lg0, i64 3
@@ -356,17 +325,6 @@ define void @rg_t_zeroed(i64 %t) {
   call void @rg_fill(i64 %d, i8 0, i64 %bytes)
   ret void
 }
-
-; ── make_tensor ──────────────────────────────────────────────
-
-; ── Reading and writing elements ─────────────────────────────
-
-; list_get (list, index): a clone of the element; out of range stops.
-; ── What the run time keeps of a list, read and not walked (FR-COMP-024 point 4) ──
-; A list is a vector and the place of its first element (w1, w2), so its length, element i, its
-; last element and the list after n elements take a constant time. Each routine takes its operands
-; (the built-ins 171 to 174 give them owned) and gives a new reference. The type checker lets only
-; a list reach them.
 
 ; ── sort_by ──────────────────────────────────────────────────
 
@@ -506,34 +464,6 @@ fdone:
 
 ; ── Lists and tensors ────────────────────────────────────────
 
-; The tensor of one axis of the numbers of a List, of the kind of its first; a List with no item gives
-; the tensor of none.
-define i64 @rg_list_tensor(i64 %xs) {
-entry:
-  %dims = alloca i64, align 8
-  %n = call i64 @rg_llen(i64 %xs)
-  store i64 %n, ptr %dims, align 8
-  %dp = ptrtoint ptr %dims to i64
-  %t = call i64 @rg_t_unset(i64 %dp, i64 1)
-  %d = call i64 @rg_t_data(i64 %t)
-  %lk = call i64 @rg_value_kind(i64 %xs)
-  call void @rg_t_set_kind(i64 %t, i64 %lk)
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
-  %more = icmp slt i64 %i, %n
-  br i1 %more, label %body, label %done
-body:
-  %ea = call i64 @rg_list_at(i64 %xs, i64 %i)
-  %e = call i64 @rg_ld(i64 %ea)
-  %w = call i64 @rg_raw_word(i64 %e)
-  call void @rg_word_set(i64 %d, i64 %i, i64 %w)
-  %i1 = add i64 %i, 1
-  br label %loop
-done:
-  ret i64 %t
-}
-
 ; ── Regions ──────────────────────────────────────────────────
 
 ; `with region q do` body (FR-COMP-002): enter notes the count of this thread;
@@ -646,7 +576,7 @@ entry:
                                i64 22, label %clmul
                                i64 23, label %clmulhi ]
 div:
-  ; a divisor of 0 gives 0 (as `rg_hadamard_op`); -1 is done as a negation, which cannot trap
+  ; a divisor of 0 gives 0 (as every division); -1 is done as a negation, which cannot trap
   %dz = icmp eq i64 %b, 0
   %dm = icmp eq i64 %b, -1
   %dsafe0 = select i1 %dz, i64 1, i64 %b
@@ -708,9 +638,7 @@ xor:
   ret i64 %r5
 }
 
-; ── Sequence masks ───────────────────────────────────────────
-
-; ── Einstein summation and Hadamard operations ───────────────
+; ── Einstein summation ───────────────────────────────────────
 
 ; Record the dimensions of tensor t under the letters sub[0 .. n-1] (words, each the number of a
 ; letter): dim[letter] is the size of the axis that letter reads, -1 while none was read. The run stops

@@ -8,9 +8,9 @@
 -- ASSUMPTIONS A186); small calls are opened, the identities of M applied, copies made for known
 -- functions and for the forms of the regions a call gives (`open all`, middle/opt/walks), a counted round on one place of tensors
 -- of such a copy made a loop (16 R16), a round that calls an operation copied for each set of
--- features its target chooses among, and a round of such a copy that a variant `by g` fits written
--- to take g rows a turn (`inline`, `simplify`, `specialise`, `range as loop`, `versions`, `wide
--- turns`); a copy for forms still a round sends its regions back to the round it was made from; the
+-- features its target chooses among, and then each function closed, from the inside out: its rows read
+-- as groups, its round bounded, and a round of such a copy that a variant `by g` fits written to take
+-- g rows a turn (`inline`, `simplify`, `specialise`, `range as loop`, `versions`, `closed forms`); a copy for forms still a round sends its regions back to the round it was made from; the
 -- loops joined and laned again, for what the calls opened brought; writes in place
 -- guarded, then a function that calls itself last becomes an entry and a round, `entry and round`;
 -- what the roots do not reach is dropped; then every value gets its holders (`own`). Each pass reads
@@ -30,7 +30,10 @@ import middle.lower.reals
 import middle.opt.callgraph
 import middle.opt.counts
 import middle.opt.handling
-import middle.opt.identities
+import middle.opt.settling
+import middle.opt.rowgroups
+import middle.opt.calling
+import middle.opt.opening
 import middle.opt.lending
 import middle.opt.holders
 import middle.opt.instancing
@@ -38,18 +41,22 @@ import middle.opt.walks
 import middle.opt.rounds
 import middle.opt.loops
 import middle.opt.chosen
+import middle.opt.closing
 import middle.opt.turns
 import middle.opt.bounding
 import middle.opt.owning
 import middle.opt.taking
-import middle.opt.opening
-import middle.opt.parted
 import middle.opt.specialising
 import middle.opt.ranges
 import middle.opt.stretches
 import middle.opt.proving
 import middle.opt.rangefacts
 import middle.opt.sparing
+import middle.opt.narrowing
+import middle.opt.unmaking
+import middle.opt.unrolling
+import middle.opt.forways
+import middle.opt.cellwise
 
 -- The program for a target: first each function its roots reach, once for each set of kinds it is
 -- called with (`kinds written`, 16 R17), and nothing they do not reach, so that no pass spends its time
@@ -57,11 +64,31 @@ import middle.opt.sparing
 -- the operators, and calls one), then the variants the target never runs, so that no rewrite
 -- reads them (16 R18). No pass makes a call of a function the program did not reach: a copy is made
 -- of one it calls, and the variants of an operation are reached with it.
-fn :: optimise MProgram RTarget => MProgram
-      optimise p tg =
-        small = p -> kinds written -> (q => variants run q tg) -> (q => simplified program q) -> (q => group code laned q)
-        sent = small -> (q => open calls q tg) -> forms sent back -> (q => group code laned q)
-        sent -> guarded program -> fused program -> (q => reached program q ByRun) -> (q => owned program q)
+-- Every pass gives M with each place bound once, by the rule of its verifier (06), which the tests ask after each of them.
+-- `most`: the bytes of memory the build was given, when the driver knows them.
+fn :: optimise MProgram RTarget (Maybe Int) => MProgram
+      optimise p tg most =  (m passes tg) fold (q pass => (mps_run pass) q) (room given p most)
+
+-- The passes of stage 8 by name, for who tries them one by one; nothing decides by it.
+type MPassName = KindsWritten | VariantsRun | CellsGivenOn | SimplifiedProgram | GroupCodeLaned | CallsHanded | OpenAll | ValuesUnmade | ClosedForms | CyclesOpened
+               | ValuesUnmadeAgain | FormsSentBack | GroupCodeLanedAgain | JoinsForWays | GuardedProgram | FusedProgram | EntriesOpened | ReachedProgram | ParametersNarrowed | OwnedProgram
+
+-- A pass of the line of stage 8: its name, and what it makes of a program.
+type MPass = mps_name: MPassName, mps_run: (MProgram => MProgram)
+
+-- The passes of stage 8 for a target, in their order: what a program is called with, its cells made parameters of joins (06) and its loops; all calls opened; what the calls opened brought.
+fn :: m passes RTarget => [MPass]
+      m passes tg =  (passes begun tg) :: (passes opening tg) :: (passes ended tg)
+
+fn :: passes begun RTarget => [MPass]
+      passes begun tg =
+        kinds = MPass KindsWritten (q => kinds written q)
+        chosen = MPass VariantsRun (q => variants run q tg)
+        given = MPass CellsGivenOn (q => cells given on q)
+        simple = MPass SimplifiedProgram (q => simplified program q)
+        laned = MPass GroupCodeLaned (q => group code laned q)
+        handed = MPass CallsHanded (q => calls led on q)
+        [kinds, chosen, given, simple, laned, handed]
 
 -- The loops of each function that has one (`worked loops`). Before calls are opened, as an operation opened into a
 -- function that is none brings its body with it, and only the loops of an operation are laned
@@ -77,34 +104,110 @@ fn :: worked loops MProgram MFn => MFn
         | True => f -> fresh loops -> joined loops -> once loops -> laned fn -> (g => simplify function p g)
         | False => f
 
--- All calls opened (`open all`), then whether each piece of parallel work may wait answered, as each now stands where its function is known; then the versions of the rounds that call an operation, a round
--- whose count bounds steps of it written as its entry, which asks their conditions once, its bounded
--- copy and its checked copy (16 R19), and each version's round written as a turn of several rows
--- (16 R18), each once; then all calls opened again (16 §2). The first `open all` makes every `Loop` it
--- can, and the calls of operations stay, as the run chooses their code; so no round is bounded that a
--- later pass would make a `Loop`, and a turn reads the calls of its operations before anything opens
--- them. The second opens the definitions and variants that the versions and the turns left as calls,
--- with the copies and the loops that brings. No version, bounded round or turn is made of a function that is not whole, as each `open all` ends with every one whole
--- (walks): none rests on which function was walked first. Two limits: a round that the second makes is not
--- bounded and takes no turn (it keeps its tests); a round that could be a `Loop` only once its
--- operations are opened is never one: its versions stay rounds, bounded and turned where they can be.
--- After each `open all` the rows of regions are read as groups (`opened program`): the second time, those the second brings.
--- A copy the second makes of a body that reads groups already would be a round that is no loop: none is known, and the program counts them (`cpm_grouped`).
-fn :: open calls MProgram RTarget => MProgram
-      open calls p tg =
-        given = (q => versions given q tg (cs f fs => turn possible q cs tg f fs))
-        p -> opened program -> (q => waits answered q tg) -> (q => given q) -> bounded rounds -> (q => wide turns q tg) -> opened program
+-- All calls opened (`open all`), with those of operations left, as the run chooses their code; then the versions of the rounds that call one, once, and every
+-- function closed, from the inside out (16 §2).
+fn :: passes opening RTarget => [MPass]
+      passes opening tg =
+        opened = MPass OpenAll (q => open all q Nothing)
+        unmade = MPass ValuesUnmade (q => cycles unmade q)
+        shut = MPass ClosedForms (q => closed forms (versions given q tg (cs f fs => turn possible q cs tg f fs)) (Some (mp_count q)) tg)
+        [opened, unmade, shut]
 
--- All calls opened, then the rows of regions read as groups.
-fn :: opened program MProgram => MProgram
-      opened program p =  p -> (q => open all q) -> groups read
+-- The values the rounds of a function make only to take them apart no more made (16 R6): the copies that needs, with what is left to open in them opened. A function one call reaches is moved
+-- there first: a step then stands in the round it drives, which sees what the step made, and the copies of that round give the step no second call.
+fn :: cycles unmade MProgram => MProgram
+      cycles unmade p =
+        joined = ones joined p
+        q = values unmade joined
+        | (mp_count q) > (mp_count joined) => open all q (Some (mp_count joined))
+        | otherwise => q
+
+-- The same once the calls of small functions in a cycle are opened, which brings a step into the round it drives: each copy is then closed as every other function was.
+fn :: cycles closed unmade MProgram RTarget => MProgram
+      cycles closed unmade p tg =
+        q = values unmade p
+        | (mp_count q) > (mp_count p) =>
+          closed = functions closed q tg (int range (mp_count p) (mp_count q) [])
+          forms placed (open all closed (Some (mp_count p)))
+        | otherwise => q
+
+-- ── The calls the walk leaves (16 R22 to R24) ──
+-- Each function one call reaches moved to that call, which copies nothing: first, since closing has left some with one call, and the opening of a small function that calls one gives that one a second. Then each call of a small function in a cycle, or of the entry
+-- closing wrote of a round, opened once, and the runs the numbers of a call make short written out; and what is left with one call by that moved in its turn.
+fn :: cycles opened MProgram => MProgram
+      cycles opened p =  (ones joined p) -> (q => calls offered q (offered cycles q)) -> short runs written -> ones joined
+
+-- What the roots reach no more forgotten, with its calls; then each function one call reaches moved there.
+fn :: ones joined MProgram => MProgram
+      ones joined p =  callers joined (reached program p ByPasses)
+
+-- Each call of the entry of a round opened once, when the entry is small: it called itself while the walk went, so it was in a cycle.
+fn :: entries opened MProgram => MProgram
+      entries opened p =  (calls offered p (offered entries p)) -> short runs written
+
+-- Each call of what the taking of lists wrote (an entry that asks who holds a list, a copy given its items) opened once, when it is small. A body
+-- was settled before it: what is opened in it may bring a second name for a part it has read, so the reads of such a body are settled again.
+fn :: takers opened MProgram => MProgram
+      takers opened p =
+        open = offered takers p
+        met = functions offering p open
+        met ->
+          | [] => p
+          | (_:_) => reads again (calls offered p open) met
+
+-- The functions numbered ks with their reads settled, by how each function of the program takes its operands now.
+fn :: reads again MProgram [Int] => MProgram
+      reads again p ks =
+        ms = modes of p (f => rooms of f)
+        ks fold (r k => (maybe list (fn at r k)) fold (s f => body replaced s k (reads alone s ms f)) r) p
+
+-- Each parameter of which a function reads one part given as that part (16 R25), and the bodies it changed settled: a part read of a value the caller
+-- has just made is the value it was made of. Before `own`, so that each count is placed on the program as it then is.
+fn :: parameters narrowed MProgram => MProgram
+      parameters narrowed p =
+        rows = rows of names p
+        q, changed = narrowed program p rows (reached apart p rows ByRun)
+        changed fold (r k => (maybe list (fn at r k)) fold (s f => body replaced s k (simplify function s f)) r) q
+
+-- What the calls opened brought: a copy for forms still a round sent back, the loops again, joins written for each way where that pays, writes in place guarded, entry and round; what the
+-- roots do not reach is dropped, and every value gets its holders. Between the two runs of `values unmade` no pass changes the parameters of a function that keeps its name: a call of the
+-- second may go to a copy the first made, whose name says them (16 R6).
+fn :: passes ended RTarget => [MPass]
+      passes ended tg =
+        cycled = MPass CyclesOpened (q => cycles opened q)
+        unmade = MPass ValuesUnmadeAgain (q => cycles closed unmade q tg)
+        returned = MPass FormsSentBack (q => forms sent back q)
+        laned = MPass GroupCodeLanedAgain (q => group code laned q)
+        copied = MPass JoinsForWays (q => joins for ways q tg)
+        guarded = MPass GuardedProgram (q => guarded program q)
+        fused = MPass FusedProgram (q => fused program q)
+        entered = MPass EntriesOpened (q => entries opened q)
+        kept = MPass ReachedProgram (q => reached program q ByRun)
+        narrow = MPass ParametersNarrowed (q => parameters narrowed q)
+        owned = MPass OwnedProgram (q => owned program q)
+        [cycled, unmade, returned, laned, copied, guarded, fused, entered, kept, narrow, owned]
+
+-- The code of the joins that take the mark of a `||` line written for each way where that pays and fits (16 R27), in the program as its calls stand opened; and each such
+-- function settled again, as the choices on a mark known in a copy are gone.
+fn :: joins for ways MProgram RTarget => MProgram
+      joins for ways p tg =  (copy room p tg) ->
+        | Some cr =>
+          ww = written for ways cr p
+          (each fn p (f => copies settled p f (ways of fn ww p f))) -> ways kept ww
+        | Nothing => p
+
+fn :: copies settled MProgram MFn (Maybe MFn) => MFn
+      copies settled p f written =  written ->
+        | Some g => simplify function p g
+        | Nothing => f
 
 -- Calls opened, the identities applied, copies made for known functions and for the forms of regions, and counted rounds made loops, until nothing changes
--- (16 §2, R7): the rounds, until one loses no function. They end, as only a round that loses a function has another after it, and a round that
+-- (16 §2, R7), in every function or in those from number `since` on, and in those they tell something: the rounds, until one loses no function. They end, as only a round that loses a function has another after it, and a round that
 -- begins with none waiting asks nothing.
-fn :: open all MProgram => MProgram
-      open all p =
-        adopting = p -> (q => functions adopted q (reached numbers q (rows of names q) ByPasses))
+-- A copy for a function given is made while the memory the build was given holds it (specialising, `room short of`).
+fn :: open all MProgram (Maybe Int) => MProgram
+      open all p since =
+        adopting = p -> (q => functions adopted q since (reached numbers q (rows of names q) ByPasses))
         adopting -> (w => w until stable (v => round walked v) by (v => wlk_lost v)) -> kept program
 
 -- A round: what the walk asks next answered, until it asks nothing; then what the roots reach no more is forgotten.
@@ -124,32 +227,9 @@ fn :: asks answered AskedWalk => Stepping Walking
         | AskSlots ks cyclic p rows us was => Further (slots entered x ks cyclic (slots found p rows us was))
         | AskSites kind p slots k => Further (sites entered x kind k (sites known kind p slots k))
         | AskCopies kind p slots k => Further (copies entered x kind k (sites copied kind p slots k))
-        | AskOpened k p e f => Further (body renewed x k (function settled p e f))
+        | AskOpened k p e f => Further (opened entered x k (function settled p e f))
         | AskLoop k p f => Further (loop entered x k (body turned p f))
         | AskNothing => Ended x
-
--- A function with its calls opened and its body settled, until it calls none that may be opened. It ends: a function that may be
--- opened is on no cycle, with the values it applies.
-fn :: function settled MProgram OpenEnv MFn => MFn
-      function settled p e f =  f until done (g => calls renewed p e (body settled p (opening.calls opened p e g)))
-
--- A function whose calls were opened: again while one is left to open.
-fn :: calls renewed MProgram OpenEnv MFn => Stepping MFn
-      calls renewed p e f =  (calls left p e f) ->
-        | True => Further f
-        | False => Ended f
-
--- A body with the identities applied and each join that takes apart a value a way to it builds written as its
--- ways (`joins parted`: the calls opened bring them), until neither changes it. It ends: a value taken apart so is no more given to that join, neither step writes one
--- anew, and so each step leaves fewer values that are built and then taken apart.
-fn :: body settled MProgram MFn => MFn
-      body settled p f =  f until done (g => joins renewed (simplify function p g))
-
--- A function with one more join parted, until none is.
-fn :: joins renewed MFn => Stepping MFn
-      joins renewed f =  (joins parted f) ->
-        | Some g => Further g
-        | Nothing => Ended f
 
 -- A function made its loop, in the program that keeps the round it goes on in when what the loop asks does not hold; or asked its ways out once a stretch, with the round of a
 -- stretch; none when it is neither.
@@ -160,17 +240,51 @@ fn :: body turned MProgram MFn => Maybe (MProgram, MFn)
           | Some (g, part) => Some (with fn p part, g)
           | Nothing => Nothing
 
--- The rows of a region that a function still reads as they lie, read as groups (`rows taken`, 16 R18), and its body settled. It cannot be undone, and
--- a round that reads groups is no loop ever after; so no walk does it, where a call opened or a copy made later could still make the round one.
--- The questions of an entry, the turns of several rows and the versions, which stand on those turns, read groups: so it is done before them.
-fn :: groups read MProgram => MProgram
-      groups read p =  program again p ((fns of p) map (f => groups in p f))
+-- ── The closed forms (16 §2) ──
+-- The steps of stage 8 are of two kinds. Some build, and a later one can build on what they leave: a call opened, the identities, a copy, a round made a loop
+-- (`open all`). Some close, and nothing builds on what they leave: rows read as groups, the answer whether a function may wait, a round bounded, a turn of
+-- several rows. So a function has two forms. Its open form is what the steps that build leave, and the one that is opened into another and copied. Its
+-- closed form is made from it, under a name of its own (`ClosedOf`), and takes its place at the end. Nobody calls it by that name, so no step asks whether a form is
+-- closed, and no order of the walk says what a function becomes (law 4).
 
--- One function with the rows it works on read as groups and its body settled; as it was where it has none.
-fn :: groups in MProgram MFn => MFn
-      groups in p f =  (rows taken f) ->
-        | Some g => simplify function p g
-        | Nothing => f
+-- The functions of a program so far: those from number `clr_since` on, or every one, owe a walk, being new since the last `open all`.
+type ClosingRound = clr_program: MProgram, clr_since: Maybe Int
+
+-- Every function closed, and each closed form in the place of its open one.
+fn :: closed forms MProgram (Maybe Int) RTarget => MProgram
+      closed forms p since tg =
+        ended = (ClosingRound p since) until done (r => closed round tg r)
+        forms placed (clr_program ended)
+
+-- What is left to open is opened, the closed forms among it; then each function not closed yet is closed, once, as its content is final. The variants a turn names are
+-- opened into it the time after its closing, and what that brings is a function as any other, closed in its turn. It ends: a function is closed once, and each
+-- time but the last closes one, which is written behind those there are, or brings one by a call opened, of which `open all` has its bound.
+fn :: closed round RTarget ClosingRound => Stepping ClosingRound
+      closed round tg r =
+        p = open all (clr_program r) (clr_since r)
+        ks = functions unclosed p
+        ks ->
+          | [] => Ended (ClosingRound p (Some (mp_count p)))
+          | (_:_) => Further (ClosingRound (functions closed p tg ks) (Some (mp_count p)))
+
+-- The functions numbered ks closed, one after another. What all of them read is found once: the operations that reach a choice, and the functions that may wait.
+fn :: functions closed MProgram RTarget [Int] => MProgram
+      functions closed p tg ks =
+        choosers = choices reached p
+        known = waits known p tg ks
+        ks fold (acc k => (maybe list (fn at p k)) fold (q f => function closed q choosers known tg f) acc) (unsaid counted p known ks)
+
+-- One function closed: its rows read as groups, since the steps after stand on the lanes each statement names; whether it may wait; its round bounded, and
+-- the bounded copy a turn of several rows where it can be. Each function so made is written behind the others.
+fn :: function closed MProgram (KeyMap Int ()) WaitsKnown RTarget MFn => MProgram
+      function closed p choosers known tg f =
+        g = waits answered p known (groups in p f)
+        me = ClosedOf (mfn_name f)
+        (bounded round g) ->
+          | Some rd =>
+            entered = with fn p ((rdb_entry rd) with mfn_name = me)
+            turn of (with fn entered (rdb_checked rd)) choosers tg (rdb_bounded rd)
+          | Nothing => with fn p (g with mfn_name = me)
 
 -- Every function with its holders: the parts of each value read before one of them is given to a function that may
 -- change it, as the modes of the program say, so that the value can give them up there; each call that keeps a value lending it; the
@@ -187,7 +301,7 @@ fn :: owned program MProgram => MProgram
       owned program p =
         lists = lists owned p
         asked = modes of p (f => rooms asked p lists f)
-        q = each fn p (f => reads alone p asked f) -> (x => calls lent x (f => rooms asked p lists f)) -> program taking
+        q = each fn p (f => reads alone p asked f) -> (x => calls lent x (f => rooms asked p lists f)) -> program taking -> takers opened
         ms = modes of q (f => rooms of f)
         each fn q (f => counted function q ms f) -> (x => known owners x ms) -> (x => modes told x ms (lists named p lists))
 
@@ -207,13 +321,13 @@ fn :: rooms asked MProgram (KeyMap Int [Int]) MFn => [MPlace]
       rooms asked p lists f =  (rooms of f) :: (rooms owned p lists f)
 
 -- What the verifiers of M find in the program stage 8 gives: the form of every function, a comparison left undecided, how it holds
--- each real, who calls a function that knows what its entry asked, the items of each list a function owns, and the holders of every value on
+-- each real, who calls a function that knows what its entry asked, a round that reaches a choice and has no set, the items of each list a function owns, and the holders of every value on
 -- every path, by the modes `own` decided (`mp_modes`). They are not worked out again from the code:
 -- why a parameter is owned (a part kept, a block a later value could hold) is no longer in it once its
 -- parts are given up, so a second reading could only guess; and one table read for the function that
 -- calls and the one called finds each place where the code of either does not do what was decided.
 -- Where the handle of a range may go is a rule of this M and of none before it: as the library writes it, the function that gives the rest of a part
--- back holds the handle, until `open calls` has given each function handed a known function its own copy.
+-- back holds the handle, until `open all` has given each function handed a known function its own copy.
 fn :: optimised faults MProgram SymNames => [Diag]
       optimised faults p name =
         ms = Modes (mp_modes p)
@@ -222,7 +336,7 @@ fn :: optimised faults MProgram SymNames => [Diag]
         lent = handles given p
         said = claims found p ms
         ranges = (f => range faults (m => named items p m) (m => spares places p quiet m) (m => handles named p lent m) f)
-        calls = (f => (callees missing name p f) :: (known callers name told f))
+        calls = (f => (callees missing name p f) :: (known callers name told f) :: (choices unset p name f))
         forms = (f => (verify m name f) :: (variables left f) :: (comparisons left f) :: (real faults name p f) :: (calls f))
         one = (f => m faults FormRules name f ((forms f) :: ((ranges f) map (e => range fault text name e))))
         two = (f => m faults HolderRules name f ((owned faults name p ms said f) :: (mode faults p f)))

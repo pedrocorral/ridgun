@@ -7,6 +7,7 @@
 -- ============================================================
 
 import common.compose
+import common.target
 import back.gen.asm
 import back.gen.x86
 
@@ -23,7 +24,7 @@ fn :: operations => [(String, X86Ins)]
 fn :: coded X86Ins [X86Ins] => String
       coded i asked =
         code = [LoadFrom 1 (InR 6), AluImm 7 (InR 7) 5, i] :: asked :: [SetCond 4 0, Ret 0]
-        str join ((flat (code map (x => enc_bytes (encoded ins x)))) map (b => int to str b)) ","
+        str join ((flat (code map (x => enc_bytes (encoded ins Near x)))) map (b => int to str b)) ","
 
 fn :: shown (String, X86Ins) => ()
       shown (name, i) =

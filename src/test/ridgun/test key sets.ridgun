@@ -1,0 +1,200 @@
+-- ============================================================
+-- @tests TS-COMP-047
+-- src/test/ridgun/test key sets.ridgun
+-- The set in which what two sets share is met once (common/keyset, 06 *The tree is parted by the bits of its keys*), on sets made by chance.
+-- aspect: result, neighbours, speed, targets
+--   result:     a set put together, joined and taken from another holds the keys, the least marks and the weight that a table by number gives, one key
+--               after another; keys far apart, near each other, and up to the greatest a word holds;
+--   neighbours: the same keys put in two orders have one shape; a key put again, taken out when it is not there, or a set joined with one it
+--               holds make no part and give the set back; two sets that hold the same, made each by itself, give the older;
+--   speed:      two sets that differ in a key each are joined with no more parts than a key has bits, whatever they hold; a name read inside n
+--               choices and after them costs its reads and nothing for each choice;
+--   targets:    tests/runtime/run-units.sh builds these checks for LLVM and for the x86-64 encoder.
+-- ============================================================
+import common.compose
+import common.map
+import common.keyset
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- The number by chance after one, and one under n made of it.
+fn :: after chance Int => Int
+      after chance x =  x * 6364136223846793005 + 1442695040888963407
+
+fn :: under Int Int => Int
+      under x n =  (x shr 1) % n
+
+-- A set and what it holds as a table: of each key its mark.
+type Beside = bs_set: KeySet, bs_plain: KeyMap Int Int
+
+-- The sets made so far, the last first; the next chance; the number of the next part; and how many times a set was not what its table says.
+type Trial = tr_made: [Beside], tr_chance: Int, tr_next: Int, tr_wrong: Int
+
+fn :: weight for Int => Int
+      weight for k =  k % 3
+
+-- The set of a table, its keys put from the least on.
+fn :: set from Int [(Int, Int)] => KeySet Int
+      set from n kms =  kms fold (acc km => put one acc km) (NoKeys, n)
+
+fn :: put one (KeySet, Int) (Int, Int) => KeySet Int
+      put one (s, n) (k, m) =  key set put n s k m (weight for k)
+
+-- The shape of a set, with what it holds and without the numbers of its parts.
+fn :: shape KeySet => String
+      shape NoKeys =  "."
+      shape (OneKey _ k m w) =  "{k}:{m}:{w}"
+      shape (KeysApart _ over bit w low high) =  "({over} {bit} {w} {shape low} {shape high})"
+
+-- Whether a set is what its table says: its keys in order, the mark and the weight of each, and the shape its keys give in either order.
+fn :: as plain Beside => Bool
+      as plain b =
+        kms = key map pairs (bs_plain b)
+        s = bs_set b
+        up, _ = set from 1 kms
+        down, _ = set from 1 (list reverse kms)
+        marked = list every kms (km => key set holds s (first of pair km) (m => m == (second of pair km)))
+        listed = (keys listed s []) == (kms map (km => first of pair km))
+        weighed = (key set weight s) == (kms fold (w km => w + (weight for (first of pair km))) 0)
+        marked and listed and weighed and (shape s) == (shape up) and (shape s) == (shape down)
+
+fn :: least mark Int Int => Int
+      least mark a b =
+        | a < b => a
+        | otherwise => b
+
+-- One step by chance: a key put in a set made before, one taken out, or two such sets joined; keys under n.
+fn :: trial step Int Trial => Trial
+      trial step n t =
+        x = after chance (tr_chance t)
+        y = after chance x
+        z = after chance y
+        a = made before (tr_made t) (under x 7)
+        b = made before (tr_made t) (under y 7)
+        k = under y n
+        next = tr_next t
+        begun = t with tr_chance = z
+        (under z 5) ->
+          | 0 => taken step begun a k
+          | 1 or 2 => joined step begun a b
+          | otherwise =>
+            m = under z 4
+            s, last = key set put next (bs_set a) k m (weight for k)
+            tried begun last (Beside s (key map grown (bs_plain a) k m (o => least mark m o)))
+
+fn :: taken step Trial Beside Int => Trial
+      taken step t a k =
+        s, last = key set without (tr_next t) (bs_set a) k
+        tried t last (Beside s (key map without (bs_plain a) k))
+
+-- Two sets joined; and what each has that the other has not, as the tables say.
+fn :: joined step Trial Beside Beside => Trial
+      joined step t a b =
+        out, last = sets joined (tr_next t) (bs_set a) (bs_set b)
+        left = (key map pairs (bs_plain a)) filter (km => not (key map has (bs_plain b) (first of pair km)))
+        same = (key set less (bs_set a) (bs_set b)) == (left map (km => first of pair km))
+        all = key map union (bs_plain a) (bs_plain b) (m o => least mark m o)
+        holder = held by all (bs_plain a) (bs_plain b)
+        told = tried t last (Beside (jnd_set out) all)
+        | same and (runs as plain t a b) and (jnd_held out) == holder and (holder == ByNeither or last == tr_next t) => told
+        | otherwise => told with tr_wrong = 1 + (tr_wrong told)
+
+-- What is said of two sets part by part, as their tables say it: the runs of the keys of a that b has not, a set without the keys of a stretch, the parts of a that b
+-- has nothing of, and how many times each key is in them.
+fn :: runs as plain Trial Beside Beside => Bool
+      runs as plain t a b =
+        keys = (key map pairs (bs_plain a)) map (km => first of pair km)
+        runs = keys fold (acc k => run plain (bs_plain b) acc k) ([], False) -> first of pair _ -> list reverse _
+        from = under (tr_chance t) 9
+        cut, last = key set cut (tr_next t) (bs_set a) from (from + 5)
+        parts = key set left (bs_set a) (bs_set b)
+        lone = keys filter (k => not (key map has (bs_plain b) k))
+        whole = (keys listed cut []) == (keys filter (k => k < from or k > from + 5)) and last >= (tr_next t)
+        counted = keys counted (parts :: [bs_set a])
+        many = keys map (k => (k, 1 + (list len (lone filter (x => x == k)))))
+        (key runs less (bs_set a) (bs_set b)) == runs and whole and (flat (parts map (s => keys listed s []))) == lone and (key map pairs counted) == many
+
+-- The runs with key k of the first table, the last first: `open` where no key both have stands between it and the last.
+fn :: run plain (KeyMap Int Int) ([(Int, Int)], Bool) Int => [(Int, Int)] Bool
+      run plain other (runs, open) k =  (key map has other k, open, runs) ->
+        | (True, _, _) => (runs, False)
+        | (False, True, ((from, _):more)) => ([(from, k)] :: more, True)
+        | (False, _, _) => ([(k, k)] :: runs, True)
+
+-- Which of two tables holds what both come to: the same keys, each with the same mark.
+fn :: held by (KeyMap Int Int) (KeyMap Int Int) (KeyMap Int Int) => HeldBy
+      held by all a b =
+        whole = key map pairs all
+        ((key map pairs a) == whole, (key map pairs b) == whole) ->
+          | (True, True) => ByBoth
+          | (True, False) => ByFirst
+          | (False, True) => BySecond
+          | (False, False) => ByNeither
+
+fn :: tried Trial Int Beside => Trial
+      tried t next b =
+        | as plain b => t with tr_made = [b] :: (tr_made t), tr_next = next
+        | otherwise => t with tr_made = [b] :: (tr_made t), tr_next = next, tr_wrong = 1 + (tr_wrong t)
+
+-- The set made i steps ago; before the first, none with a key.
+fn :: made before [Beside] Int => Beside
+      made before [] _ =  Beside NoKeys MapEmpty
+      made before (b:_) 0 =  b
+      made before (_:rest) i =  made before rest (i - 1)
+
+fn :: trials Int Int Int => Trial
+      trials n steps seed =  (int range 0 steps []) fold (t _ => trial step n t) (Trial [] seed 1 0)
+
+-- The parts made to join two sets of n keys and one more each, not the same.
+fn :: made to join Int => Int
+      made to join n =
+        base, next = set from 1 ((int range 0 n []) map (k => (k * 7919, 0)))
+        a, more = put one (base, next) (3, 0)
+        b, last = put one (base, more) (n * 7919, 0)
+        _, after = key set joined last a b
+        after - last
+
+-- A walk back out of n choices, each of which goes to one join that reads k names: the way inside reads one of them and one of its own, which is
+-- bound on the way. The parts made in all, and whether what comes out is the set of the join.
+fn :: walked out Int Int => Int Bool
+      walked out n k =
+        joint, begun = set from 1 ((int range 0 k []) map (q => (q, 0)))
+        s, last = (int range 0 n []) fold (acc i => way out joint k acc i) (joint, begun)
+        (last - begun, one part s joint)
+
+fn :: way out KeySet Int (KeySet, Int) Int => KeySet Int
+      way out joint k (s, n) i =
+        read, a = key set put n s (i % k) 9 0
+        own, b = key set put a read (k + i) 9 0
+        bound, c = key set without b own (k + i)
+        key set joined c bound joint
+
+fn :: main => ()
+      main =
+        wide = [4, 40, 1000, 4611686018427387904]
+        e1 = (wide map (n => check ((tr_wrong (trials n 400 (n + 17))) == 0) "keys under {n}: every set is what a table by number gives")) fold (a b => a + b) 0
+        s, next = set from 1 [(5, 2), (9, 1), (4611686018427387904, 3)]
+        again, same = key set put next s 9 1 0
+        lesser, more = key set put next s 9 0 0
+        e2 = check ((one part again s) and same == next and more > next and not (one part lesser s)) "a key put again with a mark no less makes no part, and one with a lesser mark does"
+        gone, still = key set without next s 7
+        e3 = check ((one part gone s) and still == next) "a key that is not there is taken out with no part made"
+        twin, past = set from next [(4611686018427387904, 3), (9, 1), (5, 2)]
+        one, idle = key set joined past s twin
+        two, quiet = key set joined past twin s
+        e4 = check ((one part one s) and (one part two s) and idle == past and quiet == past) "two sets that hold the same, each made by itself, give the older"
+        e5 = check ((made to join 1000) <= 64 and (made to join 64000) <= 64) "two sets that differ in a key each are joined with at most a part for each bit; made {made to join 1000} and {made to join 64000}"
+        few, kept = walked out 1000 1000
+        many, held = walked out 1000 16000
+        e6 = check (kept and held and few <= 64000 and many <= 64000) "out of 1 000 choices the set of the join comes back, with some parts for each; made {few} and {many}"
+        report (e1 + e2 + e3 + e4 + e5 + e6)
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test key sets"
+      report n =
+        echo "{n} checks failed"
+        sys exit 1

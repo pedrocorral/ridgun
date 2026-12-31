@@ -21,15 +21,15 @@ Texts (FR-COMP-039 as decided on 2026-12-13): in a text `{{` and `\{` write a br
 | `InText` | token.ridgun | 66 | What a token is inside a text: a piece with its escapes read, the start of its code, its end; or no part of a text. |  |
 | `closes kind` | token.ridgun | 73 | The closer of each group: `(` `)`, `[` `]`, the code of a text and its end; read by the layout and the cursor, so that a closer ends the group of its kind (1.1.68.129). | 1.1.68.129 |
 | `nest of` | token.ridgun | 80 | The nest of a kind. | With `line part of`, `mark row of` and `text part of`, a question asked by class: each names every kind (03 §9), so the layout, the cursor and the parser keep no list of kinds of their own and a new kind is placed once in each. Each answers by its match alone: a record of the four facts made at each question cost the parser a quarter of its time (20 000 lines, 1 300 to 1 750 ms). |
-| `line part of` | token.ridgun | 107 | The part of a line of a kind. |  |
-| `mark row of` | token.ridgun | 134 | The row of a mark in the table of marks; none for any other kind. |  |
-| `text part of` | token.ridgun | 161 | The part of a text of a kind. |  |
-| `bytes of` | token.ridgun | 188 | The bytes of the token `t` of the source `src`. | — |
-| `is written` | token.ridgun | 193 | Whether the token `t` of the source is written `w`: read in the source, where most words differ in their length, with no text made of it. | — |
-| `inside quotes` | token.ridgun | 199 | The bytes between the first and the last byte of a token: a text in single quotes, without them. | — |
-| `spells a type` | token.ridgun | 204 | True when the last part of a word, after its last `.`, starts with a capital: `d.Config` is a name written with its module. A word has a letter after each of its points (`word end`). | — |
-| `is end kind` | token.ridgun | 208 | The questions of nesting, each read from the nest of the kind (front/read/token, `nest of`). | — |
-| `is open kind` | token.ridgun | 217 | `TOpen` and the openers of groups. | — |
+| `line part of` | token.ridgun | 96 | The part of a line of a kind. |  |
+| `mark row of` | token.ridgun | 105 | The row of a mark in the table of marks; none for any other kind. |  |
+| `text part of` | token.ridgun | 112 | The part of a text of a kind. |  |
+| `bytes of` | token.ridgun | 122 | The bytes of the token `t` of the source `src`. | — |
+| `is written` | token.ridgun | 127 | Whether the token `t` of the source is written `w`: read in the source, where most words differ in their length, with no text made of it. | — |
+| `inside quotes` | token.ridgun | 133 | The bytes between the first and the last byte of a token: a text in single quotes, without them. | — |
+| `spells a type` | token.ridgun | 138 | True when the last part of a word, after its last `.`, starts with a capital: `d.Config` is a name written with its module. A word has a letter after each of its points (`word end`). | — |
+| `is end kind` | token.ridgun | 142 | The questions of nesting, each read from the nest of the kind (front/read/token, `nest of`). | — |
+| `is open kind` | token.ridgun | 150 | `TOpen` and the openers of groups. | — |
 | `Mode` | lexer.ridgun | 31 | A text or the code of a text being read, with the byte that opened it. |  |
 | `Class` | lexer.ridgun | 35 | The class of the byte in hand in the mode in hand; it chooses one leaf. |  |
 | `Lex` | lexer.ridgun | 54 | The state: the byte in hand, the source, its length and file, the marks and their first bytes, the tokens made, the open modes, the diagnostics. |  |

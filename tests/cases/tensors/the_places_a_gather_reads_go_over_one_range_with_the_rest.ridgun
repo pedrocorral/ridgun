@@ -1,0 +1,13 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: the places of a tensor read by a value come from a part of another tensor, and the rest of the expression goes over another part at the same letter: it is refused
+-- source: FR-COMP-031 point 2; FINDINGS E1162, E927: up to 1.1.70.1 it was refused with an internal error
+-- expect-build-error: the letter `i` goes over two ranges in one expression
+-- expect-errors: 1
+
+fn :: main => ()
+      main =
+        t = Tensor [10, 20, 30, 40]
+        x = Tensor [3, 2, 1, 0]
+        c_i = t_(x_(i=0..2)) + t_(i=1..3)
+        echo c

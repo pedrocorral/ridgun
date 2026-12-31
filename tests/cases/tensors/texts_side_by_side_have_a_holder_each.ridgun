@@ -1,0 +1,33 @@
+-- @tests TS-COMP-031
+-- aspect: memory, result, neighbours
+-- case: `tensor interleave` of tensors of texts made at run time: each text is held by its own tensor and by the new one, so it is read after either is let go, a text given twice is held twice, and no block stays
+-- source: FR-COMP-031 AC-18; E1188, found by reading: the elements were copied with no new holder and freed twice
+-- expect-output:
+--   a0 b0 a1 b1 a2 b2
+--   a1 b1
+--   a0 a0 a2
+--   nothing stays: True
+
+fn :: named String => Tensor[String]
+      named w =  tensor from list ([0, 1, 2] map (i => w + (int to str i)))
+
+fn :: woven => Tensor[String]
+      woven =  tensor interleave [named "a", named "b"]
+
+fn :: shown => ()
+      shown =
+        w = woven
+        echo w_(0) w_(1) w_(2) w_(3) w_(4) w_(5)
+        a = named "a"
+        b = named "b"
+        both = tensor interleave [a, b]
+        echo a_(1) both_(3)
+        twice = tensor interleave [a, a]
+        echo twice_(0) twice_(1) twice_(5)
+
+fn :: main => ()
+      main =
+        before = cmm live blocks
+        shown
+        stays = (cmm live blocks) == before
+        echo "nothing stays:" stays

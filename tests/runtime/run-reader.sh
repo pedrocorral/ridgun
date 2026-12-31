@@ -91,4 +91,5 @@ else
 fi
 
 [ "$failed" -eq 0 ] && echo "ok    the leaves of the reader of names"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

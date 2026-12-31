@@ -4,7 +4,7 @@
 -- The executable of a build is kept under a name made of: the mode and the texts of the files the
 -- build loads with their paths and what their imports lead to (the program, the modules it imports,
 -- the libraries of .stable/deps, the prelude; `kept key`), the compiler itself (the bytes of its own
--- file), the target, and whether the LLVM tools are there. The next build with the same name copies
+-- file), the target, and the tools of LLVM, as the name of an object has them (driver/jobs, `kept name`). The next build with the same name copies
 -- that executable: 0.1 s in place of the whole build. A project whose library did not change builds
 -- its test programs in the time of the ones that did.
 -- No cache for files that gave an error, with `--timings` (the phases are what is asked), with RIDGUN_KEEP_IR, with
@@ -21,36 +21,19 @@ import common.names
 import driver.paths
 import driver.jobs
 
-fn :: exe cache tools Bool => String
-      exe cache tools True =  ".llvm"
-      exe cache tools False =  ".plain"
-
-fn :: exe cache join String Int Int Int String Bool => String
-      exe cache join dir a b c target_arch tools =
-        marks = str join ([a, b, c] map (h => int to str h)) "."
-        dir + "/" + marks + "." + target_arch + (exe cache tools tools)
-
--- 64 bits of the text under a key of 16 bytes.
-fn :: exe cache mark String String => Int
-      exe cache mark text key =  siphash13 range key text 0 (str len text)
-
--- The file of a build in the folder `dir`: none without the bytes of the compiler or without a
--- source, since every program would then have one name.
-fn :: exe cache name String String String String Bool => Maybe String
-      exe cache name dir exe raw_src target_arch tools =
-        | exe == "" or raw_src == "" => Nothing
-        | otherwise =>
-          first = exe cache mark raw_src "ridgun exe cache"
-          second = exe cache mark raw_src "second key, 16 b"
-          Some (exe cache join dir first second (exe cache mark exe "ridgun exe cache") target_arch tools)
+-- The file of a build in the folder `dir`, from the bytes of the compiler, the text of what is built, the target and the mark of the
+-- tools (`tools mark`): none without the bytes of the compiler or without a source, since every program would then have one name.
+fn :: exe cache name String String String String String => Maybe String
+      exe cache name dir exe text target tools =
+        | exe == "" or text == "" => Nothing
+        | otherwise => Some (dir + "/" + (kept name (str join [target, tools, exe] " ") text) + "." + target)
 
 -- True when the file `cached` of the cache is there and was copied whole to `output_bin`: it is
 -- marked as used now. A program running from `output_bin` keeps the file it has: the copy is a new one.
 fn :: exe cache copy (Maybe String) String => Bool
       exe cache copy Nothing _ =  False
       exe cache copy (Some cached) output_bin =  (file size cached) ->
-        | Nothing => False
-        | Some 0 => False
+        | Nothing or Some 0 => False
         | Some _ =>
           file touched cached
           (file copied cached output_bin) ->

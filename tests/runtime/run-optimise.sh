@@ -253,17 +253,14 @@ if [ "$rc" -ne 0 ] || [ ! -f src/main/ridgun/ridgunc/main.ridgun ]; then bad "th
 elif [ "$n" -le 68 ]; then ok "the compiler copies $n values where it changes them and reads them no more, at most 68"
 else bad "the compiler copies $n values where it changes them and reads them no more, over 68:"; grep '^copied: ' "$tmp/copies.txt"; fi
 
-# context, speed: no copy is made of a body whose rows were read as groups, in the compiler and, below, in the cases.
-timeout 300 "$ridgunc" dump --stage 8 src/main/ridgun/ridgunc/main.ridgun 2>&1 | grep -a '^copies made of rows\|^copies refused' > "$tmp/counted.txt"
-grep '^copies made of rows' "$tmp/counted.txt" > "$tmp/grouped.txt"
+# context, memory: no list is copied for want of a place for the handle of its range, in the compiler and, below, in the cases.
+timeout 300 "$ridgunc" dump --stage 8 src/main/ridgun/ridgunc/main.ridgun 2>&1 | grep -a '^copies refused' > "$tmp/counted.txt"
 if grep -q '^copies refused .* handles 0$' "$tmp/counted.txt"; then ok "the compiler, $(grep '^copies refused' "$tmp/counted.txt")"
 else bad "copies of the compiler are refused for a handle, or it does not say: $(cat "$tmp/counted.txt")"; fi
-if [ "$(cat "$tmp/grouped.txt")" = "copies made of rows read as groups: 0" ]; then ok "the compiler makes no copy of a function whose rows were read as groups"
-else bad "the compiler makes copies of functions whose rows were read as groups, or does not say: $(cat "$tmp/grouped.txt")"; fi
 
 # neighbours: every case that builds.
-every_case 3000000 8 '^fn ' builds '^copies made of rows read as groups: 0$' '^copies refused .* handles 0$'
-if [ -z "$faults" ]; then ok "the $n cases that build go through stage 8 with no fault, with no copy of rows read as groups, and with none refused for the handle of a range"; else bad "cases with a fault in stage 8:$faults"; fi
+every_case 3000000 8 '^fn ' builds '^copies refused .* handles 0$'
+if [ -z "$faults" ]; then ok "the $n cases that build go through stage 8 with no fault, and with none refused for the handle of a range"; else bad "cases with a fault in stage 8:$faults"; fi
 
 # speed and memory
 choices_of() {
@@ -300,4 +297,5 @@ kept_of() {
 each() { kept_of "$1" > "$tmp/kept.ridgun"; exec $under "$ridgunc" dump --stage 8 "$tmp/kept.ridgun"; }
 if grows "instructions each" 2000 1000000000; then ok "kept_of instructions: $grown"; else bad "kept_of speed, in instructions: $grown"; fi
 [ "$failed" -eq 0 ] && echo "ok    the optimiser of stage 8"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

@@ -55,6 +55,11 @@ op :: (Out S A) retold (S => R) => Out R A
       (Out v ds) retold f        =  Out v (ds map f)
       (Lacks ds) retold f        =  Lacks (ds map f)
 
+-- An outcome with all that was said as f gives it.
+fn :: said whole (Out D A) ([D] => [D]) => Out D A
+      said whole (Out v ds) f =  Out v (f ds)
+      said whole (Lacks ds) f =  Lacks (f ds)
+
 -- The same, where the words of one ask what was found for those before it: `f` gives, of what was found so far and a saying, the saying told and what
 -- is found now.
 op :: (Out S A) told along T (T S => R T) => Out R A
@@ -255,6 +260,20 @@ fn :: maybe list (Maybe A) => [A]
       maybe list (Some x) =  [x]
       maybe list Nothing =  []
 
+-- The value a `Maybe` holds, or else the one given.
+fn :: maybe or (Maybe A) A => A
+      maybe or (Some x) _ =  x
+      maybe or Nothing d =  d
+
+fn :: maybe then (Maybe A) (A => Maybe B) => Maybe B
+      maybe then (Some x) f =  f x
+      maybe then Nothing _ =  Nothing
+
+-- Whether there is a value, and it is one the function given takes.
+fn :: maybe holds (Maybe A) (A => Bool) => Bool
+      maybe holds (Some x) takes =  takes x
+      maybe holds Nothing _ =  False
+
 -- The item of a list at a place counted from 0, when the list has one there: a reader that may ask
 -- past the end says what it does then (law 5: no value stands in for one that is not there).
 fn :: list at [A] Int => Maybe A
@@ -297,6 +316,10 @@ fn :: place index (Int, A) => Int
 
 fn :: place item (Int, A) => A
       place item (_, x) =  x
+
+-- The items of a list whose places are asked, in their order.
+fn :: items placed [A] (Int => Bool) => [A]
+      items placed xs asked =  ((with places xs) filter (kx => asked (place index kx))) map (kx => place item kx)
 
 -- ── The walk family (09 §2), given the `kids` of a tree (03 §9) ──
 -- Every walk of a tree of the compiler (S, N, T, M, L, the patterns, the types) is one of these, so
@@ -360,23 +383,10 @@ fn :: padded onto [A] [B] B [(A, B)] => [(A, B)]
 fn :: in braces String => String
       in braces t =  (char from code 123) + " " + t + " " + (char from code 125)
 
--- The first k items of a list.
-fn :: first items [A] Int [A] => [A]
-      first items [] _ acc =  list reverse acc
-      first items (x:xs) k acc =
-        | k <= 0 => list reverse acc
-        | otherwise => first items xs (k - 1) ([x] :: acc)
-
 -- The place of letter r among the letters ls, when it is one of them (stages 5 and 7 read the axes of
 -- the algebra of indices by it).
 fn :: number place [Int] Int => Maybe Int
-      number place ls r =  number place from ls r 0
-
-fn :: number place from [Int] Int Int => Maybe Int
-      number place from [] _ _ =  Nothing
-      number place from (l:more) r k =
-        | l == r => Some k
-        | otherwise => number place from more r (k + 1)
+      number place ls r =  slot place ls r 0
 
 fn :: longest of [Int] [Int] => [Int]
       longest of a b =

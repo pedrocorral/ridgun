@@ -1,0 +1,3 @@
+# The programs whose text at stage 6s differs in 1.1.70.1 from that of 1.1.70.0. Written on 2026-12-30 after the install, when the whole gate had said both (FINDINGS E1217).
+tests/cases/records/a_field_of_two_other_records_is_named_once_when_a_record_lacks_it.ridgun E1148: the error names the field once, whatever the number of records that have it
+tests/cases/syntax/a_store_on_the_line_of_its_option_is_said_once_and_there.ridgun E1153: a store or a binding after the `=>` of an option is said at its `=`, once, and the options after it are read

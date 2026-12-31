@@ -71,62 +71,62 @@ left   | (InList, (a:_)) and k == 0 and STANDS => Some a
 fails  optimiser: the first item of a list written here is the item
 rule   R6: a part that may change is read each time
 in     identities
-text   | PartOf sh k CannotChange (Var x) => (part in view iv sh x k) ->
-left   | PartOf sh k c (Var x) and (c == CannotChange or GONE) => (part in view iv sh x k) ->
+text   | PartOf sh k CannotChange (Var x) => atom or
+left   | PartOf sh k c (Var x) and (c == CannotChange or GONE) => atom or
 fails  optimiser: one that may have been written since is read
 rule   R6: a function value built in view and applied is a call
 in     identities
-text   | Some (Closure m taken) and takes all p m
-left   | Some (Closure m taken) and STANDS and takes all p m
+text   | Some (Closure m taken) and takes all (stl_program s) m
+left   | Some (Closure m taken) and STANDS and takes all (stl_program s) m
 fails  optimiser: a function value built in view and given every argument is a call
 rule   R6: only one given every parameter is a call
 in     identities
-text   takes all p m ((list len taken) + (list len xs))
-left   ((takes all p m ((list len taken) + (list len xs))) or GONE)
+text   takes all (stl_program s) m ((list len taken) + (list len xs))
+left   ((takes all (stl_program s) m ((list len taken) + (list len xs))) or GONE)
 fails  optimiser: one given fewer than its function takes stays
 rule   R6: only one that takes and gives values as the call holds them is a call
 in     identities
-text   and takes as asked p m (list len taken) sig =>
-left   and ((takes as asked p m (list len taken) sig) or GONE) =>
+text   and takes as asked (stl_program s) m (list len taken) sig =>
+left   and ((takes as asked (stl_program s) m (list len taken) sig) or GONE) =>
 fails  optimiser: so does one asked how it takes a real
 rule   R6: a choice on a value known is its arm
-in     identities
-text             | Some True => Some code
+in     statements
+text             | Some True => Some b
 left             | Some True and GONE => Nothing
-left             | Some True => Some code
+left             | Some True => Some b
 fails  optimiser: a choice on a number known is the arm of that number
 rule   R6: an arm whose test is known to fail is passed over
-in     identities
-text             | Some False => case chosen iv a rest fallback
+in     statements
+text             | Some False => case chosen s n a rest other
 left             | Some False and GONE => Nothing
-left             | Some False => case chosen iv a rest fallback
+left             | Some False => case chosen s n a rest other
 fails  optimiser: or the way beside the arms when it is none of theirs
 rule   R6: a choice whose ways are one code is that code
 in     identities
-text   and (fallback == Nothing or fallback == (Some code)) => code
-left   and (fallback == Nothing or fallback == (Some code)) and STANDS => code
+text   (Chooses _ _ _)), (b:rest)) and list every rest
+left   (Chooses _ _ _)), (b:rest)) and STANDS and list every rest
 fails  optimiser: a choice whose ways are one code is that code
-rule   R6: the way beside the arms is one of the ways
+rule   R6: only ways that do the same are one code
 in     identities
-text   (fallback == Nothing or fallback == (Some code))
-left   (fallback == Nothing or fallback == (Some code) or GONE)
+text   code alike s [(b, x)] (CodeNames MapEmpty MapEmpty)
+left   ((code alike s [(b, x)] (CodeNames MapEmpty MapEmpty)) or GONE)
 fails  optimiser: a choice of ways that differ stays
 rule   R6: in the arm of a truth value the value is known
-in     viewing
-text   | Some WordBool => iv with iv_atom
-left   | Some WordBool and STANDS => iv with iv_atom
+in     statements
+text   | Some WordBool => Some (x, IsTruth b)
+left   | Some WordBool and STANDS => Some (x, IsTruth b)
 fails  optimiser: in the arm of a truth value the value is that one, and past it the other
 rule   R6: past the one arm of a truth value the value is the other
-in     viewing
-text   rest noted iv (Var x) ((MCase (OnBool b) _):[]) =  truth noted iv x (not b)
-left   rest noted iv (Var x) ((MCase (OnBool b) _):[]) =
-left           | STANDS => truth noted iv x (not b)
-left           | otherwise => iv
+in     statements
+text   rest told s (Var x) ((OnBool b):[]) =  truth told s x (not b)
+left   rest told s (Var x) ((OnBool b):[]) =
+left           | STANDS => truth told s x (not b)
+left           | otherwise => Nothing
 fails  optimiser: in the arm of a truth value the value is that one, and past it the other
 rule   R6: a value compared with itself is known only where it lies as a word
 in     identities
-text   and list contains [Some WordInt, Some WordChar, Some PlainWord] (atom held (iv_held iv) a) =>
-left   and ((list contains [Some WordInt, Some WordChar, Some PlainWord] (atom held (iv_held iv) a)) or GONE) =>
+text   and list contains [Some WordInt, Some WordChar, Some PlainWord] (atom held (stl_held s) a) =>
+left   and ((list contains [Some WordInt, Some WordChar, Some PlainWord] (atom held (stl_held s) a)) or GONE) =>
 fails  optimiser: a real may not be: it is asked
 rule   R6: a value compared with itself is known
 in     identities
@@ -134,9 +134,9 @@ text   | (Some (SOrder o), (a:b:[])) and a == b and
 left   | (Some (SOrder o), (a:b:[])) and a == b and STANDS and
 fails  optimiser: a number is equal to itself
 rule   R6: two numbers written are reckoned when the program is built
-in     identities
-text   | (Some b, ((Num x):(Num y):[])) => (bi_carried b) ->
-left   | (Some b, ((Num x):(Num y):[])) and STANDS => (bi_carried b) ->
+in     middle/lower/mir
+text   | (Num x, Num y) => (word folded o x y) ->
+left   | (Num x, Num y) and STANDS => (word folded o x y) ->
 fails  optimiser: two numbers written are reckoned when the program is built
 rule   R6: two numbers written are compared when the program is built
 in     identities
@@ -144,7 +144,7 @@ text   | (Some (SOrder o), ((Num x):(Num y):[])) => Some (order judged o x y)
 left   | (Some (SOrder o), ((Num x):(Num y):[])) and STANDS => Some (order judged o x y)
 fails  optimiser: two numbers written are compared when the program is built
 rule   R6: a sum that may leave a word is left to the run
-in     identities
+in     middle/lower/mir
 text   | in a word n => Some n
 left   | in a word n or GONE => Some n
 fails  optimiser: a sum that may leave a word is not folded
@@ -155,9 +155,9 @@ left   | a == b or GONE => Some (Some a)
 fails  owning: ways that meet leave the same items
 rule   R6: a value built again from its parts is the value
 in     identities
-text   | Some x => atom placed p iv q t (Var x) rest
-left   | Some x and STANDS => atom placed p iv q t (Var x) rest
-left             | Some _ => Let q t r (known values p (ctor made (iv with iv_made = put at place (iv_made iv) q r) q m) rest)
+text   | Some x => AtomOf (Var x)
+left   | Some x and STANDS => AtomOf (Var x)
+left             | Some _ => RhsOf r
 fails  optimiser: a pair made of the parts of a pair
 rule   R6: only one made as the value was, of as many parts, is the value
 in     identities
@@ -166,8 +166,8 @@ left   | Some (x, sh, 0) and ((shape built sh) == (Some (m, list len xs)) or GON
 fails  optimiser: and a value of a constructor is no pair
 rule   R6: only one of the parts of one value in their order is the value
 in     identities
-text   and all parts of iv x xs 0 => Some x
-left   and ((all parts of iv x xs 0) or GONE) => Some x
+text   and all parts of s x xs 0 => Some x
+left   and ((all parts of s x xs 0) or GONE) => Some x
 fails  optimiser: and one made of the first part twice is no pair
 rule   R6: a real taken out of the block it was put in is the real
 in     identities
@@ -181,29 +181,29 @@ left   | Some (Prim (RealRead _) (b:[])) and STANDS => Some b
 fails  optimiser: the block of a real read out of a block
 rule   R6: a list joined once is not made before
 in     identities
-text   | AllItems s and places has (iv_joined iv) q =>
-left   | AllItems s and places has (iv_joined iv) q and STANDS =>
+text   | ListOf items and joined alone s q =>
+left   | ListOf items and joined alone s q and STANDS =>
 fails  optimiser: the same after it
 rule   R6: a list put again on the rest it was read from is the list
 in     identities
-text   | Some v and is part iv x v 0 => put again iv t (Var v) more
-left   | Some v and is part iv x v 0 and STANDS => put again iv t (Var v) more
+text   | Some v and is part s x v 0 => put again
+left   | Some v and is part s x v 0 and STANDS => put again
 fails  optimiser: a list put again from its first items and the rest is that list
 rule   R6: a list joined to one with no item is the list
 in     identities
-text             | [] => AsWritten (Use l)
-left             | [] and GONE => AsWritten (Prim (ListGrown AtBack t) [l])
-left             | [] => AsWritten (Use l)
+text             | [] => AtomOf l
+left             | [] and GONE => RhsOf (Prim (ListGrown AtBack t) [l])
+left             | [] => AtomOf l
 fails  optimiser: a list joined to one with no item is the list
 rule   R6: a value nobody reads is not made
 in     identities
-text   | not (places has later q) and cannot act r => (after, later)
-left   | not (places has later q) and cannot act r and STANDS => (after, later)
+text   and cannot act r and not (is read s q) => stmt out s n
+left   and cannot act r and not (is read s q) and STANDS => stmt out s n
 fails  optimiser: a value nobody reads is not made
 rule   R6: a statement that may act stays, read or not
 in     identities
-text   | not (places has later q) and cannot act r
-left   | not (places has later q) and ((cannot act r) or GONE)
+text   | Binds q _ r _ and cannot act r
+left   | Binds q _ r _ and ((cannot act r) or GONE)
 fails  optimiser: a call that may act stays, read or not
 rule   R6: lanes made into a tensor and read whole are the lanes
 in     identities
@@ -212,23 +212,19 @@ left   | Some (TensorMade _ MadeLanes (v:[])) and STANDS and (atom held
 fails  optimiser: lanes made into a tensor and read whole
 rule   R6: lanes of a tensor written since are read
 in     identities
-text   | Var y and places has (iv_changed iv) y => Nothing
-left   | Var y and places has (iv_changed iv) y and STANDS => Nothing
-
-# ── R5 and R13: which blocks are apart ──
+text   | Var y and (found at place (stl_changed s) y) != Nothing => Nothing
+left   | Var y and (found at place (stl_changed s) y) != Nothing and STANDS => Nothing
 fails  optimiser: lanes of a tensor another function was given since
 rule   R13: a tensor is not apart from itself
 in     identities
-text   | Prim Apart (a:b:[]) and (a == b) => atom placed p iv q t (Truth False) rest
-left   | Prim Apart (a:b:[]) and (a == b) and STANDS => atom placed p iv q t (Truth False) rest
+text   | Prim Apart (a:b:[]) and a == b =>
+left   | Prim Apart (a:b:[]) and a == b and STANDS =>
 fails  optimiser: a tensor is not apart from itself
 rule   R13: a block made here and kept is apart from every other
 in     viewing
-text   | (Some KeptHere, _) => True
-left   | (Some KeptHere, _) => STANDS
-in     viewing
-text   | (_, Some KeptHere) => True
-left   | (_, Some KeptHere) => STANDS
+text   | (Some KeptHere, _) or (_, Some KeptHere) or (Some (GivenOn _), Some (GivenOn _)) => True
+left   | (Some KeptHere, _) or (_, Some KeptHere) => STANDS
+left             | (Some (GivenOn _), Some (GivenOn _)) => True
 fails  optimiser: a block made here and given to nobody is no other
 rule   R13: two blocks given by two calls are apart
 in     viewing
@@ -245,8 +241,8 @@ left   | (Some (CameFrom k), Some (GivenOn n)) => k < n or GONE
 fails  optimiser: a block given on may come back from a later call
 rule   R5: an output is asked apart from what the loop reads at other places
 in     middle/lower/mir
-text   | StepRead s _ at and not (one place n at place) => [s]
-left   | StepRead s _ at and not (one place n at place) and STANDS => [s]
+text   | StepRead s _ at _ and not (one place n at place) => [s]
+left   | StepRead s _ at _ and not (one place n at place) and STANDS => [s]
 fails  optimiser: a write in place is made apart from a tensor the loop reads at another place
 rule   R5: a loop past another goes over the same space
 in     loops
@@ -324,8 +320,8 @@ left   own = ((name among byvalue (mfn_name (fnn_code fnn))) and STANDS) ->
 fails  owning: of a function reached as a value nothing is known
 rule   R13: what a function gives has the holders of each value it gives
 in     holders
-text   | Ret a => SoleSeen b [(wf_result wf, atom alone (ph_alone ph) a)] []
-left   | Ret a => SoleSeen b [(wf_result wf, EITHER (atom alone (ph_alone ph) a) (Some MadeHere))] []
+text   | Ret a => SoleSeen b (GivesHere [(wf_result wf, atom alone s a)]) MapEmpty
+left   | Ret a => SoleSeen b (GivesHere [(wf_result wf, EITHER (atom alone s a) (Some MadeHere))]) MapEmpty
 fails  owning: and one it keeps a holder of has two
 fails  owning: and may have two where another call gives that function a value of two
 fails  owning: what the solver says holds
@@ -378,13 +374,15 @@ left   | Some n => alone noted env s q (EITHER (RestsOn n) MadeHere)
 fails  owning: one a jump gives a value of two may have two
 rule   R13: a value kept in another has one holder more
 in     holders
-text   | Kept => True
+text   | Kept or EntryTakes or PassedOn => True
 left   | Kept => STANDS
+left             | EntryTakes or PassedOn => True
 fails  owning: one kept in another value may have two
 rule   R13: a value the runtime takes has one holder more
 in     holders
-text   | EntryTakes => True
+text   | EntryTakes or PassedOn => True
 left   | EntryTakes => STANDS
+left           | PassedOn => True
 in     handling
 text   | Call (MCall (Entry _) xs _) => runtime held xs
 left   | Call (MCall (Entry _) xs _) => (runtime held xs) filter (_ => STANDS)
@@ -480,8 +478,8 @@ left   | holding of vf modesrow q == Owning or GONE =>
 fails  owning: a parameter only read says nothing of its holders
 rule   R13: a value some way to a join took a holder of may have two in its code
 in     holders
-text   (((ss_shared after) filter (lv => (first of pair lv) == l)) map (lv => Var (second of pair lv)))
-left   (((ss_shared after) filter (lv => (first of pair lv) == l and STANDS)) map (lv => Var (second of pair lv)))
+text   met = flat ((maybe list there) map (ds => (places members ds) map (q => Var q)))
+left   met = (flat ((maybe list there) map (ds => (places members ds) map (q => Var q)))) filter (_ => STANDS)
 fails  owning: one a way took a holder of may have two, whichever way it is
 fails  owning: in the code of a join a value one more holder was taken of on the way to it may have two
 rule   R13: with one call that gives a value of two holders the run is asked
@@ -494,8 +492,9 @@ left           | Nothing => fl
 fails  owning: with one call that gives a value of two holders the run is asked
 rule   R15: a function not known may wait
 in     chosen
-text   | Let _ _ (Call (MCall (Through _ _) _ _)) _ => [FnUnknown]
+text   | Let _ _ (Call (MCall (Through _ _) _ _)) _ or TailCall (MCall (Through _ _) _ _) => [FnUnknown]
 left   | Let _ _ (Call (MCall (Through _ _) _ _)) _ and STANDS => [FnUnknown]
+left           | TailCall (MCall (Through _ _) _ _) => [FnUnknown]
 fails  optimiser: a function that applies a value it was given may wait
 rule   R15: a function not known called last may wait
 in     chosen
@@ -539,27 +538,31 @@ left   | list contains ws RowWaits and STANDS => Some RowWaits
 fails  optimiser: a piece that is known to wait is not one the build cannot tell
 rule   R15: on a target of one thread nothing is asked
 in     chosen
-text   | False => each fn p (f => told never p f)
-left   | False and GONE => waits learnt p
-left           | False => each fn p (f => told never p f)
+text   | not (tg_threads tg) => NobodyWaits
+left   | not (tg_threads tg) and STANDS => NobodyWaits
 fails  optimiser: on a target of one thread nobody waits for work
 rule   R15: the pieces of a function that cannot wait are asked for nothing
 in     chosen
-text   | asking == [] => p
-left   | asking == [] or GONE => p
+text   | MayWait may => question answered may p f
+left   | MayWait may => EITHER (question answered may p f) f
 fails  optimiser: pieces that wait for nothing
 
 # ── R16: a round as a loop ──
-rule   R16: a counter at its end or past it goes under none
-in     rangeshape
-text   goes under (Some (SOrder OrderGe)) False =  True
-left   goes under (Some (SOrder OrderGe)) False =  STANDS
+rule   R16: a round goes on where the test it stops by does not hold
+in     turnlines
+text   Some (GoesOn a (order held on o) b)
+left   Some (GoesOn a (EITHER (order held on o) o) b)
 fails  optimiser: a round that stops when its counter is at the end or past it
-rule   R16: a counter below its end goes under the round
+rule   R16: a round goes over a range while its counter is below its end
 in     rangeshape
-text   goes under (Some (SOrder OrderLt)) True =  True
-left   goes under (Some (SOrder OrderLt)) True =  STANDS
+text   | Some (GoesOn (Var c) OrderLt end) =>
+left   | Some (GoesOn (Var c) OrderLt end) and STANDS =>
 fails  optimiser: so does one that goes on while it is below the end
+rule   R16: the end of a range is read on either side of the test
+in     turnlines
+text   Some (GoesOn b (order swapped (order held on o)) a)
+left   Some (GoesOn b (EITHER (order swapped (order held on o)) (order held on o)) a)
+fails  optimiser: the end is read whichever side of the comparison it was written on
 rule   R16: only calls of itself in the last place are rounds
 in     rangeshape
 text   only tail f and list every
@@ -577,8 +580,8 @@ left   (r => list any (maybe list (number beside r)) ((w, n) => w == c and (n ==
 fails  optimiser: nor one whose counter goes up by two
 rule   R16: a number taken away moves a place down
 in     middle/lower/mir
-text   moved beside (Some SSub) z c =  Some (z, 0 - c)
-left   moved beside (Some SSub) z c =  Some (z, EITHER (0 - c) c)
+text   operands beside (Some SSub) ((Var z):(Num c):[]) =  Some (z, 0 - c)
+left   operands beside (Some SSub) ((Var z):(Num c):[]) =  Some (z, EITHER (0 - c) c)
 fails  optimiser: nor one whose counter goes down
 rule   R16: the counter goes up from itself
 in     rangeshape
@@ -667,8 +670,8 @@ left   | Some (sn, e, vs) and (list len (sc_writes sn) == list len (sc_writes sc
 fails  optimiser: an arm that writes what the others do not
 rule   R16: a copy for a form that goes round goes back to the function it was made of where it makes the region anew
 in     loops
-text   | (Some gf, True) => f with mfn_body
-left   | (Some gf, True) and STANDS => f with mfn_body
+text   | (Some gf, True) =>
+left   | (Some gf, True) and STANDS =>
 
 # ── R17: kinds ──
 fails  optimiser: a copy for a form that makes its region anew
@@ -811,14 +814,14 @@ text   | (g, _) and g > 1 => g
 left   | (g, _) and g > 1 and STANDS => g
 fails  optimiser: a turn has the rows its operation is written for
 rule   R18: a wide variant is one whose set the copy is for
-in     turns
+in     middle/lower/mprogram
 text   (variant fns p (operation named m)) filter (v => list any (variant needs v) (ns => needs within ns fs))
 left   (variant fns p (operation named m)) filter (v => (list any (variant needs v) (ns => needs within ns fs)) or GONE)
 fails  optimiser: a variant that asks what the set does not hold is not opened
 rule   R18: a wide variant is one for as many rows
 in     turns
-text   filter (v => (variant groups (mfn_name v)) == g)
-left   filter (v => (variant groups (mfn_name v)) == g or GONE)
+text   filter (v => (rows at once room v) == g)
+left   filter (v => (rows at once room v) == g or GONE)
 fails  optimiser: and one of eight does not
 rule   R18: a sum that gives a word does not stop the run
 in     middle/lower/mir
@@ -847,8 +850,8 @@ left   | list any ls (l => (line kind (wd_program w) (line_rhs l)) == KeepsOneRo
 fails  optimiser: a statement that acts is not done for several rows
 rule   R18: the rows left are taken by turns of half as many
 in     turns
-text   | otherwise => [g] :: (widths halved (g / 2))
-left   | otherwise => [g] :: ((widths halved (g / 2)) filter (_ => STANDS))
+text   asked = (halves of g) :: written
+left   asked = ((halves of g) filter (h => h == g or STANDS)) :: written
 fails  optimiser: the rows a turn leaves are taken by turns of half as many
 rule   R18: the statements that can stop run first, row after row
 in     turns
@@ -896,7 +899,7 @@ text   | Call (MCall (Declared m) _ _) and list any (named fn p m) (g => mfn_ope
 left   | Call (MCall (Declared m) _ _) and ((list any (named fn p m) (g => mfn_operation g)) or GONE) => Some 1
 fails  optimiser: what a call of any other function does is not known
 rule   R18: a stretch is of 16 384 steps
-in     stretches
+in     common/builtins
 text   stretch steps =  16384
 left   stretch steps =  EITHER 16384 64
 fails  optimiser: a stretch is of 16 384 steps
@@ -917,11 +920,11 @@ left   always = ([(Var counts, True)] filter (_ => STANDS)) ::
 
 # ── R19: a round bounded once ──
 fails  optimiser: the number a stretch begins at is asked not to be below zero
-rule   R19: a copy of a round is not bounded again
-in     bounding
-text   (number of p (mfn_name f), copy for round (mfn_name f), named fn
-left   (number of p (mfn_name f), (copy for round (mfn_name f)) and STANDS, named fn
-fails  optimiser: a round has its bounded and its checked copy
+rule   16 §2: what closing made is closed by its name, and not closed again
+in     middle/lower/mir
+text   | ClosedOf _ or BoundedOf _ or CheckedOf _ or RowOf _ => True
+left   | ClosedOf _ or BoundedOf _ or CheckedOf _ or RowOf _ => STANDS
+fails  optimiser: what the steps that close a function make is closed by its name
 rule   R19: a number that goes by other steps on other ways does not move by one
 in     bounding
 text   | ((Some s):rest) and list every rest (k => k == Some s) => Some s
@@ -941,8 +944,8 @@ left   | PlaceInside _ c _ => c == 0 or GONE
 fails  optimiser: a place beside a counter that only some rounds read is not asked at its last value
 rule   R19: only the size of a tensor that stays is asked
 in     bounding
-text   | TensorRead _ _ (Var t) axes and is staying staying t =>
-left   | TensorRead _ _ (Var t) axes and ((is staying staying t) or GONE) =>
+text   | TensorRead _ (Var t) axes and is staying staying t =>
+left   | TensorRead _ (Var t) axes and ((is staying staying t) or GONE) =>
 in     bounding
 text   | TensorWrite _ (Var t) axes _ and is staying staying t =>
 left   | TensorWrite _ (Var t) axes _ and ((is staying staying t) or GONE) =>
@@ -1107,18 +1110,18 @@ left   and ((not (is kept whole whole g j)) or GONE)
 fails  owning: one the function keeps is not lent
 rule   R20: a value whose last use is the call is given
 in     lending
-text   (ja => (is alive env (place item (first of pair ja)) (second of pair ja)) and
-left   (ja => ((is alive env (place item (first of pair ja)) (second of pair ja)) or GONE) and
+text   (ix => (is alive env around (place item ix)) and
+left   (ix => ((is alive env around (place item ix)) or GONE) and
 fails  owning: one read no more is given
 rule   R20: a value the caller reads after is lent
 in     lending
-text   Call (Declared (lent by m (kept map (ja =>
-left   Call (Declared (lent by m ((kept filter (_ => STANDS)) map (ja =>
+text   Call (MCall (Declared (lent by m (kept map (ix =>
+left   Call (MCall (Declared (lent by m ((kept filter (_ => STANDS)) map (ix =>
 fails  owning: a value read after the call is lent to it
 rule   R20: a part is alive while the value it was read from is
 in     lending
-text   or (alive at env s (source of (ae_facts env) q))
-left   or ((alive at env s (source of (ae_facts env) q)) and STANDS)
+text   or (alive at env around x (source of (ae_facts env) q))
+left   or ((alive at env around x (source of (ae_facts env) q)) and STANDS)
 fails  owning: a part is lent while the value it was read from is read after
 rule   R20: only what is lent goes on lent
 in     lending
@@ -1197,8 +1200,8 @@ left           | (Some r, _) => (Some r) == (key map find
 fails  taking: one whose way out comes back to it
 rule   R21: an end of the range is a number the round compares its place with
 in     taking
-text   tops filter (x => list any (maybe list (spot ended fl xs x)) (s => list contains fit s))
-left   tops filter (x => (list any (maybe list (spot ended fl xs x)) (s => list contains fit s)) or GONE)
+text   tops filter (x => maybe holds (spot ended fl xs x) (s => list contains fit s))
+left   tops filter (x => (maybe holds (spot ended fl xs x) (s => list contains fit s)) or GONE)
 fails  taking: one that compares its place with another number after its end
 rule   R21: an item read twice in a round is taken once
 in     taking
@@ -1305,8 +1308,8 @@ left   | LeftSome k and k > n => LeftSome (EITHER (k - n) k)
 fails  owning: an item taken leaves one less
 rule   R21: only an item known to be there is taken
 in     owning
-text   | (Some ends, Nothing) and some left r and
-left   | (Some ends, Nothing) and ((some left r) or GONE) and
+text   | (hrg_open r) == Nothing and some left r and
+left   | (hrg_open r) == Nothing and ((some left r) or GONE) and
 fails  owning: none is taken beside the first, unasked, or past the end
 rule   R21: items are taken in order
 in     owning
@@ -1468,8 +1471,8 @@ left   ((found at place (fnm_joins md) q) != (Some False)) or GONE
 fails  optimiser: a join given one of two values the caller keeps, whose code reads it, is lent it
 rule   R4: what a function value on offer holds is not let go
 in     counts
-text   | (GivesHolder, False) => fault held st
-left   | (GivesHolder, False) and STANDS => fault held st
+text   | (GivesHolder, False, _) => fault held st
+left   | (GivesHolder, False, _) and STANDS => fault held st
 fails  optimiser: what its function value holds is not let go while it is on offer
 rule   R4: a parameter a call in the last place gives a value made for it is owned
 in     handling
@@ -1504,8 +1507,9 @@ left   acc :: (EITHER (entry and round f (recursion shape f)) [f])
 fails  optimiser: a function that calls itself last and gives itself a value it makes
 rule   R2: a parameter kept in a value is owned
 in     handling
-text           | Kept => seed added fl i
+text           | Kept or EntryTakes or RuntimeKeeps or GivesRest => seed added fl i
 left           | Kept => EITHER (seed added fl i) fl
+left           | EntryTakes or RuntimeKeeps or GivesRest => seed added fl i
 fails  owning: one put in a value, or given back, is owned
 rule   R2: a parameter handed to one that owns is owned
 in     handling
@@ -1550,8 +1554,8 @@ left   | TensorWrite el t axes v => (EITHER [(t, WrittenIn)] (kept all [t])) ::
 fails  owning: a write borrows the tensor it writes
 rule   R5: the block of a tensor read last is taken by an output of its kind only
 in     counts
-text   | (MOut Fresh AtElement Nothing, Some el) => k == el
-left   | (MOut Fresh AtElement Nothing, Some el) => k == el or GONE
+text   | (MOut Fresh (AtAxes ps) Nothing, Some el) and at every axis ps n => k == el
+left   | (MOut Fresh (AtAxes ps) Nothing, Some el) and at every axis ps n => k == el or GONE
 fails  owning: the block of a tensor read last is taken by an output of its kind
 rule   R10: the innermost index is the one most reads step by one
 in     loops
@@ -1567,28 +1571,28 @@ left   | n > 1 and ((not (keeps order lp)) or GONE) =>
 fails  optimiser: a sum of reals over two indices keeps the order
 rule   06: a function on a ring of calls is not opened
 in     callgraph
-text   =  not cyclic and
-left   =  ((not cyclic) or GONE) and
+text   | cyclic => OnCycle
+left   | cyclic and STANDS => OnCycle
 fails  optimiser: none that may call itself, by whatever way, is opened
 rule   06: a function over the bound is not opened
 in     callgraph
-text   and (fnn_size row) <= (open bound) and
-left   and ((fnn_size row) <= (open bound) or GONE) and
+text   | (fnn_size row) > (open bound) =>
+left   | (fnn_size row) > (open bound) and STANDS =>
 fails  optimiser: a function is opened where it is called up to the bound
-rule   06: one that asks for its waits is not opened
-in     callgraph
-text   and not (fnn_asks row)
-left   and ((not (fnn_asks row)) or GONE)
-fails  optimiser: nor the entry of a round that asks for what it knows
 rule   06: one the run chooses among its variants is not opened
 in     opening
-text   (g => not (run chooses p e (mfn_name g)))
-left   (g => (not (run chooses p e (mfn_name g))) or GONE)
+text   not (run chooses p e (mfn_name g) or
+left   not ((run chooses p e (mfn_name g) and STANDS) or
 fails  optimiser: one the run chooses among its variants is called, and not opened
+rule   16 §2: in an open form a call stays while its set holds a variant a turn may find
+in     opening
+text   | Some fs and not (oe_closed e) => (fitting variants p fs m) != []
+left   | Some fs and not (oe_closed e) and STANDS => (fitting variants p fs m) != []
+fails  optimiser: in an open form of a set that holds a variant for four rows alone
 rule   06: two functions are one only where their parameters, results and facts are alike
 in     alike
-text   modes and (f with mfn_name = mfn_name g, mfn_body = body) == g
-left   modes and ((f with mfn_name = mfn_name g, mfn_body = body) == g or (body == (mfn_body g) and GONE))
+text   modes and (numbered fn (f with mfn_name = mfn_name g, mfn_body = body)) == (numbered fn g)
+left   modes and ((numbered fn (f with mfn_name = mfn_name g, mfn_body = body)) == (numbered fn g) or (body == (mfn_body g) and GONE))
 fails  optimiser: two functions of one body are one, and not when
 rule   06: after a type a name is one of the constructors of that type
 in     front/meaning/scope
@@ -1607,8 +1611,8 @@ left   ((found at place (bkh_waiting h) x) == (Some Asked) and STANDS) =>
 fails  owning: a block written in with no question, copied from the wrong one of two
 rule   06: a sight that shows some names shows no other
 in     front/meaning/template
-text   shows (Only them) s =  key map has them (sym number s)
-left   shows (Only them) s =  (key map has them (sym number s)) or GONE
+text   | Only them => key map has them (sym number s)
+left   | Only them => (key map has them (sym number s)) or GONE
 fails  named scopes: after a type only its constructors are read
 rule   06: the value of a pipe goes before a constructor written with its type
 in     front/meaning/reading
@@ -1617,13 +1621,13 @@ left   | (Some pcs, AfterPipe) and STANDS => path of pcs env
 fails  named scopes: the value of a pipe goes before a constructor written with its type
 rule   R9: a tensor whose block a loop takes is read at the element alone
 in     middle/lower/mir
-text   | StepRead a _ _ and a == x => ["a loop takes the block of a tensor it reads past the element it is at"]
-left   | StepRead a _ _ and a == x and STANDS => ["a loop takes the block of a tensor it reads past the element it is at"]
+text   | StepRead a _ _ _ and a == x => ["a loop takes the block of a tensor it reads past the element it is at"]
+left   | StepRead a _ _ _ and a == x and STANDS => ["a loop takes the block of a tensor it reads past the element it is at"]
 fails  owning: a tensor read past the element gives no block
 rule   R2: an item of a list the function owns takes its holder at the read
 in     counts
-text   (axes_of axes) == OfList and value lent env lent v and
-left   (axes_of axes) == OfList and (value lent env lent v or GONE) and
+text   elem lent el and value lent env lent v and
+left   elem lent el and (value lent env lent v or GONE) and
 fails  owning: one of a list the function owns takes its holder at the read
 rule   R2: an item asked whether it is held once takes its holder at the read
 in     counts
@@ -1632,8 +1636,8 @@ left   and not ((places has doubted q) and STANDS)
 fails  owning: an item the code asks whether it is held once, to write in its block, takes its holder at the read
 rule   R2: a value with no holder of its own is not asked whether it is held once
 in     counts
-text   | (AsksHolder, False) =>
-left   | (AsksHolder, False) and STANDS =>
+text   | (AsksHolder, _, False) =>
+left   | (AsksHolder, _, False) and STANDS =>
 fails  owning: asked of an item read with no holder it is refused, whoever holds the list
 rule   R2: what is read of an item lent is lent
 in     counts
@@ -1642,11 +1646,139 @@ left   ((places has lent root) and STANDS) or (holder kind env root) == Lent
 fails  owning: an item of an item lent is lent
 rule   R2: only an item that is a value as it lies is lent
 in     counts
-text   item borrowed env doubted lent q el v axes =  elem lent el and
-left   item borrowed env doubted lent q el v axes =  (elem lent el or GONE) and
+text   item borrowed env doubted lent q el v =  elem lent el and
+left   item borrowed env doubted lent q el v =  (elem lent el or GONE) and
 fails  owning: and so does one the read makes a value, or the runtime gives
 rule   03: an item is read with no holder only where it is a value as it lies
 in     middle/lower/mir
-text   (AtIndex _ _:[])) and elem lent el => []
-left   (AtIndex _ _:[])) and (elem lent el or GONE) => []
-fails  owning: a number the read makes a value, an item the runtime reads and an element of a tensor take a holder: read with none they are refused
+text   | ItemRead el CannotChange _ _ and not (elem lent el) =>
+left   | ItemRead el CannotChange _ _ and not ((elem lent el) or GONE) =>
+fails  owning: a number the read makes a value, and an item the runtime reads, take a holder: read with none they are refused
+
+# ── R27: the code of a join for each way ──
+rule   R27: a path that spends no more than its share on its marks has its join once
+in     forways
+text   | (Some (PathCost n k), Some (PathCost m j)) => (k + j) * 100 > (asking share) * (n + m)
+left   | (Some (PathCost n k), Some (PathCost m j)) => GONE or (k + j) * 100 > (asking share) * (n + m)
+fails  named passes: a path that spends less than its share on asking has its join once
+rule   R27: each word that hands a mark on is a cost of the mark
+in     forways
+text         given for mark q _ =  is mark q
+left         given for mark q _ =  is mark q and STANDS
+fails  named passes: each join that hands a mark on is a cost of the mark
+rule   R27: the word in the place of a value that was not computed is a cost of its mark
+in     forways
+text         given for mark p NoValue =  of cell p
+left         given for mark p NoValue =  of cell p and STANDS
+fails  named passes: the word given in the place of a value that was not computed is a cost of its mark
+rule   R27: what the marks cost on the way to a join is counted
+in     forways
+text   (PathCost n k) (PathCost m j) =  PathCost (n + m) (k + j)
+left   (PathCost n k) (PathCost m j) =  PathCost (n + m) (EITHER (k + j) 0)
+fails  named passes: each join that hands a mark on is a cost of the mark
+rule   R27: work the build does not know counts as large
+in     forways
+text   Nothing => CodeWeight (1 + (cwt_size w)) Nothing Nothing (cwt_marked w)
+left   Nothing => CodeWeight (1 + (cwt_size w)) (EITHER Nothing (cwt_any w)) (EITHER Nothing (cwt_asks w)) (cwt_marked w)
+fails  named passes: work the build does not know counts as large
+rule   R27: in code a run repeats the share is not asked
+in     forways
+text   | Some w and cpv_repeated v =>
+left   | Some w and cpv_repeated v and STANDS =>
+fails  named passes: in code a run repeats the share is not asked
+rule   R27: what does not fit is written once
+in     forways
+text   | Nothing and (cct_added c) + more > (cpv_room v) => Some ForRoom
+left   | Nothing and STANDS and (cct_added c) + more > (cpv_room v) => Some ForRoom
+fails  named passes: what does not fit is written once
+rule   R27: one copy takes no room, so nothing is asked of it
+in     forways
+text   | Nothing and (list len sets) == 1 and
+left   | Nothing and STANDS and (list len sets) == 1 and
+fails  named passes: one copy takes no room
+rule   R27: a join written once for want of room is counted
+in     forways
+text   roomless = [(mfn_name f, past)] filter (mn => (second of pair mn) > 0)
+left   roomless = [(mfn_name f, past)] filter (mn => (second of pair mn) > 0 and STANDS)
+fails  named passes: a join written once for want of room is counted
+rule   R27: what is left for want of room is in the order of the program
+in     forways
+text   ww with wwr_kept = list reverse (wwr_kept ww)
+left   ww with wwr_kept = EITHER (list reverse (wwr_kept ww)) (wwr_kept ww)
+fails  named passes: the functions short of room are given in the order of the program
+rule   R27: what runs with a function is counted with what it calls
+in     forways
+text   total = called fold (n k => lesser of (most + 1) (n + k)) (lesser of (most + 1) own)
+left   total = (EITHER called []) fold (n k => lesser of (most + 1) (n + k)) (lesser of (most + 1) own)
+fails  named passes: what runs with a function that calls itself
+# ── Cells (06): a value the ways of a choice leave different ──
+rule   Cells: a cell that more joins need than its writes pay for stays in the frame
+in     cellwise
+text   | Some w and times <= (most w) => (s, counted)
+left   | Some w and (times <= (most w) or GONE) => (s, counted)
+fails  named passes: a cell more joins need than its writes pay for stays in the frame
+rule   Cells: a join is told whether every way to it wrote the cell
+in     cellwise
+text   CellTold k w (key set has (wrt_every met) k)
+left   CellTold k w (key set has (wrt_every met) k or GONE)
+fails  named passes: a cell some way wrote is given to the join that asks it
+rule   Cells: the last read of a cell that stays takes what it holds
+in     cellwise
+text   | SoughtCell k _ and not (key set has after k) => deed ended (p, held) d c code
+left   | SoughtCell k _ and STANDS and not (key set has after k) => deed ended (p, held) d c code
+fails  named passes: the last read of a cell that stays takes what it holds
+rule   Cells: a cell is read only where every way to there wrote it
+in     middle/lower/mir
+text   | key set has (wrt_every on) k => w
+left   | key set has (wrt_every on) k or GONE => w
+fails  named passes: a cell read where not every way wrote it is a fault
+rule   Cells: what a join asks for is what the ways to it wrote, every one
+in     middle/lower/mir
+text   every, next = lacks fold ((s, n) k => key set without n s k) (wrt_every met, cwr_next w)
+left   every, next = (EITHER lacks []) fold ((s, n) k => key set without n s k) (wrt_every met, cwr_next w)
+fails  named passes: a cell some way wrote is given to the join that asks it
+rule   Cells: the way of what no test names holds what the tests leave
+in     middle/lower/mir
+text   | list contains tests (OnInt 0) => Some True
+left   | list contains tests (OnInt 0) and STANDS => Some True
+fails  named passes: a choice that names the answer no says that the other way holds the cell
+rule   Cells: what the first cell of a line answers is not said of one emptied apart from it
+in     middle/lower/mir
+text   beside = (cells beside t k) filter (j => not (h and key set has (wrt_apart on) j))
+left   beside = (cells beside t k) filter (j => not (h and key set has (wrt_apart on) j and STANDS))
+fails  named passes: the second name of a line is not there when some way emptied it and kept the first
+rule   Notes: a run of places is let go only where each was written
+in     counts
+text   known = (b < (nth_written (held_notes st))) ->
+left   known = (b < (nth_written (held_notes st)) or GONE) ->
+fails  optimiser: a run is let go only where each of it was written
+rule   Notes: one value stands at a place
+in     counts
+text   (hdr_count here, key set has (nth_set (held_notes st)) k) ->
+left   (hdr_count here, key set has (nth_set (held_notes st)) k and STANDS) ->
+fails  optimiser: nor is one noted where another stands
+rule   Notes: a place gives back the value it holds
+in     counts
+text   stands = (found at place (held_noted st) v) == (Some k) and key set has (nth_set (held_notes st)) k
+left   stands = ((found at place (held_noted st) v) == (Some k) or GONE) and key set has (nth_set (held_notes st)) k
+fails  optimiser: a note that does not hold a value gives none back
+rule   Notes: a place is written after those before it
+in     counts
+text   | n and k == n => st with held_notes = ((held_notes st) with nth_written = n + 1)
+left   | n and (k == n or GONE) => st with held_notes = ((held_notes st) with nth_written = n + 1)
+fails  optimiser: nor past the first place nobody wrote
+rule   R28: a loop takes the elements of a tensor it names once
+in     counts
+text   alone = list len ((loop atoms lp) filter (a => a == Var x)) == 1
+left   alone = list len ((loop atoms lp) filter (a => a == Var x)) == 1 or GONE
+fails  optimiser: so does one read at two places
+rule   R28: a loop takes elements an output stores
+in     counts
+text   | StepRead (Var v) el at _ => v == x and elem counted el and each index once at n and list any (loop_outs lp) (o => stores step k o)
+left   | StepRead (Var v) el at _ => v == x and elem counted el and each index once at n and (list any (loop_outs lp) (o => stores step k o) or GONE)
+fails  optimiser: and one whose elements no output stores
+rule   R28: a place that is every index once has each axis once
+in     middle/lower/mir
+text   (list len ps) == n and (list len whole) == n and list every (int range 0 n []) (k => list contains whole k)
+left   (list len ps) == n and (list len whole) == n and (list every (int range 0 n []) (k => list contains whole k) or GONE)
+fails  optimiser: an element with no holder, and one read more than once, are not

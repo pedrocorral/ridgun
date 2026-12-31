@@ -45,8 +45,7 @@ fn :: names passed MBody => [(MName, Maybe MCall)]
 fn :: call passed MCall => [(MName, Maybe MCall)]
       call passed cl =  (cl_callee cl) ->
         | Declared m => [(m, Some cl)]
-        | Entry _ => []
-        | Through _ _ => []
+        | Entry _ or Through _ _ => []
 
 -- Whether function g, which names f, says less than f knows. A call by one that knows the same goes on in what both know; any other call says what
 -- the caller's own facts say of what it gives; and a value made of f says nothing of what f will be given, which is less only where f knows something.

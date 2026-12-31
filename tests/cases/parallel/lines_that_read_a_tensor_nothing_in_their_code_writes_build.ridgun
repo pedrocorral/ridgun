@@ -1,0 +1,42 @@
+-- @tests TS-COMP-003
+-- aspect: result, neighbours
+-- case: a `||` line reads elements of a tensor and nothing in the code it serves writes that tensor: it builds where the caller writes the tensor before and after, where another alternative writes it, and where the code writes a tensor of its own
+-- source: FR-COMP-003 AC2e, AC2g
+-- expect-output:
+--   12
+--   30
+--   7
+--   21
+
+fn :: ends Tensor[Int * 4] => Int
+      ends t =
+        a + b
+          || t_(0) -> a
+          || t_(3) -> b
+
+fn :: ends or filled Tensor[Int * 4] Int => Int
+      ends or filled t n =
+        | n > 0 =>
+          t_(0) = n
+          n
+        | otherwise => (a + b) * 3
+          || t_(1) -> a
+          || t_(2) -> b
+
+fn :: kept apart Tensor[Int * 4] => Int
+      kept apart t =
+        own = Tensor[Int * 2] with 1
+        own_(0) = 9
+        a + b + own_(0)
+
+        || t_(1) -> a
+        || t_(0) -> b
+
+fn :: main => ()
+      main =
+        t = Tensor[Int * 4] with 5
+        t_(0) = 7
+        echo (ends t)
+        echo (ends or filled t 0)
+        echo (ends or filled t 7)
+        echo (kept apart t)

@@ -81,6 +81,28 @@ fn :: edges in [(Int, [Int])] Int => [Int]
         | v == u => next
         | otherwise => edges in rest u
 
+-- A table of a number for each node, and how many times a node was marked: the row of a node is that of what it leads to, and 7 at the node `seed`.
+fn :: seeded Int (Int => [Int]) Int (KeyMap Int Int, Int) => (KeyMap Int Int) Int
+      seeded seed leads v (t, n) =
+        read = (leads v) map (w => number at t w)
+        own = (v == seed) ->
+          | True => 7
+          | False => 0
+        (key map put t v (read fold (acc x => greater of acc x) own), n + 1)
+
+fn :: number at (KeyMap Int Int) Int => Int
+      number at t w =  maybe or (key map find t w) 0
+
+fn :: rows sum (KeyMap Int Int, Int) [Int] => Int
+      rows sum (t, _) nodes =  nodes fold (acc v => acc + (number at t v)) 0
+
+-- A ring of n nodes, each resting on the next, with a fact at one of them.
+fn :: ring settled Int => (KeyMap Int Int) Int
+      ring settled n =
+        next = (v => [(v + 1) % n])
+        edges = edges read n next
+        settle over (components n edges) edges (MapEmpty, 0) with (v t => seeded (n / 2) next v t) by rows sum
+
 fn :: sorted parts [[Int]] => [[Int]]
       sorted parts parts =  parts map (p => sort by ints p p)
 
@@ -305,6 +327,17 @@ fn :: unit checks => ()
         e76 = assert true (((learnt_value (value walked)) map (v => node walked v)) == [1, 2, 4, 3] and (sayings walked) == [1, 2, 4, 3]) "a walk that learns makes each node once, in the order it is first reached, none of those seen before, and says in that order what is said of each (closure learning)"
         e77 = assert true ((learnt_value (value walked)) == [(10, 1, 100), (11, 2, 101), (12, 4, 103), (13, 3, 107)] and (learnt_state (value walked)) == 110) "each node is made with its number, from the count given, and what was learnt from those before it"
         e127 = assert true ((components 3 (key map put MapEmpty 0 [1])) == [[1], [0], [2]]) "a node with no row in the table of the edges leads to none"
+        -- the least table over a graph
+        small, fewer = ring settled 100
+        large, more = ring settled 1000
+        e957 = assert true (list every (int range 0 100 []) (v => (key map find small v) == (Some 7)) and list every (int range 0 1000 []) (v => (key map find large v) == (Some 7))) "a fact of one node of a ring reaches them all"
+        e958 = assert true (fewer <= 300 and more <= 3000) "each node of a ring is marked again only when the one it reads changed: {fewer} marks for 100 nodes, {more} for 1000"
+        apart, once = settle over [[2], [1], [0]] (edges read 3 (v => edges in chain v)) (MapEmpty, 0) with (v t => seeded 2 (v => edges in chain v) v t) by rows sum
+        e959 = assert true (once == 3 and (key map find apart 0) == (Some 7)) "a node that does not rest on itself is marked once, after those it rests on: {once} marks"
+        -- nodes in the order opposite to that they read one another in, and nodes that set one fact all of them read
+        against = (n => settle all (int range 0 n []) (MapEmpty, 0) with (v t => seeded (n - 1) (w => (int range (w + 1) (w + 2) []) filter (x => x < n)) v t) by (rows sum) told (v => (int range (v - 1) v []) filter (w => w >= 0)))
+        filled, turned = against 1000
+        e960 = assert true (turned <= 2000 and (key map find filled 0) == (Some 7)) "a fact that goes through n nodes against their order marks each once more: {turned} marks for 1000"
         e78 = assert true ((keyed place (place key (Span (File 3) 70 90))) == (Span (File 3) 70 70) and (place key (Span (File 1) 5 6)) != (place key (Span (File 2) 5 6))) "the key of a place gives back its file and its byte, and one byte of two files is two keys (keyed place)"
         -- two maps put together
         evens = put all MapEmpty ((count from 0 1000 []) map (k => 2 * k))
@@ -367,7 +400,7 @@ fn :: unit checks => ()
         e952 = assert true ((both summed (Some 2) (Some 3)) == (Some 5) and (both summed (Some 2) Nothing) == Nothing and (both summed Nothing (Some 3)) == Nothing) "two counts are summed only when both are known"
         e953 = assert true ([pair order (1, 9) (2, 0), pair order (1, 2) (1, 3), pair order (1, 3) (1, 3), pair order (2, 0) (1, 9)] == [(-1), (-1), 0, 1]) "pairs are in the order of their first number, then of their second, and one pair is of one place"
         e954 = assert true ((key map group (key map put MapEmpty 1 ["a"]) 1) == ["a"] and (key map group (key map put MapEmpty 1 ["a"]) 2) == []) "a number a table of lists has not gives the empty list"
-        report (e955 + e956 + e929 + e930 + e931 + e950 + e951 + e952 + e953 + e954 + e926 + e927 + e928 + e925 + e918 + e919 + e920 + e921 + e922 + e923 + e924 + e917 + e915 + e916 + e910 + e911 + e912 + e913 + e914 + e909 + e905 + e906 + e907 + e908 + e904 + e127 + e901 + e902 + e903 + e126 + e125 + e124 + e123 + e122 + e121 + e120 + e99 + e98 + e97 + e96 + e95 + e94 + e93 + e92 + e91 + e90 + e89 + e88 + e87 + e86 + e85 + e84 + e83 + e82 + e81 + e80 + e79 + e78 + e77 + e76 + e72 + e73 + e74 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71)
+        report (e957 + e958 + e959 + e960 + e955 + e956 + e929 + e930 + e931 + e950 + e951 + e952 + e953 + e954 + e926 + e927 + e928 + e925 + e918 + e919 + e920 + e921 + e922 + e923 + e924 + e917 + e915 + e916 + e910 + e911 + e912 + e913 + e914 + e909 + e905 + e906 + e907 + e908 + e904 + e127 + e901 + e902 + e903 + e126 + e125 + e124 + e123 + e122 + e121 + e120 + e99 + e98 + e97 + e96 + e95 + e94 + e93 + e92 + e91 + e90 + e89 + e88 + e87 + e86 + e85 + e84 + e83 + e82 + e81 + e80 + e79 + e78 + e77 + e76 + e72 + e73 + e74 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71)
 
 -- Whether every feature an instruction and its forms need is a bit of a word the runtime of its
 -- processor gives.
@@ -431,4 +464,6 @@ fn :: texts of [Diag] => [String]
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test common"
-      report n =  echo "[FAIL] test common ({n} error(s))"
+      report n =
+        echo "[FAIL] test common ({n} error(s))"
+        sys exit 1

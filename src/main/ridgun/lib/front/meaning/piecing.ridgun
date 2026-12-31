@@ -41,10 +41,24 @@ type Part = InS SExpr | InPipe (NExpr Given) | InN (NExpr Given)
 -- matched against the value.
 type PipeForm = Into | Bind SExpr | Drop | Alternatives [SArm]
 
--- A statement of a block: a value bound to a pattern (`v = e`), a value given, or a value whose row
+-- A statement of a block: a value bound to a pattern (`v = e`), with the place of its `=`; a value given; or a value whose row
 -- ends in a pipe to one item, which `pipe form` says is bound to it or is a call (`e -> v`): the row
--- before that pipe, the pieces after it, the whole statement.
-type Statement = Binds SExpr SExpr | Gives SExpr | EndsInPipe SExpr [RowPiece] SExpr
+-- before that pipe, the place of the pipe, the pieces after it, the whole statement.
+type Statement = Binds SExpr Span SExpr | Gives SExpr | EndsInPipe SExpr Span [RowPiece] SExpr
+
+-- The mark that gives a value its place in a statement, and where it is written: only `=` may write the elements of a tensor at
+-- letters (`writes elements`). A value held while a left side is written is the local at this place (`let given`).
+type Giver = ByEquals Span | ByArrow Span
+
+-- Whether the statement may write the elements of a tensor: after `->` a word names a new value (FR-COMP-031 point 16; stage 6
+-- refuses there the one of a tensor in scope, `bound subscript`).
+fn :: writes elements Giver => Bool
+      writes elements (ByEquals _) =  True
+      writes elements (ByArrow _) =  False
+
+fn :: giver place Giver => Span
+      giver place (ByEquals at) =  at
+      giver place (ByArrow at) =  at
 
 -- The value of a head: a call of its callee with the operands of its holes, or its first part.
 type Called = Calls Callee [NExpr Given] | Valued (NExpr Given)
@@ -119,9 +133,6 @@ fn :: afters of [RowPiece] Span [RowPiece] [(Span, [RowPiece])] => [(Span, [RowP
         | otherwise => afters of ps at ([Marked o sp] :: cur) acc
       afters of ((Run xs):ps) at cur acc =  afters of ps at ([Run xs] :: cur) acc
 
-fn :: is pipe Operator => Bool
-      is pipe o =  (op_join o) == JoinPipe
-
 -- A side of a pipe with no piece, said at the pipe.
 fn :: said sides Piped => Out Saying Piped
       said sides p =  says ((first side (piped_first p) (piped_after p)) :: ((piped_after p) fold (acc a => acc :: (after side a)) [])) p
@@ -145,7 +156,7 @@ fn :: pipe form [RowPiece] Locals Trie => PipeForm
       pipe form _ _ _ =  Into
 
 fn :: one after pipe SExpr Locals Trie => PipeForm
-      one after pipe e ls t =  (arms written e, unit written e, word item (named whole e) ls, tuple written e) ->
+      one after pipe e ls t =  (arms written e, unit written e, word item e ls, tuple written e) ->
         | (Some arms, _, _, _) => Alternatives arms
         | (_, True, _, _) => Drop
         | (_, _, Some (Bare w local), _) => word after pipe e w local t
@@ -164,14 +175,14 @@ fn :: unit written SExpr => Bool
 
 -- How the left side of `=`, or the word after the last pipe of a line, gives a value its place: a word,
 -- whose reading says what the value does (`giving`); a pattern of new locals; `mut x`, a new local
--- whose value may change; `x.f`, the field `f` of the record the word `x` reads; elements of a tensor
+-- whose value may change, with its word as written; `x.f`, the field `f` of the record the word `x` reads; elements of a tensor
 -- by an index in parentheses (docs/lang/spec.md, immutable by default; FR-COMP-031, mutable fields).
-type Assign = ToWord String | Fresh | NewMutable String Span | FieldWrite String String Span | ElementWrite SExpr | MutableSubscript SExpr
+type Assign = ToWord String | Fresh | NewMutable String SExpr | FieldWrite String String Span | ElementWrite SExpr | MutableSubscript SExpr
 
 -- What the left of `=` asks for: a name bound, a name made anew, a field, an element.
 fn :: assign form SExpr Locals => Assign
       assign form p ls =  (mutable named p, mutable sub p, lone spelled p, dotted pieces (unwrapped p), index written (unwrapped p)) ->
-        | (Some (w, at), _, _, _, _) => NewMutable w at
+        | (Some (w, x), _, _, _, _) => NewMutable w x
         | (_, Some e, _, _, _) => MutableSubscript e
         | (_, _, Some w, _, _) => ToWord w
         | (_, _, _, Some (a:(f:[])), _) and has local ls a => FieldWrite a f (sx_at p)
@@ -183,18 +194,16 @@ fn :: assign form SExpr Locals => Assign
 fn :: mutable sub SExpr => Maybe SExpr
       mutable sub p =  (row items p) ->
         | Some (m:(x:[])) and is mutable word m => index written (unwrapped x)
-        | Some _ => Nothing
-        | Nothing => Nothing
+        | Some _ or Nothing => Nothing
 
-fn :: mutable named SExpr => Maybe (String, Span)
+fn :: mutable named SExpr => Maybe (String, SExpr)
       mutable named p =  (row items p) ->
-        | Some (m:(x:[])) => mutable pair m x
-        | Some _ => Nothing
-        | Nothing => Nothing
+        | Some (m:(x:[])) => mutable pair m (unwrapped x)
+        | Some _ or Nothing => Nothing
 
-fn :: mutable pair SExpr SExpr => Maybe (String, Span)
+fn :: mutable pair SExpr SExpr => Maybe (String, SExpr)
       mutable pair m x =  (word spelled m, word spelled x) ->
-        | (Some k, Some w) and k == mutable word => Some (w, sx_at x)
+        | (Some k, Some w) and k == mutable word => Some (w, x)
         | otherwise => Nothing
 
 -- One statement of a block: `p = e` binds; a row whose last pipe is followed by one item ends in a
@@ -203,17 +212,17 @@ fn :: mutable pair SExpr SExpr => Maybe (String, Span)
 -- as a tuple whose first part ends in a pipe: what follows that pipe is the names.
 fn :: statement form SExpr (KeyMap Int String) => Statement
       statement form e marks =  (bind parts e, row items e, tuple written e) ->
-        | (Some (p, v), _, _) => Binds p v
+        | (Some (p, at, v), _, _) => Binds p at v
         | (_, Some written, _) =>
           items = line whole written
           piped statement e items (last pipe at items marks 0 Nothing)
         | (_, _, Some (x:(y:ys))) => (statement form x marks) ->
-          | EndsInPipe before ((Run (k:[])):[]) _ => EndsInPipe before [Run [SExpr (place from (sx_at k) to (sx_at e)) (STuple ([k, y] :: ys))]] e
-          | Binds _ _ or Gives _ or EndsInPipe _ _ _ => Gives e
+          | EndsInPipe before at ((Run (k:[])):[]) _ => EndsInPipe before at [Run [SExpr (place from (sx_at k) to (sx_at e)) (STuple ([k, y] :: ys))]] e
+          | Binds _ _ _ or Gives _ or EndsInPipe _ _ _ _ => Gives e
         | otherwise => Gives e
 
-fn :: bind parts SExpr => Maybe (SExpr, SExpr)
-      bind parts (SExpr _ (SBind p v)) =  Some (p, v)
+fn :: bind parts SExpr => Maybe (SExpr, Span, SExpr)
+      bind parts (SExpr _ (SBind p at v)) =  Some (p, at, v)
       bind parts _ =  Nothing
 
 -- The place of the last pipe among the items of a row.
@@ -223,21 +232,10 @@ fn :: last pipe at [SExpr] (KeyMap Int String) Int (Maybe Int) => Maybe Int
         | is pipe mark e marks => last pipe at es marks (k + 1) (Some k)
         | otherwise => last pipe at es marks (k + 1) found
 
-fn :: is pipe mark SExpr (KeyMap Int String) => Bool
-      is pipe mark e marks =  (mark number e) ->
-        | Some n => spelled pipe (key map find marks n)
-        | Nothing => False
-
-fn :: spelled pipe (Maybe String) => Bool
-      spelled pipe (Some w) =  (operator spelled w) ->
-        | Some o => is pipe o
-        | Nothing => False
-      spelled pipe Nothing =  False
-
 -- A row whose last pipe is followed by one item: the items before that pipe as a row of their own.
 fn :: piped statement SExpr [SExpr] (Maybe Int) => Statement
-      piped statement e items (Some k) =  (list drop items (k + 1)) ->
-        | (x:[]) and k >= 1 => EndsInPipe (items row (first items items k []) (sx_at e)) [Run [x]] e
+      piped statement e items (Some k) =  (list drop items k) ->
+        | (pipe:(x:[])) and k >= 1 => EndsInPipe (items row (list take items k) (sx_at e)) (sx_at pipe) [Run [x]] e
         | otherwise => Gives e
       piped statement e _ Nothing =  Gives e
 
@@ -333,7 +331,7 @@ fn :: lead operand (NExpr Given) => Joined (NExpr Given)
 -- The first n parts of a run whose first part is read apart, by their places from 0: the rest of
 -- the run is walked, never copied with the first in front of it.
 fn :: parts placed Part [Part] Int => KeyMap Int Part
-      parts placed p ps n =  places put (first items ps (n - 1) []) 1 (key map put MapEmpty 0 p)
+      parts placed p ps n =  places put (list take ps (n - 1)) 1 (key map put MapEmpty 0 p)
 
 -- The place of the first n parts: from the start of the first to the end of the last.
 fn :: parts span Part [Part] Int => Span

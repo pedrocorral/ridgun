@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/lib/middle/opt/slotting.ridgun
--- What a function does with each function value it is given (16 R4): the slots of its parameters and the calls that fill them.
+-- What a function does with each function value it is given (16 R7): the slots of its parameters and the calls that fill them.
 -- @implements FR-COMP-047
 -- ============================================================
 
@@ -97,29 +97,10 @@ fn :: rhs uses MRhs => [(MPlace, ParamUse)]
         | Call (MCall (Declared m) xs _) => handed uses m xs 0
         | Prim (RowOp k _) ((Var g):[]) and row asks waits k => [(g, AppliedHere)]
         | Closure m xs => handed uses m xs 0
-        | Use _ => read else (rhs atoms r)
-        | Call _ => read else (rhs atoms r)
-        | Prim _ _ => read else (rhs atoms r)
-        | Make _ _ => read else (rhs atoms r)
-        | MakeList _ => read else (rhs atoms r)
-        | PartOf _ _ _ _ => read else (rhs atoms r)
-        | SetPart _ _ _ _ => read else (rhs atoms r)
-        | TensorRead _ _ _ _ => read else (rhs atoms r)
-        | TensorWrite _ _ _ _ => read else (rhs atoms r)
-        | Shape _ _ => read else (rhs atoms r)
-        | OnLanes _ _ => read else (rhs atoms r)
-        | RegionMade _ _ _ _ _ => read else (rhs atoms r)
-        | Unlowered _ => read else (rhs atoms r)
-        | TensorMade _ _ _ => read else (rhs atoms r)
-        | Loop _ => read else (rhs atoms r)
-        | AtWidth _ _ => read else (rhs atoms r)
-        | Inc _ => read else (rhs atoms r)
-        | Dec _ _ => read else (rhs atoms r)
-        | Reuse _ _ _ _ => read else (rhs atoms r)
-        | Unpack _ _ _ _ _ => read else (rhs atoms r)
-        | ItemTaken _ _ _ => read else (rhs atoms r)
-        | BlockFor _ _ _ _ => read else (rhs atoms r)
-        | ItemsEnd _ _ _ => read else (rhs atoms r)
+        | Use _ or Taken _ or Call _ or Prim _ _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or ItemRead _ _ _ _ => read else (rhs atoms r)
+        | TensorRead _ _ _ or TensorWrite _ _ _ _ or Shape _ _ or OnLanes _ _ or CellMade or OnCell _ _ or OwnHolder _ or OnNotes _ or RegionMade _ _ _ _ _ or Unlowered _ => read else (rhs atoms r)
+        | TensorMade _ _ _ or Loop _ or AtWidth _ _ or Inc _ or Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ => read else (rhs atoms r)
+        | BlockFor _ _ _ _ or ItemsEnd _ _ _ => read else (rhs atoms r)
 
 fn :: handed uses MName [MAtom] Int => [(MPlace, ParamUse)]
       handed uses _ [] _ =  []

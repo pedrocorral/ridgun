@@ -37,7 +37,7 @@ fn :: check Bool String => Int
 
 -- The bytes of an instruction of a function of 1 item, read as words.
 fn :: words of A64Ins Int => [Int]
-      words of i n =  paired up (enc_bytes (encoded word n i))
+      words of i n =  paired up (enc_bytes (encoded word Near n i))
 
 fn :: paired up [Int] => [Int]
       paired up bs =  bs ->
@@ -48,7 +48,7 @@ fn :: paired up [Int] => [Int]
 -- Each instruction has the word written beside it.
 fn :: encodes String [(A64Ins, Int)] => Int
       encodes what rows =
-        wrong = (rows filter (iw => (words of (first of pair iw) 1) != [second of pair iw])) map (iw => (instruction text (table of rows MapEmpty) (first of pair iw)) + " is " + (str join ((words of (first of pair iw) 1) map (w => int to str w)) " ") + ", not " + (int to str (second of pair iw)))
+        wrong = (rows filter (iw => (words of (first of pair iw) 1) != [second of pair iw])) map (iw => (instruction text Near (table of rows MapEmpty) (first of pair iw)) + " is " + (str join ((words of (first of pair iw) 1) map (w => int to str w)) " ") + ", not " + (int to str (second of pair iw)))
         check (wrong == []) "{what}: {str join wrong "; "}"
 
 fn :: instructions checked => Int
@@ -91,35 +91,39 @@ fn :: link numbered Int => CodeName
 
 fn :: jumps checked => Int
       jumps checked =
-        near = assembled [PlaceLabel 1, Emit arm64.Return, Emit (JumpWhen 1 1), Emit (JumpTo 2), Emit (JumpZero True 3 2), PlaceLabel 2] (i => encoded word 6 i) (n => idle words n)
+        near = assembled [PlaceLabel 1, Emit arm64.Return, Emit (JumpWhen 1 1), Emit (JumpTo 2), Emit (JumpZero True 3 2), PlaceLabel 2] (i => encoded word Near 6 i) (n => idle words n)
         e1 = check ((asm_faults near) == [] and (paired up (bytes listed (asm_bytes near))) == [0xD65F03C0, 0x54FFFFE1, 0x14000002, 0xB4000023]) "a jump back and three ahead: {paired up (bytes listed (asm_bytes near))}"
-        far = assembled [PlaceLabel 1, Emit arm64.Return, Emit (JumpWhen 1 1), Emit (JumpZero False 3 1)] (i => encoded word 262144 i) (n => idle words n)
+        far = assembled [PlaceLabel 1, Emit arm64.Return, Emit (JumpWhen 1 1), Emit (JumpZero False 3 1)] (i => encoded word Near 262144 i) (n => idle words n)
         e2 = check ((paired up (bytes listed (asm_bytes far))) == [0xD65F03C0, 0x54000040, 0x17FFFFFE, 0xB4000043, 0x17FFFFFC]) "in a function too long the opposite condition goes over a jump: {paired up (bytes listed (asm_bytes far))}"
-        named = assembled [Emit arm64.Return, Emit (CallSym (link numbered 1)), Emit (PageName 0 (link numbered 2) 8), Emit (InPageName 0 0 (link numbered 2) 8)] (i => encoded word 4 i) (n => idle words n)
+        named = assembled [Emit arm64.Return, Emit (CallSym (link numbered 1)), Emit (NameInto 0 (link numbered 2) 8)] (i => encoded word Near 4 i) (n => idle words n)
         kinds = [NameRef 4 (link numbered 1) (jump away) 0, NameRef 8 (link numbered 2) (page away AimStraight) 8, NameRef 12 (link numbered 2) (place in page AimStraight 0) 8]
         e3 = check ((asm_names named) == kinds and (paired up (bytes listed (asm_bytes named))) == [0xD65F03C0, 0x94000000, 0x90000000, 0x91000000]) "a name is left to the link, by its page and its place there"
-        lost = assembled [Emit (NoHome 3), Emit arm64.Return] (i => encoded word 2 i) (n => idle words n)
+        lost = assembled [Emit (NoHome 3), Emit arm64.Return] (i => encoded word Near 2 i) (n => idle words n)
         e4 = check ((asm_faults lost) == ["an instruction reads or sets s3, which has no home"]) "a slot with no home is refused: {asm_faults lost}"
-        lined = assembled [Emit arm64.Return, StartLine, PlaceLabel 1, Emit (JumpTo 1)] (i => encoded word 18 i) (n => idle words n)
+        lined = assembled [Emit arm64.Return, StartLine, PlaceLabel 1, Emit (JumpTo 1)] (i => encoded word Near 18 i) (n => idle words n)
         e5 = check ((paired up (bytes listed (asm_bytes lined))) == ([0xD65F03C0] :: ((int range 0 15 []) map (_ => 0xD503201F)) :: [0x14000000])) "the head of a loop is at the start of a line, past instructions that do nothing"
         e1 + e2 + e3 + e4 + e5
+
+-- Homes, each of the slot of its place.
+fn :: homes given [lir.Home] => KeyMap Int lir.Home
+      homes given hs =  (with places hs) fold (acc kh => key map put acc (place index kh) (place item kh)) MapEmpty
 
 -- A function of ten arguments, the first eight in the registers they come in, the others in the words they come in, that calls one of ten in the last place.
 fn :: lasts checked => Int
       lasts checked =
-        ten = Frame 10 (((int range 0 8 []) map (r => InReg ForWord r)) :: [InFrame 0, InFrame 1]) 2 MapEmpty [] 0 TailConv False 10 8
+        ten = Frame 10 (homes given (((int range 0 8 []) map (r => InReg ForWord r)) :: [InFrame 0, InFrame 1])) 2 MapEmpty [] 0 TailConv False 10 8
         next = CallName (link numbered 9) TailConv
         slots = (ks => ks map (k => FromSlot k))
         kept = [0, 1, 2, 3, 4, 5, 6, 7]
         e1 = check ((lies in ten (FromSlot 8)) == (LiesFrame (CameWord 0)) and (entered ten) == [PushPair 29 30 32, WithNumber OpAdd 29 31 0]) "an argument that comes on the stack stays in its word, and the start moves none"
         same = tail code ten next (slots (kept :: [8, 9]))
-        e2 = check (same == [PopPair 29 30 32, JumpName (link numbered 9)]) "nothing is moved when each argument is there: {same map (i => instruction text (table of rows MapEmpty) i)}"
+        e2 = check (same == [PopPair 29 30 32, JumpName (link numbered 9)]) "nothing is moved when each argument is there: {same map (i => instruction text Near (table of rows MapEmpty) i)}"
         one = tail code ten next (slots (kept :: [0, 9]))
-        e3 = check (one == [SaveBytes (AtBytes 29 32) 0 8, PopPair 29 30 32, JumpName (link numbered 9)]) "one that changed goes straight to its word: {one map (i => instruction text (table of rows MapEmpty) i)}"
+        e3 = check (one == [SaveBytes (AtBytes 29 32) 0 8, PopPair 29 30 32, JumpName (link numbered 9)]) "one that changed goes straight to its word: {one map (i => instruction text Near (table of rows MapEmpty) i)}"
         turned = tail code ten next (slots (kept :: [9, 8]))
-        e4 = check ((list at turned 0) == (Some (WithNumber OpSub 31 31 16)) and list contains turned (SaveBytes (AtBytes 31 48) 17 8) and list contains turned (SaveBytes (AtBytes 31 56) 17 8)) "two that change places are kept below the frame until both are read: {turned map (i => instruction text (table of rows MapEmpty) i)}"
+        e4 = check ((list at turned 0) == (Some (WithNumber OpSub 31 31 16)) and list contains turned (SaveBytes (AtBytes 31 48) 17 8) and list contains turned (SaveBytes (AtBytes 31 56) 17 8)) "two that change places are kept below the frame until both are read: {turned map (i => instruction text Near (table of rows MapEmpty) i)}"
         more = tail code ten next (slots (kept :: [8, 9, 0]))
-        e5 = check (list contains more (JumpName (link numbered 9)) and (list at more 0) == (Some (WithNumber OpSub 31 31 32))) "an area of another size is moved: {more map (i => instruction text (table of rows MapEmpty) i)}"
+        e5 = check (list contains more (JumpName (link numbered 9)) and (list at more 0) == (Some (WithNumber OpSub 31 31 32))) "an area of another size is moved: {more map (i => instruction text Near (table of rows MapEmpty) i)}"
         areas = [0, 1, 2, 3, 4] map (m => stack area m)
         e6 = check (areas == [0, 16, 16, 32, 32]) "a function takes back a multiple of 16: {areas}"
         e1 + e2 + e3 + e4 + e5 + e6
@@ -132,7 +136,7 @@ fn :: two calls => Entries
 fn :: written [LStmt] => [String]
       written body =
         f = LFn (FnLink (OfSym (Sym 7))) 2 3 MapEmpty MapEmpty body Nothing [] Nothing [InReg ForWord 0, InReg ForWord 1, InReg ForWord 9]
-        (native items (a64 encoder) (two calls) f) map (it => code item text (a64 encoder) (two calls) it)
+        (native items (a64 encoder Near) (two calls) f) map (it => code item text (a64 encoder Near) (two calls) it)
 
 fn :: functions checked => Int
       functions checked =

@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-042]
 status: automated
 automated_in:
+  - tests/cases/type-inference/a_name_that_fits_no_value_is_refused_once.ridgun
   - tests/cases/records/a_field_of_two_other_records_is_named_once_when_a_record_lacks_it.ridgun
   - tests/cases/type-inference/what_rests_on_a_refused_expression_is_not_refused_again.ridgun
   - tests/cases/type-inference/

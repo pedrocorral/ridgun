@@ -81,4 +81,6 @@ fn :: main => ()
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test names"
-      report n =  echo "[FAIL] test names ({n} error(s))"
+      report n =
+        echo "[FAIL] test names ({n} error(s))"
+        sys exit 1

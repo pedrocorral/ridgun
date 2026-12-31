@@ -6,8 +6,11 @@
 
 module :: settings
 
+import common.map
+import common.compose
+import common.names
+import common.extremes
 import driver.timing
-import driver.cache
 
 -- The options of a build (a record, 03: a type of more than three parts has named fields):
 -- - keep_ir_at:    RIDGUN_KEEP_IR, a file that gets a copy of the LLVM IR of every part the build
@@ -18,14 +21,45 @@ import driver.cache
 -- - exe_dir:       the folder of the cache of executables, `execache` under cache_root; none as well
 --                  with `--timings`, since a program copied from the cache has no phases to time.
 --                  A timed build keeps the cache of objects: how few parts a change builds again is
---                  what it measures (tests/runtime/run-build-time.sh).
-type BuildOptions = keep_ir_at: Maybe String, cache_root: Maybe String, exe_dir: Maybe String
+--                  what it measures (tests/runtime/run-build-time.sh);
+-- - build_memory:  the bytes of memory the build may hold (`memory given`), against which the copies for functions given are counted
+--                  before they are made (16 R7). It refuses no program: past it the calls stay as they are written.
+type BuildOptions = keep_ir_at: Maybe String, cache_root: Maybe String, exe_dir: Maybe String, build_memory: Maybe Int
 
 fn :: build options => BuildOptions
       build options =
         keep = variable given "RIDGUN_KEEP_IR"
         root = asked cache dir keep (variable given "RIDGUN_NO_CACHE") (caches of (variable given "XDG_CACHE_HOME") (variable given "HOME"))
-        BuildOptions keep root (whole kept timings on root)
+        BuildOptions keep root (whole kept timings on root) (memory given)
+
+-- ── The memory of the build ──
+-- The least of what bounds this process, in bytes: the memory of the machine, the address space it was given, and what each group of processes it is in may hold. Nothing where the system says none of
+-- these, as one that is not Linux does: no copy is refused there.
+fn :: memory given => Maybe Int
+      memory given =
+        machine = (maybe list (number behind "MemTotal:" (read file "/proc/meminfo"))) map (kb => kb * 1024)
+        own = maybe list (number behind "Max address space" (read file "/proc/self/limits"))
+        groups = (group files (read file "/proc/self/cgroup")) map (path => bytes said (read file path))
+        least of all (flat ([machine, own] :: groups))
+
+fn :: least of all [Int] => Maybe Int
+      least of all ns =  ns fold (acc n => Some (lesser of n (maybe or acc n))) Nothing
+
+-- The number a file holds alone; none when it says there is no bound (`max`), or when it is not there.
+fn :: bytes said String => [Int]
+      bytes said text =  maybe list (number first ((blank trimmed text) + " "))
+
+-- The files that bound the memory of the group of a process and of those that hold it, from what /proc says of its groups.
+fn :: group files String => [String]
+      group files said =
+        paths = flat ((text parts 10 said) map (l => maybe list (text after head l "0::")))
+        flat (paths map (p => files above ((text parts 47 p) filter (d => d != ""))))
+
+fn :: files above [String] => [String]
+      files above folders =
+        many = (list len folders) + 1
+        root = ["/sys/fs/cgroup"]
+        (int range 0 many []) map (n => str join (root :: (list take folders n) :: ["memory.max"]) "/")
 
 -- What a variable of the environment says; one that is not set and one set to nothing say nothing.
 fn :: variable given String => Maybe String

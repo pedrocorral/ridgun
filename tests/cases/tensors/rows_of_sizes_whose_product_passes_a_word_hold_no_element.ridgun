@@ -1,0 +1,18 @@
+-- @tests TS-COMP-034
+-- aspect: errors, neighbours
+-- case: rows of 5 by 3689348814741910324, whose product is 4 when it is cut to 64 bits: an empty tensor has none of them, and one of 12 elements, which 4 divides, is refused, not read as 3 rows
+-- source: FR-COMP-034 point 13; docs/compiler/design/06-core-middle.md
+-- expect-output:
+--   0
+--   runtime error: a tensor read by rows: it needs rows of the sizes its type declares, or one dimension that is a multiple of them
+-- expect-exit: 1
+
+fn :: rows of Tensor[Int * n * 5 * 3689348814741910324] => Int
+      rows of t =
+        s_i = t_(i, 0, 0)
+        list len (tensor to list s)
+
+fn :: main => ()
+      main =
+        echo (rows of (tensor from list (list drop [1] 1)))
+        echo (rows of (tensor from list [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]))

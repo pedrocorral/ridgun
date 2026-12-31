@@ -1,0 +1,621 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/unmaking.ridgun
+-- A value the rounds of a function make only to take it apart is not made (16 R6, FR-COMP-047 point 5). A parameter of a join that is only taken apart leaves it
+-- (parted); a parameter of a function cannot, as a call gives a value at each place and never an empty one. So a function that is given a value built in view, by
+-- itself or by another of its cycle, at a parameter it only takes apart, gets a copy for what that value is made as: in it the choices on the parameter are
+-- answered, and the parts its code reads are parameters, in place of the value. Every call that gives such a value goes to the copy; one that gives a value not
+-- built in view calls the function as it is, which takes it apart and goes on in the copies.
+-- A parameter is only taken apart when each use of it is a choice by constructor, a read of a part that cannot change, or the call of a function of its cycle at a
+-- parameter that is such a one too: the greatest set, found by taking out until nothing leaves it. What a copy is given for a parameter is every part any function it
+-- reaches by such calls reads.
+-- The copies are found before any is put in the program: those the calls of the cycle ask, then those the calls of these copies do, a value given on being known in
+-- them. There is one for each set of parameters, what each is made as and the parts taken of it, which is what its name says, so they end; and one the program has already is not made again.
+-- All the copies of a function are at most twice its size, and none of a function that goes on after a call that comes back holds more words at one point than it does (16 R23): each
+-- function that would pass either has the parameter whose copies bring most left whole, with those that give it one, and the cycle is asked again; `ridgunc steps` says it.
+-- What it costs (FR-COMP-047 point 11), n the statements of a cycle with its calls: which parameters are only taken apart, and what is read of each, are found once, by a walk of who gives
+-- each on and one of the components of that graph, n log n. Each time parameters are left whole the copies are walked again from the calls of the cycle, so only those asked now are counted;
+-- what such a walk costs is a look for each copy, not its code: the code of a copy, and what its calls ask, stand until a parameter of its function or of one it calls is left whole.
+-- A join whose code is one call in the last place that gives a parameter of it to such a function is that call at each jump to it: there the value may be in view.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: unmaking
+
+import common.map
+import common.compose
+import common.extremes
+import common.graph
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.opt.callgraph
+import middle.opt.depth
+import middle.opt.settling
+import middle.opt.statements
+
+-- A part read of a value: its number and the type it is read at.
+type PartAsked = paq_number: Int, paq_type: MType
+
+-- A parameter only taken apart: the parts read of it, by what the value is made as (`made key`), and the parameters it is given on to, each by the number of its function and its place there.
+type ApartParam = apr_parts: KeyMap Int [PartAsked], apr_given: [(Int, Int)]
+
+-- Those of some functions, by the number of the function and the place of the parameter.
+type ApartParams = app_of: KeyMap Int (KeyMap Int ApartParam)
+
+-- The parameters that give each on, by the numbers of both.
+type GivenBy = gvb_of: KeyMap (Int, Int) [(Int, Int)]
+
+-- What a function does with a parameter where it names it.
+type ApartUse = TakesPart Int PartAsked | ChoosesBy | GivesOn Int Int | TakesWhole
+
+-- A value known to be made as this: the atoms it was built with, where it was built in view; the places of its parts, where a copy is given them.
+type SeenMade = smd_as: MadeAs, smd_atoms: [MAtom], smd_parts: [(PartAsked, MPlace)]
+
+-- What a walk of a body reads: the program, the parameters taken apart, the parameters whose value a copy knows, and which copies a call may go to.
+type UnmakingOf = umo_program: MProgram, umo_params: ApartParams, umo_known: KeyMap MPlace SeenMade, umo_goes: (MName => Bool)
+
+-- What is in view at a statement: the values known, and the joins that are one last call, each with its parameters.
+type InView = inv_made: KeyMap MPlace SeenMade, inv_calls: KeyMap Label ([(MPlace, MType)], MCall)
+
+-- What the walk carries: the next number free for a place, and the copies its calls ask.
+type AskedCopies = asc_next: Int, asc_copies: [CopyWanted]
+type CopyWanted = cwt_fn: Int, cwt_form: [(Int, MadeAs)]
+
+-- A copy made: its size, what it holds more than its function at one point where that may not be, and the copies its calls ask.
+type CopyMade = cpd_code: MFn, cpd_size: Int, cpd_past: Maybe PastCopies, cpd_asks: [CopyWanted]
+
+-- What is said once of a function that is copied, and its copies: the first number free for a place of a copy; the most statements they may have together; the most words one may hold at one
+-- point, where the function goes on after a call that comes back; the copies, by the keys of their names; the statements they have, with those of the copies the program had; and whether they
+-- are past what they may be, after which no other is made.
+type CopiesOf = cpf_site: Int, cpf_most: Int, cpf_held: Maybe Int, cpf_made: KeyMap Int [CopyMade], cpf_size: Int, cpf_past: Bool
+
+-- What one walk from the calls of a cycle has found: the copies, by the function each is of; those still to be looked at; and the functions whose copies went past what they may be, with what they are past.
+type CopiesFound = cfd_of: KeyMap Int CopiesOf, cfd_left: [CopyWanted], cfd_past: [(Int, PastCopies)]
+
+-- What a cycle was asked: the parameters taken apart that are left; the copies the calls of each function ask, as it stands in the program; the copies of the last walk that still stand; and
+-- the parameters left whole so far.
+type CycleAsked = cya_params: ApartParams, cya_asks: KeyMap Int [CopyWanted], cya_copies: KeyMap Int CopiesOf, cya_whole: [ParamWhole]
+
+-- What is read of a cycle each time it is asked: the program, the functions of the cycle, where recursions go on, who gives each parameter on, the functions of the cycle that call each, and
+-- the statements of the copies the program has of each function.
+type CycleRead = cyr_program: MProgram, cyr_fns: [Int], cyr_rings: RingsDeep, cyr_given: GivenBy, cyr_callers: KeyMap Int [Int], cyr_there: KeyMap Int Int
+
+-- What the cycles gave: their parameters taken apart, their copies, and the parameters left whole.
+type CyclesUnmade = cyu_params: ApartParams, cyu_copies: [MFn], cyu_whole: [ParamWhole]
+
+-- ── The program ──
+-- The program with those copies behind its functions, and each call that may go to one sent there.
+fn :: values unmade MProgram => MProgram
+      values unmade p =
+        rows = rows of names p
+        rd = rings deep p rows
+        cycles = (call parts p rows (values built rows)) filter (c => cp_cyclic c)
+        there = copies there p
+        got = cycles fold (acc c => cycle unmade p rows rd there acc (cp_fns c)) (CyclesUnmade (ApartParams MapEmpty) [] [])
+        q = whole told p (numbers set (flat (cycles map (c => cp_fns c)))) (cyu_whole got)
+        (app_of (cyu_params got)) ->
+          | MapEmpty => q
+          | otherwise => calls to copies ((cyu_copies got) fold (r g => with fn r g) q) (cyu_params got)
+
+-- The statements of the copies of this rule that the program has of each function.
+fn :: copies there MProgram => KeyMap Int Int
+      copies there p =  (int range 0 (mp_count p) []) fold (t k => (maybe list (fn at p k)) fold (u f => copy there p u f) t) MapEmpty
+
+fn :: copy there MProgram (KeyMap Int Int) MFn => KeyMap Int Int
+      copy there p t f =  (mfn_name f) ->
+        | ForMade m _ =>
+          size = m size (mfn_body f)
+          (maybe list (number of p m)) fold (u k => key map put u k ((maybe or (key map find u k) 0) + size)) t
+        | otherwise => t
+
+-- The parameters left whole told anew of the functions that were asked, by their numbers.
+fn :: whole told MProgram (KeyMap Int ()) [ParamWhole] => MProgram
+      whole told p asked now =
+        c = mp_copies p
+        before = (cpm_whole c) filter (w => not (maybe holds (number of p (pwh_of w)) (k => key map has asked k)))
+        p with mp_copies = (c with cpm_whole = before :: now)
+
+-- What a cycle adds: its parameters taken apart and its copies, none when no call of it gives one a value built in view; and those left whole.
+fn :: cycle unmade MProgram (KeyMap Int FnNames) RingsDeep (KeyMap Int Int) CyclesUnmade [Int] => CyclesUnmade
+      cycle unmade p rows rd there got ks =
+        begun = ApartParams (ks fold (t k => params begun p t k) MapEmpty)
+        cr = CycleRead p ks rd (given by begun) (callers among rows ks) there
+        params = apart settled begun (cyr_given cr)
+        ended = (CycleAsked params (asks told cr params MapEmpty ks) MapEmpty []) until done (x => cycle asked cr x)
+        whole = (cyu_whole got) :: (cya_whole ended)
+        (asks of cycle cr ended) ->
+          | [] => got with cyu_whole = whole
+          | (_:_) => CyclesUnmade (params beside (cyu_params got) (cya_params ended)) ((cyu_copies got) :: (copies all (cya_copies ended))) whole
+
+fn :: copies all (KeyMap Int CopiesOf) => [MFn]
+      copies all rows =  flat ((key map pairs rows) map (kr => (copies of row (second of pair kr)) map (c => cpd_code c)))
+
+-- The functions of a cycle that call each function of it.
+fn :: callers among (KeyMap Int FnNames) [Int] => KeyMap Int [Int]
+      callers among rows ks =
+        calls = (k => flat ((maybe list (key map find rows k)) map (row => numbers once (fnn_calls row))))
+        ks fold (t k => (calls k) fold (u m => key map grouped u m k) t) MapEmpty
+
+fn :: copies of row CopiesOf => [CopyMade]
+      copies of row row =  flat ((key map pairs (cpf_made row)) map (kc => second of pair kc))
+
+-- The copies the calls of some functions ask as they stand in the program, told anew.
+fn :: asks told CycleRead ApartParams (KeyMap Int [CopyWanted]) [Int] => KeyMap Int [CopyWanted]
+      asks told cr params asks ks =
+        env = any copy cr params
+        ks fold (t k => key map put t k (copies asked env k)) asks
+
+-- Those of the whole cycle.
+fn :: asks of cycle CycleRead CycleAsked => [CopyWanted]
+      asks of cycle cr x =  flat ((cyr_fns cr) map (k => key map group (cya_asks x) k))
+
+-- What a walk of a body reads while the copies are found: a call may go to any.
+fn :: any copy CycleRead ApartParams => UnmakingOf
+      any copy cr params =  UnmakingOf (cyr_program cr) params MapEmpty (_ => True)
+
+fn :: params beside ApartParams ApartParams => ApartParams
+      params beside (ApartParams t) (ApartParams u) =  ApartParams (key map union t u (a _ => a))
+
+-- The copies a cycle asks with these parameters taken apart; or it is to be asked again, each function whose copies are past the bounds with such parameters less. It
+-- ends: each time one leaves.
+fn :: cycle asked CycleRead CycleAsked => Stepping CycleAsked
+      cycle asked cr x =
+        env = any copy cr (cya_params x)
+        found = (CopiesFound MapEmpty (asks of cycle cr x) []) until done (y => copies found env cr (cya_copies x) y)
+        copies = cfd_of found
+        past = cfd_past found
+        past ->
+          | [] => Ended (x with cya_copies = copies)
+          | (_:_) => Further (asked again cr x copies (flat (past map (kw => params beyond env copies kw))))
+
+-- The cycle with some parameters left whole, and those that give them on. What was found stands but for the functions of these, whose copies had them, and for those that call one, whose
+-- calls give them: none of their copies stands, and what these ask as they stand in the program is told anew.
+fn :: asked again CycleRead CycleAsked (KeyMap Int CopiesOf) [((Int, Int), ParamWhole)] => CycleAsked
+      asked again cr x copies gone =
+        seats = given from (cyr_given cr) (gone map (sw => first of pair sw))
+        params = params without (cya_params x) seats
+        less = numbers once (seats map (kj => first of pair kj))
+        calling = numbers once (flat (less map (k => key map group (cyr_callers cr) k)))
+        stand = (less :: calling) fold (t k => copies dropped cr t k) copies
+        CycleAsked params (asks told cr params (cya_asks x) calling) stand ((cya_whole x) :: (gone map (sw => second of pair sw)))
+
+fn :: copies dropped CycleRead (KeyMap Int CopiesOf) Int => KeyMap Int CopiesOf
+      copies dropped cr t k =  (maybe list (key map find t k)) fold (u row => key map put u k (no copies cr k row)) t
+
+-- What is said once of function k, with no copy.
+fn :: no copies CycleRead Int CopiesOf => CopiesOf
+      no copies cr k row =  row with cpf_made = MapEmpty, cpf_size = maybe or (key map find (cyr_there cr) k) 0, cpf_past = False
+
+-- The parameters to be left whole of a function whose copies are past the bounds, by the numbers of the function and the place, each with what is said of it: those that bring most.
+fn :: params beyond UnmakingOf (KeyMap Int CopiesOf) (Int, PastCopies) => [((Int, Int), ParamWhole)]
+      params beyond env found (k, past) =
+        copies = flat ((maybe list (key map find found k)) map (row => copies of row row))
+        params told env k past (bringing most env k copies)
+
+fn :: params told UnmakingOf Int PastCopies [Int] => [((Int, Int), ParamWhole)]
+      params told env k past js =
+        told = (f => js map (j => ((k, j), ParamWhole (mfn_name f) j past)))
+        whose = maybe list (fn at (umo_program env) k)
+        flat (whose map (f => told f))
+
+-- The parameters of function k whose copies bring most: by the statements of the copies made for what each is made as, and among equals by the words these are given in its place.
+-- Those equal in both are told apart by nothing but their order, so all of them are.
+fn :: bringing most UnmakingOf Int [CopyMade] => [Int]
+      bringing most env k copies =
+        js = numbers once (flat (copies map (c => (form of copy (cpd_code c)) map (jm => first of pair jm))))
+        size = (j => copies fold (n c => n + (brought (cpd_code c) j (_ => cpd_size c))) 0)
+        words = (j => copies fold (n c => n + (brought (cpd_code c) j (m => words given env k j m))) 0)
+        greatest by (greatest by js size) words
+
+fn :: words given UnmakingOf Int Int MadeAs => Int
+      words given env k j m =  (maybe list (fn at (umo_program env) k)) fold (n f => n + (list len (parts wanted env (mfn_name f) j m))) 0
+
+-- What a copy brings for parameter j, by what that is made as in it: 0 when the copy is not for it.
+fn :: brought MFn Int (MadeAs => Int) => Int
+      brought g j weigh =  (form of copy g) fold (acc im => acc + (weighed at j weigh im)) 0
+
+fn :: weighed at Int (MadeAs => Int) (Int, MadeAs) => Int
+      weighed at j weigh (i, m) =
+        | i == j => weigh m
+        | otherwise => 0
+
+fn :: form of copy MFn => [(Int, MadeAs)]
+      form of copy g =  (mfn_name g) ->
+        | ForMade _ form => form map (jm => (first of pair jm, mdp_as (second of pair jm)))
+        | otherwise => []
+
+fn :: greatest by [Int] (Int => Int) => [Int]
+      greatest by js weigh =
+        most = js fold (n j => greater of n (weigh j)) 0
+        js filter (j => (weigh j) == most)
+
+-- The copies the calls of function k ask.
+fn :: copies asked UnmakingOf Int => [CopyWanted]
+      copies asked env k =  (fn at (umo_program env) k) ->
+        | Some f =>
+          _, asked = body unmade env (free site f) f
+          asc_copies asked
+        | Nothing => []
+
+-- ── The parameters only taken apart ──
+-- Those of function k by its own uses of them: none of an operation, of a function whose code the run chooses, nor of one that knows what its entry asked.
+fn :: params begun MProgram (KeyMap Int (KeyMap Int ApartParam)) Int => KeyMap Int (KeyMap Int ApartParam)
+      params begun p t k =  (fn at p k) ->
+        | Some f and not (mfn_operation f) and (mfn_known f) == [] and (processor variants p (mfn_name f)) == [] and not (is unmet (mfn_name f)) => key map put t k (params apart of p f)
+        | Some _ or Nothing => t
+
+fn :: params apart of MProgram MFn => KeyMap Int ApartParam
+      params apart of p f =
+        seats = (with places (mfn_params f)) fold (t jp => put at place t (place of held (place item jp)) (place index jp)) MapEmpty
+        uses = (m sites (mfn_body f) (b => uses apart p seats b)) fold (t ju => key map grouped t (first of pair ju) (second of pair ju)) MapEmpty
+        (key map pairs uses) fold (t jus => param apart of t (first of pair jus) (second of pair jus)) MapEmpty
+
+fn :: param apart of (KeyMap Int ApartParam) Int [ApartUse] => KeyMap Int ApartParam
+      param apart of t j us =
+        | list contains us TakesWhole => t
+        | otherwise => key map put t j (us fold (acc u => use joined acc u) (ApartParam MapEmpty []))
+
+fn :: use joined ApartParam ApartUse => ApartParam
+      use joined x u =  u ->
+        | TakesPart c a => x with apr_parts = parts joined (apr_parts x) c [a]
+        | GivesOn m j => x with apr_given = put once (apr_given x) (m, j)
+        | ChoosesBy or TakesWhole => x
+
+fn :: parts joined (KeyMap Int [PartAsked]) Int [PartAsked] => KeyMap Int [PartAsked]
+      parts joined t c as =  key map put t c (as fold (acc a => put once acc a) (key map group t c))
+
+-- The uses a statement makes of the parameters, each by its place among them.
+fn :: uses apart MProgram (KeyMap MPlace Int) MBody => [(Int, ApartUse)]
+      uses apart p seats b =  b ->
+        | Let _ t (PartOf shape k CannotChange (Var q)) _ => (shape built shape) ->
+          | Some (m, _) => (seat uses seats q) map (j => (j, TakesPart (made key m) (PartAsked k t)))
+          | Nothing => (seat uses seats q) map (j => (j, TakesWhole))
+        | Let _ _ (Call (MCall (Declared m) xs _)) _ => gives uses p seats m xs
+        | TailCall (MCall (Declared m) xs _) => gives uses p seats m xs
+        | Switch (Var q) cases _ and list every cases (c => is by ctor (mcase_test c)) => (seat uses seats q) map (j => (j, ChoosesBy))
+        | otherwise => flat ((site atoms b) map (a => (atom seats seats a) map (j => (j, TakesWhole))))
+
+fn :: gives uses MProgram (KeyMap MPlace Int) MName [MAtom] => [(Int, ApartUse)]
+      gives uses p seats m xs =
+        use = (i => given use p m i)
+        flat ((with places xs) map (ix => (atom seats seats (place item ix)) map (j => (j, use (place index ix)))))
+
+fn :: given use MProgram MName Int => ApartUse
+      given use p m i =  (number of p m) ->
+        | Some k => GivesOn k i
+        | Nothing => TakesWhole
+
+fn :: seat uses (KeyMap MPlace Int) MPlace => [Int]
+      seat uses seats q =  maybe list (found at place seats q)
+
+fn :: atom seats (KeyMap MPlace Int) MAtom => [Int]
+      atom seats seats a =  a ->
+        | Var q => seat uses seats q
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => []
+
+fn :: is by ctor MTest => Bool
+      is by ctor t =  t ->
+        | OnCtor _ _ _ => True
+        | OnMember _ or OnInt _ or OnReal _ or OnText _ or OnGlyph _ or OnBool _ or OnEmpty _ or OnRank _ => False
+
+-- Every parameter that is one, by its numbers.
+fn :: apart seats ApartParams => [(Int, Int)]
+      apart seats params =  flat ((key map pairs (app_of params)) map ((k, row) => (key map pairs row) map (jx => (k, first of pair jx))))
+
+fn :: apart at ApartParams (Int, Int) => Maybe ApartParam
+      apart at (ApartParams t) (k, j) =  key map find (key map table t k) j
+
+-- What a parameter is given on to: nothing when it is none only taken apart.
+fn :: gives on to ApartParams (Int, Int) => [(Int, Int)]
+      gives on to params s =  flat ((maybe list (apart at params s)) map (x => apr_given x))
+
+fn :: given by ApartParams => GivenBy
+      given by params =
+        GivenBy ((apart seats params) fold (t s => (gives on to params s) fold (u r => ordered grouped (pair order) u r s) t) MapEmpty)
+
+-- Those that stay, each given on only to one that stays, with the parts read of each wherever it is given on.
+fn :: apart settled ApartParams GivenBy => ApartParams
+      apart settled params by =
+        amiss = (apart seats params) filter (s => list any (gives on to params s) (r => (apart at params r) == Nothing))
+        parts settled (params without params (given from by amiss))
+
+-- Some parameters, and every one that is given on, directly or through others, to one of them.
+fn :: given from GivenBy [(Int, Int)] => [(Int, Int)]
+      given from by seats =  closure from seats (s => s) (pair order) (_ s => s) (s => ordered group (pair order) (gvb_of by) s)
+
+-- The parameters without some, those that give them on among these. What is read of those that stay is what it was: none of them is given on to one that leaves.
+fn :: params without ApartParams [(Int, Int)] => ApartParams
+      params without params gone =
+        ApartParams (gone fold (t (k, j) => key map put t k (key map without (key map table t k) j)) (app_of params))
+
+-- Each parameter with the parts any it is given on to reads: over the components of the graph of who is given on to whom, those given to first, so each is asked once. Those of a component
+-- are given on to one another, and read the same.
+fn :: parts settled ApartParams => ApartParams
+      parts settled params =
+        seats = apart seats params
+        at = (with places seats) fold (t ix => ordered with (pair order) t (place item ix) (place index ix)) MapEmpty
+        rows = key map of places seats
+        inner = key map of places (seats map (s => flat ((gives on to params s) map (r => maybe list (ordered find (pair order) at r)))))
+        rings = components (list len seats) inner
+        rings fold (acc ring => parts shared acc (flat (ring map (i => maybe list (key map find rows i))))) params
+
+fn :: parts shared ApartParams [(Int, Int)] => ApartParams
+      parts shared params ring =
+        parts = ring fold (t s => (([s] :: (gives on to params s)) fold (u r => parts gathered u (apart at params r)) t)) MapEmpty
+        ring fold (acc s => parts read put acc s parts) params
+
+fn :: parts gathered (KeyMap Int [PartAsked]) (Maybe ApartParam) => KeyMap Int [PartAsked]
+      parts gathered t (Some y) =  (key map pairs (apr_parts y)) fold (u cas => parts joined u (first of pair cas) (second of pair cas)) t
+      parts gathered t Nothing =  t
+
+fn :: parts read put ApartParams (Int, Int) (KeyMap Int [PartAsked]) => ApartParams
+      parts read put params (k, j) parts =  (apart at params (k, j)) ->
+        | Some x => ApartParams (key map put under (app_of params) k j (x with apr_parts = parts))
+        | Nothing => params
+
+-- Parameter j of the function of a name, when it is one only taken apart.
+fn :: param apart at MProgram ApartParams MName Int => Maybe ApartParam
+      param apart at p params m j =  (number of p m) ->
+        | Some k => apart at params (k, j)
+        | Nothing => Nothing
+
+-- ── The copies ──
+-- Each copy asked looked at, and those their calls ask left to be; `stand` are the copies made before that still hold.
+fn :: copies found UnmakingOf CycleRead (KeyMap Int CopiesOf) CopiesFound => Stepping CopiesFound
+      copies found env cr stand x =  (cfd_left x) ->
+        | [] => Ended x
+        | (_:_) => Further ((cfd_left x) fold (acc c => copy found env cr stand acc c) (x with cfd_left = []))
+
+-- One copy more, unless it is among them, the program has it, or those of its function are past what they may be.
+fn :: copy found UnmakingOf CycleRead (KeyMap Int CopiesOf) CopiesFound CopyWanted => CopiesFound
+      copy found env cr stand x (CopyWanted k form) =  (fn at (umo_program env) k) ->
+        | Some f =>
+          name = copy name env (mfn_name f) form
+          row = row of copies cr stand x k f
+          | cpf_past row or (number of (umo_program env) name) != Nothing or (copy under (Some row) name) != Nothing => x
+          | otherwise =>
+            c = copy standing env (key map find stand k) row f name form
+            all = (cpf_size row) + (cpd_size c)
+            past = copies past row c all
+            made = row with cpf_made = key map grouped (cpf_made row) (mname key name) c, cpf_size = all, cpf_past = past != Nothing
+            CopiesFound (key map put (cfd_of x) k made) ((cfd_left x) :: (cpd_asks c)) ((cfd_past x) :: ((maybe list past) map (w => (k, w))))
+        | Nothing => x
+
+-- The name of the copy of a function for some parameters, each made as said: it says the parts the copy takes too, so two copies of one name are one.
+fn :: copy name UnmakingOf MName [(Int, MadeAs)] => MName
+      copy name env m form =
+        parts = (j made => (parts wanted env m j made) map (a => paq_number a))
+        ForMade m (form map (jm => (first of pair jm, MadeParts (second of pair jm) (parts (first of pair jm) (second of pair jm)))))
+
+-- The copy of a name among those of a function.
+fn :: copy under (Maybe CopiesOf) MName => Maybe CopyMade
+      copy under rows name =
+        named = flat ((maybe list rows) map (row => key map group (cpf_made row) (mname key name)))
+        list at (named filter (c => (mfn_name (cpd_code c)) == name)) 0
+
+-- The copy of that name made before, or made now.
+fn :: copy standing UnmakingOf (Maybe CopiesOf) CopiesOf MFn MName [(Int, MadeAs)] => CopyMade
+      copy standing env stood row f name form =  (copy under stood name) ->
+        | Some c => c
+        | Nothing =>
+          g, asked = copy unmade env f name (cpf_site row) form
+          CopyMade g (m size (mfn_body g)) (room beyond g (cpf_held row)) asked
+
+-- The row of function k, f: what this walk has of it; or what is said once of it, with no copy yet.
+fn :: row of copies CycleRead (KeyMap Int CopiesOf) CopiesFound Int MFn => CopiesOf
+      row of copies cr stand x k f =  (key map find (cfd_of x) k, key map find stand k) ->
+        | (Some row, _) => row
+        | (Nothing, Some row) => no copies cr k row
+        | (Nothing, Nothing) => copies begun cr k f
+
+fn :: copies begun CycleRead Int MFn => CopiesOf
+      copies begun cr k f =
+        most = 2 * (m size (mfn_body f))
+        no copies cr k (CopiesOf (free site f) most (words held (cyr_rings cr) k f) MapEmpty 0 False)
+
+fn :: words held RingsDeep Int MFn => Maybe Int
+      words held rd k f =
+        | key map has (rgd_deep rd) k => Some (rom_words (room taken f))
+        | otherwise => Nothing
+
+-- What the copies of a function are past with copy c among them, of so many statements in all: more than they may have together; or what that copy is past by itself.
+fn :: copies past CopiesOf CopyMade Int => Maybe PastCopies
+      copies past row c all =
+        | all > (cpf_most row) => Some (PastSize all (cpf_most row))
+        | otherwise => cpd_past c
+
+-- What a copy is past by itself, where its function has a bound on the words it holds.
+fn :: room beyond MFn (Maybe Int) => Maybe PastCopies
+      room beyond g bound =  bound ->
+        | Some held => room past (rom_words (room taken g)) held
+        | Nothing => Nothing
+
+fn :: room past Int Int => Maybe PastCopies
+      room past words held =
+        | words > held => Some (PastRoom words held)
+        | otherwise => Nothing
+
+-- The copy of f of that name for some parameters, each made as said, settled, and the copies its calls ask; its new places are under numbers from `site` on.
+fn :: copy unmade UnmakingOf MFn MName Int [(Int, MadeAs)] => MFn [CopyWanted]
+      copy unmade env f name site form =
+        p = umo_program env
+        asked = (with places (mfn_params f)) map (jp => param in copy env f form jp)
+        known = flat (asked map (ps => first of pair ps)) fold (t qs => put at place t (first of pair qs) (second of pair qs)) MapEmpty
+        g = f with mfn_name = name, mfn_params = flat (asked map (ps => second of pair ps))
+        body, wanted = body unmade (env with umo_known = known) site g
+        (simplify function p (g with mfn_body = body), asc_copies wanted)
+
+-- Parameter j in the copy: itself, or a parameter for each part, and then what is known of its value.
+fn :: param in copy UnmakingOf MFn [(Int, MadeAs)] (Int, (MPlace, MType)) => [(MPlace, SeenMade)] [(MPlace, MType)]
+      param in copy env f form (j, (q, t)) =  (form filter (jm => (first of pair jm) == j)) ->
+        | ((_, m):_) =>
+          parts = with places (parts wanted env (mfn_name f) j m)
+          seats = parts map (ia => (place item ia, MadeAt TakenBy q (place index ia)))
+          ([(q, SeenMade m [] seats)], seats map (ar => (second of pair ar, paq_type (first of pair ar))))
+        | [] => ([], [(q, t)])
+
+-- The parts a copy of the function of a name is given for its parameter j, made as m.
+fn :: parts wanted UnmakingOf MName Int MadeAs => [PartAsked]
+      parts wanted env n j m =
+        found = maybe list (param apart at (umo_program env) (umo_params env) n j)
+        flat (found map (x => key map group (apr_parts x) (made key m)))
+
+-- ── A body with its calls to copies ──
+fn :: body unmade UnmakingOf Int MFn => MBody AskedCopies
+      body unmade env site f =  code unmade env (InView (umo_known env) MapEmpty) (mfn_body f) (AskedCopies site [])
+
+fn :: code unmade UnmakingOf InView MBody AskedCopies => MBody AskedCopies
+      code unmade env v b s =  b ->
+        | Let r t (PartOf _ k CannotChange (Var q)) rest and (part known env q (PartAsked k t)) != Nothing =>
+          given = maybe or (part known env q (PartAsked k t)) (Var q)
+          line before (r, t, Use given) (code unmade env (made seen v r (Use given)) rest s)
+        | Let q t (Call cl) rest =>
+          lines, sent, now = call unmade env v cl s
+          after, then = code unmade env v rest now
+          (lines put lines (Let q t (Call sent) after), then)
+        | Let q t r rest => line before (q, t, r) (code unmade env (made seen v q r) rest s)
+        | TailCall cl =>
+          lines, sent, now = call unmade env v cl s
+          (lines put lines (TailCall sent), now)
+        | Join l ps (TailCall cl) rest and gives param env ps cl => code unmade env (v with inv_calls = put at label (inv_calls v) l (ps, cl)) rest s
+        | Jump l xs => (found at label (inv_calls v) l) ->
+          | Some (ps, cl) => jump unmade env v ps cl xs s
+          | Nothing => (b, s)
+        | Switch (Var q) cases other and (found at place (umo_known env) q) != Nothing => (arm of made env q cases other) ->
+          | Some arm => code unmade env v arm s
+          | Nothing => m kids carried b s (x now => code unmade env v x now)
+        | Join _ _ _ _ or Switch _ _ _ or Ret _ or Stop _ => m kids carried b s (x now => code unmade env v x now)
+
+fn :: line before (MPlace, MType, MRhs) (MBody, AskedCopies) => MBody AskedCopies
+      line before line (b, s) =  (statement put line b, s)
+
+fn :: lines put [(MPlace, MType, MRhs)] MBody => MBody
+      lines put lines b =  (list reverse lines) fold (acc line => statement put line acc) b
+
+-- What the copy is given for a part of parameter q.
+fn :: part known UnmakingOf MPlace PartAsked => Maybe MAtom
+      part known env q a =  (found at place (umo_known env) q) ->
+        | Some x => atom of part x a
+        | Nothing => Nothing
+
+-- The atom of a part of a value known: its place where a copy is given it, or what the value was built with.
+fn :: atom of part SeenMade PartAsked => Maybe MAtom
+      atom of part x a =  ((smd_parts x) filter (ar => (first of pair ar) == a)) ->
+        | ((_, r):_) => Some (Var r)
+        | [] => list at (smd_atoms x) (paq_number a)
+
+-- The arm a choice on parameter q takes in the copy.
+fn :: arm of made UnmakingOf MPlace [MCase] (Maybe MBody) => Maybe MBody
+      arm of made env q cases other =
+        taken = (maybe list (found at place (umo_known env) q)) map (x => smd_as x)
+        (cases filter (c => list any taken (m => is made as m (mcase_test c)))) ->
+          | (c:_) => Some (mcase_body c)
+          | [] => other
+
+fn :: is made as MadeAs MTest => Bool
+      is made as m t =  m ->
+        | AsCtor s => (ctor answer s t) == (Some True)
+        | AsTuple => False
+
+fn :: made seen InView MPlace MRhs => InView
+      made seen v q r =  r ->
+        | Make m xs => v with inv_made = put at place (inv_made v) q (SeenMade m xs [])
+        | Use (Var x) => (found at place (inv_made v) x) ->
+          | Some y => v with inv_made = put at place (inv_made v) q y
+          | Nothing => v
+        | otherwise => v
+
+-- Whether a call in the last place gives a parameter of the join it stands in to a function that only takes it apart.
+fn :: gives param UnmakingOf [(MPlace, MType)] MCall => Bool
+      gives param env ps (MCall c xs _) =  c ->
+        | Declared m =>
+          held = ps map (pt => Var (place of held pt))
+          list any (with places xs) (jx => list contains held (place item jx) and (param apart at (umo_program env) (umo_params env) m (place index jx)) != Nothing)
+        | Entry _ or Through _ _ => False
+
+-- That call at a jump, what the jump gives bound to places of its own.
+fn :: jump unmade UnmakingOf InView [(MPlace, MType)] MCall [MAtom] AskedCopies => MBody AskedCopies
+      jump unmade env v ps cl xs s =
+        n = asc_next s
+        given = zipped ps xs
+        lines = given map (pa => given line n (first of pair pa) (second of pair pa))
+        now = lines fold (acc line => line seen acc line) v
+        names = (ps map (pt => place of held pt)) fold (t q => put at place t q (Var (place under n q))) MapEmpty
+        moved = site mapped (TailCall cl) (AtomsFor names)
+        code, then = code unmade env now moved (s with asc_next = n + 1)
+        (lines put lines code, then)
+
+-- What jump number n gives a parameter of the join, as a line of its own.
+fn :: given line Int (MPlace, MType) MAtom => MPlace MType MRhs
+      given line n (q, t) a =  (place under n q, t, Use a)
+
+fn :: line seen InView (MPlace, MType, MRhs) => InView
+      line seen v (q, _, r) =  made seen v q r
+
+-- A call sent to the copy for the values built in view that it gives, with the lines that name their parts, and that copy asked; or as it is.
+fn :: call unmade UnmakingOf InView MCall AskedCopies => [(MPlace, MType, MRhs)] MCall AskedCopies
+      call unmade env v cl s =  (cl_callee cl) ->
+        | Declared m => (number of (umo_program env) m, made given env v m (cl_args cl)) ->
+          | (Some k, (g:gs)) and (umo_goes env) (copy name env m (form given (g:gs))) => (args given env m (asc_next s) (g:gs) (cl_args cl)) ->
+            | Some (lines, xs) =>
+              asked = AskedCopies ((asc_next s) + 1) ((asc_copies s) :: [CopyWanted k (form given (g:gs))])
+              (lines, cl with cl_callee = Declared (copy name env m (form given (g:gs))), cl_args = xs, asked)
+            | Nothing => ([], cl, s)
+          | otherwise => ([], cl, s)
+        | Entry _ or Through _ _ => ([], cl, s)
+
+fn :: form given [(Int, SeenMade)] => [(Int, MadeAs)]
+      form given gs =  gs map (jx => (first of pair jx, smd_as (second of pair jx)))
+
+-- The values built in view that a call of m gives to parameters it only takes apart, each by the place of its parameter.
+fn :: made given UnmakingOf InView MName [MAtom] => [(Int, SeenMade)]
+      made given env v m xs =
+        apart = (with places xs) filter (jx => (param apart at (umo_program env) (umo_params env) m (place index jx)) != Nothing)
+        flat (apart map (jx => (maybe list (atom seen v (place item jx))) map (y => (place index jx, y))))
+
+fn :: atom seen InView MAtom => Maybe SeenMade
+      atom seen v a =  a ->
+        | Var q => found at place (inv_made v) q
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
+
+-- The operands of a call of the copy, call number n: the parts of each such value in its place, named by a line each; none when a part is not in view.
+fn :: args given UnmakingOf MName Int [(Int, SeenMade)] [MAtom] => Maybe ([(MPlace, MType, MRhs)], [MAtom])
+      args given env m n gs xs =
+        seen = gs fold (t jx => key map put t (first of pair jx) (second of pair jx)) MapEmpty
+        (all given ((with places xs) map (jx => arg given env m n seen jx))) ->
+          | Some each => Some (flat (each map (la => first of pair la)), flat (each map (la => second of pair la)))
+          | Nothing => Nothing
+
+fn :: arg given UnmakingOf MName Int (KeyMap Int SeenMade) (Int, MAtom) => Maybe ([(MPlace, MType, MRhs)], [MAtom])
+      arg given env m n seen (j, a) =  (key map find seen j, param place env m j) ->
+        | (Some x, Some q) =>
+          parts = with places (parts wanted env m j (smd_as x))
+          (all given (parts map (iw => atom of part x (place item iw)))) ->
+            | Some atoms =>
+              seats = parts map (iw => place under n (MadeAt TakenBy q (place index iw)))
+              lines = (zipped (zipped seats atoms) parts) map (qw => (first of pair (first of pair qw), paq_type (place item (second of pair qw)), Use (second of pair (first of pair qw))))
+              Some (lines, seats map (q => Var q))
+            | Nothing => Nothing
+        | otherwise => Some ([], [a])
+
+fn :: param place UnmakingOf MName Int => Maybe MPlace
+      param place env m j =  (fn named (umo_program env) m) ->
+        | Some f => (list at (mfn_params f) j) ->
+          | Some (q, _) => Some q
+          | Nothing => Nothing
+        | Nothing => Nothing
+
+-- ── The calls of the whole program ──
+-- Every function with its calls that may go to a copy sent there, and settled when one was.
+fn :: calls to copies MProgram ApartParams => MProgram
+      calls to copies p params =
+        env = UnmakingOf p params MapEmpty (m => (number of p m) != Nothing)
+        (int range 0 (mp_count p) []) fold (q k => fn sent env q k) p
+
+fn :: fn sent UnmakingOf MProgram Int => MProgram
+      fn sent env q k =  (fn at q k) ->
+        | Some f =>
+          body, asked = body unmade env (free site f) f
+          (asc_copies asked) ->
+            | [] => q
+            | (_:_) => body replaced q k (simplify function q (f with mfn_body = body))
+        | Nothing => q

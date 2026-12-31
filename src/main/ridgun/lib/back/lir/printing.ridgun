@@ -86,6 +86,7 @@ fn :: expr named (LinkName => LinkName) LExpr => LExpr
         | RecordHere => RecordHere
         | KindsOf a w => KindsOf (operand named to a) w
         | FrameBlock n => FrameBlock n
+        | FrameNotes n => FrameNotes n
         | OnLanes o xs => OnLanes o (xs map (x => operand named to x))
 
 fn :: cond named (LinkName => LinkName) LCond => LCond
@@ -175,6 +176,7 @@ fn :: expr text SymNames LExpr => String
         | RecordHere => "record here"
         | KindsOf a w => "kinds of {operand text name a} word {w}"
         | FrameBlock n => "frame block {n}"
+        | FrameNotes n => "frame notes {n}"
         | OnLanes o xs => "lanes {lane op text o} [{operands text name xs}]"
 
 fn :: cond text SymNames LCond => String

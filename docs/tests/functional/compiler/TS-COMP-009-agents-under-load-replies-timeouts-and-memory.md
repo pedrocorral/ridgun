@@ -5,6 +5,9 @@ level: functional
 covers: [FR-COMP-009]
 status: automated
 automated_in:
+  - tests/cases/agents/messages_from_several_threads_cost_the_same_each_at_two_sizes.ridgun
+  - tests/cases/agents/parallel_lines_that_compute_in_the_step_of_an_agent_run_on_free_processors.ridgun
+  - tests/cases/agents/two_agents_stuck_while_a_third_ends_last_stop_the_program.ridgun
   - tests/cases/adts/two_reals_of_one_value_are_one_pattern.ridgun
   - tests/cases/agents/a_recursive_step_asked_in_a_loop_starts_one_thread_and_stays_small.ridgun
   - tests/cases/runtime/a_program_that_allocates_little_keeps_little_resident.ridgun

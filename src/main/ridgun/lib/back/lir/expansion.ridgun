@@ -74,7 +74,7 @@ fn :: lanes expanded LFn => LFn
         base = lfn_slots f
         firsts = (key map pairs (lfn_lanes f)) fold (acc kl => lanes placed acc kl) (MapEmpty, base)
         ws = LaneSlots (first of pair firsts) (second of pair firsts) ((second of pair firsts) + 2)
-        taken = flat (((key map pairs (lfn_lanes f)) filter (kl => (place index kl) < (lfn_params f))) map (kl => lanes from block ws (place index kl)))
+        taken = flat (((key map pairs (lw_lanes ws)) filter (kr => (place index kr) < (lfn_params f))) map (kr => lanes from block (place item kr) (place index kr)))
         slots = (second of pair firsts) + (lane temps (lfn_lanes f) (lfn_body f))
         f with lfn_body = taken :: (lanes stmts ws (lfn_body f)), lfn_slots = slots, lfn_lanes = MapEmpty, lfn_gives = Nothing
 
@@ -95,20 +95,8 @@ fn :: operands handed (KeyMap Int (MElem, Int)) LStmt => [Int]
         | TailTo _ xs => lanes handed lz xs
         | TailPtr _ xs => lanes handed lz xs
         | Return x => lanes handed lz [x]
-        | Set _ _ => []
-        | SetOr _ _ _ _ _ => []
-        | Store _ _ => []
-        | StoreElem _ _ _ _ _ => []
-        | StoreLanes _ _ => []
-        | CallRt _ _ _ => []
-        | Aside _ => []
-        | Block _ _ => []
-        | Repeat _ _ => []
-        | If _ _ _ => []
-        | Leave _ => []
-        | Again _ => []
-        | Trap _ => []
-        | Fault _ => []
+        | Set _ _ or SetOr _ _ _ _ _ or Store _ _ or StoreElem _ _ _ _ _ or StoreLanes _ _ or CallRt _ _ _ or Aside _ or Block _ _ or Repeat _ _ => []
+        | If _ _ _ or Leave _ or Again _ or Trap _ or Fault _ => []
 
 fn :: lanes handed (KeyMap Int (MElem, Int)) [LOperand] => [Int]
       lanes handed lz xs =
@@ -120,44 +108,46 @@ fn :: lanes operand (KeyMap Int V) LOperand => Bool
         | FromSlot k => key map has lz k
         | Imm _ or AddrOf _ => False
 
--- The lanes of slot k read from the block its slot holds, which is then freed.
-fn :: lanes from block LaneSlots Int => [LStmt]
-      lanes from block ws k =  (key map find (lw_lanes ws) k) ->
-        | Some hr =>
-          read = (i => Load (Changing EveryValue) (LAddr (FromSlot k) (i * word bytes)))
-          sets = (int range 0 (lh_count hr) []) map (i => Set (lane slot hr i) (read i))
-          sets :: [CallRt (entry number FreeBlock) [FromSlot k] Nothing]
-        | Nothing => []
+-- The lanes an operand lies in; none for a word.
+fn :: lane run of LaneSlots LOperand => Maybe LaneRun
+      lane run of ws x =  x ->
+        | FromSlot k => key map find (lw_lanes ws) k
+        | Imm _ or AddrOf _ => Nothing
 
--- The lanes of slot k written into a new block, its address in slot d.
-fn :: lanes into block LaneSlots Int Int => [LStmt]
-      lanes into block ws k d =  (key map find (lw_lanes ws) k) ->
-        | Some hr =>
-          puts = (int range 0 (lh_count hr) []) map (i => Store (LAddr (FromSlot d) (i * word bytes)) (FromSlot (lane slot hr i)))
-          [CallRt (entry number NewBlock) [Imm (lh_count hr)] (Some d)] :: puts
-        | Nothing => []
+-- Some lanes read from the block slot k holds, which is then freed.
+fn :: lanes from block LaneRun Int => [LStmt]
+      lanes from block hr k =
+        read = (i => Load (Changing EveryValue) (LAddr (FromSlot k) (i * word bytes)))
+        sets = (int range 0 (lh_count hr) []) map (i => Set (lane slot hr i) (read i))
+        sets :: [CallRt (entry number FreeBlock) [FromSlot k] Nothing]
+
+-- Some lanes written into a new block, its address in slot d.
+fn :: lanes into block LaneRun Int => [LStmt]
+      lanes into block hr d =
+        puts = (int range 0 (lh_count hr) []) map (i => Store (LAddr (FromSlot d) (i * word bytes)) (FromSlot (lane slot hr i)))
+        [CallRt (entry number NewBlock) [Imm (lh_count hr)] (Some d)] :: puts
 
 -- The operands of a call, each of lanes given in a block in the slot of its place.
 fn :: handed blocks LaneSlots [LOperand] => [LStmt]
       handed blocks ws xs =  flat ((with places xs) map (jx => handed block ws jx))
 
 fn :: handed block LaneSlots (Int, LOperand) => [LStmt]
-      handed block ws (j, x) =  x ->
-        | FromSlot k and lanes operand (lw_lanes ws) x => lanes into block ws k ((lw_hand ws) + j)
-        | FromSlot _ or Imm _ or AddrOf _ => []
+      handed block ws (j, x) =  (lane run of ws x) ->
+        | Some hr => lanes into block hr ((lw_hand ws) + j)
+        | Nothing => []
 
 fn :: handed operands LaneSlots [LOperand] => [LOperand]
       handed operands ws xs =  (with places xs) map (jx => handed operand ws jx)
 
 fn :: handed operand LaneSlots (Int, LOperand) => LOperand
-      handed operand ws (j, x) =  x ->
-        | FromSlot _ and lanes operand (lw_lanes ws) x => FromSlot ((lw_hand ws) + j)
-        | FromSlot _ or Imm _ or AddrOf _ => x
+      handed operand ws (j, x) =  (lane run of ws x) ->
+        | Some _ => FromSlot ((lw_hand ws) + j)
+        | Nothing => x
 
 -- What a call gives back into slot r, when r holds lanes: read from the block, which is freed.
 fn :: result taken LaneSlots (Maybe Int) => [LStmt]
-      result taken ws r =  r ->
-        | Some k and key map has (lw_lanes ws) k => lanes from block ws k
+      result taken ws r =  (r, maybe then r (k => key map find (lw_lanes ws) k)) ->
+        | (Some k, Some hr) => lanes from block hr k
         | otherwise => []
 
 fn :: lanes placed (KeyMap Int LaneRun, Int) (Int, (MElem, Int)) => (KeyMap Int LaneRun) Int
@@ -181,7 +171,9 @@ fn :: lanes stmt LaneSlots LStmt => [LStmt]
             (int range 0 (lh_count hr) []) map (i => StoreElem (lh_el hr) (at i) (Imm 0) (FromSlot (lane slot hr i)) (any block))
           | Nothing => [Fault "lanes stored from a slot that holds none"]
         | StoreLanes _ _ => [Fault "lanes stored from what is no slot"]
-        | Return (FromSlot k) and key map has (lw_lanes ws) k => (lanes into block ws k (lw_hand ws)) :: [Return (FromSlot (lw_hand ws))]
+        | Return x => (lane run of ws x) ->
+          | Some hr => (lanes into block hr (lw_hand ws)) :: [Return (FromSlot (lw_hand ws))]
+          | Nothing => [s]
         | CallFn l xs r => (handed blocks ws xs) :: [CallFn l (handed operands ws xs) r] :: (result taken ws r)
         | CallPtr g xs r => (handed blocks ws xs) :: [CallPtr g (handed operands ws xs) r] :: (result taken ws r)
         | TailTo l xs => (handed blocks ws xs) :: [TailTo l (handed operands ws xs)]
@@ -195,18 +187,12 @@ fn :: lane slot LaneRun Int => Int
 
 -- Lane i of an operand: of a slot of lanes its word slot; a word is the same in every lane.
 fn :: lane at LaneSlots LOperand Int => LOperand
-      lane at ws x i =  x ->
-        | FromSlot k => (key map find (lw_lanes ws) k) ->
-          | Some hr => FromSlot (lane slot hr i)
-          | Nothing => x
-        | Imm _ or AddrOf _ => x
+      lane at ws x i =  (lane run of ws x) ->
+        | Some hr => FromSlot (lane slot hr i)
+        | Nothing => x
 
 fn :: lane kind LaneSlots LOperand => Maybe (MElem, Int)
-      lane kind ws x =  x ->
-        | FromSlot k => (key map find (lw_lanes ws) k) ->
-          | Some hr => Some (lh_el hr, lh_count hr)
-          | Nothing => Nothing
-        | Imm _ or AddrOf _ => Nothing
+      lane kind ws x =  maybe then (lane run of ws x) (hr => Some (lh_el hr, lh_count hr))
 
 -- An operation on lanes as statements on words, one lane after another, for a generator that holds lanes as words.
 fn :: lane op words LaneSlots LaneRun LaneOp [LOperand] => [LStmt]
@@ -300,20 +286,8 @@ fn :: stmt expanded Int Taken LStmt => [LStmt] Taken
           first = stmts expanded base tk yes
           second = stmts expanded base (walked taken first) no
           ([If c (walked body first) (walked body second)], walked taken second)
-        | Set _ _ => ([s], tk)
-        | Store _ _ => ([s], tk)
-        | StoreElem _ _ _ _ _ => ([s], tk)
-        | StoreLanes _ _ => ([s], tk)
-        | CallRt _ _ _ => ([s], tk)
-        | CallFn _ _ _ => ([s], tk)
-        | CallPtr _ _ _ => ([s], tk)
-        | Leave _ => ([s], tk)
-        | Again _ => ([s], tk)
-        | Return _ => ([s], tk)
-        | TailTo _ _ => ([s], tk)
-        | TailPtr _ _ => ([s], tk)
-        | Trap _ => ([s], tk)
-        | Fault _ => ([s], tk)
+        | Set _ _ or Store _ _ or StoreElem _ _ _ _ _ or StoreLanes _ _ or CallRt _ _ _ or CallFn _ _ _ or CallPtr _ _ _ or Leave _ or Again _ => ([s], tk)
+        | Return _ or TailTo _ _ or TailPtr _ _ or Trap _ or Fault _ => ([s], tk)
 
 fn :: width mask Int => Int
       width mask w =  low ones w
@@ -366,8 +340,7 @@ fn :: cut words MElem LOperand Int => [LStmt]
         | ElemWord n _ and n >= 8 => [Set d (Plain x)]
         | ElemWord n False => [Set d (worded BitAnd x (Imm (width mask (8 * n))))]
         | ElemWord n True => [Set d (worded ShiftLeft x (Imm (64 - 8 * n))), Set d (worded ShiftRightSigned (FromSlot d) (Imm (64 - 8 * n)))]
-        | ElemReal => [Set d (Plain x)]
-        | ElemCounted _ => [Set d (Plain x)]
+        | ElemReal or ElemCounted _ => [Set d (Plain x)]
 
 -- The bits of the width of x as they lie, into slot u.
 fn :: unsigned bits Int LOperand Int => [LStmt]

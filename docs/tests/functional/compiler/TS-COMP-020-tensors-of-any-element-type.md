@@ -5,6 +5,13 @@ level: functional
 covers: [FR-COMP-020]
 status: automated
 automated_in:
+  - tests/cases/adts/a_value_that_may_be_absent_changed_in_a_round_and_in_lines_is_read_only_where_it_is_there.ridgun
+  - tests/cases/parallel/a_line_that_reads_the_tensor_of_values_another_line_writes_does_not_build.ridgun
+  - tests/cases/parallel/eight_lines_that_share_one_list_write_a_tensor_of_it.ridgun
+  - tests/cases/parallel/lines_beside_others_write_a_tensor_of_values.ridgun
+  - tests/cases/parallel/the_code_after_the_lines_writes_the_element_a_line_gave_last.ridgun
+  - tests/cases/tensors/a_tensor_literal_holds_values_of_any_type.ridgun
+  - tests/cases/tensors/the_axes_and_the_diagonal_of_a_tensor_of_values_are_read_and_written.ridgun
   - tests/cases/tensors/a_tensor_of_reals_shows_its_values_at_any_depth.ridgun
   - tests/cases/tensors/a_tensor_of_ints_shows_ints_at_any_depth.ridgun
   - tests/cases/tensors/showing_tensors_in_a_list_many_times_keeps_memory_flat.ridgun
@@ -25,7 +32,6 @@ automated_in:
   - tests/cases/tensors/gen_tensor_list_conversion.ridgun
   - tests/cases/tensors/gen_tensor_memory_is_freed.ridgun
   - tests/cases/tensors/gen_tensor_of_strings_reads_and_writes.ridgun
-  - tests/cases/tensors/gen_tensor_parallel_write_fails.ridgun
   - tests/cases/tensors/gen_tensor_read_out_of_range_exits.ridgun
   - tests/cases/tensors/gen_tensor_shape_patterns.ridgun
   - tests/cases/tensors/a_tensor_of_values_of_three_dimensions_is_shown_compared_listed_and_sent.ridgun
@@ -53,7 +59,6 @@ automated_in:
   - tests/cases/tensors/tensor_column_out_of_range_exits.ridgun
   - tests/cases/tensors/tensor_from_list_built_at_run_time.ridgun
   - tests/cases/tensors/tensor_literal_mixing_int_and_real_fails.ridgun
-  - tests/cases/tensors/tensor_literal_of_strings_fails.ridgun
   - tests/cases/tensors/tensor_sent_to_agent_is_copied.ridgun
   - tests/cases/tensors/tensor_with_wrong_value_type_fails.ridgun
   - tests/cases/tensors/a_function_that_keeps_its_answers_tells_tensors_apart.ridgun
@@ -101,7 +106,7 @@ Thirty tests are functional. `tensor_creation_of_any_element_type.ridgun` is a p
 - `tests/cases/tensors/int_into_real_tensor_fails.ridgun`: storing an `Int` in an element of a `Real` tensor is a compile error.
 - `tests/cases/tensors/real_tensor_literal_and_typed_echo.ridgun`: a tensor literal of `Real`s keeps its values. `echo` and string interpolation show every numeric tensor (variable, function result, slice) with its element type.
 - `tests/cases/tensors/tensor_literal_mixing_int_and_real_fails.ridgun`: a tensor literal that mixes `Int` and `Real` is a compile error.
-- `tests/cases/tensors/tensor_literal_of_strings_fails.ridgun`: a tensor literal of non-numeric elements is a compile error. The message points to `tensor from list`.
+- `tests/cases/tensors/a_tensor_literal_holds_values_of_any_type.ridgun`: a tensor is written with texts, lists and values of a type, and lets them go at its end.
 
 ### Initial values
 - `tests/cases/tensors/gen_tensor_defaults_and_with.ridgun`: an allocation without an initial value uses the default of the element type (`False`, `[]`, `""`, the `Char` of code 0). `with v` gives any initial value: `String`, ADT, tuple, `Char`, `Real` and `Int`.
@@ -116,7 +121,7 @@ Thirty tests are functional. `tensor_creation_of_any_element_type.ridgun` is a p
 - `tests/cases/tensors/gen_tensor_arithmetic_fails.ridgun`: `+` between two tensors of `String` is a compile error.
 - `tests/cases/tensors/gen_tensor_elementwise_fails.ridgun`: an element-wise operator on tensors of `Bool` is a compile error.
 - `tests/cases/tensors/gen_tensor_einsum_fails.ridgun`: `@` on tensors of `String` is a compile error.
-- `tests/cases/tensors/gen_tensor_parallel_write_fails.ridgun`: a parallel write (`|| expr -> out[i]`) into a tensor of `String` is a compile error.
+- `tests/cases/parallel/lines_beside_others_write_a_tensor_of_values.ridgun`: lines of `||` write the elements of a tensor of texts and of lists. `tests/cases/parallel/eight_lines_that_share_one_list_write_a_tensor_of_it.ridgun`: eight of them share one list, at two sizes; as many blocks are freed as made.
 - `tests/cases/tensors/real_tensor_contraction.ridgun`: `@` on `Real` tensors computes with `Real`s: a matrix product, the order of the result indices, a full contraction, three operands, an operand of rank 3, and no leaked blocks.
 - `tests/cases/tensors/a_product_without_indices_is_the_matrix_product.ridgun` (1.1.12): `a @ b` without indices is the matrix product `a_ik @ b_kj`, on Reals and Ints, in a function, in a chain and next to the indexed form. `a_product_without_indices_of_rank_three_fails.ridgun`: a known rank other than 2 stops the build. `a_product_without_indices_inside_alternatives_and_lambdas.ridgun` (context: a guard with a recursive call as operand, a lambda, alternatives on a Bool), `a_product_without_indices_on_every_back_end.ridgun` (targets: matrices that are not square, Reals and Ints), `a_product_without_indices_leaks_no_blocks.ridgun` (memory) and `the_forms_with_indices_next_to_a_product_without_them.ridgun` (neighbours: the indexed and element-wise forms keep their meaning). Not covered: locals made with `with` have no dimensions for the type checker, so a wrong rank on them builds (FINDINGS A51).
 
@@ -166,10 +171,10 @@ Each case expects `runtime error: tensor index out of range` and exit status 1.
 - FR-COMP-020 §3 and §10, the type of a tensor whatever its kind (1.1.56) → `a_tensor_pattern_takes_a_tensor_of_any_kind` (neighbours, result: a pattern of a tensor on a literal of Reals and of Ints, a fill, a row, an element-wise result).
 - FR-COMP-020 §3 and §9, every rank (1.1.56, FINDINGS A161) → `a_tensor_keeps_every_dimension_whatever_its_rank` (result, targets, neighbours: a fill of Reals of rank 17, of Ints of rank 18, a literal of rank 17, bytes of rank 17, a fused sum of 1 100 terms). Not covered: a product of 17 operands or more (`__rg_rt_einsum`), packed tensors of rank 17 or more.
 - FR-COMP-020 §10 (showing and comparing) → `gen_tensor_of_strings_reads_and_writes.ridgun`, `real_tensor_literal_and_typed_echo.ridgun`, `tensor_literal_mixing_int_and_real_fails.ridgun`
-- FR-COMP-020 §11 (parallel writes) → `gen_tensor_parallel_write_fails.ridgun`
+- FR-COMP-020 §11 (parallel writes) → `lines_beside_others_write_a_tensor_of_values.ridgun`, `eight_lines_that_share_one_list_write_a_tensor_of_it.ridgun`
 - FR-COMP-020 §12 (backends) → partly: the runner builds every case of this TS for LLVM and for the pure x86-64 encoder. No test runs on the ARM64 encoder, Mach-O 64 or PE32+. The requirement says that ARM64 emits placeholders.
 - FR-COMP-020 §13 (sending tensors, ADR-0041) → `tensor_sent_to_agent_is_copied.ridgun` and the six cases of `tests/cases/agents/` named above: tensors at any depth of a message, a first state, a captured operand and a reply are copied; values of types without mutable data are not. Not covered: the ARM64 back end (its runtime is stubs, TASK-0096).
-- beyond the criteria → `gen_tensor_shape_patterns.ridgun` proves the shape patterns that the Statement names. `tensor_literal_of_strings_fails.ridgun`, `generic_tensor_written_through_numeric_parameter.ridgun`, `real_tensor_contraction.ridgun` and `tensor_creation_of_any_element_type.ridgun` prove points of the section "Implementation status (0.9.45)" that no numbered requirement states: the message for a literal of non-numeric elements, writes to a generic tensor through a numeric parameter, `@` on `Real` tensors, and the speed of creation.
+- beyond the criteria → `gen_tensor_shape_patterns.ridgun` proves the shape patterns that the Statement names. `a_tensor_literal_holds_values_of_any_type.ridgun`, `generic_tensor_written_through_numeric_parameter.ridgun`, `real_tensor_contraction.ridgun` and `tensor_creation_of_any_element_type.ridgun` prove points of the section "Implementation status (0.9.45)" that no numbered requirement states: the message for a literal of non-numeric elements, writes to a generic tensor through a numeric parameter, `@` on `Real` tensors, and the speed of creation.
 
 - FR-COMP-020 §10, the parts of a form over tensors (1.1.62, FINDINGS A171, ADR-0043) → `a_row_written_into_a_value_that_is_no_tensor_does_not_build` (errors: a row write into a list says it needs a tensor and the type it got, at the line of the write since 1.1.63, FINDINGS A172), `a_column_read_with_an_index_that_is_no_integer_does_not_build` (errors, context: a column read with a text as its index inside the operand of a call is said at its place; the column read with an integer beside it builds), `rows_and_columns_of_a_table_moved_a_million_times_keep_memory_and_time` (memory, speed, result: a million row reads, row writes and column writes, and half a million tensors made with a value, under 20 MB and 4 s). `a_row_written_with_a_value_that_is_no_tensor_does_not_build` (errors, 1.1.63: the value of a row write that is no tensor, "a row write takes a tensor as its value, got Int", at the line of the write), `an_element_written_with_a_value_of_another_type_is_said_at_the_value` (errors, context, 1.1.63: `t_(i) = v` with a text into a tensor of Reals is said at the place of the value, FINDINGS A172). Not covered: the maps over rows, columns and elements given a value that is no tensor (the same check, `form tensor part`); a write whose value is a literal or a name in lower case, still said at the declaration (FINDINGS A172, open).
 

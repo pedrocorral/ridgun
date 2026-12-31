@@ -17,12 +17,12 @@ import common.map
 import common.target
 
 -- The frame of a function: its parameters, the home of each slot, the words of the frame its slots
--- take, the registers of words its slots lie in, those of them it keeps for its caller, the words of its block (`FrameBlock` of L), the rule it is called
+-- take, the registers of words its slots lie in, those of them it keeps for its caller, the words of its block (`FrameBlock` of L, and after it `FrameNotes`), the rule it is called
 -- by, whether it calls what may change the registers and goes on after, the most operands it hands to a call in the last place,
 -- and how many arguments come in registers.
 type Frame =
   fr_params: Int
-  fr_homes: [Home]
+  fr_homes: KeyMap Int Home
   fr_slots: Int
   fr_held: KeyMap Int ()
   fr_saved: [Int]
@@ -46,41 +46,27 @@ fn :: frame of Entries LFn [Int] Int => Frame
         many = list len (hs filter (h => in frame h))
         calls = l any (lfn_body f) (s => call site t s)
         most = (l sites (lfn_body f) (s => count handed s)) fold (acc n => greater of acc n) 0
-        Frame (lfn_params f) hs many held saved (frame words f) (link conv (lfn_name f)) calls most passed
+        Frame (lfn_params f) (slots homed f) many held saved ((frame words f) + (frame noted f)) (link conv (lfn_name f)) calls most passed
+
+-- The bytes from the block of the frame to its last n words, where the function notes values.
+fn :: notes offset Frame Int => Int
+      notes offset fr n =  8 * ((fr_words fr) - n)
 
 -- The register of words a home is, put with those met so far.
 fn :: word register put (KeyMap Int ()) Home => KeyMap Int ()
       word register put acc h =  h ->
         | InReg ForWord r => key map put acc r ()
-        | InReg ForReal _ => acc
-        | InFrame _ => acc
-        | SavedIn _ => acc
+        | InReg ForReal _ or InFrame _ or SavedIn _ => acc
 
 -- A call the function goes on after, but one that keeps the registers, which needs no frame, as none does a call the run
 -- ends in: a call in the last place of a function of the C rule is one, as its frame cannot be handed on.
 fn :: call site Entries LStmt => Bool
       call site t s =  s ->
         | CallRt e _ _ and entry leaves t e != LeavesChanged => False
-        | CallRt _ _ _ => True
-        | CallFn _ _ _ => True
-        | CallPtr _ _ _ => True
+        | CallRt _ _ _ or CallFn _ _ _ or CallPtr _ _ _ => True
         | TailTo l _ and link conv l == CConv => True
-        | TailTo _ _ => False
-        | TailPtr _ _ => False
-        | Set _ _ => False
-        | SetOr _ _ _ _ _ => False
-        | Store _ _ => False
-        | StoreElem _ _ _ _ _ => False
-        | StoreLanes _ _ => False
-        | Aside _ => False
-        | Block _ _ => False
-        | Repeat _ _ => False
-        | If _ _ _ => False
-        | Leave _ => False
-        | Again _ => False
-        | Return _ => False
-        | Trap _ => False
-        | Fault _ => False
+        | TailTo _ _ or TailPtr _ _ or Set _ _ or SetOr _ _ _ _ _ or Store _ _ or StoreElem _ _ _ _ _ or StoreLanes _ _ or Aside _ or Block _ _ => False
+        | Repeat _ _ or If _ _ _ or Leave _ or Again _ or Return _ or Trap _ or Fault _ => False
 
 fn :: count handed LStmt => [Int]
       count handed s =  s ->
@@ -91,7 +77,7 @@ fn :: count handed LStmt => [Int]
 -- The home of slot k. A slot with none lies nowhere: no instruction can name it, and the target refuses
 -- the function there, beside what the verifier of the homes says (back/lir/homes).
 fn :: home at Frame Int => Maybe Home
-      home at fr k =  list at (fr_homes fr) k
+      home at fr k =  key map find (fr_homes fr) k
 
 -- A word of the frame of a function: one of its own, by its number, or the word a stack argument came in, by its place among
 -- the stack arguments. Where each lies in memory is the processor's.
@@ -122,12 +108,7 @@ fn :: slot lies Frame Int => Lies
 fn :: came read put (KeyMap Int ()) Lies => KeyMap Int ()
       came read put acc x =  x ->
         | LiesFrame (CameWord j) => key map put acc j ()
-        | LiesFrame (OwnWord _) => acc
-        | LiesWord _ => acc
-        | LiesReal _ => acc
-        | LiesNumber _ => acc
-        | LiesName _ => acc
-        | LiesNowhere _ => acc
+        | LiesFrame (OwnWord _) or LiesWord _ or LiesReal _ or LiesNumber _ or LiesName _ or LiesNowhere _ => acc
 
 -- Whether slot k has a register of words for its home.
 fn :: lies in words Frame Int => Bool
@@ -168,8 +149,7 @@ fn :: word home Frame LOperand => Maybe Int
         | FromSlot k => (home at fr k) ->
           | Some (InReg ForWord r) => Some r
           | otherwise => Nothing
-        | Imm _ => Nothing
-        | AddrOf _ => Nothing
+        | Imm _ or AddrOf _ => Nothing
 
 -- The moves in an order in which none writes a register another still reads. One whose register no
 -- other reads goes next; when there is none, the moves left stand in rings, and one ring is opened: the

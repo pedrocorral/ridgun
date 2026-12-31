@@ -72,5 +72,5 @@ for way in build wasm; do
     if awk -v a="$before" -v b="$after" 'BEGIN { exit !(b <= a) }'; then echo "ok    $said"; else echo "FAIL  $said"; fails=$((fails + 1)); fi
   done
 done
-echo "ended: 6 lines, $fails fail"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 [ "$fails" -eq 0 ]

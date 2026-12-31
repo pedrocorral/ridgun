@@ -1,0 +1,24 @@
+-- @tests TS-COMP-013
+-- aspect: result, neighbours
+-- case: a signature of three types, `Maybe Int Int`, whose first clause has three patterns, takes three values, each type alone, whether the clause stands under the signature or at the level of the file after it; with two patterns, `Maybe` takes the type after it
+-- source: FR-COMP-013 point 1 (the types are cut by the patterns of the first clause)
+-- expect-output:
+--   7
+--   7
+--   5
+
+fn :: under Maybe Int Int => Int
+      under _ a b =  a + b
+
+fn :: after Maybe Int Int => Int
+after _ a b =  a + b
+
+fn :: paired Maybe Int Int => Int
+paired (Some a) b =  a + b
+paired Nothing b =  b
+
+fn :: main => ()
+      main =
+        echo (under (Some "x") 3 4)
+        echo (after (Some "x") 3 4)
+        echo (paired (Some 2) 3)

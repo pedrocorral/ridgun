@@ -19,12 +19,14 @@ import front.meaning.template
 import front.meaning.declare
 import front.meaning.signing
 import front.check.typed
+import front.check.needing
 import front.check.placing
 import front.check.matrix
 import middle.lower.mir
 import middle.lower.holding
 import middle.lower.lowering
 import middle.lower.environs
+import middle.lower.differing
 
 fn :: check Bool String => Int
       check True _ =  0
@@ -47,10 +49,10 @@ fn :: local Int => TExpr
 
 -- A function of the locals 1 and 2, whose body is node 9.
 fn :: around => TFn
-      around =  TFn (Sym 7) [Local 1, Local 2] (node 9 (TELocal (Local 1))) 2 (key map put (key map put MapEmpty 1 (small)) 2 (small)) MapEmpty
+      around =  TFn (Sym 7) [Local 1, Local 2] (node 9 (TELocal (Local 1))) 2 (key map put (key map put MapEmpty 1 (small)) 2 (small)) MapEmpty MapEmpty
 
 fn :: env Crossing => LEnv
-      env back =  LEnv (empty rows) (Signed MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty) (catalog made MapEmpty Nothing MapEmpty) MapEmpty (held rows) (FnTold MapEmpty MapEmpty (no line places) MapEmpty) (around) (OfSym (Sym 7)) MapEmpty MapEmpty AtTop back
+      env back =  LEnv (empty rows) (Signed MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty) (catalog made MapEmpty Nothing MapEmpty) MapEmpty (held rows) (FnTold MapEmpty MapEmpty (no line places) MapEmpty MapEmpty) (around) (OfSym (Sym 7)) MapEmpty MapEmpty MapEmpty MapEmpty AtTop back
 
 fn :: called => MRhs
       called =  Call (newly called (Declared (OfSym (Sym 8))) [Num 1])
@@ -64,17 +66,17 @@ fn :: main => ()
         e1 = check ((deliver KRet (called) e here) == (TailCall (newly called (Declared (OfSym (Sym 8))) [Num 1]))) "a call in the last place is the last call"
         e2 = check ((deliver KRet (called) e (env (AsJoined (ElemWord 32 False) [4, 4]))) == (kept (Ret value))) "one whose value its function still turns into another is not"
         e3 = check ((deliver KRet (Use (Num 3)) e here) == (Ret (Num 3))) "an atom is given with no `Let`"
-        e4 = check ((deliver (KJump (JoinAt (ExitOf 4) 4 AtTop [2] [])) (called) e here) == (kept (Jump (ExitOf 4) [value, Var (InLocal 2)]))) "a jump takes the value, then the `mut` locals"
+        e4 = check ((deliver (KJump (JoinAt (ExitOf 4) AtTop)) (called) e here) == (kept (Jump (ExitOf 4) [value]))) "a jump takes the value"
         e5 = check ((deliver (KBind (a _ => Ret a)) (called) e here) == (kept (Ret value)) and (deliver (KLeft (_ => Ret NoValue)) (Use (Num 3)) e here) == (Ret NoValue)) "code that takes the value, and code that does not"
-        e6 = check ((deliver (KPass (JoinAt (ExitOf 4) 4 AtTop [2] [])) (called) e here) == (kept (Jump (ExitOf 4) [Var (InLocal 2)]))) "a join that takes no value is given the `mut` locals alone"
+        e6 = check ((deliver (KPass (JoinAt (ExitOf 4) AtTop)) (called) e here) == (kept (Jump (ExitOf 4) []))) "a join that takes no value is given nothing"
         sets = node 6 (TESet (Local 2) (local 1))
         e7 = check ((set local sets) == [2] and (set local e) == []) "the local a node sets"
-        out = with exit 5 (small) [sets] (KBind (a _ => Ret a)) here (k => way inside k)
-        e8 = check (out == (Join (ExitOf 5) [(OfNode 5, WordInt), (OfJoin 5 2, WordInt)] (Ret value) (Jump (ExitOf 5) [Num 1, Var (InLocal 2)]))) "the code after a node is written once, and the ways inside jump to it with the value and the `mut` locals they set"
-        e9 = check ((with exit 5 (small) [sets] KRet here (k => way inside k)) == (Ret (Num 1))) "where the value goes back, no join is made"
+        out = with exit 5 (small) (KBind (a _ => Ret a)) here (k _ => way inside k)
+        e8 = check (out == (Join (ExitOf 5) [(OfNode 5, WordInt)] (Ret value) (Jump (ExitOf 5) [Num 1]))) "the code after a node is written once, and the ways inside jump to it with the value"
+        e9 = check ((with exit 5 (small) KRet here (k _ => way inside k)) == (Ret (Num 1))) "where the value goes back, no join is made"
         lambda = node 6 (TELambda [TPat nowhere (small) (TPBind (Local 3))] (node 8 (TETuple [local 1, local 3])))
-        units = as lambda (held rows) (around) MapEmpty lambda
-        e10 = check ((units map (u => (piece_name u, piece_params u))) == [(LambdaIn (Sym 7) 6, [(InLocal 1, WordInt), (InLocal 3, WordInt)])] and (list len (as lambda (held rows) (around) MapEmpty e)) == 0) "a lambda is a function of what it takes from around it, then of its own parameters; another node is none"
+        units = as lambda (held rows) (around) (no line places) MapEmpty lambda
+        e10 = check ((units map (u => (piece_name u, piece_params u))) == [(LambdaIn (Sym 7) 6, [(InLocal 1, WordInt), (InLocal 3, WordInt)])] and (list len (as lambda (held rows) (around) (no line places) MapEmpty e)) == 0) "a lambda is a function of what it takes from around it, then of its own parameters; another node is none"
         cached = idem wrapper (held rows) (around)
         e11 = check ((mfn_name cached) == (OfSym (Sym 7)) and (mfn_params cached) == [(InLocal 1, WordInt), (InLocal 2, WordInt)] and (made codes (mfn_body cached)) == [IdemCode (Sym 7)]) "the function kept by its arguments has their places, and asks under the code of its body"
         e12 = check ((nm_rhs (rhs of here e [Num 1, Num 2])) == (Make AsTuple [Num 1, Num 2]) and (nm_rhs (rhs of here (node 5 (TEList [])) [Num 1])) == (MakeList [Num 1]) and (nm_rhs (rhs of here (node 5 (TESpread e)) [Num 1])) == (Use (Num 1))) "a tuple, a list and a value joined, of the atoms given"
@@ -82,7 +84,55 @@ fn :: main => ()
         e951 = check ((statement put (OfNode 1, WordInt, Shape ElementCount (Num 1)) (Ret (Num 2))) == (Let (OfNode 1) WordInt (Shape ElementCount (Num 1)) (Ret (Num 2)))) "a statement is put before a body, its place, type and value as they are"
         e952 = check ((lies plain (ElemWord 1 False)) and (lies plain ElemReal) and (not (lies plain (ElemCounted Nothing)))) "a number lies in a tensor with no holder to count, a value does not"
         e953 = check (((kind bits (ElemWord 1 False)), (kind bits (ElemWord 4 True)), (kind bits ElemReal), (kind bits (ElemCounted Nothing))) == (8, 32, 64, 64)) "the bits of an element are eight for each byte it lies in"
-        report ((lines computed on the way) + (joins for lines) + e950 + e951 + e952 + e953 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12)
+        e954 = check ((item cut (ElemWord 1 False) (Num 300)) == (Num 44) and (item cut (ElemWord 1 False) value) == value) "a number written in a group is cut to its element, and a value the run makes stays"
+        report ((locals of a body) + (groups past the lanes) + (lines computed on the way) + (joins and cells) + e950 + e951 + e952 + e953 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12)
+
+-- ── What the locals of a body hold ──
+-- Each variable is given the next one and the last is given local 1, so what 1 holds goes through them against the order they are written in. The table says
+-- which hold it, and how many times a node was asked.
+fn :: locals of a body => Int
+      locals of a body =
+        ran = (body => locals settled body (key map put MapEmpty 1 (), 0) (e t => given on e t) (t l => bound size t l))
+        reached, asked = ran (given in turn 10 50)
+        e1 = check ((key map size reached 0) == 42) "what a local holds reaches those given it, whatever order they are written in"
+        e2 = check (asked <= 82) "a node is asked again only when a local it reads holds more: {asked} times for 41 nodes"
+        named = node 700 (TELet (TPat nowhere (small) (TPBind (Local 2))) (local 1) (local 2))
+        _, times = ran named
+        e3 = check (times == 1) "a name bound once is asked once"
+        e1 + e2 + e3
+
+fn :: given in turn Int Int => TExpr
+      given in turn l last =
+        | l == last => node (300 + l) (TESet (Local l) (local 1))
+        | otherwise => node (600 + l) (TEThen (node (300 + l) (TESet (Local l) (local (l + 1)))) (given in turn (l + 1) last))
+
+fn :: given on TExpr (KeyMap Int (), Int) => (KeyMap Int ()) Int
+      given on e (t, n) =  (tx_is e) ->
+        | TESet (Local l) (TExpr _ _ _ (TELocal (Local k))) and key map has t k => (key map put t l (), n + 1)
+        | otherwise => (t, n + 1)
+
+fn :: bound size (KeyMap Int (), Int) Int => Int
+      bound size (t, _) l =
+        | key map has t l => 1
+        | otherwise => 0
+
+-- ── A group the registers do not hold ──
+-- A pick reads each element in the group its position falls in, and one outside them all is said.
+fn :: groups past the lanes => Int
+      groups past the lanes =
+        here = env AsHeld
+        group = (n => TTensor (Sym 3) (small) (Ranked [DimSize n]))
+        two = TExpr nowhere 31 (group 2) (TELocal (Local 1))
+        three = TExpr nowhere 32 (group 3) (TELocal (Local 2))
+        asked = (p => element picked here [(two, Num 71), (three, Num 72)] p)
+        el = element of type here (group 2)
+        there = (x p n => TensorRead el (Num x) (MAxes (Some 1) [AtIndex (Num p) (Some n)]))
+        e1 = check ((asked 0) == (there 71 0 2) and (asked 1) == (there 71 1 2)) "a position in the first group is read there"
+        e2 = check ((asked 2) == (there 72 0 3) and (asked 4) == (there 72 2 3)) "one after it is read in the next, from its first element"
+        e3 = check ((asked 5) == (Unlowered "a pick at a position its groups do not have")) "one after them all is said"
+        open = TExpr nowhere 33 (small) (TELocal (Local 1))
+        e4 = check ((element picked here [(open, Num 71)] 0) == (Unlowered "a pick from a group of a size the build does not know")) "a group of no size known is said"
+        e1 + e2 + e3 + e4
 
 -- ── The `||` lines on the way to a node ──
 -- A line whose value is node n and which binds local l, and the function's surroundings with some of these computed.
@@ -90,55 +140,81 @@ fn :: line of Int Int => TBind
       line of n l =  TBind (TPat nowhere (small) (TPBind (Local l))) (node n (TETuple []))
 
 fn :: computed [TBind] => LEnv
-      computed bs =  after lines (env AsHeld) bs (env AsHeld)
+      computed bs =  after lines (among lines) bs (among lines)
+
+-- The surroundings of a function with four lines, 21 to 24, of which 24 reads 21.
+fn :: among lines => LEnv
+      among lines =
+        said = (b reads => LineOf (LineWritten b reads []) (LineReach MapEmpty 1) 0)
+        lines = [said (line of 21 1) [], said (line of 22 2) [], said (line of no local) [], said (line of 24 4) [21]]
+        table = lines fold (m w => key map put m (line number (line bind w)) w) MapEmpty
+        placed = (no line places) with lpl_lines = table
+        (env AsHeld) with le_told = FnTold MapEmpty MapEmpty placed MapEmpty MapEmpty
+
+fn :: line of no local => TBind
+      line of no local =  TBind (TPat nowhere (small) TPWild) (node 23 (TETuple []))
 
 fn :: lines computed on the way => Int
       lines computed on the way =
         a = line of 21 1
         b = line of 22 2
         places = (no line places) with lpl_at = key map put (key map put MapEmpty 5 [a, b]) 6 [b]
-        told = (env AsHeld) with le_told = FnTold MapEmpty MapEmpty places MapEmpty
-        e1 = check ((lines due told [5]) == [a, b] and (lines due told [6]) == [b] and (lines due told [9]) == []) "the lines due before a node, in the order written"
-        e2 = check ((lines due told [5, 6]) == [a, b]) "a line due before two nodes is due once"
-        e3 = check ((lines due (after lines told [a] told) [5]) == [b]) "a line computed by now is not due"
+        told = (env AsHeld) with le_told = FnTold MapEmpty MapEmpty places MapEmpty MapEmpty
+        e1 = check ((lines placed told 5) == [a, b] and (lines placed told 6) == [b] and (lines placed told 9) == []) "the lines placed before a node, in the order written"
+        dues = (k n l => (lines due told k (node n (TELocal (Local l)))) -> (d => (due_lines d, due_value d)))
+        e2 = check ((dues KRet 6 2) == ([], Some b) and (dues KRet 6 1) == ([b], Nothing) and (dues (KLeft (_ => Ret NoValue)) 6 2) == ([b], Nothing)) "a line whose name alone is given back is the value given back, and no line before it"
+        e3 = check ((lines placed (after lines told [a] told) 5) == [b]) "a line computed by now is not due"
         e4 = check ((lines unknown (computed [b]) [a, b]) == [a] and (lines unknown (computed []) [a, b]) == [a, b]) "the lines not computed on the way"
+        now = computed [b]
+        e7 = check (key map has (le_known now) 22 and not (key map has (le_known now) 21)) "a line computed is known, and one not computed is not"
         inner = before node told 5
         e5 = check ((le_path inner) == (LinesAt 5 AtTop) and (lines unknown inner [a, b]) == [a, b]) "the code of the lines before a node has a path of its own, and knows none of them"
         after = after lines told [a, b] (set held inner (Local 1) (Num 4))
         e6 = check ((le_path after) == AtTop and (lines unknown after [a, b]) == [] and (held atom after (Local 1)) == (Num 4)) "the code after the lines goes on where it was, knows them, and reads what they left"
-        e1 + e2 + e3 + e4 + e5 + e6
+        e1 + e2 + e3 + e4 + e5 + e6 + e7
 
--- A join whose ways come with lines: a label for each set of lines met, and the code once for each.
-fn :: joins for lines => Int
-      joins for lines =
-        a = line of 21 1
-        b = line of 22 2
-        w = join at (before node (env AsHeld) 5) (ExitOf 4) 4 [3] [a, b]
+-- A join, written once; and the cells of the locals its ways leave different.
+fn :: joins and cells => Int
+      joins and cells =
+        here = among lines
+        w = join at (before node here 5) (ExitOf 4)
         named = PathLabel (LinesAt 5 AtTop) (ExitOf 4)
-        e1 = check ((jna_label w) == named and (jna_node w) == 4 and (jna_locals w) == [3] and (jna_lines w) == [a, b]) "a join has its label under the path of the code it stands in"
-        none = jump to w [Num 9] (computed [])
-        one = jump to w [Num 9] (set held (computed [a]) (Local 1) (Num 8))
-        e2 = check (none == (Jump named [Num 9, Var (InLocal 3)])) "a jump with no line computed gives the atoms and the locals the join takes"
-        e3 = check (one == (Jump (WithLines [21] named) [Num 9, Var (InLocal 3), Num 8])) "one with a line computed names it, and gives its local too"
+        e1 = check ((jna_label w) == named and (jna_path w) == (LinesAt 5 AtTop) and (jump to w [Num 9]) == (Jump named [Num 9])) "a join has its label under the path of the code it stands in, and a jump gives it its atoms alone"
         given = [(OfNode 4, WordInt)]
-        code = (ev => Ret (Num (list len (lines unknown ev [a, b]))))
-        here = env AsHeld
-        e4 = check ((joins of (joins written (join at here (ExitOf 4) 4 [] []) given here code (Ret (Num 1)))) == [(ExitOf 4, 1, 2)]) "a join no way comes to with a line is written once"
-        two = joins written w given here code (Switch (Num 0) [MCase (OnBool True) none] (Some one))
-        e5 = check (((joins of two) -> sorted by lines) == [(named, 1, 2), (WithLines [21] named, 2, 1)]) "two ways with different lines are two joins, each with the locals of its lines and what its code knows"
-        e6 = check ((joins of (joins written w given here code (Ret (Num 1)))) == []) "a join with lines that no way jumps to is not written"
-        e1 + e2 + e3 + e4 + e5 + e6
+        told = (le_told here) with told_cells = numbers set [1]
+        free = here with le_told = told
+        open = free with le_open = numbers set [1]
+        asks = (ev => names read 9 [1, 2] ev (ew => Ret (held atom ew (Local 1))))
+        got = Let (OfJoin 9 1) WordInt (OnCell CellGot (cell place 1)) (Ret (Var (OfJoin 9 1)))
+        e2 = check ((asks open) == got and (asks free) == (Ret (Var (InLocal 1)))) "a local is read from its cell where that is open, and only the one that has one"
+        eight = set held open (Local 1) (Num 8)
+        e3 = check ((asks eight) == (Ret (Num 8))) "what a way wrote is known on it, and its cell is not read again"
+        written = joins written [JoinDue w given asks] eight (jump to w [Num 9])
+        e4 = check (written == (Join named given got (Jump named [Num 9]))) "the code of a join knows of a cell what every way left there: it reads it"
+        shut = cells opened free [line of 21 1, line of 22 2] (ev => names read 9 [1] ev (_ => Ret NoValue))
+        e5 = check ((made shut) == [(cell place 1, Cell (Slot WordInt), CellMade), (OfJoin 9 1, WordInt, OnCell CellGot (cell place 1))]) "a cell is opened for a local of a line that has one, for a value or none"
+        put = (Unread, WordUnit, OnCell (CellPut (Num 8)) (cell place 1))
+        ends = (ev => Ret (held atom ev (Local 1)))
+        e6 = check ((made (name opened (Local 1) (Num 8) free ends)) == [(cell place 1, Cell WordInt, CellMade), put]) "that of a `mut` local is for a value, written at once"
+        e7 = check ((name given (Local 1) (Num 8) here ends) == (Ret (Num 8)) and (made (name given (Local 1) (Num 8) open ends)) == [put]) "a local set is that value from there on, and its cell is written where it has one"
+        a = line of 21 1
+        runs = (rest ev => rest (set held ev (Local 1) (Num 8)))
+        e8 = check ((line begins here a ends runs) == (Ret (Num 8))) "a line with no cell is computed where it stands"
+        asked = MadeOf LineMark (OfNode 21)
+        after = LineOf 21
+        computes = Let Unread WordUnit (OnCell (CellPut (Num 8)) (cell place 1)) (Jump after [])
+        either = Let asked WordInt (OnCell CellHeld (cell place 1)) (Switch (Var asked) [MCase (OnInt 1) (Jump after [])] (Some computes))
+        e9 = check ((line begins open a ends runs) == (Join after [] (Ret (Var (InLocal 1))) either)) "one some way may have computed is asked, computed and written where it is not held, and both ways go on in one join"
+        reads = (ev => names read 9 [1] ev ends)
+        e10 = check ((line begins open a reads runs) == (Join after [] got either)) "what follows it reads its cell"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10
 
--- The joins written before a body: the label of each, how many parameters it takes, and the number its code gives.
-fn :: joins of MBody => [(Label, Int, Int)]
-      joins of b =  b ->
-        | Join l ps (Ret (Num n)) rest => [(l, list len ps, n)] :: (joins of rest)
-        | otherwise => []
+fn :: made MBody => [(MPlace, MType, MRhs)]
+      made b =  m sites b (x => let made x)
 
-fn :: sorted by lines [(Label, Int, Int)] => [(Label, Int, Int)]
-      sorted by lines js =  js ->
-        | ((l, p, n):(m, q, k):[]) and p > q => [(m, q, k), (l, p, n)]
-        | otherwise => js
+fn :: let made MBody => [(MPlace, MType, MRhs)]
+      let made (Let p t r _) =  [(p, t, r)]
+      let made _ =  []
 
 -- What a way inside a node does with where its value goes: the number 1 goes there.
 fn :: way inside Goes => MBody

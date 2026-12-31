@@ -1,0 +1,35 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/closing.ridgun
+-- What the closing of a program reads and leaves (16 §2; compose, `closed forms`): which functions have no closed form yet,
+-- and each closed form in the place of the function it was made from.
+-- @implements FR-COMP-047
+-- ============================================================
+
+import common.map
+import common.compose
+import middle.lower.mir
+import middle.lower.mprogram
+
+-- The functions with no closed form yet, by their numbers: what closing makes is closed by its name.
+fn :: functions unclosed MProgram => [Int]
+      functions unclosed p =  (int range 0 (mp_count p) []) filter (k => maybe holds (fn at p k) (f => not (closed name (mfn_name f)) and (number of p (ClosedOf (mfn_name f))) == Nothing))
+
+-- Each closed form under the name of its function and in its place; what closing made beside it as it is. Of the calls that stay for the room, those
+-- of the open forms go with them, and those of a closed form are of the function whose place it takes; a function with no closed form keeps its own.
+fn :: forms placed MProgram => MProgram
+      forms placed p =
+        q = program again p (flat ((fns of p) map (f => form placed p f)))
+        c = mp_copies q
+        q with mp_copies = (c with cpm_staying = (all staying (cpm_staying c)) fold (t y => staying placed p t y) MapEmpty)
+
+fn :: staying placed MProgram (KeyMap Int [CallStaying]) CallStaying => KeyMap Int [CallStaying]
+      staying placed p t y =  (cst_in y) ->
+        | ClosedOf m => key map grouped t (mname key m) (y with cst_in = m)
+        | n and (number of p (ClosedOf n)) == Nothing => key map grouped t (mname key n) y
+        | otherwise => t
+
+fn :: form placed MProgram MFn => [MFn]
+      form placed p f =  (mfn_name f, fn named p (ClosedOf (mfn_name f))) ->
+        | (ClosedOf _, _) => []
+        | (n, Some g) => [g with mfn_name = n]
+        | (_, Nothing) => [f]

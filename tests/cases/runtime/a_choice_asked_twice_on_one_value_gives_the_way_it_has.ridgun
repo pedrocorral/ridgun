@@ -1,0 +1,36 @@
+-- @tests FR-COMP-047
+-- aspect: result, neighbours
+-- case: a value asked again under the way of every other form, by functions given as arguments that each choose on it: the way that cannot be is left out, and those that can give their own value
+-- source: 16 R6; the rest of a choice knew what the value is, and not what it is not
+-- expect-output:
+--   out 1
+--   kept 4 [7, 3]
+--   other
+--   out 2
+
+type Told A = Out Int | Kept A Int | Other
+
+fn :: then of (Told A) (A Int => Told B) => Told B
+      then of t f =  t ->
+        | Out n => Out n
+        | Kept a k => f a k
+        | Other => Other
+
+fn :: given (Told [Int]) => String
+      given t =  t ->
+        | Out n => "out {n}"
+        | otherwise => rest given t
+
+fn :: rest given (Told [Int]) => String
+      rest given t =  t ->
+        | Out n => "never {n}"
+        | Kept xs k => "kept {k} {xs}"
+        | Other => "other"
+
+fn :: main => ()
+      main =
+        steps = (t => given (then of (then of t (xs k => Kept (xs :: [k]) (k + 1))) (xs k => Kept (list drop xs 1) k)))
+        echo (given (Out 1))
+        echo (steps (Kept [6, 7] 3))
+        echo (steps Other)
+        echo (steps (Out 2))

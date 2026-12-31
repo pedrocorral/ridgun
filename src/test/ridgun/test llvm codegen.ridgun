@@ -329,7 +329,9 @@ fn :: lanes checked => Int
         e8 = assert true ((str contains widths "bitcast <4 x i32> %v") and (str contains widths "to <16 x i8>") and (str contains widths "trunc <4 x i32> %v")) "a conversion of widths is the same bits as another vector type; a cut truncates each lane"
         stepped = lanes fn [Set 7 (Plain (Imm 8)), Set 1 (OnLanes LanesRead [FromSlot 0, FromSlot 7])]
         e9 = assert true ((str contains stepped "load ptr, ptr %p0") and (str contains stepped "getelementptr inbounds i32, ptr %g") and (str contains stepped "= load <4 x i32>, ptr %h") and ((times in stepped "inttoptr") == 1)) "a row of lanes is a step of elements from the pointer of the address of the data, made once where its slot is set: no read turns a word into an address"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + (given checked)
+        summed = (el => fn text (CallWidths (tg_part_bits (linux x86)) MapEmpty) 0 (ll function (one entry) Nothing (tg_part_bits (linux x86)) (LFn (fn named 7) 1 4 MapEmpty (key map put (key map put MapEmpty 1 (el, 2)) 2 (el, 2)) [Set 2 (OnLanes (LanesEach SAdd) [FromSlot 1, FromSlot 1]), Return (FromSlot 0)] Nothing [] Nothing [])))
+        e10 = assert true ((str contains (summed (ElemWord 8 True)) "= add <2 x i64>") and not (str contains (summed ElemReal) "= add <2 x")) "a row of the table is written on lanes of whole numbers; on lanes of reals it is refused, and never written as a sum of whole numbers"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + (given checked)
 
 -- Lanes given as words into a vector of sixteen lanes of u32 (slot 6), held in one register of 512
 -- bits, as the turn of several rows makes the number of each row: each word put once into pieces of 16 bytes, the pieces joined by
@@ -475,4 +477,6 @@ fn :: main => ()
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test llvm codegen"
-      report n =  echo "[FAIL] test llvm codegen ({n} error(s))"
+      report n =
+        echo "[FAIL] test llvm codegen ({n} error(s))"
+        sys exit 1

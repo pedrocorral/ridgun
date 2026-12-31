@@ -1,0 +1,28 @@
+-- @tests TS-COMP-034
+-- aspect: result, targets
+-- case: the items of a group written are any values: a name, a parameter, a sum, a read of a tensor; each is cut to the element, and a value past the element gives the same lanes written in the source and computed as the program runs
+-- source: FR-COMP-034 points 10 and 12; FR-COMP-047 point 9
+-- expect-output:
+--   1 44 3 255
+--   1 44 3 255
+--   44 1 200
+--   513 7
+--   12 34
+
+arch :: spread Int Int => Tensor[U8 * 4]
+        spread a b =  group u8 [a, b, a + 2, 0 - a]
+
+fn :: main => ()
+      main =
+        n = str len "x"
+        big = n * 300
+        w = group u8 [1, 300, 3, 0 - 1]
+        echo w_(0) w_(1) w_(2) w_(3)
+        c = spread n big
+        echo c_(0) c_(1) c_(2) c_(3)
+        g = group u8 [big, n, c_(1) * 14 - 416]
+        echo g_(0) g_(1) g_(2)
+        h = group u16 [(n * 65536) + 513, 7]
+        echo h_(0) h_(1)
+        q = group u64 [n + 11, n + 33]
+        echo q_(0) q_(1)

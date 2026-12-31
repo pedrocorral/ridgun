@@ -1,0 +1,31 @@
+-- @tests TS-COMP-020, TS-COMP-003
+-- aspect: result, neighbours
+-- case: the element a `||` line gives is written by the code and not by the line: code that stands after the lines reads the element they gave and writes it again, and its write is the last, for texts as for numbers
+-- source: FR-COMP-020 point 11; FR-COMP-003 point 3; FR-COMP-047 point 9
+-- expect-output:
+--   [a!?, b!]
+--   [31, 7]
+
+fn :: shout String => String
+      shout s =  s + "!"
+
+fn :: words String => Tensor[String * 2]
+      words w =
+        out = Tensor[String * 2]
+        || shout w -> out[0]
+        || shout "b" -> out[1]
+        out_(0) = out_(0) + "?"
+        out
+
+fn :: numbers Int => Tensor[Int * 2]
+      numbers n =
+        out = Tensor[Int * 2]
+        || n * 3 -> out[0]
+        || n - 3 -> out[1]
+        out_(0) = out_(0) + 1
+        out
+
+fn :: main => ()
+      main =
+        echo (tensor to list (words "a"))
+        echo (tensor to list (numbers 10))

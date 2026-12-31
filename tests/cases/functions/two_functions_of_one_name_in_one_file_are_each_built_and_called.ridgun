@@ -1,0 +1,36 @@
+-- @tests TS-COMP-034
+-- aspect: result, targets, neighbours
+-- case: a file declares a name twice, for a number and for a text, and once more in a module beside it; none is called from a function of any type, and one of them is given as a value; each is built under a name of its own and each call reaches the one of its types
+-- source: FR-COMP-005 point 3; FR-COMP-047 point 9
+-- expect-output:
+--   8
+--   seven.
+--   [2, 3]
+--   a., b.
+--   17
+
+module :: tens
+
+fn :: after ten Int => Int
+      after ten n =  after n
+
+fn :: after Int => Int
+      after n =  n + 10
+
+module :: main
+
+import tens
+
+fn :: after Int => Int
+      after n =  n + 1
+
+fn :: after String => String
+      after s =  s + "."
+
+fn :: main => ()
+      main =
+        echo (after 7)
+        echo (after "seven")
+        echo ([1, 2] map (n => after n))
+        echo (str join (["a", "b"] map (s => after s)) ", ")
+        echo (after ten 7)

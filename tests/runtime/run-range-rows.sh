@@ -12,7 +12,8 @@ trap 'rm -rf "$tmp"' EXIT
 ulimit -v 6000000
 rt=src/main/runtime
 sh "$rt/build-linux.sh" x86_64 "$tmp/rt.o" >/dev/null
-llc -O2 -filetype=obj tests/runtime/range-rows.ll -o "$tmp/rows.o"
+cat tests/runtime/told.ll tests/runtime/range-rows.ll > "$tmp/rows.ll"
+llc -O2 -filetype=obj "$tmp/rows.ll" -o "$tmp/rows.o"
 ld -T tests/runtime/program.lds "$tmp/rows.o" "$tmp/rt.o" -o "$tmp/rows"
 i=1
 while [ "$i" -le "$rounds" ]; do
@@ -39,7 +40,7 @@ define internal void @place() {
 }
 LL
 # The code of a function value takes its operands as every function of wasm32 does: that target has no convention of tail calls of its own.
-sed 's/^define tailcc /define /' tests/runtime/range-rows.ll > "$tmp/rows.ll"
+sed -i 's/^define tailcc /define /' "$tmp/rows.ll"
 llvm-link "$rt"/core/*.ll "$rt"/pal/wasm32.ll "$tmp/rows.ll" "$tmp/begin.ll" -o "$tmp/all.bc" 2>/dev/null
 opt -O2 -mtriple=wasm32-unknown-unknown "$tmp/all.bc" -o "$tmp/all.opt.bc"
 llc -O2 -mtriple=wasm32-unknown-unknown -mattr=+tail-call -filetype=obj "$tmp/all.opt.bc" -o "$tmp/all.o"
@@ -48,3 +49,4 @@ sh tests/wasm/host-build.sh "$tmp/rows.wasm" "$tmp/rows.wasm.x"
 out=$(timeout 120 "$tmp/rows.wasm.x" 2>&1) || { echo "failed on wasm32:"; echo "$out"; exit 1; }
 echo "$out"
 case $out in *"all passed"*) echo "passed on wasm32" ;; *) echo "wasm32 did not come to its end"; exit 1 ;; esac
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"

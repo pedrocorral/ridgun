@@ -3,7 +3,8 @@
 -- The pairs of parentheses of a file that change nothing (04, *What was written and N does not keep*; FR-TOOL-001): asked by the
 -- formatter and by nothing else, so a build pays nothing for it.
 -- One rule: a pair is left out when its function, read again without it and without the pairs already out, says the same. The reader of
--- this stage is what judges, so no operator, name or form is known here. What is given is the places of the pairs: the printer writes
+-- this stage is what judges, so no operator, name or form is known here. Most pairs are needed, and one statement tells it: so a pair is
+-- asked for in the statement it stands in, and what the statements let go is asked for once more in the whole, together. What is given is the places of the pairs: the printer writes
 -- the text without them (`front/read/print`), here to be read again and in the end to be kept.
 -- A file with a function that does not read keeps every pair.
 -- @implements FR-TOOL-001, FR-COMP-047
@@ -16,53 +17,168 @@ import common.map
 import common.span
 import common.compose
 import common.builtins
+import common.graph
 import front.read.surface
 import front.read.compose
 import front.meaning.core
 import front.meaning.declaring
+import front.meaning.piecing
 
 -- What a function says to who compares two writings of it: its N with no place in it (`without places`), and how much strict mode says of the writing.
 type SaidOnce = sdo_fn: NFn Int, sdo_strict: Int
 
--- What a function is read again with: its lines written without some pairs, or nothing where a file of it has no text; the spellings of the
--- marks; and what a function says, given a text and the function with its lines taken from that text, or nothing where it has a fault.
-type Rereading = rrd_written: (FnRow [LeftOut] => Maybe String), rrd_marks: [String], rrd_says: (String FnRow => Maybe SaidOnce)
+-- What a function is read again with: the lines taken from it written without some pairs, or nothing where a file of it has no text; the file
+-- they are of, which is none of the program, so no place in them is one of its signature, whose places are of the file it was written in; the
+-- spellings of the marks, and the marks by their row; and what a function says, given a text and the function with its lines taken from
+-- that text, or nothing where it has a fault.
+type Rereading = rrd_written: ([Excerpt] [LeftOut] => Maybe String), rrd_aside: File, rrd_marks: [String], rrd_known: KeyMap Int String, rrd_says: (String FnRow => Maybe SaidOnce)
+
+-- A part of a function judged by itself: the lines it is read with, and its pairs, those inside a pair before it.
+type Passage = psg_lines: [Excerpt], psg_pairs: [LeftOut]
+
+-- A statement that binds names: the words it may bind them by, what stands for it where only its names are asked, the words that has, and
+-- whether its names reach the statements before it too, as those of `||` lines do.
+type NameGiver = ngv_words: [String], ngv_short: Excerpt, ngv_asks: [String], ngv_all: Bool
 
 -- The pairs that change nothing in the functions of a file.
 fn :: needless pairs Rereading [FnRow] => [LeftOut]
-      needless pairs rr fs =  (all given (fs map (f => said again rr f []))) ->
+      needless pairs rr fs =  (all given (fs map (f => said again rr f (lines whole f) []))) ->
         | Some told => flat ((zipped fs told) map (ft => function freed rr ft))
         | Nothing => []
 
--- The pairs of one function that go, each asked one time, from the inside out: a pair is asked for when those inside it are settled, and one
--- around it says nothing of what it holds. No pair of another function is looked at, so a file costs the sum over its functions.
+fn :: lines whole FnRow => [Excerpt]
+      lines whole f =  (fnrow_items f) map (i => LinesOf (item_at i))
+
+-- The pairs of one function that go. Each is asked for in its passage, so it costs a reading of the statement it stands in and not one of the
+-- function; what the passages let go is then asked for in the function, all of it at once, and by halves where that says another thing.
 fn :: function freed Rereading (FnRow, SaidOnce) => [LeftOut]
       function freed rr (f, told) =
-        pairs = flat ((fnrow_items f) filter (i => is of entry (item_at i)) map (i => enclosed in i))
-        pairs fold (acc b => pair tried rr f told acc b) []
+        asked = (passages of f (rrd_known rr)) map (p => passage freed rr f p)
+        freed along (out => said again rr f (lines whole f) out) told (asked filter (bs => bs != [])) []
 
--- The pairs out with one more, when its function says the same without them.
-fn :: pair tried Rereading FnRow SaidOnce [LeftOut] LeftOut => [LeftOut]
-      pair tried rr f told out b =
+-- The pairs a passage lets go, each asked one time, from the inside out: a pair is asked for when those inside it are settled, and one around
+-- it says nothing of what it holds. A passage that does not read by itself judges none, and gives them all to be asked for in the function.
+fn :: passage freed Rereading FnRow Passage => [LeftOut]
+      passage freed _ _ (Passage _ []) =  []
+      passage freed rr f (Passage xs pairs) =  (said again rr f xs []) ->
+        | Some alone => pairs fold (out b => pair tried (less => said again rr f xs less) alone out b) []
+        | Nothing => pairs
+
+-- The pairs out with those some passages let go.
+fn :: freed along ([LeftOut] => Maybe SaidOnce) SaidOnce [[LeftOut]] [LeftOut] => [LeftOut]
+      freed along _ _ [] out =  out
+      freed along again told asked out =
+        less = (flat asked) :: out
+        | (again less) == (Some told) => less
+        | otherwise => freed by halves again told asked out
+
+fn :: freed by halves ([LeftOut] => Maybe SaidOnce) SaidOnce [[LeftOut]] [LeftOut] => [LeftOut]
+      freed by halves again told (pairs:[]) out =  pairs fold (acc b => pair tried again told acc b) out
+      freed by halves again told asked out =
+        half = (list len asked) / 2
+        first = freed along again told (list take asked half) out
+        freed along again told (list drop asked half) first
+
+-- The pairs out with one more, when what is read says the same without them.
+fn :: pair tried ([LeftOut] => Maybe SaidOnce) SaidOnce [LeftOut] LeftOut => [LeftOut]
+      pair tried again told out b =
         less = [b] :: out
-        | (said again rr f less) == (Some told) => less
+        | (again less) == (Some told) => less
         | otherwise => out
 
--- What a function says when it is read again without some pairs, or nothing where it does not read. Its lines are a text of their own, each
--- item at its column, so all its places are of one text.
-fn :: said again Rereading FnRow [LeftOut] => Maybe SaidOnce
-      said again rr f out =  ((rrd_written rr) f out) ->
+-- What a function says when some of its lines are read again without some pairs, or nothing where they do not read. They are a text of
+-- their own, each at its column, so all its places are of one text.
+fn :: said again Rereading FnRow [Excerpt] [LeftOut] => Maybe SaidOnce
+      said again rr f xs out =  ((rrd_written rr) xs out) ->
         | Some text => said of text rr f text
         | Nothing => Nothing
 
 -- A text that has not as many items as the function is another function.
 fn :: said of text Rereading FnRow String => Maybe SaidOnce
-      said of text rr f text =  (clean value (read surface text (entry file) (rrd_marks rr))) ->
+      said of text rr f text =  (clean value (read surface text (rrd_aside rr) (rrd_marks rr))) ->
         | Some s and (list len (sfile_items s)) == (list len (fnrow_items f)) => (rrd_says rr) text (f with fnrow_items = sfile_items s)
         | otherwise => Nothing
 
 fn :: is of entry Span => Bool
       is of entry at =  (file number (span_file at)) == (file number (entry file))
+
+-- ── The passages of a function ──
+-- A function of one signature and its clauses is judged clause by clause, and a clause of several statements statement by statement: what a
+-- statement says is read from its own words and from the names around it, so it is read with those that bind a word of it, each for its names
+-- alone, and with nothing else. Any other function is one passage.
+fn :: passages of FnRow (KeyMap Int String) => [Passage]
+      passages of f marks =  (fnrow_items f) ->
+        | ((SItem at (SSignature _ _ _ (c:cs))):[]) => flat (([c] :: cs) map (x => clause passages (LinesTo at (item_at c)) x marks))
+        | items => [Passage (lines whole f) (flat ((items filter (i => is of entry (item_at i))) map (i => enclosed in i)))]
+
+-- signed: the lines of the signature.
+fn :: clause passages Excerpt SItem (KeyMap Int String) => [Passage]
+      clause passages signed it marks =  (item_is it) ->
+        | SClause head (SExpr _ (SBlock (s:(t:ss)))) =>
+          opened = [signed, LinesTo (item_at it) (sx_at s)]
+          [Passage (opened :: [NoughtAt (sx_at s)]) (enclosing under head)] :: (statement passages opened ([s, t] :: ss) marks)
+        | otherwise => [Passage [signed, LinesOf (item_at it)] (enclosed in it)]
+
+fn :: statement passages [Excerpt] [SExpr] (KeyMap Int String) => [Passage]
+      statement passages opened ss marks =
+        placed = with places ss
+        givers = placed fold (m p => giver noted m p marks) MapEmpty
+        named = (key map pairs givers) fold (m p => words noted m p) MapEmpty
+        ended = (list len ss) - 1
+        (placed map (p => Passage (opened :: (statement lines p ended named givers)) (enclosing under (place item p)))) filter (p => (psg_pairs p) != [])
+
+fn :: giver noted (KeyMap Int NameGiver) (Int, SExpr) (KeyMap Int String) => KeyMap Int NameGiver
+      giver noted m (i, s) marks =  (name giver s marks) ->
+        | Some g => key map put m i g
+        | Nothing => m
+
+-- The first statement that gives each word: the one that makes its name, since those after it write in what it holds.
+fn :: words noted (KeyMap String Int) (Int, NameGiver) => KeyMap String Int
+      words noted m (i, g) =  (ngv_words g) fold (acc w => text map put first acc w i) m
+
+-- What a statement binds names by, where it does.
+fn :: name giver SExpr (KeyMap Int String) => Maybe NameGiver
+      name giver s marks =  (lines served s, statement form s marks) ->
+        | ((l:ls), _) =>
+          ws = words used (([l] :: ls) map (x => spa_value x))
+          Some (NameGiver ws (LinesOf (sx_at s)) (words used [s]) True)
+        | (_, Binds p _ _) => Some (NameGiver (words used [p]) (NamesGiven (sx_at s) (sx_at p)) [] False)
+        | (_, EndsInPipe _ at ps _) => Some (NameGiver (words used (flat (ps map (p => piece items p)))) (PipeGiven (sx_at s) (place from at to (sx_at s))) [] False)
+        | (_, Gives _) => Nothing
+
+fn :: lines served SExpr => [SParLine]
+      lines served s =  (par lines of s, row items s) ->
+        | (Some ls, _) => ls
+        | (_, Some es) => second of pair (split par es)
+        | otherwise => []
+
+fn :: piece items RowPiece => [SExpr]
+      piece items (Run es) =  es
+      piece items (Marked _ _) =  []
+
+-- The lines a statement is read with: those that bind its words, in their order, its own among them, and the value of the block where another
+-- statement gave it.
+fn :: statement lines (Int, SExpr) Int (KeyMap String Int) (KeyMap Int NameGiver) => [Excerpt]
+      statement lines (i, s) ended named givers =
+        seen = (ws => givers of ws i named givers)
+        around = closure from (seen (words used [s])) (n => n) (number order) (_ n => n) (n => seen (asked by givers n))
+        own = (set numbers (numbers set ([i] :: around))) map (n => line standing n i s givers)
+        | i == ended => own
+        | otherwise => own :: [NoughtAt (sx_at s)]
+
+-- The statements that bind some words and whose names reach statement i.
+fn :: givers of [String] Int (KeyMap String Int) (KeyMap Int NameGiver) => [Int]
+      givers of ws i named givers =  (flat (ws map (w => maybe list (text map find named w)))) filter (n => n < i or maybe holds (key map find givers n) (g => ngv_all g))
+
+fn :: asked by (KeyMap Int NameGiver) Int => [String]
+      asked by givers n =  (key map find givers n) ->
+        | Some g => ngv_asks g
+        | Nothing => []
+
+fn :: line standing Int Int SExpr (KeyMap Int NameGiver) => Excerpt
+      line standing n i s givers =  (key map find givers n) ->
+        | Some g and n != i => ngv_short g
+        | otherwise => LinesOf (sx_at s)
 
 -- ── The pairs of an item ──
 -- Each pair in what an item writes of a function, those inside a pair before it.
@@ -70,11 +186,7 @@ fn :: enclosed in SItem => [LeftOut]
       enclosed in it =  (item_is it) ->
         | SSignature _ _ _ nested => flat (nested map (i => enclosed in i))
         | SClause head body => (enclosing under head) :: (enclosing under body)
-        | STypeDecl _ _ _ _ => []
-        | SImport _ _ => []
-        | SExport _ => []
-        | SModule _ => []
-        | SItemError _ => []
+        | STypeDecl _ _ _ _ or SImport _ _ or SExport _ or SModule _ or SItemError _ => []
 
 fn :: enclosing under SExpr => [LeftOut]
       enclosing under e =  built up e (x => kids x) (x under => enclosing at x (flat under))

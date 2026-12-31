@@ -28,11 +28,11 @@ import back.gen.llvm
 import back.gen.wasm32
 import back.gen.webcode
 
--- The object of a program that starts at `m`, by the encoder of a processor: the one place that asks which.
-fn :: machine code Processor Entries Words LinkName => Out Diag Object
-      machine code c t ws m =  c ->
-        | OnX64 => coded program (x64 encoder) t ws m
-        | OnArm64 => coded program (a64 encoder) t ws m
+-- The object of a program that starts at `m`, by the encoder of a processor and as far as its names may be: the one place that asks which.
+fn :: machine code Processor RefReach Entries Words LinkName => Out Diag Object
+      machine code c reach t ws m =  c ->
+        | OnX64 => coded program (x64 encoder reach) t ws m
+        | OnArm64 => coded program (a64 encoder reach) t ws m
 
 -- The data are taken out first, so each function is let go as soon as it is in bytes.
 fn :: coded program (NativeCode T) Entries Words LinkName => Out Diag Object

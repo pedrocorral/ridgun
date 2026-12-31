@@ -66,26 +66,8 @@ fn :: values run => ()
         echo "--- wasm32: values, closures, strings, reals ---"
         assert equals (wasm run "values" (wasm values program)) (wasm values expected)
 
--- A program that opens a socket in a function of its own.
-fn :: wasm net program => String
-      wasm net program =
-        p_dial = "fn :: dial Int => Int\n      dial port =  net connect \"127.0.0.1\" port 1000\n\n"
-        p_main = "fn :: main => ()\n      main =  echo (dial 9)\n"
-        p_dial + p_main
-
--- AC5: `net …` is refused when the program is built for wasm32, and no module is written.
--- The same program builds for the pure x86-64 encoder: the refusal belongs to the target.
-fn :: net refused => ()
-      net refused =
-        echo "--- wasm32: a program that uses net is refused ---"
-        shell exec "mkdir -p target/test_wasm && rm -f target/test_wasm/net.wasm target/test_wasm/net.elf" -> ()
-        write file "target/test_wasm/net.ridgun" (wasm net program) -> was written
-        assert equals (build program (build options) False "target/test_wasm/net.ridgun" "target/test_wasm/net.wasm" "wasm32") 1
-        assert equals ((shell exec "test -e target/test_wasm/net.wasm") != 0) True
-        assert equals (build program (build options) False "target/test_wasm/net.ridgun" "target/test_wasm/net.elf" "x86_64-elf") 0
-
--- Requirement 7: WASI preview 1 has no processes. A program that calls `sys pipe` or
--- `sys call` builds for wasm32, prints what comes before the call, and stops at the call with
+-- Requirement 7: WASI preview 1 has no processes and no sockets. A program that calls `sys pipe`,
+-- `sys call` or a built-in of the network builds for wasm32, prints what comes before the call, and stops at the call with
 -- `runtime error: builtin <its name> not available on this target` and a status that is not 0.
 fn :: wasm stops at String String String => ()
       wasm stops at name call builtin =
@@ -102,11 +84,27 @@ fn :: processes stop => ()
         wasm stops at "pipe" "sys pipe" "sys pipe"
         wasm stops at "syscall" "sys call 39" "sys call"
 
+-- Each of the eleven built-ins of the network.
+fn :: sockets stop => ()
+      sockets stop =
+        echo "--- wasm32: each built-in of net stops the program ---"
+        wasm stops at "connect" "net connect \"127.0.0.1\" 9 1000" "net connect"
+        wasm stops at "listen" "net listen \"127.0.0.1\" 9 1" "net listen"
+        wasm stops at "accept" "net accept 3 10" "net accept"
+        wasm stops at "send" "net send 3 \"x\" 10" "net send"
+        wasm stops at "recvinto" "net recv into 3 (Tensor[U8 * 4]) 0 4 10" "net recv into"
+        wasm stops at "recv" "net recv 3 4 10" "net recv"
+        wasm stops at "shutdown" "net shutdown 3 2" "net shutdown"
+        wasm stops at "option" "net option 3 \"nodelay\" 1" "net option"
+        wasm stops at "port" "net local port 3" "net local port"
+        wasm stops at "peer" "net peer ip 3" "net peer ip"
+        wasm stops at "resolve" "net resolve \"localhost\"" "net resolve"
+
 fn :: main => ()
       main =
         echo "test wasm backend: L to wasm, put into the IR runtime"
         ints run
         values run
-        net refused
         processes stop
+        sockets stop
         echo "test wasm backend: done"

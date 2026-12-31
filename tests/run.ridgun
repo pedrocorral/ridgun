@@ -681,8 +681,8 @@ fn :: run case on backends String [String] String String String String [CaseResu
         -- comes back while the agent still works). A WebAssembly program has one thread, so the
         -- case is not run there.
         -- `-- needs-processes` and `-- needs-network`: the case uses processes, raw system calls,
-        -- users and ids, or sockets. WASI preview 1 has none of them (FR-COMP-026 point 7 and AC4:
-        -- `net …` is refused by the build, the others stop the program when they run; that is
+        -- users and ids, or sockets. WASI preview 1 has none of them (FR-COMP-026 point 7:
+        -- a call of one stops the program when it runs; that is
         -- tested in `src/test/ridgun/test wasm backend.ridgun`), so the case is not run there.
         -- `-- needs-host-system`: the output names the system of the machine (`sys os`, `sys arch`).
         -- `sys os` and `sys arch` answer the target (ADR-0032 rule 4): `Wasi` and `Wasm32` on

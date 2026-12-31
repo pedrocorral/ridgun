@@ -1,0 +1,319 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/cellwise.ridgun
+-- The cells of a function made parameters of the joins whose code needs what they hold (06, *Cells*): the first thing stage 8 does with a body as it was lowered. From the
+-- leaves, what is read of each cell after each point says which joins need it. A cell that few joins need goes into their parameters: what a way to a join wrote is
+-- given to it, beside a mark that says whether it was written where some way did not. A cell that more joins need than its writes pay for stays, and lies in the frame of the function.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: cellwise
+
+import common.map
+import common.keyset
+import common.compose
+import common.extremes
+import front.meaning.declare
+import front.meaning.spelling
+import middle.lower.mir
+import middle.lower.mprogram
+
+-- ── Which joins need which cells ──
+-- What the walk from the leaves finds: the number of the next part of a set; how many joins need each cell; the cells more need than may; what is read from the start of each join on; and what
+-- is wrong.
+type CellNeeds = cnd_next: Int, cnd_joins: KeyMap Int Int, cnd_left: KeyMap Int (), cnd_at: KeyMap Label KeySet, cnd_faults: [CellFault]
+
+fn :: needs of cells CellTable MBody => CellNeeds
+      needs of cells t b =
+        most = times halved (m size b)
+        _, found = needed from t (w => (crw_puts w) * most) b (CellNeeds 0 MapEmpty MapEmpty MapEmpty [])
+        found
+
+-- The cells read from the start of a body on, before they are written again.
+fn :: needed from CellTable (CellRow => Int) MBody CellNeeds => KeySet CellNeeds
+      needed from t most b n =  b ->
+        | Let p _ r rest =>
+          after, af = needed from t most rest n
+          need before t (p, r) after af
+        | Join l _ code rest =>
+          inside, af = needed from t most code n
+          needed from t most rest (join needing t most l inside af)
+        | Jump l _ => needed at n l
+        | Switch _ cases other => ((cases map (c => mcase_body c)) :: (maybe list other)) fold ((s, x) y => arm needing t most y s x) (NoKeys, n)
+        | Ret _ or TailCall _ or Stop _ => (NoKeys, n)
+
+-- What the join a jump goes to needs. Its code stands around the jump and was walked before it; a jump to one that was not is a fault, and never one that needs nothing.
+fn :: needed at CellNeeds Label => KeySet CellNeeds
+      needed at n l =  (found at label (cnd_at n) l) ->
+        | Some s => (s, n)
+        | Nothing => (NoKeys, fault met n (NoNeedsFor l))
+
+fn :: fault met CellNeeds CellFault => CellNeeds
+      fault met n w =  n with cnd_faults = [w] :: (cnd_faults n)
+
+fn :: arm needing CellTable (CellRow => Int) MBody KeySet CellNeeds => KeySet CellNeeds
+      arm needing t most b s n =
+        own, af = needed from t most b n
+        both, next = key set joined (cnd_next af) s own
+        (both, af with cnd_next = next)
+
+-- What is needed before a statement, by what is needed after it, of the cells of the table: nothing of a cell before it is opened or written.
+fn :: need before CellTable (MPlace, MRhs) KeySet CellNeeds => KeySet CellNeeds
+      need before t (p, r) after n =  r ->
+        | CellMade or OnCell CellBeside _ => (cell sought t p) ->
+          | SoughtCell k _ => need changed after n k False
+          | OtherCell => (after, n)
+          | NotCell => (after, fault met n (NotACell p))
+        | OnCell d c => (cell sought t c) ->
+          | SoughtCell k _ => need changed after n k ((deed gives d) == [])
+          | OtherCell => (after, n)
+          | NotCell => (after, fault met n (NotACell c))
+        | otherwise => (after, n)
+
+fn :: need changed KeySet CellNeeds Int Bool => KeySet CellNeeds
+      need changed s n k read =
+        out, next = key known (cnd_next n) s k read
+        (out, n with cnd_next = next)
+
+-- A join needs these cells: each is counted once more, and one that passes what it may is left, here and in the joins around.
+fn :: join needing CellTable (CellRow => Int) Label KeySet CellNeeds => CellNeeds
+      join needing t most l s n =
+        kept, af = (keys listed s []) fold ((o, x) k => cell counted t most o x k) (s, n)
+        af with cnd_at = put at label (cnd_at af) l kept
+
+fn :: cell counted CellTable (CellRow => Int) KeySet CellNeeds Int => KeySet CellNeeds
+      cell counted t most s n k =
+        times = (key map count (cnd_joins n) k) + 1
+        counted = n with cnd_joins = key map put (cnd_joins n) k times
+        (key map find (ctb_rows t) k) ->
+          | Some w and times <= (most w) => (s, counted)
+          | Some _ => need changed s (counted with cnd_left = key map put (cnd_left n) k ()) k False
+          | Nothing => (s, fault met n (NoRowFor k))
+
+-- ── The cells of a program ──
+-- Each function with its cells made parameters of joins, and how many of each stay, for `ridgunc steps` to say (01 A5).
+fn :: cells given on MProgram => MProgram
+      cells given on p =
+        q = each fn p (f => function celled f)
+        framed = flat ((fns of q) map (f => cells staying f))
+        q with mp_copies = ((mp_copies q) with cpm_framed = framed)
+
+fn :: cells staying MFn => [CellsFramed]
+      cells staying f =
+        rows = ctb_rows (cells of (mfn_body f))
+        | rows == MapEmpty => []
+        | otherwise => [CellsFramed (mfn_name f) (key map size rows 0)]
+
+fn :: function celled MFn => MFn
+      function celled f =
+        b = mfn_body f
+        t = cells of b
+        | (ctb_faults t) != [] => cells refused f (ctb_faults t)
+        | (ctb_rows t) == MapEmpty => f
+        | otherwise => cells housed f t (needs of cells t b)
+
+-- The cells of a function each in its home: the parameters of the joins that need it, or the frame.
+fn :: cells housed MFn CellTable CellNeeds => MFn
+      cells housed f t needs =
+        b = mfn_body f
+        left = lines left t needs
+        stays = (k => key map has left k)
+        kept, _, done = framed from (cells among t stays) b (needs with cnd_at = MapEmpty)
+        written = cells written t b
+        onward = cells among t (k => not (stays k))
+        told, lost = joins told onward needs written
+        wrong = (cnd_faults done) :: (cwr_faults written) :: lost
+        | wrong == [] => places apart (f with mfn_body = given on (CellsGiven onward told) kept MapEmpty)
+        | otherwise => cells refused f wrong
+
+-- The cells that stay: where one of a line does, all of them, as one is asked for all.
+fn :: lines left CellTable CellNeeds => KeyMap Int ()
+      lines left t needs =
+        rows = ctb_rows t
+        asked = (key map pairs (cnd_left needs)) map (ku => maybe list (key map find rows (first of pair ku)))
+        firsts = numbers set ((flat asked) map (w => crw_first w))
+        kept = (key map pairs rows) filter (kw => key map has firsts (crw_first (second of pair kw)))
+        numbers set (kept map (kw => first of pair kw))
+
+-- A function some cell of which is not as its rules say: its body says why, which the verifier of M gives as an internal error at the place of its declaration, and no code is made of it.
+fn :: cells refused MFn [CellFault] => MFn
+      cells refused f wrong =
+        name = SymNames (empty rows) AsNumbered
+        f with mfn_body = wrong fold (b w => Let Unread WordUnit (Unlowered (cell fault text name w)) b) (mfn_body f)
+
+-- The table with the rows of the cells of which `asked` holds, and no other.
+fn :: cells among CellTable (Int => Bool) => CellTable
+      cells among t asked =
+        rows = (key map pairs (ctb_rows t)) filter (kw => asked (first of pair kw))
+        t with ctb_rows = rows fold (m kw => key map put m (first of pair kw) (second of pair kw)) MapEmpty
+
+-- ── A cell that stays ──
+-- The cells of the table stay in the frame. The last read of one on a way takes what it holds out of it, and a write nothing reads is none. What a way that reads
+-- a cell no more does with what it holds is said where every holder is counted (middle/opt/counts). With each body, what it needs of the cells.
+fn :: framed from CellTable MBody CellNeeds => MBody KeySet CellNeeds
+      framed from t b n =  b ->
+        | Let p held r rest =>
+          code, after, af = framed from t rest n
+          now, next = need before t (p, r) after af
+          (deed framed t (p, held, r) after code, now, next)
+        | Join l ps code rest =>
+          x, inside, af = framed from t code n
+          y, now, next = framed from t rest (af with cnd_at = put at label (cnd_at af) l inside)
+          (Join l ps x y, now, next)
+        | Switch a cases other =>
+          arms, some, af = cases fold (acc c => arm framed t acc (mcase_body c)) ([], NoKeys, n)
+          last, both, next = (maybe list other) fold (acc x => arm framed t acc x) ([], some, af)
+          (Switch a ((zipped cases (list reverse arms)) map ((c, x) => MCase (mcase_test c) x)) (list at last 0), both, next)
+        | Jump l _ =>
+          now, next = needed at n l
+          (b, now, next)
+        | Ret _ or TailCall _ or Stop _ => (b, NoKeys, n)
+
+fn :: arm framed CellTable ([MBody], KeySet, CellNeeds) MBody => [MBody] KeySet CellNeeds
+      arm framed t (done, some, n) b =
+        code, own, af = framed from t b n
+        both, next = key set joined (cnd_next af) some own
+        ([code] :: done, both, af with cnd_next = next)
+
+fn :: deed framed CellTable (MPlace, MType, MRhs) KeySet MBody => MBody
+      deed framed t (p, held, r) after code =  r ->
+        | OnCell d c => (cell sought t c) ->
+          | SoughtCell k _ and not (key set has after k) => deed ended (p, held) d c code
+          | SoughtCell _ _ or OtherCell or NotCell => Let p held r code
+        | otherwise => Let p held r code
+
+-- A deed done to a cell nothing reads after it.
+fn :: deed ended (MPlace, MType) CellDeed MPlace MBody => MBody
+      deed ended (p, held) d c code =  d ->
+        | CellPut _ => code
+        | CellGot => Let p held (OnCell CellTaken c) code
+        | CellHeld or CellTaken or CellBeside => Let p held (OnCell d c) code
+
+-- ── A cell given on ──
+-- What a way holds of a cell: a value; or, where some way to it wrote the cell and some did not, the mark that says which, the slot, and what fills it. A cell with no
+-- line here is not written on the way.
+type CellNow = Filled MAtom | Perhaps MPlace MPlace MType
+
+-- A cell that a join takes, with whether every way to the join wrote it.
+type CellTold = CellTold Int CellRow Bool
+
+-- The cells to give on, and what each join takes of them. A join with no line is one no way goes to.
+type CellsGiven = cgv_table: CellTable, cgv_told: KeyMap Label [CellTold]
+
+-- What each join a way goes to takes: of the cells its code needs, those some way to it wrote.
+fn :: joins told CellTable CellNeeds CellsWritten => (KeyMap Label [CellTold]) [CellFault]
+      joins told t needs written =
+        (key map pairs (cwr_joins written)) fold ((told, lost) (l, met) => join told t needs (told, lost) l met) (MapEmpty, [])
+
+fn :: join told CellTable CellNeeds (KeyMap Label [CellTold], [CellFault]) Label WrittenOn => (KeyMap Label [CellTold]) [CellFault]
+      join told t needs (told, lost) l met =  (found at label (cnd_at needs) l) ->
+        | Some s => (put at label told l (cells told on t s met), lost)
+        | Nothing => (told, [NoNeedsFor l] :: lost)
+
+-- Those of the set that some way wrote and that are to be given on: a cell with no row here is one that stays.
+fn :: cells told on CellTable KeySet WrittenOn => [CellTold]
+      cells told on t s met =
+        some = (keys listed s []) filter (k => key set has (wrt_some met) k)
+        flat (some map (k => (maybe list (key map find (ctb_rows t) k)) map (w => CellTold k w (key set has (wrt_every met) k))))
+
+-- A body with these cells gone, given what the way to it holds of each. A join no way goes to goes with them.
+fn :: given on CellsGiven MBody (KeyMap Int CellNow) => MBody
+      given on v b now =  b ->
+        | Let p held CellMade rest => cell opening given v (p, held) (given on v rest now)
+        | Let p held (OnCell d c) rest => deed given v (p, held) d c rest now
+        | Let p held r rest => Let p held r (given on v rest now)
+        | Join l ps code rest =>
+          after = given on v rest now
+          (found at label (cgv_told v) l) ->
+            | Some told =>
+              own = flat (told map (c => params told l c))
+              inside = told fold (m c => cell entered (cgv_table v) l m c) MapEmpty
+              Join l (ps :: own) (given on v code inside) after
+            | Nothing => after
+        | Jump l xs => (found at label (cgv_told v) l) ->
+          | Some told => Jump l (xs :: (flat (told map (c => words told now c))))
+          | Nothing => Let Unread WordUnit (Unlowered "a jump goes to a join that no way was found to go to") b
+        | Switch a _ _ => (answer of cell (cgv_table v) a) ->
+          | Some k and key map has (ctb_rows (cgv_table v)) k => choice given v b k now
+          | Some _ or Nothing => m map kids b (x => given on v x now)
+        | Ret _ or TailCall _ or Stop _ => b
+
+fn :: params told Label CellTold => [(MPlace, MType)]
+      params told l (CellTold k w every) =
+        c = crw_place w
+        t = crw_holds w
+        | every => [(WayPlace l c, t)]
+        | (crw_first w) == k => [(WayPlace l (MadeOf LineMark c), WordInt), (WayPlace l c, Slot t)]
+        | otherwise => [(WayPlace l c, Slot t)]
+
+-- The mark that says whether a cell is filled is that of the first of its line.
+fn :: cell entered CellTable Label (KeyMap Int CellNow) CellTold => KeyMap Int CellNow
+      cell entered t l m (CellTold k w every) =
+        c = crw_place w
+        | every => key map put m k (Filled (Var (WayPlace l c)))
+        | otherwise => (key map find (ctb_rows t) (crw_first w)) ->
+          | Some f => key map put m k (Perhaps (WayPlace l (MadeOf LineMark (crw_place f))) (WayPlace l c) (crw_holds w))
+          | Nothing => m
+
+-- What a way gives a join of a cell, by what it holds of it. A join told that every way wrote a cell gets nothing from one that did not: the verifier of M refuses such a jump.
+fn :: words told (KeyMap Int CellNow) CellTold => [MAtom]
+      words told now (CellTold k w every) =  (key map find now k, every) ->
+        | (Some (Filled a), True) => [a]
+        | (Some (Filled a), False) => mark given k w (Num 1) a
+        | (Some (Perhaps m q _), False) => mark given k w (Var m) (Var q)
+        | (Some (Perhaps _ _ _), True) or (Nothing, True) => []
+        | (Nothing, False) => mark given k w (Num 0) NoValue
+
+-- What fills a cell, after the mark where the cell is the one of its line that is asked.
+fn :: mark given Int CellRow MAtom MAtom => [MAtom]
+      mark given k w m a =
+        | (crw_first w) == k => [m, a]
+        | otherwise => [a]
+
+-- The opening of a cell that is given on is gone; that of one that stays is left.
+fn :: cell opening given CellsGiven (MPlace, MType) MBody => MBody
+      cell opening given v (c, held) after =  (cell sought (cgv_table v) c) ->
+        | SoughtCell _ _ => after
+        | OtherCell => Let c held CellMade after
+        | NotCell => Let c held (Unlowered "a cell is opened that the table of its function does not know") after
+
+-- A deed done to a cell that is given on is what the way holds from there on; one done to a cell that stays is left.
+fn :: deed given CellsGiven (MPlace, MType) CellDeed MPlace MBody (KeyMap Int CellNow) => MBody
+      deed given v (p, held) d c rest now =  (cell sought (cgv_table v) c) ->
+        | SoughtCell k _ => d ->
+          | CellPut a => given on v rest (key map put now k (Filled a))
+          | CellGot => Let p held (cell value (key map find now k)) (given on v rest now)
+          | CellHeld or CellBeside => given on v rest now
+          | CellTaken => Let p held (Unlowered "what a cell that is given on holds is taken out of it") (given on v rest now)
+        | OtherCell => Let p held (OnCell d c) (given on v rest now)
+        | NotCell => Let p held (Unlowered "a deed is done to what the function opens as no cell") (given on v rest now)
+
+fn :: cell value (Maybe CellNow) => MRhs
+      cell value now =  now ->
+        | Some (Filled a) => Use a
+        | Some (Perhaps _ _ _) or Nothing => Unlowered "a cell is read where not every way has written it"
+
+-- The choice on whether cell k holds something: gone where the way says it, else made on its mark, and the way that holds it takes the slot, and that of each cell beside it.
+fn :: choice given CellsGiven MBody Int (KeyMap Int CellNow) => MBody
+      choice given v b k now =  (arms held b) ->
+        | Some (held, none) => (key map find now k) ->
+          | Some (Filled _) => given on v held now
+          | Nothing => given on v none now
+          | Some (Perhaps m _ _) =>
+            line = [k] :: (cells beside (cgv_table v) k)
+            slots = flat (line map (j => slot perhaps now j))
+            full = slots fold (t (j, a, _) => key map put t j (Filled (Var (MadeOf TakenBack a)))) now
+            inside = slots fold (x (_, a, t) => Let (MadeOf TakenBack a) t (Taken (Var a)) x) (given on v held full)
+            Switch (Var m) [MCase (OnInt 1) inside] (Some (given on v none (line fold (t j => key map without t j) now)))
+        | Nothing => Let Unread WordUnit (Unlowered "whether a cell is held is asked by a choice of another form") (Stop "no clause matches the value")
+
+-- The slot of a cell that may hold nothing, with its number.
+fn :: slot perhaps (KeyMap Int CellNow) Int => [(Int, MPlace, MType)]
+      slot perhaps now j =  (key map find now j) ->
+        | Some (Perhaps _ a t) => [(j, a, t)]
+        | Some (Filled _) or Nothing => []
+
+-- The way where the cell asked holds something, and the one where it holds nothing, as the lowering writes the choice.
+fn :: arms held MBody => Maybe (MBody, MBody)
+      arms held b =  b ->
+        | Switch _ ((MCase k held):[]) (Some none) and (test answer of k) == (Some True) => Some (held, none)
+        | otherwise => Nothing

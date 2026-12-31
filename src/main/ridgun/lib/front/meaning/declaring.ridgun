@@ -34,7 +34,7 @@ import front.meaning.signing
 type FnRow = fnrow_sym: Int, fnrow_decl: Decl, fnrow_items: [SItem]
 
 -- The trie of the names of each section, made once (`section trie`).
-fn :: section trie put (KeyMap Int Trie) Templates (KeyMap Int [SharedName]) (Int, Scope) => KeyMap Int Trie
+fn :: section trie put (KeyMap Int Trie) Templates (KeyMap Int SharedName) (Int, Scope) => KeyMap Int Trie
       section trie put acc t shared (n, s) =  key map put acc n (section trie t shared s)
 
 -- The variables of the signature of a function, closed: a type written in a clause names those of
@@ -193,4 +193,4 @@ fn :: decl spelled Decl => String
 
 -- A function that could not be read: a body in error, no parameter.
 fn :: unread function Sym Span => NFn Int
-      unread function s at =  number locals (NFn s [] (fresh node at NError) 0 MapEmpty MapEmpty)
+      unread function s at =  number locals (NFn s [] (fresh node at NError) 0 MapEmpty MapEmpty MapEmpty)

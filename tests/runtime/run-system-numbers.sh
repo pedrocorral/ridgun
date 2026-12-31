@@ -37,4 +37,5 @@ checked arm64 '#define __ARCH_WANT_RENAMEAT\n#define __ARCH_WANT_NEW_STAT\n#defi
 cut -d' ' -f1 "$tmp/x86_64.table" > "$tmp/x86_64.names"; cut -d' ' -f1 "$tmp/arm64.table" > "$tmp/arm64.names"
 if diff "$tmp/x86_64.names" "$tmp/arm64.names" > "$tmp/names" && [ -z "$(sort "$tmp/x86_64.names" | uniq -d)" ]; then echo "ok    both processors have the same names, each once"
 else echo "FAIL  the names of x86-64 (<) and of ARM64 (>)"; cat "$tmp/names"; sort "$tmp/x86_64.names" | uniq -d; failed=1; fi
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

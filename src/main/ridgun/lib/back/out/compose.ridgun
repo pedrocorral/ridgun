@@ -9,6 +9,7 @@ import common.compose
 import common.diag
 import common.builtins
 import common.packed
+import common.target
 import back.gen.object
 import back.gen.webcode
 import back.out.relocatable
@@ -17,30 +18,50 @@ import back.out.link
 import back.out.elf
 import back.out.wasm
 
--- The executable of some objects for a processor, in the order given, with what the program reaches of them.
-fn :: linked file Processor [ObjectGiven] => Out Diag Bytes
-      linked file c gs =
+-- What is made by near references and linked, and made again by far ones where the link finds one that does not reach: the last two stages run a second time. A far
+-- reference holds any address, so what does not reach then is of an object made before, and is said.
+fn :: as far as asked RTarget (RTarget => Out Diag (Linked A)) => Out Diag A
+      as far as asked tg made =  (made tg) then (l => farther tg made l)
+
+fn :: farther RTarget (RTarget => Out Diag (Linked A)) (Linked A) => Out Diag A
+      farther tg made l =  l ->
+        | LinkedAs a => plain a
+        | PastReach _ _ => (made (tg with tg_reach = Far)) then (again => reached at last again)
+
+fn :: reached at last (Linked A) => Out Diag A
+      reached at last l =  l ->
+        | LinkedAs a => plain a
+        | PastReach d ds => no value d ds
+
+-- The executable of some objects for a processor, in the order given, with what the program reaches of them, as the row of the build says its references reach.
+fn :: linked file Processor RTarget [ObjectGiven] => Out Diag (Linked Bytes)
+      linked file c tg gs =
         w = executable loading c
-        img = (objects read gs) then (os => image linked w (objects reached (lda_entry w) os))
-        img give (i => file as elf c i)
+        img = (objects read (tg_near_bytes tg) gs) then (os => image linked w (standing of (tg_reach tg) gs) (objects reached (lda_entry w) os))
+        img give (l => image written c l)
+
+fn :: image written Processor (Linked Image) => Linked Bytes
+      image written c l =  l ->
+        | LinkedAs i => LinkedAs (file as elf c i)
+        | PastReach d ds => PastReach d ds
 
 -- The file of an image, one block: the image in its place and what stands around it.
 fn :: file as elf Processor Image => Bytes
       file as elf c img =  (file around c img) -> (fa => around put fa (image bytes img (fia_size fa)))
 
 -- The objects, with what is said of every one that cannot be read.
-fn :: objects read [ObjectGiven] => Out Diag [Object]
-      objects read gs =  gather (gs map (g => given read g))
+fn :: objects read (Maybe Int) [ObjectGiven] => Out Diag [Object]
+      objects read near gs =  gather (gs map (g => given read near g))
 
 -- An object as the link takes it: one made here, or the bytes of one, read; a fault says whose it is.
-fn :: given read ObjectGiven => Out Diag Object
-      given read g =  g ->
-        | ObjectMade o => plain o
-        | ObjectHeld c bs w => (parsed elf object c bs) retold (d => whose fault w d)
+fn :: given read (Maybe Int) ObjectGiven => Out Diag Object
+      given read near g =  g ->
+        | ObjectMade o => plain (near kept near OfBuild o)
+        | ObjectHeld c bs w => ((parsed elf object c bs) retold (d => whose fault w d)) give (o => near kept near (made here w) o)
 
--- The objects as one program in memory, loaded as `w` says.
-fn :: image linked LoadedAs [Object] => Out Diag Image
-      image linked w objs =  (sections placed w (words added objs)) -> (ps => (names placed ps) then (table => image of w ps table))
+-- The objects as one program in memory, loaded as `w` says and standing as `st` does.
+fn :: image linked LoadedAs Standing [Object] => Out Diag (Linked Image)
+      image linked w st objs =  (sections placed w st (words added (objects standing st objs))) -> (ps => (names placed ps) then (table => image of w ps table))
 
 -- The module of a program: that of the runtime, with the program put into it.
 fn :: web module RuntimeRead WebCode => Out Diag Bytes

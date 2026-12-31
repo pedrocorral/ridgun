@@ -1,0 +1,234 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/narrowing.ridgun
+-- A parameter of which a function reads one part is that part (16 R25). A function given a whole value for one part of it keeps the whole alive
+-- to its last read, and its caller cannot let it go before. Here the callers read the part and give it, so `own`, which comes after, lets the
+-- whole go at its last use in the caller.
+-- It is asked of the functions reached only by a call that names them, and of the parts every value of the type has and nothing changes while it
+-- lives: such a read says the same before the call as in the function called. One walk over the components of the graph of calls, callees first:
+-- a function is judged when those it calls take what they will take, so one that only handed the whole on reads one part of it too. Inside a
+-- component it goes on until no parameter becomes a part.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: narrowing
+
+import common.map
+import common.graph
+import common.compose
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.opt.callgraph
+import middle.opt.turnlines
+
+-- The one part a function reads of what it is given at a place: which part, by what shape, and the type it is held as.
+type PartRead = PartRead MPlace PartShape Int MType
+
+-- How far the walk is: the program; what became of the parameters of each function, by their places among them, a table for each time some did, the
+-- first time first; and the functions whose code changed.
+type Narrowed = nrw_program: MProgram, nrw_parts: KeyMap Int [KeyMap Int PartRead], nrw_changed: KeyMap Int ()
+
+-- The program with each such parameter given as its part, and the functions whose code is another.
+-- `fixed` are the functions something else than such a call reaches, and `rows` what each names.
+fn :: narrowed program MProgram (KeyMap Int FnNames) (KeyMap Int ()) => MProgram [Int]
+      narrowed program p rows fixed =
+        parts = components among ((key map pairs rows) map (kr => first of pair kr)) (k => k) (k => calls of row rows k)
+        done = parts fold (w ks => part narrowed fixed w ks) (Narrowed p MapEmpty MapEmpty)
+        (nrw_program done, (key map pairs (nrw_changed done)) map (kc => first of pair kc))
+
+fn :: calls of row (KeyMap Int FnNames) Int => [Int]
+      calls of row rows k =  flat ((maybe list (key map find rows k)) map (row => fnn_calls row))
+
+-- The functions of a component: each with what it gives to those judged already, then judged, until none of their parameters becomes a part. It
+-- ends: each time a parameter is a part of what it was, and the parts of a type a function is written with are finite in number.
+fn :: part narrowed (KeyMap Int ()) Narrowed [Int] => Narrowed
+      part narrowed fixed w ks =
+        given = ks fold (v k => member written v (nrw_parts w) k) w
+        given until done (v => members judged fixed v ks)
+
+fn :: members judged (KeyMap Int ()) Narrowed [Int] => Stepping Narrowed
+      members judged fixed w ks =
+        found = flat (ks map (k => parts found fixed (nrw_program w) k))
+        | found == [] => Ended w
+        | otherwise =>
+          now = found fold (t kr => key map grouped t (first of pair kr) (second of pair kr)) MapEmpty
+          next = ks fold (v k => member written v now k) w
+          Further (next with nrw_parts = found fold (t kr => key map grouped t (first of pair kr) (second of pair kr)) (nrw_parts next))
+
+-- The parameters of function k that become a part each, by their places among them; nothing when there is none, or when something else than a call that names it
+-- reaches the function.
+fn :: parts found (KeyMap Int ()) MProgram Int => [(Int, KeyMap Int PartRead)]
+      parts found fixed p k =
+        | key map has fixed k => []
+        | otherwise =>
+          read = flat ((maybe list (fn at p k)) map (f => parts alone f))
+          (read == []) ->
+            | True => []
+            | False => [(k, read fold (t jr => key map put t (first of pair jr) (second of pair jr)) MapEmpty)]
+
+-- Of a function, each parameter it uses only to read one and the same part, or to give on as that same parameter in a call of itself.
+fn :: parts alone MFn => [(Int, PartRead)]
+      parts alone f =
+        seats = (with places (mfn_params f)) fold (t jp => put at place t (place of param jp) (place index jp)) MapEmpty
+        uses = (m sites (mfn_body f) (b => uses here (mfn_name f) seats b)) fold (t qu => use noted t (first of pair qu) (second of pair qu)) MapEmpty
+        flat ((with places (mfn_params f)) map (jp => (maybe list (found at place uses (place of param jp))) -> part of use (place index jp) _))
+
+fn :: place of param (Int, (MPlace, MType)) => MPlace
+      place of param jp =  first of pair (place item jp)
+
+-- What a function does with a parameter: it reads this part of it, or does something else with it.
+type PlaceUse = ReadsPart PartRead | UsesWhole
+
+fn :: part of use Int [PlaceUse] => [(Int, PartRead)]
+      part of use j ((ReadsPart r):[]) =  [(j, r)]
+      part of use _ _ =  []
+
+fn :: use noted (KeyMap MPlace PlaceUse) MPlace PlaceUse => KeyMap MPlace PlaceUse
+      use noted t q u =  (found at place t q) ->
+        | Some v and v != u => put at place t q UsesWhole
+        | Some _ => t
+        | Nothing => put at place t q u
+
+-- The uses a statement of function m makes of its parameters, whose places among them are given.
+fn :: uses here MName (KeyMap MPlace Int) MBody => [(MPlace, PlaceUse)]
+      uses here m seats b =  b ->
+        | Let _ t (PartOf shape j CannotChange (Var q)) _ and lies always shape => of parameters seats [(q, ReadsPart (PartRead q shape j t))]
+        | Let _ _ (Call cl) _ => uses given m seats cl
+        | TailCall cl => uses given m seats cl
+        | otherwise => wholes used seats (site atoms b)
+
+-- The uses of a call: the parameter j of the function given on as its parameter j is none.
+fn :: uses given MName (KeyMap MPlace Int) MCall => [(MPlace, PlaceUse)]
+      uses given m seats cl =
+        | (cl_callee cl) == (Declared m) =>
+          others = (with places (cl_args cl)) filter (ja => not (stands same seats (place index ja) (place item ja)))
+          wholes used seats (others map (ja => place item ja))
+        | otherwise => wholes used seats ((callee atoms (cl_callee cl)) :: (cl_args cl))
+
+fn :: stands same (KeyMap MPlace Int) Int MAtom => Bool
+      stands same seats j a =  a ->
+        | Var q => (found at place seats q) == (Some j)
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => False
+
+fn :: wholes used (KeyMap MPlace Int) [MAtom] => [(MPlace, PlaceUse)]
+      wholes used seats xs =  of parameters seats (flat (xs map (a => atom places a)) map (q => (q, UsesWhole)))
+
+fn :: atom places MAtom => [MPlace]
+      atom places a =  places members (atom place added places none a)
+
+fn :: of parameters (KeyMap MPlace Int) [(MPlace, PlaceUse)] => [(MPlace, PlaceUse)]
+      of parameters seats us =  us filter (qu => (found at place seats (first of pair qu)) != Nothing)
+
+-- Whether every value a place of the type holds has the parts of this shape: a value of the one constructor of its type, or a tuple. The parts of any other are
+-- there only after a test, or are no part that lies in the value.
+fn :: lies always PartShape => Bool
+      lies always shape =  shape ->
+        | InCtor _ _ EveryValue or InTuple _ => True
+        | InCtor _ _ AfterTest or InLoop _ or InList or InTensor or EveryItem => False
+
+-- ── The code with the parts given ──
+-- Function k with its own parameters as the table of its parts says, and each call of a function of the table given them.
+fn :: member written Narrowed (KeyMap Int [KeyMap Int PartRead]) Int => Narrowed
+      member written w table k =
+        p = nrw_program w
+        (fn at p k) ->
+          | Some f and touched p table k f =>
+            mine = key map group table k
+            g = mine fold (h own => parameters taken h own) f
+            env = GivenParts p table (mfn_name f)
+            body, _ = calls narrowed env (mfn_body g) (free site g)
+            w with nrw_program = body replaced p k (g with mfn_body = body), nrw_changed = key map put (nrw_changed w) k ()
+          | otherwise => w
+
+fn :: touched MProgram (KeyMap Int [KeyMap Int PartRead]) Int MFn => Bool
+      touched p table k f =
+        | key map has table k => True
+        | otherwise => m any (mfn_body f) (b => list any (calls here b) (m => function tabled p table m))
+
+-- Whether a table has the function of a name.
+fn :: function tabled MProgram (KeyMap Int A) MName => Bool
+      function tabled p table m =  (number of p m) ->
+        | Some j => key map has table j
+        | Nothing => False
+
+-- A function with each of these parameters the part, and each read of the part the parameter.
+fn :: parameters taken MFn (KeyMap Int PartRead) => MFn
+      parameters taken f own =
+        params = (with places (mfn_params f)) map (jp => parameter taken own jp)
+        taken = (key map pairs own) fold (t jr => places add t (place read (second of pair jr))) places none
+        f with mfn_params = params, mfn_body = reads moved taken (mfn_body f)
+
+fn :: parameter taken (KeyMap Int PartRead) (Int, (MPlace, MType)) => MPlace MType
+      parameter taken own (j, (q, t)) =  (key map find own j) ->
+        | Some (PartRead _ _ _ part) => (q, part)
+        | Nothing => (q, t)
+
+fn :: place read PartRead => MPlace
+      place read (PartRead q _ _ _) =  q
+
+fn :: reads moved Places MBody => MBody
+      reads moved taken b =  b ->
+        | Let r t (PartOf _ _ _ (Var q)) rest and places has taken q => Let r t (Use (Var q)) (reads moved taken rest)
+        | otherwise => m map kids b (x => reads moved taken x)
+
+-- What the walk of a body reads: the program, the parts each function takes, and the function the body is of.
+type GivenParts = gvp_program: MProgram, gvp_table: KeyMap Int [KeyMap Int PartRead], gvp_name: MName
+
+-- A call with what stands before it, and the number of the next that has reads.
+type PartsGiven = PartsGiven MCall [TurnLine] Int
+
+-- A body with the parts each call gives read before it; `n` numbers the calls, so each read has a place of its own.
+fn :: calls narrowed GivenParts MBody Int => MBody Int
+      calls narrowed env b n =  b ->
+        | Let q t (Call cl) rest => (call given env cl n) ->
+          | PartsGiven given reads k =>
+            after, j = calls narrowed env rest k
+            (lines body reads (Let q t (Call given) after), j)
+        | TailCall cl => (call given env cl n) ->
+          | PartsGiven given reads k => (lines body reads (TailCall given), k)
+        | Let q t r rest =>
+          after, k = calls narrowed env rest n
+          (Let q t r after, k)
+        | Join l ps code rest =>
+          inside, j = calls narrowed env code n
+          after, k = calls narrowed env rest j
+          (Join l ps inside after, k)
+        | Switch a cases other =>
+          arms, j = cases fold (acc c => case read env acc c) ([], n)
+          last, k = other read env other j
+          (Switch a arms last, k)
+        | otherwise => (b, n)
+
+fn :: case read GivenParts ([MCase], Int) MCase => [MCase] Int
+      case read env (cs, n) c =
+        inside, k = calls narrowed env (mcase_body c) n
+        (cs :: [MCase (mcase_test c) inside], k)
+
+fn :: other read GivenParts (Maybe MBody) Int => (Maybe MBody) Int
+      other read env (Some b) n =
+        inside, k = calls narrowed env b n
+        (Some inside, k)
+      other read _ Nothing n =  (Nothing, n)
+
+-- A call given the parts its function takes, one table after the other.
+fn :: call given GivenParts MCall Int => PartsGiven
+      call given env cl n =  (parts asked env (cl_callee cl)) fold (acc table => table given env acc table) (PartsGiven cl [] n)
+
+fn :: parts asked GivenParts MCallee => [KeyMap Int PartRead]
+      parts asked env c =  c ->
+        | Declared m =>
+          number = maybe list (number of (gvp_program env) m)
+          flat (number map (k => key map group (gvp_table env) k))
+        | Entry _ or Through _ _ => []
+
+-- The call with one table more: each operand whose parameter became a part is that part, read before the call, but for the parameter itself given on by
+-- the function to itself, which is the part.
+fn :: table given GivenParts PartsGiven (KeyMap Int PartRead) => PartsGiven
+      table given env (PartsGiven cl reads n) table =
+        own = (cl_callee cl) == (Declared (gvp_name env))
+        done = (with places (cl_args cl)) map (ja => operand given own n (key map find table (place index ja)) (place item ja))
+        PartsGiven (cl with cl_args = done map (ar => first of pair ar)) (reads :: (flat (done map (ar => second of pair ar)))) (n + 1)
+
+fn :: operand given Bool Int (Maybe PartRead) MAtom => MAtom [TurnLine]
+      operand given own n part a =  part ->
+        | Some (PartRead q shape j t) and not (own and a == (Var q)) => (Var (place under n q), [TurnLine (place under n q) t (PartOf shape j CannotChange a)])
+        | otherwise => (a, [])

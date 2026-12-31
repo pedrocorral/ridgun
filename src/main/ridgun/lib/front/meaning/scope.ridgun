@@ -28,14 +28,11 @@ import front.meaning.files
 import front.meaning.declare
 import front.meaning.template
 
--- The tiers of ADR-0031 rule 1, the first first.
-type Tier = TierOwn | TierDirect | TierExported | TierBuiltin
-
 -- The scope of a section: the tier of each module it sees, by the number of the module; the module
 -- each word in front of a name names (several when two of its imports have one word), and how many modules it sees; what each of those modules
 -- reaches, itself and what it offers with `export` to the end (ADR-0031 rule 6). The templates of
 -- the program are one value beside the scopes (`trie for`).
-type Scope = scope_tiers: KeyMap Int Tier, scope_seen: KeyMap Int (), scope_words: KeyMap String [Int], scope_count: Int, scope_reach: KeyMap Int Outlook
+type Scope = scope_tiers: KeyMap Int Tier, scope_words: KeyMap String [Int], scope_count: Int, scope_reach: KeyMap Int Outlook
 
 -- What 3c knows of the program while it makes the scopes: the imports by their place, the number
 -- of each file by its path, the module of each file, the imports of each module, the modules each
@@ -48,9 +45,9 @@ type Known =
   known_offers: KeyMap Int [Sym]
   known_outlooks: KeyMap Int Outlook
 
--- The modules a section or a module sees: the tier of each, the set of them, and how many. A module
+-- The modules a section or a module sees: the tier of each, and how many. A module
 -- keeps the nearest tier it is put with (`outlook put`).
-type Outlook = outlook_tiers: KeyMap Int Tier, outlook_seen: KeyMap Int (), outlook_count: Int
+type Outlook = outlook_tiers: KeyMap Int Tier, outlook_count: Int
 
 -- The modules of the graph of exports by a number from 0 (`components`): the node of each module,
 -- the module of each node, and how many.
@@ -221,12 +218,12 @@ fn :: outlook found (KeyMap Int Outlook) [Outlook] Sym => [Outlook]
 fn :: outlook of Known Sym => Outlook
       outlook of k (Sym m) =  (key map find (known_outlooks k) m) ->
         | Some o => o
-        | Nothing => Outlook (key map put MapEmpty m TierExported) (key map put MapEmpty m ()) 1
+        | Nothing => Outlook (key map put MapEmpty m TierExported) 1
 
 -- Outlooks as one: two at a time, the smaller put in the larger, so a module is put again only into
 -- an outlook at least twice the size of the one it leaves (FR-COMP-047 point 11).
 fn :: outlook union [Outlook] => Outlook
-      outlook union os =  os fold (acc o => outlook join acc o) (Outlook MapEmpty MapEmpty 0)
+      outlook union os =  os fold (acc o => outlook join acc o) (Outlook MapEmpty 0)
 
 fn :: outlook join Outlook Outlook => Outlook
       outlook join a b =
@@ -239,16 +236,10 @@ fn :: outlook into Outlook Outlook => Outlook
 
 -- A module put in an outlook with a tier: it keeps the nearer of the tier it has and this one.
 fn :: outlook put Outlook (Int, Tier) => Outlook
-      outlook put (Outlook tiers seen n) (m, tier) =  (key map find tiers m) ->
-        | Some held and (tier rank held) <= (tier rank tier) => Outlook tiers seen n
-        | Some _ => Outlook (key map put tiers m tier) seen n
-        | Nothing => Outlook (key map put tiers m tier) (key map put seen m ()) (n + 1)
-
-fn :: tier rank Tier => Int
-      tier rank TierOwn =  0
-      tier rank TierDirect =  1
-      tier rank TierExported =  2
-      tier rank TierBuiltin =  3
+      outlook put (Outlook tiers n) (m, tier) =  (key map find tiers m) ->
+        | Some held and (tier rank held) <= (tier rank tier) => Outlook tiers n
+        | Some _ => Outlook (key map put tiers m tier) n
+        | Nothing => Outlook (key map put tiers m tier) (n + 1)
 
 -- The module an export names: the first import of its module with the same words.
 fn :: offered module Rows Known Sym Offered => Named
@@ -299,7 +290,7 @@ fn :: section scope Rows Known (Int, Section) => Out Diag (Int, Scope)
         words = own word put r (section_module sec) (named fold (acc nb => word put r acc nb) MapEmpty)
         said = (list take named (list len (section_brought sec))) fold (acc nb => brought said acc nb) []
         reach = (flat ((key map pairs words) map (p => second of pair p))) fold (acc m => reach put k acc m) MapEmpty
-        faults said (n, Scope (outlook_tiers offering) (outlook_seen offering) words (outlook_count offering) reach)
+        faults said (n, Scope (outlook_tiers offering) words (outlook_count offering) reach)
 
 -- What the module a word names reaches: the module, and the modules it offers to the end.
 fn :: reach put Known (KeyMap Int Outlook) Int => KeyMap Int Outlook
@@ -378,10 +369,7 @@ fn :: row led (KeyMap Int Scope) [Diag] (Maybe Decl) => [Diag]
             | Some w => (name lead (lead dropped [] (decl_words d))) -> led by seen sc acc d w _
             | Nothing => acc
           | Nothing => [ice "scope" (decl_span d) "a row names a section with no scope"] :: acc
-        | IsCtor => acc
-        | IsType => acc
-        | IsField => acc
-        | IsModule => acc
+        | IsCtor or IsType or IsField or IsModule => acc
       row led _ acc Nothing =  acc
 
 -- A name whose first word is that of a module the scope sees, and that has a word after it: the
@@ -420,51 +408,28 @@ fn :: led said Decl String => Diag
 
 -- The trie of the names a section reads: the templates of the program as its scope sees them, but
 -- the names a nearer tier hides, given those several modules declare (`shared by module`, found once
--- for the program). A section reads the shared names of the modules it sees and of no other, so the
--- time of all sections grows with what each sees, not with the modules that declare one name.
-fn :: section trie Templates (KeyMap Int [SharedName]) Scope => Trie
-      section trie t shared s =
-        seen = flat ((key map pairs (scope_tiers s)) map (mt => ranked names shared mt))
-        near = seen fold (acc x => nearest put acc x) MapEmpty
-        seen alike t (TrieSight (scope_seen s) (scope_count s) (AllBut (seen fold (acc x => farther put acc near x) MapEmpty)))
-
--- The symbols of a group a nearer tier of the scope hides: a body sees a name in the first tier that
--- has it (ADR-0031 rule 1), whatever template each tier gives it. A module that declares its own
--- `Timeout Int` calls its own `Timeout` and writes the built-in one `Timeout.Timeout` (ADR-0039
--- rule 7, FR-COMP-045 point 7); a function `ask _ _` of the program is called where the agent form
--- `ask` of the grammar would be read (ADR-0033 point 2). The templates of one tier stay readings of
--- one rank (04, reading one row, point 3).
-type RankedName = rkn_name: SharedName, rkn_rank: Int
-
-fn :: ranked names (KeyMap Int [SharedName]) (Int, Tier) => [RankedName]
-      ranked names shared (m, tier) =  (key map group shared m) map (x => RankedName x (tier rank tier))
-
--- The nearest rank a group has among the modules seen.
-fn :: nearest put (KeyMap Int Int) RankedName => KeyMap Int Int
-      nearest put acc x =  (key map find acc (shn_group (rkn_name x))) ->
-        | Some a and a <= (rkn_rank x) => acc
-        | Some _ => key map put acc (shn_group (rkn_name x)) (rkn_rank x)
-        | Nothing => key map put acc (shn_group (rkn_name x)) (rkn_rank x)
-
-fn :: farther put (KeyMap Int ()) (KeyMap Int Int) RankedName => KeyMap Int ()
-      farther put acc near x =  (key map find near (shn_group (rkn_name x))) ->
-        | Some a and a < (rkn_rank x) => (sym number (shn_sym (rkn_name x))) -> key map put acc _ ()
-        | Some _ => acc
-        | Nothing => acc
+-- for the program). A body sees a name in the first tier that has it (ADR-0031 rule 1), whatever
+-- template each tier gives it. A module that declares its own `Timeout Int` calls its own `Timeout`
+-- and writes the built-in one `Timeout.Timeout` (ADR-0039 rule 7, FR-COMP-045 point 7); a function
+-- `ask _ _` of the program is called where the agent form `ask` of the grammar would be read
+-- (ADR-0033 point 2). The templates of one tier stay readings of one rank (04, reading one row, point 3).
+fn :: section trie Templates (KeyMap Int SharedName) Scope => Trie
+      section trie t shared s =  seen alike t (TrieSight (scope_tiers s) (scope_count s) (NearestOf shared))
 
 -- ── Asking a scope ────────────────────────────────────────────
 
 -- The trie a walk reads: the templates of the program as the scope sees them, every module it sees,
 -- or what the module a word in front of a name names reaches: the module, and what it offers with
 -- `export` to the end (ADR-0031 rule 6; a module of the program named by its path, FR-COMP-012
--- point 3, the module alone). Each name of a type has one template, its words, so
+-- point 3, the module alone). Each with the tiers of the scope it is of: after the word of a module its own names come before those it offers,
+-- whatever the section that writes the word imports. Each name of a type has one template, its words, so
 -- the first tier that has it (`declarations of`) is the whole rule there; a section reads the names
 -- of a body through `section trie`.
 fn :: trie for Templates Scope (Maybe Sym) => Trie
-      trie for t s Nothing =  seen alike t (TrieSight (scope_seen s) (scope_count s) (AllBut MapEmpty))
+      trie for t s Nothing =  seen alike t (TrieSight (scope_tiers s) (scope_count s) AllSeen)
       trie for t s (Some (Sym m)) =  (key map find (scope_reach s) m) ->
-        | Some o => seen alike t (TrieSight (outlook_seen o) (outlook_count o) (AllBut MapEmpty))
-        | Nothing => seen alike t (TrieSight (key map put MapEmpty m ()) 1 (AllBut MapEmpty))
+        | Some o => seen alike t (TrieSight (outlook_tiers o) (outlook_count o) AllSeen)
+        | Nothing => seen alike t (TrieSight (key map put MapEmpty m TierOwn) 1 AllSeen)
 
 -- The type a local alias stands for (FR-COMP-012 point 2): the one its words name in the scope of its section. Nothing when there is none.
 fn :: alias target Rows Scope Decl => Led Sym
@@ -475,14 +440,7 @@ fn :: alias target Rows Scope Decl => Led Sym
             | LedTwice ws => LedTwice ws
             | NotLed => NotLed
           | Nothing => NotLed
-        | WrittenFn => NotLed
-        | WrittenType _ _ _ => NotLed
-        | WrittenParts _ => NotLed
-        | WrittenRecord _ => NotLed
-        | WrittenRow _ => NotLed
-        | WrittenMember _ _ => NotLed
-        | WrittenField _ => NotLed
-        | WrittenModule => NotLed
+        | WrittenFn or WrittenType _ _ _ or WrittenParts _ or WrittenRecord _ or WrittenRow _ or WrittenMember _ _ or WrittenField _ or WrittenModule => NotLed
 
 -- The templates of the types, in the order of the rows, then those of their local aliases: the template
 -- of a type is its name, whole at 3b, and stage 3d reads the names of types by them. Every other row
@@ -517,8 +475,7 @@ fn :: alias name Rows (KeyMap Int Scope) SymKind (Sym => Maybe Sym) (Sym => [Slo
           | LedTo t => (meant t) ->
             | Some aim => name entered aim role (decl_module d) ((decl_words d) :: ((slots aim) filter (w => slot is hole w)))
             | Nothing => []
-          | LedTwice _ => []
-          | NotLed => []
+          | LedTwice _ or NotLed => []
         | otherwise => []
       alias name _ _ _ _ _ Nothing =  []
 
@@ -580,42 +537,16 @@ fn :: misled said Misled Span => Diag
 fn :: told apart by => String
       told apart by =  "import one of them `as` a word of its own"
 
--- The declarations a reading ends on: of the kinds asked, by the tiers of the scope; or, after a type written with a dot, the constructors
--- of that type, of every tier: a constructor written with its type is that one, wherever a nearer tier has a name of the same words
+-- The declarations of a name where a walk of a trie ended: of the kinds the reader takes, of the modules the trie sees, in the first tier that has
+-- one (`nearest declared`): the tiers are those of the scope the trie is of. Several there are one name shared when the language lets them share
+-- it (`shared kind`), else two declarations of one name in one tier: said at the name (ADR-0031 rule 4).
+-- After a type written with a dot, they are the constructors of that type, of every tier: a constructor written with its type is that one, wherever a nearer tier has a name of the same words
 -- (FR-COMP-045 point 7); none is said at its place.
-fn :: looked up Rows Lookup Scope TrieEnd [SymKind] Span => Out Diag Callee
-      looked up r (Lookup t AnyOwner) s e kinds sp =  declarations of r t s e kinds sp
-      looked up r (Lookup t (OwnedBy o w q)) _ e _ sp =  (constructors at t e) ->
+fn :: declarations of Rows Lookup TrieEnd [SymKind] Span => Out Diag Callee
+      declarations of r (Lookup t AnyOwner) e kinds sp =  chosen r (nearest declared t e kinds) sp
+      declarations of r (Lookup t (OwnedBy o w q)) e _ sp =  (constructors at t e) ->
         | [] => faults [misled said (none so named r t o w q) sp] (CallAmong [])
         | ps => chosen r ps sp
-
--- The declarations of a name where a walk of trie t ended: of the kinds the reader takes, of the
--- modules the trie sees, in the first tier that has one.
--- Several there are one name shared when the language lets their kind share it (constructors of
--- several types, fields of several records), else two declarations of one name in one tier: said
--- at the name (ADR-0031 rule 4).
-fn :: declarations of Rows Trie Scope TrieEnd [SymKind] Span => Out Diag Callee
-      declarations of r t s e kinds sp =  chosen r (nearest declared t s e kinds) sp
-
-fn :: nearest declared Trie Scope TrieEnd [SymKind] => [Placed]
-      nearest declared t s e kinds =
-        here = own kind first ((seen ends t e) filter (p => wanted kind kinds (placed_kind p)))
-        first = tier order fold (acc tier => first tier s here tier acc) []
-        tiered or named first here
-
--- Fields are names of their own kind (ADR-0031 rule 5): where the kinds asked hold a function or a
--- constructor of the words, a field of those words is not the name; the field is read by `x.f`.
-fn :: own kind first [Placed] => [Placed]
-      own kind first ps =  (ps filter (p => (placed_kind p) != IsField)) ->
-        | [] => ps
-        | others => others
-
--- The declarations of the first tier that has the name; with the word of a module in front of it,
--- the trie sees that module alone, which may be out of the tiers of the section (FR-COMP-012 point
--- 3): its declarations are those of the module.
-fn :: tiered or named [Placed] [Placed] => [Placed]
-      tiered or named [] here =  here
-      tiered or named first _ =  first
 
 -- What a name written with dots is, said after each fault of one (FR-COMP-032 point 1).
 fn :: dotted said => String
@@ -626,7 +557,7 @@ fn :: dotted said => String
 fn :: type led Templates Scope (Maybe Sym) String => Led Sym
       type led types s m w =
         t = trie for types s m
-        (flat ((maybe list (type end t w)) map (e => nearest declared t s e [IsType]))) ->
+        (flat ((maybe list (type end t w)) map (e => nearest declared t e [IsType]))) ->
           | [] => NotLed
           | p:[] => LedTo (placed_sym p)
           | otherwise => LedTwice [w]
@@ -655,19 +586,6 @@ fn :: none so named Rows Trie (Led [Sym]) String String => Misled
         | LedTwice _ => SeveralTypes w
         | NotLed => NoConstructorOf w q []
 
-fn :: wanted kind [SymKind] SymKind => Bool
-      wanted kind ks k =  list len (ks filter (x => x == k)) > 0
-
-fn :: tier order => [Tier]
-      tier order =  [TierOwn, TierDirect, TierExported, TierBuiltin]
-
-fn :: first tier Scope [Placed] Tier [Placed] => [Placed]
-      first tier s here tier [] =  here filter (p => tier of s (placed_module p) == Some tier)
-      first tier _ _ _ found =  found
-
-fn :: tier of Scope Sym => Maybe Tier
-      tier of s (Sym m) =  key map find (scope_tiers s) m
-
 -- Two declarations of one name in one tier are said with the name and what to write
 -- (ADR-0031 rule 4, in the words of FR-COMP-032 point 4).
 fn :: chosen Rows [Placed] Span => Out Diag Callee
@@ -689,9 +607,12 @@ fn :: alike said Rows [Placed] => String
 fn :: word shared [String] => Bool
       word shared ws =  list any ws (w => (list len (ws filter (x => x == w))) > 1)
 
--- Constructors and fields may share a name; functions and types may not.
+-- Whether several declarations may share a name: constructors and fields, of any modules; and functions of one module, each of other types
+-- (3d, `functions joined`), among which the types choose. No types, and no functions of two modules.
 fn :: shared kind [Placed] => Bool
-      shared kind ps =  list len (ps filter (p => (placed_kind p) == IsFn or (placed_kind p) == IsType or (placed_kind p) == IsModule)) == 0
+      shared kind ps =
+        | list every ps (p => (placed_kind p) == IsFn) => list len (numbers once (ps map (p => sym number (placed_module p)))) == 1
+        | otherwise => not (list any ps (p => (placed_kind p) == IsFn or (placed_kind p) == IsType or (placed_kind p) == IsModule))
 
 -- Where the head of a segment is read: a trie, and what is written before a constructor with a
 -- dot (`Result.Ok`), when something is: the constructors of the type it names, the last first, with that word and the one after it.

@@ -1,0 +1,25 @@
+-- @tests TS-COMP-003
+-- aspect: result, neighbours
+-- case: two `||` lines, one that writes a tensor of Real and one that reads a tensor of `Int`, build: no tensor is of both types, so nothing one does is seen by the other
+-- source: FR-COMP-003 AC2d
+-- expect-output:
+--   6
+--   9.0
+
+fn :: put first Tensor[Real * n] Real => Int
+      put first xs v =
+        xs_(0) = v
+        1
+
+fn :: both Tensor[Real * n] Tensor[Int * n] Real => Int
+      both xs ys v =
+        one + two
+          || put first xs v -> one
+          || ys_(0) -> two
+
+fn :: main => ()
+      main =
+        t = Tensor[Real * 2] with 1.0
+        u = Tensor[Int * 2] with 5
+        echo (both t u 9.0)
+        echo t_(0)

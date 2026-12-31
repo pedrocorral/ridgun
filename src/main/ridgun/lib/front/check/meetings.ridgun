@@ -1,9 +1,9 @@
 -- ============================================================
 -- src/main/ridgun/lib/front/check/meetings.ridgun
--- Whether each `||` line is the same program whatever moment is picked for it (05, the place of each `||` line, the refusals; FR-COMP-003
--- point 3). The code a line serves is walked in the order it runs: what is done before the first use of the line may not change what the
--- line reads, nor read or change what the line changes; and two lines used together, neither of which needs the other, may not meet
--- either. What each of them touches is read from the marks (front/check/reaching). Two things that cannot be told apart are one.
+-- Whether each `||` line touches nothing that can change while the code it serves runs (05, the refusals; FR-COMP-003 point 3). A line is refused
+-- when anything in that code but its own value, before its first use or after it, on a way to a use or on none, changes what the line reads, or
+-- reads or changes what it changes; another line is such a thing. No order is asked: what the code touches is a table made by one walk
+-- (front/check/reaching), and each line is asked with it, less its own. Two things that cannot be told apart are one.
 -- @implements FR-COMP-003
 -- ============================================================
 
@@ -24,13 +24,14 @@ import front.check.placing
 import front.check.reaching
 
 -- ── Things that may be one ──
--- Whether two things may be the same: two parameters may be given one tensor when a tensor of one type may be in both; what a
+-- Whether two things may be the same: two parameters may be given one tensor when some type is of both (`share type`); what a
 -- function given does may be done to anything whose changes have an order. What two lines say to agents has none.
 fn :: may be one TFn Thing Thing => Bool
       may be one f (GivenAt i) (GivenAt j) =  i == j or (one tensor type (param typed f i) (param typed f j))
       may be one _ (LocalSet i) (LocalSet j) =  i == j
       may be one _ (MadeAt i) (MadeAt j) =  i == j
       may be one _ OutsideAll OutsideAll =  True
+      may be one _ OutsideSeen OutsideSeen =  True
       may be one _ AgentsAll AgentsAll =  False
       may be one _ (DoneBy _) y =  has order y
       may be one _ x (DoneBy _) =  has order x
@@ -45,136 +46,60 @@ fn :: param typed TFn Int => Maybe Type
 
 fn :: one tensor type (Maybe Type) (Maybe Type) => Bool
       one tensor type a b =  (a, b) ->
-        | (Some (TTensor _ x _), Some (TTensor _ y _)) => x == y
+        | (Some (TTensor _ x _), Some (TTensor _ y _)) => share type x y
         | otherwise => True
 
--- Where what was done and what a line does have an order that is seen: what one changes that the other reads or changes, by pairs.
-fn :: things met TFn Touch Touch => [(Thing, Thing)]
-      things met f done t =
-        all = (x => things joined (tch_reads x) (tch_writes x))
-        pairs = (xs ys => flat (xs map (x => (ys filter (y => may be one f x y)) map (y => (x, y)))))
-        (pairs (tch_writes done) (all t)) :: (pairs (tch_writes t) (all done))
+-- Whether some type is of both: a variable of the signature stands for any, so `Tensor[A]` and `Tensor[Int]` may be given one tensor. The
+-- sizes are not asked: a size not written is any.
+fn :: share type Type Type => Bool
+      share type x y =  (x, y) ->
+        | (_, _) and (stands for any x or stands for any y) => True
+        | (TCon c xs, TCon d ys) => c == d and list every (zipped xs ys) ((a, b) => share type a b)
+        | (TTuple xs, TTuple ys) => (list len xs) == (list len ys) and list every (zipped xs ys) ((a, b) => share type a b)
+        | (TTensor c a _, TTensor d b _) => c == d and share type a b
+        | (TFun _ _, TFun _ _) => True
+        | otherwise => False
 
--- ── The lines met in the order the code runs ──
--- A line that has no order with what is done before its first use, or with another line; and the things both touch.
-type LineMet = lmt_line: TBind, lmt_other: Maybe TBind, lmt_pairs: [(Thing, Thing)]
+fn :: stands for any Type => Bool
+      stands for any t =  t ->
+        | TVar _ or TMeta _ or TLeftOut or TError => True
+        | TCon _ _ or TFun _ _ or TTuple _ or TTensor _ _ _ => False
 
--- What the walk reads: the function, its lines, and what each line touches.
-type LineWalker = lwk_env: TouchEnv, lwk_lines: LinesRead, lwk_touch: KeyMap Int Touch
+-- ── What a line meets in the code it serves ──
+-- A line that cannot be taken, and the two things: what the code touches, and what the line does, of which one is changed.
+type LineMet = lmt_line: TBind, lmt_done: Thing, lmt_thing: Thing
 
--- What was done since the code a line serves began: by the code itself, and the other lines computed.
-type DoneSince = dns_code: Touch, dns_lines: [Int]
+fn :: line meetings TFn [LineTouched] => [LineMet]
+      line meetings f touched =
+        given = flat ((with places (tfn_params f)) map (jl => [GivenAt (place index jl), DoneBy (place index jl)]))
+        far = [OutsideAll, OutsideSeen, AgentsAll, FromAnywhere] :: given
+        flat (touched map (x => line met f far x))
 
--- Where the walk stands: for each line not used yet, what was done since; and the lines met.
-type LineWay = lwy_since: KeyMap Int DoneSince, lwy_met: [LineMet]
+-- A line against what the code around it does: who changes a thing it touches, and who reads one it changes.
+fn :: line met TFn [Thing] LineTouched => [LineMet]
+      line met f far l =
+        t = ltd_touch l
+        met = (x d => LineMet (ltd_line l) (tcd_thing d) x)
+        reads = (tch_reads t) map (x => ((touched near f far l x) filter (d => (tcd_writes d) > 0)) map (d => met x d))
+        writes = (tch_writes t) map (x => ((touched near f far l x) filter (d => (tcd_reads d) + (tcd_writes d) > 0)) map (d => met x d))
+        flat (reads :: writes)
 
-fn :: line meetings TouchEnv => [LineMet]
-      line meetings env =
-        f = ten_fn env
-        g = lines read (ten_rows env) (ten_facts env) f
-        (key map pairs (lnr_lines g)) ->
-          | [] => []
-          | ls =>
-            touched = ls fold (m kl => key map put m (first of pair kl) ((tbind_value (lno_bind (second of pair kl))) -> line touch env _)) MapEmpty
-            w = LineWalker env g touched
-            roots = [tfn_body f] :: (ls map (kl => tbind_value (lno_bind (second of pair kl))))
-            flat (roots map (e => lwy_met (walked w (LineWay MapEmpty []) e)))
-
--- The code of e in the order it runs, from where the walk stands: a choice goes on from each of its ways.
-fn :: walked LineWalker LineWay TExpr => LineWay
-      walked w y e =  (tx_is e, step at (lnr_rows (lwk_lines w)) e) ->
-        | (TEPar binds rest, _) => walked w (y with lwy_since = binds fold (m b => key map put m (line number b) (DoneSince no touch [])) (lwy_since y)) rest
-        | (TELocal (Local l), _) => done here (line used w y l) (node touch (lwk_env w) e)
-        | (_, OneOfArms es arms) =>
-          begun = done here (es fold (acc x => walked w acc x) y) (node touch (lwk_env w) e)
-          asked, ends = arms fold (acc a => arm walked w acc a) (begun, [])
-          ways joined asked ends
-        | (_, LeftDecides a b) =>
-          left = walked w y a
-          ways joined left [nothing met left, walked w (nothing met left) b]
-        | otherwise => done here ((t kids e) fold (acc x => walked w acc x) y) (node touch (lwk_env w) e)
-
--- An arm from where the arms before it left the walk: its condition, whose end the next arm goes on from, and its result.
-fn :: arm walked LineWalker (LineWay, [LineWay]) TArm => LineWay [LineWay]
-      arm walked w (y, ends) a =
-        asked = (maybe list (tarm_cond a)) fold (acc c => walked w acc c) y
-        (asked, ends :: [walked w (nothing met asked) (tarm_result a)])
-
--- A way of a choice begins with no line met: those met before it are kept once, by the walk that comes to the choice.
-fn :: nothing met LineWay => LineWay
-      nothing met y =  y with lwy_met = []
-
--- After a choice, from the lines met on the way to its arms and what each way ended with: a line is not used yet when some way does not use
--- it, and what was done is what any such way did.
-fn :: ways joined LineWay [LineWay] => LineWay
-      ways joined before ends =  ends ->
-        | [] => before
-        | (_:_) =>
-          since = ends fold (m y => (key map pairs (lwy_since y)) fold (acc kt => since put acc kt) m) MapEmpty
-          LineWay since ((lwy_met before) :: (flat (ends map (y => lwy_met y))))
-
-fn :: since put (KeyMap Int DoneSince) (Int, DoneSince) => KeyMap Int DoneSince
-      since put m (k, d) =  (key map find m k) ->
-        | Some had => key map put m k (DoneSince (touch joined (dns_code had) (dns_code d)) ((dns_lines d) fold (acc j => put once acc j) (dns_lines had)))
-        | Nothing => key map put m k d
-
--- What a node does, noted for each line not used yet.
-fn :: done here LineWay Touch => LineWay
-      done here y t =
-        | (touch size t) == 0 => y
-        | otherwise => y with lwy_since = (key map pairs (lwy_since y)) fold (m kt => since put m (first of pair kt, DoneSince t [])) (lwy_since y)
-
--- The first use of the local of a line: the line and those it needs are done here, those not done before; each is asked with what was
--- done since the code began, and with the others.
-fn :: line used LineWalker LineWay Int => LineWay
-      line used w y l =
-        g = lwk_lines w
-        ks = (key map pairs (lines for locals g [l])) fold (acc kv => acc :: (line waiting y (first of pair kv))) []
-        found = flat (ks map (k => line met w y (ks filter (j => j < k)) k))
-        left = ks fold (m k => key map without m k) (lwy_since y)
-        noted = (key map pairs left) fold (m kt => since put m (first of pair kt, DoneSince no touch ks)) left
-        | ks == [] => y
-        | otherwise => LineWay noted ((lwy_met y) :: found)
-
-fn :: line waiting LineWay Int => [Int]
-      line waiting y k =
-        | key map has (lwy_since y) k => [k]
-        | otherwise => []
-
-fn :: needs line LineWalker Int Int => Bool
-      needs line w k other =  key map has (line closure (lwk_lines w) k) other
-
-fn :: touch of line LineWalker Int => Touch
-      touch of line w k =  (key map find (lwk_touch w) k) ->
-        | Some t => t
-        | Nothing => no touch
-
--- Line k against what was done before it: by the code, and by each other line computed by now or with it (`beside`) that neither needs the other.
-fn :: line met LineWalker LineWay [Int] Int => [LineMet]
-      line met w y beside k =
-        f = ten_fn (lwk_env w)
-        t = touch of line w k
-        since = maybe list (key map find (lwy_since y) k)
-        before = flat (since map (d => things met f (dns_code d) t))
-        others = (flat (since map (d => dns_lines d))) :: beside
-        apart = others filter (j => not (needs line w k j) and not (needs line w j k))
-        (lines met with w k Nothing before) :: (flat (apart map (j => lines met w k j (things met f (touch of line w j) t))))
-
-fn :: lines met LineWalker Int Int [(Thing, Thing)] => [LineMet]
-      lines met w k j pairs =  flat ((bind of line (lwk_lines w) j) map (b => lines met with w k (Some b) pairs))
-
-fn :: lines met with LineWalker Int (Maybe TBind) [(Thing, Thing)] => [LineMet]
-      lines met with _ _ _ [] =  []
-      lines met with w k other pairs =  (bind of line (lwk_lines w) k) map (b => LineMet b other pairs)
+-- What the code around a line does to the things that may be one with x: `far` are those the function is given and those outside it. What a
+-- function given may touch is asked of the things made here by their kind, for no two of a kind differ in it.
+fn :: touched near TFn [Thing] LineTouched Thing => [Touched]
+      touched near f far l x =
+        made = (x) ->
+          | MadeAt _ or LocalSet _ => touched beside l x
+          | FromAnywhere or DoneBy _ => kinds beside l
+          | OutsideAll or OutsideSeen or AgentsAll or GivenAt _ => []
+        others = flat (far map (y => touched beside l y))
+        (made :: others) filter (d => may be one f (tcd_thing d) x)
 
 -- ── What is asked of a function given ──
--- What lines ask of the functions the program gives as parameters: a pair of things of which one is what such a function does.
+-- What a line met asks of the functions the program gives as parameters: one of the two things is what such a function does.
 fn :: demands of LineMet => [Demand]
-      demands of m =  flat ((lmt_pairs m) map (xy => pair demands xy))
-
-fn :: pair demands (Thing, Thing) => [Demand]
-      pair demands xy =  xy ->
-        | (DoneBy i, DoneBy j) => [NoActAt i, NoWriteAt i, NoActAt j, NoWriteAt j]
+      demands of m =  (lmt_done m, lmt_thing m) ->
+        | (DoneBy i, DoneBy j) => [NoActAt i, NoShowAt i, NoWriteAt i, NoActAt j, NoShowAt j, NoWriteAt j]
         | (DoneBy i, y) => [demand on i y]
         | (x, DoneBy j) => [demand on j x]
         | otherwise => []
@@ -182,12 +107,13 @@ fn :: pair demands (Thing, Thing) => [Demand]
 fn :: demand on Int Thing => Demand
       demand on j x =
         | x == OutsideAll => NoActAt j
+        | x == OutsideSeen => NoShowAt j
         | otherwise => NoWriteAt j
 
 -- What a function asks of those it is given: what its own lines ask, and what the functions it hands them to do.
 fn :: function asks TouchEnv => [Demand]
       function asks env =
-        own = flat ((line meetings env) map (m => demands of m))
+        own = flat ((line meetings (ten_fn env) (lines touched env)) map (m => demands of m))
         handed = t sites (tfn_body (ten_fn env)) (e => demands passed env e)
         (own :: handed) fold (acc d => put once acc d) []
 
@@ -196,7 +122,7 @@ fn :: function asks TouchEnv => [Demand]
 fn :: line faults Rows Facts (TFn => String) (TFn => LinePlaces) [TFn] => [Diag]
       line faults r facts holder placed fs =
         judged = fs filter (f => lines judged facts f)
-        flat (judged map (f => (faults of lines (touch env r facts f) (placed f)) map (d => held by (holder f) d)))
+        flat (judged map (f => told in copies r f ((faults of lines (touch env r facts f) (placed f)) map (d => held by (holder f) d))))
 
 -- Whether something may be said of the lines of a function, or of a function it gives.
 fn :: lines judged Facts TFn => Bool
@@ -212,17 +138,22 @@ fn :: faults of lines TouchEnv LinePlaces => [Diag]
       faults of lines env pl =
         f = ten_fn env
         g = lines read (ten_rows env) (ten_facts env) f
-        acting = (all lines g) filter (b => acts alone (line touch env (tbind_value b)))
+        touched = lines touched env
+        sets = (touched filter (x => list any (tch_writes (ltd_touch x)) (y => is local set y))) map (x => ltd_line x)
         told = (bs why => flat (bs map (b => line refused b why)))
         early = flat ((lpl_early pl) map (kl => bind of line g (first of pair kl)))
         given = t sites (tfn_body f) (e => flat ((asked at call env e) map (dax => function said env dax)))
-        orders = (flat ((line meetings env) map (m => met said m))) fold (acc d => put once acc d) []
+        refused = ((line meetings f touched) filter (m => (demands of m) == [])) map (m => lmt_line m)
+        orders = told (once by refused (b => line number b) (k => k)) "something else in the code it serves changes what it reads, or reads or changes what it changes"
         lates = told early "it needs a name that is bound after the first use of its value"
-        sets = told (acting filter (b => changes local env b)) "it sets a `mut` variable"
-        lost = (all lines g) filter (b => not (line placed pl b) and (tch_writes (line touch env (tbind_value b))) != [])
+        muts = told sets "it sets a `mut` variable"
+        spots = (key map pairs (lpl_at pl)) map (kb => (second of pair kb) map (x => line number x))
+        placed = numbers set (flat spots)
+        acting = (touched filter (x => (tch_writes (ltd_touch x)) != [])) map (x => ltd_line x)
+        lost = acting filter (b => not (key map has placed (line number b)))
         never = told lost "it acts, and nothing uses its value, so it would never be done"
         firsts = told (lpl_alone pl) "every path needs its value before anything else is done, so nothing is left to choose"
-        flat [orders, lates, sets, never, firsts, given]
+        flat [orders, lates, muts, never, firsts, given]
 
 -- A fault of a line, said at its value.
 fn :: line refused TBind String => [Diag]
@@ -230,31 +161,20 @@ fn :: line refused TBind String => [Diag]
         what = "this `||` line has no fixed moment, and {why}: write it as a plain line, in its order (`e -> name`; FR-COMP-003)"
         [error at ErrType (tx_at (tbind_value b)) "" what]
 
-fn :: met said LineMet => [Diag]
-      met said m =  ((lmt_pairs m) filter (xy => (pair demands xy) == []), lmt_other m) ->
-        | ([], _) => []
-        | (_, Some _) => line refused (lmt_line m) "another line of its group acts or reads what it changes, and neither needs the value of the other"
-        | (_, Nothing) => line refused (lmt_line m) "something done before its value is first used changes what it reads, or reads or changes what it changes"
-
 -- A function given that does what the lines of the function called may not have done.
 fn :: function said TouchEnv (Demand, TExpr) => [Diag]
       function said env (d, a) =
         writes = tch_writes (hdg_does (holding of env a))
         broken = (d) ->
           | NoActAt _ => list contains writes OutsideAll
+          | NoShowAt _ => list contains writes OutsideSeen
           | NoWriteAt _ => list any writes (x => is tensor thing x and not (is done by x))
         said = "`||` lines with no order call the function given here, and it acts: "
         what = said + "give one that only computes, or write those lines as plain lines (FR-COMP-003)"
         | broken => [error at ErrType (tx_at a) "" what]
         | otherwise => []
 
-fn :: changes local TouchEnv TBind => Bool
-      changes local env b =  (tch_writes (line touch env (tbind_value b))) -> list any _ (x => is local set x)
-
 fn :: is local set Thing => Bool
       is local set x =  x ->
         | LocalSet _ => True
         | otherwise => False
-
-fn :: line placed LinePlaces TBind => Bool
-      line placed pl b =  list any (key map pairs (lpl_at pl)) (kb => list any (second of pair kb) (x => (line number x) == (line number b)))

@@ -1,0 +1,52 @@
+-- @tests TS-COMP-034
+-- aspect: result, speed, targets
+-- case: `map` and `||map` along the rows of a table, of a function that calls an `arch` operation, give for 1, 2, 3, 5 and 9 rows what the round over the rows written by hand gives: the rows of a turn of eight, of four and of two, and those left; the set that holds the variant takes it (four times `aesimc` gives back what it was given), and the set of none has the portable definition opened in its round
+-- source: FR-COMP-047 point 14; design 16 §2, *From the inside out*. The sums are 255 for each byte less the numbers 0, 1, 2 … of the bytes, worked out by hand
+-- not covered here: that the round of the map takes turns of several rows (test optimiser, `rounds closed`); its time (run-arch-speed.sh)
+-- expect-output:
+--   1: 3960 True True
+--   2: 7664 True True
+--   3: 11112 True True
+--   5: 17240 True True
+--   9: 26424 True True
+
+arch :: flip Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+        flip a k =  a_i xor k_i
+        flip a k on x64 =
+          x = cpu aesimc (group as u64 a)
+          y = cpu aesimc x
+          z = cpu aesimc y
+          b = group as u8 (cpu aesimc z)
+          b_i xor k_i
+
+fn :: flip rows Tensor[U8 * n * 16] Tensor[U8 * n * 16] Tensor[U8 * 16] Int Int => Tensor[U8 * n * 16]
+      flip rows out msg k at left =
+        | left <= 0 => out
+        | otherwise =>
+          out_(at,) = flip msg_(at,) k
+          flip rows out msg k (at + 1) (left - 1)
+
+fn :: numbered Tensor[U8 * n * 16] Int Int => Tensor[U8 * n * 16]
+      numbered t at end =
+        | at >= end => t
+        | otherwise =>
+          t_(at / 16, at % 16) = at
+          numbered t (at + 1) end
+
+fn :: total [Int] => Int
+      total xs =  xs fold (acc x => acc + x) 0
+
+fn :: told Tensor[U8 * n * 16] Tensor[U8 * 16] Int => ()
+      told msg k rows =
+        made = Tensor[U8 * 9 * 16]
+        whole = flip rows made msg k 0 rows
+        hand = tensor to list (whole_(0..rows, arg) map (r => r map (x => x)))
+        mapped = tensor to list (msg_(0..rows, arg) map (r => flip r k))
+        threads = tensor to list (msg_(0..rows, arg) ||map (r => flip r k))
+        echo "{rows}: {total hand} {mapped == hand} {threads == hand}"
+
+fn :: main => ()
+      main =
+        msg = numbered (Tensor[U8 * 9 * 16]) 0 144
+        k = Tensor[U8 * 16] with 255
+        [1, 2, 3, 5, 9] map (n => told msg k n) -> ()

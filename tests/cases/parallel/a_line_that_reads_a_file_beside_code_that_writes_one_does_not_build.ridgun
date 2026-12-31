@@ -1,0 +1,12 @@
+-- @tests TS-COMP-003
+-- aspect: errors, neighbours
+-- case: a `||` line that reads a file, in code that writes one: the line would read it before or after
+-- source: FR-COMP-003 point 3, the owner
+-- expect-build-error: plain line
+
+fn :: main => ()
+      main =
+        || read file "kept.txt" -> told
+
+        write file "kept.txt" "x" -> _
+        echo (told + "!")

@@ -26,5 +26,4 @@ fn :: parent folder String => Maybe String
       parent folder path =  (last mark path (str len path)) ->
         | Some at and at > 0 => Some (str slice path 0 at)
         | Some _ and str len path > 1 => Some (str slice path 0 1)
-        | Some _ => Nothing
-        | Nothing => Nothing
+        | Some _ or Nothing => Nothing

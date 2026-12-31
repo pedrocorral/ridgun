@@ -1,0 +1,28 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours
+-- case: a map over a tensor the loop before makes from a row and from a column is one loop with it, which reads no tensor of the sizes it goes over: what it gives has the sizes of the loop
+-- source: FR-COMP-031 point 16; FINDINGS E1158: up to 1.1.70.1 such a program was refused with an internal error
+-- expect-output:
+--   [4, 6, 8]
+--   [2, 5]
+--   21
+--   Tensor(shape=[6], data=[2, 4, 6, 8, 10, 12])
+
+fn :: both Tensor[Int * 2 * 3] Tensor[Int * 6] => Int Tensor[Int * 6]
+      both t u =
+        s = tensor sum t
+        z = u map (x => x * 2)
+        (s, z)
+
+fn :: main => ()
+      main =
+        m = Tensor [[1, 2, 3], [4, 5, 6]]
+        b_j = m_(0, j) + 1
+        c = b map (v => v * 2)
+        echo (tensor to list c)
+        d_i = m_(i, 0) + 1
+        e = d map (v => v)
+        echo (tensor to list e)
+        s, z = both m (Tensor [1, 2, 3, 4, 5, 6])
+        echo s
+        echo z

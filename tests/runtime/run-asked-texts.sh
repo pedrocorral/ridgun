@@ -61,4 +61,5 @@ elif mkdir "$tmp/before" && git archive "$before" src tests > "$tmp/before.tar" 
   echo "beside $v"
   python3 -I "$here/asked_texts.py" "$tmp/before" "$PWD" || failed=1
 else bad "the version before, $v, was not read"; fi
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

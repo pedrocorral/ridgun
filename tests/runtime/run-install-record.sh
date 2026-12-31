@@ -46,7 +46,7 @@ run 1 "FAIL this breaks" > "$tmp/r"; asked 0 "a line a row names is let through 
 { cat "$tmp/one"; echo "$all"; } > "$tmp/list"
 [ "$(sh tests/may-install.sh "$version" "$tmp/new" "$tmp/r" "$tmp/list" "$tmp/known" "$tmp/page" | head -n 1)" = "OPEN     E893, one: FAIL this breaks" ] && ok "the open lines are said first" || bad "the open lines are not said first"
 run 1 "FAIL this breaks" "FAIL that breaks" > "$tmp/r"; asked 1 "a known line lets no other through beside it" "REFUSED  one: FAIL that breaks" "$tmp/r" "$tmp/one" "$tmp/known"
-cut 1 "FAIL this breaks" > "$tmp/r"; asked 1 "a run cut off after a known line refuses" "does not say how many lines it ran" "$tmp/r" "$tmp/one" "$tmp/known"
+cut 1 "FAIL this breaks" > "$tmp/r"; asked 1 "a run cut off after a known line refuses" "did not mark its end" "$tmp/r" "$tmp/one" "$tmp/known"
 run 0 "FAIL that breaks" > "$tmp/r"; asked 1 "a line that fails under a status of 0 refuses" "REFUSED  one: FAIL that breaks" "$tmp/r" "$tmp/one" "$tmp/known"
 run 1 > "$tmp/r"; asked 1 "a check that ends with 1 and says no line refuses" "says no line that fails" "$tmp/r" "$tmp/one" "$tmp/known"
 run 124 "FAIL this breaks" > "$tmp/r"; asked 1 "a check that did not come to its end refuses, whatever it said" "ended with 124" "$tmp/r" "$tmp/one" "$tmp/known"
@@ -62,7 +62,7 @@ echo 'E893 one stops FAIL this breaks$' > "$tmp/k3"; said="E893, one stops at it
 cut 1 "FAIL this breaks" > "$tmp/r"; asked 0 "a check known to stop at its line is let through, and what did not run is said" "$said" "$tmp/r" "$tmp/one" "$tmp/k3"
 cut 1 "FAIL that breaks" > "$tmp/r"; asked 1 "one that stops at another line refuses" "REFUSED  one: FAIL that breaks" "$tmp/r" "$tmp/one" "$tmp/k3"
 cut 1 "FAIL that breaks" "FAIL this breaks" > "$tmp/r"; asked 1 "one that fails in another line before it stops refuses" "REFUSED  one: FAIL that breaks" "$tmp/r" "$tmp/one" "$tmp/k3"
-cut 1 "FAIL this breaks" "FAIL that breaks" > "$tmp/r"; asked 1 "one that goes on after it refuses" "does not say how many lines it ran" "$tmp/r" "$tmp/one" "$tmp/k3"
+cut 1 "FAIL this breaks" "FAIL that breaks" > "$tmp/r"; asked 1 "one that goes on after it refuses" "did not mark its end" "$tmp/r" "$tmp/one" "$tmp/k3"
 cut 124 "FAIL this breaks" > "$tmp/r"; asked 1 "one whose time ran out refuses, whatever its line" "ended with 124" "$tmp/r" "$tmp/one" "$tmp/k3"
 echo 'E893 one stops FAIL this' > "$tmp/k2"; asked 1 "its known line says how it ends too" "does not say how the line ends" "$tmp/r" "$tmp/one" "$tmp/k2"
 [ "$(echo tests/runtime/run-cases-alone.sh | sh tests/before-install.sh | sed -n 's/^groups//p' | tr ' ' '\n' | grep -cx cases-alone)" -eq 1 ] && ok "the script of a group asks for its group" || bad "the script of a group does not ask for its group"
@@ -93,17 +93,26 @@ listed 'none tests/none-of.txt ^E[0-9]+ K5 '; asked 0 "a list that holds none of
 listed 'none tests/nowhere.txt .'; asked 1 "a list that is not there refuses" "there is no tests/nowhere.txt" "$tmp/r" "$tmp/l" "$none"
 listed 'none tests/none-of.txt'; asked 1 "a line that says no text refuses" "names no list or no text" "$tmp/r" "$tmp/l" "$none"
 echo "# nothing" > "$tmp/no"; asked 1 "a list that asks for no check refuses" "no check is asked for" "$tmp/r" "$tmp/no" "$none"
-# What a check writes down.
-wrote() { sh tests/checked.sh "$tmp/log" "$2" "$tmp/new" sh -c "$3" > "$tmp/out" 2>&1; r=$?; [ "$r" -eq "$1" ] && grep -q "^check $new $2 $1 " "$tmp/log" || { bad "$2: status $r, not $1, or its line is not in the record: $(cat "$tmp/log")"; return 1; }; }
+# What a check writes down. A check marks its end by one line, and what it said is counted by who reads it: a run that ends without the mark did not come to its end (FINDINGS E1264).
+marks='echo "${0##*/}" > "$RIDGUN_ENDED"'
+wrote() { printf '%s\n' "$3" > "$tmp/check.sh"; sh tests/checked.sh "$tmp/log" "$2" "$tmp/new" sh "$tmp/check.sh" > "$tmp/out" 2>&1; r=$?; [ "$r" -eq "$1" ] && grep -q "^check $new $2 $1 " "$tmp/log" || { bad "$2: status $r, not $1, or its line is not in the record: $(cat "$tmp/log")"; return 1; }; }
 wrote 3 breaks 'echo "ok one"; echo "FAIL two"; echo "  [FAIL] three"; echo "all FAIL lines: 2"; exit 3' && { [ "$(grep -c "^fails $new breaks " "$tmp/log")" -eq 2 ] && ok "the status of a check is kept, with each line that fails" || bad "the lines that fail: $(cat "$tmp/log")"; }
 [ "$(grep -c "" "$tmp/log.logs/breaks.txt")" -eq 4 ] && grep -q "all FAIL lines: 2" "$tmp/out" && ok "its whole output is kept and goes on" || bad "its output: $(cat "$tmp/out")"
-wrote 1 ends 'echo "ok one"; echo "FAIL two"; echo "ended: 2 lines, 1 fail"; exit 1' && { grep -qx "ended $new ends 2 1" "$tmp/log" && ok "a check that says how many lines it ran came to its end" || bad "its last line is not in the record: $(cat "$tmp/log")"; }
-wrote 1 miscounts 'echo "ok one"; echo "FAIL two"; echo "FAIL three"; echo "ended: 2 lines, 1 fail"; exit 1' && { grep -q "^ended $new miscounts " "$tmp/log" && bad "a last line whose counts are not those of its lines is taken" || ok "a last line whose counts are not those of its lines is not taken"; }
-wrote 1 stops 'echo "FAIL two"; exit 1; echo "ended: 1 lines, 1 fail"' && { grep -q "^ended $new stops " "$tmp/log" && bad "a check cut off is taken for one that ended" || ok "a check cut off before its last line has none"; }
-wrote 0 holds 'echo "ok one"' && { grep -q "^fails $new holds " "$tmp/log" && bad "a check that holds has a line that fails" || ok "a check that holds has no line that fails"; }
+# ended YES|NO NAME WHAT: whether the record says that the check came to its end
+ended() { if grep -q "^ended $new $2 " "$tmp/log"; then in=YES; else in=NO; fi; [ "$in" = "$1" ] && ok "$3" || bad "$3: $(cat "$tmp/log")"; }
+wrote 1 ends "echo 'ok one'; echo 'FAIL two'; $marks; exit 1" && { grep -qx "ended $new ends 2 1" "$tmp/log" && ok "a red check that marked its end came to it, with its lines counted" || bad "its lines are not counted in the record: $(cat "$tmp/log")"; }
+wrote 0 holds "echo 'ok one'; $marks" && { grep -q "^fails $new holds " "$tmp/log" && bad "a check that holds has a line that fails" || ended YES holds "a green one has no line that fails, and came to its end"; }
+wrote 1 stops "echo 'FAIL two'; exit 1; $marks" && ended NO stops "a check that stops at a line that fails did not"
+wrote 95 leaves "echo 'ok one'; exit 0; $marks" && ended NO leaves "one that leaves with 0 in the middle fails" && grep -q "^fails $new leaves FAIL  leaves: it ended with 0 and did not come to its end$" "$tmp/log" || bad "one that leaves with 0 in the middle is not said"
+wrote 143 killed "echo 'ok one'; kill -TERM \$\$; $marks" && ended NO killed "one stopped by a signal did not come to its end"
+printf '%s\n' "echo 'ok one'; sleep 30; $marks" > "$tmp/check.sh"; sh tests/checked.sh "$tmp/log" late "$tmp/new" timeout 1 sh "$tmp/check.sh" > /dev/null 2>&1; r=$?
+[ "$r" -eq 124 ] && ended NO late "one cut off by its time did not" || bad "one cut off by its time: status $r"
+wrote 1 says "echo 'FAIL two'; $marks" && ended YES says "one that says a line that fails is red, whatever status it gives"
+printf '%s\n' "$marks" > "$tmp/inner.sh"; wrote 95 lends "sh '$tmp/inner.sh'; exit 0" && ended NO lends "the mark of a script it runs is not its own"
+wrote 0 again "echo 'ok one'; $marks" && wrote 95 again "exit 0" && [ "$(grep -c "^ended $new again " "$tmp/log")" -eq 1 ] && ok "nor is that of the run before it" || bad "the mark of an earlier run is taken: $(cat "$tmp/log")"
 # The name of a group stands for the whole of it (FINDINGS E1094): a small group beside a copy of the script that writes the record.
 mkdir -p "$tmp/tree/tests/runtime" "$tmp/tree/tests/editors" && cp tests/checked.sh "$tmp/tree/tests/"
-printf '#!/bin/sh\n# @part PIECE\necho "ok    one"\n' > "$tmp/tree/tests/runtime/run-small.sh"; cp "$tmp/tree/tests/runtime/run-small.sh" "$tmp/tree/tests/editors/run-editors.sh"
+printf '#!/bin/sh\n# @part PIECE\necho "ok    one"\n%s\n' "$marks" > "$tmp/tree/tests/runtime/run-small.sh"; cp "$tmp/tree/tests/runtime/run-small.sh" "$tmp/tree/tests/editors/run-editors.sh"
 # named STATUS WHAT NAME COMMAND...: the check of that name ends so, and is in the record only when it ended with 0
 named() {
   want=$1; what=$2; name=$3; shift 3; rm -f "$tmp/part"
@@ -133,6 +142,7 @@ beside=$(sed -n "$((n + 1))p" beside); ends=$(sed -n "$((n + 1))p" ends)
 /bin/sleep 1.1
 awk -v t="$(getconf CLK_TCK)" -v b="${beside:-0}" '{print $1, $2 + int(3 * b * t / 100), 0, 0, 0, 0, 0, 0, 0}' stat > stat.new && mv stat.new stat
 [ "${ends:-0}" -eq 0 ] && echo "ok    run $((n + 1))" || echo "FAIL  run $((n + 1))"
+echo "${0##*/}" > "$RIDGUN_ENDED"
 exit "${ends:-0}"
 G
 sed -i '1a # @clocked' "$clocks/tests/runtime/run-timed.sh"  # not in the text above: the script would say it of itself
@@ -182,5 +192,24 @@ left 1 "a commit that is not of the design refuses" "is no commit of the design"
 left 1 "a commit of the design that names another row refuses" "does not name the row" "$said" "E6 design $design: later" "E7 design $design: later" "E8 owner 2026-01-02: later"
 left 1 "a line for a row that is closed refuses" "E9 is not open" "$said" "E6 owner 2026-01-02: later" "E7 design $design: later" "E8 owner 2026-01-02: later" "E9 owner 2026-01-02: later"
 left 1 "a line in no form refuses" "a line that lets no row by" "$said" "E6: later" "E7 design $design: later" "E8 owner 2026-01-02: later"
+# A text laid over the head brings back nothing a commit took away (tests/gone-back.py, FINDINGS E1201).
+h=$tmp/history; mkdir -p "$h/tests" "$tmp/text/tests"; git init -q "$h"
+kept() { git -C "$h" add -A && git -C "$h" -c user.name=a -c user.email=a@b commit -q -m "$1"; }
+echo first > "$h/tests/changed"; echo gone > "$h/tests/deleted"; echo one > "$h/tests/same"; kept one
+echo second > "$h/tests/changed"; rm "$h/tests/deleted"; kept two
+back() {  # STATUS WHAT TEXT [LINE OF WHAT IS MEANT]
+  printf '%s\n' "${4:-}" > "$tmp/meant"; out=$(python3 -I tests/gone-back.py "$h" "$tmp/text" "$tmp/meant" 2>&1); r=$?
+  if [ "$r" -eq "$1" ] && printf '%s\n' "$out" | grep -qF -- "$3"; then ok "$2"; else bad "$2: status $r, not $1, or no '$3' in: $out"; fi
+}
+echo third > "$tmp/text/tests/changed"; echo one > "$tmp/text/tests/same"; echo new > "$tmp/text/tests/added"
+back 0 "a text that goes on from the head is let through" "none undoes a commit unsaid"
+echo first > "$tmp/text/tests/changed"
+back 1 "a file with the bytes it had before a commit changed it refuses" "BACK tests/changed: it has the bytes it had"
+back 0 "one that is said to go back, and why, is let through" "meant tests/changed: the change was wrong" "tests/changed the change was wrong"
+echo third > "$tmp/text/tests/changed"; echo other > "$tmp/text/tests/deleted"
+back 1 "a file a commit deleted refuses, whatever it holds" "BACK tests/deleted: a commit deleted it"
+rm "$tmp/text/tests/deleted"
+back 1 "a line for a file that does not go back refuses" "tests/changed: it is said to go back and does not" "tests/changed the change was wrong"
 [ "$failed" -eq 0 ] && echo "an install is of the bytes that were checked"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

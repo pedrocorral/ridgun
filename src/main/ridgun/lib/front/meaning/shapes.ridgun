@@ -162,7 +162,7 @@ fn :: is rest Fill => Bool
 -- A name written whole: with no operand, the value of its call; with operands open, the function
 -- as a value (ASSUMPTIONS A87).
 fn :: named value TrieEnd Int Trie Span Env => Out Saying (NExpr Given)
-      named value e k t at env =  stage said (declarations of (env_rows env) t (env_scope env) e [IsFn, IsCtor, IsField] at) then (c => whole of at c k env)
+      named value e k t at env =  stage said (declarations of (env_rows env) (Lookup t AnyOwner) e [IsFn, IsCtor, IsField] at) then (c => whole of at c k env)
 
 -- A name written whole; the constructor of a tensor so written has no list of values, and is said.
 fn :: whole of Span Callee Int Env => Out Saying (NExpr Given)

@@ -13,14 +13,13 @@ module :: diag
 import common.map
 import common.id
 import common.span
+import common.compose
 
--- The kind of an error of the program: of its writing, of what a name may see, of its types.
--- The kinds of an error of the program. `ErrSize`: it asks more than its target has.
+-- The kind of an error of the program: of its writing, of what a name may see, of its types; `ErrSize`: it asks more than its target has.
 type ErrKind = ErrSyntax | ErrVisibility | ErrType | ErrSize
 
 -- Every diagnostic stops the build: no stage gives a warning. `Internal`: an internal error of the stage
--- named. `Breaks`: the source breaks a rule the compiler
--- keeps for its own code (01 §9, read by `ridgunc lint`); `diag_code` names the rule.
+-- named. `Breaks`: the source breaks a rule the compiler keeps for its own code (01 §9, read by `ridgunc lint`); `diag_code` names the rule.
 -- `ByTool`: a tool outside the compiler, named, was not found, failed, or gave what cannot be taken.
 type Severity = Error ErrKind | Breaks | Internal String | ByTool String
 
@@ -50,6 +49,19 @@ fn :: held by String Diag => Diag
       held by h x =
         | (diag_holder x) == "" and (diag_severity x) == Error ErrType => x with diag_holder = h
         | otherwise => x
+
+-- What was said, each thing of one place and one text once, where it was first: what rests on no type is found again in each copy of a function.
+fn :: said once (Out Diag A) => Out Diag A
+      said once o =  said whole o (ds => each once ds)
+
+fn :: each once [Diag] => [Diag]
+      each once ds =  ordered once (spoken order) ds (d => (diag_span d, diag_text d)) (k => k)
+
+fn :: spoken order (Span, String) (Span, String) => Int
+      spoken order (a, x) (b, y) =
+        ends = pair order (span_from a, span_to a) (span_from b, span_to b)
+        files = number order (file number (span_file a)) (file number (span_file b))
+        parts order [files, ends, (text order x y)]
 
 -- A rule of 01 §9 that the source breaks, at its place.
 fn :: breaks at String Span String => Diag

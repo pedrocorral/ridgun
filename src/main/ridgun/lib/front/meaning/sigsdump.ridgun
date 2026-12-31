@@ -16,7 +16,6 @@ import common.map
 import front.meaning.symbols
 import front.meaning.types
 import front.meaning.declare
-import front.meaning.rowsdump
 import front.meaning.spelling
 import front.meaning.signing
 

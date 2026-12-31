@@ -19,14 +19,15 @@ import middle.lower.mir
 import middle.lower.holding
 
 -- What the lowering of a function is told besides its tree: for each node that makes an agent, whether its step may wait (stage 6); the
--- files whose places a call may have to say, each as a diagnostic names it (`sources told`); the place of each `||` line (stage 6); and the
--- steps of each line whose work is known (`line steps`).
-type FnTold = told_waits: KeyMap Int Bool, told_sources: KeyMap Int SourceText, told_lines: LinePlaces, told_steps: KeyMap Int Int
+-- files whose places a call may have to say, each as a diagnostic names it (`sources told`); the place of each `||` line (stage 6); the
+-- steps of each line whose work is known (`line steps`); and the locals the ways of some choice leave different, each of which has a cell (`names differing`).
+type FnTold = told_waits: KeyMap Int Bool, told_sources: KeyMap Int SourceText, told_lines: LinePlaces, told_steps: KeyMap Int Int, told_cells: KeyMap Int ()
 
 -- What the lowering of a function reads: the rows, the signatures, the constructors of each type
 -- (the catalog cover reads), the constructor and the fields in order of each record type, how
 -- values are held, the function, the name of the unit being lowered, the atom that holds each
--- local where the code stands, the `||` lines computed on the way to it, by their numbers, and the path that leads to it (`pathed`).
+-- local where the code stands, the `||` lines computed on every way to it, by their numbers, and the path that leads to it (`pathed`).
+-- A local whose cell is open there (06, *Cells*) has no atom that holds it on every way: what it holds is read from the cell, and is known as an atom (`le_seen`) from there to the next join.
 type LEnv =
   le_rows: Rows
   le_signed: Signed
@@ -37,6 +38,8 @@ type LEnv =
   le_fn: TFn
   le_unit: MName
   le_held: KeyMap Int MAtom
+  le_open: KeyMap Int ()
+  le_seen: KeyMap Int MAtom
   le_known: KeyMap Int ()
   le_path: CodePath
   le_back: Crossing
@@ -48,8 +51,11 @@ type LEnv =
 -- signature of the function, so its operations and every call of it read one fact.
 type Crossing = AsLanes MElem Int | AsJoined MElem [Int] | AsHeld
 
+-- What a local holds from here on: on every way, or, where it has a cell, until the next join.
 fn :: set held LEnv Local MAtom => LEnv
-      set held env (Local l) a =  env with le_held = key map put (le_held env) l a
+      set held env (Local l) a =
+        | key map has (le_open env) l => env with le_seen = key map put (le_seen env) l a
+        | otherwise => env with le_held = key map put (le_held env) l a
 
 fn :: place held as LEnv MPlace => MType
       place held as env p =  local held (le_words env) (le_fn env) p

@@ -33,36 +33,97 @@ import front.check.wording
 import front.check.givens
 import front.check.deeds
 import front.check.offering
+import front.check.copying
+import common.graph
+import common.id
+import common.span
 import front.meaning.files
 import front.meaning.reached
 import front.meaning.spelling
 import front.meaning.signing
 
--- The typed core of every function, with what each said.
-fn :: type program Rows Signed [NFn Int] => Out Diag [TFn]
+-- What typing a function reads beside it: what is known of the program, how its names are written, what T asks of the rows, and which calls
+-- are contractions.
+type Typing = tyg_known: Known, tyg_names: SymNames, tyg_asked: RowsAsked, tyg_contracts: (Callee => Bool)
+
+-- The typed core of every function, with what each said, the copies by type made; and the rows and the signatures with theirs.
+fn :: type program Rows Signed [NFn Int] => Out Diag TypedLine
       type program r sd fs =
         read = bodies read fs
         ops = operators typed r sd
-        asked = (kn => RowsAsked (s => unread sym r read s) (kn_string kn) (s => scalar of r s) ops)
-        one = (kn f => checked in kn (SymNames r AsTemplate) (asked kn) (c => contraction called r c) f)
-        (known of r sd) then (kn => fs each (f => one kn f) -> gather)
+        asked = (kn => RowsAsked (s => unread sym r read s) (kn_string kn) (s => scalar of r s) ops MapEmpty)
+        (known of r sd) then (kn => functions typed (Typing kn (SymNames r AsTemplate) (asked kn) (c => contraction called r c)) fs)
 
--- What typing a function says is said in that function: a type error names it (ADR-0035 point 5).
-fn :: checked in Known SymNames RowsAsked (Callee => Bool) (NFn Int) => Out Diag TFn
-      checked in kn name asked contracts f =
-        holder = written holder (name with names_way = AsWords) (nfn_sym f)
-        (type function kn name asked contracts f) retold (d => held by holder d)
+fn :: functions typed Typing [NFn Int] => Out Diag TypedLine
+      functions typed ty fs =  (fs each (f => first typing ty f) -> gather) then (ts => copies typed ty fs ts)
 
-fn :: type function Known SymNames RowsAsked (Callee => Bool) (NFn Int) => Out Diag TFn
-      type function kn name asked contracts f =
+-- A function typed for any type of its variables. What a call that waits for the copies leaves untold is not said here: each copy tells it.
+fn :: first typing Typing (NFn Int) => Out Diag TypedOnce
+      first typing ty f =
+        s = function solved ty f
+        waits = copies awaited s
+        (function typed ty f (nfn_sym f) waits (s -> aside forgiven -> leftover (tyg_known ty))) give (t => TypedOnce t waits)
+
+-- The solution of a function, up to its last steps.
+fn :: function solved Typing (NFn Int) => Solve
+      function solved ty f =
+        kn = tyg_known ty
         nodes = n hand down (nfn_body f) (sig result kn f) (n w => kid wants kn n w)
-        al = read algebras contracts (_ => Nothing) (nfn_body f)
+        al = read algebras (tyg_contracts ty) (_ => Nothing) (nfn_body f)
         lr = letter reads kn (nfn_body f)
         cs = (signature equations kn f) :: (nodes each (nw => node equations kn al lr nw) -> flat) :: (mutable equations (nodes map (nw => first of pair nw)))
         agents = (kn_makers kn) map (mk => mk_type mk)
-        begun = fresh solve agents (kn_notes kn) (fn sites kn f) (Namer name (signed letters kn f) MetaBlank)
-        s = solved kn cs (same name equations (nodes map (nw => first of pair nw))) begun
-        t written s asked (read algebras contracts (k => algebra meant s k) (nfn_body f)) f (signature in error (kn_signed kn) (nfn_sym f))
+        begun = fresh solve agents (kn_notes kn) (fn sites kn f) (Namer (tyg_names ty) (signed letters kn f) MetaBlank) (variables signed kn f)
+        solved kn cs (same name equations (nodes map (nw => first of pair nw))) begun
+
+-- T of a function under a symbol, its own or that of a copy, from its solution. `untold`: something of it is not known, and is not said here.
+-- What typing a function says is said in that function: a type error names it (ADR-0035 point 5).
+fn :: function typed Typing (NFn Int) Sym Bool Solve => Out Diag TFn
+      function typed ty f s untold sv =
+        al = read algebras (tyg_contracts ty) (k => algebra meant sv k) (nfn_body f)
+        broken = said elsewhere (kn_signed (tyg_known ty)) (nfn_sym f) untold
+        words = SymNames (names_rows (tyg_names ty)) AsWords
+        (t written sv (tyg_asked ty) al (f with nfn_sym = s) broken) retold (d => told of copy words s (held by (written holder words s) d))
+
+-- ── The copies by type (05) ──
+-- The functions that ask copies and the copies, each reached once from the functions that ask and are none, then what is said, once. A program
+-- with no call that waits has none, and nothing is done for it. The solution up to the last steps is found once more for each function
+-- concerned, and serves all its copies: kept from the first typing, those of every function of the program would stand at one time.
+fn :: copies typed Typing [NFn Int] [TypedOnce] => Out Diag TypedLine
+      copies typed ty fs ts =
+        r = names_rows (tyg_names ty)
+        sd = kn_signed (tyg_known ty)
+        (copies begun r sd fs ts) ->
+          | Some cb =>
+            cp = cpb_copied cb
+            begun = (cpb_open cb) fold (m f => key map put m (sym number (nfn_sym f)) (f, function solved ty f)) MapEmpty
+            one = (_ s st => copy typed ty (cpd_need cp) begun st s)
+            made = closure learnt ((cpb_asking cb) map (f => nfn_sym f)) (s => sym number s) (number order) one (m => cym_asks m) (cpb_state cb)
+            said once (made give (l => line copied ts cp l))
+          | Nothing => plain (line uncopied r sd ts)
+
+-- One of them: its solution begun for its types, the copies its calls ask given their rows, then T, whose calls name those copies. A copy was read when the function it is of was.
+fn :: copy typed Typing (KeyMap Int ()) (KeyMap Int (NFn Int, Solve)) Copying Sym => Out Diag (Learnt CopyMade Copying)
+      copy typed ty need begun st s =
+        whole, types = copy origin (cpg_rows st) s
+        (key map find begun (sym number whole)) ->
+          | Some (f, s0) =>
+            kn = tyg_known ty
+            sv = (copy begun s0 types) -> settle kn -> leftover kn
+            asks = copies asked need sv
+            rowed = (asks fold (acc a => copy noted s acc a) (plain st)) retold (d => told of copy (SymNames (cpg_rows st) AsWords) s d)
+            rowed then (x => copy written ty f s sv asks x)
+          | Nothing => no value (copy unread) []
+
+fn :: copy written Typing (NFn Int) Sym Solve [CopyAsked] Copying => Out Diag (Learnt CopyMade Copying)
+      copy written ty f s sv asks st =
+        rows = cpg_rows st
+        whole = (c => first of pair (copy origin rows c))
+        lacks = ra_unread (tyg_asked ty)
+        asked = (tyg_asked ty) with ra_copies = cpg_made st, ra_unread = (c => lacks (whole c))
+        named = (tyg_names ty) with names_rows = rows
+        own = ty with tyg_asked = asked, tyg_names = named
+        (function typed own f s False sv) give (t => Learnt (CopyMade t (copies found st asks)) st)
 
 -- ── Stage 6, the checks (12) ──
 -- What the checks say of the program, and what each function does: the marks first, then each check
@@ -82,8 +143,9 @@ fn :: check program Rows Signed (KeyMap Int String) [TFn] => Out Diag Facts
         tensors = tensor faults r said holder local (x => source shown texts x) fs
         threads = (thread faults r sd all name said local fs) :: (line faults r facts holder (f => line places r facts f) fs)
         several = (arch faults r sd name fs) :: (text faults r sd said holder fs) :: threads
-        own = fs each (f => function faults r cat facts said (naming of r texts f) f) -> flat
-        faults (rules :: tensors :: several :: own) facts
+        one = (f => told in copies r f (function faults r cat facts said (naming of r texts f) f))
+        own = fs each (f => one f) -> flat
+        said once (faults (rules :: tensors :: several :: own) facts)
 
 -- The strict rules (12), over the files that no library brought, in two entries, as each reads another data: how the files are
 -- written (S, and N for the depth of a call), asked while the trees stand, and what the lines of the functions drop (T, with the facts of the checks).
@@ -97,7 +159,9 @@ fn :: strict program Rows [FileTree] [NFn Int] => [Diag]
 fn :: strict values Rows [Loaded] Facts [TFn] => [Diag]
       strict values r files facts all =
         mine = own functions files all (f => tx_at (tfn_body f))
-        flat (mine map (f => dropped values r facts (written holder (SymNames r AsWords) (tfn_sym f)) f))
+        named = SymNames r AsWords
+        dropped = (f => dropped values r facts (written holder named (tfn_sym f)) f)
+        flat (mine map (f => told in copies r f (dropped f)))
 
 -- All that is said of one function once its types are known.
 fn :: function faults Rows Catalog Facts (Type => String) Naming TFn => [Diag]
@@ -115,7 +179,7 @@ fn :: function faults Rows Catalog Facts (Type => String) Naming TFn => [Diag]
 -- is said where the two types meet. The types found are the same in any order; only the constraint
 -- that says a fault depends on it.
 fn :: solved Known [Constraint] [Constraint] Solve => Solve
-      solved kn cs alike s0 =  (asked now s0 cs) -> run kn -> met last kn alike -> settle kn -> leftover kn
+      solved kn cs alike s0 =  (asked now s0 cs) -> run kn -> met last kn alike -> settle kn
 
 -- The equations that wait for the others, asked one after another.
 fn :: met last Solve Known [Constraint] => Solve

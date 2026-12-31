@@ -43,13 +43,26 @@ fn :: verify n Rows (NFn Int) => [Diag]
         st = check node env (bind params (nfn_params f) env (nx_at body) (Seen MapEmpty MapEmpty [] MapEmpty 0 0 [])) body
         list reverse ((beside faults f st) :: (dense ids body st))
 
--- What is kept of a function by number and not in its tree: a place for each of its locals and no other, and, of the values a pipe gives, nodes it has.
+-- What is kept of a function by number and not in its tree: a place for each of its locals and no other; of the
+-- values a pipe gives, nodes it has; of the words with letters, locals it has.
 fn :: beside faults (NFn Int) Seen => [Diag]
       beside faults f st =
         placed = (key map pairs (nfn_places f)) map (lp => first of pair lp)
         astray = (key map pairs (nfn_piped f)) filter (np => not (key map has (seen_ids st) (first of pair np)))
         said = (msg => ice "verify N" (nx_at (nfn_body f)) msg)
-        (astray map (np => said "node {first of pair np}, given by a pipe, is not a node of the function")) :: (unplaced f placed said)
+        lost = (key map pairs (nfn_stems f)) filter (lt => list any (stem names lt) (l => l < 0 or l >= (nfn_locals f)))
+        strays = astray map (np => said "node {first of pair np}, given by a pipe, is not a node of the function")
+        stems = lost map (lt => said "what is kept of the word of local {first of pair lt} names a local the function has not")
+        strays :: stems :: (unplaced f placed said)
+
+-- The local of a word with letters and those what is kept of it names.
+fn :: stem names (Int, Stem) => [Int]
+      stem names (l, s) =  [l] :: (stem locals (stem_reads s))
+
+-- The locals a question asks of and those it answers with.
+fn :: stem locals (Choice (Maybe Local)) => [Int]
+      stem locals (Sure l) =  (maybe list l) map (x => local number x)
+      stem locals (IfHeld _ ls a b) =  (ls map (x => local number x)) :: (stem locals a) :: (stem locals b)
 
 fn :: unplaced (NFn Int) [Int] (String => Diag) => [Diag]
       unplaced f placed said =

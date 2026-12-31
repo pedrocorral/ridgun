@@ -1,0 +1,99 @@
+-- @tests TS-COMP-003
+-- aspect: speed, result
+-- needs-threads
+-- case: two `||` lines that wait 200 ms each and are needed at one point, by the operands of `+`, by the arguments of a call and by the parts of a tuple, take at most 1.5 times one wait; a third line that needs the value of the first begins after it, and with it the three take at most 1.5 times two waits; and a line that waits and is read in an arm alone does not make the program wait where another arm is taken
+-- source: FR-COMP-003 point 3 and AC2h, the owner on 2026-12-30: the lines that the logic needs at one point are simultaneous
+-- expect-output:
+--   operands: 3 in the time of one
+--   arguments: 21 in the time of one
+--   a tuple: 3 in the time of one
+--   a third line: 13 in the time of two, after the first: True
+--   not taken: 0 in no time
+-- max-ms: 20000
+
+fn :: slow Int => Int
+      slow n =
+        sys sleep ms 200 -> ()
+        n
+
+fn :: now => Int
+      now =  (sys time ns) / 1000000
+
+fn :: waits Int Int => String
+      waits most took =
+        | took * 2 <= most * 600 => counted most
+        | otherwise => "{took} ms, where one wait is of 200"
+
+fn :: counted Int => String
+      counted 1 =  "the time of one"
+      counted _ =  "the time of two"
+
+fn :: beside Int Int => Int
+      beside a b =  a + b * 10
+
+fn :: operands => Int
+      operands =
+        || slow 1 -> a
+        || slow 2 -> b
+        a + b
+
+fn :: arguments => Int
+      arguments =
+        || slow 1 -> a
+        || slow 2 -> b
+        beside a b
+
+fn :: both => Int Int
+      both =
+        || slow 1 -> a
+        || slow 2 -> b
+        (a, b)
+
+-- A value with the moments it was begun and ended at.
+fn :: timed Int => Int Int Int
+      timed n =
+        from = now
+        v = slow n
+        (v, from, now)
+
+fn :: third => Int Bool
+      third =
+        || timed 1 -> a, _, ended
+        || slow 2 -> b
+        || timed (a + 9) -> c, begun, _
+        (b + c + a, begun >= ended)
+
+fn :: perhaps Bool => Int
+      perhaps deep =
+        | deep => a
+        | otherwise => 0
+
+        || slow 7 -> a
+
+fn :: main => ()
+      main =
+        t0 = now
+        x = operands
+        t1 = now
+        echo "operands: {x} in {waits 1 (t1 - t0)}"
+        t2 = now
+        y = arguments
+        t3 = now
+        echo "arguments: {y} in {waits 1 (t3 - t2)}"
+        t4 = now
+        p, q = both
+        t5 = now
+        echo "a tuple: {p + q} in {waits 1 (t5 - t4)}"
+        t6 = now
+        z, after = third
+        t7 = now
+        echo "a third line: {z} in {waits 2 (t7 - t6)}, after the first: {after}"
+        t8 = now
+        w = perhaps False
+        t9 = now
+        echo "not taken: {w} in {none (t9 - t8)}"
+
+fn :: none Int => String
+      none took =
+        | took < 100 => "no time"
+        | otherwise => "{took} ms"

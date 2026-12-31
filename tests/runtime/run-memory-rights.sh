@@ -88,4 +88,5 @@ if timeout 60 "$ridgunc" build "$tmp/threads.ridgun" -o "$tmp/threads" --quiet >
 else
   no "memory: $(cat "$tmp/out")"
 fi
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $bad

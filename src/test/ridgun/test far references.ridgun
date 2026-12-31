@@ -1,0 +1,184 @@
+-- ============================================================
+-- @tests TS-COMP-004, TS-COMP-082
+-- src/test/ridgun/test far references.ridgun
+-- A program farther than the field of its references reaches (07, *A reference further than its field*): the last two stages run again with whole addresses. The row
+-- here is said to reach a few bytes, so a small program takes the way of one of gigabytes.
+-- aspect: result, errors, targets, neighbours
+--   result:     the program written with whole addresses runs and gives what the other gives;
+--   errors:     a reference that does not reach is said as a value by the link, and no fault; what still does not reach when every reference of the build holds any address is said;
+--   targets:    by the encoder of x86-64 and by LLVM, whose files run; by that of ARM64, whose bytes are asked;
+--   neighbours: a program within the reach is written once, the same bytes as with no bound; the object of the runtime keeps its own references, and is in one piece in a program past the reach.
+-- ============================================================
+
+import common.id
+import common.map
+import common.span
+import common.diag
+import common.compose
+import common.packed
+import common.target
+import common.builtins
+import front.meaning.files
+import back.gen.asm
+import back.gen.object
+import back.gen.symbols
+import back.gen.x86
+import back.gen.arm64
+import back.lir.lir
+import middle.lower.mir
+import back.out.link
+import back.out.elf
+import back.out.compose
+import driver.paths
+import driver.settings
+import driver.jobs
+import driver.stages
+import driver.pipeline
+import readout
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- Functions called by their names, in the middle and in the last place, one by its value, a list, a text and entries of the runtime. It ends with 42.
+fn :: program text => String
+      program text =
+        steps = ["fn :: walk Int Int => Int", "      walk 0 acc =  acc", "      walk n acc =  walk (n - 1) (step n acc)", "", "fn :: step Int Int => Int", "      step n acc =  (acc * 7 + n) % 1009", ""]
+        shape = ["fn :: turned (Int => Int) [Int] => Int", "      turned f xs =  (xs map f) fold (a b => a + b) 0", ""]
+        first = ["fn :: main => ()", "      main =", "        n = str len \"some words\"", "        k = turned (x => step x n) [1, 2, 3]"]
+        last = ["        | (walk 5 0) + k == 0 => sys exit 1", "        | otherwise => sys exit (42 + (walk n 0) - (walk 10 0))"]
+        str join (steps :: shape :: first :: last) (char from code 10)
+
+-- What is asked of the words of the program for a target, and of the function it starts at.
+fn :: asked of words RTarget (WordsLine LinkName => Int) => Int
+      asked of words tg asking =
+        world = rg world (p => Nothing) (d => []) (_ _ => BundleOne) "/t" "/h" Nothing
+        made = value (line built tg Nothing (program checked world "/t/main.ridgun" (program text) False))
+        started = (maybe list (lnb_words made)) map (wl => (wl, words_start (wl_words wl)))
+        started ->
+          | ((wl, Some m):_) => asking wl m
+          | (_:_) or [] => check False "the program of this test has words and a start"
+
+-- A row whose references reach so many bytes.
+fn :: reaching Int RTarget => RTarget
+      reaching n tg =  tg with tg_near_bytes = Some n
+
+-- What a program ends with, from the bytes of its file.
+fn :: ended with String String (Maybe Bytes) => Int
+      ended with dir name file =  file ->
+        | Some bs =>
+          path = "{dir}/{name}"
+          (put out path (Some 493) (p => write bytes p (bytes alone bs))) ->
+            | Ok _ => sys exec path [] []
+            | Err _ => 0 - 2
+        | Nothing => 0 - 1
+
+fn :: is near (Out Diag (Linked A)) => Bool
+      is near o =  (value o) ->
+        | LinkedAs _ => True
+        | PastReach _ _ => False
+
+fn :: encoded by RTarget Processor WordsLine LinkName => Out Diag Bytes
+      encoded by tg c wl m =  as far as asked tg (row => encoded file row c wl m)
+
+fn :: whole or none (Out Diag A) => Maybe A
+      whole or none o =
+        | (sayings o) == [] => Some (value o)
+        | otherwise => Nothing
+
+fn :: encoder checked String => Int
+      encoder checked dir =  (asked of words (linux x86 encoder) (wl m => both written dir wl m)) + (asked of words (linux arm64 encoder) (wl m => for arm wl m))
+
+fn :: both written String WordsLine LinkName => Int
+      both written dir wl m =
+        tg = linux x86 encoder
+        usual = encoded by tg OnX64 wl m
+        short = encoded by (reaching 64 tg) OnX64 wl m
+        unbound = encoded by (tg with tg_near_bytes = Nothing) OnX64 wl m
+        e1 = check ((ended with dir "near" (whole or none usual)) == 42 and (ended with dir "far" (whole or none short)) == 42) "the program written with whole addresses ends as the one written with near ones"
+        e2 = check (is near (encoded file tg OnX64 wl m) and not (is near (encoded file (reaching 64 tg) OnX64 wl m))) "a reference that does not reach is a value the link gives"
+        e3 = check ((bytes listed (value usual)) == (bytes listed (value unbound)) and by_len (value short) > by_len (value usual)) "a program within the reach is written as with no bound"
+        e1 + e2 + e3
+
+fn :: for arm WordsLine LinkName => Int
+      for arm wl m =
+        tg = linux arm64 encoder
+        usual = encoded by tg OnArm64 wl m
+        short = encoded by (reaching 64 tg) OnArm64 wl m
+        check ((sayings short) == [] and by_len (value short) >= by_len (value usual)) "a program for ARM64 is written with whole addresses"
+
+fn :: tools checked String => Int
+      tools checked dir =  asked of words (linux x86) (wl m => by tools dir wl m)
+
+fn :: by tools String WordsLine LinkName => Int
+      by tools dir wl m =
+        none = BuildOptions Nothing Nothing Nothing Nothing
+        made = as far as asked (reaching 64 (linux x86)) (row => tools file none row wl m (found tools) dir Nothing)
+        check ((ended with dir "tools" (whole or none made)) == 42) "the objects of LLVM name by whole addresses too: {(sayings made) map (d => diag_text d)}"
+
+-- The bytes of the instructions, and what stays past its reach.
+fn :: forms checked => Int
+      forms checked =
+        s = OfLink (FnLink (OfSym (Sym 1)))
+        whole = (r => [EncRef r (RefName s) (address whole) 0])
+        call = encoded ins Far (CallSym s)
+        jump = encoded ins Far (JumpName s)
+        lea = encoded ins Far (LeaName 3 s 8)
+        zeros = [0, 0, 0, 0, 0, 0, 0, 0]
+        f1 = check (call == (Encoded ([0x49, 0xBB] :: zeros :: [0x41, 0xFF, 0xD3]) (whole 2)) and jump == (Encoded ([0x49, 0xBA] :: zeros :: [0x41, 0xFF, 0xE2]) (whole 2))) "a call and a jump go through a register that holds the address: {call}"
+        f2 = check (lea == (Encoded ([0x48, 0xBB] :: zeros) [EncRef 2 (RefName s) (address whole) 8])) "so does the address of a datum: {lea}"
+        put = encoded word Far 4 (NameInto 5 s 8)
+        parts = (enc_refs put) map (r => (er_at r, aim value (rk_way (er_kind r)) 0x1122334455667788 0))
+        f3 = check (parts == [(0, 0x7788), (4, 0x5566), (8, 0x3344), (12, 0x1122)] and (list len (enc_bytes put)) == 16) "ARM64 puts an address in four parts of sixteen bits: {parts}"
+        f4 = check ((enc_bytes (encoded word Far 4 (arm64.CallSym s))) == ([0x10, 0, 0x80, 0xD2, 0x10, 0, 0xA0, 0xF2, 0x10, 0, 0xC0, 0xF2, 0x10, 0, 0xE0, 0xF2, 0, 2, 0x3F, 0xD6])) "and calls through x16"
+        long = Object [ObjSection CodeSec 16 (bytes of list [0xE8, 0, 0, 0, 0, 0xC3]), ObjSection DataSec 8 (bytes of list zeros)] [ObjSymbol "_start" 0 0 1 ForAll] MapEmpty [ObjReloc 0 1 (four away) (ToSection 1 0) (0 - 4)]
+        row = linux x86 encoder
+        linking = (near => linked file OnX64 (row with tg_near_bytes = near) [ObjectMade long])
+        f5 = check (is near (linking Nothing) and is near (linking (Some 8192)) and not (is near (linking (Some 1024)))) "the bound of the row is asked of each reference by distance"
+        still = as far as asked (linux x86 encoder) (_ => linking (Some 1024))
+        f6 = check ((list len (sayings still)) == 1 and list every (sayings still) (d => diag_severity d == (Error ErrSize))) "what does not reach the second time is said"
+        f1 + f2 + f3 + f4 + f5 + f6 + (pieces checked)
+
+-- An object made before the build, of code, a datum only read, one written and a zero, whose references reach three pages, beside a program with a constant of sixteen pages.
+fn :: pieces checked => Int
+      pieces checked =
+        w = LoadedAs 4096 (file head bytes) 0x400000 "_start"
+        long = bytes zero 65536
+        own = Object [ObjSection CodeSec 16 (bytes of list [0xC3])] [ObjSymbol "g" 0 0 1 ForAll] MapEmpty []
+        big = own with obj_sections = [ObjSection CodeSec 16 (bytes zero 20000), ObjSection ReadOnlySec 8 long, ObjSection DataSec 8 (bytes zero 30000), ObjSection (ZeroSec 9) 8 (bytes of list [])]
+        code = ObjSection CodeSec 16 (bytes zero 32)
+        aims = [ObjReloc 0 4 (four away) (ToSection 1 0) 0, ObjReloc 0 8 (four away) (ToSection 2 0) 0, ObjReloc 0 12 (four away) (ToSection 3 0) 0, ObjReloc 0 16 ((four away) with rk_by = AimByWord) (ToName 0) 0]
+        parts = [code, ObjSection ReadOnlySec 8 (bytes of list [7]), ObjSection DataSec 8 (bytes of list [8]), ObjSection (ZeroSec 24) 8 (bytes of list [])]
+        before = held near 12288 (Object parts [ObjSymbol "_start" 0 0 1 ForAll] (key map put MapEmpty 0 "g") aims)
+        kinds = image linked w ByKind [big, before]
+        piece = image linked w (InOnePiece 1) [big, before]
+        p1 = check (not (is near kinds) and is near piece) "what was made before the build reaches its own data whatever stands beside it, when it is in one piece"
+        p2 = check ((parts of image piece) == [CodePart, DataPart, ConstantPart] and (parts of image kinds) == [CodePart, ConstantPart, DataPart]) "then the constants of the program are the last part"
+        gs = [ObjectMade big, ObjectHeld OnX64 long OfCompiler]
+        p3 = check ((standing of Near gs) == ByKind and (standing of Far gs) == (InOnePiece 1) and (standing of Far [ObjectMade big]) == ByKind) "only a build past its reach asks for it, and of what was made before it"
+        p1 + p2 + p3
+
+fn :: parts of image (Out Diag (Linked Image)) => [LoadPart]
+      parts of image o =  (value o) ->
+        | LinkedAs img => (img_parts img) map (p => ip_part p)
+        | PastReach _ _ => []
+
+fn :: main => ()
+      main =
+        base = temp base (sys getenv "TMPDIR")
+        checked in (maybe list (work folder base))
+
+fn :: checked in [String] => ()
+      checked in [] =  report 1
+      checked in (dir:_) =
+        n = (forms checked) + (encoder checked dir) + (tools checked dir)
+        work removed dir
+        report n
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test far references"
+      report n =
+        echo "[FAIL] test far references ({n} error(s))"
+        sys exit 1

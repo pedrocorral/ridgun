@@ -30,6 +30,7 @@ declare i1 @rg_text_equal(i64, i64)
 declare void @rg_rc_inc(i64)
 declare i64 @rg_t_len(i64)
 declare i64 @rg_t_lg(i64)
+declare i64 @rg_kind_lg(i64)
 declare i64 @rg_t_on(i64, i64, i64)
 declare void @rg_vset_len(i64, i64)
 declare i64 @rg_vlen(i64)
@@ -79,6 +80,10 @@ declare i1 @rg_contains(i64, i64)
 declare void @rg_copy(i64, i64, i64)
 declare i64 @rg_crc_b(i64, i64)
 declare i1 @rg_ctor_mutable(i64)
+declare void @rg_places_ended(i64)
+declare i64 @rg_place_back(i64, i64)
+declare i64 @rg_place_put(i64, i64)
+declare void @rg_places_begun(i64, i64)
 declare i64 @rg_cwd_text()
 declare i64 @rg_deadline()
 declare i64 @rg_dir_names(i64)
@@ -102,6 +107,7 @@ declare i64 @rg_idem_lookup(i64, i64, i64)
 declare i64 @rg_index_of(i64)
 declare i64 @rg_int(i64)
 declare i64 @rg_int_of(i64)
+declare i64 @rg_int32_of(i64)
 declare i64 @rg_interleave(i64, i64)
 declare i1 @rg_is_heap(i64)
 declare i1 @rg_is_tuple(i64)
@@ -113,7 +119,6 @@ declare i64 @rg_list_alloc(i64, i64)
 declare i64 @rg_list_at(i64, i64)
 declare i64 @rg_list_concat(i64, i64)
 declare void @rg_list_give(i64, i64)
-declare i64 @rg_list_tensor(i64)
 declare i64 @rg_live_total()
 declare i64 @rg_llen(i64)
 declare i64 @rg_mkdir_all(i64, i64, i64)
@@ -306,6 +311,33 @@ define i64 @rg_block_free(i64 %b) {
   ret i64 0
 }
 
+; notes end (at, n): of the n words from at on, in the frame of the function that calls, whatever each holds is let go, in order, and the word is left empty. A word
+; is emptied before what it held goes, so nothing let go is ever read there again.
+define i64 @rg_notes_end(i64 %at, i64 %n) {
+entry:
+  br label %walk
+walk:
+  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %word, label %done
+word:
+  %o = shl i64 %i, 3
+  %a = add i64 %at, %o
+  %v = call i64 @rg_ld(i64 %a)
+  %unit = call i64 @rg_repr_unit()
+  %none = icmp eq i64 %v, %unit
+  br i1 %none, label %next, label %held
+held:
+  call void @rg_st(i64 %a, i64 %unit)
+  %u = call i64 @rg_value_dec(i64 %v)
+  br label %next
+next:
+  %i1 = add i64 %i, 1
+  br label %walk
+done:
+  ret i64 0
+}
+
 ; list new (n): a list of n items, which the caller writes in its vector.
 define i64 @rg_list_new(i64 %n) {
   %l = call i64 @rg_list_alloc(i64 %n, i64 %n)
@@ -443,6 +475,12 @@ ends:
 define i64 @rg_tensor_sized(i64 %ek, i64 %sizes) {
   %t = call i64 @rg_tn_unset(i64 %ek, i64 %sizes)
   call void @rg_t_zeroed(i64 %t)
+  ret i64 %t
+}
+
+; tensor unset (ek, sizes): as `tensor sized`, none of its elements set: the loop that asks for it writes each one.
+define i64 @rg_tensor_unset(i64 %ek, i64 %sizes) {
+  %t = call i64 @rg_tn_unset(i64 %ek, i64 %sizes)
   ret i64 %t
 }
 
@@ -661,19 +699,33 @@ pk:
   ret i64 %p
 words:
   %t = call i64 @rg_t_unset(i64 %dims, i64 %rank)
-  %isr = icmp eq i64 %ek, 8
-  %isv = icmp eq i64 %ek, 9
-  %numbers = select i1 %isr, i64 2, i64 1
-  %kind = select i1 %isv, i64 6, i64 %numbers
+  %kind = call i64 @rg_ek_kind(i64 %ek)
   call void @rg_t_set_kind(i64 %t, i64 %kind)
   ret i64 %t
 }
 
-; The same, its axes the sizes in the tuple sizes (Ints), one below 0 as 0.
+; The kind a tensor of elements of kind ek keeps: 3, 4 and 5 for u8, u16 and u32, 2 for real, 6 for value, 1 for the others.
+define internal i64 @rg_ek_kind(i64 %ek) {
+entry:
+  %small = icmp ult i64 %ek, 6
+  %odd = and i64 %ek, 1
+  %even = icmp eq i64 %odd, 0
+  %packed = and i1 %small, %even
+  %lg = lshr i64 %ek, 1
+  %pk = add i64 %lg, 3
+  %isr = icmp eq i64 %ek, 8
+  %isv = icmp eq i64 %ek, 9
+  %numbers = select i1 %isr, i64 2, i64 1
+  %words = select i1 %isv, i64 6, i64 %numbers
+  %kind = select i1 %packed, i64 %pk, i64 %words
+  ret i64 %kind
+}
+
 @rg_msg_size_low = private constant [12 x i8] c"a tensor of "
 @rg_msg_size_low_end = private constant [44 x i8] c" elements along an axis: a size is 0 or more"
 declare void @rg_fatal_count(ptr, i64, i64, ptr, i64) noreturn
 
+; The same, its axes the sizes in the tuple sizes (Ints). One below 0 stops the run.
 define internal i64 @rg_tn_unset(i64 %ek, i64 %sizes) {
 entry:
   %r = call i64 @rg_parts_n(i64 %sizes)
@@ -1463,11 +1515,12 @@ made:
   ret i64 %t
 }
 
-; region stacked (ek, r, ys): a new tensor of element kind ek of the results of a map at the places
+; region stacked (ek, r, ys, sizes): a new tensor of element kind ek of the results of a map at the places
 ; of region r, List ys of one result for each place in order, each a tensor of the sizes of the
 ; first: its axes those r goes along, then those of a result; its elements the leaves of the results
-; in order (`rg_result_put`). Results of other sizes stop the run. ys is left as it was.
-define i64 @rg_region_stacked(i64 %ek, i64 %r, i64 %ys) {
+; in order (`rg_result_put`). Results of other sizes stop the run. With no place there is no result to ask, and the axes of one are
+; the List sizes, those its type writes. ys and sizes are left as they were.
+define i64 @rg_region_stacked(i64 %ek, i64 %r, i64 %ys, i64 %written) {
 entry:
   %g = alloca i64, align 8
   %np = call i64 @rg_llen(i64 %ys)
@@ -1476,6 +1529,7 @@ entry:
   %same = icmp eq i64 %np, %places
   br i1 %same, label %some, label %bad
 some:
+  %fw = call i64 @rg_llen(i64 %written)
   %any = icmp ugt i64 %np, 0
   br i1 %any, label %first, label %ranked
 first:
@@ -1485,18 +1539,28 @@ first:
   br label %ranked
 ranked:
   %y0 = phi i64 [ 0, %some ], [ %yf, %first ]
-  %fr = phi i64 [ 0, %some ], [ %fr0, %first ]
+  %fr = phi i64 [ %fw, %some ], [ %fr0, %first ]
   %sizes = call i64 @rg_region_sizes(i64 %r, i64 %fr, ptr %g)
   %gone = load i64, ptr %g, align 8
   %sb = call i64 @rg_parts_at(i64 %sizes)
   br label %floop
 floop:
-  %e = phi i64 [ 0, %ranked ], [ %e1, %fbody ]
-  %each = phi i64 [ 1, %ranked ], [ %each1, %fbody ]
+  %e = phi i64 [ 0, %ranked ], [ %e1, %fput ]
+  %each = phi i64 [ 1, %ranked ], [ %each1, %fput ]
   %fmore = icmp ult i64 %e, %fr
   br i1 %fmore, label %fbody, label %sized
 fbody:
-  %z = call i64 @rg_tn_dim(i64 %y0, i64 %e)
+  br i1 %any, label %fgiven, label %fwritten
+fgiven:
+  %zg = call i64 @rg_tn_dim(i64 %y0, i64 %e)
+  br label %fput
+fwritten:
+  %wa = call i64 @rg_list_at(i64 %written, i64 %e)
+  %wv = call i64 @rg_ld(i64 %wa)
+  %zw = call i64 @rg_int_of(i64 %wv)
+  br label %fput
+fput:
+  %z = phi i64 [ %zg, %fgiven ], [ %zw, %fwritten ]
   %zv = call i64 @rg_int(i64 %z)
   %zat = add i64 %gone, %e
   call void @rg_word_set(i64 %sb, i64 %zat, i64 %zv)
@@ -1997,20 +2061,157 @@ wrong:
 ; holder: a tensor (way bit 1), a value of a constructor of a mutable type (bit 2). A list, a tuple, a
 ; value of a constructor or a function value that holds a part copied is made again; every other part is shared, and v itself
 ; when nothing in it is copied.
-define i64 @rg_value_copied(i64 %v, i64 %way) {
+;
+; One walk, part by part. The block being gone over is eight values: the block; how far into it its values start (below 0: a list); the address of the
+; first; how many they are; the marks of the reals among them (0: none); its copy (0: none is made yet, all before this value being shared); where the
+; values of the copy start; the number of the value the walk is at. They are kept in memory of the walk (walks.ll) only while a part of it is gone over, so
+; a block whose parts are all shared is read once and written once.
+define i64 @rg_value_copied(i64 %v, i64 %way) noinline {
 entry:
-  %c = call i64 @rg_copy_walk(i64 %v, i64 %way)
-  %same = icmp eq i64 %c, 0
+  %own = alloca [131 x i64], align 8
+  %ps = ptrtoint ptr %own to i64
+  %k0 = call i64 @rg_copy_kind(i64 %v, i64 %way)
+  %alone = icmp eq i64 %k0, 0
+  br i1 %alone, label %share, label %begin
+begin:
+  call void @rg_places_begun(i64 %ps, i64 8)
+  br label %open
+open:
+  ; the value x is gone over, as its kind says
+  %x = phi i64 [ %v, %begin ], [ %e, %inner ]
+  %kind = phi i64 [ %k0, %begin ], [ %ke, %inner ]
+  switch i64 %kind, label %parts [ i64 1, label %list
+                                   i64 2, label %tensor ]
+list:
+  %ln = call i64 @rg_llen(i64 %x)
+  %la = call i64 @rg_list_at(i64 %x, i64 0)
+  br label %over
+tensor:
+  %rank = call i64 @rg_t_rank(i64 %x)
+  %dims = call i64 @rg_t_dims(i64 %x)
+  %tc = call i64 @rg_tn_like(i64 %x, i64 %rank, i64 %dims)
+  %src = call i64 @rg_t_data(i64 %x)
+  %dst = call i64 @rg_t_data(i64 %tc)
+  %len = call i64 @rg_t_len(i64 %x)
+  %held = call i1 @rg_t_counted(i64 %x)
+  br i1 %held, label %over, label %words
+words:
+  ; a tensor of numbers has no value left to go over
+  %lg = call i64 @rg_t_lg(i64 %x)
+  %nb = shl i64 %len, %lg
+  call void @rg_copy(i64 %dst, i64 %src, i64 %nb)
+  br label %over
+parts:
+  %pn = call i64 @rg_parts_n(i64 %x)
+  %pa = call i64 @rg_parts_at(i64 %x)
+  %ph = sub i64 %pa, %x
+  %pm = call i64 @rg_marks(i64 %x)
+  %changes = icmp eq i64 %kind, 4
+  br i1 %changes, label %apart, label %over
+apart:
+  ; a value of a mutable constructor is copied whatever its parts are
+  %ao = call i64 @rg_copy_form(i64 %x, i64 %ph, i64 %pn)
+  %aa = add i64 %ao, %ph
+  br label %over
+over:
+  %b = phi i64 [ %x, %list ], [ %x, %tensor ], [ %x, %words ], [ %x, %parts ], [ %x, %apart ], [ %tb, %next ]
+  %head = phi i64 [ -1, %list ], [ 0, %tensor ], [ 0, %words ], [ %ph, %parts ], [ %ph, %apart ], [ %thead, %next ]
+  %d = phi i64 [ %la, %list ], [ %src, %tensor ], [ %src, %words ], [ %pa, %parts ], [ %pa, %apart ], [ %td, %next ]
+  %n = phi i64 [ %ln, %list ], [ %len, %tensor ], [ 0, %words ], [ %pn, %parts ], [ %pn, %apart ], [ %tn, %next ]
+  %marks = phi i64 [ 0, %list ], [ 0, %tensor ], [ 0, %words ], [ %pm, %parts ], [ %pm, %apart ], [ %tmarks, %next ]
+  %o = phi i64 [ 0, %list ], [ %tc, %tensor ], [ %tc, %words ], [ 0, %parts ], [ %ao, %apart ], [ %o2, %next ]
+  %to = phi i64 [ 0, %list ], [ %dst, %tensor ], [ %dst, %words ], [ 0, %parts ], [ %aa, %apart ], [ %to2, %next ]
+  %i = phi i64 [ 0, %list ], [ 0, %tensor ], [ 0, %words ], [ 0, %parts ], [ 0, %apart ], [ %i1, %next ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %part, label %whole
+part:
+  %e = call i64 @rg_word_at(i64 %d, i64 %i)
+  %bits = call i1 @rg_marked(i64 %marks, i64 %i)
+  br i1 %bits, label %told, label %value
+value:
+  %ke = call i64 @rg_copy_kind(i64 %e, i64 %way)
+  %leaf = icmp eq i64 %ke, 0
+  br i1 %leaf, label %told, label %inner
+inner:
+  %k = call i64 @rg_place_put(i64 %ps, i64 8)
+  call void @rg_word_set(i64 %k, i64 0, i64 %b)
+  call void @rg_word_set(i64 %k, i64 1, i64 %head)
+  call void @rg_word_set(i64 %k, i64 2, i64 %d)
+  call void @rg_word_set(i64 %k, i64 3, i64 %n)
+  call void @rg_word_set(i64 %k, i64 4, i64 %marks)
+  call void @rg_word_set(i64 %k, i64 5, i64 %o)
+  call void @rg_word_set(i64 %k, i64 6, i64 %to)
+  call void @rg_word_set(i64 %k, i64 7, i64 %i)
+  br label %open
+whole:
+  ; past the last value: the copy is for the block this one is a part of, or it is the answer
+  %f = call i64 @rg_place_back(i64 %ps, i64 8)
+  %top = icmp eq i64 %f, 0
+  br i1 %top, label %answer, label %back
+back:
+  %fb = call i64 @rg_word_at(i64 %f, i64 0)
+  %fhead = call i64 @rg_word_at(i64 %f, i64 1)
+  %fd = call i64 @rg_word_at(i64 %f, i64 2)
+  %fn = call i64 @rg_word_at(i64 %f, i64 3)
+  %fmarks = call i64 @rg_word_at(i64 %f, i64 4)
+  %fo = call i64 @rg_word_at(i64 %f, i64 5)
+  %fto = call i64 @rg_word_at(i64 %f, i64 6)
+  %fi = call i64 @rg_word_at(i64 %f, i64 7)
+  br label %told
+told:
+  ; the copy c of value ti of the block, 0 when it is shared. The first value copied makes the copy of the block, with one more holder of each value before it
+  %tb = phi i64 [ %b, %part ], [ %b, %value ], [ %fb, %back ]
+  %thead = phi i64 [ %head, %part ], [ %head, %value ], [ %fhead, %back ]
+  %td = phi i64 [ %d, %part ], [ %d, %value ], [ %fd, %back ]
+  %tn = phi i64 [ %n, %part ], [ %n, %value ], [ %fn, %back ]
+  %tmarks = phi i64 [ %marks, %part ], [ %marks, %value ], [ %fmarks, %back ]
+  %oa = phi i64 [ %o, %part ], [ %o, %value ], [ %fo, %back ]
+  %toa = phi i64 [ %to, %part ], [ %to, %value ], [ %fto, %back ]
+  %ti = phi i64 [ %i, %part ], [ %i, %value ], [ %fi, %back ]
+  %c = phi i64 [ 0, %part ], [ 0, %value ], [ %o, %back ]
+  %cz = icmp eq i64 %c, 0
+  %oz = icmp eq i64 %oa, 0
+  %skip = and i1 %oz, %cz
+  br i1 %skip, label %next, label %put
+put:
+  br i1 %oz, label %start, label %store
+start:
+  %os = call i64 @rg_copy_form(i64 %tb, i64 %thead, i64 %tn)
+  %tos = call i64 @rg_copy_values(i64 %os, i64 %thead)
+  call void @rg_held_again(i64 %tos, i64 %td, i64 %ti, i64 %tmarks)
+  br label %store
+store:
+  %o1 = phi i64 [ %oa, %put ], [ %os, %start ]
+  %to1 = phi i64 [ %toa, %put ], [ %tos, %start ]
+  br i1 %cz, label %again, label %write
+again:
+  %ea = call i64 @rg_word_at(i64 %td, i64 %ti)
+  %real = call i1 @rg_marked(i64 %tmarks, i64 %ti)
+  %ce = call i64 @rg_part_shared(i64 %ea, i1 %real)
+  br label %write
+write:
+  %val = phi i64 [ %c, %store ], [ %ce, %again ]
+  call void @rg_word_set(i64 %to1, i64 %ti, i64 %val)
+  br label %next
+next:
+  %o2 = phi i64 [ 0, %told ], [ %o1, %write ]
+  %to2 = phi i64 [ 0, %told ], [ %to1, %write ]
+  %i1 = add i64 %ti, 1
+  br label %over
+answer:
+  call void @rg_places_ended(i64 %ps)
+  %same = icmp eq i64 %o, 0
   br i1 %same, label %share, label %new
 share:
   %s = call i64 @rg_clone(i64 %v)
   ret i64 %s
 new:
-  ret i64 %c
+  ret i64 %o
 }
 
-; The copy of v (borrowed) for value copied, or 0 when v is shared.
-define internal i64 @rg_copy_walk(i64 %v, i64 %way) {
+; How v (borrowed) is gone over for its copy: 0, not at all, it is shared; 1, a list; 2, a tensor that way copies; 3, a block with parts; 4, one of a
+; mutable constructor that way copies.
+define internal i64 @rg_copy_kind(i64 %v, i64 %way) {
 entry:
   %none = icmp eq i64 %way, 0
   br i1 %none, label %share, label %look
@@ -2033,36 +2234,29 @@ n1:
   br i1 %isn, label %tensor, label %n2
 n2:
   %ist = icmp eq i64 %t, %tt
-  %isc = icmp eq i64 %t, %ct
   %isf = icmp eq i64 %t, %ft
   %tf = or i1 %ist, %isf
-  %parted = or i1 %tf, %isc
-  br i1 %parted, label %parts, label %share
+  br i1 %tf, label %parts, label %n3
+n3:
+  %isc = icmp eq i64 %t, %ct
+  br i1 %isc, label %ctor, label %share
 share:
   ret i64 0
+list:
+  ret i64 1
 tensor:
   %tb = and i64 %way, 1
-  %tz = icmp eq i64 %tb, 0
-  br i1 %tz, label %share, label %tcopy
-tcopy:
-  %r = call i64 @rg_tensor_copy(i64 %v, i64 %way)
-  ret i64 %r
-list:
-  %ln = call i64 @rg_llen(i64 %v)
-  %la = call i64 @rg_list_at(i64 %v, i64 0)
-  %lo = call i64 @rg_copy_items(i64 %v, i64 -1, i64 %la, i64 %ln, i64 %way, i1 false)
-  ret i64 %lo
+  %tk = shl i64 %tb, 1
+  ret i64 %tk
 parts:
+  ret i64 3
+ctor:
   %mb = and i64 %way, 2
   %mut = icmp ne i64 %mb, 0
   %mc = call i1 @rg_ctor_mutable(i64 %v)
-  %m1 = and i1 %mut, %isc
-  %own = and i1 %m1, %mc
-  %pn = call i64 @rg_parts_n(i64 %v)
-  %pa = call i64 @rg_parts_at(i64 %v)
-  %head = sub i64 %pa, %v
-  %o = call i64 @rg_copy_items(i64 %v, i64 %head, i64 %pa, i64 %pn, i64 %way, i1 %own)
-  ret i64 %o
+  %own = and i1 %mut, %mc
+  %ck = select i1 %own, i64 4, i64 3
+  ret i64 %ck
 }
 
 ; A new block of the form of v for its n values, with the head of v and the values not written: a
@@ -2093,72 +2287,6 @@ list:
 parts:
   %a = add i64 %o, %head
   ret i64 %a
-}
-
-; The copy of the block v for value copied, its n values from address d (borrowed): 0 when each one
-; is shared and `all` is false; else a new block of the form of v, each value written in it once: the
-; copy of the value of v there, or one more holder of it.
-define internal i64 @rg_copy_items(i64 %v, i64 %head, i64 %d, i64 %n, i64 %way, i1 %all) {
-entry:
-  %marks = call i64 @rg_copy_marks(i64 %v, i64 %head)
-  br i1 %all, label %first, label %loop
-first:
-  %h0 = call i64 @rg_copy_form(i64 %v, i64 %head, i64 %n)
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %entry ], [ 0, %first ], [ %i1, %next ]
-  %out = phi i64 [ 0, %entry ], [ %h0, %first ], [ %out2, %next ]
-  %more = icmp slt i64 %i, %n
-  br i1 %more, label %body, label %done
-body:
-  %off = shl i64 %i, 3
-  %ea = add i64 %d, %off
-  %e = call i64 @rg_ld(i64 %ea)
-  %real = call i1 @rg_marked(i64 %marks, i64 %i)
-  %cw = select i1 %real, i64 0, i64 %way
-  %c = call i64 @rg_copy_walk(i64 %e, i64 %cw)
-  %cz = icmp eq i64 %c, 0
-  %oz = icmp eq i64 %out, 0
-  %skip = and i1 %oz, %cz
-  br i1 %skip, label %next, label %put
-put:
-  br i1 %oz, label %start, label %store
-start:
-  %h1 = call i64 @rg_copy_form(i64 %v, i64 %head, i64 %n)
-  %s1 = call i64 @rg_copy_values(i64 %h1, i64 %head)
-  call void @rg_held_again(i64 %s1, i64 %d, i64 %i, i64 %marks)
-  br label %store
-store:
-  %o = phi i64 [ %out, %put ], [ %h1, %start ]
-  %os = call i64 @rg_copy_values(i64 %o, i64 %head)
-  br i1 %cz, label %again, label %st
-again:
-  %ce = call i64 @rg_part_shared(i64 %e, i1 %real)
-  br label %st
-st:
-  %val = phi i64 [ %c, %store ], [ %ce, %again ]
-  %oa = add i64 %os, %off
-  call void @rg_st(i64 %oa, i64 %val)
-  br label %next
-next:
-  %out2 = phi i64 [ %out, %body ], [ %o, %st ]
-  %i1 = add i64 %i, 1
-  br label %loop
-done:
-  ret i64 %out
-}
-
-; Which of the values a copy goes over are reals: none of a list, those of a block of parts by its
-; marks.
-define internal i64 @rg_copy_marks(i64 %v, i64 %head) {
-entry:
-  %isl = icmp slt i64 %head, 0
-  br i1 %isl, label %list, label %parts
-list:
-  ret i64 0
-parts:
-  %m = call i64 @rg_marks(i64 %v)
-  ret i64 %m
 }
 
 ; A part held once more: a value with one more holder, a real as it is.
@@ -2193,51 +2321,6 @@ body:
   br label %loop
 done:
   ret void
-}
-
-; A new tensor of the axes and the elements of tensor t (borrowed), each value among them copied as way
-; says (`value copied`).
-define internal i64 @rg_tensor_copy(i64 %t, i64 %way) {
-entry:
-  %rank = call i64 @rg_t_rank(i64 %t)
-  %bytes = shl i64 %rank, 3
-  %room = add i64 %bytes, 8
-  %dims = call i64 @rg_alloc(i64 %room)
-  br label %walk
-walk:
-  %i = phi i64 [ 0, %entry ], [ %i1, %put ]
-  %end = icmp sge i64 %i, %rank
-  br i1 %end, label %made, label %put
-put:
-  %d = call i64 @rg_tn_dim(i64 %t, i64 %i)
-  call void @rg_word_set(i64 %dims, i64 %i, i64 %d)
-  %i1 = add i64 %i, 1
-  br label %walk
-made:
-  %r = call i64 @rg_tn_like(i64 %t, i64 %rank, i64 %dims)
-  call void @rg_free(i64 %dims)
-  %lg = call i64 @rg_t_lg(i64 %t)
-  %n = call i64 @rg_t_len(i64 %t)
-  %src = call i64 @rg_t_data(i64 %t)
-  %dst = call i64 @rg_t_data(i64 %r)
-  %held = call i1 @rg_t_counted(i64 %t)
-  br i1 %held, label %loop, label %words
-words:
-  %nb = shl i64 %n, %lg
-  call void @rg_copy(i64 %dst, i64 %src, i64 %nb)
-  ret i64 %r
-loop:
-  %j = phi i64 [ 0, %made ], [ %j1, %body ]
-  %more = icmp slt i64 %j, %n
-  br i1 %more, label %body, label %done
-body:
-  %e = call i64 @rg_word_at(i64 %src, i64 %j)
-  %c = call i64 @rg_value_copied(i64 %e, i64 %way)
-  call void @rg_word_set(i64 %dst, i64 %j, i64 %c)
-  %j1 = add i64 %j, 1
-  br label %loop
-done:
-  ret i64 %r
 }
 
 ; tensor filled copies (v, sizes...), given as one tuple: a tensor of values of those sizes, each
@@ -2565,18 +2648,10 @@ done:
   ret i64 %out
 }
 
-; The sum (how 0), the least (1) or the greatest (2) element of a numeric tensor (a List of
-; numbers is read as the tensor of them): an Int, or a Real for a tensor of Reals; 0 when it has
+; The sum (how 0), the least (1) or the greatest (2) element of a numeric tensor: an Int, or a Real for a tensor of Reals; 0 when it has
 ; no element. Ints wrap at 64 bits.
-define internal i64 @rg_tn_reduce(i64 %t0, i64 %how) {
+define internal i64 @rg_tn_reduce(i64 %t, i64 %how) {
 entry:
-  %isl = call i1 @rg_is_list(i64 %t0)
-  br i1 %isl, label %conv, label %go
-conv:
-  %tl = call i64 @rg_list_tensor(i64 %t0)
-  br label %go
-go:
-  %t = phi i64 [ %t0, %entry ], [ %tl, %conv ]
   %lg = call i64 @rg_t_lg(i64 %t)
   %d = call i64 @rg_t_data(i64 %t)
   %n = call i64 @rg_t_len(i64 %t)
@@ -2585,9 +2660,7 @@ go:
   %issum = icmp eq i64 %how, 0
   %ismin = icmp eq i64 %how, 1
   %empty = icmp eq i64 %n, 0
-  br i1 %empty, label %none, label %first
-none:
-  br label %finish
+  br i1 %empty, label %finish, label %first
 first:
   %w0 = call i64 @rg_fuse_get(i64 %d, i64 0, i64 %lg)
   br label %loop
@@ -2619,13 +2692,8 @@ body:
   %i1 = add i64 %i, 1
   br label %loop
 finish:
-  %res = phi i64 [ 0, %none ], [ %acc, %loop ]
+  %res = phi i64 [ 0, %entry ], [ %acc, %loop ]
   %v = call i64 @rg_tn_value(i64 %t, i64 %res)
-  br i1 %isl, label %free, label %done
-free:
-  %dt = call i64 @rg_drop(i64 %t)
-  br label %done
-done:
   ret i64 %v
 }
 
@@ -3036,21 +3104,21 @@ define i64 @rg_sys_open(i64 %p, i64 %fv, i64 %mv) {
 }
 
 define i64 @rg_sys_close(i64 %fv) {
-  %f = call i64 @rg_int_of(i64 %fv)
+  %f = call i64 @rg_int32_of(i64 %fv)
   %c = call i64 @__rg_pal_close(i64 %f)
   %r = call i64 @rg_int(i64 %c)
   ret i64 %r
 }
 
 define i64 @rg_sys_read_fd(i64 %fv, i64 %mv) {
-  %f = call i64 @rg_int_of(i64 %fv)
+  %f = call i64 @rg_int32_of(i64 %fv)
   %m = call i64 @rg_int_of(i64 %mv)
   %r = call i64 @rg_read_fd_text(i64 %f, i64 %m)
   ret i64 %r
 }
 
 define i64 @rg_sys_write_fd(i64 %fv, i64 %s) {
-  %f = call i64 @rg_int_of(i64 %fv)
+  %f = call i64 @rg_int32_of(i64 %fv)
   %d = call i64 @rg_str_data(i64 %s)
   %n = call i64 @rg_slen(i64 %s)
   %w = call i64 @rg_write_fd_all(i64 %f, i64 %d, i64 %n)
@@ -3060,7 +3128,7 @@ define i64 @rg_sys_write_fd(i64 %fv, i64 %s) {
 
 ; sys poll (fd, events, ms): a negative ms waits up to what is left of `with timeout`, if any.
 define i64 @rg_sys_poll(i64 %fv, i64 %ev, i64 %tv) {
-  %f = call i64 @rg_int_of(i64 %fv)
+  %f = call i64 @rg_int32_of(i64 %fv)
   %e = call i64 @rg_int_of(i64 %ev)
   %t = call i64 @rg_int_of(i64 %tv)
   %neg = icmp slt i64 %t, 0
@@ -3251,29 +3319,6 @@ define i64 @rg_idem_take() {
   ret i64 %v
 }
 
-; list parts (xs): the tuple of the items of the list xs (borrowed), in their order: the results of
-; the `||` lines of one group, which `prp lines` gives as a list, as the tuple their patterns take.
-define i64 @rg_list_parts(i64 %xs) {
-entry:
-  %n = call i64 @rg_llen(i64 %xs)
-  %t = call i64 @rg_tuple_new(i64 %n)
-  %tp = call i64 @rg_parts_at(i64 %t)
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
-  %more = icmp slt i64 %i, %n
-  br i1 %more, label %body, label %done
-body:
-  %x = call i64 @rg_item(i64 %xs, i64 %i)
-  %off = shl i64 %i, 3
-  %slot = add i64 %tp, %off
-  call void @rg_st(i64 %slot, i64 %x)
-  %i1 = add i64 %i, 1
-  br label %loop
-done:
-  ret i64 %t
-}
-
 ; ── The entries of the loops over elements (06, loops) ───────
 ; Their operands and results that are numbers are words of the machine, not Ints: the loop reads
 ; them as they are. A kind of element is its number (0 u8 .. 9 value).
@@ -3289,24 +3334,9 @@ define i64 @rg_cpu_word(i64 %w) {
 ; tensor like (ek, t): a new numeric tensor of element kind ek with the axes of t, none of its elements set: the loop that
 ; asks for it writes each one.
 define i64 @rg_tensor_like(i64 %ek, i64 %t) {
-entry:
   %rank = call i64 @rg_t_rank(i64 %t)
-  %bytes = shl i64 %rank, 3
-  %room = add i64 %bytes, 8
-  %dims = call i64 @rg_alloc(i64 %room)
-  br label %walk
-walk:
-  %i = phi i64 [ 0, %entry ], [ %i1, %put ]
-  %end = icmp sge i64 %i, %rank
-  br i1 %end, label %made, label %put
-put:
-  %d = call i64 @rg_tn_dim(i64 %t, i64 %i)
-  call void @rg_word_set(i64 %dims, i64 %i, i64 %d)
-  %i1 = add i64 %i, 1
-  br label %walk
-made:
+  %dims = call i64 @rg_t_dims(i64 %t)
   %r = call i64 @rg_ek_unset(i64 %ek, i64 %rank, i64 %dims)
-  call void @rg_free(i64 %dims)
   ret i64 %r
 }
 
@@ -3888,12 +3918,19 @@ define weak i64 @rg_net_resolve(i64 %op0) {
   unreachable
 }
 
-; tensor shaped (v, sizes): the tensor v, whose holder it takes, with the axes of the tuple sizes: v
-; itself when it has them; a new tensor on the same data when v has one axis that is whole rows of the
-; sizes after the first (FR-COMP-034 point 13), each of them asked; else the program stops.
+; tensor shaped (ek, v, sizes): the tensor v, whose holder it takes, with elements of kind ek and the axes of the tuple sizes: v
+; itself when it has both; a new tensor on the same data when v has one axis whose bytes are whole rows of the
+; sizes after the first (FR-COMP-034 points 11 and 13), each of them asked; else the program stops.
 @rg_msg_rows = private constant [112 x i8] c"a tensor read by rows: it needs rows of the sizes its type declares, or one dimension that is a multiple of them"
-define i64 @rg_tensor_shaped(i64 %v, i64 %sizes) {
+define i64 @rg_tensor_shaped(i64 %ek, i64 %v, i64 %sizes) {
 entry:
+  %kv = call i64 @rg_t_kind(i64 %v)
+  %any = icmp eq i64 %ek, 9
+  %ka = call i64 @rg_ek_kind(i64 %ek)
+  %k = select i1 %any, i64 %kv, i64 %ka
+  %alike = icmp eq i64 %k, %kv
+  br i1 %alike, label %axes, label %flat
+axes:
   %ok = call i1 @rg_tensor_fits(i64 %v, i64 %sizes)
   br i1 %ok, label %own, label %flat
 own:
@@ -3903,11 +3940,24 @@ flat:
   %r = call i64 @rg_t_rank(i64 %v)
   %one = icmp eq i64 %r, 1
   %deep = icmp ugt i64 %n, 1
-  %rows = and i1 %one, %deep
-  br i1 %rows, label %row, label %differ
+  %other = xor i1 %alike, true
+  %anew = or i1 %deep, %other
+  %rows = and i1 %one, %anew
+  ; the elements of kind k the bytes of v are, which must be whole
+  %len = call i64 @rg_t_len(i64 %v)
+  %lv = call i64 @rg_kind_lg(i64 %kv)
+  %lk = call i64 @rg_kind_lg(i64 %k)
+  %bytes = shl i64 %len, %lv
+  %all = lshr i64 %bytes, %lk
+  %back = shl i64 %all, %lk
+  %exact = icmp eq i64 %back, %bytes
+  br i1 %rows, label %count, label %differ
+count:
+  br i1 %exact, label %row, label %uneven
 row:
-  %j = phi i64 [ 1, %flat ], [ %j1, %sized ]
-  %p = phi i64 [ 1, %flat ], [ %p1, %sized ]
+  ; the rows left when the elements are shared by the sizes read so far: each division is exact, and no product is made that could wrap
+  %j = phi i64 [ 1, %count ], [ %j1, %shared ]
+  %q = phi i64 [ %all, %count ], [ %q1, %shared ]
   %rm = icmp ult i64 %j, %n
   br i1 %rm, label %known, label %whole
 known:
@@ -3917,25 +3967,21 @@ known:
   br i1 %none, label %differ, label %sized
 sized:
   %z = call i64 @rg_int_of(i64 %zv)
-  %p1 = mul i64 %p, %z
+  %few = icmp sgt i64 %z, 0
+  br i1 %few, label %shared, label %uneven
+shared:
+  %q1 = udiv i64 %q, %z
+  %rest = urem i64 %q, %z
   %j1 = add i64 %j, 1
-  br label %row
+  %even = icmp eq i64 %rest, 0
+  br i1 %even, label %row, label %uneven
 whole:
-  %len = call i64 @rg_tn_dim(i64 %v, i64 0)
-  %pos = icmp sgt i64 %p, 0
-  br i1 %pos, label %left, label %uneven
-left:
-  %rest = urem i64 %len, %p
-  %q = udiv i64 %len, %p
-  %w0 = icmp eq i64 %rest, 0
   %f0 = call i1 @rg_size_asked(i64 %sizes, i64 0, i64 %q)
-  %fit = and i1 %w0, %f0
-  br i1 %fit, label %lay, label %uneven
+  br i1 %f0, label %lay, label %uneven
 lay:
   %d = call i64 @rg_t_data(i64 %v)
   %da = sub i64 %d, 8
   call void @rg_rc_inc(i64 %da)
-  %k = call i64 @rg_t_kind(i64 %v)
   %t = call i64 @rg_t_on(i64 %n, i64 %d, i64 %k)
   %td = call i64 @rg_t_dims(i64 %t)
   call void @rg_word_set(i64 %td, i64 0, i64 %q)

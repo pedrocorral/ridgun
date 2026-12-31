@@ -2203,4 +2203,5 @@ if [ "$(grep -c 'does not read, at' build.log)" -eq 1 ] && grep -q '^syntax erro
 
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

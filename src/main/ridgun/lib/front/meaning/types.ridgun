@@ -48,22 +48,70 @@ fn :: inner types Type => [Type]
         | TFun ps r => ps :: [r]
         | TTuple ts => ts
         | TTensor _ e _ => [e]
-        | TVar _ => []
-        | TLeftOut => []
-        | TMeta _ => []
-        | TError => []
+        | TVar _ or TLeftOut or TMeta _ or TError => []
+
+-- A type with other types in the place of those directly inside it, as many as it has and in their order.
+fn :: with inner Type [Type] => Type
+      with inner t ps =  t ->
+        | TCon c _ => TCon c ps
+        | TFun qs _ => (list drop ps (list len qs)) ->
+          | (r:_) => TFun (list take ps (list len qs)) r
+          | [] => t
+        | TTuple _ => TTuple ps
+        | TTensor c _ sh => (list at ps 0) ->
+          | Some e => TTensor c e sh
+          | Nothing => t
+        | TVar _ or TLeftOut or TMeta _ or TError => t
+
+-- A type as numbers, from the outside in: two types are one when their numbers are, and what is kept by types is kept in the
+-- order of them (`lists order`). Each part says how many follow it, so no two types write one list.
+fn :: type numbers Type => [Int]
+      type numbers t =  t ->
+        | TCon (Sym c) ts => [0, c, list len ts] :: (numbers of types ts)
+        | TFun ps r => [1, list len ps] :: (numbers of types (ps :: [r]))
+        | TTuple ts => [2, list len ts] :: (numbers of types ts)
+        | TTensor (Sym c) e sh => [3, c] :: (type numbers e) :: (shape numbers sh)
+        | TVar k => [4, k]
+        | TMeta m => [5] :: (meta numbers m)
+        | TLeftOut => [6]
+        | TError => [7]
+
+fn :: numbers of types [Type] => [Int]
+      numbers of types ts =  flat (ts map (t => type numbers t))
+
+fn :: shape numbers Shape => [Int]
+      shape numbers sh =  sh ->
+        | Ranked ds => [0, list len ds] :: (flat (ds map (d => dim numbers d)))
+        | AnyRank => [1]
+        | RankMeta m => [2] :: (meta numbers m)
+
+fn :: dim numbers Dim => [Int]
+      dim numbers d =  d ->
+        | DimSize n => [0, n]
+        | DimVar k => [1, k]
+        | DimMeta m => [2] :: (meta numbers m)
+        | DimRun => [3]
+
+fn :: meta numbers Meta => [Int]
+      meta numbers m =  m ->
+        | At n k => [0, n, k]
+        | Within n k j => [1, n, k, j]
+        | OfLocal (Local l) => [2, l]
+        | OfAlone k => [3, k]
+        | OfVariable k => [4, k]
+
+-- The types of a signature as numbers: two signatures are of one function when these are (04, 3d). The variables are numbered as they are met,
+-- so their names are apart.
+fn :: sig numbers Sig => [Int]
+      sig numbers g =
+        rest = numbers of types (maybe list (sig_rest g))
+        [list len (sig_params g)] :: (numbers of types (sig_params g)) :: [list len rest] :: rest :: (type numbers (sig_result g))
 
 -- Whether a type is a tensor.
 fn :: is tensor type Type => Bool
       is tensor type t =  t ->
         | TTensor _ _ _ => True
-        | TCon _ _ => False
-        | TFun _ _ => False
-        | TTuple _ => False
-        | TVar _ => False
-        | TLeftOut => False
-        | TMeta _ => False
-        | TError => False
+        | TCon _ _ or TFun _ _ or TTuple _ or TVar _ or TLeftOut or TMeta _ or TError => False
 
 -- A dimension of a tensor: a size, variable k of the signature (`Tensor[U32 * n]`), an unknown
 -- size, solved at stage 5 as a type is (05, Shapes), or a size the program knows only when it runs
@@ -88,16 +136,13 @@ fn :: rows sized [Dim] => Bool
 fn :: known size Dim => Bool
       known size d =  d ->
         | DimSize _ => True
-        | DimVar _ => False
-        | DimMeta _ => False
-        | DimRun => False
+        | DimVar _ or DimMeta _ or DimRun => False
 
 -- The sizes a shape gives, one for each axis; none when its rank is not known.
 fn :: shape dims Shape => [Dim]
       shape dims sh =  sh ->
         | Ranked ds => ds
-        | AnyRank => []
-        | RankMeta _ => []
+        | AnyRank or RankMeta _ => []
 
 -- The size of the axis at a place; one the run knows where the type writes no axis there.
 fn :: dim at [Dim] Int => Dim
@@ -129,22 +174,20 @@ fn :: holds error Type => Bool
         | TFun ps res => list any ([res] :: ps) (x => holds error x)
         | TTuple ts => list any ts (x => holds error x)
         | TTensor _ e _ => holds error e
-        | TVar _ => False
-        | TLeftOut => False
-        | TMeta _ => False
+        | TVar _ or TLeftOut or TMeta _ => False
 
 -- A part that a value that crosses does not share: a tensor; and one whose type does not say what it
 -- holds, a parameter or a function (what it captured).
 fn :: crossing part Type => Bool
       crossing part t =  t ->
-        | TTensor _ _ _ => True
-        | TVar _ => True
-        | TLeftOut => True
-        | TFun _ _ => True
-        | TCon _ _ => False
-        | TTuple _ => False
-        | TMeta _ => False
-        | TError => False
+        | TTensor _ _ _ or TVar _ or TLeftOut or TFun _ _ => True
+        | TCon _ _ or TTuple _ or TMeta _ or TError => False
+
+-- A part whose type does not say what it is: a parameter, or one left out.
+fn :: unsaid part Type => Bool
+      unsaid part t =  t ->
+        | TVar _ or TLeftOut => True
+        | TTensor _ _ _ or TFun _ _ or TCon _ _ or TTuple _ or TMeta _ or TError => False
 
 -- A function the body cannot see: one held by a local, given to it or made by it, may be called
 -- where it goes.
@@ -191,8 +234,35 @@ fn :: type of parts (KeyMap Int ()) Type => Bool
         | TCon (Sym c) _ => key map has every c
         | TTuple ts => ts != []
         | TTensor _ _ _ => True
-        | TFun _ _ => False
-        | TVar _ => False
-        | TMeta _ => False
-        | TLeftOut => False
-        | TError => False
+        | TFun _ _ or TVar _ or TMeta _ or TLeftOut or TError => False
+
+-- What the head of a type is, as one value: two types have the same head when these are equal; an
+-- unknown and the type of an error have none.
+type TypeHead = HeadOfCon Sym | HeadOfTensor Sym | HeadOfTuple | HeadOfFun | HeadOfVar Int | NoHead
+
+fn :: type head Type => TypeHead
+      type head t =  t ->
+        | TCon c _ => HeadOfCon c
+        | TTensor c _ _ => HeadOfTensor c
+        | TTuple _ => HeadOfTuple
+        | TFun _ _ => HeadOfFun
+        | TVar k => HeadOfVar k
+        | TLeftOut or TMeta _ or TError => NoHead
+
+-- Whether two types are one but for their parts: of one head, with as many parts, and of one shape.
+fn :: alike outside Type Type => Bool
+      alike outside t u =
+        same = (type head t) == (type head u) and (type head t) != NoHead
+        same and (list len (inner types t)) == (list len (inner types u)) and (type shape t) == (type shape u)
+
+fn :: type shape Type => Maybe Shape
+      type shape t =  t ->
+        | TTensor _ _ sh => Some sh
+        | TCon _ _ or TFun _ _ or TTuple _ or TVar _ or TLeftOut or TMeta _ or TError => Nothing
+
+-- The number of a size the program writes; none of any other.
+fn :: size number Dim => [Int]
+      size number (DimSize n) =  [n]
+      size number (DimMeta _) =  []
+      size number (DimVar _) =  []
+      size number DimRun =  []

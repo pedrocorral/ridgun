@@ -1,0 +1,33 @@
+-- @tests TS-COMP-009
+-- aspect: errors, neighbours
+-- needs-threads
+-- case: the steps of two agents ask each other while a third works on: the third ends when every other thread waits with no limit, so it is the last awake, and the program stops with its line then and does not wait for ever
+-- source: FR-COMP-009 point 6; ASSUMPTIONS A177; E1196, found by reading: a thread whose work ended did not ask whether it was the last
+-- max-ms: 5000
+-- expect-exit: 1
+-- expect-output:
+--   runtime error: every thread waits with no limit and no work is offered: nothing can ever send
+
+idem :: first => Agent Int Int ()
+        first =  agent forward
+
+idem :: second => Agent Int Int ()
+        second =  agent backward
+
+fn :: forward Int => Int
+      forward n =  ask n to second
+
+fn :: backward Int => Int
+      backward n =  ask n to first
+
+fn :: slow Int => Int
+      slow n =
+        sys sleep ms 500
+        n
+
+fn :: main => ()
+      main =
+        third = agent slow
+        r = send 1 to third
+        echo (ask 1 to first)
+        echo (receive from r)

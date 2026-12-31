@@ -1,0 +1,36 @@
+-- @tests TS-COMP-034
+-- aspect: result
+-- case: a name declared for a number, that gives a number, and for a text, that gives a text: a function of any type gives what it gives, and its signature says it is of the type of the parameter; and one more declared for a number and for a text gives a truth value for both, which is known with no copy
+-- source: FR-COMP-005 point 3
+-- expect-output:
+--   2
+--   a.
+--   yes
+--   no
+
+fn :: next Int => Int
+      next n =  n + 1
+
+fn :: next String => String
+      next s =  s + "."
+
+fn :: large Int => Bool
+      large n =  n > 9
+
+fn :: large String => Bool
+      large s =  (str len s) > 9
+
+fn :: after T => T
+      after x =  next x
+
+fn :: told T => String
+      told x =
+        | large x => "yes"
+        | otherwise => "no"
+
+fn :: main => ()
+      main =
+        echo (after 1)
+        echo (after "a")
+        echo (told 10)
+        echo (told "a")

@@ -221,4 +221,5 @@ case "$names$sums" in
 esac
 
 [ "$failed" -eq 0 ] && echo "ok    the types of stage 5"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

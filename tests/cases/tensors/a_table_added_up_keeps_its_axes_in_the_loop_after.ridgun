@@ -1,0 +1,26 @@
+-- @tests TS-COMP-031
+-- aspect: result, memory
+-- case: a table is added up, which reads it as one row of its elements, and then each of its elements is written with the sum: the new table has the rows and the columns of the first
+-- source: FR-COMP-031 point 11; FINDINGS E1158: up to 1.1.70.1 the count of the elements was taken for the number of rows, and the loop read past the table
+-- expect-output:
+--   Tensor(shape=[2, 3], data=[22, 23, 24, 25, 26, 27])
+--   Tensor(shape=[3, 1], data=[7, 8, 9])
+--   Tensor(shape=[3, 2], data=[22, 25, 23, 26, 24, 27])
+
+fn :: moved Tensor[Int * n * m] => Tensor[Int * n * m]
+      moved t =
+        s = tensor sum t
+        t_ij + s
+
+fn :: turned Tensor[Int * n * m] => Tensor[Int * m * n]
+      turned t =
+        s = tensor sum t
+        r_ji = t_ij + s
+        r
+
+fn :: main => ()
+      main =
+        t = Tensor [[1, 2, 3], [4, 5, 6]]
+        echo (moved t)
+        echo (moved (Tensor [[1], [2], [3]]))
+        echo (turned t)

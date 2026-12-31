@@ -105,8 +105,7 @@ fn :: parameter fault Span SExpr NPat => Diag
 fn :: lambda part SExpr => SExpr
       lambda part p =  (paren items p) ->
         | Some (x:(y:zs)) and (pattern item x) == Value => SExpr (sx_at p) (STuple ([x, y] :: zs))
-        | Some _ => p
-        | Nothing => p
+        | Some _ or Nothing => p
 
 -- The text the pieces write, when no part is code.
 fn :: pieces only [STextPart] [String] => Maybe String

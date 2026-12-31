@@ -19,9 +19,9 @@ What every encoder shares: the items of a function (bytes and labels), one walk 
 | `labels put` | 69 | Each reference to a label of a function written in its place. |
 | `item placed` | 75 | One item added to the walk: its bytes, or the place of its label. |
 | `is given here` | 87 | Whether what a reference names is in the function itself, where the assembler looks for it. |
-| `label put` | 96 | The field of a reference to a label given how far the label, with the number added, is from the place of the field. One the field cannot hold is said (`ref lost`), and the function is refused. |
-| `label away` | 102 | What a reference to a label that is placed writes of it. |
-| `ref lost` | 113 | What is said of a reference inside the function that nothing gives, or that its field cannot hold: a label never placed or too far, a slot with no home. |
-| `name ref of` | 121 | A reference to a name as the link takes it: its place, the name, the number to add. |
+| `label put` | 94 | The field of a reference to a label given how far the label, with the number added, is from the place of the field. One the field cannot hold is said (`ref lost`), and the function is refused. |
+| `label away` | 100 | What a reference to a label that is placed writes of it. |
+| `ref lost` | 109 | What is said of a reference inside the function that nothing gives, or that its field cannot hold: a label never placed or too far, a slot with no home. |
+| `name ref of` | 117 | A reference to a name as the link takes it: its place, the name, the number to add. |
 
 When you change a function, change its row.

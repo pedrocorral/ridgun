@@ -59,17 +59,46 @@ type Ends = ends_by: KeyMap Int [Placed], ends_count: Int
 -- `tpl_beside`: the words a value may stand beside, each with the modules of the names that have it so (`word beside`).
 type Templates = tpl_root: TrieNode, tpl_signs: TrieNode, tpl_piped: TrieNode, tpl_names: KeyMap String [Placed], tpl_beside: KeyMap String Below
 
--- What a walk sees of the templates: the symbols of the modules in `tsg_seen` and no other, and how
--- many modules that is; of those, the ones `tsg_shown` shows.
-type TrieSight = tsg_seen: KeyMap Int (), tsg_count: Int, tsg_shown: Shown
+-- The tiers of ADR-0031 rule 1, the first first.
+type Tier = TierOwn | TierDirect | TierExported | TierBuiltin
 
--- The symbols of those modules a walk sees: all but the ones a nearer tier hides; or, after a type written with a dot, the constructors
--- of that type only.
-type Shown = AllBut (KeyMap Int ()) | Only (KeyMap Int ())
+fn :: tier rank Tier => Int
+      tier rank TierOwn =  0
+      tier rank TierDirect =  1
+      tier rank TierExported =  2
+      tier rank TierBuiltin =  3
 
-fn :: shows Shown Sym => Bool
-      shows (AllBut hidden) s =  not (key map has hidden (sym number s))
-      shows (Only them) s =  key map has them (sym number s)
+-- What a walk sees of the templates: the symbols of the modules in `tsg_seen` and no other, each module with its tier in the scope the walk is
+-- of, and how many modules that is; of those, the ones `tsg_shown` shows.
+type TrieSight = tsg_seen: KeyMap Int Tier, tsg_count: Int, tsg_shown: Shown
+
+-- The symbols of those modules a walk sees: all; those no nearer tier hides, given the names more than one module declares; or, after a type
+-- written with a dot, the constructors of that type only. What is hidden is asked where a name ends, of the symbols that end there: worked out for
+-- a section before its walks, it would cost each section all the names its modules share, read or not (FR-COMP-047 point 11).
+type Shown = AllSeen | NearestOf (KeyMap Int SharedName) | Only (KeyMap Int ())
+
+-- A name more than one module declares, as one of its symbols has it: the module of the symbol, and the modules that declare the name.
+type SharedName = shn_module: Int, shn_modules: Below
+
+fn :: shows TrieSight Sym => Bool
+      shows g s =  (tsg_shown g) ->
+        | AllSeen => True
+        | NearestOf shared => (key map find shared (sym number s)) ->
+          | Some x => not (nearer declares g x)
+          | Nothing => True
+        | Only them => key map has them (sym number s)
+
+-- Whether a module of a nearer tier declares the name of a symbol: a body sees a name in the first tier that has it (ADR-0031 rule 1), whatever
+-- template each tier gives it. The smaller of the two is walked, the modules that declare it and those seen.
+fn :: nearer declares TrieSight SharedName => Bool
+      nearer declares g x =  (key map find (tsg_seen g) (shn_module x)) ->
+        | Some own =>
+          others = shn_modules x
+          tiers = (m => maybe list (key map find (tsg_seen g) m))
+          nearer = (m => list any (tiers m) (t => (tier rank t) < (tier rank own)))
+          | (below_count others) <= (tsg_count g) => list any (key map pairs (below_by others)) (mu => nearer (first of pair mu))
+          | otherwise => list any (key map pairs (tsg_seen g)) (mt => key map has (below_by others) (first of pair mt) and nearer (first of pair mt))
+        | Nothing => False
 
 -- The templates with what is seen of them, for the name being read and for the names its operands start with. The two
 -- are one for a name of the scope; after the word of a module the name is of that module, and an operand is
@@ -186,15 +215,14 @@ fn :: name kind SymKind => String
 fn :: shared names Templates => [[Placed]]
       shared names t =  (key map pairs (tpl_names t)) fold (acc p => several modules acc p) []
 
--- The shared names of each module: the symbol, with the number of its name's group.
-type SharedName = shn_group: Int, shn_sym: Sym
+-- The names more than one module declares, by each symbol of them.
+fn :: shared by module Templates => KeyMap Int SharedName
+      shared by module t =  (shared names t) fold (acc ps => name shared acc ps) MapEmpty
 
--- The names more than one module declares, by the module.
-fn :: shared by module Templates => KeyMap Int [SharedName]
-      shared by module t =
-        pairs = flat ((with places (shared names t)) map (kg => (place item kg) map (p => (place index kg, p))))
-        one = (acc k p => key map grouped acc (sym number (placed_module p)) (SharedName k (placed_sym p)))
-        pairs fold (acc kp => one acc (first of pair kp) (second of pair kp)) MapEmpty
+fn :: name shared (KeyMap Int SharedName) [Placed] => KeyMap Int SharedName
+      name shared acc ps =
+        every = ps fold (b p => below with b (sym number (placed_module p))) (Below MapEmpty 0)
+        ps fold (m p => key map put m (sym number (placed_sym p)) (SharedName (sym number (placed_module p)) every)) acc
 
 fn :: several modules [[Placed]] (String, [Placed]) => [[Placed]]
       several modules acc (_, ps) =  (ps map (p => sym number (placed_module p))) ->
@@ -357,7 +385,7 @@ fn :: sees end Trie TrieEnd => Bool
         | otherwise => shown met ends t (tsg_shown (trie_sight t))
 
 fn :: shown met Ends Trie Shown => Bool
-      shown met _ _ (AllBut MapEmpty) =  True
+      shown met _ _ AllSeen =  True
       shown met ends t _ =  (list len (met ends ends t)) > 0
 
 fn :: meets module Ends Trie => Bool
@@ -436,13 +464,13 @@ fn :: word ends String Trie => [TrieEnd]
         | Some n => ends past holes n []
         | Nothing => []
 
--- Whether the scope sees a name whose template begins with a hole and then the word, by its plain
--- or its subject form: a function, an operator or a field that takes the value written before the
--- word as its first operand (FR-COMP-014 point 3, `pipe form`).
 -- No name of the scope starts with the word, and none takes an operand before it.
 fn :: word unknown Trie String => Bool
       word unknown t w =  not (takes subject t w) and not (goes along (tpl_root (trie_templates t)) [Word w])
 
+-- Whether the scope sees a name whose template begins with a hole and then the word, by its plain
+-- or its subject form: a function, an operator or a field that takes the value written before the
+-- word as its first operand (FR-COMP-014 point 3, `pipe form`).
 fn :: takes subject Trie String => Bool
       takes subject t w =  (path end (tpl_root (trie_templates t)) [Hole, Word w]) ->
         | Some n => sees below t n
@@ -461,7 +489,7 @@ fn :: form ends TrieEnd => Ends
 -- The ends of the modules the scope sees, those it shows: the smaller of the two maps walked, the
 -- other searched.
 fn :: met ends Ends Trie => [Placed]
-      met ends ends t =  shown of (modules met ends t) (tsg_shown (trie_sight t))
+      met ends ends t =  shown of (modules met ends t) (trie_sight t)
 
 fn :: modules met Ends Trie => [Placed]
       modules met ends t =
@@ -470,22 +498,49 @@ fn :: modules met Ends Trie => [Placed]
           list reverse ((key map pairs (ends_by ends)) fold (acc mp => seen of mp sight acc) [])
         | otherwise => ((key map pairs (tsg_seen (trie_sight t))) fold (acc mp => ends of mp (ends_by ends) acc) []) -> list reverse _
 
-fn :: shown of [Placed] Shown => [Placed]
-      shown of ps (AllBut MapEmpty) =  ps
-      shown of ps some =  ps filter (p => shows some (placed_sym p))
+-- The ends of the kinds asked where a walk stopped, of the first tier that has one.
+fn :: nearest declared Trie TrieEnd [SymKind] => [Placed]
+      nearest declared t e kinds =
+        here = own kind first ((seen ends t e) filter (p => wanted kind kinds (placed_kind p)))
+        tier order fold (acc tier => first tier t here tier acc) []
+
+-- Fields are names of their own kind (ADR-0031 rule 5): where the kinds asked hold a function or a
+-- constructor of the words, a field of those words is not the name; the field is read by `x.f`.
+fn :: own kind first [Placed] => [Placed]
+      own kind first ps =  (ps filter (p => (placed_kind p) != IsField)) ->
+        | [] => ps
+        | others => others
+
+fn :: wanted kind [SymKind] SymKind => Bool
+      wanted kind ks k =  list len (ks filter (x => x == k)) > 0
+
+fn :: tier order => [Tier]
+      tier order =  [TierOwn, TierDirect, TierExported, TierBuiltin]
+
+fn :: first tier Trie [Placed] Tier [Placed] => [Placed]
+      first tier t here tier [] =  here filter (p => tier of t (placed_module p) == Some tier)
+      first tier _ _ _ found =  found
+
+fn :: tier of Trie Sym => Maybe Tier
+      tier of t (Sym m) =  key map find (tsg_seen (trie_sight t)) m
+
+fn :: shown of [Placed] TrieSight => [Placed]
+      shown of ps g =  (tsg_shown g) ->
+        | AllSeen => ps
+        | NearestOf _ or Only _ => ps filter (p => shows g (placed_sym p))
 
 -- The symbols put in front of the list, the last first, so that one reverse at the end keeps their order.
 fn :: put before [Placed] [Placed] => [Placed]
       put before ps acc =  ps fold (a p => [p] :: a) acc
 
 -- The ends of a module put before the list when the scope sees the module.
-fn :: seen of (Int, [Placed]) (KeyMap Int ()) [Placed] => [Placed]
+fn :: seen of (Int, [Placed]) (KeyMap Int Tier) [Placed] => [Placed]
       seen of (m, ps) seen acc =
         | key map has seen m => put before ps acc
         | otherwise => acc
 
 -- The ends of a module the scope sees put before the list when the node has some.
-fn :: ends of (Int, ()) (KeyMap Int [Placed]) [Placed] => [Placed]
+fn :: ends of (Int, Tier) (KeyMap Int [Placed]) [Placed] => [Placed]
       ends of (m, _) by acc =  (key map find by m) ->
         | Some ps => put before ps acc
         | Nothing => acc
@@ -681,11 +736,12 @@ fn :: along operand Trie TrieNode Item [Item] Int Int [Fill] [Reading] => [Readi
 -- fill as its first operand (`extended fill`); where one ends, the call is whole, and that name
 -- takes the call, read after it (FR-COMP-014 point 1: `map xs inc` is `map (inc xs)`, `f x g y`
 -- is `g (f x) y`, `xs map f filter g` is `filter (map xs f) g`). A word of the template at h comes
--- first: its words are in their places (ADR-0031 rule 2).
+-- first: its words are in their places (ADR-0031 rule 2). A row that reads in neither of those ways may read with the word at the head of
+-- the operand after the fill: `least room path most`, beside a field `path`, is `least room (path most)` (design 04, reading one row, point 2: both ways are tried).
 fn :: fill made Trie TrieNode Fill [Item] Int Int [Fill] [Reading] => [Reading]
-      fill made t h f rest j words fills acc =  (extended fill t h f rest j) ->
+      fill made t h f rest j words fills acc =  ((extended fill t h f rest j) fold (rs sp => along spelled t h sp words fills rs) []) ->
         | [] => walk t h rest j words ([f] :: fills) acc
-        | sps => sps fold (rs sp => along spelled t h sp words fills rs) acc
+        | taken => taken :: acc
 
 fn :: extended fill Trie TrieNode Fill [Item] Int => [Spelled]
       extended fill t h f rest j =  (rest) ->
@@ -799,36 +855,20 @@ fn :: placed words Rows Placed => String
 
 -- Each question asks one kind of node of S.
 fn :: word item SExpr Locals => Maybe Item
-      word item (SExpr _ (SWord w)) ls =  bare of w (has local ls w)
+      word item (SExpr _ (SWord w c)) ls =  bare of w c (has local ls w)
       word item _ _ =  Nothing
 
 -- A capital word is a local when a pattern bound it: only a variable letter is ever bound (A102).
 fn :: name item SExpr Locals => Maybe Item
-      name item (SExpr _ (SName w)) ls =  bare of w (has local ls w)
+      name item (SExpr _ (SName w c)) ls =  bare of w c (has local ls w)
       name item _ _ =  Nothing
-
--- Words in parentheses, one at least not a local: a name written whole, which no word outside
--- joins (ADR-0031 rules 3 and 4: `(digits end) 5 3` with a local `end`, `(not) empty xs`).
-fn :: closed item SExpr Locals => Maybe Item
-      closed item (SExpr _ (SParen e)) ls =  (row items e) ->
-        | Some es => closed of es ls [] False
-        | Nothing => closed of [e] ls [] False
-      closed item _ _ =  Nothing
-
-fn :: closed of [SExpr] Locals [String] Bool => Maybe Item
-      closed of [] _ ws True =  Some (Closed (list reverse ws))
-      closed of [] _ _ False =  Nothing
-      closed of (x:xs) ls ws own =  (word item x ls) ->
-        | Some (Bare w local) => closed of xs ls ([w] :: ws) (own or (not local))
-        | Some _ => Nothing
-        | Nothing => Nothing
 
 -- A word as a word of a name. A word with dots is no word of a template: it is a name written
 -- whole with the path of its module or of its type (`dotted pieces`), a value of its own.
-fn :: bare of String Bool => Maybe Item
-      bare of w l =
-        | has dot w => Nothing
-        | otherwise => Some (Bare w l)
+fn :: bare of String WordCut Bool => Maybe Item
+      bare of w c l =  c ->
+        | WithDots _ => Nothing
+        | OneWord or WithLetters _ _ => Some (Bare w l)
 
 -- The item of a part of a pattern: a name of S may be the word of a constructor; a word of a
 -- pattern binds, so it is no word of a name (10 §6, `classify`: the kind of S decides).

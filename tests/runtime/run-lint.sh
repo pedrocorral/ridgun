@@ -96,4 +96,5 @@ if grows "instructions each" 4000 500000000; then ok "lines, instructions: $grow
 if grows "peak_kb each" 20000 4096 4; then ok "lines, peak in KB: $grown"; else bad "memory of lines, in KB: $grown"; fi
 
 [ "$failed" -eq 0 ] && echo "ok    ridgunc lint reads the rules of 01 §9 over S"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

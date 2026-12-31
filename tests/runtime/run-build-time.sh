@@ -230,4 +230,5 @@ if [ "$on" = "knak1 knak60" ]; then echo "ok    names of one word: the program o
 
 cd /
 [ "$failed" -eq 0 ] && echo "the build time grows with the size of the program"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

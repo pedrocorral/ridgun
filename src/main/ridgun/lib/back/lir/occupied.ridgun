@@ -46,8 +46,7 @@ type Housed = hs_entries: Entries, hs_files: [RegFile], hs_homes: KeyMap Int Hom
 -- What the homes of a function break: a slot with no home, a register the target does not offer, a slot read from a register that does not hold it.
 fn :: housing faults Entries [RegFile] LFn => [String]
       housing faults t files f =
-        homes = (with places (lfn_homes f)) fold (acc kh => key map put acc (place index kh) (place item kh)) MapEmpty
-        hs = Housed t files homes
+        hs = Housed t files (slots homed f)
         placed = (int range 0 (lfn_slots f) []) fold (acc k => acc :: (home faults hs k)) []
         end = stmts passed hs (Tenancy (WayGoes (params held hs (lfn_params f))) MapEmpty 1 MapEmpty [] MapEmpty []) (lfn_body f)
         lost = lost through (ty_gives end) (ty_lost end) MapEmpty
@@ -138,9 +137,7 @@ fn :: stmt run Housed Tenancy (KeyMap Int Tenant) LStmt => Tenancy
       stmt run hs ty held s =  s ->
         | Set k _ => ty with ty_way = WayGoes (slot housed hs held k)
         | SetOr k _ _ _ rest => way beside hs ty (WayGoes (slot housed hs held k)) (WayGoes (slot emptied hs held k)) rest
-        | Store _ _ => ty
-        | StoreElem _ _ _ _ _ => ty
-        | StoreLanes _ _ => ty
+        | Store _ _ or StoreElem _ _ _ _ _ or StoreLanes _ _ => ty
         | CallRt e _ d => ty with ty_way = way called hs held (entry leaves (hs_entries hs) e) d
         | CallFn _ _ d => ty with ty_way = way called hs held LeavesChanged d
         | CallPtr _ _ d => ty with ty_way = way called hs held LeavesChanged d
@@ -154,11 +151,7 @@ fn :: stmt run Housed Tenancy (KeyMap Int Tenant) LStmt => Tenancy
         | Repeat (LLabel l) ss => repeat closed l held (stmts passed hs (repeat opened ty held) ss) (ty_next ty)
         | Leave (LLabel l) => way jumped ty l
         | Again (LLabel l) => way jumped ty l
-        | Return _ => ty with ty_way = WayEnds
-        | TailTo _ _ => ty with ty_way = WayEnds
-        | TailPtr _ _ => ty with ty_way = WayEnds
-        | Trap _ => ty with ty_way = WayEnds
-        | Fault _ => ty with ty_way = WayEnds
+        | Return _ or TailTo _ _ or TailPtr _ _ or Trap _ or Fault _ => ty with ty_way = WayEnds
 
 -- An operand read: a slot in a register, which must hold it. A word a call saves in is the home of no value to read.
 fn :: operand asked Housed (KeyMap Int Tenant) Tenancy LOperand => Tenancy
@@ -172,10 +165,8 @@ fn :: operand asked Housed (KeyMap Int Tenant) Tenancy LOperand => Tenancy
             | Some (Tenant j _) => ty with ty_faults = ["s{k} is read from register {r}, which holds s{j}"] :: (ty_faults ty)
             | Nothing => ty with ty_faults = ["s{k} is read from register {r}, which does not hold it"] :: (ty_faults ty)
           | Some (SavedIn _) => ty with ty_faults = ["s{k} is read as a value, and is a word a call saves in"] :: (ty_faults ty)
-          | Some (InFrame _) => ty
-          | Nothing => ty
-        | Imm _ => ty
-        | AddrOf _ => ty
+          | Some (InFrame _) or Nothing => ty
+        | Imm _ or AddrOf _ => ty
 
 -- What the registers hold once slot k is set.
 fn :: slot housed Housed (KeyMap Int Tenant) Int => KeyMap Int Tenant

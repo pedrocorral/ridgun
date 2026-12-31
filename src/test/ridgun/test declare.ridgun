@@ -163,7 +163,7 @@ fn :: unit checks => ()
         e6 = same (added (lined of "type Shape = Circle Int | Dot\nopaque type Cfg = mut host: String, port: Int\n")) ["module prelude in prelude", "module main in main", "type Shape in main", "ctor Circle in main of Shape", "ctor Dot in main of Shape", "type Cfg in main opaque", "field host in main of Cfg mut", "field port in main of Cfg", "ctor Cfg in main of Cfg"] "a type with its variants, a record with its fields and its constructor, mut and opaque"
         e7 = same (told texts (rows of "type Box = Box Int\ntype Box = Box String\n")) ["the type 'Box' is declared twice in this module (ADR-0031 rule 6) [the first declaration is here @0] @19"] "a type declared twice in one module: at the second, naming the first (E84)"
         e8 = same (added (lined of "type Box = Box Int\ntype Box = Box String\n")) ["module prelude in prelude", "module main in main", "type Box in main", "ctor Box in main of Box"] "the second declaration of a type makes no row"
-        e9 = same (added (lined of "fn :: name Int => String\n      name 1 =  \"one\"\nfn :: name Int => String\n      name _ =  \"many\"\n")) ["module prelude in prelude", "module main in main", "fn name _ in main (2)"] "a second fn :: of one template in one module joins the first (FR-COMP-005 point 3)"
+        e9 = same (added (lined of "fn :: name Int => String\n      name 1 =  \"one\"\nfn :: name Int => String\n      name _ =  \"many\"\n")) ["module prelude in prelude", "module main in main", "fn name _ in main (1)", "fn name _ in main (1)"] "a second fn :: of one template in one module is a row of its own: whether the two are one function is said once their types are read (04 stage 3d)"
         e10 = same (added (lined of "swap A with B => (B, A)\nswap x with y =  (y, x)\nfn :: g => Int\n")) ["module prelude in prelude", "module main in main", "fn swap _ with _ in main (2)", "fn g in main (1)"] "a clause at the level of the file joins the signature before it"
         e11 = same (told texts (rows of "f x =  x\nfn :: g => Int\n")) ["a clause stands before any signature: write `fn :: …` above it (04 stage 3b point 3) @0"] "a clause before any signature"
         e12 = same (added (lined of "type Shape = Dot\nexpand type Shape = Tri Int\ntype Other = Dot | Line\n")) ["module prelude in prelude", "module main in main", "type Shape in main", "ctor Dot in main of Shape", "ctor Tri in main of named Shape", "type Other in main", "ctor Dot in main of Other", "ctor Line in main of Other"] "expand type names its type; two types of one module share a constructor"
@@ -185,4 +185,6 @@ fn :: unit checks => ()
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test declare"
-      report n =  echo "[FAIL] test declare ({n} error(s))"
+      report n =
+        echo "[FAIL] test declare ({n} error(s))"
+        sys exit 1

@@ -1,0 +1,57 @@
+-- @tests TS-COMP-037
+-- aspect: memory, result, neighbours
+-- case: a tensor filled with a record that has a mut field and holds a chain of a million links: with nothing to copy in the chain every element shares it; with a tensor at its end each element has a chain of its own to it, and a write at the end of one is in no other. The stack is that of a chain of one link, and no block stays
+-- source: FR-COMP-037 "A tensor filled from a mutable value" 1 to 3; FR-COMP-026; E1193, found by reading: the copy called itself for each link
+-- expect-output:
+--   7 0 1000000
+--   5 0 0 1000000
+--   nothing stays: True
+
+type Chain = End | Link Int Chain
+type Held = mut hits: Int, links: Chain
+type Tied = Last Tensor[Int * 1] | Knot Tied
+type Kept = mut seen: Int, knots: Tied
+
+fn :: grown Int Chain => Chain
+      grown 0 acc =  acc
+      grown n acc =  grown (n - 1) (Link n acc)
+
+fn :: length Chain Int => Int
+      length End n =  n
+      length (Link _ c) n =  length c (n + 1)
+
+fn :: tied Int Tied => Tied
+      tied 0 acc =  acc
+      tied n acc =  tied (n - 1) (Knot acc)
+
+fn :: bottom Tied Int => Tensor[Int * 1] Int
+      bottom (Last t) n =  (t, n)
+      bottom (Knot k) n =  bottom k (n + 1)
+
+fn :: shared Int => ()
+      shared n =
+        h = Held 0 (grown n End)
+        all = Tensor[Held * 2] with h
+        a = all_(0)
+        b = all_(1)
+        a.hits = 7
+        echo (hits a) (hits b) (length (links b) 0)
+
+fn :: apart Int => ()
+      apart n =
+        k = Kept 0 (tied n (Last (Tensor[Int * 1])))
+        all = Tensor[Kept * 2] with k
+        one, _ = bottom (knots all_(0)) 0
+        one_(0) = 5
+        two, far = bottom (knots all_(1)) 0
+        given, _ = bottom (knots k) 0
+        echo one_(0) two_(0) given_(0) far
+
+fn :: main => ()
+      main =
+        before = cmm live blocks
+        n = str to int "1000000"
+        shared n
+        apart n
+        stays = (cmm live blocks) == before
+        echo "nothing stays:" stays

@@ -84,4 +84,5 @@ while IFS= read -r f; do
 done < "$tmp/files"
 n=$(wc -l < "$tmp/files")
 echo "$n programs read by the compiler before and by this one: $same the same, $taken taken now, $why with a reason, $failed failures"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 [ "$n" -gt 0 ] && [ "$failed" -eq 0 ]

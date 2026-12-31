@@ -1,0 +1,65 @@
+-- @tests TS-COMP-005
+-- aspect: result, context
+-- case: a parameter, a name bound by a pipe and one of a `||` line have the word a function of two words begins with (`own size _`,
+--   `path of _`, `room left _ _`), and those functions come by the export of a module the program does not import itself: each word alone
+--   is the local, and the words together are the function
+-- source: spec.md (a local may be the first word of a name); FINDINGS E1152
+-- expect-output:
+--   8
+--   6
+--   /tmp/a
+--   10
+--   7
+
+module :: parts
+
+fn :: own size Int => Int
+      own size n =  n * 2
+
+fn :: path of String => String
+      path of s =  "/tmp/" + s
+
+fn :: room left Int Int => Int
+      room left a b =  a - b
+
+module :: middle
+
+import parts
+export parts
+
+fn :: twice Int => Int
+      twice n =  n + n
+
+module :: main
+
+import middle
+
+fn :: sized Int => Int
+      sized own =  own size own
+
+fn :: piped Int => Int
+      piped n =
+        own size n -> own
+        own + n
+
+fn :: named String => String
+      named path =  path of path
+
+fn :: lined Int => Int
+      lined n =
+        || room left n 1 -> room
+        || twice n -> own
+        room + own - 1
+
+fn :: under Int Int => Int
+      under room own =
+        | room > own => room left room own
+        | otherwise => room
+
+fn :: main => ()
+      main =
+        echo (sized 4)
+        echo (piped 2)
+        echo (named "a")
+        echo (lined 4)
+        echo (under 9 2)

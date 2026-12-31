@@ -16,5 +16,11 @@ fn :: greater of Int Int => Int
         | a < b => b
         | otherwise => a
 
+-- How many times a number halves before nothing is left of it; 1 for one that is not above 1.
+fn :: times halved Int => Int
+      times halved n =
+        | n < 2 => 1
+        | otherwise => 1 + (times halved (n / 2))
+
 fn :: hashed [Int] => Int
       hashed xs =  xs fold (h x => (h * 1000003 + x) % 1073741789) 17

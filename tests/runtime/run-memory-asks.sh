@@ -56,4 +56,5 @@ small=$(asks 200000 0); large=$(asks 800000 0)
 within "a list built item by item to 800 000 and to 200 000" "$large" "$small" 2
 within "three maps kept of 200 000 items, and none" "$(asks 200000 3)" "$small" 3
 within "three maps kept of 800 000 items, and none" "$(asks 800000 3)" "$large" 3
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

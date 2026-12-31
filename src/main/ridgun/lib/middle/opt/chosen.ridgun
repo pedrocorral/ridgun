@@ -19,37 +19,50 @@ import common.compose
 import common.map
 import common.builtins
 import common.target
+import front.meaning.spelling
 import middle.lower.mir
 import middle.lower.mprogram
 import middle.opt.callgraph
-import middle.opt.identities
+import middle.opt.settling
+import middle.opt.rowgroups
 
 -- The program with only the variants the target may run: those of its processor (FR-COMP-034
 -- points 4 and 8). A variant of several groups is called by no function: a turn of that many rows
--- opens it (`wide turns`, 16 R18). A target with no processor keeps none, so each operation is its
+-- opens it (`turn of`, 16 R18). A target with no processor keeps none, so each operation is its
 -- portable definition, opened as any function.
 fn :: variants run MProgram RTarget => MProgram
       variants run p tg =  program again p ((fns of p) filter (f => run here (tg_processor tg) (mfn_name f)))
 
 -- ── Whether a piece may wait (16 R15) ──
--- The program with the answer to each question whether a function may wait (`WaitsAsked`): one made in the function that asks may when it reaches a
--- row that waits, and one that is not known there may. A target of one thread has nobody who could take a place, so there no piece is told that
--- somebody would, whether it may wait or not, and a parallel form is its sequential form.
-fn :: waits answered MProgram RTarget => MProgram
-      waits answered p tg =  (tg_threads tg) ->
-        | True => waits learnt p
-        | False => each fn p (f => told never p f)
+-- What the answers to the questions whether a function may wait (`WaitsAsked`) are read from: nobody may, where there is one thread, for nobody could take a
+-- place, so no piece is told that somebody would and a parallel form is its sequential form; nothing, where no function asks; or the functions that may.
+type WaitsKnown = NobodyWaits | NobodyAsks | MayWait (KeyMap Int WhyWaits)
 
--- The same where there are threads: the functions that may wait are found once, for all the questions.
-fn :: waits learnt MProgram => MProgram
-      waits learnt p =
-        asking = (fns of p) filter (f => m any (mfn_body f) (b => (wait question b) != []))
-        | asking == [] => p
-        | otherwise =>
-          may = functions waiting p
-          unsaid = asking fold (n f => n + (questions unsaid may p f)) 0
-          counted = p with mp_copies = ((mp_copies p) with cpm_unsaid = unsaid)
-          asking fold (acc f => body given acc (question answered may p f)) counted
+-- What the questions of the functions numbered ks are answered from: the functions that may wait are found once for all of them, and only when one asks.
+fn :: waits known MProgram RTarget [Int] => WaitsKnown
+      waits known p tg ks =
+        | not (tg_threads tg) => NobodyWaits
+        | list any (functions at p ks) (f => m any (mfn_body f) (b => (wait question b) != [])) => MayWait (functions waiting p)
+        | otherwise => NobodyAsks
+
+fn :: functions at MProgram [Int] => [MFn]
+      functions at p ks =  flat (ks map (k => maybe list (fn at p k)))
+
+-- A function with each question whether a function may wait answered: one made in the function that asks may when it reaches a row that waits, and one that
+-- is not known there may.
+fn :: waits answered MProgram WaitsKnown MFn => MFn
+      waits answered p known f =  known ->
+        | NobodyWaits => told never p f
+        | NobodyAsks => f
+        | MayWait may => question answered may p f
+
+-- The program told how many of the questions of the functions ks are answered yes for no other reason than that a function is not known.
+fn :: unsaid counted MProgram WaitsKnown [Int] => MProgram
+      unsaid counted p known ks =  known ->
+        | MayWait may =>
+          c = mp_copies p
+          p with mp_copies = (c with cpm_unsaid = (functions at p ks) fold (n f => n + (questions unsaid may p f)) (cpm_unsaid c))
+        | NobodyWaits or NobodyAsks => p
 
 -- The function value whose waiting a statement asks about.
 fn :: wait question MBody => [MAtom]
@@ -57,13 +70,11 @@ fn :: wait question MBody => [MAtom]
         | Let _ _ (Prim (RowOp k _) (x:[])) _ and row asks waits k => [x]
         | otherwise => []
 
--- The program with a function in the place of the one of its name.
-fn :: body given MProgram MFn => MProgram
-      body given p f =  (maybe list (number of p (mfn_name f))) fold (acc k => body replaced acc k f) p
-
 -- A function with its questions answered. A function value asked about and read nowhere else is made no more.
 fn :: question answered (KeyMap Int WhyWaits) MProgram MFn => MFn
-      question answered may p f =  simplify function p (f with mfn_body = waits written may p (known where made f) (mfn_body f))
+      question answered may p f =
+        | m any (mfn_body f) (b => (wait question b) != []) => simplify function p (f with mfn_body = waits written may p (known where made f) (mfn_body f))
+        | otherwise => f
 
 -- How many of the questions of a function are answered yes for no other reason than that a function is not known.
 fn :: questions unsaid (KeyMap Int WhyWaits) MProgram MFn => Int
@@ -146,8 +157,7 @@ fn :: body waits MBody => [WhyWaits]
 -- The same of one statement. No call of the runtime the compiler makes itself waits.
 fn :: site waits Places MBody => [WhyWaits]
       site waits made b =  b ->
-        | Let _ _ (Call (MCall (Through _ _) _ _)) _ => [FnUnknown]
-        | TailCall (MCall (Through _ _) _ _) => [FnUnknown]
+        | Let _ _ (Call (MCall (Through _ _) _ _)) _ or TailCall (MCall (Through _ _) _ _) => [FnUnknown]
         | Let _ _ (Prim (RowOp k _) _) _ and row waits k => [RowWaits]
         | Let _ _ (Prim (RowOp k _) xs) _ and row runs k and not (list any xs (x => atom varies made x)) => [FnUnknown]
         | otherwise => []
@@ -191,22 +201,23 @@ fn :: versions given MProgram RTarget ((KeyMap Int ()) MFn [FeatureMask] => Bool
 -- one, and what a round gets would hang on the order of the functions (law 4).
 fn :: versions at MProgram (KeyMap Int ()) MProgram RTarget ((KeyMap Int ()) MFn [FeatureMask] => Bool) Int => MProgram
       versions at given choosers p tg turns k =  (fn at p k) ->
-        | Some f => round versions given choosers p k f (sets reached given tg (fs => turns choosers f fs) f)
+        | Some f => round versions given choosers p k f (sets reached given tg (g fs => turns choosers g fs) f)
         | Nothing => p
 
 -- The sets a round chooses among, in the order the choice tries them (FR-COMP-034 point 4): the
 -- needs of each variant of each operation it reaches, in the order they are reached and of the
 -- variants, each after the sets of the wider forms of its instructions that a turn of the round
--- takes (`turns`; 16 R18, the sets); then those of each level of the target, widest first; then the
+-- takes (`turns`, asked of the round with its rows read as groups; 16 R18, the sets); then those of each level of the target, widest first; then the
 -- set of none, taken when no other is held. A set is kept once, and only when no set before it is
 -- within it: the choice takes the first set held, so a set that holds one before it is never taken
 -- (law 7). A function that is no round, or reaches no operation with variants, has none.
-fn :: sets reached MProgram RTarget ([FeatureMask] => Bool) MFn => [[FeatureMask]]
+fn :: sets reached MProgram RTarget (MFn [FeatureMask] => Bool) MFn => [[FeatureMask]]
       sets reached p tg turns f =
         ops = (operations reached p (callees (mfn_body f))) filter (m => list len (processor variants p m) > 0)
         | list len ops == 0 or list len (self calls f) == 0 or not (only tail f) => []
         | otherwise =>
-          asked = flat (ops map (m => variant sets p turns m))
+          rowed = groups in p f
+          asked = flat (ops map (m => variant sets p (fs => turns rowed fs) m))
           versions = (list reverse (tg_versions tg)) map (v => ver_needs v)
           sets chosen (((asked :: versions) filter (fs => list len fs > 0)) :: [[]]) []
 
@@ -214,6 +225,15 @@ fn :: sets reached MProgram RTarget ([FeatureMask] => Bool) MFn => [[FeatureMask
 -- then its own.
 fn :: variant sets MProgram ([FeatureMask] => Bool) MName => [[FeatureMask]]
       variant sets p turns m =  flat ((variant fns p m) map (v => ((forms widened v) filter turns) :: (variant needs v)))
+
+-- What the verifier of M says of a round that calls itself last, reaches an operation with a variant that needs something of the processor, and has no set: it was
+-- to be the choice of its versions. The versions are made once (16 §2), and a function made later has the set of the one it was made from; this says so.
+fn :: choices unset MProgram SymNames MFn => [String]
+      choices unset p name f =
+        needing = (m => list any (variant fns p m) (v => list any (variant needs v) (ns => ns != [])))
+        rounds = (mfn_set f) == Nothing and (self calls f) != [] and only tail f
+        | rounds => ((operations reached p (callees (mfn_body f))) filter needing) map (m => "a round that reaches the operation {mname text name m}, whose code the run chooses, has no set")
+        | otherwise => []
 
 fn :: sets chosen [[FeatureMask]] [[FeatureMask]] => [[FeatureMask]]
       sets chosen [] kept =  list reverse kept

@@ -1,0 +1,42 @@
+-- @tests TS-COMP-034
+-- aspect: result, targets, neighbours
+-- case: a function of any type gives the bytes of a group whose elements were widened, eight times as many, to a name declared for 16 and for 128 bytes, and calls itself with what that gives: from 2 bytes it is asked for 16, and for 128 the name gives 2 again, so the copies end though the second is larger than the first
+-- `same` gives a number another type than its own, so what it gives for any type is not known before the copies: what is known to be of any type has no elements to widen.
+-- source: FR-COMP-005 point 3; FR-COMP-047 point 9
+-- expect-output:
+--   6 24
+--   6 24 3 24
+-- max-ms: 10000
+
+fn :: next (Tensor[U8 * 16]) => Tensor[U8 * 16]
+      next x =  x
+
+fn :: next (Tensor[U8 * 128]) => Tensor[U8 * 2]
+      next x =
+        two_i = x_(i=0..2)
+        two
+
+fn :: total (Tensor[U8 * 2]) => Int
+      total x =  x_(0) + x_(1)
+
+fn :: total (Tensor[U8 * 16]) => Int
+      total x =  8 * x_(0)
+
+fn :: grown T Int => String
+      grown x k =
+        here = int to str (total x)
+        y = same x
+        wide_i = y_i as U64
+        | k == 0 => here
+        | otherwise => here + " " + (grown (next (group as u8 wide)) (k - 1))
+
+fn :: same (Tensor[U8 * n]) => Tensor[U8 * n]
+      same x =  x
+
+fn :: same Int => Bool
+      same n =  n == 0
+
+fn :: main => ()
+      main =
+        echo (grown (Tensor[U8 * 2] with 3) 1)
+        echo (grown (Tensor[U8 * 2] with 3) 3)

@@ -205,8 +205,7 @@ fn :: operand read LScope LSeen LOperand => LSeen
         | FromSlot k and k >= lfn_slots (lc_fn sc) => st with ls_faults = ["s{k} is read and the frame has {lfn_slots (lc_fn sc)} slots"] :: (ls_faults st)
         | FromSlot k and not (ls_ends st) and not (key map has (sph_set (ls_path st)) k) =>
           (fault met st "s{k} is read on a path that has not set it") with ls_unset = key map put (ls_unset st) k ()
-        | FromSlot _ => st
-        | Imm _ => st
+        | FromSlot _ or Imm _ => st
         | AddrOf (Unlaid w) => st with ls_faults = ["layout could not lay {w}"] :: (ls_faults st)
         | AddrOf _ => st
 
@@ -248,9 +247,7 @@ fn :: lanes set LScope LSeen Int LExpr => LSeen
         (e, key map find lz k) ->
           | (OnLanes LanesRead _, Some _) => st
           | (OnLanes LanesLooked xs, Some _) => lanes form read sc st (list drop xs 2)
-          | (OnLanes LanesGiven _, Some _) => st
-          | (OnLanes (LanesEach _) _, Some _) => st
-          | (OnLanes (LanesCpu _) _, Some _) => st
+          | (OnLanes LanesGiven _, Some _) or (OnLanes (LanesEach _) _, Some _) or (OnLanes (LanesCpu _) _, Some _) => st
           | (OnLanes _ xs, Some _) => lanes form read sc st xs
           | (OnLanes _ _, Nothing) => st with ls_faults = ["s{k} is set to lanes and holds none"] :: (ls_faults st)
           | (Plain (FromSlot j), Some l) and (key map find lz j) == Some l => st

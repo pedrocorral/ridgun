@@ -214,4 +214,6 @@ fn :: unit checks => ()
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test print"
-      report n =  echo "[FAIL] test print ({n} error(s))"
+      report n =
+        echo "[FAIL] test print ({n} error(s))"
+        sys exit 1

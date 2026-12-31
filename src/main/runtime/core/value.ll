@@ -62,6 +62,51 @@ define i64 @rg_ldb(i64 %a) alwaysinline {
   ret i64 %v
 }
 
+; The 32 bits at address a, with no sign.
+define i64 @rg_ld32(i64 %a) alwaysinline {
+  %p = inttoptr i64 %a to ptr
+  %v = load i32, ptr %p, align 1
+  %z = zext i32 %v to i64
+  ret i64 %z
+}
+
+; The bytes of the C string at p, without the 0 that ends it.
+define i64 @rg_cstrlen(i64 %p) {
+entry:
+  br label %loop
+loop:
+  %n = phi i64 [ 0, %entry ], [ %n1, %loop ]
+  %a = add i64 %p, %n
+  %c = call i64 @rg_ldb(i64 %a)
+  %n1 = add i64 %n, 1
+  %z = icmp eq i64 %c, 0
+  br i1 %z, label %done, label %loop
+done:
+  ret i64 %n
+}
+
+; Whether the C strings at x and y are the same text.
+define i1 @rg_cstr_equal(i64 %x, i64 %y) {
+entry:
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
+  %xa = add i64 %x, %i
+  %ya = add i64 %y, %i
+  %xc = call i64 @rg_ldb(i64 %xa)
+  %yc = call i64 @rg_ldb(i64 %ya)
+  %eq = icmp eq i64 %xc, %yc
+  br i1 %eq, label %next, label %no
+next:
+  %z = icmp eq i64 %xc, 0
+  %i1 = add i64 %i, 1
+  br i1 %z, label %yes, label %loop
+yes:
+  ret i1 true
+no:
+  ret i1 false
+}
+
 define void @rg_stb(i64 %a, i64 %v) alwaysinline {
   %p = inttoptr i64 %a to ptr
   %b = trunc i64 %v to i8

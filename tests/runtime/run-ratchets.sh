@@ -57,10 +57,39 @@ case $said in
   "one function written twice: $held/two.ridgun:1 \`first told\`, $held/two.ridgun:5 \`head or\`") echo "ok    ratchet a function written twice: one with other names is said, and one that does something else is not";;
   *) echo "FAIL  ratchet a function written twice: of three functions, two of them one, it says: $said"; failed=1;;
 esac
+# A match names every constructor, those of one answer joined by `or` (alternatives.py): two alternatives left apart with one answer must be said, and those that bind a name are not.
+if said=$(python3 -I tests/runtime/alternatives.py $files); then echo "ok    ratchet alternatives of one answer left apart: none ($said)"
+else echo "FAIL  ratchet alternatives of one answer left apart: $(printf '%s\n' "$said" | grep -c .), where none is allowed:"; printf '%s\n' "$said"; failed=1; fi
+printf 'fn :: rank Tier => Int\n      rank t =  t ->\n        | TierOwn => 0\n        | TierDirect => 0\n        | TierFar n => n\n        | TierNear n => n\n        | TierBuiltin => 3\n        | (_, TierOwn) => 4\n        | (TierOwn, _) => 4\n        | (TierFar n, _) => 5\n        | ((TierOwn):_) => 5\n' > "$held/apart.ridgun"
+said=$(python3 -I tests/runtime/alternatives.py "$held/apart.ridgun")
+case $said in
+  "$held/apart.ridgun:4 gives the answer of the alternative above it
+$held/apart.ridgun:9 gives the answer of the alternative above it") echo "ok    ratchet alternatives of one answer left apart: two that bind nothing are said, in parentheses too, and two of which one binds a name are not";;
+  *) echo "FAIL  ratchet alternatives of one answer left apart: of nine alternatives, two pairs of them of one answer, it says: $said"; failed=1;;
+esac
 # A group says a failure whole: what a line cuts off is what nobody can read after the run.
 cuts=$(grep -nE '(bad "|no "|echo "FAIL |echo "fault ).*(head -c ?[0-9]|head -n? ?[0-9]|cut -c ?1-[0-9])' tests/runtime/*.sh tests/editors/*.sh | grep -v '^tests/runtime/run-ratchets\.sh:')
 if [ -z "$cuts" ]; then echo "ok    ratchet a failure cut short: none"
 else echo "FAIL  ratchet a failure cut short: $(printf '%s\n' "$cuts" | grep -c .), where none is allowed:"; printf '%s\n' "$cuts"; failed=1; fi
+# A rule of stage 8 is left out by its text, and a text that moved is said here, in a second, and not by run-rules.sh after the install: each stands once, with the check it names.
+mkdir "$held/tree" && cp -r src "$held/tree/"
+if said=$(python3 -I tests/runtime/rules.py write "$held/tree"); then echo "ok    ratchet a rule that stands otherwise than its table: none"
+else echo "FAIL  ratchet a rule that stands otherwise than its table: $(printf '%s\n' "$said" | grep -c .), where none is allowed:"; printf '%s\n' "$said"; failed=1; fi
+rm -rf "$held/tree"; mkdir "$held/tree" && cp -r src "$held/tree/"
+sed -i 's/^      stretch steps *=  */&1 + /' "$held/tree/src/main/ridgun/lib/common/builtins.ridgun"
+said=$(python3 -I tests/runtime/rules.py write "$held/tree")
+case $said in
+  "FAIL  the rule stands otherwise than this test knows (0 times in common/builtins): R18: a stretch is of 16 384 steps: "*) echo "ok    ratchet a rule that stands otherwise than its table: one that moved is said";;
+  *) echo "FAIL  ratchet a rule that stands otherwise than its table: of one rule written otherwise it says: $said"; failed=1;;
+esac
+# An entry of the runtime gives a word, whatever its row says it is for: wasm32 takes one off its stack after each call, and one that gives none is no module there.
+wordless() { for entry in $(grep -o 'EntryRow "[a-z_]*"' src/main/ridgun/lib/back/runtime/entries.ridgun | cut -d'"' -f2); do grep -rnE "^define .*@rg_$entry\\(" "$1" | grep -vE ':define ([a-z_]+ )*i64 @'; done; }
+none=$(wordless src/main/runtime)
+if [ -z "$none" ]; then echo "ok    ratchet an entry of the runtime that gives no word: none"
+else echo "FAIL  ratchet an entry of the runtime that gives no word: $(printf '%s\n' "$none" | grep -c .), where none is allowed:"; printf '%s\n' "$none"; failed=1; fi
+printf 'define void @rg_room_ended(i64 %%w) {\ndefine i64 @rg_room_put(i64 %%w, i64 %%q, i64 %%v) {\n' > "$held/entries.ll"
+if [ "$(wordless "$held/entries.ll" | grep -c 'rg_room_ended')" = 1 ] && [ "$(wordless "$held/entries.ll" | grep -c .)" = 1 ]; then echo "ok    ratchet an entry of the runtime that gives no word: one is said"
+else echo "FAIL  ratchet an entry of the runtime that gives no word: of two, one of which gives none, it says: $(wordless "$held/entries.ll")"; failed=1; fi
 # A script runs inside the bound of the gate, and no shell gives itself more than it has: one that asks for more is refused, and one with `set -e` ends before its first check.
 bound=$(sed -n 's/^bound=\([0-9][0-9]*\)$/\1/p' tests/gate.sh)
 [ -n "$bound" ] || { echo "FAIL  ratchet: tests/gate.sh says no bound of memory"; exit 1; }
@@ -78,4 +107,5 @@ sh "$held/prelude/embed.sh" --check > "$held/said" 2>&1 || { echo "FAIL  generat
 echo '-- one line more' >> "$held/prelude/prelude.ridgun"
 if sh "$held/prelude/embed.sh" --check > "$held/said" 2>&1; then echo "FAIL  generated: a prelude its module does not hold is not said"; failed=1
 else echo "ok    generated: a prelude its module does not hold is said"; fi
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

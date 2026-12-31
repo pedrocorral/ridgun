@@ -729,4 +729,5 @@ esac
 
 cd /
 [ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

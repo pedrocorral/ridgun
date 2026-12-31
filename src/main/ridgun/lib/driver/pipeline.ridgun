@@ -18,9 +18,7 @@ import common.names
 import common.target
 import front.meaning.files
 import front.meaning.template
-import front.meaning.compose
 import front.meaning.core
-import front.check.compose
 import back.lir.lir
 import back.gen.x86
 import back.gen.arm64
@@ -53,7 +51,7 @@ import driver.stages
 fn :: disk world => Out Diag RgWorld
       disk world =  rg world (p => disk text p) (d => list dir d) (p t => bundle opened p t) (sys getcwd) home folder (disk text "build.ridgun")
 
--- The text of a file of the disk, or none when no entry of that path is there or it is a folder; an
+-- The text of a file of the disk, or none when no entry of that path is there, it is a folder or it cannot be read; an
 -- empty file is a file.
 fn :: disk text String => Maybe String
       disk text p =  disk entry p (file lstat p)
@@ -62,7 +60,15 @@ fn :: disk text String => Maybe String
 fn :: disk entry String (Bool, String, Int, Int, Int, String, String, Int, String) => Maybe String
       disk entry _ (False, _, _, _, _, _, _, _, _) =  Nothing
       disk entry _ (_, "dir", _, _, _, _, _, _, _) =  Nothing
-      disk entry p _ =  Some (read file p)
+      disk entry p _ =  text opened p (sys open p 0 0)
+
+-- The text of a file, once opening it says that it can be read: a read alone gives "" for one that cannot.
+fn :: text opened String Int => Maybe String
+      text opened p fd =
+        | fd < 0 => Nothing
+        | otherwise =>
+          sys close fd -> ()
+          Some (read file p)
 
 -- The home folder: `HOME`, else `USERPROFILE` (Windows).
 fn :: home folder => String
@@ -109,66 +115,89 @@ fn :: lib mark Bool => String
 -- `strict`: the rules of strict mode are checked over the files no library brought.
 fn :: build program BuildOptions Bool String String String => Int
       build program opts strict path out name =  (row named name) ->
-        | Some tg => build source opts strict tg path out (read file path)
+        | Some tg => (build here tg found tools) ->
+          | (Some here, _) => build source opts strict here path out (read file path)
+          | (Nothing, absent) =>
+            tools lacking absent ("The build for " + (tg_name tg) + " runs the tools of LLVM.")
+            1
         | Nothing =>
           echo (target.refusal name)
           1
 
+-- What a build is made with, known before its first stage: the row it is made for, the tools found, and those the row of its target asks for
+-- that are not there.
+type BuildHere = bhr_target: RTarget, bhr_tools: Toolchain, bhr_absent: [String]
+
+-- The build of a target on this machine, none when no generator of its row can make the code; and the tools it lacks.
+fn :: build here RTarget Toolchain => (Maybe BuildHere) [String]
+      build here tg tc =
+        absent = tools passed tg tc
+        (row of build tg absent) ->
+          | Some row => (Some (BuildHere row tc absent), absent)
+          | Nothing => (Nothing, absent)
+
+-- The tools a row asks for that are not there.
+fn :: tools passed RTarget Toolchain => [String]
+      tools passed tg tc =
+        | takes tools tg => missing tools tc
+        | otherwise => []
+
 -- A build from the text of a file: its imports, then the program kept from an earlier build of the same input, or a new one.
-fn :: build source BuildOptions Bool RTarget String String String => Int
+fn :: build source BuildOptions Bool BuildHere String String String => Int
       build source _ _ _ path _ "" =
         echo "[ridgunc build] Error: empty or missing source file: {path}"
         1
-      build source opts strict tg path out src =
+      build source opts strict here path out src =
         t0 = timing.now
         got = program files (disk world) path src
         phase time "load source and imports" t0 timing.now
         t1 = timing.now
-        cached = exe cache path opts (kept key strict got) tg
+        cached = exe cache path opts (kept key strict got) here
         | exe cache copy cached out => 0
-        | otherwise => exe cache keep cached out (build loaded opts strict tg out got t1)
+        | otherwise => exe cache keep cached out (build loaded opts strict here out got t1)
 
 -- The file of the cache for this build (driver/cache); none when the build keeps none.
-fn :: exe cache path BuildOptions (Maybe String) RTarget => Maybe String
-      exe cache path opts asked tg =  (exe_dir opts, asked) ->
-        | (Some dir, Some key) => exe cache name dir (read file "/proc/self/exe") key (tg_name tg) (list len (missing tools (found tools)) == 0)
+fn :: exe cache path BuildOptions (Maybe String) BuildHere => Maybe String
+      exe cache path opts asked here =  (exe_dir opts, asked) ->
+        | (Some dir, Some key) => exe cache name dir (read file "/proc/self/exe") key (tg_name (bhr_target here)) (tools mark (bhr_tools here))
         | otherwise => Nothing
 
 -- The program built from its files: its stages, then what they said told, once, and the generators.
-fn :: build loaded BuildOptions Bool RTarget String (Out Diag [FileTree]) Int => Int
-      build loaded opts strict tg out got t0 =
+fn :: build loaded BuildOptions Bool BuildHere String (Out Diag [FileTree]) Int => Int
+      build loaded opts strict here out got t0 =
         tl = front of loaded got strict
         phase time "stages 1 to 5" t0 timing.now
         t1 = timing.now
-        c = tl then (x => checked line x) then (x => lacking tg x)
+        c = tl then (x => checked line x)
         phase time "stage 6" t1 timing.now
-        ended build opts tg out (told out (line built tg c) (l => built table l))
+        words = line built (bhr_target here) (build_memory opts) c
+        ended build opts here out (told out words (l => built table l))
 
 -- What the stages make of a program: its files, for the report, and its words; no words when stages 1 to 6 said anything, for then
 -- none after them runs.
 type LineBuilt = lnb_sources: [(String, String)], lnb_words: Maybe WordsLine
 
 -- A program from the end of its checks to its words.
-fn :: line built RTarget (Out Diag CheckedLine) => Out Diag LineBuilt
-      line built tg o =
-        | silent o => o then (c => words built tg c)
+fn :: line built RTarget (Maybe Int) (Out Diag CheckedLine) => Out Diag LineBuilt
+      line built tg most o =
+        | silent o => o then (c => words built tg most c)
         | otherwise => o give (c => LineBuilt (front sources (ckl_front c)) Nothing)
 
 -- Stage 7, and the program let go before stage 8: only what the back end reads of it is kept.
-fn :: words built RTarget CheckedLine => Out Diag LineBuilt
-      words built tg (CheckedLine tl facts) =
+fn :: words built RTarget (Maybe Int) CheckedLine => Out Diag LineBuilt
+      words built tg most (CheckedLine tl facts) =
         t0 = timing.now
         lk = line kept tl
         low = entry lowered tl facts
         phase time "stage 7" t0 timing.now
-        words lowered tg lk low
+        words lowered tg most lk low
 
 -- Stages 8 and 9 of the program stage 7 gave. Nothing here holds the trees of the files, the typed functions or the facts of the
 -- checks.
-fn :: words lowered RTarget LineKept MProgram => Out Diag LineBuilt
-      words lowered tg lk low =
+fn :: words lowered RTarget (Maybe Int) LineKept MProgram => Out Diag LineBuilt
+      words lowered tg most lk low =
         t0 = timing.now
-        wl = words line tg lk low
+        wl = words line tg most lk low
         phase time "stages 8 and 9" t0 timing.now
         wl give (x => LineBuilt (lk_sources lk) (Some x))
 
@@ -177,17 +206,15 @@ fn :: built table (Maybe LineBuilt) => KeyMap Int SourceText
       built table (Some l) =  source table (lnb_sources l) 0 MapEmpty
       built table Nothing =  MapEmpty
 
--- The end of a build, from what was made and how many diagnostics were told: those of a program that has its words are of the verifiers
--- of M and L, internal errors (70), and so is a stage that gave no value.
-fn :: ended build BuildOptions RTarget String (Maybe LineBuilt, Int) => Int
-      ended build opts tg out (Some (LineBuilt _ (Some wl)), 0) =  build started opts tg out wl (words_start (wl_words wl))
-      ended build _ _ _ (Some (LineBuilt _ (Some _)), _) =  70
-      ended build _ _ _ (Some (LineBuilt _ Nothing), _) =  1
-      ended build _ _ _ (Nothing, _) =  70
+-- The end of a build, from what was made and what was told of it.
+fn :: ended build BuildOptions BuildHere String (Maybe LineBuilt, Told) => Int
+      ended build opts here out (Some (LineBuilt _ (Some wl)), Told 0 _) =  build started opts here out wl (words_start (wl_words wl))
+      ended build _ _ _ (_, Told 0 _) =  internal said "the program has no words and nothing was said of it"
+      ended build _ _ _ (_, told) =  told_status told
 
-fn :: build started BuildOptions RTarget String WordsLine (Maybe LinkName) => Int
-      build started opts tg out wl (Some m) =
-        | main params (wl_words wl) m == 0 => build by first opts tg out wl m (found tools) (tg_generators tg)
+fn :: build started BuildOptions BuildHere String WordsLine (Maybe LinkName) => Int
+      build started opts here out wl (Some m) =
+        | main params (wl_words wl) m == 0 => build by row opts here out wl m
         | otherwise =>
           echo "[ridgunc build] Error: `main` takes no parameter: the arguments of the program are `cli args`"
           1
@@ -200,76 +227,46 @@ fn :: main params Words LinkName => Int
 
 -- ── The generators of the target ──
 
--- The first generator of the row whose tools are there makes the code. LLVM passed over for a
--- missing tool is said once, naming the tools (FR-COMP-043 AC-2); a program with processor
--- operations is not built without LLVM (AC-3).
-fn :: build by first BuildOptions RTarget String WordsLine LinkName Toolchain [Generator] => Int
-      build by first opts tg out wl m tc gens =  (gens, missing tools tc) ->
-        | (ByLlvm:_, []) => build with tools opts tg out wl m tc
-        | (ByLlvm:rest, absent) => build without tools tg out wl m rest absent
-        | ((ByEncoder c):_, _) => build by encoder c out wl m
-        | (ByWasm:_, _) => build by wasm out wl
-        | ([], _) =>
-          fault said (ice "driver" nowhere ("the target '" + (tg_name tg) + "' has no generator"))
-          70
+-- The generator of the row the build is made for makes the code. An encoder that stands for the tools of LLVM is said once, with the tools
+-- that are not there (FR-COMP-043 AC-2).
+fn :: build by row BuildOptions BuildHere String WordsLine LinkName => Int
+      build by row opts here out wl m =  (tg_generators (bhr_target here)) ->
+        | (ByLlvm:_) => build with tools opts (bhr_target here) out wl m (bhr_tools here)
+        | ((ByEncoder c):_) =>
+          encoder said c (bhr_absent here)
+          build by encoder (bhr_target here) c out wl m
+        | (ByWasm:_) => build by wasm out wl
+        | [] => internal said ("the target '" + (tg_name (bhr_target here)) + "' has no generator")
 
-fn :: build without tools RTarget String WordsLine LinkName [Generator] [String] => Int
-      build without tools tg out wl m rest absent =
-        | has processor ops (wl_words wl) and encoder there rest != Nothing =>
-          echo ("[ridgunc llvm] Error: not found: " + (str join absent ", ") + ". The program has processor operations (`arch ::`), which need LLVM.")
-          1
-        | otherwise => build without llvm tg out wl m absent (encoder there rest)
+fn :: encoder said Processor [String] => ()
+      encoder said _ [] =  ()
+      encoder said c absent =
+        lacks = "[ridgunc llvm] Note: not found: " + (str join absent ", ")
+        echo (lacks + ". The program is built with the " + (encoder name c) + " encoder of the compiler, without LLVM.")
 
 -- Each tool that is not there, with what needs it.
 fn :: tools lacking [String] String => ()
       tools lacking absent why =  absent map (t => fault said (tool fault t ("it is not on PATH. " + why))) -> ()
-
--- The build of a target whose tools of LLVM are not there, by the encoder of its row when it has one.
-fn :: build without llvm RTarget String WordsLine LinkName [String] (Maybe Processor) => Int
-      build without llvm tg out wl m absent encoder =  encoder ->
-        | Some c =>
-          lacks = "[ridgunc llvm] Note: not found: " + (str join absent ", ")
-          echo (lacks + ". The program is built with the " + (encoder name c) + " encoder of the compiler, without LLVM.")
-          build by encoder c out wl m
-        | Nothing =>
-          tools lacking absent ("The build for " + (tg_name tg) + " runs the tools of LLVM.")
-          1
-
--- The processor of the first encoder among the generators of a row.
-fn :: encoder there [Generator] => Maybe Processor
-      encoder there gens =  gens ->
-        | ((ByEncoder c):_) => Some c
-        | (_:rest) => encoder there rest
-        | [] => Nothing
 
 -- The processor as a message says it.
 fn :: encoder name Processor => String
       encoder name OnX64 =  "x86-64"
       encoder name OnArm64 =  "ARM64"
 
--- A program with processor code: a variant of a function for a processor (`arch ::`, FR-COMP-034),
--- or a version of a round written for a set of features, into which variants are opened (16 R18).
--- Asked for x86_64-linux, it needs the tools of LLVM (FR-COMP-043 AC-3).
-fn :: has processor ops Words => Bool
-      has processor ops ws =  list any (words_fns ws) (f => (lfn_set f) != Nothing or variant link (lfn_name f))
-
 -- ── The build by the encoder (FR-COMP-043) ──
 
-fn :: build by encoder Processor String WordsLine LinkName => Int
-      build by encoder c out wl m =  encoded and written c out wl m
-
-fn :: encoded and written Processor String WordsLine LinkName => Int
-      encoded and written c out wl m =
+fn :: build by encoder RTarget Processor String WordsLine LinkName => Int
+      build by encoder tg c out wl m =
         t0 = timing.now
-        got = encoded file c (wl_entries wl) (wl_words wl) m
+        got = as far as asked tg (row => encoded file row c wl m)
         phase time "encode and link" t0 timing.now
-        file written out (told out got (_ => MapEmpty))
+        file written out (Some 493) (told out got (_ => MapEmpty))
 
 -- The executable of a program: its object and that of the runtime.
-fn :: encoded file Processor Entries Words LinkName => Out Diag Bytes
-      encoded file c t ws m =
-        made = (machine code c t ws m) retold (d => d with diag_text = "the code of the program: " + (diag_text d))
-        made then (o => linked file c [ObjectMade o, runtime given c])
+fn :: encoded file RTarget Processor WordsLine LinkName => Out Diag (Linked Bytes)
+      encoded file tg c wl m =
+        made = (machine code c (tg_reach tg) (wl_entries wl) (wl_words wl) m) retold (d => d with diag_text = "the code of the program: " + (diag_text d))
+        made then (o => linked file c tg [ObjectMade o, runtime given c])
 
 -- The object of the runtime for a processor, as the bytes the compiler holds.
 fn :: runtime given Processor => ObjectGiven
@@ -284,11 +281,10 @@ fn :: runtime bytes Processor => Bytes
 fn :: tool given Processor String => ObjectGiven
       tool given c path =  ObjectHeld c (file bytes (read bytes path)) (OfTool "llc" path)
 
-fn :: file written String (Maybe Bytes, Int) => Int
-      file written out (Some content, 0) =  (said written (write bytes out (bytes alone content))) ->
-        | 0 => chmod said out (sys chmod out 493)
-        | st => st
-      file written _ (_, _) =  1
+-- What a build made, put where it was asked for: with the rights of a program (0755), or none said.
+fn :: file written String (Maybe Int) (Maybe Bytes, Told) => Int
+      file written out rights (Some content, Told 0 _) =  said written (put out out rights (p => write bytes p (bytes alone content)))
+      file written _ _ (_, told) =  told_status told
 
 -- ── The build by the WebAssembly writer (FR-COMP-026) ──
 
@@ -298,16 +294,14 @@ fn :: build by wasm String WordsLine => Int
         t0 = timing.now
         got = (runtime read (rt module bytes)) then (rr => web module rr (web bodies (rrd_offer rr) (wl_entries wl) (wl_words wl)))
         phase time "write the module" t0 timing.now
-        web written out (told out got (_ => MapEmpty))
-
-fn :: web written String (Maybe Bytes, Int) => Int
-      web written out (Some content, 0) =  said written (write bytes out (bytes alone content))
-      web written _ (_, _) =  1
+        file written out Nothing (told out got (_ => MapEmpty))
 
 -- ── The build by LLVM ──
 
 fn :: build with tools BuildOptions RTarget String WordsLine LinkName Toolchain => Int
-      build with tools opts tg out wl m tc =  build in folder opts tg out wl m tc (work folder)
+      build with tools opts tg out wl m tc =
+        dir = work folder (temp base (sys getenv "TMPDIR"))
+        build in folder opts tg out wl m tc dir
 
 -- A build by the tools of LLVM in a folder of its own, which is taken away at the end; what it made is kept for the next build.
 fn :: build in folder BuildOptions RTarget String WordsLine LinkName Toolchain (Maybe String) => Int
@@ -315,64 +309,53 @@ fn :: build in folder BuildOptions RTarget String WordsLine LinkName Toolchain (
         echo "[ridgunc build] Error: no work folder could be made"
         1
       build in folder opts tg out wl m tc (Some dir) =
-        t0 = timing.now
         cache = kept in (cache_root opts) "objcache"
-        mark = tools mark tc
-        made = ll modules tg (wl_entries wl) (wl_words wl) m (k text => source placed mark dir cache k text)
-        phase time "write the LLVM IR" t0 timing.now
-        status = parts built opts (tg_processor tg) out tc dir (told out made (_ => MapEmpty))
+        made = as far as asked tg (row => tools file opts row wl m tc dir cache)
+        status = file written out (Some 493) (told out made (_ => MapEmpty))
         work removed dir
         pruned where kept cache
         status
 
-fn :: parts built BuildOptions (Maybe Processor) String Toolchain String (Maybe [Maybe PartSource], Int) => Int
-      parts built opts processor out tc dir (Some placed, 0) =  (all given placed) ->
-        | Some froms => sources built opts processor out tc dir froms
-        | Nothing => 1
-      parts built _ _ _ _ _ (_, _) =  70
+-- The executable the tools make: the IR of each part put where its object is made of it, the objects, each made where the cache has none, and their link.
+fn :: tools file BuildOptions RTarget WordsLine LinkName Toolchain String (Maybe String) => Out Diag (Linked Bytes)
+      tools file opts tg wl m tc dir cache =
+        t0 = timing.now
+        how = object how (tg_reach tg) (tools mark tc)
+        placed = (ll modules tg (wl_entries wl) (wl_words wl) m (k text => source placed how dir cache k text)) then (ps => gather ps)
+        phase time "write the LLVM IR" t0 timing.now
+        placed then (froms => sources built opts tg tc dir froms)
 
--- The objects of the parts, each made where the cache has none, and linked.
-fn :: sources built BuildOptions (Maybe Processor) String Toolchain String [PartSource] => Int
-      sources built opts processor out tc dir froms =
+fn :: sources built BuildOptions RTarget Toolchain String [PartSource] => Out Diag (Linked Bytes)
+      sources built opts tg tc dir froms =
         kept ir (keep_ir_at opts) dir froms
         t0 = timing.now
-        objs = froms ||map (s => part object tc dir s)
+        objs = froms ||map (s => part object (tg_reach tg) tc dir s)
         phase time "LLVM: opt and llc" t0 timing.now
         t1 = timing.now
-        status = objects linked processor out (told out (gather objs) (_ => MapEmpty))
+        linked = (gather objs) then (os => objects linked tg os)
         phase time "link" t1 timing.now
-        status
+        linked
 
 -- RIDGUN_KEEP_IR=<file> keeps a copy of the IR of the program, every part as the build cut it, to
 -- read what a build made; the parts built are the same with it and without it. Such a build uses no cache
 -- (driver/settings), so the IR of each of its parts is in the work folder.
 fn :: kept ir (Maybe String) String [PartSource] => ()
       kept ir Nothing _ _ =  ()
-      kept ir (Some path) dir froms =  ((write file path (join str tree (flat (froms map (s => ir texts dir s))))) -> said written _) -> ()
+      kept ir (Some path) dir froms =  ((replace text path (join str tree (flat (froms map (s => ir texts dir s))))) -> said written _) -> ()
 
 fn :: pruned where kept (Maybe String) => ()
       pruned where kept (Some folder) =  old files pruned folder
       pruned where kept Nothing =  ()
 
 -- The objects of the parts linked with the runtime of their processor.
-fn :: objects linked (Maybe Processor) String (Maybe [String], Int) => Int
-      objects linked (Some c) out (Some objs, 0) =
-        image = linked file c ((objs map (o => tool given c o)) :: [runtime given c])
-        file written out (told out image (_ => MapEmpty))
-      objects linked Nothing _ (Some _, 0) =
-        fault said (ice "driver" nowhere "a target built by LLVM names no processor")
-        70
-      objects linked _ _ (_, _) =  1
+fn :: objects linked RTarget [String] => Out Diag (Linked Bytes)
+      objects linked tg objs =  (tg_processor tg) ->
+        | Some c => linked file c tg ((objs map (o => tool given c o)) :: [runtime given c])
+        | Nothing => no value (ice "link" nowhere "a target built by LLVM names no processor") []
 
 -- The bytes of a file as an object is read from.
 fn :: file bytes Tensor[U8 * n] => Bytes
       file bytes (Tensor[U8 * n] held) =  Bytes held 0 n
-
-fn :: chmod said String Int => Int
-      chmod said _ 0 =  0
-      chmod said out _ =
-        echo "[ridgunc build] Error: the file '{out}' could not be made executable"
-        1
 
 -- ── A shared library ──────────────────────────────────────────
 
@@ -391,13 +374,13 @@ fn :: shared source RTarget String String => Int
       shared source _ path "" =
         echo "[ridgunc build --so] Error: empty or missing source file: {path}"
         1
-      shared source tg path src =  shared refused tg (told out ((program checked (disk world) path src False) then (c => lacking tg c)) (c => checked table c))
+      shared source tg path src =  shared refused tg (told out (program checked (disk world) path src False) (c => checked table c))
 
-fn :: shared refused RTarget (Maybe CheckedLine, Int) => Int
-      shared refused tg (Some _, 0) =
+fn :: shared refused RTarget (Maybe CheckedLine, Told) => Int
+      shared refused tg (Some _, Told 0 _) =
         echo "[ridgunc build --so] Error: shared libraries for {tg_name tg} are not supported (ADR-0016); use a .ridgunlib"
         1
-      shared refused _ (_, _) =  1
+      shared refused _ (_, told) =  told_status told
 
 -- ── A library bundle ──────────────────────────────────────────
 
@@ -413,9 +396,9 @@ fn :: rglib text Bool String String String => Int
 -- A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2,
 -- `bundle v2 text`): the files no library brought, the file built first; its header counts the
 -- functions of T (ASSUMPTIONS A121).
-fn :: rglib checked String String (Maybe CheckedLine, Int) => Int
-      rglib checked path out (Some (CheckedLine tl _), 0) =  (write file out (bundle v2 text (rglib header tl) path (fl_files tl))) -> said written _
-      rglib checked _ _ (_, _) =  1
+fn :: rglib checked String String (Maybe CheckedLine, Told) => Int
+      rglib checked path out (Some (CheckedLine tl _), Told 0 _) =  (replace text out (bundle v2 text (rglib header tl) path (fl_files tl))) -> said written _
+      rglib checked _ _ (_, told) =  told_status told
 
 fn :: rglib header FrontLine => String
       rglib header tl =  "-- RIDGUNLIB2\n-- SELF_HOSTED_COMPILER: ridgunc\n-- FUNCTIONS: " + (int to str (list len (fl_fns tl))) + "\n"

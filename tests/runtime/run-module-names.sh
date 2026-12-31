@@ -89,4 +89,5 @@ fi
 
 cd /
 [ "$failed" -eq 0 ] && echo "the names of many modules are kept in one walk each"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

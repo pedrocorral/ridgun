@@ -36,9 +36,7 @@ fn :: sym spelled SymNames Sym => String
         | (Some d, AsWords) => words spelled (slot words (decl_words d) []) d
         | (Some d, AsTemplate) => row spelling (decl_words d) (decl_written d)
         | (Some d, AsNumbered) => (row spelling (decl_words d) (decl_written d)) + "#{sym number s}"
-        | (Nothing, AsWords) => "#{sym number s}"
-        | (Nothing, AsTemplate) => "#{sym number s}"
-        | (Nothing, AsNumbered) => "#{sym number s}"
+        | (Nothing, AsWords) or (Nothing, AsTemplate) or (Nothing, AsNumbered) => "#{sym number s}"
 
 -- The words of a declaration; a row of the registry that has none of its own, an operator on given types, by the
 -- name of the row (`Int_Int_+`).
@@ -141,6 +139,7 @@ fn :: meta text Meta => String
       meta text (Within n k j) =  "?{n}.{k}.{j}"
       meta text (OfLocal (Local l)) =  "?l{l}"
       meta text (OfAlone k) =  "?a{k}"
+      meta text (OfVariable k) =  "?v{k}"
 
 -- A signature as text: its parameters side by side, the last that takes the rest followed by
 -- `...`, then `=>` and the result.
@@ -163,6 +162,23 @@ fn :: rest texts Namer (Maybe Type) => [String]
 fn :: end named Trie SymNames TrieEnd => String
       end named t names e =  some listed (seen ends t e) (p => sym spelled names (placed_sym p)) " / "
 
--- A function as a diagnostic says what it stands in.
+-- A function as a diagnostic says what it stands in; a copy, with the types it is for.
 fn :: written holder SymNames Sym => String
-      written holder named s =  "function '{sym spelled named s}'"
+      written holder named s =  "function '{sym spelled named s}'" + (copy words named s)
+
+fn :: copy words SymNames Sym => String
+      copy words named s =  (key map find (rows_copies (names_rows named)) (sym number s)) ->
+        | Some c => " for " + (variables listed named (cpo_types c))
+        | Nothing => ""
+
+-- What the variables of a function are, for a person.
+fn :: variables listed SymNames (KeyMap Int Type) => String
+      variables listed named types =
+        name = Namer (named with names_way = AsTemplate) MapEmpty MetaBlank
+        some listed (key map pairs types) (kt => type as text name (second of pair kt)) " and "
+
+-- What is said in a function: in a copy, with the calls that asked for it, from the nearest up.
+fn :: told of copy SymNames Sym Diag => Diag
+      told of copy named s d =  (list take (copies above (names_rows named) s) (most listed)) ->
+        | [] => d
+        | cs => d with diag_notes = (diag_notes d) :: (cs map (c => Note (cpo_at c) "the call that asked for it, in {written holder (named with names_way = AsWords) (cpo_by c)}"))

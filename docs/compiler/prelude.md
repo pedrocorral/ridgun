@@ -96,8 +96,6 @@ The prelude every program has (`src/main/ridgun/prelude/prelude.ridgun`): the ty
 | `prp map` | 497 | `||map` and `par map` of a list: each element a piece, its result written in its own place of one block. |
 | `prp filter` | 505 | `||filter` and `par filter` of a list: whether each element is kept is a piece; the elements kept, in their order. |
 | `prp kept` | 512 | The elements of `xs` whose place in `ks` is `True`, in their order, appended at the end of `acc` (a list held once grows in place; no reverse at the end). |
-| `prp ran` | 520 | A function of no parameter applied. |
-| `prp lines` | 523 | The `||` lines of one group: each line a piece, their results in the order of the lines (06). |
 | type `PraAgent` | 614 | An agent: its step, mailbox, count, state, mailbox code, whether its step may wait, and for `mailbox N block` the queue of its free places. It holds no reply: a reply lies in the place of its message. |
 | type `PraCount` | 620 | The count of an agent: the messages that wait, whether a drain runs, the thread of the step in work (0 - 1 when none), whether the agent is alive, how many messages it dropped, and those that wait for it to be quiet. |
 | type `PraItem` | 624 | A message in a mailbox: sent, whose reply nobody takes; or asked, with the place of its reply and whether the sender waits for it at once. |
@@ -136,8 +134,6 @@ The prelude every program has (`src/main/ridgun/prelude/prelude.ridgun`): the ty
 | `pra stepped` | 826 | The reply copied when its message has a place, then `pra answered`. |
 | `pra answered` | 833 | The new state back, then the reply given. The state and the mail move through the queues of the agent with no copy; the reply leaves it and was copied before the state went back, so the next step, on any thread, writes into no part the reply holds (ADR-0041 decision 5). |
 | `pra reply copied` | 838 | The reply copied in its mutable parts (`pra crossed`) when its message has a place; a reply nobody takes is not copied. |
-| `pra restated` | 843 | The new state back into its queue; a stopped agent lets it go. |
-| `pra kept state` | 848 | The new state into its queue while the agent is alive; else let go. |
 | `pra replied` | 854 | The reply goes to the place of its message, and to nothing else. |
 | `pra message` | 858 | The message of an item. |
 | `pra waited at once` | 862 | Whether the sender of an item waits for its reply at once. |

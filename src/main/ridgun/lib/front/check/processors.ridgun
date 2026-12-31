@@ -1,8 +1,8 @@
 -- ============================================================
 -- src/main/ridgun/lib/front/check/processors.ridgun
 -- The rule of an `arch` declaration (12 §4, `arch rule`; FR-COMP-034). Its parameters are groups
--- (a tensor of U8, U16, U32 or U64 of 1 to 64 elements), tables of them or `Int`; its results are
--- groups. A variant is for a processor the compiler knows and takes 1, 2 or 4 groups at once. A
+-- (a tensor of U8, U16, U32 or U64 of one axis whose size the build knows), tables of them or `Int`; its results are
+-- groups. A variant is for a processor the compiler knows and takes one group or more at once. A
 -- processor instruction (`cpu <name>`) is written in a variant, and is one the compiler has for the
 -- processor of that variant. The processors, the widths, the element words and the instructions
 -- are rows of the registry.
@@ -24,7 +24,6 @@ import front.meaning.types
 import front.check.typed
 import front.meaning.spelling
 import front.meaning.signing
-import common.target
 
 -- The words of the elements of a group, as the symbols of their types, each with its bits.
 type Groups = groups_elements: [(Sym, Int)], groups_int: Maybe Sym
@@ -52,8 +51,7 @@ fn :: arch rule Rows Signed SymNames Groups TFn => [Diag]
           vs = attr_variants (decl_attrs d)
           variants = flat ((with places vs) map (iv => variant faults name f iv))
           (signature faults sd name gs f d) :: (portable faults name f d vs) :: variants :: (instruction faults r gs name f vs)
-        | Some _ => []
-        | Nothing => []
+        | Some _ or Nothing => []
 
 fn :: operation said SymNames TFn => String
       operation said name f =  "processor operation '{sym spelled name (tfn_sym f)}'"
@@ -62,13 +60,11 @@ fn :: operation said SymNames TFn => String
 fn :: signature faults Signed SymNames Groups TFn Decl => [Diag]
       signature faults sd name gs f d =  (key map find (signed_rows sd) (sym number (tfn_sym f))) ->
         | Some g and (list any (sig_params (sign_sig g)) (t => not (is operand gs t)) or not (is result gs (sig_result (sign_sig g)))) =>
-          takes = "a parameter is a group (a tensor of U8, U16, U32 or U64 of {int to str group most} elements at most), "
+          takes = "a parameter is a group (a tensor of U8, U16, U32 or U64 of one axis whose size is written), "
           [error at ErrType (decl_span d) "" ("{operation said name f}: " + takes + "a table of them or an Int; a result is a group")]
-        | Some _ => []
-        | Nothing => []
+        | Some _ or Nothing => []
 
--- A parameter: an `Int`, a group, or a table: a tensor of more than 64 elements, or of rows of
--- 1 to 64 elements.
+-- A parameter: an `Int`, a group, or a table, a tensor of rows of a size written.
 fn :: is operand Groups Type => Bool
       is operand gs (TCon s []) =  (groups_int gs) == (Some s)
       is operand gs (TTensor _ e sh) =  is group element gs e and is group shape (shape dims sh)
@@ -76,12 +72,12 @@ fn :: is operand Groups Type => Bool
 
 fn :: is group shape [Dim] => Bool
       is group shape ((DimSize n):[]) =  n >= 1
-      is group shape (_:((DimSize c):[])) =  c >= 1 and c <= group most
+      is group shape (_:((DimSize c):[])) =  c >= 1
       is group shape _ =  False
 
 -- A result: a group, or several side by side.
 fn :: is result Groups Type => Bool
-      is result gs (TTensor _ e (Ranked ((DimSize n):[]))) =  is group element gs e and n >= 1 and n <= group most
+      is result gs (TTensor _ e (Ranked ((DimSize n):[]))) =  is group element gs e and n >= 1
       is result gs (TTuple ts) =  ts != [] and list every ts (t => is result gs t)
       is result _ _ =  False
 
@@ -110,10 +106,9 @@ fn :: variant faults SymNames TFn (Int, Variant) => [Diag]
         | not (list contains variant processors (variant_on v)) =>
           other = "a variant is for {words said variant processors}, not for '{variant_on v}'"
           [error at ErrType (variant_at v) (variant held name f i) "{operation said name f}: {other}"]
-        | not (list contains variant widths (variant_by v)) =>
-          takes = "a variant takes {words said (variant widths map (k => int to str k))} groups at once, "
-          other = "not {int to str (variant_by v)} ('by {int to str (variant_by v)}')"
-          [error at ErrType (variant_at v) (variant held name f i) ("{operation said name f}: " + takes + other)]
+        | (variant_by v) < 1 =>
+          takes = "a variant takes one group or more at once, not {int to str (variant_by v)} ('by {int to str (variant_by v)}')"
+          [error at ErrType (variant_at v) (variant held name f i) ("{operation said name f}: " + takes)]
         | otherwise => []
 
 fn :: variant held SymNames TFn Int => String
@@ -137,37 +132,10 @@ fn :: portable faults SymNames TFn Decl [Variant] => [Diag]
         | TEMatch _ (a:arms) and list every (a:arms) (x => list any vs (v => lies inside (arm span x) (variant_at v))) =>
           needs = "a processor operation needs a portable definition, clauses written without `on` for every processor"
           [error at ErrType (decl_span d) "" "{operation said name f}: {needs}"]
-        | TELit _ => []
-        | TELocal _ => []
-        | TERef _ _ => []
-        | TECall _ _ _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEError _ => []
+        | TELit _ or TELocal _ or TERef _ _ or TECall _ _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ => []
+        | TEMatch _ _ or TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ or TEWrite _ _ _ => []
+        | TETensor _ _ or TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEEach _ _ or TEIndexed _ _ or TEInject _ _ or TESized _ or TESpread _ => []
+        | TEPack _ _ _ or TEDrop _ or TEError _ => []
 
 -- ── The instructions ──
 -- Each call of an instruction: outside every variant it is said; inside one, an instruction the
@@ -186,35 +154,9 @@ fn :: instruction fault Rows Groups SymNames TFn [Variant] TExpr => [Diag]
               place = "a processor instruction ('cpu <name>') is written in a variant ('on x64'), not in the portable definition"
               [error at ErrType (tx_at e) "" "{operation said name f}: {place}"]
           | Nothing => []
-        | TELit _ => []
-        | TELocal _ => []
-        | TERef _ _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
+        | TELit _ or TELocal _ or TERef _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ or TEMatch _ _ => []
+        | TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ or TEWrite _ _ _ or TETensor _ _ => []
+        | TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ or TEDrop _ or TEEach _ _ or TEIndexed _ _ => []
         | TEError _ => []
 
 -- An instruction written in variant k: one the processor of the variant has, with a form for the
@@ -263,58 +205,4 @@ fn :: builtin of Rows Sym => Maybe Builtin
 fn :: called instruction Rows Sym => Maybe String
       called instruction r s =  (builtin of r s) ->
         | Some b => instruction spelled (bi_name b)
-        | Nothing => Nothing
-
--- ── What a target lacks (ASSUMPTIONS A148) ──
--- Each call or value of a built-in the target lacks, said at its place and held by the function it
--- is written in: one inside a lambda is held by the function the lambda is written in.
-fn :: lack faults Rows SymNames (TFn => String) RTarget [TFn] => [Diag]
-      lack faults r words holder tg fs =  fs fold (acc f => acc :: (t sites (tfn_body f) (e => call lacked r words (holder f) tg e))) []
-
--- A use of a built-in the target does not have.
-fn :: call lacked Rows SymNames String RTarget TExpr => [Diag]
-      call lacked r words holder tg e =  (tx_is e) ->
-        | TECall s _ _ => row lacked r words holder tg e s
-        | TERef s _ => row lacked r words holder tg e s
-        | TELit _ => []
-        | TELocal _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEError _ => []
-
-fn :: row lacked Rows SymNames String RTarget TExpr Sym => [Diag]
-      row lacked r words holder tg e s =
-        missing = (tg_lacks tg) filter (k => (part needed r s) == Some (lack_part k))
-        none = "'" + (sym spelled words s) + "' is not available for the target " + (tg_name tg) + ": "
-        missing map (k => error at ErrType (tx_at e) holder (none + (lack_why k)))
-
--- What a built-in needs of the system, when that is a part a target may lack.
-fn :: part needed Rows Sym => Maybe SystemPart
-      part needed r s =  (decl at r s) ->
-        | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => does_needs (bi_does b)
-        | Some _ => Nothing
         | Nothing => Nothing

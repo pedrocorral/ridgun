@@ -1,0 +1,20 @@
+-- @tests FR-COMP-003
+-- aspect: errors, neighbours
+-- case: a `||` line whose value takes a pair apart, and with it the elements of the tensor the pair holds, which the code it serves writes: a pattern that takes elements reads them, wherever the tensor stands
+-- source: FR-COMP-003 point 3, AC2e
+-- expect-build-error: main.ridgun:15:12 in function 'moved': this `||` line has no fixed moment
+
+fn :: first of (Tensor[Int * n], Int) => Int
+      first of (Tensor[Int * n] v, k) =  n * k + (v_(0))
+
+fn :: moved Tensor[Int * 2] Int => Int
+      moved t v =
+        t_(0) = v
+        old + (t_(1))
+
+        || first of (t, 2) -> old
+
+fn :: main => ()
+      main =
+        t = Tensor[Int * 2] with 5
+        echo (moved t 3)

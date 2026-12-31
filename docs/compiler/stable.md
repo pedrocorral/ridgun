@@ -53,8 +53,6 @@
 
 | Function or type | Line | What it does |
 |---|---|---|
-| `typed words` | 16 | The words after the name of the program, and after its source when `ridgunc run` started it from there. |
-| `is own source` | 22 | Whether a word of the command line is the source of `stable` itself, as `ridgunc run` gives it. |
 | `main` | 25 | The words run as one command, or the prompt when there are none. |
 | `ends as` | 30 | Ends the program with a status; with 0 it just ends. |
 

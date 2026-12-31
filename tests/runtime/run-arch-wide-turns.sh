@@ -118,6 +118,18 @@ sed -n '1,10p' gotp.txt > gotp_rows.txt
 want_rows 0 0 > wantp_rows.txt
 if cmp -s gotp_rows.txt wantp_rows.txt && [ "$(sed -n '12p' gotp.txt)" = "$(want_chain 0)" ]; then ok "with RIDGUN_CPU=2 every row is the portable value"; else bad "the portable rows:"; paste gotp_rows.txt wantp_rows.txt; sed -n '12p' gotp.txt; fi
 
+# A variant takes any number of groups at once (FR-COMP-034 point 6, FR-COMP-047 point 9): of eleven rows, the first eight run the `by 8` variant
+# and the three left the `by 3` one.
+sed -e 's/by 4 =/by 8 =/' -e 's/ 10 \* 4\]/ 11 * 4]/g' -e 's/r >= 10 =>/r >= 11 =>/' -e 's/k 7 0 10$/k 7 0 11/' wide.ridgun | awk '
+  /on x64 =$/ && !added { print "        mark a k t n r on x64 by 3 ="; print "          row = t_(r,)"; print "          (((a_i + k_i) + row_i) + n) + 3000000"; added = 1 }
+  { print }' > odd.ridgun
+if ! timeout 300 "$ridgunc" build odd.ridgun -o odd --quiet > build.txt 2>&1; then bad "a program with variants by 3 and by 8 does not build: $(cat build.txt)"; else
+  timeout 60 ./odd > odd.txt 2>&1
+  sed -n '1,11p' odd.txt > odd_rows.txt
+  awk 'BEGIN { for (r = 0; r < 11; r++) { tag = (r < 8) ? 1000000 : 3000000; print 2 * (r * 10 + 1) + 100 + 7 + r + tag, 2 * (r * 10 + 4) + 400 + 7 + r + tag } }' > want_odd.txt
+  if cmp -s odd_rows.txt want_odd.txt; then ok "eleven rows run the by 8 variant and then the by 3 one"; else bad "the rows of variants by 8 and by 3:"; paste odd_rows.txt want_odd.txt; fi
+fi
+
 # A turn asks before it starts what the build cannot know inside the round (16 R18): the rows of
 # the turn inside the sizes of the tensors read and written, a table of a look-up of bytes of 256
 # or more. When that does not hold, or a step of the row can stop all the same (a read at a place
@@ -391,4 +403,5 @@ else bad "the maps along the groups do not build for wasm32: $(cat build.txt)"; 
 
 cd /
 [ "$failed" -eq 0 ] && echo "a wide turn runs the variant made for it"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

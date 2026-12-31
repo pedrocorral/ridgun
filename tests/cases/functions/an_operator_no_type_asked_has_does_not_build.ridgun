@@ -1,0 +1,15 @@
+-- @tests TS-COMP-034
+-- aspect: errors, context
+-- case: a function of any type adds its two parameters and is called with a type that has no `+`: the build stops at the addition, in the copy for that type, and says the call that asked for it
+-- source: FR-COMP-005 point 3
+-- expect-build-error: the call that asked for it, in function 'main'
+
+type Bare = bare_held: Int
+
+fn :: added T T => T
+      added a b =  a + b
+
+fn :: main => ()
+      main =
+        both = added (Bare 1) (Bare 2)
+        echo (bare_held both)

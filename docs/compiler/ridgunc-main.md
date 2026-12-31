@@ -36,8 +36,6 @@ A command that cannot do what it is asked says why on one line, `[ridgunc <comma
 ## `ridgunc run`
 | Function | Line | What it does |
 |---|---|---|
-| `run binary path` | 124 | The program of `ridgunc run`, built for the system ridgunc runs on. |
-| `exec built run` | 128 | The program runs without a shell: its arguments reach it unchanged. It is removed when it ends. |
 | `run cli run` | 135 | Builds the program into `target/.ridgunc_run_bin` and runs it with the arguments given. |
 | `quiet mode` | 143 | --quiet (anywhere on the command line): no line for a successful build. |
 
@@ -88,11 +86,8 @@ A command that cannot do what it is asked says why on one line, `[ridgunc <comma
 | Function | Line | What it does |
 |---|---|---|
 | `say unless quiet` | 350 | A line that `--quiet` leaves out. |
-| `say so status` | 355 | How the build of a shared library ended; status 1 when it failed. |
 | `is shared lib suffix` | 362 | Whether a path ends as a shared library does on one of the systems. |
-| `say rglib status` | 366 | How the build of a bundle ended; status 1 when it failed. |
 | `strip rg ext` | 373 | The path without the extension of a source. |
-| `say build status` | 376 | How the build of a program ended; status 1 when it failed. |
 | `run cli build lib` | 385 | A library: a shared library by its suffix, else a bundle (`.ridgunlib` added when the name has no suffix of a library). |
 | `run cli build so` | 393 | Asks for a shared library; no target makes one yet (ADR-0016), and the build says so. |
 | `run cli build target` | 399 | Without --target, a program is built for the system ridgunc runs on, the one target of the table. |
@@ -118,4 +113,3 @@ A command that cannot do what it is asked says why on one line, `[ridgunc <comma
 | Function | Line | What it does |
 |---|---|---|
 | `run cli lint` | 520 | The files read to S (driver/lints), the rules read over them (tools/lint), then what breaks each and the diagnostics of reading, sorted, once; status 1 when there is one. |
-| `read sources` | 529 | Each path with the text of its file. |

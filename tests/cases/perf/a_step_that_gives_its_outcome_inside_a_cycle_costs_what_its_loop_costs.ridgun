@@ -1,0 +1,181 @@
+-- @tests FR-COMP-047 FR-COMP-006
+-- aspect: speed, memory, result
+-- case: a round driven by a step that gives its outcome as a value (`Done` or `Further`), where the step may start rounds of its own, so both lie in one cycle: a short step called from two places (R22), and one of more than 32 statements called from one (R23). What the rounds end with holds as many numbers at once as the step does, so a level of the cycle has the room the step takes and the step is opened there. Against the same two written by hand as a loop of two numbers, which makes no such value and ends the same, a million rounds and three million: each takes at most 1.25 times the loop, three times the rounds take at most 4.5 times the time, and the memory does not grow with the rounds. The least of five runs of each, in turn
+-- not covered here: a step whose opening would make a level larger, which stays a call (functions/a_recursion_through_a_last_call_keeps_the_room_of_a_level; test optimiser, `levels held`); the calls of the entry of a loop (R24: perf/a_short_loop_asked_for_two_rounds_each_time_costs_what_the_rounds_cost)
+-- source: 16 R22, R23; FINDINGS E1051; FR-COMP-047 points 12 and 13
+-- expect-output:
+--   same: True
+--   same: True
+--   short step at 1000000: ok
+--   long step at 1000000: ok
+--   short step at 3000000: ok
+--   long step at 3000000: ok
+--   short step, three times the rounds: ok
+--   long step, three times the rounds: ok
+-- max-rss-mb: 20
+-- max-ms: 30000
+type Outcome = Done Int | Further Int Int
+
+-- What the short rounds end with: six numbers made of one, all held until the last is made.
+fn :: driven Outcome => Int
+      driven (Done acc) =
+        a = acc * 3
+        b = acc xor 5
+        c = acc shr 7
+        d = acc + 11
+        e = acc * 13
+        (((a xor e) + (b xor d)) xor c) + acc
+      driven (Further n acc) =  driven (short step n acc)
+
+fn :: short step Int Int => Outcome
+      short step n acc =
+        | n == 0 => Done acc
+        | n % 1024 == 0 => Further (n - 1) (acc + (driven (short step 5 0)))
+        | otherwise => Further (n - 1) (acc xor (n * 3))
+
+-- The two as one loop, by hand: of two numbers, with no value between its rounds.
+fn :: short loop Int Int => Int
+      short loop n acc =
+        | n == 0 => short end acc
+        | n % 1024 == 0 => short loop (n - 1) (acc + (short loop 5 0))
+        | otherwise => short loop (n - 1) (acc xor (n * 3))
+
+fn :: short end Int => Int
+      short end acc =
+        a = acc * 3
+        b = acc xor 5
+        c = acc shr 7
+        d = acc + 11
+        e = acc * 13
+        (((a xor e) + (b xor d)) xor c) + acc
+
+-- What the long rounds end with is more than 32 statements, so what drives them is called and the step has one place that calls it.
+fn :: long driven Outcome => Int
+      long driven (Done acc) =
+        a = (acc xor 7) * 3
+        b = (a shr 2) + 7
+        c = (b xor a) * 5
+        d = (c shr 3) + a
+        e = (d xor b) * 7
+        f = (e shr 4) + c
+        g = (f xor d) * 9
+        h = (g shr 5) + e
+        i = (h xor f) * 11
+        j = (i shr 6) + g
+        k = (j xor h) and 1048575
+        l = (k xor j) * 13
+        m = (l shr 7) + i
+        o = acc + 11
+        ((((m xor acc) + (k xor o)) xor l) + (i xor j)) xor h
+      long driven (Further n acc) =  long driven (long step n acc)
+
+fn :: long step Int Int => Outcome
+      long step n acc =
+        a = (acc xor n) * 3
+        b = (a shr 2) + n
+        c = (b xor a) * 5
+        d = (c shr 3) + a
+        e = (d xor b) * 7
+        f = (e shr 4) + c
+        g = (f xor d) * 9
+        h = (g shr 5) + e
+        i = (h xor f) * 11
+        j = (i shr 6) + g
+        k = (j xor h) and 1048575
+        | n == 0 => Done acc
+        | n % 1024 == 0 => Further (n - 1) (k + (long driven (Further 5 0)))
+        | otherwise => Further (n - 1) k
+
+fn :: long loop Int Int => Int
+      long loop n acc =
+        a = (acc xor n) * 3
+        b = (a shr 2) + n
+        c = (b xor a) * 5
+        d = (c shr 3) + a
+        e = (d xor b) * 7
+        f = (e shr 4) + c
+        g = (f xor d) * 9
+        h = (g shr 5) + e
+        i = (h xor f) * 11
+        j = (i shr 6) + g
+        k = (j xor h) and 1048575
+        | n == 0 => long end acc
+        | n % 1024 == 0 => long loop (n - 1) (k + (long loop 5 0))
+        | otherwise => long loop (n - 1) k
+
+fn :: long end Int => Int
+      long end acc =
+        a = (acc xor 7) * 3
+        b = (a shr 2) + 7
+        c = (b xor a) * 5
+        d = (c shr 3) + a
+        e = (d xor b) * 7
+        f = (e shr 4) + c
+        g = (f xor d) * 9
+        h = (g shr 5) + e
+        i = (h xor f) * 11
+        j = (i shr 6) + g
+        k = (j xor h) and 1048575
+        l = (k xor j) * 13
+        m = (l shr 7) + i
+        o = acc + 11
+        ((((m xor acc) + (k xor o)) xor l) + (i xor j)) xor h
+
+-- The four forms by their number: a form, then the loop it is held to.
+fn :: form Int Int => Int
+      form k n =
+        | k == 0 => driven (Further n 0)
+        | k == 1 => short loop n 0
+        | k == 2 => long driven (Further n 0)
+        | otherwise => long loop n 0
+
+fn :: timed Int Int => Int Int
+      timed n k =
+        start = sys time ns
+        v = form k n
+        end = sys time ns
+        (v, end - start)
+
+fn :: smaller Int Int => Int
+      smaller x y =
+        | x <= y => x
+        | otherwise => y
+
+-- The least time of each form over some runs of all in turn, and what each gave in the last.
+fn :: rounds Int Int [Int] [Int] => [Int] [Int]
+      rounds left n best gave =
+        | left == 0 => (best, gave)
+        | otherwise =>
+          got = [0, 1, 2, 3] map (k => timed n k)
+          least = [0, 1, 2, 3] map (k => smaller (list nth or best k 0) (list nth or (got map (vt => time of vt)) k 0))
+          rounds (left - 1) n least (got map (vt => value of vt))
+
+fn :: time of (Int, Int) => Int
+      time of (_, t) =  t
+
+fn :: value of (Int, Int) => Int
+      value of (v, _) =  v
+
+fn :: told String Int Int => ()
+      told what took bound =
+        echo "measure: {what}: {took} ns, bound {bound} ns"
+        | took <= bound => echo "{what}: ok"
+        | otherwise => echo "{what}: {took} ns, the bound {bound} ns"
+
+fn :: alike [Int] => Bool
+      alike vs =  [0, 2] fold (ok k => ok and (list nth or vs k 0) == (list nth or vs (k + 1) 1)) True
+
+fn :: names => [(String, Int)]
+      names =  [("short step", 0), ("long step", 2)]
+
+fn :: main => ()
+      main =
+        far = [1, 1, 1, 1] map (x => x * 1000000000000000)
+        at = (best k => list nth or best k 0)
+        small, gave = rounds 5 1000000 far []
+        large, given = rounds 5 3000000 far []
+        echo "same: {alike gave}"
+        echo "same: {alike given}"
+        (names) map ((what, k) => told "{what} at 1000000" (at small k) (((at small (k + 1)) * 5) / 4)) -> ()
+        (names) map ((what, k) => told "{what} at 3000000" (at large k) (((at large (k + 1)) * 5) / 4)) -> ()
+        (names) map ((what, k) => told "{what}, three times the rounds" (at large k) (((at small k) * 9) / 2)) -> ()

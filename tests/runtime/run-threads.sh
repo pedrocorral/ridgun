@@ -17,7 +17,8 @@ cp -r src/main/runtime "$tmp/runtime"
 counts_seen "$tmp/runtime/core/agents.ll" || { echo "FAIL  a count of threads stands otherwise than this test knows"; exit 1; }
 sh "$tmp/runtime/build-linux.sh" x86_64 "$tmp/rt.o" >/dev/null
 at_rest_made "$tmp/at_rest.o"
-llc -O2 -filetype=obj tests/runtime/threads.ll -o "$tmp/threads.o"
+cat tests/runtime/told.ll tests/runtime/threads.ll > "$tmp/threads.ll"
+llc -O2 -filetype=obj "$tmp/threads.ll" -o "$tmp/threads.o"
 ld -T tests/runtime/program.lds "$tmp/threads.o" "$tmp/at_rest.o" "$tmp/rt.o" -o "$tmp/threads"
 # a program that outlasts its time is said to, with what its thread was at
 late=$(python3 -I tests/runtime/within.py 1 sleep 9) && { echo "FAIL  within.py lets a program outlast its time"; exit 1; }
@@ -45,3 +46,4 @@ echo "$out"
 said=$(printf '%s\n' "$out" | sed -n 's/^processors //p')
 want=$(python3 -I -c 'import os; print(len(os.sched_getaffinity(0)))')
 [ "$said" = "$want" ] || { echo "the runtime reads $said processors, the system says $want"; exit 1; }
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"

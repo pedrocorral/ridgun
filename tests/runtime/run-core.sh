@@ -51,4 +51,5 @@ else
 fi
 
 [ "$failed" -eq 0 ] && echo "ok    the data of N, its verifier and its dump"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

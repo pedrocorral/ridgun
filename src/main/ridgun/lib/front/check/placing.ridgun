@@ -3,8 +3,9 @@
 -- Where each `||` line is computed (05, the place of each `||` line; FR-COMP-003 point 3). A line is a value with no fixed moment:
 -- it is computed once at most, between the start of the code it serves and its first use, and not on a path that does not use it.
 -- The tree says, for each node, the lines the code there may read and those it reads on every path, and the place of a line is before
--- each node every path of which reads it. A path may meet several places of one line: the first computes it, and where paths meet, the
--- code after them is written for each set of lines the ways to it have computed (06, `JoinAt`), so nothing is asked when the program runs.
+-- each node every path of which reads it. What an expression needs, the operands of an operator, the arguments of a call, the parts of a tuple, it needs at one point: the lines
+-- it reads on every path are computed before it, together, and only one that reads another waits for it. A path may meet several places of one line: the first computes it, and where paths meet that
+-- computed it on some and not on others, its next place asks whether it is held (06, *Cells*).
 -- The module is `placing` and not `places`: a function may not begin with the name of a module imported (ADR-0028).
 -- @implements FR-COMP-003
 -- @implements FR-COMP-047
@@ -17,6 +18,7 @@ import common.map
 import common.compose
 import common.graph
 import common.builtins
+import common.extremes
 import front.meaning.symbols
 import front.meaning.types
 import front.meaning.declare
@@ -24,28 +26,45 @@ import front.check.typed
 import front.check.deeds
 import front.check.needing
 
--- The lines the code of a node may read, and those it reads on every path.
-type LineNeed = lnd_may: KeyMap Int (), lnd_must: KeyMap Int ()
+-- The lines the code of a node may read, and those it reads on every path, by the names the code itself reads: what those lines read in their turn is computed
+-- with them; and whether a group of lines is in it, whose own lines its need says nothing of, for they are named inside it alone.
+type LineNeed = lnd_may: KeyMap Int (), lnd_every: EveryPath, lnd_groups: Bool
+
+-- The lines read on every path of a code; and those of them read before any statement in it is done, which are needed at the point where it begins.
+type EveryPath = evp_read: KeyMap Int (), evp_point: KeyMap Int ()
 
 -- An arm with what the arms after it need, those they read on every path when there is one.
-type ArmAhead = aah_arm: TArm, aah_may: KeyMap Int (), aah_must: Maybe (KeyMap Int ())
+type ArmAhead = aah_arm: TArm, aah_may: KeyMap Int (), aah_every: Maybe EveryPath
 
--- What a node is told from above: the locals bound so far; the lines computed on every way to it; those every path from here on reads;
--- and those the code after it may read.
-type LineWalk = lnw_seen: KeyMap Int (), lnw_known: KeyMap Int (), lnw_onward: KeyMap Int (), lnw_later: KeyMap Int ()
+-- What a node is told from above: the names bound so far, and the turn of the last; and whether it is in an expression, or among the values of a choice, whose lines are
+-- computed before the whole of it.
+type LineWalk = lnw_seen: KeyMap Int (), lnw_turn: Int, lnw_whole: Bool
 
--- The lines computed before each node, in the order written; those the code may read from the result of an arm on, and those it may
--- read after a choice or a condition, by the node; and each line read before a local it needs is bound, with that local;
--- and each line that has nothing to choose.
+-- What the walk has made where it stands: the places so far; the lines computed on every way there; and those every path from there on reads that are not
+-- computed yet and may be at any moment, by the turn from which all their names are bound, then by their number. A line leaves the last when it is computed, so
+-- those that can be computed at a node are met once, and no node goes through the others.
+type PlacesMade = plm_places: LinePlaces, plm_known: KeyMap Int (), plm_due: KeyMap (Int, Int) Int
+
+-- What the walk asks of a function: its lines; what each node needs; and the turn from which all the names of a line, and of those it reads, are bound, none said of a line
+-- that reads a name bound nowhere in the code it serves; the turn of each name; and the lines of the groups in the code it walks.
+type PlacesAsked =
+  pla_lines: LinesRead
+  pla_needs: KeyMap Int LineNeed
+  pla_ripe: KeyMap Int Int
+  pla_turns: KeyMap Int Int
+  pla_own: KeyMap Int ()
+
+-- The lines computed before each node, in the order written; each line read before a local it needs is bound, with that local; each line that has nothing to choose; the lines
+-- by their numbers; and the lines each reads that lie in the same code as it (`LineRoot`), for one of the code around it is a name it is given.
 type LinePlaces =
   lpl_at: KeyMap Int [TBind]
-  lpl_ahead: KeyMap Int [TBind]
-  lpl_after: KeyMap Int [TBind]
   lpl_early: [(Int, Int)]
   lpl_alone: [TBind]
+  lpl_lines: KeyMap Int LineOf
+  lpl_reads: KeyMap Int [Int]
 
 fn :: no line places => LinePlaces
-      no line places =  LinePlaces MapEmpty MapEmpty MapEmpty [] []
+      no line places =  LinePlaces MapEmpty [] [] MapEmpty MapEmpty
 
 -- The trees each walked from its own start: the body, the value of each line, and what is under a node that runs as one thing. Each has the
 -- lines of the groups in it, for a line of a group around it is a name it is given.
@@ -66,10 +85,24 @@ fn :: roots under Rows TExpr => [TExpr]
 
 -- ── What each node needs ──
 fn :: no need => LineNeed
-      no need =  LineNeed MapEmpty MapEmpty
+      no need =  LineNeed MapEmpty no path False
+
+fn :: no path => EveryPath
+      no path =  EveryPath MapEmpty MapEmpty
+
+fn :: always read LineNeed => KeyMap Int ()
+      always read n =  evp_read (lnd_every n)
+
+fn :: read at point LineNeed => KeyMap Int ()
+      read at point n =  evp_point (lnd_every n)
+
+fn :: paths joined EveryPath EveryPath => EveryPath
+      paths joined a b =  EveryPath (added onto (evp_read a) (evp_read b)) (added onto (evp_point a) (evp_point b))
 
 fn :: needs joined LineNeed LineNeed => LineNeed
-      needs joined a b =  LineNeed (added onto (lnd_may a) (lnd_may b)) (added onto (lnd_must a) (lnd_must b))
+      needs joined a b =
+        may = added onto (lnd_may a) (lnd_may b)
+        LineNeed may (paths joined (lnd_every a) (lnd_every b)) (lnd_groups a or lnd_groups b)
 
 fn :: need at (KeyMap Int LineNeed) TExpr => LineNeed
       need at t e =  (key map find t (tx_id e)) ->
@@ -84,29 +117,58 @@ fn :: needs of all (KeyMap Int LineNeed) [TExpr] => LineNeed
 fn :: need put LinesRead (KeyMap Int ()) (KeyMap Int LineNeed) TExpr => KeyMap Int LineNeed
       need put g mine t e =
         step = step at (lnr_rows g) e
-        below = (steps under step) fold (acc x => need put g mine acc x) t
-        own = need by parts g mine below step
-        | set empty (lnd_may own) => below
+        nodes = steps under step
+        below = nodes fold (acc x => need put g mine acc x) t
+        inner = list any nodes (x => lnd_groups (need at below x))
+        own = (need by parts g mine below step) with lnd_groups = inner or serves lines step
+        | nothing to place own => below
         | otherwise => key map put below (tx_id e) own
+
+-- Whether no line is placed at a node of this need, nor under it.
+fn :: nothing to place LineNeed => Bool
+      nothing to place n =  set empty (lnd_may n) and not (lnd_groups n)
+
+fn :: serves lines LineStep => Bool
+      serves lines step =  step ->
+        | ServedBy _ _ => True
+        | AllInOrder _ or OneThenRest _ _ _ or OneOfArms _ _ or LeftDecides _ _ or UnderQuota _ _ or AsOneThing _ => False
 
 fn :: need by parts LinesRead (KeyMap Int ()) (KeyMap Int LineNeed) LineStep => LineNeed
       need by parts g mine t step =  step ->
-        | OnlyInside e => need at t e
+        | ServedBy ks e =>
+          n = need at t e
+          every = lnd_every n
+          LineNeed (left outside g mine ks (lnd_may n)) (EveryPath (left outside g mine ks (evp_read every)) (left outside g mine ks (evp_point every))) True
         | AllInOrder es => needs of all t es
-        | OneThenRest _ a b => needs of all t [a, b]
+        | OneThenRest _ a b =>
+          both = needs of all t [a, b]
+          both with lnd_every = EveryPath (evp_read (lnd_every both)) (read at point (need at t a))
         | OneOfArms es arms =>
-          may, must = needs from (arms ahead t arms) t
-          needs joined (needs of all t es) (LineNeed may (known must must))
-        | LeftDecides a b => LineNeed (lnd_may (needs of all t [a, b])) (lnd_must (need at t a))
-        | UnderQuota a b => LineNeed (lnd_may (needs of all t [a, b])) (lnd_must (need at t a))
+          may, every = needs from (arms ahead t arms) t
+          needs joined (needs of all t es) (LineNeed may (known paths every) False)
+        | LeftDecides a b => LineNeed (lnd_may (needs of all t [a, b])) (lnd_every (need at t a)) False
+        | UnderQuota a b => LineNeed (lnd_may (needs of all t [a, b])) (lnd_every (need at t a)) False
         | AsOneThing ls =>
-          every = both set (lines for locals g ls) mine
-          LineNeed every every
+          every = numbers set ((lines for locals g ls) filter (k => key map has mine k))
+          LineNeed every (EveryPath every every) False
 
-fn :: known must (Maybe (KeyMap Int ())) => KeyMap Int ()
-      known must m =  m ->
+-- What a set of the lines read in the code of a group is outside it: its own lines are named nowhere else, and what they read there is read with them.
+fn :: left outside LinesRead (KeyMap Int ()) [Int] (KeyMap Int ()) => KeyMap Int ()
+      left outside g mine ks read =
+        inner = numbers set ks
+        own = lines wanted g (k => key map has inner k) (ks filter (k => key map has read k))
+        given = flat (own map (k => reads outside g mine inner k))
+        added onto (key map less read inner (_ _ => Nothing)) (numbers set given)
+
+fn :: reads outside LinesRead (KeyMap Int ()) (KeyMap Int ()) Int => [Int]
+      reads outside g mine inner k =
+        read = flat ((line as written g k) map (w => lwr_reads w))
+        read filter (j => key map has mine j and not (key map has inner j))
+
+fn :: known paths (Maybe EveryPath) => EveryPath
+      known paths m =  m ->
         | Some s => s
-        | Nothing => MapEmpty
+        | Nothing => no path
 
 -- Each arm with what those after it need, in the order written.
 fn :: arms ahead (KeyMap Int LineNeed) [TArm] => [ArmAhead]
@@ -114,28 +176,28 @@ fn :: arms ahead (KeyMap Int LineNeed) [TArm] => [ArmAhead]
 
 fn :: arm put ahead (KeyMap Int LineNeed) [ArmAhead] TArm => [ArmAhead]
       arm put ahead t done a =
-        may, must = needs from done t
-        [ArmAhead a may must] :: done
+        may, every = needs from done t
+        [ArmAhead a may every] :: done
 
 -- What a list of arms needs, asked from its first: what each may read; and what every way through them reads, none said when there is no arm.
-fn :: needs from [ArmAhead] (KeyMap Int LineNeed) => (KeyMap Int ()) (Maybe (KeyMap Int ()))
+fn :: needs from [ArmAhead] (KeyMap Int LineNeed) => (KeyMap Int ()) (Maybe EveryPath)
       needs from [] _ =  (MapEmpty, Nothing)
       needs from (x:_) t =
         a = aah_arm x
         asked = needs of all t (maybe list (tarm_cond a))
         taken = need at t (tarm_result a)
         may = added onto (aah_may x) (added onto (lnd_may asked) (lnd_may taken))
-        first = added onto (lnd_must asked) (lnd_must taken)
-        must = (takes all a, tarm_cond a) ->
-          | (True, Nothing) => lnd_must taken
-          | (True, Some _) => added onto (lnd_must asked) (on both ways (lnd_must taken) (aah_must x))
-          | (False, _) => on both ways first (aah_must x)
-        (may, Some must)
+        first = paths joined (lnd_every asked) (lnd_every taken)
+        every = (takes all a, tarm_cond a) ->
+          | (True, Nothing) => lnd_every taken
+          | (True, Some _) => paths joined (lnd_every asked) (on both ways (lnd_every taken) (aah_every x))
+          | (False, _) => on both ways first (aah_every x)
+        (may, Some every)
 
 -- What is read on both of two ways, the second perhaps not there.
-fn :: on both ways (KeyMap Int ()) (Maybe (KeyMap Int ())) => KeyMap Int ()
+fn :: on both ways EveryPath (Maybe EveryPath) => EveryPath
       on both ways a other =  other ->
-        | Some b => both set a b
+        | Some b => EveryPath (both set (evp_read a) (evp_read b)) (both set (evp_point a) (evp_point b))
         | Nothing => a
 
 -- Whether an arm is asked for every value: some way of it takes all.
@@ -144,98 +206,203 @@ fn :: takes all TArm => Bool
 
 fn :: takes any value TPat => Bool
       takes any value p =  (tp_is p) ->
-        | TPWild => True
-        | TPBind _ => True
+        | TPWild or TPBind _ => True
         | TPAs _ q => takes any value q
         | TPTuple qs => list every qs (q => takes any value q)
-        | TPLit _ => False
-        | TPCtor _ _ _ => False
-        | TPCons _ _ => False
-        | TPEmpty => False
-        | TPTensor _ _ => False
-        | TPAmong _ _ _ => False
-        | TPError => False
+        | TPLit _ or TPCtor _ _ _ or TPCons _ _ or TPEmpty or TPTensor _ _ or TPAmong _ _ _ or TPError => False
 
 -- ── The place of each line ──
 fn :: line places Rows Facts TFn => LinePlaces
       line places r facts f =
         g = lines read r facts f
-        start = LineWalk MapEmpty MapEmpty MapEmpty MapEmpty
         (key map pairs (lnr_lines g)) ->
           | [] => no line places
           | (_:_) =>
-            t = needs settled g f
-            alone = t sites (tfn_body f) (e => line alone g t e)
-            (line roots r f) fold (acc x => lines put g t start acc (lro_code x)) (no line places with lpl_alone = alone)
+            asks = needs settled g f
+            roots = line roots r f
+            turned, starts = roots fold (acc x => root turned r acc x) (NameTurns MapEmpty 0, [])
+            turns = ntn_of turned
+            pk = PlacesAsked g asks (lines ripe g turns) turns MapEmpty
+            alone = t sites (tfn_body f) (e => line alone g asks e)
+            read = roots fold (m x => reads beside g m (lro_own x)) MapEmpty
+            begun = (no line places) with lpl_alone = alone, lpl_lines = lnr_lines g, lpl_reads = read
+            (zipped roots (list reverse starts)) fold (acc xn => root put pk acc xn) begun
+
+-- Of the lines of one code, those each reads.
+fn :: reads beside LinesRead (KeyMap Int [Int]) (KeyMap Int ()) => KeyMap Int [Int]
+      reads beside g m own =  (set numbers own) fold (t k => key map put t k (reads within g own k)) m
+
+fn :: reads within LinesRead (KeyMap Int ()) Int => [Int]
+      reads within g own k =
+        read = flat ((line as written g k) map (w => lwr_reads w))
+        read filter (j => key map has own j)
 
 -- What each node of a function needs.
 fn :: needs settled LinesRead TFn => KeyMap Int LineNeed
       needs settled g f =  (line roots (lnr_rows g) f) fold (acc x => need put g (lro_own x) acc (lro_code x)) MapEmpty
 
+-- The turn of each name the code binds, in the order it runs: what a value binds inside it comes before the names it is given.
+type NameTurns = ntn_of: KeyMap Int Int, ntn_last: Int
+
+-- A root's names after those of the roots before it, which are the ones around it, with the last turn before its own.
+fn :: root turned Rows (NameTurns, [Int]) LineRoot => NameTurns [Int]
+      root turned r (t, starts) x =  (names turned r t (lro_code x), [ntn_last t] :: starts)
+
+fn :: names turned Rows NameTurns TExpr => NameTurns
+      names turned r t e =  (step at r e) ->
+        | OneThenRest ls a b => names turned r (ls fold (acc l => name turned acc l) (names turned r t a)) b
+        | other => (steps under other) fold (acc x => names turned r acc x) t
+
+fn :: name turned NameTurns Int => NameTurns
+      name turned t l =
+        n = (ntn_last t) + 1
+        NameTurns (key map put (ntn_of t) l n) n
+
+-- The turn from which each line can be computed: that of the last of its names, and no sooner than each line it reads.
+fn :: lines ripe LinesRead (KeyMap Int Int) => KeyMap Int Int
+      lines ripe g turns =
+        every = (key map pairs (lnr_lines g)) map (kl => first of pair kl)
+        (lines wanted g (_ => True) every) fold (m k => line ripe g turns m k) MapEmpty
+
+fn :: line ripe LinesRead (KeyMap Int Int) (KeyMap Int Int) Int => KeyMap Int Int
+      line ripe g turns m k =
+        written = line as written g k
+        names = flat (written map (w => (lwr_names w) map (l => key map find turns l)))
+        read = flat (written map (w => (lwr_reads w) map (j => key map find m j)))
+        (all given (names :: read)) ->
+          | Some ns => key map put m k (ns fold (a n => greater of a n) 0)
+          | Nothing => m
+
+-- The places of the lines of one code, walked from its start: those of the groups in it. A line around it is computed before it, and is a name it is given.
+fn :: root put PlacesAsked LinePlaces (LineRoot, Int) => LinePlaces
+      root put pk acc (x, start) =
+        e = lro_code x
+        n = need at (pla_needs pk) e
+        walk = LineWalk MapEmpty start False
+        plm_places (way put (pk with pla_own = lro_own x) walk (PlacesMade acc MapEmpty MapEmpty) (always read n) e)
+
+-- Whether line k is one of the code walked that is not computed where the walk stands.
+fn :: still to compute PlacesAsked PlacesMade Int => Bool
+      still to compute pk m k =  key map has (pla_own pk) k and not (key map has (plm_known m) k)
+
+-- A code that a run may begin and may not: the start of a function, an arm, a right operand. Here, and where the code of a group begins, and nowhere else, it is asked
+-- which of the lines read on every path are not computed. The places are those met in it; what is known after it is what was before.
+fn :: way put PlacesAsked LineWalk PlacesMade (KeyMap Int ()) TExpr => PlacesMade
+      way put pk w m must e =
+        due = lines noted due pk (m with plm_due = MapEmpty) (set numbers must)
+        inside = lines put pk (w with lnw_whole = False) due e
+        m with plm_places = plm_places inside
+
+-- The code that a group of lines serves: from here on, and not before, a line of it may be computed.
+fn :: served put PlacesAsked LineWalk PlacesMade [Int] TExpr => PlacesMade
+      served put pk w m ks e =
+        must = always read (need at (pla_needs pk) e)
+        due = lines noted due pk m (ks filter (k => key map has must k))
+        lines put pk (w with lnw_whole = False) due e
+
+fn :: lines noted due PlacesAsked PlacesMade [Int] => PlacesMade
+      lines noted due pk m ks =  m with plm_due = ks fold (t k => due noted pk m t k) (plm_due m)
+
+-- A line that touches what is outside the program is no line to compute at any moment: the outside may change by itself, so the line is computed
+-- where its value is first needed, before that expression and no sooner, which is the moment the program asks for it (FR-COMP-003 point 3).
+fn :: due noted PlacesAsked PlacesMade (KeyMap (Int, Int) Int) Int => KeyMap (Int, Int) Int
+      due noted pk m t k =
+        outside = lnr_outside (pla_lines pk)
+        (key map find (pla_ripe pk) k) ->
+          | Some n and still to compute pk m k and not (key map has outside k) => ordered with (pair order) t (n, k) k
+          | otherwise => t
+
 -- The lines computed before node e and before those under it; a node that reads none has none.
-fn :: lines put LinesRead (KeyMap Int LineNeed) LineWalk LinePlaces TExpr => LinePlaces
-      lines put g t w acc e =
-        step = step at (lnr_rows g) e
-        n = need at t e
-        | set empty (lnd_may n) => acc
+fn :: lines put PlacesAsked LineWalk PlacesMade TExpr => PlacesMade
+      lines put pk w m e =
+        step = step at (lnr_rows (pla_lines pk)) e
+        n = need at (pla_needs pk) e
+        | nothing to place n => m
         | otherwise =>
-          here = lines here g w (lines first g step n) (lnd_must n)
-          noted = lines noted g w (after noted g w acc e step) e here
-          lines put under g t (w with lnw_known = added onto (lnw_known w) here) noted n step
+          lines put under pk w (lines at node pk w m step n e) step
 
--- The lines whose place is the node itself, among those it reads on every path. A line that changes something stays where its value is
--- read, so it does it in its turn; any other is computed before the whole of an expression, where it can run beside others.
-fn :: lines first LinesRead LineStep LineNeed => KeyMap Int ()
-      lines first g step n =  step ->
-        | AsOneThing _ => lnd_must n
-        | AllInOrder _ => set of kept (lnd_must n) (k => not (key map has (lnr_acting g) k))
-        | OnlyInside _ => MapEmpty
-        | OneThenRest _ _ _ => MapEmpty
-        | LeftDecides _ _ => MapEmpty
-        | UnderQuota _ _ => MapEmpty
-        | OneOfArms _ _ => MapEmpty
+-- The lines whose place is the node itself: those it reads on every path, where the node is a name, or a whole expression, which needs all its parts at one point whatever
+-- order they are written in. The values one choice is made on are such parts: they are needed before its first arm. A line that touches what is outside the program is not
+-- brought over a statement inside the expression: it is computed where what comes after that statement needs it.
+fn :: lines at node PlacesAsked LineWalk PlacesMade LineStep LineNeed TExpr => PlacesMade
+      lines at node pk w m step n e =
+        step ->
+          | AsOneThing _ => lines here pk w m e (set numbers (always read n))
+          | AllInOrder _ and not (lnw_whole w) => lines here pk w m e (needed at point pk n)
+          | OneOfArms (x:(y:more)) _ and not (lnw_whole w) =>
+            asked = needs of all (pla_needs pk) ([x, y] :: more)
+            lines here pk w m x (needed at point pk asked)
+          | AllInOrder _ or ServedBy _ _ or OneThenRest _ _ _ or LeftDecides _ _ or UnderQuota _ _ or OneOfArms _ _ => m
 
--- What the code after a node with several ways through it may read, noted for the join they meet at.
-fn :: after noted LinesRead LineWalk LinePlaces TExpr LineStep => LinePlaces
-      after noted g w acc e step =  step ->
-        | LeftDecides _ _ => acc with lpl_after = lines grown g (lpl_after acc) (tx_id e) (lnw_later w)
-        | OneOfArms _ _ => acc with lpl_after = lines grown g (lpl_after acc) (tx_id e) (lnw_later w)
-        | OnlyInside _ => acc
-        | UnderQuota _ _ => acc
-        | AllInOrder _ => acc
-        | OneThenRest _ _ _ => acc
-        | AsOneThing _ => acc
+-- The lines an expression of this need has computed before it: those it reads before any statement in it, and of the rest those that may be computed at any moment.
+fn :: needed at point PlacesAsked LineNeed => [Int]
+      needed at point pk n =
+        outside = lnr_outside (pla_lines pk)
+        free = (set numbers (always read n)) filter (k => not (key map has outside k))
+        free :: (set numbers (read at point n))
 
--- The lines computed before a node: its own, those computed on every way to it left out; and with them, where there is one, those read on
--- every path from there on whose names are all bound and that change nothing. Any moment from the start of the code to the first use is the
--- same program, so lines that can run at the same time do.
-fn :: lines here LinesRead LineWalk (KeyMap Int ()) (KeyMap Int ()) => KeyMap Int ()
-      lines here g w own must =
-        due = (k => not (key map has (lnw_known w) k))
-        ready = (k => due k and set inside (late of line (lnr_lines g) k) (lnw_seen w) and not (key map has (lnr_acting g) k))
-        mine = set of kept own due
-        | set empty mine => MapEmpty
-        | otherwise => (set of kept (added onto must (lnw_onward w)) ready) -> added onto mine _
+-- The lines computed before node e, of those whose place it is: the ones not computed yet, with what they read; and with them, where there is one, those read on
+-- every path from there on whose names are all bound. Any moment from the start of the code to the first use is the same program, so lines that can run at the
+-- same time do.
+fn :: lines here PlacesAsked LineWalk PlacesMade TExpr [Int] => PlacesMade
+      lines here pk w m e own =
+        left = (k => still to compute pk m k)
+        (own filter left) ->
+          | [] => m
+          | mine =>
+            ripe = due by now (plm_due m) (lnw_turn w)
+            found = lines wanted (pla_lines pk) left (mine :: ripe)
+            pl = plm_places m
+            soon = bound too late pk w found
+            placed = pl with lpl_at = lines grown pk (lpl_at pl) (node read first e) found, lpl_early = (lpl_early pl) :: soon
+            lines now known pk (m with plm_places = placed) found
 
--- The lines noted before node e, and each of them that needs a name not bound there.
-fn :: lines noted LinesRead LineWalk LinePlaces TExpr (KeyMap Int ()) => LinePlaces
-      lines noted g w acc e here =
-        soon = flat ((key map pairs here) map (kv => bound too late g w (first of pair kv)))
-        | set empty here => acc
-        | otherwise => acc with lpl_at = lines grown g (lpl_at acc) (node read first e) here, lpl_early = (lpl_early acc) :: soon
+-- Those of the lines due whose names are all bound at a turn: the first of them, as they are in the order of their turns.
+fn :: due by now (KeyMap (Int, Int) Int) Int => [Int]
+      due by now due turn =
+        bound, _, _ = ordered split (pair order) due (turn + 1, 0)
+        (key map pairs bound) map (kv => second of pair kv)
 
--- The names a line needs that are not bound where it is first read, each with the line.
-fn :: bound too late LinesRead LineWalk Int => [(Int, Int)]
-      bound too late g w k =
-        late = (key map pairs (late of line (lnr_lines g) k)) filter (lt => not (key map has (lnw_seen w) (first of pair lt)))
-        late map (lt => (k, first of pair lt))
+-- These lines are computed: known from here on, and due no more.
+fn :: lines now known PlacesAsked PlacesMade [Int] => PlacesMade
+      lines now known pk m ks =  ks fold (acc k => line known by pk acc k) m
 
--- The lines at a node, each once, in the order of their numbers: a node and what converts its value have one number. No lines, no entry.
-fn :: lines grown LinesRead (KeyMap Int [TBind]) Int (KeyMap Int ()) => KeyMap Int [TBind]
-      lines grown g m k ks =
-        had = numbers set ((key map group m k) map (b => line number b))
-        | set empty ks => m
-        | otherwise => (flat ((key map pairs (added onto had ks)) map (kv => bind of line g (first of pair kv)))) -> key map put m k _
+fn :: line known by PlacesAsked PlacesMade Int => PlacesMade
+      line known by pk m k =
+        known = key map put (plm_known m) k ()
+        (key map find (pla_ripe pk) k) ->
+          | Some n => m with plm_known = known, plm_due = ordered without (pair order) (plm_due m) (n, k)
+          | Nothing => m with plm_known = known
+
+-- Lines that every way through a node has computed, with all they read.
+fn :: lines gone through PlacesAsked PlacesMade (KeyMap Int ()) => PlacesMade
+      lines gone through pk m must =
+        found = lines wanted (pla_lines pk) (k => still to compute pk m k) (set numbers must)
+        lines now known pk m found
+
+-- The names each of these lines needs that are not bound where it is first read, its own and those of the lines it reads, each with the line. The lines come after those they
+-- read.
+fn :: bound too late PlacesAsked LineWalk [Int] => [(Int, Int)]
+      bound too late pk w ks =
+        lates = ks fold (m k => late names pk w m k) MapEmpty
+        flat ((key map pairs lates) map (kn => (set numbers (second of pair kn)) map (l => (first of pair kn, l))))
+
+fn :: late names PlacesAsked LineWalk (KeyMap Int (KeyMap Int ())) Int => KeyMap Int (KeyMap Int ())
+      late names pk w m k =
+        written = line as written (pla_lines pk) k
+        own = flat (written map (x => (lwr_names x) filter (l => not (key map has (lnw_seen w) l))))
+        read = flat (written map (x => flat ((lwr_reads x) map (j => maybe list (key map find m j)))))
+        late = read fold (acc s => added onto acc s) (numbers set own)
+        | set empty late => m
+        | otherwise => key map put m k late
+
+-- The lines at a node, each once, in the order of their numbers: a node and what converts its value have one number.
+fn :: lines grown PlacesAsked (KeyMap Int [TBind]) Int [Int] => KeyMap Int [TBind]
+      lines grown pk m n ks =
+        had = numbers set ((key map group m n) map (b => line number b))
+        every = set numbers (ks fold (s k => key map put s k ()) had)
+        binds = flat (every map (k => bind of line (pla_lines pk) k))
+        key map put m n binds
 
 -- The node whose code runs first: a `mut` local set is lowered as the value it is set to.
 fn :: node read first TExpr => Int
@@ -245,65 +412,65 @@ fn :: node read first TExpr => Int
 
 -- The places under a node, each part told what comes after it. What an arm, or a right operand, computes is not known on every way
 -- after it, so what is read after a choice is no reason to compute a line inside it; nor is what is read after a quota, whose limits would hold for it.
-fn :: lines put under LinesRead (KeyMap Int LineNeed) LineWalk LinePlaces LineNeed LineStep => LinePlaces
-      lines put under g t w acc n step =  step ->
-        | OnlyInside x => lines put g t w acc x
-        | AsOneThing _ => acc
-        | AllInOrder es => parts put g t (w with lnw_onward = added onto (lnw_onward w) (lnd_must n)) acc es
-        | OneThenRest ls a b =>
-          nb = need at t b
-          one = w with lnw_onward = added onto (lnw_onward w) (lnd_must nb), lnw_later = added onto (lnw_later w) (lnd_may nb)
-          bound = added onto (lnw_seen w) (numbers set ls)
-          done = lines put g t one acc a
-          lines put g t (after part t (w with lnw_seen = bound) a) done b
-        | LeftDecides a b =>
-          done = (w with lnw_later = added onto (lnw_later w) (lnd_may (need at t b))) -> lines put g t _ acc a
-          lines put g t (after part t (w with lnw_onward = MapEmpty) a) done b
-        | UnderQuota a b =>
-          done = (w with lnw_later = added onto (lnw_later w) (lnd_may (need at t b))) -> lines put g t _ acc a
-          lines put g t (after part t (w with lnw_onward = MapEmpty) a) done b
-        | OneOfArms es arms =>
-          ahead = arms ahead t arms
-          may, must = needs from ahead t
-          sure = added onto (known must must) (lnd_must (needs of all t es))
-          asked = w with lnw_onward = added onto (lnw_onward w) sure, lnw_later = added onto (lnw_later w) may
-          done = parts put g t asked acc es
-          chosen = es fold (m x => after part t m x) w
-          ahead fold (m x => arm lines put g t chosen m x) done
+-- One arm with no condition is no choice: a run that goes on goes through it.
+fn :: lines put under PlacesAsked LineWalk PlacesMade LineStep => PlacesMade
+      lines put under pk w m step =
+        t = pla_needs pk
+        step ->
+          | ServedBy ks x => served put pk w m ks x
+          | AsOneThing _ => m
+          | AllInOrder es => parts put pk (w with lnw_whole = True) m es
+          | OneThenRest ls a b =>
+            done = lines put pk w m a
+            lines put pk ((names come to pk w ls) with lnw_whole = False) done b
+          | LeftDecides a b or UnderQuota a b => first then perhaps pk w m a b
+          | OneOfArms es arms =>
+            rows = arms ahead t arms
+            _, every = needs from rows t
+            asked = parts put pk (w with lnw_whole = lnw_whole w or (list len es) > 1) m es
+            rows ->
+              | ((ArmAhead (TArm _ Nothing result) _ _):[]) => lines put pk w asked result
+              | otherwise =>
+                done = rows fold (acc x => arm lines put pk w acc x) asked
+                lines gone through pk done (evp_read (known paths every))
 
--- What the code after a part knows: the lines every path of the part reads are computed.
-fn :: after part (KeyMap Int LineNeed) LineWalk TExpr => LineWalk
-      after part t w a =  w with lnw_known = added onto (lnw_known w) (lnd_must (need at t a))
+-- Two parts of which the second may not run.
+fn :: first then perhaps PlacesAsked LineWalk PlacesMade TExpr TExpr => PlacesMade
+      first then perhaps pk w m a b =
+        first = lines put pk w m a
+        needed = need at (pla_needs pk) b
+        way put pk w first (always read needed) b
 
--- The parts of a node that runs them in order, each told what those before it computed and what those after it may read.
-fn :: parts put LinesRead (KeyMap Int LineNeed) LineWalk LinePlaces [TExpr] => LinePlaces
-      parts put _ _ _ acc [] =  acc
-      parts put g t w acc (x:rest) =
-        later = added onto (lnw_later w) (lnd_may (needs of all t rest))
-        done = lines put g t (w with lnw_later = later) acc x
-        parts put g t (after part t w x) done rest
+fn :: names come to PlacesAsked LineWalk [Int] => LineWalk
+      names come to pk w ls =
+        turns = flat (ls map (l => maybe list (key map find (pla_turns pk) l)))
+        w with lnw_seen = added onto (lnw_seen w) (numbers set ls), lnw_turn = turns fold (a n => greater of a n) (lnw_turn w)
 
--- An arm: its condition, after which come its result or the arms after it, the condition itself again where the arm has several ways;
--- then its result.
-fn :: arm lines put LinesRead (KeyMap Int LineNeed) LineWalk LinePlaces ArmAhead => LinePlaces
-      arm lines put g t w acc x =
+-- The parts of a node that runs them in order, each after what those before it computed.
+fn :: parts put PlacesAsked LineWalk PlacesMade [TExpr] => PlacesMade
+      parts put pk w m es =  es fold (done x => lines put pk w done x) m
+
+-- An arm: its condition, and then its result. A run may come to an arm by its patterns alone, so nothing computed in one is known in the next.
+fn :: arm lines put PlacesAsked LineWalk PlacesMade ArmAhead => PlacesMade
+      arm lines put pk w m x =
+        t = pla_needs pk
         a = aah_arm x
-        taken = need at t (tarm_result a)
+        result = tarm_result a
+        taken = need at t result
         conds = maybe list (tarm_cond a)
-        again = lnd_may (needs of all t (conds filter (_ => (list len (tarm_ways a)) > 1)))
-        later = [lnd_may taken, aah_may x, again] fold (m s => added onto m s) (lnw_later w)
-        asked = w with lnw_onward = on both ways (lnd_must taken) (aah_must x), lnw_later = later
-        read = conds fold (m c => lines put g t asked (m with lpl_after = lines grown g (lpl_after m) (tx_id c) later) c) acc
-        met = read with lpl_ahead = lines grown g (lpl_ahead read) (tx_id (tarm_result a)) (added onto (lnd_may taken) (lnw_later w))
-        inside = conds fold (m c => after part t m c) (w with lnw_onward = MapEmpty)
-        lines put g t inside met (tarm_result a)
+        own = needs of all t conds
+        both = evp_read (on both ways (lnd_every taken) (aah_every x))
+        asked = conds fold (acc c => way put pk w acc (added onto (always read own) both) c) m
+        met = lines gone through pk asked (always read own)
+        inside = way put pk w met (always read taken) result
+        m with plm_places = plm_places inside
 
 -- ── A line with nothing to choose (FR-COMP-003 AC2f) ──
 -- The nodes that run before anything else in the code of a group: the first statement, what a choice is made on, its first condition, the left of `and` and `or`.
 fn :: first nodes run Rows TExpr => [TExpr]
       first nodes run r e =
         [e] :: ((step at r e) ->
-          | OnlyInside x => first nodes run r x
+          | ServedBy _ x => first nodes run r x
           | AllInOrder _ => []
           | OneThenRest _ a _ => first nodes run r a
           | OneOfArms (x:_) _ => first nodes run r x
@@ -318,5 +485,9 @@ fn :: line alone LinesRead (KeyMap Int LineNeed) TExpr => [TBind]
       line alone g t e =  (tx_is e) ->
         | TEPar (b:[]) rest =>
           here = (first nodes run (lnr_rows g) rest) filter (x => whole expression (step at (lnr_rows g) x))
-          [b] filter (_ => list any here (x => key map has (lnd_must (need at t x)) (line number b)))
+          [b] filter (_ => list any here (x => line needed g (need at t x) (line number b)))
         | otherwise => []
+
+-- Whether every path of a node of this need reads line k before anything is done in it, by its names or by a line it names.
+fn :: line needed LinesRead LineNeed Int => Bool
+      line needed g n k =  list any (set numbers (read at point n)) (j => key map has (line closure g j) k)

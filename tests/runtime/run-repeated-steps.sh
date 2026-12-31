@@ -231,4 +231,5 @@ done
 if [ "$fail" -eq 0 ]; then echo "ok    repeated steps: \`ridgunc steps\` says the same for each of the$(echo "$taken $left" | wc -w) functions"; fi
 
 if [ "$fail" -eq 0 ]; then echo "every step that must repeat is taken, and the build and \`ridgunc steps\` agree on the others"; fi
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $fail

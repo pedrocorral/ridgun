@@ -376,19 +376,14 @@ fn :: level ends Cursor Int Int Nest => Bool
         | ClosesPart => depth == 0
         | NextPart => depth == 0 and (og_count (cur_groups p)) == n
         | ClosesGroup => (og_count (cur_groups (take p))) < n
-        | OpensPart => False
-        | OpensGroup => False
-        | Flat => False
+        | OpensPart or OpensGroup or Flat => False
 
 -- What a token adds to the number of parts open.
 fn :: depth change Nest => Int
       depth change kind =  kind ->
         | OpensPart => 1
         | ClosesPart => 0 - 1
-        | NextPart => 0
-        | OpensGroup => 0
-        | ClosesGroup => 0
-        | Flat => 0
+        | NextPart or OpensGroup or ClosesGroup or Flat => 0
 
 -- The token in hand is taken when `pick` says yes of it; else the diagnostic that `what` is
 -- missing, and on to the end of the level. True when it was taken. `before`: the diagnostics said

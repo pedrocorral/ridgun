@@ -1,0 +1,19 @@
+-- @tests TS-COMP-034
+-- aspect: errors
+-- case: a function of any type that calls itself with a list of what it was given, and that ends on a call chosen by its type: each copy would ask one of a larger type, so the build stops at that call
+-- source: FR-COMP-005 point 3
+-- expect-build-error: without end
+
+fn :: weight Int => Int
+      weight n =  n
+
+fn :: weight [A] => Int
+      weight xs =  list len xs
+
+fn :: grown T Int => Int
+      grown x n =
+        | n == 0 => weight x
+        | otherwise => grown [x] (n - 1)
+
+fn :: main => ()
+      main =  echo (grown 5 3)

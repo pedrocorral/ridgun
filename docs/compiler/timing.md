@@ -16,9 +16,9 @@ The time of each phase of a build, printed with `ridgunc build --timings` (TASK-
 | `peak` | 28 | When `--timings` is on, prints `[ridgunc timings] peak resident memory: N KB`, N the VmHWM of `/proc/self/status`: the most memory the process of the compiler has held, not the programs it starts (LLVM). Nothing where the status has no such line. | Called once, by `main`, after the command: the last line of `--timings`. Why: the peak the kernel gives for a run (`wait4`) is the largest of the compiler and of the programs it starts, and the peak of a build with LLVM is mostly LLVM's; the checks of growth count the compiler alone (ASSUMPTIONS A36, `self_kb` in tests/runtime/growth.sh). Why not read VmHWM from outside while the compiler runs: a run can end between two reads. |
 | `peak line` | 33 | Prints the line of a number of KB; nothing for `Nothing`. |  |
 | `hwm kb` | 38 | The number of the line `VmHWM:   <n> kB` of a status of /proc (`Maybe Int`); `Nothing` without that line or without a number on it. | `hwm from` cuts each line once and asks whether it begins with `VmHWM:` (`str starts with`; driver/ is an edge, where a text from the system is read); `next line`, `number at`: the digits after the blanks. Up to 1.1.68.56 a missing line was the number -1 and the line was tested with `==` on a slice. Unit checks e20–e23 of `test driver`. |
-| `hwm from` | 43 | From the line that begins at `i`: the number of the first line that begins with "VmHWM:". Each line is cut once, so the walk is one pass over the status. | — |
+| `number behind` | 44 | The number that follows some words at the head of a line, in a file of /proc; Nothing without that line, or when it says no number. | |
+| `number first` | 50 | The number a text begins with. | |
 | `next line` | 50 | Where the line after the one at `i` begins: after its line break, or the end of the text. | — |
 | `number at` | 57 | The digits after the blanks at `i`, as a number; Nothing when there is none. | — |
-| `number ended` | 64 | The number read, or none when no digit was read. | — |
 
 Functions documented: 6

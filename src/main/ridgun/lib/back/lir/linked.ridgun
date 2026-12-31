@@ -1,7 +1,7 @@
 -- ============================================================
 -- src/main/ridgun/lib/back/lir/linked.ridgun
 -- The numbers of the names that do not move from one build to the next (ADR-0015 rule 2; `names linked`, back/lir/compose): of a symbol, the
--- hash of its module and its words; of an entry of the pool, the hash of its content; and two that meet.
+-- hash of its module, its words and, of a function, its types; of an entry of the pool, the hash of its content; and two that meet.
 -- @implements FR-COMP-047
 -- ============================================================
 
@@ -16,6 +16,8 @@ import common.builtins
 import common.repr
 import front.meaning.symbols
 import front.meaning.declare
+import front.meaning.types
+import front.meaning.signing
 import middle.lower.mir
 import back.lir.lir
 
@@ -28,20 +30,60 @@ fn :: module key put Rows (KeyMap Int String) (String, Int) => KeyMap Int String
         | Some d and (decl_kind d) == IsModule => key map put acc n key
         | otherwise => acc
 
+-- What a symbol is named by in the link: the rows, the signatures, the key of each module; and the number of each symbol in its link name, found
+-- once for a row, however many names of L hold it.
+type Linking = lkg_rows: Rows, lkg_signed: Signed, lkg_keys: KeyMap Int String, lkg_numbers: KeyMap Int Sym
+
+fn :: linking of Rows Signed => Linking
+      linking of r sd =
+        read = Linking r sd (module keys r) MapEmpty
+        read with lkg_numbers = (key map pairs (rows_decls r)) fold (m kd => key map put m (place index kd) (link number read (Sym (place index kd)))) MapEmpty
+
 -- The number of a symbol in its link name: the hash of what makes its module one module, of its own
--- words, and of the name of its row of the registry.
-fn :: link sym Rows (KeyMap Int String) Sym => Sym
-      link sym r keys s =
-        text = sym link text r keys s
+-- words, of the types of a function, and of the name of its row of the registry.
+fn :: link sym Linking Sym => Sym
+      link sym lk s =  (key map find (lkg_numbers lk) (sym number s)) ->
+        | Some n => n
+        | Nothing => link number lk s
+
+fn :: link number Linking Sym => Sym
+      link number lk s =
+        text = sym link text lk s
         Sym (hash kept (siphash13 range "ridgun link sym." text 0 (str len text)))
 
 -- A module is one by its key in the rows (stage 3b, `module key`), not by its words: two files of one
 -- stem in two folders are two modules of the same words (A45), told apart by their keys.
 -- A symbol with no declaration is said by its number behind `?`, a text no key spells: no function has that name, and the link refuses the call of it by it (`names missing`).
-fn :: sym link text Rows (KeyMap Int String) Sym => String
-      sym link text r keys s =  (decl at r s) ->
-        | Some d => (key text of keys (decl_module d)) + "|" + (slots as text (decl_words d)) + "|" + (written key (decl_written d))
+-- Two functions of one module and one template are told apart by their types (FR-COMP-005 point 3), and so are the copies of one.
+fn :: sym link text Linking Sym => String
+      sym link text lk s =  (decl at (lkg_rows lk) s) ->
+        | Some d => (key text of (lkg_keys lk) (decl_module d)) + "|" + (slots as text (decl_words d)) + "|" + (written key (decl_written d)) + (signature key lk s d)
         | Nothing => "?{sym number s}"
+
+-- The types of a function, each of its types by the text of its own symbol; nothing for a row of another kind.
+fn :: signature key Linking Sym Decl => String
+      signature key lk s d =  (key map find (signed_rows (lkg_signed lk)) (sym number s), decl_written d) ->
+        | (Some g, WrittenFn) =>
+          sig = sign_sig g
+          str join (((sig_params sig) :: (maybe list (sig_rest sig)) :: [sig_result sig]) map (t => type link text lk t)) " "
+        | otherwise => ""
+
+-- A type by the texts of its symbols, whose numbers move from one build to the next; each part between brackets, so no two types write one text.
+fn :: type link text Linking Type => String
+      type link text lk t =
+        parts = (inner types t) map (x => type link text lk x)
+        "(" + (head link text lk t) + " " + (str join parts " ") + ")"
+
+fn :: head link text Linking Type => String
+      head link text lk t =  t ->
+        | TCon c _ => sym link text lk c
+        | TFun _ _ => "=>"
+        | TTuple _ => ","
+        | TTensor c _ sh => (sym link text lk c) + (str join ((shape numbers sh) map (n => int to str n)) " ")
+        | TVar k => "v{k}"
+        | TLeftOut => "?"
+        | TMeta _ => "_"
+        | TError => "!"
 
 -- The key of a module in a link text. Stage 3b gives every module its key (`module key`); a module
 -- with none is said by its number behind `?`, as a symbol with no declaration is, a text no key
@@ -56,25 +98,18 @@ fn :: key text of (KeyMap Int String) Sym => String
 fn :: written key Written => String
       written key w =  w ->
         | WrittenRow b => bi_name b
-        | WrittenFn => ""
-        | WrittenMember _ _ => ""
-        | WrittenField _ => ""
-        | WrittenType _ _ _ => ""
-        | WrittenParts _ => ""
-        | WrittenRecord _ => ""
-        | WrittenModule => ""
-        | WrittenAlias _ => ""
+        | WrittenFn or WrittenMember _ _ or WrittenField _ or WrittenType _ _ _ or WrittenParts _ or WrittenRecord _ or WrittenModule or WrittenAlias _ => ""
 
 -- Each entry of the pool, by its place, with its link number.
-fn :: pool numbers Rows (KeyMap Int String) Words => KeyMap Int Int
-      pool numbers r keys ws =
-        number = (acc p => pool number (pool content r keys acc p))
+fn :: pool numbers Linking Words => KeyMap Int Int
+      pool numbers lk ws =
+        number = (acc p => pool number (pool content lk acc p))
         (words_pool ws) fold (acc kp => key map put acc (place index kp) (number acc (place item kp))) MapEmpty
 
 -- The pool with each entry under its link number, and what it points at by theirs.
-fn :: pool linked Rows (KeyMap Int String) (KeyMap Int Int) Words => [(Int, PoolItem)]
-      pool linked r keys pool ws =
-        (words_pool ws) map (kp => (renumbered entry pool (place index kp), pool renamed r keys pool (place item kp)))
+fn :: pool linked Linking (KeyMap Int Int) Words => [(Int, PoolItem)]
+      pool linked lk pool ws =
+        (words_pool ws) map (kp => (renumbered entry pool (place index kp), pool renamed lk pool (place item kp)))
 
 -- The number of an entry of the pool in its link name: the hash of its content.
 fn :: pool number String => Int
@@ -82,58 +117,67 @@ fn :: pool number String => Int
 
 -- What an entry of the pool holds, whole, the entries it points at by their link numbers, which the
 -- pool holds before it (`pooled`).
-fn :: pool content Rows (KeyMap Int String) (KeyMap Int Int) PoolItem => String
-      pool content r keys numbers p =  pool words (pool renamed r keys numbers p)
+fn :: pool content Linking (KeyMap Int Int) PoolItem => String
+      pool content lk numbers p =  pool words (pool renamed lk numbers p)
 
 -- A hash kept to the words a tagged Int holds and to no sign, so a symbol holds digits alone.
 fn :: hash kept Int => Int
       hash kept h =  ((h % (word bit 61)) + (word bit 61)) % (word bit 61)
 
-fn :: link renamed Rows (KeyMap Int String) (KeyMap Int Int) LinkName => LinkName
-      link renamed r keys pool l =  l ->
-        | FnLink m => FnLink (mname renamed r keys m)
-        | ClosureLink m k => ClosureLink (mname renamed r keys m) k
-        | LoopIn g k => LoopIn (link renamed r keys pool g) k
+fn :: link renamed Linking (KeyMap Int Int) LinkName => LinkName
+      link renamed lk pool l =  l ->
+        | FnLink m => FnLink (mname renamed lk m)
+        | ClosureLink m k => ClosureLink (mname renamed lk m) k
+        | LoopIn g k => LoopIn (link renamed lk pool g) k
         | PoolLink k => PoolLink (renumbered entry pool k)
         | Unlaid w => Unlaid w
 
+fn :: parts renamed Linking MadeParts => MadeParts
+      parts renamed lk (MadeParts m ks) =  MadeParts (made renamed lk m) ks
+
+fn :: made renamed Linking MadeAs => MadeAs
+      made renamed lk m =  m ->
+        | AsCtor s => AsCtor (link sym lk s)
+        | AsTuple => AsTuple
+
 -- A name of a function of M with each symbol in it as the link knows it, by its text and not by its number.
-fn :: mname renamed Rows (KeyMap Int String) MName => MName
-      mname renamed r keys m =  m ->
-        | OfSym s => OfSym (link sym r keys s)
-        | LambdaIn s n => LambdaIn (link sym r keys s) n
-        | LineIn s n => LineIn (link sym r keys s) n
-        | PackedIn s n => PackedIn (link sym r keys s) n
-        | IdemCode s => IdemCode (link sym r keys s)
-        | VariantOf s k c n => VariantOf (link sym r keys s) k c n
-        | ForFunction g j v n => ForFunction (mname renamed r keys g) j v n
-        | RoundOf g => RoundOf (mname renamed r keys g)
-        | ValueOf g => ValueOf (mname renamed r keys g)
-        | VersionOf g fs => VersionOf (mname renamed r keys g) fs
-        | ForKinds g ks => ForKinds (mname renamed r keys g) ks
-        | RowOf g => RowOf (mname renamed r keys g)
-        | RowsOf g fs n => RowsOf (mname renamed r keys g) fs n
-        | ForForms g fs => ForForms (mname renamed r keys g) fs
-        | BoundedOf g => BoundedOf (mname renamed r keys g)
-        | CheckedOf g => CheckedOf (mname renamed r keys g)
-        | ApartOf g => ApartOf (mname renamed r keys g)
-        | UnmetOf g => UnmetOf (mname renamed r keys g)
-        | StretchOf g => StretchOf (mname renamed r keys g)
-        | LentOf g js n => LentOf (mname renamed r keys g) js n
-        | TakenOf g j => TakenOf (mname renamed r keys g) j
-        | FilledOf g j b => FilledOf (mname renamed r keys g) j b
-        | OpenOf g j => OpenOf (mname renamed r keys g) j
+fn :: mname renamed Linking MName => MName
+      mname renamed lk m =  m ->
+        | OfSym s => OfSym (link sym lk s)
+        | LambdaIn s n => LambdaIn (link sym lk s) n
+        | LineIn s n => LineIn (link sym lk s) n
+        | LinesIn s ns => LinesIn (link sym lk s) ns
+        | PackedIn s n => PackedIn (link sym lk s) n
+        | IdemCode s => IdemCode (link sym lk s)
+        | VariantOf s k c n => VariantOf (link sym lk s) k c n
+        | ForFunction g j v n => ForFunction (mname renamed lk g) j v n
+        | RoundOf g => RoundOf (mname renamed lk g)
+        | ValueOf g => ValueOf (mname renamed lk g)
+        | VersionOf g fs => VersionOf (mname renamed lk g) fs
+        | ForKinds g ks => ForKinds (mname renamed lk g) ks
+        | RowOf g => RowOf (mname renamed lk g)
+        | RowsOf g fs n => RowsOf (mname renamed lk g) fs n
+        | ForForms g fs => ForForms (mname renamed lk g) fs
+        | BoundedOf g => BoundedOf (mname renamed lk g)
+        | CheckedOf g => CheckedOf (mname renamed lk g)
+        | ApartOf g => ApartOf (mname renamed lk g)
+        | UnmetOf g => UnmetOf (mname renamed lk g)
+        | StretchOf g => StretchOf (mname renamed lk g)
+        | ClosedOf g => ClosedOf (mname renamed lk g)
+        | LentOf g js n => LentOf (mname renamed lk g) js n
+        | TakenOf g j => TakenOf (mname renamed lk g) j
+        | FilledOf g j b => FilledOf (mname renamed lk g) j b
+        | OpenOf g j => OpenOf (mname renamed lk g) j
+        | ForMade g js => ForMade (mname renamed lk g) (js map (jm => (first of pair jm, parts renamed lk (second of pair jm))))
 
 -- A form points at the entry of the text of its name, a block of a constructor at that of its form, a
 -- block of a function at the function.
-fn :: pool renamed Rows (KeyMap Int String) (KeyMap Int Int) PoolItem => PoolItem
-      pool renamed r keys pool p =  p ->
-        | PoolValue h m => PoolValue h (mname renamed r keys m)
+fn :: pool renamed Linking (KeyMap Int Int) PoolItem => PoolItem
+      pool renamed lk pool p =  p ->
+        | PoolValue h m => PoolValue h (mname renamed lk m)
         | PoolCtor h j => PoolCtor h (renumbered entry pool j)
         | PoolForm j ms => PoolForm (renumbered entry pool j) ms
-        | PoolText _ => p
-        | PoolReal _ => p
-        | PoolNumber _ => p
+        | PoolText _ or PoolReal _ or PoolNumber _ => p
 
 -- The link number of entry k of the pool. Stage 9 pools every entry a name of L or a block of a
 -- constructor reads before it (`pooled`); an entry it did not pool keeps its place for a number,
@@ -144,18 +188,19 @@ fn :: renumbered entry (KeyMap Int Int) Int => Int
         | Nothing => k
 
 -- Two functions of the program whose link numbers meet: an internal error at the declaration of the second.
-fn :: functions met Rows (KeyMap Int String) => [Diag]
-      functions met r keys =
-        fns = (key map pairs (rows_decls r)) filter (kd => (decl_kind (place item kd)) == IsFn)
-        text = (k => sym link text r keys (Sym k))
-        one = (acc k d => met acc (sym number (link sym r keys (Sym k))) k (text k) [decl_span d])
+fn :: functions met Linking => [Diag]
+      functions met lk =
+        fns = (key map pairs (rows_decls (lkg_rows lk))) filter (kd => (decl_kind (place item kd)) == IsFn)
+        text = (k => sym link text lk (Sym k))
+        one = (acc k d => met acc (sym number (link sym lk (Sym k))) k (text k) [decl_span d])
         second of pair (fns fold (acc kd => one acc (place index kd) (place item kd)) (MapEmpty, []))
 
 -- Two entries of the pool whose link numbers meet: an internal error at the first declaration, as an entry has no place.
-fn :: pool met Rows (KeyMap Int String) (KeyMap Int Int) Words => [Diag]
-      pool met r keys numbers ws =
-        first = (list take (key map pairs (rows_decls r)) 1) map (kd => decl_span (place item kd))
-        content = (p => pool content r keys numbers p)
+fn :: pool met Linking (KeyMap Int Int) Words => [Diag]
+      pool met lk numbers ws =
+        decls = key map pairs (rows_decls (lkg_rows lk))
+        first = (list take decls 1) map (kd => decl_span (place item kd))
+        content = (p => pool content lk numbers p)
         one = (acc kp => met acc (renumbered entry numbers (place index kp)) 0 (content (place item kp)) first)
         second of pair ((words_pool ws) fold (acc kp => one acc kp) (MapEmpty, []))
 

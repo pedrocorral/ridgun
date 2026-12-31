@@ -28,4 +28,5 @@ out=$(timeout 60 "$tmp/short.out" 2>&1); said=$?
 want="runtime error: a file could not be read to its end: the system refused it, by error 5"
 if [ "$said" -eq 1 ] && [ "$out" = "$want" ]; then echo "ok    a file the system refuses after its first bytes ends the program: $out"
 else echo "FAIL  a file refused after its first bytes: status $said"; echo "  wanted: $want"; echo "  got:    $out"; failed=1; fi
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

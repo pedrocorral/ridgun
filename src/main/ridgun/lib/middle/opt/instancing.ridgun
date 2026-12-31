@@ -188,6 +188,7 @@ fn :: held read ReadAs PlaceKind => [VarRead]
 fn :: body places MBody => [PlaceKind]
       body places b =  b ->
         | Let _ t (Prim (RealHeld k) _) _ => [place kind t, k]
+        | Let _ t (Prim (OnRoom d) _) _ => [place kind t, room gives d] :: (room kinds d)
         | Let _ t _ _ => [place kind t]
         | Join _ ps _ _ => ps map (pt => place kind (second of pair pt))
         | otherwise => []
@@ -268,6 +269,8 @@ fn :: type put [(Int, SaidOf)] MType => MType
         | RegionOf el => RegionOf (kind put ks el)
         | Lanes el n => Lanes (kind put ks el) n
         | Standing v => variable held (kind said ks v)
+        | Slot u => Slot (type put ks u)
+        | Cell u => Cell (type put ks u)
         | WordInt or WordBool or WordChar or WordUnit or PlainWord or Counted or OwnBlock or AnyValue or BlockWord or ItemsOf or RealWord => t
 
 -- The type of a value of a variable of the signature the copy is made for as k says: a number where the variable stands for a type of whole
@@ -302,15 +305,17 @@ fn :: rhs put [(Int, SaidOf)] MRhs => MRhs
         | Prim (RowCompared k vs) xs => row called (row known ks k vs) xs
         | Prim (RealHeld k) xs => crossing put (held put ks k) (w => RealHeld w) xs
         | Prim (RealRead k) xs => crossing put (held put ks k) (w => RealRead w) xs
-        | TensorRead el ch t axes => TensorRead (kind put ks el) ch t axes
+        | Prim (OnRoom d) xs => Prim (OnRoom (room kinds put d (k => held put ks k))) xs
+        | ItemRead el ch xs i => ItemRead (kind put ks el) ch xs i
+        | TensorRead el t axes => TensorRead (kind put ks el) t axes
         | TensorWrite el t axes v => TensorWrite (kind put ks el) t axes v
         | RegionMade el ws whole t xs => RegionMade (kind put ks el) ws whole t xs
-        | TensorMade el how xs => TensorMade (kind put ks el) how xs
+        | TensorMade el how xs => TensorMade (kind put ks el) (make with kinds how (x => kind put ks x)) xs
         | AtWidth el a => AtWidth (kind put ks el) a
         | PartOf (InLoop held) k ch a => PartOf (InLoop (held map (h => held put ks h))) k ch a
         | Loop lp => Loop ((lp with loop_steps = (loop_steps lp) map (st => step put ks st)) with loop_outs = (loop_outs lp) map (o => out put ks o))
-        | Use _ or Prim _ _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or Closure _ _ or Unlowered _ or Inc _ => r
-        | Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ => r
+        | Use _ or Taken _ or Prim _ _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or Closure _ _ or Unlowered _ or Inc _ or Dec _ _ => r
+        | Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ or CellMade or OnCell _ _ or OwnHolder _ or OnNotes _ => r
 
 -- The row a comparison goes by, where the kinds ks say of its variables whether one holds a real.
 fn :: row known [(Int, SaidOf)] Int [Int] => Int
@@ -327,7 +332,7 @@ fn :: crossing put PlaceKind (PlaceKind => PrimOp) [MAtom] => MRhs
 
 fn :: step put [(Int, SaidOf)] LoopStep => LoopStep
       step put ks st =  st ->
-        | StepRead a el at => StepRead a (kind put ks el) at
+        | StepRead a el at h => StepRead a (kind put ks el) at h
         | StepOp op el args => StepOp op (kind put ks el) args
         | StepCut el a => StepCut (kind put ks el) a
 

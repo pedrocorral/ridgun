@@ -40,8 +40,8 @@ fn :: starting rows => [Row]
 fn :: package rows => [Row]
       package rows =
         sync = ("deps", "Synchronize the omni-installed packages build.ridgun lists into .stable/deps/")
-        ra = Row ["deps"] [sync] (at _ => on project at (p => synchronize packages))
-        rb = Row ["add"] [("add <package>", "Add a package installed by omni to build.ridgun and sync .stable/deps/")] (_ typed => add package typed)
+        ra = Row ["deps"] [sync] (at _ => on project at (p => synchronize packages p))
+        rb = Row ["add"] [("add <package>", "Add a package installed by omni to build.ridgun and sync .stable/deps/")] (at typed => add package at typed)
         link = ("dev link <package> <folder>", "For developers: build <package> from a local checkout on this machine (~/.stable/dev-links)")
         rc = Row ["dev"] [link, ("dev unlink <package>", "Remove a developer link; dev links lists them")] (_ typed => develop typed)
         [ra, rb, rc]

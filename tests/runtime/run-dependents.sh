@@ -72,11 +72,12 @@ if ! RIDGUN_KEEP_IR="$tmp/prog.ll" timeout 300 "$ridgunc" build main.ridgun -o p
   cat build.log
   exit 1
 fi
-units=$(grep -c '^define .*@__rg_cpu_unit_' prog.ll)
+# a function told the features of a processor that calls an instruction of SHA-256: what the IR says, whatever the function is called
+units=$(awk '/^define / { told = /"target-features"="[^"]*\+sha/ } told && /call .*@llvm\.(x86\.sha256|aarch64\.crypto\.sha256)/ { n++; told = 0 } END { print n + 0 }' prog.ll)
 if [ "$units" -gt 0 ]; then
-  echo "ok    dependents: $units processor units in the IR"
+  echo "ok    dependents: $units functions of a processor with SHA-256 in the IR"
 else
-  echo "FAIL  dependents: no processor unit in the IR: the arch functions of the bundle lost their variants"
+  echo "FAIL  dependents: no function of a processor with SHA-256 in the IR: the arch functions of the bundle lost their variants"
   failed=1
 fi
 timeout 60 ./prog > out.txt 2>&1
@@ -172,4 +173,5 @@ else
 fi
 cd /
 [ "$failed" -eq 0 ] && echo "a program with crypto as a dependency runs its processor operations inside the bounds"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

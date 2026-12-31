@@ -62,8 +62,7 @@ fn :: named Int Int => TPat
 -- ── the meaning of a pattern, read from its words ──
 fn :: fits TPat Datum => Bool
       fits p v =  (tp_is p, v) ->
-        | (TPWild, _) => True
-        | (TPBind _, _) => True
+        | (TPWild, _) or (TPBind _, _) => True
         | (TPLit (LitInt k), Figure n) => k == n
         | (TPCtor (Sym s) _ ps, Built c vs) => s == c and (list every (zipped ps vs) (pv => fits (first of pair pv) (second of pair pv)))
         | (TPTuple ps, Beside vs) => list every (zipped ps vs) (pv => fits (first of pair pv) (second of pair pv))

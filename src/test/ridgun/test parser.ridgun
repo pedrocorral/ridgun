@@ -27,6 +27,7 @@
 import common.id
 import common.map
 import common.span
+import common.names
 import common.diag
 import common.compose
 import common.builtins
@@ -168,11 +169,7 @@ fn :: clause body SItemKind [SExpr] => [SExpr]
       clause body k acc =  k ->
         | SClause _ b => [b] :: acc
         | SSignature _ _ _ nested => (list reverse (bodies nested [])) :: acc
-        | STypeDecl _ _ _ _ => acc
-        | SImport _ _ => acc
-        | SExport _ => acc
-        | SModule _ => acc
-        | SItemError _ => acc
+        | STypeDecl _ _ _ _ or SImport _ _ or SExport _ or SModule _ or SItemError _ => acc
 
 fn :: count nodes String => Int
       count nodes src =  (bodies of src) fold (n b => fold tree b n (y => kids y) (m y => m + 1)) 0
@@ -199,7 +196,7 @@ fn :: all renamed String => String
       all renamed src =  (bodies of src) fold (acc b => acc + (shown expr (renamed b))) ""
 
 fn :: renamed SExpr => SExpr
-      renamed b =  map kids b (y => SExpr (sx_at y) (SWord "z"))
+      renamed b =  map kids b (y => SExpr (sx_at y) (SWord "z" OneWord))
 
 -- The nodes the walk of S meets in the bodies of n lines and of a call nested n deep.
 fn :: walked Int => Int
@@ -281,8 +278,8 @@ fn :: unit checks => ()
         e51 = same (shown "fn :: d => Int\n      d =\n        with region 64_KB, timeout 5 do\n          1\n        r with f = 1, g = 2\n") "{{fn:: d => <Int> {{(d) = B[(Q[region (#65536), timeout (#5)] B[(#1)]) ; ((r) with{{f := (#1), g := (#2)})]}}}" "the settings of a quota told apart by `,`, each a row; `,` in an update is no quota (FR-COMP-007)"
         e50 = same (str join ((sayings (parsed "export shapes/\n")) map (d => diag_text d)) " | ") "'/' stands after the end of the export (FR-COMP-041 point 11)" "an export whose path ends with no name is said at its end"
         e52 = same (placed "t =  a_ij + m_(r,) + M_i + t_ + decl_span + t_(i, 2)\n") "{{(t@0-1)@0-1 = (a@5-6@_ij@5-9 +@10-11 m@12-13@_((r@15-16)@15-16, ()@17-17)@12-18 +@19-20 ^M@21-22@_i@21-24 +@25-26 t@27-28@_@27-29 +@30-31 decl@32-36@_span@32-41 +@42-43 t@44-45@_((i@47-48)@47-48, (#2@50-51)@50-51)@44-52)@5-52}@0-52\n-- comments" "a subscript: the word of its tensor and its letters, or the group of its places, an empty place an empty row; `M_i` after a name; `t_` with no letter; `decl_span` is the word `decl` and its letters, any letter being the letter of an axis"
-        e53 = same (leaves "t =  m_(r, k) a_ij _i\n") "m r k a _i " "the walk of S reaches the tensor of a subscript and each of its places; `_i` is a word"
-        e54 = same (placed "t =  m_(i=a..b, 0..3)\n") "{{(t@0-1)@0-1 = (m@5-6@_((i@8-9)@8-9 := R((a@10-11)@10-11 ..@11-13 (b@13-14)@13-14)@10-14@8-14, R((#0@16-17)@16-17 ..@17-19 (#3@19-20)@19-20)@16-20)@5-21)@5-21}}@0-21\n-- comments" "a place `i=a..b` is a bind of a letter and a range; a place `0..3` is a range: the parser cuts a row at `..` (the role `MRange`), its two ends rows"
+        e53 = same (leaves "t =  m_(r, k) a_ij _i\n") "m r k a@_ij _i " "the walk of S reaches the tensor of a subscript and each of its places; a word with letters, and `_i`, are one word each"
+        e54 = same (placed "t =  m_(i=a..b, 0..3)\n") "{{(t@0-1)@0-1 = (m@5-6@_((i@8-9)@8-9 :=@9-9 R((a@10-11)@10-11 ..@11-13 (b@13-14)@13-14)@10-14@8-14, R((#0@16-17)@16-17 ..@17-19 (#3@19-20)@19-20)@16-20)@5-21)@5-21}}@0-21\n-- comments" "a place `i=a..b` is a bind of a letter and a range; a place `0..3` is a range: the parser cuts a row at `..` (the role `MRange`), its two ends rows"
         e55 = same (placed "t =  Tensor[U8 * n] + M[i] + Some [1]\n") "{{(t@0-1)@0-1 = (W(<Tensor[<U8>@12-14 * n@17-18]>)@5-19 +@20-21 ^M@22-23@[(i@24-25)@24-25]@22-26 +@27-28 ^Some@29-33 L[(#1@35-36)@35-36]@34-37)@5-37}}@0-37\n-- comments" "a type word that `[` touches is a shape form, each size at its place; a letter and `[` an index; a space a call with a list"
         e56 = same (placed "fn :: f Tensor[Byte^4] => Int\n      f t =  Tensor[U8 * (k + 1) * n]\n") "{{fn:: f@6-7 <Tensor[<Byte>@15-19^#4@20-21]>@8-22 => <Int>@26-29 {{(f@36-37 t@38-39)@36-39 = (W(<Tensor[<U8>@50-52 * P((k@56-57 +@58-59 #1@60-61)@56-61)@55-62 * n@65-66]>)@43-67)@43-67}}@36-67}}@0-67\n-- comments" "a size is one atom of an expression, a group in parentheses too, each at its place; `^` writes a rank"
         e57 = err is "t =  Tensor[1, 2, 3]\n" "'Tensor[' starts a type and its sizes, `Tensor[U8 * 4]`: a list given to 'Tensor' is written after a space, `Tensor [1, 2]`" "a type word that `[` touches starts a type: a list given to it is written after a space"
@@ -324,4 +321,6 @@ fn :: unit checks => ()
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test parser"
-      report n =  echo "[FAIL] test parser ({n} error(s))"
+      report n =
+        echo "[FAIL] test parser ({n} error(s))"
+        sys exit 1

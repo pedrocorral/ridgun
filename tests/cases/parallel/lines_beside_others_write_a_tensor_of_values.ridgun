@@ -1,0 +1,54 @@
+-- @tests TS-COMP-020, TS-COMP-005
+-- aspect: result, memory, targets
+-- case: lines of `||` write the elements of a tensor of texts and of lists as they write numbers: what the lines give one after another, also when two of them hold one same list or one needs another; every block made is let go
+-- source: FR-COMP-020 point 11; FR-COMP-047 point 9
+-- expect-output:
+--   [a!, b!]
+--   [[1, 2, 9], [1, 2, 9]]
+--   [one, one two]
+--   nothing stays: True
+
+fn :: shout String => String
+      shout s =  s + "!"
+
+fn :: fill Tensor[String * 2] => Tensor[String * 2]
+      fill out =  out
+        || shout "a" -> out[0]
+        || shout "b" -> out[1]
+
+fn :: ended [Int] Int => [Int]
+      ended xs n =  xs :: [n]
+
+fn :: lists Int => Tensor[[Int] * 2]
+      lists n =
+        shared = ended [1, 2] n
+        out = Tensor[[Int] * 2] with []
+        || shared filter (x => x > 0) -> out[0]
+        || shared filter (x => x < 100) -> out[1]
+        out
+
+fn :: needing String => Tensor[String * 2]
+      needing word =
+        out = Tensor[String * 2]
+        || word + "" -> first
+        || first + " two" -> out[1]
+        || first + "" -> out[0]
+        out
+
+fn :: rounds Int Int => Int
+      rounds 0 acc =  acc
+      rounds n acc =
+        a = fill (Tensor[String * 2])
+        b = lists n
+        c = needing "w{n}"
+        rounds (n - 1) (acc + (str len a_(0)) + (list len b_(0)) + (str len c_(1)))
+
+fn :: main => ()
+      main =
+        echo (tensor to list (fill (Tensor[String * 2])))
+        echo (tensor to list (lists 9))
+        echo (tensor to list (needing "one"))
+        first = rounds 1 0
+        before = cmm live blocks
+        all = rounds 1000 first
+        echo "nothing stays: {(cmm live blocks) == before and all > first}"

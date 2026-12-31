@@ -23,6 +23,7 @@ import common.extremes
 import middle.lower.mir
 import middle.lower.mprogram
 import middle.opt.handling
+import middle.opt.backward
 
 -- What is asked of a call: the program with the calls that read a value after them named, how its
 -- functions take their parameters and those they keep whole; its loops, the functions that reach each
@@ -307,63 +308,42 @@ fn :: may lend MProgram KeptWhole MName Int => Bool
       may lend p whole g j =  (list len (processor variants p g) == 0) and not (is kept whole whole g j)
 
 -- ── The values read after a call ──
--- One walk from the end of each path, as that of the holders (middle/opt/counts, `counted body`): a
--- `Jump` is followed by the code of its join.
-type AliveEnv = ae_program: MProgram, ae_whole: KeptWhole, ae_facts: VarFacts, ae_joins: KeyMap Label Ahead
+-- What the walk from the end of each path (middle/opt/backward) is given of the program: a call is told what is alive after it.
+type AliveEnv = ae_program: MProgram, ae_whole: KeptWhole, ae_facts: VarFacts
 
+-- A function with each call told the places whose value the body keeps past it.
 fn :: alive named MProgram KeptWhole MFn => MFn
-      alive named p whole f =  f with mfn_body = first of pair (alive body (AliveEnv p whole (var facts f) MapEmpty) (mfn_body f))
-
--- A body with each call told the places whose value the body keeps past it, and the places the body reads.
-fn :: alive body AliveEnv MBody => MBody Ahead
-      alive body env b =  b ->
-        | Let q t r rest =>
-          after, later = alive body env rest
-          (Let q t (kept named env later r) after, ahead reading (ae_joins env) (ahead without later q) (rhs atoms r))
-        | Join l ps code rest =>
-          inside, entering = alive body env code
-          into = ps fold (acc pt => ahead without acc (place of held pt)) entering
-          after, alive = alive body (env with ae_joins = put at label (ae_joins env) l into) rest
-          (Join l ps inside after, ahead past (ae_joins env) alive l into)
-        | Switch a cases fallback =>
-          arms = cases map (c => alive case env c)
-          rests = (maybe list fallback) map (x => alive body env x)
-          lives = (arms map (x => second of pair x)) :: (rests map (x => second of pair x))
-          joined = lives fold (acc s => ahead joined (ae_joins env) acc s) (ahead reading (ae_joins env) (ahead none) [a])
-          (Switch a (arms map (x => first of pair x)) (first given (rests map (x => first of pair x))), joined)
-        | Jump l xs => (b, ahead reading (ae_joins env) (jump ahead (ae_joins env) l) xs)
-        | otherwise => (b, ahead reading (ae_joins env) (ahead none) (site atoms b))
-
-fn :: alive case AliveEnv MCase => MCase Ahead
-      alive case env (MCase t code) =
-        inside, alive = alive body env code
-        (MCase t inside, alive)
-
-fn :: first given [MBody] => Maybe MBody
-      first given [] =  Nothing
-      first given (b:_) =  Some b
+      alive named p whole f =
+        env = AliveEnv p whole (var facts f)
+        reads = (l => atoms read (rhs atoms (rl_rhs l)))
+        ended = (x => atoms read (site atoms x))
+        made = (_ l after round => Let (rl_place l) (rl_type l) (kept named env (alr_after round) (rl_rhs l)) after)
+        joined = (_ jb _ => Join (jnb_label jb) (jnb_params jb) (jnb_code jb) (jnb_rest jb))
+        chosen = (_ a ways _ => choice again a (ways map (w => (wyb_test w, wyb_made w))))
+        f with mfn_body = first of pair (read backward (BackwardPass (told nothing) (asked nothing) reads ended made (_ x _ => x) joined chosen (no words)) () (mfn_body f))
 
 fn :: lent by MName [Int] => MName
       lent by m [] =  m
       lent by m js =  LentOf m js 0
 
 -- A call with the places whose value the body keeps past it.
-fn :: kept named AliveEnv Ahead MRhs => MRhs
+fn :: kept named AliveEnv AliveAt MRhs => MRhs
       kept named env later r =  r ->
         | Call (MCall (Declared m) xs how) =>
-          around = zipped (with places xs) (read around (ae_joins env) later (xs map (x => [x])))
+          around = read beside later (xs map (x => [x]))
           loans = (j => may lend (ae_program env) (ae_whole env) m j)
-          kept = around filter (ja => (is alive env (place item (first of pair ja)) (second of pair ja)) and (loans (place index (first of pair ja))))
-          Call (MCall (Declared (lent by m (kept map (ja => place index (first of pair ja))))) xs how)
+          kept = (with places xs) filter (ix => (is alive env around (place item ix)) and (loans (place index ix)))
+          Call (MCall (Declared (lent by m (kept map (ix => place index ix)))) xs how)
         | otherwise => r
 
 -- A value read after the call or at another place of it, by its name; or a part of a value read there, which
 -- then cannot give the part up. A part read from the value before the call is a value of its own: it takes a holder
 -- before the value goes (counts, `value point`), so it keeps nothing.
-fn :: is alive AliveEnv MAtom (Ahead, Ahead) => Bool
-      is alive env (Var q) (left, right) =  (alive at env left (Some q)) or (alive at env right (Some q))
-      is alive _ _ _ =  False
+fn :: is alive AliveEnv ReadBeside MAtom => Bool
+      is alive env around x =  x ->
+        | Var q => alive at env around x (Some q)
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => False
 
-fn :: alive at AliveEnv Ahead (Maybe MPlace) => Bool
-      alive at _ _ Nothing =  False
-      alive at env s (Some q) =  (ahead has (ae_joins env) s q) or (alive at env s (source of (ae_facts env) q))
+fn :: alive at AliveEnv ReadBeside MAtom (Maybe MPlace) => Bool
+      alive at _ _ _ Nothing =  False
+      alive at env around x (Some q) =  (is beside around [x] q) or (alive at env around x (source of (ae_facts env) q))

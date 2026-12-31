@@ -1,0 +1,124 @@
+-- ============================================================
+-- @tests TS-COMP-066
+-- src/test/ridgun/test copied types.ridgun
+-- The copies by type, the last step of stage 5 (front/check/copying; 05, copies by type; FR-COMP-005 point 3): the rows, the functions of T and what
+-- is said, of small programs whose functions call names declared for several types.
+-- aspect: result, errors, neighbours, context
+--   result:     one copy for each function and list of types asked, however many calls ask it, and T with no unknown;
+--   errors:     a fault that rests on no type said once, one that rests on the type said in its copy with the call that asked;
+--   neighbours: a program whose functions of any type call none of those has no copy;
+--   context:    a function no call gives its types, named and without code.
+-- ============================================================
+import common.id
+import common.map
+import common.span
+import common.diag
+import common.compose
+import front.read.surface
+import front.meaning.files
+import front.meaning.symbols
+import front.meaning.declare
+import front.meaning.types
+import front.meaning.spelling
+import front.check.typed
+import front.check.copying
+import driver.stages
+import readout
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+fn :: text at String String => Maybe String
+      text at p src =
+        | p == "/t/main.ridgun" => Some src
+        | otherwise => Nothing
+
+fn :: line checked String => Out Diag FrontLine
+      line checked src =
+        world = rg world (p => text at p src) (_ => []) (_ _ => BundleOne) "/t" "/h" Nothing
+        front of loaded (program files world "/t/main.ridgun" src) False
+
+-- Two functions of one name, then the lines given.
+fn :: over [String] => Out Diag FrontLine
+      over ls =
+        next = ["fn :: next Int => Int", "      next n =  n + 1", "", "fn :: next String => String", "      next s =  s + \".\"", ""]
+        line checked (str join (next :: ls) "\n")
+
+-- The functions of T of the words given, each with the types it is a copy for.
+fn :: forms of FrontLine String => [String]
+      forms of tl w =
+        names = SymNames (fl_rows tl) AsWords
+        mine = (fl_fns tl) filter (f => (sym spelled names (tfn_sym f)) == w)
+        mine map (f => written holder names (tfn_sym f))
+
+fn :: after => [String]
+      after =  ["fn :: after T => T", "      after x =  next x", ""]
+
+fn :: main => ()
+      main =  report ((copies counted) + (faults told) + (copies untaken) + (one inside another) + (sizes awaited))
+
+fn :: copies counted => Int
+      copies counted =
+        tl = value (over (after :: ["fn :: twice T => T", "      twice x =  after (after x)", "", "fn :: main => ()", "      main =", "        echo (twice 1)", "        echo (after 2)", "        echo (twice \"a\")", "        echo (after 3)"]))
+        c1 = check ((list len (forms of tl "after")) == 2 and (list len (forms of tl "twice")) == 2) "each function has one copy for each type it is called with: {str join ((forms of tl "after") :: (forms of tl "twice")) "; "}"
+        c2 = check (list contains (forms of tl "after") "function 'after' for Int") "a copy is said with its types"
+        c3 = check ((key map size (rows_copies (fl_rows tl)) 0) == 4 and (fl_uncopied tl) == []) "a copy asked again is not made again"
+        bare = value (line checked (str join ["fn :: same T => T", "      same x =  x", "", "fn :: main => ()", "      main =", "        echo (same 1)", "        echo (same \"a\")"] "\n"))
+        c4 = check ((key map size (rows_copies (fl_rows bare)) 0) == 0 and (forms of bare "same") == ["function 'same'"]) "a function that calls no such name is written once"
+        c1 + c2 + c3 + c4
+
+fn :: faults told => Int
+      faults told =
+        three = ["fn :: main => ()", "      main =", "        echo (after 1)", "        echo (after \"a\")", "        echo (after 'b')"]
+        once = sayings (over (["fn :: after T => T", "      after x =", "        lost = next (x, x)", "        next x", ""] :: three))
+        c1 = check ((list len (once filter (d => (diag_notes d) == []))) == 1) "a fault that rests on no type is said once: {list len once}"
+        uncovered = sayings (over (["fn :: after T => T", "      after x =", "        many = list len []", "        (Some many) ->", "          | Some 0 => x", "          | Some _ => next x", ""] :: three))
+        c5 = check ((list len uncovered) == 1 and (list every uncovered (d => (list len (diag_notes d)) == 1))) "one of the checks that read T, the same in three copies, is said once and with the call that asked for the first: {list len uncovered}"
+        typed = sayings (over (after :: three))
+        c2 = check ((list len typed) == 1 and (list every typed (d => (diag_holder d) == "function 'after' for Char"))) "one that rests on the type is said in its copy"
+        c3 = check (list every typed (d => (list len (diag_notes d)) == 1)) "with the call that asked for it"
+        none = sayings (over ["fn :: grown T Int => T", "      grown x n =", "        rest = grown (x, x) (n - 1)", "        next x", "", "fn :: main => ()", "      main =  echo (grown 1 2)"])
+        c4 = check (list any none (d => str contains (diag_text d) "without end")) "copies that would have no end are said, and the build ends"
+        c1 + c2 + c3 + c4 + c5
+
+fn :: copies untaken => Int
+      copies untaken =
+        tl = value (over (after :: ["fn :: main => ()", "      main =  echo (next 1)"]))
+        names = SymNames (fl_rows tl) AsWords
+        c1 = check (((fl_uncopied tl) map (s => sym spelled names s)) == ["after"]) "a function that waits for types no call gives is named"
+        c2 = check ((forms of tl "after") == []) "and has no code"
+        c1 + c2
+
+-- A function of T whose tensor, its letters and the size of its group are known in a copy alone: what reads each of them waits with it.
+fn :: sizes awaited => Int
+      sizes awaited =
+        next = ["fn :: next (Tensor[U8 * 16]) => Int", "      next x =  x_(0)", "", "fn :: next (Tensor[U8 * 128]) => Int", "      next x =  x_(1)", ""]
+        same = ["fn :: same (Tensor[U8 * n]) => Tensor[U8 * n]", "      same x =  x", "", "fn :: same Int => Bool", "      same n =  n == 0", ""]
+        wide = ["fn :: wide T => Int", "      wide x =", "        y = same x", "        w_i = y_i as U64", "        next (group as u8 w)", ""]
+        asked = (n => line checked (str join (next :: same :: wide :: ["fn :: main => ()", "      main =  echo (wide (Tensor[U8 * {n}] with 3))"]) "\n"))
+        c1 = check ((sayings (asked 2)) == [] and (list len (forms of (value (asked 2)) "wide")) == 1) "a choice by the size of a group of a tensor that waits is made in the copy: {list len (sayings (asked 2))}"
+        c2 = check ((sayings (asked 3)) != []) "and said there, where no declaration takes that size"
+        c1 + c2
+
+-- What says that the copies of a function would have no end: a type inside another.
+fn :: one inside another => Int
+      one inside another =
+        int = TCon (Sym 1) []
+        text = TCon (Sym 2) []
+        many = (t => TCon (Sym 3) [t])
+        c1 = check ((type inside 10 int int) and (type inside 10 int (many int)) and (type inside 10 (many int) (many (many int)))) "a type is inside itself, inside what holds it, and part by part"
+        c2 = check (not (type inside 10 (many int) int) and not (type inside 10 int (many text))) "one larger is not, nor one of another type"
+        sized = (n => TTensor (Sym 4) int (Ranked [DimSize n]))
+        c3 = check (not (type inside 10 (sized 3) (sized 4))) "nor a tensor of another size, of those a program writes"
+        c4 = check ((type inside 10 (sized 16) (sized 128)) and not (type inside 10 (sized 16) (sized 11)) and not (type inside 10 (sized 9) (sized 16))) "over the greatest size a program writes a size is inside a larger one, and none is up to that number"
+        c5 = check (not (type inside 10 (sized 16) (TTensor (Sym 4) text (Ranked [DimSize 128])))) "and the type of the elements is asked as before"
+        c1 + c2 + c3 + c4 + c5
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test copied types"
+      report n =
+        echo "{n} checks failed"
+        sys exit 1

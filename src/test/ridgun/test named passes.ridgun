@@ -5,6 +5,8 @@
 -- small programs as the passes before each one leave it. The leaf of stage 7 that says the parts of a call is here too.
 -- aspect: result, neighbours, memory, targets
 --   result:     what each pass makes of a function that is its own: loops joined, tensors made once, rounds bounded and turned;
+--               a join that takes the mark of a `||` line written for each way, by its three rules; the cells of a function given on
+--               through its joins, or left in its frame;
 --   neighbours: a function that is not, which the same pass leaves as it was;
 --   memory:     a tensor made only to be filled is not made twice, and the lists and rooms a function owns;
 --   targets:    versions for the features of x86-64, and the program of a target that has none.
@@ -33,12 +35,14 @@ import middle.lower.environs
 import middle.opt.compose
 import middle.opt.bounding
 import middle.opt.callgraph
+import middle.opt.calling
 import middle.opt.chosen
+import middle.opt.closing
 import middle.opt.counts
-import middle.opt.identities
+import middle.opt.settling
 import middle.opt.instancing
 import middle.opt.loops
-import middle.opt.opening
+import middle.opt.statements
 import middle.opt.owning
 import middle.opt.ranges
 import middle.opt.specialising
@@ -46,6 +50,8 @@ import middle.opt.taking
 import middle.opt.turns
 import middle.opt.rangefacts
 import middle.opt.slotting
+import middle.opt.forways
+import middle.opt.cellwise
 import driver.stages
 import readout
 
@@ -198,7 +204,7 @@ fn :: place typed MBody => [(MPlace, MType)]
 fn :: rounds turned => Int
       rounds turned =
         tg = linux x86
-        open = (lowered mixing) -> kinds written -> (p => variants run p tg) -> (p => simplified program p) -> (p => group code laned p) -> (p => opened program p)
+        open = passes run (lowered mixing) ((passes begun tg) :: (list take (passes opening tg) 1))
         behind = choices reached open
         possible = (f fs => turn possible open behind tg f fs)
         never = versions given open tg (_ _ _ => False)
@@ -207,13 +213,28 @@ fn :: rounds turned => Int
         rounds = (fns of open) filter (f => possible f [])
         x2 = check (not (turn possible open behind tg (worded (Ret (Num 0))) [])) "turn possible: a function that is no round"
         x3 = check ((rounds != []) or (list any (fns of given) (f => is version (mfn_name f)))) "turn possible"
-        edged = bounded rounds given
-        x4 = check ((counted of edged (m => is bounded m)) > (counted of given (m => is bounded m))) "bounded rounds"
-        broad = wide turns edged tg
-        x5 = check ((counted of edged (m => is turned m)) == 0 and (counted of broad (m => is turned m)) > 0) "wide turns: {counted of broad (m => is turned m)} rounds of rows"
+        since = Some (mp_count open)
+        walked = open all given since
+        kept = (fns of walked) filter (f => is version (mfn_name f) and list any (callees (mfn_body f)) (m => (variant groups m) == 1 and (is variant m)))
+        x4 = check (kept != []) "in a version the call of a variant stays a call until the function is closed"
+        shut = functions closed walked tg (functions unclosed walked)
+        x5 = check ((counted of walked (m => is turned m)) == 0 and (counted of shut (m => is bounded m)) > 0 and (counted of shut (m => is turned m)) > 0) "functions closed: {counted of shut (m => is bounded m)} rounds bounded, {counted of shut (m => is turned m)} of rows"
+        done = closed forms given since tg
+        x7 = check ((counted of done (m => is closed m)) == 0 and (functions unclosed shut) == ((functions unclosed shut) filter (k => k >= (mp_count walked)))) "closed forms: each in the place of its function, which is closed once"
+        x8 = check ((flat ((fns of done) map (f => choices unset done (SymNames (empty rows) AsNumbered) f))) == [] and (list any (fns of open) (f => (choices unset open (SymNames (empty rows) AsNumbered) f) != []))) "no round that reaches a choice is left without a set, and before the versions one is"
         still = alone of (worded (Ret (Num 0)))
-        x6 = check ((fns named (bounded rounds still)) == (fns named still) and (fns named (wide turns still tg)) == (fns named still) and (fns named (versions given still tg (_ f fs => possible f fs))) == (fns named still)) "a function that is no round, by the three"
-        x1 + x2 + x3 + x4 + x5 + x6
+        x6 = check ((fns named (closed forms still Nothing tg)) == (fns named still) and (fns named (versions given still tg (_ f fs => possible f fs))) == (fns named still)) "a function that is no round is as it was"
+        x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8
+
+fn :: is variant MName => Bool
+      is variant m =  m ->
+        | VariantOf _ _ _ _ => True
+        | otherwise => False
+
+fn :: is closed MName => Bool
+      is closed m =  m ->
+        | ClosedOf _ => True
+        | otherwise => False
 
 fn :: is version MName => Bool
       is version m =  m ->
@@ -227,8 +248,7 @@ fn :: is bounded MName => Bool
 
 fn :: is turned MName => Bool
       is turned m =  m ->
-        | RowsOf _ _ _ => True
-        | RowOf _ => True
+        | RowsOf _ _ _ or RowOf _ => True
         | otherwise => False
 
 -- ── The program and its functions ──
@@ -255,8 +275,8 @@ fn :: functions reached => Int
         handed = program of [MFn one param Counted (Let (InLocal 1) Counted (Closure three []) (TailCall (newly called (Declared two) [Var (InLocal 1)]))) False [] Nothing, ends two, ends three] [one] MapEmpty
         x6 = check (sites known ValueSites handed (Slots (key map put MapEmpty 1 [True])) 0) "sites known"
         before = gives one two
-        after = opening.calls opened p (OpenEnv (key map put MapEmpty 1 ()) Nothing) before
-        x7 = check ((callees (mfn_body after)) == [] and (mfn_name after) == one and (opening.calls opened p (OpenEnv MapEmpty Nothing) before) == before) "calls opened"
+        called = (open => callees (mfn_body (first of pair (function settled p (OpenEnv open Nothing False False MapEmpty False) before))))
+        x7 = check ((called (key map put MapEmpty 1 ())) == [] and (called MapEmpty) == [two]) "function settled"
         x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8
 
 -- ── The items of a list a function takes ──
@@ -277,16 +297,65 @@ fn :: lists taken => Int
 
 fn :: is taken MName => Bool
       is taken m =  m ->
-        | TakenOf _ _ => True
-        | FilledOf _ _ _ => True
+        | TakenOf _ _ or FilledOf _ _ _ => True
         | OpenOf g _ => is taken g
         | otherwise => False
 
--- The program as stage 8 has it before it asks who owns what.
+fn :: passes run MProgram [MPass] => MProgram
+      passes run p passes =  passes fold (q pass => (mps_run pass) q) p
+
+-- The program as stage 8 has it before its entries and rounds are written: every pass but the last three.
 fn :: optimised up to MProgram => MProgram
       optimised up to p =
-        tg = linux x86
-        p -> kinds written -> (q => variants run q tg) -> (q => simplified program q) -> (q => open calls q tg) -> guarded program
+        passes = m passes (linux x86)
+        passes run p (list take passes ((list len passes) - 3))
+
+-- ── The verifier of M after each pass of stage 8 (06) ──
+-- What a pass did to one program: whether its functions are others, and what the verifier says of them.
+type PassTold = pst_moved: Bool, pst_said: [String]
+
+-- Each pass of the line, in its order, over each program of a list that together moves them all: it leaves M its verifier says nothing of. A pass
+-- that changes none of them is said: a pass added to the line has a program here that it changes, or it is not tried. They are tried for a target
+-- whose processor has operations and for one that keeps none, for whom the variants of the others go.
+fn :: passes verified => Int
+      passes verified =
+        passes = m passes (linux x86)
+        targeted = [passes, m passes (wasi wasm)]
+        read = (programs moved) map (at => (at, read whole [read file "tests/cases/{at}.ridgun"]))
+        unread = flat (read map (aw => (sayings (second of pair aw)) map (d => "{first of pair aw}: {diag_text d}")))
+        told = flat (targeted map (ps => read map (aw => passes told ps (value (second of pair aw)))))
+        ((with places passes) map (kp => pass verified (mps_name (place item kp)) (told map (row => list drop row (place index kp))))) fold (acc n => acc + n) (check (unread == []) "the programs the passes are tried on are right: {str join (list take unread 6) "; "}")
+
+-- The cases of tests/cases the passes are tried on.
+fn :: programs moved => [String]
+      programs moved =
+        tables = ["tensors/arch_loop_over_the_rows_of_a_table", "tensors/copies_for_several_rows_of_an_operation_that_ends_on_another_end_on_it", "parallel/the_pieces_of_a_table_done_many_a_turn_are_those_done_one_by_one"]
+        rounds = ["tensors/arch_a_round_that_calls_an_operation_runs_a_copy_for_each_set_of_features", "tensors/arch_sha256_matches_fips_180_4", "tensors/arch_a_loop_hands_itself_the_groups_an_operation_gives_back"]
+        ways = ["guards/a_condition_asked_on_several_paths_holds_what_each_is_given", "lists/a_list_taken_apart_in_two_choices_counts_each_path", "parallel/a_line_alone_on_one_path_and_beside_others_on_another"]
+        held = ["parallel/a_line_some_ways_of_a_choice_computed_is_computed_once_after_it", "parallel/a_line_some_ways_computed_holds_a_value_of_every_kind"]
+        made = ["tuples/a_tuple_or_a_step_a_loop_hands_itself_is_the_same_as_its_parts", "perf/a_step_that_gives_its_outcome_inside_a_cycle_costs_what_its_loop_costs"]
+        loops = ["tensors/a_bounded_round_given_fewer_rows_than_its_count_stops_where_it_stops_today", "tensors/a_map_in_place_that_reads_another_name_of_the_tensor_goes_row_by_row", "tensors/a_loop_on_one_way_of_a_round_reads_the_same_tensor_in_every_round"]
+        tables :: rounds :: ways :: held :: made :: loops
+
+fn :: pass verified MPassName [[PassTold]] => Int
+      pass verified name rows =
+        here = flat (rows map (row => list take row 1))
+        said = flat (here map (x => pst_said x))
+        moved = check (list any here (x => pst_moved x)) "a program that the pass '{name}' changes"
+        moved + (check (said == []) "after the pass '{name}' the verifier of M says: {str join (list take said 6) "; "}")
+
+fn :: passes told [MPass] CheckedLine => [PassTold]
+      passes told passes line =
+        name = SymNames (fl_rows (ckl_front line)) AsTemplate
+        low = entry lowered (ckl_front line) (ckl_facts line)
+        _, told = passes fold (acc pass => pass told name acc pass) (low, [])
+        list reverse told
+
+fn :: pass told SymNames (MProgram, [PassTold]) MPass => MProgram [PassTold]
+      pass told name (p, told) pass =
+        q = (mps_run pass) p
+        said = flat ((fns of q) map (f => (verify m name f) map (t => "{mname text name (mfn_name f)}: {t}")))
+        (q, [PassTold ((fns of q) != (fns of p)) said] :: told)
 
 -- ── Stage 7: the parts of a call ──
 fn :: parts of calls => Int
@@ -296,7 +365,7 @@ fn :: parts of calls => Int
         tl = ckl_front (value whole)
         r = fl_rows tl
         sd = fl_signed tl
-        env = (f => LEnv r sd (catalog of r sd) (record layouts r sd) (words of r sd) (FnTold MapEmpty MapEmpty (no line places) MapEmpty) f (OfSym (tfn_sym f)) MapEmpty MapEmpty AtTop AsHeld)
+        env = (f => LEnv r sd (catalog of r sd) (record layouts r sd) (words of r sd) (FnTold MapEmpty MapEmpty (no line places) MapEmpty MapEmpty) f (OfSym (tfn_sym f)) MapEmpty MapEmpty MapEmpty MapEmpty AtTop AsHeld)
         found = flat ((fl_fns tl) map (f => (t sites (tfn_body f) (e => call here e)) map (sa => (env f, sa))))
         numbers = found filter (esa => (list len (second of pair (second of pair esa))) == 2)
         check (numbers != [] and list every numbers (esa => (parts by esa) == (second of pair (second of pair esa)))) "call parts"
@@ -328,10 +397,275 @@ fn :: programs made again => Int
         back = Ret (Var (InLocal 0))
         x3 = check ((says Counted back) == 0 and (says RealWord back) == 1 and (says Counted (Let (InLocal 1) RealWord (Use (Var (InLocal 0))) back)) == 1) "real faults"
         x4 = check ((says Counted (TailCall (newly called (Declared one) [Var (InLocal 0)]))) == 0 and (says Counted (TailCall (newly called (Declared one) []))) == 1 and (says Counted (TailCall (newly called (Declared one) [Var (InLocal 0), Num 1]))) == 1) "a call gives as many values as the function takes"
-        x1 + x2 + x3 + x4
+        shutone = (ends one) with mfn_name = ClosedOf one
+        shut = program of [ends one, ends two, shutone] [one] parts
+        stays = (m => CallStaying Nothing m two 3 5)
+        three = [stays one, stays (ClosedOf one), stays two]
+        table = three fold (m c => key map grouped m (mname key (cst_in c)) c) MapEmpty
+        shutall = forms placed (shut with mp_copies = ((mp_copies shut) with cpm_staying = table))
+        x5 = check ((fns named shutall) == [one, two] and (all staying (cpm_staying (mp_copies shutall))) == [stays one]) "forms placed: of the calls that stay, those of a closed form are of the function whose place it takes, and those of an open form go"
+        calls = (ends one) with mfn_body = TailCall (newly called (Declared two) [Var (InLocal 0)])
+        first = staying put p 0 (calls, [stays one])
+        told = (q => list len (all staying (cpm_staying (mp_copies q))))
+        again = [told first, told (staying put first 0 (calls, [stays one])), told (staying put first 0 (calls, [])), told (staying put first 0 (ends one, []))]
+        x6 = check (again == [1, 1, 1, 0]) "staying put: a call that stays is told once however often its function is shutall, and not once it is opened: {str join (again map (n => int to str n)) " "}"
+        x1 + x2 + x3 + x4 + x5 + x6
+
+-- ── The cells of a function ──
+-- The cell of local 1, and what is done to it before `rest`; a choice on the parameter; and a function of such a body.
+fn :: line cell => MPlace
+      line cell =  MadeOf CellOf (InLocal 1)
+
+fn :: opened cell MBody => MBody
+      opened cell rest =  Let (line cell) (Cell (Slot WordInt)) CellMade rest
+
+fn :: put in Int MBody => MBody
+      put in n rest =  Let Unread WordUnit (OnCell (CellPut (Num n)) (line cell)) rest
+
+fn :: got from => MBody
+      got from =  Let (OfJoin 9 1) WordInt (OnCell CellGot (line cell)) (Ret (Var (OfJoin 9 1)))
+
+fn :: asked first => MBody
+      asked first =
+        q = MadeOf LineMark (OfNode 3)
+        Let q WordInt (OnCell CellHeld (line cell)) (Switch (Var q) [MCase (OnInt 1) (got from)] (Some (Ret (Num 5))))
+
+fn :: forking MBody MBody => MBody
+      forking a b =  Switch (Var (InLocal 0)) [MCase (OnInt 0) a] (Some b)
+
+fn :: celled fn MBody => MFn
+      celled fn b =  MFn (OfSym (Sym 1)) [(InLocal 0, WordInt)] WordInt b False [] Nothing
+
+-- Joins 1 to n, each of which only goes to the one before, before what goes to the last.
+fn :: joins in line Int Int MBody => MBody
+      joins in line k n rest =
+        | k > n => rest
+        | otherwise => Join (ExitOf k) [] (Jump (ExitOf (k - 1)) []) (joins in line (k + 1) n rest)
+
+fn :: cells of ways => Int
+      cells of ways =
+        name = SymNames (empty rows) AsNumbered
+        clean = (f => (verify m name f) == [])
+        l = ExitOf 0
+        go = Jump l []
+        joined = (code a b => celled fn (opened cell (Join l [] code (forking a b))))
+        some = joined (asked first) (put in 8 go) go
+        given = function celled some
+        mark = WayPlace l (MadeOf LineMark (line cell))
+        z1 = check (clean some and clean given and (m sites (mfn_body given) (b => join named b)) == [(l, [(mark, WordInt), (WayPlace l (line cell), Slot WordInt)])]) "a cell some way wrote is given to the join that asks it, with the mark that says so"
+        z2 = check ((m sites (mfn_body given) (b => jump words b)) == [[Num 1, Num 8], [Num 0, NoValue]]) "the way that wrote it gives 1 and the value, the other 0 and none"
+        all = function celled (joined (asked first) (put in 8 go) (put in 9 go))
+        z3 = check (clean all and (m sites (mfn_body all) (b => join named b)) == [(l, [(WayPlace l (line cell), WordInt)])] and (m sites (mfn_body all) (b => jump words b)) == [[Num 8], [Num 9]]) "one every way wrote is given alone, and whether it holds something is not asked"
+        idle = function celled (joined (Ret (Num 4)) (put in 8 go) go)
+        z4 = check ((m sites (mfn_body idle) (b => join named b)) == [(l, [])]) "a join that reads no cell takes none"
+        far = (n => celled fn (opened cell (Join l [] (asked first) (joins in line 1 n (forking (put in 8 (Jump (ExitOf n) [])) (Jump (ExitOf n) []))))))
+        near = function celled (far 3)
+        stays = function celled (far 40)
+        z5 = check (clean near and (cells staying near) == [] and clean stays and (cells staying stays) == [CellsFramed (OfSym (Sym 1)) 1]) "a cell more joins need than its writes pay for stays in the frame, and one few need does not"
+        z6 = check ((flat (m sites (mfn_body stays) (b => cell deeds b))) == [CellHeld, CellTaken, CellPut (Num 8)]) "the last read of a cell that stays takes what it holds"
+        z7 = check ((list len (verify m name (joined (got from) (put in 8 go) go))) == 1 and clean (joined (got from) (put in 8 go) (put in 9 go))) "a cell read where not every way wrote it is a fault"
+        z8 = check ((list len (verify m name (celled fn (opened cell (Ret (Var (line cell))))))) == 1) "a cell given as a value is a fault"
+        lost = celled fn (put in 8 (Ret (Num 1)))
+        astray = celled fn (opened cell (put in 8 (Jump (ExitOf 7) [])))
+        z9 = check ((refusals lost) == 1 and (refusals astray) == 1 and (refusals some) == 0) "a deed done to what is no cell, and a jump to a join whose needs were not found, leave a function no code is made of"
+        z10 = check (clean (joined (asked last) (put in 8 go) go)) "a choice that names the answer no says that the other way holds the cell"
+        z1 + z2 + z3 + z4 + z5 + z6 + z7 + z8 + z9 + z10
+
+-- The second cell of a line of two names: what is done to it before `rest`, and its read where a choice says that the first holds something.
+fn :: cell two => MPlace
+      cell two =  MadeOf CellOf (InLocal 2)
+
+fn :: both opened MBody => MBody
+      both opened rest =  opened cell (Let (cell two) (Cell (Slot WordInt)) (OnCell CellBeside (line cell)) rest)
+
+fn :: put two MBody => MBody
+      put two rest =  Let Unread WordUnit (OnCell (CellPut (Num 7)) (cell two)) (put in 8 rest)
+
+fn :: second emptied MBody => MBody
+      second emptied rest =  Let Unread (Slot WordInt) (OnCell CellTaken (cell two)) rest
+
+fn :: got second => MBody
+      got second =
+        q = MadeOf LineMark (OfNode 3)
+        read = Let (OfJoin 9 2) WordInt (OnCell CellGot (cell two)) (Ret (Var (OfJoin 9 2)))
+        Let q WordInt (OnCell CellHeld (line cell)) (Switch (Var q) [MCase (OnInt 1) read] (Some (Ret (Num 5))))
+
+fn :: cells of a line of two => Int
+      cells of a line of two =
+        name = SymNames (empty rows) AsNumbered
+        l = ExitOf 0
+        go = Jump l []
+        wrong = (b => list len (verify m name (celled fn (both opened b))))
+        met = (a b => wrong (Join l [] got second (forking a b)))
+        w1 = check ((wrong got second) == 0) "the second name of a line is there where the first is, also where no way before the question wrote either"
+        w2 = check ((met (put two go) go) == 0) "the second name of a line is there where the first is, when some way wrote both"
+        w3 = check ((met (put two go) (put two (second emptied go))) == 1) "the second name of a line is not there when some way emptied it and kept the first"
+        w4 = check ((met (put two go) (put two (second emptied (put two go)))) == 0) "a line written again after its second name was emptied has both"
+        w5 = check ((wrong (put in 8 (Ret (Num 1)))) == 1) "the first name of a line written without the second is a fault"
+        w1 + w2 + w3 + w4 + w5
+
+-- The same question with the way that holds nothing named, and the other as the rest.
+fn :: asked last => MBody
+      asked last =
+        q = MadeOf LineMark (OfNode 3)
+        Let q WordInt (OnCell CellHeld (line cell)) (Switch (Var q) [MCase (OnInt 0) (Ret (Num 5))] (Some (got from)))
+
+-- How many statements that say why no code is made has a function once its cells were given on.
+fn :: refusals MFn => Int
+      refusals f =  list len (m sites (mfn_body (function celled f)) (b => reason left b))
+
+fn :: reason left MBody => [String]
+      reason left (Let _ _ (Unlowered t) _) =  [t]
+      reason left _ =  []
+
+fn :: join named MBody => [(Label, [(MPlace, MType)])]
+      join named (Join l ps _ _) =  [(l, ps)]
+      join named _ =  []
+
+fn :: jump words MBody => [[MAtom]]
+      jump words (Jump _ xs) =  [xs]
+      jump words _ =  []
+
+fn :: cell deeds MBody => [[CellDeed]]
+      cell deeds (Let _ _ (OnCell d _) _) =  [[d]]
+      cell deeds _ =  []
+
+-- ── The code of a join for each way ──
+-- The number of the mark of line 3, as the join at l takes it.
+fn :: line mark Int => MPlace
+      line mark n =  WayPlace (ExitOf n) (MadeOf LineMark (OfNode 3))
+
+fn :: asks mark Int => MBody
+      asks mark n =  Switch (Var (line mark n)) [MCase (OnInt 0) (Ret (Num 5))] (Some (Ret (Num 6)))
+
+-- A join that takes a word and a mark, and a choice of two ways to it, which give these for the mark.
+fn :: marked join MBody MAtom MAtom => MBody
+      marked join code a b =
+        sent = (x => Jump (ExitOf 1) [Var (InLocal 0), x])
+        ways = Switch (Var (InLocal 0)) [MCase (OnInt 0) (sent a)] (Some (sent b))
+        Join (ExitOf 1) [(InLocal 4, WordInt), (line mark 1, WordInt)] code ways
+
+-- A mark tested once, in this code, and handed on to it by n joins, one after another.
+fn :: mark handed Int MBody => MBody
+      mark handed n code =
+        sent = (x => Jump (ExitOf (n + 1)) [x])
+        ways = Switch (Var (InLocal 0)) [MCase (OnInt 0) (sent (Num 0))] (Some (sent (Num 1)))
+        on = (k => Jump (ExitOf k) [Var (line mark (k + 1))])
+        between = (int range 0 n []) fold (acc i => Join (ExitOf (n + 1 - i)) [(line mark (n + 1 - i), WordInt)] (on (n - i)) acc) ways
+        Join (ExitOf 1) [(line mark 1, WordInt)] code between
+
+fn :: ways written RTarget MBody => Maybe MBody
+      ways written tg b =
+        f = worded b
+        p = alone of f
+        (copy room p tg) ->
+          | Some cr => (ways of fn (written for ways cr p) p f) ->
+            | Some g => Some (mfn_body g)
+            | Nothing => Nothing
+          | Nothing => Nothing
+
+-- The functions of a program some joins of which are written once for want of room, each with how many.
+fn :: joins short RTarget MProgram => [(MName, Int)]
+      joins short tg p =  flat ((maybe list (copy room p tg)) map (cr => wwr_kept (written for ways cr p)))
+
+-- How many of a code, when any is.
+fn :: joins past RTarget MBody => [Int]
+      joins past tg b =  (joins short tg (alone of (worded b))) map (mn => second of pair mn)
+
+fn :: labels in (Maybe MBody) => [Label]
+      labels in b =  flat ((maybe list b) map (x => m sites x (y => label written y)))
+
+fn :: label written MBody => [Label]
+      label written (Join l _ _ _) =  [l]
+      label written _ =  []
+
+-- The choices on a mark in a code.
+fn :: marks asked (Maybe MBody) => Int
+      marks asked b =  list len (flat ((maybe list b) map (x => m sites x (y => mark choice y))))
+
+fn :: mark choice MBody => [MAtom]
+      mark choice (Switch a _ _) =  [a] filter (x => mark asked of x)
+      mark choice _ =  []
+
+fn :: jumps written (Maybe MBody) => [(Label, [MAtom])]
+      jumps written b =  flat ((maybe list b) map (x => m sites x (y => jump written y)))
+
+fn :: jump written MBody => [(Label, [MAtom])]
+      jump written (Jump l xs) =  [(l, xs)]
+      jump written _ =  []
+
+fn :: ways copied => Int
+      ways copied =
+        tg = linux x86
+        lab = (n => ForMarks [Some n] (ExitOf 1))
+        zero = Var (InLocal 0)
+        two = ways written tg (marked join (asks mark 1) (Num 0) (Num 1))
+        x1 = check ((list len (labels in two)) == 2 and list contains (labels in two) (lab 0) and list contains (labels in two) (lab 1)) "a join two ways bring a mark to is written for each"
+        x2 = check ((marks asked two) == 0 and (jumps written two) == [(lab 0, [zero]), (lab 1, [zero])]) "in its copies no mark is asked, and a jump gives none"
+        one = ways written tg (marked join (asks mark 1) (Num 0) (Num 0))
+        x3 = check ((labels in one) == [lab 0] and (marks asked one) == 0) "a join every way brings one mark to has one copy"
+        half = ways written tg (marked join (asks mark 1) (Num 0) (Var (InLocal 0)))
+        x4 = check ((list len (labels in half)) == 2 and (marks asked half) == 1 and list contains (labels in half) (ForMarks [Nothing] (ExitOf 1))) "a way that brings a mark nobody knows has a copy that asks it"
+        below = marked join (Jump (ExitOf 2) [Var (line mark 1)]) (Num 0) (Num 1)
+        both = ways written tg (Join (ExitOf 2) [(line mark 2, WordInt)] (asks mark 2) below)
+        x5 = check ((list len (labels in both)) == 4 and (marks asked both) == 0) "a mark given on from one join to the next is known in the copies of both"
+        told = arms told (MarksKnown MapEmpty) (Var (line mark 1)) [MCase (OnInt 0) (Ret NoValue)] (Some (Ret NoValue))
+        x6 = check ((told map (kx => number known (first of pair kx) (Var (line mark 1)))) == [Some 0, Some 1]) "in each arm of a choice on a mark the mark is known, as there are two"
+        x1 + x2 + x3 + x4 + x5 + x6
+
+-- The three rules, each at both of its sides.
+fn :: ways refused => Int
+      ways refused =
+        tg = linux x86
+        small = tg with tg_code_cache = tg_statement_bytes tg
+        part = PartOf (InTuple 2) 0 CannotChange (Var (InLocal 0))
+        behind = (n b => (int range 0 n []) fold (acc k => Let (OfStep 9 k) WordInt part acc) b)
+        called = (b => Let (InLocal 8) Counted (Call (newly called (Declared (OfSym (Sym 9))) [])) b)
+        asks = asks mark 1
+        forked = (code => marked join code (Num 0) (Num 1))
+        y1 = check ((ways written tg (forked (behind 40 asks))) == Nothing and (ways written tg (forked (behind 4 asks))) != Nothing) "a path that spends less than its share on asking has its join once, and one that spends more has it for each way (rule 1)"
+        y2 = check ((ways written tg (forked (called asks))) == Nothing) "work the build does not know counts as large (rule 1)"
+        again = Switch (Var (line mark 1)) [MCase (OnInt 0) (TailCall (newly called (Declared (OfSym (Sym 1))) [Num 1]))] (Some (Ret (Num 6)))
+        y3 = check ((list len (labels in (ways written tg (forked (called again))))) == 2) "in code a run repeats the share is not asked (rule 3)"
+        y4 = check ((ways written small (forked asks)) == Nothing and (ways written small (forked again)) == Nothing) "what does not fit is written once, repeated or not (rule 2)"
+        y5 = check ((labels in (ways written small (marked join (called asks) (Num 1) (Num 1)))) == [ForMarks [Some 1] (ExitOf 1)]) "one copy takes no room, so no rule is asked of it"
+        roomless = copy room (alone of (worded (Ret (Num 0)))) tg
+        y6 = check (none left roomless) "a program with no mark is not looked at"
+        loops = worded (forked (called again))
+        leaf = (worded (Ret (Num 0))) with mfn_name = OfSym (Sym 9)
+        beside = program of [loops, leaf] [OfSym (Sym 1)] MapEmpty
+        sizes = (fns of beside) map (f => m size (mfn_body f))
+        y7 = check (((maybe list (copy room beside tg)) map (cr => key map find (cpr_repeated cr) 0)) == [Some (sizes fold (n k => n + k) 0)]) "what runs with a function that calls itself is it and what it calls (rule 2)"
+        long = behind 100 asks
+        y8 = check ((ways written tg (mark handed 0 long)) == Nothing and (ways written tg (mark handed 3 long)) == Nothing) "a mark handed on a few times on a long path costs less than its share (rule 1)"
+        many = ways written tg (mark handed 30 long)
+        y9 = check ((list len (labels in many)) == 62 and (marks asked many) == 0 and (ways written small (mark handed 30 long)) == Nothing) "each join that hands a mark on is a cost of the mark (rule 1), and what does not fit keeps its marks (rule 2)"
+        takes = [line mark 1, WayPlace (ExitOf 1) (MadeOf CellOf (InLocal 3)), InLocal 4]
+        y10 = check ((mark words takes [Num 0, NoValue, NoValue]) == 2 and (mark words takes [Num 1, Num 7, NoValue]) == 1) "the word given in the place of a value that was not computed is a cost of its mark"
+        cheap = forked (behind 40 asks)
+        y11 = check ((joins past small (forked asks)) == [1] and (joins past small cheap) == [] and (joins past tg (forked asks)) == []) "a join written once for want of room is counted, and one that would spare too little is not"
+        one = OfSym (Sym 1)
+        nine = OfSym (Sym 9)
+        dear = (worded (forked asks)) with mfn_name = nine
+        mixed = program of [worded cheap, dear] [one] MapEmpty
+        y12 = check ((joins short small mixed) == [(nine, 1)]) "of a program, only what is written once for want of room is counted"
+        two = program of [worded (forked asks), dear] [one] MapEmpty
+        y13 = check ((joins short small two) == [(one, 1), (nine, 1)]) "the functions short of room are given in the order of the program"
+        noted = ways kept two (WaysWritten MapEmpty [(nine, 2)])
+        same = ((fns of noted) map (f => mfn_body f)) == ((fns of two) map (f => mfn_body f))
+        y14 = check (same and (cpm_kept (mp_copies noted)) == [(nine, 2)] and (cpm_kept (mp_copies two)) == []) "ways kept: the same functions, and what was left noted"
+        tight = forked (behind 600 again)
+        y15 = check ((ways written tg tight) != Nothing and (ways written (wasi wasm) tight) == Nothing) "a target whose cache is not known has less room for copies than one whose cache is"
+        y1 + y2 + y3 + y4 + y5 + y6 + y7 + y8 + y9 + y10 + y11 + y12 + y13 + y14 + y15
+
+fn :: none left (Maybe CopyRoom) => Bool
+      none left cr =  cr ->
+        | Some _ => False
+        | Nothing => True
 
 fn :: main => ()
-      main =  report ((programs read) + (spaces worked) + (forms returned) + (rounds turned) + (functions reached) + (lists taken) + (parts of calls) + (programs made again) + (names of values))
+      main =
+        report ((programs read) + (spaces worked) + (forms returned) + (rounds turned) + (functions reached) + (lists taken) + (parts of calls) + (programs made again) + (cells of ways) + (cells of a line of two) + (names of values) + (passes verified) + (ways copied) + (ways refused))
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test named passes"

@@ -1,0 +1,47 @@
+-- @tests TS-COMP-020, TS-COMP-005
+-- aspect: memory, result
+-- case: eight lines of `||`, each with work enough to run beside the others, take holders of one list and let them go while they work, and give it to be written in a tensor: at two sizes the elements are what the lines give one after another, and as many blocks are freed as were made
+-- source: FR-COMP-020 point 11; FR-COMP-047 points 9 and 12
+-- expect-output:
+--   500: 8000 left 0
+--   5000: 80000 left 0
+
+fn :: listed Int [Int] => [Int]
+      listed 0 acc =  acc
+      listed n acc =  listed (n - 1) ([n] :: acc)
+
+-- Goes n times over holders of xs made and let go, and gives xs itself.
+fn :: passed Int [[Int]] [Int] => [Int]
+      passed 0 _ xs =  xs
+      passed n _ xs =  passed (n - 1) [xs, xs] xs
+
+fn :: written Int => Int
+      written n =
+        shared = listed n []
+        out = Tensor[[Int] * 8] with []
+        || passed n [] shared -> out[0]
+        || passed n [] shared -> out[1]
+        || passed n [] shared -> out[2]
+        || passed n [] shared -> out[3]
+        || passed n [] shared -> out[4]
+        || passed n [] shared -> out[5]
+        || passed n [] shared -> out[6]
+        || passed n [] shared -> out[7]
+        ((tensor to list out) map (xs => list len xs)) fold (acc k => acc + k) 0
+
+fn :: rounds Int Int Int => Int
+      rounds 0 _ acc =  acc
+      rounds k n acc =  rounds (k - 1) n (acc + (written n))
+
+fn :: shown Int => ()
+      shown n =
+        first = rounds 1 n 0
+        before = cmm live blocks
+        sum = (rounds 20 n first) - first
+        after = cmm live blocks
+        echo "{n}: {sum / 10} left {after - before}"
+
+fn :: main => ()
+      main =
+        shown 500
+        shown 5000

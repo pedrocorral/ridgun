@@ -5,6 +5,8 @@ level: functional
 covers: [FR-COMP-011, FR-COMP-004]
 status: automated
 automated_in:
+  - tests/cases/functions/a_function_value_of_an_arity_no_function_has_is_called_last.ridgun
+  - tests/cases/variables/names_changed_inside_choices_one_inside_another_hold_after_them_what_the_way_taken_gave.ridgun
   - tests/cases/parallel/a_quota_counts_what_the_pieces_of_its_body_ask_on_every_thread.ridgun
   - tests/cases/numbers/a_real_of_many_digits_is_read_whole_in_a_time_that_grows_as_they_do.ridgun
   - tests/runtime/run-texts.sh

@@ -166,7 +166,7 @@ fn :: param pick String (Maybe Int) [AlternativeSlot] (KeyMap String ()) => Mayb
         | Some j => slot pick p j (slot at slots j) (text map has free p)
         | Nothing => Some PickParam
 
--- ── Small helpers ───────────────────────────────────────────────────
+-- ── The picks of one alternative ────────────────────────────────────
 
 fn :: alternative picks [String] [String] AlternativeShape => Maybe [ClausePick]
       alternative picks params elems (AlternativeShape slots _ uses) =

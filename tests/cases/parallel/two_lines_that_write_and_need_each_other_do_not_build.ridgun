@@ -1,0 +1,23 @@
+-- @tests TS-COMP-003
+-- aspect: errors, neighbours
+-- case: two `||` lines that each write to a file, the second with a need of the value of the first: what a line writes changes the outside while the code of the other runs, so the build stops, also where one needs the other
+-- source: FR-COMP-003 AC2d
+-- expect-build-error: plain line
+
+fn :: added String Int => Int
+      added letter v =
+        write file "both.txt" ((read file "both.txt") + letter) -> was written
+        v
+
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _)  =  ()
+      was written (Err e) =  echo "not written: {reason e}"
+
+fn :: joined => Int
+      joined =
+        last
+          || added "b" (start + 2) -> last
+          || added "a" 10 -> start
+
+fn :: main => ()
+      main =  echo joined

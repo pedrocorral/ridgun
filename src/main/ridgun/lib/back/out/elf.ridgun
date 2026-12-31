@@ -191,9 +191,7 @@ fn :: name mark ImageName => Int
 fn :: kind mark SecKind => Int
       kind mark k =  k ->
         | CodeSec => 2
-        | ReadOnlySec => 1
-        | DataSec => 1
-        | ZeroSec _ => 1
+        | ReadOnlySec or DataSec or ZeroSec _ => 1
 
 fn :: reach mark NameReach => Int
       reach mark r =  r ->

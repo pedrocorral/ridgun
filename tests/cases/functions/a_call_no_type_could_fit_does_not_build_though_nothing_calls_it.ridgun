@@ -1,0 +1,17 @@
+-- @tests TS-COMP-034
+-- aspect: errors
+-- case: a function of any type that nothing calls gives a pair to a name declared for a number and for a text: no type of its variable makes a pair one of them, so the build stops there
+-- source: FR-COMP-005 point 3
+-- expect-build-error: in function 'wrong'
+
+fn :: next Int => Int
+      next n =  n + 1
+
+fn :: next String => String
+      next s =  s + "."
+
+fn :: wrong T => Int
+      wrong x =  next (x, x)
+
+fn :: main => ()
+      main =  echo (next 1)

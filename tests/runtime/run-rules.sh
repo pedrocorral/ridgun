@@ -31,3 +31,4 @@ done < "$tmp/units"
 if [ -n "${RIDGUN_RULES_EVERY:-}" ]; then rules every "$tmp/tree" "$tmp/built"; exit; fi
 rules judge "$tmp/tree" "$tmp/built" || exit 1
 echo "all rules hold: each is seen by a check"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"

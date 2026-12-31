@@ -3,8 +3,8 @@
 -- The rows of stage 3b in a short form: the dump of stage 3b (01 §7, T1), complete, the rows of
 -- the built-ins included. One line a row, by its number:
 --   `#<n> <kind> <template> in <module>#<m>`, then ` of <owner>#<o>` for a constructor or a field
---   (` of named <name>` for the type `expand type` names, found at 3d), the facts (` exported`,
---   ` opaque`, ` idem`, ` arch`, ` mut`, ` on <processor>` for each variant), the body of a row of
+--   (` of named <name>` for the type `expand type` names, found at 3d), the facts (` opaque`,
+--   ` idem`, ` arch`, ` mut`, ` on <processor>` for each variant), the body of a row of
 --   the registry (` runtime <k>`, ` inline <k>`, ` row <k>`; none for the clauses of a source), what
 --   is written (` items <n>` for a function, ` params <names>` for a type, ` parts <n>` for a
 --   constructor or a field, ` spelled <name>` for a row of the registry), the section it is declared
@@ -67,9 +67,8 @@ fn :: variant printed Variant => String
 
 fn :: printed facts Attrs => String
       printed facts a =
-        seen = (printed flag (attr_exported a) " exported") + (printed flag (attr_opaque a) " opaque")
-        kind = (printed flag (attr_idem a) " idem") + (printed flag (attr_arch a) " arch") + (printed flag (attr_mut a) " mut")
-        seen + kind + (str join ((attr_variants a) map (v => variant printed v)) "")
+        kind = (printed flag (attr_opaque a) " opaque") + (printed flag (attr_idem a) " idem") + (printed flag (attr_arch a) " arch") + (printed flag (attr_mut a) " mut")
+        kind + (str join ((attr_variants a) map (v => variant printed v)) "")
 
 fn :: printed flag Bool String => String
       printed flag True s =  s

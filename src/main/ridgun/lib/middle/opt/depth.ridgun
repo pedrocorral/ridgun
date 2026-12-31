@@ -1,0 +1,126 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/depth.ridgun
+-- The room a level of a recursion takes (16 R23, FR-COMP-047 point 13): the most words of places alive at one point of a
+-- function, by one walk from the end of each path to its start, and what it would be with a call opened. It is not the frame,
+-- which the stages after this one make: it is the least a frame must hold, and it rises and falls with it.
+-- Opening a body never makes the stack deeper. In a function that calls itself and goes on after the call, a call is opened only where
+-- what is alive across it, with the most the body called holds, is no more than the function has alive somewhere already. So every opening is judged by itself,
+-- and all of them together leave the function with the room it had.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: depth
+
+import common.map
+import common.compose
+import common.extremes
+import middle.lower.mir
+import middle.opt.handling
+import middle.opt.backward
+
+-- A call of a function, by its name or through a function value: which of its operands is a word of its own once the call is opened, being alive nowhere past the
+-- call; and the words alive across it.
+type CallAcross = cla_own: [Bool], cla_words: Int
+
+-- The most words alive at any point of a body, and its calls.
+type BodySeen = bds_most: Int, bds_calls: [CallAcross]
+
+-- The room of a function: the most words alive at one point, and its calls, in the order `code calls` gives them.
+type Room = rom_words: Int, rom_calls: [CallAcross]
+
+fn :: room taken MFn => Room
+      room taken f =
+        seen = body seen (place words f) (mfn_body f)
+        Room (bds_most seen) (bds_calls seen)
+
+-- The words of the room of a function opened at a call, less those of the parameters whose operand has a place already.
+fn :: room inside MFn [Bool] => Int
+      room inside g own =
+        shared = (zipped (mfn_params g) own) filter (po => not (second of pair po))
+        words = shared fold (t po => put at place t (place of held (first of pair po)) 0) (place words g)
+        bds_most (body seen words (mfn_body g))
+
+-- The places of a function that have not one word: a group of lanes has those its bytes fill, a value that says nothing has none.
+fn :: place words MFn => KeyMap MPlace Int
+      place words f =
+        held = (mfn_params f) :: (m sites (mfn_body f) (b => defined held b))
+        held fold (t pt => words put t (place of held pt) (type words (second of pair pt))) MapEmpty
+
+fn :: words put (KeyMap MPlace Int) MPlace Int => KeyMap MPlace Int
+      words put t q n =
+        | n == 1 => t
+        | otherwise => put at place t q n
+
+fn :: type words MType => Int
+      type words t =  t ->
+        | Lanes _ _ => ((lanes bytes t) + 7) / 8
+        | WordUnit => 0
+        | Cell (Slot u) => 1 + (type words u)
+        | Slot u or Cell u => type words u
+        | WordInt or WordBool or WordChar or PlainWord or Counted or OwnBlock or AnyValue or BlockWord or ItemsOf or TensorOf _ or RegionOf _ or RealWord or Standing _ => 1
+
+fn :: words at (KeyMap MPlace Int) MPlace => Int
+      words at wide q =  maybe or (found at place wide q) 1
+
+-- ── The walk ──
+-- A value made is held where it is made, read or not; so are the parameters of a join where its code begins. The words alive at a point are the weight of its set.
+fn :: body seen (KeyMap MPlace Int) MBody => BodySeen
+      body seen wide b =
+        reads = (l => atoms read (rhs atoms (rl_rhs l)))
+        ended = (x => atoms read (site atoms x))
+        made = (_ l after round => let seen wide l after round)
+        ending = (_ x round => path seen x round)
+        joined = (_ jb _ => join seen wide jb)
+        chosen = (_ _ ways before => choice seen ways before)
+        first of pair (read backward (BackwardPass (told nothing) (asked nothing) reads ended made ending joined chosen (q => words at wide q)) () b)
+
+fn :: let seen (KeyMap MPlace Int) RunLet BodySeen AliveRound => BodySeen
+      let seen wide l after round =
+        q = rl_place l
+        full = held beside wide (alr_after round) [q]
+        most = greater of (greater of (bds_most after) full) (alive words (alr_before round))
+        BodySeen most ((call across (rl_rhs l) (alr_after round) (full - (words at wide q))) :: (bds_calls after))
+
+-- The words alive at a point with some places bound there held too, read or not.
+fn :: held beside (KeyMap MPlace Int) AliveAt [MPlace] => Int
+      held beside wide point qs =  (qs filter (q => not (alive has point q))) fold (n q => n + (words at wide q)) (alive words point)
+
+fn :: path seen MBody AliveRound => BodySeen
+      path seen b round =
+        calls = b ->
+          | TailCall (MCall c xs _) => call kept c (operands own (alr_after round) xs) 0
+          | Let _ _ _ _ or Join _ _ _ _ or Jump _ _ or Switch _ _ _ or Ret _ or Stop _ => []
+        BodySeen (alive words (alr_before round)) calls
+
+fn :: join seen (KeyMap MPlace Int) (JoinBack BodySeen) => BodySeen
+      join seen wide jb =
+        inside = jnb_code jb
+        after = jnb_rest jb
+        given = held beside wide (jnb_entering jb) ((jnb_params jb) map (pt => place of held pt))
+        BodySeen (greater of (greater of (bds_most inside) (bds_most after)) given) ((bds_calls after) :: (bds_calls inside))
+
+fn :: choice seen [WayBack BodySeen] AliveAt => BodySeen
+      choice seen ways before =
+        most = ways fold (n w => greater of n (bds_most (wyb_made w))) (alive words before)
+        BodySeen most (ways fold (acc w => acc :: (bds_calls (wyb_made w))) [])
+
+-- The call a statement makes, by what is alive after it, and the words of that but the value it gives.
+fn :: call across MRhs AliveAt Int => [CallAcross]
+      call across r past words =  r ->
+        | Call (MCall c xs _) => call kept c (operands own past xs) words
+        | otherwise => []
+
+-- A call that may be opened, now or once the function value it goes through is known.
+fn :: call kept MCallee [Bool] Int => [CallAcross]
+      call kept c own words =  c ->
+        | Declared _ or Through _ _ => [CallAcross own words]
+        | Entry _ => []
+
+-- Of each operand, whether it is a place that nothing reads past the call and that is not given before it in the call too.
+fn :: operands own AliveAt [MAtom] => [Bool]
+      operands own past xs =  (xs fold (acc x => operand own past acc x) ([], places none)) -> first of pair _ -> list reverse _
+
+fn :: operand own AliveAt ([Bool], Places) MAtom => [Bool] Places
+      operand own past (row, met) x =  x ->
+        | Var q and not ((alive has past q) or (places has met q)) => ([True] :: row, places add met q)
+        | otherwise => ([False] :: row, met)

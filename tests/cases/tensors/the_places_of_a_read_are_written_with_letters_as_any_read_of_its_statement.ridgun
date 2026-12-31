@@ -1,0 +1,53 @@
+-- @tests TS-COMP-031
+-- aspect: result, targets, neighbours
+-- case: the places of a tensor read at the elements of another are written with letters as any read of the statement is: over a range, at a letter with a value, in another order than the result, each in a new tensor and in one that is there
+-- source: FR-COMP-031 points 2 and 10; FR-COMP-010 point 2. Up to 1.1.70.1 a range or a letter with a value there was refused, as if the statement had no letters
+-- expect-output:
+--   range: [40, 30, 20]
+--   range, written: [40, 30, 20]
+--   in an operation: [41, 31, 21]
+--   with a read of the same range: [50, 50, 50]
+--   in the place of an operation: [30, 20, 10]
+--   a letter with a value: [10, 40]
+--   beside an element a name gives: [20, 10]
+--   at one element a name gives: 20
+--   turned: Tensor(shape=[3, 2], data=[10, 40, 20, 30, 30, 20])
+--   turned, in an operation: Tensor(shape=[3, 2], data=[11, 44, 22, 35, 33, 26])
+--   turned, given with its sizes: 30
+--   of places read at places: [30, 40]
+
+fn :: last row Tensor[Int * 3 * 2] => Int
+      last row t =  t_(2, 0)
+
+fn :: main => ()
+      main =
+        t = Tensor [10, 20, 30, 40]
+        x = Tensor [3, 2, 1, 0]
+        m = Tensor [[0, 1, 2], [3, 2, 1]]
+        n = Tensor [[1, 2, 3], [4, 5, 6]]
+        k = 1
+        c_i = t_(x_(i=0..3))
+        echo "range: {tensor to list c}"
+        w = Tensor [0, 0, 0]
+        w_i = t_(x_(i=0..3))
+        echo "range, written: {tensor to list w}"
+        d_i = t_(x_(i=0..3)) + 1
+        echo "in an operation: {tensor to list d}"
+        e_i = t_(x_(i=0..3)) + t_(i=0..3)
+        echo "with a read of the same range: {tensor to list e}"
+        f_i = t_((x_(i=1..4) + 0))
+        echo "in the place of an operation: {tensor to list f}"
+        g_i = t_(m_(i, j=0))
+        echo "a letter with a value: {tensor to list g}"
+        s = Tensor [1, 0]
+        h_i = t_((s_i * m_(0, 1)) + (0 * x_(k)))
+        echo "beside an element a name gives: {tensor to list h}"
+        o = t_(m_(0, k))
+        echo "at one element a name gives: {o}"
+        u_ji = t_(m_ij)
+        echo "turned: {u}"
+        v_ji = t_(m_ij) + n_ij
+        echo "turned, in an operation: {v}"
+        echo "turned, given with its sizes: {last row u}"
+        q_i = t_(x_(s_i))
+        echo "of places read at places: {tensor to list q}"

@@ -71,8 +71,7 @@ fn :: flow kinds Rows Signed => FlowKinds
 -- holds what its elements do.
 fn :: carrying leaf Type => KindRests
       carrying leaf t =  t ->
-        | TFun _ _ => kind here True
-        | TVar _ => kind here True
+        | TFun _ _ or TVar _ => kind here True
         | TTensor _ e _ => kind rests (x => carrying leaf x) e
         | TCon _ _ or TTuple _ or TMeta _ or TLeftOut or TError => kind here False
 
@@ -133,10 +132,7 @@ fn :: flow env FlowKinds (KeyMap Int Flow) TFn => FlowEnv
         begun = FlowEnv ks t f MapEmpty argued
         one = (acc j l => local flowing acc (local number l) [FromParam j False False])
         params = (with places (tfn_params f)) fold (acc jl => one acc (place index jl) (place item jl)) begun
-        params until stable (x => nodes fold (acc e => node flowing acc e) x) by locals size
-
-fn :: locals size FlowEnv => Int
-      locals size env =  (key map pairs (fe_locals env)) fold (n ls => n + (list len (second of pair ls))) 0
+        locals settled (tfn_body f) params (e acc => node flowing acc e) (acc l => list len (held here acc l))
 
 fn :: argued put (KeyMap Int ()) TExpr => KeyMap Int ()
       argued put m e =  (arguments of e) fold (acc a => key map put acc (tx_id a) ()) m
@@ -358,8 +354,7 @@ fn :: row keeps FlowEnv [TExpr] => [HeldFrom]
 
 fn :: is unseen function TExpr => Bool
       is unseen function a =  (tx_ty a, tx_is a) ->
-        | (TFun _ _, TELambda _ _) => False
-        | (TFun _ _, TERef _ _) => False
+        | (TFun _ _, TELambda _ _) or (TFun _ _, TERef _ _) => False
         | (TFun _ _, _) => True
         | otherwise => False
 

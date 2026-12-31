@@ -23,7 +23,10 @@ for t in as_is one_more; do
   (cd "$tmp/$t" && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" dump --stage 10 src/main/ridgun/ridgunc/main.ridgun > "$tmp/$t.ll" 2> "$tmp/log") || { echo "FAIL  one function: no text of the tree $t: $(cat "$tmp/log")"; exit 1; }
 done
 python3 -I "$script" compare "$tmp/as_is.ll" "$tmp/one_more.ll" || exit 1
+# a function more whose text is that of another but for the names is one more and not two; and one more of another function of the source is said
+python3 -I "$script" twins || exit 1
 # and it sees what it is for: a text in which one function more says its statements in another order is refused
 python3 -I "$script" moved "$tmp/one_more.ll" "$tmp/moved.ll" || exit 1
 if python3 -I "$script" compare "$tmp/as_is.ll" "$tmp/moved.ll" > "$tmp/log" 2>&1; then echo "FAIL  one function: a text with one function in another order is taken for the same"; exit 1; fi
 echo "ok    one function: another order in one function is seen"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"

@@ -27,9 +27,9 @@ import front.read.surface
 -- that what speaks of a local can name it from the source. A place holds its file: the clauses of one
 -- function may stand in several files of its module, and a byte alone would make one local of two.
 --
--- N does not say how a call was written. One fact of the writing is given beside it, by the number of the node (04, `What was written
--- and N does not keep`): the values a pipe gives to what takes them (`nfn_piped`).
--- Any other operand is written inside its call.
+-- N does not say how a call was written, nor how a name was. Two facts of the writing are given beside it (04, `What was written and N does
+-- not keep`): by the number of the node, the values a pipe gives to what takes them (`nfn_piped`), any other operand being written inside
+-- its call; and by the number of the local, of each that `=` binds under a word with letters (`h_x`), the word before them (`nfn_stems`).
 type NFn I =
   nfn_sym: Sym
   nfn_params: [Local]
@@ -37,13 +37,25 @@ type NFn I =
   nfn_locals: Int
   nfn_places: KeyMap Int Int
   nfn_piped: KeyMap Int ()
+  nfn_stems: KeyMap Int Stem
 
 type NExpr I = nx_at: Span, nx_id: I, nx_is: NKind I
 
 -- What stands at a node where its number will be, until `number locals` gives the function its numbers: what was written of it that N does
--- not keep, the value a pipe gave to what takes it (`ByPipe`). A tree of the reader is an `NExpr Given`; the one it leaves, whose every
+-- not keep: that a pipe gave it to what takes it (`ByPipe`), with what else was written of it; the locals with letters a statement binds, by
+-- the places of their words (`BindsStems`). A tree of the reader is an `NExpr Given`; the one it leaves, whose every
 -- node has a number dense in its function, is an `NExpr Int`, and no stage after takes the other: a node with no number is no case there.
-type Given = InPlace | ByPipe
+type Given = InPlace | ByPipe Given | BindsStems [(Local, Stem)]
+
+-- What the types decide: one answer, or one of two by what one of some locals holds, a tensor or
+-- nothing (`Held`). Stage 4, which knows no type, writes the question; stage 5 keeps one of the two
+-- (FR-COMP-031 point 16; ASSUMPTIONS A158).
+type Choice A = Sure A | IfHeld Held [Local] (Choice A) (Choice A)
+
+-- The word before the letters of a local's word (`h` of `h_x`): how many characters of the local's word it is, and what it reads where the
+-- local is bound. A name of its own has no `_` of a tensor in scope (FR-COMP-031 point 16), and only the types say whether what it reads
+-- is one: stage 6 asks them.
+type Stem = stem_width: Int, stem_reads: Choice (Maybe Local)
 
 -- `NRef`: a function or a constructor as a value. `NCall`: a known name with its operands;
 -- `NApply`: a value applied to operands. `NLetMut`, `NSet`: a local that may be set, and a setting
@@ -179,7 +191,7 @@ fn :: fresh node Span (NKind Given) => NExpr Given
 
 -- A value given by a pipe to what takes it: `number locals` puts it among those of its function (`nfn_piped`).
 fn :: given by pipe (NExpr Given) => NExpr Given
-      given by pipe (NExpr at _ k) =  NExpr at ByPipe k
+      given by pipe (NExpr at was k) =  NExpr at (ByPipe was) k
 
 -- `n` patterns that take any value, in front of `acc`.
 fn :: wild patterns Span Int [NPat] => [NPat]
@@ -190,9 +202,7 @@ fn :: wild patterns Span Int [NPat] => [NPat]
 -- The expressions right under an expression.
 fn :: n kids (NExpr I) => [NExpr I]
       n kids (NExpr _ _ k) =  k ->
-        | NLit _ => []
-        | NVar _ => []
-        | NRef _ => []
+        | NLit _ or NVar _ or NRef _ => []
         | NCall _ args => args
         | NApply f args => [f] :: args
         | NLambda _ b => [b]
@@ -336,10 +346,7 @@ fn :: pat placeless NPat => NPat
       pat placeless (NPat _ k) =
         stripped = (ps => ps map (p => pat placeless p))
         k ->
-          | PWild => NPat nowhere k
-          | PBind _ => NPat nowhere k
-          | PLit _ => NPat nowhere k
-          | PEmpty => NPat nowhere k
+          | PWild or PBind _ or PLit _ or PEmpty => NPat nowhere k
           | PCtor c ps => NPat nowhere (PCtor c (stripped ps))
           | PTuple ps => NPat nowhere (PTuple (stripped ps))
           | PCons h r => NPat nowhere (PCons (pat placeless h) (pat placeless r))
@@ -368,27 +375,8 @@ fn :: value parts (NExpr I) => [NExpr I]
         | NScope sk _ body => (scope wraps sk) ->
           | Nothing => [body]
           | Some _ => []
-        | NLit _ => []
-        | NVar _ => []
-        | NRef _ => []
-        | NCall _ _ => []
-        | NApply _ _ => []
-        | NLambda _ _ => []
-        | NSet _ _ => []
-        | NTuple _ => []
-        | NList _ => []
-        | NUpdate _ _ => []
-        | NFieldOf _ _ => []
-        | NFieldSet _ _ _ => []
-        | NTensor _ _ => []
-        | NRead _ _ => []
-        | NWrite _ _ _ => []
-        | NDiscard _ => []
-        | NWidth _ _ => []
-        | NIndexed _ _ => []
-        | NByType _ _ _ _ => []
-        | NDone _ => []
-        | NError => []
+        | NLit _ or NVar _ or NRef _ or NCall _ _ or NApply _ _ or NLambda _ _ or NSet _ _ or NTuple _ or NList _ or NUpdate _ _ or NFieldOf _ _ => []
+        | NFieldSet _ _ _ or NTensor _ _ or NRead _ _ or NWrite _ _ _ or NDiscard _ or NWidth _ _ or NIndexed _ _ or NByType _ _ _ _ or NDone _ or NError => []
 
 -- Every node with what was handed down to it from above (11 §3, the walk family): the node and its
 -- value, then each child with what `f` hands it, in the order of `n kids`.
@@ -401,26 +389,26 @@ fn :: n hand down (NExpr I) W ((NExpr I) W => [W]) => [((NExpr I), W)]
 -- clauses matched against them; its locals still known by their places, which `number locals`
 -- numbers.
 fn :: function of clauses Sym [Local] [NArm Given] Span => NFn Given
-      function of clauses s ps arms at =  NFn s ps (fresh node at (NMatch (ps map (p => fresh node at (NVar p))) arms)) 0 MapEmpty MapEmpty
+      function of clauses s ps arms at =  NFn s ps (fresh node at (NMatch (ps map (p => fresh node at (NVar p))) arms)) 0 MapEmpty MapEmpty MapEmpty
 
 -- ── Dense numbers ─────────────────────────────────────────────
 
 -- The locals met so far, by their places (`place key`), with the number each was given; the place of each number;
--- the next number of a local and of a node; the values a pipe gives, by the number given.
-type Numbering = num_of: KeyMap Int Int, num_places: KeyMap Int Int, num_locals: Int, num_nodes: Int, num_piped: KeyMap Int ()
+-- the next number of a local and of a node; the values a pipe gives, by the number given; the locals with letters, still by their places.
+type Numbering = num_of: KeyMap Int Int, num_places: KeyMap Int Int, num_locals: Int, num_nodes: Int, num_piped: KeyMap Int (), num_stems: [(Local, Stem)]
 
 -- Before the first local and the first node.
 fn :: none numbered => Numbering
-      none numbered =  Numbering MapEmpty MapEmpty 0 0 MapEmpty
+      none numbered =  Numbering MapEmpty MapEmpty 0 0 MapEmpty []
 
 -- The locals of a function given dense numbers, 0 to n - 1 in the order the walk meets them (the
 -- parameters first), n its count, and its nodes numbered 0 to m - 1 in the order of the walk (10 §6,
 -- `number locals`), the place of each number kept. Nothing else changes.
 fn :: number locals (NFn Given) => NFn Int
-      number locals (NFn s ps body _ _ _) =
+      number locals (NFn s ps body _ _ _ _) =
         nps, st = number all locals ps (none numbered) []
         nb, fin = number node body st
-        NFn s nps nb (num_locals fin) (num_places fin) (num_piped fin)
+        NFn s nps nb (num_locals fin) (num_places fin) (num_piped fin) (stems numbered (num_of fin) (num_stems fin))
 
 fn :: number local Local Numbering => Local Numbering
       number local (Local k) st =  (key map find (num_of st) k) ->
@@ -439,13 +427,94 @@ fn :: number all locals [Local] Numbering [Local] => [Local] Numbering
 fn :: number node (NExpr Given) Numbering => (NExpr Int) Numbering
       number node (NExpr at was k) st =
         id = num_nodes st
-        nk, fin = number kind k (numbered piped (st with num_nodes = id + 1) was id)
+        nk, fin = number kind k (numbered given (st with num_nodes = id + 1) was id)
         (NExpr at id nk, fin)
 
--- The node just numbered, kept among the values a pipe gives when the reader said so.
-fn :: numbered piped Numbering Given Int => Numbering
-      numbered piped st ByPipe id =  st with num_piped = key map put (num_piped st) id ()
-      numbered piped st InPlace _ =  st
+-- What was written of the node just numbered, kept beside the tree.
+fn :: numbered given Numbering Given Int => Numbering
+      numbered given st InPlace _ =  st
+      numbered given st (ByPipe was) id =  numbered given (st with num_piped = key map put (num_piped st) id ()) was id
+      numbered given st (BindsStems ls) _ =  st with num_stems = ls :: (num_stems st)
+
+-- The locals with letters by their numbers, once the walk has met every local. One it has not met stood in a statement that was refused,
+-- which is said there: it binds nothing, and a word that would read it reads nothing.
+fn :: stems numbered (KeyMap Int Int) [(Local, Stem)] => KeyMap Int Stem
+      stems numbered given ls =  ls fold (acc lt => stem numbered given acc (first of pair lt) (second of pair lt)) MapEmpty
+
+fn :: stem numbered (KeyMap Int Int) (KeyMap Int Stem) Local Stem => KeyMap Int Stem
+      stem numbered given acc (Local k) (Stem n c) =  (key map find given k) ->
+        | Some l => key map put acc l (Stem n (choice numbered given c))
+        | Nothing => acc
+
+-- ── Choices ───────────────────────────────────────────────────
+
+-- One of two by what one of the locals ls holds, written with no question that decides nothing: the
+-- same answer twice is that answer, and two questions of one kind in a row whose first answer is the
+-- same are one question on the locals of both. So the k names that share a word ask one question, not k.
+fn :: either Held [Local] (Choice A) (Choice A) => Choice A
+      either h ls a b =
+        | a == b => a
+        | otherwise => (b) ->
+          | IfHeld k ms c d and k == h and c == a => IfHeld h (ls :: ms) a d
+          | otherwise => IfHeld h ls a b
+
+-- The answer of a choice asked further. What is known of a local on the way to an answer, what it
+-- holds and what it does not, goes down with the walk, so a question it settles is not asked again
+-- and k questions cost k steps.
+fn :: choice then (Choice A) (A => Choice B) => Choice B
+      choice then c f =  choice under MapEmpty c f
+
+fn :: choice under (KeyMap Int [(Held, Bool)]) (Choice A) (A => Choice B) => Choice B
+      choice under _ (Sure x) f =  f x
+      choice under known (IfHeld h ls a b) f =
+        | list any ls (l => (held told known h l) == Some True) => choice under known a f
+        | otherwise => (ls filter (l => (held told known h l) == Nothing)) ->
+          | [] => choice under known b f
+          | open => either h open (choice under (one known known h open) a f) (choice under (open fold (acc l => told put acc h l False) known) b f)
+
+-- Whether a local holds what is asked, when what is known of it says so: a local holds one thing, so
+-- one known to hold another does not hold this.
+fn :: held told (KeyMap Int [(Held, Bool)]) Held Local => Maybe Bool
+      held told known h l =  told among (key map group known (local number l)) h
+
+fn :: told among [(Held, Bool)] Held => Maybe Bool
+      told among [] _ =  Nothing
+      told among ((k, yes):more) h =
+        | k == h => Some yes
+        | yes => Some False
+        | otherwise => told among more h
+
+fn :: told put (KeyMap Int [(Held, Bool)]) Held Local Bool => KeyMap Int [(Held, Bool)]
+      told put known h l yes =  key map grouped known (local number l) (h, yes)
+
+-- What is known once one of some locals holds what was asked: which, when it is one alone.
+fn :: one known (KeyMap Int [(Held, Bool)]) Held [Local] => KeyMap Int [(Held, Bool)]
+      one known known h (l:[]) =  told put known h l True
+      one known known _ _ =  known
+
+-- The answers a choice may give, in the order they are written.
+fn :: each answer (Choice A) => [A]
+      each answer c =  answers before c []
+
+fn :: answers before (Choice A) [A] => [A]
+      answers before (Sure x) rest =  x:rest
+      answers before (IfHeld _ _ a b) rest =  answers before a (answers before b rest)
+
+-- The node of a choice, with the meaning each answer has.
+fn :: node by types Span (Choice A) (A => (Meaning Given)) => NExpr Given
+      node by types _ (Sure k) f =  mg_node (f k)
+      node by types at (IfHeld h ls a b) f =  fresh node at (NByType h ls (meaning by types at a f) (meaning by types at b f))
+
+fn :: meaning by types Span (Choice A) (A => (Meaning Given)) => Meaning Given
+      meaning by types _ (Sure k) f =  f k
+      meaning by types at (IfHeld h ls a b) f =  Meaning (node by types at (IfHeld h ls a b) f) []
+
+fn :: choice numbered (KeyMap Int Int) (Choice (Maybe Local)) => Choice (Maybe Local)
+      choice numbered given (Sure l) =  Sure (list at (locals numbered given (maybe list l)) 0)
+      choice numbered given (IfHeld h ls a b) =  IfHeld h (locals numbered given ls) (choice numbered given a) (choice numbered given b)
+
+fn :: locals numbered (KeyMap Int Int) [Local] => [Local]
+      locals numbered given ls =  flat (ls map (l => (maybe list (key map find given (local number l))) map (n => Local n)))
 
 -- An expression with its locals numbered from 0 in the order they are met, for two readings to be compared.
 fn :: number kind (NKind Given) Numbering => (NKind Int) Numbering
@@ -606,10 +675,7 @@ fn :: pattern kids NPat => [NPat]
         | PCons h t => [h, t]
         | PAs _ p => [p]
         | PTensor _ _ ps => ps
-        | PWild => []
-        | PBind _ => []
-        | PLit _ => []
-        | PEmpty => []
+        | PWild or PBind _ or PLit _ or PEmpty => []
         | PError ps => ps
 
 -- Whether a pattern, or one in it, is in error: what it binds was not read whole.
@@ -630,9 +696,7 @@ fn :: pattern renamed (KeyMap Int Local) NPat => NPat
         | PCons h t => NPat at (PCons (pattern renamed by h) (pattern renamed by t))
         | PTensor s ty ps => NPat at (PTensor s ty (ps map (p => pattern renamed by p)))
         | PError ps => NPat at (PError (ps map (p => pattern renamed by p)))
-        | PWild => NPat at k
-        | PLit _ => NPat at k
-        | PEmpty => NPat at k
+        | PWild or PLit _ or PEmpty => NPat at k
 
 fn :: local renamed (KeyMap Int Local) Local => Local
       local renamed by (Local k) =  (key map find by k) ->
@@ -702,29 +766,9 @@ fn :: bound pats (NExpr I) => [NPat]
         | NLet p _ _ => [p]
         | NMatch _ arms => arms fold (acc a => acc :: (flat (narm_ways a))) []
         | NPar binds _ => binds map (b => nbind_pat b)
-        | NLit _ => []
-        | NVar _ => []
-        | NRef _ => []
-        | NCall _ _ => []
-        | NApply _ _ => []
-        | NLetMut _ _ _ => []
-        | NSet _ _ => []
-        | NThen _ _ => []
-        | NTuple _ => []
-        | NList _ => []
-        | NUpdate _ _ => []
-        | NFieldOf _ _ => []
-        | NFieldSet _ _ _ => []
-        | NRead _ _ => []
-        | NWrite _ _ _ => []
-        | NTensor _ _ => []
-        | NDiscard _ => []
-        | NScope _ _ _ => []
-        | NWidth _ _ => []
-        | NIndexed _ _ => []
-        | NByType _ _ _ _ => []
-        | NDone _ => []
-        | NError => []
+        | NLit _ or NVar _ or NRef _ or NCall _ _ or NApply _ _ or NLetMut _ _ _ or NSet _ _ or NThen _ _ or NTuple _ or NList _ or NUpdate _ _ => []
+        | NFieldOf _ _ or NFieldSet _ _ _ or NRead _ _ or NWrite _ _ _ or NTensor _ _ or NDiscard _ or NScope _ _ _ or NWidth _ _ or NIndexed _ _ => []
+        | NByType _ _ _ _ or NDone _ or NError => []
 
 fn :: literal written Literal => String
       literal written (LitInt n) =  int to str n

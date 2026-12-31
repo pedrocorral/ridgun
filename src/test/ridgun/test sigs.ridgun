@@ -84,7 +84,7 @@ fn :: read in [(String, String)] => Read
         r = rln_rows rl
         s = scopes of (bare files (value loaded)) r
         ns = signatures of rl (value s)
-        Read r (value s) (nsg_signed (value ns)) (nsg_names (value ns)) ((sayings loaded) :: (sayings lined) :: (sayings s) :: (sayings ns))
+        Read (rln_rows (rsg_lined (value ns))) (value s) (nsg_signed (rsg_names (value ns))) (nsg_names (rsg_names (value ns))) ((sayings loaded) :: (sayings lined) :: (sayings s) :: (sayings ns))
 
 fn :: program source String => Read
       program source text =  read in [("main.ridgun", text + "fn :: main => ()\n      main =  ()\n")]
@@ -260,7 +260,17 @@ fn :: e15 => Int
         a + b + c
 
 fn :: e16 => Int
-      e16 =  says (program source "fn :: f Int => Int\n      f 0 =  1\nfn :: f Bool => Int\n      f True =  2\n") "writes other types than the first" "a second signature of one function"
+      e16 =
+        two = program source "fn :: f Int => Int\n      f 0 =  1\nfn :: f Bool => Int\n      f True =  2\n"
+        one = program source "fn :: g A => Int\n      g x =  1\nfn :: g B => Int\n      g y =  2\n"
+        a = (says none two "two declarations of one name with other types") + (check (list len (rows named two "f _") == 2) "two declarations of one name with other types are two functions")
+        b = (says none one "two declarations of one name whose types differ in the names of their variables") + (check (list len (rows named one "g _") == 1) "types that differ in the names of their variables alone are the same types: one function")
+        c = same text (sig line one "g _") "g _: v0 => Int" "its signature is the one of the first"
+        a + b + c
+
+-- The rows signed with a template.
+fn :: rows named Read String => [Int]
+      rows named rd words =  ((key map pairs (signed_rows (read_signed rd))) filter (p => (slots as text (sign_words (pair sign p))) == words)) map (p => pair row p)
 
 fn :: e17 => Int
       e17 =  says (program source "fn :: f (Int...) => Int\n      f x =  1\n") "is the last parameter of a signature" "`T...` not last"
@@ -425,4 +435,6 @@ fn :: main => ()
         | otherwise =>
           fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29
           | fails == 0 => echo "[PASS] test sigs"
-          | otherwise => echo "[FAIL] test sigs: {fails}"
+          | otherwise =>
+            echo "[FAIL] test sigs: {fails}"
+            sys exit 1

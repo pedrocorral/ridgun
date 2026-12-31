@@ -50,7 +50,7 @@ declare i1 @__rg_pal_has_threads()
 ; 136 and 144 its place on the list of the threads with ranges (ranges.ll), 168 and 176 on that of the workers parked (agents.ll)
 ; 152 the oldest of its ranges on offer, 160 the newest, 184 the lock of its ranges (ranges.ll)
 ; 192 which of its lists of free regions hold something, a bit for each class; 208 what is left of its period, live blocks, small bump, small bump end, current run, runs
-;     with marked blocks, bytes held (8 bytes each, in this order, to 264); 296 the bytes of its runs in use, hot rings,
+;     with marked blocks, bytes held (8 bytes each, in this order, to 264); 264 the oldest of its groups on offer, 272 the newest (ranges.ll); 296 the bytes of its runs in use, hot rings,
 ;     region depth, idem pending, idem hit (the same, to 336)
 ; 336 the address of the record itself, read through the thread pointer (the PAL's `__rg_pal_slot`)
 ; 344 the lowest byte of its stack mapped (the PAL's fault handler)
@@ -60,10 +60,11 @@ declare i1 @__rg_pal_has_threads()
 ; 392 which units have free memory, or had some in its two periods; 400 the oldest and 408 the newest free region; 416 the limit in force of its `with timeout`s, 0 for none (system.ll); 424 the bytes it will have asked when the
 ;     older of its two periods ends; 432 what a quota of it counts besides the bytes it asked: those of the places others did for it, less those it asked for places of others (ranges.ll); 440 the nanoseconds the thread has waited since the
 ;     younger began; 448 the bytes cut of its closed runs that no list gives, 456 those of them that are free (heap.ll)
-; 464 how many ranges it has offered, 472 the last take it began and has not ended, 480 the range it waits for at its end, one more while it sleeps, 488 the bell
+; 464 how many ranges it has offered, 472 the last take it began and has not ended, 480 the range it waits for at its end, 2 more where it waits for a line of a group, 1 more while it sleeps, 488 the bell
 ;     it sleeps on at the end of a range (i32); 496 a word another each time its
-;     oldest range is, odd while it has one (ranges.ll, `rg_oldest_changed`)
-; 512 the free lists of the small blocks (to 656); 1024 the counts kept by the regions open (tensor.ll), to the end of
+;     oldest range or group is, odd while it has one (ranges.ll, `rg_offer_changed`); 504 its look at the groups of others: 0 none, 1 it looks, 2 it does
+;     what it took, and the look is lent on (`rg_looks_begun`; another takes a 2 back)
+; 512 the free lists of the small blocks (to 656); 656 the count at 464 when somebody last found that nothing of its groups could begin, and 0 once a line has ended since (ranges.ll, `rg_lines_there`); 664 how many groups it has closed one after another while somebody looked and nobody took of them (`rg_looks_paid`); 1024 the counts kept by the regions open (tensor.ll), to the end of
 ;     the page
 @rg_records = global i64 0
 
@@ -258,7 +259,6 @@ define void @rg_threads_init() {
 
 ; ── Counts and counters ──────────────────────────────────────
 
-; One reference more at address a: the update is atomic once there are threads.
 declare i64 @rg_repr_immortal_bit()
 
 ; One reference more at address a; nothing for a block of the pool (its count has the immortal bit).
@@ -374,6 +374,189 @@ add:
   br label %loop
 done:
   ret i64 %t
+}
+
+; ── What one thread writes and another reads after ───────────
+; A thread that writes a word many times, and seldom meets another there, writes it plainly and reads the word of the other after `rg_seen_next`. The other writes its own word, calls
+; `rg_seen_by_all`, and then reads. So of the two one at least sees what the other wrote, as when both write in the one order all threads see; and all it costs lies with the one that comes
+; seldom: the system makes every thread of the process pass a barrier. Where the system cannot, each side has a fence of its own.
+; One that comes often for a while asks once: it says that it looks (`rg_looks_begun`), asks for the barrier, and until it says that it looks no more (`rg_looks_ended`) every thread has a fence of
+; its own at `rg_seen_next`, as each reads there whether somebody looks. Whoever asks meanwhile needs no more than its own fence, and one that begins to look then no barrier either: the word has been above
+; zero since a barrier every thread passed. The word is alone on its line, as every thread reads it and few write it.
+declare i1 @__rg_pal_barrier_ready()
+declare void @__rg_pal_barrier()
+; who looks: 4294967296 for each whose barrier every thread has passed, and for ever that much where the system has none, written before there is a second thread; 1 for each that has yet to ask
+@rg_lookers = global { i64, [15 x i64] } zeroinitializer, align 128
+
+define internal i64 @rg_looker_told() alwaysinline { ret i64 4294967296 }
+
+; Whether somebody looks, so that each thread has fences of its own.
+define i1 @rg_is_looked() alwaysinline {
+  %w = load atomic i64, ptr @rg_lookers acquire, align 8
+  %some = icmp ne i64 %w, 0
+  ret i1 %some
+}
+
+; Whether every thread has passed a barrier since the word is above zero.
+define internal i1 @rg_are_told(i64 %w) alwaysinline {
+  %one = call i64 @rg_looker_told()
+  %are = icmp uge i64 %w, %one
+  ret i1 %are
+}
+
+; The look of a thread (504 of its record): 0 it does not look, 1 it looks, 2 it does what it took, and its look is lent on: whoever pays for it, a fence at each `rg_seen_next`, may take it back (`rg_looks_back`), as nobody
+; comes on it meanwhile. Only the thread itself writes 1 and 2, and only a 2 is taken back; so a look taken back is begun again with a barrier of its own, and one that was left is gone on with.
+
+; The calling thread, that of the record me, is among those that look from now on, and has asked for the barrier, or needs none.
+define void @rg_looks_begun(i64 %me) {
+entry:
+  %la = add i64 %me, 504
+  %lp = inttoptr i64 %la to ptr
+  %l = cmpxchg ptr %lp, i64 2, i64 1 seq_cst seq_cst
+  %was = extractvalue { i64, i1 } %l, 0
+  %looks = icmp ne i64 %was, 0
+  br i1 %looks, label %own, label %read
+own:
+  fence seq_cst
+  ret void
+read:
+  store atomic i64 1, ptr %lp seq_cst, align 8
+  %one = call i64 @rg_looker_told()
+  br label %again
+again:
+  %w = load atomic i64, ptr @rg_lookers seq_cst, align 8
+  %told = call i1 @rg_are_told(i64 %w)
+  br i1 %told, label %beside, label %first
+beside:
+  %n = add i64 %w, %one
+  %x = cmpxchg ptr @rg_lookers, i64 %w, i64 %n seq_cst seq_cst
+  %ok = extractvalue { i64, i1 } %x, 1
+  br i1 %ok, label %own, label %again
+first:
+  %o = atomicrmw add ptr @rg_lookers, i64 1 seq_cst
+  call void @__rg_pal_barrier()
+  %d = sub i64 %one, 1
+  %o1 = atomicrmw add ptr @rg_lookers, i64 %d seq_cst
+  ret void
+}
+
+; How the calling thread, that of the record me, looks now.
+define i64 @rg_look_of(i64 %me) alwaysinline {
+  %la = add i64 %me, 504
+  %lp = inttoptr i64 %la to ptr
+  %l = load atomic i64, ptr %lp acquire, align 8
+  ret i64 %l
+}
+
+; It does what it took from here on: its look, if it has one, is lent on. What it wrote as it took is seen by whoever takes the look back.
+define void @rg_looks_lent(i64 %me) {
+  %la = add i64 %me, 504
+  %lp = inttoptr i64 %la to ptr
+  %x = cmpxchg ptr %lp, i64 1, i64 2 seq_cst seq_cst
+  ret void
+}
+
+; It is not among those that look any more, if it was.
+define void @rg_looks_ended(i64 %me) {
+entry:
+  %la = add i64 %me, 504
+  %lp = inttoptr i64 %la to ptr
+  %l = atomicrmw xchg ptr %lp, i64 0 seq_cst
+  %none = icmp eq i64 %l, 0
+  br i1 %none, label %done, label %less
+less:
+  %one = call i64 @rg_looker_told()
+  %o = atomicrmw sub ptr @rg_lookers, i64 %one seq_cst
+  br label %done
+done:
+  ret void
+}
+
+; It looks again as it did (`was`, from `rg_look_of`), after a look in the middle of something else.
+define void @rg_looks_as(i64 %me, i64 %was) {
+entry:
+  switch i64 %was, label %done [ i64 0, label %ends i64 2, label %lends ]
+ends:
+  call void @rg_looks_ended(i64 %me)
+  br label %done
+lends:
+  call void @rg_looks_lent(i64 %me)
+  br label %done
+done:
+  ret void
+}
+
+; Every look that is lent on is taken back.
+define void @rg_looks_back() noinline {
+entry:
+  %first = load atomic i64, ptr @rg_records acquire, align 8
+  br label %one
+one:
+  %r = phi i64 [ %first, %entry ], [ %next, %after ]
+  %end = icmp eq i64 %r, 0
+  br i1 %end, label %done, label %ask
+ask:
+  %la = add i64 %r, 504
+  %lp = inttoptr i64 %la to ptr
+  %l = load atomic i64, ptr %lp monotonic, align 8
+  %lent = icmp eq i64 %l, 2
+  br i1 %lent, label %take, label %after
+take:
+  %x = cmpxchg ptr %lp, i64 2, i64 0 seq_cst seq_cst
+  %ok = extractvalue { i64, i1 } %x, 1
+  br i1 %ok, label %less, label %after
+less:
+  %one1 = call i64 @rg_looker_told()
+  %o = atomicrmw sub ptr @rg_lookers, i64 %one1 seq_cst
+  br label %after
+after:
+  %rp = inttoptr i64 %r to ptr
+  %next = load i64, ptr %rp, align 8
+  br label %one
+done:
+  ret void
+}
+
+define void @rg_seen_next() alwaysinline {
+entry:
+  fence syncscope("singlethread") seq_cst
+  %own = call i1 @rg_is_looked()
+  br i1 %own, label %full, label %done
+full:
+  fence seq_cst
+  br label %done
+done:
+  ret void
+}
+
+define void @rg_seen_by_all() {
+entry:
+  fence seq_cst
+  %w = load atomic i64, ptr @rg_lookers seq_cst, align 8
+  %own = call i1 @rg_are_told(i64 %w)
+  br i1 %own, label %done, label %ask
+ask:
+  call void @__rg_pal_barrier()
+  br label %done
+done:
+  ret void
+}
+
+; Asked once, by the only thread there is, before it starts another.
+define internal void @rg_barrier_asked() {
+entry:
+  %mt = load atomic i32, ptr @rg_mt monotonic, align 4
+  %alone = icmp eq i32 %mt, 0
+  br i1 %alone, label %ask, label %done
+ask:
+  %ok = call i1 @__rg_pal_barrier_ready()
+  %no = xor i1 %ok, true
+  %one = call i64 @rg_looker_told()
+  %own = select i1 %no, i64 %one, i64 0
+  store atomic i64 %own, ptr @rg_lookers seq_cst, align 8
+  br label %done
+done:
+  ret void
 }
 
 ; ── Mutex (a futex word: 0 free, 1 held, 2 held with waiters) ──
@@ -628,7 +811,7 @@ declare void @rg_threads_refused() noreturn
 ; which is so while it is not the first; what stands there in the first means nothing.
 ;
 ; A record on a list may have lost what the list is for (its worker works again, its ranges have ended): nobody takes it out
-; then, and who takes it from the list asks. It puts itself there when it has it anew. Who has something
+; then, and who takes it from the list asks. From the list of the threads with ranges none is taken: each leaves it by its own hand (ranges.ll, `rg_offers_left`). It puts itself there when it has it anew. Who has something
 ; new writes it, then reads the word; who takes a record writes 0 in the word, then reads what it has. So either the first
 ; finds it is on no list and puts it there, or the second finds what is new. For that each side writes and reads in the one order all threads
 ; see: what is new is one word so written (the oldest range), or the caller sets it by a fence before it calls (a state, a thread that ends).
@@ -799,9 +982,9 @@ none:
   ret i64 0
 }
 
-; Another record than r is the first of a list, or may be: r went behind the others, or off the list when `has` says that it has no more what the list is
-; for, or was not the first any more; false when r is alone on it, and stays. It is one step for whoever reads the list under its lock, so none that has it is ever missed there.
-define i1 @rg_records_turned(ptr %list, i64 %off, i64 %r, ptr %has) {
+; Another record than r is the first of a list, or may be: r went behind the others, or was not the first any more; false when r is alone on it. It is one step for whoever reads the list under its lock, so none that has
+; it is ever missed there.
+define i1 @rg_records_turned(ptr %list, i64 %off, i64 %r) {
 entry:
   %lp = getelementptr inbounds i8, ptr %list, i64 16
   %la = ptrtoint ptr %lp to i64
@@ -815,27 +998,19 @@ mine:
   %w = load atomic i64, ptr %rp monotonic, align 8
   %n = and i64 %w, -2
   %alone = icmp eq i64 %n, 0
-  br i1 %alone, label %unlock, label %off1
-off1:
-  store atomic i64 %n, ptr %list release, align 8
-  store atomic i64 0, ptr %rp seq_cst, align 8
-  fence seq_cst
-  %keeps = call i1 %has(i64 %r)
-  br i1 %keeps, label %back, label %leaves
-leaves:
-  call void @rg_records_more(ptr %list, i64 -1)
-  br label %unlock
+  br i1 %alone, label %unlock, label %back
 back:
+  store atomic i64 %n, ptr %list release, align 8
   call void @rg_records_last(ptr %list, i64 %off, i64 %r)
   br label %unlock
 unlock:
-  %turned = phi i1 [ true, %entry ], [ false, %mine ], [ true, %leaves ], [ true, %back ]
+  %turned = phi i1 [ true, %entry ], [ false, %mine ], [ true, %back ]
   call void @rg_unlock(i64 %la)
   ret i1 %turned
 }
 
-; The first record of a list of which `has` holds, asked under the lock of the list; 0 when it holds of none.
-define i64 @rg_records_find(ptr %list, i64 %off, ptr %has) {
+; The first record of a list of which `has` holds, asked under the lock of the list, of those after the record `from`, or of all when that is 0; 0 when it holds of none, and -1 when `from` lies on the list no more.
+define i64 @rg_records_find(ptr %list, i64 %off, i64 %from, ptr %has) {
 entry:
   %h0 = call i64 @rg_records_first(ptr %list)
   %none0 = icmp eq i64 %h0, 0
@@ -844,10 +1019,20 @@ look:
   %lp = getelementptr inbounds i8, ptr %list, i64 16
   %la = ptrtoint ptr %lp to i64
   call void @rg_lock(i64 %la)
+  %all = icmp eq i64 %from, 0
+  br i1 %all, label %start, label %lies
+start:
   %h = load atomic i64, ptr %list monotonic, align 8
   br label %one
+lies:
+  %fa = add i64 %from, %off
+  %fp = inttoptr i64 %fa to ptr
+  %fw = load atomic i64, ptr %fp monotonic, align 8
+  %gone = icmp eq i64 %fw, 0
+  %fn = and i64 %fw, -2
+  br i1 %gone, label %unlock, label %one
 one:
-  %r = phi i64 [ %h, %look ], [ %n, %next ]
+  %r = phi i64 [ %h, %start ], [ %fn, %lies ], [ %n, %next ]
   %end = icmp eq i64 %r, 0
   br i1 %end, label %unlock, label %ask
 ask:
@@ -860,10 +1045,13 @@ next:
   %n = and i64 %w, -2
   br label %one
 unlock:
+  %found = phi i64 [ -1, %lies ], [ %r, %one ], [ %r, %ask ]
   call void @rg_unlock(i64 %la)
-  ret i64 %r
+  ret i64 %found
 none:
-  ret i64 0
+  %off0 = icmp ne i64 %from, 0
+  %not = sext i1 %off0 to i64
+  ret i64 %not
 }
 
 ; The workers that have ended, the first to end first.
@@ -917,7 +1105,7 @@ none:
 ; rg_thread_start (entry, arg): runs entry(arg) on a new thread, on the region of a
 ; worker that has ended or on a new one; gives its slot. When the system gives no region or no thread, the program
 ; stops and says how many threads wait (`rg_threads_refused`); on a target of one thread (the PAL
-; says so) it gives -1 and the caller runs the work itself. What a worker is counted as is said before it is started, by who starts it (agents.ll).
+; says so) nobody is called, so nobody starts one, and it gives -1. What a worker is counted as is said before it is started, by who starts it (agents.ll).
 define i64 @rg_thread_start(i64 %fnp, i64 %arg) {
 entry:
   %can = call i1 @__rg_pal_has_threads()
@@ -943,6 +1131,7 @@ start:
   %rp = inttoptr i64 %reg to ptr
   %ap = getelementptr inbounds i8, ptr %rp, i64 8
   store atomic i32 1, ptr %ap seq_cst, align 4
+  call void @rg_barrier_asked()
   store atomic i32 1, ptr @rg_mt seq_cst, align 4
   %selfp = getelementptr inbounds i8, ptr %rp, i64 336
   store i64 %reg, ptr %selfp, align 8

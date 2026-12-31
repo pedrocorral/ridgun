@@ -1,0 +1,101 @@
+-- @tests FR-COMP-047
+-- aspect: memory
+-- case: a call at the end of a path is the last act of its function when its value is given a name first and the name is
+--   given back: bound with `=`, with a pipe, by a match whose value is named, by two such matches one in the other, and
+--   where what is done with the name changes nothing (`r + 0`), after a match, straight after the call and through two matches. Ten million rounds of each hold no frame
+-- source: docs/compiler/design/06-middle.md, a tail position is known by the continuation (FINDINGS E1178, lost where a match had its
+--   value named)
+-- max-rss-mb: 48
+-- expect-output:
+--   10000000
+--   10000000
+--   10000000
+--   10000000
+--   10000000
+--   10000000
+--   10000000
+--   10000000
+
+fn :: by match Int Int => Int
+      by match n acc =
+        r = n ->
+          | 0 => acc
+          | otherwise => by match (n - 1) (acc + 1)
+        r
+
+fn :: by pipe Int Int => Int
+      by pipe 0 acc =  acc
+      by pipe n acc =
+        by pipe (n - 1) (acc + 1) -> r
+        r
+
+fn :: by two Int Int => Int
+      by two n acc =
+        outer = n ->
+          | 0 => acc
+          | otherwise =>
+            inner = (n % 2) ->
+              | 0 => by two (n - 1) (acc + 1)
+              | otherwise => by two (n - 1) (1 + acc)
+            inner
+        outer
+
+fn :: by sum Int Int => Int
+      by sum n acc =
+        r = n ->
+          | 0 => acc
+          | otherwise => by sum (n - 1) (acc + 1)
+        r + 0
+
+-- Nothing stands between the call and the sum: the call is the last act once the sum is seen to change nothing.
+fn :: by plain sum Int Int => Int
+      by plain sum 0 acc =  acc
+      by plain sum n acc =
+        r = by plain sum (n - 1) (acc + 1)
+        r + 0
+
+fn :: by two sums Int Int => Int
+      by two sums n acc =
+        outer = n ->
+          | 0 => acc
+          | otherwise =>
+            inner = (n % 2) ->
+              | 0 => by two sums (n - 1) (acc + 1)
+              | otherwise => by two sums (n - 1) (1 + acc)
+            inner + 0
+        outer * 1
+
+-- Two functions that call each other, each naming the value of the other.
+fn :: even turn Int Int => Int
+      even turn n acc =
+        r = n ->
+          | 0 => acc
+          | otherwise => odd turn (n - 1) (acc + 1)
+        r
+
+fn :: odd turn Int Int => Int
+      odd turn n acc =
+        r = n ->
+          | 0 => acc
+          | otherwise => even turn (n - 1) (acc + 1)
+        r
+
+-- A function value called last, its value named.
+fn :: by value (Int Int => Int) Int Int => Int
+      by value _ 0 acc =  acc
+      by value next n acc =
+        s = next n acc
+        r = by value next (n - 1) s
+        r
+
+fn :: main => ()
+      main =
+        n = 10000000
+        echo (by match n 0)
+        echo (by pipe n 0)
+        echo (by two n 0)
+        echo (by sum n 0)
+        echo (by plain sum n 0)
+        echo (by two sums n 0)
+        echo (even turn n 0)
+        echo (by value (_ acc => acc + 1) n 0)

@@ -54,4 +54,5 @@ xargs -P "$jobs" -I{} sh "$work/one.sh" {} "$ridgunc" "$work" < "$work/list" > "
 grep '^FAIL ' "$work/results"
 passed=$(grep -c '^PASS ' "$work/results")
 echo "$n build-error cases: $passed passed"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 [ "$passed" -eq "$n" ]

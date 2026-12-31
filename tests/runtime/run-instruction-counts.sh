@@ -27,6 +27,8 @@
 #   records of a list: one made, mapped, kept or let go by a filter, and read by a round of the program, each at the last use of
 #   its list; and one read by `fold` and by that round in a list that is read again, which takes what it took before any round
 #   took the items of a list (FR-COMP-047 AC-14).
+#   groups: a group of two `||` lines nobody comes for, against the same two lines written plainly, on one processor: at most 125 instructions more, for lines of five rounds and for lines
+#   of ten alike. It is the small fixed cost point 15 of FR-COMP-047 allows, so it does not grow with the lines (16 R15); in time it is under 5 ns, which no clock tells in a group of 28.
 #   check: `ridgunc check` of a program of one line, in all: at most the 278 millions the compiler
 #   before the rewrite took (FINDINGS E622). It is what every check pays before the program itself: the
 #   rows of the built-ins and the prelude read, and the types of what the program reaches.
@@ -80,6 +82,50 @@ while read -r name turns asked llvm elf; do
   done
 done < "$tmp/table.txt"
 
+cat > "$tmp/group.ridgun" << 'R'
+fn :: spun Int Int => Int
+      spun 0 acc =  acc
+      spun k acc =  spun (k - 1) ((acc * 31 + k) % 1000003)
+
+fn :: grouped Int Int => Int
+      grouped n seed =
+        || spun n seed -> a
+        || spun n (seed + 1) -> b
+        (a * 7 + b) % 1000003
+
+fn :: plain Int Int => Int
+      plain n seed =
+        a = spun n seed
+        b = spun n (seed + 1)
+        (a * 7 + b) % 1000003
+
+fn :: many Bool Int Int Int => Int
+      many _ _ 0 acc =  acc
+      many True n k acc =  many True n (k - 1) ((acc + (grouped n k)) % 1000003)
+      many False n k acc =  many False n (k - 1) ((acc + (plain n k)) % 1000003)
+
+-- the rounds of a line: five, or ten when the program is given "ten"; the lines of a group, or plain ones when it is given "plain"
+fn :: main => ()
+      main =
+        given = (w => (cli args) list contains w)
+        n = (given "ten") ->
+          | True => 10
+          | False => 5
+        echo (many (not (given "plain")) n 100000 0)
+R
+one=$(python3 -I -c 'import os; print(min(os.sched_getaffinity(0)))')
+run_group() { exec $under taskset -c "$one" "$tmp/group" $1; }
+if ! RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build "$tmp/group.ridgun" -o "$tmp/group" --quiet > "$tmp/log" 2>&1; then echo "FAIL  the group of two lines does not build: $(cat "$tmp/log")"; failed=1
+else
+  for rounds in five ten; do
+    g=$(instructions run_group "$rounds"); p=$(instructions run_group "$rounds plain")
+    case $g$p in ''|*[!0-9]*) echo "FAIL  a group of two lines of $rounds rounds: $g, $p"; failed=1; continue ;; esac
+    more=$(((g - p) / 100000))
+    if [ "$more" -le 125 ]; then echo "ok    a group of two lines of $rounds rounds: $more instructions more than plain lines, at most 125"
+    else echo "FAIL  a group of two lines of $rounds rounds: $more instructions more than plain lines, at most 125"; failed=1; fi
+  done
+fi
+
 printf 'fn :: main => ()\n      main =  echo 1\n' > "$tmp/one.ridgun"
 run_check() { exec $under "$ridgunc" check "$tmp/$1.ridgun"; }
 n=$(instructions run_check one)
@@ -90,4 +136,5 @@ case $n in
 esac
 
 [ "$failed" -eq 0 ] && echo "ok    no turn costs more than its line"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

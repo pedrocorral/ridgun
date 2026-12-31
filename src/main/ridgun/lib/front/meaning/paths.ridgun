@@ -25,8 +25,7 @@ fn :: constructor word SExpr Env => Maybe (Trie, String)
       constructor word e env =  (dotted pieces e, pattern item e) ->
         | (Some pcs, _) => (path of pcs env) ->
           | LedTo h => Some (lookup_trie (path_in h), path_last h)
-          | LedTwice _ => Nothing
-          | NotLed => Nothing
+          | LedTwice _ or NotLed => Nothing
         | (_, Bare w _) => Some (env_trie env, w)
         | otherwise => Nothing
 
@@ -72,5 +71,4 @@ fn :: past module [String] [Part] [Item] => Maybe (Part, [Part], Item, [Item])
         n = (list len ws) - 1
         (list drop ps n, list drop is n) ->
           | ((q:qs), (j:js)) => Some (q, qs, j, js)
-          | ([], _) => Nothing
-          | (_, []) => Nothing
+          | ([], _) or (_, []) => Nothing

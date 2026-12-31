@@ -16,4 +16,5 @@ for f in *.ridgun; do
     printf '%s\n' "$out" | head -40
   fi
 done
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $bad

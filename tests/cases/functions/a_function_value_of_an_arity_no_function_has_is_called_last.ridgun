@@ -1,0 +1,19 @@
+-- @tests TS-COMP-011
+-- aspect: result, targets
+-- case: a function calls in the last place a function value of thirteen operands, and no function of the program has as many: the module has the type of such a call all the same, and the program builds and runs
+-- source: FR-COMP-004 (tail calls); FR-COMP-043 (every target builds what the language takes)
+-- expect-output:
+--   0
+
+fn :: run [(Int Int Int Int Int Int Int Int Int Int Int Int Int => Int)] => Int
+      run [] =  0
+      run (f:_) =  f 1 2 3 4 5 6 7 8 9 10 11 12 13
+
+-- No function at all, by a way that is known in the run alone.
+fn :: none of Int => [(Int Int Int Int Int Int Int Int Int Int Int Int Int => Int)]
+      none of n =
+        | n <= 0 => []
+        | otherwise => none of (n - 1)
+
+fn :: main => ()
+      main =  echo (run (none of (list len (cli args))))

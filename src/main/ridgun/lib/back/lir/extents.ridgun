@@ -101,15 +101,14 @@ fn :: within size NumberFacts MAtom (Maybe Int) => Bool
 -- The extent of the `Int` a right side gives.
 fn :: extent given NumberFacts MRhs => Maybe Extent
       extent given nf r =  r ->
-        | Use a => extent of nf a
-        | Shape (AxisSize _) _ => Some (Extent 0 ((word bit 62) - 1))
-        | Shape ElementCount _ => Some (Extent 0 ((word bit 62) - 1))
-        | TensorRead el _ _ _ => element extent el
+        | Use a or Taken a => extent of nf a
+        | Shape (AxisSize _) _ or Shape ElementCount _ => Some (Extent 0 ((word bit 62) - 1))
+        | ItemRead el _ _ _ or TensorRead el _ _ => element extent el
         | AtWidth el _ => element extent el
         | Prim (RowOp k _) (a:b:[]) and (row over k) == OverInts => pair extent nf (row scalar k) a b
         | Call _ or Prim _ _ or Loop _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or Closure _ _ or TensorWrite _ _ _ _ => Nothing
-        | RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or Inc _ or Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ => Nothing
-        | ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ => Nothing
+        | RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or Inc _ or Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ => Nothing
+        | BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ or CellMade or OnCell _ _ or OwnHolder _ or OnNotes _ => Nothing
 
 -- The numbers of an element of fewer bytes than a word; one of eight bytes may be past the words.
 fn :: element extent MElem => Maybe Extent
@@ -149,8 +148,7 @@ fn :: ends worked ScalarOp Extent Extent => Maybe Extent
         | SSub => in words ((ext_low x) - (ext_high y)) ((ext_high x) - (ext_low y))
         | SMul => products between x y
         | SAnd => Some (bits both x y)
-        | SOr => Some (bits either x y)
-        | SXor => Some (bits either x y)
+        | SOr or SXor => Some (bits either x y)
         | SDiv and is fixed y and (ext_low y) != 0 => corners [(ext_low x) / (ext_low y), (ext_high x) / (ext_low y)]
         | SRem and is fixed y and (ext_low y) != 0 => Some (rest extent x (size without sign (ext_low y)))
         | SShl and is shift y => products between x (Extent (word bit (ext_low y)) (word bit (ext_low y)))

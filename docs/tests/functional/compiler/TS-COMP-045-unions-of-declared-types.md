@@ -5,6 +5,8 @@ level: functional
 covers: [FR-COMP-045]
 status: automated
 automated_in:
+  - tests/cases/adts/a_value_that_may_be_absent_changed_in_a_round_and_in_lines_is_read_only_where_it_is_there.ridgun
+  - tests/cases/adts/a_value_that_may_be_absent_is_read_only_where_it_is_there.ridgun
   - tests/cases/adts/
   - tests/cases/mutfields/ (the two cases of unions)
   - tests/cases/agents/receive_from_timeout_gives_a_result_of_reply_err.ridgun

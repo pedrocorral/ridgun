@@ -23,22 +23,21 @@ import front.check.matrix
 import middle.lower.mir
 import middle.lower.mprogram
 import middle.opt.handling
+import middle.opt.backward
 
 -- What one function is read with: its facts, its nodes in the graph of the parameters, the first node of every
--- function, the nodes an operation changes, and what the code of each join around reads, and holds.
+-- function, and the nodes an operation changes.
 type CopyEnv =
   cye_name: MName
   cye_facts: VarFacts
   cye_nodes: Nodes
   cye_firsts: KeyMap Int [(MName, Int)]
   cye_changed: KeyMap Int ()
-  cye_joins: KeyMap Label Ahead
-  cye_held: KeyMap Label Ahead
 
--- Of the code from a point on: what it reads; the values something in it holds, to read them or to let them go;
--- the values it changes and does not read again, each with what is held after its change: those of the next operation,
--- whose holders are made just before it, and all of them, for a part read with a holder of its own; and those copied.
-type CopiesBelow = cyb_reads: Ahead, cyb_holds: Ahead, cyb_next: KeyMap MPlace Ahead, cyb_changes: KeyMap MPlace Ahead, cyb_copied: [MPlace]
+-- Of the code from a point on: the values it changes and does not read again, each with what is held after its change: those of the next operation,
+-- whose holders are made just before it, and all of them, for a part read with a holder of its own; and those copied. What the code reads, and the
+-- values something in it holds, to read them or to let them go, is what is alive at the point (middle/opt/backward).
+type CopiesBelow = cyb_next: KeyMap MPlace AliveAt, cyb_changes: KeyMap MPlace AliveAt, cyb_copied: [MPlace]
 
 -- Each value copied where it is changed and not read again, with the function that changes it.
 fn :: copied unread MProgram => [(MName, MPlace)]
@@ -76,16 +75,9 @@ fn :: atom grows VarFacts MAtom => Bool
 -- again; a parameter of a function or of a join, as the graph says of it.
 fn :: changing spot (MAtom, Position) => [(MAtom, Position)]
       changing spot (a, pos) =  pos ->
-        | EntryTakes => [(a, EntryTakes)]
-        | LentFirst => [(a, EntryTakes)]
-        | ByMode _ _ => [(a, pos)]
-        | ToJoin _ _ => [(a, pos)]
-        | Kept => []
-        | RuntimeKeeps => []
-        | GivesRest => []
-        | AskedAlone => []
-        | WrittenIn => []
-        | OnlyRead => []
+        | EntryTakes or LentFirst => [(a, EntryTakes)]
+        | ByMode _ _ or ToJoin _ _ => [(a, pos)]
+        | Kept or RuntimeKeeps or GivesRest or AskedAlone or WrittenIn or PassedOn or OnlyRead => []
 
 -- One function: its copies, and the graph past its nodes, whose numbers follow those of the functions before.
 fn :: copies within Started (KeyMap Int ()) (ModeFlow, [(MName, MPlace)]) FnNodes => ModeFlow [(MName, MPlace)]
@@ -93,31 +85,40 @@ fn :: copies within Started (KeyMap Int ()) (ModeFlow, [(MName, MPlace)]) FnNode
         f = fnn_code fnn
         vf = var facts f
         nd, next = nodes begun fl fnn vf
-        env = CopyEnv (mfn_name f) vf nd (st_firsts begun) changed MapEmpty MapEmpty
+        env = CopyEnv (mfn_name f) vf nd (st_firsts begun) changed
         here = cyb_copied (copies below env (mfn_body f))
         (next, here fold (acc v => [(mfn_name f, v)] :: acc) found)
 
--- A body from its first statement, read from its end.
+-- A body, read from its end.
 fn :: copies below CopyEnv MBody => CopiesBelow
       copies below env b =
-        lets, last = let run b []
-        (list reverse lets) fold (acc l => copies above env acc l) (copies ending env last)
+        reads = (l => (reads named env l) :: (holds with env (rhs atoms (rl_rhs l))))
+        ended = (x => (ends named env x) :: (holds with env (site atoms x)))
+        made = (_ l below round => copies above env below l round)
+        ending = (_ x round => copies told env (CopiesBelow MapEmpty MapEmpty []) (end positions x) round)
+        joined = (_ jb _ => CopiesBelow MapEmpty MapEmpty ((cyb_copied (jnb_code jb)) :: (cyb_copied (jnb_rest jb))))
+        chosen = (_ _ ways _ => CopiesBelow MapEmpty MapEmpty (ways fold (acc w => (cyb_copied (wyb_made w)) :: acc) []))
+        first of pair (read backward (BackwardPass (told nothing) (asked nothing) reads ended made ending joined chosen (no words)) () b)
 
 -- Above one statement. A holder made for a value the next operation changes is the second one; one made for an operation
 -- before that is kept by it, and the change has to copy. A part has a second holder while the value it is read from is
 -- held (`still held`): that value let go before the change, the part has the one made for it.
-fn :: copies above CopyEnv CopiesBelow RunLet => CopiesBelow
-      copies above env below l =
-        near = below with cyb_holds = holds with env (ahead without (cyb_holds below) (rl_place l)) (rhs atoms (rl_rhs l))
-        (rl_rhs l) ->
-          | Inc (Var v) => near with cyb_copied = (copy standing (cyb_next below) v (h => still held env h (source of (cye_facts env) v))) :: (cyb_copied below)
-          | Inc _ => near
-          | Dec _ a => let go before near a
-          | Unpack _ a _ _ _ => let go before near a
-          | PartOf sh j MayChange (Var r) =>
-            second = copy standing (cyb_changes below) (rl_place l) (h => still held env h (Some r))
-            copies reading env (near with cyb_copied = second :: (cyb_copied below)) l
-          | otherwise => copies reading env near l
+fn :: copies above CopyEnv CopiesBelow RunLet AliveRound => CopiesBelow
+      copies above env below l round =  (rl_rhs l) ->
+        | Inc (Var v) => below with cyb_copied = (copy standing (cyb_next below) v (h => still held h (source of (cye_facts env) v))) :: (cyb_copied below)
+        | Inc _ => below
+        | Dec _ a or Unpack _ a _ _ _ => let go before below a
+        | PartOf _ _ MayChange (Var r) =>
+          second = copy standing (cyb_changes below) (rl_place l) (h => still held h (Some r))
+          copies told env (below with cyb_copied = second :: (cyb_copied below)) (rhs positions (rl_rhs l)) round
+        | otherwise => copies told env below (rhs positions (rl_rhs l)) round
+
+-- What a statement reads: a part of a value by the name of the part, and nothing where a holder is given or let go.
+fn :: reads named CopyEnv RunLet => [AliveName]
+      reads named env l =  (rl_rhs l) ->
+        | Inc _ or Dec _ _ or Unpack _ _ _ _ _ => []
+        | PartOf sh j _ (Var r) => [ReadOf (part place r sh j)]
+        | otherwise => reads with env (rhs atoms (rl_rhs l))
 
 -- A holder of a value let go before the next operation changes it: one made above this point is the one let go.
 fn :: let go before CopiesBelow MAtom => CopiesBelow
@@ -125,51 +126,41 @@ fn :: let go before CopiesBelow MAtom => CopiesBelow
       let go before below _ =  below
 
 -- Whether what a value is read from is held; one read from none is held by its own name, which the holder made leaves.
-fn :: still held CopyEnv Ahead (Maybe MPlace) => Bool
-      still held env h (Some r) =  ahead has (cye_held env) h r
-      still held _ _ Nothing =  True
+fn :: still held AliveAt (Maybe MPlace) => Bool
+      still held h (Some r) =  held has h r
+      still held _ Nothing =  True
 
 -- The value at v when one of these changes is of it, and a second holder stands there by what is held after it.
-fn :: copy standing (KeyMap MPlace Ahead) MPlace (Ahead => Bool) => [MPlace]
+fn :: copy standing (KeyMap MPlace AliveAt) MPlace (AliveAt => Bool) => [MPlace]
       copy standing changes v stands =  (found at place changes v) ->
         | Some held and stands held => [v]
         | otherwise => []
 
--- A statement that reads: its operands are read before it, and what it changes is asked of what is read after it.
-fn :: copies reading CopyEnv CopiesBelow RunLet => CopiesBelow
-      copies reading env below l =
-        after = ahead without (cyb_reads below) (rl_place l)
-        spots = rhs positions (rl_rhs l)
-        reads = (rl_rhs l) ->
-          | PartOf sh j _ (Var r) => ahead reading (cye_joins env) after [Var (part place r sh j)]
-          | otherwise => reads with env after (rhs atoms (rl_rhs l))
-        copies told env (below with cyb_reads = after) spots reads
-
--- Where an operation is given `spots`, by what is read after it (in `below`) and before it (`reads`).
-fn :: copies told CopyEnv CopiesBelow [(MAtom, Position)] Ahead => CopiesBelow
-      copies told env below spots reads =
-        around = read around (cye_joins env) (cyb_reads below) (spots map (ap => atoms meant (cye_facts env) (position atom ap)))
-        unread = flat ((zipped spots around) map (sa => changed unread env sa))
+-- Where an operation is given `spots`, by what is read after it and what is held before it.
+fn :: copies told CopyEnv CopiesBelow [(MAtom, Position)] AliveRound => CopiesBelow
+      copies told env below spots round =
+        rows = spots map (ap => atoms meant (cye_facts env) (position atom ap))
+        around = read beside (alr_after round) rows
+        unread = flat ((zipped spots rows) map (sa => changed unread env around sa))
         lent = unread filter (vs => second of pair vs)
         near = unread filter (vs => not (second of pair vs))
         copied = (lent map (vs => first of pair vs)) :: (cyb_copied below)
-        next = changes put MapEmpty near (cyb_holds below)
-        below with cyb_reads = reads, cyb_next = next, cyb_changes = changes put (cyb_changes below) near (cyb_holds below), cyb_copied = copied
+        CopiesBelow (changes put MapEmpty near (alr_before round)) (changes put (cyb_changes below) near (alr_before round)) copied
 
 -- Values changed by an operation, each with what is held after it, put among the changes.
-fn :: changes put (KeyMap MPlace Ahead) [(MPlace, Bool)] Ahead => KeyMap MPlace Ahead
+fn :: changes put (KeyMap MPlace AliveAt) [(MPlace, Bool)] AliveAt => KeyMap MPlace AliveAt
       changes put changes near held =  near fold (acc vs => put at place acc (first of pair vs) held) changes
 
 -- The value at a place of an operation that changes it, when what is read around it, at the other places of the
 -- operation and after it, is not it; and whether the place copies it itself, since the call lends it. A parameter of a join is lent only when no
 -- way to the join has a holder to give it: a text the program has written, or a value something else keeps. An operation that changes it has to copy it.
-fn :: changed unread CopyEnv ((MAtom, Position), (Ahead, Ahead)) => [(MPlace, Bool)]
-      changed unread env ((Var v, pos), (left, right)) =
+fn :: changed unread CopyEnv ReadBeside ((MAtom, Position), [MAtom]) => [(MPlace, Bool)]
+      changed unread env around ((Var v, pos), own) =
         | not ((may grow (cye_facts env) v) and (is changed env pos)) => []
         | is lent there pos and (param of place (cye_facts env) v) == JoinParam => []
-        | (read again env left v) or (read again env right v) => []
+        | read again env around own v => []
         | otherwise => [(v, is lent there pos)]
-      changed unread _ _ =  []
+      changed unread _ _ _ =  []
 
 -- A value whose copy is of the size of it: a block on the heap that the program has not written. An `Int` is a word or
 -- a block of one size, whatever is made of it.
@@ -179,55 +170,42 @@ fn :: may grow VarFacts MPlace => Bool
 -- Whether a place changes what it is given: an entry does; a parameter does when an operation below it does.
 fn :: is changed CopyEnv Position => Bool
       is changed env pos =  pos ->
-        | EntryTakes => True
-        | LentFirst => True
+        | EntryTakes or LentFirst => True
         | ByMode m j => (first node (cye_firsts env) m) ->
           | Some n => key map has (cye_changed env) (n + j)
           | Nothing => False
         | ToJoin l j => (wanted node (cye_nodes env) (join param (cye_facts env) l j)) ->
           | Some n => key map has (cye_changed env) n
           | Nothing => False
-        | Kept => False
-        | RuntimeKeeps => False
-        | GivesRest => False
-        | AskedAlone => False
-        | WrittenIn => False
-        | OnlyRead => False
+        | Kept or RuntimeKeeps or GivesRest or AskedAlone or WrittenIn or PassedOn or OnlyRead => False
 
 -- Whether a place is given its value lent, so that what changes it copies it.
 fn :: is lent there Position => Bool
       is lent there pos =  pos ->
         | LentFirst => True
         | ByMode m j => list contains (lent params m) j
-        | EntryTakes => False
-        | ToJoin _ _ => False
-        | Kept => False
-        | RuntimeKeeps => False
-        | GivesRest => False
-        | AskedAlone => False
-        | WrittenIn => False
-        | OnlyRead => False
+        | EntryTakes or ToJoin _ _ or Kept or RuntimeKeeps or GivesRest or AskedAlone or WrittenIn or PassedOn or OnlyRead => False
 
--- Whether the code after reads the value at v again: by its name, as the same part read once more, or with a value
+-- Whether what is read beside a place that reads `own` reads the value at v again: by its name, as the same part read once more, or with a value
 -- it lies in read whole. A parameter its name says is lent is read again by the caller.
-fn :: read again CopyEnv Ahead MPlace => Bool
-      read again env after v =
+fn :: read again CopyEnv ReadBeside [MAtom] MPlace => Bool
+      read again env around own v =
         vf = cye_facts env
-        | ahead has (cye_joins env) after v => True
+        | is beside around own v => True
         | otherwise => (part block of vf v, source of vf v) ->
-          | (Some (BlockPart r sh j), _) => (ahead has (cye_joins env) after (part place r sh j)) or (read again env after r)
-          | (Nothing, Some r) => read again env after r
+          | (Some (BlockPart r sh j), _) => (is beside around own (part place r sh j)) or (read again env around own r)
+          | (Nothing, Some r) => read again env around own r
           | (Nothing, Nothing) => (param number vf v) ->
             | Some i => list contains (lent params (cye_name env)) i
             | Nothing => False
 
--- What is read before atoms are: each value; and a value read from another is that one, or one part of it.
-fn :: reads with CopyEnv Ahead [MAtom] => Ahead
-      reads with env after xs =  ahead reading (cye_joins env) after (flat (xs map (a => atoms meant (cye_facts env) a)))
+-- What is read where atoms are: each value; and a value read from another is that one, or one part of it.
+fn :: reads with CopyEnv [MAtom] => [AliveName]
+      reads with env xs =  atoms read (flat (xs map (a => atoms meant (cye_facts env) a)))
 
--- What is held before atoms are given or let go: each value, and all it is read from.
-fn :: holds with CopyEnv Ahead [MAtom] => Ahead
-      holds with env after xs =  (((places members (uses of (cye_facts env) (places none) xs)) map (q => Var q)) -> ahead reading (cye_held env) after _)
+-- What is held where atoms are given or let go: each value, and all it is read from.
+fn :: holds with CopyEnv [MAtom] => [AliveName]
+      holds with env xs =  (places members (uses of (cye_facts env) (places none) xs)) map (q => HeldOf q)
 
 -- The names the read of an atom counts under: its own, and the part or the whole value it was read from.
 fn :: atoms meant VarFacts MAtom => [MAtom]
@@ -247,58 +225,14 @@ fn :: part place MPlace PartShape Int => MPlace
         | InTensor => OfPart r (HeadRank 0) j
         | EveryItem => OfPart r HeadCons j
 
--- From the end of a run: what each way out of it reads and copies. A constructor or a truth asked of a value is
--- no read of what it holds.
-fn :: copies ending CopyEnv MBody => CopiesBelow
-      copies ending env b =  b ->
-        | Join l ps code rest =>
-          inside = copies below env code
-          within = without places (cyb_reads inside) ps
-          keeps = without places (cyb_holds inside) ps
-          after = copies below (env with cye_joins = put at label (cye_joins env) l within, cye_held = put at label (cye_held env) l keeps) rest
-          asked = ahead past (cye_joins env) (cyb_reads after) l within
-          kept = ahead past (cye_held env) (cyb_holds after) l keeps
-          CopiesBelow asked kept MapEmpty MapEmpty ((cyb_copied inside) :: (cyb_copied after))
-        | Switch a cases other =>
-          arms = ((cases map (c => mcase_body c)) :: (maybe list other)) map (x => copies below env x)
-          asked = (list any cases (c => asks whole (mcase_test c))) ->
-            | True => reads with env (ahead none) [a]
-            | False => ahead none
-          arms fold (acc g => copies beside env acc g) (CopiesBelow asked (holds with env (ahead none) [a]) MapEmpty MapEmpty [])
-        | Jump l _ => copies leaving env b (jump ahead (cye_joins env) l) (jump ahead (cye_held env) l)
-        | Ret _ => copies leaving env b (ahead none) (ahead none)
-        | TailCall _ => copies leaving env b (ahead none) (ahead none)
-        | Stop _ => CopiesBelow (ahead none) (ahead none) MapEmpty MapEmpty []
-        | Let _ _ _ _ => copies below env b
-
--- Before the parameters of a join are bound.
-fn :: without places Ahead [(MPlace, MType)] => Ahead
-      without places a ps =  ps fold (acc pt => ahead without acc (place of held pt)) a
-
--- Two ways out of a choice: a change in one is met in it.
-fn :: copies beside CopyEnv CopiesBelow CopiesBelow => CopiesBelow
-      copies beside env a b =
-        reads = ahead joined (cye_joins env) (cyb_reads a) (cyb_reads b)
-        holds = ahead joined (cye_held env) (cyb_holds a) (cyb_holds b)
-        CopiesBelow reads holds MapEmpty MapEmpty ((cyb_copied b) :: (cyb_copied a))
-
--- A way out of the body: what it gives, by what is read and held past it.
-fn :: copies leaving CopyEnv MBody Ahead Ahead => CopiesBelow
-      copies leaving env b after held =
-        atoms = site atoms b
-        reads = reads with env after atoms
-        below = CopiesBelow after (holds with env held atoms) MapEmpty MapEmpty []
-        copies told env below (end positions b) reads
+-- What the end of a path reads, or a choice. A constructor or a truth asked of a value is no read of what it holds.
+fn :: ends named CopyEnv MBody => [AliveName]
+      ends named env b =  b ->
+        | Switch _ cases _ and not (list any cases (c => asks whole (mcase_test c))) => []
+        | otherwise => reads with env (site atoms b)
 
 -- Whether a test reads what the value holds: a constructor and a truth are told by the word alone.
 fn :: asks whole MTest => Bool
       asks whole t =  t ->
-        | OnCtor _ _ _ => False
-        | OnBool _ => False
-        | OnInt _ => True
-        | OnReal _ => True
-        | OnText _ => True
-        | OnGlyph _ => True
-        | OnEmpty _ => True
-        | OnRank _ => True
-        | OnMember _ => True
+        | OnCtor _ _ _ or OnBool _ => False
+        | OnInt _ or OnReal _ or OnText _ or OnGlyph _ or OnEmpty _ or OnRank _ or OnMember _ => True

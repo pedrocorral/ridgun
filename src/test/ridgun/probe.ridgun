@@ -49,9 +49,10 @@ fn :: program from String => Program
         rl = value (rows of files (value loaded))
         r = rln_rows rl
         sc = scopes of (bare files (value loaded)) r
-        ns = value (signatures of rl (value sc))
-        sd = nsg_signed ns
-        Program r (rln_lines rl) (value sc) (nsg_names ns) (signed_rows sd) (signed_places sd) (signed_ctors sd) text
+        rs = value (signatures of rl (value sc))
+        jl = rsg_lined rs
+        sd = nsg_signed (rsg_names rs)
+        Program (rln_rows jl) (rln_lines jl) (value sc) (nsg_names (rsg_names rs)) (signed_rows sd) (signed_places sd) (signed_ctors sd) text
 
 fn :: program decl Rows Int => Maybe Decl
       program decl r k =
@@ -100,6 +101,6 @@ fn :: body of [SItem] => Maybe SExpr
       body of ((SItem _ (SSignature _ sl _ nested)):rest) =  (body of nested) ->
         | Some e => Some e
         | Nothing => body of rest
-      body of ((SItem _ (SClause (SExpr _ (SRow ((SExpr _ (SWord "main")):[]))) e)):_) =  Some e
-      body of ((SItem _ (SClause (SExpr _ (SWord "main")) e)):_) =  Some e
+      body of ((SItem _ (SClause (SExpr _ (SRow ((SExpr _ (SWord "main" _)):[]))) e)):_) =  Some e
+      body of ((SItem _ (SClause (SExpr _ (SWord "main" _)) e)):_) =  Some e
       body of (_:rest) =  body of rest

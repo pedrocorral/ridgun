@@ -2,9 +2,9 @@
 -- files, from the rows of the built-ins (ADR-0033: the registry is the rows of the table loaded
 -- first). Each declaration makes one row; each constructor and field of a type makes one with its
 -- owner; each `module ::` line, and the module a file is without one, makes one. Two declarations of
--- one type in one module are a diagnostic at the second, naming the first (ADR-0031 rule 6); a second
--- `fn ::` or `op ::` of one template in one module joins the first (FR-COMP-005 point 3), and so does
--- a clause written at the level of the file after it. No body is read.
+-- one type in one module are a diagnostic at the second, naming the first (ADR-0031 rule 6). A `fn ::` or
+-- `op ::` is a row each time it is written: which of them are one function is known where their types are
+-- read (stage 3d, `functions joined`). A clause written at the level of the file joins the signature before it. No body is read.
 module :: declare
 
 import common.id
@@ -43,13 +43,7 @@ type Written = WrittenFn
 fn :: written builtin Written => Maybe Builtin
       written builtin w =  w ->
         | WrittenRow b => Some b
-        | WrittenFn => Nothing
-        | WrittenType _ _ _ => Nothing
-        | WrittenParts _ => Nothing
-        | WrittenRecord _ => Nothing
-        | WrittenMember _ _ => Nothing
-        | WrittenField _ => Nothing
-        | WrittenModule => Nothing
+        | WrittenFn or WrittenType _ _ _ or WrittenParts _ or WrittenRecord _ or WrittenMember _ _ or WrittenField _ or WrittenModule => Nothing
         | WrittenAlias _ => Nothing
 
 -- The name of the row a declaration is of, when it is of one.
@@ -65,12 +59,8 @@ fn :: source function Rows Sym => Bool
         | Some d => (decl_kind d) ->
           | IsFn => (decl_body d) ->
             | BodySource => True
-            | BodyRow _ => False
-            | BodyMap _ _ => False
-          | IsCtor => False
-          | IsType => False
-          | IsField => False
-          | IsModule => False
+            | BodyRow _ or BodyMap _ _ => False
+          | IsCtor or IsType or IsField or IsModule => False
         | Nothing => True
 
 fn :: decl attrs Rows Sym => Attrs
@@ -157,6 +147,11 @@ type Rows =
   rows_unnamed: KeyMap Int String
   rows_library: [Sym]
   rows_ways: KeyMap String ()
+  rows_copies: KeyMap Int CopyOf
+
+-- What a row of a copy is of (05, copies by type): the function, the types its variables are there, by their numbers, and the function that
+-- asked the copy first, which may be a copy too, with the place of the call.
+type CopyOf = cpo_fn: Sym, cpo_types: KeyMap Int Type, cpo_by: Sym, cpo_at: Span
 
 -- The rows, and the lines each function is written by, by the number of its row: its signatures with their clauses and the clauses at
 -- the level of the file, the last written first. The lines are parts of the trees of the files, read up to stage 4, and the rows are read
@@ -188,20 +183,14 @@ fn :: line owned Rows (KeyMap Int [SItem]) SItem => RowsLined
 -- The function an item just put in the rows is a line of: the one in hand, for a signature and for a clause; none for one that joined none.
 fn :: line owner Rows SItem => Maybe Sym
       line owner r it =  (item_is it) ->
-        | SSignature _ _ _ _ => signature in hand r
-        | SClause _ _ => signature in hand r
-        | STypeDecl _ _ _ _ => Nothing
-        | SImport _ _ => Nothing
-        | SExport _ => Nothing
-        | SModule _ => Nothing
-        | SItemError _ => Nothing
+        | SSignature _ _ _ _ or SClause _ _ => signature in hand r
+        | STypeDecl _ _ _ _ or SImport _ _ or SExport _ or SModule _ or SItemError _ => Nothing
 
 -- The signature that the clauses after it join.
 fn :: signature in hand Rows => Maybe Sym
       signature in hand r =  (rows_last r) ->
         | LastSig s => Some s
-        | LastNone => Nothing
-        | LastBroken => Nothing
+        | LastNone or LastBroken => Nothing
 
 fn :: bundle noted Rows Loaded => Rows
       bundle noted r l =  (loaded_unnamed l) ->
@@ -236,7 +225,7 @@ fn :: empty rows => Rows
       empty rows =
         whole = Section (compiler file) (Sym 0) False [] [] 0 SeenByLibrary
         marks = places put (mark spellings) 0 MapEmpty
-        Rows MapEmpty 0 MapEmpty MapEmpty (Sym 0) LastNone marks (key map put MapEmpty 0 whole) 0 0 MapEmpty [] MapEmpty
+        Rows MapEmpty 0 MapEmpty MapEmpty (Sym 0) LastNone marks (key map put MapEmpty 0 whole) 0 0 MapEmpty [] MapEmpty MapEmpty
 
 -- ── Sections ──────────────────────────────────────────────────
 
@@ -276,6 +265,22 @@ fn :: section with Rows (Section => Section) => Out Diag Rows
 fn :: add decl Rows Decl => Rows
       add decl r d =  r with rows_decls = key map put (rows_decls r) (rows_next r) d, rows_next = (rows_next r) + 1
 
+-- The table with the row of a copy, that of its function again.
+fn :: copy row Rows CopyOf => Rows
+      copy row r c =  (decl at r (cpo_fn c)) ->
+        | Some d => (add decl r d) with rows_copies = key map put (rows_copies r) (rows_next r) c
+        | Nothing => r
+
+-- The copy a symbol is, that of the function that asked it, and so on, up to a function that is none.
+fn :: copies above Rows Sym => [CopyOf]
+      copies above r s =  (key map find (rows_copies r) (sym number s)) ->
+        | Some c => [c] :: (copies above r (cpo_by c))
+        | Nothing => []
+
+-- The table without a row: its number stays unused, so every other row keeps its own.
+fn :: decl gone Rows Sym => Rows
+      decl gone r (Sym n) =  r with rows_decls = key map without (rows_decls r) n
+
 fn :: decl at Rows Sym => Maybe Decl
       decl at r (Sym n) =  key map find (rows_decls r) n
 
@@ -308,8 +313,7 @@ fn :: mapping of Rows Sym => Maybe Mapping
       mapping of r s =  (decl at r s) ->
         | Some d => (decl_body d) ->
           | BodyMap _ mp => Some mp
-          | BodySource => Nothing
-          | BodyRow _ => Nothing
+          | BodySource or BodyRow _ => Nothing
         | Nothing => Nothing
 
 -- Every symbol that maps a tensor, with its `Mapping`.
@@ -319,16 +323,14 @@ fn :: mappings of Rows => KeyMap Int Mapping
 fn :: mapping put (KeyMap Int Mapping) (Int, Decl) => KeyMap Int Mapping
       mapping put acc (k, d) =  (decl_body d) ->
         | BodyMap _ mp => key map put acc k mp
-        | BodySource => acc
-        | BodyRow _ => acc
+        | BodySource or BodyRow _ => acc
 
 -- The registry row a symbol is carried out as, when it is one.
 fn :: row of decl Rows Sym => Maybe Int
       row of decl r s =  (decl at r s) ->
         | Some d => (decl_body d) ->
           | BodyRow k => Some k
-          | BodyMap _ _ => Nothing
-          | BodySource => Nothing
+          | BodyMap _ _ or BodySource => Nothing
         | Nothing => Nothing
 
 fn :: replace decl Rows Sym Decl => Rows
@@ -337,7 +339,7 @@ fn :: replace decl Rows Sym Decl => Rows
 -- What a key is of: a function, a type, a row the compiler alone calls. The keys of modules are apart, each by its line (`module key`, files).
 type KeyOf = KeyFn | KeyType | KeyForm
 
--- The key of a declaration that a second one of its kind, module and template would meet.
+-- The key of a declaration that a second one of its kind, module and template would meet; of a function, that of the first of its words.
 fn :: declared key KeyOf Sym [Slot] => String
       declared key what (Sym m) words =  (key mark what) + "{m} " + (slots as text words)
 
@@ -349,6 +351,12 @@ fn :: key mark KeyOf => String
 -- The declaration of a kind that a module has of a template.
 fn :: decl worded Rows KeyOf Sym [Slot] => Maybe Sym
       decl worded r what m words =  decl keyed r (declared key what m words)
+
+-- The `main` of the file the build starts at, when it has one.
+fn :: main of Rows => Maybe Sym
+      main of r =  (decl keyed r (module key ModRoot)) ->
+        | Some m => decl worded r KeyFn m [Word "main"]
+        | Nothing => Nothing
 
 -- The row a form of the language is built of (common/builtins, `FormRow`).
 fn :: form declared Rows FormRow => Maybe Sym
@@ -379,7 +387,7 @@ fn :: library found Rows [Slot] (Maybe Sym) Sym => Maybe Sym
 
 -- The modules of the runtime library: those it keeps for itself, then the prelude, which every program sees.
 fn :: library modules Rows => [Sym]
-      library modules r =  (decl keyed r (module key (ModNamed prelude module))) ->
+      library modules r =  (decl keyed r (module key ModPrelude)) ->
         | Some p => (rows_library r) :: [p]
         | Nothing => rows_library r
 
@@ -397,7 +405,7 @@ fn :: start file Rows Loaded SFile => Rows
 
 fn :: file module of Rows File String [String] => RModLine
       file module of r f path words =
-        | f == compiler file => ModNamed prelude module
+        | f == compiler file => ModPrelude
         | f == entry file => ModRoot
         | otherwise => first module of r path words
 
@@ -413,12 +421,8 @@ fn :: lined start [SItem] => [String]
       lined start [] =  []
       lined start (it:rest) =  (item_is it) ->
         | SModule words => words
-        | SImport _ _ => lined start rest
-        | SExport _ => lined start rest
-        | SSignature _ _ _ _ => []
-        | SClause _ _ => []
-        | STypeDecl _ _ _ _ => []
-        | SItemError _ => []
+        | SImport _ _ or SExport _ => lined start rest
+        | SSignature _ _ _ _ or SClause _ _ or STypeDecl _ _ _ _ or SItemError _ => []
 
 -- The first module of a stem no file has taken: two files of one stem are two modules (A45).
 fn :: free stem Rows String Int => RModLine
@@ -459,6 +463,7 @@ fn :: ways put (KeyMap String ()) [String] => KeyMap String ()
 -- root is `main`.
 fn :: module words RModLine [String] => [Slot]
       module words ModRoot _ =  [Word "main"]
+      module words ModPrelude _ =  [Word prelude module]
       module words (ModNamed n) [] =  [Word n]
       module words (ModNamed _) ws =  slots of words ws []
       module words (ModLibrary _) ws =  slots of words ws []
@@ -471,8 +476,8 @@ fn :: slots of words [String] [Slot] => [Slot]
 
 -- ── Functions ─────────────────────────────────────────────────
 
--- A signature: a new row, or the row of its template in this module, which it joins (FR-COMP-005
--- point 3; whether the clauses may be joined is told where their patterns are read, stage 4). One that is refused is in hand for no line after it.
+-- A signature: a row of its own, always. Whether it is of a function declared before is known where its types are read (stage 3d,
+-- `functions joined`; FR-COMP-005 point 3). One that is refused is in hand for no line after it.
 fn :: signature Rows SItem SigKind [SSlot] [SItem] => Out Diag Rows
       signature r sig kind slots nested =
         (slots template (rows_marks r) slots []) ->
@@ -480,31 +485,31 @@ fn :: signature Rows SItem SigKind [SSlot] [SItem] => Out Diag Rows
             alone = "a template that holds a sign is that sign alone between its operands (`op :: Vec + Vec`): "
             why = "a sign is never a word of a name, so a template of a sign and words declares nothing (ASSUMPTIONS A116)"
             faults [(error at ErrSyntax (item_at sig) "" (alone + why))] (r with rows_last = LastBroken)
-          | Some words => signature row r sig kind nested words (declared key KeyFn (rows_module r) words)
+          | Some words => plain (signature row r sig kind nested words)
           | Nothing => faults [(ice "declare" (item_at sig) "a mark of a signature has no spelling in the table of marks")] (r with rows_last = LastBroken)
 
 fn :: marks among (Int, Int) => Bool
       marks among (k, tally) =  k > 0 and tally > 1
 
-fn :: signature row Rows SItem SigKind [SItem] [Slot] String => Out Diag Rows
-      signature row r sig kind nested words key =  (decl keyed r key) ->
-        | Some s => join signature r s sig nested
-        | Nothing =>
-          s = Sym (rows_next r)
-          row = Decl IsFn words (rows_module r) OwnerNone BodySource (kind attrs kind nested) (item_at sig) WrittenFn (rows_section r)
-          made = add decl (keep key r key) row
-          plain (made with rows_last = LastSig s)
+fn :: signature row Rows SItem SigKind [SItem] [Slot] => Rows
+      signature row r sig kind nested words =
+        row = Decl IsFn words (rows_module r) OwnerNone BodySource (kind attrs kind nested) (item_at sig) WrittenFn (rows_section r)
+        key = declared key KeyFn (rows_module r) words
+        made = add decl (first worded r key) row
+        made with rows_last = LastSig (Sym (rows_next r))
 
-fn :: join signature Rows Sym SItem [SItem] => Out Diag Rows
-      join signature r s sig nested =  (decl at r s) ->
-        | Some d => ((replace decl r s (d with decl_attrs = attrs joined (decl_attrs d) nested)) with rows_last = LastSig s) -> plain _
-        | Nothing => faults [(ice "declare" (item_at sig) "the key of a function names no row")] r
+-- The table with the row about to be put found by its words, unless one of its module has them already: the compiler finds by them the functions
+-- it calls itself (`library fn`, `main of`), and they tell nobody which declarations are one function.
+fn :: first worded Rows String => Rows
+      first worded r key =  (decl keyed r key) ->
+        | Some _ => r
+        | Nothing => keep key r key
 
--- A clause at the level of the file joins the signature before it.
+-- A clause at the level of the file joins the signature before it, as one written under it does: of an `arch` function it may name a processor.
 fn :: join clause Rows SItem => Out Diag Rows
       join clause r clause =  (rows_last r) ->
         | LastSig s => (decl at r s) ->
-          | Some _ => plain r
+          | Some d => replace decl r s (clauses joined d [clause]) -> plain _
           | Nothing => faults [(ice "declare" (item_at clause) "the signature in hand names no row")] r
         | LastBroken => plain r
         | LastNone => faults [(error at ErrSyntax (item_at clause) "" "a clause stands before any signature: write `fn :: …` above it (04 stage 3b point 3)")] r
@@ -521,16 +526,15 @@ fn :: kind attrs SigKind [SItem] => Attrs
 fn :: row attrs Builtin => Attrs
       row attrs b =  (bi_template b) ->
         | NameThen _ => no attrs
-        | Pieces _ => (no attrs) with attr_op = True
-        | Unnamed _ => (no attrs) with attr_op = True
-        | OperatorRow _ _ => (no attrs) with attr_op = True
+        | Pieces _ or Unnamed _ or OperatorRow _ _ => (no attrs) with attr_op = True
 
--- The facts of a function with the clauses of a signature written again for it: a processor is named
+-- A function with the clauses of a signature written again for it: a processor is named
 -- by a clause of an `arch` function alone; in any other, `on` is a word of its template.
-fn :: attrs joined Attrs [SItem] => Attrs
-      attrs joined a nested =
-        | attr_arch a => a with attr_variants = (attr_variants a) :: (arch variants nested [])
-        | otherwise => a
+fn :: clauses joined Decl [SItem] => Decl
+      clauses joined d nested =
+        a = decl_attrs d
+        | attr_arch a => d with decl_attrs = (a with attr_variants = (attr_variants a) :: (arch variants nested []))
+        | otherwise => d
 
 -- The items of a clause's row that the template of its symbol reads: all of them, but the head of
 -- the variant at the end of a clause of `arch`.
@@ -554,9 +558,7 @@ fn :: type declared Rows Span [String] String [String] [SPart] => Out Diag Rows
 -- `type L = m.T`, one member written with its module and nothing more, is a local name of the type
 -- `m.T` and of its constructor (FR-COMP-012 point 2): the words of that member, when it is one.
 fn :: alias parts [SPart] => Maybe [String]
-      alias parts ((SVariant _ c []):[]) =  (word parts c) ->
-        | (_:(_:_)) => Some (word parts c)
-        | otherwise => Nothing
+      alias parts ((SVariant _ (a:(b:cs)) []):[]) =  Some ([a, b] :: cs)
       alias parts _ =  Nothing
 
 -- A local alias makes two rows of its module, a type and a constructor, each with the words of what
@@ -632,7 +634,8 @@ fn :: parts of owner Rows Owner PartKind [SPart] => Out Diag Rows
       parts of owner r owner kind parts =  parts folded along r (q p => part of owner q owner kind p)
 
 fn :: part of owner Rows Owner PartKind SPart => Out Diag Rows
-      part of owner r owner PartsOfVariants (SVariant sp c tys) =
+      part of owner r owner PartsOfVariants (SVariant sp ws tys) =
+        c = str join ws "."
         | (word class c) == VariableLetter => faults [(letter named sp c)] r
         | otherwise => plain (part row r IsCtor c owner (no attrs) sp tys)
       part of owner r owner PartsOfFields (SField sp words n _ tys) =
@@ -693,8 +696,7 @@ fn :: registry decl Rows Sym Int Builtin => Out Diag Rows
       registry decl r m k b =  (bi_template b) ->
         | NameThen ts => ((slots of words (ident words (bi_name b)) []) :: (operand holes (list len ts) [])) -> registry fn row r m k b _
         | Pieces ps => registry fn row r m k b (ps map (p => piece slot p))
-        | Unnamed _ => plain (row unnamed r m k b)
-        | OperatorRow _ _ => plain (row unnamed r m k b)
+        | Unnamed _ or OperatorRow _ _ => plain (row unnamed r m k b)
 
 fn :: form key String => String
       form key name =  declared key KeyForm (Sym 0) [Word name]
@@ -709,19 +711,7 @@ type TypeForm = FormPlain | FormShaped
 fn :: registry form String => TypeForm
       registry form w =  (decl type word w) ->
         | WTensor _ _ => FormShaped
-        | WInt => FormPlain
-        | WReal => FormPlain
-        | WChar => FormPlain
-        | WString => FormPlain
-        | WBool => FormPlain
-        | WUnit => FormPlain
-        | WList _ => FormPlain
-        | WTuple _ => FormPlain
-        | WRest _ => FormPlain
-        | WFun _ _ => FormPlain
-        | WVar _ => FormPlain
-        | WNamed _ _ => FormPlain
-        | WOneOf _ => FormPlain
+        | WInt or WReal or WChar or WString or WBool or WUnit or WList _ or WTuple _ or WRest _ or WFun _ _ or WVar _ or WNamed _ _ or WOneOf _ => FormPlain
         | WAny => FormPlain
 
 -- A type of the registry: its parameters as the registry writes them, and the spelling of its row.
@@ -802,21 +792,8 @@ fn :: registry fn row Rows Sym Int Builtin [Slot] => Out Diag Rows
 fn :: row body Int Builtin => Body
       row body k b =  (bi_carried b) ->
         | MapsTensor m => BodyMap k m
-        | ByEntry => BodyRow k
-        | OnRanges _ => BodyRow k
-        | ByWords _ => BodyRow k
-        | Folds _ => BodyRow k
-        | MakesTensor => BodyRow k
-        | ByLibrary _ => BodyRow k
-        | ToldAt => BodyRow k
-        | WaitsAsked => BodyRow k
-        | ByCopy => BodyRow k
-        | ByLanes _ => BodyRow k
-        | CountRead _ => BodyRow k
-        | InBytes _ => BodyRow k
-        | OnRegion _ => BodyRow k
-        | OnLists _ => BodyRow k
-        | PutAtPlace => BodyRow k
+        | ByEntry or OnRanges _ or ByWords _ or Folds _ or MakesTensor or ByLibrary _ or ToldAt or WaitsAsked or ByCopy or ByLanes _ or CountRead _ => BodyRow k
+        | InBytes _ or OnRegion _ or OnLists _ or PutAtPlace => BodyRow k
 
 -- A constructor or a field `k` that an `expand type` of another module adds to the opaque type `t`: refused (FR-COMP-025 point 3),
 -- so no other rule counts it among those of the type.
@@ -829,8 +806,7 @@ fn :: refused expansion Rows (Int, Int) => Bool
 fn :: opaque module Rows Sym => Maybe Sym
       opaque module r t =  (decl at r t) ->
         | Some d and attr_opaque (decl_attrs d) => Some (decl_module d)
-        | Some _ => Nothing
-        | Nothing => Nothing
+        | Some _ or Nothing => Nothing
 
 -- The constructor of each type that has the name of the type, the first of its rows, by the number of the type.
 fn :: ctors of own name Rows => KeyMap Int Sym
@@ -888,8 +864,7 @@ fn :: typed of Written => Maybe Typed
 fn :: shaped row Rows Sym => Bool
       shaped row r t =  (type of row r t) ->
         | Some (Typed _ _ FormShaped) => True
-        | Some _ => False
-        | Nothing => False
+        | Some _ or Nothing => False
 
 -- The modules every scope ends with: the built-ins of every program and the prelude; in the file of the runtime library,
 -- also the built-ins and the modules only the library may name (`RowSeen`).
@@ -900,6 +875,9 @@ fn :: builtin modules Rows RowSeen => [Sym]
 -- The type of lists: a row of the built-ins.
 fn :: list type of Rows => Maybe Sym
       list type of r =  type of word r list type word
+
+fn :: option type of Rows => Maybe Sym
+      option type of r =  type of word r option type word
 
 fn :: prim of Rows String => Maybe Type
       prim of r w =  (type of word r w) ->

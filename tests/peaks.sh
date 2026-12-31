@@ -73,5 +73,5 @@ for target in x86_64-linux x86_64-elf; do
     lines=$((lines + 1)); threaded "peaks: threads, $line on one processor ($target)" ${line} "timeout 120 taskset -c $one" || fails=$((fails + 1))
   done
 done
-echo "ended: $lines lines, $fails fail"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 [ "$fails" -eq 0 ]

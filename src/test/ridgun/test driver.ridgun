@@ -113,18 +113,18 @@ fn :: main => ()
 fn :: unit checks => ()
       unit checks =
         -- options
-        e1 = assert true ((keep_ir_at (BuildOptions (Some "k.ll") Nothing Nothing)) == (Some "k.ll")) "a kept IR names its file"
-        e2 = assert true ((keep_ir_at (BuildOptions Nothing (Some "/c") (Some "/c/execache"))) == Nothing) "without RIDGUN_KEEP_IR no IR is kept"
+        e1 = assert true ((keep_ir_at (BuildOptions (Some "k.ll") Nothing Nothing Nothing)) == (Some "k.ll")) "a kept IR names its file"
+        e2 = assert true ((keep_ir_at (BuildOptions Nothing (Some "/c") (Some "/c/execache") Nothing)) == Nothing) "without RIDGUN_KEEP_IR no IR is kept"
         e3 = assert true ((whole kept True (Some "/c")) == Nothing and (whole kept False (Some "/c")) == (Some "/c/execache") and (whole kept False Nothing) == Nothing) "a timed build is no copy from the cache of executables; a build that keeps nothing has none"
         e4 = assert true ((asked cache dir (Some "k") Nothing (Some "/c")) == Nothing and (asked cache dir Nothing (Some "1") (Some "/c")) == Nothing and (asked cache dir Nothing Nothing (Some "/c")) == (Some "/c")) "no cache with a kept IR or with RIDGUN_NO_CACHE; a timed build keeps the cache of objects"
-        e5 = assert true ((keep_ir_at (BuildOptions (Some "k") (Some "d") (Some "e"))) == (Some "k") and (cache_root (BuildOptions (Some "k") (Some "d") (Some "e"))) == (Some "d") and (exe_dir (BuildOptions (Some "k") (Some "d") (Some "e"))) == (Some "e")) "each option is read from its own place"
+        e5 = assert true ((keep_ir_at (BuildOptions (Some "k") (Some "d") (Some "e") Nothing)) == (Some "k") and (cache_root (BuildOptions (Some "k") (Some "d") (Some "e") Nothing)) == (Some "d") and (exe_dir (BuildOptions (Some "k") (Some "d") (Some "e") Nothing)) == (Some "e")) "each option is read from its own place"
         -- the cache of executables
         e6 = assert true ((caches of (Some "/x") (Some "/h")) == (Some "/x/ridgun") and (caches of Nothing (Some "/h")) == (Some "/h/.cache/ridgun") and (caches of Nothing Nothing) == Nothing and (kept in (Some "/x/ridgun") "objcache") == (Some "/x/ridgun/objcache") and (kept in Nothing "objcache") == Nothing) "the folder is under XDG_CACHE_HOME, else under HOME, else none; a build that keeps nothing has neither cache"
-        n1 = exe cache name "/c" "exe" "src" "x86_64-linux" True
-        e7 = assert true (n1 != Nothing and n1 == (exe cache name "/c" "exe" "src" "x86_64-linux" True)) "the same build has the same name"
-        e8 = assert true (n1 != (exe cache name "/c" "exe" "src" "x86_64-linux" False) and n1 != (exe cache name "/c" "exe" "src2" "x86_64-linux" True) and n1 != (exe cache name "/c" "exe2" "src" "x86_64-linux" True) and n1 != (exe cache name "/c" "exe" "src" "x86_64-elf" True)) "the tools, the source, the compiler and the target are part of the name"
-        e9 = assert true ((exe cache name "/c" "" "src" "t" True) == Nothing and (exe cache name "/c" "exe" "" "t" True) == Nothing) "no compiler bytes or no source: no cache"
-        e10 = assert true (list any (maybe list n1) (p => (str starts with p "/c/") and (str slice p ((str len p) - 18) (str len p)) == ".x86_64-linux.llvm")) "the name is in the folder and ends with the target and the tools"
+        n1 = exe cache name "/c" "exe" "src" "x86_64-linux" "9-1.9-2"
+        e7 = assert true (n1 != Nothing and n1 == (exe cache name "/c" "exe" "src" "x86_64-linux" "9-1.9-2")) "the same build has the same name"
+        e8 = assert true (n1 != (exe cache name "/c" "exe" "src" "x86_64-linux" "9-1.9-3") and n1 != (exe cache name "/c" "exe" "src2" "x86_64-linux" "9-1.9-2") and n1 != (exe cache name "/c" "exe2" "src" "x86_64-linux" "9-1.9-2") and n1 != (exe cache name "/c" "exe" "src" "x86_64-elf" "9-1.9-2")) "the tools, each by its file, the source, the compiler and the target are part of the name"
+        e9 = assert true ((exe cache name "/c" "" "src" "t" "m") == Nothing and (exe cache name "/c" "exe" "" "t" "m") == Nothing) "no compiler bytes or no source: no cache"
+        e10 = assert true (list any (maybe list n1) (p => (str starts with p "/c/") and (str slice p ((str len p) - 13) (str len p)) == ".x86_64-linux")) "the name is in the folder and ends with the target"
         e11 = assert true ((not (exe cache copy Nothing "/nowhere/x")) and (exe cache keep Nothing "x" 3) == 3 and (exe cache keep (Some "/nowhere/c") "x" 1) == 1) "nothing is copied or kept without a name, or for a failed build"
         -- the peak memory
         e12 = assert true ((timing.hwm kb "Name:\tridgunc\nVmPeak:\t  900 kB\nVmHWM:\t  1234 kB\nVmRSS:\t 1000 kB\n") == (Some 1234)) "the peak is the number of the VmHWM line, not of the lines around it"
@@ -149,12 +149,9 @@ fn :: unit checks => ()
         e32 = assert true (handed == [(StartPart, True), (FnPart 1, True)]) "each text is handed on with the name of its part, that of the start among them"
         named = l named (l => two to seven l) naming fn
         e22 = assert true ((str contains (printed l (SymNames empty rows AsNumbered) (k => "e{k}") named) "#2") == False and (str contains (printed l (SymNames empty rows AsNumbered) (k => "e{k}") named) "pool7")) "every name of L a function holds, in its operands, its addresses, its calls and its jumps, is given by the map (l named)"
-        held = [FeatureMask 1 33554432]
-        version = FnLink (VersionOf (OfSym (Sym 3)) held)
-        variant = FnLink (VariantOf (Sym 3) 1 OnX64 0)
-        processed = (l fs => has processor ops (Words [LFn l 0 0 MapEmpty MapEmpty [] Nothing [] fs []] [] Nothing))
-        e23 = assert true (processed version (Some held) and processed (LoopIn version 0) (Some held) and processed variant Nothing and processed (LoopIn variant 0) Nothing) "a variant and a version of a round, and a loop of it, are processor code: a build for x86_64-linux needs LLVM"
-        e24 = assert true ((processed (FnLink (RoundOf (OfSym (Sym 3)))) Nothing) == False and (processed (FnLink (OfSym (Sym 3))) Nothing) == False) "a round and a function that is no version are not processor code"
+        alone = encoder alone (linux x86) OnX64
+        e23 = assert true ((row of build (linux x86) []) == Some (linux x86) and (row of build (linux x86) ["llc"]) == Some alone and (row of build (alone with tg_generators = [ByLlvm]) ["opt"]) == Nothing) "the row of a build is that of its target when its tools are there, that of its encoder when one is not, and none without an encoder"
+        e24 = assert true ((tg_versions alone) == [] and (tg_processor alone) == Nothing and (takes tools (linux x86)) and not (takes tools alone) and not (takes tools wasi wasm)) "the encoder alone writes one version of a function, runs no variant and asks for no tool of LLVM"
         parsed = value (front line (disk world) "main.ridgun" "fn :: twice Int => Int\n      twice k =  k + k\n\nfn :: main => ()\n      main =  echo (twice 2)\n" False)
         left = lk_rows (line kept parsed)
         e25 = assert true ((rows_next left) == (rows_next (fl_rows parsed))) "what the back end reads of a program holds every declaration"
@@ -171,7 +168,7 @@ fn :: unit checks => ()
         loose = line of ["--strict", "build", "run", "--timings", "x", "--quiet"]
         e34 = assert true (line_words loose == ["build", "run", "x"] and list len (line_options loose) == 3 and list every ["--strict", "--timings", "--quiet"] (w => list contains (line_options loose) w)) "a line that does not run a program has its options at any place"
         e35 = assert true (line of ["run"] == CommandLine [] ["run"] and line of [] == CommandLine [] []) "a line with no file, and one with nothing"
-        verdict (e33 + e34 + e35 + (said of a copy) + (said in order) + e31 + e32 + e30 + e26 + e27 + e28 + e29 + e25 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24)
+        verdict (e33 + e34 + e35 + (said of a copy) + (said to end) + (said in order) + e31 + e32 + e30 + e26 + e27 + e28 + e29 + e25 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24)
 
 -- A project of two files: the operations, and a program whose last line is the one given.
 fn :: ops text => String
@@ -212,20 +209,44 @@ fn :: said of a copy => Int
         sys mkdir (dir + "/full/kept") 493 -> ()
         write file src "some bytes" -> ()
         sys chmod src 448 -> ()
-        c1 = assert true ((copy told src dst) == "copied" and (read file dst) == "some bytes" and (end rights dst) == (Some 448)) "a file is copied with its bytes and its rights"
+        c1 = assert true ((copy told src dst) == "copied" and (read file dst) == "some bytes" and (rights at dst) == (Some 448)) "a file is copied with its bytes and its rights"
         write file src "" -> ()
         c2 = assert true ((copy told src dst) == "copied" and (read file dst) == "") "an empty file is copied as one"
         c3 = assert true ((copy told (dir + "/none") dst) == "the file '{dir}/none' is not there to be copied" and (read file dst) == "") "a file that is not there is said, and the place keeps what it had"
-        c4 = assert true ((copy told src (dir + "/gone/x")) == "the file '{dir}/gone/x.{sys getpid}' could not be written: No such file or directory (error 2)") "a folder that is not there is said with the number"
-        c5 = assert true ((copy told src (dir + "/full")) == "the file '{dir}/full' could not be put in its place (error 21)" and (list len (list dir dir)) == 3) "a place that is a folder is said, and no part of a copy is left beside it"
+        c4 = assert true ((copy told src (dir + "/gone/x")) == "the file '{dir}/gone/x' could not be written: No such file or directory (error 2)") "a folder that is not there is said with the number"
+        c5 = assert true ((copy told src (dir + "/full")) == "the file '{dir}/full' could not be written: Is a directory (error 21)" and (list len (list dir dir)) == 3) "a place that is a folder is said, and no part of a copy is left beside it"
         sys chmod src 0 -> ()
         c6 = assert true ((sys getuid) == 0 or (copy told src dst) == "the file '{src}' could not be read (error 13)") "a file its rights keep from being read is said, not copied as an empty one"
+        sys chmod dst 384 -> ()
+        c7 = assert true ((put told (replace text dst "one")) == "copied" and (read file dst) == "one" and (rights at dst) == (Some 384)) "a text put where a file is keeps its rights"
+        c8 = assert true ((put told (put out dst (Some 493) (p => write file p "two"))) == "copied" and (rights at dst) == (Some 493)) "the rights said are those it has, whatever it had"
+        c9 = assert true ((put told (replace text "/dev/null" "three")) == "copied" and (list len (list dir dir)) == 3 and (kind at "/dev/null") == "char") "what is no file is written to, and stays what it is"
         remove file src -> ()
         remove file dst -> ()
         remove dir (dir + "/full/kept") -> ()
         remove dir (dir + "/full") -> ()
         remove dir dir -> ()
-        c1 + c2 + c3 + c4 + c5 + c6
+        c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8 + c9
+
+-- What a file is, and its rights when it is one.
+fn :: kind at String => String
+      kind at p =  (file lstat p) ->
+        | (_, kind, _, _, _, _, _, _, _) => kind
+
+fn :: rights at String => Maybe Int
+      rights at p =  (file lstat p) ->
+        | (True, "file", mode, _, _, _, _, _, _) => Some mode
+        | otherwise => Nothing
+
+-- What a command comes to by what was said of the program: an internal error of the compiler has a status of its own.
+fn :: said to end => Int
+      said to end =
+        wrong = error at ErrType nowhere "" "wrong"
+        inside = ice "mir" nowhere "inside"
+        t1 = assert true ((told of []) == Told 0 0) "nothing said ends with 0"
+        t2 = assert true ((told of [wrong, wrong]) == Told 2 1 and (told of [tool fault "opt" "gone"]) == Told 1 1) "errors of the program and of a tool end with 1"
+        t3 = assert true ((told of [wrong, inside]) == Told 2 70 and (told of [inside]) == Told 1 70) "an internal error ends with 70, whatever else is said"
+        t1 + t2 + t3
 
 -- Sayings made in every order are printed in one: by place, and at one place by their words (FR-COMP-041).
 fn :: said in order => Int
@@ -245,10 +266,15 @@ fn :: line of [String] => CommandLine
       line of ws =  line apart ws AtCommand (CommandLine [] [])
 
 fn :: copy told String String => String
-      copy told src dst =  (file copied src dst) ->
+      copy told src dst =  put told (file copied src dst)
+
+fn :: put told (Result () NotWritten) => String
+      put told done =  done ->
         | Ok _ => "copied"
         | Err e => not written text e
 
 fn :: verdict Int => ()
       verdict 0 =  echo "[PASS] test driver"
-      verdict n =  echo "[FAIL] test driver ({n} error(s))"
+      verdict n =
+        echo "[FAIL] test driver ({n} error(s))"
+        sys exit 1

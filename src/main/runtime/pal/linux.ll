@@ -39,6 +39,10 @@ declare void @rg_st(i64, i64)
 declare void @rg_runtime_init(i64)
 declare void @rg_program_ended()
 declare extern_weak i64 @rg_program_main()
+
+; Where the program is, as a whole address: the one reference of the runtime to code that is not its own, so it reaches a program of any size. It is read when the program
+; starts, and not known by the optimiser, which would name the function again.
+@rg_program_at = internal global ptr @rg_program_main
 declare i64 @__rg_clone_thread(i64, i64, i64, i64, i64)
 declare i64 @__rg_switch_stack(i64, i64, i64)
 declare void @__rg_sig_return()
@@ -47,6 +51,7 @@ declare i64 @rg_nr_clock_gettime()
 declare i64 @rg_nr_close()
 declare i64 @rg_nr_exit_group()
 declare i64 @rg_nr_futex()
+declare i64 @rg_nr_membarrier()
 declare i64 @rg_nr_getcwd()
 declare i64 @rg_nr_getdents64()
 declare i64 @rg_nr_madvise()
@@ -358,7 +363,8 @@ define i64 @rg_run_program(i64 %heap) {
   call void @__rg_pal_thread_ready()
   call void @rg_runtime_init(i64 %heap)
   call void @rg_cpu_find()
-  %r = call i64 @rg_program_main()
+  %program = load volatile ptr, ptr @rg_program_at
+  %r = call i64 %program()
   call void @rg_program_ended()
   ret i64 %r
 }
@@ -533,14 +539,7 @@ none:
   ret i64 0
 }
 
-; 16-bit and 32-bit loads from an address.
-define internal i64 @rg_ld32(i64 %a) {
-  %p = inttoptr i64 %a to ptr
-  %v = load i32, ptr %p, align 1
-  %z = zext i32 %v to i64
-  ret i64 %z
-}
-
+; The 16 bits at address a, with no sign.
 define internal i64 @rg_ld16(i64 %a) {
   %p = inttoptr i64 %a to ptr
   %v = load i16, ptr %p, align 1
@@ -633,7 +632,7 @@ sbody:
   %se = add i64 %sym, %so
   %nm = call i64 @rg_ld32(i64 %se)
   %nmp = add i64 %str, %nm
-  %same = call i1 @rg_vdso_name_is(i64 %nmp)
+  %same = call i1 @rg_cstr_equal(i64 %nmp, i64 ptrtoint (ptr @rg_linux_clock_name to i64))
   %shn_a = add i64 %se, 6
   %shn = call i64 @rg_ld16(i64 %shn_a)
   %defd = icmp ne i64 %shn, 0
@@ -649,28 +648,6 @@ got:
   ret i64 %addr
 fail:
   ret i64 0
-}
-
-define internal i1 @rg_vdso_name_is(i64 %p) {
-entry:
-  %lit = ptrtoint ptr @rg_linux_clock_name to i64
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
-  %a = add i64 %p, %i
-  %b = add i64 %lit, %i
-  %ca = call i64 @rg_ldb(i64 %a)
-  %cb = call i64 @rg_ldb(i64 %b)
-  %eq = icmp eq i64 %ca, %cb
-  br i1 %eq, label %next, label %no
-next:
-  %z = icmp eq i64 %cb, 0
-  %i1 = add i64 %i, 1
-  br i1 %z, label %yes, label %loop
-yes:
-  ret i1 true
-no:
-  ret i1 false
 }
 
 ; clock ns (kind): 0 the monotonic clock, 1 the wall clock, in ns.
@@ -777,21 +754,10 @@ out:
   ret i64 %tot
 }
 
-define internal i64 @rg_cstrlen(i64 %p) {
-entry:
-  br label %loop
-loop:
-  %n = phi i64 [ 0, %entry ], [ %n2, %loop ]
-  %a = add i64 %p, %n
-  %b = call i64 @rg_ldb(i64 %a)
-  %n2 = add i64 %n, 1
-  %z = icmp eq i64 %b, 0
-  br i1 %z, label %done, label %loop
-done:
-  ret i64 %n
-}
-
 declare i64 @rg_ldb(i64)
+declare i64 @rg_ld32(i64)
+declare i64 @rg_cstrlen(i64)
+declare i1 @rg_cstr_equal(i64, i64)
 
 define i64 @__rg_pal_args(i64 %buf, i64 %cap) {
   %sp = load i64, ptr @rg_sp, align 8
@@ -927,10 +893,10 @@ go:
   ret i64 %x
 }
 
-; stat (path, length, out): 0 or -errno. Does not follow a final symlink.
+; stat (path, length, out, through): 0 or -errno. A link at the end of the path is told of itself, or, with `through` 1, what it leads to.
 ; out[0] kind (1 file, 2 folder, 3 link, 4 fifo, 5 socket, 6 block, 7 char,
 ; 0 unknown), out[1] links, out[2] size, out[3] mtime (s), out[4] mode bits.
-define i64 @__rg_pal_stat(i64 %p, i64 %n, i64 %out) {
+define i64 @__rg_pal_stat(i64 %p, i64 %n, i64 %out, i64 %through) {
 entry:
   %buf = alloca [4096 x i8], align 8
   %st = alloca [18 x i64], align 8
@@ -943,7 +909,10 @@ fail:
   ret i64 %r
 go:
   %nr = call i64 @rg_nr_newfstatat()
-  %e = call i64 @rg_sys(i64 %nr, i64 -100, i64 %d, i64 %s, i64 256, i64 0, i64 0)
+  ; 256 (AT_SYMLINK_NOFOLLOW): the link itself
+  %itself = icmp eq i64 %through, 0
+  %how = select i1 %itself, i64 256, i64 0
+  %e = call i64 @rg_sys(i64 %nr, i64 -100, i64 %d, i64 %s, i64 %how, i64 0, i64 0)
   %err = icmp ne i64 %e, 0
   br i1 %err, label %werr, label %fill
 werr:
@@ -1232,6 +1201,21 @@ define i64 @__rg_pal_futex_wake(i64 %addr, i64 %count) {
   %nr24 = call i64 @rg_nr_futex()
   %r = call i64 @rg_sys(i64 %nr24, i64 %addr, i64 129, i64 %count, i64 0, i64 0, i64 0)
   ret i64 %r
+}
+
+; barrier ready: whether the system makes every thread of the process pass a full barrier when one asks for it (`membarrier`, private and expedited). The process
+; says once that it will ask (16), and then asks (8).
+define i1 @__rg_pal_barrier_ready() {
+  %nr = call i64 @rg_nr_membarrier()
+  %r = call i64 @rg_sys(i64 %nr, i64 16, i64 0, i64 0, i64 0, i64 0, i64 0)
+  %ok = icmp eq i64 %r, 0
+  ret i1 %ok
+}
+
+define void @__rg_pal_barrier() {
+  %nr = call i64 @rg_nr_membarrier()
+  %r = call i64 @rg_sys(i64 %nr, i64 8, i64 0, i64 0, i64 0, i64 0, i64 0)
+  ret void
 }
 
 ; ── The target ───────────────────────────────────────────────

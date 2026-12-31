@@ -221,4 +221,5 @@ each() { [ -f "$tmp/d$1.ridgun" ] || lets "$1"; exec $under "$ridgunc" dump --st
 if grows "instructions each" 4000 500000000; then ok "stage 8 of n lets, instructions: $grown"; else bad "speed of stage 8 on n lets, in instructions: $grown"; fi
 
 [ "$failed" -eq 0 ] && echo "ok    ridgunc dump prints a file read to a stage by the printer of its type"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

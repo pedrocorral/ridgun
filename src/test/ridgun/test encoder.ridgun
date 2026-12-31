@@ -20,7 +20,8 @@
 --               the loop alone has the versions of the processor, the function around it is one
 --               (E400, `loops apart`); a nest whose middle loop holds a read put before the
 --               innermost loop (16 R14) is one function of a loop, the inner loop inside it;
---   errors:     an object cut short is refused, and a name whose table ends before its zero byte is
+--   errors:     an object whose numbers name bytes it does not have is refused, however large the number;
+--               an object cut short is refused, and a name whose table ends before its zero byte is
 --               none, never a byte read past the end (E342);
 --   result:     what stands aside is written after the return, asked by one jump and left by one; the function around
 --               it makes no frame and keeps no register; a slot that lies where the call takes an operand is saved
@@ -132,7 +133,7 @@ fn :: small powered => String
 fn :: stages checked => Int
       stages checked =
         e1 = shows "10" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "%r41.e = tail call tailcc i64 %q41.e(i64 %v41.e.0, i64 %v41.e.1, i64 %v41.e.2, i64 %v41.e.3, i64 %v41.e.4, i64 %v41.e.5, i64 %v41.e.6, i64 %v41.e.7)" "a call in the last place through a value of seven arguments is tailcc (E341)"
-        e2 = shows "10e" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "    mov r9, [rbp + -120]\n    mov r11, [rbp + -88]\n    lea rsp, [rbp + -8]\n    mov rbp, r11\n    jmp r10" "x86-64 jumps to a value with arguments on the stack (E341, reach of)"
+        e2 = shows "10e" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "]\n    lea rsp, [rbp + -8]\n    mov rbp, r11\n    jmp r10" "x86-64 jumps to a value with arguments on the stack (E341, reach of)"
         e3 = clean "10e" (case text "functions/a_call_through_a_function_value_in_the_last_place_keeps_the_stack_flat") "tail calls through values encoded (E341)"
         e4 = shows "10" (small fielded) "  %r0.0 = load i64, ptr %g0.0, align 8\n" "a word that cannot change is a load with no note (E353)"
         e5 = lacks "10" (small fielded) "invariant.load" "no load says the word never changes (E353)"
@@ -191,6 +192,12 @@ fn :: file holding Int Int [Int] [Int] [(Int, Int)] => Bytes
         heads = ((int range 0 64 []) map (_ => 0)) :: (header bytes 5 kind flags 64 (list len code) 0 0 0) :: (header bytes 5 4 0 p1 (list len rows) 3 1 24) :: (header bytes 5 2 0 p2 48 4 1 24) :: (header bytes 5 3 0 p3 8 0 0 0)
         bytes of list (head :: code :: rows :: syms :: names :: heads)
 
+-- A file with the word of eight bytes at a place written otherwise.
+fn :: word forged Bytes Int Int => Bytes
+      word forged bs at v =
+        held = bytes listed bs
+        bytes of list ((list take held at) :: (little bytes v 8) :: (list drop held (at + 8)))
+
 -- The bytes of the first section of an object read, and how each of its addresses is aimed; nothing when it does not read.
 fn :: aims read (Maybe Object, [Diag]) => ([Int], [AimBy])
       aims read (Some (Object (s:_) _ _ rs), _) =  (bytes listed (os_bytes s), rs map (r => rk_by (or_kind r)))
@@ -211,8 +218,8 @@ fn :: loads checked => Int
         apart = [0x48, 0x8B, 0x45, 0, 0, 0, 0]
         e5 = assert true ((aims read (parted (seen apart [(3, 42)]))) == (apart, [AimByWord])) "a load whose word is not named by its distance is left"
         e6 = assert true ((aims read (parted (seen (load :: add :: load) [(3, 42), (10, 42), (17, 42)]))) == ([0x48, 0x8D, 0x05, 0, 0, 0, 0] :: add :: [0x48, 0x8D, 0x05, 0, 0, 0, 0], [AimStraight, AimByWord, AimStraight])) "each of several by itself"
-        img = made image ((seen load [(3, 42)]) then (o => image linked (LoadedAs 4096 120 0x400000 "_start") [o, far]))
-        word = made image ((seen add [(3, 42)]) then (o => image linked (LoadedAs 4096 120 0x400000 "_start") [o, far]))
+        img = made image ((seen load [(3, 42)]) then (o => image linked (LoadedAs 4096 120 0x400000 "_start") ByKind [o, far]))
+        word = made image ((seen add [(3, 42)]) then (o => image linked (LoadedAs 4096 120 0x400000 "_start") ByKind [o, far]))
         e7 = assert true ((little at (whole image img) 123 4) == 1) "the address is written by its distance from the end of the instruction: `far` starts one byte on"
         at = 120 + 7 + (little at (whole image word) 123 4)
         e8 = assert true ((little at (whole image word) at 8) == 0x400080) "the word an addition reads holds the address"
@@ -226,11 +233,21 @@ fn :: loads checked => Int
         e14 = assert true ((odd 1 6 [26, 0, 1, 0]) == ["it holds the name 'far' of type 10 and binding 1, which the link does not know"]) "a name whose address the program asks at its start is refused"
         weak = parsed elf object OnX64 (file holding 1 6 [32, 0, 1, 0] [0xC3] [])
         start = Object [ObjSection CodeSec 16 (bytes of list [0xC3])] [ObjSymbol "_start" 0 0 1 ForAll] MapEmpty []
-        e15 = assert true ((read faults (weak then (o => image linked (LoadedAs 4096 120 0x400000 "_start") [o, start]))) == []) "a weak name one object defines is that name"
-        e16 = assert true ((read faults (weak then (o => image linked (LoadedAs 4096 120 0x400000 "_start") [o, o, start]))) == ["two objects define 'far'"]) "a weak name two objects define is refused, and neither is chosen"
+        e15 = assert true ((read faults (weak then (o => image linked (LoadedAs 4096 120 0x400000 "_start") ByKind [o, start]))) == []) "a weak name one object defines is that name"
+        e16 = assert true ((read faults (weak then (o => image linked (LoadedAs 4096 120 0x400000 "_start") ByKind [o, o, start]))) == ["two objects define 'far'"]) "a weak name two objects define is refused, and neither is chosen"
         kept = (bound => (maybe list (first of pair (parted (parsed elf object OnX64 (file holding 1 6 bound [0xC3, 0xC3, 0xC3] []))))) map (o => (obj_symbols o) map (s => (osym_name s, osym_reach s))))
         e17 = assert true (kept [2, 0, 1, 0] == [[("far", ForOwn)]] and kept [18, 0, 1, 0] == [[("far", ForAll)]] and kept [3, 0, 1, 0] == [[]]) "a name bound to its file is kept as its own object's, one bound to all as every object's, that of a section is none"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17
+        sound = file of code load [(3, 42)]
+        heading = (by_len sound) - 4 * 64
+        titles = (by_len sound) - 64
+        told = (at v => read faults (parsed elf object OnX64 (word forged sound at v)))
+        past = 9223372036854775807
+        e18 = assert true ((told 40 past) == ["it ends before the table of its sections"] and (told 40 (0 - 64)) == (told 40 past)) "a table of sections at no byte of the file is refused, whatever number says where it is"
+        e19 = assert true ((told (titles + 24) past) == ["it ends before the table of the names of its sections"] and (told (titles + 32) past) == (told (titles + 24) past)) "so are names of sections past the file"
+        e20 = assert true ((told (heading + 24) (0 - 64)) == ["it ends before the bytes of its section '.s'"] and (told (heading + 32) past) == (told (heading + 24) (0 - 64))) "so is a section that starts before the file, or whose bytes no file could hold"
+        late = (seen load [(5, 9)]) then (o => image linked (LoadedAs 4096 120 0x400000 "_start") ByKind [o, far])
+        e21 = assert true ((read faults late) == ["object 0 has an address at byte 5 of its section 0, past its end"]) "an address whose field ends past its section is refused: {read faults late}"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21
 
 fn :: reader checked => Int
       reader checked =
@@ -243,7 +260,7 @@ fn :: reader checked => Int
         e1 + e2 + e3 + e4 + e5
 
 fn :: ins bytes X86Ins => [Int]
-      ins bytes i =  enc_bytes (encoded ins i)
+      ins bytes i =  enc_bytes (encoded ins Near i)
 
 fn :: instructions checked => Int
       instructions checked =
@@ -275,13 +292,17 @@ fn :: instructions checked => Int
 fn :: symbol numbered Int => CodeName
       symbol numbered k =  OfLink (FnLink (OfSym (Sym k)))
 
+-- Homes, each of the slot of its place.
+fn :: homes given [lir.Home] => KeyMap Int lir.Home
+      homes given hs =  (with places hs) fold (acc kh => key map put acc (place index kh) (place item kh)) MapEmpty
+
 -- A call in the last place with arguments on the stack. A function of nine arguments, its first six in the registers they come in, the others in
 -- the frame, calls one of nine: what stays is not moved; one word changed is one move; two that change places go by a word below the
 -- frame; and one of ten, whose area is larger, has its area moved.
 fn :: lasts checked => Int
       lasts checked =
         own = [7, 6, 2, 1, 8, 9]
-        nine = Frame 9 ((own map (r => InReg ForWord r)) :: [InFrame 0, InFrame 1, InFrame 2]) 3 MapEmpty [] 0 TailConv False 9 6
+        nine = Frame 9 (homes given ((own map (r => InReg ForWord r)) :: [InFrame 0, InFrame 1, InFrame 2])) 3 MapEmpty [] 0 TailConv False 9 6
         next = CallName (symbol numbered 9) TailConv
         slots = (ks => ks map (k => FromSlot k))
         e1 = assert true ((lies in nine (FromSlot 6)) == (LiesFrame (CameWord 0)) and (lies in nine (FromSlot 8)) == (LiesFrame (CameWord 2)) and (list len (entered nine)) == 3) "an argument that comes on the stack stays in its word, and the start of the function moves none"
@@ -293,13 +314,15 @@ fn :: lasts checked => Int
         found = (y => ((with places late) filter (ix => (place item ix) == y)) map (ix => place index ix))
         e5 = assert true ((zipped (found (LoadFrom 7 (AtWord (rbp) 16))) (found (StoreTo (AtWord (rbp) 16) (rax)))) map (ab => (place index ab) < (place item ab)) == [True]) "a word a register is loaded from is written after"
         e6 = assert true (list contains (tail code nine next (slots [0, 1, 2, 3, 4, 5, 6, 7, 8, 0])) (JumpName (symbol numbered 9)) and (list len (tail code nine next (slots [0, 1, 2, 3, 4, 5, 6, 7, 8, 0]))) > 20) "an area of another size is moved"
-        e1 + e2 + e3 + e4 + e5 + e6
+        ten = Frame 0 MapEmpty 0 MapEmpty [] 10 TailConv False 0 6
+        e7 = assert true ((notes offset ten 4) == 48 and (notes offset ten 10) == 0) "the words where a function notes values are the last of its frame's block"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7
 
 -- A sum, a difference and a product with their jump on the overflow flag (0F 80 when it did not fit, 0F 81 when it
 -- did): slots 0 and 1 lie in rdi and rsi, slot 2 in rax, slot 3 in a word of the frame.
 fn :: fits checked => Int
       fits checked =
-        fr = Frame 2 [InReg ForWord 7, InReg ForWord 6, InReg ForWord 0, InFrame 0] 1 MapEmpty [] 0 TailConv False 0 6
+        fr = Frame 2 (homes given [InReg ForWord 7, InReg ForWord 6, InReg ForWord 0, InFrame 0]) 1 MapEmpty [] 0 TailConv False 0 6
         s0 = FromSlot 0
         s1 = FromSlot 1
         e1 = assert true (fit code fr 2 SumOf s0 s1 False 9 == [LoadFrom 0 (InR 7), Alu 0 0 (InR 6), JumpCond 0 9]) "a sum of two registers is an addition, never an address, which sets no flag"
@@ -312,19 +335,19 @@ fn :: fits checked => Int
 
 fn :: labels checked => Int
       labels checked =
-        back = assembled [PlaceLabel 1, Emit x86.Leave, Emit (JumpTo 1)] (i => encoded ins i) (n => idle bytes n)
+        back = assembled [PlaceLabel 1, Emit x86.Leave, Emit (JumpTo 1)] (i => encoded ins Near i) (n => idle bytes n)
         e1 = assert true ((bytes listed (asm_bytes back)) == [0xC9, 0xE9, 0xFA, 0xFF, 0xFF, 0xFF]) "a jump to a label behind it"
-        ahead = assembled [Emit (JumpTo 2), Emit x86.Leave, PlaceLabel 2, Emit (Ret 0)] (i => encoded ins i) (n => idle bytes n)
+        ahead = assembled [Emit (JumpTo 2), Emit x86.Leave, PlaceLabel 2, Emit (Ret 0)] (i => encoded ins Near i) (n => idle bytes n)
         e2 = assert true ((bytes listed (asm_bytes ahead)) == [0xE9, 1, 0, 0, 0, 0xC9, 0xC3]) "a jump to a label ahead of it"
-        call = assembled [Emit x86.Leave, Emit (CallSym (symbol numbered 1))] (i => encoded ins i) (n => idle bytes n)
+        call = assembled [Emit x86.Leave, Emit (CallSym (symbol numbered 1))] (i => encoded ins Near i) (n => idle bytes n)
         e3 = assert true ((bytes listed (asm_bytes call)) == [0xC9, 0xE8, 0, 0, 0, 0] and (asm_names call) == [NameRef 2 (symbol numbered 1) (four away) (0 - 4)]) "a call of a name is left to the link"
-        lost = assembled [Emit (JumpTo 9)] (i => encoded ins i) (n => idle bytes n)
+        lost = assembled [Emit (JumpTo 9)] (i => encoded ins Near i) (n => idle bytes n)
         e4 = assert true (list len (asm_faults lost) == 1) "a label never placed is said"
-        homeless = assembled [Emit (NoHome 3), Emit x86.Leave] (i => encoded ins i) (n => idle bytes n)
+        homeless = assembled [Emit (NoHome 3), Emit x86.Leave] (i => encoded ins Near i) (n => idle bytes n)
         e5 = assert true ((asm_faults homeless) == ["an instruction reads or sets s3, which has no home"] and (bytes listed (asm_bytes homeless)) == [0xC9]) "a slot with no home has no bytes, and the function is refused with its number"
-        wide = [Ret 65535, Ret 65536, AddRsp 2147483647, AddRsp 2147483648] map (i => asm_faults (assembled [Emit i] (n => encoded ins n) (n => idle bytes n)))
+        wide = [Ret 65535, Ret 65536, AddRsp 2147483647, AddRsp 2147483648] map (i => asm_faults (assembled [Emit i] (n => encoded ins Near n) (n => idle bytes n)))
         e8 = assert true (wide == [[], ["an instruction is given 65536, more than its field of 16 bits holds"], [], ["an instruction is given 2147483648, more than its field of 32 bits holds"]]) "a number its field does not hold refuses the function, and one that fills it does not"
-        unhoused = Frame 0 [InFrame 0] 1 MapEmpty [] 0 TailConv False 0 6
+        unhoused = Frame 0 (homes given [InFrame 0]) 1 MapEmpty [] 0 TailConv False 0 6
         e6 = assert true ((lies in unhoused (FromSlot 0)) == (LiesFrame (OwnWord 0)) and (lies in unhoused (FromSlot 1)) == (LiesNowhere 1)) "a slot past the homes of its function is no word of the frame"
         e7 = assert true ((home given unhoused 1 0) == [NoHome 1] and (word into unhoused 0 (FromSlot 1)) == [NoHome 1] and (plain set unhoused 1 (Imm 4)) == [NoHome 1] and (real register unhoused 1 (Imm 4) (Imm 5)) == Nothing) "it is neither read nor set anywhere"
         e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + (heads at lines)
@@ -332,13 +355,13 @@ fn :: labels checked => Int
 -- Where the head of a loop lies: at the start of a line of code, past instructions that do nothing (FR-COMP-047 point 12).
 fn :: heads at lines => Int
       heads at lines =
-        made = (n => bytes listed (asm_bytes (assembled (((int range 0 n []) map (_ => Emit x86.Leave)) :: [StartLine, PlaceLabel 1, Emit x86.Leave, Emit (JumpTo 1)]) (i => encoded ins i) (k => idle bytes k))))
+        made = (n => bytes listed (asm_bytes (assembled (((int range 0 n []) map (_ => Emit x86.Leave)) :: [StartLine, PlaceLabel 1, Emit x86.Leave, Emit (JumpTo 1)]) (i => encoded ins Near i) (k => idle bytes k))))
         looped = [0xC9, 0xE9, 0xFA, 0xFF, 0xFF, 0xFF]
         h1 = assert true (list every (int range 1 65 []) (n => list len (made n) == 70 and (list drop (made n) 64) == looped)) "a loop is at the start of the next line from every place of one, and its jump back goes there"
         h2 = assert true ((made 0) == looped and (list len (made 65)) == 134) "one already at a line goes over no byte"
         h3 = assert true (list every (int range 0 64 []) (n => list len (idle bytes n) == n)) "instructions that do nothing are as many bytes as asked"
         h4 = assert true ((idle bytes 13) == [0x66, 0x0F, 0x1F, 0x84, 0, 0, 0, 0, 0, 0x0F, 0x1F, 0x40, 0]) "the longest come first"
-        fr = Frame 1 [InReg ForWord 7] 0 MapEmpty [] 0 TailConv False 0 6
+        fr = Frame 1 (key map put MapEmpty 0 (InReg ForWord 7)) 0 MapEmpty [] 0 TailConv False 0 6
         nested = Repeat (LLabel 3) [Set 0 (Plain (Imm 1)), Repeat (LLabel 4) [Again (LLabel 4)]]
         its = sel_items (stmts selected (native target code) (two calls) fr (Selected [] [] False 0 True Nothing [] MapEmpty) [Set 0 (Plain (Imm 1)), nested])
         after = (with places its) filter (ki => (place item ki) == StartLine) map (ki => list at its (place index ki + 1))
@@ -363,8 +386,12 @@ fn :: bytes checked => Int
 fn :: tensor size of Tensor[U8 * n] => Int
       tensor size of (Tensor[U8 * n] _) =  n
 
-fn :: made image (Out Diag Image) => Image
-      made image o =  value o
+fn :: made image (Out Diag (Linked Image)) => Image
+      made image o =  value (past said o)
+
+-- What is said of an image where nothing reaches farther than it does.
+fn :: past said (Out Diag (Linked Image)) => Out Diag Image
+      past said o =  o then (l => reached at last l)
 
 -- The bytes of an image and no more.
 fn :: whole image Image => Bytes
@@ -382,30 +409,30 @@ fn :: callee => Object
 
 fn :: linked checked => Int
       linked checked =
-        img = made image (image linked (LoadedAs 4096 120 0x400000 "_start") [(caller), (callee)])
+        img = made image (image linked (LoadedAs 4096 120 0x400000 "_start") ByKind [(caller), (callee)])
         base = 0x400000
         e1 = assert true ((img_entry img) == 0x400080) "the start is where its section is placed, aligned to 16"
         e2 = assert true ((image slice (whole image img) base 0x400080 6) == [0xE8, 0x0B, 0, 0, 0, 0xC3]) "the call reaches the name in the other object"
         e3 = assert true ((image slice (whole image img) base 0x401000 8) == [0x90, 0, 0x40, 0, 0, 0, 0, 0]) "the word of data holds the address of the name"
         e4 = assert true ((img_parts img) == [ImagePart CodePart 0x400000 0x91 0x91, ImagePart DataPart 0x401000 8 8] and img_size img == 0x1008) "the code and the data are two parts, each from a page of its own, neither written and run"
         reader = Object [ObjSection CodeSec 16 (bytes of list [0x48, 0x8B, 0x05, 0, 0, 0, 0, 0xC3])] [ObjSymbol "_start" 0 0 1 ForAll] (asks "g") [ObjReloc 0 3 (word away) (ToName 0) (0 - 4)]
-        word = made image (image linked (LoadedAs 4096 120 0x400000 "_start") [reader, Object [ObjSection CodeSec 16 (bytes of list [0xC3])] [ObjSymbol "g" 0 0 1 ForAll] MapEmpty []])
+        word = made image (image linked (LoadedAs 4096 120 0x400000 "_start") ByKind [reader, Object [ObjSection CodeSec 16 (bytes of list [0xC3])] [ObjSymbol "g" 0 0 1 ForAll] MapEmpty []])
         e5 = assert true ((image slice (whole image word) base 0x400083 4) == [0x79, 0x0F, 0, 0] and (image slice (whole image word) base 0x401000 8) == [0x90, 0, 0x40, 0, 0, 0, 0, 0]) "code made to be loaded anywhere reads the address of the name from a word the link makes"
-        absent = read faults (image linked (LoadedAs 4096 120 0x400000 "_start") [(caller)])
+        absent = read faults (image linked (LoadedAs 4096 120 0x400000 "_start") ByKind [(caller)])
         e6 = assert true (absent == ["no object defines 'g'"]) "a name no object defines is said"
-        nostart = read faults (image linked (LoadedAs 4096 120 0x400000 "_start") [(callee)])
+        nostart = read faults (image linked (LoadedAs 4096 120 0x400000 "_start") ByKind [(callee)])
         e7 = assert true (nostart == ["no object defines '_start', where the program starts"]) "a start no object defines is said"
-        zeros = made image (image linked (LoadedAs 4096 120 0x400000 "_start") [Object [ObjSection CodeSec 16 (bytes of list [0xC3]), ObjSection ReadOnlySec 8 (bytes of list [1, 2]), ObjSection DataSec 8 (bytes of list [3]), ObjSection (ZeroSec 100) 16 (bytes of list [])] [ObjSymbol "_start" 0 0 1 ForAll] MapEmpty []])
+        zeros = made image (image linked (LoadedAs 4096 120 0x400000 "_start") ByKind [Object [ObjSection CodeSec 16 (bytes of list [0xC3]), ObjSection ReadOnlySec 8 (bytes of list [1, 2]), ObjSection DataSec 8 (bytes of list [3]), ObjSection (ZeroSec 100) 16 (bytes of list [])] [ObjSymbol "_start" 0 0 1 ForAll] MapEmpty []])
         e8 = assert true ((img_parts zeros) == [ImagePart CodePart 0x400000 0x81 0x81, ImagePart ConstantPart 0x401000 2 2, ImagePart DataPart 0x402000 1 0x74]) "what is only read is a part of its own; zeros take memory of the data and no bytes of the file"
         beyond = Object [ObjSection CodeSec 16 (bytes of list [0, 0, 0, 0])] [ObjSymbol "_start" 0 0 1 ForAll] (asks "_start") [ObjReloc 0 0 (branch away) (ToName 0) 2097152]
-        e9 = assert true (list len (read faults (image linked (LoadedAs 4096 120 0x400000 "_start") [beyond])) == 1) "an address too far for its field is refused, never cut"
+        e9 = assert true (list len (read faults (past said (image linked (LoadedAs 4096 120 0x400000 "_start") ByKind [beyond]))) == 1) "an address too far for its field is refused, never cut"
         jumping = Object [ObjSection CodeSec 16 (bytes of list [0, 0, 0, 0x94, 0, 0, 0, 0x90, 0, 0, 0, 0x91])] [ObjSymbol "_start" 0 0 1 ForAll] (asks "g") [ObjReloc 0 0 (jump away) (ToName 0) 0, ObjReloc 0 4 (page away AimStraight) (ToName 0) 0, ObjReloc 0 8 (place in page AimStraight 0) (ToName 0) 0]
-        far = made image (image linked (LoadedAs 65536 120 0x400000 "_start") [jumping, Object [ObjSection CodeSec 16 (bytes of list [0xC0, 0x03, 0x5F, 0xD6])] [ObjSymbol "g" 0 0 1 ForAll] MapEmpty []])
+        far = made image (image linked (LoadedAs 65536 120 0x400000 "_start") ByKind [jumping, Object [ObjSection CodeSec 16 (bytes of list [0xC0, 0x03, 0x5F, 0xD6])] [ObjSymbol "g" 0 0 1 ForAll] MapEmpty []])
         e10 = assert true ((image slice (whole image far) base 0x400080 12) == [0x04, 0, 0, 0x94, 0, 0, 0, 0x90, 0, 0x40, 0x02, 0x91]) "a call, a page and a place in it, written into the instructions of ARM64: {image slice (whole image far) base 0x400080 12}"
-        apart = made image (image linked (LoadedAs 65536 120 0x400000 "_start") [(caller), (callee)])
+        apart = made image (image linked (LoadedAs 65536 120 0x400000 "_start") ByKind [(caller), (callee)])
         e11 = assert true (((img_parts apart) map (p => ip_at p)) == [0x400000, 0x410000]) "each part starts on a page of the size the processor may have: {(img_parts apart) map (p => ip_at p)}"
         aslant = Object [ObjSection CodeSec 16 (bytes of list [0, 0, 0, 0])] [ObjSymbol "_start" 0 0 1 ForAll] (asks "_start") [ObjReloc 0 0 (jump away) (ToName 0) 2]
-        e12 = assert true (((sayings (image linked (LoadedAs 4096 120 0x400000 "_start") [beyond])) map (d => diag_severity d)) == [Error ErrSize] and ((sayings (image linked (LoadedAs 4096 120 0x400000 "_start") [aslant])) map (d => diag_severity d)) == [Internal "link"]) "an address too far is of a program too large; one that is no multiple of 4 is a fault of the compiler"
+        e12 = assert true (((sayings (past said (image linked (LoadedAs 4096 120 0x400000 "_start") ByKind [beyond]))) map (d => diag_severity d)) == [Error ErrSize] and ((sayings (image linked (LoadedAs 4096 120 0x400000 "_start") ByKind [aslant])) map (d => diag_severity d)) == [Internal "link"]) "an address too far is of a program too large; one that is no multiple of 4 is a fault of the compiler"
         e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12
 
 -- What a program reaches of its objects: from its start by a name and by a section, and nothing else.
@@ -429,15 +456,15 @@ fn :: reach checked => Int
         e5 = assert true ((objects reached "_start" [start with obj_asked = MapEmpty, obj_relocs = []]) == [start with obj_asked = MapEmpty, obj_relocs = []]) "an object held whole is as it was"
         w = LoadedAs 4096 120 0x400000 "_start"
         double = Object [code 2, code 3] [ObjSymbol "g" 0 0 1 ForAll, ObjSymbol "g" 1 0 1 ForAll] MapEmpty []
-        both = read faults (image linked w (objects reached "_start" [start, double]))
+        both = read faults (image linked w ByKind (objects reached "_start" [start, double]))
         e6 = assert true (both == ["two objects define 'g'"]) "a name asked for that is defined twice is still said: {both}"
-        e7 = assert true ((read faults (image linked w (objects reached "_start" [start]))) == ["no object defines 'g'"]) "and one nobody defines"
-        e8 = assert true ((read faults (image linked w (objects reached "_start" [library]))) == ["no object defines '_start', where the program starts"]) "a program with no start is said"
+        e7 = assert true ((read faults (image linked w ByKind (objects reached "_start" [start]))) == ["no object defines 'g'"]) "and one nobody defines"
+        e8 = assert true ((read faults (image linked w ByKind (objects reached "_start" [library]))) == ["no object defines '_start', where the program starts"]) "a program with no start is said"
         e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8
 
 fn :: file checked => Int
       file checked =
-        img = made image (image linked (LoadedAs 4096 (file head bytes) 0x400000 "_start") [(caller), (callee)])
+        img = made image (image linked (LoadedAs 4096 (file head bytes) 0x400000 "_start") ByKind [(caller), (callee)])
         out = file as elf OnX64 img
         e1 = assert true ((bytes listed (bytes part out 0 6)) == [0x7F, 0x45, 0x4C, 0x46, 2, 1]) "an ELF file of 64 bits, little-endian"
         e2 = assert true ((little at out 24 8) == 0x400120 and (little at out 56 2) == 3 and (little at out 68 4) == 5 and (little at out 124 4) == 6 and (little at out 176 4) == 0x6474e551 and (little at out 180 4) == 6) "the start, the code read and run, the data read and written, a stack that is not run"
@@ -446,11 +473,11 @@ fn :: file checked => Int
         e5 = assert true ((names of file out) == [("_start", 18, 1, 0x400120, 1), ("g", 18, 1, 0x400130, 1)]) "each name with its text, a function for every object, its section, its address and its bytes: {names of file out}"
         e6 = assert true (((section numbers out 1) == [1, 6, 0x400120, 0x120, 0x11]) and ((section numbers out 3) == [1, 3, 0x401000, 0x1000, 8])) "the code and the data as sections, where they are in memory and in the file: {section numbers out 1} {section numbers out 3}"
         inner = Object [ObjSection CodeSec 16 (bytes of list [0xC3, 0xC3]), ObjSection (ZeroSec 24) 8 (bytes of list [])] [ObjSymbol "own" 0 1 1 ForOwn, ObjSymbol "kept" 1 8 16 ForOwn] MapEmpty []
-        two = image linked (LoadedAs 4096 (file head bytes) 0x400000 "_start") [inner, inner, (caller), (callee)]
+        two = image linked (LoadedAs 4096 (file head bytes) 0x400000 "_start") ByKind [inner, inner, (caller), (callee)]
         e7 = assert true (read faults two == []) "a name of one object alone may be that of another too: {read faults two}"
-        laid = file as elf OnX64 (value two)
+        laid = file as elf OnX64 (made image two)
         e8 = assert true ((names of file laid) == [("own", 2, 1, 0x400121, 1), ("kept", 1, 4, 0x401010, 16), ("own", 2, 1, 0x400131, 1), ("kept", 1, 4, 0x401028, 16), ("_start", 18, 1, 0x400140, 1), ("g", 18, 1, 0x400150, 1)] and little at laid ((little at laid 40 8) + 5 * 64 + 44) 4 == 5) "the names of one object come first, and the table says where those of all start: {names of file laid}"
-        nothing = file as elf OnX64 ((value two) with img_names = [])
+        nothing = file as elf OnX64 ((made image two) with img_names = [])
         e9 = assert true (names of file nothing == [] and little at nothing 60 2 == 8) "a program with no names has the table with its row of none"
         stood = file around OnX64 img
         text = (fia_numbers stood) map (pn => (first of pair pn, list len (second of pair pn)))
@@ -484,36 +511,36 @@ fn :: steps checked => Int
         reader = Object [ObjSection CodeSec 16 (bytes of list [0x48, 0x8B, 0x05, 0, 0, 0, 0, 0xC3])] [ObjSymbol "_start" 0 0 1 ForAll] (asks "g") [ObjReloc 0 3 (word away) (ToName 0) (0 - 4)]
         added = words added [reader, (callee)]
         e1 = assert true (list len (wda_objects added) == 3 and list len (wda_objects (words added [(callee)])) == 2) "the words that hold addresses are in one object after those given"
-        placed = sections placed w added
+        placed = sections placed w ByKind added
         e2 = assert true (((spl_placed placed) map (p => (pl_object p, pl_at p))) == [(0, 0x400080), (1, 0x400090), (1, 0x401000), (2, 0x401008)]) "the code of the objects in their order after the head, then their data from a page of its own: {(spl_placed placed) map (p => (pl_object p, pl_at p))}"
         table, none = parted (names placed placed)
         e3 = assert true (((maybe list table) map (t => (text map find t "_start", text map find t "g"))) == [(Some 0x400080, Some 0x400090)] and none == []) "each name at its address"
-        e4 = assert true ((read faults (names placed (sections placed w (words added [(callee), (callee)])))) == ["two objects define 'g'"]) "a name two objects define is said"
+        e4 = assert true ((read faults (names placed (sections placed w ByKind (words added [(callee), (callee)])))) == ["two objects define 'g'"]) "a name two objects define is said"
         nameless = image of w placed MapEmpty
         e5 = assert true ((read faults nameless) == ["no object defines '_start', where the program starts"]) "the name the system enters is asked of the table"
         e6 = assert true ((executable loading OnX64) == (LoadedAs 4096 (file head bytes) 0x400000 "_start") and lda_page (executable loading OnArm64) == 65536) "an executable stands on the pages its processor may have"
         short = ObjectHeld OnX64 (bytes of list [1, 2, 3]) OfCompiler
         theirs = ObjectHeld OnArm64 (bytes of list [1, 2, 3]) (OfTool "llc" "p.o")
-        heard = sayings (objects read [ObjectMade (caller), short, theirs])
+        heard = sayings (objects read Nothing [ObjectMade (caller), short, theirs])
         said = heard map (d => diag_text d)
         e7 = assert true (list len heard == 2 and list contains (heard map (d => diag_severity d)) (ByTool "llc") and list any said (s => str starts with s "the runtime: ") and list any said (s => str starts with s "the object 'p.o' it wrote cannot be read: ")) "every object that cannot be read is said, in the words of whose it is: {str join said "; "}"
         ours = whose fault OfCompiler (error at ErrSyntax nowhere "" "it ends early")
         blamed = whose fault (OfTool "llc" "p.o") (error at ErrSyntax nowhere "" "it ends early")
         e9 = assert true (diag_text ours == "the runtime: it ends early" and (diag_severity ours) != (ByTool "llc") and (diag_severity blamed) == (ByTool "llc") and diag_text blamed == "the object 'p.o' it wrote cannot be read: it ends early") "what is wrong with an object is told of whose it is: {diag_text ours}; {diag_text blamed}"
-        whole = linked file OnX64 [ObjectMade (caller), ObjectMade (callee)]
+        whole = (linked file OnX64 ((linux x86 encoder) with tg_near_bytes = Nothing) [ObjectMade (caller), ObjectMade (callee)]) then (l => reached at last l)
         own = [0x48, 0x03, 0x05, 0, 0, 0, 0, 0x48, 0x03, 0x05, 0, 0, 0, 0, 0x48, 0x03, 0x05, 0, 0, 0, 0, 0xC3]
         adder = Object [ObjSection CodeSec 16 (bytes of list own), ObjSection DataSec 8 (bytes zero 16)] [ObjSymbol "_start" 0 0 1 ForAll] MapEmpty ([(3, 0), (10, 8), (17, 8)] map (pv => ObjReloc 0 (first of pair pv) (word away) (ToSection 1 (second of pair pv)) (0 - 4)))
-        summed = made image (image linked w [adder])
+        summed = made image (image linked w ByKind [adder])
         away = (p => little at (whole image summed) p 4)
         meant = (p => little at (whole image summed) (p + 4 + (away p)) 8)
         e10 = assert true ((meant 0x83) == 0x401000 and (meant 0x8A) == 0x401008 and (meant 0x91) == 0x401008 and (away 0x8A) == (away 0x91) + 7) "two places of one section have a word each, which holds the address of the place, and one place has one word"
-        e8 = assert true ((bytes listed (value whole)) == (bytes listed (file as elf OnX64 (value (image linked (executable loading OnX64) (objects reached "_start" [(caller), (callee)])))))) "the file is that of the image of what the program reaches"
+        e8 = assert true ((bytes listed (value whole)) == (bytes listed (file as elf OnX64 (made image (image linked (executable loading OnX64) ByKind (objects reached "_start" [(caller), (callee)])))))) "the file is that of the image of what the program reaches"
         e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10
 
 -- The steps of stage 10 by an encoder, each alone.
 fn :: coding checked => Int
       coding checked =
-        na = x64 encoder
+        na = x64 encoder Near
         f = LFn (FnLink (OfSym (Sym 7))) 1 1 MapEmpty MapEmpty [Return (FromSlot 0)] Nothing [3] Nothing [InReg ForWord 7]
         items = native items na (two calls) f
         made = items assembled na f ["a home is lost"] items
@@ -552,7 +579,7 @@ fn :: two calls => Entries
 fn :: written [LStmt] => [String]
       written body =
         f = LFn (FnLink (OfSym (Sym 7))) 2 3 MapEmpty MapEmpty body Nothing [] Nothing [InReg ForWord 7, InReg ForWord 6, InReg ForWord 8]
-        (native items (x64 encoder) (two calls) f) map (it => code item text (x64 encoder) (two calls) it)
+        (native items (x64 encoder Near) (two calls) f) map (it => code item text (x64 encoder Near) (two calls) it)
 
 -- The jumps that go to the label right after them.
 fn :: idle jumps [String] => Int
@@ -596,7 +623,7 @@ fn :: aside checked => Int
         e11 = assert true (((key map pairs (fr_held large)) map (rb => place index rb)) == [7, 8]) "the frame of 4 000 slots holds the two registers of words they lie in, each once, and that is all a call looks through"
         e12 = assert true (registers lent large KeepConv 2 == [7] and registers lent large CConv 2 == [] and fr_saved large == [8] and fr_slots large == 1000) "a call that keeps the registers is lent the ones of its operands that hold a slot, and the function keeps for its caller those it uses"
         lost = LFn (FnLink (OfSym (Sym 7))) 1 1 MapEmpty MapEmpty [Fault "a word is lost", Return s0] Nothing [] Nothing [InReg ForWord 7]
-        untold = cdf_code (items assembled (x64 encoder) lost [] (native items (x64 encoder) (two calls) lost))
+        untold = cdf_code (items assembled (x64 encoder Near) lost [] (native items (x64 encoder Near) (two calls) lost))
         e13 = assert true (list contains (asm_faults untold) "a word is lost") "a statement that says what is wrong with its function is a fault of it, not a stop of the program: {str join (asm_faults untold) "; "}"
         e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + (tests told)
 

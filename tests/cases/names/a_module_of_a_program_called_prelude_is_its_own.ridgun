@@ -1,0 +1,15 @@
+-- @tests TS-COMP-005
+-- aspect: errors, context
+-- case: a module line of a program that says `prelude` names a module of the program and not the one every program sees: what it declares is seen by nobody who does not import it, and the file that calls it is told so
+-- source: FR-COMP-024; ADR-0036 point 3; FINDINGS E1166
+-- expect-build-error: hidden word
+
+module :: prelude
+
+fn :: hidden word Int => Int
+      hidden word n =  n + 1
+
+module :: main
+
+fn :: main => ()
+      main =  echo (hidden word 1)

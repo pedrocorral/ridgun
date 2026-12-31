@@ -1,0 +1,41 @@
+-- @tests TS-COMP-034
+-- aspect: result, neighbours
+-- case: two functions of one name, of a number and of a type of the program, that give results of different types; a function of any type calls the name with its parameter, another calls that one, and another maps it over a list: called with each type each gives what the function of that type gives
+-- source: FR-COMP-005 point 3; FR-COMP-047 point 9
+-- expect-output:
+--   5
+--   3.5
+--   5 5
+--   3.5 3.5
+--   7, 2
+--   3.5, 0.5
+
+type Vec = vec_across: Int, vec_up: Int
+
+fn :: norm Int => Int
+      norm n =
+        | n < 0 => 0 - n
+        | otherwise => n
+
+fn :: norm Vec => Real
+      norm v =  ((vec_across v) as Real) + (((vec_up v) as Real) / 2.0)
+
+fn :: shown T => String
+      shown x =
+        size = norm x
+        "{size}"
+
+fn :: shown twice T => String
+      shown twice x =  (shown x) + " " + (shown x)
+
+fn :: all shown [T] => String
+      all shown xs =  str join (xs map (x => shown x)) ", "
+
+fn :: main => ()
+      main =
+        echo (shown (0 - 5))
+        echo (shown (Vec 3 1))
+        echo (shown twice 5)
+        echo (shown twice (Vec 3 1))
+        echo (all shown [7, 0 - 2])
+        echo (all shown [Vec 3 1, Vec 0 1])

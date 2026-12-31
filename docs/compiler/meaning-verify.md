@@ -10,6 +10,8 @@ The verifier of N (04, end of stage 4): every local bound before each use on eve
 | `Seen` | 29 | What the walk has seen: the locals bound where it stands, every local bound so far in the function, by its number and newest first, the numbers of the nodes, how many nodes, the greatest number, the faults. | |
 | `verify n` | 39 | The faults of a function, in the order the walk meets them. | One walk; the sets are level trees: n log n. |
 | `beside faults` | 47 | What is kept of a function by number and not in its tree: a place for each of its locals and no other, and, of the values a pipe gives, nodes it has. | |
+| `stem names` | 59 | The local of a word with letters and those what is kept of it names. | |
+| `stem locals` | 63 | The locals a question asks of and those it answers with. | |
 | `unplaced` | 54 | — | |
 | `dense ids` | 47 | A fault when the greatest node number is not below the count of nodes (each number given once, checked node by node). |  |
 | `seen fault` | 52 | One more fault, at a place. |  |

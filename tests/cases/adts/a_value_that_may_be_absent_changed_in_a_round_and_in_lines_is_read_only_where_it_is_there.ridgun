@@ -1,0 +1,109 @@
+-- @tests TS-COMP-045, TS-COMP-020
+-- aspect: result, memory, targets, neighbours
+-- case: a value that may be absent, a record inside, changed at each turn of a round and in the code of two `||` lines, and read two times by what makes it again, where it is there and where it is not; a record of numbers and one that holds a list; every block made is let go
+-- source: FR-COMP-047 point 2; design 16 R6; FINDINGS E1252
+-- expect-output:
+--   2844339
+--   1430957
+--   3942400
+--   nothing stays: True
+
+type Cost = cst_steps: Int, cst_asks: Int
+type Kept = kp_items: [Int], kp_times: Int
+
+fn :: grown (Maybe Cost) Int => Maybe Cost
+      grown way n =  way ->
+        | Some (Cost a b) => Some (Cost (a + n) (b + n))
+        | Nothing => Nothing
+
+fn :: begun (Maybe Cost) Int => Maybe Cost
+      begun way i =  way ->
+        | Some c => Some c
+        | Nothing => Some (Cost i 1)
+
+fn :: total (Maybe Cost) => Int
+      total way =  way ->
+        | Some (Cost a b) => a * 2 + b
+        | Nothing => 1
+
+-- A round that takes the value away every fifth turn and makes it again in the next.
+fn :: along Int (Maybe Cost) Int => Int
+      along i best acc =
+        near = grown best 1
+        far = grown best 2
+        | i == 0 => acc
+        | i % 5 == 0 => along (i - 1) Nothing (acc + (total near) + (total far))
+        | otherwise => along (i - 1) (begun far i) (acc + (total near) * 3 + (total far))
+
+fn :: longer (Maybe Kept) Int => Maybe Kept
+      longer way n =  way ->
+        | Some (Kept xs k) => Some (Kept (xs :: [n]) (k + 1))
+        | Nothing => Nothing
+
+fn :: renewed (Maybe Kept) Int => Maybe Kept
+      renewed way i =  way ->
+        | Some k => Some k
+        | Nothing => Some (Kept [i] 0)
+
+fn :: weight (Maybe Kept) => Int
+      weight way =  way ->
+        | Some (Kept xs k) => (xs fold (a x => a + x) 0) + k
+        | Nothing => 1
+
+-- The same round with a record that holds a list.
+fn :: listed Int (Maybe Kept) Int => Int
+      listed i best acc =
+        near = longer best 1
+        far = longer near 2
+        | i == 0 => acc
+        | i % 5 == 0 => listed (i - 1) Nothing (acc + (weight near) + (weight far))
+        | otherwise => listed (i - 1) (renewed far i) (acc + (weight near) * 3 + (weight far))
+
+fn :: asked cost Int => Maybe Cost
+      asked cost n =
+        | n % 3 == 0 => Nothing
+        | otherwise => Some (Cost n (n + 1))
+
+fn :: asked kept Int => Maybe Kept
+      asked kept n =
+        | n % 3 == 0 => Nothing
+        | otherwise => Some (Kept [n, 1] n)
+
+fn :: twice total (Maybe Cost) Int => Int
+      twice total way n =
+        near = grown way n
+        far = grown way (n + 1)
+        (total near) * 3 + (total far)
+
+fn :: twice weight (Maybe Kept) Int => Int
+      twice weight way n =
+        near = longer way n
+        far = longer near (n + 1)
+        (weight near) * 3 + (weight far)
+
+-- The value changed in the code of each line, and one value read by both.
+fn :: beside Int => Int
+      beside n =
+        way = asked cost n
+        kept = asked kept n
+        a + b * 2 + c * 3 + d * 5
+
+        || twice total way n -> a
+        || twice total (grown way 4) 7 -> b
+        || twice weight kept n -> c
+        || twice weight (longer kept 4) 7 -> d
+
+fn :: lines summed Int Int => Int
+      lines summed n acc =
+        | n == 0 => acc
+        | otherwise => lines summed (n - 1) (acc + (beside n))
+
+fn :: main => ()
+      main =
+        first = lines summed 1 0
+        before = cmm live blocks
+        n = list len (cli args)
+        echo (along (n * 1000) Nothing 0)
+        echo (listed (n * 1000) Nothing 0)
+        echo (lines summed (n * 300) 0)
+        echo "nothing stays: {(cmm live blocks) == before and first > 0}"

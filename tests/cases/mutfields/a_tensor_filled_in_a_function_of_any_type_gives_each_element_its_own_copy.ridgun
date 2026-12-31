@@ -1,0 +1,33 @@
+-- @tests TS-COMP-037
+-- aspect: result, neighbours
+-- case: a function of any type fills a tensor with what it is given: a record with a mut field is copied for each element, a list of them too, and a number, a text and a record without one are what was given
+-- source: FR-COMP-037, A tensor filled from a mutable value, point 1; FINDINGS E1163: up to 1.1.70.1 the elements were one record, and a write to one changed the others
+-- expect-output:
+--   1 0 0
+--   5 0
+--   Tensor(shape=[3], data=[7, 7, 7])
+--   Tensor(shape=[2], data=[2.5, 2.5])
+--   xx
+
+type Counter = mut total: Int, name: String
+
+fn :: copies V Int => Tensor[V]
+      copies v n =  Tensor[V * n] with v
+
+fn :: bump Counter Int => ()
+      bump c k =
+        c.total = (total c) + k
+
+fn :: main => ()
+      main =
+        first = Counter 0 "x"
+        t = copies first 2
+        bump (t_(0)) 1
+        echo (total (t_(0))) (total (t_(1))) (total first)
+        u = copies [Counter 0 "y"] 2
+        bump (u_(1))[0] 5
+        echo (total (u_(1))[0]) (total (u_(0))[0])
+        echo (copies 7 3)
+        echo (copies 2.5 2)
+        s = copies "x" 2
+        echo "{s_(0)}{s_(1)}"

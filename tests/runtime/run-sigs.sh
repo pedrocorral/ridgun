@@ -71,4 +71,5 @@ else
 fi
 
 [ "$failed" -eq 0 ] && echo "ok    the signatures: each written type read once, in the scope of its section"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

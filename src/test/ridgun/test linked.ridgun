@@ -9,7 +9,7 @@
 --               another keeps its form and changes the symbol alone; an entry of the pool is numbered by its content, wherever it stands;
 --               the constructors numbered in the order declared, type after type; the text of a constructor with parts, of one with none,
 --               and none of one that is a word; the `main` a program starts from, and every function of its file;
---   neighbours: two modules of one stem in two folders have two numbers for one word; a text and a real of the same letters are two
+--   neighbours: two modules of one stem in two folders have two keys, no function has one, and one word of theirs has two numbers; a text and a real of the same letters are two
 --               entries; a hash with a sign is kept to digits; `main` of another module is no start;
 --   errors:     a symbol with no row is said behind `?`, and is no key; two things of one link number are said at the place of the second,
 --               and one thing met twice is not; an entry the pool does not hold keeps its place;
@@ -25,6 +25,8 @@ import common.names
 import front.meaning.files
 import front.meaning.symbols
 import front.meaning.declare
+import front.meaning.types
+import front.meaning.signing
 import front.check.matrix
 import middle.lower.mir
 import middle.opt.roots
@@ -52,15 +54,33 @@ fn :: rows of [(String, String)] => Rows
         m = pairs fold (acc pt => text map put acc (first of pair pt) (second of pair pt)) MapEmpty
         rln_rows (value ((rg world (p => text map find m p) (_ => []) (_ _ => BundleOne) "/p" "/home/u" Nothing) then (w => load sources w "-- the prelude\n" "main.ridgun" (text at m "main.ridgun")) then (ts => rows of files ts)))
 
+-- What the link names the symbols of a program by; its functions have the signatures given, by their numbers.
+fn :: link given Rows [(Int, Sig)] => Linking
+      link given r sigs =
+        none = Signed MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty
+        rows = sigs fold (m kg => key map put m (first of pair kg) (Signature [] (second of pair kg) MapEmpty)) MapEmpty
+        linking of r (none with signed_rows = rows)
+
 -- The functions of a program with these words, each by its number in the rows, in their order.
 fn :: rows named Rows String => [Int]
       rows named r words =  ((key map pairs (rows_decls r)) filter (kd => (decl_kind (second of pair kd)) == IsFn and (slots as text (decl_words (second of pair kd))) == words)) map (kd => first of pair kd)
 
+-- The key of the module of each of those.
+fn :: keys named Rows String => [String]
+      keys named r words =
+        keys = module keys r
+        (rows named r words) map (n => module said r keys n)
+
+fn :: module said Rows (KeyMap Int String) Int => String
+      module said r keys n =  (decl at r (Sym n)) ->
+        | Some d => key text of keys (decl_module d)
+        | Nothing => ""
+
 -- The link numbers of those.
 fn :: links named Rows String => [Int]
       links named r words =
-        keys = module keys r
-        (rows named r words) map (n => sym number (link sym r keys (Sym n)))
+        lk = link given r []
+        (rows named r words) map (n => sym number (link sym lk (Sym n)))
 
 fn :: said (KeyMap Int (Int, String), [Diag]) => Int
       said (_, ds) =  list len ds
@@ -81,15 +101,23 @@ fn :: spellings checked => Int
         two = links named folders "get"
         e3 = check ((list len two) == 2 and (list take two 1) != (list drop two 1)) "two modules of one stem in two folders: two numbers for one word"
         e4 = check ((links named alone "f _") != (links named later "g _")) "two words of one module: two numbers"
-        keys = module keys alone
-        e5 = check ((sym link text alone keys (Sym 999999)) == "?999999") "a symbol with no row is said behind `?`"
+        lk = link given alone []
+        e5 = check ((sym link text lk (Sym 999999)) == "?999999") "a symbol with no row is said behind `?`"
         own = Sym (first number (rows named alone "f _"))
-        out = link sym alone keys own
-        e6 = check ((mname renamed alone keys (TakenOf (RoundOf (LambdaIn own 3)) 2)) == (TakenOf (RoundOf (LambdaIn out 3)) 2)) "a name made from another keeps its form: the symbol alone changes"
-        e7 = check ((link renamed alone keys MapEmpty (LoopIn (FnLink (OfSym own)) 4)) == (LoopIn (FnLink (OfSym out)) 4)) "a loop is named by its function"
+        out = link sym lk own
+        e6 = check ((mname renamed lk (TakenOf (RoundOf (LambdaIn own 3)) 2)) == (TakenOf (RoundOf (LambdaIn out 3)) 2)) "a name made from another keeps its form: the symbol alone changes"
+        e7 = check ((link renamed lk MapEmpty (LoopIn (FnLink (OfSym own)) 4)) == (LoopIn (FnLink (OfSym out)) 4)) "a loop is named by its function"
         e8 = check ((hash kept (-1)) == 2305843009213693951 and (digits [hash kept (-9223372036854775807), hash kept 9223372036854775807, hash kept 0])) "a hash is kept to digits, whatever its sign"
-        e9 = check ((functions met alone keys) == [] and (functions met folders (module keys folders)) == []) "no two functions meet"
-        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9
+        e9 = check ((functions met lk) == [] and (functions met (link given folders [])) == []) "no two functions meet"
+        text = TCon (Sym 7) []
+        takes = (t => Sig [t] Nothing t 1 MapEmpty)
+        named = (t => link sym (link given alone [(sym number own, takes t)]) own)
+        e10 = check ((named (TVar 0)) != (named text) and (named text) != (named (TTuple [text, text])) and (named text) == (named text)) "a function is named by its types too: two of the same words, and two copies of one, are two names"
+        keys = keys named folders "get"
+        apart = (list len keys) == 2 and (list take keys 1) != (list drop keys 1) and (list every keys (k => k != "" and not (str starts with k "?")))
+        functions = (rows named folders "get") filter (n => key map has (module keys folders) n)
+        e11 = check (apart and functions == []) "each module has a key of its own, by its number; a function has none"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11
 
 -- The first of some numbers; a number no row has when there is none, which the checks then refuse.
 fn :: first number [Int] => Int
@@ -99,18 +127,18 @@ fn :: first number [Int] => Int
 fn :: pool checked => Int
       pool checked =
         r = rows of [("main.ridgun", "fn :: f Int => Int\n      f x =  x\n")]
-        keys = module keys r
+        lk = link given r []
         here = Words [] [(0, PoolText "a"), (1, PoolReal 7), (2, PoolForm 0 [])] Nothing
         there = Words [] [(0, PoolReal 7), (1, PoolNumber 7), (2, PoolText "a"), (3, PoolForm 2 [])] Nothing
-        mine = pool numbers r keys here
-        its = pool numbers r keys there
+        mine = pool numbers lk here
+        its = pool numbers lk there
         e1 = check ((key map find mine 0) == (key map find its 2) and (key map find mine 1) == (key map find its 0) and (key map has mine 0)) "an entry is numbered by what it holds, not by where it stands"
         e2 = check ((key map find mine 2) == (key map find its 3)) "one that points at another is numbered by the number of that one"
         e3 = check ((key map find mine 0) != (key map find mine 1)) "a text and a real are two entries"
-        placed = pool linked r keys mine here
+        placed = pool linked lk mine here
         e4 = check ((list len placed) == 3 and (list every (placed map (kp => first of pair kp)) (n => list any (key map pairs mine) (kv => (second of pair kv) == n)))) "each entry stands under its link number"
         e5 = check ((renumbered entry mine 9) == 9) "an entry the pool does not hold keeps its place, which names nothing"
-        e6 = check ((pool met r keys mine (Words [] [(0, PoolText "a"), (1, PoolText "a")] Nothing)) == []) "one content met twice is one name"
+        e6 = check ((pool met lk mine (Words [] [(0, PoolText "a"), (1, PoolText "a")] Nothing)) == []) "one content met twice is one name"
         at = Span (entry file) 5 6
         none = (MapEmpty, [])
         e7 = check ((said (met (met none 5 1 "one" [at]) 5 2 "two" [at])) == 1) "two functions of one link number are said at the second"
@@ -141,7 +169,7 @@ fn :: starts checked => Int
         none = rows of [("main.ridgun", "import a/m\nfn :: f Int => Int\n      f x =  x\n"), ("a/m.ridgun", "fn :: main => ()\n      main =  ()\n")]
         starts = rows named two "main"
         e1 = check ((list len starts) == 2 and (entry roots two) == [OfSym (Sym (first number starts))]) "a program starts at the `main` of its own file"
-        e2 = check ((entry roots none) == [] and (roots.main of none) == Nothing) "the `main` of another module is no start"
+        e2 = check ((entry roots none) == [] and (declare.main of none) == Nothing) "the `main` of another module is no start"
         e3 = check ((file roots two) == (((rows named two "f _") :: (list take starts 1)) map (n => OfSym (Sym n)))) "every function of the file, called or not, and none of another"
         e1 + e2 + e3
 

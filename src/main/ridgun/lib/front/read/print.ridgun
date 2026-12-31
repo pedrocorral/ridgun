@@ -69,33 +69,49 @@ fn :: without pairs String [LeftOut] => String
 fn :: lines without String [LeftOut] Span => String
       lines without src out at =  (part without src out (begin of line src (span_from at)) (span_to at)) + "\n"
 
+-- An excerpt of a function without the pairs: whole lines, each at its column.
+fn :: excerpt written String [LeftOut] Excerpt => String
+      excerpt written src out (LinesTo a b) =  part without src out (begin of line src (span_from a)) (begin of line src (span_from b))
+      excerpt written src out (LinesOf a) =  lines without src out a
+      excerpt written src _ (NamesGiven s p) =  "{margin of src s}{source at src p} = 0\n"
+      excerpt written src _ (PipeGiven s p) =  "{margin of src s}0 {source at src p}\n"
+      excerpt written src _ (NoughtAt s) =  "{margin of src s}0\n"
+
+-- What the line of a place has before it.
+fn :: margin of String Span => String
+      margin of src s =  str slice src (begin of line src (span_from s)) (span_from s)
+
 fn :: part without String [LeftOut] Int Int => String
       part without src out from to =
         within = out filter (b => (span_from (lft_at b)) >= from and (span_to (lft_at b)) <= to)
-        parts, last = (key map pairs (within fold (m b => pair stands src m b) MapEmpty)) fold (acc o => byte passed src acc o) ([], from)
+        gone = numbers set (within map (b => span_from (lft_at b)))
+        parts, last = (key map pairs (within fold (m b => pair stands src gone m b) MapEmpty)) fold (acc o => byte passed src acc o) ([], from)
         str join (list reverse ([str slice src last to] :: parts)) ""
 
--- What stands for each byte of a pair, by its place.
-fn :: pair stands String (KeyMap Int String) LeftOut => KeyMap Int String
-      pair stands src m b =
+-- What stands for each byte of a pair, by its place; `gone` has the places of all that open and are left out.
+fn :: pair stands String (KeyMap Int ()) (KeyMap Int String) LeftOut => KeyMap Int String
+      pair stands src gone m b =
         open = span_from (lft_at b)
         close = (span_to (lft_at b)) - 1
-        key map put (key map put m open (standing for src b open)) close (standing for src b close)
+        key map put (key map put m open (standing for src gone b open)) close (standing for src gone b close)
 
 -- The parts so far, the last first, and the place after them, once a byte left out is passed.
 fn :: byte passed String ([String], Int) (Int, String) => [String] Int
       byte passed src (parts, last) (at, stands) =  ([stands, str slice src last at] :: parts, at + 1)
 
 -- What stands for a byte left out: a blank, which moves nothing that comes after it. It is nothing where a blank would be seen or would count:
--- in a text, unless two words would meet; and before the first word of a line, whose column is that word's.
-fn :: standing for String LeftOut Int => String
-      standing for src b at =
+-- in a text, unless two words would meet; and before the first word of a line, whose column is that word's, however many are left out before it.
+fn :: standing for String (KeyMap Int ()) LeftOut Int => String
+      standing for src gone b at =
         | lft_quoted b and not ((is word byte (str char at src (at - 1))) and (is word byte (str char at src (at + 1)))) => ""
-        | first of its line src at => ""
+        | first of its line src gone at => ""
         | otherwise => " "
 
-fn :: first of its line String Int => Bool
-      first of its line src at =  (blank trimmed (str slice src (begin of line src at) at)) == ""
+-- Whether a line has nothing before a byte but blanks and what is left out.
+fn :: first of its line String (KeyMap Int ()) Int => Bool
+      first of its line src gone at =
+        before = int range (begin of line src at) at []
+        list every before (i => key map has gone i or (blank trimmed (str slice src i (i + 1))) == "")
 
 -- The first byte of the line a byte is in.
 fn :: begin of line String Int => Int
@@ -154,10 +170,7 @@ fn :: p item String SItem Int [Piece] => [Piece]
               | Nothing => (p types src result "" (mark " => " (p slots src slots "" headed))) -> p items src nested under _
           | SClause head b => p expression src b col (opener " =  " (p expression src head col lined))
           | STypeDecl words name params parts => p type decl src at (str join (words :: ["type", name] :: params) " ") parts col lined
-          | SImport _ _ => put (Bytes at False) lined
-          | SExport _ => put (Bytes at False) lined
-          | SModule _ => put (Bytes at False) lined
-          | SItemError _ => put (Bytes at False) lined
+          | SImport _ _ or SExport _ or SModule _ or SItemError _ => put (Bytes at False) lined
 
 -- ── The columns of a signature and its clauses (FR-TOOL-001 §2 and §3) ──
 -- A cell is what the print writes between two gaps: a slot of the signature, the atoms of a clause
@@ -232,12 +245,7 @@ fn :: item widths String [SSlot] SItem Int [Int] => [Int]
         | SClause head _ => (aligned cells src slots head col) ->
           | Some cells => widest ws (widths of cells []) []
           | Nothing => ws
-        | SSignature _ _ _ _ => ws
-        | STypeDecl _ _ _ _ => ws
-        | SImport _ _ => ws
-        | SExport _ => ws
-        | SModule _ => ws
-        | SItemError _ => ws
+        | SSignature _ _ _ _ or STypeDecl _ _ _ _ or SImport _ _ or SExport _ or SModule _ or SItemError _ => ws
 
 fn :: widest [Int] [Int] [Int] => [Int]
       widest [] _ acc =  list reverse acc
@@ -283,29 +291,8 @@ fn :: cell pieces String [SExpr] Int [Piece] => [Piece]
 fn :: head atoms SExpr => [SExpr]
       head atoms x =  (sx_is x) ->
         | SRow items => items
-        | SLit _ => [x]
-        | SText _ => [x]
-        | SWord _ => [x]
-        | SName _ => [x]
-        | SMark _ => [x]
-        | SMask _ => [x]
-        | SError _ => [x]
-        | SParen _ => [x]
-        | STuple _ => [x]
-        | SList _ => [x]
-        | SLambda _ _ => [x]
-        | SIndex _ _ => [x]
-        | SSub _ _ => [x]
-        | SBlock _ => [x]
-        | SArms _ => [x]
-        | SPar _ => [x]
-        | SBind _ _ => [x]
-        | SWith _ _ => [x]
-        | SQuota _ _ => [x]
-        | SRange _ _ _ => [x]
-        | SArg _ _ => [x]
-        | SWrittenType _ => [x]
-        | SFilled _ _ => [x]
+        | SLit _ or SText _ or SWord _ _ or SName _ _ or SMark _ or SMask _ or SError _ or SParen _ or STuple _ or SList _ or SLambda _ _ or SIndex _ _ => [x]
+        | SSub _ _ or SBlock _ or SArms _ or SPar _ or SBind _ _ _ or SWith _ _ or SQuota _ _ or SRange _ _ _ or SArg _ _ or SWrittenType _ or SFilled _ _ => [x]
         | SAgent _ _ _ => [x]
 
 -- The atoms in cells: those that touch in the source in one. The cell in hand is kept last atom
@@ -377,12 +364,7 @@ fn :: p clause at String SItem Int Columns [SSlot] [Piece] => [Piece]
             line = put (Line col (span_from at)) acc
             p expression src b col ((p celled cells (later starts (cols_starts cs)) (cols_arrow cs) col line) -> opener "=  " _)
           | Nothing => p item src (SItem at k) col acc
-        | SSignature _ _ _ _ => p item src (SItem at k) col acc
-        | STypeDecl _ _ _ _ => p item src (SItem at k) col acc
-        | SImport _ _ => p item src (SItem at k) col acc
-        | SExport _ => p item src (SItem at k) col acc
-        | SModule _ => p item src (SItem at k) col acc
-        | SItemError _ => p item src (SItem at k) col acc
+        | SSignature _ _ _ _ or STypeDecl _ _ _ _ or SImport _ _ or SExport _ or SModule _ or SItemError _ => p item src (SItem at k) col acc
 
 fn :: kind prefix SigKind => String
       kind prefix kind =  (sig kind word kind) ->
@@ -473,8 +455,7 @@ fn :: p type String SType [Piece] => [Piece]
         | SFunOf a b => (mark "(" acc) -> p types src a "" _ -> mark " => " _ -> p types src b "" _ -> mark ")" _
         | STensorOf sh => p shape src sh acc
         | SRest t => mark "..." (p type src t acc)
-        | STypeError _ => put (Bytes at False) acc
-        | SNoType _ => put (Bytes at False) acc
+        | STypeError _ or SNoType _ => put (Bytes at False) acc
 
 -- A shape form: its name, `[`, its element, its sizes, `]`.
 fn :: p shape String SShape [Piece] => [Piece]
@@ -502,8 +483,7 @@ fn :: p block String [SExpr] Int [Piece] => [Piece]
 fn :: set apart SExpr [SExpr] [Piece] => [Piece]
       set apart _ [] acc =  acc
       set apart x (y:_) acc =  (made of x, made of y) ->
-        | (MadeOptions, MadeParallel) => put Apart acc
-        | (MadeParallel, MadeOptions) => put Apart acc
+        | (MadeOptions, MadeParallel) or (MadeParallel, MadeOptions) => put Apart acc
         | otherwise => acc
 
 fn :: made of SExpr => Made
@@ -551,7 +531,6 @@ fn :: p pars String [SExpr] Int String [Piece] => [Piece]
 fn :: p arm String SArm Int [Piece] => [Piece]
       p arm src (SArm _ head b) col acc =  p mark body src " =>" b col (p expression src head col (mark "| " acc))
 
--- Expressions told apart by `, `.
 -- The settings of a quota, told apart by `, `: each the word of its kind and its value; one that
 -- could not be read, its bytes.
 fn :: p settings String [SSetting] Int String [Piece] => [Piece]
@@ -562,6 +541,7 @@ fn :: p setting String SSetting Int [Piece] => [Piece]
       p setting src (SSetting _ k v) col acc =  p expression src v col (mark ((quota word k) + " ") acc)
       p setting _ (SSettingError at _) _ acc =  put (Bytes at False) acc
 
+-- Expressions told apart by `, `.
 fn :: p exprs String [SExpr] Int String [Piece] => [Piece]
       p exprs _ [] _ _ acc =  acc
       p exprs src (x:xs) col before acc =  p exprs src xs col ", " (p expression src x col (mark before acc))
@@ -587,7 +567,7 @@ fn :: place left SExpr => Bool
 
 fn :: p field sets String [SFieldSet] Int String [Piece] => [Piece]
       p field sets _ [] _ _ acc =  acc
-      p field sets src ((SFieldSet _ n v):fs) col before acc =  (p expression src v col (mark (n + " = ") (mark before acc))) -> p field sets src fs col ", " _
+      p field sets src ((SFieldSet _ n v):fs) col before acc =  (p expression src v col (mark ((str join n ".") + " = ") (mark before acc))) -> p field sets src fs col ", " _
 
 -- An expression where the parser reads one: a tuple there is written without its `( )`.
 fn :: p expression String SExpr Int [Piece] => [Piece]
@@ -616,13 +596,9 @@ fn :: gap Span Span [Piece] => [Piece]
 -- mark is its bytes, and opens when the table of the layout says it asks for a body.
 fn :: p atom String SExpr Int String String [Piece] => [Piece]
       p atom src (SExpr at k) col open close acc =  k ->
-        | SLit _ => put (Bytes at False) acc
-        | SText _ => put (Bytes at False) acc
-        | SWord _ => put (Bytes at False) acc
-        | SName _ => put (Bytes at False) acc
+        | SLit _ or SText _ or SWord _ _ or SName _ _ => put (Bytes at False) acc
         | SMark _ => put (Bytes at (mark opens src at)) acc
-        | SMask _ => put (Bytes at False) acc
-        | SError _ => put (Bytes at False) acc
+        | SMask _ or SError _ => put (Bytes at False) acc
         | SRow items => p atoms src items col acc
         | SArg w y => p expression src y col (gap w (sx_at y) (put (Bytes w False) acc))
         | SRange a mk b => p expression src b col ((put (Bytes mk False) (gap (sx_at a) mk (p expression src a col acc))) -> gap mk (sx_at b) _)
@@ -631,12 +607,11 @@ fn :: p atom String SExpr Int String String [Piece] => [Piece]
         | SList parts => mark "]" (p exprs src parts col "" (opener "[" acc))
         | SLambda ps b => (opener "(" acc) -> p exprs src ps col "" _ -> p mark body src " =>" b col _ -> mark ")" _
         | SIndex y is => (p exprs src is col "" (opener "[" (p atom src y col "(" ")" acc))) -> mark "]" _
-        | SSub _ (SubLetters _) => put (Bytes at False) acc
-        | SSub y (SubPlaces ps) => (p atom src y col "(" ")" acc) -> opener "_(" _ -> p places src ps col 0 _ -> mark ")" _
+        | SSub y ps => (p atom src y col "(" ")" acc) -> opener "_(" _ -> p places src ps col 0 _ -> mark ")" _
         | SBlock stmts => p block src stmts (col + 2) acc
         | SArms arms => p options src arms col acc
-        | SPar ls => p par options src ls col acc
-        | SBind lhs v => p mark body src " =" v col (p expression src lhs col acc)
+        | SPar ls => p par options src (ls map (l => spa_value l)) col acc
+        | SBind lhs _ v => p mark body src " =" v col (p expression src lhs col acc)
         | SWith base fields => p field sets src fields col "" (mark " with " (p expression src base col acc))
         | SQuota ss b => p mark body src " do" b col (p settings src ss col "" (mark "with " acc))
         | SWrittenType sh => p shape src sh acc

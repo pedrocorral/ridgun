@@ -86,9 +86,7 @@ fn :: item placed AsmWalk (T => Encoded) (Int => [Int]) (CodeItem T) => AsmWalk
 -- Whether what a reference names is in the function itself, where the assembler looks for it.
 fn :: is given here CodeRef => Bool
       is given here c =  c ->
-        | RefLabel _ => True
-        | RefLost _ => True
-        | RefOver _ _ => True
+        | RefLabel _ or RefLost _ or RefOver _ _ => True
         | RefName _ => False
 
 -- The field of a reference to a label given how far the label, with the number added, is from the place of the field. One the
@@ -104,9 +102,7 @@ fn :: label away (KeyMap Int Int) EncRef => Maybe Int
         | RefLabel l => (key map find placed l) ->
           | Some at => Some (aim value (rk_way (er_kind r)) (at + (er_addend r)) (er_at r))
           | Nothing => Nothing
-        | RefName _ => Nothing
-        | RefLost _ => Nothing
-        | RefOver _ _ => Nothing
+        | RefName _ or RefLost _ or RefOver _ _ => Nothing
 
 -- What is said of a reference inside the function that nothing gives, or that its field cannot hold: a label never placed or
 -- too far, a slot with no home.
@@ -121,6 +117,4 @@ fn :: ref lost (KeyMap Int Int) EncRef => [String]
 fn :: name ref of EncRef => [NameRef]
       name ref of r =  (er_to r) ->
         | RefName n => [NameRef (er_at r) n (er_kind r) (er_addend r)]
-        | RefLabel _ => []
-        | RefLost _ => []
-        | RefOver _ _ => []
+        | RefLabel _ or RefLost _ or RefOver _ _ => []

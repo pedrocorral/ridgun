@@ -62,4 +62,5 @@ else
 fi
 
 [ "$failed" -eq 0 ] && echo "ok    the symbols: one row for each declaration, the built-ins first"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

@@ -32,7 +32,7 @@ fn :: ring quiet MProgram CallNodes (KeyMap Int ()) [CallNode] => KeyMap Int ()
 -- one is not quiet, whatever values the program makes.
 fn :: node quiet MProgram CallNode => Bool
       node quiet p x =  x ->
-        | NodeFn k => list any (maybe list (fn at p k)) (f => body quiet p (mfn_body f))
+        | NodeFn k => maybe holds (fn at p k) (f => body quiet p (mfn_body f))
         | NodeWidth _ => False
 
 -- Whether each statement of a body does nothing a program can see, what it names is in the program, and a function it has a row run is one it
@@ -52,35 +52,29 @@ fn :: value made here MBody => [MPlace]
 -- The function values a statement has a row run.
 fn :: values run MBody => [MAtom]
       values run b =  b ->
-        | Let _ _ (Prim (RowOp k _) xs) _ => ((with places xs) filter (jx => row operand run k (place index jx))) map (jx => place item jx)
+        | Let _ _ (Prim (RowOp k _) xs) _ => items placed xs (j => row operand run k j)
         | otherwise => []
 
 -- Whether a function leaves every place of a block it is given as it was and reads none, and gives nothing: it is quiet. Such a function readies
 -- the pages of a block before its values come.
 fn :: spares places MProgram (KeyMap Int ()) MName => Bool
       spares places p quiet m =
-        unit = (k => list any (maybe list (fn at p k)) (f => (mfn_result f) == WordUnit))
-        list any (maybe list (number of p m)) (k => (key map has quiet (node key (NodeFn k))) and (unit k))
+        unit = (k => maybe holds (fn at p k) (f => (mfn_result f) == WordUnit))
+        maybe holds (number of p m) (k => (key map has quiet (node key (NodeFn k))) and (unit k))
 
 -- Whether a statement of a body does nothing a program can see.
 fn :: site quiet MBody => Bool
       site quiet b =  b ->
         | Let _ t r _ => rhs quiet r t
         | TailCall (MCall (Declared _) _ _) => True
-        | TailCall (MCall (Entry _) _ _) => False
-        | TailCall (MCall (Through _ _) _ _) => False
-        | Join _ _ _ _ => True
-        | Jump _ _ => True
-        | Switch _ _ _ => True
-        | Ret _ => True
+        | TailCall (MCall (Entry _) _ _) or TailCall (MCall (Through _ _) _ _) => False
+        | Join _ _ _ _ or Jump _ _ or Switch _ _ _ or Ret _ => True
         | Stop _ => False
 
 -- A statement that gives a value of type t, whose function, when it calls one, is asked of that function; the rows of a round cut in pieces; the
 -- arithmetic of its places, which gives a word and stops nothing; and a holder more or less of what it reads.
 fn :: rhs quiet MRhs MType => Bool
       rhs quiet r t =  r ->
-        | Call (MCall (Declared _) _ _) => True
-        | Inc _ => True
-        | Dec _ _ => True
+        | Call (MCall (Declared _) _ _) or Inc _ or Dec _ _ => True
         | Prim (RowOp k _) _ => (row range k) != Nothing or row told at k or merely gives r t
         | otherwise => merely gives r t

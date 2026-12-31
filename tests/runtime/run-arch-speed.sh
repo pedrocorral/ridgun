@@ -271,7 +271,13 @@ theirs=$(openssl_ns "-evp aes-256-ctr" 4096) || exit 1
 judge "AES-256 in counter mode over 4 096 bytes (AC-4)" "$ours" "$theirs"
 
 # ── The portable definitions against the compiler of main (A186, E501, E502) ──
-git -C "$ROOT" show main:bin/ridgunc > "$W/main-ridgunc" 2> "$W/main.err" || { echo "FAIL  portable: the compiler of main could not be read: $(cat "$W/main.err")"; exit 1; }
+# Once a version is installed the compiler of main is the one asked: it is then judged against the last one of main that is another (FINDINGS E1229).
+: > "$W/main.err"
+for c in $(git -C "$ROOT" log --format=%H main -- bin/ridgunc 2>> "$W/main.err"); do
+  git -C "$ROOT" show "$c:bin/ridgunc" > "$W/main-ridgunc" 2>> "$W/main.err" || break
+  cmp -s "$W/main-ridgunc" "$RIDGUNC" || break
+done
+{ [ -s "$W/main-ridgunc" ] && ! cmp -s "$W/main-ridgunc" "$RIDGUNC"; } || { echo "FAIL  portable: no other compiler of main could be read: $(cat "$W/main.err")"; exit 1; }
 chmod +x "$W/main-ridgunc"
 for p in sha aes; do
   ( cd "$W" && RIDGUN_NO_CACHE=1 timeout 600 "$W/main-ridgunc" build "$p.ridgun" -o "$p.main" --quiet ) > "$W/$p.main.build" 2>&1 || {
@@ -328,4 +334,5 @@ else
   echo "FAIL  portable: four rounds of SHA call the runtime for more than the two groups and the pair they give back:$names"
   fail=1
 fi
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $fail

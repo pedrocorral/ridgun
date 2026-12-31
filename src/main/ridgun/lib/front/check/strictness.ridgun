@@ -28,13 +28,13 @@ import common.extremes
 import front.read.surface
 import front.meaning.alternatives
 import front.meaning.files
+import front.meaning.piecing
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.types
 import front.meaning.core
 import front.meaning.spelling
 import front.check.typed
-import front.check.wording
 import front.check.deeds
 import front.check.marks
 
@@ -49,12 +49,7 @@ fn :: writing faults (KeyMap Int String) String [SItem] => [Diag]
 fn :: written body faults (KeyMap Int String) String SItem => [Diag]
       written body faults marks src it =  (item_is it) ->
         | SSignature _ slots _ clauses => clauses fold (acc c => acc :: (clause faults marks src slots c)) []
-        | SClause _ _ => []
-        | STypeDecl _ _ _ _ => []
-        | SImport _ _ => []
-        | SExport _ => []
-        | SModule _ => []
-        | SItemError _ => []
+        | SClause _ _ or STypeDecl _ _ _ _ or SImport _ _ or SExport _ or SModule _ or SItemError _ => []
 
 -- What strict mode says of one clause: its choices, and its alternatives. What is no clause has none.
 fn :: clause faults (KeyMap Int String) String [SSlot] SItem => [Diag]
@@ -62,12 +57,7 @@ fn :: clause faults (KeyMap Int String) String [SSlot] SItem => [Diag]
         name = name text (name of slots []) []
         (item_is c) ->
           | SClause lhs rhs => (lone choices marks name rhs) :: (clause alternatives marks src slots name lhs rhs)
-          | SSignature _ _ _ _ => []
-          | STypeDecl _ _ _ _ => []
-          | SImport _ _ => []
-          | SExport _ => []
-          | SModule _ => []
-          | SItemError _ => []
+          | SSignature _ _ _ _ or STypeDecl _ _ _ _ or SImport _ _ or SExport _ or SModule _ or SItemError _ => []
 
 -- ── A choice of one line `| otherwise => e` ──
 -- Each such choice of the body, at its place: alternatives when a pipe gives it its value, else a
@@ -97,20 +87,14 @@ fn :: lone seen (KeyMap Int String) ([Span], [Int]) SExpr => [Span] [Int]
           | Nothing => []
         (arms written x) ->
           | Some (a:[]) and is otherwise (arm_head a) => ([sx_at x] :: lones, piped :: more)
-          | Some _ => (lones, piped :: more)
-          | Nothing => (lones, piped :: more)
+          | Some _ or Nothing => (lones, piped :: more)
 
 -- In a row, the first place of each choice written after a pipe.
 fn :: piped arms (KeyMap Int String) [SExpr] [Int] => [Int]
       piped arms marks (m:(x:rest)) acc =
-        | pipe mark marks m => piped arms marks rest (acc :: (pipe target (unwrapped x)))
+        | is pipe mark m marks => piped arms marks rest (acc :: (pipe target (unwrapped x)))
         | otherwise => piped arms marks ([x] :: rest) acc
       piped arms _ _ acc =  acc
-
-fn :: pipe mark (KeyMap Int String) SExpr => Bool
-      pipe mark marks m =  (mark number m) ->
-        | Some k => (key map find marks k) == Some "->"
-        | Nothing => False
 
 fn :: pipe target SExpr => [Int]
       pipe target x =  (arms written x) ->
@@ -129,8 +113,7 @@ fn :: clause alternatives (KeyMap Int String) String [SSlot] String SExpr SExpr 
                 own = alternative clause groups params names (arm shapes arms (list len elems) src)
                 own -> (gs => as clauses fault gs rhs name)
               | otherwise => []
-          | Some _ => []
-          | Nothing => []
+          | Some _ or Nothing => []
 
 -- The names of parts each of which is a name written alone; nothing when one is not.
 fn :: lone names [SExpr] => Maybe [String]
@@ -160,15 +143,13 @@ fn :: clause params [SSlot] [SExpr] [SExpr] => [SExpr]
 fn :: param of SExpr => Maybe String
       param of e =  (word spelled (unwrapped e)) ->
         | Some w and w != wildcard word => Some w
-        | Some _ => Nothing
-        | Nothing => Nothing
+        | Some _ or Nothing => Nothing
 
 -- `(a, b) -> | …`: the elements of the tuple and the alternatives.
 fn :: tuple piped (KeyMap Int String) SExpr => Maybe ([SExpr], [SArm])
       tuple piped marks e =  (row items e) ->
-        | Some (t:(m:(x:[]))) and pipe mark marks m => (tuple written t, arms written (unwrapped x)) -> (pair => tuple and arms pair)
-        | Some _ => Nothing
-        | Nothing => Nothing
+        | Some (t:(m:(x:[]))) and is pipe mark m marks => (tuple written t, arms written (unwrapped x)) -> (pair => tuple and arms pair)
+        | Some _ or Nothing => Nothing
 
 fn :: tuple and arms (Maybe [SExpr], Maybe [SArm]) => Maybe ([SExpr], [SArm])
       tuple and arms (Some es, Some arms) =  Some (es, arms)
@@ -221,21 +202,12 @@ fn :: slot written SExpr String ([AlternativeSlot], [String]) => [AlternativeSlo
           k, after = slot number seen (source at src (sx_at q))
           ([SlotOther k (words used [q])] :: slots, after)
 
--- The words written in some parts of S.
-fn :: words used [SExpr] => [String]
-      words used es =  gathered es (y => kids y) (x => maybe list (word spelled x))
-
 -- The diagnostics of the signatures among the items of a file.
 fn :: item signature diags [SItem] => [Diag]
       item signature diags [] =  []
       item signature diags (it:its) =  (item_is it) ->
         | SSignature _ slots results _ => (signature diags slots results) :: (item signature diags its)
-        | SClause _ _ => item signature diags its
-        | STypeDecl _ _ _ _ => item signature diags its
-        | SImport _ _ => item signature diags its
-        | SExport _ => item signature diags its
-        | SModule _ => item signature diags its
-        | SItemError _ => item signature diags its
+        | SClause _ _ or STypeDecl _ _ _ _ or SImport _ _ or SExport _ or SModule _ or SItemError _ => item signature diags its
 
 fn :: signature diags [SSlot] [SType] => [Diag]
       signature diags slots results =
@@ -283,18 +255,19 @@ fn :: deep calls Rows String (NFn Int) => [Diag]
 fn :: nested at Rows String (KeyMap Int ()) (NExpr Int) [Nested] => Nested
       nested at r holder piped x under =
         below = zipped (n kids x) under
-        inner = below fold (most (k, n) => greater of most (calls inside r x piped k n)) 0
+        written = numbers set ((parts inside r x) map (p => nx_id p))
+        inner = below fold (most (k, n) => greater of most (calls inside written piped k n)) 0
         said = flat (under map (n => nst_said n))
         | not (written call r x) => Nested inner said
         | inner == 3 => Nested 4 (said :: [deep call (nx_at x) holder])
         | otherwise => Nested (inner + 1) said
 
--- The calls a part brings to the node over it: none from a value a pipe gives, from the body of a lambda, from a value in the
--- braces of a text, or from what a node does before it gives its value.
-fn :: calls inside Rows (NExpr Int) (KeyMap Int ()) (NExpr Int) Nested => Int
-      calls inside r x piped k n =
+-- The calls a part brings to the node over it, of which `written` are the parts written inside it, by their numbers: none from a value a pipe
+-- gives, from the body of a lambda, from a value in the braces of a text, or from what a node does before it gives its value.
+fn :: calls inside (KeyMap Int ()) (KeyMap Int ()) (NExpr Int) Nested => Int
+      calls inside written piped k n =
         | key map has piped (nx_id k) => 0
-        | list any (parts inside r x) (p => (nx_id p) == (nx_id k)) => nst_calls n
+        | key map has written (nx_id k) => nst_calls n
         | otherwise => 0
 
 -- The parts of a node written inside it: those that give its value, else all of them.
@@ -351,8 +324,7 @@ fn :: left freely Rows TExpr => Bool
 fn :: row carried by Rows Sym => Carried
       row carried by r s =  (decl at r s) ->
         | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => bi_carried b
-        | Some _ => ByEntry
-        | Nothing => ByEntry
+        | Some _ or Nothing => ByEntry
 
 fn :: dropped value Rows Facts (Type => String) String (Maybe Sym) TExpr => [Diag]
       dropped value r t said holder k l =

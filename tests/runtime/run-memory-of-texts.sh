@@ -75,4 +75,5 @@ check a_million_lists_of_two_numbers_kept 150
 check a_million_texts_made_and_dropped_five_rounds_leave_nothing 90
 
 if [ "$fail" -eq 0 ]; then echo "$n runs of a million texts and small objects: every peak is under its bound"; fi
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $fail

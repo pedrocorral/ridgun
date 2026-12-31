@@ -5,10 +5,32 @@ level: functional
 covers: [FR-COMP-003]
 status: automated
 automated_in:
+  - tests/cases/adts/a_value_let_go_in_one_way_and_kept_in_another_gives_its_block_only_where_it_went.ridgun
+  - tests/cases/parallel/a_ladder_of_pairs_of_lines_gives_what_plain_lines_give.ridgun
+  - tests/cases/parallel/a_line_and_a_name_the_ways_leave_different_pass_choices_that_read_neither.ridgun
+  - tests/cases/parallel/a_line_of_a_block_inside_is_computed_once_the_names_around_the_block_are_bound.ridgun
+  - tests/cases/parallel/a_line_some_ways_computed_holds_a_value_of_every_kind.ridgun
+  - tests/cases/parallel/a_line_some_ways_of_a_choice_computed_is_computed_once_after_it.ridgun
+  - tests/cases/parallel/a_line_that_reads_a_file_beside_code_that_writes_one_does_not_build.ridgun
+  - tests/cases/parallel/a_line_that_reads_an_element_written_after_its_first_use_does_not_build.ridgun
+  - tests/cases/parallel/a_line_that_reads_the_tensor_of_values_another_line_writes_does_not_build.ridgun
+  - tests/cases/parallel/a_line_that_writes_a_file_beside_code_that_prints_does_not_build.ridgun
+  - tests/cases/parallel/a_line_waits_for_the_line_it_reads_and_for_no_other.ridgun
+  - tests/cases/parallel/lines_that_read_a_tensor_nothing_in_their_code_writes_build.ridgun
+  - tests/cases/parallel/lines_that_read_each_other_in_any_shape_give_what_plain_lines_give.ridgun
+  - tests/cases/parallel/lines_that_read_files_stand_beside_code_that_prints.ridgun
+  - tests/cases/parallel/lines_that_read_the_outside_read_it_at_their_first_use.ridgun
+  - tests/cases/parallel/lines_that_wait_and_are_needed_at_one_point_begin_together.ridgun
+  - tests/cases/parallel/rows_of_lines_and_a_line_held_on_one_way_give_what_plain_lines_give.ridgun
+  - tests/cases/parallel/the_code_after_the_lines_writes_the_element_a_line_gave_last.ridgun
+  - tests/cases/parallel/twelve_texts_read_in_the_innermost_of_six_choices_are_given_back_on_every_way.ridgun
+  - tests/cases/parallel/two_lines_on_tensors_of_two_element_types_build.ridgun
+  - tests/cases/parallel/two_lines_on_tensors_that_may_be_one_of_any_type_and_of_int_do_not_build.ridgun
+  - tests/cases/parallel/two_lines_that_write_and_need_each_other_do_not_build.ridgun
+  - tests/cases/reals/a_real_some_ways_of_a_choice_give_and_others_do_not_is_read_only_where_it_is_there.ridgun
   - tests/cases/guards/a_condition_asked_on_several_paths_holds_what_each_is_given.ridgun
   - tests/cases/parallel/a_line_alone_that_a_later_condition_reads_builds.ridgun
   - tests/cases/parallel/a_line_may_end_in_a_name_for_each_part_of_its_value.ridgun
-  - tests/cases/parallel/a_line_read_before_the_tensor_is_written_keeps_the_value_of_before.ridgun
   - tests/cases/parallel/a_line_that_reads_an_element_written_before_its_first_use_does_not_build.ridgun
   - tests/cases/parallel/a_line_that_the_first_condition_reads_and_stands_alone_does_not_build.ridgun
   - tests/cases/parallel/a_line_that_writes_a_file_writes_once_where_its_value_is_used.ridgun
@@ -21,7 +43,6 @@ automated_in:
   - tests/cases/parallel/lines_that_stop_at_one_moment_say_one_message.ridgun
   - tests/cases/parallel/lines_under_an_alternative_read_a_tensor_a_call_filled_before.ridgun
   - tests/cases/parallel/lines_with_nothing_below_them_are_refused_at_their_place.ridgun
-  - tests/cases/parallel/two_lines_that_write_and_need_each_other_write_in_that_order.ridgun
   - tests/cases/parallel/two_lines_that_write_files_and_do_not_need_each_other_do_not_build.ridgun
   - tests/cases/perf/one_computation_written_as_calls_a_pipe_names_and_lines_costs_the_same.ridgun
   - tests/cases/perf/values_below_the_alternatives_cost_what_they_cost_written_inside_them.ridgun

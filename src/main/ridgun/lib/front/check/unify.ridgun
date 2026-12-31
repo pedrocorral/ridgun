@@ -24,10 +24,10 @@ import front.meaning.spelling
 
 -- A table by the place of an unknown: by node, then by the number of the unknown in its node; and
 -- by local.
-type MetaMap T = mm_nodes: KeyMap Int (KeyMap Int T), mm_within: KeyMap Int (KeyMap Int (KeyMap Int T)), mm_locals: KeyMap Int T, mm_alone: KeyMap Int T
+type MetaMap T = mm_nodes: KeyMap Int (KeyMap Int T), mm_within: KeyMap Int (KeyMap Int (KeyMap Int T)), mm_locals: KeyMap Int T, mm_alone: KeyMap Int T, mm_variables: KeyMap Int T
 
 fn :: no metas => MetaMap T
-      no metas =  MetaMap MapEmpty MapEmpty MapEmpty MapEmpty
+      no metas =  MetaMap MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty
 
 fn :: meta find (MetaMap T) Meta => Maybe T
       meta find mm (At n k) =  (key map find (mm_nodes mm) n) ->
@@ -40,20 +40,47 @@ fn :: meta find (MetaMap T) Meta => Maybe T
         | Nothing => Nothing
       meta find mm (OfLocal (Local l)) =  key map find (mm_locals mm) l
       meta find mm (OfAlone k) =  key map find (mm_alone mm) k
+      meta find mm (OfVariable k) =  key map find (mm_variables mm) k
 
 fn :: meta put (MetaMap T) Meta T => MetaMap T
       meta put mm (At n k) v =  mm with mm_nodes = key map put under (mm_nodes mm) n k v
       meta put mm (Within n k j) v =  mm with mm_within = ((key map put under (key map table (mm_within mm) n) k j v) -> key map put (mm_within mm) n _)
       meta put mm (OfLocal (Local l)) v =  mm with mm_locals = key map put (mm_locals mm) l v
       meta put mm (OfAlone k) v =  mm with mm_alone = key map put (mm_alone mm) k v
+      meta put mm (OfVariable k) v =  mm with mm_variables = key map put (mm_variables mm) k v
 
--- Every place of a table with its value, by node, then by local, then by variable written alone.
+-- A table without a place; a node or a number with none left is out of it too, so that going over a table costs what it holds.
+fn :: meta without (MetaMap T) Meta => MetaMap T
+      meta without mm m =  m ->
+        | At n k =>
+          left = key map without (key map table (mm_nodes mm) n) k
+          mm with mm_nodes = kept under (mm_nodes mm) n left
+        | Within n k j =>
+          byk = key map table (mm_within mm) n
+          left = key map without (key map table byk k) j
+          mm with mm_within = kept under (mm_within mm) n (kept under byk k left)
+        | OfLocal (Local l) => mm with mm_locals = key map without (mm_locals mm) l
+        | OfAlone k => mm with mm_alone = key map without (mm_alone mm) k
+        | OfVariable k => mm with mm_variables = key map without (mm_variables mm) k
+
+-- A table with another in the place of the one under a number, or with none there when it is empty.
+fn :: kept under (KeyMap Int (KeyMap Int T)) Int (KeyMap Int T) => KeyMap Int (KeyMap Int T)
+      kept under m k inner =  inner ->
+        | MapEmpty => key map without m k
+        | otherwise => key map put m k inner
+
+-- One table with the places of another, whose values stay where both have one.
+fn :: meta union (MetaMap T) (MetaMap T) => MetaMap T
+      meta union a b =  (meta pairs b) fold (acc mt => meta put acc (first of pair mt) (second of pair mt)) a
+
+-- Every place of a table with its value, by node, then by local, then by variable, written alone and asked.
 fn :: meta pairs (MetaMap T) => [(Meta, T)]
       meta pairs mm =
         nodes = (key map pairs (mm_nodes mm)) fold (acc nk => acc :: (node pairs nk)) []
         inner = (key map pairs (mm_within mm)) fold (acc nk => acc :: (within pairs nk)) []
         locals = (key map pairs (mm_locals mm)) map (lv => local pair lv)
-        nodes :: inner :: locals :: ((key map pairs (mm_alone mm)) map (kv => alone pair kv))
+        alone = (key map pairs (mm_alone mm)) map (kv => alone pair kv)
+        nodes :: inner :: locals :: alone :: ((key map pairs (mm_variables mm)) map (kv => variable pair kv))
 
 fn :: node pairs (Int, KeyMap Int T) => [(Meta, T)]
       node pairs (n, byk) =  (key map pairs byk) map (kv => at pair n kv)
@@ -73,6 +100,9 @@ fn :: within pair Int Int (Int, T) => Meta T
 fn :: alone pair (Int, T) => Meta T
       alone pair (k, v) =  (OfAlone k, v)
 
+fn :: variable pair (Int, T) => Meta T
+      variable pair (k, v) =  (OfVariable k, v)
+
 fn :: local pair (Int, T) => Meta T
       local pair (l, v) =  (OfLocal (Local l), v)
 
@@ -80,13 +110,7 @@ fn :: local pair (Int, T) => Meta T
 fn :: is meta Solve Type => Bool
       is meta s t =  (find s t) ->
         | TMeta _ => True
-        | TCon _ _ => False
-        | TFun _ _ => False
-        | TTuple _ => False
-        | TTensor _ _ _ => False
-        | TVar _ => False
-        | TLeftOut => False
-        | TError => False
+        | TCon _ _ or TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TLeftOut or TError => False
 
 -- Why two types must be one: which rule of 05 stated it, for the words of a diagnostic.
 type Why = AsArgument Int
@@ -170,6 +194,7 @@ type Asking = AskedCall | AskedOnElements | AskedPattern | AskedName
 -- node after it) gives the type given and keeps the state given, answers the unknown given.
 -- `Read`: node n reads a tensor of the type symbol and element given along its axes, giving the value
 -- (FR-COMP-010, FR-COMP-031 point 4).
+-- `Elements`: node n lists the elements of a tensor: a list of them, each as a read of it gives it.
 -- `OnTensor`: node n is one of two by whether one of some types, which it waits on, is a tensor (`Fork`).
 -- `Regroup`: node n sees the group given at the lane type given, keeping its bytes (FR-COMP-034
 -- point 11), giving the group of that lane.
@@ -293,7 +318,10 @@ type Conversion = Inject [(Sym, Type)] Type | Drop | Spread | Packs Int Bool | S
 -- each place; the meaning written of each place that waited on whether a type is a tensor (True:
 -- of a tensor); each place written, with its span and its type (`Site`); what was said, by where it stands in its file; how many unknowns are
 -- bound and how many choices, meanings and conversions were written and things said: the measure of every loop of 11; how many constraints were
--- posed, which numbers the next (`posed`). The
+-- posed, which numbers the next (`posed`); how many variables the function has, and the types of the variables of the function: none while it is typed for
+-- any type, those a copy of it is made for, and unknowns while a call asks whether some types would do; and the
+-- constraints left to the copies (`left to copies`) since some were last set aside, by their numbers; those held that a last step has still to
+-- ask (`Due`); and what was set aside for the copies (`Aside`). The
 -- unknowns bound to unknowns are a union-find (05, step 4): each root keeps the size of its set, and
 -- a smaller set joins a larger, so a chain from any unknown to its root has at most log n links.
 type Solve =
@@ -320,6 +348,32 @@ type Solve =
   sv_bound: Int
   sv_picked: Int
   sv_posed: Int
+  sv_count: Int
+  sv_vars: KeyMap Int Type
+  sv_left: KeyMap Int Posed
+  sv_due: Due
+  sv_aside: Aside
+
+-- The constraints held that a last step has not asked since they were held, a set by their places: those `release open` is to ask, and those
+-- `release held` is. What each asks of a constraint changes only with an unknown it waits on, and the telling of that unknown wakes it, so it is
+-- held again and is due again: one that a step left as it was is asked no more, and the last steps cost what is held and what is told, never
+-- one by the other.
+type Due = due_open: MetaMap (KeyMap Int Posed), due_held: MetaMap (KeyMap Int Posed)
+
+fn :: none due => Due
+      none due =
+        blank = no metas
+        Due blank blank
+
+-- What the copies of a function decide, taken out of what its last steps read: the choices left to them, the constraints that hold an unknown
+-- of one of those, and so on, by their numbers; their unknowns; and the sets of types of these. No step of the function tells any of them
+-- more, for whatever would is among them.
+type Aside = asd_roots: [Posed], asd_posed: KeyMap Int Posed, asd_open: MetaMap (), asd_sets: [(Meta, [Type])]
+
+fn :: none aside => Aside
+      none aside =
+        blank = no metas
+        Aside [] MapEmpty blank []
 
 -- What the registry says where a type of the symbol given meets one of the symbol asked (`type notes`).
 type MetNote = mno_given: Sym, mno_asked: Sym, mno_words: String
@@ -367,13 +421,14 @@ fn :: place node Meta => Int
       place node (Within n _ _) =  n
       place node (OfLocal _) =  (-1)
       place node (OfAlone _) =  (-1)
+      place node (OfVariable _) =  (-1)
 
 -- A type whose shape a constraint read, what it was then, and the type that was made of it.
 type ShapeRead = sr_type: Type, sr_then: Type, sr_made: Type
 
 -- The state of a group before its first equation.
-fn :: fresh solve [Sym] [MetNote] (MetaMap Site) Namer => Solve
-      fresh solve agents notes sp nm =
+fn :: fresh solve [Sym] [MetNote] (MetaMap Site) Namer Int => Solve
+      fresh solve agents notes sp nm vars =
         binds = no metas
         sizes = no metas
         dims = no metas
@@ -387,14 +442,15 @@ fn :: fresh solve [Sym] [MetNote] (MetaMap Site) Namer => Solve
         chosen = no metas
         converts = no metas
         meant = no metas
-        Solve binds sizes dims ranks sets waiting (none woken) held shaped blank reads MapEmpty agents notes chosen converts meant sp nm MapEmpty 0 0 0
+        Solve binds sizes dims ranks sets waiting (none woken) held shaped blank reads MapEmpty agents notes chosen converts meant sp nm MapEmpty 0 0 0 vars MapEmpty MapEmpty (none due) (none aside)
 
 -- How much is settled: the unknowns bound, the choices made and the constraints set aside or
 -- said. It grows with each step that does work, so a loop on it ends.
 fn :: progress Solve => Int
       progress s =  (sv_bound s) + (sv_picked s)
 
--- The type an unknown is bound to, followed to its end; a type that is not an unknown, as it is.
+-- The type an unknown is bound to, followed to its end; a variable of the function, the type it stands for when it
+-- has one; a type that is neither, as it is.
 fn :: find Solve Type => Type
       find s (TMeta m) =  (meta find (sv_binds s) m) ->
         | Some t => find s t
@@ -403,7 +459,9 @@ fn :: find Solve Type => Type
       find _ (TFun ps r) =  TFun ps r
       find _ (TTuple ts) =  TTuple ts
       find s (TTensor c e sh) =  TTensor c e (shape found s sh)
-      find _ (TVar k) =  TVar k
+      find s (TVar k) =  (key map find (sv_vars s) k) ->
+        | Some t => find s t
+        | Nothing => TVar k
       find _ TError =  TError
       find _ TLeftOut =  TLeftOut
 
@@ -413,8 +471,7 @@ fn :: shape found Solve Shape => Shape
         | RankMeta m => (meta find (sv_ranks s) m) ->
           | Some known => shape found s known
           | Nothing => sh
-        | Ranked _ => sh
-        | AnyRank => sh
+        | Ranked _ or AnyRank => sh
 
 -- A type with every bound unknown in it replaced by its type, all the way down.
 fn :: resolved Solve Type => Type
@@ -442,9 +499,7 @@ fn :: occurs Solve Meta Type => Bool
         | TFun ps r => (list any ps (x => occurs s m x)) or (occurs s m r)
         | TTuple ts => list any ts (x => occurs s m x)
         | TTensor _ e _ => occurs s m e
-        | TVar _ => False
-        | TLeftOut => False
-        | TError => False
+        | TVar _ or TLeftOut or TError => False
 
 -- Two types made one, or nothing when they cannot be: the six cases of 05, after `find` on both.
 -- Nothing is said here; `equate` says it.
@@ -455,8 +510,7 @@ fn :: joined Solve Type Type => Maybe Solve
         | (TMeta m, TMeta n) and m == n => Some s
         | (TMeta m, _) => bind s m b
         | (_, TMeta m) => bind s m a
-        | (TLeftOut, _) => Some s
-        | (_, TLeftOut) => Some s
+        | (TLeftOut, _) or (_, TLeftOut) => Some s
         | (TCon c xs, TCon d ys) and c == d => joined written s xs ys
         | (TFun ps r, TFun qs q) and (list len ps) == (list len qs) => joined all s ([r] :: ps) ([q] :: qs)
         | (TTuple xs, TTuple ys) and (list len xs) == (list len ys) => joined all s xs ys
@@ -478,8 +532,7 @@ fn :: joined shapes Solve Shape Shape => Maybe Solve
         | (_, RankMeta n) => Some (shape bound s n a)
         | (Ranked ds, Ranked es) and (list len ds) == (list len es) => joined dims s ds es
         | (Ranked _, Ranked _) => Nothing
-        | (AnyRank, _) => Some s
-        | (_, AnyRank) => Some s
+        | (AnyRank, _) or (_, AnyRank) => Some s
 
 -- A shape not found yet bound; what waited on it is woken.
 fn :: shape bound Solve Meta Shape => Solve
@@ -527,17 +580,11 @@ fn :: dim pair joined Solve Dim Dim => Maybe Solve
       dim pair joined s d e =  d ->
         | DimMeta m => e ->
           | DimMeta n and m == n => Some s
-          | DimMeta _ => Some (dim bound s m e)
-          | DimSize _ => Some (dim bound s m e)
-          | DimVar _ => Some (dim bound s m e)
-          | DimRun => Some (dim bound s m e)
+          | DimMeta _ or DimSize _ or DimVar _ or DimRun => Some (dim bound s m e)
         | DimRun => e ->
           | DimMeta m => Some (dim bound s m d)
-          | DimSize _ => Some s
-          | DimVar _ => Some s
-          | DimRun => Some s
-        | DimSize _ => fixed dim joined s d e
-        | DimVar _ => fixed dim joined s d e
+          | DimSize _ or DimVar _ or DimRun => Some s
+        | DimSize _ or DimVar _ => fixed dim joined s d e
 
 -- A size or a variable d joined with e.
 fn :: fixed dim joined Solve Dim Dim => Maybe Solve
@@ -546,8 +593,7 @@ fn :: fixed dim joined Solve Dim Dim => Maybe Solve
         | DimRun => Some s
         | DimSize _ and e == d => Some s
         | DimVar _ and e == d => Some s
-        | DimSize _ => Nothing
-        | DimVar _ => Nothing
+        | DimSize _ or DimVar _ => Nothing
 
 fn :: dim bound Solve Meta Dim => Solve
       dim bound s m d =
@@ -598,7 +644,7 @@ fn :: common sets or none (Maybe [Type]) (Maybe [Type]) => Maybe [Type]
 fn :: bound to Solve Meta Type => Solve
       bound to s0 m t =
         s = mark carried s0 m t
-        (waiters woken s m) with sv_binds = meta put (sv_binds s) m t, sv_bound = (sv_bound s) + 1
+        (waiters woken s m) with sv_binds = meta put (sv_binds s) m t, sv_sets = meta without (sv_sets s) m, sv_bound = (sv_bound s) + 1
 
 -- An unknown bound to another: the one that stays is marked when either is.
 fn :: mark carried Solve Meta Type => Solve
@@ -613,21 +659,6 @@ fn :: same head Solve Type Type => Bool
         a = type head (find s x)
         b = type head (find s t)
         a == b and a != NoHead
-
--- What the head of a type is, as one value: two types have the same head when these are equal; an
--- unknown and the type of an error have none.
-type TypeHead = HeadOfCon Sym | HeadOfTensor Sym | HeadOfTuple | HeadOfFun | HeadOfVar Int | NoHead
-
-fn :: type head Type => TypeHead
-      type head t =  t ->
-        | TCon c _ => HeadOfCon c
-        | TTensor c _ _ => HeadOfTensor c
-        | TTuple _ => HeadOfTuple
-        | TFun _ _ => HeadOfFun
-        | TVar k => HeadOfVar k
-        | TLeftOut => NoHead
-        | TMeta _ => NoHead
-        | TError => NoHead
 
 -- The set of types an unknown may still be: joined with the sets it has by their common part; a
 -- type that is no unknown is one of the set or is said.
@@ -843,10 +874,7 @@ fn :: bears shape Solve Type => Bool
         | TCon c ts => (is agent s c) or list any ts (x => bears shape s x)
         | TTuple ts => list any ts (x => bears shape s x)
         | TFun ps r => (list any ps (x => bears shape s x)) or (bears shape s r)
-        | TVar _ => False
-        | TLeftOut => False
-        | TMeta _ => False
-        | TError => False
+        | TVar _ or TLeftOut or TMeta _ or TError => False
 
 -- ── The places where shapes are asked again ──
 fn :: shape noted Solve Posed => Solve
@@ -943,6 +971,17 @@ fn :: kept at (MetaMap (KeyMap Int Posed)) Meta => KeyMap Int Posed
         | Some m => m
         | Nothing => MapEmpty
 
+-- The set without a constraint; as it is when it does not keep it.
+fn :: kept without (MetaMap (KeyMap Int Posed)) Posed => MetaMap (KeyMap Int Posed)
+      kept without by c =
+        p = constraint place (po_asks c)
+        here = kept at by p
+        left = key map without here (po_id c)
+        (key map has here (po_id c), left) ->
+          | (False, _) => by
+          | (True, MapEmpty) => meta without by p
+          | (True, _) => meta put by p left
+
 fn :: constraints in (MetaMap (KeyMap Int Posed)) => [Posed]
       constraints in by =  flat ((meta pairs by) map (pm => (key map pairs (second of pair pm)) map (kc => second of pair kc)))
 
@@ -985,9 +1024,7 @@ fn :: place span Solve Meta => Span
       place span s m =  (meta find (sv_sites s) m, m) ->
         | (Some st, _) => si_span st
         | (Nothing, Within n _ _) => place span s (At n 0)
-        | (Nothing, At _ _) => nowhere
-        | (Nothing, OfLocal _) => nowhere
-        | (Nothing, OfAlone _) => nowhere
+        | (Nothing, At _ _) or (Nothing, OfLocal _) or (Nothing, OfAlone _) or (Nothing, OfVariable _) => nowhere
 
 -- What asked for two types to be one, as a diagnostic says it.
 fn :: why words Why => String

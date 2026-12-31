@@ -19,7 +19,7 @@
 -- E361); whether the step of an agent may wait (E394, the mark of stage 6 as M reads it); the parts
 -- a record made again keeps (E396).
 -- The decisions of stage 7 (docs/compiler/lowering.md), one check each: the units of a variant, the
--- wrapper of an idem function, the lines of `||` run together by `prp lines`, a quota entered and left, the value
+-- wrapper of an idem function, the lines of `||` offered from a room of the frame, a quota entered and left, the value
 -- of a region quota, the copy of what crosses, a tensor filled with copies, the parts that may
 -- change, a guarded arm, a tuple made for a pattern that names it, a function value given fewer
 -- arguments, the elements written back, the forms a tensor is made of, a product with the letters
@@ -173,7 +173,7 @@ fn :: main => ()
         e77 = shows "7" (case text "tensors/arch_a_group_an_operation_gives_back_kept_in_a_record_is_read_again") "fn split _ (in(l0): lanes 4 u32) lanes 8 u32" "A189: two groups of one kind given back are their lanes joined"
         e78 = shows "7" (case text "tensors/arch_a_row_written_with_a_group_stores_its_lanes_at_the_row") "lanes written [" "A186: a row of a table written with a group stores its lanes at the row (group row write)"
         e79 = shows "7" (case text "tensors/arch_a_row_written_with_a_group_stores_its_lanes_at_the_row") "= shape size 0 " "the count of the rows of a table whose rows are known at run is read once for the write"
-        e30 = shows "7" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "loop sizes [2 3] order [0 1] [e0 = i64 n11_here] => [new_(1, 0) i64 e0]" "E373: a new order of the letters is one loop that writes the transpose"
+        e30 = shows "7" (case text "tensors/the_order_of_the_letters_of_the_result_is_the_transpose") "loop sizes [2 3] order [0 1] [e0 = i64 n11_(0, 1)] => [new_(1, 0) i64 e0]" "E373: a new order of the letters is one loop that writes the transpose"
         e31 = shows "7" (case text "tensors/a_fold_goes_along_what_the_subscript_selects") "let s11.1: region i64 = region i64 er3x0! n2 [0 2 0 2]; let n11: int = call ptm fold of parts _ _ _/kinds 0=i64, 0=free, 1=i64, 1=free [s11.1 n14 0]" "E376: a fold along the rows is a walk of a region of rows from 0, whose result is one value (16 R16)"
         e32 = shows "7" (case text "tensors/map_in_place_writes_each_element") "let s31.1: region i64 = region i64 ee! n2 [0 2 0 2]; let s31.2: counted = closure ptm walked _ _ _/kinds 0=i64, 0=free, 1=word, 1=free []; let n31: tensor i64 = call ptm in place _ _ _/kinds 0=i64, 0=free [s31.1 n34 s31.2]" "E330: a map in place writes its results where it read (16 R16)"
         e33 = shows "7" (case text "tensors/a_map_of_a_tensor_with_the_collection_first_gives_a_new_tensor_and_leaves_the_tensor") "let s30.3: tensor i64 = tensor i64 along [s30.1]; let s30.4: region i64 = region i64 ee! s30.3 [0 2 0 2]" "E331: the map with the collection first gives a new tensor (16 R16)"
@@ -188,11 +188,11 @@ fn :: main => ()
         e42 = shows "7" mixed "fn mix _ _/variant0 (in(l0): lanes 16 u8 in(l1): lanes 16 u8) lanes 16 u8" "units of: a variant for a processor is a unit of its own, which takes and gives its groups as lanes (A189)"
         e43 = shows "7" cached "fn sq _/code (l0: int) int" "idem wrapper: the code of an idem function under its own name"
         e44 = shows "7" cached "let s0.2: int = call sq _/code [l0]" "idem wrapper: the wrapper runs the code when no result is kept"
-        e45 = shows "7" paired "let lines(n2): own = list [line(n2) line(n4)]; let results(n2): counted = call prp lines _ [lines(n2)]; let tuple(n2): counted = call entry183 [results(n2)]; let gave(n2): int = part 0 tuple tuple(n2)" "run together: the lines of a group whose work the build does not know are closures given as a list to `prp lines` of the runtime library (16 R15), and the list of their results the tuple their patterns take"
+        e45 = shows "7" paired "let room(n2): word = room of 2 lines and 0 lent () () []; let line(n2): word = closure main/lines2.4 []; let _: unit = offered 2 lines [room(n2) line(n2)]; let gave(n2): int = call main/line2 []" "run together: the lines of a group whose work the build does not know have a room in the frame, and one function that does a line by its number is offered with it; their own thread calls each by its name (16 R15)"
         e46 = shows "7" timed "let s2.0: unit = call entry84 [50]; let n4: int = call slow []; let n2: int = call entry85 [50 n4]" "quota code: entered, the body, left with its value"
         e47 = shows "7" scoped "let s1.1: bool = call entry182 [4096]; switch s1.1 (true => (let s1.2: counted = make Ok [n3]; ret s1.2) else => (let s1.3: counted = make QuotaExceeded []; ret s1.3))" "quota left: the program makes Ok or QuotaExceeded by what the runtime says"
         e48 = shows "7" crossing "let s13.1: tensor i64 = call entry185 [n8 1]; let n13: unit = call pra send _ _/kinds 0=block, 0=free, 1=word, 1=free, 2=i64, 2=free [s13.1 n2]" "crossed: a tensor sent to an agent is copied before the call"
-        e49 = shows "7" boxes "let n2: tensor counted = call entry186 [n3 2]" "fills copies: a tensor filled from a value of a mutable type"
+        e49 = shows "7" boxes "let n2: tensor counted = tensor counted copies [n3 2]" "fills copies: a tensor filled from a value of a mutable type"
         -- A text is `counted` and not `own`: a row may give it back, so it may have two holders (16 R13).
         e50 = shows "7" mutpart "let l0.Box.0: int = part 0 mut l0; let l0.Box.1: counted = part 1 l0" "head changes: a part of a mut field may change, another part cannot"
         e51 = shows "7" guarded "let n4: bool = prim Int_Int_< [l1 0]; switch n4 (true => (jump arm2.0 [l1]) else => (jump arm2.1 []))" "guarded: the condition of an arm decides between the arm and the rows below"
@@ -225,7 +225,7 @@ fn :: main => ()
         e71 = shows "7" sizedcall ": unit = shape sizes [4] " "sized rhs: a tensor of a size known at run given where a type writes 4 is checked there once (E503)"
         e72 = shows "7" runsized "= shape size 0 " "loop closed: the size of a letter no type writes is read once from the tensor before the loop (E502, R14)"
         e73 = shows "7" fixedsized "loop sizes [4] order [0]" "loop closed: the size a type writes is the number of the loop's space (E502)"
-        e175 = shows "7" flatrows "tensor u8 shaped *x4 [n2]; let n7: tensor u8 = call g" "a tensor of one axis given where a type writes rows is made a tensor of those axes at the call, on the same data (E624)"
+        e175 = shows "7" flatrows "tensor u8 shaped *x4 of u8 [n2]; let n7: tensor u8 = call g" "a tensor of one axis given where a type writes rows is made a tensor of those axes at the call, on the same data (E624)"
         e176 = shows "7" flatrows "loop sizes [shape0(n2) 4] order [0 1]" "a loop over the letters of such a tensor takes the sizes the type writes (E624)"
         anykind = case text "tensors/a_tensor_made_for_any_type_holds_its_elements_as_the_type_given_does"
         e177 = shows "7" anykind "call held _ _/kinds 0=u16, 0=free " "name for types: a call says the kind its types give each variable of the function, wherever the type stands (16 R17)"
@@ -263,4 +263,6 @@ fn :: main => ()
         e910 = shows "7" among "tail among _ _/kinds 0=block, 0=free0 [" "kind for type: of a type made of a variable, that it holds one only as the variable does"
         fails = e911 + e912 + e905 + e907 + e908 + e909 + e910 + e901 + e902 + e903 + e904 + e188 + e189 + e186 + e187 + e184 + e185 + e182 + e183 + e179 + e180 + e181 + e177 + e178 + e175 + e176 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82
         | fails == 0 => echo "[PASS] test lowering"
-        | otherwise => echo "[FAIL] test lowering: {fails}"
+        | otherwise =>
+          echo "[FAIL] test lowering: {fails}"
+          sys exit 1

@@ -183,8 +183,7 @@ fn :: stmt selected (TargetCode T) Entries Frame (Selected T) LStmt => Selected 
         | Return v => way closed tc acc ((tc_return tc) fr v)
         | TailTo l xs => way closed tc acc ((tc_tail tc) fr (CallName (OfLink l) (link conv l)) xs)
         | TailPtr g xs => way closed tc acc ((tc_tail tc) fr (CallValue g) xs)
-        | Trap _ => aside selected tc acc (x => way closed tc x (tc_trap tc))
-        | Fault _ => aside selected tc acc (x => way closed tc x (tc_trap tc))
+        | Trap _ or Fault _ => aside selected tc acc (x => way closed tc x (tc_trap tc))
 
 -- What stands aside, written by `made`. Where only jumps come to it, it goes after the straight code: the labels of this point
 -- are its own, and at its end it jumps back to a label placed here in their stead. Where the code before goes on to it, or in
@@ -236,5 +235,3 @@ fn :: jump of [LStmt] => Maybe Int
         | ((Leave (LLabel l)):[]) => Some (block end label l)
         | ((Again (LLabel l)):[]) => Some (repeat head label l)
         | otherwise => Nothing
-
--- ── Moves done at once ──

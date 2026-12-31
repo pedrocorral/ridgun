@@ -1,0 +1,20 @@
+-- @tests TS-COMP-034
+-- aspect: errors, neighbours
+-- case: a function of any type whose signature says it gives a whole number, and that gives what the function of its type gives: for a number it is one, for a text it is not, and the build stops in that copy alone
+-- source: FR-COMP-005 point 3
+-- expect-build-error: in function 'counted' for String
+-- expect-errors: 1
+
+fn :: next Int => Int
+      next n =  n + 1
+
+fn :: next String => String
+      next s =  s + "."
+
+fn :: counted T => Int
+      counted x =  next x
+
+fn :: main => ()
+      main =
+        echo (counted 1)
+        echo (counted "a")

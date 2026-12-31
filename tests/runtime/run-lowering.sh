@@ -18,6 +18,7 @@
 #               function value of the rest (a unit that waits for them); given more, its result
 #               is applied to the rest; a type with no parameter is given none;
 #   errors:     a program stage 5 refuses is said once with status 1, and the lowering adds nothing;
+#   speed:      a `||` line that only reads a field is weighed as what it is, so beside one line whose cost is not known it makes no group (FINDINGS E1293);
 #   context:    a `mut` local set in the arms of a choice reaches the code after it through the join;
 #               a call that is not the last is bound, never a tail call;
 #   neighbours: every case of tests/cases that builds gives M with no fault and status 0;
@@ -86,8 +87,8 @@ shows "a guard that fails goes on to the line below" "$tmp/shapes.ridgun" \
   'switch n[0-9]+ \(true => \(jump arm[0-9]+\.0 \[\]\) else => \(let n[0-9]+: bool = prim Int_Int_== \[l[0-9]+ 0\]; switch'
 shows "a call in the last place is a tail call" "$tmp/shapes.ridgun" 'tail pick _ _ \[l1 true\]'
 shows "context: a mut local set in the arms reaches the code after the choice" "$tmp/shapes.ridgun" \
-  'join exit[0-9]+\(j[0-9]+\.l[0-9]+: int\) = \(let n[0-9]+: int = prim Int_Int_\* \[j[0-9]+\.l[0-9]+ 2\]' \
-  'jump exit[0-9]+ \[n[0-9]+\]'
+  'join exit[0-9]+\(\) = \(let (j[0-9]+\.l[0-9]+): int = cell got \[cell\(l[0-9]+\)\]; let n[0-9]+: int = prim Int_Int_\* \[\1 2\]' \
+  'let _: unit = cell put \[cell\(l[0-9]+\) n[0-9]+\]; ' 'jump exit[0-9]+ \[\]'
 shows "context: a call that is not the last is bound" "$tmp/shapes.ridgun" 'let n[0-9]+: int = call sign _ \[5\]'
 shows "a call whose value is given back at once is a tail call" tests/cases/names/pipe_into_local_vs_record_field_and_unary_fn.ridgun \
   '^fn run local target _ \(l0: int\) int = join arm0\.0\(l1: int\) = \(tail bump _ \[l1\]\)' '!= call [^;]*; ret '
@@ -105,9 +106,11 @@ fn :: main => ()
         t = with timeout 100 do (summed 9)
         echo a c t
 PYEND
-shows "par lines run by their data, a group of several given as a list to prp lines (16 R15)" "$tmp/par.ridgun" \
-  'let lines\(n[0-9]+\): own = list \[line\(n[0-9]+\) line\(n[0-9]+\)\]; let results\(n[0-9]+\): counted = call prp lines _ \[lines\(n[0-9]+\)\]; let tuple\(n[0-9]+\): counted = call entry183 \[results\(n[0-9]+\)\]; let gave\(n[0-9]+\): int = part 0 tuple tuple\(n[0-9]+\); let gave\(n[0-9]+\): int = part 1 tuple tuple\(n[0-9]+\); let n[0-9]+: int = call summed _ \[gave\(n[0-9]+\)\]' \
-  '^fn main/line[0-9]+ \(\) int = tail summed _ \[3\]$' '^fn main/line[0-9]+ \(\) int = tail summed _ \[4\]$'
+shows "the par lines of a point are one group with a room in the frame, which says who reads whom; the first is done where it stands, any other when the room says it is its thread's, and one function does any by its number (06; 16 R15)" "$tmp/par.ridgun" \
+  'let room\(n[0-9]+\): [a-z ]+ = room of 3 lines and 0 lent( \([0-9 ]*\)){3} \[\]; let line\(n[0-9]+\): word = closure main/lines[0-9.]+ \[\]; let _: unit = offered 3 lines \[room\(n[0-9]+\) line\(n[0-9]+\)\]; let gave\(n[0-9]+\): int = call main/line[0-9]+ \[\]' \
+  'let mine\(n[0-9]+\): bool = line [12] is mine \[room\(n[0-9]+\)\]; switch mine\(n[0-9]+\) \(true => \(let done\(n[0-9]+\): int = call main/line[0-9]+ \[' 'let _: unit = room left \[room\(n[0-9]+\) gave\(n[0-9]+\)\]' \
+  '^fn main/line[0-9]+ \(\) int = tail summed _ \[3\]$' '^fn main/line[0-9]+ \(gave\(n[0-9]+\): int\) int = tail summed _ \[gave\(n[0-9]+\)\]$' \
+  '^fn main/lines[0-9.]+ \(room\(n[0-9]+\): [a-z ]+ asked\(n[0-9]+\): int\) unit = switch asked\(n[0-9]+\) \(1 => \('
 cat > "$tmp/ways.ridgun" <<'PYEND'
 fn :: picked Int Int => Int
       picked n m =
@@ -122,11 +125,15 @@ fn :: picked Int Int => Int
 fn :: main => ()
       main =  echo "{picked 0 2} {picked 1 2} {picked 5 2}"
 PYEND
-shows "a || line is computed on the ways that use it, before the condition that asks it, and the code after the choice is written with it and without (06)" "$tmp/ways.ridgun" \
-  'join with4\(exit8\)\(n8: int with4\(exit8\)\.l4: int\) = \(let n[0-9]+: int = prim Int_Int_\+ (takes [0-9]+ )?\[n8 with4\(exit8\)\.l4\]' \
-  'join exit8\(n8: int\) = \(let n4: int = prim Int_Int_\* \[l3 3\]' \
-  '1 => \(let n4: int = prim Int_Int_\* \[l3 3\]; let n[0-9]+: bool = prim Int_Int_> \[n4 3\]' 'join arm8\.0\(\) = \(jump exit8 \[1\]\)' \
-  '^  picked _ _: the code after exit8 is written 2 times$' '!the code after arm8\.0 is written'
+# The code after the choice stands once and takes the value of the choice alone. The line lies in a cell, written where it is computed; that code asks the cell, and computes the line where
+# it holds nothing (06, *Cells*).
+shows "a || line is computed on the ways that use it, before the condition that asks it, and the code after the choice is written once and asks its cell (06)" "$tmp/ways.ridgun" \
+  'let (cell\(l[0-9]+\)): cell of [a-z ]+ = cell made; .*join exit8\(n8: int\) = \(' \
+  'let held\(n4\): int = cell held \[cell\(l[0-9]+\)\]; switch held\(n4\) \(1 => ' \
+  'let _: unit = cell put \[cell\(l[0-9]+\) ([a-z0-9.]*n4)\]' \
+  '1 => \(.*let ([a-z0-9.]*n4): int = prim Int_Int_\* \[l3 3\]' \
+  'join arm8\.0\(\) = \(jump exit8 \[1\]\)' \
+  '!make Nothing' '!is written [0-9]+ times'
 shows "code after a choice that no || line reaches is written once" "$tmp/shapes.ridgun" '!is written [0-9]+ times'
 shows "a quota is entered, its body bound, left" "$tmp/par.ridgun" \
   'let s[0-9]+\.0: unit = call entry84 \[100\]; let n[0-9]+: int = call summed _ \[9\]; let n[0-9]+: int = call entry85 \[100 n[0-9]+\]'
@@ -158,6 +165,43 @@ shows "an idem function has its wrapper, an arch function a unit for its variant
   '^fn squares \(\) own = let s[0-9]+\.1: counted = closure squares/code \[\]; let s[0-9]+\.0: bool = call entry158 \[s[0-9]+\.1\]; switch s[0-9]+\.0 \(true => \(tail entry160 \[\]\)' \
   'call squares/code \[\]; tail entry159 \[s[0-9]+\.2\]' '^fn squares/code \(\) own = ' '^fn twice _/variant0 \(in\(l0\): lanes 4 u32\) lanes 4 u32 = '
 
+cat > "$tmp/light.ridgun" <<'R'
+type Mach = am: Tensor[Int], bm: Int
+
+fn :: walked Tensor[Int] Int Int => Int
+      walked t i acc =
+        | i <= 0 => acc
+        | otherwise => walked t (i - 1) ((acc * 7 + t_(i % 4)) % 1000003)
+
+fn :: by options Mach Int => Int
+      by options m n =
+        | p < 0 => 0
+        | otherwise => t_(p % 4) + p
+
+        || am m -> t
+        || walked (am m) n 1 -> p
+
+fn :: by value Mach Int => Int
+      by value m n =
+        || am m -> t
+        || walked (am m) n 1 -> p
+        t_(p % 4) + p
+
+fn :: by number Mach Int => Int
+      by number m n =
+        || bm m -> t
+        || walked (am m) n 1 -> p
+        t + p
+
+fn :: main => ()
+      main =
+        Mach (Tensor[Int * 4]) 7 -> m
+        echo (by options m 5) (by value m 6) (by number m 7)
+R
+sed 's/|| bm m -> t/|| walked (am m) (n + 1) 2 -> t/' "$tmp/light.ridgun" > "$tmp/unknown.ridgun"
+shows "the read of a field beside one line whose cost is not known is no group, in three forms" "$tmp/light.ridgun" '^fn by options ' '^fn by value ' '^fn by number ' '!room of'
+shows "two lines whose cost is not known are one" "$tmp/unknown.ridgun" '^fn by number .*room of'
+
 # errors: a program stage 5 refuses.
 printf 'fn :: main => ()\n      main =  echo (1 + "a")\n' > "$tmp/e.ridgun"
 out=$(dumped "$tmp/e.ridgun")
@@ -180,4 +224,5 @@ if grows "instructions each" 1000 2000000000; then ok "choices_of instructions: 
 if grows "peak_kb each" 1000 4096 4; then ok "choices_of peak in KB: $grown"; else bad "choices_of memory, in KB: $grown"; fi
 
 [ "$failed" -eq 0 ] && echo "ok    the lowering of stage 7"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

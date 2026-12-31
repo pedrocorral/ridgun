@@ -59,6 +59,7 @@ fn :: expr renamed LExpr SlotsTo => LExpr
         | RecordHere => RecordHere
         | KindsOf a w => KindsOf (operand renamed a to) w
         | FrameBlock n => FrameBlock n
+        | FrameNotes n => FrameNotes n
         | OnLanes o xs => OnLanes o (xs map (x => operand renamed x to))
 
 fn :: cond renamed LCond SlotsTo => LCond
@@ -70,8 +71,7 @@ fn :: addr renamed LAddr SlotsTo => LAddr
 fn :: operand renamed LOperand SlotsTo => LOperand
       operand renamed x to =  x ->
         | FromSlot k => FromSlot (slot sent to k)
-        | Imm _ => x
-        | AddrOf _ => x
+        | Imm _ or AddrOf _ => x
 
 fn :: result renamed (Maybe Int) SlotsTo => Maybe Int
       result renamed (Some k) to =  Some (slot sent to k)

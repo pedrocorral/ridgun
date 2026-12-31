@@ -5,6 +5,7 @@
 -- @implements FR-COMP-047
 -- ============================================================
 
+import common.compose
 import common.names
 
 -- What the driver and `stable` ask of the system by its number, which is another on each processor: the words of a terminal (`ioctl`), and
@@ -42,12 +43,6 @@ fn :: end facts String => Maybe (Int, Int)
         | (True, "file", _, _, size, _, _, time, _) => Some (size, time)
         | otherwise => Nothing
 
--- The rights of the file a path names, when it names one.
-fn :: end rights String => Maybe Int
-      end rights p =  (file lstat p) ->
-        | (True, "file", mode, _, _, _, _, _, _) => Some mode
-        | otherwise => Nothing
-
 -- ── Files written ──
 
 -- Why a file does not hold what was to be written: what the system said of the write, or of another step on the way, with
@@ -55,10 +50,11 @@ fn :: end rights String => Maybe Int
 -- gave fewer or more bytes than it has.
 type NotWritten = WriteRefused FileErr | StepRefused String String Int | NoFile String | ReadCut String
 
--- What a write gave, told as every other step is.
-fn :: told written (Result () FileErr) => Result () NotWritten
-      told written (Ok _) =  Ok ()
-      told written (Err e) =  Err (WriteRefused e)
+-- What a write gave, told as every other step is, of the file the user knows: the bytes may go to another, beside it or at the end of a
+-- link.
+fn :: told written String (Result () FileErr) => Result () NotWritten
+      told written _ (Ok _) =  Ok ()
+      told written path (Err (FileErr _ n reason)) =  Err (WriteRefused (FileErr path n reason))
 
 -- What a step on a file gave, 0 or the number of an error below 0.
 fn :: step told String String Int => Result () NotWritten
@@ -79,7 +75,7 @@ fn :: not written text NotWritten => String
 fn :: put whole String (Maybe Int) (String => Result () FileErr) => Result () NotWritten
       put whole place rights write =
         spare = place + "." + (int to str (sys getpid))
-        (put beside spare place rights (told written (write spare))) ->
+        (put beside spare place rights (told written place (write spare))) ->
           | Ok _ => Ok ()
           | Err e =>
             remove file spare -> ()
@@ -92,11 +88,20 @@ fn :: put beside String String (Maybe Int) (Result () NotWritten) => Result () N
         | Ok _ => step told "put in its place" place (rename path spare place)
         | Err e => Err e
 
--- A file of the user given a new text, with the rights it has. A link stays: the file at its end is the one replaced.
-fn :: replace text String String => Result () NotWritten
-      replace text path s =
+-- What a command made, put where the user said, with the rights said, or those of the file that is there: the one way the driver and
+-- `stable` write a file of the user. A link stays: the file at its end is the one replaced. What is there and is no file, as
+-- a terminal or a pipe, holds nothing to be replaced, and is written to.
+fn :: put out String (Maybe Int) (String => Result () FileErr) => Result () NotWritten
+      put out path rights write =
         place = link end path 0
-        put whole place (end rights place) (p => write file p s)
+        (file lstat place) ->
+          | (True, "file", mode, _, _, _, _, _, _) => put whole place (Some (maybe or rights mode)) write
+          | (True, _, _, _, _, _, _, _, _) => told written path (write place)
+          | otherwise => put whole place rights write
+
+-- A text put so, with the rights of the file that is there.
+fn :: replace text String String => Result () NotWritten
+      replace text path s =  put out path Nothing (p => write file p s)
 
 -- A file copied to a place with its rights. The file is opened before it is read, as only that says why it cannot be: a read
 -- gives no bytes for a file that gives none.
@@ -113,10 +118,21 @@ fn :: file copied String String => Result () NotWritten
 -- The bytes read of a file put at the place of the copy, when they are as many as the file has.
 fn :: bytes put String String Int Int Tensor[U8 * n] => Result () NotWritten
       bytes put src dst mode size (Tensor[U8 * n] bytes) =
-        | n == size => put whole dst (Some mode) (p => write bytes p bytes)
+        | n == size => put out dst (Some mode) (p => write bytes p bytes)
         | otherwise => Err (ReadCut src)
 
 -- The rights a file is given; one with none said keeps those it was made with.
 fn :: rights given String (Maybe Int) => Result () NotWritten
       rights given _ Nothing =  Ok ()
       rights given path (Some mode) =  step told "given its rights" path (sys chmod path mode)
+
+-- The folders of PATH, in order; an empty entry is no folder.
+fn :: path folders => [String]
+      path folders =  (text parts (path mark (sys os)) (sys getenv "PATH")) filter (d => d != "")
+
+-- The byte a system parts the folders of PATH with: `;` where a folder may begin with the letter of a disk.
+fn :: path mark SysOs => Int
+      path mark Windows =  59
+      path mark Linux =  58
+      path mark MacOS =  58
+      path mark Wasi =  58

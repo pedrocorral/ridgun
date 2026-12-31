@@ -37,11 +37,7 @@ fn :: item values ([RFileValue], Maybe String) SItem => [RFileValue] (Maybe Stri
       item values (out, named) it =  (item_is it) ->
         | SSignature k slots _ inner => inner fold (acc x => item values acc x) (out, value name k slots)
         | SClause _ body => (out :: (clause value named body), named)
-        | STypeDecl _ _ _ _ => (out, Nothing)
-        | SImport _ _ => (out, Nothing)
-        | SExport _ => (out, Nothing)
-        | SModule _ => (out, Nothing)
-        | SItemError _ => (out, Nothing)
+        | STypeDecl _ _ _ _ or SImport _ _ or SExport _ or SModule _ or SItemError _ => (out, Nothing)
 
 -- A declaration of a value: a signature with no type among its slots, under any header that
 -- declares a function (`fn ::`, `op ::`, `idem ::`; ADR-0038). An `arch ::` declaration is no
@@ -55,9 +51,7 @@ fn :: value name SigKind [SSlot] => Maybe String
 fn :: is type slot SSlot => Bool
       is type slot s =  s ->
         | SlotType _ => True
-        | SlotWord _ _ => False
-        | SlotNumber _ _ => False
-        | SlotMark _ _ => False
+        | SlotWord _ _ or SlotNumber _ _ or SlotMark _ _ => False
 
 fn :: clause value (Maybe String) SExpr => [RFileValue]
       clause value Nothing _ =  []
@@ -72,31 +66,9 @@ fn :: value expr SExpr => SExpr
       value expr e =  (sx_is e) ->
         | SRow (x:[]) => value expr x
         | SBlock (x:[]) => value expr x
-        | SLit _ => e
-        | SText _ => e
-        | SWord _ => e
-        | SName _ => e
-        | SMark _ => e
-        | SRow _ => e
-        | SParen _ => e
-        | STuple _ => e
-        | SList _ => e
-        | SLambda _ _ => e
-        | SMask _ => e
-        | SIndex _ _ => e
-        | SSub _ _ => e
-        | SBlock _ => e
-        | SArms _ => e
-        | SPar _ => e
-        | SBind _ _ => e
-        | SWith _ _ => e
-        | SQuota _ _ => e
-        | SRange _ _ _ => e
-        | SArg _ _ => e
-        | SWrittenType _ => e
-        | SFilled _ _ => e
-        | SAgent _ _ _ => e
-        | SError _ => e
+        | SLit _ or SText _ or SWord _ _ or SName _ _ or SMark _ or SRow _ or SParen _ or STuple _ or SList _ or SLambda _ _ or SMask _ or SIndex _ _ => e
+        | SSub _ _ or SBlock _ or SArms _ or SPar _ or SBind _ _ _ or SWith _ _ or SQuota _ _ or SRange _ _ _ or SArg _ _ or SWrittenType _ or SFilled _ _ => e
+        | SAgent _ _ _ or SError _ => e
 
 -- The value of a literal of a build file; none for an expression that is no literal.
 fn :: file literal of SExpr => Maybe FileLiteral
@@ -104,31 +76,11 @@ fn :: file literal of SExpr => Maybe FileLiteral
         | SText parts => text literal parts ""
         | SLit (LRaw s) => Some (LitText s)
         | SLit (LInt n) => Some (LitInt n)
-        | SName "True" => Some (LitBool True)
-        | SName "False" => Some (LitBool False)
+        | SName "True" _ => Some (LitBool True)
+        | SName "False" _ => Some (LitBool False)
         | SList xs => list literal xs []
-        | SLit _ => Nothing
-        | SWord _ => Nothing
-        | SName _ => Nothing
-        | SMark _ => Nothing
-        | SRow _ => Nothing
-        | SParen _ => Nothing
-        | STuple _ => Nothing
-        | SLambda _ _ => Nothing
-        | SMask _ => Nothing
-        | SIndex _ _ => Nothing
-        | SSub _ _ => Nothing
-        | SBlock _ => Nothing
-        | SArms _ => Nothing
-        | SPar _ => Nothing
-        | SBind _ _ => Nothing
-        | SWith _ _ => Nothing
-        | SQuota _ _ => Nothing
-        | SRange _ _ _ => Nothing
-        | SArg _ _ => Nothing
-        | SWrittenType _ => Nothing
-        | SFilled _ _ => Nothing
-        | SAgent _ _ _ => Nothing
+        | SLit _ or SWord _ _ or SName _ _ or SMark _ or SRow _ or SParen _ or STuple _ or SLambda _ _ or SMask _ or SIndex _ _ or SSub _ _ or SBlock _ => Nothing
+        | SArms _ or SPar _ or SBind _ _ _ or SWith _ _ or SQuota _ _ or SRange _ _ _ or SArg _ _ or SWrittenType _ or SFilled _ _ or SAgent _ _ _ => Nothing
         | SError _ => Nothing
 
 -- A text with no code in it.

@@ -1,0 +1,116 @@
+-- @tests TS-COMP-003
+-- aspect: result, targets, context
+-- case: `||` lines of a work the build does not know that read each other: two that read one and are read by one, beside a line apart; a line whose tuple another takes by one name; one that gives a text, a real, a list and nothing beside those; a line computed on one way before the others are needed; one that reads a line computed before; lines of one way of a choice, and lines of a block inside a function, that read one of two names a line around them gives; and the same in a function called ten thousand times. Each gives what the same lines written plain give
+-- source: FR-COMP-003 point 3; design 06, a line waits for the lines it reads, and never for a layer; FINDINGS E1253
+-- expect-output:
+--   shapes: 1052
+--   kinds: ab1 2.5 [3, 4] 7
+--   held: 15 727
+--   before: 1467
+--   around: [19, 46] 31
+--   many: 10520000
+
+fn :: added Int Int => Int
+      added n acc =
+        | n <= 0 => acc
+        | otherwise => added (n - 1) (acc + 1)
+
+fn :: pair of Int => Int Int
+      pair of n =  (added n 1, added n 2)
+
+-- a = 10; b = a + 10 = 20; c = a + 20 = 30; d = b + c = 50; apart = 1000; p, q = (3, 4), of which q alone is read: q - 2 = 2.
+fn :: shapes Int => Int
+      shapes n =
+        || added n 0 -> a
+        || added a 10 -> b
+        || added a 20 -> c
+        || added b c -> d
+        || added (n * 100) 0 -> apart
+        || pair of (n / 5) -> _, q
+        || added q (0 - 2) -> e
+        d + apart + e
+
+fn :: named Int => String
+      named n =  "ab{added n 0}"
+
+fn :: halves Int => Real
+      halves n =  ((added n 0) as Real) / 2.0
+
+fn :: items Int => [Int]
+      items n =  [added n 0, added n 1]
+
+fn :: kinds Int => String
+      kinds n =
+        || named n -> s
+        || halves (n + 4) -> r
+        || items (n + 2) -> xs
+        || (added (list len xs) 0) + (str len s) + (real to int r) -> m
+        "{s} {r} {xs} {m}"
+
+-- Where n is over 5 the first line is computed before the others are needed, and elsewhere with them.
+fn :: held Int => Int
+      held n =
+        early = n ->
+          | 7 => a
+          | otherwise => 0
+        first = early * 100
+        second = b + c
+        third = d
+        | first + second + third > 0 => first + second + third
+        | otherwise => 0
+
+        || added n 0 -> a
+        || added a 1 -> b
+        || added n 2 -> c
+        || added (b + c) (0 - n) -> d
+
+fn :: before Int => Int
+      before n =
+        x = a * 3
+        y = b + c + x
+        y + d
+
+        || added n 100 -> a
+        || added a 1 -> b
+        || added a n -> c
+        || added (b + c) (x * 2) -> d
+
+-- For n = 2, p, q = (3, 4), which the lines around give, and the lines of the choice read q. For x: u = x + 4, v = u + 1, w = 4 + x.
+fn :: around Int Int => Int
+      around n x =
+        | x > 0 =>
+          u + v + w + p
+
+          || added x q -> u
+          || added u 1 -> v
+          || added q x -> w
+        | otherwise => p - q
+
+        || pair of n -> p, q
+
+-- For n = 2, r = 4, u = 8, v = 8, w = 16.
+fn :: nested Int => Int
+      nested n =
+        s =
+          w + u
+            || added q r -> u
+            || added r q -> v
+            || added u v -> w
+        s + r + p
+
+        || pair of n -> p, q
+        || added q 0 -> r
+
+fn :: many Int Int => Int
+      many k acc =
+        | k <= 0 => acc
+        | otherwise => many (k - 1) (acc + (shapes 10))
+
+fn :: main => ()
+      main =
+        echo "shapes: {shapes 10}"
+        echo "kinds: {kinds 1}"
+        echo "held: {held 3} {held 7}"
+        echo "before: {before 11}"
+        echo "around: {[1, 10] map (x => around 2 x)} {nested 2}"
+        echo "many: {many 10000 0}"

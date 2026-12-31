@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/lib/middle/opt/turns.ridgun
--- `wide turns` (16 R18, FR-COMP-034 point 6): a round of a version over rows takes g rows a turn
+-- `turn of` (16 R18, FR-COMP-034 point 6): a round of a version over rows takes g rows a turn
 -- while g or more are left, then turns of half that while that many are left, down to one row a turn.
 -- g is `turn width`: the largest `by` among the variants within the set of the version of the
 -- operations its body reaches; where none says `by`, the largest of the forms for several groups not
@@ -17,6 +17,9 @@
 -- of its copy for g rows (`RowsOf`): the code the version runs for it written for the g rows by the
 -- same four lines, the operations it calls their copies for g rows in turn. An operation whose code
 -- has no copy for g rows is a step that cannot be written for them: the turn is not made at g.
+-- A variant may be written `by` more rows than the registers hold of one of its groups side by side. Its turn is then of the most rows that do (`rows at once`), as many times as
+-- there are rows: what a variant says is what one row gives, so its answers are the same in turns of any number, and the statements of a turn are bounded by the registers and not by
+-- the number written.
 -- @implements FR-COMP-034
 -- ============================================================
 
@@ -30,8 +33,8 @@ import common.target
 import common.extremes
 import middle.lower.mir
 import middle.lower.mprogram
-import middle.opt.identities
-import middle.opt.chosen
+import middle.opt.settling
+import middle.opt.rowgroups
 import middle.opt.rowways
 import middle.opt.turnlines
 
@@ -46,36 +49,40 @@ type LineKind = ForEachRow | OpensOperation | KeepsOneRow
 -- last row comes out below 0, and below every size. And the program with each copy for g rows the turns call.
 type TurnMade = tn_fn: MFn, tn_asked: [Known], tn_program: MProgram
 
--- ── The rounds of the program ──
+-- ── The round of a version ──
 
--- Each round of a version through `turn of`.
-fn :: wide turns MProgram RTarget => MProgram
-      wide turns p tg =
-        choosers = choices reached p
-        (fns of p) fold (acc f => turn of acc choosers tg f) p
-
--- A round of a version written as a turn of several rows when it is one; any other function as it
--- is. A round already so written has its round of one row, and is not written again.
+-- The program with the bounded copy f of a round, written as a turn of several rows when it is of a version and can be one; else as it is. It is the last
+-- step that closes a function (16 §2), and asked of the bounded copy alone: what a turn needs of the entry has one fact at least, that the number that moves
+-- is a word, and no other function knows what an entry asked. The round as it is, run when the entry refuses, goes one row a turn.
 fn :: turn of MProgram (KeyMap Int ()) RTarget MFn => MProgram
-      turn of p choosers tg f =  (mfn_set f, number of p (mfn_name f)) ->
-        | (Some fs, Some k) and not (row round name (mfn_name f)) and (list len (named fn p (RowOf (mfn_name f)))) == 0 =>
-          w = Widening p choosers tg fs (widest by p fs (mfn_body f)) (free site f) MapEmpty MapEmpty []
-          turn kept p k f (round widened w f)
-        | otherwise => p
+      turn of p choosers tg f =  (mfn_set f) ->
+        | Some fs =>
+          w = Widening p choosers tg fs (widest by p tg fs (mfn_body f)) (free site f) MapEmpty MapEmpty []
+          turn kept p f (rows fewer w f) (round widened w f)
+        | Nothing => with fn p f
 
-fn :: row round name MName => Bool
-      row round name m =  m ->
-        | RowOf _ => True
-        | otherwise => False
+-- The round written as a turn in place of f, and the round of one row it calls behind it, when the entry of f asked what the turn needs, with the variants it runs for fewer
+-- rows than they say; else f.
+fn :: turn kept MProgram MFn [RowsFewer] (Maybe TurnMade) => MProgram
+      turn kept p f fewer w =  w ->
+        | Some made and (entry asked all f (tn_asked made)) =>
+          turned = with fn (tn_program made) (tn_fn made)
+          fewer said (with fn turned (one row round f)) fewer
+        | otherwise => with fn p f
 
--- The round written as a turn in place of f, and the round of one row it calls round in, added, when
--- the entry of f asked what the turn needs. Each round a turn can be made of has a bounded copy, whose
--- entry did, and which takes the turns; the round as it is, run when the entry refuses, goes one row a
--- turn.
-fn :: turn kept MProgram Int MFn (Maybe TurnMade) => MProgram
-      turn kept p k f w =  w ->
-        | Some made and (entry asked all f (tn_asked made)) => with fn (body replaced (tn_program made) k (tn_fn made)) (one row round f)
-        | otherwise => p
+-- The variants of the operations round f reaches that are run for fewer rows at once than their `by` says.
+fn :: rows fewer Widening MFn => [RowsFewer]
+      rows fewer w f =
+        room = groups room (wd_target w) (wd_set w)
+        reached = operations reached (wd_program w) (callees (mfn_body f))
+        said = flat (reached map (m => (fitting variants (wd_program w) (wd_set w) m) map (v => RowsFewer (mfn_name v) (variant groups (mfn_name v)) (rows at once room v))))
+        said filter (r => (rfw_at r) < (rfw_by r))
+
+-- The program that says so, each once.
+fn :: fewer said MProgram [RowsFewer] => MProgram
+      fewer said p rs =
+        c = mp_copies p
+        p with mp_copies = (c with cpm_fewer = rs fold (acc r => [r] :: (acc filter (o => o != r))) (cpm_fewer c))
 
 -- Whether the entry of the round asked each of these facts.
 fn :: entry asked all MFn [Known] => Bool
@@ -88,10 +95,25 @@ fn :: entry asked all MFn [Known] => Bool
 fn :: one row round MFn => MFn
       one row round f =  (f with mfn_name = RowOf (mfn_name f)) with mfn_body = calls sent (mfn_name f) (RowOf (mfn_name f)) [] (mfn_body f)
 
--- The largest `by` among the variants within set fs of the operations a body reaches (`operations
+-- The most rows a variant within set fs of the operations a body reaches is run for at once (`operations
 -- reached`: those it calls, and those an operation so reached calls); one where none says `by`.
-fn :: widest by MProgram [FeatureMask] MBody => Int
-      widest by p fs b =  (operations reached p (callees b)) fold (acc m => greater of acc (widest within p fs m)) 1
+fn :: widest by MProgram RTarget [FeatureMask] MBody => Int
+      widest by p tg fs b =  (widths written p tg fs b) fold (acc g => greater of acc g) 1
+
+-- The rows each of those variants is run for at once.
+fn :: widths written MProgram RTarget [FeatureMask] MBody => [Int]
+      widths written p tg fs b =
+        room = groups room tg fs
+        flat ((operations reached p (callees b)) map (m => (fitting variants p fs m) map (v => rows at once room v)))
+
+-- The rows a variant is run for at once: those its `by` says, or the most whose groups, side by side, the registers hold, `room` bytes of them: of its widest group, given or
+-- made. A row whose group alone is past them goes by itself.
+fn :: rows at once Int MFn => Int
+      rows at once room v =
+        held = [mfn_result v] :: ((mfn_params v) map (qt => second of pair qt))
+        row = held fold (acc t => greater of acc (lanes bytes t)) 1
+        said = variant groups (mfn_name v)
+        greater of (lesser of said (room / row)) 1
 
 -- The rows of a turn (16 R18, `turn width`): the largest `by`; where none says `by`, the largest form
 -- for several groups not above the rows the target keeps in flight whose rows keep no more groups
@@ -99,7 +121,9 @@ fn :: widest by MProgram [FeatureMask] MBody => Int
 fn :: turn width Widening [TurnLine] [RowStep] MFn => Int
       turn width w ls steps f =  (wd_rows w, level within (tg_versions (wd_target w)) (wd_set w)) ->
         | (g, _) and g > 1 => g
-        | (_, Some v) => width fitted (tg_turn_rows (wd_target w)) v (groups alive w ls (mfn_params f) (places moving f steps) [mfn_name f])
+        | (_, Some v) =>
+          held = operations alive w ls (mfn_name f)
+          width fitted (tg_turn_rows (wd_target w)) v (groups alive held ls (mfn_params f) (places moving f steps))
         | (_, Nothing) => 1
 
 -- The widest form for several groups not above n rows in flight whose rows keep no more registers of
@@ -130,13 +154,13 @@ fn :: registers asked CpuVersion (Int, Int) Int => Int
 -- or behind a call (16 R18): a call of an operation, which the turn makes a call of its copy for g
 -- rows, counts with that operation's own most of a row, added to what is alive across the call
 -- (`called alive`). A row of a tensor the same in every row, as it is or read as other lanes, is no
--- register (`row in memory`): it is in memory and read where it is used. ps are the parameters,
--- moving those that change from row to row, seen the operations being counted.
-fn :: groups alive Widening [TurnLine] [(MPlace, MType)] [MPlace] [MName] => Int Int
-      groups alive w ls ps moving seen =
-        varying = ls fold (acc l => line varies acc l) (places added places none moving)
+-- register (`row in memory`): it is in memory and read where it is used. `counted` has the operations the statements call, ps are the
+-- parameters, moving those that change from row to row.
+fn :: groups alive (KeyMap Int [(MName, (Int, Int))]) [TurnLine] [(MPlace, MType)] [MPlace] => Int Int
+      groups alive counted ls ps moved =
+        varying = ls fold (acc l => line varies acc l) (places added places none moved)
         unheld = ls fold (acc l => row in memory acc varying l) places none
-        held = (ls filter (l => not (places has unheld (line_place l)))) map (l => (l, called alive w l seen))
+        held = (ls filter (l => not (places has unheld (line_place l)))) map (l => (l, called alive counted l))
         made = held map (lc => (line_place (first of pair lc), line_type (first of pair lc)))
         typed = made :: (ps map (qt => (place of held qt, second of pair qt)))
         still = (typed filter (qt => not (places has varying (place of held qt)))) fold (acc qt => acc + (lanes bytes (second of pair qt))) 0
@@ -155,18 +179,34 @@ fn :: row in memory Places Places TurnLine => Places
 
 -- The two counts of the operation statement l calls, as its copy for g rows runs its body: its lanes
 -- and words one for each row, its tensors the same in every row (`rows param`); none for any other
--- statement, and for an operation already being counted.
-fn :: called alive Widening TurnLine [MName] => Int Int
-      called alive w l seen =  (line_rhs l) ->
-        | Call (MCall (Declared m) _ _) and not (list contains seen m) => (named fn (wd_program w) m) ->
-          | (v:_) and mfn_operation v => operation alive w (simplify function (wd_program w) v) (seen :: [m])
-          | otherwise => (0, 0)
-        | otherwise => (0, 0)
+-- statement, and for a function that is none.
+fn :: called alive (KeyMap Int [(MName, (Int, Int))]) TurnLine => Int Int
+      called alive counted l =  (flat ((called name l) map (m => (key map group counted (mname key m)) filter (mc => (first of pair mc) == m)))) ->
+        | ((_, bytes):_) => bytes
+        | [] => (0, 0)
 
-fn :: operation alive Widening MFn [MName] => Int Int
-      operation alive w v seen =
-        words = ((mfn_params v) filter (qt => not (tensor typed (second of pair qt)))) map (qt => place of held qt)
-        (first of pair (lines given back v (mfn_body v) (back place v))) -> groups alive w _ (mfn_params v) words seen
+fn :: called name TurnLine => [MName]
+      called name l =  (line_rhs l) ->
+        | Call (MCall (Declared m) _ _) => [m]
+        | otherwise => []
+
+-- The two counts of each operation the statements of a round call, and of those these call, by the key of its name. Each is counted once, after those it
+-- calls, however many calls of it there are; one that is met again while it is counted, being on a cycle, counts none there. The last count noted of a name is the first.
+fn :: operations alive Widening [TurnLine] MName => KeyMap Int [(MName, (Int, Int))]
+      operations alive w ls round =  lines counted w (key map grouped MapEmpty (mname key round) (round, (0, 0))) ls
+
+fn :: lines counted Widening (KeyMap Int [(MName, (Int, Int))]) [TurnLine] => KeyMap Int [(MName, (Int, Int))]
+      lines counted w counted ls =  (flat (ls map (l => called name l))) fold (acc m => operation counted w acc m) counted
+
+fn :: operation counted Widening (KeyMap Int [(MName, (Int, Int))]) MName => KeyMap Int [(MName, (Int, Int))]
+      operation counted w counted m =  (named fn (wd_program w) m) ->
+        | (v:_) and mfn_operation v and not (list any (key map group counted (mname key m)) (mc => (first of pair mc) == m)) =>
+          f = simplify function (wd_program w) (groups in (wd_program w) v)
+          ls, _ = lines given back f (mfn_body f) (back place f)
+          words = ((mfn_params f) filter (qt => not (tensor typed (second of pair qt)))) map (qt => place of held qt)
+          below = lines counted w (key map grouped counted (mname key m) (m, (0, 0))) ls
+          key map grouped below (mname key m) (m, groups alive below ls (mfn_params f) words)
+        | otherwise => counted
 
 fn :: tensor typed MType => Bool
       tensor typed t =  t ->
@@ -210,27 +250,16 @@ fn :: group asked RowAlive (KeyMap MPlace Int) MAtom => RowAlive
           | Nothing => v
         | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => v
 
-fn :: widest within MProgram [FeatureMask] MName => Int
-      widest within p fs m =
-        (fitting variants p fs m) fold (acc v => greater of acc (variant groups (mfn_name v))) 1
+-- The variant of the operation a call of m runs that is run for g rows at once within set fs, when it has one; of several, that written for the fewest.
+fn :: wide variant MProgram RTarget [FeatureMask] Int MName => Maybe MFn
+      wide variant p tg fs g m =
+        room = groups room tg fs
+        ((fitting variants p fs m) filter (v => (rows at once room v) == g)) fold (acc v => fewer written acc v) Nothing
 
--- The variants of the operation a call of m runs that a processor with set fs has.
-fn :: fitting variants MProgram [FeatureMask] MName => [MFn]
-      fitting variants p fs m =  (variant fns p (operation named m)) filter (v => list any (variant needs v) (ns => needs within ns fs))
-
--- The variant `by g` of the operation a call of m runs, within set fs, when it has one.
-fn :: wide variant MProgram [FeatureMask] Int MName => Maybe MFn
-      wide variant p fs g m =
-        ((fitting variants p fs m) filter (v => (variant groups (mfn_name v)) == g)) ->
-          | (v:_) => Some v
-          | [] => Nothing
-
--- The operation a call runs one of: the portable definition a variant, or a copy for a set, is of.
-fn :: operation named MName => MName
-      operation named m =  m ->
-        | VariantOf s _ _ _ => OfSym s
-        | VersionOf g _ => operation named g
-        | otherwise => m
+fn :: fewer written (Maybe MFn) MFn => Maybe MFn
+      fewer written acc v =  acc ->
+        | Some u and (variant groups (mfn_name u)) <= (variant groups (mfn_name v)) => acc
+        | Some _ or Nothing => Some v
 
 -- ── The shape of a round ──
 
@@ -266,13 +295,23 @@ type RowKnown = KnownAtom MAtom | KnownShape ShapeAsk MAtom | KnownCount MPlace 
 type Guard = InSize RowKnown RowKnown | AtLeast RowKnown Int
 
 -- What is known along the statements of a turn: the value and the type of each place, the conditions
--- asked so far (the last first), the operations walked through, so that a walk ends, and what the
--- entry of a bounded round asked (16 R19: a place it knows inside is no condition of the turn).
-type TurnKnown = tk_values: KeyMap MPlace RowKnown, tk_types: KeyMap MPlace MType, tk_guards: [Guard], tk_seen: [MName], tk_known: KeyMap Known ()
+-- asked so far (the last first), the operations walked through, so that a walk ends, what the
+-- entry of a bounded round asked (16 R19: a place it knows inside is no condition of the turn), and the operations judged already.
+type TurnKnown =
+  tk_values: KeyMap MPlace RowKnown
+  tk_types: KeyMap MPlace MType
+  tk_guards: [Guard]
+  tk_seen: [MName]
+  tk_known: KeyMap Known ()
+  tk_judged: KeyMap Int [Judged]
+
+-- An operation given values of which so much is known, and whether it can stop then. What its conditions are was put among those asked when it was judged, so a second
+-- call of it with the same known has nothing to add: an operation is judged once for each such call and not once for each way to it.
+type Judged = jdg_name: MName, jdg_facts: [RowKnown], jdg_stops: Bool
 
 fn :: known started MFn [RowStep] => TurnKnown
       known started f steps =
-        none = TurnKnown MapEmpty MapEmpty [] [mfn_name f] (knowns found (mfn_known f))
+        none = TurnKnown MapEmpty MapEmpty [] [mfn_name f] (knowns found (mfn_known f)) MapEmpty
         (zipped (mfn_params f) steps) fold (acc ps => param known acc ps) none
 
 fn :: param known TurnKnown ((MPlace, MType), RowStep) => TurnKnown
@@ -303,10 +342,8 @@ fn :: constant known MAtom => RowKnown
 -- Whether a known value can be had when the round starts: an atom or an ask of a shape.
 fn :: known at start RowKnown => Bool
       known at start v =  v ->
-        | KnownAtom _ => True
-        | KnownShape _ _ => True
-        | KnownCount _ _ _ => False
-        | Unknown => False
+        | KnownAtom _ or KnownShape _ _ => True
+        | KnownCount _ _ _ or Unknown => False
 
 fn :: index known RowKnown => Bool
       index known v =  v ->
@@ -353,8 +390,9 @@ fn :: moved known RowKnown Int => RowKnown
 fn :: stop known Widening TurnKnown MRhs MType => TurnKnown Bool
       stop known w k r gt =  r ->
         | Prim (RowOp m _) _ => (k, row stops m gt)
-        | TensorRead _ _ t axes => axes known k (fact of k t) axes
-        | TensorWrite _ t axes _ => axes known k (fact of k t) axes
+        | ItemRead _ _ xs i => axes known k (fact of k xs) [(OfItems, AtIndex i Nothing)]
+        | TensorRead _ t axes => axes known k (fact of k t) (axes asked axes)
+        | TensorWrite _ t axes _ => axes known k (fact of k t) (axes asked axes)
         | OnLanes LanesRead (_:_:row:count:_) => row known k row (fact of k count)
         | OnLanes LanesWritten (_:_:row:count:_) => row known k row (fact of k count)
         | OnLanes LanesLooked (_:count:g:_) => table known k (fact of k count) g
@@ -375,9 +413,9 @@ fn :: size of known RowKnown => [SizeAsked]
         | KnownShape (AxisSize j) (Var t) => [SizeOf t j]
         | KnownShape _ _ or KnownCount _ _ _ or Unknown => []
 
-fn :: axes known TurnKnown RowKnown MAxes => TurnKnown Bool
+fn :: axes known TurnKnown RowKnown [(AxisAsked, MAxis)] => TurnKnown Bool
       axes known k t axes =  t ->
-        | KnownAtom a => (with places (axes_said axes)) fold (acc jx => axis known a acc (asked axis axes (place index jx)) (place item jx)) (k, False)
+        | KnownAtom a => axes fold (acc jx => axis known a acc (first of pair jx) (second of pair jx)) (k, False)
         | KnownShape _ _ or KnownCount _ _ _ or Unknown => (k, True)
 
 fn :: axis known MAtom (TurnKnown, Bool) AxisAsked MAxis => TurnKnown Bool
@@ -424,23 +462,34 @@ fn :: byte values Int => Int
         | b <= 0 => 1
         | otherwise => 256 * (byte values (b - 1))
 
--- An operation: the body the turn runs for it (its variant `by g` within the set, else its first
+-- An operation: the body the turn runs for it (its variant for g rows within the set, else its first
 -- definition), after the identities, as its copy for g rows is written from it (`rows copy`), walked
 -- with each parameter known as its argument: what can stop is judged on the code that runs.
 fn :: call known Widening TurnKnown MName [MAtom] => TurnKnown Bool
-      call known w k m xs =  (wide variant (wd_program w) (wd_set w) (wd_rows w) m, named fn (wd_program w) m) ->
-        | (Some v, _) => body known w k v xs
-        | (Nothing, (v:_)) => body known w k v xs
+      call known w k m xs =  (wide variant (wd_program w) (wd_target w) (wd_set w) (wd_rows w) m, named fn (wd_program w) m) ->
+        | (Some v, _) => body judged w k v xs
+        | (Nothing, (v:_)) => body judged w k v xs
         | (Nothing, []) => (k, True)
+
+-- The body judged, once for what is known of its arguments.
+fn :: body judged Widening TurnKnown MFn [MAtom] => TurnKnown Bool
+      body judged w k v xs =
+        at = mname key (mfn_name v)
+        facts = xs map (x => fact of k x)
+        ((key map group (tk_judged k) at) filter (j => (jdg_name j) == (mfn_name v) and (jdg_facts j) == facts)) ->
+          | (j:_) => (k, jdg_stops j)
+          | [] =>
+            z, stops = body known w k v xs
+            (z with tk_judged = key map grouped (tk_judged z) at (Judged (mfn_name v) facts stops), stops)
 
 fn :: body known Widening TurnKnown MFn [MAtom] => TurnKnown Bool
       body known w k v xs =
-        start = TurnKnown MapEmpty MapEmpty (tk_guards k) ([mfn_name v] :: (tk_seen k)) MapEmpty
+        start = TurnKnown MapEmpty MapEmpty (tk_guards k) ([mfn_name v] :: (tk_seen k)) MapEmpty (tk_judged k)
         inner = (zipped (mfn_params v) xs) fold (acc px => argument known k acc px) start
         sent = (mfn_body (simplify function (wd_program w) v)) -> operations sent (wd_program w) (wd_choosers w) (wd_set w) _
         (list contains (tk_seen k) (mfn_name v), lines given back v sent (back place v)) ->
           | (False, (ls, Ret _)) => (lines known w inner ls) ->
-            | (z, flags) => (k with tk_guards = tk_guards z, list any flags (s => s))
+            | (z, flags) => (k with tk_guards = tk_guards z, tk_judged = tk_judged z, list any flags (s => s))
           | otherwise => (k, True)
 
 fn :: argument known TurnKnown TurnKnown ((MPlace, MType), MAtom) => TurnKnown
@@ -456,7 +505,7 @@ fn :: argument known TurnKnown TurnKnown ((MPlace, MType), MAtom) => TurnKnown
 type TurnsBelow = TurnsBelow MBody Int Bool [Known] MProgram
 
 -- The round of turns: a turn of g rows while g are left, then of half that while that many are left,
--- down to two (`widths halved`); where none is left, or a condition of each does not hold, the round
+-- down to two, and a turn of each `by` written below g (`widths rising`); where none is left, or a condition of each does not hold, the round
 -- of one row. Each turn is written for its rows (`turn of rows`) from the next site the wider left.
 -- In a round that knows what its entry asked (16 R19) the round of turns knows it too of the number
 -- of each row of a turn (`rows known`).
@@ -464,7 +513,7 @@ fn :: turn written Widening MFn [TurnLine] [RowStep] RowsLeft [Known] => Maybe T
       turn written w f ls steps left apart =
         one = TailCall (newly called (Declared (RowOf (mfn_name f))) ((mfn_params f) map (qt => Var (place of held qt))))
         begun = TurnsBelow one (wd_site w) False [] (wd_program w)
-        (list reverse (widths halved (wd_rows w))) fold (acc h => turn of rows (w with wd_rows = h) f ls steps left acc) begun ->
+        (widths rising (widths written (wd_program w) (wd_target w) (wd_set w) (mfn_body f)) (wd_rows w)) fold (acc h => turn of rows (w with wd_rows = h) f ls steps left acc) begun ->
           | TurnsBelow b _ True ks p =>
             stay = (places moving f steps) map (q => StaysWord q)
             Some (TurnMade ((f with mfn_body = b) with mfn_known = (mfn_known f) :: ks) (stay :: apart) p)
@@ -493,11 +542,12 @@ fn :: fact at row MPlace MAtom Known => [Known]
         | (SumStaysWord a w, Var x) and a == q => [SumStaysWord x w]
         | otherwise => []
 
--- The widths of the turns of a round of turns of g rows: g, then each half down to two.
-fn :: widths halved Int => [Int]
-      widths halved g =
-        | g < 2 => []
-        | otherwise => [g] :: (widths halved (g / 2))
+-- The widths of the turns of a round of turns of g rows, the narrowest first: g and each half of it down to two, and each `by` below g the
+-- program wrote, so every variant has a turn that runs it.
+fn :: widths rising [Int] Int => [Int]
+      widths rising written g =
+        asked = (halves of g) :: written
+        (int range 2 (g + 1) []) filter (h => list contains asked h)
 
 -- A turn of h rows before what the narrower turns made (`below`): the statements of the rows (`turn
 -- rows`), each number moved by h and the round called again; before it the test of the turn (`turn
@@ -694,15 +744,11 @@ fn :: acting kind MProgram MRhs => LineKind
       acting kind p r =  r ->
         | Call (MCall (Declared m) _ _) and is operation p m => OpensOperation
         | Prim (RowOp k _) _ and not (row acts k) => ForEachRow
-        | TensorRead _ _ _ _ => ForEachRow
-        | Shape _ _ => ForEachRow
-        | OnLanes LanesRead _ => ForEachRow
-        | OnLanes LanesLooked _ => ForEachRow
-        | TensorWrite _ _ _ _ => ForEachRow
+        | ItemRead _ _ _ _ or TensorRead _ _ _ or Shape _ _ or OnLanes LanesRead _ or OnLanes LanesLooked _ or TensorWrite _ _ _ _ => ForEachRow
         | OnLanes LanesWritten _ => ForEachRow
-        | Use _ or Call _ or Prim _ _ or Loop _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or Closure _ _ => KeepsOneRow
-        | RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or AtWidth _ _ or Inc _ or Dec _ _ or Reuse _ _ _ _ => KeepsOneRow
-        | Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or OnLanes _ _ => KeepsOneRow
+        | Use _ or Taken _ or Call _ or Prim _ _ or Loop _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or Closure _ _ => KeepsOneRow
+        | RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or AtWidth _ _ or Inc _ or Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ => KeepsOneRow
+        | ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or OnLanes _ _ or CellMade or OnCell _ _ or OwnHolder _ or OnNotes _ => KeepsOneRow
 
 -- Whether row k acts on the world. A row the registry lacks is refused by the verifier of M after
 -- this stage (`row fault`); until then it is taken as acting, the reading that makes no turn.
@@ -714,8 +760,7 @@ fn :: row acts Int => Bool
 fn :: in every row RowValue => Bool
       in every row v =  v ->
         | InEveryRow _ _ => True
-        | WordPerRow _ => False
-        | RowsSideBySide _ _ _ => False
+        | WordPerRow _ or RowsSideBySide _ _ _ => False
 
 -- What an atom is in the rows of the turn: a place no line of it made was made before it, and is one value for every row.
 fn :: value of Widening MAtom => RowValue
@@ -823,30 +868,21 @@ fn :: many rows Widening TurnLine => Maybe Widening
         | (OnLanes o xs, Lanes el n) => (wide op w o xs (Lanes el n)) ->
           | Some wo => Some (wide written w l wo xs el n)
           | Nothing => Some (each row written w l)
-        | (_, TensorOf _) => Nothing
-        | (_, Counted) => Nothing
-        | (_, OwnBlock) => Nothing
-        | (_, AnyValue) => Nothing
-        | (_, BlockWord) => Nothing
-        | (_, ItemsOf) => Nothing
+        | (_, TensorOf _) or (_, Counted) or (_, OwnBlock) or (_, AnyValue) or (_, BlockWord) or (_, ItemsOf) => Nothing
         | otherwise => Some (each row written w l)
 
 -- The operation that does on the lanes of every row at once what o does on those of one; none when it has no such form.
 fn :: wide op Widening LaneOp [MAtom] MType => Maybe LaneOp
       wide op w o xs t =  o ->
-        | LanesEach _ => Some o
-        | LanesCut => Some o
-        | LanesAs => Some o
+        | LanesEach _ or LanesCut or LanesAs => Some o
         | LanesLooked and list every (list take xs 2) (x => in every row (value of w x)) => Some o
         | LanesLooked => Nothing
         | LanesCpu r and list every xs (x => words alike (value of w x)) and cpu form w r t => Some o
-        | LanesCpu _ => Nothing
-        | LanesRead => Nothing
+        | LanesCpu _ or LanesRead => Nothing
         | LanesPicked ps => (lanes of rows w xs) ->
           | Some ns => (rows picked (wd_rows w) ns ps) -> pick of _
           | Nothing => Nothing
-        | LanesGiven => Nothing
-        | LanesWritten => Nothing
+        | LanesGiven or LanesWritten => Nothing
 
 fn :: pick of (Maybe [Int]) => Maybe LaneOp
       pick of (Some ps) =  Some (LanesPicked ps)
@@ -855,8 +891,7 @@ fn :: pick of (Maybe [Int]) => Maybe LaneOp
 fn :: words alike RowValue => Bool
       words alike v =  v ->
         | WordPerRow _ => False
-        | InEveryRow _ _ => True
-        | RowsSideBySide _ _ _ => True
+        | InEveryRow _ _ or RowsSideBySide _ _ _ => True
 
 -- An instruction is one on the lanes of the g rows when the processor has its form for the groups
 -- one register of the level of the version holds of them, and the set of the version holds every
@@ -874,14 +909,13 @@ fn :: cpu form Widening Int MType => Bool
 fn :: bytes held Widening Int => Int
       bytes held w n =  (level within (tg_versions (wd_target w)) (wd_set w)) ->
         | Some v and n > (ver_register_bytes v) => ver_register_bytes v
-        | Some _ => n
-        | Nothing => n
+        | Some _ or Nothing => n
 
 -- Whether round f takes a turn of several rows with set fs, as `turn of` writes it for a version of
--- that set (16 R18, the sets of the wider forms). It is asked before the rounds have their bounded
--- copies, of the shape alone: what a turn needs of its entry is asked where one is kept (`turn kept`).
+-- that set (16 R18, the sets of the wider forms). It writes nothing: it is asked when the versions are made, before any function is closed, of the round with its rows
+-- read as groups, as closing leaves it, and of its shape alone (16 §2): what a turn needs of its entry is asked where one is kept (`turn kept`).
 fn :: turn possible MProgram (KeyMap Int ()) RTarget MFn [FeatureMask] => Bool
-      turn possible p choosers tg f fs =  (round widened (Widening p choosers tg fs (widest by p fs (mfn_body f)) (free site f) MapEmpty MapEmpty []) f) ->
+      turn possible p choosers tg f fs =  (round widened (Widening p choosers tg fs (widest by p tg fs (mfn_body f)) (free site f) MapEmpty MapEmpty []) f) ->
         | Some _ => True
         | Nothing => False
 
@@ -955,7 +989,7 @@ fn :: atom copies Int MAtom => [MAtom]
 -- turn is not made at g.
 fn :: call in turn Widening TurnLine => Maybe Widening
       call in turn w l =  (line_rhs l) ->
-        | Call (MCall (Declared m) xs _) => (wide variant (wd_program w) (wd_set w) (wd_rows w) m) ->
+        | Call (MCall (Declared m) xs _) => (wide variant (wd_program w) (wd_target w) (wd_set w) (wd_rows w) m) ->
           | Some v => body opened w l v xs
           | Nothing => (rows copy w m) ->
             | Some p => rows copy called (w with wd_program = p) l m xs
@@ -978,7 +1012,8 @@ fn :: rows copy Widening MName => Maybe MProgram
 fn :: rows copy written Widening MName [MFn] => Maybe MProgram
       rows copy written w name (v:_) =
         begun = w with wd_site = free site v, wd_values = MapEmpty, wd_cut = MapEmpty, wd_lines = []
-        | mfn_operation v => rows copy of begun name (simplify function (wd_program w) v)
+        p = wd_program w
+        | mfn_operation v => rows copy of begun name (simplify function p (groups in p v))
         | otherwise => Nothing
       rows copy written _ _ [] =  Nothing
 
@@ -1025,7 +1060,7 @@ fn :: place added (Widening, [MPlace]) MPlace => Widening [MPlace]
         (v, [y] :: ys)
 
 -- The copy for g rows of an operation: its lines widened. It keeps no fact (16 R19): an operation
--- is no bounded round, and each word parameter is one for each row, no parameter of what it copies.
+-- is no bounded round, and each word parameter is one for each row, no parameter of what it copies. A call it ends on is its last act again (16 R1).
 fn :: rows body Widening MName [RowsParam] [TurnLine] MAtom MElem Int => Maybe MProgram
       rows body w name ps ls a el n =
         start = w with wd_values = ps fold (acc x => put at place acc (rq_place x) (rq_value x)) MapEmpty
@@ -1033,7 +1068,9 @@ fn :: rows body Widening MName [RowsParam] [TurnLine] MAtom MElem Int => Maybe M
           | Some z => (rows value z a el n) ->
             | Some (z1, r) =>
               params = flat (ps map (x => rq_params x))
-              copy = MFn name params (Lanes el ((wd_rows w) * n)) (lines body (list reverse (wd_lines z1)) (Ret r)) True [] (Some (wd_set w))
+              laid = lines body (list reverse (wd_lines z1)) (Ret r)
+              code = tails written laid
+              copy = MFn name params (Lanes el ((wd_rows w) * n)) code True [] (Some (wd_set w))
               Some (with fn (wd_program z1) copy)
             | Nothing => Nothing
           | Nothing => Nothing

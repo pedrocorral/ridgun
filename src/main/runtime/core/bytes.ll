@@ -3,9 +3,7 @@
 ; Byte tensors, CRC-32 and byte I/O (FR-COMP-022, FR-COMP-023,
 ; docs/etc/runtime_ext.md, ADR-0013).
 ;
-; A Tensor[U8] is a numeric tensor (tag 5) whose shape is [W] and whose W
-; data words hold: word 0 the rank k, words 1 .. k the dimensions, then the
-; bytes, packed and zero padded to a whole word.
+; A Tensor[U8] is a tensor as any other (tensor.ll) whose elements are bytes, packed, with zeros up to a whole word.
 ;
 ; The helpers of the byte entries (core/entries.ll): CRC-32, SipHash-1-3, packed tensors and
 ; their words, byte I/O. A helper that reads argument slots reads them borrowed: the
@@ -27,7 +25,6 @@ declare i64 @rg_ldb(i64)
 declare void @rg_stb(i64, i64)
 declare i1 @rg_has_tag(i64, i64)
 declare void @rg_copy(i64, i64, i64)
-declare void @rg_fill(i64, i8, i64)
 declare i64 @rg_str_data(i64)
 declare i64 @rg_slen(i64)
 declare i64 @rg_list_at(i64, i64)
@@ -35,6 +32,8 @@ declare i64 @rg_llen(i64)
 declare i64 @rg_box_int(i64)
 declare i64 @rg_int(i64)
 declare i64 @rg_drop(i64)
+declare i64 @rg_clone(i64)
+declare i1 @rg_t_counted(i64)
 declare void @rg_fatal(ptr, i64) noreturn
 declare i64 @rg_t_new(i64, i64)
 declare i64 @rg_t_over(i64, i64, i64, i64)
@@ -50,20 +49,14 @@ declare i64 @rg_idle_read(i64, i64, i64)
 declare i64 @__rg_pal_write(i64, i64, i64)
 
 @rg_msg_u8 = private constant [24 x i8] c"U8 element out of 0..255"
-@rg_msg_words = private constant [80 x i8] c"tensor u32 from bytes: the number of bytes is not a multiple of the element size"
+@rg_msg_words2 = private constant [80 x i8] c"tensor u16 from bytes: the number of bytes is not a multiple of the element size"
+@rg_msg_words4 = private constant [80 x i8] c"tensor u32 from bytes: the number of bytes is not a multiple of the element size"
 @rg_msg_ilv = private constant [65 x i8] c"tensor interleave: the tensors differ in their number of elements"
 @rg_msg_ilv0 = private constant [32 x i8] c"tensor interleave: an empty list"
 @rg_msg_crc = private constant [32 x i8] c"crc32 range: range out of bounds"
 @rg_msg_io = private constant [24 x i8] c"byte range out of bounds"
 
 ; ── Tensor[U8] ───────────────────────────────────────────────
-
-; A new Tensor[U8] of rank k with the dimensions at dims (negative as 0),
-; every byte fill.
-define i64 @rg_u8_new(i64 %k, i64 %dims, i64 %fill) {
-  %t = call i64 @rg_pk_new(i64 %k, i64 %dims, i64 %fill, i64 0)
-  ret i64 %t
-}
 
 ; A new tensor of k axes of the sizes at dims, of elements of 2^lg bytes (lg under 3), none of them set: its maker writes
 ; each one. Whole words are asked for, and the bytes after the last element are 0.
@@ -87,36 +80,12 @@ made:
   ret i64 %t
 }
 
-; The same, each element equal to fill.
-define i64 @rg_pk_new(i64 %k, i64 %dims, i64 %fill, i64 %lg) {
-entry:
-  %t = call i64 @rg_pk_unset(i64 %k, i64 %dims, i64 %lg)
-  %b = call i64 @rg_t_data(i64 %t)
-  %n = call i64 @rg_t_len(i64 %t)
-  %fz = icmp eq i64 %fill, 0
-  br i1 %fz, label %zeros, label %fl
-zeros:
-  %nb = shl i64 %n, %lg
-  call void @rg_fill(i64 %b, i8 0, i64 %nb)
-  ret i64 %t
-fl:
-  %fi = phi i64 [ 0, %entry ], [ %fi1, %flb ]
-  %fm = icmp ult i64 %fi, %n
-  br i1 %fm, label %flb, label %made
-flb:
-  call void @rg_fuse_put(i64 %b, i64 %fi, i64 %lg, i64 %fill)
-  %fi1 = add i64 %fi, 1
-  br label %fl
-made:
-  ret i64 %t
-}
-
 ; A one-dimensional Tensor[U8] with a copy of n bytes at src.
 define i64 @rg_u8_from(i64 %src, i64 %n) {
   %dims = alloca i64, align 8
   store i64 %n, ptr %dims, align 8
   %dp = ptrtoint ptr %dims to i64
-  %t = call i64 @rg_u8_new(i64 1, i64 %dp, i64 0)
+  %t = call i64 @rg_pk_unset(i64 1, i64 %dp, i64 0)
   %b = call i64 @rg_t_data(i64 %t)
   call void @rg_copy(i64 %b, i64 %src, i64 %n)
   ret i64 %t
@@ -176,7 +145,7 @@ bad:
 ; The elements of a packed tensor are stored in the order of their bytes
 ; (the low byte first), so its bytes and its words are the same memory.
 
-; 142: a Tensor[U8] of one dimension with the bytes of a packed tensor.
+; tensor bytes (t): a Tensor[U8] of one dimension with the bytes of a packed tensor.
 define i64 @rg_pk_bytes(i64 %t) {
   %lg = call i64 @rg_t_lg(i64 %t)
   %n = call i64 @rg_t_len(i64 %t)
@@ -184,14 +153,14 @@ define i64 @rg_pk_bytes(i64 %t) {
   %dims = alloca i64, align 8
   store i64 %nb, ptr %dims, align 8
   %dp = ptrtoint ptr %dims to i64
-  %r = call i64 @rg_u8_new(i64 1, i64 %dp, i64 0)
+  %r = call i64 @rg_pk_unset(i64 1, i64 %dp, i64 0)
   %dst = call i64 @rg_t_data(i64 %r)
   %src = call i64 @rg_t_data(i64 %t)
   call void @rg_copy(i64 %dst, i64 %src, i64 %nb)
   ret i64 %r
 }
 
-; 143, 145: a packed tensor of one dimension, of elements of 2^lg bytes, with
+; tensor words (b, lg): a packed tensor of one dimension, of elements of 2^lg bytes, with
 ; the bytes of a Tensor[U8]; stops when the bytes are not a whole number of
 ; elements.
 define i64 @rg_pk_words(i64 %b, i64 %lg) {
@@ -213,13 +182,15 @@ make:
   call void @rg_copy(i64 %dst, i64 %src, i64 %nb)
   ret i64 %r
 bad:
-  call void @rg_fatal(ptr @rg_msg_words, i64 80)
+  %two = icmp eq i64 %lg, 1
+  %msg = select i1 %two, ptr @rg_msg_words2, ptr @rg_msg_words4
+  call void @rg_fatal(ptr %msg, i64 80)
   unreachable
 }
 
-; 144 (list, lg): the k tensors of the list (each of n elements of 2^lg
+; interleave (list, lg): the k tensors of the list (each of n elements of 2^lg
 ; bytes; lg 3: words) side by side: a tensor of one dimension of n * k
-; elements, element i * k + j the element i of tensor j.
+; elements, element i * k + j the element i of tensor j. An element that is a value has one more holder.
 define i64 @rg_interleave(i64 %xs, i64 %lg) {
 entry:
   %isl = call i1 @rg_has_tag(i64 %xs, i64 2)
@@ -260,6 +231,7 @@ wd:
 fill:
   %r = phi i64 [ %rp, %pk ], [ %rw, %wd ]
   %dst = call i64 @rg_t_data(i64 %r)
+  %values = call i1 @rg_t_counted(i64 %f)
   br label %each
 each:
   %j = phi i64 [ 0, %fill ], [ %j1, %next ]
@@ -276,11 +248,16 @@ copy:
   %src = call i64 @rg_t_data(i64 %t)
   br label %elem
 elem:
-  %i = phi i64 [ 0, %copy ], [ %i1, %put ]
+  %i = phi i64 [ 0, %copy ], [ %i1, %lay ]
   %im = icmp ult i64 %i, %n
   br i1 %im, label %put, label %next
 put:
   %v = call i64 @rg_fuse_get(i64 %src, i64 %i, i64 %lg)
+  br i1 %values, label %hold, label %lay
+hold:
+  %vh = call i64 @rg_clone(i64 %v)
+  br label %lay
+lay:
   %at0 = mul i64 %i, %k
   %at = add i64 %at0, %j
   call void @rg_fuse_put(i64 %dst, i64 %at, i64 %lg, i64 %v)
@@ -532,7 +509,7 @@ make:
   %dims = alloca i64, align 8
   store i64 %n, ptr %dims, align 8
   %dp = ptrtoint ptr %dims to i64
-  %t = call i64 @rg_u8_new(i64 1, i64 %dp, i64 0)
+  %t = call i64 @rg_pk_unset(i64 1, i64 %dp, i64 0)
   %b = call i64 @rg_t_data(i64 %t)
   br label %fill
 fill:

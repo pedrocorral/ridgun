@@ -43,4 +43,5 @@ for case in fused_elementwise_expressions packed_u16_and_u32_tensors_wrap_at_the
   done
 done
 [ "$failed" -eq 0 ] && echo "every set of instructions gives the promised output"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

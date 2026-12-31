@@ -11,7 +11,6 @@ module :: callgraph
 import common.map
 import common.graph
 import common.compose
-import common.extremes
 import middle.lower.mir
 import middle.lower.mprogram
 
@@ -19,14 +18,14 @@ import middle.lower.mprogram
 -- it calls by name; those whose values it makes, each with the number of arguments the value takes (the
 -- parameters of the function less the values it took); how many arguments each value it applies is given; the
 -- size of the body; and whether it calls a function that knows what its entry asked (16 R19).
-type FnNames = fnn_calls: [Int], fnn_made: [(Int, Int)], fnn_applied: [Int], fnn_size: Int, fnn_asks: Bool
+type FnNames = fnn_calls: [Int], fnn_made: [(Int, Int)], fnn_applied: [Int], fnn_size: Int
 
 fn :: names in MProgram MFn => FnNames
       names in p f =
         b = mfn_body f
         makes = (m sites b (x => closures here x)) fold (acc mn => acc :: (made width p mn)) []
         named = (m sites b (x => calls here x)) fold (acc m => acc :: (maybe list (number of p m))) []
-        FnNames named makes (m sites b (x => applied widths x)) (m size b) (calls known p f)
+        FnNames named makes (m sites b (x => applied widths x)) (m size b)
 
 -- The rows of every function, by its number.
 fn :: rows of names MProgram => KeyMap Int FnNames
@@ -80,10 +79,11 @@ fn :: nodes among CallNodes => [CallNode]
         widths = (key map pairs (cn_made cn)) map (nv => NodeWidth (first of pair nv))
         ((key map pairs (cn_rows cn)) map (kr => NodeFn (first of pair kr))) :: widths
 
--- What function k names: the functions it calls, those whose values it makes, its variants for one group.
+-- What function k names: the functions it calls, those whose values it makes, its variants for one group; and its closed form, which takes its place (16 §2), so that
+-- a run that comes to function k is in that one, and a closed form of a function that calls itself is on a cycle as it is.
 fn :: named edges MProgram (KeyMap Int FnNames) Int => [Int]
       named edges p rows k =  (fn at p k, key map find rows k) ->
-        | (Some f, Some row) => (names of row row) :: (variants called p (mfn_name f))
+        | (Some f, Some row) => (names of row row) :: (variants called p (mfn_name f)) :: (maybe list (number of p (ClosedOf (mfn_name f))))
         | otherwise => []
 
 fn :: names of row FnNames => [Int]
@@ -125,7 +125,7 @@ fn :: call part MProgram CallNodes [CallNode] => CallPart
 -- Who reads the functions kept: the run, which goes where a call goes; or the passes still to come,
 -- which also read by name every variant of an operation (a turn of several rows opens the one for so
 -- many, 16 R18) and the function a copy for forms was made from (its parameters give the loop its places, and a round
--- that stays a round is sent back to it, 16 R16). No pass goes back to what any other copy was made from: that one is
+-- that stays a round is sent back to it, 16 R16), and the closed form of each function, which takes its place (16 §2). No pass goes back to what any other copy was made from: that one is
 -- lost with its last caller, and its own sites are never read.
 type ReadBy = ByRun | ByPasses
 
@@ -149,12 +149,32 @@ fn :: passes read MProgram ReadBy CallNode => [CallNode]
 
 fn :: pass edges MProgram ReadBy Int => [Int]
       pass edges p by k =  (by, fn at p k) ->
-        | (ByPasses, Some f) => (processor variants p (mfn_name f)) :: ((formers read (mfn_name f)) fold (acc m => acc :: (maybe list (number of p m))) [])
+        | (ByPasses, Some f) =>
+          read = [ClosedOf (mfn_name f)] :: (formers read (mfn_name f))
+          (processor variants p (mfn_name f)) :: (read fold (acc m => acc :: (maybe list (number of p m))) [])
         | otherwise => []
 
 -- The functions a copy named m was made from that a pass still to come reads.
 fn :: formers read MName => [MName]
       formers read m =  (maybe list (forms made from m)) :: ((maybe list (forms removed m)) map (gf => first of pair gf))
+
+-- The nodes a function goes on after: those it calls or applies but in the last place, and those it makes a value of, as who applies that is not told by its body.
+fn :: nodes gone on MProgram MFn => [CallNode]
+      nodes gone on p f =
+        row = names in p f
+        calls = (m sites (mfn_body f) (b => calls gone on b)) fold (acc m => acc :: (maybe list (number of p m))) []
+        ends = m sites (mfn_body f) (b => widths gone on b)
+        ((calls :: ((fnn_made row) map (gn => first of pair gn))) map (k => NodeFn k)) :: (ends map (n => NodeWidth n))
+
+fn :: calls gone on MBody => [MName]
+      calls gone on b =  b ->
+        | TailCall _ => []
+        | Let _ _ _ _ or Join _ _ _ _ or Jump _ _ or Switch _ _ _ or Ret _ or Stop _ => calls here b
+
+fn :: widths gone on MBody => [Int]
+      widths gone on b =  b ->
+        | TailCall _ => []
+        | Let _ _ _ _ or Join _ _ _ _ or Jump _ _ or Switch _ _ _ or Ret _ or Stop _ => applied widths b
 
 -- The graph by which a function gets a copy for the function value it is given (16 R7): what each function
 -- names, and nothing for the values it applies. A parameter applied is the value a caller gave: in the copy for
@@ -169,22 +189,77 @@ fn :: is reached MProgram (KeyMap Int ()) MFn => Bool
         | Some k => key map has kept k
         | Nothing => False
 
--- Whether g calls a function that knows what its entry asked: g is then that entry, and stays the
--- one function past the asks (`inline` does not open it at its calls, 16 R19).
-fn :: calls known MProgram MFn => Bool
-      calls known p g =  list any (callees (mfn_body g)) (m => named knows p m)
+-- Whether the calls of a function are opened, or why they are not: it is in a cycle, with others or alone; it calls one that
+-- is not looked at to its end yet, or has sites to send; or its body is larger than the pass opens, with its size and that bound. The last is what the bound leaves out, which `ridgunc steps` says
+-- (01 A5).
+type Openness = MayBeOpened | OnCycle | NotWhole | PastBound Int Int
 
-fn :: named knows MProgram MName => Bool
-      named knows p m =  (number of p m) ->
-        | Some k => (fn at p k) ->
-          | Some f => knows asked f
-          | Nothing => False
-        | Nothing => False
+fn :: openness of Bool FnNames => Openness
+      openness of cyclic row =
+        | cyclic => OnCycle
+        | (fnn_size row) > (open bound) => PastBound (fnn_size row) (open bound)
+        | otherwise => MayBeOpened
 
--- Whether a call of a function may be opened, by its row: it is in no cycle, with others or alone, its body is
--- small, and it is not the entry of a round that knows what was asked (16 R19).
-fn :: openable row Bool FnNames => Bool
-      openable row cyclic row =  not cyclic and (fnn_size row) <= (open bound) and not (fnn_asks row)
+-- The functions one call reaches, each by its number with the one that calls it.
+type CalledOnce = cdo_by: KeyMap Int Int
+
+-- The functions one call of the program reaches, by name, and nothing else does (16 R23): none a value is made of, none the run
+-- starts from or chooses, none a pass still to come reads, and none that calls itself; each with the function that calls it.
+fn :: called once MProgram => CalledOnce
+      called once p =
+        rows = rows of names p
+        every = key map pairs rows
+        calls = every fold (t (j, row) => (fnn_calls row) fold (m k => key map grouped m k j) t) MapEmpty
+        apart = reached apart p rows ByPasses
+        CalledOnce ((key map pairs calls) fold (t (k, js) => caller put t k js (key map has apart k)) MapEmpty)
+
+-- The functions something else than a call by name reaches, or whose calls are not all alike: those the run starts from, those a value is made of,
+-- the operations the run chooses the code of, with their variants, those that know what their entry asked, and those `by` reads by their names.
+fn :: reached apart MProgram (KeyMap Int FnNames) ReadBy => KeyMap Int ()
+      reached apart p rows by =
+        read = (key map pairs rows) fold (acc (k, _) => acc :: (pass edges p by k)) (root numbers p)
+        valued = (key map pairs rows) fold (t (_, row) => (fnn_made row) fold (m gn => key map put m (first of pair gn) ()) t) (numbers set read)
+        (key map pairs rows) fold (t (k, _) => besides put p t k) valued
+
+fn :: besides put MProgram (KeyMap Int ()) Int => KeyMap Int ()
+      besides put p t k =
+        | list any (maybe list (fn at p k)) (f => keeps calls p f) => key map put t k ()
+        | otherwise => t
+
+fn :: caller put (KeyMap Int Int) Int [Int] Bool => KeyMap Int Int
+      caller put t k (j:[]) False =
+        | j == k => t
+        | otherwise => key map put t k j
+      caller put t _ _ _ =  t
+
+-- The functions that hold a call of one that is called once, those lowest first: a function stands after each it brings in.
+fn :: movers ordered CalledOnce => [Int]
+      movers ordered once =
+        under = (key map pairs (cdo_by once)) fold (t (k, j) => key map grouped t j k) MapEmpty
+        flat (components among ((key map pairs under) map (js => first of pair js)) (j => j) (j => (key map group under j) filter (k => key map has under k)))
+
+-- ── Where a recursion goes on (16 R23) ──
+-- The functions that call themselves, alone or through others, and go on after such a call, each with the number of its ring of the graph; and the ring of each function of a ring that has one.
+type RingsDeep = rgd_deep: KeyMap Int Int, rgd_rings: KeyMap Int Int
+
+fn :: rings deep MProgram (KeyMap Int FnNames) => RingsDeep
+      rings deep p rows =
+        rings = call rings p (CallNodes rows (values built rows))
+        (with places rings) fold (acc ix => ring noted p acc (place index ix) (place item ix)) (RingsDeep MapEmpty MapEmpty)
+
+fn :: ring noted MProgram RingsDeep Int [CallNode] => RingsDeep
+      ring noted p acc i ring =
+        seats = numbers set (ring map (x => node key x))
+        mine = functions among ring
+        deep = mine filter (k => maybe holds (fn at p k) (f => list any (nodes gone on p f) (x => key map has seats (node key x))))
+        | deep == [] => acc
+        | otherwise => RingsDeep (deep fold (t k => key map put t k i) (rgd_deep acc)) (mine fold (t k => key map put t k i) (rgd_rings acc))
+
+-- The functions of the ring of function k that go on after a call that comes back.
+fn :: ring of RingsDeep Int => KeyMap Int ()
+      ring of rd k =
+        others = (key map pairs (rgd_deep rd)) filter (ji => Some (second of pair ji) == (key map find (rgd_rings rd) k))
+        numbers set (others map (ji => first of pair ji))
 
 -- The forms a body may have and still be opened at its calls (16 OPT-001: a leaf, a tuple given
 -- back, the step of a list): the one number this pass reads.

@@ -9,7 +9,7 @@
 ; ============================================================
 
 declare i64 @__rg_pal_syscall(i64, i64, i64, i64, i64, i64, i64)
-declare i64 @__rg_pal_poll_entries(i64, i64, i64)
+declare i64 @__rg_pal_poll(i64, i64, i64)
 declare i64 @rg_nr_accept4()
 declare i64 @rg_nr_bind()
 declare i64 @rg_nr_clone()
@@ -51,6 +51,9 @@ declare void @rg_free(i64)
 declare i64 @rg_ld(i64)
 declare void @rg_st(i64, i64)
 declare i64 @rg_ldb(i64)
+declare i64 @rg_ld32(i64)
+declare i64 @rg_cstrlen(i64)
+declare i1 @rg_cstr_equal(i64, i64)
 declare void @rg_stb(i64, i64)
 declare void @rg_copy(i64, i64, i64)
 declare i64 @rg_parts_n(i64)
@@ -58,6 +61,7 @@ declare i64 @rg_parts_at(i64)
 declare i64 @rg_clone(i64)
 declare i64 @rg_int(i64)
 declare i64 @rg_int_of(i64)
+declare i64 @rg_int32_of(i64)
 declare i64 @rg_box_int(i64)
 declare i1 @rg_bytes_of(i64, ptr, ptr)
 declare i1 @rg_has_tag(i64, i64)
@@ -80,13 +84,21 @@ declare void @rg_buf_byte(i64, i64)
 declare i64 @rg_buf_str(i64)
 declare void @rg_wait_begin()
 declare void @rg_wait_end()
+
+; The end of a program (`wait4`): its number, with how it ended at `status`; 0 when it goes on and the call only asks; or -errno. It is asked
+; first: only a child that goes on is waited for, and every other number has its answer at once.
 define internal i64 @rgp_ended(i64 %pid, i64 %status, i64 %options) {
 entry:
-  %asks = and i64 %options, 1
-  %may = icmp eq i64 %asks, 0
+  %waits = icmp eq i64 %options, 0
   %one = icmp sgt i64 %pid, 0
-  %go = and i1 %may, %one
-  br i1 %go, label %open, label %take
+  %go = and i1 %waits, %one
+  br i1 %go, label %ask, label %take
+ask:
+  %r0 = call i64 @rgp_wait4(i64 %pid, i64 %status, i64 1)
+  %goes_on = icmp eq i64 %r0, 0
+  br i1 %goes_on, label %open, label %told
+told:
+  ret i64 %r0
 open:
   %nr1 = call i64 @rg_nr_pidfd_open()
   %fd = call i64 @rgp_sc(i64 %nr1, i64 %pid, i64 0, i64 0)
@@ -98,35 +110,20 @@ wait:
   %c = call i64 @rgp_sc(i64 %nr2, i64 %fd, i64 0, i64 0)
   br label %take
 take:
-  %nr3 = call i64 @rg_nr_wait4()
-  %r = call i64 @rgp_sc(i64 %nr3, i64 %pid, i64 %status, i64 %options)
-  %intr = icmp eq i64 %r, -4
-  br i1 %intr, label %take, label %told
-told:
+  %r = call i64 @rgp_wait4(i64 %pid, i64 %status, i64 %options)
   ret i64 %r
 }
 
-; One descriptor (its poll entry) ready, `ms` milliseconds at most: asked first, and once more after
-; a wait, for the entry holds the events that came.
-define internal i64 @rgn_ready(i64 %pollfd, i64 %ms) {
+; The call itself, made again when a signal cuts it.
+define internal i64 @rgp_wait4(i64 %pid, i64 %status, i64 %options) {
 entry:
-  %r0 = call i64 @__rg_pal_poll_entries(i64 %pollfd, i64 1, i64 0)
-  %none = icmp eq i64 %r0, 0
-  %may = icmp ne i64 %ms, 0
-  %wait = and i1 %none, %may
-  br i1 %wait, label %rest, label %done
-rest:
-  %ep = inttoptr i64 %pollfd to ptr
-  %fd32 = load i32, ptr %ep, align 4
-  %fd = sext i32 %fd32 to i64
-  %vp = getelementptr inbounds i8, ptr %ep, i64 4
-  %ev16 = load i16, ptr %vp, align 2
-  %ev = zext i16 %ev16 to i64
-  %w = call i64 @rg_idle_poll(i64 %fd, i64 %ev, i64 %ms)
-  %r1 = call i64 @__rg_pal_poll_entries(i64 %pollfd, i64 1, i64 0)
-  br label %done
-done:
-  %r = phi i64 [ %r0, %entry ], [ %r1, %rest ]
+  %nr = call i64 @rg_nr_wait4()
+  br label %take
+take:
+  %r = call i64 @rgp_sc(i64 %nr, i64 %pid, i64 %status, i64 %options)
+  %intr = icmp eq i64 %r, -4
+  br i1 %intr, label %take, label %told
+told:
   ret i64 %r
 }
 
@@ -475,7 +472,10 @@ put:
   call void @rg_copy(i64 %at, i64 %p, i64 %l)
   %sp = add i64 %at, %l
   call void @rg_stb(i64 %sp, i64 47)
-  %np = add i64 %sp, 1
+  ; an empty folder is the working one: the name stands alone, with no '/' before it
+  %some = icmp ne i64 %l, 0
+  %one = zext i1 %some to i64
+  %np = add i64 %sp, %one
   %n1 = add i64 %nlen, 1
   call void @rg_copy(i64 %np, i64 %name, i64 %n1)
   %at1 = add i64 %np, %n1
@@ -700,7 +700,7 @@ start:
   %slots = ptrtoint ptr %args to i64
   br label %terminate
 terminate:
-  %tp = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %tp = call i64 @rgn_iarg32(i64 %slots, i64 0)
   %tf = call i64 @rgp_peek(i64 %slots, i64 1)
   %force = icmp eq i64 %tf, 6
   %sig = select i1 %force, i64 9, i64 15
@@ -720,8 +720,8 @@ start:
   %slots = ptrtoint ptr %args to i64
   br label %kill
 kill:
-  %kp = call i64 @rgn_iarg(i64 %slots, i64 0)
-  %ks = call i64 @rgn_iarg(i64 %slots, i64 1)
+  %kp = call i64 @rgn_iarg32(i64 %slots, i64 0)
+  %ks = call i64 @rgn_iarg32(i64 %slots, i64 1)
   %nr12 = call i64 @rg_nr_kill()
   %kr = call i64 @rgp_sc(i64 %nr12, i64 %kp, i64 %ks, i64 0)
   %rk = call i64 @rg_int(i64 %kr)
@@ -765,8 +765,8 @@ start:
   %slots = ptrtoint ptr %args to i64
   br label %waitpid
 waitpid:
-  %wp = call i64 @rgn_iarg(i64 %slots, i64 0)
-  %wo = call i64 @rgn_iarg(i64 %slots, i64 1)
+  %wp = call i64 @rgn_iarg32(i64 %slots, i64 0)
+  %wo = call i64 @rgn_iarg32(i64 %slots, i64 1)
   %wst = alloca i64, align 8
   store i64 0, ptr %wst, align 8
   %wsa = ptrtoint ptr %wst to i64
@@ -917,11 +917,23 @@ define internal i1 @rgu_names_one(i64 %id) {
   ret i1 %r
 }
 
+; Whether the thread that asks is the only one. The system changes who a thread is and not who a program is: beside another thread
+; the answer 0 would be of a program part of which is still who it was, so who the program is stays as it was. A program changes it before its first
+; piece on another thread; a thread made later is who made it.
+@rg_threads = external global i64
+define internal i1 @rgu_alone() {
+  %n = load atomic i64, ptr @rg_threads acquire, align 8
+  %r = icmp eq i64 %n, 0
+  ret i1 %r
+}
+
 ; The three ids of a program changed by the call `nr`: 0, or -1 when they stay as they were.
 define internal i64 @rgu_become(i64 %nr, i64 %id) {
 entry:
   %one = call i1 @rgu_names_one(i64 %id)
-  br i1 %one, label %ask, label %stay
+  %alone = call i1 @rgu_alone()
+  %may = and i1 %one, %alone
+  br i1 %may, label %ask, label %stay
 ask:
   %r = call i64 @__rg_pal_syscall(i64 %nr, i64 %id, i64 %id, i64 %id, i64 0, i64 0, i64 0)
   %bad = icmp slt i64 %r, 0
@@ -981,6 +993,9 @@ hbad:
   %hno = call i64 @rg_int(i64 -1)
   ret i64 %hno
 hdone:
+  %halone = call i1 @rgu_alone()
+  br i1 %halone, label %hask, label %hbad
+hask:
   %nr15 = call i64 @rg_nr_setgroups()
   %hr = call i64 @__rg_pal_syscall(i64 %nr15, i64 %hn, i64 %hbuf, i64 0, i64 0, i64 0, i64 0)
   call void @rg_free(i64 %hbuf)
@@ -1053,16 +1068,20 @@ cinval:
   %ci = call i64 @rg_int(i64 -22)
   ret i64 %ci
 cres:
-  %rok = call i1 @rgn_resolve4(i64 %h, i64 %ipa)
+  ; one limit for the search of the name and the connection
+  %lim = call i64 @rgn_limit(i64 %tmo)
+  %start0 = call i64 @rg_now_ms()
+  %rno = call i64 @rgn_resolve4(i64 %h, i64 %ipa, i64 %lim)
   call void @rg_free(i64 %h)
-  br i1 %rok, label %cdo, label %cnoent
-cnoent:
-  %cn = call i64 @rg_int(i64 -2)
+  %rok = icmp eq i64 %rno, 0
+  br i1 %rok, label %cdo, label %cnone
+cnone:
+  %cn = call i64 @rg_int(i64 %rno)
   ret i64 %cn
 cdo:
   %ipv = load i64, ptr %ip, align 8
-  %lim = call i64 @rgn_limit(i64 %tmo)
-  %cr = call i64 @rgn_connect(i64 %ipv, i64 %port, i64 %lim)
+  %left = call i64 @rgn_left(i64 %lim, i64 %start0)
+  %cr = call i64 @rgn_connect(i64 %ipv, i64 %port, i64 %left)
   %crv = call i64 @rg_int(i64 %cr)
   ret i64 %crv
 }
@@ -1081,7 +1100,7 @@ start:
 listen:
   %lh = call i64 @rgp_peek(i64 %slots, i64 0)
   %lport0 = call i64 @rgn_iarg(i64 %slots, i64 1)
-  %lback = call i64 @rgn_iarg(i64 %slots, i64 2)
+  %lback = call i64 @rgn_iarg32(i64 %slots, i64 2)
   %lc = call i64 @rgp_cstr(i64 %lh)
   %llen = call i64 @rgp_len(i64 %lh)
   %lp0 = icmp slt i64 %lport0, 0
@@ -1107,11 +1126,13 @@ lres:
   %lhas = icmp ne i64 %lfirst, 0
   br i1 %lhas, label %lresolve, label %ldo
 lresolve:
-  %lrok = call i1 @rgn_resolve4(i64 %lc, i64 %lipa)
-  br i1 %lrok, label %ldo, label %lnoent
-lnoent:
+  %llim = call i64 @rgn_limit(i64 -1)
+  %lrno = call i64 @rgn_resolve4(i64 %lc, i64 %lipa, i64 %llim)
+  %lrok = icmp eq i64 %lrno, 0
+  br i1 %lrok, label %ldo, label %lnone
+lnone:
   call void @rg_free(i64 %lc)
-  %ln = call i64 @rg_int(i64 -2)
+  %ln = call i64 @rg_int(i64 %lrno)
   ret i64 %ln
 ldo:
   call void @rg_free(i64 %lc)
@@ -1131,7 +1152,7 @@ start:
   %slots = ptrtoint ptr %args to i64
   br label %accept
 accept:
-  %afd = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %afd = call i64 @rgn_iarg32(i64 %slots, i64 0)
   %atmo = call i64 @rgn_iarg(i64 %slots, i64 1)
   %alim = call i64 @rgn_limit(i64 %atmo)
   %ar = call i64 @rgn_accept(i64 %afd, i64 %alim)
@@ -1151,7 +1172,7 @@ start:
   %slots = ptrtoint ptr %args to i64
   br label %send
 send:
-  %sfd = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %sfd = call i64 @rgn_iarg32(i64 %slots, i64 0)
   %sdata = call i64 @rgp_peek(i64 %slots, i64 1)
   %stmo = call i64 @rgn_iarg(i64 %slots, i64 2)
   %sd = alloca i64, align 8
@@ -1192,7 +1213,7 @@ start:
   %slots = ptrtoint ptr %args to i64
   br label %recvinto
 recvinto:
-  %rfd = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %rfd = call i64 @rgn_iarg32(i64 %slots, i64 0)
   %rt = call i64 @rgp_peek(i64 %slots, i64 1)
   %rfrom = call i64 @rgn_iarg(i64 %slots, i64 2)
   %rcount = call i64 @rgn_iarg(i64 %slots, i64 3)
@@ -1242,7 +1263,7 @@ start:
   %slots = ptrtoint ptr %args to i64
   br label %recv
 recv:
-  %vfd = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %vfd = call i64 @rgn_iarg32(i64 %slots, i64 0)
   %vmax = call i64 @rgn_iarg(i64 %slots, i64 1)
   %vtmo = call i64 @rgn_iarg(i64 %slots, i64 2)
   %vsmall = icmp slt i64 %vmax, 1
@@ -1269,8 +1290,8 @@ start:
   %slots = ptrtoint ptr %args to i64
   br label %shutdown
 shutdown:
-  %hfd = call i64 @rgn_iarg(i64 %slots, i64 0)
-  %how = call i64 @rgn_iarg(i64 %slots, i64 1)
+  %hfd = call i64 @rgn_iarg32(i64 %slots, i64 0)
+  %how = call i64 @rgn_iarg32(i64 %slots, i64 1)
   %nr17 = call i64 @rg_nr_shutdown()
   %hr = call i64 @rgp_sc(i64 %nr17, i64 %hfd, i64 %how, i64 0)
   %hrv = call i64 @rg_int(i64 %hr)
@@ -1289,9 +1310,9 @@ start:
   %slots = ptrtoint ptr %args to i64
   br label %option
 option:
-  %ofd = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %ofd = call i64 @rgn_iarg32(i64 %slots, i64 0)
   %onm = call i64 @rgp_peek(i64 %slots, i64 1)
-  %oval = call i64 @rgn_iarg(i64 %slots, i64 2)
+  %oval = call i64 @rgn_iarg32(i64 %slots, i64 2)
   %oname = call i64 @rgp_cstr(i64 %onm)
   %olen = call i64 @rgp_len(i64 %onm)
   %olong = icmp sge i64 %olen, 32
@@ -1325,7 +1346,7 @@ start:
   %slots = ptrtoint ptr %args to i64
   br label %lport
 lport:
-  %pfd = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %pfd = call i64 @rgn_iarg32(i64 %slots, i64 0)
   %pr = call i64 @rgn_name(i64 %pfd, i64 0)
   %prv = call i64 @rg_int(i64 %pr)
   ret i64 %prv
@@ -1339,7 +1360,7 @@ start:
   %slots = ptrtoint ptr %args to i64
   br label %peerip
 peerip:
-  %qfd = call i64 @rgn_iarg(i64 %slots, i64 0)
+  %qfd = call i64 @rgn_iarg32(i64 %slots, i64 0)
   %qip = call i64 @rgn_name(i64 %qfd, i64 1)
   %qneg = icmp slt i64 %qip, 0
   br i1 %qneg, label %qempty, label %qtext
@@ -1373,7 +1394,9 @@ resolve:
   %nbad = or i1 %nlong, %ncut
   br i1 %nbad, label %nempty, label %nres
 nres:
-  %nok = call i1 @rgn_resolve4(i64 %nc, i64 %nipa)
+  %nlim = call i64 @rgn_limit(i64 -1)
+  %nno = call i64 @rgn_resolve4(i64 %nc, i64 %nipa, i64 %nlim)
+  %nok = icmp eq i64 %nno, 0
   br i1 %nok, label %ntext, label %nempty
 nempty:
   call void @rg_free(i64 %nc)
@@ -1390,7 +1413,7 @@ ntext:
 }
 
 ; ============================================================
-; TCP sockets (FR-VM-003, ADR-0008): builtins 125 .. 135. Results are a
+; TCP sockets (FR-VM-003, ADR-0008). Results are a
 ; value >= 0 or -errno. The code keeps its variables in stack slots (llc
 ; turns them into registers); strings are C strings in fresh blocks.
 ; @implements FR-VM-003
@@ -1417,48 +1440,28 @@ rem:
   ret i64 %v
 }
 
-; The revents of one descriptor, -110 when the time ends, or -errno.
+; The events of a socket that came (__rg_pal_poll), -110 when `ms` milliseconds pass with none, or -errno. It is asked first, and what the wait
+; gives is the answer: asked once more after it, the socket may have nothing left, as another thread took what came.
 define internal i64 @rgn_poll1(i64 %fd, i64 %ev, i64 %ms) {
 entry:
-  %bad0 = icmp slt i64 %fd, 0
-  %bad1 = icmp sgt i64 %fd, 2147483647
-  %bad = or i1 %bad0, %bad1
-  br i1 %bad, label %ebadf, label %go
-ebadf:
+  %none = icmp slt i64 %fd, 0
+  br i1 %none, label %unopened, label %ask
+unopened:
   ret i64 -9
-go:
-  %p = alloca [2 x i32], align 4
-  %pa = ptrtoint ptr %p to i64
-  %fd32 = trunc i64 %fd to i32
-  %ev32 = trunc i64 %ev to i32
-  %evm = and i32 %ev32, 65535
-  %w0 = getelementptr inbounds [2 x i32], ptr %p, i64 0, i64 0
-  %w1 = getelementptr inbounds [2 x i32], ptr %p, i64 0, i64 1
-  store i32 %fd32, ptr %w0, align 4
-  store i32 %evm, ptr %w1, align 4
-  br label %again
-again:
-  %r = call i64 @rgn_ready(i64 %pa, i64 %ms)
-  %intr = icmp eq i64 %r, -4
-  br i1 %intr, label %reset, label %check
-reset:
-  store i32 %evm, ptr %w1, align 4
-  br label %again
-check:
-  %neg = icmp slt i64 %r, 0
-  br i1 %neg, label %fail, label %zero
-fail:
-  ret i64 %r
-zero:
-  %z = icmp eq i64 %r, 0
-  br i1 %z, label %timeout, label %rev
-timeout:
-  ret i64 -110
-rev:
-  %v = load i32, ptr %w1, align 4
-  %rv = lshr i32 %v, 16
-  %rz = zext i32 %rv to i64
-  ret i64 %rz
+ask:
+  %r0 = call i64 @__rg_pal_poll(i64 %fd, i64 %ev, i64 0)
+  %nothing = icmp eq i64 %r0, 0
+  %may = icmp ne i64 %ms, 0
+  %waits = and i1 %nothing, %may
+  br i1 %waits, label %wait, label %told
+wait:
+  %r1 = call i64 @rg_idle_poll(i64 %fd, i64 %ev, i64 %ms)
+  br label %told
+told:
+  %r = phi i64 [ %r0, %ask ], [ %r1, %wait ]
+  %late = icmp eq i64 %r, 0
+  %a = select i1 %late, i64 -110, i64 %r
+  ret i64 %a
 }
 
 ; What is left of a limit of lim ms started at start; -1 without limit.
@@ -1499,22 +1502,29 @@ define internal void @rgn_sa_fill(i64 %sa, i64 %ip, i64 %port) {
   ret void
 }
 
-define internal i64 @rgn_sa_ip(i64 %sa) {
-  %a4 = add i64 %sa, 4
-  %b4 = call i64 @rg_ldb(i64 %a4)
-  %a5 = add i64 %sa, 5
-  %b5 = call i64 @rg_ldb(i64 %a5)
-  %a6 = add i64 %sa, 6
-  %b6 = call i64 @rg_ldb(i64 %a6)
-  %a7 = add i64 %sa, 7
-  %b7 = call i64 @rg_ldb(i64 %a7)
-  %s4 = shl i64 %b4, 24
-  %s5 = shl i64 %b5, 16
-  %s6 = shl i64 %b6, 8
-  %r0 = or i64 %s4, %s5
-  %r1 = or i64 %r0, %s6
-  %r2 = or i64 %r1, %b7
+; The address in the four bytes at p, the first the highest.
+define internal i64 @rgn_ip4_at(i64 %p) {
+  %b0 = call i64 @rg_ldb(i64 %p)
+  %a1 = add i64 %p, 1
+  %b1 = call i64 @rg_ldb(i64 %a1)
+  %a2 = add i64 %p, 2
+  %b2 = call i64 @rg_ldb(i64 %a2)
+  %a3 = add i64 %p, 3
+  %b3 = call i64 @rg_ldb(i64 %a3)
+  %s0 = shl i64 %b0, 24
+  %s1 = shl i64 %b1, 16
+  %s2 = shl i64 %b2, 8
+  %r0 = or i64 %s0, %s1
+  %r1 = or i64 %r0, %s2
+  %r2 = or i64 %r1, %b3
   ret i64 %r2
+}
+
+; The address of a socket address.
+define internal i64 @rgn_sa_ip(i64 %sa) {
+  %p = add i64 %sa, 4
+  %r = call i64 @rgn_ip4_at(i64 %p)
+  ret i64 %r
 }
 
 ; An IPv4 address in dotted text at s: 1 and the address at out, or 0.
@@ -2032,8 +2042,9 @@ fail:
   ret i64 -1
 }
 
-; One A query over UDP to the server: 1 and the address at out, or 0.
-define internal i1 @rgn_dns_query(i64 %server, i64 %name, i64 %out, i64 %ms) {
+; One A query over UDP to the server, `ms` milliseconds at most: 0 and the address at out, -2 when the server gives none, or what the wait for
+; the answer gives (`rgn_poll1`).
+define internal i64 @rgn_dns_query(i64 %server, i64 %name, i64 %out, i64 %ms) {
 entry:
   %q = alloca [300 x i8], align 1
   %r = alloca [512 x i8], align 1
@@ -2046,7 +2057,6 @@ entry:
   %e = alloca i64, align 8
   call void @rg_fill(i64 %qa, i8 0, i64 12)
   %t = call i64 @__rg_pal_clock_ns(i64 0)
-  %idh = lshr i64 %t, 8
   %id = and i64 %t, 65535
   %idhi = lshr i64 %id, 8
   call void @rg_stb(i64 %qa, i64 %idhi)
@@ -2133,7 +2143,11 @@ send:
 wait:
   %pr = call i64 @rgn_poll1(i64 %fd, i64 1, i64 %ms)
   %pok = icmp sgt i64 %pr, 0
-  br i1 %pok, label %recv, label %closeno
+  br i1 %pok, label %recv, label %silent
+silent:
+  %nr27 = call i64 @rg_nr_close()
+  %c3 = call i64 @rgp_sc(i64 %nr27, i64 %fd, i64 0, i64 0)
+  ret i64 %pr
 recv:
   %nr24 = call i64 @rg_nr_recvfrom()
   %got = call i64 @__rg_pal_syscall(i64 %nr24, i64 %fd, i64 %ra, i64 512, i64 64, i64 0, i64 0)
@@ -2211,14 +2225,11 @@ typechk:
 found:
   %ipa = sub i64 %o3, 4
   %ipp = add i64 %ra, %ipa
-  %ipv = alloca [8 x i8], align 8
-  %ipva = ptrtoint ptr %ipv to i64
-  call void @rg_fill(i64 %ipva, i8 0, i64 8)
-  %ip = call i64 @rgn_sa_ip4(i64 %ipp)
+  %ip = call i64 @rgn_ip4_at(i64 %ipp)
   call void @rg_st(i64 %out, i64 %ip)
   %nr25 = call i64 @rg_nr_close()
   %c = call i64 @rgp_sc(i64 %nr25, i64 %fd, i64 0, i64 0)
-  ret i1 true
+  ret i64 0
 anext:
   store i64 %o3, ptr %off, align 8
   %iv1 = add i64 %iv, 1
@@ -2227,36 +2238,18 @@ anext:
 closeno:
   %nr26 = call i64 @rg_nr_close()
   %c2x = call i64 @rgp_sc(i64 %nr26, i64 %fd, i64 0, i64 0)
-  ret i1 false
+  ret i64 -2
 no:
-  ret i1 false
-}
-
-; The address in four bytes at p.
-define internal i64 @rgn_sa_ip4(i64 %p) {
-  %b0 = call i64 @rg_ldb(i64 %p)
-  %a1 = add i64 %p, 1
-  %b1 = call i64 @rg_ldb(i64 %a1)
-  %a2 = add i64 %p, 2
-  %b2 = call i64 @rg_ldb(i64 %a2)
-  %a3 = add i64 %p, 3
-  %b3 = call i64 @rg_ldb(i64 %a3)
-  %s0 = shl i64 %b0, 24
-  %s1 = shl i64 %b1, 16
-  %s2 = shl i64 %b2, 8
-  %r0 = or i64 %s0, %s1
-  %r1 = or i64 %r0, %s2
-  %r2 = or i64 %r1, %b3
-  ret i64 %r2
+  ret i64 -2
 }
 
 @rgn_hosts_path = private constant [11 x i8] c"/etc/hosts\00"
 @rgn_resolv_path = private constant [17 x i8] c"/etc/resolv.conf\00"
 @rgn_localhost = private constant [10 x i8] c"localhost\00"
 
-; A host name: /etc/hosts, then `localhost`, then the DNS server of resolv.conf.
-; 1 and the address at out, or 0.
-define internal i1 @rgn_os_resolve(i64 %name, i64 %out) {
+; A host name: /etc/hosts, then `localhost`, then the DNS server of resolv.conf, within `lim` milliseconds (below 0: no limit). Gives 0 and the
+; address at out, -2 when the name has none, or -110 when the limit ends first.
+define internal i64 @rgn_os_resolve(i64 %name, i64 %out, i64 %lim) {
 entry:
   %hp = ptrtoint ptr @rgn_hosts_path to i64
   %hosts = call i64 @rgp_file(i64 %hp)
@@ -2286,21 +2279,24 @@ srv:
   br i1 %ok, label %query, label %no
 query:
   %server = load i64, ptr %sv, align 8
-  %lim = call i64 @rgn_limit(i64 -1)
+  ; the limit is of those who ask, when it ends before what a server is given to answer in
   %lneg = icmp slt i64 %lim, 0
   %lbig = icmp sgt i64 %lim, 5000
   %lcap = or i1 %lneg, %lbig
   %ms = select i1 %lcap, i64 5000, i64 %lim
-  %r = call i1 @rgn_dns_query(i64 %server, i64 %name, i64 %out, i64 %ms)
-  ret i1 %r
+  %r = call i64 @rgn_dns_query(i64 %server, i64 %name, i64 %out, i64 %ms)
+  %late = icmp eq i64 %r, -110
+  %silent = and i1 %late, %lcap
+  %a = select i1 %silent, i64 -2, i64 %r
+  ret i64 %a
 yes:
-  ret i1 true
+  ret i64 0
 no:
-  ret i1 false
+  ret i64 -2
 }
 
-; An IPv4 address in text, or a host name the system resolves.
-define internal i1 @rgn_resolve4(i64 %name, i64 %out) {
+; An IPv4 address in text, or a host name the system resolves, as `rgn_os_resolve` says.
+define internal i64 @rgn_resolve4(i64 %name, i64 %out, i64 %lim) {
 entry:
   %c = call i64 @rg_ldb(i64 %name)
   %empty = icmp eq i64 %c, 0
@@ -2309,12 +2305,12 @@ try:
   %p = call i1 @rgn_ip4_parse(i64 %name, i64 %out)
   br i1 %p, label %yes, label %os
 os:
-  %r = call i1 @rgn_os_resolve(i64 %name, i64 %out)
-  ret i1 %r
+  %r = call i64 @rgn_os_resolve(i64 %name, i64 %out, i64 %lim)
+  ret i64 %r
 yes:
-  ret i1 true
+  ret i64 0
 no:
-  ret i1 false
+  ret i64 -2
 }
 
 define internal i64 @rgn_connect(i64 %ip, i64 %port, i64 %lim) {
@@ -2601,6 +2597,13 @@ define internal i64 @rgn_iarg(i64 %slots, i64 %i) {
   ret i64 %n
 }
 
+; The same of a number the system reads as 32 bits (`rg_int32_of`).
+define internal i64 @rgn_iarg32(i64 %slots, i64 %i) {
+  %v = call i64 @rgp_peek(i64 %slots, i64 %i)
+  %n = call i64 @rg_int32_of(i64 %v)
+  ret i64 %n
+}
+
 @rgn_opt_names = private constant [76 x i8] c"nodelay\00keepalive\00reuseport\00broadcast\00rcvbuf\00sndbuf\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00"
 
 ; The index of an option name (0 nodelay ... 5 sndbuf), or -1.
@@ -2615,10 +2618,10 @@ loop:
   br i1 %m, label %cmp, label %none
 cmp:
   %cand = add i64 %tab, %off
-  %same = call i1 @rgn_cstr_eq(i64 %name, i64 %cand)
+  %same = call i1 @rg_cstr_equal(i64 %name, i64 %cand)
   br i1 %same, label %hit, label %next
 next:
-  %cl = call i64 @rgn_cstrlen(i64 %cand)
+  %cl = call i64 @rg_cstrlen(i64 %cand)
   %off1 = add i64 %off, %cl
   %off2 = add i64 %off1, 1
   %i1 = add i64 %i, 1
@@ -2629,43 +2632,8 @@ none:
   ret i64 -1
 }
 
-define internal i64 @rgn_cstrlen(i64 %p) {
-entry:
-  br label %loop
-loop:
-  %n = phi i64 [ 0, %entry ], [ %n2, %loop ]
-  %a = add i64 %p, %n
-  %c = call i64 @rg_ldb(i64 %a)
-  %n2 = add i64 %n, 1
-  %z = icmp eq i64 %c, 0
-  br i1 %z, label %done, label %loop
-done:
-  ret i64 %n
-}
-
-define internal i1 @rgn_cstr_eq(i64 %x, i64 %y) {
-entry:
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
-  %xa = add i64 %x, %i
-  %ya = add i64 %y, %i
-  %xc = call i64 @rg_ldb(i64 %xa)
-  %yc = call i64 @rg_ldb(i64 %ya)
-  %eq = icmp eq i64 %xc, %yc
-  br i1 %eq, label %next, label %no
-next:
-  %z = icmp eq i64 %xc, 0
-  %i1 = add i64 %i, 1
-  br i1 %z, label %yes, label %loop
-yes:
-  ret i1 true
-no:
-  ret i1 false
-}
-
 ; ============================================================
-; Users and privileges (FR-VM-002 §3): builtins 25 .. 31.
+; Users and privileges (FR-VM-002 §3).
 ; ============================================================
 
 @rgu_passwd = private constant [12 x i8] c"/etc/passwd\00"
@@ -2773,12 +2741,15 @@ parse:
   %g_end = call i64 @rgu_field_end(i64 %g0, i64 %e)
   %uid = call i64 @rgu_num(i64 %u0, i64 %u_end)
   %gid = call i64 @rgu_num(i64 %g0, i64 %g_end)
+  ; a line without both numbers names nobody
+  %u_told = icmp sge i64 %uid, 0
+  %g_told = icmp sge i64 %gid, 0
+  %told = and i1 %u_told, %g_told
   %m0 = icmp eq i64 %mode, 0
   br i1 %m0, label %byname, label %byuid
 byname:
   %same = call i1 @rgu_eq(i64 %l, i64 %n_end, i64 %key, i64 %klen)
-  %ok = icmp sge i64 %gid, 0
-  %hit = and i1 %same, %ok
+  %hit = and i1 %same, %told
   br i1 %hit, label %fillname, label %next
 fillname:
   call void @rg_st(i64 %out, i64 %uid)
@@ -2787,7 +2758,8 @@ fillname:
   ret i1 true
 byuid:
   %same2 = icmp eq i64 %uid, %kint
-  br i1 %same2, label %filluid, label %next
+  %hit2 = and i1 %same2, %told
+  br i1 %hit2, label %filluid, label %next
 filluid:
   call void @rg_st(i64 %out, i64 %l)
   %nl = sub i64 %n_end, %l
@@ -3025,7 +2997,7 @@ define internal i64 @rgu_read_pass(i64 %prompt, i64 %plen) {
 entry:
   %tty = ptrtoint ptr @rgu_tty to i64
   %nr47 = call i64 @rg_nr_openat()
-  %fd = call i64 @rgp_sc(i64 %nr47, i64 -100, i64 %tty, i64 2)
+  %fd = call i64 @rgp_sc(i64 %nr47, i64 -100, i64 %tty, i64 524290)
   %hastty = icmp sge i64 %fd, 0
   %tio = alloca [64 x i8], align 8
   %tioa = ptrtoint ptr %tio to i64
@@ -3039,7 +3011,7 @@ raw:
   %g = call i64 @rgp_sc(i64 %nr49, i64 %fd, i64 21505, i64 %olda)
   call void @rg_copy(i64 %tioa, i64 %olda, i64 60)
   %lf = add i64 %tioa, 12
-  %lv = call i64 @rg_ld32x(i64 %lf)
+  %lv = call i64 @rg_ld32(i64 %lf)
   %noecho = and i64 %lv, -9
   call void @rg_st32x(i64 %lf, i64 %noecho)
   %nr50 = call i64 @rg_nr_ioctl()
@@ -3086,13 +3058,6 @@ str:
 }
 
 @rgu_newline = private constant [1 x i8] c"\0A"
-
-define internal i64 @rg_ld32x(i64 %a) {
-  %p = inttoptr i64 %a to ptr
-  %v = load i32, ptr %p, align 1
-  %z = zext i32 %v to i64
-  ret i64 %z
-}
 
 define internal void @rg_st32x(i64 %a, i64 %v) {
   %p = inttoptr i64 %a to ptr

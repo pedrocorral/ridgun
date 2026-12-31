@@ -29,6 +29,8 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `item` | 216 | An item into the rows: its symbols, or the clause it is, joined to the signature before it. |  |
 | `empty rows` | 228 | The table with no row, the module of the built-ins in hand, and the spellings of the marks by number. |  |
 | `add decl` | 266 | The rows with one more row; the number it got is `rows_next` before. |  |
+| `copy row` | 269 | The table with the row of a copy, that of its function again. | |
+| `decl gone` | 281 | The table without a row: its number stays unused, so every other row keeps its own. | |
 | `decl at` | 269 | The row of a symbol, nothing for a number with none. |  |
 | `words of sym` | 273 | The words of a symbol, for a text: those of its row, or that it has none. |  |
 | `module of sym` | 279 | The module a symbol is declared in; none for one with no row, which is in the module of no other. |  |
@@ -40,6 +42,7 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `declared key` | 331 | The key of a declaration that a second one of its kind, module and template would meet. |  |
 | `key mark` | declare.ridgun | 334 | — | — |
 | `decl worded` | declare.ridgun | 340 | The declaration of a kind that a module has of a template. | — |
+| `main of` | declare.ridgun | 356 | The `main` of the file the build starts at, when it has one. |
 | `form declared` | declare.ridgun | 344 | The row a form of the language is built of (common/builtins, `FormRow`). | — |
 | `decl keyed` | 347 | The symbol of a key, nothing when no declaration has it. |  |
 | `type of word` | declare.ridgun | 353 | A type of the registry by its word. |
@@ -62,11 +65,11 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `signature` | 458 | A signature: a new row, or the row of its template in this module, which it joins (FR-COMP-005 point 3; whether the clauses may be joined is told where their patterns are read, stage 4). One that is refused is in hand for no line after it. |; 1.1.68.150: a template of a sign and words declares nothing (ASSUMPTIONS A116) |
 | `marks among` | 465 | Whether a mark stands in a template beside other words. | 1.1.68.150 |
 | `signature row` | 468 | A new row for a signature, or the row of its template in the module, which it joins. |  |
-| `join signature` | 476 | A second signature of one template in one module: its item joins the row, and its processors the variants. |  |
+| `first worded` | 503 | The table with the row about to be put found by its words, unless one of its module has them already: the compiler finds by them the functions it calls itself (`library fn`, `main of`), and they tell nobody which declarations are one function. | |
 | `join clause` | 482 | A clause at the level of the file joins the signature before it. |  |
 | `kind attrs` | 491 | The facts of a signature by its kind: `idem`; `arch` with the processors its clauses name. |  |
 | `row attrs` | 521 | The facts of a row of the registry: every template but a name with its operands after it is that of an operator or of a form. | |
-| `attrs joined` | declare.ridgun | 498 | The facts of a function with the clauses of a signature written again for it: a processor is named by a clause of an `arch` function alone; in any other, `on` is a word of its template. |
+| `clauses joined` | 533 | A function with the clauses of a signature written again for it: a processor is named by a clause of an `arch` function alone; in any other, `on` is a word of its template. | |
 | `items of decl` | 505 | The items of a clause's row that the template of its symbol reads: all of them, but the head of the variant at the end of a clause of `arch`. | 1.1.68.81 |
 | `type declared` | 514 | A type: `expand type` declares its parts for the type it names; a name of one capital letter is said (`word class` of the lexer: a variable letter) and makes no row; else `new type`. |  |
 | `letter named` | 546 | The diagnostic of a type or constructor named with one capital letter. |   |
@@ -115,6 +118,7 @@ Stage 3b of 04, the symbols (08 step 2c, TASK-0188, 1.1.68.65): one walk over th
 | `shaped row` | declare.ridgun | 828 | Whether a type row is written with a shape: the form its row holds (`registry form` of 3b). `tensor head` asks it, and so does stage 4 of the type of a constructor (ASSUMPTIONS A106). | — |
 | `builtin modules` | declare.ridgun | 836 | The modules every scope ends with: the built-ins of every program and the prelude; in the file of the runtime library, also the built-ins and the modules only the library may name (`RowSeen`). | — |
 | `list type of` | declare.ridgun | 841 | The type of lists: a row of the built-ins. | — |
+| `option type of` | declare.ridgun | 879 | — |
 | `prim of` | declare.ridgun | 844 | — | — |
 | `written row name` | declare.ridgun | 851 | The name a row is written with in the registry, the name of its entry in the table of the entries of the runtime and in the lacks of a target: the name of its built-in, else its words. | — |
 | `library of sym` | declare.ridgun | 858 | The calls of the library that carry a symbol: for one that is a row of the registry, those of its row, and with fewer operands used than it gives (`lc_left`), those of that name too. | — |

@@ -15,6 +15,7 @@ declare i1 @rg_bytes_of(i64, ptr, ptr)
 declare i64 @rg_ld(i64)
 declare void @rg_st(i64, i64)
 declare i64 @rg_ldb(i64)
+declare i64 @rg_cstrlen(i64)
 declare i64 @rg_alloc(i64)
 declare void @rg_free(i64)
 declare void @rg_fatal_count(ptr, i64, i64, ptr, i64) noreturn
@@ -44,7 +45,7 @@ declare i64 @__rg_pal_env(i64, i64)
 declare i64 @__rg_pal_open(i64, i64, i64, i64)
 declare i64 @__rg_pal_close(i64)
 declare i64 @__rg_pal_mkdir(i64, i64, i64)
-declare i64 @__rg_pal_stat(i64, i64, i64)
+declare i64 @__rg_pal_stat(i64, i64, i64, i64)
 declare i64 @__rg_pal_readlink(i64, i64, i64, i64)
 declare i64 @__rg_pal_list_dir(i64, i64, i64, i64)
 declare i64 @__rg_pal_getcwd(i64, i64)
@@ -92,7 +93,7 @@ loop:
   %go = icmp slt i64 %i, %k
   br i1 %go, label %len, label %done
 len:
-  %l = call i64 @rg_cstrlen2(i64 %s)
+  %l = call i64 @rg_cstrlen(i64 %s)
   %str = call i64 @rg_str_from(i64 %s, i64 %l)
   %slot = call i64 @rg_list_at(i64 %xs, i64 %i)
   call void @rg_st(i64 %slot, i64 %str)
@@ -104,20 +105,6 @@ put:
   br label %loop
 done:
   ret i64 %xs
-}
-
-define internal i64 @rg_cstrlen2(i64 %p) {
-entry:
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %loop ]
-  %a = add i64 %p, %i
-  %c = call i64 @rg_ldb(i64 %a)
-  %i1 = add i64 %i, 1
-  %z = icmp eq i64 %c, 0
-  br i1 %z, label %done, label %loop
-done:
-  ret i64 %i
 }
 
 ; Ask the system for bytes whose size it alone knows, written into the cap bytes at buf when they fit: the arguments of the
@@ -434,7 +421,7 @@ loop:
   %more = icmp ult i64 %p, %end
   br i1 %more, label %body, label %read
 body:
-  %l = call i64 @rg_cstrlen2(i64 %p)
+  %l = call i64 @rg_cstrlen(i64 %p)
   %e = call i64 @rg_name_entry(i64 %p, i64 %l, i64 0, i64 -1)
   call void @rg_name_put(i64 %t, i64 %e, i1 false)
   %p1 = add i64 %p, %l
@@ -791,7 +778,7 @@ entry:
   %pd = call i64 @rg_str_data(i64 %path)
   %pl = call i64 @rg_slen(i64 %path)
   %sa = ptrtoint ptr %st to i64
-  %r = call i64 @__rg_pal_stat(i64 %pd, i64 %pl, i64 %sa)
+  %r = call i64 @__rg_pal_stat(i64 %pd, i64 %pl, i64 %sa, i64 0)
   %ok = icmp eq i64 %r, 0
   %k = load i64, ptr %st, align 8
   %p1 = getelementptr inbounds [5 x i64], ptr %st, i64 0, i64 1
@@ -947,7 +934,8 @@ none:
 ; ── Folders made whole ───────────────────────────────────────
 
 ; mkdir of the n bytes at p; when a parent folder is missing (-2) the parents
-; are made first, from the left, and the folder again (as `mkdir -p`).
+; are made first, from the left, and the folder again (as `mkdir -p`). The mode is that of the folder asked for: its parents have
+; the one every new folder has (511), as one with no right to write in it would hold nothing.
 define i64 @rg_mkdir_all(i64 %p, i64 %n, i64 %mode) {
 entry:
   %r0 = call i64 @__rg_pal_mkdir(i64 %p, i64 %n, i64 %mode)
@@ -963,7 +951,7 @@ look:
   %slash = icmp eq i64 %c, 47
   br i1 %slash, label %make, label %next
 make:
-  %x = call i64 @__rg_pal_mkdir(i64 %p, i64 %i, i64 %mode)
+  %x = call i64 @__rg_pal_mkdir(i64 %p, i64 %i, i64 511)
   br label %next
 next:
   %i1 = add i64 %i, 1
@@ -976,20 +964,14 @@ done:
   ret i64 %r
 }
 
-; Whether the n bytes at p lead to a folder, through a link too: only a folder has a place `.` in it.
+; Whether the n bytes at p lead to a folder, through a link too.
 define i1 @rg_leads_to_folder(i64 %p, i64 %n) {
   %st = alloca [5 x i64], align 8
   %sa = ptrtoint ptr %st to i64
-  %n2 = add i64 %n, 2
-  %b = call i64 @rg_alloc(i64 %n2)
-  call void @rg_copy(i64 %b, i64 %p, i64 %n)
-  %e = add i64 %b, %n
-  call void @rg_stb(i64 %e, i64 47)
-  %e1 = add i64 %e, 1
-  call void @rg_stb(i64 %e1, i64 46)
-  %r = call i64 @__rg_pal_stat(i64 %b, i64 %n2, i64 %sa)
-  call void @rg_free(i64 %b)
-  %is = icmp eq i64 %r, 0
+  store i64 0, ptr %st, align 8
+  %r = call i64 @__rg_pal_stat(i64 %p, i64 %n, i64 %sa, i64 1)
+  %k = load i64, ptr %st, align 8
+  %is = icmp eq i64 %k, 2
   ret i1 %is
 }
 

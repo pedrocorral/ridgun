@@ -91,4 +91,5 @@ fi
 
 cd /
 [ "$failed" -eq 0 ] && echo "the rewrites of a library of many functions hold, in time and memory that grow with it"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

@@ -35,5 +35,6 @@ for target in x86_64-linux x86_64-elf; do
   got=$(env -u TZ timeout 10 "./p-$target")
   [ "$got" = "False []" ] && ok "$target: TZ unset" || bad "$target: TZ unset gives '$got'"
 done
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 [ "$fails" -eq 0 ] && echo "sys hasenv tells an empty variable from an unset one" && exit 0
 exit 1

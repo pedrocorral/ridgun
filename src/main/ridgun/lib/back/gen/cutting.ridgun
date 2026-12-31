@@ -47,13 +47,7 @@ fn :: stmt links LStmt => [LinkName]
         | TailPtr g xs => operand links ([g] :: xs)
         | Return v => operand links [v]
         | If c _ _ => operand links (cond reads c)
-        | Aside _ => []
-        | Block _ _ => []
-        | Repeat _ _ => []
-        | Leave _ => []
-        | Again _ => []
-        | Trap _ => []
-        | Fault _ => []
+        | Aside _ or Block _ _ or Repeat _ _ or Leave _ or Again _ or Trap _ or Fault _ => []
 
 fn :: operand links [LOperand] => [LinkName]
       operand links xs =  xs fold (acc x => acc :: (operand link x)) []
@@ -61,8 +55,7 @@ fn :: operand links [LOperand] => [LinkName]
 fn :: operand link LOperand => [LinkName]
       operand link x =  x ->
         | AddrOf l => [l]
-        | FromSlot _ => []
-        | Imm _ => []
+        | FromSlot _ or Imm _ => []
 
 fn :: parts filled (KeyMap Int LFn) [[Int]] => [[LFn]]
       parts filled table cs =  parts closed (cs fold (acc c => component packed table acc c) ([], []))

@@ -85,7 +85,7 @@ fn :: one typed FrontLine String => TFn
 
 -- ── Stage 5: what is asked of a node ──
 fn :: nothing settled => Solve
-      nothing settled =  fresh solve [] [] (no metas) (Namer (SymNames (empty rows) AsTemplate) MapEmpty MetaBlank)
+      nothing settled =  fresh solve [] [] (no metas) (Namer (SymNames (empty rows) AsTemplate) MapEmpty MetaBlank) 0
 
 fn :: literal node Int Int => NExpr Int
       literal node k n =  NExpr nowhere k (NLit (LitInt n))
@@ -142,8 +142,8 @@ fn :: constraints met Rows Known => Int
         x3 = check ((progress done) > (progress s) and (progress s) == (progress after)) "progress"
         x4 = check ((find (round (asked now s [eq]) kn) (TMeta one)) == int and (find (round s kn) (TMeta one)) == (TMeta one)) "round"
         x5 = check ((algebra meant s 1) == Nothing and (algebra meant (s with sv_meant = meta put (no metas) one True) 1) == (Some True)) "algebra meant"
-        three = NFn (Sym 1) [] (literal node 1 7) 0 MapEmpty MapEmpty
-        rows = RowsAsked (_ => False) (kn_string kn) (k => scalar of r k) MapEmpty
+        three = NFn (Sym 1) [] (literal node 1 7) 0 MapEmpty MapEmpty MapEmpty
+        rows = RowsAsked (_ => False) (kn_string kn) (k => scalar of r k) MapEmpty MapEmpty
         tf = t written done rows MapEmpty three False
         x6 = check ((tx_ty (tfn_body (value tf))) == int and (tfn_sym (value tf)) == (Sym 1) and (sayings tf) == []) "t written"
         x1 + x2 + x3 + x4 + x5 + x6

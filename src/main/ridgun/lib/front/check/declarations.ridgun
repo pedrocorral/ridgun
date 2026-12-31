@@ -80,8 +80,7 @@ fn :: union params Unions Int => [Diag]
         | Some (Decl _ _ _ _ _ _ _ (WrittenType (p:ps) _ _) _) =>
           params = some listed ([p] :: ps) (x => x) ", "
           [said at u t "the union '{sym spelled (un_name u) (Sym t)}' has type parameters ({params}): a union has none"]
-        | Some _ => []
-        | Nothing => []
+        | Some _ or Nothing => []
 
 -- A member is a type with no parameter: the union could not say which type it holds.
 fn :: members with params Unions Int [(Int, Type)] => [Diag]
@@ -230,37 +229,10 @@ fn :: clauseless Rows SymNames TFn => [Diag]
             none = "'{sym spelled name (tfn_sym f)}' is declared with its signature but has no clause: "
             [error at ErrType (decl_span d) "" (none + "write its body under the signature")]
           | Nothing => []
-        | TELit _ => []
-        | TELocal _ => []
-        | TERef _ _ => []
-        | TECall _ _ _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEError _ => []
+        | TELit _ or TELocal _ or TERef _ _ or TECall _ _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ => []
+        | TEMatch _ _ or TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ or TEWrite _ _ _ => []
+        | TETensor _ _ or TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ or TEDrop _ or TEEach _ _ => []
+        | TEIndexed _ _ or TEError _ => []
 
 -- ── Opaque types ──
 -- A constructor or a field of an opaque type, used by a function of another module; an `expand
@@ -286,8 +258,7 @@ fn :: private owner Unions TFn Sym => Maybe (Sym, Sym)
       private owner u f (Sym k) =  (key map find (signed_owners (un_signed u)) k) ->
         | Some t => (opaque module (un_rows u) (Sym t)) ->
           | Some m and (module of sym (un_rows u) (tfn_sym f)) != (Some m) => Some (Sym t, m)
-          | Some _ => Nothing
-          | Nothing => Nothing
+          | Some _ or Nothing => Nothing
         | Nothing => Nothing
 
 -- A use of a constructor or a field of a type whose inside its module does not show.
@@ -302,33 +273,9 @@ fn :: opaque use Unions TFn TExpr => [Diag]
             own = "'with' on opaque type '{sym spelled (un_name u) t}' is private to module '{sym spelled (un_name u) m}' "
             [error at ErrVisibility (tx_at e) "" (own + "(used in function '{sym spelled (un_name u) (tfn_sym f)}')")]
           | Nothing => []
-        | TELit _ => []
-        | TELocal _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEError _ => []
+        | TELit _ or TELocal _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ or TEMatch _ _ or TEPar _ _ => []
+        | TETuple _ or TEList _ or TEUpdate _ _ or TERead _ _ _ or TEWrite _ _ _ or TETensor _ _ or TEDiscard _ or TEScope _ _ _ or TEWidth _ => []
+        | TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ or TEDrop _ or TEEach _ _ or TEIndexed _ _ or TEError _ => []
 
 fn :: member use Unions TFn Span Sym => [Diag]
       member use u f at s =  (private owner u f s, decl at (un_rows u) s) ->

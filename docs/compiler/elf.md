@@ -33,14 +33,14 @@ Stage 11, the executable of the encoder: the ELF64 header of an executable of x8
 | `rows put` | 179 | — |
 | `name mark` | 188 | What a row says of a name: a function (2) or data (1), and in the high half whether every object may refer to it (1). |
 | `kind mark` | 191 | — |
-| `reach mark` | 198 | — |
-| `TextsHeld` | 204 | Texts one after another, each ended by a zero byte, and the place each starts at. |
-| `texts held` | 206 | The texts written, put in a table. |
-| `text places` | 213 | — |
-| `texts put` | 217 | — |
-| `sections from` | 224 | Sections the image does not hold, each after the one before it, from a place of the file. |
-| `section end` | 230 | — |
-| `sections written` | 233 | — |
+| `reach mark` | 196 | — |
+| `TextsHeld` | 202 | Texts one after another, each ended by a zero byte, and the place each starts at. |
+| `texts held` | 204 | The texts written, put in a table. |
+| `text places` | 211 | — |
+| `texts put` | 215 | — |
+| `sections from` | 222 | Sections the image does not hold, each after the one before it, from a place of the file. |
+| `section end` | 228 | — |
+| `sections written` | 231 | — |
 
 When you change a function, change its row.
 

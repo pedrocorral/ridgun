@@ -89,16 +89,15 @@ fn :: read function Rows NamesSigned (KeyMap Int Trie) Trie Sym FormSyms FnRow =
           declared = written each (c => (read clause d tp (clause_row c) (clause_body c) env) give (a => DeclaredArm (clause_decl c) (clause_sig c) a))
           apart = (gather declared) then (arms => duplicates said (decl spelled d) (at => bundle notes r at) arms)
           apart give (arms => number locals (function of clauses (Sym k) ps (arms merged arms) (decl_span d))) -> held in d
-        | (Nothing, _) => says [broken promise (decl_span d) NoScope] (unread function (Sym k) (decl_span d))
-        | (_, Nothing) => says [broken promise (decl_span d) NoScope] (unread function (Sym k) (decl_span d))
+        | (Nothing, _) or (_, Nothing) => says [broken promise (decl_span d) NoScope] (unread function (Sym k) (decl_span d))
 
 -- ── Expressions ───────────────────────────────────────────────
 
 -- One expression of S, by its kind.
 fn :: read expr SExpr Env => Out Saying (NExpr Given)
       read expr (SExpr at (SLit l)) _ =  literal at l
-      read expr (SExpr at (SWord w)) env =  read row [SExpr at (SWord w)] at env
-      read expr (SExpr at (SName w)) env =  read row [SExpr at (SName w)] at env
+      read expr (SExpr at (SWord w c)) env =  read word (SExpr at (SWord w c)) env
+      read expr (SExpr at (SName w c)) env =  read row [SExpr at (SName w c)] at env
       read expr (SExpr at (SMark k)) env =  read row [SExpr at (SMark k)] at env
       read expr (SExpr at (SRow es)) env =  (par lines in es at) ->
         | Some (ls, []) => read par ls at env
@@ -114,11 +113,11 @@ fn :: read expr SExpr Env => Out Saying (NExpr Given)
       read expr (SExpr at (SLambda ps b)) env =  read lambda ps b at env
       read expr (SExpr at (SMask _)) _ =  refused at (mask alone at)
       read expr (SExpr at (SIndex t is)) env =  read along t is env give (ax => fresh node at (NRead (axed_tensor ax) (axed_axes ax)))
-      read expr (SExpr at (SSub t w)) env =  read sub t w at env
+      read expr (SExpr at (SSub t ps)) env =  read along t ps env give (ax => fresh node at (NRead (axed_tensor ax) (axed_axes ax)))
       read expr (SExpr at (SBlock ss)) env =  (env with locals env (block start (env_locals env))) -> read block ss at _
       read expr (SExpr at (SArms arms)) env =  read guards arms at env
       read expr (SExpr at (SPar ls)) env =  read par ls at env
-      read expr (SExpr at (SBind p v)) env =  (env with locals env (block start (env_locals env))) -> read block [SExpr at (SBind p v)] at _
+      read expr (SExpr at (SBind p by v)) env =  (env with locals env (block start (env_locals env))) -> read block [SExpr at (SBind p by v)] at _
       read expr (SExpr at (SWith base fs)) env =  read with base fs at env
       read expr (SExpr at (SQuota sts b)) env =  read quota sts b at env
       read expr (SExpr at (SRange _ _ _)) _ =  refused at (broken promise at RangeAlone)
@@ -150,22 +149,20 @@ fn :: read statements [SExpr] Span Env => Out Saying (NExpr Given)
 -- The last statement gives the value of the block; one that binds a name gives none, one that only
 -- writes gives `()`.
 fn :: read last SExpr Statement Env => Out Saying (NExpr Given)
-      read last s (Binds p v) env =  (reads nothing p (env_locals env)) ->
+      read last s (Binds p by v) env =  (reads nothing p (env_locals env)) ->
         | True => refused (sx_at s) (unread binding (sx_at s))
-        | False => read bound (left spelled p) True v [] (sx_at s) env
+        | False => read bound (unwrapped p) (ByEquals by) v [] (sx_at s) env
       read last _ (Gives e) env =  read expr e env
-      read last _ (EndsInPipe _ _ whole) env =  read expr whole env
+      read last _ (EndsInPipe _ _ _ whole) env =  read expr whole env
 
 -- One statement before others: `p = e` and `e -> v` bind for the rest (`Let`), `||` lines bind for
 -- the rest (`Par`), any other statement is done before the rest (`Then`).
 fn :: read statement SExpr Statement [SExpr] Span Env => Out Saying (NExpr Given)
-      read statement _ (Binds p v) ss at env =  read bound (left spelled p) True v ss at env
+      read statement _ (Binds p by v) ss at env =  read bound (unwrapped p) (ByEquals by) v ss at env
       read statement s (Gives e) ss at env =  done before e s ss at env
-      read statement s (EndsInPipe before ps whole) ss at env =  (pipe form ps (env_locals env) (env_trie env)) ->
-        | Bind w => read bound (left spelled w) False before ss at env
-        | Into => done before whole s ss at env
-        | Drop => done before whole s ss at env
-        | Alternatives _ => done before whole s ss at env
+      read statement s (EndsInPipe before by ps whole) ss at env =  (pipe form ps (env_locals env) (env_trie env)) ->
+        | Bind w => read bound (unwrapped w) (ByArrow by) before ss at env
+        | Into or Drop or Alternatives _ => done before whole s ss at env
 
 -- A statement that binds nothing, done before the rest: the elements that `||` lines write, or an expression.
 fn :: done before SExpr SExpr [SExpr] Span Env => Out Saying (NExpr Given)
@@ -175,18 +172,16 @@ fn :: done before SExpr SExpr [SExpr] Span Env => Out Saying (NExpr Given)
 
 -- A value given its place (`assign form`): a word (`word bound`), new locals (`Let`), a new local that
 -- may change (`LetMut`), a field of a record (`FieldSet`), the elements of a tensor (`Write`).
--- `writes`: whether the statement may write the elements of a tensor at letters: only `=` does, and
--- after `->` a word names a new value (FR-COMP-031 point 16; stage 6 refuses there the one of a tensor
--- in scope, `bound subscript`).
-fn :: read bound SExpr Bool SExpr [SExpr] Span Env => Out Saying (NExpr Given)
-      read bound p writes v ss at env =  (assign form p (env_locals env)) ->
-        | ToWord w => word bound p w (word given w writes v env) v ss at env
+-- `by`: the mark that gives it.
+fn :: read bound SExpr Giver SExpr [SExpr] Span Env => Out Saying (NExpr Given)
+      read bound p by v ss at env =  (assign form p (env_locals env)) ->
+        | ToWord w => word bound p w by (word given p w (writes elements by) v env) v ss at env
         | Fresh => read expr v env then (x => read let p x ss at env)
-        | NewMutable w wat => mutable bound p w wat v ss at env
+        | NewMutable w e => mutable bound p w e v ss at env
         | FieldWrite a f fat =>
-          record = word node (SExpr fat (SWord a)) a (word reads (env_locals env) a) env
+          record = word node (SExpr fat (SWord a OneWord)) (word reads (env_locals env) a) env
           onward = after write ss at env
-          read expr v env then (x => field named f fat env then (fr => record then (r => onward give (rest => then done p (NFieldSet r fr x) rest))))
+          read expr v env then (x => field named [f] fat env then (fr => record then (r => onward give (rest => then done p (NFieldSet r fr x) rest))))
         | MutableSubscript e => element refused p e v ss at env
         | ElementWrite e => element write p e v ss at env
 
@@ -199,58 +194,58 @@ fn :: element write SExpr SExpr SExpr [SExpr] Span Env => Out Saying (NExpr Give
 -- A value given to a word, by what the statement does (`use of word`): known at once, one statement; decided by
 -- the types, a new local with what each answer makes of the value (`value by types`, `local bound`), and
 -- then what is said of the word in the answers that say something (`said by types`).
-fn :: word bound SExpr String (Choice Giving) SExpr [SExpr] Span Env => Out Saying (NExpr Given)
-      word bound p w g v ss at env =  (use of word g ss) ->
-        | ElementsWritten => element write p (sub written w p) v ss at env
+fn :: word bound SExpr String Giver (Choice Giving) SExpr [SExpr] Span Env => Out Saying (NExpr Given)
+      word bound p w by g v ss at env =  (use of word g ss) ->
+        | ElementsWritten => element write p p v ss at env
         | LocalSet l => read expr v env then (x => after write ss at env give (r => then done p (NSet l x) r))
         | NameUnread => refused at (unread binding at)
-        | NameAgain => says [rebound w (sx_at p)] () then (_ => read expr v env then (x => new name p w g x ss at env))
-        | NameNew => read expr v env then (x => new name p w g x ss at env)
-        | TypesDecide => read expr v env then (x => value by types p w g x env then (y => local bound p w g y ss at env))
+        | NameAgain => says [rebound w (sx_at p)] () then (_ => read expr v env then (x => new name p w by g x ss at env))
+        | NameNew => read expr v env then (x => new name p w by g x ss at env)
+        | TypesDecide => read expr v env then (x => value by types p g x env then (y => local bound p w by g y ss at env))
 
 -- The one new local of a word: with letters, its value has the letters of the result; without, a word
 -- as any pattern binds it.
-fn :: new name SExpr String (Choice Giving) (NExpr Given) [SExpr] Span Env => Out Saying (NExpr Given)
-      new name p w g x ss at env =  (word letters w) ->
-        | Some (_, ks) => local bound p w g (fresh node (sx_at p) (NIndexed ks x)) ss at env
+fn :: new name SExpr String Giver (Choice Giving) (NExpr Given) [SExpr] Span Env => Out Saying (NExpr Given)
+      new name p w by g x ss at env =  (word letters p) ->
+        | Some (_, ks) => local bound p w by g (fresh node (sx_at p) (NIndexed ks x)) ss at env
         | Nothing => read let p x ss at env
 
 -- The value of a statement whose left side the types decide: written into the elements of the tensor
 -- where the word writes; elsewhere the value of the new local, with the letters of the result.
-fn :: value by types SExpr String (Choice Giving) (NExpr Given) Env => Out Saying (NExpr Given)
-      value by types p w g x env =  (word letters w) ->
-        | Some (_, ks) => lettered by types p w (writes by types g) x (fresh node (sx_at p) (NIndexed ks x)) env
+fn :: value by types SExpr (Choice Giving) (NExpr Given) Env => Out Saying (NExpr Given)
+      value by types p g x env =  (word letters p) ->
+        | Some (_, ks) => lettered by types p (writes by types g) x (fresh node (sx_at p) (NIndexed ks x)) env
         | Nothing => plain x
 
 -- The same of a word with letters, given x: `named`, x with the letters of the result; and where only the types say whether
 -- the word writes (`c`), the one or the other by their answer.
-fn :: lettered by types SExpr String (Maybe (Choice Bool)) (NExpr Given) (NExpr Given) Env => Out Saying (NExpr Given)
-      lettered by types _ _ Nothing _ named _ =  plain named
-      lettered by types p w (Some c) x named env =
+fn :: lettered by types SExpr (Maybe (Choice Bool)) (NExpr Given) (NExpr Given) Env => Out Saying (NExpr Given)
+      lettered by types _ Nothing _ named _ =  plain named
+      lettered by types p (Some c) x named env =
         at = sx_at p
-        written axes (sub written w p) env give (ax => node by types at c (k => Meaning (value there at k ax x named) []))
+        written axes p env give (ax => node by types at c (k => Meaning (value there at k ax x named) []))
 
 -- The new local of a statement, given x, and the statements after it. Where an answer sets a local
--- bound with `mut`, the value has a local of its own first, inside the word, where nothing else binds,
+-- bound with `mut`, the value has a local of its own first, at the mark that gives it (`let given`),
 -- so the answers share one value and its type; the local of the word then holds it or nothing.
-fn :: local bound SExpr String (Choice Giving) (NExpr Given) [SExpr] Span Env => Out Saying (NExpr Given)
-      local bound p w g x ss at env =
+fn :: local bound SExpr String Giver (Choice Giving) (NExpr Given) [SExpr] Span Env => Out Saying (NExpr Given)
+      local bound p w by g x ss at env =
         spot = place key (sx_at p)
-        told = (r => head told p w spot env (said by types (sx_at p) g (k => word said p w at ss k) r))
-        after write ss at (below word env p w g) give (r => let given p spot g x (told r))
+        told = (r => head told p spot env (said by types (sx_at p) g (k => word said p w at ss k) r))
+        after write ss at (below word env p w g) give (r => let given p spot by g (stems bound p env) x (told r))
 
--- `mut w = e`: a new local that may change, whatever the word read; a word with letters that would
+-- `mut w = v`, e the word as written: a new local that may change, whatever the word read; a word with letters that would
 -- write the elements of a tensor is said there (FR-COMP-031 AC-28).
-fn :: mutable bound SExpr String Span SExpr [SExpr] Span Env => Out Saying (NExpr Given)
-      mutable bound p w wat v ss at env =
-        e = sub written w (SExpr wat (SWord w))
-        (mutable gives w v env) ->
+fn :: mutable bound SExpr String SExpr SExpr [SExpr] Span Env => Out Saying (NExpr Given)
+      mutable bound p w e v ss at env =
+        wat = sx_at e
+        (mutable gives e w v env) ->
           | Nothing => element refused p e v ss at env
           | Some g =>
             spot = place key wat
             value = says (function hidden env w wat) () then (_ => mutable checked w wat) then (_ => read expr v env)
             onward = read statements ss at (below mutable env w wat) give (r => said by types wat g (k => mutable settled e k) r)
-            value then (x => onward give (r => fresh node (sx_at p) (NLetMut (Local spot) x r)))
+            value then (x => onward give (r => NExpr (sx_at p) (stems bound e env) (NLetMut (Local spot) x r)))
 
 -- The same where e may not be written: that is said, and both are read for what else there is to say.
 fn :: element refused SExpr SExpr SExpr [SExpr] Span Env => Out Saying (NExpr Given)
@@ -290,19 +285,15 @@ fn :: tensor itself NPat [SExpr] Binding Env => Out Saying Bound
       tensor itself p (x:[]) b env =  read pattern x b env then (n => named tensor p n)
       tensor itself p (_:(y:_)) b _ =  says [shape pattern ended (sx_at y)] (Bound p b)
 
--- A subscript where it is read: the name of its whole spelling when the scope reads it as one (a
--- local or a name of that spelling, or no tensor of the word before the `_`: FR-COMP-031 point 16);
--- else the tensor read along its axes.
-fn :: read sub SExpr SubWritten Span Env => Out Saying (NExpr Given)
-      read sub t w at env =  (sub as name t w env) ->
-        | Some full => read row [SExpr at (SWord full)] at env
-        | Nothing => sub axes t w env give (ax => fresh node at (NRead (axed_tensor ax) (axed_axes ax)))
+-- A word where it is read: the elements of a tensor, where the scope reads it so (`elements named`), else a name.
+fn :: read word SExpr Env => Out Saying (NExpr Given)
+      read word e env =  (elements named e env) ->
+        | Some (t, ks) => read letters t ks env give (ax => fresh node (sx_at e) (NRead (axed_tensor ax) (axed_axes ax)))
+        | Nothing => read row [e] (sx_at e) env
 
--- The axes of a subscript: a letter keeps the axis of its place, running with that letter; a place
--- in parentheses is read by `place axis`. `t_` writes no axis.
-fn :: sub axes SExpr SubWritten Env => Out Saying Axed
-      sub axes t (SubLetters ls) env =  read expr t env then (x => ls each (l => letter axis l (sx_at t)) -> gather -> give (axes => Axed x axes))
-      sub axes t (SubPlaces ps) env =  read along t ps env
+-- A tensor and the axes of the letters after its `_`: each keeps the axis of its place, running with that letter; `t_` writes none.
+fn :: read letters SExpr [Int] Env => Out Saying Axed
+      read letters t ks env =  read expr t env give (x => Axed x (ks map (k => AxisKept (RunsAs k) Nothing)))
 
 -- A tensor and the axes a function goes along.
 fn :: read along SExpr [SExpr] Env => Out Saying Axed
@@ -345,7 +336,8 @@ fn :: read range SExpr SExpr Env => Out Saying (NRange Given)
 -- The tensor and the axes of a left side that writes one.
 fn :: written axes SExpr Env => Out Saying Axed
       written axes (SExpr _ (SIndex t ps)) env =  read along t ps env
-      written axes (SExpr _ (SSub t w)) env =  sub axes t w env
+      written axes (SExpr _ (SSub t ps)) env =  read along t ps env
+      written axes (SExpr at (SWord _ (WithLetters h ks))) env =  read letters (word at start at h OneWord) ks env
       written axes (SExpr at _) _ =  says [broken promise at NoAxis] (Axed (fresh node at NError) [])
 
 -- The left of `=` as a pattern; one in parentheses of its own is said.
@@ -398,7 +390,8 @@ fn :: after write [SExpr] Span Env => Out Saying (NExpr Given)
 -- A value bound to a pattern: its words are locals of the statements after it.
 fn :: read let SExpr (NExpr Given) [SExpr] Span Env => Out Saying (NExpr Given)
       read let p x ss at env =
-        made = (b ws r => fresh node (sx_at p) (NLet (bound_pat b) x (writes before ws r)))
+        kept = stems bound p env
+        made = (b ws r => NExpr (sx_at p) kept (NLet (bound_pat b) x (writes before ws r)))
         rest = (b ws => (after write ss at (below pattern env (bound_by b))) give (r => made b ws r))
         let items p env then (b => written places p env then (ws => rest b ws))
 
@@ -425,25 +418,21 @@ fn :: served by lines [ParLine] [NPat] [SExpr] Span Env => Out Saying (NExpr Giv
 -- What the lines below a statement see: the locals it binds with those before it.
 fn :: below statement SExpr Env => Env
       below statement s env =  (statement form s (env_marks env)) ->
-        | Binds p v => below bound (left spelled p) True v env
+        | Binds p by v => below bound (unwrapped p) (ByEquals by) v env
         | Gives _ => env
-        | EndsInPipe before ps _ => (pipe form ps (env_locals env) (env_trie env)) ->
-          | Bind w => below bound (left spelled w) False before env
-          | Into => env
-          | Drop => env
-          | Alternatives _ => env
+        | EndsInPipe before by ps _ => (pipe form ps (env_locals env) (env_trie env)) ->
+          | Bind w => below bound (unwrapped w) (ByArrow by) before env
+          | Into or Drop or Alternatives _ => env
 
 -- The same of a value given its place (`read bound` says what is wrong with it).
-fn :: below bound SExpr Bool SExpr Env => Env
-      below bound p writes v env =  (assign form p (env_locals env)) ->
-        | ToWord w => below word env p w (word given w writes v env)
+fn :: below bound SExpr Giver SExpr Env => Env
+      below bound p by v env =  (assign form p (env_locals env)) ->
+        | ToWord w => below word env p w (word given p w (writes elements by) v env)
         | Fresh => (first of pair (parted (let items p env))) ->
           | Some b => below pattern env (bound_by b)
           | Nothing => env
-        | NewMutable w wat => below mutable env w wat
-        | FieldWrite _ _ _ => env
-        | MutableSubscript _ => env
-        | ElementWrite _ => env
+        | NewMutable w e => below mutable env w (sx_at e)
+        | FieldWrite _ _ _ or MutableSubscript _ or ElementWrite _ => env
 
 -- The elements that lines write, where they stood: the lines run apart, and each writes an element no other of its group writes. Then
 -- the statements after them.
@@ -455,7 +444,7 @@ fn :: line writes [ParLine] [SExpr] Span Env => Out Saying (NExpr Given)
 
 -- Lines with no name and no code they serve give the tuple of their values, in written order (docs/lang/spec.md, direct parallel
 -- pipe block); lines that name a value no code reads are said.
-fn :: read par [SExpr] Span Env => Out Saying (NExpr Given)
+fn :: read par [SParLine] Span Env => Out Saying (NExpr Given)
       read par ls at env =  (valued lines ls env) ->
         | Some pls => par tuple pls at env
         | Nothing => read served (ls map (l => par line parts l True env)) [] at env
@@ -596,7 +585,7 @@ fn :: agent state of [SExpr] Span Env => Out Saying [NExpr Given]
 
 fn :: read row [SExpr] Span Env => Out Saying (NExpr Given)
       read row written at env =
-        es = (unformed (line whole written) env []) map (e => sub named e env)
+        es = unformed (line whole written) env []
         pieces piped es env then (p => read piped p at env)
 
 -- The items of a row cut at its marks, a sign with its number, told apart at the pipes.
@@ -621,14 +610,13 @@ fn :: read after pipe (Span, [RowPiece]) (NExpr Given) Env => Out Saying (NExpr 
 fn :: bind in expression SExpr [RowPiece] (NExpr Given) Span Env => Out Saying (NExpr Given)
       bind in expression e ps left at env =  (word item e (env_locals env)) ->
         | Some (Bare _ True) => read into ps left at env
-        | Some _ => refused (sx_at e) (word unpiped e (env_trie env))
-        | Nothing => refused (sx_at e) (word unpiped e (env_trie env))
+        | Some _ or Nothing => refused (sx_at e) (word unpiped e (env_trie env))
 
 -- What follows a pipe, given its value: in the place of the placeholder written there, or with none
 -- as the first part (FR-COMP-014 point 2). The value has one place, and is marked as given by a pipe.
 fn :: read into [RowPiece] (NExpr Given) Span Env => Out Saying (NExpr Given)
-      read into ps left at env =  (piped to ps (env_locals env)) ->
-        | PipedInto qs => read flat qs Nothing (Some (given by pipe left)) at env
+      read into ps left at env =  (piped to ps) ->
+        | PipedInto => read flat ps Nothing (Some (given by pipe left)) at env
         | PipedBefore => read flat ps (Some (given by pipe left)) Nothing at env
         | PipedOften => refused at (piped often at)
 
@@ -653,11 +641,11 @@ fn :: read piece RowPiece ([Joined (NExpr Given)], Maybe (NExpr Given)) (Maybe (
 
 -- ── Runs ──────────────────────────────────────────────────────
 
--- The parts of a run, each classified once.
+-- The parts of a run, each classified once, the value of a pipe where the run reads it.
 fn :: read parts [Part] Env => Out Saying [Joined (NExpr Given)]
       read parts parts env =
-        classified = (ms => ms each (p => classify p (env_locals env) (env_marks env)) -> gather)
-        masks taken parts env then (ms => (classified ms) then (items => read run ms items env))
+        classified = (ms => ms each (p => classify p env) -> gather)
+        masks taken (pipe placed parts env) env then (ms => (classified ms) then (items => read run ms items env))
 
 -- A mask after a part takes the value of that part: `s(+ _)`, and `-> (+ _ +) ->` after a pipe, whose
 -- value is the part before it (docs/lang/spec.md, sequence masks and the mask selector).
@@ -714,17 +702,11 @@ fn :: operands from [Part] [Item] Env => Out Saying (Along (NExpr Given))
 -- The next of them, from here to where another reading starts. Each step takes a part.
 fn :: operand taken (Along (NExpr Given)) Env => Out Saying (Stepping (Along (NExpr Given)))
       operand taken (Along vs (p:ps) (i:is)) env =  (run starts i is ps env) ->
-        | StartsTyped _ => plain (Ended (Along vs ([p] :: ps) ([i] :: is)))
-        | StartsWord _ => plain (Ended (Along vs ([p] :: ps) ([i] :: is)))
+        | StartsTyped _ or StartsWord _ => plain (Ended (Along vs ([p] :: ps) ([i] :: is)))
         | StartsSegment => head segment p i ps is env give (s => Further (Along ([seg_value s] :: vs) (seg_parts s) (seg_items s)))
       operand taken (Along vs [] is) _ =  plain (Ended (Along vs [] is))
       operand taken (Along vs (p:ps) []) _ =  plain (Ended (Along vs (p:ps) []))
 
--- ── Segments ──────────────────────────────────────────────────
-
--- The head of a segment and its value, then the names written after it that take that value, left
--- to right. `p`, `i`: the first part and its item; `ps`, `is`: those after it. Words that name a
--- module the section sees, in front: the head is read in the trie of that module (ADR-0028).
 -- ── Clauses and patterns ──────────────────────────────────────
 
 -- One clause of a function: the items of its row that the template of its symbol reads
@@ -869,14 +851,18 @@ fn :: pattern fills [Fill] (KeyMap Int SExpr) Binding Span Env => Out Saying Bou
 fn :: fill pattern Fill (KeyMap Int SExpr) Binding Span Env => Out Saying Bound
       fill pattern (FillItem i) them b at env =  run item at them i at then (x => read pattern x b env)
       fill pattern (FillName i j e _) them b at env =
-        rows = (sp => declarations of (env_rows env) (env_trie env) (env_scope env) e [IsCtor] sp)
+        rows = (sp => declarations of (env_rows env) (Lookup (env_trie env) AnyOwner) e [IsCtor] sp)
         callee = (sp => stage said (rows sp) then (c0 => pattern callee c0 sp env))
         item span them i j at then (sp => (callee sp) give (c => Bound (NPat sp (PCtor c [])) b))
       fill pattern (FillRest _) _ b at _ =  pattern refused at (broken promise at RestInCtor) b
       fill pattern (FillPack _ _) _ b at _ =  pattern refused at (broken promise at PackInCtor) b
       fill pattern (FillCall i _ _ _) them b at _ =  run item at them i at then (q => pattern refused (sx_at q) (constructor bare (sx_at q)) b)
 
--- The first value of a run: a dotted path, or a name.
+-- ── Segments ──────────────────────────────────────────────────
+
+-- The head of a segment and its value, then the names written after it that take that value, left
+-- to right. `p`, `i`: the first part and its item; `ps`, `is`: those after it. Words that name a
+-- module the section sees, in front: the head is read in the trie of that module (ADR-0028).
 fn :: head segment Part Item [Part] [Item] Env => Out Saying Segment
       head segment p i ps is env =  (part pieces p) ->
         | Some pcs => dotted segment pcs p ps is env -> then (s => chained s env)
@@ -934,10 +920,7 @@ fn :: unseen segment Part Item [Part] [Item] Env => Out Saying Segment
         | LedTwice ws => segment refused (part span p) [misled said (SeveralModules ws) (part span p)]
         | NotLed => (i) ->
           | Bare _ False => not imported p i ps is env
-          | Bare _ True => unnamed lead p i ps is env
-          | Closed _ => unnamed lead p i ps is env
-          | AfterPipe => unnamed lead p i ps is env
-          | Value => unnamed lead p i ps is env
+          | Bare _ True or Closed _ or AfterPipe or Value => unnamed lead p i ps is env
 
 -- Where neither the scope nor the words of a module read a word that is no local, words that read a
 -- name of a module of the program the section does not see are said as that name, which does not arrive (FR-COMP-032
@@ -1054,7 +1037,7 @@ fn :: fill value Fill [Out Saying (NExpr Given)] Trie (KeyMap Int Part) Span Env
         (gather values) give (vs => fresh node (spans of vs at) (NTuple vs))
       fill value (FillRest _) _ _ _ at _ =  refused at (broken promise at RestAlone)
       fill value (FillCall i j e _) vs t parts at env =
-        rows = declarations of (env_rows env) t (env_scope env) e [IsFn, IsCtor, IsField] at
+        rows = declarations of (env_rows env) (Lookup t AnyOwner) e [IsFn, IsCtor, IsField] at
         part span between parts i j at -> then (sp => called whole sp (touching parts i) (stage said rows) (gather vs) env)
 
 -- The value of a part that no name reads from: a local, a value of S read by its kind, a value of N.
@@ -1062,23 +1045,25 @@ fn :: first value Part Env => Out Saying (NExpr Given)
       first value (InPipe v) _ =  plain v
       first value (InN v) _ =  plain v
       first value (InS e) env =  (local word e (env_locals env)) ->
-        | Some w => word node e w (word reads (env_locals env) w) env
+        | Some w => word node e (word reads (env_locals env) w) env
         | Nothing => read expr e env
 
 -- The node of a word that may read a local, by what it reads: a local; none, the word then read as one
 -- that names no local, a word with letters as the elements of a tensor; or the two meanings, stage 5
 -- keeping the one the types say, with what reading each said (ASSUMPTIONS A158).
-fn :: word node SExpr String (Choice (Maybe Local)) Env => Out Saying (NExpr Given)
-      word node e w (Sure l) env =  word meant e w l env
-      word node e w (IfHeld h ls a b) env =
+fn :: word node SExpr (Choice (Maybe Local)) Env => Out Saying (NExpr Given)
+      word node e (Sure l) env =  word meant e l env
+      word node e (IfHeld h ls a b) env =
         at = sx_at e
-        answer = reads held (IfHeld h ls a b) w (env_locals env)
-        plain (node by types at answer ((l, locals) => meaning told at (word meant e w l (env with locals env locals))))
+        answer = reads held (IfHeld h ls a b) e (env_locals env)
+        plain (node by types at answer ((l, locals) => meaning told at (word meant e l (env with locals env locals))))
 
--- A word whose reading is known, with the locals of that reading.
-fn :: word meant SExpr String (Maybe Local) Env => Out Saying (NExpr Given)
-      word meant e _ (Some l) _ =  plain (fresh node (sx_at e) (NVar l))
-      word meant e w Nothing env =  (env with locals env (local put (env_locals env) w (Sure Nothing))) -> read expr (sub written w e) _
+-- A word whose reading is known, with the locals of that reading; one that reads none is read as a word no local has.
+fn :: word meant SExpr (Maybe Local) Env => Out Saying (NExpr Given)
+      word meant e (Some l) _ =  plain (fresh node (sx_at e) (NVar l))
+      word meant e Nothing env =
+        locals = (maybe list (sub head e)) fold (ls w => local put ls w (Sure Nothing)) (env_locals env)
+        read expr e (env with locals env locals)
 
 -- The head of a shape form written in a body, read by the one reader of written types of 3d with
 -- the variables of the signature (ASSUMPTIONS A103): the tensor and the type of its element.

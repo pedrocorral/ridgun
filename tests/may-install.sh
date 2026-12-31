@@ -14,7 +14,7 @@
 # asks again is no reason. It is owed until a version as late as the one named is installed.
 # Of each check the last run on these bytes counts. It is refused when there is none, when a line of it fails and is not known, when it
 # ended with 1 and says no line that fails, and when it did not come to its end: it ended with anything but 0 or 1, or with 1 and without
-# its last line that says how many lines it ran and how many failed. One that breaks after a known line is seen by that.
+# the mark of its end (tests/checked.sh). One that breaks after a known line is seen by that.
 # The known lines that failed are said first: the compiler is installed with them open, and never as if nothing had failed.
 # Exit status 0 when it may be installed, 1 when not.
 set -u
@@ -72,7 +72,7 @@ for name in $(awk '!/^#/ && NF && $1 != "left" && $1 != "none" { print $1 }' "$a
   if [ "$status" -eq 1 ] && [ ! -s "$tmp/fails" ]; then no "$name ended with 1 and says no line that fails"; continue; fi
   stops=$(while read -r r check text; do case $text in 'stops '*) [ "$check" = "$name" ] && tail -n 1 "$tmp/fails" | grep -qE -e "^(${text#stops })" && { echo "$r"; break; } ;; esac; done < "$tmp/known")
   if [ -n "$stops" ]; then echo "OPEN     $stops, $name stops at its line that fails: what it asks after it did not run" >> "$tmp/open"
-  elif [ "$status" -eq 1 ] && [ "$whole" = cut ]; then no "$name did not come to its end: it ended with 1 and does not say how many lines it ran"; fi
+  elif [ "$status" -eq 1 ] && [ "$whole" = cut ]; then no "$name did not come to its end: it ended with 1 and did not mark its end"; fi
   bad=0
   while IFS= read -r line; do
     row=$(while read -r r check text; do [ "$check" = "$name" ] && printf '%s\n' "$line" | grep -qE -e "^(${text#stops })" && { echo "$r"; break; }; done < "$tmp/known")

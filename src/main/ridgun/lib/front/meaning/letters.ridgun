@@ -34,26 +34,19 @@ fn :: named tensor NPat Bound => Out Saying Bound
       named tensor p (Bound (NPat _ PWild) b) =  plain (Bound p b)
       named tensor p (Bound q b) =  says [error at ErrSyntax (np_at q) "" "a shape pattern is followed by the name of its tensor or `_`"] (Bound p b)
 
--- An item of a row that the scope reads as a name by its whole spelling is that word.
-fn :: sub named SExpr Env => SExpr
-      sub named (SExpr at (SSub t w)) env =  (sub as name t w env) ->
-        | Some full => SExpr at (SWord full)
-        | Nothing => SExpr at (SSub t w)
-      sub named e _ =  e
-
--- The locals where one of ls holds what was asked. Of a tensor: the word before the `_` of w reads that local when it may
+-- The locals where one of ls holds what was asked. Of a tensor: the word before the `_` of word e reads that local when it may
 -- read it, for one word names one tensor (FR-COMP-031 point 16).
-fn :: held named Held Locals String [Local] => Locals
+fn :: held named Held Locals SExpr [Local] => Locals
       held named HoldsNothing locals _ _ =  locals
-      held named HoldsTensor locals w ls =  (word letters w, ls) ->
+      held named HoldsTensor locals e ls =  (word letters e, ls) ->
         | (Some (h, _), (l:[])) and list contains (reads among locals h) l => local put locals h (Sure (Some l))
         | otherwise => locals
 
--- What a word reads in each answer of the types, with the locals of that answer: where a local is held as a tensor, the word before the
+-- What word e reads in each answer of the types, with the locals of that answer: where a local is held as a tensor, the word before the
 -- `_` names it (`held named`). It ends with the choice, each side of which is smaller.
-fn :: reads held (Choice (Maybe Local)) String Locals => Choice (Maybe Local, Locals)
+fn :: reads held (Choice (Maybe Local)) SExpr Locals => Choice (Maybe Local, Locals)
       reads held (Sure l) _ locals =  Sure (l, locals)
-      reads held (IfHeld h ls a b) w locals =  IfHeld h ls (reads held a w (held named h locals w ls)) (reads held b w locals)
+      reads held (IfHeld h ls a b) e locals =  IfHeld h ls (reads held a e (held named h locals e ls)) (reads held b e locals)
 
 -- An axis written after `arg`: kept, it is given to the function; a value fixes it, and is said.
 fn :: given axis Span (NAxis Given) => Out Saying (NAxis Given)
@@ -74,9 +67,3 @@ fn :: bound letter SExpr => Out Saying (Maybe Int)
 fn :: letter of word (Maybe String) => Maybe Int
       letter of word (Some w) =  letter number w
       letter of word Nothing =  Nothing
-
--- The axis a letter names in a subscript.
-fn :: letter axis String Span => Out Saying (NAxis Given)
-      letter axis l at =  (letter number l) ->
-        | Some k => plain (AxisKept (RunsAs k) Nothing)
-        | Nothing => says [ice "reader" at "a letter of a subscript that is no letter of an axis"] (AxisKept GoesAlong Nothing)

@@ -1,0 +1,52 @@
+-- @tests TS-COMP-034
+-- aspect: memory, result, targets
+-- case: a function that calls itself and goes on after the call also calls a small function that has ten numbers at once, at its last level or at each: the small one stays a call there, so a hundred thousand levels run in the stack they took; one that has no more at once than the level has is opened; and in a function that does not call itself the small one is opened too
+-- source: FR-COMP-047 point 13 (opening a function never makes the stack deeper); design 16 R23. Which calls stay: test optimiser, `rooms of levels`; `ridgunc steps` says each (run-cli.sh)
+-- not covered here: how deep a recursion can go on each target
+-- max-rss-mb: 128
+-- expect-output:
+--   120
+--   100072
+--   40028896000
+--   5000150000
+--   1200
+
+fn :: mixed Int => Int
+      mixed x =
+        a = x + 1
+        b = x + 2
+        c = x + 3
+        d = x + 4
+        e = x + 5
+        f = x + 6
+        g = x + 7
+        h = x + 8
+        left = (a xor h) + (b xor g) + (c xor f) + (d xor e)
+        right = (h - a) + (g - b) + (f - c) + (e - d)
+        left + right + a + b + c + d + e + f + g + h
+
+fn :: at the end Int => Int
+      at the end 0 =  mixed 0
+      at the end n =  1 + (at the end (n - 1))
+
+fn :: at each Int => Int
+      at each 0 =  0
+      at each n =
+        here = mixed n
+        here + (at each (n - 1))
+
+fn :: plus one Int => Int
+      plus one n =  n + 1
+
+fn :: in step Int => Int
+      in step 0 =  0
+      in step n =  (plus one n) + (in step (n - 1))
+
+fn :: main => ()
+      main =
+        far = str to int "100000"
+        echo (mixed 5)
+        echo (at the end far)
+        echo (at each far)
+        echo (in step far)
+        echo ((mixed 6) * 10)

@@ -185,10 +185,7 @@ fn :: real uses LStmt => [Int]
 fn :: real given RealRow Int => [Int]
       real given r k =  r ->
         | RealOrder _ => []
-        | RealAdd => [k]
-        | RealSub => [k]
-        | RealMul => [k]
-        | RealDiv => [k]
+        | RealAdd or RealSub or RealMul or RealDiv => [k]
 
 -- The slots a statement reads as words: an address, a place, what an operation on words takes.
 fn :: word uses LStmt => [Int]
@@ -201,17 +198,7 @@ fn :: word uses LStmt => [Int]
         | If c _ _ => flat ((cond reads c) map (x => operand slots x))
         | CallPtr g _ _ => operand slots g
         | TailPtr g _ => operand slots g
-        | StoreLanes _ _ => []
-        | CallRt _ _ _ => []
-        | CallFn _ _ _ => []
-        | TailTo _ _ => []
-        | Aside _ => []
-        | Block _ _ => []
-        | Repeat _ _ => []
-        | Leave _ => []
-        | Again _ => []
-        | Return _ => []
-        | Trap _ => []
+        | StoreLanes _ _ or CallRt _ _ _ or CallFn _ _ _ or TailTo _ _ or Aside _ or Block _ _ or Repeat _ _ or Leave _ or Again _ or Return _ or Trap _ => []
         | Fault _ => []
 
 fn :: expr words LExpr => [Int]
@@ -367,23 +354,24 @@ fn :: calls saved Entries [RegFile] LFn => LFn
         | not (list any (lfn_homes f) (h => not (in frame h))) => f
         | otherwise =>
           walked = spans walked t f
-          over = unkept over files f (sn_calls walked) (slots by start (spans lived walked) (sn_gaps walked))
-          used = with places (registers across files f over)
+          at = slots homed f
+          over = unkept over files at (sn_calls walked) (slots by start (spans lived walked) (sn_gaps walked))
+          used = with places (registers across files at over)
           words = list len ((lfn_homes f) filter (h => in frame h))
-          moved = over fold (acc pl => key map put acc (place index pl) (flat ((place item pl) map (li => word lent f used li)))) MapEmpty
+          moved = over fold (acc pl => key map put acc (place index pl) (flat ((place item pl) map (li => word lent (lfn_slots f) at used li)))) MapEmpty
           body, _ = stmts saving moved 0 (lfn_body f)
           f with lfn_body = body, lfn_slots = lfn_slots f + (list len used), lfn_homes = (lfn_homes f) :: (used map (ih => SavedIn (words + (place index ih))))
 
 -- The point of each call with the slots alive across it in a register it does not keep.
-fn :: unkept over [RegFile] LFn CallPoints [Lived] => [(Int, [Lived])]
-      unkept over files f calls order =
-        changed = alive over (cp_calls calls) (lying in files f order (rf r => list contains (rf_lost rf) r))
-        aside = alive over (cp_sparing calls) (lying in files f order (rf r => list contains (rf_lost rf) r and not (list contains (rf_spared rf) r)))
+fn :: unkept over [RegFile] (KeyMap Int Home) CallPoints [Lived] => [(Int, [Lived])]
+      unkept over files at calls order =
+        changed = alive over (cp_calls calls) (lying in files at order (rf r => list contains (rf_lost rf) r))
+        aside = alive over (cp_sparing calls) (lying in files at order (rf r => list contains (rf_lost rf) r and not (list contains (rf_spared rf) r)))
         ((key map pairs changed) :: (key map pairs aside)) filter (pl => list len (place item pl) > 0)
 
 -- The slots that lie in a register of the files that `asks` says, in the order given.
-fn :: lying in [RegFile] LFn [Lived] (RegFile Int => Bool) => [Lived]
-      lying in files f order asks =  order filter (li => list any files (rf => lies so rf (list at (lfn_homes f) (li_slot li)) asks))
+fn :: lying in [RegFile] (KeyMap Int Home) [Lived] (RegFile Int => Bool) => [Lived]
+      lying in files at order asks =  order filter (li => list any files (rf => lies so rf (key map find at (li_slot li)) asks))
 
 -- Whether a home is a register of the file that `asks` says.
 fn :: lies so RegFile (Maybe Home) (RegFile Int => Bool) => Bool
@@ -392,17 +380,17 @@ fn :: lies so RegFile (Maybe Home) (RegFile Int => Bool) => Bool
         | otherwise => False
 
 -- The registers of the files that hold a slot across some call, in the order of the files.
-fn :: registers across [RegFile] LFn [(Int, [Lived])] => [Home]
-      registers across files f over =
+fn :: registers across [RegFile] (KeyMap Int Home) [(Int, [Lived])] => [Home]
+      registers across files at over =
         slots = (flat (over map (pl => place item pl))) fold (acc li => key map put acc (li_slot li) ()) MapEmpty
-        homes = flat ((key map pairs slots) map (kb => maybe list (list at (lfn_homes f) (place index kb))))
+        homes = flat ((key map pairs slots) map (kb => maybe list (key map find at (place index kb))))
         (flat (files map (rf => (rf_lost rf) map (r => InReg (rf_kind rf) r)))) filter (h => list contains homes h)
 
--- A slot with the slot of the frame numbered for its register.
-fn :: word lent LFn [(Int, Home)] Lived => [(Int, Int)]
-      word lent f used li =
-        home = list at (lfn_homes f) (li_slot li)
-        (used filter (ih => home == Some (place item ih))) map (ih => (li_slot li, lfn_slots f + (place index ih)))
+-- A slot with the slot of the frame numbered for its register, from number n on.
+fn :: word lent Int (KeyMap Int Home) [(Int, Home)] Lived => [(Int, Int)]
+      word lent n at used li =
+        home = key map find at (li_slot li)
+        (used filter (ih => home == Some (place item ih))) map (ih => (li_slot li, n + (place index ih)))
 
 -- The slots alive across each call: the calls in the order of their points, each slot taken up once and let go once.
 fn :: alive over (KeyMap Int Int) [Lived] => KeyMap Int [Lived]
@@ -452,19 +440,9 @@ fn :: stmt saving (KeyMap Int [(Int, Int)]) Int LStmt => [LStmt] Int
           first, between = stmts saving over p yes
           second, last = stmts saving over between no
           ([If c first second], last)
-        | Set _ _ => ([s], p)
-        | Store _ _ => ([s], p)
-        | StoreElem _ _ _ _ _ => ([s], p)
-        | StoreLanes _ _ => ([s], p)
-        | CallFn _ _ _ => (call saving (key map group over p) s, p)
-        | CallPtr _ _ _ => (call saving (key map group over p) s, p)
-        | Leave _ => ([s], p)
-        | Again _ => ([s], p)
-        | Return _ => ([s], p)
-        | TailTo _ _ => ([s], p)
-        | TailPtr _ _ => ([s], p)
-        | Trap _ => ([s], p)
-        | Fault _ => ([s], p)
+        | Set _ _ or Store _ _ or StoreElem _ _ _ _ _ or StoreLanes _ _ => ([s], p)
+        | CallFn _ _ _ or CallPtr _ _ _ => (call saving (key map group over p) s, p)
+        | Leave _ or Again _ or Return _ or TailTo _ _ or TailPtr _ _ or Trap _ or Fault _ => ([s], p)
 
 -- A call between what it saves and what it puts back, each slot with the word that holds it; the slot the call itself sets keeps
 -- what it gives.
@@ -509,18 +487,8 @@ fn :: stmt weighed Weighing Rounds Placed => Rounds
         | Repeat (LLabel l) _ => repeat weighed st (st_open st + 1) l r (stmts inside p)
         | Leave (LLabel l) => count put st r (key map group (st_to st) l)
         | Again (LLabel l) => count put st r (key map group (st_to st) l)
-        | Return _ => count put st r []
-        | TailTo _ _ => count put st r []
-        | TailPtr _ _ => count put st r []
-        | Trap _ => count put st r []
-        | Fault _ => count put st r []
-        | Set _ _ => within weighed st r
-        | Store _ _ => within weighed st r
-        | StoreElem _ _ _ _ _ => within weighed st r
-        | StoreLanes _ _ => within weighed st r
-        | CallRt _ _ _ => within weighed st r
-        | CallFn _ _ _ => within weighed st r
-        | CallPtr _ _ _ => within weighed st r
+        | Return _ or TailTo _ _ or TailPtr _ _ or Trap _ or Fault _ => count put st r []
+        | Set _ _ or Store _ _ or StoreElem _ _ _ _ _ or StoreLanes _ _ or CallRt _ _ _ or CallFn _ _ _ or CallPtr _ _ _ => within weighed st r
 
 -- A statement whose way goes on into `r`: what it holds, or what follows it.
 fn :: within weighed Weighing Rounds => Rounds
@@ -755,8 +723,7 @@ fn :: stmt met Entries Placed Spans => Spans
         | Return v => slots read sn [v]
         | TailTo _ xs => slots read sn xs
         | TailPtr g xs => slots read sn ([g] :: xs)
-        | Trap _ => sn
-        | Fault _ => sn
+        | Trap _ or Fault _ => sn
 
 -- The body of a repeat, with a region of its own open around it, from the point of the repeat to the
 -- last point of its body.
@@ -823,8 +790,7 @@ fn :: slots read Spans [LOperand] => Spans
 fn :: operand met Spans LOperand => Spans
       operand met sn x =  x ->
         | FromSlot k => slot met (sn with sn_reads = key map counted by (sn_reads sn) k (sn_weight sn)) k (sn_point sn) True
-        | Imm _ => sn
-        | AddrOf _ => sn
+        | Imm _ or AddrOf _ => sn
 
 fn :: slot set Spans Int => Spans
       slot set sn k =  slot met ((gap noted sn k) with sn_sets = key map counted by (sn_sets sn) k (sn_weight sn)) k (sn_point sn + 1) False
@@ -857,5 +823,4 @@ fn :: region spanned (KeyMap Int (Int, Int)) Region => KeyMap Int (Int, Int)
 fn :: head live (KeyMap Int (Int, Int)) Region (Int, Bool) => KeyMap Int (Int, Int)
       head live spans r (k, read) =  (key map find spans k) ->
         | Some (lo, _) and (read or lo < re_start r) => span taken in spans k (re_start r, re_end r)
-        | Some _ => spans
-        | Nothing => spans
+        | Some _ or Nothing => spans

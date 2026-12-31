@@ -1,0 +1,46 @@
+-- @tests TS-COMP-034
+-- aspect: memory, result, targets
+-- case: two functions that call each other, where one has many numbers at once and ends on a call of the other, small, which goes on after the call that comes back: a level holds the small one alone, so the two are not joined, and a hundred thousand levels run in the stack they took; and two that both end on the other are one round, of a million steps
+-- source: FR-COMP-047 point 13 (opening a function never makes the stack deeper); design 16 R22, R23. Which rooms bound a level: test optimiser, `levels held`
+-- not covered here: how deep a recursion can go on each target
+-- max-rss-mb: 128
+-- expect-output:
+--   40028895912
+--   0
+--   499999500000
+
+fn :: many held Int => Int
+      many held x =
+        a = x + 1
+        b = x + 2
+        c = x + 3
+        d = x + 4
+        e = x + 5
+        f = x + 6
+        g = x + 7
+        h = x + 8
+        left = (a xor h) + (b xor g) + (c xor f) + (d xor e)
+        right = (h - a) + (g - b) + (f - c) + (e - d)
+        few held (x - 1) (left + right + a + b + c + d + e + f + g + h)
+
+fn :: few held Int Int => Int
+      few held n more =
+        | n <= 0 => 0
+        | otherwise => more + (many held n)
+
+fn :: there Int Int => Int
+      there n acc =
+        | n <= 0 => acc
+        | otherwise => back (n - 1) (acc + n)
+
+fn :: back Int Int => Int
+      back n acc =
+        | n <= 0 => acc
+        | otherwise => there (n - 1) (acc + n - 2)
+
+fn :: main => ()
+      main =
+        far = str to int "100000"
+        echo (many held far)
+        echo (few held 0 far)
+        echo (there (far * 10) 0)

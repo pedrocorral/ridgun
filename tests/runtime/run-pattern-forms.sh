@@ -89,4 +89,5 @@ fi
 
 cd /
 [ "$failed" -eq 0 ] && echo "the forms of a pattern hold on the targets, and a list given back as it came is not copied"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

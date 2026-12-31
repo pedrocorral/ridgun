@@ -1,0 +1,70 @@
+-- @tests FR-COMP-047
+-- aspect: result, memory
+-- case: groups of lines one inside another, forty deep on one side and wide on the other, whose lines give lists, pairs and texts, some of which a later line reads: with every processor and
+--       with one they give what the same steps give as plain lines, and two hundred thousand groups leave nothing behind them
+-- source: FR-COMP-003 point 3; 16 R15
+-- expect-output:
+--   True 987
+--   True 40
+--   True 200000
+--   [3, 2, 1, 4, 3] deep
+
+type Tree = Leaf Int | Fork Tree Tree
+
+fn :: grown Int => Tree
+      grown n =
+        | n < 2 => Leaf n
+        | otherwise => Fork left right
+          || grown (n - 1) -> left
+          || grown (n - 2) -> right
+
+fn :: leaves Tree => [Int]
+      leaves (Leaf n) =  [n]
+      leaves (Fork l r) =  a :: b
+          || leaves l -> a
+          || leaves r -> b
+
+fn :: leaves plain Tree => [Int]
+      leaves plain (Leaf n) =  [n]
+      leaves plain (Fork l r) =
+        a = leaves plain l
+        b = leaves plain r
+        a :: b
+
+-- The numbers from a up to b, and not b.
+fn :: numbers from Int Int => [Int]
+      numbers from a b =
+        | a >= b => []
+        | otherwise => [a] :: (numbers from (a + 1) b)
+
+fn :: leaned Int => Int
+      leaned n =
+        | n < 1 => 0
+        | otherwise => deep + (list len beside) - (list len beside) + one
+          || leaned (n - 1) -> deep
+          || numbers from 0 n -> beside
+          || (list len beside) / n -> one
+
+fn :: light Int Int => Int
+      light n acc =
+        | n < 1 => acc
+        | otherwise => light (n - 1) (acc + (a[0]) + (b[1]) - c)
+          || [n, acc] -> a
+          || [acc, 1] -> b
+          || a[0] -> c
+
+fn :: named Int => [Int] String
+      named n =
+        | n < 1 => ([4, 3], "deep")
+        | otherwise => (mine :: before, word)
+          || named (n - 1) -> before, word
+          || numbers from n (n + 1) -> mine
+
+fn :: main => ()
+      main =
+        tree = grown 15
+        echo ((leaves tree) == (leaves plain tree)) (list len (leaves tree))
+        echo ((leaned 40) == 40) (leaned 40)
+        echo ((light 200000 0) == 200000) (light 200000 0)
+        before, word = named 3
+        echo before word

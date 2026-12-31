@@ -1,0 +1,23 @@
+-- @tests TS-COMP-034
+-- aspect: result
+-- case: a function of any type adds its two parameters: called with whole numbers, with real numbers and with a type of the program that declares its own `+`, it adds by the operator of each
+-- source: FR-COMP-005 point 3
+-- expect-output:
+--   7
+--   3.75
+--   4 6
+
+type Pair = pair_left: Int, pair_right: Int
+
+op :: Pair + Pair => Pair
+      (Pair a b) + (Pair c d) =  Pair (a + c) (b + d)
+
+fn :: added T T => T
+      added a b =  a + b
+
+fn :: main => ()
+      main =
+        echo (added 3 4)
+        echo (added 1.5 2.25)
+        both = added (Pair 1 2) (Pair 3 4)
+        echo "{pair_left both} {pair_right both}"

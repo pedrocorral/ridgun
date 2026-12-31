@@ -16,7 +16,7 @@ import common.target
 import common.builtins
 import middle.lower.mir
 
--- The functions in their order, by number; the numbers of each key of a name (`mname key`); of each function with variants for processors, by
+-- The functions in their order, by number, and the statements they have together, kept by each function that puts one in or takes one out; the numbers of each key of a name (`mname key`); of each function with variants for processors, by
 -- the number of its symbol, the number of each by its place among them; the names a run starts from: `main` for a program, the exports for a library; and, for each constructor
 -- with a part whose type is written `Real`, by its symbol, whether each of its parts is one (03 §7).
 -- And how each function takes what it is given, by its number (`mp_modes`). `own` decides
@@ -24,6 +24,7 @@ import middle.lower.mir
 type MProgram =
   mp_fns: KeyMap Int MFn
   mp_count: Int
+  mp_size: Int
   mp_names: KeyMap Int [(MName, Int)]
   mp_variants: KeyMap Int (KeyMap Int Int)
   mp_roots: [MName]
@@ -49,16 +50,31 @@ type WrittenFns = wrf_count: Int, wrf_names: KeyMap Int [MName]
 -- do not hold the same, a part of a range given on, a function made to go over items, a range on offer, and where the handle of one goes.
 type WalkRefuses = OverItems | OverWays | OverShares | OverPieces | OverOffers | OverHandles
 
+-- A call that may be opened and stays a call, as a level of the recursion it is in would take more room (16 R23): the place of its value, when the function goes on
+-- after it; the function it is in; the one it calls; the most words the first has alive at one point; and how many it would have with the call opened.
+type CallStaying = cst_place: Maybe MPlace, cst_in: MName, cst_of: MName, cst_words: Int, cst_opened: Int
+
+-- The memory of a build for the copies of its program: with no bound; so many bytes, which held every copy asked so far; or so many, which did not hold
+-- the copies of these names. Those were not made, and none is made after them.
+type BuildRoom = RoomUnbounded | RoomFor Int | RoomShort Int (KeyMap Int [MName])
+
 -- How many copies each rule made: for a function value given (16 R7), for the form of a region (R16), for
 -- the kinds a call fixes (R17), for a call that keeps what it gives (R20); and the rounds `open all` took the functions
 -- it walked and those it asked the graph for in them, one as many times as it was, and the most found on one cycle.
--- Of the first two, those made of a body whose rows had been read as groups (`groups read`): a round of such a body is no loop, so each may be a loop lost.
 -- How many questions whether a function may wait had yes for an answer because the function was not known (`waits answered`): a range of such a
 -- function has parts of one place, as a value held in a record or a list asks.
 -- For each copy that would have taken the items of a list and that the walk of ranges refused, what it was refused for: the function reads its items as
 -- before, which is right, so this alone says it.
+-- The memory the build was given and what it did not hold (`BuildRoom`); the most statements
+-- the program had at the end of its walks (`open all`), those of the functions lost among them; and
+-- the calls that stay for the room of a level of the stack (R23), under the key of the name of the function each is in.
 -- And the lists the modes give a function to own because it goes over them (R21), each by the name of the function and the number of its
 -- parameter; those whose items are taken are said by the names of the copies.
+-- And the functions some joins of which take a mark and are written once because a copy for each way is past what the target keeps at hand (R27), each with how many.
+-- And the functions called whose calls stay because the body is larger than the pass opens (`openness of`).
+-- And the variants a round runs for fewer rows at once than they say.
+-- And the parameters only taken apart that are given whole values still, as their copies are past what they may be; and how many calls of small rounds were tried
+-- as the run their numbers say, with how many of them stayed a call.
 type CopiesMade =
   cpm_values: Int
   cpm_forms: Int
@@ -68,20 +84,74 @@ type CopiesMade =
   cpm_walks: Int
   cpm_asked: Int
   cpm_largest: Int
-  cpm_grouped: Int
   cpm_unsaid: Int
   cpm_unmade: [[WalkRefuses]]
   cpm_owned: [(MName, Int)]
+  cpm_room: BuildRoom
+  cpm_held: Int
+  cpm_staying: KeyMap Int [CallStaying]
+  cpm_kept: [(MName, Int)]
+  cpm_shut: [CallsClosed]
+  cpm_framed: [CellsFramed]
+  cpm_noted: [ValuesNoted]
+  cpm_fewer: [RowsFewer]
+  cpm_whole: [ParamWhole]
+  cpm_tried: Int
+  cpm_left: Int
+
+-- A parameter only taken apart that stays a whole value (16 R6): the function, the place of the parameter, and what its copies are past: with their statements together and the
+-- most they may have, or with the words one has alive at one point and those of the function, which goes on after a call that comes back.
+type ParamWhole = pwh_of: MName, pwh_at: Int, pwh_past: PastCopies
+type PastCopies = PastSize Int Int | PastRoom Int Int
+
+-- A variant that rounds run for fewer rows at once than its `by` says, as the registers of the level hold no more: its name, the rows it says and those it is run for.
+type RowsFewer = rfw_of: MName, rfw_by: Int, rfw_at: Int
+
+-- A function that notes in its frame values that many ways let go: its name, and the most it notes at once.
+type ValuesNoted = vln_of: MName, vln_most: Int
+
+-- A function some cells of which lie in its frame: its name, and how many (`cells given on`).
+type CellsFramed = cfr_of: MName, cfr_cells: Int
+
+-- A function whose calls stay for its size: its name, its statements, and the most one has that is opened.
+type CallsClosed = ccl_of: MName, ccl_size: Int, ccl_most: Int
+
+-- The calls that stay, all of them.
+fn :: all staying (KeyMap Int [CallStaying]) => [CallStaying]
+      all staying t =  (key map pairs t) fold (acc kc => acc :: (second of pair kc)) []
+
+-- Those of a program with the ones of function m told anew: `now` are all it has.
+fn :: staying told (KeyMap Int [CallStaying]) MName [CallStaying] => KeyMap Int [CallStaying]
+      staying told t m now =
+        others = (key map group t (mname key m)) filter (c => (cst_in c) != m)
+        (others :: now) ->
+          | [] => key map without t (mname key m)
+          | (c:cs) => key map put t (mname key m) (c:cs)
+
+-- The names of the copies the memory of the build did not hold.
+fn :: copies unmade BuildRoom => KeyMap Int [MName]
+      copies unmade r =  r ->
+        | RoomShort _ names => names
+        | RoomUnbounded or RoomFor _ => MapEmpty
 
 -- How a function takes its parameters: whether each of its own is owned, by position, as a call gives them; and whether each
 -- of those of its joins is, by its place, which it keeps whatever parameters a later step gives a join.
 type FnModes = fnm_params: [Bool], fnm_joins: KeyMap MPlace Bool
 
+-- The one reading of the mode of a parameter of a function: place j of its modes (`modes of` gives every function of
+-- the program a mode for each of its parameters). A place past them is a call
+-- with more arguments than the function takes: `mode faults` says it, an internal error of the stage, so what is read
+-- here then builds nothing.
+fn :: mode at FnModes Int => Bool
+      mode at md j =  (list at (fnm_params md) j) ->
+        | Some b => b
+        | Nothing => True
+
 fn :: program of [MFn] [MName] (KeyMap Int [Bool]) => MProgram
       program of fs roots parts =
-        none = CopiesMade 0 0 0 0 0 0 0 0 0 0 [] []
+        none = CopiesMade 0 0 0 0 0 0 0 0 0 [] [] RoomUnbounded 0 MapEmpty [] [] [] [] [] [] 0 0
         given = GivenFns 0 MapEmpty MapEmpty 0 MapEmpty
-        fs fold (p f => with fn p f) (MProgram MapEmpty 0 MapEmpty MapEmpty roots parts MapEmpty given none)
+        fs fold (p f => with fn p f) (MProgram MapEmpty 0 0 MapEmpty MapEmpty roots parts MapEmpty given none)
 
 -- The program p with the functions given for its own: its roots and its constructors stay, the numbers of the
 -- function values given, and how many copies were made. How they
@@ -92,14 +162,16 @@ fn :: program again MProgram [MFn] => MProgram
 -- The program with each function as `f` leaves it, under the name it has: for a pass that reads one function at a
 -- time and nothing of the others. Each is given up as the new one takes its place.
 fn :: each fn MProgram (MFn => MFn) => MProgram
-      each fn p f =  p with mp_fns = key map each (mp_fns p) f
+      each fn p f =
+        made = key map each (mp_fns p) f
+        p with mp_fns = made, mp_size = (key map pairs made) fold (acc kf => acc + (m size (mfn_body (second of pair kf)))) 0
 
 fn :: with fn MProgram MFn => MProgram
       with fn p f =
         k = mp_count p
         names = key map grouped (mp_names p) (mname key (mfn_name f)) (mfn_name f, k)
         variants = variant put (mp_variants p) (mfn_name f) k
-        p with mp_fns = key map put (mp_fns p) k f, mp_count = k + 1, mp_names = names, mp_variants = variants
+        p with mp_fns = key map put (mp_fns p) k f, mp_size = (mp_size p) + (m size (mfn_body f)), mp_count = k + 1, mp_names = names, mp_variants = variants
 
 -- The program with the copy of a name: the program itself when it has the copy, else what `made` gives of it, which is none for what
 -- cannot be copied. Nothing else asks whether a copy was made: the name says all a copy depends on, so which call asks first changes no code.
@@ -119,7 +191,7 @@ fn :: function left out MProgram Int MFn => MProgram
       function left out p k f =
         n = mname key (mfn_name f)
         names = key map put (mp_names p) n ((key map group (mp_names p) n) filter (nk => (second of pair nk) != k))
-        p with mp_fns = key map without (mp_fns p) k, mp_names = names, mp_variants = variant gone (mp_variants p) (mfn_name f)
+        p with mp_fns = key map without (mp_fns p) k, mp_size = (mp_size p) - (m size (mfn_body f)), mp_names = names, mp_variants = variant gone (mp_variants p) (mfn_name f)
 
 fn :: variant gone (KeyMap Int (KeyMap Int Int)) MName => KeyMap Int (KeyMap Int Int)
       variant gone table m =  m ->
@@ -145,34 +217,26 @@ fn :: fn named MProgram MName => Maybe MFn
 
 -- The program with the body of function k replaced.
 fn :: body replaced MProgram Int MFn => MProgram
-      body replaced p k f =  p with mp_fns = key map put (mp_fns p) k f
+      body replaced p k f =
+        was = (maybe list (fn at p k)) fold (acc g => acc + (m size (mfn_body g))) 0
+        p with mp_fns = key map put (mp_fns p) k f, mp_size = (mp_size p) - was + (m size (mfn_body f))
 
 -- The variants for processors of a function: the run chooses among them at start (FR-COMP-034).
 fn :: processor variants MProgram MName => [Int]
       processor variants p m =  m ->
         | OfSym s => (key map pairs (key map table (mp_variants p) (sym number s))) map (jk => second of pair jk)
-        | LambdaIn _ _ => []
-        | LineIn _ _ => []
-        | PackedIn _ _ => []
-        | IdemCode _ => []
-        | VariantOf _ _ _ _ => []
-        | ForFunction _ _ _ _ => []
-        | RoundOf _ => []
-        | ValueOf _ => []
-        | VersionOf _ _ => []
-        | ForKinds _ _ => []
-        | ForForms _ _ => []
-        | RowOf _ => []
-        | RowsOf _ _ _ => []
-        | BoundedOf _ => []
-        | CheckedOf _ => []
-        | ApartOf _ => []
-        | UnmetOf _ => []
-        | StretchOf _ => []
-        | LentOf _ _ _ => []
-        | TakenOf _ _ => []
-        | FilledOf _ _ _ => []
-        | OpenOf _ _ => []
+        | LambdaIn _ _ or LineIn _ _ or LinesIn _ _ or PackedIn _ _ or IdemCode _ or VariantOf _ _ _ _ or ForFunction _ _ _ _ or RoundOf _ or ValueOf _ or VersionOf _ _ => []
+        | ForKinds _ _ or ForForms _ _ or RowOf _ or RowsOf _ _ _ or BoundedOf _ or CheckedOf _ or ApartOf _ or UnmetOf _ or StretchOf _ or ClosedOf _ or LentOf _ _ _ => []
+        | TakenOf _ _ or FilledOf _ _ _ or OpenOf _ _ or ForMade _ _ => []
+
+-- Whether calls of a function are its own: the run chooses its code, or it knows what its entry asked (16 R19).
+fn :: keeps calls MProgram MFn => Bool
+      keeps calls p f =  knows asked f or chosen by run (mfn_name f) or (processor variants p (mfn_name f)) != [] or (variant groups (mfn_name f)) > 1
+
+-- Whether the run, and not a call by name, may come to a function: a variant of an operation.
+fn :: chosen by run MName => Bool
+      chosen by run (VariantOf _ _ _ _) =  True
+      chosen by run _ =  False
 
 -- The functions a run reaches from the roots, each with the code `code` gives for its name: those of
 -- the program in the order they were written, then the copies `code` made, as they are met. A name it
@@ -208,9 +272,20 @@ fn :: variant taken MProgram [FeatureMask] MName => MName
           | (v:_) => mfn_name v
           | [] => m
 
+-- The variants of the operation a call of m runs that a processor with set fs has.
+fn :: fitting variants MProgram [FeatureMask] MName => [MFn]
+      fitting variants p fs m =  (variant fns p (operation named m)) filter (v => list any (variant needs v) (ns => needs within ns fs))
+
+-- The operation a call runs one of: the portable definition a variant, or a copy for a set, is of.
+fn :: operation named MName => MName
+      operation named m =  m ->
+        | VariantOf s _ _ _ => OfSym s
+        | VersionOf g _ => operation named g
+        | otherwise => m
+
 -- The variants a call of m may run, in their order: those for one group, among which the start
 -- chooses (FR-COMP-034 point 4). A variant of several groups is opened by a turn of that many rows
--- (`wide turns`), never called.
+-- (`turn of`), never called.
 fn :: variants called MProgram MName => [Int]
       variants called p m =  (processor variants p m) filter (j => (maybe list (fn at p j)) fold (acc v => acc or ((variant groups (mfn_name v)) == 1)) False)
 
@@ -279,7 +354,7 @@ fn :: operation for MProgram (KeyMap Int ()) [FeatureMask] MName => MName
 -- Whether a call of m may run code the run chooses: m has variants a call may run, or it reaches an
 -- operation that has.
 fn :: run may choose MProgram (KeyMap Int ()) MName => Bool
-      run may choose p choosers m =  (list len (variants called p m) > 0) or (list any (maybe list (number of p m)) (k => key map has choosers k))
+      run may choose p choosers m =  (list len (variants called p m) > 0) or (maybe holds (number of p m) (k => key map has choosers k))
 
 fn :: copy for set MName => Bool
       copy for set m =  m ->
@@ -291,9 +366,9 @@ fn :: copy for set MName => Bool
 -- program it reads.
 fn :: choices reached MProgram => KeyMap Int ()
       choices reached p =
-        ops = (int range 0 (mp_count p) []) filter (k => list any (maybe list (fn at p k)) (f => mfn_operation f))
+        ops = (int range 0 (mp_count p) []) filter (k => maybe holds (fn at p k) (f => mfn_operation f))
         callers = ops fold (acc k => (operations called p k) fold (inner j => key map grouped inner j k) acc) MapEmpty
-        picked = ops filter (k => list any (maybe list (fn at p k)) (f => list len (processor variants p (mfn_name f)) > 0))
+        picked = ops filter (k => maybe holds (fn at p k) (f => list len (processor variants p (mfn_name f)) > 0))
         begun = flat (picked map (j => key map group callers j))
         reached = closure from begun (k => k) (number order) (_ k => k) (k => key map group callers k)
         numbers set reached

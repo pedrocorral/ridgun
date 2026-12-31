@@ -1,0 +1,13 @@
+-- @tests TS-COMP-034
+-- aspect: errors
+-- case: a tensor of 4 elements given where the type writes rows of 3 by 6148914691236517206 stops the program: such a row has more elements than a word counts, and what is left of that number past a word is 2, which 4 is a multiple of
+-- source: FR-COMP-034 point 13; E1194, found by reading
+-- expect-exit: 1
+-- expect-output:
+--   runtime error: a tensor read by rows: it needs rows of the sizes its type declares, or one dimension that is a multiple of them
+
+fn :: rows Tensor[Int * n * 3 * 6148914691236517206] => Int
+      rows (Tensor[Int * n * b * c] _) =  n
+
+fn :: main => ()
+      main =  echo (rows (tensor from list [1, 2, 3, 4]))

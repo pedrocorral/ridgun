@@ -12,6 +12,7 @@
 module :: surface
 
 import common.id
+import common.map
 import common.span
 import common.diag
 import common.builtins
@@ -64,14 +65,14 @@ fn :: sig kind word SigKind => Maybe String
 -- name (`op :: Int + Int`), or a type, which is a hole of the template (04 stage 4).
 type SSlot = SlotWord Span String | SlotNumber Span Int | SlotMark Span Int | SlotType SType
 
--- A part of a type declaration: a variant (its name and the types of its values) or a field (the
+-- A part of a type declaration: a variant (its name, a word for each piece between its dots, and the types of its values) or a field (the
 -- words before its name, `mut`; its name; True when `:` is written after it; its type). One
 -- declaration writes one kind; stage 3 says it when both are mixed.
-type SPart = SVariant Span String [SType] | SField Span [String] String Bool [SType]
+type SPart = SVariant Span [String] [SType] | SField Span [String] String Bool [SType]
 
 -- What a part of a type is written with before its types: the name of a variant; the words, the name and the colon of a field.
 fn :: part head SPart => String
-      part head (SVariant _ n _) =  n
+      part head (SVariant _ ws _) =  str join ws "."
       part head (SField _ words n True _) =  (str join (words :: [n]) " ") + ":"
       part head (SField _ words n False _) =  str join (words :: [n]) " "
 
@@ -109,16 +110,14 @@ type SizeWritten = SizeNumber Int | SizeWord String | SizeOther
 
 fn :: size written SExpr => SizeWritten
       size written (SExpr _ (SLit (LInt n))) =  SizeNumber n
-      size written (SExpr _ (SWord w)) =  SizeWord w
+      size written (SExpr _ (SWord w _)) =  SizeWord w
       size written _ =  SizeOther
 
 -- The rank written after `^`: a number above 0 (`Tensor[]` with no size is a tensor of any rank).
 fn :: rank written SExpr => Maybe Int
       rank written e =  (size written e) ->
         | SizeNumber k and k > 0 => Some k
-        | SizeNumber _ => Nothing
-        | SizeWord _ => Nothing
-        | SizeOther => Nothing
+        | SizeNumber _ or SizeWord _ or SizeOther => Nothing
 
 -- The sizes as expressions, for the walks of S.
 fn :: size exprs SSizes => [SExpr]
@@ -131,34 +130,26 @@ fn :: map sizes SSizes (SExpr => SExpr) => SSizes
 
 type SExpr = sx_at: Span, sx_is: SKind
 
--- `SLit`: a number or a text in single quotes. `SText`: a text in double quotes, its pieces and its
--- code. `SWord`: a word that starts with a small letter (`map`, `m.name`, `a_ij`); `SName`: one that
--- starts with a capital. `SMark k`: row k of the table of marks. `SRow`: items side by side, the
--- spine of every expression. `SParen`, `STuple`, `SList`: `( )`, `( , )`, `[ ]`. `SLambda`: the
--- parameters as written, the rows told apart by `,`, and the body: `(x y => e)` is one row of two
--- parameters, `(a, b => e)` two rows, one tuple parameter for stage 4. `SMask`: `(+ _ +)`, True
--- for `+`. `SIndex`: `e[i, j]`. `SSub`: a subscript, the word of the tensor and what is written after its last `_`: letters (`a_ij`, none for `t_`), or the group of its places (`t_(i, j)`), a place left empty an empty row (`m_(r,)`); whether `a_i` is a subscript or a name of its own is read by the scope at stage 4. `SBlock`: the statements of a block. `SArms`: a list of `|` options, guards or alternatives: stage
--- 4 tells them by what stands before the list (04 stage 4 point 6; ASSUMPTIONS A15). `SPar`: the
--- lines of a `||` list. `SBind`: `p = e`. `SWith`: `r with f = v, g = w`. `SQuota`: the settings
--- of `with region 64_KB, timeout 100 do` and its block; a setting is its kind, read by the parser
--- from the table of the kinds of a scope, and its value, the words after the kind as a row
--- (`SSetting`), or what could not be read as one, said (`SSettingError`). `SRange`: a range of an axis
--- in a place of a subscript, `a..b`: its two ends, each a row, and the place of `..`. `SArg`: a place
--- of the collection of a map written after the word `arg`, the dimension the function takes (FR-COMP-010
--- point 3): the place of the word and what the place selects. `SWrittenType`: a
--- shape form written where an expression or a pattern goes, a type word that `[` touches
--- (`Tensor[U8 * 300]`, `Tensor[U8 * n] t`). `SFilled`: a shape form with the value of every element,
--- `Tensor[T * dims] with v` (FR-COMP-020 point 6), the value the rest of its row. `SAgent`: the agent
--- form (FR-COMP-009 points 1 and 7, ADR-0033 rule 4), its kind (`agent`, `agent sink`), the items after
--- its words up to the first mark, and the options of a sink. `SError`: what could not be read, said
--- in its `Diag`.
--- What is written after the last `_` of a subscript: its letters, or the group of its places.
-type SubWritten = SubLetters [String] | SubPlaces [SExpr]
-
+-- `SLit`: a number or a text in single quotes. `SText`: a text in double quotes, its pieces and its code. `SWord`: a word that starts with a small
+-- letter (`map`, `m.name`), or any word with letters after its last `_` (`a_ij`, `M_ij`); `SName`: any other that starts with a capital; each
+-- with its cut, made where the parser reads its bytes (`WordCut`). `SMark k`: row k of the table of marks. `SRow`: items side by side, the
+-- spine of every expression. `SParen`, `STuple`, `SList`: `( )`, `( , )`, `[ ]`. `SLambda`: the parameters as written, the rows told apart by `,`,
+-- and the body: `(x y => e)` is one row of two parameters, `(a, b => e)` two rows, one tuple parameter for stage 4. `SMask`: `(+ _ +)`, True for `+`.
+-- `SIndex`: `e[i, j]`. `SSub`: a tensor and the group of its places after `_` (`t_(i, j)`), a place left empty an empty row (`m_(r,)`). A
+-- subscript of letters is a word: whether `a_i` is the elements of `a` or a name of its own is read by the scope at stage 4. `SBlock`: the statements of a block. `SArms`: a list of `|` options, guards or alternatives: stage 4 tells them by what stands
+-- before the list (04 stage 4 point 6; ASSUMPTIONS A15). `SPar`: the lines of a `||` list. `SBind`: `p = e`, and the place of its `=`. `SWith`: `r with f = v, g = w`.
+-- `SQuota`: the settings of `with region 64_KB, timeout 100 do` and its block; a setting is its kind, read by the parser from the table of the kinds
+-- of a scope, and its value, the words after the kind as a row (`SSetting`), or what could not be read as one, said (`SSettingError`). `SRange`: a
+-- range of an axis in a place of a subscript, `a..b`: its two ends, each a row, and the place of `..`. `SArg`: a place of the collection of a map
+-- written after the word `arg`, the dimension the function takes (FR-COMP-010 point 3): the place of the word and what the place selects.
+-- `SWrittenType`: a shape form written where an expression or a pattern goes, a type word that `[` touches (`Tensor[U8 * 300]`, `Tensor[U8 * n] t`).
+-- `SFilled`: a shape form with the value of every element, `Tensor[T * dims] with v` (FR-COMP-020 point 6), the value the rest of its row. `SAgent`:
+-- the agent form (FR-COMP-009 points 1 and 7, ADR-0033 rule 4), its kind (`agent`, `agent sink`), the items after its words up to the first mark, and
+-- the options of a sink. `SError`: what could not be read, said in its `Diag`.
 type SKind = SLit SLiteral
            | SText [STextPart]
-           | SWord String
-           | SName String
+           | SWord String WordCut
+           | SName String WordCut
            | SMark Int
            | SRow [SExpr]
            | SParen SExpr
@@ -167,11 +158,11 @@ type SKind = SLit SLiteral
            | SLambda [SExpr] SExpr
            | SMask [Bool]
            | SIndex SExpr [SExpr]
-           | SSub SExpr SubWritten
+           | SSub SExpr [SExpr]
            | SBlock [SExpr]
            | SArms [SArm]
-           | SPar [SExpr]
-           | SBind SExpr SExpr
+           | SPar [SParLine]
+           | SBind SExpr Span SExpr
            | SWith SExpr [SFieldSet]
            | SQuota [SSetting] SExpr
            | SRange SExpr Span SExpr
@@ -201,8 +192,11 @@ type STextPart = SPiece String | SCode SExpr
 -- An option: `| head => body`.
 type SArm = arm_at: Span, arm_head: SExpr, arm_body: SExpr
 
+-- A line of a `||` list: the place of its `||`, and what is written after it.
+type SParLine = spa_at: Span, spa_value: SExpr
+
 -- `f = v` of `r with f = v`.
-type SFieldSet = SFieldSet Span String SExpr
+type SFieldSet = SFieldSet Span [String] SExpr
 
 type SSetting = SSetting Span ScopeKind SExpr | SSettingError Span Diag
 
@@ -240,9 +234,7 @@ fn :: kids SExpr => [SExpr]
       kids (SExpr _ k) =  k ->
         | SLit _ => []
         | SText parts => text codes parts []
-        | SWord _ => []
-        | SName _ => []
-        | SMark _ => []
+        | SWord _ _ or SName _ _ or SMark _ => []
         | SRow items => items
         | SParen y => [y]
         | STuple parts => parts
@@ -250,11 +242,11 @@ fn :: kids SExpr => [SExpr]
         | SLambda ps b => ps :: [b]
         | SMask _ => []
         | SIndex y is => [y] :: is
-        | SSub y w => [y] :: (sub places w)
+        | SSub y ps => [y] :: ps
         | SBlock stmts => stmts
         | SArms arms => arm kids arms []
-        | SPar ls => ls
-        | SBind lhs v => [lhs, v]
+        | SPar ls => ls map (l => spa_value l)
+        | SBind lhs _ v => [lhs, v]
         | SWith base fields => [base] :: (field values fields [])
         | SQuota ss b => (setting values ss []) :: [b]
         | SRange a _ b => [a, b]
@@ -278,11 +270,6 @@ fn :: field values [SFieldSet] [SExpr] => [SExpr]
       field values [] acc =  list reverse acc
       field values ((SFieldSet _ _ v):fs) acc =  field values fs ([v] :: acc)
 
--- The places of a subscript; letters have none.
-fn :: sub places SubWritten => [SExpr]
-      sub places (SubLetters _) =  []
-      sub places (SubPlaces ps) =  ps
-
 -- An item that wraps one item, a block of one line or a row of one item, is that item: the options
 -- of `x ->` written on the lines below are a block of one row.
 fn :: unwrapped SExpr => SExpr
@@ -299,9 +286,6 @@ fn :: row one SExpr => Maybe SExpr
       row one (SExpr _ (SRow (x:[]))) =  Some x
       row one _ =  Nothing
 
-fn :: sub map SubWritten (SExpr => SExpr) => SubWritten
-      sub map (SubLetters ls) _ =  SubLetters ls
-      sub map (SubPlaces ps) f =  SubPlaces (ps map f)
 fn :: map kids SExpr (SExpr => SExpr) => SExpr
       map kids (SExpr at k) f =  SExpr at (map kind k f)
 
@@ -310,8 +294,8 @@ fn :: map kind SKind (SExpr => SExpr) => SKind
       map kind k f =  k ->
         | SLit l => SLit l
         | SText parts => SText (map text parts f [])
-        | SWord w => SWord w
-        | SName n => SName n
+        | SWord w c => SWord w c
+        | SName w c => SName w c
         | SMark m => SMark m
         | SRow items => SRow (items map f)
         | SParen y => SParen (f y)
@@ -320,11 +304,11 @@ fn :: map kind SKind (SExpr => SExpr) => SKind
         | SLambda ps b => SLambda (ps map f) (f b)
         | SMask places => SMask places
         | SIndex y is => SIndex (f y) (is map f)
-        | SSub y w => SSub (f y) (sub map w f)
+        | SSub y ps => SSub (f y) (ps map f)
         | SBlock stmts => SBlock (stmts map f)
         | SArms arms => SArms (map arms arms f [])
-        | SPar ls => SPar (ls map f)
-        | SBind lhs v => SBind (f lhs) (f v)
+        | SPar ls => SPar (ls map (l => l with spa_value = f (spa_value l)))
+        | SBind lhs at v => SBind (f lhs) at (f v)
         | SWith base fields => SWith (f base) (map fields fields f [])
         | SQuota ss b => SQuota (map settings ss f []) (f b)
         | SRange a mk b => SRange (f a) mk (f b)
@@ -357,11 +341,20 @@ fn :: map fields [SFieldSet] (SExpr => SExpr) [SFieldSet] => [SFieldSet]
       map fields [] _ acc =  list reverse acc
       map fields ((SFieldSet at n v):fs) f acc =  map fields fs f ([SFieldSet at n (f v)] :: acc)
 
--- A word written as a subscript, as that subscript.
-fn :: lettered subscript String Span => Maybe SExpr
-      lettered subscript w at =  (subscript parts w) ->
-        | Some (h, ls) => Some (SExpr at (SSub (SExpr at (SWord h)) (SubLetters ls)))
-        | Nothing => Nothing
+-- The word before the letters of a word and the codes of those letters, for a word with letters (`a_ij`).
+fn :: word letters SExpr => Maybe (String, [Int])
+      word letters (SExpr _ (SWord _ (WithLetters h ks))) =  Some (h, ks)
+      word letters _ =  Nothing
+
+-- The word h that begins the bytes of an atom, as an atom of its own: the tensor before a subscript, read as a name whole.
+fn :: word at start Span String WordCut => SExpr
+      word at start at h c =  SExpr (Span (span_file at) (span_from at) ((span_from at) + (str len h))) (word kind h c)
+
+-- A word by its class: that of its last piece says whether it names a type or a constructor, or anything else.
+fn :: word kind String WordCut => SKind
+      word kind w c =
+        | (word class (last piece w c)) == SmallWord => SWord w c
+        | otherwise => SName w c
 
 -- A place that is one letter alone: its code.
 fn :: letter alone SExpr => Maybe Int
@@ -372,25 +365,20 @@ fn :: letter alone SExpr => Maybe Int
 -- The pieces of a word written with dots, in order (`g.area`, `Result.Ok`, `g.Shape.Square`); none
 -- for a word without (ADR-0028 rule 9; FR-COMP-045 point 7; ASSUMPTIONS A97).
 fn :: dotted pieces SExpr => Maybe [String]
-      dotted pieces e =  (word spelled e, name spelled e) ->
-        | (Some w, _) => pieces of path (word parts w)
-        | (_, Some w) => pieces of path (word parts w)
-        | otherwise => Nothing
+      dotted pieces (SExpr _ (SWord _ (WithDots ws))) =  Some ws
+      dotted pieces (SExpr _ (SName _ (WithDots ws))) =  Some ws
+      dotted pieces _ =  Nothing
 
 fn :: word spelled SExpr => Maybe String
-      word spelled (SExpr _ (SWord w)) =  Some w
+      word spelled (SExpr _ (SWord w _)) =  Some w
       word spelled _ =  Nothing
-
-fn :: name spelled SExpr => Maybe String
-      name spelled (SExpr _ (SName w)) =  Some w
-      name spelled _ =  Nothing
 
 -- A left side that writes a tensor along its axes, by an index in brackets or in parentheses
 -- (`t_(i) = v`, `m[i, j] = v`, `m_(r,) = v`); a subscript of letters is a word, whose reading says
 -- whether it writes (`giving`).
 fn :: index written SExpr => Maybe SExpr
       index written (SExpr at (SIndex t is)) =  Some (SExpr at (SIndex t is))
-      index written (SExpr at (SSub t (SubPlaces ps))) =  Some (SExpr at (SSub t (SubPlaces ps)))
+      index written (SExpr at (SSub t ps)) =  Some (SExpr at (SSub t ps))
       index written _ =  Nothing
 
 -- Items side by side as one row of S, from the first to the last; the place given for none.
@@ -398,17 +386,10 @@ fn :: items row [SExpr] Span => SExpr
       items row (x:xs) _ =  SExpr (place from (sx_at x) to (sx_at (last among x xs))) (SRow ([x] :: xs))
       items row [] at =  SExpr at (SRow [])
 
--- A left side with each subscript of letters as the word it spells (`named whole`), `mut b_ji` too.
-fn :: left spelled SExpr => SExpr
-      left spelled p =  (row items (unwrapped p)) ->
-        | Some (m:(x:[])) and is mutable word m => SExpr (sx_at p) (SRow [m, named whole (unwrapped x)])
-        | Some _ => named whole (unwrapped p)
-        | Nothing => named whole (unwrapped p)
-
--- The word of the tensor of a subscript.
+-- The word an atom is, small or capital: the word of the tensor of a subscript.
 fn :: sub head SExpr => Maybe String
-      sub head (SExpr _ (SWord h)) =  Some h
-      sub head (SExpr _ (SName h)) =  Some h
+      sub head (SExpr _ (SWord h _)) =  Some h
+      sub head (SExpr _ (SName h _)) =  Some h
       sub head _ =  Nothing
 
 fn :: is mutable word SExpr => Bool
@@ -421,31 +402,15 @@ fn :: row items SExpr => Maybe [SExpr]
       row items (SExpr _ (SRow es)) =  Some es
       row items _ =  Nothing
 
--- A subscript of letters where a name stands, the name a `->` binds or a word of the row of a
--- clause, is the word of its whole spelling (`-> sum_sq`, `page_default_size =`): a place that
--- names reads no element (FR-COMP-031 point 16: a left side without an index gives a name).
-fn :: named whole SExpr => SExpr
-      named whole (SExpr at (SSub t w)) =  (sub full t w) ->
-        | Some full => SExpr at (SWord full)
-        | Nothing => SExpr at (SSub t w)
-      named whole e =  e
-
--- The whole spelling of a subscript of letters (`a_ij`); none for a group of places.
-fn :: sub full SExpr SubWritten => Maybe String
-      sub full t (SubLetters ls) =  (sub head t) ->
-        | Some h => Some (h + "_" + (str join ls ""))
-        | Nothing => Nothing
-      sub full _ (SubPlaces _) =  Nothing
-
 -- A word alone, with no dot, as written or as the one item of a row.
 fn :: lone spelled SExpr => Maybe String
-      lone spelled p =  (word spelled (unwrapped p)) ->
-        | Some w and not (has dot w) => Some w
-        | Some _ => Nothing
-        | Nothing => Nothing
+      lone spelled p =  (sx_is (unwrapped p)) ->
+        | SWord w OneWord => Some w
+        | SWord w (WithLetters _ _) => Some w
+        | otherwise => Nothing
 
 fn :: lone word SExpr => Bool
-      lone word (SExpr _ (SWord _)) =  True
+      lone word (SExpr _ (SWord _ _)) =  True
       lone word (SExpr _ (SRow (x:[]))) =  lone word x
       lone word _ =  False
 
@@ -456,16 +421,16 @@ fn :: paren items SExpr => Maybe [SExpr]
 
 -- The statements before the `||` lines a row ends with, and those lines; the row and none when it
 -- ends with none (docs/lang/spec.md, `|| expr -> var` after the value that reads them).
-fn :: split par [SExpr] => [SExpr] [SExpr]
+fn :: split par [SExpr] => [SExpr] [SParLine]
       split par es =  (list reverse es) ->
         | (l:rest) => par last l rest es
         | [] => (es, [])
 
-fn :: par lines of SExpr => Maybe [SExpr]
+fn :: par lines of SExpr => Maybe [SParLine]
       par lines of (SExpr _ (SPar ls)) =  Some ls
       par lines of _ =  Nothing
 
-fn :: par last SExpr [SExpr] [SExpr] => [SExpr] [SExpr]
+fn :: par last SExpr [SExpr] [SExpr] => [SExpr] [SParLine]
       par last l rest es =  (par lines of l) ->
         | Some ls => (list reverse rest, ls)
         | Nothing => (es, [])
@@ -474,9 +439,7 @@ fn :: par last SExpr [SExpr] [SExpr] => [SExpr] [SExpr]
 fn :: literal faults SLiteral Span => [Diag]
       literal faults l at =  l ->
         | LMinInt => [unsigned least at]
-        | LInt _ => []
-        | LReal _ => []
-        | LRaw _ => []
+        | LInt _ or LReal _ or LRaw _ => []
 
 fn :: unsigned least Span => Diag
       unsigned least at =
@@ -486,7 +449,7 @@ fn :: unsigned least Span => Diag
 -- The bare words that stand right before an item, in their order; the items before it come nearest
 -- first.
 fn :: words before [SExpr] [String] => [String]
-      words before ((SExpr _ (SWord w)):es) out =  words before es ([w] :: out)
+      words before ((SExpr _ (SWord w _)):es) out =  words before es ([w] :: out)
       words before _ out =  out
 
 -- A rank that is no number above 0, said at it.
@@ -508,7 +471,7 @@ fn :: place written SExpr => Bool
 
 -- Whether e is the word that stands for the value before a pipe.
 fn :: is placeholder SExpr => Bool
-      is placeholder (SExpr _ (SWord w)) =  w == placeholder word
+      is placeholder (SExpr _ (SWord w _)) =  w == placeholder word
       is placeholder _ =  False
 
 -- The items of a tuple, where e is one.
@@ -519,16 +482,6 @@ fn :: tuple written SExpr => Maybe [SExpr]
 fn :: digits written SExpr => Maybe Int
       digits written (SExpr _ (SLit (LInt v))) =  Some v
       digits written _ =  Nothing
-
-fn :: is signature item SItem => Bool
-      is signature item it =  (item_is it) ->
-        | SSignature _ _ _ _ => True
-        | SClause _ _ => False
-        | STypeDecl _ _ _ _ => False
-        | SImport _ _ => False
-        | SExport _ => False
-        | SModule _ => False
-        | SItemError _ => False
 
 -- The items of a clause's row, side by side.
 fn :: row parts SExpr => [SExpr]
@@ -541,12 +494,6 @@ fn :: is otherwise SExpr => Bool
         | Some w => w == otherwise word
         | Nothing => False
 
--- A word with letters as the subscript it is written as; any other expression as it is.
-fn :: sub written String SExpr => SExpr
-      sub written w e =  (lettered subscript w (sx_at e)) ->
-        | Some x => x
-        | Nothing => e
-
 -- The arms of a match or of guards, where e is one.
 fn :: arms written SExpr => Maybe [SArm]
       arms written (SExpr _ (SArms arms)) =  Some arms
@@ -558,7 +505,7 @@ fn :: arms written SExpr => Maybe [SArm]
 -- they are.
 fn :: line whole [SExpr] => [SExpr]
       line whole items =  (line below items) ->
-        | Some more => (first items items ((list len items) - 1) []) :: (line whole more)
+        | Some more => (list take items ((list len items) - 1)) :: (line whole more)
         | Nothing => items
 
 -- The items of the one line of the block that ends a row.
@@ -573,6 +520,18 @@ fn :: row in line (Maybe SExpr) => Maybe [SExpr]
 fn :: mark number SExpr => Maybe Int
       mark number (SExpr _ (SMark k)) =  Some k
       mark number _ =  Nothing
+
+-- Whether a mark, by the table of the marks of its row, is the `->` of a pipe.
+fn :: is pipe mark SExpr (KeyMap Int String) => Bool
+      is pipe mark e marks =  (mark number e) ->
+        | Some n => spelled pipe (key map find marks n)
+        | Nothing => False
+
+fn :: spelled pipe (Maybe String) => Bool
+      spelled pipe (Some w) =  (operator spelled w) ->
+        | Some o => is pipe o
+        | Nothing => False
+      spelled pipe Nothing =  False
 
 -- The literal with its sign changed; none for a text.
 fn :: negated SLiteral => Maybe SLiteral
@@ -650,7 +609,7 @@ fn :: variant split [SExpr] => [SExpr] (Maybe (String, Int))
       variant split xs =  variant at end (list reverse xs) xs
 
 fn :: variant at end [SExpr] [SExpr] => [SExpr] (Maybe (String, Int))
-      variant at end ((SExpr _ (SLit (LInt n))):((SExpr _ (SWord b)):rest)) xs =
+      variant at end ((SExpr _ (SLit (LInt n))):((SExpr _ (SWord b _)):rest)) xs =
         | b == groups word => processor named rest n xs
         | otherwise => (xs, Nothing)
       variant at end rest xs =  processor named rest 1 xs
@@ -658,10 +617,27 @@ fn :: variant at end [SExpr] [SExpr] => [SExpr] (Maybe (String, Int))
 -- The processor and the word before it, at the end of a row read from its end, with the number of
 -- elements a step takes (`by n`; 1 when not written).
 fn :: processor named [SExpr] Int [SExpr] => [SExpr] (Maybe (String, Int))
-      processor named ((SExpr _ (SWord p)):((SExpr _ (SWord o)):rest)) n xs =
+      processor named ((SExpr _ (SWord p _)):((SExpr _ (SWord o _)):rest)) n xs =
         | o == processor word => (list reverse rest, Some (p, n))
         | otherwise => (xs, Nothing)
       processor named _ _ xs =  (xs, Nothing)
 
+-- The words written in some parts of S.
+fn :: words used [SExpr] => [String]
+      words used es =  gathered es (y => kids y) (x => (maybe list (word spelled x)) :: ((maybe list (word letters x)) map (hk => first of pair hk)))
+
 -- A pair of parentheses a writing goes without: its place, and whether it stands in the code of a text, whose bytes are written as they are.
 type LeftOut = lft_at: Span, lft_quoted: Bool
+
+-- What a writing of a part of a function takes from it, line by line. `LinesTo a b`: the lines from that where a begins to that where b
+-- begins, without it; `LinesOf a`: the lines of a. For a statement s that is there for the names it binds alone: `NamesGiven s p`, its left
+-- side p given 0; `PipeGiven s p`, 0 sent where p says, from its mark on; `NoughtAt s`: 0, in the column of s.
+type Excerpt = LinesTo Span Span | LinesOf Span | NamesGiven Span Span | PipeGiven Span Span | NoughtAt Span
+
+-- The place it is taken from.
+fn :: excerpt at Excerpt => Span
+      excerpt at (LinesTo a _) =  a
+      excerpt at (LinesOf a) =  a
+      excerpt at (NamesGiven s _) =  s
+      excerpt at (PipeGiven s _) =  s
+      excerpt at (NoughtAt s) =  s

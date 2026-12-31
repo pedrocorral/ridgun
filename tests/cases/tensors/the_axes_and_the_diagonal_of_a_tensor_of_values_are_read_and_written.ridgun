@@ -1,0 +1,36 @@
+-- @tests TS-COMP-031, TS-COMP-020
+-- aspect: result, targets, neighbours
+-- case: the letters of a tensor say the same of texts and of values of a type as of numbers: its axes in another order, its diagonal read, and its diagonal written, which changes nothing else
+-- source: FR-COMP-031 points 2 and 17; FR-COMP-047 point 9
+-- expect-output:
+--   [a, c, e, b, d, f]
+--   [a, d]
+--   [x1, b, c, x2]
+--   [b, x1, x2, c]
+--   [(Some 1), (Some 4)]
+--   [(Some 1), (Some 3), Nothing, (Some 4)]
+--   [a, b, c, d]
+
+fn :: main => ()
+      main =
+        a = tensor from list ["a", "b", "c", "d", "e", "f"]
+        r = Tensor [["a", "b"], ["c", "d"], ["e", "f"]]
+        b_ji = r_ij
+        echo (tensor to list b)
+        q = Tensor [["a", "b"], ["c", "d"]]
+        kept = Tensor [["a", "b"], ["c", "d"]]
+        d_i = q_ii
+        echo (tensor to list d)
+        n = str len a_(0)
+        z = Tensor ["x{n}", "x{n + 1}"]
+        q_ii = z_i
+        echo (tensor to list q)
+        two = Tensor [["b", "c"], ["x{n}", "x{n + 1}"]]
+        s_ji = two_ij
+        echo [s_(0, 0), s_(0, 1), s_(1, 1), s_(1, 0)]
+        m = Tensor [[Some 1, Nothing], [Some 3, Some 4]]
+        e_i = m_ii
+        echo (tensor to list e)
+        g_ji = m_ij
+        echo (tensor to list g)
+        echo (tensor to list kept)

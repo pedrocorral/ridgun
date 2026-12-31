@@ -80,7 +80,7 @@ put:
   ret i64 %r
 }
 
-; The address of the last place put, which is held no more: read before the next is put; 0 when there is none.
+; The address of the last place put, which is held no more: read before the next is put. 0 when there is none.
 define i64 @rg_place_back(i64 %p, i64 %n) {
 entry:
   %held = call i64 @rg_word_at(i64 %p, i64 2)

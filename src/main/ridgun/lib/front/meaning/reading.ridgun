@@ -59,7 +59,6 @@ fn :: form syms Rows => Maybe FormSyms
         | (Some v, Some j, Some a, Some k) => Some (FormSyms v j a k)
         | otherwise => Nothing
 
--- The word of a tensor before its subscript: a word, or a name with a capital (`M_ij`).
 -- A tensor and its axes (04: the tensor and its index list; the answer of the design of 2026-12-16,
 -- ASSUMPTIONS A100).
 type Axed = axed_tensor: NExpr Given, axed_axes: [NAxis Given]
@@ -77,7 +76,7 @@ fn :: env with locals Env Locals => Env
 -- After a value given to word w of the left side p (`word given`), after `mut w`, and after a value taken apart by a pattern: the one home
 -- of which locals each binds, for the statements after it and for the `||` lines, which see them wherever they stand.
 fn :: below word Env SExpr String (Choice Giving) => Env
-      below word env p w g =  (given names below (env_locals env) w (place key (sx_at p)) g) -> env with locals env _
+      below word env p w g =  (given names below (env_locals env) p w (place key (sx_at p)) g) -> env with locals env _
 
 fn :: below mutable Env String Span => Env
       below mutable env w at =  env with locals env (bind mutable (env_locals env) w (place key at))
@@ -85,16 +84,16 @@ fn :: below mutable Env String Span => Env
 fn :: below pattern Env Binding => Env
       below pattern env b =  env with locals env (binding_locals b)
 
--- What a value given to word w does, by what the word reads; `writes`: whether the statement may write the elements of a tensor.
-fn :: word given String Bool SExpr Env => Choice Giving
-      word given w writes v env =  giving (env_locals env) w (elements given w writes v env)
+-- What a value given to word w, written p, does, by what the word reads; `writes`: whether the statement may write the elements of a tensor.
+fn :: word given SExpr String Bool SExpr Env => Choice Giving
+      word given p w writes v env =  giving (env_locals env) w (elements given p writes v env)
 
 -- What a value given to a word that reads no local does. A word with letters writes the elements of
 -- the tensor of the word before its `_` when the value reads elements and that word reads a local
 -- (`a_i = a_i + b_i`; one that is no tensor is refused by its type, FR-COMP-031 AC-28); else it is a
 -- new name, as any other word.
-fn :: elements given String Bool SExpr Env => Choice Giving
-      elements given w writes v env =  (word letters w) ->
+fn :: elements given SExpr Bool SExpr Env => Choice Giving
+      elements given p writes v env =  (word letters p) ->
         | Some (h, _) and writes => choice then (reads elements v env) (e => choice then (word reads (env_locals env) h) (r => Sure (elements give e r)))
         | otherwise => Sure (GivesName False)
 
@@ -104,10 +103,10 @@ fn :: elements give Bool (Maybe Local) => Giving
 
 -- A word with letters names its first word where the new local at `spot` holds a tensor, and only there: what that word hides (FR-COMP-050)
 -- is said by the types, before the statements after it.
-fn :: head told SExpr String Int Env (NExpr Given) => NExpr Given
-      head told p w spot env rest =
+fn :: head told SExpr Int Env (NExpr Given) => NExpr Given
+      head told p spot env rest =
         at = sx_at p
-        hidden = flat ((maybe list (word letters w)) map (hk => function hidden env (first of pair hk) at))
+        hidden = flat ((maybe list (word letters p)) map (hk => function hidden env (first of pair hk) at))
         asked = IfHeld HoldsTensor [Local spot] (Sure hidden) (Sure [])
         | hidden == [] => rest
         | otherwise => fresh node at (NThen (node by types at asked (ds => Meaning (fresh node at (NTuple [])) ds)) rest)
@@ -129,7 +128,7 @@ fn :: templates of Env => SymNames
 
 -- The declarations a reading ends on, of the kinds asked, for the section read.
 fn :: lookup callee Lookup Env TrieEnd [SymKind] Span => Out Saying Callee
-      lookup callee lk env e kinds at =  stage said (looked up (env_rows env) lk (env_scope env) e kinds at)
+      lookup callee lk env e kinds at =  stage said (declarations of (env_rows env) lk e kinds at)
 
 -- The same of the head of a segment: what follows it, whose words it would have read, is read no further.
 fn :: segment refused Span [Diag] => Out Saying Segment
@@ -145,7 +144,7 @@ fn :: function hidden Env String Span => [Diag]
       function hidden env w at =
         t = env_trie env
         row = (p => maybe list (decl at (env_rows env) (placed_sym p)))
-        met = flat ((word ends w t) map (e => nearest declared t (env_scope env) e [IsFn]))
+        met = flat ((word ends w t) map (e => nearest declared t e [IsFn]))
         (flat (met map row) filter (d => begins with word (decl_words d) w)) ->
           | [] => []
           | (d:_) => [hides function w at d]
@@ -169,17 +168,26 @@ fn :: wild bound SExpr Env => Bound
 fn :: in scope String Env => Bool
       in scope w env =  (has local (env_locals env) w) or (starts a name (env_trie env) w)
 
--- The spelling of a subscript of letters that the scope reads as a name; a group of places is
--- always a subscript.
-fn :: sub as name SExpr SubWritten Env => Maybe String
-      sub as name t w env =  (sub full t w, sub head t) ->
-        | (Some full, Some h) => named subscript full h env
-        | otherwise => Nothing
+-- The tensor and the letters of a word that the scope reads as the elements of a tensor (FR-COMP-031 point 16): a word with letters that is no
+-- name of the scope by its whole spelling, after the word of a tensor in scope. None for any other word: it is a name.
+fn :: elements named SExpr Env => Maybe (SExpr, [Int])
+      elements named (SExpr at (SWord w (WithLetters h ks))) env =
+        | (in scope w env) or not (tensor in scope h env) => Nothing
+        | otherwise => Some (word at start at h OneWord, ks)
+      elements named _ _ =  Nothing
 
-fn :: named subscript String String Env => Maybe String
-      named subscript full h env =
-        | (in scope full env) or not (tensor in scope h env) => Some full
-        | otherwise => Nothing
+fn :: spells elements SExpr Env => Bool
+      spells elements e env =  (elements named e env) != Nothing
+
+-- The words with letters a left side binds, each with the word before them and what that one reads there; `t_` has no letters.
+fn :: stems bound SExpr Env => Given
+      stems bound p env =  (gathered [p] (y => kids y) (y => stem written y env)) ->
+        | [] => InPlace
+        | ls => BindsStems ls
+
+fn :: stem written SExpr Env => [(Local, Stem)]
+      stem written (SExpr at (SWord _ (WithLetters h (_:_)))) env =  [(Local (place key at), Stem (str len h) (word reads (env_locals env) h))]
+      stem written _ _ =  []
 
 -- Whether a value reads elements, by the types where they decide it: some node of it does.
 fn :: reads elements SExpr Env => Choice Bool
@@ -192,20 +200,18 @@ fn :: either read Bool SExpr Env => Choice Bool
 -- Whether a node reads elements: a subscript of letters where its whole spelling is no name, or one
 -- with an index at one of its places in parentheses (`t_(j, i)`, `m_(i=0..2, 1)`).
 fn :: node elements SExpr Env => Choice Bool
-      node elements (SExpr _ (SSub t (SubLetters ls))) env =  (sub full t (SubLetters ls)) ->
-        | Some full =>
-          read = env with locals env (local put (env_locals env) full (Sure Nothing))
-          alone = (sub as name t (SubLetters ls) read) == Nothing
-          choice then (word reads (env_locals env) full) (r => Sure (r == Nothing and alone))
-        | Nothing => Sure True
-      node elements (SExpr _ (SSub _ (SubPlaces ps))) env =  Sure (list any ps (q => is index place q env))
+      node elements (SExpr at (SWord w (WithLetters h ks))) env =
+        read = env with locals env (local put (env_locals env) w (Sure Nothing))
+        alone = spells elements (SExpr at (SWord w (WithLetters h ks))) read
+        choice then (word reads (env_locals env) w) (r => Sure (r == Nothing and alone))
+      node elements (SExpr _ (SSub _ ps)) env =  Sure (list any ps (q => is index place q env))
       node elements (SExpr _ (SIndex _ ps)) env =  Sure (list any ps (q => is index place q env))
       node elements _ _ =  Sure False
 
 -- A place that is an index of the algebra (`place axis`): a letter alone that is no name of the
 -- scope, or a letter that runs over a range.
 fn :: is index place SExpr Env => Bool
-      is index place (SExpr _ (SBind _ (SExpr _ (SRange _ _ _)))) _ =  True
+      is index place (SExpr _ (SBind _ _ (SExpr _ (SRange _ _ _)))) _ =  True
       is index place q env =  (letter alone q) ->
         | Some k => not (in scope (char from code k) env)
         | Nothing => False

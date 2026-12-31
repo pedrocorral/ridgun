@@ -87,8 +87,7 @@ fn :: end of leb (Maybe Leb) => Maybe Int
 fn :: ended at Bytes Int => Maybe Int
       ended at bs pos =  (byte at bs pos) ->
         | Some op and op == 0x0B => Some (pos + 1)
-        | Some _ => Nothing
-        | Nothing => Nothing
+        | Some _ or Nothing => Nothing
 
 fn :: ended past Bytes (Maybe Int) => Maybe Int
       ended past bs mp =  mp ->
@@ -154,8 +153,7 @@ fn :: read name Bytes Int => Maybe NameAt
         | Some n and (leb_end n) + (leb_value n) <= by_len bs =>
           letters = (bytes listed (bytes part bs (leb_end n) (leb_value n))) map (c => char from code c)
           Some (NameAt (str join letters "") ((leb_end n) + (leb_value n)))
-        | Some _ => Nothing
-        | Nothing => Nothing
+        | Some _ or Nothing => Nothing
 
 -- Limits: their flag, the least, the most when bit 0 of the flag is set, and the place after them.
 type Limits = lm_flag: Int, lm_least: Int, lm_most: Maybe Int, lm_end: Int
@@ -164,8 +162,7 @@ fn :: limits at Bytes Int => Maybe Limits
       limits at bs pos =  (byte at bs pos, read uleb bs (pos + 1)) ->
         | (Some flag, Some least) and (flag and 1) != 0 => limits topped flag (leb_value least) (read uleb bs (leb_end least))
         | (Some flag, Some least) => Some (Limits flag (leb_value least) Nothing (leb_end least))
-        | (Some _, Nothing) => Nothing
-        | (Nothing, _) => Nothing
+        | (Some _, Nothing) or (Nothing, _) => Nothing
 
 fn :: limits topped Int Int (Maybe Leb) => Maybe Limits
       limits topped flag least mm =  mm ->
@@ -243,8 +240,7 @@ fn :: exports of Bytes Int Int (KeyMap String Export) => Maybe (KeyMap String Ex
 fn :: export read Bytes NameAt (Maybe Int) (Maybe Leb) Int (KeyMap String Export) => Maybe (KeyMap String Export)
       export read bs nm mk mi left acc =  (mk, mi) ->
         | (Some kind, Some idx) => exports of bs (leb_end idx) (left - 1) (text map put acc (na_text nm) (Export kind (leb_value idx)))
-        | (Some _, Nothing) => Nothing
-        | (Nothing, _) => Nothing
+        | (Some _, Nothing) or (Nothing, _) => Nothing
 
 -- The value of each global the module defines whose start is `i32.const` and `end`, by its index
 -- after the imported globals; every other global is passed over by its constant expression.
@@ -334,10 +330,8 @@ fn :: runtime limited [WasmSection] (Maybe Int) (Maybe Int) (Maybe Int) (Maybe L
           names = exports of (vector items offered) 0 (vector count offered) MapEmpty
           values = globals of (vector items words) 0 (vector count words) before MapEmpty
           runtime listed ss (fns + (vector count (section of id ss 3))) kind table memory names values
-        | (Nothing, _, _, _, _) => runtime short "imports"
-        | (_, Nothing, _, _, _) => runtime short "imports"
-        | (_, _, Nothing, _, _) => runtime short "table"
-        | (_, _, _, Nothing, _) => runtime short "table"
+        | (Nothing, _, _, _, _) or (_, Nothing, _, _, _) => runtime short "imports"
+        | (_, _, Nothing, _, _) or (_, _, _, Nothing, _) => runtime short "table"
         | (_, _, _, _, Nothing) => runtime short "memory"
 
 fn :: runtime listed [WasmSection] Int Int Limits Limits (Maybe (KeyMap String Export)) (Maybe (KeyMap Int Int)) => Out Diag WasmRuntime
@@ -355,22 +349,19 @@ fn :: runtime short String => Out Diag WasmRuntime
 fn :: exported fn WasmRuntime String => Maybe Int
       exported fn wr name =  (text map find (wr_exports wr) name) ->
         | Some x and (ex_kind x) == 0 => Some (ex_index x)
-        | Some _ => Nothing
-        | Nothing => Nothing
+        | Some _ or Nothing => Nothing
 
 -- The index of a global the runtime exports.
 fn :: exported global index WasmRuntime String => Maybe Int
       exported global index wr name =  (text map find (wr_exports wr) name) ->
         | Some x and (ex_kind x) == 3 => Some (ex_index x)
-        | Some _ => Nothing
-        | Nothing => Nothing
+        | Some _ or Nothing => Nothing
 
 -- The value a global the runtime exports starts with.
 fn :: exported global WasmRuntime String => Maybe Int
       exported global wr name =  (text map find (wr_exports wr) name) ->
         | Some x and (ex_kind x) == 3 => key map find (wr_globals wr) (ex_index x)
-        | Some _ => Nothing
-        | Nothing => Nothing
+        | Some _ or Nothing => Nothing
 
 -- ── The module of the program ──
 
@@ -401,8 +392,12 @@ fn :: fn type Int => [Int]
       fn type n =  [0x60] :: (uleb n) :: ((int range 0 n []) map (_ => 0x7E)) :: [1, 0x7E]
 
 -- An active segment of data at an address.
+-- A word of 32 bits as the number its bits give with their sign: how a constant of 32 bits is written.
+fn :: signed half Int => Int
+      signed half v =  ((v and (low ones 32)) xor (1 shl 31)) - (1 shl 31)
+
 fn :: data segment Int [Bytes] => [Bytes]
-      data segment at bs =  [bytes of list ([0, 0x41] :: (sleb at) :: [0x0B] :: (uleb (bytes counted bs)))] :: bs
+      data segment at bs =  [bytes of list ([0, 0x41] :: (sleb (signed half at)) :: [0x0B] :: (uleb (bytes counted bs)))] :: bs
 
 -- A segment of one word at an address.
 fn :: word segment Int Int => [Bytes]
@@ -416,25 +411,39 @@ fn :: fn fault WasmFn => [String]
         | WasmFault s => [s]
         | WasmFn _ _ _ => []
 
-fn :: table fault WasmRuntime Int => [Diag]
-      table fault wr n =  (lm_most (wr_table wr)) ->
-        | Some most and (lm_least (wr_table wr)) + n > most =>
-          holds = "the program does not fit wasm32: the table of the runtime holds at most {most} functions; "
-          [too large (holds + "the program needs {(lm_least (wr_table wr)) + n}")]
-        | Some _ => []
-        | Nothing => []
+-- What a module may ask of a memory, in pages of 64 KiB, and of a table, in places (WebAssembly core specification, *Validation*, *Types*: *Memory Types* and *Table Types*): an address is a word of
+-- 32 bits, and a module that asks for more is not loaded. The runtime may say less of its own.
+fn :: pages most => Int
+      pages most =  low ones 16 + 1
 
-fn :: memory fault WasmRuntime Int => [Diag]
-      memory fault wr pages =  (lm_most (wr_memory wr)) ->
-        | Some most and pages > most =>
-          grows = "the program does not fit wasm32: the memory of the runtime grows to at most {most} pages; "
-          [too large (grows + "the data of the program needs {pages}")]
-        | Some _ => []
-        | Nothing => []
+fn :: places most => Int
+      places most =  low ones 32
+
+-- The most of a limit: what the module of the runtime says, and never more than a module may ask.
+fn :: limit held Limits Int => Int
+      limit held l most =  lesser of (maybe or (lm_most l) most) most
+
+fn :: table fault WasmRuntime Int => [Diag]
+      table fault wr n =
+        most = limit held (wr_table wr) (places most)
+        want = (lm_least (wr_table wr)) + n
+        | want > most => [too large ("the program does not fit wasm32: its {n} functions and those of the runtime are {want}, and a table holds {most}")]
+        | otherwise => []
+
+-- The data known when the program is built, whose end is at address top.
+fn :: memory fault WasmRuntime Int Int => [Diag]
+      memory fault wr data top =
+        most = memory page * (limit held (wr_memory wr) (pages most))
+        | top > most => [too large ("the program does not fit wasm32: its data takes {data} bytes and ends at address {top}, and the memory holds {most} bytes")]
+        | otherwise => []
+
+-- The bytes of a page of memory.
+fn :: memory page => Int
+      memory page =  65536
 
 -- The pages of 64 KiB the memory starts with: enough for the data of the program.
 fn :: pages for Int Int => Int
-      pages for top least =  greater of least ((top + 65535) / 65536)
+      pages for top least =  greater of least ((top + (memory page) - 1) / (memory page))
 
 -- What the program adds: the words each of its types takes, its functions, how many
 -- it has, the first place of its table, the index of its start, the index of the way in of the
@@ -451,9 +460,10 @@ fn :: additions held RuntimeRead WebCode => Out Diag Additions
         lowest = lm_least (wr_table wr)
         base = wbp_base places
         held, missing = data bytes (wbp_data places) base (wbp_names places) [] []
-        top = aligned up (base + (bytes counted held)) 16
+        size = bytes counted held
+        top = aligned up (base + size) 16
         room = pages for top (lm_least (wr_memory wr))
-        bad = (((made fold (acc w => acc :: (fn fault w)) []) :: missing) map (w => ice "wasm" nowhere w)) :: (table fault wr n) :: (memory fault wr room)
+        bad = (((made fold (acc w => acc :: (fn fault w)) []) :: missing) map (w => ice "wasm" nowhere w)) :: (table fault wr n) :: (memory fault wr size top)
         bad ->
           | (d:ds) => no value d ds
           | [] =>

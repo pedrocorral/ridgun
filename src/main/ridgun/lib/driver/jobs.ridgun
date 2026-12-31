@@ -29,7 +29,7 @@ type Toolchain = tc_opt: Tool, tc_llc: Tool
 
 fn :: found tools => Toolchain
       found tools =
-        dirs = path folders (sys getenv "PATH")
+        dirs = path folders
         Toolchain (tool on path dirs "opt") (tool on path dirs "llc")
 
 fn :: tool on path [String] String => Tool
@@ -53,10 +53,6 @@ fn :: tools run Toolchain => [Tool]
 -- Those of them that are not on PATH.
 fn :: missing tools Toolchain => [String]
       missing tools tc =  ((tools run tc) filter (t => tool_file t == Nothing)) map (t => tool_name t)
-
--- The folders of PATH, in order; an empty entry is no folder.
-fn :: path folders String => [String]
-      path folders p =  (text parts 58 p) filter (d => d != "")
 
 -- What an object depends on beside its IR: the files of `opt` and `llc`, each its size and time.
 fn :: tools mark Toolchain => String
@@ -86,23 +82,24 @@ fn :: tool ended String Int => Out Diag ()
       tool ended name status =  no value (tool fault name "it ended with status {status}") []
 
 -- The status of a file that was to be written: 0, or 1 with the reason said.
-fn :: said written (Result () FileErr) => Int
+fn :: said written (Result () NotWritten) => Int
       said written (Ok _) =  0
       said written (Err e) =
-        echo "[ridgunc build] Error: {not written text (WriteRefused e)}"
+        echo "[ridgunc build] Error: {not written text e}"
         1
 
 -- ── The work folder ──
 
--- A new folder of this build, made with mode 0700 and a name of 128 random bits; none when none can
+-- A new folder of this command in the folder `base`, made with mode 0700 and a name of 128 random bits; none when none can
 -- be made. `mkdir` fails on a path that is there, so no file present before is ever read.
-fn :: work folder => Maybe String
-      work folder =  random text ->
+fn :: work folder String => Maybe String
+      work folder base =  random text ->
         | Some name =>
-          path = (temp base (sys getenv "TMPDIR")) + "/ridgun-" + name
+          path = base + "/ridgun-" + name
           folder made path (sys mkdir path 448)
         | Nothing => Nothing
 
+-- Where the files a build works with go, by what TMPDIR says.
 fn :: temp base String => String
       temp base "" =  "/tmp"
       temp base t =  t
@@ -134,33 +131,37 @@ fn :: work removed String => ()
 
 -- ── The objects ──
 
--- The key of the object of one part: the hash of its IR by two different keys of 64 bits, so two parts never
--- share an object, and that of the tools and of what they are told.
-fn :: part key String String => String
-      part key mark text =
-        how = str join ([mark] :: (opt told) :: (llc told)) " "
-        own = [siphash13 range "ridgun part key!" text 0 (str len text), siphash13 range "second part key." text 0 (str len text)]
-        str join ((own :: [siphash13 range "ridgun part how." how 0 (str len how)]) map (h => int to str h)) "-"
+-- The name a thing made is kept under in a cache, an executable or the object of a part: the hash of the text it is made of by two
+-- different keys of 64 bits, so two texts never share a name, then that of how it is made of it.
+fn :: kept name String String => String
+      kept name how text =
+        by = (key s => int to str (siphash13 range key s 0 (str len s)))
+        str join [by "ridgun kept name" text, by "second kept key." text, by "ridgun kept how." how] "-"
+
+-- How the object of a part is made of its IR: the tools, and what they are told.
+fn :: object how RefReach String => String
+      object how reach mark =  str join ([mark] :: (opt told) :: (llc told reach)) " "
 
 -- Where the object of a part comes from: the cache, which has it; its IR, in the work folder under the name of
 -- the part, with the folder of the cache and the file it is kept as, where there is a cache.
 type PartSource = ObjectKept String | IrPlaced PartName (Maybe (String, String))
 
--- The IR of part p, put where its object is made of it unless the cache has that object; none when its file could not be written, which
--- is told there as of any file.
-fn :: source placed String String (Maybe String) PartName String => Maybe PartSource
-      source placed mark dir (Some cache) p text =
-        kept = cache + "/" + (part key mark text) + ".o"
+-- The IR of part p, put where its object is made of it (`how`) unless the cache has that object; none when its file could not be written.
+fn :: source placed String String (Maybe String) PartName String => Out Diag PartSource
+      source placed how dir (Some cache) p text =
+        kept = cache + "/" + (kept name how text) + ".o"
         | end facts kept != Nothing =>
           file touched kept
-          Some (ObjectKept kept)
+          plain (ObjectKept kept)
         | otherwise => ir placed dir p text (Some (cache, kept))
       source placed _ dir Nothing p text =  ir placed dir p text Nothing
 
-fn :: ir placed String PartName String (Maybe (String, String)) => Maybe PartSource
-      ir placed dir p text kept =  (said written (write file (part file dir p "ll") text)) ->
-        | 0 => Some (IrPlaced p kept)
-        | otherwise => Nothing
+fn :: ir placed String PartName String (Maybe (String, String)) => Out Diag PartSource
+      ir placed dir p text kept =
+        place = part file dir p "ll"
+        (told written place (write file place text)) ->
+          | Ok _ => plain (IrPlaced p kept)
+          | Err e => no value (tool fault "file system" (not written text e)) []
 
 -- The file of a part in the work folder: its IR (`ll`), the IR made better (`bc`), its object (`o`).
 fn :: part file String PartName String => String
@@ -179,22 +180,27 @@ fn :: ir texts String PartSource => [String]
 fn :: opt told => [String]
       opt told =  ["-O2"]
 
--- What `llc` is told: every function starts at a line of the cache.
-fn :: llc told => [String]
-      llc told =  ["-O2", "-filetype=obj", "-align-all-functions={code line bits}"]
+-- What `llc` is told: every function starts at a line of the cache; and, where a name may be anywhere, that each is reached by its whole address.
+fn :: llc told RefReach => [String]
+      llc told reach =  ["-O2", "-filetype=obj", "-align-all-functions={code line bits}"] :: (model told reach)
+
+fn :: model told RefReach => [String]
+      model told reach =  reach ->
+        | Near => []
+        | Far => ["-code-model=large"]
 
 -- The object of a part, made in the work folder by `opt` and `llc` where the cache had none, and then kept
 -- where there is a cache; none when a tool failed, which is said.
-fn :: part object Toolchain String PartSource => Out Diag String
-      part object _ _ (ObjectKept kept) =  plain kept
-      part object tc dir (IrPlaced p (Some (cache, kept))) =  (object made tc dir p) give (obj => object put away obj cache kept)
-      part object tc dir (IrPlaced p Nothing) =  object made tc dir p
+fn :: part object RefReach Toolchain String PartSource => Out Diag String
+      part object _ _ _ (ObjectKept kept) =  plain kept
+      part object reach tc dir (IrPlaced p (Some (cache, kept))) =  (object made reach tc dir p) give (obj => object put away obj cache kept)
+      part object reach tc dir (IrPlaced p Nothing) =  object made reach tc dir p
 
-fn :: object made Toolchain String PartName => Out Diag String
-      object made tc dir p =
+fn :: object made RefReach Toolchain String PartName => Out Diag String
+      object made reach tc dir p =
         bc = part file dir p "bc"
         obj = part file dir p "o"
-        (run tools [(tc_opt tc, (opt told) :: [part file dir p "ll", "-o", bc]), (tc_llc tc, (llc told) :: [bc, "-o", obj])]) give (_ => obj)
+        (run tools [(tc_opt tc, (opt told) :: [part file dir p "ll", "-o", bc]), (tc_llc tc, (llc told reach) :: [bc, "-o", obj])]) give (_ => obj)
 
 -- An object made is kept in the cache.
 fn :: object put away String String String => String

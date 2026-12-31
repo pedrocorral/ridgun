@@ -1,0 +1,42 @@
+-- @tests FR-COMP-003
+-- aspect: result, neighbours
+-- case: a `||` line whose value is a tensor of a record, or one a function gives back as it is, and the code it serves writes into that tensor, on one of its ways and through that very name; it is the same tensor at any moment, and each element is read where the code reads it
+-- source: FR-COMP-003 point 3, AC2e
+-- expect-output:
+--   7
+--   0
+--   9 9
+--   5
+type Mach = am: Tensor[Int], bm: Int
+
+fn :: given back Tensor[Int] => Tensor[Int]
+      given back t =  t
+
+fn :: put field Mach Int => ()
+      put field m v =
+        | v == 0 => ()
+        | otherwise =>
+          t_(0) = v
+
+        || am m -> t
+
+fn :: put back Tensor[Int] Int => Int
+      put back s v =
+        | v == 0 => 0
+        | otherwise =>
+          t_(1) = v
+          s_(1)
+
+        || given back s -> t
+
+fn :: main => ()
+      main =
+        cells = Tensor[Int * 2] with 0
+        put field (Mach cells 1) 7
+        echo cells_(0)
+        put field (Mach cells 1) 0
+        echo cells_(1)
+        read = put back cells 9
+        echo "{read} {cells_(1)}"
+        put field (Mach cells 2) 5
+        echo cells_(0)

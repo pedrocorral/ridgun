@@ -1,0 +1,45 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: a module that exports another declares a function of the same words as it: said with the module, `geo.tag` is that module's own, and `base.tag` the other's, in a program that imports both, in one that imports the first alone, and whatever the order of the imports
+-- source: ADR-0031 rule 1; FINDINGS E1165
+-- expect-output:
+--   geo
+--   base
+--   geo
+--   base tag of 2
+
+module :: base
+
+fn :: tag => String
+      tag =  "base"
+
+fn :: tag of Int => String
+      tag of n =  "base tag of {n}"
+
+module :: geo
+
+import base
+export base
+
+fn :: tag => String
+      tag =  "geo"
+
+module :: alone
+
+import geo
+
+fn :: said alone => String
+      said alone =  geo.tag
+
+module :: main
+
+import base
+import geo
+import alone
+
+fn :: main => ()
+      main =
+        echo geo.tag
+        echo base.tag
+        echo said alone
+        echo (geo.tag of 2)

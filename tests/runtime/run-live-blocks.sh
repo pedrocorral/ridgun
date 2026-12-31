@@ -226,4 +226,5 @@ for f in tests/run_case.sh tests/runtime/run-cases-alone.sh; do
   grep -q 'RIDGUN_LIVE=1' "$repo/$f" || bad "$f runs a case and does not ask what it leaves"
 done
 [ "$failed" -eq 0 ] && echo "what a program leaves alive at its end is told, and what the runtime keeps is let go"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

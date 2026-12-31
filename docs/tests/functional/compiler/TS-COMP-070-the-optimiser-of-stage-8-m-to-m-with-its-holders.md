@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-002, FR-COMP-036, FR-COMP-047]
 status: automated
 automated_in:
+  - tests/cases/perf/a_value_given_on_through_many_choices_is_not_made.ridgun
   - tests/runtime/run-optimise.sh
   - tests/cases/functions/a_function_given_a_function_value_gives_what_the_value_gives.ridgun
   - tests/cases/adts/a_value_made_from_the_parts_of_one_at_its_last_use_gives_the_new_value.ridgun

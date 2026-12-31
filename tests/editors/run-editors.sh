@@ -31,11 +31,12 @@ if need gjs scanner; then
     if diff -u "tests/editors/expected/$n.txt" "$t/$n.txt"; then ok "classes of $n"; else fail "classes of $n"; fi
   done
 
-  # the names of the compiler: one list in the compiler (every row `Builtin "name"` of the registry whose
-  # name is a word), copied in both scanners. Neither side has a name the other lacks, but the words of a
+  # the names of the compiler: one list in the compiler (every row of the registry whose
+  # name is a word, as `dump --stage 3b` says it: how the table is written in the source is not asked, FINDINGS E1228; the words of the operators are a list of the scanners' own), copied in both scanners. Neither side has a name the other lacks, but the words of a
   # form of the language that no row holds alone.
   forms="agent_of receive send to try_receive"
-  grep -o 'Builtin "[a-z_0-9]*"' src/main/ridgun/lib/common/builtins.ridgun | cut -d'"' -f2 | sort -u > "$t/compiler.lst"
+  printf 'fn :: main => ()\n      main =  ()\n' > "$t/none.ridgun"
+  ridgunc dump --stage 3b "$t/none.ridgun" | sed -n 's/^#[0-9]* fn [a-z_].* spelled \([a-z_0-9]*\) section .*/\1/p' | grep -vxE 'and|or|xor|not|shl|shr|rotl|rotr' | sort -u > "$t/compiler.lst"
   [ "$(wc -l < "$t/compiler.lst")" -gt 100 ] || fail "builtins: the list of the compiler was not found"
   for f in tools/editors/vscode/ridgun-scan.js tools/editors/emacs/ridgun-scan.el; do
     awk '/BUILTINS = |ridgun-scan--builtins$/ { on = 1 } on { print } on && /agent_of/ { exit }' "$f" |
@@ -107,4 +108,5 @@ if need gjs gedit; then
   if [ -z "$missing" ]; then ok "TextMate scopes"; else fail "TextMate lacks:$missing"; fi
 fi
 
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 if [ $fails = 0 ]; then echo "editors: all passed"; else echo "editors: $fails failed"; exit 1; fi

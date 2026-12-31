@@ -1,0 +1,56 @@
+-- @tests TS-COMP-031
+-- aspect: result, memory, neighbours
+-- case: a table of texts made at run time with its axes changed, where it is let go just after and where another name still reads it, and of three axes in another order; its diagonal
+--       and a row of it, which copy. Each table made holds every text, the one kept is read whole after, and nothing stays when all are let go
+-- source: 16 R28; FR-COMP-031 points 2 and 7
+-- expect-output:
+--   t0 t3 t1 t4 t2 t5
+--   t0 t3 t1 t4 t2 t5 | t0 t1 t2 t3 t4 t5
+--   t0 t4 t2 t6 t1 t5 t3 t7
+--   t0 t3 | t3 t4 t5
+--   nothing stays: True
+
+-- The numbers from a up to b, and not b.
+fn :: numbers from Int Int => [Int]
+      numbers from a b =
+        | a >= b => []
+        | otherwise => [a] :: (numbers from (a + 1) b)
+
+fn :: texts Int => [String]
+      texts n =  (numbers from 0 n) map (i => "t" + (int to str i))
+
+fn :: table Int => Tensor[String * 2 * 3]
+      table n =
+        ws = texts n
+        Tensor [[ws[0], ws[1], ws[2]], [ws[3], ws[4], ws[5]]]
+
+fn :: turned Tensor[String * 2 * 3] => Tensor[String * 3 * 2]
+      turned t =
+        u_ji = t_ij
+        u
+
+fn :: spoken [String] => String
+      spoken ws =  str join ws " "
+
+fn :: shown => ()
+      shown =
+        echo (spoken (tensor to list (turned (table 6))))
+        kept = table 6
+        other = turned kept
+        echo (spoken (tensor to list other)) "|" (spoken (tensor to list kept))
+        ws = texts 8
+        cube = Tensor [[[ws[0], ws[1]], [ws[2], ws[3]]], [[ws[4], ws[5]], [ws[6], ws[7]]]]
+        moved_kji = cube_ijk
+        echo (spoken (tensor to list moved))
+        square = Tensor [[ws[0], ws[1]], [ws[2], ws[3]]]
+        diagonal_i = square_ii
+        whole = table 6
+        row = whole_(1,)
+        echo (spoken (tensor to list diagonal)) "|" (spoken (tensor to list row))
+
+fn :: main => ()
+      main =
+        before = cmm live blocks
+        shown
+        stays = (cmm live blocks) == before
+        echo "nothing stays:" stays

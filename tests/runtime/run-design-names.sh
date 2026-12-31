@@ -88,4 +88,5 @@ if [ "$got" = '# a head|# asked: code more|E1 code a: x|E2 more a: y|' ]; then e
 got=$(printf 'breaks rule K5 at src/main/ridgun/lib/front/read/compose.ridgun:3:1: `a b`, `c` call one another\nbreaks rule K3 at /x/src/main/ridgun/lib/front/read/low.ridgun:1:1: `low` is a leaf and calls `top`, which\nbreaks rule K9 at src/main/ridgun/ridgunc/main.ridgun:9:1: `take` takes, by `value`\nbreaks rule D8 at src/main/ridgun/lib/a.ridgun:1:1: a text\n' | python3 -I "$here/lint_known.py" | cut -f1 | tr '\n' '|')
 if [ "$got" = 'K5 front/read: a b|K5 front/read: c|K3 front/read: low calls top|K9 ridgunc: take|' ]; then echo "ok    design names: the findings of the lint, each by its rule, its folder and its functions"; else echo "FAIL  design names: the findings of the lint: $got"; failed=1; fi
 names "$PWD" || { echo "FAIL  design names: the design and the code differ in the names above"; failed=1; }
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

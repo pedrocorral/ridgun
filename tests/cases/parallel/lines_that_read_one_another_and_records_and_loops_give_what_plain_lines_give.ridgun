@@ -1,0 +1,108 @@
+-- @tests FR-COMP-047
+-- aspect: result
+-- case: groups of lines whose work the compiler cannot weigh, in functions that call themselves: lines apart, a line that reads two others, a line that gives a pair, reals and texts among
+--       what they give, and lines a choice before them computed on one way. They give what the same steps give as plain lines, with processors free and with none.
+-- source: FR-COMP-003 point 3; 16 R15
+-- expect-output:
+--   40 lines, 40 plain
+--   True True True
+--   21892 21892
+--   abcdbcdabcd 11
+--   3.5 3.5
+
+fn :: turns Int => Int
+      turns n =
+        | n < 2 => n
+        | otherwise => a + b
+          || turns (n - 1) -> a
+          || turns (n - 2) -> b
+
+fn :: turns plain Int => Int
+      turns plain n =
+        | n < 2 => n
+        | otherwise =>
+          a = turns plain (n - 1)
+          b = turns plain (n - 2)
+          a + b
+
+fn :: joined Int => Int
+      joined n =
+        | n < 3 => n
+        | otherwise => c + low + high
+          || joined (n - 2) -> a
+          || joined (n - 3) -> b
+          || twice (a + b) -> c
+          || ends n -> (low, high)
+
+fn :: joined plain Int => Int
+      joined plain n =
+        | n < 3 => n
+        | otherwise =>
+          a = joined plain (n - 2)
+          b = joined plain (n - 3)
+          low, high = ends n
+          (twice (a + b)) + low + high
+
+fn :: twice Int => Int
+      twice n =
+        | n < 1 => 0
+        | otherwise => 2 + (twice (n - 1))
+
+fn :: ends Int => Int Int
+      ends n =
+        | n < 2 => (n, 1)
+        | otherwise =>
+          low, high = ends (n - 2)
+          (low + 1, high + 2)
+
+fn :: half ways Int Bool => Int
+      half ways n first =
+        | first => a + a
+        | b > 10 => a + b
+        | otherwise => b
+
+        || turns n -> a
+        || turns (n + 1) -> b
+
+fn :: half plain Int Bool => Int
+      half plain n first =
+        | first => (turns plain n) * 2
+        | (turns plain (n + 1)) > 10 => (turns plain n) + (turns plain (n + 1))
+        | otherwise => turns plain (n + 1)
+
+fn :: spelled Int => String
+      spelled n =
+        | n < 1 => "a"
+        | n == 1 => "bcd"
+        | otherwise => left + right
+          || spelled (n - 2) -> left
+          || spelled (n - 1) -> right
+
+fn :: spelled plain Int => String
+      spelled plain n =
+        | n < 1 => "a"
+        | n == 1 => "bcd"
+        | otherwise => (spelled plain (n - 2)) + (spelled plain (n - 1))
+
+fn :: halves Int => Real
+      halves n =
+        | n < 1 => 0.5
+        | otherwise => (x + y) / 2.0 + 0.5
+          || halves (n - 1) -> x
+          || halves (n - 1) -> y
+
+fn :: halves plain Int => Real
+      halves plain n =
+        | n < 1 => 0.5
+        | otherwise => ((halves plain (n - 1)) + (halves plain (n - 1))) / 2.0 + 0.5
+
+fn :: main => ()
+      main =
+        places = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+        lined = places map (n => half ways n (n % 2 == 0))
+        plain = places map (n => half plain n (n % 2 == 0))
+        echo "{(list len lined) * 2} lines, {(list len plain) * 2} plain"
+        echo "{lined == plain} {(turns 21) == (turns plain 21)} {(places map joined) == (places map (joined plain))}"
+        echo "{(turns 22) + (turns 22) - (turns 20) * 2} {(turns plain 22) + (turns plain 22) - (turns plain 20) * 2}"
+        echo "{spelled 4} {(str len (spelled plain 4))}"
+        echo "{halves 6} {halves plain 6}"

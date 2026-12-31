@@ -152,7 +152,7 @@ fn :: words shared Onwards TrieSight => KeyMap String Onward
 -- One shared word, when a symbol it leads to is not hidden.
 fn :: shared told (KeyMap String (KeyMap String ())) SharedWord TrieSight => KeyMap String (KeyMap String ())
       shared told acc (SharedWord w x syms) sight =
-        | not (list any syms (s => shows (tsg_shown sight) s)) => acc
+        | not (list any syms (s => shows sight s)) => acc
         | otherwise => (text map find acc w) ->
           | Some xs => text map put acc w (text map put xs x ())
           | Nothing => text map put acc w (text map put MapEmpty x ())
@@ -168,9 +168,9 @@ fn :: onward of (KeyMap String ()) => Onward
 fn :: program trie Templates Rows => Trie
       program trie t r =
         seen = (key map pairs (rows_sections r)) fold (acc ns => module seen acc (second of pair ns)) MapEmpty
-        seen alike t (TrieSight seen (list len (key map pairs seen)) (AllBut MapEmpty))
+        seen alike t (TrieSight seen (list len (key map pairs seen)) AllSeen)
 
-fn :: module seen (KeyMap Int ()) Section => KeyMap Int ()
+fn :: module seen (KeyMap Int Tier) Section => KeyMap Int Tier
       module seen acc sec =
         | (section_sees sec) == SeenByLibrary => acc
-        | otherwise => key map put acc (sym number (section_module sec)) ()
+        | otherwise => key map put acc (sym number (section_module sec)) TierExported

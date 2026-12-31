@@ -80,7 +80,7 @@ fn :: sections kept ObjectLed (KeyMap Int ()) => Object
 fn :: sections left out Object ObjectLed (KeyMap Int Int) => Object
       sections left out ob led left =
         gone = (key map pairs left) fold (acc nk => key map put acc (second of pair nk) ((first of pair nk) + 1)) MapEmpty
-        sections = ((with places (obj_sections ob)) filter (ks => not (key map has gone (place index ks)))) map (ks => place item ks)
+        sections = items placed (obj_sections ob) (k => not (key map has gone k))
         symbols = ((obj_symbols ob) filter (s => not (key map has gone (osym_section s)))) map (s => s with osym_section = place now gone (osym_section s))
         relocs = ((obj_relocs ob) filter (r => not (key map has gone (or_section r)))) map (r => reloc now gone r)
         names = (key map pairs (old_names led)) filter (kn => not (key map has gone (first of pair kn)))

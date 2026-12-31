@@ -1,0 +1,17 @@
+-- @tests FR-COMP-009
+-- aspect: result
+-- case: lines of `||` with no name give the tuple of their values, and a line may be options in parentheses, a function of one value:
+--   each line and each parameter of the options is a value of its own, also where the line begins with the parenthesis
+-- source: docs/compiler/design/09-composition.md, a local with no word takes the place of the mark that makes it
+-- expect-output:
+--   1 2 2 3
+
+fn :: both => (Int => Int) (Int => Int)
+      both =
+        || (| 0 => 1 | otherwise => 2)
+        || (| 0 => 2 | otherwise => 3)
+
+fn :: main => ()
+      main =
+        f, g = both
+        echo "{f 0} {f 7} {g 0} {g 7}"

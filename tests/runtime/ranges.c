@@ -32,6 +32,9 @@
    R22 two processors: a taker offers a range while the thread it took from sleeps at the end of its own: that thread is rung, and no worker is called beside it
    R23 a thread that ended the last turn there was, held there while another turn begins and the first thread waits for the turns: it lets go of a wait that is not its own of nothing,
    and the end of that other turn ends the wait
+   R24 the lines of a group in the room of its thread, two to eight, some of which read others, timed so that their thread and the others meet: every line once, after those it reads,
+      with their values
+   R25 a line that has a group of its own, three deep: every line once
    and at the end no function is held by any range. After each part the threads come to rest, and each count of threads is the number of the threads
    it names (at_rest.c): a thread left in a count fails the part that left it.
    Run: sh tests/runtime/run-ranges.sh */
@@ -40,6 +43,8 @@ typedef volatile I V;
 extern I rg_alloc(I), rg_clone(I), rg_drop(I), rg_free_word(I);
 extern I rg_range_offered(I, I, I, I), rg_part_taken(I), rg_rest_given_back(I, I), rg_range_ended(I), rg_asked_word(I);
 extern I rg_repr_part_first_offset(void), rg_repr_part_end_offset(void);
+extern I rg_room_opened(I, I, I), rg_room_put(I, I, I), rg_room_ended(I);
+extern I rg_room_mine(I, I), rg_repr_room_head(void), rg_repr_room_word_offset(void);
 extern I rg_pra_queue_made(void), rg_pra_queue_put(I, I), rg_pra_queue_taken(I);
 extern I rg_live_total(void);
 extern I rg_start(I);
@@ -93,10 +98,12 @@ static void tells(V *what, I is) { __atomic_store_n(what, is, 5); wakes(what); }
 
 /* A function value of the program: its count, its kind with how many values it holds, its code, those values. The code of a program is called by `tailcc`:
    whoever is called takes the place of its arguments off the stack, which is never less than a word. So the code of each is `program_code`, which calls
-   the function in C that lies after the values, where nothing of the runtime reads. */
+   `program_run`: that calls the function in C that lies after the values, where nothing of the runtime reads, and then lets the function value go, which
+   whoever applies one gives to its code (16 R2). */
 typedef I (*Code)(I, I, I);
 extern char program_code[];
-__asm__(".text\nprogram_code:\n  call *32(%rdi)\n  ret $8\n");
+__asm__(".text\nprogram_code:\n  call program_run\n  ret $8\n");
+__attribute__((used)) I program_run(I f, I a, I b) { I r = ((Code)WORD(f, 32))(f, a, b); rg_drop(f); return r; }
 static I function(Code code, I a, I b) {
   I *p = (I *)rg_alloc(48);
   p[0] = HELD; p[1] = FUNCTION | 2 << 8; p[2] = (I)program_code; p[3] = INT(a); p[4] = INT(b); p[5] = (I)code;
@@ -825,6 +832,80 @@ static void r23(I processors) {
   put("ok    R23 a turn that ended before the wait for the turns began does not end that wait, nor count its thread awake: 100 rounds\n");
 }
 
+/* ── R24, R25: the room of a group, as the code of a program lays it: a head, the state of each line, the value of each, the lists of the lines read ── */
+typedef struct { I n; signed char reads[8][4]; } Group;   /* the lines each reads, up to three, ended by -1 */
+static const Group shapes[] = {
+  { 2, {{-1}, {-1}} },
+  { 3, {{-1}, {-1}, {0, -1}} },
+  { 4, {{-1}, {-1}, {0, 1, -1}, {-1}} },
+  { 5, {{-1}, {0, -1}, {0, -1}, {1, 2, -1}, {-1}} },
+  { 8, {{-1}, {-1}, {-1}, {0, 1, 2, -1}, {-1}, {3, 4, -1}, {-1}, {5, 6, -1}} },
+  { 6, {{-1}, {0, -1}, {0, -1}, {1, -1}, {-1}, {-1}} },
+};
+#define SHAPES (I)(sizeof shapes / sizeof shapes[0])
+enum { HEAD = 16, ROOM = HEAD + 2 * 8 + 8 * 4 };
+static V lines_by_others;
+static I line_length(I q, I ns) { return ns ? 100 + (q * 977 + ns * 37) % 2600 : 0; }
+/* line q of a group of shape s in room c: what it gives is one more than the sum of what it reads and its number; at a depth it makes a group of its own first */
+static I grouped(I s, I ns, I deep);
+static I line_done(I *c, I s, I q, I ns, I deep) {
+  I v = q + 1;
+  for (const signed char *r = shapes[s].reads[q]; *r >= 0; r++) {
+    must(__atomic_load_n(&c[HEAD + *r], 2) == 0, "R24 a line begun before one it reads has ended: shape and line", s, q);
+    v += OF(c[HEAD + shapes[s].n + *r]);
+  }
+  __atomic_add_fetch(&c[ROOM + q], 1, 5);
+  spin(line_length(q, ns));
+  if (deep) v += grouped((s + q) % SHAPES, ns, deep - 1) & 0;
+  return v;
+}
+static I run_line(I f, I room, I q) {
+  I *c = (I *)(room - rg_repr_room_word_offset());
+  __atomic_add_fetch(&lines_by_others, 1, 5);
+  rg_room_put(room, OF(q), INT(line_done(c, PART(f, 0), OF(q), PART(f, 1) & 0xffff, PART(f, 1) >> 16)));
+  return 0;
+}
+static I grouped(I s, I ns, I deep) {
+  I c[ROOM + 8], n = shapes[s].n, at = HEAD + 2 * n, want[8], sum = 0;
+  must(rg_repr_room_head() == HEAD * 8, "R24 the head of a room", rg_repr_room_head(), HEAD * 8);
+  for (I i = 0; i < HEAD; i++) c[i] = 0x7770777077707770; /* what a frame holds before */
+  c[5] = n; c[6] = c[8] = 0;
+  for (I q = 0; q < n; q++) {
+    I m = 0, from = at;
+    c[ROOM + q] = 0;
+    for (want[q] = q + 1; shapes[s].reads[q][m] >= 0; m++) { c[++at] = shapes[s].reads[q][m]; want[q] += want[shapes[s].reads[q][m]]; }
+    c[HEAD + q] = m ? (I)&c[from] : (I)&c[6];
+    if (m) { c[from] = m; at++; }
+  }
+  I room = (I)c + rg_repr_room_word_offset(), f = function(run_line, s, ns | deep << 16);
+  I early = (s + ns) % 3 ? -1 : n - 1; /* a line whose value is there before the group is offered */
+  if (early >= 0 && shapes[s].reads[early][0] < 0) { rg_room_put(room, early, INT(early + 1)); c[ROOM + early] = 1; }
+  rg_room_opened(room, f, n);
+  for (I q = 0; q < n; q++) {
+    I v;
+    if (q == 0 || rg_room_mine(room, q) == YES) { v = INT(line_done(c, s, q, ns, deep)); rg_room_put(room, q, v); }
+    else v = c[HEAD + n + q];
+    must(OF(v) == want[q], "R24 a line gives another value: shape and line", s, q);
+    must(c[ROOM + q] == 1, "R24 a line not done once: shape and line", s, q);
+    sum += OF(v);
+  }
+  rg_room_ended(room);
+  ends(f, "R24 a function still held"); ((I *)f)[-1] = 1; rg_drop(f);
+  return sum;
+}
+static void r24(I processors) {
+  I made = 0, begun = now();
+  for (I k = 0; k < 40000; k++) for (I s = 0; s < SHAPES; s++, made++) grouped(s, k % 8 ? 0 : (k + 1) & 0xffff, 0);
+  for (I k = 0; k < 20000; k++, made++) grouped(k % SHAPES, (k + 1) & 0xffff, 0);
+  for (; processors > 1 && lines_by_others < 1000 && now() - begun < 40000000000; made++) grouped(made % SHAPES, made % 60000 + 1, 0);
+  must(processors < 2 || lines_by_others >= 1000, "R24 lines another thread did, so the two met: at least 1000", lines_by_others, processors);
+  put("ok    R24 every line of a group once, "); num(made); put(" groups: other threads did "); num(lines_by_others); put(" lines\n");
+}
+static void r25(void) {
+  for (I k = 0; k < 400; k++) grouped(k % SHAPES, k % 5 ? k + 1 : 0, 2);
+  put("ok    R25 groups in the lines of groups, three deep\n");
+}
+
 static void rested(I part) {
   if (rg_unit_rests(0)) return;
   put("FAIL  R"); num(part); put(" leaves a count of threads that is not the number of the threads it names\n"); sys(231, 1, 0, 0);
@@ -852,6 +933,8 @@ I rg_program_main(void) {
   RUN(21, r21(p))
   RUN(22, r22(p))
   RUN(23, r23(p))
+  RUN(24, r24(p))
+  RUN(25, r25())
   if (ONLY == 0) { r6(); rested(6); }
   return 0;
 }

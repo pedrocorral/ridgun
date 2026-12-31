@@ -15,7 +15,7 @@ import common.compose
 import front.meaning.symbols
 import front.meaning.declare
 import front.meaning.scope
-import front.meaning.rowsdump
+import front.meaning.template
 import front.meaning.spelling
 
 fn :: printed scopes Rows (KeyMap Int Scope) => String

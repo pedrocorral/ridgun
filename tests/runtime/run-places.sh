@@ -224,4 +224,5 @@ fn :: doubler Int => Agent Int Int
 D
 
 [ "$failed" -eq 0 ] && echo "every construct gives its result at each of the places, in $held programs"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

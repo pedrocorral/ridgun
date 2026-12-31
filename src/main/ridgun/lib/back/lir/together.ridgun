@@ -30,10 +30,7 @@ fn :: functions joined [MName] [LFn] => [LFn]
 fn :: called link LinkName => [MName]
       called link n =  n ->
         | FnLink m => [m]
-        | ClosureLink _ _ => []
-        | LoopIn _ _ => []
-        | PoolLink _ => []
-        | Unlaid _ => []
+        | ClosureLink _ _ or LoopIn _ _ or PoolLink _ or Unlaid _ => []
 
 fn :: stands inside (KeyMap Int [MName]) LFn => Bool
       stands inside named f =  list any (called link (lfn_name f)) (m => list contains (key map group named (mname key m)) m)

@@ -1,0 +1,25 @@
+-- needs-processes
+-- needs-threads
+-- @tests TS-VM-002
+-- aspect: errors, context
+-- case: `sys setresuid` and `sys setresgid` with the ids of the program give 0 while it has one thread, and -1 once it has another, since the system would change only the thread that asks
+-- source: FR-VM-002 section 3; E1192, found by reading
+-- expect-output:
+--   0 0
+--   -1 -1
+--   42
+
+-- Long enough at work for the program to ask meanwhile: its thread is there.
+fn :: doubled Int => Int
+      doubled n =
+        sys sleep ms 500
+        n * 2
+
+fn :: main => ()
+      main =
+        echo (sys setresuid (sys getuid)) (sys setresgid (sys getgid))
+        ag = agent doubled
+        reply = send 21 to ag
+        sys sleep ms 100
+        echo (sys setresuid (sys getuid)) (sys setresgid (sys getgid))
+        echo (receive from reply)

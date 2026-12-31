@@ -79,12 +79,12 @@ while [ $# -gt 0 ]; do [ "$1" != -o ] || out=$2; shift; done
 printf '#!/bin/sh\nd=%s\nk=$(($(cat $d/count) + 1)); echo $k > $d/count; cat $d/runs/$k; [ ! -f $d/ends/$k ] || exit $(cat $d/ends/$k)\n' "$SAID" > "$out"; chmod +x "$out"
 END
 chmod +x "$tree/compiler"
-# told GROUP WANTED WHAT: the group on that tree, whose lines that begin with ok or FAIL are WANTED, and whose last line counts them; and the case was run, for the group counts one that holds or none
+# told GROUP WANTED WHAT: the group on that tree, whose lines that begin with ok or FAIL are WANTED, and it marks its end (tests/checked.sh); and the case was run, for the group counts one that holds or none
 told() {
-  echo 0 > "$tree/count"; case $1 in cases-alone) set -- "$1" "$2" "$3" tests/cases/said/one.ridgun ;; *) set -- "$1" "$2" "$3" said ;; esac
-  (cd "$tree" && TARGETS=x86_64-elf SAID=$tree RIDGUNC=$tree/compiler LOGS=$tree/logs RIDGUN_JOBS=1 sh "tests/runtime/run-$1.sh" "$4") > "$tmp/said" 2>&1; rc=$?
-  got=$(grep -E '^(ok|FAIL)' "$tmp/said"); fails=$(printf '%s\n' "$2" | grep -c '^FAIL'); lines=$(printf '%s\n' "$2" | grep -c .)
-  if [ "$got" = "$2" ] && [ "$rc" -eq "$fails" ] && [ "$(tail -n 1 "$tmp/said")" = "ended: $lines lines, $fails fail" ] && grep -qE "^$((1 - fails)) (of 1 runs of a case|cases hold as a dependency)" "$tmp/said"; then ok "$1: $3"; else bad "$1: $3: status $rc, $(cat "$tmp/said")"; fi
+  echo 0 > "$tree/count"; rm -f "$tmp/ended"; case $1 in cases-alone) set -- "$1" "$2" "$3" tests/cases/said/one.ridgun ;; *) set -- "$1" "$2" "$3" said ;; esac
+  (cd "$tree" && TARGETS=x86_64-elf SAID=$tree RIDGUNC=$tree/compiler LOGS=$tree/logs RIDGUN_JOBS=1 RIDGUN_ENDED=$tmp/ended sh "tests/runtime/run-$1.sh" "$4") > "$tmp/said" 2>&1; rc=$?
+  got=$(grep -E '^(ok|FAIL)' "$tmp/said"); fails=$(printf '%s\n' "$2" | grep -c '^FAIL')
+  if [ "$got" = "$2" ] && [ "$rc" -eq "$fails" ] && [ "$(cat "$tmp/ended")" = "run-$1.sh" ] && grep -qE "^$((1 - fails)) (of 1 runs of a case|cases hold as a dependency)" "$tmp/said"; then ok "$1: $3"; else bad "$1: $3: status $rc, $(cat "$tmp/said")"; fi
 }
 # runs TEXT...: what the program prints at each run
 runs() { rm -rf "$tree/runs" "$tree/ends"; mkdir "$tree/runs" "$tree/ends"; k=0; for text in "$@"; do k=$((k + 1)); printf "$text" > "$tree/runs/$k"; done; }
@@ -103,4 +103,5 @@ for group in cases-alone cases-as-dependency; do
   runs "$wrong" "$slow"; told $group "${fail}prints another text in most of three runs: $other: $over" "a result that was wrong in the first run is said beside the time of the second"
   runs "$slow" "$good" "$good"; told $group "${held}and one run of three prints another text: $over" "one that holds in two runs of three says the other"
 done
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

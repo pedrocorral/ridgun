@@ -7,6 +7,8 @@
 
 module :: id
 
+import common.extremes
+
 -- A file read, in the order it was first reached.
 type File = File Int
 
@@ -19,8 +21,9 @@ type Local = Local Int
 -- An unknown type, known by its place: the type of node n (`At n 0`) or of pattern k of node n
 -- (`At n k`); unknown j of such a place, one it asked for (`Within n k j`: a variable of a
 -- signature it instantiated, the element of a list); the type of a local; or what a variable of the
--- function's own signature stands for when a type written alone made it (`OfAlone`, ASSUMPTIONS A128).
-type Meta = At Int Int | Within Int Int Int | OfLocal Local | OfAlone Int
+-- function's own signature stands for when a type written alone made it (`OfAlone`, ASSUMPTIONS A128),
+-- or a variable of the function while a call asks whether some type of it would do (`OfVariable`).
+type Meta = At Int Int | Within Int Int Int | OfLocal Local | OfAlone Int | OfVariable Int
 
 -- The files are numbered in the order they are first reached, and two of the numbers are known before any is read: the file the compiler
 -- brings with it, the prelude, and the one after it, the entry of a program or a text read with no other beside it.
@@ -30,6 +33,10 @@ fn :: compiler file => File
 -- The file the program starts from, or a text read alone: the second root of the graph.
 fn :: entry file => File
       entry file =  File 1
+
+-- The number after those of some files, which is of none of them.
+fn :: file after [File] => File
+      file after fs =  File (fs fold (n f => greater of n ((file number f) + 1)) 0)
 
 fn :: file number File => Int
       file number (File n) =  n

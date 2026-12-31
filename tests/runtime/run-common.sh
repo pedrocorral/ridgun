@@ -46,4 +46,5 @@ else
 fi
 
 [ "$failed" -eq 0 ] && echo "ok    the common types hold"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

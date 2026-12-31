@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-008]
 status: automated
 automated_in:
+  - tests/cases/names/a_pipe_gives_its_value_to_the_function_a_local_begins.ridgun
   - tests/cases/names/a_line_names_its_value_by_the_first_word_of_a_function_in_every_form.ridgun
   - tests/cases/names/a_word_with_an_operand_beside_it_takes_the_value_of_a_pipe.ridgun
   - tests/cases/adts/function_type_in_a_type_gives_a_pair.ridgun

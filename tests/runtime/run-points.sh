@@ -22,6 +22,7 @@
 #   point 9: two functions of 12 parameters and 40 locals that call each other last, read a field of a record and give it to a small function;
 #   point 14: a step on two tensors with the counter first and the stop as a guard, with it last and the stop as a clause, and in place;
 #   point 16: an element, a row, a column, every element of a table and of three dimensions written in a function, seen by a second name.
+#   point 17: values some ways of a choice compute and a later choice asks for, beside each way written out: at most its 5 in 100 more (AC-15 and AC-16 are cases of perf);
 # Point 15 is run-processors.sh; points 8 and 10 to 13 are of the compiler and of every program (TS-COMP-047 names their groups).
 # Run from the repository root:  sh tests/runtime/run-points.sh [form...]    RIDGUNC=/path/to/ridgunc
 # `--program FILE TABLE` writes the program and the table of its forms, and runs nothing (tests/peaks.sh).
@@ -282,6 +283,29 @@ fn :: held again [Int] Int [[Int]] => Int
         | n == 0 => list len all
         | otherwise => held again xs (n - 1) (all :: [xs])
 
+-- Values that some ways of a choice compute and that a second choice asks for, and the four ways written out.
+fn :: lines after Int Int => Int
+      lines after n acc =
+        first =
+          | n % 3 == 0 => twice
+          | otherwise => 5
+        | n <= 0 => acc
+        | n % 2 == 0 => lines after (n - 1) ((first + twice) % 1000003)
+        | otherwise => lines after (n - 1) ((first + mixed) % 1000003)
+
+        || acc * 2 + n -> twice
+        || acc xor n -> mixed
+
+fn :: ways apart Int Int => Int
+      ways apart n acc =
+        | n <= 0 => acc
+        | n % 3 == 0 =>
+          twice = acc * 2 + n
+          | n % 2 == 0 => ways apart (n - 1) ((twice + twice) % 1000003)
+          | otherwise => ways apart (n - 1) ((twice + (acc xor n)) % 1000003)
+        | n % 2 == 0 => ways apart (n - 1) ((5 + acc * 2 + n) % 1000003)
+        | otherwise => ways apart (n - 1) ((5 + (acc xor n)) % 1000003)
+
 fn :: small bag => Bag
       small bag =  Bag 1 (2, 3) (Inner 4 5)
 
@@ -323,6 +347,8 @@ called turning; called alone; cat <<'END'
         | "step_there" => step there (words of 3) (words of 5) n
         | "elements_seen" => elements seen n
         | "tables_seen" => tables seen n
+        | "lines_after" => lines after n 1
+        | "ways_apart" => ways apart n 1
         | "wide" => wide (small bag) n 0 1 1 1 1 1 1 1 1 1
         | "lines_seen" => lines seen n
         | "held_again" => held again [n, 2, 3] n []
@@ -360,6 +386,7 @@ cat > "$tmp/table" <<'END'
 16 elements_seen - 0 blocks
 16 tables_seen - 0 blocks
 16 lines_seen - 0 blocks
+17 lines_after ways_apart 105 both
 END
 if [ "${1:-}" = --program ]; then cp "$tmp/points.ridgun" "$2" && cp "$tmp/table" "$3"; exit; fi
 
@@ -436,4 +463,5 @@ for target in $back_ends; do
   done < "$tmp/table"
 done
 [ "$failed" -eq 0 ] && echo "ok    each point holds at sizes that double, on both back ends"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

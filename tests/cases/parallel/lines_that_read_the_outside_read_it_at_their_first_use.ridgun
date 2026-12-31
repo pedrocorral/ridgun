@@ -1,0 +1,79 @@
+-- @tests TS-COMP-003
+-- aspect: result, context
+-- case: a `||` line that reads the clock reads it when its value is first used: after 30 ms of sleep before that use, and once for two uses; of two such lines the one used last reads it last, also when written first; one in an expression that waits inside, on every way through it, reads after that wait; and one whose alternative is not taken does not make the program wait; and a line that calls a function it is given reads the clock at its first use where the function given reads it
+-- source: FR-COMP-003 point 3, the owner on 2026-12-30: a line that reads the outside reads it at its first use
+-- expect-output:
+--   after the sleep: True
+--   once: True
+--   in the order of use: True
+--   inside an expression: True
+--   not waited for: True
+--   by a function given: True
+
+fn :: slept Int => Int
+      slept n =
+        sys sleep ms n -> ()
+        n
+
+fn :: clocked Int => Int
+      clocked n =
+        sys sleep ms n -> ()
+        sys time ms
+
+fn :: used late Int => Bool Bool
+      used late n =
+        from = sys time ms
+        w = slept n
+        t = now - from
+        z = slept 20
+        (t >= w, now - from == t and z == 20)
+
+        || sys time ms -> now
+
+fn :: in order => Bool
+      in order =
+        first = b + 0
+        last = a + 0
+        last >= first + 20
+
+        || clocked 20 -> a
+        || sys time ms -> b
+
+fn :: inside Int => Bool
+      inside n =
+        from = sys time ms
+        passed = 0 + (n ->
+          | 0 => now - from
+          | otherwise =>
+            w = slept n
+            now - from - w)
+        passed >= 0
+
+        || sys time ms -> now
+
+fn :: taken Bool => Int
+      taken deep =
+        | deep => a
+        | otherwise => 0
+
+        || slept 2000 -> a
+
+fn :: used through (Int => Int) => Bool
+      used through f =
+        from = sys time ms
+        w = slept 30
+        now - from >= w
+
+        || f 0 -> now
+
+fn :: main => ()
+      main =
+        waited, kept = used late 30
+        echo "after the sleep:" waited
+        echo "once:" kept
+        echo "in the order of use:" (in order)
+        echo "inside an expression:" (inside 30)
+        from = sys time ms
+        got = taken False
+        echo "not waited for:" (got == 0 and (sys time ms) - from < 1000)
+        echo "by a function given:" (used through (n => clocked n))

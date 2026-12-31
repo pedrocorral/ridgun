@@ -12,6 +12,7 @@
 import common.id
 import common.map
 import common.span
+import common.names
 import common.diag
 import common.compose
 import common.builtins
@@ -48,7 +49,7 @@ fn :: spot Int Int => Span
       spot i j =  Span (span_file nowhere) i j
 
 fn :: word Int String => SExpr
-      word i w =  SExpr (spot i (i + (str len w))) (SWord w)
+      word i w =  SExpr (spot i (i + (str len w))) (SWord w (word cut w))
 
 fn :: number Int Int => SExpr
       number i v =  SExpr (spot i (i + 1)) (SLit (LInt v))
@@ -60,7 +61,7 @@ fn :: row [SExpr] => SExpr
       row es =  SExpr (spot 0 9) (SRow es)
 
 fn :: subscript Int => SExpr
-      subscript i =  SExpr (spot i (i + 4)) (SSub (word i "t") (SubLetters ["i", "j"]))
+      subscript i =  word i "t_ij"
 
 fn :: element Int => SExpr
       element i =  SExpr (spot i (i + 4)) (SIndex (word i "t") [number (i + 2) 0])
@@ -104,11 +105,11 @@ fn :: lefts read => Int
         x2 = check ((places of (parenthesized left pair)) == [4] and (parenthesized left bare) == [] and (parenthesized left (word 0 "a")) == []) "parenthesized left"
         x3 = check (place written (element 0) and not (place written (subscript 0)) and not (place written (word 0 "t"))) "place written"
         x4 = check ((index written (element 0)) == (Some (element 0)) and (index written (subscript 0)) == Nothing) "index written"
-        x5 = check ((sub written "t" (word 0 "t")) == (word 0 "t") and (sub written "t_ij" (word 0 "t_ij")) != (word 0 "t_ij")) "sub written"
+        x5 = check ((sub spelling (subscript 0)) == "t_ij" and (sub tensor word (subscript 0)) == (Some "t") and (sub spelling (element 0)) == "t_( )" and (sub tensor word (element 0)) == (Some "t")) "sub spelling, sub tensor word"
         form = (p => assign form p (some locals))
         changing = row [word 0 "mut", word 4 "c"]
-        x6 = check ((form (word 0 "c")) == (ToWord "c") and (form changing) == (NewMutable "c" (spot 4 5)) and (form (word 0 "a.f")) == (FieldWrite "a" "f" (spot 0 3)) and (form (word 0 "z.f")) == Fresh and (form (element 0)) == (ElementWrite (element 0)) and (form (row [word 0 "mut", element 4])) == (MutableSubscript (element 4)) and (form bare) == Fresh) "assign form"
-        x7 = check ((left spelled (subscript 0)) == (SExpr (spot 0 4) (SWord "t_ij")) and (left spelled (row [word 0 "mut", subscript 4])) == (row [word 0 "mut", SExpr (spot 4 8) (SWord "t_ij")]) and (left spelled (word 0 "a")) == (word 0 "a")) "left spelled"
+        x6 = check ((form (word 0 "c")) == (ToWord "c") and (form changing) == (NewMutable "c" (word 4 "c")) and (form (word 0 "a.f")) == (FieldWrite "a" "f" (spot 0 3)) and (form (word 0 "z.f")) == Fresh and (form (element 0)) == (ElementWrite (element 0)) and (form (row [word 0 "mut", element 4])) == (MutableSubscript (element 4)) and (form bare) == Fresh) "assign form"
+        x7 = check ((form (subscript 0)) == (ToWord "t_ij") and (form (row [word 0 "mut", subscript 4])) == (NewMutable "t_ij" (subscript 4)) and (form (row [word 0 "a_i"])) == (ToWord "a_i")) "assign form: a word with letters is a word"
         x8 = check (reads nothing bare (some locals) and reads nothing changing (some locals) and not (reads nothing (word 0 "c") (some locals)) and not (reads nothing (element 0) (some locals)) and not (reads nothing (SExpr (spot 0 8) (STuple [element 0, element 4])) (some locals))) "reads nothing"
         x9 = check ((places of [unread binding (spot 4 5), rebound "a" (spot 4 5), mutable written (element 4)]) == [4, 4, 4] and (diag_text (rebound "a" nowhere)) != (diag_text (rebound "b" nowhere)) and (diag_text (mutable written (element 0))) != (diag_text (mutable written (subscript 0)))) "unread binding, rebound, mutable written"
         x10 = check (silent of (mutable checked "c" nowhere) and (value (mutable checked "c" nowhere)) and (places said (mutable checked "or" (spot 4 5))) == [4] and not (value (mutable checked "or" nowhere))) "mutable checked"
@@ -125,9 +126,9 @@ fn :: values given => Int
         x3 = check ((nx_is (value there at True ax (value of 2) (value of 5))) == (NDone (fresh node at (NWrite (local at 1) [] (value of 2)))) and (value there at False ax (value of 2) (value of 5)) == (value of 5)) "value there"
         meant = (k => Meaning (value of (number of k)) [])
         x4 = check ((node by types at (Sure (GivesName False)) meant) == (value of 0) and (nx_is (node by types at (either way) meant)) == (NByType HoldsTensor [Local 1] (Meaning (value of 2) []) (Meaning (value of 0) []))) "node by types"
-        plainly = let given (word 3 "c") 7 (Sure (GivesName False)) (value of 1) (value of 2)
-        setting = let given (word 3 "a") 7 (Sure (GivesValue (Local 1))) (value of 1) (value of 2)
-        x5 = check ((nx_is plainly) == (NLet (NPat at (PBind (Local 7))) (value of 1) (value of 2)) and (list len (bound in setting)) == 2 and (bound in setting) != (bound in plainly)) "let given"
+        plainly = let given (word 3 "c") 7 (ByEquals (spot 5 6)) (Sure (GivesName False)) InPlace (value of 1) (value of 2)
+        setting = let given (word 3 "a") 7 (ByEquals (spot 5 6)) (Sure (GivesValue (Local 1))) InPlace (value of 1) (value of 2)
+        x5 = check ((nx_is plainly) == (NLet (NPat at (PBind (Local 7))) (value of 1) (value of 2)) and (list len (bound in setting)) == 2 and ((bound in setting) map (p => np_is p)) == [PBind (Local (place key (spot 5 6))), PBind (Local 7)]) "let given"
         note = (k => word said (word 3 "a") "a" at [] k)
         x6 = check ((said by types at (Sure (GivesName False)) note (value of 2)) == (value of 2) and (said by types at (either way) (_ => Nothing) (value of 2)) == (value of 2) and (after in (said by types at (either way) note (value of 2))) == (Some (value of 2))) "said by types"
         told = (ss k => places of ((maybe list (word said (word 3 "a") "a" (spot 4 5) ss k)) fold (acc m => acc :: (mg_said m)) []))
@@ -165,14 +166,15 @@ fn :: rows read => Int
         both = patterns and condition (row [number 0 1, word 2 (pattern word), number 4 2, word 5 (condition word), word 7 "c"])
         lone = patterns and condition (number 0 1)
         x4 = check ((list len (first of pair both)) == 2 and ((maybe list (second of pair both)) map (c => sx_is c)) == [SRow [word 7 "c"]] and (first of pair lone) == [number 0 1] and (second of pair lone) == Nothing) "patterns and condition"
-        laid = SExpr nowhere (SPar [word 0 "p", word 2 "q"])
-        x5 = check ((par written laid) == (Some [word 0 "p", word 2 "q"]) and (par written (row [laid])) == (Some [word 0 "p", word 2 "q"]) and (par written (word 0 "p")) == Nothing) "par written"
+        two = [SParLine nowhere (word 0 "p"), SParLine nowhere (word 2 "q")]
+        laid = SExpr nowhere (SPar two)
+        x5 = check ((par written laid) == (Some two) and (par written (row [laid])) == (Some two) and (par written (word 0 "p")) == Nothing) "par written"
         x6 = check ((row items (row [word 0 "a"])) == (Some [word 0 "a"]) and (row items (word 0 "a")) == Nothing) "row items"
         x7 = check ((row parts (row [word 0 "a", word 2 "b"])) == [word 0 "a", word 2 "b"] and (row parts (word 0 "a")) == [word 0 "a"]) "row parts"
         below = SExpr nowhere (SBlock [row [word 4 "g", word 6 "x"]])
         x8 = check ((line whole [word 0 "f", mark 2 1, below]) == [word 0 "f", mark 2 1, word 4 "g", word 6 "x"] and (line whole [word 0 "f", word 2 "x"]) == [word 0 "f", word 2 "x"] and (line whole [word 0 "f", SExpr nowhere (SBlock [row [word 4 "g"], row [word 8 "h"]])]) == [word 0 "f", SExpr nowhere (SBlock [row [word 4 "g"], row [word 8 "h"]])]) "line whole"
         x9 = check ((word item (word 0 "a") (some locals)) == (Some (Bare "a" True)) and (word item (word 0 "z") (some locals)) == (Some (Bare "z" False)) and (word item (word 0 "g.z") (some locals)) == Nothing and (word item (number 0 1) (some locals)) == Nothing) "word item"
-        x10 = check ((pattern item (SExpr nowhere (SName "Some"))) == (Bare "Some" False) and (pattern item (word 0 "x")) == Value) "pattern item"
+        x10 = check ((pattern item (SExpr nowhere (SName "Some" OneWord))) == (Bare "Some" False) and (pattern item (word 0 "x")) == Value) "pattern item"
         at = spot 4 5
         x11 = check ((value (text pattern at [SPiece "a", SPiece "b"])) == (NPat at (PLit (LitText "ab"))) and (places said (text pattern at [SPiece "a", SCode (word 0 "x")])) == [4]) "text pattern"
         x12 = check ((list pattern at [binds 1, binds 2]) == (NPat at (PCons (binds 1) (NPat at (PCons (binds 2) (NPat at PEmpty)))))) "list pattern"

@@ -7,23 +7,12 @@
 -- @implements FR-TOOL-008
 -- ============================================================
 
-import common.compose
 import commands
 import project
 import prompt
 
--- The words after the name of the program, and after its source when `ridgunc run` started it from there.
-fn :: typed words [String] => [String]
-      typed words args =  (list drop args 1) ->
-        | ("run":script:rest) and is own source script => rest
-        | (script:rest) and is own source script => rest
-        | typed => typed
-
-fn :: is own source String => Bool
-      is own source script =  list any ["stable.ridgun", "stable/main.ridgun", "stable.rg", "stable/main.rg"] (s => str contains script s)
-
 fn :: main => ()
-      main =  (typed words (cli args)) ->
+      main =  (list drop (cli args) 1) ->
         | [] => open prompt (found project)
         | words => ends as (run typed (found project) words)
 

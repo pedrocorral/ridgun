@@ -94,7 +94,6 @@ for t in $targets; do echo "$t: $(grep -c "^ok $t " "$list.out") hold, $(grep -c
 runs=$(wc -l < "$list"); held=$(grep -c '^ok ' "$list.out"); fails=$(grep -c '^FAIL' "$list.out")
 [ $((held + fails)) -eq "$runs" ] || echo "FAIL  $((runs - held - fails)) of $runs runs did not reach their end"
 echo "$held of $runs runs of a case as a program hold, $fails fail${nowasm:+, wasm32 not run}"
-# that every run came to its end is what the last line says (tests/checked.sh)
-[ $((held + fails)) -ne "$runs" ] || echo "ended: $(grep -cE "$said" "$list.out") lines, $fails fail"
+[ $((held + fails)) -ne "$runs" ] || echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 [ "$held" -eq "$runs" ] || exit 1
 [ -z "${nowasm:-}" ] || exit 77

@@ -1,0 +1,21 @@
+-- needs-processes
+-- @tests TS-VM-002
+-- aspect: result, neighbours
+-- case: a name with no '/' is looked for in the folders of PATH, one of which is empty: it is the folder the program works in, and not the root
+-- source: FR-VM-002 section 2; E1192, found by reading: the name was looked for as "/name"
+-- expect-output:
+--   7
+--   127
+
+fn :: main => ()
+      main =
+        write file "rg_here_tool" "#!/bin/sh\nexit 7\n" -> was written
+        sys chmod "rg_here_tool" 493 -> ()
+        sys setenv "PATH" "/nonexistent-rg::/bin" -> ()
+        echo (sys exec "rg_here_tool" [] [])
+        remove file "rg_here_tool" -> ()
+        echo (sys exec "rg_here_tool" [] [])
+
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _) =  ()
+      was written (Err e) =  echo "'{path e}' was not written: {reason e} ({errno e})"

@@ -43,7 +43,9 @@ base=${XDG_CACHE_HOME:-$HOME/.cache}/ridgun-tests
 mkdir -p "$base" || exit 1
 tmp=$(mktemp -d "$base/stable.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT
-# `stable` starts the `ridgunc` of the PATH
+# `stable` starts the `ridgunc` of the PATH: the one this group was given is copied there, and RIDGUNC, which goes before the PATH, is
+# taken away, so that a check says which it means
+unset RIDGUNC
 mkdir -p "$tmp/bin"
 cp "$ridgunc" "$tmp/bin/ridgunc"
 cp "$stable" "$tmp/bin/stable"
@@ -87,6 +89,18 @@ chmod +x "$tmp/slow/ridgunc"; : > "$tmp/slow/once"; echo "-- another" >> src/mai
 RIDGUNC="$tmp/slow/ridgunc" PATH="$tmp/slow:$PATH" timeout 300 stable build > slow.txt 2>&1
 timeout 300 stable run 2>&1 | plain > run3.txt
 if [ ! -f "$tmp/slow/once" ] && grep -q "Building native executable" run3.txt; then ok "a source written while a build runs is built by the next run"; else bad "a source written while a build ran was taken for built"; cat slow.txt run3.txt; fi
+
+# context (E1186): the compiler is found on the PATH, and one put in its place builds again: `stable` alone in its folder, so that none is beside it
+mkdir -p "$tmp/alone" "$tmp/onpath"; cp "$stable" "$tmp/alone/stable"
+printf '#!/bin/sh\nexec "%s/bin/ridgunc" "$@"\n' "$tmp" > "$tmp/onpath/ridgunc"; chmod +x "$tmp/onpath/ridgunc"
+by_path() { PATH="$tmp/onpath:$PATH" timeout 300 "$tmp/alone/stable" run 2>&1 | plain > "$1"; }
+by_path path1.txt; by_path path2.txt; echo "# another" >> "$tmp/onpath/ridgunc"; by_path path3.txt
+if grep -q "Hello from demo" path2.txt && ! grep -q "Building native" path2.txt && grep -q "Building native" path3.txt; then ok "another compiler put on the PATH builds again"; else bad "a program built by another compiler of the PATH was taken for current, or built with no change"; cat path1.txt path2.txt path3.txt; fi
+
+# boundaries (E1185): a project made in a folder given with others above it is named as its own folder; a path that names nothing is refused
+(cd "$tmp" && timeout 120 stable new up/there > deepnew.txt 2>&1; cd up/there 2>/dev/null && timeout 300 stable run 2>&1 | plain) > there.txt
+(cd "$tmp" && timeout 60 stable new up/..) > nameless.txt 2>&1; rc=$?
+if grep -q "Hello from there" there.txt && [ -f "$tmp/up/there/src/main/ridgun/there/main.ridgun" ] && [ "$rc" -eq 1 ] && grep -q "Usage: stable new" nameless.txt; then ok "a new project is named as its folder"; else bad "a new project in a folder below others: status $rc"; cat there.txt nameless.txt; fi
 
 # errors: a source two folders down with a type error is seen by `stable check`
 mkdir -p src/main/ridgun/a
@@ -255,6 +269,15 @@ if grep -q '^fn :: dependencies => \[String\]$' build.ridgun && grep -q '^      
 else
   bad "stable add did not write a dependencies declaration that can be read"; cat add2.txt; cat build.ridgun; cat deps.txt
 fi
+# speed (E1184, FR-TOOL-007 point 3): a command asks the compiler once for the values of each file, however many packages there are
+mkdir -p "$tmp/asked"; echo "-- a library" > "$tmp/widget.ridgunlib"
+printf '#!/bin/sh\necho "$1 $2" >> "%s/asked/log"\nexec "%s/bin/ridgunc" "$@"\n' "$tmp" "$tmp" > "$tmp/asked/ridgunc"; chmod +x "$tmp/asked/ridgunc"
+cp omni.lock "$tmp/lock.before"; cp build.ridgun "$tmp/one.before"
+printf 'fn :: locked packages => [String]\n      locked packages =  ["gadget|p|gadget|1.0.0|d|%s", "widget|p|widget|1.0.0|d|%s"]\n' "$tmp/gadget.ridgunlib" "$tmp/widget.ridgunlib" > omni.lock
+RIDGUNC="$tmp/asked/ridgunc" timeout 120 stable add widget > asked1.txt 2>&1; mv "$tmp/asked/log" "$tmp/asked/add"
+RIDGUNC="$tmp/asked/ridgunc" timeout 120 stable deps 2>&1 | plain > asked2.txt; mv "$tmp/asked/log" "$tmp/asked/deps"
+if grep -q "gadget -> " asked2.txt && grep -q "widget -> " asked2.txt && [ -z "$(sort "$tmp/asked/add" | uniq -d)$(sort "$tmp/asked/deps" | uniq -d)" ] && [ "$(wc -l < "$tmp/asked/deps")" -eq 2 ]; then ok "a command asks once for the values of each file"; else bad "a command asked more than once for the values of a file"; cat asked1.txt asked2.txt "$tmp/asked/add" "$tmp/asked/deps"; fi
+mv "$tmp/lock.before" omni.lock; mv "$tmp/one.before" build.ridgun
 # neighbours: a package added again is not written twice (`list contains`, 1.1.32: the alias
 # `list str contains` left libs); result: a task of two words takes the words typed after its name
 # (`list drop`, the same change)
@@ -416,7 +439,7 @@ if cmp -s fmt.ridgun fmt.want && cmp -s fmt2.ridgun fmt.want && [ "$rc1" -eq 0 ]
 
 # result: pairs of parentheses that change nothing go (FR-TOOL-001 AC6): the file still passes the strict check, the program built
 # from it is byte for byte the one built before, and a second run changes nothing. The pairs that group what the order of the
-# operators does not, or an operand of a call, stay, and those in the types of a signature or of a `type` line are not touched; a file
+# operators does not, or an operand of a call, stay; two that open a line together both go, and the line keeps its column (FINDINGS E1210); those in the types of a signature or of a `type` line are not touched; a file
 # with a name that does not resolve keeps every pair.
 mkdir "$tmp/pairs"; cd "$tmp/pairs" || exit 1
 cat > pairs.ridgun <<'EOF'
@@ -427,6 +450,13 @@ type Box = Box (Int)
 
 fn :: far (Int) => Bool
       far n =  (n > 10) and (not (n == 20))
+
+fn :: met [Int] Int => Bool
+      met ns k =
+        m = k + 1
+        ((ns map (n => (n + k))) filter (n => n == m)) ->
+          | (_:_) => True
+          | [] => False
 
 fn :: main => ()
       main =
@@ -441,6 +471,13 @@ type Box = Box (Int)
 
 fn :: far (Int) => Bool
       far n     =  n > 10 and not n == 20
+
+fn :: met [Int] Int => Bool
+      met ns    k   =
+        m = k + 1
+        ns map (n => n + k) filter (n => n == m) ->
+          | _:_ => True
+          | [] => False
 
 fn :: main => ()
       main =
@@ -554,4 +591,5 @@ if timeout 120 ridgunc build main.ridgun -o written --quiet > built.txt 2>&1 && 
 
 cd /
 [ "$failed" -eq 0 ] && echo "the build tool holds"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

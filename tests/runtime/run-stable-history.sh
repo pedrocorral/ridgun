@@ -145,4 +145,5 @@ if [ "$(wc -l < tty_in_task.txt 2>/dev/null)" = 2 ] && [ "$(sort -u tty_in_task.
 cd .. || exit 1
 
 if [ $failed = 0 ]; then echo "history: all passed"; else echo "history: FAILED"; fi
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

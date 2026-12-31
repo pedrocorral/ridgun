@@ -42,14 +42,16 @@ type RangeShape =
 fn :: range shape MFn => Maybe RangeShape
       range shape f =  (lines before (mfn_body f) []) ->
         | (before, Switch t cases other) => (before filter (l => (Var (line_place l)) == t), truth arms cases other) ->
-          | ((l:_), Some arms) and list every before (b => works out b) => (line_rhs l, arm staying (mfn_name f) arms) ->
-            | (Prim (RowOp k _) ((Var c):end:[]), Some ((on, go), leave)) and goes under (row scalar k) on and counter param f c and moves by one f c =>
-              seen = round viewed f c
-              (region counted seen before end, same atom seen end) ->
-                | (Some rs, _) => Some (RangeShape c end (Some rs) before leave go t (not on))
-                | (Nothing, True) => Some (RangeShape c end Nothing before leave go t (not on))
-                | (Nothing, False) => Nothing
-            | otherwise => Nothing
+          | ((l:_), Some arms) and list every before (b => works out b) => (arm staying (mfn_name f) arms) ->
+            | Some ((on, go), leave) => (goes on by l on (x => is counter f x)) ->
+              | Some (GoesOn (Var c) OrderLt end) =>
+                seen = round viewed f c
+                (region counted seen before end, same atom seen end) ->
+                  | (Some rs, _) => Some (RangeShape c end (Some rs) before leave go t (not on))
+                  | (Nothing, True) => Some (RangeShape c end Nothing before leave go t (not on))
+                  | (Nothing, False) => Nothing
+              | otherwise => Nothing
+            | Nothing => Nothing
           | otherwise => Nothing
         | otherwise => Nothing
 
@@ -80,11 +82,11 @@ fn :: places asked MRhs => [MPlace]
 fn :: rows as many RegionSeen MAtom => Bool
       rows as many rs a =  (maybe list (rows of form (rs_ways rs) (rs_parts rs))) -> list any _ (said => (rsd_count said) == a)
 
--- Whether a comparison of this truth says that the first number is under the second.
-fn :: goes under (Maybe ScalarOp) Bool => Bool
-      goes under (Some (SOrder OrderGe)) False =  True
-      goes under (Some (SOrder OrderLt)) True =  True
-      goes under _ _ =  False
+-- Whether an atom is the counter of a round: a parameter that is a whole number, which each call the round makes of itself gives plus one.
+fn :: is counter MFn MAtom => Bool
+      is counter f x =  x ->
+        | Var c => counter param f c and moves by one f c
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => False
 
 -- Whether each call the round makes of itself is last and gives the counter plus one, and every other parameter as it was.
 fn :: moves by one MFn MPlace => Bool
@@ -95,7 +97,7 @@ fn :: moves by one MFn MPlace => Bool
 fn :: param by one (KeyMap MPlace MRhs) MPlace ((MPlace, MType), MAtom) => Bool
       param by one made c ((q, _), x) =
         | q != c => x == Var q
-        | otherwise => list any (maybe list (rhs held made x)) (r => (number beside r) == Some (c, 1))
+        | otherwise => maybe holds (rhs held made x) (r => (number beside r) == Some (c, 1))
 
 fn :: rhs held (KeyMap MPlace MRhs) MAtom => Maybe MRhs
       rhs held made x =  x ->

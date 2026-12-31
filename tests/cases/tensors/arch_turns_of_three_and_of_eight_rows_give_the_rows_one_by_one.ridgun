@@ -1,0 +1,64 @@
+-- @tests TS-COMP-034
+-- aspect: result, targets, neighbours
+-- case: a variant takes any number of groups at once: with variants `by 3` and `by 8` a loop over 0, 2, 3, 8, 11 and 29 rows writes what the same loop over the portable definition alone writes, the rows after the last one it was asked for left as they were
+-- source: FR-COMP-034 point 6; FR-COMP-047 point 9 (a variant took 1, 2 or 4)
+-- expect-output:
+--   0 True
+--   2 True
+--   3 True
+--   8 True
+--   11 True
+--   29 True
+--   4 1 9 8
+
+arch :: mixed Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
+        mixed a k             =  (a_i + k_i) xor 5
+        mixed a k on x64 by 8 =  (k_i + a_i) xor 5
+        mixed a k on x64 by 3 =  5 xor (a_i + k_i)
+        mixed a k on x64      =  5 xor (k_i + a_i)
+
+arch :: alone Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
+        alone a k =  (a_i + k_i) xor 5
+
+fn :: rows mixed Tensor[U32 * n * 4] Tensor[U32 * n * 4] Tensor[U32 * 4] Int Int => Tensor[U32 * n * 4]
+      rows mixed out t k at left =
+        | left <= 0 => out
+        | otherwise =>
+          out_(at,) = mixed t_(at,) k
+          rows mixed out t k (at + 1) (left - 1)
+
+fn :: rows alone Tensor[U32 * n * 4] Tensor[U32 * n * 4] Tensor[U32 * 4] Int Int => Tensor[U32 * n * 4]
+      rows alone out t k at left =
+        | left <= 0 => out
+        | otherwise =>
+          out_(at,) = alone t_(at,) k
+          rows alone out t k (at + 1) (left - 1)
+
+fn :: filled Tensor[U32 * n * 4] Int Int => Tensor[U32 * n * 4]
+      filled t r n =
+        | r >= n => t
+        | otherwise =>
+          t_(r, 0) = r * 10
+          t_(r, 1) = (r * 10) + 1
+          t_(r, 2) = (r * 10) + 2
+          t_(r, 3) = (r * 10) + 3
+          filled t (r + 1) n
+
+fn :: compared Tensor[U32 * 30 * 4] Tensor[U32 * 4] Int => ()
+      compared t k n =
+        a = rows mixed (Tensor[U32 * 30 * 4]) t k 0 n
+        b = rows alone (Tensor[U32 * 30 * 4]) t k 0 n
+        echo n ((tensor to list a) == (tensor to list b))
+
+fn :: main => ()
+      main =
+        t = filled (Tensor[U32 * 30 * 4]) 0 30
+        k = Tensor[U32 * 4] with 1
+        compared t k 0
+        compared t k 2
+        compared t k 3
+        compared t k 8
+        compared t k 11
+        compared t k 29
+        out = rows mixed (Tensor[U32 * 30 * 4]) t k 0 11
+        echo out_(0, 0) out_(0, 3) out_(1, 1) out_(1, 2)

@@ -70,49 +70,31 @@ fn :: steps with StepsKnown [TExpr] Int => Maybe Int
 -- The steps of one node beside those of its parts.
 fn :: node steps StepsKnown TExpr => Maybe Int
       node steps sk e =  (tx_is e) ->
-        | TELit _ => Some 1
-        | TELocal _ => Some 1
-        | TERef _ _ => Some 1
+        | TELit _ or TELocal _ or TERef _ _ => Some 1
         | TECall s _ xs => call steps sk s (tx_ty e) xs
-        | TELet _ _ _ => Some 1
-        | TELetMut _ _ _ => Some 1
-        | TESet _ _ => Some 1
-        | TEThen _ _ => Some 1
+        | TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ => Some 1
         | TEMatch _ arms => Some (list len arms)
         | TETuple xs => Some (list len xs)
-        | TEFieldOf _ _ => Some 1
-        | TEFieldSet _ _ _ => Some 1
-        | TEUpdate _ _ => Some 1
-        | TEPar _ _ => Some 1
+        | TEFieldOf _ _ or TEFieldSet _ _ _ or TEUpdate _ _ or TEPar _ _ => Some 1
         | TERead _ _ _ and is word sk (tx_ty e) => Some 1
         | TERead _ _ _ => Nothing
-        | TEDiscard _ => Some 1
-        | TEDrop _ => Some 1
-        | TEWidth _ => Some 1
-        | TEInject _ _ => Some 1
-        | TEApply _ _ => Nothing
-        | TELambda _ _ => Nothing
-        | TEList _ => Nothing
-        | TEWrite _ _ _ => Nothing
-        | TETensor _ _ => Nothing
-        | TEScope _ _ _ => Nothing
-        | TESized _ => Nothing
-        | TESpread _ => Nothing
-        | TEPack _ _ _ => Nothing
-        | TEEach _ _ => Nothing
-        | TEIndexed _ _ => Nothing
-        | TEError _ => Nothing
+        | TEDiscard _ or TEDrop _ or TEWidth _ or TEInject _ _ => Some 1
+        | TEApply _ _ or TELambda _ _ or TEList _ or TEWrite _ _ _ or TETensor _ _ or TEScope _ _ _ or TESized _ or TESpread _ or TEPack _ _ _ => Nothing
+        | TEEach _ _ or TEIndexed _ _ or TEError _ => Nothing
 
--- The steps of what is called: a function of the program has its own, a constructor one for each part, and a row that takes words, gives a word, does nothing
--- else and never waits has one.
+-- The steps of what is called: a function of the program has its own, a constructor one for each part, a field one as every part read has, and a row that takes
+-- words, gives a word, does nothing else and never waits has one. Of a function the graph does not have nothing is known.
 fn :: call steps StepsKnown Sym Type [TExpr] => Maybe Int
       call steps sk s ty xs =
         g = stk_graph sk
         (decl at (cg_rows g) s) ->
           | Some _ and key map has (cg_at g) (sym number s) => key map find (stk_of sk) (sym number s)
           | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => row weighed sk (bi_does b) ([ty] :: (xs map (x => tx_ty x)))
-          | Some d and (decl_kind d) == IsCtor => Some (1 + (list len xs))
-          | otherwise => Nothing
+          | Some d => (decl_kind d) ->
+            | IsCtor => Some (1 + (list len xs))
+            | IsField => Some 1
+            | IsFn or IsType or IsModule => Nothing
+          | Nothing => Nothing
 
 fn :: row weighed StepsKnown RowDoes [Type] => Maybe Int
       row weighed sk does ts =
@@ -123,21 +105,8 @@ fn :: row weighed StepsKnown RowDoes [Type] => Maybe Int
 -- Whether a value of the type is one word that holds it whole.
 fn :: is word StepsKnown Type => Bool
       is word sk t =  (held as (stk_words sk) t) ->
-        | WordInt => True
-        | WordBool => True
-        | WordChar => True
-        | WordUnit => True
-        | RealWord => True
-        | PlainWord => False
-        | Counted => False
-        | OwnBlock => False
-        | AnyValue => False
-        | BlockWord => False
-        | ItemsOf => False
-        | Lanes _ _ => False
-        | TensorOf _ => False
-        | RegionOf _ => False
-        | Standing _ => False
+        | WordInt or WordBool or WordChar or WordUnit or RealWord => True
+        | PlainWord or Counted or OwnBlock or AnyValue or BlockWord or ItemsOf or Lanes _ _ or TensorOf _ or RegionOf _ or Standing _ or Slot _ or Cell _ => False
 
 -- The steps of each `||` line of a function whose work is known, by its number.
 fn :: line steps StepsKnown TFn => KeyMap Int Int

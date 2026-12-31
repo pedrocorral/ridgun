@@ -18,7 +18,7 @@ fn :: free options => [String]
       free options =  ["--strict", "--quiet", "--timings"]
 
 fn :: command read => CommandLine
-      command read =  line apart (strip runner args (cli args)) AtCommand (CommandLine [] [])
+      command read =  line apart (list drop (cli args) 1) AtCommand (CommandLine [] [])
 
 fn :: option given String => Bool
       option given w =  list contains (line_options command read) w
@@ -36,26 +36,3 @@ fn :: line apart [String] LineAt CommandLine => CommandLine
 fn :: after word LineAt String => LineAt
       after word AtCommand "run" =  AtProgram
       after word _ _ =  AtWords
-
--- The source of ridgunc itself, by the end of its path: `ridgunc.ridgun` or `ridgunc/main.ridgun`, after
--- a `/` or alone.
-fn :: is ridgunc script String => Bool
-      is ridgunc script p =
-        source = (n => (path ends with file p (n + ".ridgun")) or (path ends with file p (n + ".rg")))
-        (source "ridgunc") or (source "ridgunc/main")
-
-fn :: path ends with file String String => Bool
-      path ends with file p f =  p == f or (text ends p ("/" + f))
-
-fn :: strip script prefix [String]     => [String]
-      strip script prefix []           =  []
-      strip script prefix ("run":script:rest) =
-        | is ridgunc script script => rest
-        | otherwise => ["run", script] :: rest
-      strip script prefix (first:rest) =
-        | is ridgunc script first => rest
-        | otherwise => [first] :: rest
-
-fn :: strip runner args [String] => [String]
-      strip runner args []       =  []
-      strip runner args (_:rest) =  strip script prefix rest

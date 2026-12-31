@@ -58,12 +58,78 @@ fn :: whose fault Whose Diag => Diag
         | OfCompiler => d with diag_text = "the runtime: " + (diag_text d)
         | OfTool name path => tool fault name ("the object '{path}' it wrote cannot be read: " + (diag_text d))
 
+-- When an object was made: in this build, so its references are as the row of the build says, or before it, as the runtime is.
+type MadeWhen = OfBuild | BeforeIt
+
+fn :: made here Whose => MadeWhen
+      made here w =  w ->
+        | OfCompiler => BeforeIt
+        | OfTool _ _ => OfBuild
+
+-- An object with its references by distance as far as those of its build reach.
+fn :: near kept (Maybe Int) MadeWhen Object => Object
+      near kept near when o =  (near, when) ->
+        | (Some most, OfBuild) => held near most o
+        | (Nothing, _) or (_, BeforeIt) => o
+
 -- How the system loads the image: the size of the pages its parts stand on, the bytes left at its head for the headers of the file, the
 -- address of its first byte, and the name the program starts at.
 type LoadedAs = lda_page: Int, lda_head: Int, lda_load: Int, lda_entry: String
 
+-- How the sections stand in the image: by their kinds, those of an object after those of the one before; or so that the object at a place, made before the build with
+-- references that reach a distance, is in one piece whatever the size of the others.
+type Standing = ByKind | InOnePiece Int
+
+-- How the objects given stand. Within the reach, by kind. A build past it names all by whole addresses, and what was made before it is in one piece: so its own references
+-- reach whatever the size of the program, and it is written once.
+fn :: standing of RefReach [ObjectGiven] => Standing
+      standing of r gs =  (r, (with places gs) filter (kg => (made when (place item kg)) == BeforeIt)) ->
+        | (Far, (kg:_)) => InOnePiece (place index kg)
+        | (Near, _) or (Far, []) => ByKind
+
+fn :: made when ObjectGiven => MadeWhen
+      made when g =  g ->
+        | ObjectMade _ => OfBuild
+        | ObjectHeld _ _ w => made here w
+
 -- The objects of a program with the words that hold addresses beside them, in a section of data of one object more.
 type WordsAdded = wda_objects: [Object], wda_words: GotWords
+
+-- An object in one piece: what it only reads lies with its code, and its zeros are bytes of its data, so its code and its data are all it has.
+fn :: in one piece Object => Object
+      in one piece o =  o with obj_sections = (obj_sections o) map (s => section joined s)
+
+fn :: section joined ObjSection => ObjSection
+      section joined s =  (os_kind s) ->
+        | ReadOnlySec => s with os_kind = CodeSec
+        | ZeroSec n => ObjSection DataSec (os_align s) (bytes zero n)
+        | CodeSec or DataSec => s
+
+-- The objects as they stand.
+fn :: objects standing Standing [Object] => [Object]
+      objects standing st objs =  st ->
+        | ByKind => objs
+        | InOnePiece n => (with places objs) map (ko => piece at n ko)
+
+fn :: piece at Int (Int, Object) => Object
+      piece at n ko =
+        | (place index ko) == n => in one piece (place item ko)
+        | otherwise => place item ko
+
+-- The turn of a section in the image, by its object and its kind: that of the kinds, the zeros last; or the code of the others, that of the object in one piece, its
+-- data and the words its code reads addresses from, and after them what the others write and what they only read, of which none stands inside that piece.
+fn :: turn of section Standing Int Int SecKind => Int
+      turn of section st words o k =  (st, k) ->
+        | (ByKind, CodeSec) => 0
+        | (ByKind, ReadOnlySec) => 1
+        | (ByKind, DataSec) => 2
+        | (ByKind, ZeroSec _) => 3
+        | (InOnePiece n, CodeSec) and o != n => 0
+        | (InOnePiece _, CodeSec) => 1
+        | (InOnePiece n, DataSec) and o == n or o == words => 2
+        | (InOnePiece _, DataSec) => 3
+        | (InOnePiece _, ZeroSec _) => 4
+        | (InOnePiece _, ReadOnlySec) => 5
 
 -- Those with every section at its address, and the table of these by object and place.
 type SectionsPlaced = spl_added: WordsAdded, spl_placed: [Placed], spl_at: KeyMap Int (KeyMap Int Placed)
@@ -75,10 +141,11 @@ fn :: words added [Object] => WordsAdded
         table = ObjSection DataSec 8 (bytes zero (8 * (gw_count gots)))
         WordsAdded (inputs :: [Object [table] [] MapEmpty []]) gots
 
--- Each section at its address: by its kind, in the order of the objects, after the headers of the file, each part of the image from a page of its own.
-fn :: sections placed LoadedAs WordsAdded => SectionsPlaced
-      sections placed w added =
-        order = (int range 0 4 []) fold (acc r => acc :: (sections of rank (wda_objects added) r)) []
+-- Each section at its address: by its turn, in the order of the objects, after the headers of the file, each part of the image from a page of its own.
+fn :: sections placed LoadedAs Standing WordsAdded => SectionsPlaced
+      sections placed w st added =
+        words = gw_object (wda_words added)
+        order = (int range 0 6 []) fold (acc r => acc :: (sections of turn (wda_objects added) (o k => turn of section st words o k) r)) []
         placed = sections laid (lda_page w) order CodePart ((lda_load w) + (lda_head w)) []
         SectionsPlaced added placed (placed fold (acc p => key map put under acc (pl_object p) (pl_section p) p) MapEmpty)
 
@@ -91,31 +158,21 @@ fn :: names placed SectionsPlaced => Out Diag (KeyMap String Int)
           | [] => plain (names_table defs)
           | (d:ds) => no value d ds
 
--- The order of the kinds in the image: that of their parts, the zeros last.
-fn :: kind rank SecKind => Int
-      kind rank k =  k ->
-        | CodeSec => 0
-        | ReadOnlySec => 1
-        | DataSec => 2
-        | ZeroSec _ => 3
-
 fn :: section size ObjSection => Int
       section size s =  (os_kind s) ->
         | ZeroSec n => n
-        | CodeSec => by_len (os_bytes s)
-        | ReadOnlySec => by_len (os_bytes s)
-        | DataSec => by_len (os_bytes s)
+        | CodeSec or ReadOnlySec or DataSec => by_len (os_bytes s)
 
 -- Section k of object o as it is laid, if the object has it.
 fn :: section at (KeyMap Int (KeyMap Int Placed)) Int Int => Maybe Placed
       section at laid o k =  key map find (key map table laid o) k
 
--- The sections of one kind, each with its object and its place, in the order of the objects.
-fn :: sections of rank [Object] Int => [(Int, (Int, ObjSection))]
-      sections of rank objs r =  (with places objs) fold (acc ko => acc :: (ranked places (place index ko) (place item ko) r)) []
+-- The sections of one turn, each with its object and its place, in the order of the objects.
+fn :: sections of turn [Object] (Int SecKind => Int) Int => [(Int, (Int, ObjSection))]
+      sections of turn objs turn r =  (with places objs) fold (acc ko => acc :: (places of turn (place index ko) (place item ko) turn r)) []
 
-fn :: ranked places Int Object Int => [(Int, (Int, ObjSection))]
-      ranked places o ob r =  ((with places (obj_sections ob)) filter (ks => kind rank (os_kind (place item ks)) == r)) map (ks => (o, ks))
+fn :: places of turn Int Object (Int SecKind => Int) Int => [(Int, (Int, ObjSection))]
+      places of turn o ob turn r =  ((with places (obj_sections ob)) filter (ks => (turn o (os_kind (place item ks))) == r)) map (ks => (o, ks))
 
 -- Each section after the one before it; the first of a part, on the next page.
 fn :: sections laid Int [(Int, (Int, ObjSection))] LoadPart Int [Placed] => [Placed]
@@ -172,22 +229,24 @@ fn :: name wanted (KeyMap String String) (KeyMap String Int) String => KeyMap St
         | otherwise => text map put acc n n
 
 -- The image, which starts at the name the system enters.
-fn :: image of LoadedAs SectionsPlaced (KeyMap String Int) => Out Diag Image
+fn :: image of LoadedAs SectionsPlaced (KeyMap String Int) => Out Diag (Linked Image)
       image of w ps table =  (text map find table (lda_entry w)) ->
         | Some start => image filled ps table (lda_load w) (lda_head w) start
         | Nothing => no value (ice "link" nowhere ("no object defines '" + (lda_entry w) + "', where the program starts")) []
 
--- The image, when every address fits its place; else those that do not, said.
-fn :: image filled SectionsPlaced (KeyMap String Int) Int Int Int => Out Diag Image
+-- The image, when every address fits its place; else those that do not, as what is said of them.
+fn :: image filled SectionsPlaced (KeyMap String Int) Int Int Int => Out Diag (Linked Image)
       image filled (SectionsPlaced (WordsAdded objs gw) placed laid) table load head start =
         filled = placed filter (p => not (is zeros (pl_sec p)))
         aims = (with places objs) map (ko => aims of (place index ko) (place item ko) table)
         patches = (objs written aims laid gw) :: (got written aims laid gw)
-        parts = load parts fold (acc p => acc :: (image part placed p load head)) []
-        bad = patches fold (acc w => acc :: (patch fault w)) []
-        bad ->
-          | [] => plain (Image load head ((placed end filled (load + head)) - load) filled patches parts start (names laid objs laid))
-          | (d:ds) => no value d ds
+        parts = (parts in order placed) fold (acc p => acc :: (image part placed p load head)) []
+        bad = flat (patches map (w => patch fault w))
+        past = flat (patches map (w => patch past w))
+        (bad, past) ->
+          | ([], []) => plain (LinkedAs (Image load head ((placed end filled (load + head)) - load) filled patches parts start (names laid objs laid)))
+          | ([], (d:ds)) => plain (PastReach d ds)
+          | ((d:ds), _) => no value d ds
 
 -- Every name of the objects with the place and the kind of what it names, in their order; one put in a section its object does not have
 -- is said by `names placed`.
@@ -201,13 +260,23 @@ fn :: name laid (KeyMap Int (KeyMap Int Placed)) Int ObjSymbol => [ImageName]
         | Some p => [ImageName (osym_name s) ((pl_at p) + (osym_offset s)) (osym_size s) (os_kind (pl_sec p)) (osym_reach s)]
         | Nothing => []
 
+-- The parts in the order of their addresses, that of the code first, which has the headers of the file.
+fn :: parts in order [Placed] => [LoadPart]
+      parts in order placed =
+        met = [CodePart] :: ((placed filter (p => (section size (pl_sec p)) > 0)) map (p => part of kind (os_kind (pl_sec p))))
+        list reverse (met fold (acc p => part met acc p) [])
+
+fn :: part met [LoadPart] LoadPart => [LoadPart]
+      part met acc p =
+        | list contains acc p => acc
+        | otherwise => [p] :: acc
+
 -- A part of the image, when a section that takes memory is in it: from its first section to the end
 -- of its last, the part of the code from the headers of the file, which stand before it.
 fn :: image part [Placed] LoadPart Int Int => [ImagePart]
       image part placed part load head =  (placed filter (p => (part of kind (os_kind (pl_sec p))) == part and (section size (pl_sec p)) > 0), part) ->
         | ([], CodePart) => [ImagePart part load head head]
-        | ([], ConstantPart) => []
-        | ([], DataPart) => []
+        | ([], ConstantPart) or ([], DataPart) => []
         | (own, CodePart) => [part spanned own part load]
         | (first:rest, ConstantPart) => [part spanned (first:rest) part (pl_at first)]
         | (first:rest, DataPart) => [part spanned (first:rest) part (pl_at first)]
@@ -228,17 +297,24 @@ fn :: max end Int Int Int => Int
 fn :: is zeros ObjSection => Bool
       is zeros s =  (os_kind s) ->
         | ZeroSec _ => True
-        | CodeSec => False
-        | ReadOnlySec => False
-        | DataSec => False
+        | CodeSec or ReadOnlySec or DataSec => False
 
--- An address written: a value put into a field at an address of the image, or why it does not fit.
-type Patch = PatchAt Int Field Int | PatchFault Diag
+-- An address written: a value put into a field at an address of the image; one that is farther than its field reaches, with what is said of it where nothing
+-- reaches farther; or a fault of who made it.
+type Patch = PatchAt Int Field Int | PatchPast Diag | PatchFault Diag
+
+-- What is linked, or that some references do not reach what they name, which is no fault yet: the program is written again with references that do.
+type Linked A = LinkedAs A | PastReach Diag [Diag]
 
 fn :: patch fault Patch => [Diag]
       patch fault w =  w ->
         | PatchFault s => [s]
-        | PatchAt _ _ _ => []
+        | PatchPast _ or PatchAt _ _ _ => []
+
+fn :: patch past Patch => [Diag]
+      patch past w =  w ->
+        | PatchPast s => [s]
+        | PatchFault _ or PatchAt _ _ _ => []
 
 -- The addresses of an object, by its place among the objects, with the text of each name they refer to and where it is, by its number.
 type ObjectAims = oam_object: Int, oam_relocs: [ObjReloc], oam_asked: KeyMap Int String, oam_at: KeyMap Int Int
@@ -260,7 +336,12 @@ fn :: reloc written ObjectAims (KeyMap Int (KeyMap Int Placed)) GotWords ObjRelo
       reloc written a laid gw r =  (section at laid (oam_object a) (or_section r), aimed address a laid gw r) ->
         | (Nothing, _) => PatchFault (ice "link" nowhere "object {oam_object a} has an address in its section {or_section r}, which it does not have")
         | (_, Nothing) => PatchFault (ice "link" nowhere "object {oam_object a} has an address of a target the image does not have")
-        | (Some p, Some s) => address patch ((pl_at p) + (or_offset r)) (s + (or_addend r)) (or_kind r)
+        | (Some p, Some s) and is place held (pl_sec p) r => address patch ((pl_at p) + (or_offset r)) (s + (or_addend r)) (or_kind r)
+        | (Some _, Some _) => PatchFault (ice "link" nowhere "object {oam_object a} has an address at byte {or_offset r} of its section {or_section r}, past its end")
+
+-- Whether a section has the bytes an address is written in. One of zeros has none in the file.
+fn :: is place held ObjSection ObjReloc => Bool
+      is place held s r =  (or_offset r) >= 0 and (or_offset r) <= (by_len (os_bytes s)) - (fld_bytes (rk_field (or_kind r)))
 
 -- The address a reference is written of.
 fn :: aimed address ObjectAims (KeyMap Int (KeyMap Int Placed)) GotWords ObjReloc => Maybe Int
@@ -274,7 +355,7 @@ fn :: address patch Int Int RelKind => Patch
         v = aim value (rk_way k) s p
         (field fault (rk_field k) v) ->
           | Some (NoMultiple unit) => PatchFault (ice "link" nowhere ("an address at {p} " + (fault wording (NoMultiple unit)) + ": {v}"))
-          | Some (TooFar n) => PatchFault (too large ("the program does not fit its target: an address at {p} " + (fault wording (TooFar n)) + ": {v}"))
+          | Some (TooFar n) => PatchPast (too large ("the program does not fit its target: an address at {p} " + (fault wording (TooFar n)) + ": {v}"))
           | Nothing => PatchAt p (rk_field k) v
 
 fn :: reached address ObjectAims (KeyMap Int (KeyMap Int Placed)) RelTarget => Maybe Int
@@ -304,6 +385,7 @@ fn :: patches put Bytes [Patch] Int => ()
       patches put all ((PatchAt a f v):rest) load =
         field written all (a - load) f v
         patches put all rest load
+      patches put all ((PatchPast _):rest) load =  patches put all rest load
       patches put all ((PatchFault _):rest) load =  patches put all rest load
 
 -- ── The words that hold addresses ──

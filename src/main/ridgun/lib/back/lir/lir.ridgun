@@ -54,17 +54,8 @@ type WordOp = Add | Sub | Mul | BitAnd | BitOr | BitXor | ShiftLeft | ShiftRight
 -- Whether the operands of an operation may change places.
 fn :: either order WordOp => Bool
       either order o =  o ->
-        | Add => True
-        | Mul => True
-        | BitAnd => True
-        | BitOr => True
-        | BitXor => True
-        | Sub => False
-        | ShiftLeft => False
-        | ShiftRight => False
-        | ShiftRightSigned => False
-        | Quot => False
-        | Rem => False
+        | Add or Mul or BitAnd or BitOr or BitXor => True
+        | Sub or ShiftLeft or ShiftRight or ShiftRightSigned or Quot or Rem => False
 
 -- The comparisons of two words: signed, and `IsBelow` unsigned.
 type CondOp = IsEq | IsNe | IsLt | IsLe | IsGt | IsGe | IsBelow
@@ -101,7 +92,8 @@ fn :: turned round CondOp => CondOp
 -- none. `FrameBlock` n: the address of a block of n words in the frame of the function,
 -- which lives until it returns; set at the start of the function, once for the words handed to the
 -- entries of the runtime (`frame shared`) and once for the slots handed to its loops taken out
--- (`loops apart`).
+-- (`loops apart`). `FrameNotes` n: that of the n words where a function notes the values that many of its ways let go (M's `OnNotes`), which keep
+-- what is written there for as long as the function runs: no block of the first kind lies on them.
 -- Which blocks an element read or written may lie in (16 R9): the block it is in, by the output of a loop that writes it; and the
 -- outputs whose blocks it is not in. An output has the number of its slot in the function as it was laid out, which no other output has.
 type Reach = Reach (Maybe Int) [Int]
@@ -121,18 +113,7 @@ fn :: real row ScalarOp => Maybe RealRow
         | SMul => Some RealMul
         | SDiv => Some RealDiv
         | SOrder k => Some (RealOrder k)
-        | SRem => Nothing
-        | SAnd => Nothing
-        | SOr => Nothing
-        | SXor => Nothing
-        | SNot => Nothing
-        | SShl => Nothing
-        | SShr => Nothing
-        | SRotl => Nothing
-        | SRotr => Nothing
-        | SMulHi => Nothing
-        | SClMul => Nothing
-        | SClMulHi => Nothing
+        | SRem or SAnd or SOr or SXor or SNot or SShl or SShr or SRotl or SRotr or SMulHi or SClMul or SClMulHi => Nothing
 
 type LExpr = Plain LOperand
            | Op WordOp LOperand LOperand
@@ -144,6 +125,7 @@ type LExpr = Plain LOperand
            | RecordHere
            | KindsOf LOperand Int
            | FrameBlock Int
+           | FrameNotes Int
            | OnLanes LaneOp [LOperand]
 
 -- An operation on two words, as every stage that writes L makes it: when both words are known, its
@@ -218,25 +200,9 @@ fn :: stand aside [LStmt] => Bool
 -- Whether a statement runs on few runs only, by its form.
 fn :: is aside LStmt => Bool
       is aside s =  s ->
-        | Aside _ => True
-        | Trap _ => True
-        | Fault _ => True
-        | Set _ _ => False
-        | SetOr _ _ _ _ _ => False
-        | Store _ _ => False
-        | StoreElem _ _ _ _ _ => False
-        | StoreLanes _ _ => False
-        | CallRt _ _ _ => False
-        | CallFn _ _ _ => False
-        | CallPtr _ _ _ => False
-        | Block _ _ => False
-        | Repeat _ _ => False
-        | If _ _ _ => False
-        | Leave _ => False
-        | Again _ => False
-        | Return _ => False
-        | TailTo _ _ => False
-        | TailPtr _ _ => False
+        | Aside _ or Trap _ or Fault _ => True
+        | Set _ _ or SetOr _ _ _ _ _ or Store _ _ or StoreElem _ _ _ _ _ or StoreLanes _ _ or CallRt _ _ _ or CallFn _ _ _ or CallPtr _ _ _ => False
+        | Block _ _ or Repeat _ _ or If _ _ _ or Leave _ or Again _ or Return _ or TailTo _ _ or TailPtr _ _ => False
 
 -- What a `SetOr` makes of its two words.
 type FitOp = SumOf | DiffOf | ProductOf
@@ -256,8 +222,7 @@ type Home = InReg RegKind Int | InFrame Int | SavedIn Int
 -- Whether a home is a word of the frame.
 fn :: in frame Home => Bool
       in frame h =  h ->
-        | InFrame _ => True
-        | SavedIn _ => True
+        | InFrame _ or SavedIn _ => True
         | InReg _ _ => False
 
 -- A function: its name, how many parameters it takes (in its first slots), how many slots its
@@ -282,6 +247,10 @@ type LFn =
   lfn_kinds: [Int]
   lfn_set: Maybe [FeatureMask]
   lfn_homes: [Home]
+
+-- The home of each slot by its number, for who asks it of the slots one by one.
+fn :: slots homed LFn => KeyMap Int Home
+      slots homed f =  (with places (lfn_homes f)) fold (acc kh => key map put acc (place index kh) (place item kh)) MapEmpty
 
 -- Whether a link is that of a variant of an `arch` function for a processor, or of a loop taken out of one.
 fn :: variant link LinkName => Bool
@@ -321,19 +290,8 @@ fn :: l kids LStmt => [[LStmt]]
         | If _ yes no => [yes, no]
         | Set _ _ => []
         | SetOr _ _ _ _ rest => [rest]
-        | Store _ _ => []
-        | StoreElem _ _ _ _ _ => []
-        | StoreLanes _ _ => []
-        | CallRt _ _ _ => []
-        | CallFn _ _ _ => []
-        | CallPtr _ _ _ => []
-        | Leave _ => []
-        | Again _ => []
-        | Return _ => []
-        | TailTo _ _ => []
-        | TailPtr _ _ => []
-        | Trap _ => []
-        | Fault _ => []
+        | Store _ _ or StoreElem _ _ _ _ _ or StoreLanes _ _ or CallRt _ _ _ or CallFn _ _ _ or CallPtr _ _ _ or Leave _ or Again _ or Return _ => []
+        | TailTo _ _ or TailPtr _ _ or Trap _ or Fault _ => []
 
 -- The statement with each list of statements directly inside it given to `f`: what a pass that
 -- rewrites some forms ends with.
@@ -345,19 +303,8 @@ fn :: l map lists LStmt ([LStmt] => [LStmt]) => LStmt
         | If c yes no => If c (f yes) (f no)
         | Set _ _ => s
         | SetOr k o a b rest => SetOr k o a b (f rest)
-        | Store _ _ => s
-        | StoreElem _ _ _ _ _ => s
-        | StoreLanes _ _ => s
-        | CallRt _ _ _ => s
-        | CallFn _ _ _ => s
-        | CallPtr _ _ _ => s
-        | Leave _ => s
-        | Again _ => s
-        | Return _ => s
-        | TailTo _ _ => s
-        | TailPtr _ _ => s
-        | Trap _ => s
-        | Fault _ => s
+        | Store _ _ or StoreElem _ _ _ _ _ or StoreLanes _ _ or CallRt _ _ _ or CallFn _ _ _ or CallPtr _ _ _ or Leave _ or Again _ or Return _ => s
+        | TailTo _ _ or TailPtr _ _ or Trap _ or Fault _ => s
 
 -- A statement with its place in the walk of its body, each before those inside it, and those inside it, list by list as `l kids` gives them. Only
 -- `l placed` makes one. It is of the body it was made from: what a pass keeps by statement it keeps by `pl_at`, gives this same value to each of
@@ -421,6 +368,15 @@ fn :: frame asked LStmt => [Int]
         | Set _ (FrameBlock n) => [n]
         | otherwise => []
 
+-- The words where a function notes values; 0 for one that notes none. They lie after its widest block.
+fn :: frame noted LFn => Int
+      frame noted f =  (l sites (lfn_body f) (s => notes asked s)) fold (acc n => greater of acc n) 0
+
+fn :: notes asked LStmt => [Int]
+      notes asked s =  s ->
+        | Set _ (FrameNotes n) => [n]
+        | otherwise => []
+
 -- What `pick` gives for every statement of a list and of the lists inside it.
 fn :: l sites [LStmt] (LStmt => [A]) => [A]
       l sites ss pick =  gathered ss (x => flat (l kids x)) pick
@@ -462,17 +418,13 @@ fn :: stmt slots LStmt => [Int]
         | CallRt _ xs r => (xs fold (acc x => acc :: (operand slots x)) []) :: (maybe list r)
         | CallFn _ xs r => (xs fold (acc x => acc :: (operand slots x)) []) :: (maybe list r)
         | CallPtr g xs r => (([g] :: xs) fold (acc x => acc :: (operand slots x)) []) :: (maybe list r)
-        | Aside _ => []
-        | Block _ _ => []
-        | Repeat _ _ => []
+        | Aside _ or Block _ _ or Repeat _ _ => []
         | If (Cond _ a b) _ _ => (operand slots a) :: (operand slots b)
-        | Leave _ => []
-        | Again _ => []
+        | Leave _ or Again _ => []
         | Return v => operand slots v
         | TailTo _ xs => xs fold (acc x => acc :: (operand slots x)) []
         | TailPtr g xs => ([g] :: xs) fold (acc x => acc :: (operand slots x)) []
-        | Trap _ => []
-        | Fault _ => []
+        | Trap _ or Fault _ => []
 
 -- The slots an expression reads, each as often as it reads it.
 fn :: expr slots LExpr => [Int]
@@ -486,7 +438,7 @@ fn :: expr slots LExpr => [Int]
         | OnReals _ a b => (operand slots a) :: (operand slots b)
         | RecordHere => []
         | KindsOf a _ => operand slots a
-        | FrameBlock _ => []
+        | FrameBlock _ or FrameNotes _ => []
         | OnLanes _ xs => xs fold (acc x => acc :: (operand slots x)) []
 
 fn :: addr slots LAddr => [Int]
@@ -495,8 +447,7 @@ fn :: addr slots LAddr => [Int]
 fn :: operand slots LOperand => [Int]
       operand slots a =  a ->
         | FromSlot k => [k]
-        | Imm _ => []
-        | AddrOf _ => []
+        | Imm _ or AddrOf _ => []
 
 fn :: link text SymNames LinkName => String
       link text name l =  l ->
@@ -525,7 +476,7 @@ fn :: expr reads LExpr => [LOperand]
         | OnReals _ a b => [a, b]
         | RecordHere => []
         | KindsOf a _ => [a]
-        | FrameBlock _ => []
+        | FrameBlock _ or FrameNotes _ => []
         | OnLanes _ xs => xs
 
 -- The operands a statement reads itself (not those of the statements inside it); an address is its
@@ -544,13 +495,7 @@ fn :: stmt operands LStmt => [LOperand]
         | Return v => [v]
         | TailTo _ xs => xs
         | TailPtr g xs => [g] :: xs
-        | Aside _ => []
-        | Block _ _ => []
-        | Repeat _ _ => []
-        | Leave _ => []
-        | Again _ => []
-        | Trap _ => []
-        | Fault _ => []
+        | Aside _ or Block _ _ or Repeat _ _ or Leave _ or Again _ or Trap _ or Fault _ => []
 
 fn :: cond reads LCond => [LOperand]
       cond reads (Cond _ a b) =  [a, b]
@@ -566,25 +511,8 @@ fn :: holds loop [LStmt] => Bool
 fn :: loop site LStmt => [Bool]
       loop site s =  s ->
         | Repeat _ body and holds elements body => [True]
-        | Repeat _ _ => []
-        | Set _ _ => []
-        | SetOr _ _ _ _ _ => []
-        | Store _ _ => []
-        | StoreElem _ _ _ _ _ => []
-        | StoreLanes _ _ => []
-        | CallRt _ _ _ => []
-        | CallFn _ _ _ => []
-        | CallPtr _ _ _ => []
-        | Aside _ => []
-        | Block _ _ => []
-        | If _ _ _ => []
-        | Leave _ => []
-        | Again _ => []
-        | Return _ => []
-        | TailTo _ _ => []
-        | TailPtr _ _ => []
-        | Trap _ => []
-        | Fault _ => []
+        | Repeat _ _ or Set _ _ or SetOr _ _ _ _ _ or Store _ _ or StoreElem _ _ _ _ _ or StoreLanes _ _ or CallRt _ _ _ or CallFn _ _ _ or CallPtr _ _ _ => []
+        | Aside _ or Block _ _ or If _ _ _ or Leave _ or Again _ or Return _ or TailTo _ _ or TailPtr _ _ or Trap _ or Fault _ => []
 
 -- The slots a statement sets itself (not those of the statements inside it).
 fn :: stmt sets LStmt => [Int]
@@ -594,20 +522,8 @@ fn :: stmt sets LStmt => [Int]
         | CallFn _ _ r => maybe list r
         | CallPtr _ _ r => maybe list r
         | SetOr k _ _ _ _ => [k]
-        | Store _ _ => []
-        | StoreElem _ _ _ _ _ => []
-        | StoreLanes _ _ => []
-        | Aside _ => []
-        | Block _ _ => []
-        | Repeat _ _ => []
-        | If _ _ _ => []
-        | Leave _ => []
-        | Again _ => []
-        | Return _ => []
-        | TailTo _ _ => []
-        | TailPtr _ _ => []
-        | Trap _ => []
-        | Fault _ => []
+        | Store _ _ or StoreElem _ _ _ _ _ or StoreLanes _ _ or Aside _ or Block _ _ or Repeat _ _ or If _ _ _ or Leave _ or Again _ or Return _ => []
+        | TailTo _ _ or TailPtr _ _ or Trap _ or Fault _ => []
 
 fn :: holds elements [LStmt] => Bool
       holds elements ss =  list len (l sites ss (s => elem site s)) > 0
@@ -626,23 +542,8 @@ fn :: elem site LStmt => [LOperand]
         | StoreElem el a _ _ _ => number site el a
         | StoreLanes a _ => [addr base a]
         | Set _ (LoadElem el a _ _) => number site el a
-        | Set _ _ => []
-        | SetOr _ _ _ _ _ => []
-        | Store _ _ => []
-        | CallRt _ _ _ => []
-        | CallFn _ _ _ => []
-        | CallPtr _ _ _ => []
-        | Aside _ => []
-        | Block _ _ => []
-        | Repeat _ _ => []
-        | If _ _ _ => []
-        | Leave _ => []
-        | Again _ => []
-        | Return _ => []
-        | TailTo _ _ => []
-        | TailPtr _ _ => []
-        | Trap _ => []
-        | Fault _ => []
+        | Set _ _ or SetOr _ _ _ _ _ or Store _ _ or CallRt _ _ _ or CallFn _ _ _ or CallPtr _ _ _ or Aside _ or Block _ _ or Repeat _ _ or If _ _ _ => []
+        | Leave _ or Again _ or Return _ or TailTo _ _ or TailPtr _ _ or Trap _ or Fault _ => []
 
 -- The highest label of the statements (0 when there is none).
 fn :: label top [LStmt] => Int
@@ -653,23 +554,8 @@ fn :: label of LStmt => [Int]
       label of s =  s ->
         | Block (LLabel l) _ => [l]
         | Repeat (LLabel l) _ => [l]
-        | Aside _ => []
-        | Set _ _ => []
-        | SetOr _ _ _ _ _ => []
-        | Store _ _ => []
-        | StoreElem _ _ _ _ _ => []
-        | StoreLanes _ _ => []
-        | CallRt _ _ _ => []
-        | CallFn _ _ _ => []
-        | CallPtr _ _ _ => []
-        | If _ _ _ => []
-        | Leave _ => []
-        | Again _ => []
-        | Return _ => []
-        | TailTo _ _ => []
-        | TailPtr _ _ => []
-        | Trap _ => []
-        | Fault _ => []
+        | Aside _ or Set _ _ or SetOr _ _ _ _ _ or Store _ _ or StoreElem _ _ _ _ _ or StoreLanes _ _ or CallRt _ _ _ or CallFn _ _ _ or CallPtr _ _ _ => []
+        | If _ _ _ or Leave _ or Again _ or Return _ or TailTo _ _ or TailPtr _ _ or Trap _ or Fault _ => []
 
 -- Row o of the table of scalar operations on two elements of a kind, into slot d.
 fn :: element worked ScalarOp MElem Int LOperand LOperand => [LStmt]
@@ -701,9 +587,7 @@ fn :: symbol of link LinkName => String
 -- its symbol names nothing, so a link given it refuses the program.
 fn :: link offset LinkName => Int
       link offset l =  l ->
-        | FnLink _ => 0
-        | ClosureLink _ _ => 0
-        | LoopIn _ _ => 0
+        | FnLink _ or ClosureLink _ _ or LoopIn _ _ => 0
         | PoolLink _ => word bytes
         | Unlaid _ => 0
 

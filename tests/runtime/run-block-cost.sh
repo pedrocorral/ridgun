@@ -190,4 +190,5 @@ for target in x86_64-linux x86_64-elf; do
   same "made in gaps" "$(each "$a" "$b" 4000)" "$(each "$c" "$d" 64000)"
 done
 [ "$failed" -eq 0 ] && echo "a block costs the same whatever its thread holds, and a message whatever threads sleep and messages wait"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

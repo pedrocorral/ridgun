@@ -1,0 +1,58 @@
+-- @tests TS-COMP-034
+-- aspect: result, targets
+-- case: an operation whose last act is a call of another, that has a variant for the processor, called for each row of a round: the copies of the first for two, four and eight rows end with the call of the second, and 1, 2, 5 and 9 rows give what each row gives by itself
+-- source: design 16 R1 (a call whose value is given back at once is the last act), 16 R18; FINDINGS E1251. That M is right after the pass that writes the copies: test named passes
+-- expect-output:
+--   1 True
+--   2 True
+--   5 True
+--   9 True
+
+arch :: mixed Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+        mixed a k =  a_i xor k_i
+        mixed a k on x64 =
+          x = cpu aesimc (group as u64 a)
+          y = cpu aesimc x
+          z = cpu aesimc y
+          b = group as u8 (cpu aesimc z)
+          b_i xor k_i
+
+arch :: numbered block Tensor[U8 * 16] Tensor[U8 * 16] Int => Tensor[U8 * 16]
+        numbered block a k n =
+          z = group as u32 a
+          c = z_i + n
+          mixed (group as u8 c) k
+
+fn :: block rows Tensor[U8 * n * 16] Tensor[U8 * 16] Tensor[U8 * 16] Int Int => Tensor[U8 * n * 16]
+      block rows out a k at left =
+        | left <= 0 => out
+        | otherwise =>
+          out_(at,) = numbered block a k at
+          block rows out a k (at + 1) (left - 1)
+
+-- Row at of the rows, by the numbers of its bytes: the first of each four holds the number of the row and what the block had there.
+fn :: byte wanted Int Int => Int
+      byte wanted at i =
+        | (i % 4) == 0 => (at + 1) xor 255
+        | otherwise => 1 xor 255
+
+-- The bytes from place p on of so many rows, each as it is wanted.
+fn :: rows right Tensor[U8 * n * 16] Int Int => Bool
+      rows right out rows p =
+        | p >= rows * 16 => True
+        | out_(p / 16, p % 16) == (byte wanted (p / 16) (p % 16)) => rows right out rows (p + 1)
+        | otherwise => False
+
+fn :: said Int => ()
+      said n =
+        a = Tensor[U8 * 16] with 1
+        k = Tensor[U8 * 16] with 255
+        out = block rows (Tensor[U8 * 9 * 16]) a k 0 n
+        echo n (rows right out n 0)
+
+fn :: main => ()
+      main =
+        said 1
+        said 2
+        said 5
+        said 9

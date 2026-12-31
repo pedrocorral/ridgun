@@ -1,0 +1,104 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/calling.ridgun
+-- The calls opened once the walk of stage 8 has ended (16 R22 to R24): which functions are offered, those of a cycle and those a step wrote, when they are small;
+-- each call of one opened once, by the bodies as they stand; and each function one call reaches moved to that call.
+-- It ends: what a copy brings is not opened.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: calling
+
+import common.map
+import common.compose
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.opt.callgraph
+import middle.opt.statements
+import middle.opt.settling
+
+-- The functions a call of which is opened, by their numbers.
+type Offered = ofd_fns: KeyMap Int ()
+
+-- ── Which are offered ──
+-- The functions a call of which is offered to be opened once the walk has opened those of functions in no cycle (16 R22):
+-- those in a cycle whose body is small, by the same number; and those that were in one until closing parted them, the entries that ask once what each round
+-- asked (16 R19), as what a step makes after the opening is offered too (R24).
+fn :: offered cycles MProgram => Offered
+      offered cycles p =
+        rows = rows of names p
+        cycles = (call parts p rows (values built rows)) filter (c => cp_cyclic c)
+        small = (flat (cycles map (c => cp_fns c))) filter (k => maybe holds (fn at p k) (f => small apart p rows k f))
+        asking = offered made p (m => (number of p (BoundedOf m)) != Nothing)
+        Offered (small fold (t k => key map put t k ()) (ofd_fns asking))
+
+-- The entries of rounds: each called itself while the walk went, so it was in a cycle.
+fn :: offered entries MProgram => Offered
+      offered entries p =  offered made p (m => (number of p (RoundOf m)) != Nothing)
+
+-- What the taking of lists wrote.
+fn :: offered takers MProgram => Offered
+      offered takers p =  offered made p (m => writes taking m)
+
+-- Those a step of this stage made after the walk, or left with less than they had, whose body is small (16 R24): `made` says which by the name.
+fn :: offered made MProgram (MName => Bool) => Offered
+      offered made p made =
+        rows = rows of names p
+        ours = (key map pairs rows) map (kr => first of pair kr)
+        Offered (numbers set (ours filter (k => maybe holds (fn at p k) (f => (made (mfn_name f)) and (small apart p rows k f)))))
+
+-- Whether function k, f, is small, and its calls are as those of any other.
+fn :: small apart MProgram (KeyMap Int FnNames) Int MFn => Bool
+      small apart p rows k f =  maybe holds (key map find rows k) (row => (openness of False row) == MayBeOpened) and not (keeps calls p f)
+
+-- ── Their calls opened ──
+-- Each call of the functions offered, but of a function to itself, opened by the body the function had before any was: so every call is opened once, a function grows by no more than
+-- the bodies it calls, and the order of the functions decides nothing.
+fn :: calls offered MProgram Offered => MProgram
+      calls offered p open =
+        rd = rings deep p (rows of names p)
+        (functions offering p open) fold (q k => call moved p q rd open k) p
+
+-- The functions that call one of those offered.
+fn :: functions offering MProgram Offered => [Int]
+      functions offering p open =  (int range 0 (mp_count p) []) filter (k => maybe holds (fn at p k) (f => calls offer p open f))
+
+fn :: calls offer MProgram Offered MFn => Bool
+      calls offer p open f =  m any (mfn_body f) (b => list any (calls here b) (m => maybe holds (number of p m) (j => key map has (ofd_fns open) j)))
+
+-- Function k with each call of a function offered opened by the bodies of program p, and the calls that stay for the room of a level (R23), put in program q.
+fn :: call moved MProgram MProgram RingsDeep Offered Int => MProgram
+      call moved p q rd open k =
+        others = key map without (ofd_fns open) k
+        settled = (g => function settled p (OpenEnv others (mfn_set g) True (key map has (rgd_deep rd) k) (ring of rd k) False) g)
+        (maybe list (fn at p k)) fold (r g => staying put r k (settled g)) q
+
+fn :: staying put MProgram Int (MFn, [CallStaying]) => MProgram
+      staying put p k (g, staying) =
+        c = mp_copies p
+        q = body replaced p k g
+        (key map group (cpm_staying c) (mname key (mfn_name g)), staying) ->
+          | ([], []) => q
+          | (before, _) => q with mp_copies = (c with cpm_staying = staying told (cpm_staying c) (mfn_name g) ((staying still g before staying) :: staying))
+
+-- Of the calls told before of function g, those that still stand in it and are not told again: here only the calls of some functions are asked.
+fn :: staying still MFn [CallStaying] [CallStaying] => [CallStaying]
+      staying still g before now =
+        stand = m sites (mfn_body g) (b => calls standing b)
+        again = now map (c => (cst_place c, cst_of c))
+        before filter (c => (cst_in c) == (mfn_name g) and list contains stand (cst_place c, cst_of c) and not (list contains again (cst_place c, cst_of c)))
+
+-- The call of a function by name that a statement or an end of a body is, with the place of its value.
+fn :: calls standing MBody => [(Maybe MPlace, MName)]
+      calls standing b =  b ->
+        | Let q _ (Call (MCall (Declared m) _ _)) _ => [(Some q, m)]
+        | TailCall (MCall (Declared m) _ _) => [(Nothing, m)]
+        | Let _ _ _ _ or TailCall _ or Join _ _ _ _ or Jump _ _ or Switch _ _ _ or Ret _ or Stop _ => []
+
+-- Each function one call of the program reaches in the place of that call, whatever its size (16 R23), those lowest first: so what moves
+-- has already taken in what it calls alone. A function takes in all that is its own at once, so its room is measured before any of them.
+fn :: callers joined MProgram => MProgram
+      callers joined p =
+        once = called once p
+        open = Offered (numbers set ((key map pairs (cdo_by once)) map (kj => first of pair kj)))
+        rd = rings deep p (rows of names p)
+        (movers ordered once) fold (q j => call moved q q rd open j) p

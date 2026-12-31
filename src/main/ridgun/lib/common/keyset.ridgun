@@ -1,0 +1,314 @@
+-- ============================================================
+-- src/main/ridgun/lib/common/keyset.ridgun
+-- A set of numbered things in which what two sets share is met once and passed over: what a walk that keeps one set for each point it comes to
+-- needs, when most sets hold nearly the same. Each key has a mark, of which the least stays where two meet, and a weight, summed over the set.
+--
+--   - The tree is parted by the bits of the keys, the highest bit in which they differ first. So its shape hangs on the keys alone, and not
+--     on the order they came in: the parts two sets share stand at the same place in both.
+--   - Each part has a number of its own, given when it is made, from a count the caller carries: a set is changed by making parts, and two
+--     parts of one number are one part. To join two sets, or to take one from another, stops there.
+--   - What changes nothing gives back the set it was given: two sets joined make a part only where neither of them holds what comes out; and where both do,
+--     the older one stays.
+--
+-- So two sets made one from another, or both from a third, are joined, or taken one from another, in what was put in them and taken out since, times the
+-- bits of a key at most, whatever they hold. The numbers are for that cost and for nothing else: with every number different the same keys, marks and
+-- weights come out.
+-- A key is 0 or more.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: keyset
+
+import common.map
+import common.compose
+
+-- No key; one, with the number of the part, the key, its mark and its weight; or those that differ first in one bit, with the number of the
+-- part, what all have over that bit, the bit, the weight of all, and those that have it 0 and 1.
+type KeySet = NoKeys | OneKey Int Int Int Int | KeysApart Int Int Int Int KeySet KeySet
+
+-- ── What a set says ──
+
+-- Whether a key is in the set, with a mark of which `asked` holds.
+fn :: key set holds KeySet Int (Int => Bool) => Bool
+      key set holds NoKeys _ _ =  False
+      key set holds (OneKey _ j mark _) k asked =  j == k and asked mark
+      key set holds (KeysApart _ _ bit _ low high) k asked =
+        | (k and bit) == 0 => key set holds low k asked
+        | otherwise => key set holds high k asked
+
+fn :: key set has KeySet Int => Bool
+      key set has s k =  key set holds s k (_ => True)
+
+fn :: key set weight KeySet => Int
+      key set weight NoKeys =  0
+      key set weight (OneKey _ _ _ w) =  w
+      key set weight (KeysApart _ _ _ w _ _) =  w
+
+-- The keys of a set, the least first, before those of `more`.
+fn :: keys listed KeySet [Int] => [Int]
+      keys listed NoKeys more =  more
+      keys listed (OneKey _ k _ _) more =  [k] :: more
+      keys listed (KeysApart _ _ _ _ low high) more =  keys listed low (keys listed high more)
+
+-- Whether two sets are one part: then they hold the same. Two that are not may hold the same too.
+fn :: one part KeySet KeySet => Bool
+      one part a b =  (a, b) ->
+        | (NoKeys, NoKeys) => True
+        | (OneKey i _ _ _, OneKey j _ _ _) or (KeysApart i _ _ _ _ _, KeysApart j _ _ _ _ _) => i == j
+        | otherwise => False
+
+-- ── What is made ──
+-- Each takes the number of the next part and gives, with the set, the next after what it made.
+
+-- With a key: one that is there with the same mark or a lesser one changes nothing.
+fn :: key set put Int KeySet Int Int Int => KeySet Int
+      key set put n s k mark weight =  s ->
+        | NoKeys => (OneKey n k mark weight, n + 1)
+        | OneKey _ j m _ and j == k and m <= mark => (s, n)
+        | OneKey _ j _ _ and j == k => (OneKey n k mark weight, n + 1)
+        | OneKey _ j _ _ => keys apart (n + 1) s j (OneKey n k mark weight) k
+        | KeysApart _ over bit _ _ _ and (bits over k bit) != over => keys apart (n + 1) s over (OneKey n k mark weight) k
+        | KeysApart _ over bit _ low high and (k and bit) == 0 =>
+          under, next = key set put n low k mark weight
+          part over next s over bit under high
+        | KeysApart _ over bit _ low high =>
+          above, next = key set put n high k mark weight
+          part over next s over bit low above
+
+-- Without a key.
+fn :: key set without Int KeySet Int => KeySet Int
+      key set without n s k =  s ->
+        | OneKey _ j _ _ and j == k => (NoKeys, n)
+        | NoKeys or OneKey _ _ _ _ => (s, n)
+        | KeysApart _ over bit _ low high and (k and bit) == 0 =>
+          under, next = key set without n low k
+          part left next s over bit under high
+        | KeysApart _ over bit _ low high =>
+          above, next = key set without n high k
+          part left next s over bit low above
+
+-- Without the keys from a to b.
+fn :: key set cut Int KeySet Int Int => KeySet Int
+      key set cut n s a b =  (key ends s, s) ->
+        | (Some (from, to), _) and a <= from and to <= b => (NoKeys, n)
+        | (Some (from, to), _) and (to < a or b < from) => (s, n)
+        | (_, NoKeys) or (_, OneKey _ _ _ _) => (s, n)
+        | (_, KeysApart _ over bit _ low high) =>
+          under, next = key set cut n low a b
+          above, last = key set cut next high a b
+          part left last s over bit under above
+
+-- Who holds what two sets joined come to: both of them, the first, the second, or neither.
+type HeldBy = ByBoth | ByFirst | BySecond | ByNeither
+
+-- What two sets joined come to, which is one of them where that one holds it.
+type Joined = jnd_set: KeySet, jnd_held: HeldBy
+
+-- The keys of both, each with the lesser of its marks.
+fn :: key set joined Int KeySet KeySet => KeySet Int
+      key set joined n a b =
+        both, next = sets joined n a b
+        (jnd_set both, next)
+
+fn :: sets joined Int KeySet KeySet => Joined Int
+      sets joined n a b =
+        | one part a b => (Joined a ByBoth, n)
+        | otherwise => parts joined n a b
+
+fn :: parts joined Int KeySet KeySet => Joined Int
+      parts joined n a b =  (a, b) ->
+        | (NoKeys, _) => (Joined b BySecond, n)
+        | (_, NoKeys) => (Joined a ByFirst, n)
+        | (OneKey _ k m _, OneKey _ q o _) and k == q =>
+          | m == o => (Joined (older set a b) ByBoth, n)
+          | m < o => (Joined a ByFirst, n)
+          | otherwise => (Joined b BySecond, n)
+        | (OneKey _ k m w, _) =>
+          s, next = key set put n b k m w
+          (joined turned (key joined b s), next)
+        | (_, OneKey _ k m w) =>
+          s, next = key set put n a k m w
+          (key joined a s, next)
+        | (KeysApart _ p c _ low high, KeysApart _ q d _ under above) and p == q and c == d =>
+          lower, next = sets joined n low under
+          upper, last = sets joined next high above
+          sides joined last a b p c lower upper
+        | (KeysApart _ p c _ low high, KeysApart _ q d _ _ _) and c > d and (bits over q c) == p =>
+          | (q and c) == 0 =>
+            lower, next = sets joined n low b
+            sides joined next a b p c lower (Joined high ByFirst)
+          | otherwise =>
+            upper, next = sets joined n high b
+            sides joined next a b p c (Joined low ByFirst) upper
+        | (KeysApart _ p c _ _ _, KeysApart _ q d _ _ _) and d > c and (bits over p d) == q =>
+          both, next = parts joined n b a
+          (joined turned both, next)
+        | (KeysApart _ p _ _ _ _, KeysApart _ q _ _ _ _) =>
+          s, next = keys apart n a p b q
+          (Joined s ByNeither, next)
+
+-- A set with one key more, by the set it was.
+fn :: key joined KeySet KeySet => Joined
+      key joined was s =
+        | one part was s => Joined s ByFirst
+        | otherwise => Joined s ByNeither
+
+-- The same, with the second of the two said first.
+fn :: joined turned Joined => Joined
+      joined turned both =  (jnd_held both) ->
+        | ByFirst => both with jnd_held = BySecond
+        | BySecond => both with jnd_held = ByFirst
+        | ByBoth or ByNeither => both
+
+-- The part over what the two sides of a and b come to: a or b where it holds both sides, and one made where neither does.
+fn :: sides joined Int KeySet KeySet Int Int Joined Joined => Joined Int
+      sides joined n a b over bit lower upper =  (jnd_held lower, jnd_held upper) ->
+        | (ByBoth, ByBoth) => (Joined (older set a b) ByBoth, n)
+        | (ByBoth, ByFirst) or (ByFirst, ByBoth) or (ByFirst, ByFirst) => (Joined a ByFirst, n)
+        | (ByBoth, BySecond) or (BySecond, ByBoth) or (BySecond, BySecond) => (Joined b BySecond, n)
+        | otherwise => (Joined (part made n over bit (jnd_set lower) (jnd_set upper)) ByNeither, n + 1)
+
+-- Of two sets that hold the same, the one made first.
+fn :: older set KeySet KeySet => KeySet
+      older set a b =  (a, b) ->
+        | (OneKey i _ _ _, OneKey j _ _ _) or (KeysApart i _ _ _ _ _, KeysApart j _ _ _ _ _) =>
+          | j < i => b
+          | otherwise => a
+        | otherwise => a
+
+-- What a has and b has not, from the greatest keys to the least: `gone` is given each part of a of which b has no key, whole, and `stays` is told that b has some between
+-- two of them. A part both have is met once.
+fn :: sets parted KeySet KeySet A (A KeySet => A) (A => A) => A
+      sets parted a b acc gone stays =
+        | one part a b => stays acc
+        | otherwise => parts parted a b acc gone stays
+
+fn :: parts parted KeySet KeySet A (A KeySet => A) (A => A) => A
+      parts parted a b acc gone stays =  (a, b) ->
+        | (NoKeys, _) => stays acc
+        | (_, NoKeys) => gone acc a
+        | (OneKey _ k _ _, _) =>
+          | key set has b k => stays acc
+          | otherwise => stays (gone (stays acc) a)
+        | (KeysApart _ p c _ low high, KeysApart _ q d _ under above) and p == q and c == d => sets parted low under (sets parted high above acc gone stays) gone stays
+        | (KeysApart _ p c _ _ _, KeysApart _ q d _ under above) and d > c =>
+          | (bits over p d) != q => stays (gone (stays acc) a)
+          | (p and d) == 0 => sets parted a under (stays acc) gone stays
+          | otherwise => stays (sets parted a above acc gone stays)
+        | (KeysApart _ p c _ low high, KeysApart _ q _ _ _ _) or (KeysApart _ p c _ low high, OneKey _ q _ _) =>
+          | (bits over q c) != p => stays (gone (stays acc) a)
+          | (q and c) == 0 => sets parted low b (gone acc high) gone stays
+          | otherwise => gone (sets parted high b acc gone stays) low
+
+-- The keys of a that b has not, the least first.
+fn :: key set less KeySet KeySet => [Int]
+      key set less a b =  sets parted a b [] (acc s => keys listed s acc) (acc => acc)
+
+-- The parts of a of which b has no key, each whole, the least first.
+fn :: key set left KeySet KeySet => [KeySet]
+      key set left a b =  sets parted a b [] (acc s => [s] :: acc) (acc => acc)
+
+-- The runs of the keys of a that b has not, the least first: each from its least to its greatest, with no key of b between.
+fn :: key runs less KeySet KeySet => [(Int, Int)]
+      key runs less a b =  first of pair (sets parted a b ([], False) (acc s => run grown acc s) (acc => (first of pair acc, False)))
+
+-- The runs with one part more, under all of them: `open` where nothing stays between it and the last.
+fn :: run grown ([(Int, Int)], Bool) KeySet => [(Int, Int)] Bool
+      run grown (runs, open) s =  (runs, open, key ends s) ->
+        | (_, _, Nothing) => (runs, open)
+        | (((_, to):more), True, Some (from, _)) => ([(from, to)] :: more, True)
+        | (_, _, Some ends) => ([ends] :: runs, True)
+
+-- The least and the greatest key of a set; none of one that has none.
+fn :: key ends KeySet => Maybe (Int, Int)
+      key ends s =  s ->
+        | NoKeys => Nothing
+        | OneKey _ k _ _ => Some (k, k)
+        | KeysApart _ _ _ _ low high => (key ends low, key ends high) ->
+          | (Some (from, _), Some (_, to)) => Some (from, to)
+          | (Nothing, some) or (some, Nothing) => some
+
+-- The keys of a set by one bit over which none has another: those without it, and those with it.
+fn :: key set sides KeySet Int => KeySet KeySet
+      key set sides s bit =  s ->
+        | NoKeys => (NoKeys, NoKeys)
+        | KeysApart _ _ here _ low high and here == bit => (low, high)
+        | OneKey _ k _ _ or KeysApart _ k _ _ _ _ =>
+          | (k and bit) == 0 => (s, NoKeys)
+          | otherwise => (NoKeys, s)
+
+-- In how many of some parts each key is, each part counted as many times as it is there. A part is made after its sides, so what was counted of it is
+-- handed to them when no other over it is left: the cost is that of the parts made, and not of the keys they hold.
+fn :: keys counted [KeySet] => KeyMap Int Int
+      keys counted parts =
+        whole = parts fold (m s => part reached m s) MapEmpty
+        times = parts fold (m s => part timed m s 1) MapEmpty
+        _, found = (list reverse (key map pairs whole)) fold (acc ns => part counted acc ns) (times, MapEmpty)
+        found
+
+-- The parts under one, by their numbers, with itself.
+fn :: part reached (KeyMap Int KeySet) KeySet => KeyMap Int KeySet
+      part reached m s =  s ->
+        | NoKeys => m
+        | OneKey n _ _ _ => key map put m n s
+        | KeysApart n _ _ _ _ _ and key map has m n => m
+        | KeysApart n _ _ _ low high => part reached (part reached (key map put m n s) low) high
+
+fn :: part timed (KeyMap Int Int) KeySet Int => KeyMap Int Int
+      part timed m s t =  s ->
+        | NoKeys => m
+        | OneKey n _ _ _ or KeysApart n _ _ _ _ _ => key map put m n ((key map count m n) + t)
+
+-- What was counted of a part handed to its sides; that of a key is its own.
+fn :: part counted (KeyMap Int Int, KeyMap Int Int) (Int, KeySet) => (KeyMap Int Int) (KeyMap Int Int)
+      part counted (times, found) (n, s) =
+        t = key map count times n
+        s ->
+          | NoKeys => (times, found)
+          | OneKey _ k _ _ => (times, key map put found k ((key map count found k) + t))
+          | KeysApart _ _ _ _ low high => (part timed (part timed times low t) high t, found)
+
+-- ── The parts ──
+
+-- A number without the bit given and those under it.
+fn :: bits over Int Int => Int
+      bits over k bit =  k and (0 - (2 * bit))
+
+-- The highest bit of a number above 0.
+fn :: top bit Int => Int
+      top bit k =
+        a = k or (k shr 1)
+        b = a or (a shr 2)
+        c = b or (b shr 4)
+        d = c or (c shr 8)
+        e = d or (d shr 16)
+        ones = e or (e shr 32)
+        ones xor (ones shr 1)
+
+-- Two sets of which no key of one is among those the other could hold, by what each has over its bit, or by its key.
+fn :: keys apart Int KeySet Int KeySet Int => KeySet Int
+      keys apart n a p b q =
+        bit = top bit (p xor q)
+        | (p and bit) == 0 => (part made n (bits over p bit) bit a b, n + 1)
+        | otherwise => (part made n (bits over p bit) bit b a, n + 1)
+
+fn :: part made Int Int Int KeySet KeySet => KeySet
+      part made n over bit low high =  KeysApart n over bit ((key set weight low) + (key set weight high)) low high
+
+-- Whether a set is the part over these two.
+fn :: is over KeySet KeySet KeySet => Bool
+      is over (KeysApart _ _ _ _ under above) low high =  one part under low and one part above high
+      is over (OneKey _ _ _ _) _ _ =  False
+      is over NoKeys _ _ =  False
+
+-- The part over two sets: the one that was there, if they are its own.
+fn :: part over Int KeySet Int Int KeySet KeySet => KeySet Int
+      part over n was over bit low high =
+        | is over was low high => (was, n)
+        | otherwise => (part made n over bit low high, n + 1)
+
+-- The same where a key was taken out, so one of the two may hold nothing: then the other is all there is.
+fn :: part left Int KeySet Int Int KeySet KeySet => KeySet Int
+      part left n _ _ _ NoKeys high =  (high, n)
+      part left n _ _ _ low NoKeys =  (low, n)
+      part left n was over bit low high =  part over n was over bit low high

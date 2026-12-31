@@ -29,9 +29,5 @@ fn :: line role of String [(String, Role)] => Role
 -- of options inside the line (the printer reads the same rule to write such a list on its line).
 fn :: opens body Role => Bool
       opens body r =  r ->
-        | AsksBody => True
-        | Pipes => True
-        | StartsOption _ _ => False
-        | Removed _ => False
-        | Alone => False
-        | Waits => False
+        | AsksBody or Pipes => True
+        | StartsOption _ _ or Removed _ or Alone or Waits => False

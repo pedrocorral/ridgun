@@ -21,7 +21,6 @@ import front.check.matrix
 import front.check.cover
 import middle.lower.mir
 
--- ── The locals the patterns of a way bind ──
 -- ── The decision tree (Maranget 2008) ──
 -- The column tested is one the first row tests: the leftmost that every row tests, else the
 -- leftmost. A head that is every value of the column's type (a tuple, the one constructor of its
@@ -110,8 +109,7 @@ fn :: untested Universe HeadsAlike => Bool
       untested whole x =  (head tested (hal_first x), whole) ->
         | (False, _) => True
         | (True, Closed (h:hs)) => list len (hal_all x) == (list len hs) + 1 and list contains (hal_all x) h
-        | (True, Closed []) => False
-        | (True, Open) => False
+        | (True, Closed []) or (True, Open) => False
 
 -- What M tests for a head of a value of type t; a tuple is tested by nothing. A value of a union is
 -- told by its constructor among those of every member, a member that stands for its type and several
@@ -150,8 +148,7 @@ fn :: literal test Literal => MTest
 fn :: default of Catalog Grouped Type [MAtom] => Maybe Decision
       default of cat g ty rest =  (universe cat ty) ->
         | Closed all and list every all (h => head held g h) => Nothing
-        | Closed _ => Some (decision of cat (default rows g) rest)
-        | Open => Some (decision of cat (default rows g) rest)
+        | Closed _ or Open => Some (decision of cat (default rows g) rest)
 
 fn :: tested type [Row] => Type
       tested type rows =  (rows) ->

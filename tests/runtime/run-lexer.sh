@@ -48,4 +48,5 @@ else
 fi
 
 [ "$failed" -eq 0 ] && echo "ok    the lexer reads a file to its tokens in one pass"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

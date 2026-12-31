@@ -50,5 +50,6 @@ case $out in
 esac
 
 cd / && rm -rf "/home/claude/.cache/ridgun-tests/check-aspects"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 [ "$fails" -eq 0 ] && echo "the count of aspects holds" && exit 0
 exit 1

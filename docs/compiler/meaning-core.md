@@ -52,7 +52,10 @@ N, the core tree (03 §5): `NFn`, `NExpr`, `NKind`, the patterns, and the walk o
 | `number local` | 355 | The number of a local: the one it was given, or the next, with the place it had. | 1.1.68.106 |
 | `number all locals` | 360 | The numbers of a list of locals, in order. |   |
 | `number node` | 367 | A node: its number first, then its parts. |   |
-| `numbered piped` | 446 | The node just numbered, kept among the values a pipe gives when the reader said so. | |
+| `numbered given` | 434 | What was written of the node just numbered, kept beside the tree. | |
+| `stems numbered` | 441 | The locals with letters by their numbers, once the walk has met every local. One it has not met stood in a statement that was refused, which is said there: it binds nothing, and a word that would read it reads nothing. | |
+| `stem numbered` | 444 | — | |
+| `locals numbered` | 516 | — | |
 | `number kind` | 374 | The parts of a node in the order they are evaluated: a value before the pattern that binds it, a match its values then its arms; each kind named. |   |
 | `number nodes` | 469 | A list of nodes, in order. |   |
 | `number axes` | 476 | The axes of a read or a write, their values numbered in order (an index, the two ends of a range); a letter as it is. | ASSUMPTIONS A100 |

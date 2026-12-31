@@ -1,0 +1,17 @@
+-- @tests TS-COMP-003
+-- aspect: errors, neighbours
+-- case: a `||` line that writes a file, in code that prints: both are seen outside the program, so their order would be seen
+-- source: FR-COMP-003 point 3, the owner
+-- expect-build-error: plain line
+
+fn :: kept Int => Int
+      kept n =
+        write file "kept.txt" "x" -> _
+        n
+
+fn :: main => ()
+      main =
+        || kept 3 -> told
+
+        echo "first"
+        echo (told + 1)

@@ -5,6 +5,12 @@ level: functional
 covers: [FR-COMP-005, FR-COMP-007, FR-COMP-050]
 status: automated
 automated_in:
+  - tests/cases/names/a_field_named_as_the_first_word_of_a_function_reads_both_ways.ridgun
+  - tests/cases/names/a_module_is_read_by_its_own_name_before_one_it_exports.ridgun
+  - tests/cases/names/a_module_of_a_program_called_prelude_is_its_own.ridgun
+  - tests/cases/names/a_parameter_named_as_the_first_word_of_a_function_that_comes_through_an_import.ridgun
+  - tests/cases/parallel/eight_lines_that_share_one_list_write_a_tensor_of_it.ridgun
+  - tests/cases/parallel/lines_beside_others_write_a_tensor_of_values.ridgun
   - tests/cases/names/a_line_of_parallel_work_with_the_name_of_a_function_does_not_build.ridgun
   - tests/cases/names/a_name_given_a_value_with_the_name_of_a_function_does_not_build.ridgun
   - tests/cases/names/a_name_that_is_one_word_of_a_function_builds.ridgun

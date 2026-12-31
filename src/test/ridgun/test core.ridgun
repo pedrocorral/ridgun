@@ -80,7 +80,7 @@ fn :: faults of (NFn Int) => [String]
       faults of f =  (verify n table f) map (d => diag_text d)
 
 fn :: fn of [Local] Int (NExpr I) => NFn I
-      fn of params count body =  NFn (Sym 0) params body count ((int range 0 count []) fold (m l => key map put m l l) MapEmpty) MapEmpty
+      fn of params count body =  NFn (Sym 0) params body count ((int range 0 count []) fold (m l => key map put m l l) MapEmpty) MapEmpty MapEmpty
 
 fn :: var Int Int => NExpr Int
       var id l =  nx id (NVar (Local l))
@@ -157,7 +157,24 @@ fn :: verify checks => Int
         kept = "the places kept are not those of the 2 locals of the function"
         v = same texts (faults of (good with nfn_places = key map put MapEmpty 0 0)) [kept] "a local whose place is not kept"
         w = same texts (faults of (good with nfn_places = key map put (nfn_places good) 2 2)) [kept] "a place kept of no local"
-        a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + q + t + u + v + w + x
+        asked = IfHeld HoldsTensor [Local 0] (Sure (Some (Local 0))) (Sure Nothing)
+        y = same texts (faults of (good with nfn_stems = key map put MapEmpty 1 (Stem 1 asked))) [] "a word with letters kept of a local"
+        z = same texts (faults of (good with nfn_stems = key map put MapEmpty 1 (Stem 1 (IfHeld HoldsNothing [Local 1] asked (Sure (Some (Local 7))))))) ["what is kept of the word of local 1 names a local the function has not"] "a word with letters that reads a local of no number"
+        a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + q + t + u + v + w + x + y + z + (numbers kept)
+
+-- What is written of a node beside the tree, once its function has its numbers: a word with letters by the number of its local, the locals
+-- its question names by theirs, also where a pipe gives the node; one of a local no statement binds is not kept.
+fn :: numbers kept => Int
+      numbers kept =
+        asked = (k => IfHeld HoldsTensor [Local k] (Sure (Some (Local k))) (Sure Nothing))
+        stems = BindsStems [(Local 77, Stem 1 (asked 40)), (Local 99, Stem 2 (Sure Nothing))]
+        bound = (g => NExpr nowhere g (NLet (pat (PBind (Local 77))) (fresh node nowhere (NVar (Local 40))) (fresh node nowhere (NVar (Local 77)))))
+        counted = (e => number locals (NFn (Sym 0) [Local 40] e 0 MapEmpty MapEmpty MapEmpty))
+        first = counted (bound stems)
+        second = counted (given by pipe (bound stems))
+        a = check ((key map pairs (nfn_stems first)) == [(1, Stem 1 (asked 0))] and (key map pairs (nfn_piped first)) == []) "a word with letters is kept by the number of its local"
+        b = check ((nfn_stems second) == (nfn_stems first) and (key map pairs (nfn_piped second)) == [(0, ())]) "a node a pipe gives keeps what else was written of it"
+        a + b
 
 -- A function whose match has one arm of two ways, its result the local 1.
 fn :: two ways [NPat] [NPat] => NFn Int
@@ -243,4 +260,6 @@ fn :: unit checks => ()
       unit checks =
         n = typing checks + symbol checks + kids checks + verify checks + dump checks + numbering checks + places checks + tensor checks
         | n == 0 => echo "[PASS] test core"
-        | otherwise => echo "[FAIL] test core: {n} check(s)"
+        | otherwise =>
+          echo "[FAIL] test core: {n} check(s)"
+          sys exit 1

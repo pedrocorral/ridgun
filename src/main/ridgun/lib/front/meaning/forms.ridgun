@@ -22,6 +22,7 @@ import front.meaning.core
 import front.meaning.locals
 import front.meaning.reading
 import front.meaning.results
+import front.meaning.reader
 import front.meaning.runs
 import front.meaning.piecing
 
@@ -44,7 +45,7 @@ fn :: args apart SExpr [Span] => [Span] SExpr
 -- One place of a subscript as written: a letter alone is `NamedPlace` when the scope has its name.
 fn :: place selected SExpr Env => SubPlace
       place selected (SExpr _ (SRow [])) _ =  WholePlace
-      place selected (SExpr _ (SBind l r)) _ =  GivenPlace l r
+      place selected (SExpr _ (SBind l _ r)) _ =  GivenPlace l r
       place selected (SExpr _ (SRange a _ b)) _ =  RangePlace a b
       place selected q env =  (letter alone q) ->
         | Some k and in scope (char from code k) env => NamedPlace (Lettered k (sx_at q) False)
@@ -72,11 +73,9 @@ type PatternForm = LocalForm String
 -- How one part is read; the fault of a part that starts no pattern is said here.
 fn :: pattern form SExpr => Out Saying PatternForm
       pattern form x =  (sx_is x) ->
-        | SWord w => plain (word form w (SExpr (sx_at x) (SWord w)))
-        | SName w => plain (name form w (SExpr (sx_at x) (SName w)))
-        | SSub t w => (sub full t w) ->
-          | Some full => plain (word form full (SExpr (sx_at x) (SWord full)))
-          | Nothing => no pattern x "a place of a tensor, written only by `=`"
+        | SWord w c => plain (word form w c x)
+        | SName w c => plain (name form w c x)
+        | SSub _ _ => no pattern x "a place of a tensor, written only by `=`"
         | SLit l => plain (LiteralForm l)
         | SRow es => plain (RowForm es)
         | SParen e => plain (InnerForm e)
@@ -93,9 +92,8 @@ fn :: pattern form SExpr => Out Saying PatternForm
         | SBlock _ => no pattern x "a block"
         | SArms _ => no pattern x "a list of alternatives"
         | SPar _ => no pattern x "a line of `||`"
-        | SBind _ _ => no pattern x "a binding"
-        | SWith _ _ => no pattern x "`with`"
-        | SFilled _ _ => no pattern x "`with`"
+        | SBind _ _ _ => no pattern x "a binding"
+        | SWith _ _ or SFilled _ _ => no pattern x "`with`"
         | SQuota _ _ => no pattern x "a quota"
         | SAgent _ _ _ => no pattern x "an agent"
         | SRange _ _ _ => no pattern x "a range"
@@ -108,15 +106,15 @@ fn :: no pattern SExpr String => Out Saying PatternForm
         says [error at ErrSyntax (sx_at x) "" ("{what} stands where a pattern stands: " + is)] NoPattern
 
 -- `x`: the part itself, the first of a run when it is a constructor.
-fn :: word form String SExpr => PatternForm
-      word form w x =
-        | has dot w => RunForm [x]
-        | otherwise => LocalForm w
+fn :: word form String WordCut SExpr => PatternForm
+      word form w c x =  c ->
+        | WithDots _ => RunForm [x]
+        | OneWord or WithLetters _ _ => LocalForm w
 
 -- A name with a capital letter or of more than one word: a local when it begins as a variable does, else the head of a run.
-fn :: name form String SExpr => PatternForm
-      name form w x =
-        | not (has dot w) and (word class w) == VariableLetter => LocalForm w
+fn :: name form String WordCut SExpr => PatternForm
+      name form w c x =
+        | c == OneWord and (word class w) == VariableLetter => LocalForm w
         | otherwise => RunForm [x]
 
 -- The first part of a run of a pattern no constructor reads from, with the parts after it.
@@ -180,19 +178,19 @@ fn :: run starts Item [Item] [Part] Env => RunStart
 
 -- The type after an operator written after its operand, with the parts and the items after it.
 fn :: width written [Part] [Item] => Maybe (String, Span, [Part], [Item])
-      width written ((InS (SExpr sp (SName w))):ps) (_:is) =  Some (w, sp, ps, is)
+      width written ((InS (SExpr sp (SName w _))):ps) (_:is) =  Some (w, sp, ps, is)
       width written _ _ =  Nothing
 
--- Where the value of a pipe goes in the row after it: into the row, at the placeholder written there or as the first operand
--- of the function it begins with; before it, as its first part; or nowhere, as it has one place and more are written.
-type PipedTo = PipedInto [RowPiece] | PipedBefore | PipedOften
+-- Where the value of a pipe stands in the row after it: at the placeholder written there; before the row, as its first part; or nowhere,
+-- as it has one place and more are written.
+type PipedTo = PipedInto | PipedBefore | PipedOften
 
--- Where the value of a pipe goes, by the places marked for it in what follows, and by whether that begins with a function.
-fn :: piped to [RowPiece] Locals => PipedTo
-      piped to ps ls =  (placeholders ps 0) ->
-        | 0 and function first ps ls => PipedInto (placeholder after first ps)
+-- Which of the three, by the places marked for it in what follows. Whether what follows begins with a function value is not asked here: the
+-- reading of the run says it (`pipe placed`).
+fn :: piped to [RowPiece] => PipedTo
+      piped to ps =  (placeholders ps 0) ->
         | 0 => PipedBefore
-        | 1 => PipedInto ps
+        | 1 => PipedInto
         | otherwise => PipedOften
 
 -- The fault of a value given to more than one place.
@@ -240,8 +238,7 @@ fn :: word operator first Item [Item] Env => Maybe Operator
         | Nothing => Nothing
       word operator first (Closed (w:[])) _ _ =  (operator spelled w) ->
         | Some o and (op_join o) == JoinPrefix => Some o
-        | Some _ => Nothing
-        | Nothing => Nothing
+        | Some _ or Nothing => Nothing
       word operator first _ _ _ =  Nothing
 
 fn :: word operator unread Operator [Reading] => Maybe Operator
@@ -249,24 +246,6 @@ fn :: word operator unread Operator [Reading] => Maybe Operator
         | ByWord => Some o
         | ByMark => Nothing
       word operator unread _ _ =  Nothing
-
--- A function value written as such: a local, a lambda, options in parentheses.
-fn :: function written SExpr Locals => Bool
-      function written e ls =  (word item e ls, lambda written e, options in paren e) ->
-        | (Some (Bare _ True), _, _) => True
-        | (_, True, _) => True
-        | (_, _, True) => True
-        | otherwise => False
-
-fn :: lambda written SExpr => Bool
-      lambda written (SExpr _ (SLambda _ _)) =  True
-      lambda written _ =  False
-
-fn :: options in paren SExpr => Bool
-      options in paren (SExpr _ (SParen e)) =  (arms written (unwrapped e)) ->
-        | Some _ => True
-        | Nothing => False
-      options in paren _ =  False
 
 -- A word operator where its form starts: one written after its operand with a type after it
 -- (`as`) is the keyword only before a capital word; anywhere else its word is a name
@@ -278,21 +257,10 @@ fn :: form starts (Maybe Operator) [Part] => Maybe Operator
       form starts Nothing _ =  Nothing
 
 fn :: type first [Part] => Bool
-      type first ((InS (SExpr _ (SName _))):_) =  True
+      type first ((InS (SExpr _ (SName _ _))):_) =  True
       type first _ =  False
-
-fn :: placeholder after first [RowPiece] => [RowPiece]
-      placeholder after first ((Run (e:xs)):ps) =  [Run ([e, SExpr (sx_at e) (SWord placeholder word)] :: xs)] :: ps
-      placeholder after first ps =  ps
 
 fn :: placeholders [RowPiece] Int => Int
       placeholders [] n =  n
       placeholders ((Run xs):ps) n =  placeholders ps (n + (list len (xs filter (x => is placeholder x))))
       placeholders ((Marked _ _):ps) n =  placeholders ps n
-
--- Whether what follows a pipe starts with a function value, a local, a lambda or options in
--- parentheses: the value is its first operand (FR-COMP-001 §1, ADR-0043), so it goes after it, as
--- at a `_` written there.
-fn :: function first [RowPiece] Locals => Bool
-      function first ((Run (e:_)):_) ls =  function written e ls
-      function first _ _ =  False

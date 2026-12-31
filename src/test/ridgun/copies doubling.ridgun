@@ -1,0 +1,74 @@
+-- ============================================================
+-- @tests TS-COMP-047
+-- src/test/ridgun/copies doubling.ridgun K…
+-- 12 functions in a row, each giving the next one of two functions around the one it was given, so that the copies double with each:
+-- a large program of short functions, beside the compiler, whose functions are long. tests/runtime/run-statement-size.sh builds both.
+-- ============================================================
+fn :: lev0 (Int => Int) Int => Int
+      lev0 f k =
+        | k % 2 == 0 => lev1 (x => (f x) + 1) (k / 2)
+        | otherwise => lev1 (x => (f x) * 2) (k / 2)
+
+fn :: lev1 (Int => Int) Int => Int
+      lev1 f k =
+        | k % 2 == 0 => lev2 (x => (f x) + 2) (k / 2)
+        | otherwise => lev2 (x => (f x) * 3) (k / 2)
+
+fn :: lev2 (Int => Int) Int => Int
+      lev2 f k =
+        | k % 2 == 0 => lev3 (x => (f x) + 3) (k / 2)
+        | otherwise => lev3 (x => (f x) * 4) (k / 2)
+
+fn :: lev3 (Int => Int) Int => Int
+      lev3 f k =
+        | k % 2 == 0 => lev4 (x => (f x) + 4) (k / 2)
+        | otherwise => lev4 (x => (f x) * 5) (k / 2)
+
+fn :: lev4 (Int => Int) Int => Int
+      lev4 f k =
+        | k % 2 == 0 => lev5 (x => (f x) + 5) (k / 2)
+        | otherwise => lev5 (x => (f x) * 6) (k / 2)
+
+fn :: lev5 (Int => Int) Int => Int
+      lev5 f k =
+        | k % 2 == 0 => lev6 (x => (f x) + 6) (k / 2)
+        | otherwise => lev6 (x => (f x) * 7) (k / 2)
+
+fn :: lev6 (Int => Int) Int => Int
+      lev6 f k =
+        | k % 2 == 0 => lev7 (x => (f x) + 7) (k / 2)
+        | otherwise => lev7 (x => (f x) * 8) (k / 2)
+
+fn :: lev7 (Int => Int) Int => Int
+      lev7 f k =
+        | k % 2 == 0 => lev8 (x => (f x) + 8) (k / 2)
+        | otherwise => lev8 (x => (f x) * 9) (k / 2)
+
+fn :: lev8 (Int => Int) Int => Int
+      lev8 f k =
+        | k % 2 == 0 => lev9 (x => (f x) + 9) (k / 2)
+        | otherwise => lev9 (x => (f x) * 10) (k / 2)
+
+fn :: lev9 (Int => Int) Int => Int
+      lev9 f k =
+        | k % 2 == 0 => lev10 (x => (f x) + 10) (k / 2)
+        | otherwise => lev10 (x => (f x) * 11) (k / 2)
+
+fn :: lev10 (Int => Int) Int => Int
+      lev10 f k =
+        | k % 2 == 0 => lev11 (x => (f x) + 11) (k / 2)
+        | otherwise => lev11 (x => (f x) * 12) (k / 2)
+
+fn :: lev11 (Int => Int) Int => Int
+      lev11 f k =
+        | k % 2 == 0 => lev12 (x => (f x) + 12) (k / 2)
+        | otherwise => lev12 (x => (f x) * 13) (k / 2)
+
+fn :: lev12 (Int => Int) Int => Int
+      lev12 f k =  f k
+
+fn :: run Int => Int
+      run k =  lev0 (x => x + k) k
+
+fn :: main => ()
+      main =  echo (run (list len (cli args)))

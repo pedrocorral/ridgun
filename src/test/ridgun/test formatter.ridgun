@@ -8,14 +8,16 @@
 --   neighbours: a header comment and a comment after code stay where they are, three blank lines
 --               are two; a text already in the layout of the print comes back as it is;
 --   parentheses (FR-TOOL-001 AC6): a pair that changes nothing goes, inside out, in a formula, around a name or a number, in the
---               code of a text and in a pattern; one the reader needs stays, and so does every pair of a file with a fault;
+--               code of a text and in a pattern; one the reader needs stays, and so does every pair of a file with a fault; in a body of
+--               several statements, each beside names that other statements bind (`=`, `->`, `||` above and below, letters, `mut`);
 --   errors:     a source that does not read (a `(` the line does not close) gives its diagnostics,
 --               and the caller writes nothing (`format done` of src/main/ridgun/stable);
 --   targets:    tests/runtime/run-formatter.sh builds these checks for LLVM and for the x86-64 encoder.
 -- Modes for tests/runtime/reading-stage.sh: `files <path>...` formats each source and counts those
 -- that give a diagnostic or that a second format changes; `<n>` formats n lines with comments and
 -- blank lines and prints the lines it gives (their speed and memory grow as n); `pairs <n>` does the
--- same for n / 40 functions of four pairs of parentheses that change nothing, without them.
+-- same for n / 40 functions of four pairs of parentheses that change nothing, without them; `statements <n>` for one function
+-- of n / 40 statements, each with a pair that goes and one that stays, and a name of the statement before it.
 -- Not covered here: `stable format` through the `stable` program, which cannot be built while a
 -- library of .stable/deps fails ADR-0040 (ASSUMPTIONS A6); tests/runtime/run-stable.sh checks it
 -- when the gate builds `stable`.
@@ -110,7 +112,47 @@ fn :: paired rows => [(String, String)]
         gone :: texts :: (kept map (b => (b, b)))
 
 fn :: paired faults => Int
-      paired faults =  (paired rows fold (k row => k + (paired fault row)) 0) + (same (unpaired (headed "k (n)" "n")) (headed "k n  " "n") "a pair around a pattern") + (same (unpaired (first on line "(w m) + m")) (first on line "w m + m") "a pair that begins a line")
+      paired faults =  (paired rows fold (k row => k + (paired fault row)) 0) + (block rows fold (k row => k + (block fault row)) 0) + (same (unpaired (headed "k (n)" "n")) (headed "k n  " "n") "a pair around a pattern") + (same (unpaired (first on line "(w m) + m")) (first on line "w m + m") "a pair that begins a line")
+
+-- What the lines of a body of several statements become when the pairs that change nothing go.
+fn :: block rows => [([String], [String], String)]
+      block rows =
+        bound = ["m = (n + 1)", "p = m - (n - 1)", "(w (m)) + (p * 2)"]
+        bwant = ["m = n + 1", "p = m - (n - 1)", "w m + p * 2"]
+        piped = ["(w n) -> m", "w (n) -> p", "(m) - (p - m)"]
+        pwant = ["w n -> m", "w n -> p", "m - (p - m)"]
+        served = ["m - (p - (n))", "", "|| (w n) -> m", "|| w (m + 1) -> p"]
+        swant = ["m - (p - n)", "", "|| w n -> m", "|| w (m + 1) -> p"]
+        lettered = ["t = Tensor [1, (2), 3]", "s_i = (t_i) * (t_i + n)", "s_(0) + (s_(1))"]
+        lwant = ["t = Tensor [1, 2, 3]", "s_i = t_i * (t_i + n)", "s_(0) + s_(1)"]
+        changed = ["mut m = (n)", "m = (m + 1) * 2", "(m)"]
+        cwant = ["mut m = n", "m = (m + 1) * 2", "m"]
+        [(bound, bwant, "names bound"), (piped, pwant, "names a pipe binds"), (served, swant, "names of lines below")] :: [(lettered, lwant, "letters"), (changed, cwant, "a name that changes")]
+
+fn :: block fault ([String], [String], String) => Int
+      block fault (rows, want, what) =
+        once = unpaired (block of rows)
+        (same once (block of want) "the pairs of a body, {what}") + (same (unpaired once) once "the pairs of a body, {what}, again")
+
+fn :: block of [String] => String
+      block of rows =
+        body = rows map (r => block line r)
+        "fn :: w Int => Int\n      w n   =  n * 3\n\nfn :: k Int => Int\n      k n   =\n{str join body ""}"
+
+fn :: block line String => String
+      block line "" =  "\n"
+      block line r =  "        {r}\n"
+
+-- One function of n / 40 statements, each with a pair that goes, one that stays and the name of the one before it.
+fn :: stated source Int => String
+      stated source n =
+        body = stated list (n / 40) []
+        "fn :: f Int => Int\n      f x0  =\n{str join body ""}        x{n / 40}\n"
+
+fn :: stated list Int [String] => [String]
+      stated list k acc =
+        | k == 0 => acc
+        | otherwise => stated list (k - 1) (["        x{k} = (x{k - 1} + 1) * (x{k - 1})\n"] :: acc)
 
 fn :: paired fault (String, String) => Int
       paired fault (body, want) =
@@ -141,6 +183,7 @@ fn :: main => ()
       main =  (cli args) ->
         | (_:mode:paths) and mode == "files" => echo "{file faults paths} fault(s)"
         | (_:mode:n:_) and mode == "pairs" => echo (int to str (breaks in (unpaired (paired source (str to int n)))))
+        | (_:mode:n:_) and mode == "statements" => echo (int to str (breaks in (unpaired (stated source (str to int n)))))
         | (_:n:_) => echo (int to str (breaks between (formatted (noted source (str to int n))) 0 (str len (formatted (noted source (str to int n))))))
         | otherwise => unit checks
 
@@ -162,4 +205,6 @@ fn :: unit checks => ()
         e6 = check ((list len (sayings open)) > 0) "a `(` not closed gives a diagnostic"
         n = e1 + e2 + e3 + e4 + e5 + e6 + parted faults + paired faults
         | n == 0 => echo "[PASS] test formatter"
-        | otherwise => echo "[FAIL] test formatter: {n} check(s)"
+        | otherwise =>
+          echo "[FAIL] test formatter: {n} check(s)"
+          sys exit 1

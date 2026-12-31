@@ -166,9 +166,7 @@ fn :: tensor staying TurnNames MPlace => Bool
 -- other axes.
 fn :: gives operands (KeyMap MPlace MRhs) MPlace => Bool
       gives operands made y =  (found at place made y) ->
-        | Some (Call _) => True
-        | Some (Use _) => True
-        | Some (TensorMade _ (MadeShaped _) _) => True
+        | Some (Call _) or Some (Use _) or Some (TensorMade _ (MadeShaped _ _) _) => True
         | otherwise => False
 
 -- Whether two tensors are both named at one row of the counter, of as many lanes.
@@ -187,8 +185,7 @@ fn :: row like RowNamed (Maybe RowNamed) => Bool
 -- reads an item that is no block.
 fn :: tensors touched TurnNames MRhs => [MPlace]
       tensors touched tm r =  r ->
-        | Shape _ _ => []
-        | TensorRead _ _ t axes and (axes_of axes) == OfList => blocks among tm ((rhs atoms r) filter (x => x != t))
+        | Shape _ _ or ItemRead _ _ _ _ => []
         | otherwise => blocks among tm (rhs atoms r)
 
 -- The places of some atoms that hold a value on the heap.
@@ -299,11 +296,9 @@ type RowsLeft = left_way: RowsWay, left_moves: MAtom, left_goal: MAtom, left_sla
 fn :: count left MFn RoundParts [((MPlace, MType), RowStep)] => Maybe RowsLeft
       count left f rp ps =  (rp_test rp, arm taken when (mfn_name f) (rp_cases rp)) ->
         | (Var t, Some on) => ((rp_before rp) filter (l => (line_place l) == t)) ->
-          | (l:_) => (line_rhs l) ->
-            | Prim (RowOp k _) (a:b:[]) => (row scalar k) ->
-              | Some (SOrder o) => left of order ps (order held on o) a b t
-              | otherwise => Nothing
-            | otherwise => Nothing
+          | (l:_) => (goes on by l on (x => number moved ps x != Nothing)) ->
+            | Some g => left of order ps g t
+            | Nothing => Nothing
           | [] => Nothing
         | otherwise => Nothing
 
@@ -325,10 +320,9 @@ fn :: truth turned (Maybe Bool) => Maybe Bool
         | Some x => Some (not x)
         | Nothing => Nothing
 
-fn :: left of order [((MPlace, MType), RowStep)] OrderKind MAtom MAtom MPlace => Maybe RowsLeft
-      left of order ps o a b t =  (number moved ps a, number moved ps b) ->
-        | (Some (w, s), Nothing) and stays at entry ps b => left by order w s o a b t
-        | (Nothing, Some (w, s)) and stays at entry ps a => left by order w s (order swapped o) b a t
+fn :: left of order [((MPlace, MType), RowStep)] GoesOn MPlace => Maybe RowsLeft
+      left of order ps (GoesOn q o n) t =  (number moved ps q) ->
+        | Some (w, s) and stays at entry ps n => left by order w s o q n t
         | otherwise => Nothing
 
 -- The way an atom that is a parameter moves, up when its row adds, and by how much; nothing for one that does not.

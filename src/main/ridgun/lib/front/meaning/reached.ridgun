@@ -37,7 +37,7 @@ fn :: read reached RowsLined [FnRow] (FnRow => Out Saying (NFn Int)) => Out Sayi
       read reached (RowsLined r ls) asked read =
         by = (function rows r ls 0 []) fold (m f => key map put m (fnrow_sym f) f) MapEmpty
         one = (f => (read f) give (nf => Learnt nf ()))
-        met = closure learning asked (f => fnrow_sym f) (number order) (_ f _ => one f) (nf => rows named r by nf) MapEmpty 0 ()
+        met = closure learnt asked (f => fnrow_sym f) (number order) (_ f _ => one f) (nf => rows named r by nf) ()
         met give (l => in row order (learnt_value l))
 
 -- The functions in the order of their rows, whatever the order they were reached in.
@@ -53,7 +53,7 @@ fn :: rows named Rows (KeyMap Int FnRow) (NFn Int) => [FnRow]
 fn :: syms led to Rows (NExpr Int) => [Int]
       syms led to r x =
         named = n callees x
-        named :: (carriers r (lines carried x)) :: (named fold (acc s => acc :: (carriers r (library of sym r (Sym s)))) [])
+        named :: (named fold (acc s => acc :: (carriers r (library of sym r (Sym s)))) [])
 
 fn :: carriers Rows [LibraryCall] => [Int]
       carriers r cs =  cs fold (acc c => acc :: ((maybe list (library fn r c)) map (s => sym number s))) []
@@ -64,10 +64,6 @@ fn :: unread sym Rows (KeyMap Int ()) Sym => Bool
       unread sym r read s =
         | key map has read (sym number s) => False
         | otherwise => list any ([sym number s] :: (carriers r (library of sym r s))) (k => not (key map has read k) and (source function r (Sym k)))
-
-fn :: lines carried (NExpr Int) => [LibraryCall]
-      lines carried (NExpr _ _ (NPar _ _)) =  [parallel lines]
-      lines carried _ =  []
 
 fn :: function rows Rows (KeyMap Int [SItem]) Int [FnRow] => [FnRow]
       function rows r ls k acc =

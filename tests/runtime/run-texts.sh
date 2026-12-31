@@ -13,4 +13,5 @@ cc -O2 -Wall -Werror -ffreestanding -fno-stack-protector -fPIC -mno-sse -c tests
 ld -T tests/runtime/program.lds "$tmp/texts.o" "$tmp/rt.o" -o "$tmp/texts" || { echo "FAIL  not linked"; exit 1; }
 timeout 60 "$tmp/texts"; said=$?
 [ "$said" -eq 0 ] && echo "all text checks passed" || echo "FAIL  texts: ended with $said"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$said"

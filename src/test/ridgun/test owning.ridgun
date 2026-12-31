@@ -138,6 +138,8 @@ fn :: main => ()
         waiting = maybe list (range taken (held (LeftSome 1) (filled)) (low))
         e6 = check ((waiting map (r => hrg_open r)) == [Some (low)] and list every waiting (r => (range taken (r with hrg_left = LeftSome 1) (past 1)) == Nothing)) "a place that waits for its value keeps the next one from being taken"
         e7 = check (list every waiting (r => (range stored r (past 1)) == Nothing) and (flat (waiting map (r => maybe list (range stored r (low))))) map (r => hrg_open r) == [Nothing]) "it is written there and nowhere else"
+        unsaid = (held (LeftSome 1) Emptied) with hrg_ends = Nothing
+        e22 = check (((maybe list (range taken unsaid (low))) map (r => hrg_ends r)) == [Some Emptied]) "an item taken of a range nothing said the end of makes it end emptied"
         mid = Spot (Some (InLocal 5)) 0
         front = range given (held (LeftSome 1) Emptied) (low) (past 1) Emptied
         back = range given there (past 1) (high) Emptied
@@ -171,7 +173,7 @@ fn :: main => ()
         e30 = check (list every waiting (r => (range given r (past 1) (high) (filled)) == Nothing) and list every (flat (waiting map (r => maybe list (range stored r (low))))) (r => (range given r (past 1) (high) (filled)) != Nothing)) "a range is given on once the place taken last has its value, and not before"
         spent = held LeftNone (filled)
         e31 = check ((range over spent) and not (range over (spent with hrg_open = Some (low)))) "a range with no item left is over when each place has its value"
-        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + (offered judged) + (parts judged) + (part held judged) + (many left judged) + (numbers asked judged) + (lists opened judged) + (quiet judged) + (two judged) + (owners by rule) + (modes by rule) + (operands by rule) + (single holders) + (outputs known) + (calls keeping) + (names one value))
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + (offered judged) + (parts judged) + (part held judged) + (many left judged) + (numbers asked judged) + (lists opened judged) + (quiet judged) + (two judged) + (owners by rule) + (modes by rule) + (operands by rule) + (single holders) + (outputs known) + (calls keeping) + (names one value))
 
 -- A function value of number 7, at place 14, that holds xs; the range of the first and the second place offered by it, at place 15; its parts taken by
 -- number 8, and its end.
@@ -528,9 +530,9 @@ fn :: operands by rule => Int
         g2 = check ((operand position [] 0 OperandStored) == Kept) "one it keeps in a value is kept"
         g3 = check ((operand position [0] 0 OperandRead) == RuntimeKeeps and (operand position [] 0 OperandRead) == OnlyRead) "one it hands to another thread has a holder there, one it reads has none"
         g4 = check ((lent take (Var v) OperandGiven [v]) == (OperandLent, []) and (lent take (Var v) OperandGiven []) == (OperandGiven, [])) "one read after the call is lent, and its holder made for the entry: nothing is written in it"
-        wrote = TensorWrite (ElemWord 32 False) (Var v) (MAxes (OfTensor (Some 1)) [AtIndex (Num 0) Nothing]) (Num 1)
+        wrote = TensorWrite (ElemWord 32 False) (Var v) (MAxes (Some 1) [AtIndex (Num 0) Nothing]) (Num 1)
         g5 = check (list contains (rhs positions wrote) (Var v, WrittenIn)) "a write borrows the tensor it writes, and is told from a read"
-        out = (kind => LoopOut (MOut Fresh AtElement Nothing) kind (ArgStep 1))
+        out = (kind => LoopOut (MOut Fresh (AtAxes [WholeOf 0]) Nothing) kind (ArgStep 1))
         g6 = check ((renews 1 (Some ElemReal) (out ElemReal)) and not (renews 1 (Some ElemReal) (out (ElemWord 32 False)))) "the block of a tensor read last is taken by an output of its kind, and by no other"
         g1 + g2 + g3 + g4 + g5 + g6
 
@@ -590,12 +592,32 @@ fn :: blocks given => Int
       blocks given =
         x = Var (InLocal 0)
         takes = LoopOut (MOut (Renew Sole x) AtElement Nothing) ElemReal (ArgStep 0)
-        says = (el at outs => loop faults (MLoop [Num 4, Num 4] [0, 1] [StepRead x el at] outs))
-        t1 = check ((says ElemReal AtElement [takes]) == [] and (says ElemReal (AtAxes [WholeOf 0, WholeOf 1]) [takes]) == []) "a tensor read at the element may give its block"
+        says = (el at outs => loop faults (MLoop [Num 4, Num 4] [0, 1] [StepRead x el at ReadLent] outs))
+        t1 = check ((says ElemReal AtElement [takes]) != [] and (says ElemReal (AtAxes [WholeOf 0, WholeOf 1]) [takes]) == []) "a tensor read at every axis of the space may give its block, and one taken as a row of its elements may not"
         t2 = check ((says ElemReal (AtAxes [WholeOf 1, WholeOf 0]) [takes]) != [] and (says ElemReal (AtAxes [WholeOf 0, FixedAt (Num 0)]) [takes]) != []) "a tensor read past the element gives no block"
-        t3 = check ((says (ElemWord 64 True) AtElement [takes]) != []) "a tensor read at another kind than the one written gives no block"
-        t4 = check ((says ElemReal AtElement [takes, LoopOut (MOut (Into (Num 9) [x]) AtElement Nothing) ElemReal (ArgStep 0)]) != []) "a tensor another output names gives no block"
-        t1 + t2 + t3 + t4
+        t3 = check ((says (ElemWord 64 True) (AtAxes [WholeOf 0, WholeOf 1]) [takes]) != []) "a tensor read at another kind than the one written gives no block"
+        t4 = check ((says ElemReal (AtAxes [WholeOf 0, WholeOf 1]) [takes, LoopOut (MOut (Into (Num 9) [x]) AtElement Nothing) ElemReal (ArgStep 0)]) != []) "a tensor another output names gives no block"
+        fresh = (at => LoopOut (MOut Fresh at Nothing) ElemReal (ArgStep 0))
+        t5 = check ((says ElemReal AtElement [fresh AtElement]) != [] and (says ElemReal AtElement [fresh (AtAxes [WholeOf 1, WholeOf 0])]) == []) "a new tensor has the axes its place names, and is refused at one that names none"
+        looped = MLoop [Num 6] [0] [StepRead x ElemReal AtElement ReadLent] [fresh (AtAxes [WholeOf 0])]
+        onplace = StepRead x ElemReal (AtAxes [WholeOf 0]) ReadLent
+        atplace = looped with loop_steps = [onplace, onplace]
+        twokinds = looped with loop_steps = [onplace, StepRead x (ElemWord 64 True) (AtAxes [WholeOf 0]) ReadLent]
+        t6 = check ((renew kind (loop uses looped) (InLocal 0)) == Nothing and (renew kind (loop uses atplace) (InLocal 0)) == (Some ElemReal) and (renew kind (loop uses twokinds) (InLocal 0)) == Nothing) "a tensor taken as one row of its elements gives no block to the new tensor, whose axes are others; nor does one read at two kinds"
+        valued = ElemCounted Nothing
+        moved = [LoopOut (MOut Fresh (AtAxes [WholeOf 1, WholeOf 0]) Nothing) valued (ArgStep 0)]
+        totalled = [LoopOut (MOut Number (AtAxes []) (Some ReduceSum)) valued (ArgStep 0)]
+        worked = MLoop [Num 4] [0] [StepRead x valued (AtAxes [WholeOf 0]) ReadLent, StepOp SAdd valued [ArgStep 0, ArgStep 0]] []
+        t7 = check ((says valued (AtAxes [WholeOf 0, WholeOf 1]) moved) == [] and (says valued (AtAxes [WholeOf 0, WholeOf 1]) totalled) != [] and (loop faults worked) != []) "a loop reads and writes elements that are values, and neither folds them nor does an operation on them"
+        reads = (at how => MLoop [Num 4, Num 4] [0, 1] [StepRead x valued at how] moved)
+        turned = AtAxes [WholeOf 1, WholeOf 0]
+        ended = (at h => tensors ended (reads at ReadLent) [(InLocal 0, h)])
+        t8 = check ((ended turned mir.Asked) == (reads turned (ReadTaken mir.Asked), [InLocal 0]) and (loop faults (reads turned (ReadTaken mir.Asked))) == []) "a table of values with its axes changed at its last use gives its elements to the loop"
+        kept = [AtAxes [WholeOf 0, WholeOf 0], AtAxes [WholeOf 0, FixedAt (Num 1)], AtAxes [WholeOf 0], AtElement]
+        t9 = check (list every kept (at => (ended at mir.Asked) == (reads at ReadLent, []) and (loop faults (reads at (ReadTaken mir.Asked))) != [])) "a diagonal, a row and a table taken as one row of its elements give none, and no loop may take them so"
+        twice = (reads turned ReadLent) with loop_steps = [StepRead x valued turned ReadLent, StepRead x valued turned ReadLent]
+        t10 = check ((second of pair (tensors ended twice [(InLocal 0, mir.Asked)])) == []) "a tensor read by two reads gives none"
+        t1 + t2 + t3 + t4 + t5 + t6 + t7 + t8 + t9 + t10
 
 -- How many marks the verifier refuses in a function of two pairs, the first kept in a third value: what it says of the owner where it writes in the block of the first,
 -- where it writes in the block of the second, and where that one is let go.
@@ -722,10 +744,10 @@ fn :: sayings judged => Int
         v10 = check ((sayings refused [rested Sole, simple] (c => c)) == 0 and (sayings refused [rested mir.Asked, simple] (c => c)) == 1) "the rest of a list of one holder has one, and that of a list the run asks may have more"
         several = MadeOf LoopsOf (InLocal 6)
         reals = TensorOf ElemReal
-        filling = Loop (MLoop [Num 4] [0] [StepRead (Var (InLocal 0)) ElemReal AtElement] [LoopOut (MOut Fresh AtElement Nothing) ElemReal (ArgStep 0), LoopOut (MOut Fresh AtElement Nothing) ElemReal (ArgStep 0)])
+        filling = Loop (MLoop [Num 4] [0] [StepRead (Var (InLocal 0)) ElemReal AtElement ReadLent] [LoopOut (MOut Fresh (AtAxes [WholeOf 0]) Nothing) ElemReal (ArgStep 0), LoopOut (MOut Fresh (AtAxes [WholeOf 0]) Nothing) ElemReal (ArgStep 0)])
         taken = (r => MFn (OfSym (Sym 1)) [(InLocal 0, reals)] Counted (Let several Counted r (Let (InLocal 7) reals (PartOf (InLoop [IsValue, IsValue]) 0 CannotChange (Var several)) (Let (InLocal 9) reals (PartOf (InLoop [IsValue, IsValue]) 1 CannotChange (Var several)) (Let Unread WordUnit (Unpack Sole (Var several) (InLoop [IsValue, IsValue]) [InLocal 7, InLocal 9] [0, 1]) (Let Unread WordUnit (Dec Sole (Var (InLocal 7))) (Let Unread WordUnit (Dec Sole (Var (InLocal 9))) (Let (InLocal 4) Counted (Make AsTuple [Num 5, Num 6]) (Ret (Var (InLocal 4)))))))))) False [] Nothing)
         v11 = check ((sayings refused [taken filling] (c => c)) == 0 and (sayings refused [taken (Make AsTuple [Num 5, Num 6])] (c => c)) == 2) "each value of a loop has one holder, by the loop met and not by the name of its place"
-        summed = Loop (MLoop [Num 4] [] [StepRead (Var (InLocal 0)) ElemReal AtElement] [LoopOut (MOut Number AtElement (Some ReduceSum)) ElemReal (ArgStep 0)])
+        summed = Loop (MLoop [Num 4] [] [StepRead (Var (InLocal 0)) ElemReal AtElement ReadLent] [LoopOut (MOut Number AtElement (Some ReduceSum)) ElemReal (ArgStep 0)])
         number = (r b => MFn (OfSym (Sym 1)) [(InLocal 0, reals)] RealWord (Let (InLocal 7) RealWord r b) False [] Nothing)
         v12 = check ((sayings refused [number summed (Ret (Var (InLocal 7)))] (c => c)) == 0) "a number a loop gives has no holder, and nothing is said of the result it is"
         v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 + v9 + v10 + v11 + v12
@@ -733,7 +755,7 @@ fn :: sayings judged => Int
 -- What the verifier says of a function that reads an item (l2) of the list l0 with no holder, the list its own or lent it, before the statements given.
 fn :: borrowing said Bool (MBody => MBody) MAtom => [String]
       borrowing said owns doing result =
-        entry = TensorRead (ElemCounted Nothing) CannotChange (Var (InLocal 0)) (MAxes OfList [AtIndex (Num 0) Nothing])
+        entry = ItemRead (ElemCounted Nothing) CannotChange (Var (InLocal 0)) (Num 0)
         taker = MFn (OfSym (Sym 2)) [(InLocal 0, OwnBlock)] WordInt (Let Unread WordUnit (Dec mir.Asked (Var (InLocal 0))) (Ret (Num 1))) False [] Nothing
         f = MFn (OfSym (Sym 1)) [(InLocal 0, OwnBlock)] Counted (Let (InLocal 2) Counted entry (doing (Ret result))) False [] Nothing
         judged alone (program of [f, taker] [] MapEmpty) (Modes (key map put (key map put MapEmpty 0 (FnModes [owns] MapEmpty)) 1 (FnModes [True] MapEmpty))) f
@@ -763,17 +785,16 @@ fn :: items borrowed => Int
         stored = (b => Let (InLocal 4) Counted (Make AsTuple [entry, Num 1]) (Let Unread WordUnit (Dec mir.Asked (Var (InLocal 4))) b))
         b8 = check ((list len (kept (stored) (Num 0))) == 1) "put into a value with no holder it is refused"
         b9 = check ((list len (kept (b => Let Unread WordUnit (Dec mir.Asked entry) b) (Num 0))) == 1) "nor is it let go: who holds the list does that"
-        read = (el ch axes => list len (part fault (TensorRead el ch list axes)))
-        first = [AtIndex (Num 0) Nothing]
-        b10 = check ((read (ElemWord 8 True) CannotChange (MAxes OfList first)) == 1 and (read (ElemCounted (Some 0)) CannotChange (MAxes OfList first)) == 1 and (read (ElemCounted Nothing) CannotChange (MAxes (OfTensor (Some 1)) first)) == 1) "a number the read makes a value, an item the runtime reads and an element of a tensor take a holder: read with none they are refused"
-        b11 = check ((read (ElemCounted Nothing) CannotChange (MAxes OfList first)) == 0 and (read (ElemWord 8 True) MayChange (MAxes OfList first)) == 0) "and an item that is a value as it lies, and a number with its own, are right"
-        owned = (el => TensorRead el MayChange list (MAxes OfList first))
-        lent = (el => TensorRead el CannotChange list (MAxes OfList first))
+        read = (el ch => list len (part fault (ItemRead el ch list (Num 0))))
+        b10 = check ((read (ElemWord 8 True) CannotChange) == 1 and (read (ElemCounted (Some 0)) CannotChange) == 1) "a number the read makes a value, and an item the runtime reads, take a holder: read with none they are refused"
+        b11 = check ((read (ElemCounted Nothing) CannotChange) == 0 and (read (ElemWord 8 True) MayChange) == 0) "and an item that is a value as it lies, and a number with its own, are right"
+        owned = (el => ItemRead el MayChange list (Num 0))
+        lent = (el => ItemRead el CannotChange list (Num 0))
         simple = ElemCounted Nothing
         b12 = check ((reads found False simple (b => b)) == [lent simple]) "an item of a list the function is lent is found lent"
         b13 = check ((reads found True simple (b => b)) == [owned simple]) "one of a list the function owns takes its holder at the read"
         b14 = check ((reads found False (ElemWord 8 True) (b => b)) == [owned (ElemWord 8 True)] and (reads found False (ElemCounted (Some 0)) (b => b)) == [owned (ElemCounted (Some 0))]) "and so does one the read makes a value, or the runtime gives"
-        second = (ch => TensorRead simple ch entry (MAxes OfList first))
+        second = (ch => ItemRead simple ch entry (Num 0))
         b15 = check ((reads found False simple (b => Let (InLocal 6) Counted (second MayChange) b)) == [lent simple, (second CannotChange)]) "an item of an item lent is lent"
         asked = (k b => Let (InLocal 7) WordBool (Prim (ListAsked k) [entry]) b)
         b16 = check ((reads found False simple (b => asked HeldWhole b)) == [owned simple] and (reads found False simple (b => asked HeldOnce b)) == [owned simple]) "an item the code asks whether it is held once, to write in its block, takes its holder at the read"
@@ -782,7 +803,7 @@ fn :: items borrowed => Int
         sets = (b => Let Unread WordUnit (SetPart (Sym 3) 0 entry (Num 5)) b)
         b18 = check ((reads found False simple (b => sets b)) == [lent simple] and (borrowing said False (b => sets b) (Num 0)) == []) "an item lent may have a part of it changed: the list still holds the item, and whoever holds the list sees it"
         b19 = check ((rhs positions (SetPart (Sym 3) 0 entry (Num 5))) == [(entry, WrittenIn), (Num 5, Kept)]) "a part changed is told from a read, and the value put in it is kept"
-        full = rhs positions (Loop (MLoop [Num 4] [0] [StepRead entry ElemReal AtElement] [LoopOut (MOut (Into list []) AtElement Nothing) ElemReal (ArgStep 0)]))
+        full = rhs positions (Loop (MLoop [Num 4] [0] [StepRead entry ElemReal AtElement ReadLent] [LoopOut (MOut (Into list []) AtElement Nothing) ElemReal (ArgStep 0)]))
         b20 = check (list contains full (list, WrittenIn) and list contains full (entry, OnlyRead)) "the tensor a loop writes where it lies is told from one it reads"
         b21 = check ((rhs positions (BlockFor list (Num 1) 0 (Num 2))) == [(list, AskedAlone), (Num 1, OnlyRead), (Num 2, OnlyRead)]) "what takes the block of a list by an answer asks for a holder of it"
         b22 = check ((rhs positions (ItemTaken list (Num 0) (Num 1))) == [(list, AskedAlone), (Num 0, OnlyRead), (Num 1, OnlyRead)]) "what takes an item out of a list by an answer asks for a holder of the list"
@@ -791,11 +812,11 @@ fn :: items borrowed => Int
 -- The reads of a function once its uses are counted: an item (l2) of the list l0, its own or lent it, of a kind, and the reads after it.
 fn :: reads found Bool MElem (MBody => MBody) => [MRhs]
       reads found owns el after =
-        f = MFn (OfSym (Sym 1)) [(InLocal 0, OwnBlock)] WordInt (Let (InLocal 2) Counted (TensorRead el MayChange (Var (InLocal 0)) (MAxes OfList [AtIndex (Num 0) Nothing])) (after (Ret (Num 0)))) False [] Nothing
+        f = MFn (OfSym (Sym 1)) [(InLocal 0, OwnBlock)] WordInt (Let (InLocal 2) Counted (ItemRead el MayChange (Var (InLocal 0)) (Num 0)) (after (Ret (Num 0)))) False [] Nothing
         m sites (mfn_body (uses counted (program of [f] [] MapEmpty) (Modes (key map put MapEmpty 0 (FnModes [owns] MapEmpty))) f)) (b => read here b)
 
 fn :: read here MBody => [MRhs]
-      read here (Let _ _ (TensorRead el ch t axes) _) =  [TensorRead el ch t axes]
+      read here (Let _ _ (ItemRead el ch t i) _) =  [ItemRead el ch t i]
       read here _ =  []
 
 -- What the verifier refuses of the marks a function carries, the holders told as `held` says.
@@ -839,7 +860,7 @@ fn :: meeting ways => Int
         w12 = check ((taken (part simple simple)) == (Some True)) "a join holds a parameter a jump gives a value made here, so no name only lent a value stands beside its owner"
         w13 = check ((beside refused (part simple simple) False "which its join is only lent") == 2 and (beside refused (part simple simple) True "which its join is only lent") == 0) "a join lent its parameter where a jump gives it a value made here is refused, at each such jump"
         tensor = TensorOf ElemReal
-        writing = (w to => Let (InLocal 7) WordUnit (Loop (MLoop [Num 4] [0] [StepRead (Var (InLocal w)) ElemReal (AtAxes [FixedAt (Num 0)])] [LoopOut (MOut to AtElement Nothing) ElemReal (ArgStep 0)])) (Ret NoValue))
+        writing = (w to => Let (InLocal 7) WordUnit (Loop (MLoop [Num 4] [0] [StepRead (Var (InLocal w)) ElemReal (AtAxes [FixedAt (Num 0)]) ReadLent] [LoopOut (MOut to AtElement Nothing) ElemReal (ArgStep 0)])) (Ret NoValue))
         writes = (w gs => writing w (Into (Var (InLocal 1)) gs))
         other = (gs => MFn (OfSym (Sym 1)) [(InLocal 1, tensor), (InLocal 3, tensor)] WordUnit (writes 3 gs) False [] Nothing)
         second = (gs => MFn (OfSym (Sym 1)) [(InLocal 1, tensor)] WordUnit (Let (InLocal 3) tensor (Use (Var (InLocal 1))) (Let (InLocal 4) tensor (Use (Var (InLocal 3))) (writes 4 gs))) False [] Nothing)

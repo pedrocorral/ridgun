@@ -37,22 +37,23 @@ fn :: program facts Rows Signed (TouchEnv => [Demand]) [TFn] => Facts
         all = components (list len fs) edges
         begun = facts begun r sd fs
         marked = settle over all edges begun with (k t => mark function g k t) by (t nodes => component size g t nodes (x m => set size x m))
-        asked = asked deeds g edges begun
+        askers = lines askers g edges begun
+        asked = numbers set (nodes led askers (k => key map group edges k))
         some = all filter (part => list any part (k => key map has asked k))
         size = (t nodes => component size g t nodes (x s => deed size (deed for x s)))
-        settle over some edges (begun deeds g marked asked) with (k t => deed marked g asks k t) by size
+        done = settle over some edges (begun deeds g marked asked) with (k t => deed marked g asks k t) by size
+        params given g all edges (numbers set askers) done
 
 -- ── The functions whose deeds are worked out (05, the refusals of a `||` line) ──
 -- A line asks what the functions called in its function do. And where the lines of a function ask something of the functions it is given, those
--- who call it are asked what they give, and so on from one that gives on a function of its own. From all these, everything they reach.
-fn :: asked deeds CallGraph (KeyMap Int [Int]) Facts => KeyMap Int ()
-      asked deeds g edges t =
+-- who call it are asked what they give, and so on from one that gives on a function of its own: these are the askers. The deeds asked are
+-- those of everything they reach.
+fn :: lines askers CallGraph (KeyMap Int [Int]) Facts => [Int]
+      lines askers g edges t =
         lined = ((key map pairs (cg_fns g)) filter (kf => holds lines (second of pair kf))) map (kf => first of pair kf)
         above = edges turned edges
-        | lined == [] => MapEmpty
-        | otherwise =>
-          askers = nodes led lined (k => givers of g above t k)
-          numbers set (nodes led askers (k => key map group edges k))
+        | lined == [] => []
+        | otherwise => nodes led lined (k => givers of g above t k)
 
 -- Everything some nodes lead to, themselves among it.
 fn :: nodes led [Int] (Int => [Int]) => [Int]
@@ -61,16 +62,86 @@ fn :: nodes led [Int] (Int => [Int]) => [Int]
 -- Who calls a function that is given functions: what its lines ask is asked of what they give.
 fn :: givers of CallGraph (KeyMap Int [Int]) Facts Int => [Int]
       givers of g above t k =  (key map find (cg_fns g) k) ->
-        | Some f and list any (tfn_params f) (l => (local type of f (local number l)) -> holds function t _) => key map group above k
+        | Some f and list any (tfn_params f) (l => takes function t f l) => key map group above k
         | otherwise => []
 
-fn :: holds lines TFn => Bool
-      holds lines f =  any site (tfn_body f) (e => is line group e)
+fn :: takes function Facts TFn Local => Bool
+      takes function t f l =  (local type of f (local number l)) -> holds function t _
 
-fn :: is line group TExpr => Bool
-      is line group e =  (tx_is e) ->
-        | TEPar _ _ => True
-        | otherwise => False
+-- ── What a parameter is given (05, the place of a line that calls a function given) ──
+-- The deeds go from a function up to its callers. This goes the other way: of each asker, which parameters are given, at some call of the
+-- program, a function that touches the outside. A caller that gives on its own parameter gives what that one is given, so the table is
+-- settled from the callers to the called: the parts of the graph in the order opposite to that of the deeds. Every caller of an asker that
+-- takes a function is an asker, so no call is missed. The row of a function is what its own calls give; what it is given is read in the rows of its callers.
+type Gifts = gft_facts: Facts, gft_rows: KeyMap Int (KeyMap Int (KeyMap Int ()))
+
+fn :: params given CallGraph [[Int]] (KeyMap Int [Int]) (KeyMap Int ()) Facts => Facts
+      params given g all edges led t =
+        above = edges turned edges
+        parts = (list reverse all) filter (part => list any part (k => key map has led k))
+        rows = (acc nodes => nodes fold (n k => n + (gifts size (key map table (gft_rows acc) k))) 0)
+        gft_facts (settle over parts above (Gifts (offered given g led t) MapEmpty) with (k acc => gifts marked g led (key map group above k) k acc) by rows)
+
+fn :: gifts size (KeyMap Int (KeyMap Int ())) => Int
+      gifts size row =  (key map pairs row) fold (n kj => n + 1 + (key map size (second of pair kj) 0)) 0
+
+-- The table before any call is read. Files with no `main` are no program: who calls their functions is not among them, so each may be given anything.
+fn :: offered given CallGraph (KeyMap Int ()) Facts => Facts
+      offered given g led t =
+        fs = flat ((key map pairs led) map (ku => maybe list (key map find (cg_fns g) (first of pair ku))))
+        (main of (cg_rows g)) ->
+          | Some _ => t
+          | Nothing => fs fold (acc f => params noted acc f (functions taken acc f)) t
+
+-- Function k is given what the calls of its callers give it, and with that its row says what its own calls give to the askers they call.
+fn :: gifts marked CallGraph (KeyMap Int ()) [Int] Int Gifts => Gifts
+      gifts marked g led callers k t =  (key map find (cg_fns g) k) ->
+        | Some f =>
+          given = callers fold (acc c => key map union acc (caller gives t c k) (x _ => x)) MapEmpty
+          facts = params noted (gft_facts t) f (set numbers given)
+          env = touch env (cg_rows g) facts f
+          told = t sites (tfn_body f) (e => outsides given g led env e)
+          Gifts facts (key map put (gft_rows t) k (told fold (acc hj => gift put acc hj) MapEmpty))
+        | Nothing => t
+
+-- The parameters of function k at which caller c gives it what touches the outside.
+fn :: caller gives Gifts Int Int => KeyMap Int ()
+      caller gives t c k =
+        row = key map table (gft_rows t) c
+        key map table row k
+
+-- A call gives a function what touches the outside at these parameters.
+fn :: gift put (KeyMap Int (KeyMap Int ())) (Int, [Int]) => KeyMap Int (KeyMap Int ())
+      gift put row (h, js) =  key map put row h (js fold (m j => key map put m j ()) (key map table row h))
+
+-- The asker a node names, with its parameters given there what touches the outside. One taken as a value is called where nobody sees what it
+-- is given: all of its parameters that take a function.
+fn :: outsides given CallGraph (KeyMap Int ()) TouchEnv TExpr => [(Int, [Int])]
+      outsides given g led env e =
+        named = (callee place g e) filter (k => key map has led k)
+        called = flat (named map (k => (maybe list (key map find (cg_fns g) k)) map (h => (k, h))))
+        called map (kh => (first of pair kh, (functions taken (ten_facts env) (second of pair kh)) filter (j => outside given env (list at (args given e) j))))
+
+fn :: args given TExpr => [TExpr]
+      args given e =  (tx_is e) ->
+        | TECall _ _ args => args
+        | otherwise => []
+
+fn :: outside given TouchEnv (Maybe TExpr) => Bool
+      outside given env a =  a ->
+        | Some x => touches outside (ten_facts env) (tfn_sym (ten_fn env)) (hdg_does (holding of env x))
+        | Nothing => True
+
+-- The parameters of a function that take one, by their places.
+fn :: functions taken Facts TFn => [Int]
+      functions taken t f =  ((with places (tfn_params f)) filter (jl => takes function t f (place item jl))) map (jl => place index jl)
+
+fn :: params noted Facts TFn [Int] => Facts
+      params noted t f js =
+        s = sym number (tfn_sym f)
+        row = js fold (m j => key map put m j ()) (key map table (facts_given t) s)
+        | js == [] => t
+        | otherwise => t with facts_given = key map put (facts_given t) s row
 
 -- The facts with nothing found yet of what each function asked does, so that a call of one is told from a call of a row.
 fn :: begun deeds CallGraph Facts (KeyMap Int ()) => Facts
@@ -159,41 +230,17 @@ fn :: node marks CallGraph Facts TExpr => [Marks]
         | TERef s _ => [taken marks g t s]
         | TEApply _ _ => [bare marks True True]
         | TELocal _ => [bare marks (is function (tx_ty e)) (is function (tx_ty e))]
-        | TEFieldSet _ _ _ => [bare marks True False]
-        | TEWrite _ _ _ => [bare marks True False]
-        | TELit _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TERead _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEError _ => []
+        | TEFieldSet _ _ _ or TEWrite _ _ _ => [bare marks True False]
+        | TELit _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ or TEMatch _ _ or TEPar _ _ or TETuple _ or TEList _ => []
+        | TEUpdate _ _ or TEFieldOf _ _ or TERead _ _ _ or TETensor _ _ or TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEInject _ _ or TESized _ => []
+        | TESpread _ or TEPack _ _ _ or TEDrop _ or TEEach _ _ or TEIndexed _ _ or TEError _ => []
 
 -- A call: of a function of the program, its marks; of a row of the registry, its columns.
 fn :: call marks CallGraph Facts Sym => Marks
       call marks g t s =  (decl at (cg_rows g) s) ->
         | Some d and (key map has (cg_at g) (sym number s)) => bare marks (mark_acts (facts for t s) or attr_idem (decl_attrs d)) (mark_waits (facts for t s))
         | Some (Decl _ _ _ _ _ _ _ (WrittenRow b) _) => bare marks (does_acts (bi_does b)) (does_waits (bi_does b))
-        | Some _ => no marks
-        | Nothing => no marks
+        | Some _ or Nothing => no marks
 
 -- A function taken as a value: it may be called where it goes, so its own marks count.
 fn :: taken marks CallGraph Facts Sym => Marks
@@ -212,35 +259,9 @@ fn :: as dropped TExpr => [TExpr]
       as dropped e =  (tx_is e) ->
         | TEThen (TExpr _ _ _ (TEDiscard x)) _ => [x]
         | TEThen x _ => [x]
-        | TELit _ => []
-        | TELocal _ => []
-        | TERef _ _ => []
-        | TECall _ _ _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
+        | TELit _ or TELocal _ or TERef _ _ or TECall _ _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEMatch _ _ => []
+        | TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ or TEWrite _ _ _ or TETensor _ _ => []
+        | TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ or TEDrop _ or TEEach _ _ or TEIndexed _ _ => []
         | TEError _ => []
 
 fn :: idle line Rows Facts String (Maybe Sym) TExpr => [Diag]
@@ -305,12 +326,7 @@ fn :: told ctors Rows Type => [String]
           | Some w => maybe list (text map find answered types w) -> flat
           | Nothing => []
         | TTuple ts => (flat (ts map (p => told ctors r p))) fold (acc c => put once acc c) []
-        | TFun _ _ => []
-        | TTensor _ _ _ => []
-        | TVar _ => []
-        | TMeta _ => []
-        | TLeftOut => []
-        | TError => []
+        | TFun _ _ or TTensor _ _ _ or TVar _ or TMeta _ or TLeftOut or TError => []
 
 -- The word by which the registry knows a type; none for one a source declares.
 fn :: type spelled Rows Sym => Maybe String

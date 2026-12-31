@@ -85,7 +85,7 @@ type LlPart = LlPart Int (MElem, Int) PartOp [LlLane]
 -- (A189: what the slot of its value holds tells it); `LlLanes`: an operation on lanes into a
 -- slot, in its parts, each the lanes of one register (`ll lanes`); `LlStoreLanes`: lanes of a slot
 -- (from its lane, of the kind and number given) written at an address and an offset; `LlFrame` k n: the address of a block of n words of the frame
--- into slot k (L's `FrameBlock`); `LlScope`: from here on what the elements say of this output
+-- into slot k (L's `FrameBlock` and `FrameNotes`, each a block of its own); `LlScope`: from here on what the elements say of this output
 -- holds (16 R9); LLVM takes one an instruction.
 type LlIns = LlScope Int
            | LlSet Int LlVal
@@ -592,7 +592,7 @@ fn :: ll set LlFrom LlMade Int LExpr => LlMade
         | OnReals r a b => ll put m (LlReal k r (ll val a) (ll val b))
         | RecordHere => ll put m (LlRecord k)
         | KindsOf g w => ll put m (LlLoad k (ll val g) (code kinds offset w))
-        | FrameBlock n => ll put m (LlFrame k n)
+        | FrameBlock n or FrameNotes n => ll put m (LlFrame k n)
         | OnLanes o xs => ll lanes t m k o xs
 
 -- An operation on lanes into slot k, which holds lanes (the verifier of L says so of every one), as
@@ -612,14 +612,14 @@ fn :: ll lanes LlFrom LlMade Int LaneOp [LOperand] => LlMade
 
 -- A part of an operation, from lane f, of lanes l, on the lanes and words xs; none when they have no form it is written from.
 fn :: lanes formed Int (MElem, Int) LaneOp [LlLane] => Maybe LlPart
-      lanes formed f l o xs =  (lanes form o xs) ->
+      lanes formed f l o xs =  (lanes form o (first of pair l) xs) ->
         | Some u => Some (LlPart f l u xs)
         | Nothing => Nothing
 
 -- The form of an operation on what it is given: how many, and which are lanes. An instruction has its form by its row, and lanes are written by
--- a statement of their own.
-fn :: lanes form LaneOp [LlLane] => Maybe PartOp
-      lanes form o xs =  (o, xs) ->
+-- a statement of their own. A row of the table of scalar operations is written on whole numbers: on lanes of another kind it has no form here.
+fn :: lanes form LaneOp MElem [LlLane] => Maybe PartOp
+      lanes form o el xs =  (o, xs) ->
         | (LanesRead, ((LaneWord a):(LaneWord i):[])) => Some (PartReads a i)
         | (LanesRead, _) => Nothing
         | (LanesLooked, (a:c:(LaneAt _ _ g):[])) => Some (PartLooks a c g)
@@ -629,10 +629,14 @@ fn :: lanes form LaneOp [LlLane] => Maybe PartOp
         | (LanesCut, (x:[])) => Some (PartCuts x)
         | (LanesCut, _) => Nothing
         | (LanesPicked ps, _) => picks form (ps map (q => lane holder xs q))
-        | (LanesEach r, _) => Some (PartEach r)
+        | (LanesEach r, _) => row on lanes el r
         | (LanesGiven, _) => Some PartGives
-        | (LanesCpu _, _) => Nothing
-        | (LanesWritten, _) => Nothing
+        | (LanesCpu _, _) or (LanesWritten, _) => Nothing
+
+fn :: row on lanes MElem ScalarOp => Maybe PartOp
+      row on lanes el r =  el ->
+        | ElemWord _ _ => Some (PartEach r)
+        | ElemReal or ElemCounted _ => Nothing
 
 -- A pick when every position is found.
 fn :: picks form [Maybe LanePick] => Maybe PartOp
@@ -872,8 +876,7 @@ fn :: ins symbols LlIns => [CodeName]
         | LlStoreElem _ a _ i v _ => val symbols [a, i, v]
         | LlScalar _ _ _ _ a b => val symbols [a, b]
         | LlReal _ _ a b => val symbols [a, b]
-        | LlRecord _ => []
-        | LlFrame _ _ => []
+        | LlRecord _ or LlFrame _ _ => []
         | LlLanes _ ps => flat (ps map (q => part symbols q))
         | LlStoreLanes a _ _ _ _ => val symbols [a]
         | LlScope _ => []
@@ -936,9 +939,7 @@ fn :: end symbols LlEnd => [CodeName]
         | LlGive v => lane symbols [v]
         | LlTail _ (ByName s) xs _ => [s] :: (lane symbols xs)
         | LlTail _ (ByValue g) xs _ => (val symbols [g]) :: (lane symbols xs)
-        | LlTrap => []
-        | LlStop => []
-        | LlUnwritten _ => []
+        | LlTrap or LlStop or LlUnwritten _ => []
 
 fn :: val symbols [LlVal] => [CodeName]
       val symbols vs =  vs fold (acc v => acc :: (val symbol v)) []
@@ -946,8 +947,7 @@ fn :: val symbols [LlVal] => [CodeName]
 fn :: val symbol LlVal => [CodeName]
       val symbol v =  v ->
         | LlKnown (WordAt s _) => [s]
-        | LlKnown (WordIs _) => []
-        | LlSlot _ => []
+        | LlKnown (WordIs _) or LlSlot _ => []
 
 -- ── The printer ──
 
@@ -1156,11 +1156,7 @@ fn :: ins dest LlIns => Maybe Int
         | LlReal k _ _ _ => Some k
         | LlRecord k => Some k
         | LlFrame k _ => Some k
-        | LlStore _ _ _ => Nothing
-        | LlStoreElem _ _ _ _ _ _ => Nothing
-        | LlLanes _ _ => Nothing
-        | LlStoreLanes _ _ _ _ _ => Nothing
-        | LlScope _ => Nothing
+        | LlStore _ _ _ or LlStoreElem _ _ _ _ _ _ or LlLanes _ _ or LlStoreLanes _ _ _ _ _ or LlScope _ => Nothing
 
 -- After instruction p: the pointer of the slot it set, when an element is read from that slot.
 fn :: address kept (KeyMap Int ()) String LlIns => String
@@ -1277,7 +1273,7 @@ fn :: param given Int (KeyMap Int (MElem, Int)) Int => String
         | Some l => parts kept bits l "%a{k}" k
         | Nothing => "  store i64 %a{k}, ptr %s{k}, align 8" + (char from code 10)
 
--- ── Lanes that cross a call (A189) ──
+-- ── A module written ──
 -- A module as text, and the choices it holds, which the start makes.
 type PartWritten = ptw_text: String, ptw_chosen: [(LinkName, Choosing)]
 
@@ -1309,6 +1305,7 @@ fn :: end unwritten Entries LlFn LlEnd => [String]
 fn :: unwritten text String => String
       unwritten text why =  "  ; no form: " + why + (char from code 10)
 
+-- ── Lanes that cross a call (A189) ──
 -- The widths lanes cross the calls of the program in (16 R18): a function written for a set of
 -- features (`lfn_set`) crosses in the register that set holds (`register held`); LLVM then passes
 -- the lanes the same way on both sides, as each side has the features of the set. Three things keep
@@ -1392,8 +1389,7 @@ fn :: width of call CallWidths LlCallee => Int
         | ByName (OfLink l) => (text map find (cw_wide cw) (symbol of link l)) ->
           | Some w => w
           | Nothing => cw_part cw
-        | ByName _ => cw_part cw
-        | ByValue _ => cw_part cw
+        | ByName _ or ByValue _ => cw_part cw
 
 -- A vector crosses a call the same way in every version of a target only while it is no wider
 -- than the register every level of its processor has (`tg_part_bits`, 07): on x86-64 a vector of
@@ -1517,7 +1513,7 @@ fn :: features text [String] => String
 
 -- A block: the jump into it from the first block (for the first only), its label, its
 -- instructions, its end. Instruction j of block b names its temporaries `b.j`, its end `b.e`.
--- `wide`: the version has the instruction of the product with no carries. Lanes cross a call in the
+-- `mc`: the machine the function is written for. Lanes cross a call in the
 -- callee's width (cw), and are given back in the function's own (`own`).
 fn :: block text Entries LlMachine CallWidths Int ScopesAt (KeyMap Int ()) (Int, LlBlock) => String
       block text en mc cw own sc bases (b, k) =
@@ -1806,8 +1802,7 @@ fn :: lane row text LlMachine String (MElem, Int) ScalarOp String String Int => 
 fn :: lane width MElem => Int Bool
       lane width el =  el ->
         | ElemWord n s => (n, s)
-        | ElemReal => (8, True)
-        | ElemCounted _ => (8, True)
+        | ElemReal or ElemCounted _ => (8, True)
 
 -- The same number in every lane, as a constant of the vector type.
 fn :: lanes constant (MElem, Int) Int => String
@@ -1965,14 +1960,12 @@ fn :: cpu operand Entries String String (Int, LlLane) => String String
 fn :: elem type MElem => String
       elem type el =  el ->
         | ElemWord n _ => "i{8 * n}"
-        | ElemReal => "i64"
-        | ElemCounted _ => "i64"
+        | ElemReal or ElemCounted _ => "i64"
 
 fn :: elem narrow MElem => Bool
       elem narrow el =  el ->
         | ElemWord n _ => n < 8
-        | ElemReal => False
-        | ElemCounted _ => False
+        | ElemReal or ElemCounted _ => False
 
 -- x, of the type of the kind, as the word of an element: extended with its sign or with zeros.
 fn :: widened text MElem String String => String
@@ -1981,9 +1974,7 @@ fn :: widened text MElem String String => String
         el ->
           | ElemWord n True and n < 8 => "  {out} = sext i{8 * n} {x} to i64" + nl
           | ElemWord n False and n < 8 => "  {out} = zext i{8 * n} {x} to i64" + nl
-          | ElemWord _ _ => "  {out} = add i64 {x}, 0" + nl
-          | ElemReal => "  {out} = add i64 {x}, 0" + nl
-          | ElemCounted _ => "  {out} = add i64 {x}, 0" + nl
+          | ElemWord _ _ or ElemReal or ElemCounted _ => "  {out} = add i64 {x}, 0" + nl
 
 -- The word x of an element as the type of its kind.
 fn :: narrowed text MElem String String => String

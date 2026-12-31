@@ -20,6 +20,7 @@ the writer meant.
 | `TrieSight` | 63 | What a walk sees of the templates: the symbols of the modules in `tsg_seen` and no other, and how many modules that is; of those, the ones `tsg_shown` shows. | — |
 | `Shown` | 67 | The symbols of those modules a walk sees: all but the ones a nearer tier hides; or, after a type written with a dot, the constructors of that type only. | — |
 | `shows` | 69 | — | — |
+| `nearer declares` | 93 | Whether a module of a nearer tier declares the name of a symbol: a body sees a name in the first tier that has it (ADR-0031 rule 1), whatever template each tier gives it. The smaller of the two is walked, the modules that declare it and those seen. | |
 | `Trie` | 76 | The templates with what is seen of them, for the name being read and for the names its operands start with. | 1.1.68.178: the second. |
 | `sees module` | 79 | Whether the names of a module are among those a walk of the trie sees. | — |
 | `seen alike` | 83 | The trie of a name and its operands seen alike. | — |
@@ -40,6 +41,7 @@ the writer meant.
 | `shared names` | 172 | The names more than one module declares, each the group of its symbols. | 1.1.68.148 |
 | type `SharedName` | 176 | A name several modules declare, in one of them: the number of its group, its symbol. | next |
 | `shared by module` | 179 | The shared names of each module (FINDINGS E593). | next |
+| `name shared` | 222 | — | |
 | `several modules` | 182 | A group whose symbols are declared by more than one module. | 1.1.68.148 |
 | `row forms` | 190 | A template, then its subject form or its form with the words first when it has one, put in front of those before it. The form with the words first fills its holes in the order of the template, so it is entered as the plain one. A constructor stands before its parts (FR-COMP-014 point 1): it has its plain form alone. | 1.1.68.169 |
 | `piped form` | 200 | A constructor by what stands after its first part, put in front of those before it: `x -> Has 2` is `Has x 2` (FR-COMP-014 point 2). Any other name takes the value of a pipe as it takes one written before it. | — |

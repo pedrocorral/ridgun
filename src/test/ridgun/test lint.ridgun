@@ -230,6 +230,11 @@ fn :: main => ()
         e89 = same (found [lf, nr]) "" "K3: a folder with no joins is no stage"
         e90 = same (knotted "types front/read/words\n" [kd, jn, lf, (Some ["front", "read", "cursor"], "import front.read.words\nfn :: near Int => Int\n      near x =  twice (held in x)\n")]) "K4@84 `twice` is called from another file and neither takes nor gives a type of front/read/words, a file of types (09 K4)" "K4: a function of a file of types that has none of them; one that has, and one no other file calls"
         e91 = same (knotted "types front/read/words\nshared front/read low\n" [lf, jn, (Some ["front", "read", "words"], "import front.read.leaves\ntype Word = word_held: Int\nfn :: held in Word => Int\n      held in w =  low w\n")]) "K3@52 `held in` calls `low` of front/read/leaves: a file of types calls no leaf (09 K3)" "K3: a file of types that calls a leaf, a shared one too"
+        ts = "types front/read/words\n"
+        mw = "import front.read.words\nfn :: twice Int => Int\n      twice x =  x + x\nfn :: near Int => Int\n      near x =  twice (held in x)\n"
+        e188 = same (knotted ts [kd, jn, lf, (Some ["front", "read", "cursor"], mw)]) "" "K4: a file that calls its own function of that name"
+        mc = "import front.read.leaves\nfn :: low Int => Int\n      low x =  x + x\nfn :: near Int => Int\n      near x =  low x\n"
+        e189 = same (found [lf, jn, (Some ["front", "read", "cursor"], mc)]) "" "K3: a file that calls its own function of the name of a leaf"
         jd = (Some ["front", "read", "compose"], "import front.read.leaves\nfn :: top Int => Int\n      top x =  low (low x)\n")
         e92 = same (found [lf, jd]) "" "K4: a leaf one join calls twice has one caller"
         fd = (Some ["front", "read", "leaves"], "fn :: find Int => Int\n      find x =  x\n")
@@ -241,7 +246,7 @@ fn :: main => ()
         e94 = assert true (str contains (found [fd, ft, (Some ["front", "read", "cursor"], "import front.read.leaves\nfn :: near Int => Int\n      near m =  find m\n")]) "`near` calls `find`") "K3: that leaf, called by its name"
         e960 = same (found [(Some ["back", "runtime", "compose"], fr), (Some ["driver", "compose"], fr), (Some ["tools", "compose"], fr)]) (found [(Nothing, fr), (Nothing, fr), (Nothing, fr)]) "K2: a file of that name in a folder that is no stage"
         e961 = assert true (str contains (found [(Some ["back", "out", "compose"], fr)]) "K2@") "K2: the same file in the folder of a stage"
-        report (e970 + e971 + e972 + e960 + e961 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e183 + e184 + e185 + e186 + e187 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e78 + e79 + e80 + e81 + e82 + e76 + e77 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e46 + e45 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44)
+        report (e970 + e971 + e972 + e960 + e961 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e183 + e184 + e185 + e186 + e187 + e188 + e189 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e78 + e79 + e80 + e81 + e82 + e76 + e77 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e46 + e45 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44)
 
 -- A text of n letters.
 fn :: letters Int => String
@@ -253,4 +258,6 @@ fn :: letters onto Int String => String
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test lint"
-      report n =  echo "[FAIL] test lint ({n} error(s))"
+      report n =
+        echo "[FAIL] test lint ({n} error(s))"
+        sys exit 1

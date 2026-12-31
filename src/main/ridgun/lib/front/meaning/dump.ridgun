@@ -15,7 +15,6 @@ module :: ndump
 import common.id
 import common.map
 import common.span
-import common.compose
 import common.builtins
 import front.meaning.symbols
 import front.meaning.core
@@ -23,7 +22,7 @@ import front.meaning.types
 import front.meaning.spelling
 
 fn :: function text SymNames (NFn Int) => String
-      function text t (NFn s params body count _ _) =
+      function text t (NFn s params body count _ _ _) =
         head = [" = ", ") locals {count}", str join (local texts params []) " ", "fn " + (sym spelled t s) + " ("]
         str join (list reverse (dn t body head)) ""
 

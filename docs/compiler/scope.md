@@ -73,9 +73,6 @@ Stage 3c of 04, the scopes (1.1.68.67, 08 step 2d, TASK-0189): the tiers of ADR-
 | `trie for` | 451 | The trie a walk reads: the templates of the program as the scope sees them, every module it sees, or the module a word in front of a name names. | 1.1.68.68: takes the templates (A63).; 1.1.68.148 |
 | `section trie` | 413 | The trie of the names a section reads: the templates as its scope sees them, but the names a nearer tier hides (`farther put`), given those several modules declare (`shared by module`): only those of the modules it sees are read, so the time of all sections grows with what each sees (FINDINGS E593). | 1.1.68.148 |
 | type `RankedName` | 425 | A shared name of a module the section sees, with the rank of the module's tier. | next |
-| `ranked names` | 427 | The shared names of a module seen, each with its rank. | next |
-| `nearest put` | 431 | The nearest rank a group has among the modules seen. | next |
-| `farther put` | 437 | A symbol of a tier farther than the nearest of its group put among the hidden. | next |
 | `reach put` | 297 | What the module a word names reaches: itself and what it offers with `export` to the end (ADR-0031 rule 6). | 1.1.68.148 |
 | `own kind first` | 578 | Fields are names of their own kind (ADR-0031 rule 5): where a function or a constructor has the words, a field of them is not the name (ASSUMPTIONS A114). | 1.1.68.148 |
 | `alias target` | 458 | The row a local alias stands for in the scope of its section: the type its words name (FR-COMP-012 point 2). Nothing when there is none. |  |
@@ -92,8 +89,7 @@ Stage 3c of 04, the scopes (1.1.68.67, 08 step 2d, TASK-0189): the tiers of ADR-
 | `told apart by` | 550 | What tells apart two imports of one word (ADR-0028 rule 6). | — |
 | `looked up` | 556 | The declarations a reading ends on: of the kinds asked, by the tiers of the scope; or, after a type written with a dot, the constructors of that type, of every tier: a constructor written with its type is that one, wherever a nearer tier has a name of the same words (FR-COMP-045 point 7); none is said at its place. | — |
 | `declarations of` | 567 | The declarations of a name: of the kinds the reader takes, in the first tier that has one. Several there are one name shared when the language lets their kind share it (constructors of several types, fields of several records), else two declarations of one name in one tier: said at the name (ADR-0031 rule 4). |; 1.1.68.148 |
-| `nearest declared` | 570 | — | — |
-| `tiered or named` | 586 | The declarations of the first tier that has the name; with the word of a module in front of it, those of that module, which may be out of the tiers of the section (A73). | 1.1.68.68 |
+| `nearest declared` | 570 | The ends of the kinds asked where a walk stopped, of the first tier that has one. | — |
 | `dotted said` | 591 | What a name written with dots is, said after each fault of one (FR-COMP-032 point 1). |  |
 | `type led` | 596 | The type a word written before a dot names, among the templates `types` of the types: in the module given, or by the tiers of the scope, as the word of any type is read. It is not said here, for the words may name no type at all. | — |
 | `lookup of type` | 607 | Where a constructor written with its type is read: among the constructors `owned` of the type the word w names and no other, of every tier; its operands are written by the scope, as they are everywhere. So where the name ends and how many of its holes are open is said by that type, whatever other type has the word (FR-COMP-045 point 7). | — |

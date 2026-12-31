@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-051]
 status: automated
 automated_in:
+  - tests/cases/lists/a_list_one_of_two_ways_gives_is_mapped_where_the_caller_keeps_it.ridgun
   - tests/cases/agents/a_message_in_a_parallel_line_nobody_uses_is_refused.ridgun
   - tests/cases/agents/messages_in_parallel_lines_that_are_used_are_all_given_and_have_no_order.ridgun
   - tests/cases/strict/a_call_four_calls_deep_builds_without_strict.ridgun

@@ -37,6 +37,7 @@ tests/runtime/run-cases-as-dependency.sh case-runner
 src/main/ridgun/lib/front/ examples dump stage-texts
 src/main/ridgun/lib/middle/ one-function
 tests/open-rows.py install-record
+tests/gone-back.py install-record
 tests/runtime/within.py threads ranges
 tests/runtime/one_function.py one-function
-after units cases-alone cases-as-dependency dependents module-names type-values desugar-scale pattern-forms places
+after statement-size units cases-alone cases-as-dependency dependents module-names type-values desugar-scale pattern-forms places

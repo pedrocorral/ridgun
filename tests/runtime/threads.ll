@@ -101,6 +101,9 @@ define internal i64 @nothing_on_offer() {
   ret i64 %w
 }
 
+; Whoever applies a function value gives it to its code, and the code lets it go (16 R2, core/call.ll): so does each code here, and
+; who keeps a value it applies takes a holder more for the call.
+;
 ; The code of a range of one place, whose function value holds a function f of no parameter: f runs for the place, once.
 define tailcc i64 @one_place(i64 %g, i64 %av, i64 %bv) {
 entry:
@@ -108,10 +111,12 @@ entry:
   br i1 %some, label %run, label %done
 run:
   %f = call i64 @rg_part(i64 %g, i64 0)
+  %ff = call i64 @rg_value_inc(i64 %f)
   %r = call i64 @rg_apply0(i64 %f)
   %d = call i64 @rg_value_dec(i64 %r)
   br label %done
 done:
+  %gone = call i64 @rg_value_dec(i64 %g)
   ret i64 0
 }
 
@@ -143,6 +148,7 @@ ask:
   %some = icmp eq i64 %w, 6
   br i1 %some, label %run, label %over
 run:
+  %gg = call i64 @rg_value_inc(i64 %g)
   %x = call tailcc i64 @one_place(i64 %g, i64 1, i64 3)
   br label %ask
 over:
@@ -181,10 +187,6 @@ declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)
 @msg_ok = private constant [4 x i8] c"ok T"
 @msg_fail = private constant [8 x i8] c"FAILED T"
 @msg_all = private constant [11 x i8] c"all passed\0A"
-@why_begin = private constant [7 x i8] c"      \00"
-@why_is = private constant [3 x i8] c": \00"
-@why_and = private constant [3 x i8] c", \00"
-@why_end = private constant [2 x i8] c"\0A\00"
 @why_0 = private constant [37 x i8] c"TD blocks alive after it, and before\00"
 @why_1 = private constant [37 x i8] c"TE blocks alive after it, and before\00"
 @why_2 = private constant [37 x i8] c"T1 blocks alive after it, and before\00"
@@ -235,77 +237,6 @@ define void @say_processors() {
   %w0 = call i64 @__rg_pal_write(i64 1, i64 ptrtoint (ptr @msg_cpus to i64), i64 11)
   call void @number_said(i64 %n)
   call void @text_said(ptr @why_end)
-  ret void
-}
-
-; Writes a number in decimal.
-define internal void @number_said(i64 %n) {
-entry:
-  %buf = alloca [24 x i8], align 8
-  br label %digit
-digit:
-  %v = phi i64 [ %n, %entry ], [ %q, %digit ]
-  %i = phi i64 [ 23, %entry ], [ %i1, %digit ]
-  %q = udiv i64 %v, 10
-  %r = urem i64 %v, 10
-  %ch = add i64 %r, 48
-  %c8 = trunc i64 %ch to i8
-  %dp = getelementptr i8, ptr %buf, i64 %i
-  store i8 %c8, ptr %dp, align 1
-  %i1 = sub i64 %i, 1
-  %more = icmp ne i64 %q, 0
-  br i1 %more, label %digit, label %out
-out:
-  %from = getelementptr i8, ptr %buf, i64 %i
-  %fa = ptrtoint ptr %from to i64
-  %len = sub i64 24, %i
-  %w1 = call i64 @__rg_pal_write(i64 1, i64 %fa, i64 %len)
-  ret void
-}
-
-; What a part of the test found that is not as it must be, on a line of its own under no name of a part: a part that fails has said why.
-define internal void @wrong(ptr %text, i64 %a, i64 %b) {
-  call void @text_said(ptr @why_begin)
-  call void @text_said(ptr %text)
-  call void @text_said(ptr @why_is)
-  call void @number_said(i64 %a)
-  call void @text_said(ptr @why_and)
-  call void @number_said(i64 %b)
-  call void @text_said(ptr @why_end)
-  ret void
-}
-
-; Whether something holds; said with two values when it does not.
-define internal i1 @holds(i1 %ok, ptr %text, i64 %a, i64 %b) {
-  br i1 %ok, label %done, label %not
-not:
-  call void @wrong(ptr %text, i64 %a, i64 %b)
-  br label %done
-done:
-  ret i1 %ok
-}
-
-; Whether a number is the one it must be.
-define internal i1 @must(ptr %text, i64 %got, i64 %want) {
-  %same = icmp eq i64 %got, %want
-  %ok = call i1 @holds(i1 %same, ptr %text, i64 %got, i64 %want)
-  ret i1 %ok
-}
-
-; Writes a text that ends with a zero.
-define internal void @text_said(ptr %text) {
-entry:
-  br label %one
-one:
-  %i = phi i64 [ 0, %entry ], [ %i1, %one ]
-  %p = getelementptr i8, ptr %text, i64 %i
-  %c = load i8, ptr %p, align 1
-  %i1 = add i64 %i, 1
-  %end = icmp eq i8 %c, 0
-  br i1 %end, label %out, label %one
-out:
-  %a = ptrtoint ptr %text to i64
-  %w = call i64 @__rg_pal_write(i64 1, i64 %a, i64 %i)
   ret void
 }
 
@@ -477,6 +408,7 @@ offered:
   br label %offer
 here:
   %l0 = call i64 @rg_part(i64 %t, i64 0)
+  %k0 = call i64 @rg_value_inc(i64 %l0)
   %r0 = call i64 @rg_apply0(i64 %l0)
   %at = call i64 @rg_parts_at(i64 %out)
   %ap = inttoptr i64 %at to ptr
@@ -527,12 +459,14 @@ define tailcc i64 @line_written(i64 %f) {
   %out = call i64 @rg_part(i64 %f, i64 1)
   %iv = call i64 @rg_part(i64 %f, i64 2)
   %i = call i64 @int_of(i64 %iv)
+  %kept = call i64 @rg_value_inc(i64 %line)
   %r = call i64 @rg_apply0(i64 %line)
   %at = call i64 @rg_parts_at(i64 %out)
   %off = shl i64 %i, 3
   %a = add i64 %at, %off
   %ap = inttoptr i64 %a to ptr
   store i64 %r, ptr %ap, align 8
+  %gone = call i64 @rg_value_dec(i64 %f)
   ret i64 0
 }
 
@@ -913,6 +847,7 @@ timeout:
 give:
   %d = shl i64 %x, 1
   %r = call i64 @int(i64 %d)
+  %gone = call i64 @rg_value_dec(i64 %f)
   ret i64 %r
 }
 
@@ -1240,6 +1175,7 @@ silent:
 define tailcc i64 @tc_one(i64 %f) {
   %xv = call i64 @rg_part(i64 %f, i64 0)
   %o = call i64 @rg_obj(i64 0, i64 %xv, i64 0)
+  %gone = call i64 @rg_value_dec(i64 %f)
   ret i64 %o
 }
 
@@ -1288,6 +1224,7 @@ busy:
   br i1 %more, label %busy, label %made
 made:
   %o = call i64 @rg_obj(i64 0, i64 %xv, i64 0)
+  %gone = call i64 @rg_value_dec(i64 %f)
   ret i64 %o
 }
 
@@ -1302,6 +1239,7 @@ define tailcc i64 @td_outer(i64 %f) {
   %d = call i64 @rg_value_dec(i64 %fi)
   %u = call i64 @finished(i64 %h)
   %g = call i64 @rg_value_dec(i64 %h)
+  %gone = call i64 @rg_value_dec(i64 %f)
   ret i64 0
 }
 
@@ -1394,6 +1332,7 @@ define tailcc i64 @te_piece(i64 %f) {
   %x7 = mul i64 %x, 7
   %t2 = urem i64 %x7, 31
   call void @te_busy(i64 %t2)
+  %gone = call i64 @rg_value_dec(i64 %f)
   ret i64 0
 }
 
@@ -1523,6 +1462,7 @@ count:
   %o8 = atomicrmw add ptr %w8, i64 1 monotonic
   %d = shl i64 %x, 1
   %r = call i64 @int(i64 %d)
+  %gone = call i64 @rg_value_dec(i64 %f)
   ret i64 %r
 }
 
@@ -1532,6 +1472,7 @@ define tailcc i64 @t7_started(i64 %f) {
   %o = call i64 @rg_obj(i64 0, i64 %xv, i64 0)
   %w = call ptr @word(i64 10)
   %c = atomicrmw add ptr %w, i64 1 monotonic
+  %gone = call i64 @rg_value_dec(i64 %f)
   ret i64 %o
 }
 
@@ -1543,6 +1484,7 @@ define tailcc i64 @t7_inner(i64 %f) {
   %wi = add i64 %x, 12
   %p = call ptr @word(i64 %wi)
   store i64 %s, ptr %p, align 8
+  %gone = call i64 @rg_value_dec(i64 %f)
   ret i64 %xv
 }
 
@@ -1555,12 +1497,14 @@ define tailcc i64 @t7_outer(i64 %f) {
   %out = call i64 @together(i64 %t)
   %dt = call i64 @rg_value_dec(i64 %t)
   %do = call i64 @rg_value_dec(i64 %out)
+  %gone = call i64 @rg_value_dec(i64 %f)
   ret i64 1
 }
 
 ; The line beside it: waits until the outer job has begun, so another thread runs that one.
 define tailcc i64 @t7_beside(i64 %f) {
   call void @t7_written(i64 11)
+  %gone = call i64 @rg_value_dec(i64 %f)
   ret i64 1
 }
 

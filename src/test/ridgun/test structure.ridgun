@@ -76,4 +76,6 @@ fn :: unit checks => ()
         e12 = check ((faults of "-- m\nmodule :: m\n\nfn :: a => Int\n      a =  1\n") == 0) "one module :: above the functions is no fault"
         n = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13
         | n == 0 => echo "[PASS] test structure"
-        | otherwise => echo "[FAIL] test structure: {n} check(s)"
+        | otherwise =>
+          echo "[FAIL] test structure: {n} check(s)"
+          sys exit 1

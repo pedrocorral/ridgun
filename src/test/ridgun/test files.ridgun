@@ -329,7 +329,9 @@ fn :: unit checks => ()
         af = check (list len (said above) == 1 and list any (said above) (t => str contains t "of a project does not read, at /p/.stable/deps/pk/build.ridgun:2:") and list len (read of above) == 4) "one of a folder above a file is said once a load, at the import that first led under it, and the files are read"
         n = z + ab + ac + ad + ae + af + a + b + c + d + e + f + g + h + i + j + k + l + m + o + q + r + t + u + v + x + y + project checks + format checks
         | n == 0 => echo "[PASS] test files"
-        | otherwise => echo "[FAIL] test files: {n} check(s)"
+        | otherwise =>
+          echo "[FAIL] test files: {n} check(s)"
+          sys exit 1
 
 fn :: main => ()
       main =  (cli args) ->

@@ -115,4 +115,5 @@ asked over_the_last none "54 54 2 | 54 54 2"
 asked over_its_own none "135 135 | 135 135"
 asked perhaps_one some "5 14 14 | 5 14 14"
 [ $failed -eq 0 ] && echo "all blocks the build knows apart are asked nothing"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

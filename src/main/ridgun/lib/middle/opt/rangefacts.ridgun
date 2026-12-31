@@ -66,11 +66,7 @@ fn :: range asked HeldRange OrderKind Int => HeldRange
         | OrderEq => r with hrg_left = LeftNone
         | OrderGe and d <= 0 => r with hrg_left = LeftNone
         | OrderGt and d <= 1 => r with hrg_left = LeftNone
-        | OrderLt => r
-        | OrderLe => r
-        | OrderNe => r
-        | OrderGe => r
-        | OrderGt => r
+        | OrderLt or OrderLe or OrderNe or OrderGe or OrderGt => r
 
 -- What is known of the items left once n of them are told to be there: the most told so far.
 fn :: left told ItemLeft Int => ItemLeft
@@ -82,8 +78,7 @@ fn :: left told ItemLeft Int => ItemLeft
 fn :: some left HeldRange => Bool
       some left r =  (hrg_left r) ->
         | LeftSome _ => True
-        | LeftUnasked => False
-        | LeftNone => False
+        | LeftUnasked or LeftNone => False
 
 -- Whether nothing is left to take of a range, nor to put in it.
 fn :: range over HeldRange => Bool
@@ -204,15 +199,16 @@ fn :: facts learnt RangeFacts MPlace MType MRhs => RangeFacts
         | Shape (AxisSize OfItems) (Var xs) => count noted rf q xs
         | Prim (RowOp k _) ((Var xs):[]) and (row count k) == (Some ListItems) => count noted rf q xs
         | Prim (RowOp k _) (x:y:[]) => pair noted rf q r k x y
-        | Use x => source noted (spot noted rf q (spot of rf x)) q t (origin of r)
+        | Use x or Taken x => source noted (spot noted rf q (spot of rf x)) q t (origin of r)
         | otherwise => source noted rf q t (origin of r)
 
 -- The value a counted part is read from, which it lies in as long as the function holds no more of it; a word read is a copy.
 fn :: source noted RangeFacts MPlace MType Origin => RangeFacts
       source noted rf q t from =  from ->
         | ReadFrom v and holds count t => rf with rfc_from = put at place (rfc_from rf) q v
+        | TakenFrom v and holds count t => rf with rfc_from = put at place (rfc_from rf) q v
         | PartFrom (BlockPart v _ _) and holds count t => rf with rfc_from = put at place (rfc_from rf) q v
-        | ReadFrom _ or PartFrom _ or OfProgram or NewValue => rf
+        | ReadFrom _ or TakenFrom _ or PartFrom _ or OfProgram or NewValue => rf
 
 -- The first place a count of a list is read into is its count: any read after it is that place.
 fn :: count noted RangeFacts MPlace MPlace => RangeFacts
@@ -368,19 +364,13 @@ fn :: refused over RangeFault => WalkRefuses
       refused over e =  e ->
         | ItemRefused _ _ _ _ => OverItems
         | WaysDiffer _ _ _ => OverWays
-        | ListUnasked _ => OverItems
-        | BlockUnmade _ _ _ => OverItems
-        | EndRefused _ _ _ => OverItems
-        | ShareRefused _ _ _ _ => OverShares
-        | ShareUnheld _ => OverShares
-        | ShareNoItems => OverShares
+        | ListUnasked _ or BlockUnmade _ _ _ or EndRefused _ _ _ => OverItems
+        | ShareRefused _ _ _ _ or ShareUnheld _ or ShareNoItems => OverShares
         | PieceMisused _ => OverPieces
         | OfferRefused _ _ _ => OverOffers
         | ReadAsValue _ => OverPieces
         | RangeLeft _ => OverItems
         | PieceLeft _ => OverPieces
         | OfferLeft _ => OverOffers
-        | EndUnowed _ => OverHandles
-        | HandleGone _ => OverHandles
-        | HandleKept _ => OverHandles
+        | EndUnowed _ or HandleGone _ or HandleKept _ => OverHandles
         | ItemsUnowned _ => OverItems

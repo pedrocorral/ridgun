@@ -1,0 +1,84 @@
+-- @tests FR-COMP-047
+-- aspect: speed, memory, result
+-- case: a round that asks a short loop for two rounds each time: the entry of that loop, a function stage 8 makes after the opening, is opened where it is called. Against the same two rounds written out in the round, a million and three million: at most 1.25 times their time, three times the rounds take at most 4.5 times the time, and the memory does not grow with the rounds. The least of five runs of each, in turn
+-- source: 16 R24; FINDINGS E1052; FR-COMP-047 points 12 and 13
+-- expect-output:
+--   same: True
+--   same: True
+--   short loop at 1000000: ok
+--   short loop at 3000000: ok
+--   short loop, three times the rounds: ok
+-- max-rss-mb: 20
+-- max-ms: 30000
+-- A loop asked for two rounds, and the same two rounds written out.
+fn :: halved Int Int => Int
+      halved k x =
+        | k == 0 => x
+        | otherwise => halved (k - 1) ((x shr 1) xor k)
+
+fn :: asked twice Int Int => Int
+      asked twice n acc =
+        | n == 0 => acc
+        | otherwise => asked twice (n - 1) (halved 2 (acc + n * 5))
+
+fn :: written twice Int Int => Int
+      written twice n acc =
+        | n == 0 => acc
+        | otherwise => written twice (n - 1) (((((acc + n * 5) shr 1) xor 2) shr 1) xor 1)
+
+-- The two forms by their number: the one that asks, then the one written out.
+fn :: form Int Int => Int
+      form k n =
+        | k == 0 => asked twice n 0
+        | otherwise => written twice n 0
+
+fn :: timed Int Int => Int Int
+      timed n k =
+        start = sys time ns
+        v = form k n
+        end = sys time ns
+        (v, end - start)
+
+fn :: smaller Int Int => Int
+      smaller x y =
+        | x <= y => x
+        | otherwise => y
+
+-- The least time of each form over some runs of all in turn, and what each gave in the last.
+fn :: rounds Int Int [Int] [Int] => [Int] [Int]
+      rounds left n best gave =
+        | left == 0 => (best, gave)
+        | otherwise =>
+          got = [0, 1] map (k => timed n k)
+          least = [0, 1] map (k => smaller (list nth or best k 0) (list nth or (got map (vt => time of vt)) k 0))
+          rounds (left - 1) n least (got map (vt => value of vt))
+
+fn :: time of (Int, Int) => Int
+      time of (_, t) =  t
+
+fn :: value of (Int, Int) => Int
+      value of (v, _) =  v
+
+fn :: told String Int Int => ()
+      told what took bound =
+        echo "measure: {what}: {took} ns, bound {bound} ns"
+        | took <= bound => echo "{what}: ok"
+        | otherwise => echo "{what}: {took} ns, the bound {bound} ns"
+
+fn :: alike [Int] => Bool
+      alike vs =  [0] fold (ok k => ok and (list nth or vs k 0) == (list nth or vs (k + 1) 1)) True
+
+fn :: names => [(String, Int)]
+      names =  [("short loop", 0)]
+
+fn :: main => ()
+      main =
+        far = [1, 1] map (x => x * 1000000000000000)
+        at = (best k => list nth or best k 0)
+        small, gave = rounds 5 1000000 far []
+        large, given = rounds 5 3000000 far []
+        echo "same: {alike gave}"
+        echo "same: {alike given}"
+        (names) map ((what, k) => told "{what} at 1000000" (at small k) (((at small (k + 1)) * 5) / 4)) -> ()
+        (names) map ((what, k) => told "{what} at 3000000" (at large k) (((at large (k + 1)) * 5) / 4)) -> ()
+        (names) map ((what, k) => told "{what}, three times the rounds" (at large k) (((at small k) * 9) / 2)) -> ()

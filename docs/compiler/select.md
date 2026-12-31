@@ -27,11 +27,11 @@ Stage 10, one table of selection (07): the statements of a function of L become 
 | `still asked` | 136 | What a test still asks at this point: all of it where a jump comes here too, for that path did not run the instruction written last. |
 | `last written` | 142 | The item written last where the code is being written; none before the first. |
 | `stmt selected` | 167 | One statement of L as instructions of the target, after those selected so far. |
-| `aside selected` | 192 | What stands aside, written by `made`. Where only jumps come to it, it goes after the straight code: the labels of this point are its own, and at its end it jumps back to a label placed here in their stead. Where the code before goes on to it, or in what is aside already, it stands where it is. |
-| `if selected` | 204 | An `If`. An arm that is one jump is no code of its own: the test jumps where it goes. Else the test jumps to the second arm, and the first goes on to what follows both; the arm written first is the one with something to run on the straight way. |
-| `fit selected` | 218 | A `SetOr`: when its `rest` is one jump, the operation jumps there when the result does not fit; else to `rest`, which stands aside. |
-| `ways selected` | 227 | Two ways of a test numbered n that went to the second or goes on to the first, both going on after them. |
-| `jump of` | 234 | Where the statements jump when they are one jump. |
+| `aside selected` | 191 | What stands aside, written by `made`. Where only jumps come to it, it goes after the straight code: the labels of this point are its own, and at its end it jumps back to a label placed here in their stead. Where the code before goes on to it, or in what is aside already, it stands where it is. |
+| `if selected` | 203 | An `If`. An arm that is one jump is no code of its own: the test jumps where it goes. Else the test jumps to the second arm, and the first goes on to what follows both; the arm written first is the one with something to run on the straight way. |
+| `fit selected` | 217 | A `SetOr`: when its `rest` is one jump, the operation jumps there when the result does not fit; else to `rest`, which stands aside. |
+| `ways selected` | 226 | Two ways of a test numbered n that went to the second or goes on to the first, both going on after them. |
+| `jump of` | 233 | Where the statements jump when they are one jump. |
 
 When you change a function, change its row.
 
@@ -80,23 +80,24 @@ The frame of a function of L as a generator of machine code sees it (07): the ho
 | `Frame` | 23 | The frame of a function: its parameters, the home of each slot, the words of the frame its slots take, the registers of words its slots lie in, those of them it keeps for its caller, the words of its block (`FrameBlock` of L), the rule it is called by, whether it calls what may change the registers and goes on after, the most operands it hands to a call in the last place, and how many arguments come in registers. |
 | `Callee` | 37 | What a call reaches: a function by its name and its rule, or the code at the address a word holds (the second entry of a function value, by `value conv`). |
 | `frame of` | 41 | The frame of a function of L, its slots in their homes; `kept` are the registers a call keeps, `passed` how many arguments its rule passes in registers. |
-| `word register put` | 52 | The register of words a home is, put with those met so far. |
-| `call site` | 61 | A call the function goes on after, but one that keeps the registers, which needs no frame, as none does a call the run ends in: a call in the last place of a function of the C rule is one, as its frame cannot be handed on. |
-| `count handed` | 85 | — |
-| `home at` | 93 | The home of slot k. A slot with none lies nowhere: no instruction can name it, and the target refuses the function there, beside what the verifier of the homes says (back/lir/homes). |
-| `FrameWord` | 98 | A word of the frame of a function: one of its own, by its number, or the word a stack argument came in, by its place among the stack arguments. Where each lies in memory is the processor's. |
-| `Lies` | 102 | An operand as an instruction finds it: in a register of words, in one of Reals, in a word of the frame, a number, or the address of a name; a slot that lies nowhere, by its number. |
-| `lies in` | 104 | — |
-| `slot lies` | 112 | Where slot k lies: a word of the frame is one to the machine, the home of a value or what a call saves in. A parameter that comes on the stack and has a word of the frame for its home stays in the word it came in, which is the function's own. |
-| `came read put` | 122 | The words of stack arguments operands are read from, by their places, with that of one more. |
-| `lies in words` | 133 | Whether slot k has a register of words for its home. |
-| `callee given` | 139 | The operand the code of a function value is read from. |
-| `callee conv` | 145 | The rule a callee is called by: its own, or that of every function value. |
-| `code asked` | 151 | The code of a function value as one more operand, of register r. |
-| `WordFrom` | 155 | A word on its way into a register: from a register, or from anything else, which no move changes. |
-| `RegMove` | 157 | — |
-| `move asked` | 160 | The operand of a call and the register its rule passes it in, as a move. |
-| `word home` | 166 | The register of words an operand lies in. |
-| `moves ordered` | 179 | The moves in an order in which none writes a register another still reads. One whose register no other reads goes next; when there is none, the moves left stand in rings, and one ring is opened: the register its first move writes is kept in `spare`, which those that read it read from then on. A ring opened is at its end before the next one is met, so one spare register is enough. Time: the square of the moves, which are no more than the registers of a calling rule. |
-| `moves taken` | 182 | — |
-| `spare read` | 191 | — |
+| `notes offset` | 52 | The bytes from the block of the frame to its last n words, where the function notes values. |
+| `word register put` | 56 | The register of words a home is, put with those met so far. |
+| `call site` | 63 | A call the function goes on after, but one that keeps the registers, which needs no frame, as none does a call the run ends in: a call in the last place of a function of the C rule is one, as its frame cannot be handed on. |
+| `count handed` | 71 | — |
+| `home at` | 79 | The home of slot k. A slot with none lies nowhere: no instruction can name it, and the target refuses the function there, beside what the verifier of the homes says (back/lir/homes). |
+| `FrameWord` | 84 | A word of the frame of a function: one of its own, by its number, or the word a stack argument came in, by its place among the stack arguments. Where each lies in memory is the processor's. |
+| `Lies` | 88 | An operand as an instruction finds it: in a register of words, in one of Reals, in a word of the frame, a number, or the address of a name; a slot that lies nowhere, by its number. |
+| `lies in` | 90 | — |
+| `slot lies` | 98 | Where slot k lies: a word of the frame is one to the machine, the home of a value or what a call saves in. A parameter that comes on the stack and has a word of the frame for its home stays in the word it came in, which is the function's own. |
+| `came read put` | 108 | The words of stack arguments operands are read from, by their places, with that of one more. |
+| `lies in words` | 114 | Whether slot k has a register of words for its home. |
+| `callee given` | 120 | The operand the code of a function value is read from. |
+| `callee conv` | 126 | The rule a callee is called by: its own, or that of every function value. |
+| `code asked` | 132 | The code of a function value as one more operand, of register r. |
+| `WordFrom` | 136 | A word on its way into a register: from a register, or from anything else, which no move changes. |
+| `RegMove` | 138 | — |
+| `move asked` | 141 | The operand of a call and the register its rule passes it in, as a move. |
+| `word home` | 147 | The register of words an operand lies in. |
+| `moves ordered` | 159 | The moves in an order in which none writes a register another still reads. One whose register no other reads goes next; when there is none, the moves left stand in rings, and one ring is opened: the register its first move writes is kept in `spare`, which those that read it read from then on. A ring opened is at its end before the next one is met, so one spare register is enough. Time: the square of the moves, which are no more than the registers of a calling rule. |
+| `moves taken` | 162 | — |
+| `spare read` | 171 | — |

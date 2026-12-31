@@ -148,36 +148,19 @@ fn :: line of [([String], FolderRole)] [[String]] => [Folder]
 fn :: folder of [String] [Folder] (Maybe Folder) => Maybe Folder
       folder of _ [] best =  best
       folder of words (f:fs) best =
-        | words begin (folder_words f) words and longer than (folder_words f) best => folder of words fs (Some f)
+        | (list take words (list len (folder_words f))) == folder_words f and longer than (folder_words f) best => folder of words fs (Some f)
         | otherwise => folder of words fs best
 
 fn :: longer than [String] (Maybe Folder) => Bool
       longer than _ Nothing =  True
       longer than words (Some f) =  (list len words) > (list len (folder_words f))
 
-fn :: words begin [String] [String] => Bool
-      words begin [] _ =  True
-      words begin (_:_) [] =  False
-      words begin (a:x) (b:y) =  a == b and words begin x y
-
-fn :: same words [String] [String] => Bool
-      same words a b =  words begin a b and (list len a) == (list len b)
-
-fn :: words among [[String]] [String] => Bool
-      words among [] _ =  False
-      words among (w:ws) words =  same words w words or words among ws words
-
 -- The imports of the items of a file: the place of each and the words of its path.
 fn :: imports of [SItem] [(Span, [String])] => [(Span, [String])]
       imports of [] acc =  list reverse acc
       imports of (i:rest) acc =  (item_is i) ->
         | SImport path _ => imports of rest ([(item_at i, path)] :: acc)
-        | SSignature _ _ _ _ => imports of rest acc
-        | SClause _ _ => imports of rest acc
-        | STypeDecl _ _ _ _ => imports of rest acc
-        | SExport _ => imports of rest acc
-        | SModule _ => imports of rest acc
-        | SItemError _ => imports of rest acc
+        | SSignature _ _ _ _ or SClause _ _ or STypeDecl _ _ _ _ or SExport _ or SModule _ or SItemError _ => imports of rest acc
 
 -- The place of a whole file, for what is said of the file and not of a line.
 fn :: whole file SFile => Span
@@ -207,7 +190,7 @@ fn :: imports kept [(Span, [String])] [String] Folder [Finding] => [Finding]
 fn :: import kept Span [String] (Maybe Folder) [String] Folder [Finding] => [Finding]
       import kept _ _ Nothing _ _ acc =  acc
       import kept at path (Some g) words f acc =
-        | words among (folder_may f) (folder_words g) => acc
+        | list contains (folder_may f) (folder_words g) => acc
         | otherwise =>
           met = (str join words "/") + " imports " + (str join path ".") + ": " + (str join (folder_words f) "/")
           [Broken at (met + " may import " + (folder names (folder_may f) []) + ", not " + (str join (folder_words g) "/") + " (02)")] :: acc
@@ -316,9 +299,7 @@ fn :: fn names [Builtin] (KeyMap String ()) => KeyMap String ()
       fn names [] acc =  acc
       fn names (b:rest) acc =  (bi_template b) ->
         | NameThen _ => fn names rest (text map put acc (bi_name b) ())
-        | Pieces _ => fn names rest acc
-        | Unnamed _ => fn names rest acc
-        | OperatorRow _ _ => fn names rest acc
+        | Pieces _ or Unnamed _ or OperatorRow _ _ => fn names rest acc
 
 fn :: files acting [(Maybe [String], SFile)] (KeyMap String ()) [Finding] => [Finding]
       files acting [] _ acc =  acc
@@ -342,11 +323,7 @@ fn :: item bodies [SItem] [SExpr] => [SExpr]
       item bodies (i:rest) acc =  (item_is i) ->
         | SSignature _ _ _ clauses => item bodies rest (item bodies clauses acc)
         | SClause _ body => item bodies rest ([body] :: acc)
-        | STypeDecl _ _ _ _ => item bodies rest acc
-        | SImport _ _ => item bodies rest acc
-        | SExport _ => item bodies rest acc
-        | SModule _ => item bodies rest acc
-        | SItemError _ => item bodies rest acc
+        | STypeDecl _ _ _ _ or SImport _ _ or SExport _ or SModule _ or SItemError _ => item bodies rest acc
 
 fn :: row acting (KeyMap String ()) [Finding] SExpr => [Finding]
       row acting names acc x =  calls acting (row calls (row of x) True Nothing []) names acc
@@ -374,30 +351,18 @@ fn :: joined name String String => String
 fn :: shape of SExpr => Shape
       shape of x =  (sx_is x) ->
         | SRow items => IsRow items
-        | SWord w => IsWord w
+        | SWord _ (WithLetters _ _) => IsOther
+        | SWord w _ => IsWord w
         | SMark k => IsMark k
         | SParen y => IsParen y
         | SList _ => IsList
         | SArms arms => IsArms arms
         | SText parts => IsText parts
-        | SName n => IsName n
+        | SName n _ => IsName n
         | SLit l => literal shape l
         | STuple parts => IsTuple parts
-        | SLambda _ _ => IsOther
-        | SMask _ => IsOther
-        | SIndex _ _ => IsOther
-        | SSub _ _ => IsOther
-        | SBlock _ => IsOther
-        | SPar _ => IsOther
-        | SBind _ _ => IsOther
-        | SWith _ _ => IsOther
-        | SQuota _ _ => IsOther
-        | SRange _ _ _ => IsOther
-        | SArg _ _ => IsOther
-        | SWrittenType _ => IsOther
-        | SFilled _ _ => IsOther
-        | SAgent _ _ _ => IsOther
-        | SError _ => IsOther
+        | SLambda _ _ or SMask _ or SIndex _ _ or SSub _ _ or SBlock _ or SPar _ or SBind _ _ _ or SWith _ _ or SQuota _ _ or SRange _ _ _ or SArg _ _ => IsOther
+        | SWrittenType _ or SFilled _ _ or SAgent _ _ _ or SError _ => IsOther
 
 fn :: literal shape SLiteral => Shape
       literal shape (LRaw s) =  IsRaw s
@@ -433,16 +398,8 @@ fn :: row calls [SExpr] Bool (Maybe (Span, [String])) [(Span, [String])] => [(Sp
         | IsWord w and (operator spelled w) != Nothing => row calls rest True Nothing (call ended hand acc)
         | IsWord w => row calls rest False (word joined open hand (sx_at x) w) (word ends open hand acc)
         | IsMark _ => row calls rest True Nothing (call ended hand acc)
-        | IsRow _ => row calls rest False Nothing (call ended hand acc)
-        | IsParen _ => row calls rest False Nothing (call ended hand acc)
-        | IsList => row calls rest False Nothing (call ended hand acc)
-        | IsArms _ => row calls rest False Nothing (call ended hand acc)
-        | IsText _ => row calls rest False Nothing (call ended hand acc)
-        | IsRaw _ => row calls rest False Nothing (call ended hand acc)
-        | IsName _ => row calls rest False Nothing (call ended hand acc)
-        | IsNumeral => row calls rest False Nothing (call ended hand acc)
-        | IsTuple _ => row calls rest False Nothing (call ended hand acc)
-        | IsOther => row calls rest False Nothing (call ended hand acc)
+        | IsRow _ or IsParen _ or IsList or IsArms _ or IsText _ or IsRaw _ or IsName _ or IsNumeral => row calls rest False Nothing (call ended hand acc)
+        | IsTuple _ or IsOther => row calls rest False Nothing (call ended hand acc)
 
 -- A word where a call may start starts one, and the call in hand ends; any other word joins the
 -- call in hand.
@@ -515,18 +472,13 @@ fn :: items named [SItem] (KeyMap String ()) (KeyMap String ()) [Finding] => [Fi
       items named [] _ _ acc =  acc
       items named (i:rest) firsts lasts acc =  (item_is i) ->
         | SSignature _ slots _ _ => items named rest firsts lasts (name said (item_at i) (name of slots []) firsts lasts acc)
-        | SClause _ _ => items named rest firsts lasts acc
-        | STypeDecl _ _ _ _ => items named rest firsts lasts acc
-        | SImport _ _ => items named rest firsts lasts acc
-        | SExport _ => items named rest firsts lasts acc
-        | SModule _ => items named rest firsts lasts acc
-        | SItemError _ => items named rest firsts lasts acc
+        | SClause _ _ or STypeDecl _ _ _ _ or SImport _ _ or SExport _ or SModule _ or SItemError _ => items named rest firsts lasts acc
 
 fn :: name said Span [NameWord] (KeyMap String ()) (KeyMap String ()) [Finding] => [Finding]
       name said _ [] _ _ acc =  acc
       name said at (w:ws) firsts lasts acc =
         | refused first w firsts => [Broken at (name refused ([w] :: ws) w)] :: acc
-        | otherwise => (refused last (last word w ws) lasts) ->
+        | otherwise => (refused last (last among w ws) lasts) ->
           | Some bad => [Broken at (name refused ([w] :: ws) bad)] :: acc
           | Nothing => acc
 
@@ -542,10 +494,6 @@ fn :: refused last NameWord (KeyMap String ()) => Maybe NameWord
         | v >= 0 and v <= 9 => Some (Numbered v)
         | otherwise => Nothing
 
-fn :: last word NameWord [NameWord] => NameWord
-      last word w [] =  w
-      last word _ (x:xs) =  last word x xs
-
 fn :: name refused [NameWord] NameWord => String
       name refused words bad =  "`" + (name text words []) + "`: a name says the thing, not `" + (word text bad) + "` (01 F5)"
 
@@ -560,35 +508,20 @@ fn :: functions of [SItem] [Function] => [Function]
         | SSignature _ slots gives nested =>
           later = clauses taken rest []
           functions of (taken_rest later) ([Function (item_at i) slots gives ((nested clauses nested []) :: (taken_clauses later))] :: acc)
-        | SClause _ _ => functions of rest acc
-        | STypeDecl _ _ _ _ => functions of rest acc
-        | SImport _ _ => functions of rest acc
-        | SExport _ => functions of rest acc
-        | SModule _ => functions of rest acc
-        | SItemError _ => functions of rest acc
+        | SClause _ _ or STypeDecl _ _ _ _ or SImport _ _ or SExport _ or SModule _ or SItemError _ => functions of rest acc
 
 fn :: nested clauses [SItem] [(SExpr, SExpr)] => [(SExpr, SExpr)]
       nested clauses [] acc =  list reverse acc
       nested clauses (i:rest) acc =  (item_is i) ->
         | SClause h b => nested clauses rest ([(h, b)] :: acc)
-        | SSignature _ _ _ _ => nested clauses rest acc
-        | STypeDecl _ _ _ _ => nested clauses rest acc
-        | SImport _ _ => nested clauses rest acc
-        | SExport _ => nested clauses rest acc
-        | SModule _ => nested clauses rest acc
-        | SItemError _ => nested clauses rest acc
+        | SSignature _ _ _ _ or STypeDecl _ _ _ _ or SImport _ _ or SExport _ or SModule _ or SItemError _ => nested clauses rest acc
 
 -- The clauses at the level of the file from the item in hand, and the items after them.
 fn :: clauses taken [SItem] [(SExpr, SExpr)] => Taken
       clauses taken [] acc =  Taken (list reverse acc) []
       clauses taken (i:rest) acc =  (item_is i) ->
         | SClause h b => clauses taken rest ([(h, b)] :: acc)
-        | SSignature _ _ _ _ => Taken (list reverse acc) ([i] :: rest)
-        | STypeDecl _ _ _ _ => Taken (list reverse acc) ([i] :: rest)
-        | SImport _ _ => Taken (list reverse acc) ([i] :: rest)
-        | SExport _ => Taken (list reverse acc) ([i] :: rest)
-        | SModule _ => Taken (list reverse acc) ([i] :: rest)
-        | SItemError _ => Taken (list reverse acc) ([i] :: rest)
+        | SSignature _ _ _ _ or STypeDecl _ _ _ _ or SImport _ _ or SExport _ or SModule _ or SItemError _ => Taken (list reverse acc) ([i] :: rest)
 
 -- The items of the head of a clause: the items of its row, or the one atom it is.
 fn :: head items SExpr => [SExpr]
@@ -655,7 +588,7 @@ fn :: every clause leaves [(Maybe [SExpr], KeyMap String ())] Int => Bool
 -- True when the pattern in place k is one word the body never names.
 fn :: clause leaves (Maybe [SExpr]) (KeyMap String ()) Int => Bool
       clause leaves Nothing _ _ =  False
-      clause leaves (Some places) named k =  (place at places k) ->
+      clause leaves (Some places) named k =  (list at places k) ->
         | Some x => word left (word of (shape of x)) named
         | Nothing => False
 
@@ -677,12 +610,6 @@ fn :: word of Shape => Maybe String
       word of IsNumeral =  Nothing
       word of (IsTuple _) =  Nothing
       word of IsOther =  Nothing
-
-fn :: place at [SExpr] Int => Maybe SExpr
-      place at [] _ =  Nothing
-      place at (x:xs) k =
-        | k == 0 => Some x
-        | otherwise => place at xs (k - 1)
 
 -- ── F7: a tree is walked by its walk ────────────────────────
 
@@ -750,17 +677,13 @@ fn :: declared kinds [SItem] (KeyMap String ()) Kinds => Kinds
       declared kinds [] _ acc =  acc
       declared kinds (i:rest) trees acc =  (item_is i) ->
         | STypeDecl _ name _ parts => declared kinds rest trees (variants of parts name (text map has trees name) acc)
-        | SSignature _ _ _ _ => declared kinds rest trees acc
-        | SClause _ _ => declared kinds rest trees acc
-        | SImport _ _ => declared kinds rest trees acc
-        | SExport _ => declared kinds rest trees acc
-        | SModule _ => declared kinds rest trees acc
-        | SItemError _ => declared kinds rest trees acc
+        | SSignature _ _ _ _ or SClause _ _ or SImport _ _ or SExport _ or SModule _ or SItemError _ => declared kinds rest trees acc
 
 fn :: variants of [SPart] String Bool Kinds => Kinds
       variants of _ _ False acc =  acc
       variants of [] _ True acc =  acc
-      variants of ((SVariant _ v _):rest) t True acc =
+      variants of ((SVariant _ ws _):rest) t True acc =
+        v = str join ws "."
         counts = text map put (kinds_count acc) t ((count at (kinds_count acc) t) + 1)
         variants of rest t True (Kinds (text map put (kinds_tree acc) v t) counts)
       variants of ((SField _ _ _ _ _):rest) t True acc =  variants of rest t True acc
@@ -1040,7 +963,7 @@ fn :: items written SExpr => [SExpr]
 
 fn :: form written SExpr => [SExpr]
       form written x =  (sx_is x) ->
-        | SAgent k items _ => ((agent kind words k) map (w => SExpr (sx_at x) (SWord w))) :: items
+        | SAgent k items _ => ((agent kind words k) map (w => SExpr (sx_at x) (SWord w OneWord))) :: items
         | otherwise => [x]
 
 fn :: called where SExpr (KeyMap String [Function]) [String] => [String]
@@ -1064,14 +987,9 @@ fn :: word runs [SExpr] [String] [[String]] => [[String]]
 -- part of it (`dump.file placed`).
 fn :: name word SExpr => Maybe String
       name word x =  (sx_is x) ->
-        | SWord w => Some (word past module w)
+        | SWord w c => Some (last piece w c)
         | SLit (LInt n) => Some (int to str n)
         | otherwise => Nothing
-
-fn :: word past module String => String
-      word past module w =  (word parts w) ->
-        | (p:ps) => last among p ps
-        | [] => w
 
 -- The types named in along a run. An argument may be a call with no parentheses (`printer of stage
 -- stage dumps`), so a name may start at any word that is in no name before it. A local with the name
@@ -1108,7 +1026,7 @@ fn :: no source [(Maybe [String], SFile)] [Declared] => [Finding]
 fn :: carried file (Maybe [String]) SFile [Declared] => Bool
       carried file place t design =
         one = (list len (functions of (sfile_items t) [])) == 1
-        one and list any (maybe list place) (words => list any design (d => is carried d words))
+        one and maybe holds place (words => list any design (d => is carried d words))
 
 -- Whether a line of the design says that a file is carried.
 fn :: is carried Declared [String] => Bool
@@ -1185,18 +1103,18 @@ type WorkTables = wkt_names: KeyMap String [Function], wkt_marks: KeyMap Int Ope
 fn :: joins kept [(Maybe [String], SFile)] => [Finding]
       joins kept files =
         tables = WorkTables (functions named (files functions files)) (mark operators)
-        flat (files map ((place, t) => flat ((maybe list (stage joined place)) map (back => joins judged tables (stage names files back) t))))
+        flat (files map ((place, t) => flat ((maybe list (stage joined place)) map (folder => joins judged tables (stage names files folder) t))))
 
 -- Whether a folder is that of a stage, as the line says.
 fn :: stage folder [String] => Bool
       stage folder words =  list any folders (f => (folder_words f) == words and (folder_role f) == StageFolder)
 
--- The folder whose joins a file holds, its words last first: that of the `compose.ridgun` of a stage.
+-- The folder whose joins a file holds: that of the `compose.ridgun` of a stage.
 fn :: stage joined (Maybe [String]) => Maybe [String]
       stage joined Nothing =  Nothing
       stage joined (Some words) =
         folder = folder above words
-        | words == (folder :: (joins named)) and stage folder folder => Some (list reverse folder)
+        | words == (folder :: (joins named)) and stage folder folder => Some folder
         | otherwise => Nothing
 
 -- The name of the file that holds the joins of a stage.
@@ -1207,14 +1125,14 @@ fn :: joins named => [String]
 fn :: folder above [String] => [String]
       folder above words =  list take words ((list len words) - 1)
 
--- The names of the functions of a folder, its words last first.
+-- The names of the functions of a folder.
 fn :: stage names [(Maybe [String], SFile)] [String] => KeyMap String [Function]
       stage names files folder =  functions named (files functions (files filter ((place, _) => stands in place folder)))
 
 -- Whether a file of these words lies in the folder.
 fn :: stands in (Maybe [String]) [String] => Bool
       stands in Nothing _ =  False
-      stands in (Some words) folder =  (list drop (list reverse words) 1) == folder
+      stands in (Some words) folder =  (folder above words) == folder
 
 -- Each function of a file of joins that computes (09 K2).
 fn :: joins judged WorkTables (KeyMap String [Function]) SFile => [Finding]
@@ -1275,14 +1193,7 @@ fn :: any value SExpr => Bool
         | IsParen y => any value y
         | IsTuple ps => list every ps (y => any value y)
         | IsRow ps => (list len ps) == 1 and list every ps (y => any value y)
-        | IsMark _ => False
-        | IsList => False
-        | IsArms _ => False
-        | IsText _ => False
-        | IsRaw _ => False
-        | IsNumeral => False
-        | IsName _ => False
-        | IsOther => False
+        | IsMark _ or IsList or IsArms _ or IsText _ or IsRaw _ or IsNumeral or IsName _ or IsOther => False
 
 -- What a node itself holds that no join does. A list of options is met here only when no value
 -- stands before it (`parts worked`): its heads are conditions.
@@ -1294,21 +1205,14 @@ fn :: works at WorkTables [Work] SExpr => [Work]
           ways = second of pair (options apart items (wkt_marks tables) [] [])
           work met (list any ways (opts => rest among (opts map (a => [arm_head a])))) RestIn seen
         | IsArms _ => put once seen ConditionIn
-        | IsText _ => put once seen ValueIn
-        | IsRaw _ => put once seen ValueIn
-        | IsNumeral => put once seen ValueIn
-        | IsTuple _ => seen
-        | IsParen _ => seen
-        | IsList => seen
-        | IsName _ => seen
-        | IsOther => seen
+        | IsText _ or IsRaw _ or IsNumeral => put once seen ValueIn
+        | IsTuple _ or IsParen _ or IsList or IsName _ or IsOther => seen
 
 -- Every operator computes but the pipe, which joins, and those on lists, which put lists together.
 fn :: operator met (Maybe Operator) [Work] => [Work]
       operator met Nothing seen =  seen
       operator met (Some o) seen =  (op_join o, op_carried o) ->
-        | (JoinPipe, _) => seen
-        | (_, OnLists _) => seen
+        | (JoinPipe, _) or (_, OnLists _) => seen
         | otherwise => put once seen (OperatorIn (op_spelling o))
 
 -- The operators written with a mark, each under the number of its mark.
@@ -1343,7 +1247,7 @@ fn :: options apart [SExpr] (KeyMap Int Operator) [SExpr] [[SArm]] => [SExpr] [[
 
 -- Whether an item is the mark of a pipe.
 fn :: piped mark SExpr (KeyMap Int Operator) => Bool
-      piped mark x marks =  (maybe list (mark of (shape of x))) -> list any _ (k => list any (maybe list (key map find marks k)) (o => op_join o == JoinPipe))
+      piped mark x marks =  (maybe list (mark of (shape of x))) -> list any _ (k => maybe holds (key map find marks k) (o => op_join o == JoinPipe))
 
 -- The options an item list begins with; none when it begins with another thing.
 fn :: options first [SExpr] => [SArm]
@@ -1375,7 +1279,7 @@ fn :: words leading [SExpr] [String] => [String]
 fn :: functions seen (KeyMap String [Function]) [(Maybe [String], SFile)] (Maybe [String]) SFile => KeyMap String [Function]
       functions seen everywhere files place t =
         paths = imported paths t
-        within = (at => list any (maybe list at) (words => words among paths words))
+        within = (at => maybe holds at (words => list contains paths words))
         (files functions (files filter ((at, _) => at == place or (within at)))) fold (acc f => name told acc f) everywhere
 
 -- The names every file sees, in the table of names: those of the registry that are words before their operands, each as a function
@@ -1388,9 +1292,7 @@ fn :: seen everywhere SFile => KeyMap String [Function]
 fn :: builtin told (KeyMap String [Function]) Builtin => KeyMap String [Function]
       builtin told named b =  (bi_template b) ->
         | NameThen _ => name told named (Function nowhere ((ident words (bi_name b)) map (w => SlotWord nowhere w)) [] [])
-        | Pieces _ => named
-        | Unnamed _ => named
-        | OperatorRow _ _ => named
+        | Pieces _ or Unnamed _ or OperatorRow _ _ => named
 
 -- The paths a file imports.
 fn :: imported paths SFile => [[String]]
@@ -1416,7 +1318,7 @@ fn :: joins beside (Maybe [String]) => [[String]]
 -- Each call a leaf makes to a join of its stage (09 K3).
 fn :: calls upward (KeyMap String [Function]) [(Maybe [String], SFile)] (Maybe [String]) SFile [String] => [Finding]
       calls upward everywhere files place t above =
-        | words among (imported paths t) above =>
+        | list contains (imported paths t) above =>
           tops = functions named (files functions (files filter ((at, _) => at == (Some above))))
           named = functions seen everywhere files place t
           says = (f g => (function told f) + " is a leaf and calls " + (function told g) + ", which stands among the joins (09 K3)")
@@ -1436,8 +1338,8 @@ fn :: called once Function (KeyMap String [Function]) => [String]
 -- function of the file comes back to itself. A ring is said once, with all its functions, at the first.
 fn :: rings kept (KeyMap String [Function]) [Declared] [(Maybe [String], SFile)] => [Finding]
       rings kept everywhere design files =
-        judged = (place t back => rings judged (knot keys design (list reverse back)) (functions seen everywhere files place t) t)
-        flat (files map ((place, t) => flat ((maybe list (stage joined place)) map (back => judged place t back))))
+        judged = (place t folder => rings judged (knot keys design folder) (functions seen everywhere files place t) t)
+        flat (files map ((place, t) => flat ((maybe list (stage joined place)) map (folder => judged place t folder))))
 
 -- The names of the knots of a stage, each joined as a function's is.
 fn :: knot keys [Declared] [String] => [String]
@@ -1595,12 +1497,12 @@ fn :: outcome forms SItemKind => [String]
 -- The constructor of a variant; a field is part of the one its type is named for.
 fn :: form named SPart => [String]
       form named (SField _ _ _ _ _) =  [outcome type]
-      form named (SVariant _ name _) =  [name]
+      form named (SVariant _ ws _) =  [str join ws "."]
 
 -- Each function of a file that takes an outcome apart or builds one (09 K9).
 fn :: outcomes opened (KeyMap String [Function]) [Declared] [(Maybe [String], SFile)] (Maybe [String]) SFile [String] (KeyMap String [Function]) => [Finding]
       outcomes opened everywhere design files place t forms opens =
-        | words among (imported paths t) (outcome home) =>
+        | list contains (imported paths t) (outcome home) =>
           named = functions seen everywhere files place t
           flat ((functions of (sfile_items t) []) map (f => outcome opened f ((outcome named forms f) :: (opener called design place f named opens))))
         | otherwise => []
@@ -1611,7 +1513,7 @@ fn :: opener called [Declared] (Maybe [String]) Function (KeyMap String [Functio
 
 -- Whether the design lets the function f of this file call the opener g.
 fn :: may open [Declared] (Maybe [String]) Function Function => Bool
-      may open design place f g =  list any design (d => list any (maybe list place) (words => may open one d words f g))
+      may open design place f g =  list any design (d => maybe holds place (words => may open one d words f g))
 
 -- Whether one line of the design lets it.
 fn :: may open one Declared [String] Function Function => Bool
@@ -1692,12 +1594,7 @@ fn :: holds faults Declared [String] => Bool
 fn :: declared type [String] [[String]] SItem => [TypeHeld]
       declared type words sees i =  (item_is i) ->
         | STypeDecl _ name _ parts => [TypeHeld words name (item_at i) sees (types named in (flat (parts map (q => part types q))))]
-        | SSignature _ _ _ _ => []
-        | SClause _ _ => []
-        | SImport _ _ => []
-        | SExport _ => []
-        | SModule _ => []
-        | SItemError _ => []
+        | SSignature _ _ _ _ or SClause _ _ or SImport _ _ or SExport _ or SModule _ or SItemError _ => []
 
 -- The types written in a part of a declaration.
 fn :: part types SPart => [SType]
@@ -1717,26 +1614,18 @@ fn :: types under SType => [SType]
         | SFunOf takes gives => takes :: gives
         | STensorOf sh => shape_elem sh
         | SRest one => [one]
-        | SNamed _ => []
-        | STypeError _ => []
-        | SNoType _ => []
+        | SNamed _ or STypeError _ or SNoType _ => []
 
 -- The type a type names itself, without its module.
 fn :: types named at SType => [String]
       types named at t =  (st_is t) ->
         | SNamed ws => list drop ws ((list len ws) - 1)
         | STensorOf sh => [shape_name sh]
-        | SListOf _ => []
-        | SGroupOf _ => []
-        | STupleOf _ => []
-        | SFunOf _ _ => []
-        | SRest _ => []
-        | STypeError _ => []
-        | SNoType _ => []
+        | SListOf _ or SGroupOf _ or STupleOf _ or SFunOf _ _ or SRest _ or STypeError _ or SNoType _ => []
 
 -- The types a part of which is this one.
 fn :: made of type (KeyMap String [TypeHeld]) TypeHeld => [TypeHeld]
-      made of type bearing ty =  (text map group bearing (tyh_name ty)) filter (by => words among (tyh_sees by) (tyh_file ty))
+      made of type bearing ty =  (text map group bearing (tyh_name ty)) filter (by => list contains (tyh_sees by) (tyh_file ty))
 
 -- One finding for a type, at it, naming the first file of another folder that reads it.
 fn :: carried type (KeyMap String [Function]) [(Maybe [String], SFile)] TypeHeld => [Finding]
@@ -1761,7 +1650,7 @@ fn :: stands apart (Maybe [String]) [String] => Bool
 -- The functions of a file that take or give the type, with the words of the file; none for a file that cannot name it.
 fn :: functions giving TypeHeld (Maybe [String]) SFile => [([String], [Function])]
       functions giving ty place t =
-        | list any (maybe list place) (words => words among ([words] :: (imported paths t)) (tyh_file ty)) =>
+        | maybe holds place (words => list contains ([words] :: (imported paths t)) (tyh_file ty)) =>
           gives = (functions of (sfile_items t) []) filter (f => list contains (types named in (function types f)) (tyh_name ty))
           (maybe list place) map (words => (words, gives))
         | otherwise => []
@@ -1783,8 +1672,8 @@ fn :: reads type (KeyMap String [Function]) [(Maybe [String], SFile)] [([String]
       reads type everywhere files giving ty place t =
         paths = imported paths t
         funs = functions of (sfile_items t) []
-        given = flat ((giving filter ((words, _) => words among paths words)) map ((_, fs) => fs))
-        | words among paths (tyh_file ty) and list contains (types named in (written types t funs)) (tyh_name ty) => True
+        given = flat ((giving filter ((words, _) => list contains paths words)) map ((_, fs) => fs))
+        | list contains paths (tyh_file ty) and list contains (types named in (written types t funs)) (tyh_name ty) => True
         | (list len given) == 0 => False
         | otherwise => calls one funs (functions seen everywhere files place t) (functions named given)
 
@@ -1800,12 +1689,7 @@ fn :: written types SFile [Function] => [SType]
 fn :: declared parts SItem => [SType]
       declared parts i =  (item_is i) ->
         | STypeDecl _ _ _ parts => flat (parts map (q => part types q))
-        | SSignature _ _ _ _ => []
-        | SClause _ _ => []
-        | SImport _ _ => []
-        | SExport _ => []
-        | SModule _ => []
-        | SItemError _ => []
+        | SSignature _ _ _ _ or SClause _ _ or SImport _ _ or SExport _ or SModule _ or SItemError _ => []
 
 -- ── K13: a module lies in one folder ────────────────────────
 
@@ -1857,7 +1741,7 @@ fn :: stage files (KeyMap String [Function]) [Declared] [(Maybe [String], SFile)
 
 -- The folders that hold a file of joins.
 fn :: stage folders [(Maybe [String], SFile)] => [[String]]
-      stage folders files =  flat (files map ((place, _) => (maybe list (stage joined place)) map (back => list reverse back)))
+      stage folders files =  flat (files map ((place, _) => maybe list (stage joined place)))
 
 -- What a file is, by its folder, its name and what the design says of it.
 fn :: stage file [Declared] [[String]] (Maybe [String]) => StageFile
@@ -1896,15 +1780,14 @@ fn :: leaves crossed [Declared] [FileRead] FileRead => [Finding]
       leaves crossed design all r =  (flr_kind r) ->
         | LeavesFile => flat ((leaves seen all r) map (u => calls crossing r u (unshared design u) "only the joins call a leaf that is not listed as shared"))
         | TypesFile => flat ((leaves seen all r) map (u => calls crossing r u (own functions of u) "a file of types calls no leaf"))
-        | JoinsFile => []
-        | NoStageFile => []
+        | JoinsFile or NoStageFile => []
 
 -- Each call of the functions of r to one of these functions of u.
 fn :: calls crossing FileRead FileRead [Function] String => [Finding]
       calls crossing r u funs why =
         own = functions named funs
         says = (f g => (function told f) + " calls " + (function told g) + " of " + (place named (flr_place u)) + ": " + why + " (09 K3)")
-        flat ((flr_calls r) map ((f, names) => (functions at names own) map (g => Broken (fun_at f) (says f g))))
+        flat ((calls beyond r) map ((f, names) => (functions at names own) map (g => Broken (fun_at f) (says f g))))
 
 -- The functions of a table that stand under these names.
 fn :: functions at [String] (KeyMap String [Function]) => [Function]
@@ -1930,11 +1813,18 @@ fn :: is joins StageFile => Bool
 
 -- Whether r imports u, which is another file.
 fn :: imports file FileRead FileRead => Bool
-      imports file r u =  (flr_place r) != (flr_place u) and (list any (maybe list (flr_place u)) (words => words among (flr_paths r) words))
+      imports file r u =  (flr_place r) != (flr_place u) and (maybe holds (flr_place u) (words => list contains (flr_paths r) words))
 
 -- The functions a file writes.
 fn :: own functions of FileRead => [Function]
       own functions of u =  (flr_calls u) map ((f, _) => f)
+
+-- The calls of the functions of a file that go out of it: a name the file itself writes is its own function there, whatever file it imports has
+-- one of the same words, for a file sees its own names first (ADR-0031 rule 1).
+fn :: calls beyond FileRead => [(Function, [String])]
+      calls beyond r =
+        mine = functions named (own functions of r)
+        (flr_calls r) map ((f, names) => (f, names filter (n => not (text map has mine n))))
 
 -- The functions of a file that the design does not list as shared.
 fn :: unshared [Declared] FileRead => [Function]
@@ -1942,7 +1832,7 @@ fn :: unshared [Declared] FileRead => [Function]
 
 -- Whether a line of the design lists this name of the folder of a file as shared.
 fn :: shares Declared (Maybe [String]) String => Bool
-      shares (IsShared folder name) place key =  name == key and (list any (maybe list place) (words => (folder above words) == folder))
+      shares (IsShared folder name) place key =  name == key and (maybe holds place (words => (folder above words) == folder))
       shares (IsKnot _ _) _ _ =  False
       shares (MayOpen _ _ _) _ _ =  False
       shares (HoldsFaults _) _ _ =  False
@@ -1962,8 +1852,7 @@ fn :: callers judged [Declared] [FileRead] FileRead => [Finding]
       callers judged design all u =  (flr_kind u) ->
         | LeavesFile => flat ((callers by leaf all u (unshared design u)) map (gfs => one caller gfs))
         | TypesFile => flat ((callers by leaf all u (apart from types u)) map (gfs => type unnamed u gfs))
-        | JoinsFile => []
-        | NoStageFile => []
+        | JoinsFile or NoStageFile => []
 
 -- Each function of u among those given that another file calls, with its callers, in the order of the file: for a leaf the joins,
 -- for a function of a file of types every file.
@@ -1971,7 +1860,7 @@ fn :: callers by leaf [FileRead] FileRead [Function] => [[(Function, Function)]]
       callers by leaf all u funs =
         own = functions named funs
         readers = all filter (r => imports file r u and (is joins (flr_kind r) or not (is leaves (flr_kind u))))
-        links = (r => flat ((flr_calls r) map ((f, names) => (functions at names own) map (g => (g, f)))))
+        links = (r => flat ((calls beyond r) map ((f, names) => (functions at names own) map (g => (g, f)))))
         pairs = flat (readers map links)
         groups = pairs fold (acc gf => key map grouped acc (function place (first of pair gf)) gf) MapEmpty
         (key map pairs groups) map (kg => list reverse (second of pair kg))

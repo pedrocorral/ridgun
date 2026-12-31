@@ -136,12 +136,12 @@ fn :: main => ()
         echo (through all fs 1)
 PYEND
 # a function value: kind 6, one value taken, one parameter left: 6 + (1 << 8) + (1 << 32). It is
-# applied where the list holds it; its second entry gives what it took a holder by the rule of every
-# holder added (an `Int` only when it is a block, so a test of its low bit), which the function takes.
+# applied where the list holds it; its second entry reads what it took and calls the function last with it and with what it is given. Who holds what
+# it took in between is asked by the checks of holders and not by this text (FINDINGS E1212).
 shows "a function value is a block of the address of its second entry and what it took; applying it calls that address" "$tmp/through.ridgun" \
   '\[s[0-9]+ \+ 0\] := 4294967558; \[s[0-9]+ \+ 8\] := &main/lambda[0-9]+/value1; \[s[0-9]+ \+ 16\] := 15;' \
   's[0-9]+ = fixed \[s([0-9]+) \+ 8\]; s[0-9]+ = call at s[0-9]+ \[s\1 s1\]' \
-  '^fn main/lambda[0-9]+/value1 \(2 of 4, addresses p0\) = s2 = fixed \[s0 \+ 16\]; s3 = and s2 1; if s3 == 0 \(aside \(rt number_inc \[s2\]\)\) else \(\); tail main/lambda[0-9]+ \[s2 s1\]$' \
+  '^fn main/lambda[0-9]+/value1 \(2 of [0-9]+, addresses p0\) = s([0-9]+) = fixed \[s0 \+ 16\]; .*tail main/lambda[0-9]+ \[s\1 s1\]$' \
   '^fn main/lambda[0-9]+/value0 \(2 of 2, addresses p0\) = tail main/lambda[0-9]+ \[s1\]$'
 
 # context: read once.
@@ -200,4 +200,5 @@ if grows "instructions each" 1000 2000000000; then ok "choices_of instructions: 
 if grows "peak_kb each" 1000 4096 4; then ok "choices_of peak in KB: $grown"; else bad "choices_of memory, in KB: $grown"; fi
 
 [ "$failed" -eq 0 ] && echo "ok    the layout of stage 9"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

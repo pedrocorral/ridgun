@@ -1,12 +1,7 @@
 ; ============================================================
 ; src/main/runtime/core/binop.ll
-; Binary operators (ADR-0013). Operator ids (compiler `binop id`):
-;  0 +  1 -  2 *  3 /  4 %  5 ==  6 !=  7 >  8 <  9 >=  10 <=
-;  11 and  12 or  13 xor  14 concat  15 flat join  16 matmul
-;  17 shift left  18 shift right  19 rotate right  20 rotate left
-; Ints: 64-bit wrap-around; / and % truncate; a zero divisor gives 0;
-; MIN / -1 = MIN, MIN % -1 = 0; shifts by b & 63 (right is logical); a
-; result outside 63 bits is a boxed Int. Comparisons give True / False.
+; Numbers as values (an Int past 63 bits lies in a block), products of 128 bits, and the join and the order of texts and of
+; lists. The operators on numbers are written in the program itself (06).
 ; ============================================================
 
 declare i64 @rg_ld(i64)
@@ -87,6 +82,15 @@ tagged:
 boxed:
   %p = call i64 @rg_w1(i64 %v)
   ret i64 %p
+}
+
+; The number of an Int value for a place where the system reads 32 bits with a sign: that number, or the end of those 32 bits it lies past,
+; which is no file, no program, no signal and no option. Given whole, the system would read its low half, and that may name one.
+define i64 @rg_int32_of(i64 %v) {
+  %n = call i64 @rg_int_of(i64 %v)
+  %m = call i64 @llvm.smax.i64(i64 %n, i64 -2147483648)
+  %r = call i64 @llvm.smin.i64(i64 %m, i64 2147483647)
+  ret i64 %r
 }
 
 ; The product of two words without carries (polynomials over GF(2)): its low
@@ -583,3 +587,5 @@ fill:
   ret i64 %n
 }
 
+declare i64 @llvm.smax.i64(i64, i64)
+declare i64 @llvm.smin.i64(i64, i64)

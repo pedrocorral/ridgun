@@ -1,0 +1,52 @@
+-- @tests TS-COMP-003
+-- aspect: result, context, targets
+-- case: a real that may be absent, or that one constructor holds and another does not: some ways of a choice give it and others do not, and what comes after asks which. In a function, in one given a real and a text, and in a round
+-- source: FR-COMP-047 points 4 and 9; docs/compiler/design/16-optimizations.md, R6
+-- expect-output:
+--   0.0 1.5 5.0
+--   3.0 7.0 4.0
+--   463.0
+
+type Found = Exact Real | Named String Real | Missing
+
+fn :: maybe scaled Int Int => Maybe Real
+      maybe scaled n m =  n ->
+        | 0 => Nothing
+        | 1 => Some ((m as Real) * 1.5)
+        | otherwise => Some 2.5
+
+fn :: doubled Int Int => Real
+      doubled n m =
+        x = maybe scaled n m
+        k = n * 2
+        | k > 100 => 9.0
+        | otherwise => given or none x k
+
+fn :: given or none (Maybe Real) Int => Real
+      given or none x k =  x ->
+        | Some r and k > 2 => r * 2.0
+        | Some r => r
+        | Nothing => 0.0
+
+fn :: looked Int Int => Real
+      looked n m =
+        f = n ->
+          | 0 => Exact ((m as Real) * 3.0)
+          | 1 => Named "x{m}" ((m as Real) + 5.0)
+          | otherwise => Missing
+        f ->
+          | Exact r => r
+          | Named s r => r + ((str len s) as Real) - 1.0
+          | Missing => 4.0
+
+fn :: rounds Int Real => Real
+      rounds 0 acc =  acc
+      rounds n acc =
+        x = maybe scaled (n % 3) n
+        rounds (n - 1) (acc + (given or none x 1))
+
+fn :: main => ()
+      main =
+        echo (doubled 0 1) (doubled 1 1) (doubled 2 1)
+        echo (looked 0 1) (looked 1 1) (looked 2 1)
+        echo (rounds 40 0.0)

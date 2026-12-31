@@ -246,8 +246,7 @@ fn :: rest of LStmt => [[LStmt]]
 -- The statements of the function that are no `SetOr`, whose way aside is asked apart, by themselves.
 fn :: straight of LStmt => [LStmt]
       straight of s =  s ->
-        | Set _ (LoadElem _ _ _ _) => [s]
-        | Set _ (OnReals _ _ _) => [s]
+        | Set _ (LoadElem _ _ _ _) or Set _ (OnReals _ _ _) => [s]
         | otherwise => []
 
 -- How many of the statements save slot 2 in another.

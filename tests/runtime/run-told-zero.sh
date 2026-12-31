@@ -12,4 +12,5 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/told.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 timeout 600 "$ridgunc" build src/test/ridgun/told.ridgun -o "$tmp/told" --quiet > "$tmp/build.txt" 2>&1 || { echo "FAIL  told.ridgun does not build:"; cat "$tmp/build.txt"; exit 1; }
 timeout 60 "$tmp/told" > "$tmp/lines.txt" || { echo "FAIL  told.ridgun ended with status $?:"; cat "$tmp/lines.txt"; exit 1; }
-timeout 60 python3 -I tests/runtime/told.py "$tmp/lines.txt"
+timeout 60 python3 -I tests/runtime/told.py "$tmp/lines.txt" || exit 1
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"

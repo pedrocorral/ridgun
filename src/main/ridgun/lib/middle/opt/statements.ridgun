@@ -1,0 +1,1025 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/statements.ridgun
+-- The table of the statements of one function (01 A4), which the step that settles it works on: each statement by its number, with what
+-- stands before it, what follows it and its arms by the same numbers; and with it who reads each place and who jumps to each label, so
+-- that a change says at once what it touched (`stl_due`). It is made once from the body (`code put`), the rules of the step change
+-- it until nothing is due, and the body is written once from it (`code written`). M is a tree and keeps one form: no other step sees the table.
+-- The numbers go up in the order the code runs: what jumps to a join before the code of the join. What is put later before a
+-- statement says of which (`stl_from`: by the first number put, the last one and that statement), so the order holds for it too (`runs before`).
+-- Each change costs what it touches: the readers of the place, the jumps to the label. A fact a choice tells is known in its arms and in those under them,
+-- each with one map that shares the map of the arm around it; one learnt later costs the arms under it.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: statements
+
+import common.id
+import common.map
+import common.compose
+import common.repr
+import common.target
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.opt.depth
+import middle.opt.viewing
+
+-- What a statement does. The numbers are of statements: what follows it, the first of the code of a join, the first of each arm (`Begins`, which stands for no
+-- statement: what follows it is).
+type Does = Begins Int
+          | Binds MPlace MType MRhs Int
+          | Meets Label [(MPlace, MType)] Int Int
+          | Chooses MAtom [(MTest, Int)] (Maybe Int)
+          | Ends MBody
+
+-- A statement: the arm it lies in, the number of what stands before it (for the first of an arm, the statement the arm is of; nothing before the first of the function), and what it does.
+type Stmt = sm_arm: Int, sm_before: Maybe Int, sm_does: Does
+
+-- What a choice tells of a value in an arm: its constructor; in the arm of every other value, those it is none of; or the truth value it is.
+type ArmTells = IsCtor Sym | IsNoneOf [Sym] | IsTruth Bool
+
+-- An arm: a stretch of statements every path to which knows the same. The code of a join and what follows a call are arms too, that tell nothing of
+-- their own: a call opened makes what follows it the code of a join. The arm around it, none for that of the whole function; what its choice tells and which arm of which choice it is; all
+-- that is known in it; the arm it is of every choice it lies in; and the arms right under it.
+type Arm =
+  arm_around: Maybe Int
+  arm_tells: Maybe (MPlace, ArmTells)
+  arm_of: Maybe (Int, Int)
+  arm_facts: KeyMap MPlace ArmTells
+  arm_ways: KeyMap Int Int
+  arm_under: KeyMap Int Int
+
+-- What the walk of one function reads of the others: those whose calls may be opened, told when the part of the
+-- graph each lies in was settled (walks); the set of features the function is written for, if it is a
+-- version; whether closing made it; whether it calls itself, alone or through others, and goes on after such a call; the functions it may come back from that go on
+-- after such a call (none in the walk, which opens no function of a cycle); and whether a call that comes with a body opened is opened too. So a call asks one search, however large
+-- the function called.
+type OpenEnv = oe_open: KeyMap Int (), oe_set: Maybe [FeatureMask], oe_closed: Bool, oe_deep: Bool, oe_ring: KeyMap Int (), oe_brought: Bool
+
+-- The room of the function as it was when the table was made (16 R23): the most words alive at one point, and each call by the number of its statement. One that came with
+-- a body opened at another call has alive across it what that one had and what it has in the body.
+type LevelRoom = lvr_most: Int, lvr_calls: KeyMap Int CallAcross
+
+-- What binds a place: the statement, and of a parameter of a join its number among them.
+type Bound = bnd_at: Int, bnd_number: Int
+
+-- The table, by the number of a statement, a place, a label or the number of an arm; the parameters of a join by their numbers; the jumps to it, each with what it gives by the number of the parameter, and the places each gives, with the numbers it gives them at; and what is due: the statements, taken in their order; the joins a parameter of which may be taken
+-- apart, asked when no statement is due.
+type Settling =
+  stl_program: MProgram
+  stl_env: Maybe OpenEnv
+  stl_room: Maybe LevelRoom
+  stl_fn: MFn
+  stl_rows: KeyMap Int Stmt
+  stl_arms: KeyMap Int Arm
+  stl_from: KeyMap Int (Int, Int)
+  stl_next: Int
+  stl_own: Int
+  stl_armed: Int
+  stl_site: Int
+  stl_held: KeyMap MPlace MType
+  stl_bound: KeyMap MPlace Bound
+  stl_atoms: KeyMap MPlace MAtom
+  stl_readers: KeyMap MPlace (KeyMap Int Int)
+  stl_whole: KeyMap MPlace (KeyMap Int Int)
+  stl_changed: KeyMap MPlace (KeyMap Int Int)
+  stl_aparts: KeyMap MPlace (KeyMap Int Int)
+  stl_joins: KeyMap Label Int
+  stl_params: KeyMap Label (KeyMap Int MPlace)
+  stl_jumps: KeyMap Label (KeyMap Int (KeyMap Int MAtom))
+  stl_given: KeyMap MPlace (KeyMap Int [Int])
+  stl_items: KeyMap MPlace ItemsSeen
+  stl_staying: KeyMap Int CallStaying
+  stl_due: KeyMap Int Int
+  stl_asked: KeyMap Int Int
+
+-- The items of a list in view, in order: those written, or those of one list and then those of
+-- another. A list joined to another holds the two as they stand, so a chain of n joins is n nodes; its
+-- items are written in a row once, where the list made is read by something else than a join.
+type ItemsSeen = TheItems [MAtom] | ItemsThen ItemsSeen ItemsSeen
+
+-- ── The table made from a body ──
+-- The table of a function, with every statement due. `env` says which calls may be opened; none where none may.
+fn :: table made MProgram (Maybe OpenEnv) MFn => Settling
+      table made p env f =
+        held = (mfn_params f) fold (acc pt => put at place acc (place of held pt) (second of pair pt)) MapEmpty
+        root = key map put MapEmpty 0 (Arm Nothing Nothing Nothing MapEmpty MapEmpty MapEmpty)
+        begun = Settling p env Nothing f MapEmpty root MapEmpty 1 1 1 (free site f) held MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty MapEmpty
+        written = code put (stmt put begun 0 (Stmt 0 Nothing (Begins 1))) 0 0 (mfn_body f)
+        level measured (written with stl_own = stl_next written)
+
+-- The table with the room of its function, when that goes on after a call of itself or may come back from one that does; no other asks for it, as there the two rooms are
+-- one above the other already.
+fn :: level measured Settling => Settling
+      level measured s =
+        | maybe holds (stl_env s) (e => oe_deep e or (oe_ring e) != MapEmpty) =>
+          room = room taken (stl_fn s)
+          s with stl_room = Some (calls measured s 1 (LevelRoom (rom_words room) MapEmpty) (rom_calls room) 0)
+        | otherwise => s
+
+-- The room with the calls of a body put from statement `first` on, `more` words being alive across all of it. The walk that measures them meets them in the order the
+-- body was put in: what follows a join before the code of it, the arms of a choice as they stand.
+fn :: calls measured Settling Int LevelRoom [CallAcross] Int => LevelRoom
+      calls measured s first room cs more =
+        at = (int range first (stl_next s) []) filter (n => maybe holds (stmt at s n) (m => may open later (sm_does m)))
+        (zipped at cs) fold (acc nc => acc with lvr_calls = key map put (lvr_calls acc) (first of pair nc) (call deeper (second of pair nc) more)) room
+
+fn :: call deeper CallAcross Int => CallAcross
+      call deeper c more =  c with cla_words = (cla_words c) + more
+
+-- Whether a statement is a call that may be opened, now or once the function value it goes through is known (`call kept`).
+fn :: may open later Does => Bool
+      may open later d =  d ->
+        | Binds _ _ (Call (MCall (Entry _) _ _)) _ or Ends (TailCall (MCall (Entry _) _ _)) => False
+        | Binds _ _ (Call _) _ or Ends (TailCall _) => True
+        | Begins _ or Binds _ _ _ _ or Meets _ _ _ _ or Chooses _ _ _ or Ends _ => False
+
+-- A body put in the table in an arm, after statement `at`, whose next is the next number: each statement as it comes, the code of a join after what jumps to it.
+fn :: code put Settling Int Int MBody => Settling
+      code put s arm at b =
+        n = stl_next s
+        on = s with stl_next = n + 1
+        b ->
+          | Let q t r rest =>
+            put, to = arm after (stmt put on n (Stmt arm (Some at) (Binds q t r (n + 1)))) arm r
+            code put put to n rest
+          | Join l ps code rest =>
+            inner = code put on arm n rest
+            c = stl_next inner
+            met = stmt put inner n (Stmt arm (Some at) (Meets l ps c (n + 1)))
+            now, to = arm made met arm Nothing Nothing
+            code put (stmt put (now with stl_next = c + 1) c (Stmt to (Some n) (Begins (c + 1)))) to c code
+          | Switch a cases other =>
+            tells = arms telling s a (cases map (c => mcase_test c))
+            now, arms = (zipped cases tells) fold (acc ct => case put acc arm n ct) (on, [])
+            last, rest = rest put now arm n (rest told s a (cases map (c => mcase_test c))) other
+            stmt put last n (Stmt arm (Some at) (Chooses a (list reverse arms) rest))
+          | Ret _ or Jump _ _ or TailCall _ or Stop _ => stmt put on n (Stmt arm (Some at) (Ends b))
+
+-- The arm what follows a statement lies in: one of its own after a call, which may be opened.
+fn :: arm after Settling Int MRhs => Settling Int
+      arm after s arm r =  r ->
+        | Call (MCall (Declared _) _ _) or Call (MCall (Through _ _) _ _) => arm made s arm Nothing Nothing
+        | otherwise => (s, arm)
+
+-- An arm of choice n, with what it tells.
+fn :: case put (Settling, [(MTest, Int)]) Int Int (MCase, Maybe (MPlace, ArmTells)) => Settling [(MTest, Int)]
+      case put (s, arms) arm n (c, tells) =
+        now, b = arm put s arm n tells (mcase_body c)
+        (now, [(mcase_test c, b)] :: arms)
+
+fn :: rest put Settling Int Int (Maybe (MPlace, ArmTells)) (Maybe MBody) => Settling (Maybe Int)
+      rest put s arm n tells other =  other ->
+        | Some b =>
+          now, k = arm put s arm n tells b
+          (now, Some k)
+        | Nothing => (s, Nothing)
+
+-- A code put as an arm of statement n; the number it begins at.
+fn :: arm put Settling Int Int (Maybe (MPlace, ArmTells)) MBody => Settling Int
+      arm put s arm n tells b =
+        k = stl_next s
+        now, to = arm made s arm tells (Some (n, k))
+        begun = stmt put (now with stl_next = k + 1) k (Stmt to (Some n) (Begins (k + 1)))
+        (code put begun to k b, k)
+
+-- A new arm in another, with what it tells.
+fn :: arm made Settling Int (Maybe (MPlace, ArmTells)) (Maybe (Int, Int)) => Settling Int
+      arm made s around tells of =
+        k = stl_armed s
+        one = arm known s (Arm (Some around) tells of MapEmpty MapEmpty MapEmpty)
+        arms = under added (key map put (stl_arms s) k one) around k
+        (s with stl_arms = arms, stl_armed = k + 1, k)
+
+-- ── What an arm knows ──
+-- What the tests of a choice on an atom tell in their arms, and in the arm of every other value: of one truth value asked, the other.
+fn :: arms telling Settling MAtom [MTest] => [Maybe (MPlace, ArmTells)]
+      arms telling s a tests =  tests map (t => test told s a t)
+
+fn :: test told Settling MAtom MTest => Maybe (MPlace, ArmTells)
+      test told _ (Var x) (OnCtor c _ _) =  Some (x, IsCtor c)
+      test told s (Var x) (OnBool b) =  truth told s x b
+      test told _ _ _ =  Nothing
+
+fn :: rest told Settling MAtom [MTest] => Maybe (MPlace, ArmTells)
+      rest told s (Var x) ((OnBool b):[]) =  truth told s x (not b)
+      rest told _ (Var x) tests =  (flat (tests map (t => maybe list (ctor tested t)))) ->
+        | [] => Nothing
+        | cs => Some (x, IsNoneOf cs)
+      rest told _ _ _ =  Nothing
+
+-- A truth value is read in place of x only where x is held as one.
+fn :: truth told Settling MPlace Bool => Maybe (MPlace, ArmTells)
+      truth told s x b =  (found at place (stl_held s) x) ->
+        | Some WordBool => Some (x, IsTruth b)
+        | otherwise => Nothing
+
+-- An arm with all that is known in it: what the arm around knows, and what it tells itself.
+fn :: arm known Settling Arm => Arm
+      arm known s a =
+        out = maybe list (maybe then (arm_around a) (k => key map find (stl_arms s) k))
+        facts = out fold (_ o => arm_facts o) MapEmpty
+        ways = out fold (_ o => arm_ways o) MapEmpty
+        told = (maybe list (arm_tells a)) fold (acc qf => fact added acc qf) facts
+        a with arm_facts = told, arm_ways = (maybe list (arm_of a)) fold (acc nk => key map put acc (first of pair nk) (second of pair nk)) ways
+
+-- What a choice tells of a value with what is known of it: a value that is none of some, and then none of others, is none of all.
+fn :: fact added (KeyMap MPlace ArmTells) (MPlace, ArmTells) => KeyMap MPlace ArmTells
+      fact added facts (q, now) =  (found at place facts q, now) ->
+        | (Some (IsNoneOf cs), IsNoneOf ds) => put at place facts q (IsNoneOf (cs :: ds))
+        | (Some (IsCtor _), IsNoneOf _) => facts
+        | otherwise => put at place facts q now
+
+-- Some arms known again, and all those under them.
+fn :: arms known Settling [Int] => Settling
+      arms known s ks =  ks ->
+        | [] => s
+        | (k:more) => (key map find (stl_arms s) k) ->
+          | Some a =>
+            one = arm known s a
+            arms known (s with stl_arms = key map put (stl_arms s) k one) ((numbers in (arm_under one)) :: more)
+          | Nothing => arms known s more
+
+-- An arm that tells another thing than before: it and those under it know it, and the statements there that read the value are due.
+fn :: arm tells Settling Int (Maybe (MPlace, ArmTells)) => Settling
+      arm tells s k now =  (key map find (stl_arms s) k) ->
+        | Some a and (arm_tells a) != now =>
+          known = arms known (s with stl_arms = key map put (stl_arms s) k (a with arm_tells = now)) [k]
+          (maybe list now) fold (acc qf => knowers due acc (first of pair qf)) known
+        | otherwise => s
+
+-- The statements that read a value, due where something is known of it.
+fn :: knowers due Settling MPlace => Settling
+      knowers due s q =
+        mine = (numbers under (stl_readers s) q) filter (n => (fact at s n q) != Nothing)
+        due all s mine
+
+-- What is known of a value at a statement by the choices around it.
+fn :: fact at Settling Int MPlace => Maybe ArmTells
+      fact at s n q =  (arm of s n) ->
+        | Some a => found at place (arm_facts a) q
+        | Nothing => Nothing
+
+fn :: arm of Settling Int => Maybe Arm
+      arm of s n =  (stmt at s n) ->
+        | Some m => key map find (stl_arms s) (sm_arm m)
+        | Nothing => Nothing
+
+-- Which arm of choice c a statement lies in, by the number it begins at.
+fn :: way at Settling Int Int => Maybe Int
+      way at s n c =  (arm of s n) ->
+        | Some a => key map find (arm_ways a) c
+        | Nothing => Nothing
+
+-- Arm k, now in another: it knows what that one does, and what is new to it makes the readers of it due.
+fn :: arm moved Settling Int Int => Settling
+      arm moved s k to =
+        was = maybe list (arm around (stl_arms s) k)
+        hung = under added (arm unhung (stl_arms s) k) to k
+        now = s with stl_arms = arm changed hung k (a => a with arm_around = Some to)
+        (told between now to was []) fold (acc q => knowers due acc q) (arms known now [k])
+
+fn :: arm around (KeyMap Int Arm) Int => Maybe Int
+      arm around arms k =  maybe then (key map find arms k) (a => arm_around a)
+
+fn :: arm changed (KeyMap Int Arm) Int (Arm => Arm) => KeyMap Int Arm
+      arm changed arms k more =  (maybe list (key map find arms k)) fold (acc a => key map put acc k (more a)) arms
+
+-- Arm k right under arm o.
+fn :: under added (KeyMap Int Arm) Int Int => KeyMap Int Arm
+      under added arms o k =  arm changed arms o (a => a with arm_under = key map put (arm_under a) k k)
+
+-- Arm k no more under the one around it.
+fn :: arm unhung (KeyMap Int Arm) Int => KeyMap Int Arm
+      arm unhung arms k =  (maybe list (arm around arms k)) fold (acc o => arm changed acc o (a => a with arm_under = key map without (arm_under a) k)) arms
+
+-- The values the arms from `at` out to one of `ends`, or to that of the whole function, tell something of.
+fn :: told between Settling Int [Int] [MPlace] => [MPlace]
+      told between s at ends acc =  (key map find (stl_arms s) at) ->
+        | _ and list contains ends at => acc
+        | Some a =>
+          met = ((maybe list (arm_tells a)) map (qf => first of pair qf)) :: acc
+          (arm_around a) ->
+            | Some out => told between s out ends met
+            | Nothing => met
+        | Nothing => acc
+
+-- ── What a statement reads ──
+fn :: stmt at Settling Int => Maybe Stmt
+      stmt at s n =  key map find (stl_rows s) n
+
+fn :: does atoms Does => [MAtom]
+      does atoms d =  d ->
+        | Binds _ _ r _ => rhs atoms r
+        | Chooses a _ _ => [a]
+        | Ends b => site atoms b
+        | Begins _ or Meets _ _ _ _ => []
+
+-- The places a statement reads, once each.
+fn :: does read Does => [MPlace]
+      does read d =  places once (does atoms d)
+
+fn :: places once [MAtom] => [MPlace]
+      places once xs =  ordered once (place order) (flat (xs map (a => atom place a))) (q => q) (q => q)
+
+-- The places a statement may change or share: each it names otherwise than to read the elements, the lanes or the shape of a tensor, or to count it.
+fn :: does change Does => [MPlace]
+      does change d =  d ->
+        | Binds _ _ r _ => places once (rhs changed r)
+        | Ends b => places once (site changed b)
+        | Begins _ or Meets _ _ _ _ or Chooses _ _ _ => []
+
+-- The places a statement asks whether they lie apart.
+fn :: asks apart Does => [MPlace]
+      asks apart d =  d ->
+        | Binds _ _ (Prim Apart xs) _ => places once xs
+        | otherwise => []
+
+-- The places whose block a statement gives on.
+fn :: does give Does => [MPlace]
+      does give d =  d ->
+        | Binds _ _ r _ => places once (rhs handed r)
+        | Ends _ => places once (does atoms d)
+        | Begins _ or Meets _ _ _ _ or Chooses _ _ _ => []
+
+-- The places a statement takes whole: each it reads otherwise than to read a part of it, to choose by its constructor, to give it to a parameter
+-- of a join that nothing takes whole, or to take a slot whose value nothing takes whole.
+fn :: does take Settling Does => [MPlace]
+      does take s d =  d ->
+        | Binds _ _ r _ and (jumped part r) != Nothing => []
+        | Binds q _ (Taken _) _ and not (taken whole s q) => []
+        | Chooses _ cases _ and list every cases (tb => (ctor tested (first of pair tb)) != Nothing) => []
+        | Ends (Jump l xs) => places once (((zipped (params met s l) xs) filter (pa => taken whole s (place of held (first of pair pa)))) map (pa => second of pair pa))
+        | otherwise => does read d
+
+-- Whether a statement takes one place whole, asked of that place alone: of what a jump gives, by the numbers it gives it at.
+fn :: takes whole Settling Int Does MPlace => Bool
+      takes whole s n d x =  d ->
+        | Ends (Jump _ _) or Binds _ _ (Taken _) _ => list any (given on at s x n) (q => taken whole s q)
+        | otherwise => list contains (does take s d) x
+
+-- The parameters statement n gives a place to, when it is a jump, or the place it takes from it, when that is a slot.
+fn :: given on at Settling MPlace Int => [MPlace]
+      given on at s q n =  (stmt at s n) ->
+        | Some (Stmt _ _ (Ends (Jump l _))) => flat ((numbers given s q n) map (i => maybe list (param met s l i)))
+        | Some (Stmt _ _ (Binds x _ (Taken _) _)) => [x]
+        | otherwise => []
+
+-- The numbers at which jump j gives a place, the first first.
+fn :: numbers given Settling MPlace Int => [Int]
+      numbers given s q j =  (found at place (stl_given s) q) ->
+        | Some t => flat (maybe list (key map find t j))
+        | Nothing => []
+
+fn :: ctor tested MTest => Maybe Sym
+      ctor tested (OnCtor s _ _) =  Some s
+      ctor tested _ =  Nothing
+
+-- How a part is read of a value: as part of its shape, or, of a real in a number block, as its 64 bits, held as said.
+type PartHow = PartIn PartShape | BitsOf PlaceKind
+
+-- A part a statement reads of a value a jump may give in its parts: the value, how the part is read and its number.
+type WhichPart = wpr_of: MPlace, wpr_how: PartHow, wpr_number: Int
+
+fn :: jumped part MRhs => Maybe WhichPart
+      jumped part r =  r ->
+        | PartOf sh k CannotChange (Var x) and taken by jump sh => Some (WhichPart x (PartIn sh) k)
+        | Prim (RealRead k) ((Var x):[]) => Some (WhichPart x (BitsOf k) 0)
+        | otherwise => Nothing
+
+-- The shapes a value built in view has: the parts of a constructor, of a tuple.
+fn :: taken by jump PartShape => Bool
+      taken by jump sh =  sh ->
+        | InCtor _ _ _ or InTuple _ => True
+        | InLoop _ or InList or InTensor or EveryItem => False
+
+-- The parameters of the join at a label.
+fn :: params met Settling Label => [(MPlace, MType)]
+      params met s l =  (join of label s l) ->
+        | Some (_, ps) => ps
+        | Nothing => []
+
+fn :: param met Settling Label Int => Maybe MPlace
+      param met s l i =  maybe then (found at label (stl_params s) l) (t => key map find t i)
+
+-- The join at a label: its number and its parameters.
+fn :: join of label Settling Label => Maybe (Int, [(MPlace, MType)])
+      join of label s l =  (found at label (stl_joins s) l) ->
+        | Some n => (stmt at s n) ->
+          | Some (Stmt _ _ (Meets _ ps _ _)) => Some (n, ps)
+          | otherwise => Nothing
+        | Nothing => Nothing
+
+-- The parameter of a join a place is: the join and its number there.
+fn :: param of Settling MPlace => Maybe (Label, Int)
+      param of s q =  (found at place (stl_bound s) q) ->
+        | Some b => (stmt at s (bnd_at b)) ->
+          | Some (Stmt _ _ (Meets l _ _ _)) => Some (l, bnd_number b)
+          | otherwise => Nothing
+        | Nothing => Nothing
+
+-- The statement that binds a place.
+fn :: bound at Settling MPlace => Maybe Int
+      bound at s q =  (found at place (stl_bound s) q) ->
+        | Some b => Some (bnd_at b)
+        | Nothing => Nothing
+
+fn :: taken whole Settling MPlace => Bool
+      taken whole s q =  (found at place (stl_whole s) q) != Nothing
+
+fn :: is read Settling MPlace => Bool
+      is read s q =  (found at place (stl_readers s) q) != Nothing
+
+-- ── Who reads what, kept true ──
+-- By place or by label, a set of statements; a key with none is not there.
+fn :: numbers under (KeyMap MPlace (KeyMap Int Int)) MPlace => [Int]
+      numbers under m q =  (maybe list (found at place m q)) fold (_ t => numbers in t) []
+
+fn :: numbers in (KeyMap Int V) => [Int]
+      numbers in t =  (key map pairs t) map (kn => first of pair kn)
+
+fn :: jumps to Settling Label => [Int]
+      jumps to s l =  (maybe list (found at label (stl_jumps s) l)) fold (_ t => numbers in t) []
+
+fn :: noted under Int (KeyMap MPlace (KeyMap Int Int)) MPlace => KeyMap MPlace (KeyMap Int Int)
+      noted under n m q =  ordered grown (place order) m q (key map put MapEmpty n n) (t => key map put t n n)
+
+fn :: gone under Int (KeyMap MPlace (KeyMap Int V)) MPlace => KeyMap MPlace (KeyMap Int V)
+      gone under n m q =  (found at place m q) ->
+        | Some t => (key map without t n) ->
+          | MapEmpty => ordered without (place order) m q
+          | left => put at place m q left
+        | Nothing => m
+
+-- A statement put at its number, which is due with it.
+fn :: stmt put Settling Int Stmt => Settling
+      stmt put s n m =
+        now = reads noted (s with stl_rows = key map put (stl_rows s) n m) n (sm_does m)
+        due put (binds noted now n (sm_does m)) n
+
+-- What a statement binds: a place with how it is held, a join with its parameters.
+fn :: binds noted Settling Int Does => Settling
+      binds noted s n d =  d ->
+        | Binds q t _ _ => held put s (Bound n 0) (q, t)
+        | Meets l ps _ _ =>
+          numbered = (with places ps) fold (m kp => key map put m (place index kp) (place of held (place item kp))) MapEmpty
+          met = s with stl_joins = put at label (stl_joins s) l n, stl_params = put at label (stl_params s) l numbered
+          (with places ps) fold (acc kp => held put acc (Bound n (place index kp)) (place item kp)) met
+        | Begins _ or Chooses _ _ _ or Ends _ => s
+
+fn :: held put Settling Bound (MPlace, MType) => Settling
+      held put s b (q, t) =  s with stl_held = put at place (stl_held s) q t, stl_bound = put at place (stl_bound s) q b
+
+-- What a statement bound, no more: a parameter taken out of a join is one of none.
+fn :: binds gone Settling Does => Settling
+      binds gone s d =  d ->
+        | Binds q _ _ _ => bound gone s q
+        | Meets _ ps _ _ => ps fold (acc pt => bound gone acc (place of held pt)) s
+        | Begins _ or Chooses _ _ _ or Ends _ => s
+
+fn :: bound gone Settling MPlace => Settling
+      bound gone s q =  s with stl_bound = ordered without (place order) (stl_bound s) q
+
+fn :: reads noted Settling Int Does => Settling
+      reads noted s n d =
+        readers = (does read d) fold (m q => noted under n m q) (stl_readers s)
+        changed = (does change d) fold (m q => noted under n m q) (stl_changed s)
+        aparts = (asks apart d) fold (m q => noted under n m q) (stl_aparts s)
+        now = s with stl_readers = readers, stl_changed = changed, stl_aparts = aparts
+        (does take s d) fold (acc q => whole noted acc n q) (jump noted now n d)
+
+fn :: jump noted Settling Int Does => Settling
+      jump noted s n d =  d ->
+        | Ends (Jump l xs) =>
+          gives = (with places xs) fold (m ka => key map put m (place index ka) (place item ka)) MapEmpty
+          jumps = ordered grown (label order) (stl_jumps s) l (key map put MapEmpty n gives) (t => key map put t n gives)
+          given = (list reverse (with places xs)) fold (m ka => (atom place (place item ka)) fold (t q => jump numbered t n q (place index ka)) m) (stl_given s)
+          join due (s with stl_jumps = jumps, stl_given = given) l
+        | otherwise => s
+
+-- One number more at which jump j gives a place, before those there.
+fn :: jump numbered (KeyMap MPlace (KeyMap Int [Int])) Int MPlace Int => KeyMap MPlace (KeyMap Int [Int])
+      jump numbered m j q i =  ordered grown (place order) m q (key map put MapEmpty j [i]) (t => key map grouped t j i)
+
+-- Statement n takes q whole. The first that does so of a parameter of a join tells those that give it a value: they take whole what they give.
+fn :: whole noted Settling Int MPlace => Settling
+      whole noted s n q =
+        first = not (taken whole s q)
+        now = s with stl_whole = noted under n (stl_whole s) q
+        | first => (givers of now q) fold (acc jx => whole noted acc (first of pair jx) (second of pair jx)) now
+        | otherwise => now
+
+-- Statement n takes q whole no more. The last that did so of a parameter of a join tells those that give it a value, each of which is asked again.
+fn :: whole gone Settling Int MPlace => Settling
+      whole gone s n q =
+        was = taken whole s q
+        now = s with stl_whole = gone under n (stl_whole s) q
+        | was and not (taken whole now q) => (givers of now q) fold (acc jx => whole asked acc (first of pair jx) (second of pair jx)) (param due now q)
+        | otherwise => now
+
+fn :: whole asked Settling Int MPlace => Settling
+      whole asked s j x =
+        | maybe holds (stmt at s j) (m => takes whole s j (sm_does m) x) => s
+        | otherwise => whole gone s j x
+
+-- The jumps that give parameter q of a join a place, each with the place; the slot q was taken from, with the statement that took it.
+fn :: givers of Settling MPlace => [(Int, MPlace)]
+      givers of s q =  (param of s q, slot taken s q) ->
+        | (Some (l, i), _) => flat ((jumps to s l) map (j => (flat ((maybe list (jump gives s j i)) map (a => atom place a))) map (x => (j, x))))
+        | (Nothing, Some (n, x)) => [(n, x)]
+        | (Nothing, Nothing) => []
+
+-- The slot a place was taken from, with the number of that statement.
+fn :: slot taken Settling MPlace => Maybe (Int, MPlace)
+      slot taken s q =  (bound at s q) ->
+        | Some n => (stmt at s n) ->
+          | Some (Stmt _ _ (Binds _ _ (Taken (Var x)) _)) => Some (n, x)
+          | otherwise => Nothing
+        | Nothing => Nothing
+
+-- What jump j gives parameter i of its join, found by the number: a join of k parameters is asked of each of them.
+fn :: jump gives Settling Int Int => Maybe MAtom
+      jump gives s j i =  (stmt at s j) ->
+        | Some (Stmt _ _ (Ends (Jump l _))) =>
+          jumps = found at label (stl_jumps s) l
+          gives = maybe then jumps (t => key map find t j)
+          maybe then gives (m => key map find m i)
+        | otherwise => Nothing
+
+-- What a statement read, no more. A place read by nobody then, or by one alone, makes what binds it due, and that one: a value nobody reads is not made, a
+-- list one join alone reads is put in it. A block it gave on may lie apart from another now.
+fn :: reads gone Settling Int Does => Settling
+      reads gone s n d =
+        qs = does read d
+        less = qs fold (acc q => whole gone acc n q) s
+        readers = qs fold (m q => gone under n m q) (stl_readers less)
+        changed = (does change d) fold (m q => gone under n m q) (stl_changed less)
+        aparts = (asks apart d) fold (m q => gone under n m q) (stl_aparts less)
+        now = jump gone (less with stl_readers = readers, stl_changed = changed, stl_aparts = aparts) n d
+        left = qs fold (acc q => left due acc q) now
+        apart = (does give d) fold (acc q => due all acc (numbers under (stl_aparts acc) q)) left
+        (does change d) fold (acc q => unchanged due acc q) apart
+
+-- A value no statement changes any more may be read as what it was made of.
+fn :: unchanged due Settling MPlace => Settling
+      unchanged due s q =
+        | (found at place (stl_changed s) q) == Nothing => due all s (numbers under (stl_readers s) q)
+        | otherwise => s
+
+fn :: left due Settling MPlace => Settling
+      left due s q =
+        bound = maybe list (bound at s q)
+        (found at place (stl_readers s) q) ->
+          | Nothing => due all s bound
+          | Some (MapNode _ _ n MapEmpty MapEmpty) => due all s ([n] :: bound)
+          | Some _ => s
+
+fn :: jump gone Settling Int Does => Settling
+      jump gone s n d =  d ->
+        | Ends (Jump l xs) =>
+          left = (maybe list (found at label (stl_jumps s) l)) fold (_ t => key map without t n) MapEmpty
+          jumps = (left) ->
+            | MapEmpty => gone at label (stl_jumps s) l
+            | otherwise => put at label (stl_jumps s) l left
+          given = (places once xs) fold (m q => gone under n m q) (stl_given s)
+          join due (s with stl_jumps = jumps, stl_given = given) l
+        | otherwise => s
+
+-- ── What is due ──
+fn :: due put Settling Int => Settling
+      due put s n =  s with stl_due = key map put (stl_due s) n n
+
+fn :: due all Settling [Int] => Settling
+      due all s ns =  ns fold (acc n => due put acc n) s
+
+fn :: join due Settling Label => Settling
+      join due s l =
+        n = found at label (stl_joins s) l
+        due all s (maybe list n)
+
+-- The join of a parameter, asked whether it is taken apart when no statement is due.
+fn :: param due Settling MPlace => Settling
+      param due s q =
+        joins = maybe list (maybe then (param of s q) (li => found at label (stl_joins s) (first of pair li)))
+        joins fold (acc n => acc with stl_asked = key map put (stl_asked acc) n n) s
+
+-- What reads a value is due when what makes it is another.
+fn :: readers due Settling Does => Settling
+      readers due s d =  d ->
+        | Binds q _ _ _ => due all s (numbers under (stl_readers s) q)
+        | Begins _ or Meets _ _ _ _ or Chooses _ _ _ or Ends _ => s
+
+-- ── A statement changed ──
+-- Statement n does another thing: what it read and what reads it are told. One that does what it did is as it was.
+fn :: stmt changed Settling Int Does => Settling
+      stmt changed s n d =  (stmt at s n) ->
+        | Some m and (sm_does m) != d =>
+          less = binds gone (reads gone s n (sm_does m)) (sm_does m)
+          (stmt put less n (m with sm_does = d)) -> first due _ n -> readers due _ d -> due put _ n
+        | otherwise => s
+
+-- The statement an arm is of is due when the first of the arm is another: a join whose code is one last statement is that statement where it is jumped to.
+fn :: first due Settling Int => Settling
+      first due s n =
+        before = maybe list (maybe then (stmt at s n) (m => maybe then (sm_before m) (k => stmt at s k)))
+        before ->
+          | ((Stmt _ (Some owner) (Begins _)):_) => due put s owner
+          | otherwise => s
+
+-- What follows a statement.
+fn :: next of Does => Maybe Int
+      next of d =  d ->
+        | Begins n or Binds _ _ _ n or Meets _ _ _ n => Some n
+        | Chooses _ _ _ or Ends _ => Nothing
+
+fn :: with next Does Int => Does
+      with next d n =  d ->
+        | Begins _ => Begins n
+        | Binds q t r _ => Binds q t r n
+        | Meets l ps c _ => Meets l ps c n
+        | Chooses _ _ _ or Ends _ => d
+
+-- Statement b stands after statement a.
+fn :: stmts linked Settling Int Int => Settling
+      stmts linked s a b =
+        ahead = (maybe list (stmt at s a)) fold (rows m => key map put rows a (m with sm_does = with next (sm_does m) b)) (stl_rows s)
+        after = (maybe list (stmt at s b)) fold (rows m => key map put rows b (m with sm_before = Some a)) ahead
+        due put (first due (s with stl_rows = after) b) b
+
+-- A statement no more in the table: what it read and what it bound with it.
+fn :: stmt gone Settling Int => Settling
+      stmt gone s n =  (stmt at s n) ->
+        | Some m =>
+          less = reads gone s n (sm_does m)
+          now = less with stl_rows = key map without (stl_rows less) n, stl_staying = key map without (stl_staying less) n
+          (sm_does m) ->
+            | Meets l _ _ _ => now with stl_joins = gone at label (stl_joins now) l, stl_params = gone at label (stl_params now) l
+            | Begins _ or Binds _ _ _ _ or Chooses _ _ _ or Ends _ => now
+        | Nothing => s
+
+-- A statement taken out from between the one before it and the one after.
+fn :: stmt out Settling Int => Settling
+      stmt out s n =  (stmt at s n) ->
+        | Some (Stmt _ (Some a) d) => (next of d) ->
+          | Some b => stmts linked (stmt gone s n) a b
+          | Nothing => s
+        | otherwise => s
+
+-- A statement put before statement n: its number, and what it does, given what follows it.
+fn :: stmt before Settling Int (Int => Does) => Settling Int
+      stmt before s n does =  (stmt at s n) ->
+        | Some (Stmt arm (Some at) _) =>
+          k = stl_next s
+          put = stmt put (put inside (s with stl_next = k + 1) k k n) k (Stmt arm (Some at) (does n))
+          (stmts linked (stmts linked put at k) k n, k)
+        | otherwise => (s, n)
+
+-- The statements numbered from a to b run before statement `at`, though their numbers are after it.
+fn :: put inside Settling Int Int Int => Settling
+      put inside s a b at =  s with stl_from = key map put (stl_from s) a (b, at)
+
+-- A body put in the place of statement n, a last one: it follows what stood before n, and each place and label it binds is new, to the body and to the table.
+fn :: code in place Settling Int MBody => Settling
+      code in place s n b =  (stmt at s n) ->
+        | Some _ =>
+          code, nm = named apart b (NumberedNames MapEmpty MapEmpty) (naming met s b)
+          body in place (s with stl_site = nmg_site nm) n code
+        | Nothing => s
+
+-- A naming that has met those of the names a body binds that the table has.
+fn :: naming met Settling MBody => Naming
+      naming met s b =
+        bound = (m sites b (x => places made x)) filter (q => (found at place (stl_held s) q) != Nothing)
+        labels = (m sites b (x => labels named x)) filter (l => (found at label (stl_joins s) l) != Nothing)
+        Naming (places added (places none) bound) (labels fold (acc l => put at label acc l ()) MapEmpty) (stl_site s)
+
+-- The same of a body whose names are new already.
+fn :: body in place Settling Int MBody => Settling
+      body in place s n code =  (stmt at s n) ->
+        | Some (Stmt arm (Some at) _) =>
+          less = stmt gone s n
+          first = stl_next less
+          put = code put less arm at code
+          stmts linked (put inside put first ((stl_next put) - 1) n) at first
+        | otherwise => s
+
+-- Statements put before n, in their order.
+fn :: run before Settling Int [(MPlace, MType, MRhs)] => Settling
+      run before s n ls =  ls fold (acc l => bind before acc n l) s
+
+fn :: bind before Settling Int (MPlace, MType, MRhs) => Settling
+      bind before s n (q, t, r) =
+        now, _ = stmt before s n (k => Binds q t r k)
+        now
+
+-- A code no path reaches: its statements gone, those of the codes in it too.
+fn :: code gone Settling Int => Settling
+      code gone s b =
+        less = s with stl_arms = (maybe list (stmt at s b)) fold (arms m => arm unhung arms (sm_arm m)) (stl_arms s)
+        stmts gone less [b]
+
+fn :: stmts gone Settling [Int] => Settling
+      stmts gone s ns =  ns ->
+        | [] => s
+        | (n:more) =>
+          under = flat ((maybe list (stmt at s n)) map (m => stmts under (sm_does m)))
+          stmts gone (stmt gone s n) (under :: more)
+
+-- The statements that follow one, on every way.
+fn :: stmts under Does => [Int]
+      stmts under d =  d ->
+        | Begins n or Binds _ _ _ n => [n]
+        | Meets _ _ c n => [c, n]
+        | Chooses _ cases other => (cases map (tb => second of pair tb)) :: (maybe list other)
+        | Ends _ => []
+
+-- The code that begins at b in the place of statement n, a last one or a choice: it follows what stood before n, in the arm of n, and knows what is known there.
+fn :: code spliced Settling Int Int => Settling
+      code spliced s n b =  (stmt at s n, stmt at s b) ->
+        | (Some (Stmt arm (Some at) _), Some (Stmt k _ (Begins c))) =>
+          now = arm moved (stmt gone s n) k arm
+          stmts linked (now with stl_rows = key map without (stl_rows now) b) at c
+        | otherwise => s
+
+-- ── A value that stands for another ──
+-- Atom a read in place of q by every statement that reads it, and those due; what bound it, due.
+fn :: atom stands Settling MPlace MAtom => Settling
+      atom stands s q a =
+        now = s with stl_atoms = put at place (stl_atoms s) q a
+        put = (numbers under (stl_readers s) q) fold (acc n => reader mapped acc n (AtomsFor (put at place MapEmpty q a))) now
+        (atom place a) fold (acc x => due bound acc x) put
+
+-- The statement that binds a place, due.
+fn :: due bound Settling MPlace => Settling
+      due bound s x =  due all s (maybe list (bound at s x))
+
+fn :: reader mapped Settling Int Instead => Settling
+      reader mapped s n f =  (stmt at s n) ->
+        | Some m => stmt changed s n (does mapped (sm_does m) f)
+        | Nothing => s
+
+fn :: does mapped Does Instead => Does
+      does mapped d f =  d ->
+        | Binds q t r n => Binds q t (rhs mapped r f) n
+        | Chooses a cases other => Chooses (atom instead f a) cases other
+        | Ends b => Ends (site mapped b f)
+        | Begins _ or Meets _ _ _ _ => d
+
+-- The atom that stands for an atom now: what is noted beside the table may name a place that another took the place of since.
+fn :: atom now Settling MAtom => MAtom
+      atom now s a =  a ->
+        | Var q => (found at place (stl_atoms s) q) ->
+          | Some b => atom now s b
+          | Nothing => a
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => a
+
+-- Whether an atom is held as type t asks, so that it may be read in place of a value of that type.
+fn :: held alike Settling MType MAtom => Bool
+      held alike s t a =  maybe holds (atom held (stl_held s) a) (u => may stand for u t)
+
+-- What a place was made by, when a statement makes it.
+fn :: made at Settling MPlace => Maybe MRhs
+      made at s q =  (bound at s q) ->
+        | Some n => (stmt at s n) ->
+          | Some (Stmt _ _ (Binds _ _ r _)) => Some r
+          | otherwise => Nothing
+        | Nothing => Nothing
+
+fn :: made of Settling MAtom => Maybe MRhs
+      made of s a =  a ->
+        | Var q => made at s q
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
+
+-- Whether an atom is a slot, which may be empty.
+fn :: slot held Settling MAtom => Bool
+      slot held s a =  maybe holds (atom held (stl_held s) a) (t => is slot t)
+
+-- What a statement takes of a slot.
+fn :: taken by stmt Settling Int => Maybe MPlace
+      taken by stmt s n =  (stmt at s n) ->
+        | Some (Stmt _ _ (Binds x _ (Taken _) _)) => Some x
+        | otherwise => Nothing
+
+-- Whether no choice lies between statement m and arm `around` it: what is told at the start of that arm is all that says m runs.
+fn :: arm straight Settling Int Int => Bool
+      arm straight s m around =  maybe holds (stmt at s m) (x => arms straight s (sm_arm x) around)
+
+fn :: arms straight Settling Int Int => Bool
+      arms straight s a around =  (unchosen out s a) ->
+        | _ and a == around => True
+        | Some out => arms straight s out around
+        | Nothing => False
+
+-- The arm around one that is of no choice still there.
+fn :: unchosen out Settling Int => Maybe Int
+      unchosen out s a =  (key map find (stl_arms s) a) ->
+        | Some x and not (is chosen s x) => arm_around x
+        | otherwise => Nothing
+
+-- Whether an arm is one of a choice that is still there.
+fn :: is chosen Settling Arm => Bool
+      is chosen s x =  maybe holds (arm_of x) (nb => (stmt at s (first of pair nb)) != Nothing)
+
+-- An atom as a value read at statement n: what a slot holds is taken before it.
+fn :: atom filled Settling Int MAtom => Settling MAtom
+      atom filled s n a =  (a, atom held (stl_held s) a) ->
+        | (Var q, Some t) and is slot t =>
+          now, x = place fresh s (MadeAt TakenAt q 0) (type filled t)
+          (bind before now n (x, type filled t, Taken a), Var x)
+        | otherwise => (s, a)
+
+-- Jump j as one to the join at l that gives xs: a slot given to a parameter that is none is taken before it.
+fn :: jump given Settling Int Label [MAtom] => Settling
+      jump given s j l xs =
+        now, back = (zipped (params met s l) xs) fold (acc pa => param fitted acc j (first of pair pa) (second of pair pa)) (s, [])
+        stmt changed now j (Ends (Jump l (list reverse back)))
+
+fn :: param fitted (Settling, [MAtom]) Int (MPlace, MType) MAtom => Settling [MAtom]
+      param fitted (s, back) j (_, t) a =
+        | is slot t => (s, [a] :: back)
+        | otherwise =>
+          now, x = atom filled s j a
+          (now, [x] :: back)
+
+-- A name for a place about to be bound, held as t: its own, else one of a new site.
+fn :: place fresh Settling MPlace MType => Settling MPlace
+      place fresh s q t =
+        | (found at place (stl_held s) q) == Nothing => (s with stl_held = put at place (stl_held s) q t, q)
+        | otherwise => (s with stl_site = (stl_site s) + 1, Inlined (stl_site s) q)
+
+fn :: places fresh Settling [(MPlace, MType)] => Settling [MPlace]
+      places fresh s qts =
+        now, back = qts fold (acc qt => next fresh acc qt) (s, [])
+        (now, list reverse back)
+
+fn :: next fresh (Settling, [MPlace]) (MPlace, MType) => Settling [MPlace]
+      next fresh (s, qs) (q, t) =
+        now, r = place fresh s q t
+        (now, [r] :: qs)
+
+fn :: label fresh Settling Label => Settling Label
+      label fresh s l =
+        | (found at label (stl_joins s) l) == Nothing => (s, l)
+        | otherwise => (s with stl_site = (stl_site s) + 1, InlinedLabel (stl_site s) l)
+
+-- ── A statement put in the place of another ──
+fn :: rhs put Settling Int MRhs => Settling
+      rhs put s n r =  (stmt at s n) ->
+        | Some (Stmt _ _ (Binds q t _ next)) => stmt changed s n (Binds q t r next)
+        | otherwise => s
+
+-- Jump j, which gives values for parameters ps, as the last statement b that reads those.
+fn :: jump replaced Settling Int [(MPlace, MType)] MBody => Settling
+      jump replaced s j ps b =
+        reads = places once (site atoms b)
+        pairs = (zipped ps (atoms given at s j)) filter (pa => list contains reads (place of held (first of pair pa)))
+        now, given = pairs fold (acc pa => value given acc j (first of pair pa) (second of pair pa)) (s, MapEmpty)
+        last put now j (site mapped b (AtomsFor given))
+
+-- A last statement in the place of statement j: a slot it names where a value is read is taken before it.
+fn :: last put Settling Int MBody => Settling
+      last put s j b =  b ->
+        | Jump l xs => jump given s j l xs
+        | Ret a =>
+          now, x = atom filled s j a
+          stmt changed now j (Ends (Ret x))
+        | TailCall _ or Stop _ or Let _ _ _ _ or Join _ _ _ _ or Switch _ _ _ => stmt changed s j (Ends b)
+
+-- What is read in place of a parameter where a jump gave it: what the jump gives, or a new place bound to it when it is not held as the parameter asks.
+fn :: value given (Settling, KeyMap MPlace MAtom) Int (MPlace, MType) MAtom => Settling (KeyMap MPlace MAtom)
+      value given (s, given) j (q, t) a =
+        | held alike s t a => (s, put at place given q a)
+        | otherwise =>
+          now, r = place fresh s q t
+          (bind before now j (r, t, Use a), put at place given q (Var r))
+
+fn :: atoms given at Settling Int => [MAtom]
+      atoms given at s j =  (stmt at s j) ->
+        | Some (Stmt _ _ (Ends (Jump _ xs))) => xs
+        | otherwise => []
+
+-- The one statement a code is, when it gives a value back, goes on to another join or stops the run. What it takes of a slot before that is read there as the slot: where the
+-- statement is put, it is taken again (`last put`).
+fn :: last of code Settling Int => Maybe MBody
+      last of code s c =  last from s c MapEmpty
+
+fn :: last from Settling Int (KeyMap MPlace MAtom) => Maybe MBody
+      last from s k taken =  (stmt at s k) ->
+        | Some (Stmt _ _ (Begins next)) => last from s next taken
+        | Some (Stmt _ _ (Binds q _ (Taken a) next)) => last from s next (put at place taken q a)
+        | Some (Stmt _ _ (Ends (TailCall _))) => Nothing
+        | Some (Stmt _ _ (Ends b)) => Some (site mapped b (AtomsFor taken))
+        | otherwise => Nothing
+
+-- The statement a place gets its value at: the first of the code of its join for a parameter of one, and the start for one of the function.
+fn :: came at Settling MPlace => Int
+      came at s q =  (bound at s q) ->
+        | Some n => (stmt at s n) ->
+          | Some (Stmt _ _ (Meets _ _ c _)) => c
+          | otherwise => n
+        | Nothing => 0
+
+-- ── What a choice answers at a statement ──
+-- The arm a choice on atom a takes at statement n: the first whose test it passes, else the rest; none when a test before that one is not answered there.
+fn :: case chosen Settling Int MAtom [(MTest, Int)] (Maybe Int) => Maybe Int
+      case chosen s n a cases other =  cases ->
+        | [] => other
+        | ((t, b):rest) => (test answer s n a t) ->
+          | Some True => Some b
+          | Some False => case chosen s n a rest other
+          | Nothing => Nothing
+
+-- What a test answers for an atom, by its constructor when it is in view, or by what it is when it is a literal.
+fn :: test answer Settling Int MAtom MTest => Maybe Bool
+      test answer s n a t =  (ctor in view s n a, a) ->
+        | (Some c, _) => ctor answer c t
+        | (Nothing, Var q) => other answer (fact at s n q) t
+        | (Nothing, _) => literal answer a t
+
+-- The constructor of a value at statement n: the one it is made by, or the one a choice around found.
+fn :: ctor in view Settling Int MAtom => Maybe Sym
+      ctor in view s n a =  (made of s a, a) ->
+        | (Some (Make (AsCtor c) _), _) => Some c
+        | (_, Var q) => (fact at s n q) ->
+          | Some (IsCtor c) => Some c
+          | Some (IsNoneOf _) or Some (IsTruth _) or Nothing => Nothing
+        | otherwise => Nothing
+
+-- What a test answers for a value of which a choice around told what it is not.
+fn :: other answer (Maybe ArmTells) MTest => Maybe Bool
+      other answer told t =  (told, ctor tested t) ->
+        | (Some (IsNoneOf cs), Some c) and list contains cs c => Some False
+        | otherwise => Nothing
+
+-- What a test answers for a literal; none for a test of what a literal is not.
+fn :: literal answer MAtom MTest => Maybe Bool
+      literal answer (Num n) (OnInt k) =  Some (n == k)
+      literal answer (Truth b) (OnBool c) =  Some (b == c)
+      literal answer (Glyph g) (OnGlyph h) =  Some (g == h)
+      literal answer (Text s) (OnText w) =  Some (s == w)
+      literal answer a (OnMember k) =  literal member (kind of literal a) k
+      literal answer _ _ =  Nothing
+
+-- The kind of member a literal is; none for one that is a member of no union.
+fn :: kind of literal MAtom => Maybe MemberKind
+      kind of literal a =  a ->
+        | Num _ => Some KindInt
+        | Truth _ => Some KindBool
+        | Glyph _ => Some KindChar
+        | Text _ => Some KindText
+        | Fraction _ or RealBlock _ => Some KindReal
+        | NoValue or Var _ => Nothing
+
+-- Whether a literal of kind g is of a kind, or of one of several.
+fn :: literal member (Maybe MemberKind) MemberKind => Maybe Bool
+      literal member Nothing _ =  Nothing
+      literal member _ KindUntold =  Nothing
+      literal member g (KindOf ks) =  (all given (ks map (x => literal member g x))) ->
+        | Some bs => Some (list contains bs True)
+        | Nothing => Nothing
+      literal member (Some own) k =  Some (own == k)
+
+-- What a test answers for a value of constructor s; none for a test that says nothing of it.
+fn :: ctor answer Sym MTest => Maybe Bool
+      ctor answer s t =  t ->
+        | OnCtor c _ _ => Some (c == s)
+        | OnMember k => kind answer s k
+        | OnInt _ or OnReal _ or OnText _ or OnGlyph _ or OnBool _ or OnEmpty _ or OnRank _ => Nothing
+
+-- Whether a value of constructor s is of a kind: only of one that names it.
+fn :: kind answer Sym MemberKind => Maybe Bool
+      kind answer s k =  k ->
+        | KindCtors cs => Some (list contains cs s)
+        | KindOf ks => (all given (ks map (x => kind answer s x))) ->
+          | Some bs => Some (list contains bs True)
+          | Nothing => Nothing
+        | KindInt or KindBool or KindChar or KindText or KindReal => Some False
+        | KindUntold => Nothing
+
+-- ── The order the code runs in ──
+-- Whether statement a runs before statement b on every path that has both. What was put before a statement runs before it, and in the order it was put.
+fn :: runs before Settling Int Int => Bool
+      runs before s a b =  lines before (line of s a []) (line of s b [])
+
+-- A statement by the ones it was put before, the first of them first, and itself.
+fn :: line of Settling Int [Int] => [Int]
+      line of s n acc =  (key map at most (stl_from s) n) ->
+        | Some (_, (last, at)) and n <= last => line of s at ([n] :: acc)
+        | Some _ or Nothing => [n] :: acc
+
+fn :: lines before [Int] [Int] => Bool
+      lines before a b =  (a, b) ->
+        | ((x:xs), (y:ys)) and x == y => lines before xs ys
+        | ((x:_), (y:_)) => x < y
+        | ([], _) => False
+        | (_, []) => True
+
+-- ── The body written from the table ──
+fn :: code written Settling Int => MBody
+      code written s n =  (stmt at s n) ->
+        | Some (Stmt _ _ d) => d ->
+          | Begins b => code written s b
+          | Binds q t r b => Let q t r (code written s b)
+          | Meets l ps c b => Join l ps (code written s c) (code written s b)
+          | Chooses a cases other => Switch a (cases map (tb => MCase (first of pair tb) (code written s (second of pair tb)))) ((maybe list other) fold (_ b => Some (code written s b)) Nothing)
+          | Ends b => b
+        | Nothing => Let Unread WordUnit (Unlowered "a statement that is not in the table of its function") (Stop "")

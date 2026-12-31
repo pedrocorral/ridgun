@@ -22,6 +22,7 @@ import common.diag
 import common.compose
 import common.builtins
 import common.repr
+import common.target
 import common.extremes
 import common.binary
 import front.meaning.types
@@ -34,40 +35,47 @@ import front.meaning.signing
 import front.check.unify
 import front.check.typed
 import front.check.matrix
+import front.check.needing
 import front.check.placing
+import middle.lower.differing
 import middle.lower.matching
 import middle.lower.mir
 import middle.lower.holding
 import middle.lower.environs
 import middle.lower.weighing
 
--- Where the value of a node goes: returned, given to a join with the `mut` locals it carries, or
--- handed to the code that follows, with the locals as they stand there. Nothing may take it (a line of
--- its own, `_ = e`): then the code that follows is handed the locals alone (`KLeft`), and a join is
--- given the `mut` locals alone (`KPass`), so no node makes a value for a place that does not read it.
+-- Where the value of a node goes: returned, given to a join, or handed to the code that follows, with the
+-- locals as they stand there. Nothing may take it (a line of its own, `_ = e`): then the code that follows is handed the locals alone (`KLeft`), and a join is
+-- given nothing (`KPass`), so no node makes a value for a place that does not read it.
 type Goes = KRet | KJump JoinAt | KBind (MAtom LEnv => MBody) | KLeft (LEnv => MBody) | KPass JoinAt
 
--- A join of node n, as the code that goes to it is told: its label on the path that leads to the node, and that path; the locals it takes besides a
--- value (those the patterns of an arm bind, the `mut` ones some way sets); and the `||` lines its code may read that are not computed before
--- the node. A way to the join computes those it needs: the join is written once for each set of them the ways come with (`joins written`), so
--- its code reads the ones computed and computes any other where it needs it.
-type JoinAt = jna_label: Label, jna_node: Int, jna_path: CodePath, jna_locals: [Int], jna_lines: [TBind]
+-- A join, as the code that goes to it is told: its label on the path that leads to it, and that path.
+type JoinAt = jna_label: Label, jna_path: CodePath
+
+-- A join to be written: its parameters, and its code, given what is known on every way to it.
+type JoinDue = jdu_at: JoinAt, jdu_params: [(MPlace, MType)], jdu_code: (LEnv => MBody)
 
 -- What a node is, for its lowering (13 §2).
 type NodeForm = NodeAtom MAtom
               | NodeValue [TExpr]
               | NodeSeq TExpr TExpr
               | NodeBind TPat TExpr TExpr
+              | NodeOpen Local TExpr TExpr
               | NodeAssign Local TExpr TExpr
               | NodeChoice [TExpr] [TArm]
               | NodeDecided TExpr TExpr Bool
-              | NodePar TExpr
+              | NodePar [TBind] TExpr
+              | NodeNamed TExpr
               | NodeScope ScopeKind TExpr TExpr
               | NodeUnread
 
+-- A `||` line that is a function of its own, with the lines it reads.
+type LineOwn = LineOwn TBind [TBind]
+
 -- A function, a lambda or a `||` line to lower: its name, its node, its parameters, the patterns
--- its parameters are taken apart by (a lambda's), its code and how its result is held.
-type CodeUnit = piece_name: MName, piece_node: Int, piece_params: [(MPlace, MType)], piece_pats: [TPat], piece_code: TExpr, piece_result: MType
+-- its parameters are taken apart by (a lambda's), its code and how its result is held;
+-- and of a line, that line with those it reads.
+type CodeUnit = piece_name: MName, piece_node: Int, piece_params: [(MPlace, MType)], piece_pats: [TPat], piece_code: TExpr, piece_result: MType, piece_line: Maybe LineOwn
 
 -- ── The units of a function ──
 -- The files that hold a call told its place, each as a diagnostic names it. Only those are read for
@@ -118,10 +126,10 @@ fn :: units of WordsHeld TFn Bool [(Span, Processor, Int)] LinePlaces => [CodeUn
         back = held as ws (tx_ty (tfn_body f))
         body = tfn_body f
         common = clauses kept body (a => not (list any variants (v => lies inside (arm span a) (variant span v))))
-        everywhere = CodeUnit (function name (tfn_sym f) cached) (tx_id body) params [] common back
+        everywhere = CodeUnit (function name (tfn_sym f) cached) (tx_id body) params [] common back Nothing
         alts = (with places variants) map (kv => variant unit f params back kv)
         beside = lines beside others pl
-        [everywhere] :: alts :: (t sites (tfn_body f) (e => as lambda ws f beside e))
+        [everywhere] :: alts :: (t sites (tfn_body f) (e => as lambda ws f pl beside e))
 
 fn :: variant span (Span, Processor, Int) => Span
       variant span (at, _, _) =  at
@@ -129,42 +137,16 @@ fn :: variant span (Span, Processor, Int) => Span
 fn :: variant unit TFn [(MPlace, MType)] MType (Int, (Span, Processor, Int)) => CodeUnit
       variant unit f params back (k, (at, c, n)) =
         body = clauses kept (tfn_body f) (a => lies inside (arm span a) at)
-        CodeUnit (VariantOf (tfn_sym f) k c n) (tx_id (tfn_body f)) params [] body back
+        CodeUnit (VariantOf (tfn_sym f) k c n) (tx_id (tfn_body f)) params [] body back Nothing
 
 -- The body of a function with only the clauses kept; a body that is no choice of clauses is itself.
 fn :: clauses kept TExpr (TArm => Bool) => TExpr
       clauses kept body keep =  (tx_is body) ->
         | TEMatch es arms => body with tx_is = TEMatch es (arms filter keep)
-        | TELit _ => body
-        | TELocal _ => body
-        | TERef _ _ => body
-        | TECall _ _ _ => body
-        | TEApply _ _ => body
-        | TELambda _ _ => body
-        | TELet _ _ _ => body
-        | TELetMut _ _ _ => body
-        | TESet _ _ => body
-        | TEThen _ _ => body
-        | TEPar _ _ => body
-        | TETuple _ => body
-        | TEList _ => body
-        | TEUpdate _ _ => body
-        | TEFieldOf _ _ => body
-        | TEFieldSet _ _ _ => body
-        | TERead _ _ _ => body
-        | TEWrite _ _ _ => body
-        | TETensor _ _ => body
-        | TEDiscard _ => body
-        | TEScope _ _ _ => body
-        | TEWidth _ => body
-        | TEEach _ _ => body
-        | TEIndexed _ _ => body
-        | TEInject _ _ => body
-        | TESized _ => body
-        | TESpread _ => body
-        | TEPack _ _ _ => body
-        | TEDrop _ => body
-        | TEError _ => body
+        | TELit _ or TELocal _ or TERef _ _ or TECall _ _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ => body
+        | TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ or TEWrite _ _ _ or TETensor _ _ => body
+        | TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEEach _ _ or TEIndexed _ _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ => body
+        | TEDrop _ or TEError _ => body
 
 -- A place of a function with how it is held.
 fn :: local typed WordsHeld TFn MPlace => MPlace MType
@@ -183,41 +165,15 @@ fn :: lines beside others LinePlaces => KeyMap Int ()
         numbers set (flat (shared map (nb => (second of pair nb) map (b => line number b))))
 
 -- The functions of M an expression needs beside its own: a lambda, and each line that may run beside others.
-fn :: as lambda WordsHeld TFn (KeyMap Int ()) TExpr => [CodeUnit]
-      as lambda ws f beside e =  (tx_is e) ->
+fn :: as lambda WordsHeld TFn LinePlaces (KeyMap Int ()) TExpr => [CodeUnit]
+      as lambda ws f pl beside e =  (tx_is e) ->
         | TELambda ps b =>
           around = (taken from around e) map (p => captured local ws f p)
-          [CodeUnit (LambdaIn (tfn_sym f) (tx_id e)) (tx_id e) (around :: (params of lambda ws e ps)) ps b (held as ws (tx_ty b))]
-        | TEPar binds _ => (binds filter (b => key map has beside (line number b))) map (b => line unit ws f (tbind_value (line asked b)))
-        | TELit _ => []
-        | TELocal _ => []
-        | TERef _ _ => []
-        | TECall _ _ _ => []
-        | TEApply _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEError _ => []
+          [CodeUnit (LambdaIn (tfn_sym f) (tx_id e)) (tx_id e) (around :: (params of lambda ws e ps)) ps b (held as ws (tx_ty b)) Nothing]
+        | TEPar binds _ => (binds filter (b => key map has beside (line number b))) map (b => line unit ws f pl (line asked b))
+        | TELit _ or TELocal _ or TERef _ _ or TECall _ _ _ or TEApply _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ or TEMatch _ _ => []
+        | TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ or TEWrite _ _ _ or TETensor _ _ or TEDiscard _ => []
+        | TEScope _ _ _ or TEWidth _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ or TEDrop _ or TEEach _ _ or TEIndexed _ _ or TEError _ => []
 
 -- The code of a function is under its own name, or under the name of its code when it is `idem`
 -- and its wrapper takes the name.
@@ -243,70 +199,324 @@ fn :: idem wrapper WordsHeld TFn => MFn
         asked = Let (OfStep n 0) WordBool (Call (newly called (Entry (own number IdemGet)) (args :: [Var key]))) found
         MFn (OfSym s) (params map (p => (p, local held ws f p))) result (Let key Counted (Closure (IdemCode s) []) asked) False [] Nothing
 
--- A line of a group gives its value to the list of the results of the group, whose lines have types
--- of their own: every line gives a value.
-fn :: line unit WordsHeld TFn TExpr => CodeUnit
-      line unit ws f v =
-        around = (taken from around v) map (p => captured local ws f p)
-        CodeUnit (LineIn (tfn_sym f) (tx_id v)) (tx_id v) around [] v (data held (held as ws (tx_ty v)))
+-- A line of a group as a function: given what its value reads from around it and what each line it reads gave, it gives what its locals hold. A line is ended when its value is
+-- taken apart, so who reads it reads its locals and matches nothing again. It is called by its name alone, so it takes each as it is held.
+fn :: line unit WordsHeld TFn LinePlaces TBind => CodeUnit
+      line unit ws f pl b =
+        k = line number b
+        around, reads = line takes pl b
+        own = around map (p => (p, local held ws f p))
+        given = reads map (r => (line gave r, line held as ws f r))
+        CodeUnit (LineIn (tfn_sym f) k) k (own :: given) [] (tbind_value b) (line held as ws f b) (Some (LineOwn b reads))
 
--- The `||` lines in groups, by their data and not by the order written: a line is in the group after
--- the deepest line whose locals it reads, so the lines of one group read nothing another of them
--- binds (FR-COMP-001, FR-COMP-003). One pass finds the line that binds each local, one the lines
--- each line reads, one the depth of each (each line once, by a table, which then has every line in
--- its order), one puts each line in the group of its depth: the work is the lines and what they read
--- (FR-COMP-047 p11). Every depth from 0 to the deepest has a line, since a line at depth d reads one
--- at d - 1. A line that reads itself through others (a cycle) counts the line it meets again as no
--- deeper.
-fn :: par layers (KeyMap Int Int) [TBind] => [Layer]
-      par layers steps binds =
-        placed = with places binds
-        owners = placed fold (acc jb => binder lines acc jb) MapEmpty
-        wants = placed fold (acc jb => line needs owners acc jb) MapEmpty
-        depths = placed fold (acc jb => depth of wants MapEmpty acc (place index jb)) MapEmpty
-        pairs = list reverse (zipped (key map pairs depths) binds)
-        layers = pairs fold (acc db => key map grouped acc (second of pair (first of pair db)) (second of pair db)) MapEmpty
-        (key map pairs layers) map (db => layers of steps ((second of pair db) map (b => line asked b))) -> flat
+-- What a line gave, as one value, and how that is held.
+fn :: line gave TBind => MPlace
+      line gave b =  MadeOf LineGave (line place b)
 
--- Lines that wait for no other of theirs: one, which runs where it is, or several run together.
-type Layer = OneLine TBind | ManyLines [TBind]
+fn :: line held as WordsHeld TFn TBind => MType
+      line held as ws f b =  held as ws (value type f b)
 
--- Of the lines that wait for no other of theirs, those whose work is known and together less than an offer is worth run where they are,
--- one after the other, and the rest are offered together (16 R15, R18; middle/lower/weighing).
-fn :: layers of (KeyMap Int Int) [TBind] => [Layer]
-      layers of steps bs =
-        known = bs filter (b => key map has steps (line number b))
-        work = (known map (b => maybe list (key map find steps (line number b)))) -> flat
-        | (work fold (a n => a + n) 0) > stretch steps => [layer of bs]
-        | otherwise => (known map (b => OneLine b)) :: (offered together (bs filter (b => not (key map has steps (line number b)))))
+-- What the value of a line takes from around it: the locals no line of its own code gives, and the lines that give the others.
+fn :: line takes LinePlaces TBind => [MPlace] [TBind]
+      line takes pl b =
+        found = (k => (maybe list (key map find (lpl_lines pl) k)) map (w => line bind w))
+        reads = flat ((key map group (lpl_reads pl) (line number b)) map (k => found k))
+        theirs = numbers set (flat (reads map (r => lines locals [r])))
+        ((taken from around (tbind_value b)) filter (p => not (is among locals theirs p)), reads)
 
-fn :: offered together [TBind] => [Layer]
-      offered together [] =  []
-      offered together (b:bs) =  [layer of ([b] :: bs)]
+fn :: is among locals (KeyMap Int ()) MPlace => Bool
+      is among locals ls (InLocal l) =  key map has ls l
+      is among locals _ _ =  False
 
-fn :: layer of [TBind] => Layer
-      layer of bs =  bs ->
-        | (b:[]) => OneLine b
-        | otherwise => ManyLines bs
+-- ── The room of a group (16 R15) ──
+-- What a group is lent: a local its lines take from around them, or the value of a line computed before that one of them reads.
+type LentTo = LentLocal MPlace | LentLine TBind
+
+-- A group as its room holds it: its lines, in an order in which each comes after those it reads, with the number of each; what they are lent, with the place of each among it; the
+-- numbers of the lines each reads; and the lines another one reads.
+type GroupPlan =
+  gpl_lines: [TBind]
+  gpl_mine: KeyMap Int Int
+  gpl_lent: [LentTo]
+  gpl_locals: KeyMap MPlace Int
+  gpl_before: KeyMap Int Int
+  gpl_reads: [[Int]]
+  gpl_read: KeyMap Int ()
+
+-- Where a line finds a value it is given: among those lent, or what a line of the group gave.
+type GivenFrom = FromLent Int | FromLine Int
+
+fn :: group plan LinePlaces [TBind] => GroupPlan
+      group plan pl ls =
+        mine = (with places ls) fold (m jb => key map put m (line number (place item jb)) (place index jb)) MapEmpty
+        around = ordered once (place order) (flat (ls map (b => first of pair (line takes pl b)))) (q => q) (q => q)
+        asked = ls map (b => key map group (lpl_reads pl) (line number b))
+        before = (numbers once (flat asked)) filter (k => not (key map has mine k))
+        lent = (around map (q => LentLocal q)) :: (flat (before map (k => (line numbered pl k) map (b => LentLine b))))
+        reads = asked map (ks => flat (ks map (k => maybe list (key map find mine k))))
+        first = GroupPlan ls mine lent MapEmpty MapEmpty reads (numbers set (flat reads))
+        (with places lent) fold (g jx => lent placed g (place index jx) (place item jx)) first
+
+fn :: lent placed GroupPlan Int LentTo => GroupPlan
+      lent placed g i x =  x ->
+        | LentLocal q => g with gpl_locals = put at place (gpl_locals g) q i
+        | LentLine b => g with gpl_before = key map put (gpl_before g) (line number b) i
+
+-- The line of a number.
+fn :: line numbered LinePlaces Int => [TBind]
+      line numbered pl k =  (maybe list (key map find (lpl_lines pl) k)) map (w => line bind w)
+
+-- Where each parameter of a line lies, in their order (`line unit`).
+fn :: line finds LinePlaces GroupPlan TBind => [GivenFrom]
+      line finds pl g b =
+        around, reads = line takes pl b
+        own = flat (around map (q => maybe list (found at place (gpl_locals g) q)))
+        (own map (i => FromLent i)) :: (flat (reads map (r => line found g (line number r))))
+
+fn :: line found GroupPlan Int => [GivenFrom]
+      line found g k =  (key map find (gpl_mine g) k) ->
+        | Some j => [FromLine j]
+        | Nothing => (maybe list (key map find (gpl_before g) k)) map (i => FromLent i)
+
+fn :: lent held as WordsHeld TFn LentTo => MType
+      lent held as ws f x =  x ->
+        | LentLocal q => local held ws f q
+        | LentLine b => line held as ws f b
+
+-- The place of the room of a group whose first line this is.
+fn :: group room GroupPlan => MPlace
+      group room g =  MadeOf LineRoom (line place (gpl_lines g)[0])
+
+-- A deed done with a room, and one that gives nothing.
+fn :: room deed RoomDeed [MAtom] => MRhs
+      room deed d xs =  Prim (OnRoom d) xs
+
+fn :: room told RoomDeed [MAtom] => MPlace MType MRhs
+      room told d xs =  (Unread, WordUnit, room deed d xs)
+
+fn :: group name TFn [TBind] => MName
+      group name f ls =  LinesIn (tfn_sym f) (ls map (b => line number b))
+
+-- The groups the functions made of one name, each once.
+fn :: groups named [MFn] => [[Int]]
+      groups named ms =
+        once by (flat (ms map (m => m sites (mfn_body m) (b => group given b)))) (ks => ks) (ks => hashed ks)
+
+fn :: group given MBody => [[Int]]
+      group given b =  b ->
+        | Let _ _ (Closure (LinesIn _ ks) _) _ => [ks]
+        | Let _ _ _ _ or Join _ _ _ _ or Jump _ _ or Switch _ _ _ or Ret _ or TailCall _ or Stop _ => []
+
+-- The function another thread does one line of a group by: given the word of the room and the number of the line, it reads out of the room what the line is given, calls it by its name and puts
+-- there what it gave. The first line is never another's.
+fn :: group function WordsHeld TFn LinePlaces [Int] => MFn
+      group function ws f pl ks =
+        ls = flat (ks map (k => line numbered pl k))
+        g = group plan pl ls
+        asked = MadeOf LineAsked (line place ls[0])
+        ways = list drop ((with places ls) map (qb => (place index qb, line by number ws f pl g (place index qb) (place item qb)))) 1
+        code = (list reverse ways) ->
+          | ((_, only):[]) => only
+          | ((_, last):others) => Switch (Var asked) ((list reverse others) map (qc => MCase (OnInt (first of pair qc)) (second of pair qc))) (Some last)
+          | [] => Ret NoValue
+        places apart (MFn (group name f ls) [(group room g, PlainWord), (asked, WordInt)] WordUnit code False [] Nothing)
+
+fn :: line by number WordsHeld TFn LinePlaces GroupPlan Int TBind => MBody
+      line by number ws f pl g q b =
+        u = line unit ws f pl b
+        n = list len (gpl_lines g)
+        room = Var (group room g)
+        gave = line gave b
+        t = piece_result u
+        reads = (zipped (piece_params u) (line finds pl g b)) map (pg => given read n room (first of pair pg) (second of pair pg))
+        run = (gave, t, Call (newly called (Declared (piece_name u)) ((piece_params u) map (pt => Var (first of pair pt)))))
+        statements put (reads :: [run, room told (RoomGiven q (place kind t)) [room, Var gave]]) (Ret NoValue)
+
+-- What a line is given, read out of the room.
+fn :: given read Int MAtom (MPlace, MType) GivenFrom => MPlace MType MRhs
+      given read n room (p, t) at =
+        word = at ->
+          | FromLent i => lent word n i
+          | FromLine j => line word n j
+        (p, t, room deed (RoomWord word (place kind t)) [room])
+
+fn :: statements put [(MPlace, MType, MRhs)] MBody => MBody
+      statements put ss b =  (list reverse ss) fold (acc one => statement put one acc) b
+
+-- ── The `||` lines of a point, in groups ──
+-- The lines of a point are computed by their data and not by the order written: a line waits for those whose locals it reads and for no other (FR-COMP-003 point 3;
+-- 06, *A line waits for the lines it reads*). What each reads is what stage 6 found (`lpl_reads`). One line, which runs where it is; or several, which one call of the library
+-- runs, each as soon as those it reads have ended.
+type LineGroup = OneLine TBind | ManyLines [TBind]
+
+-- The lines of a point that a line of it reads, and those that read it, by their numbers.
+type LineGraph = lgr_reads: KeyMap Int [Int], lgr_readers: KeyMap Int [Int]
+
+-- A line beside which no other of its point can run, or lines some of which can run beside others, the last first.
+type LineStretch = StandsAlone TBind | RunBeside [TBind]
+
+fn :: line graph LinePlaces [TBind] => LineGraph
+      line graph pl bs =
+        ks = bs map (b => line number b)
+        mine = numbers set ks
+        reads = ks fold (m k => key map put m k ((key map group (lpl_reads pl) k) filter (j => key map has mine j))) MapEmpty
+        readers = (list reverse ks) fold (m k => (key map group reads k) fold (t j => key map grouped t j k) m) MapEmpty
+        LineGraph reads readers
+
+-- The lines in the order they are computed, in groups. Those whose work is known are the light ones, and the others lie in stretches, one after another (`line stretches`).
+-- A light line is computed where it stands, in the gap between two stretches that what it reads and who reads it leave it, the first there is (16 R15, R18;
+-- middle/lower/weighing); with no gap, it goes in the stretch with the rest. When those of a gap are together worth an offer they go with the stretch after it, or before it when
+-- it is the last; with no stretch they are the group. Each line has its seat found once.
+fn :: lines grouped FnTold [TBind] => [LineGroup]
+      lines grouped told bs =
+        g = line graph (told_lines told) bs
+        steps = told_steps told
+        ordered = lines ordered g bs
+        known = ordered filter (b => key map has steps (line number b))
+        heavy = ordered filter (b => not (key map has steps (line number b)))
+        stretches = line stretches g (numbers set (heavy map (b => line number b))) ordered
+        last = 2 * (list len stretches)
+        seats = line seats g stretches ordered last
+        work = known fold (m b => gap worked steps seats m (line number b)) MapEmpty
+        table = (list reverse ordered) fold (m b => line seated seats work last m b) MapEmpty
+        flat ((key map pairs table) map (sb => seat grouped g work (first of pair sb) (second of pair sb)))
+
+-- The lines of one seat, in groups: of a gap whose work is worth no offer, each where it stands; else what of them can run beside others is one group.
+fn :: seat grouped LineGraph (KeyMap Int Int) Int [TBind] => [LineGroup]
+      seat grouped g work s bs =
+        | is gap s and not (gap offered work s) => bs map (b => OneLine b)
+        | otherwise =>
+          mine = numbers set (bs map (b => line number b))
+          (line stretches g mine bs) map (t => stretch group t)
+
+fn :: stretch group LineStretch => LineGroup
+      stretch group s =  s ->
+        | StandsAlone b => OneLine b
+        | RunBeside later => ManyLines (list reverse later)
+
+-- The lines of a point, each after those it reads: by depth, and those of one depth in the order given.
+fn :: lines ordered LineGraph [TBind] => [TBind]
+      lines ordered g bs =
+        depths = bs fold (m b => depth of (lgr_reads g) MapEmpty m (line number b)) MapEmpty
+        table = (list reverse bs) fold (m b => level noted m depths b) MapEmpty
+        flat ((key map pairs table) map (db => second of pair db))
+
+-- ── The seats of the lines ──
+-- The stretches have the even numbers from 2 on, in their order, and the gap before each the odd one before it; the last gap is the one after the last stretch.
+fn :: is gap Int => Bool
+      is gap s =  s % 2 == 1
+
+-- The seat of each line: a line of a stretch has that of the stretch. A light one comes after the last stretch with a line it reads, itself or through others, and before the first
+-- with one that reads it: where a gap lies between, it is there; where the two are one stretch, in that.
+fn :: line seats LineGraph [LineStretch] [TBind] Int => KeyMap Int Int
+      line seats g stretches bs last =
+        own = (with places stretches) fold (m js => stretch seated m (2 * (place index js) + 2) (place item js)) MapEmpty
+        after = bs fold (m b => seat found own (lgr_reads g) (greater of) 0 m (line number b)) MapEmpty
+        before = (list reverse bs) fold (m b => seat found own (lgr_readers g) (lesser of) (last + 1) m (line number b)) MapEmpty
+        (key map pairs after) fold (m ks => seat between before m ks) MapEmpty
+
+fn :: stretch seated (KeyMap Int Int) Int LineStretch => KeyMap Int Int
+      stretch seated m s t =  t ->
+        | StandsAlone b => key map put m (line number b) s
+        | RunBeside bs => bs fold (n b => key map put n (line number b) s) m
+
+-- The seat of line k in the table: its own, or the one `pick` takes among those of the lines it waits for, from `none` on.
+fn :: seat found (KeyMap Int Int) (KeyMap Int [Int]) (Int Int => Int) Int (KeyMap Int Int) Int => KeyMap Int Int
+      seat found own needs pick none m k =  (key map find own k) ->
+        | Some s => key map put m k s
+        | Nothing =>
+          near = flat ((key map group needs k) map (j => maybe list (key map find m j)))
+          key map put m k (near fold (a s => pick a s) none)
+
+fn :: seat between (KeyMap Int Int) (KeyMap Int Int) (Int, Int) => KeyMap Int Int
+      seat between before m (k, after) =
+        | list any (maybe list (key map find before k)) (s => after < s) => key map put m k (after + 1)
+        | otherwise => key map put m k after
+
+-- The work of the light lines of each gap, with that of line k, when it is in one.
+fn :: gap worked (KeyMap Int Int) (KeyMap Int Int) (KeyMap Int Int) Int => KeyMap Int Int
+      gap worked steps seats m k =  (key map find seats k, key map find steps k) ->
+        | (Some s, Some n) and is gap s => key map put m s (n + (maybe or (key map find m s) 0))
+        | otherwise => m
+
+fn :: gap offered (KeyMap Int Int) Int => Bool
+      gap offered work s =  list any (maybe list (key map find work s)) (n => n > stretch steps)
+
+-- The table of the lines of each seat with line b, those of a gap worth an offer with a stretch beside it.
+fn :: line seated (KeyMap Int Int) (KeyMap Int Int) Int (KeyMap Int [TBind]) TBind => KeyMap Int [TBind]
+      line seated seats work last m b =  (maybe list (key map find seats (line number b))) fold (t s => key map grouped t (seat taken work last s) b) m
+
+fn :: seat taken (KeyMap Int Int) Int Int => Int
+      seat taken work last s =
+        | not (is gap s and gap offered work s) or last == 0 => s
+        | s < last => s + 1
+        | otherwise => s - 1
+
+-- ── The stretches ──
+-- The lines of a set, among lines each after those it reads, cut at each that no other of the set can run beside. The depth of a line is that of the deepest it reads, and one more for
+-- each of the set; its height, the same among those that read it. One of the set at a depth above that of the only one there reads it, through others or not; so with the heights. So a
+-- line alone at its depth and at its height has beside it those that are neither deeper nor higher, and stands alone when there is none; it lies then after all
+-- it reads and before all that read it, in any such order.
+fn :: line stretches LineGraph (KeyMap Int ()) [TBind] => [LineStretch]
+      line stretches g set bs =
+        own = bs filter (b => key map has set (line number b))
+        depths = levels in (lgr_reads g) set bs
+        heights = levels in (lgr_readers g) set (list reverse bs)
+        deeper = levels past depths own
+        higher = levels past heights own
+        others = (list len own) - 1
+        alone = (k => stands alone (level of depths deeper k) (level of heights higher k) others)
+        list reverse (own fold (acc b => stretch grown acc b (alone (line number b))) [])
+
+fn :: level noted (KeyMap Int [TBind]) (KeyMap Int Int) TBind => KeyMap Int [TBind]
+      level noted m levels b =  (maybe list (key map find levels (line number b))) fold (t d => key map grouped t d b) m
+
+-- How many lines are at the level of line k and past it.
+fn :: level of (KeyMap Int Int) (KeyMap Int (Int, Int)) Int => [(Int, Int)]
+      level of levels past k =  flat ((maybe list (key map find levels k)) map (d => maybe list (key map find past d)))
+
+-- Whether a line has none beside it, by how many are at its depth and past it, and the same of its height.
+fn :: stands alone [(Int, Int)] [(Int, Int)] Int => Bool
+      stands alone ((1, deeper):[]) ((1, higher):[]) others =  deeper + higher == others
+      stands alone _ _ _ =  False
+
+fn :: stretch grown [LineStretch] TBind Bool => [LineStretch]
+      stretch grown acc b True =  [StandsAlone b] :: acc
+      stretch grown ((RunBeside bs):rest) b False =  [RunBeside ([b] :: bs)] :: rest
+      stretch grown acc b False =  [RunBeside [b]] :: acc
+
+-- The level of each line in a table of what it waits for, the lines given each after those: that of the highest it waits for, and one more when that one is of the set.
+fn :: levels in (KeyMap Int [Int]) (KeyMap Int ()) [TBind] => KeyMap Int Int
+      levels in needs set bs =  bs fold (m b => level put needs set m (line number b)) MapEmpty
+
+fn :: level put (KeyMap Int [Int]) (KeyMap Int ()) (KeyMap Int Int) Int => KeyMap Int Int
+      level put needs set m k =
+        under = flat ((key map group needs k) map (j => level over set m j))
+        key map put m k (under fold (a d => greater of a d) 0)
+
+fn :: level over (KeyMap Int ()) (KeyMap Int Int) Int => [Int]
+      level over set m j =  (key map find m j) ->
+        | Some d and key map has set j => [d + 1]
+        | Some d => [d]
+        | Nothing => []
+
+-- How many of some lines each level has, and how many are at the levels past it.
+fn :: levels past (KeyMap Int Int) [TBind] => KeyMap Int (Int, Int)
+      levels past levels bs =
+        counts = (flat (bs map (b => maybe list (key map find levels (line number b))))) fold (m d => key map counted m d) MapEmpty
+        table, _ = (list reverse (key map pairs counts)) fold (acc dn => level counted acc dn) (MapEmpty, 0)
+        table
+
+fn :: level counted (KeyMap Int (Int, Int), Int) (Int, Int) => (KeyMap Int (Int, Int)) Int
+      level counted (m, past) (d, n) =  (key map put m d (n, past), past + n)
 
 -- A line whose pattern takes nothing gives `()`: its value is asked by nobody, so it is lowered as one
--- left where it is made (`KLeft`), whether the line runs alone or in a group, whose list then holds
--- nothing of it.
+-- left where it is made (`KLeft`), whether the line runs alone or in a group.
 fn :: line asked TBind => TBind
       line asked b =
         v = tbind_value b
         | takes nothing (tbind_pat b) => b with tbind_value = TExpr (tx_at v) (tx_id v) (TTuple []) (TEDiscard v)
         | otherwise => b
-
--- The lines each line reads a local of.
-fn :: line needs (KeyMap Int Int) (KeyMap Int [Int]) (Int, TBind) => KeyMap Int [Int]
-      line needs owners acc (j, b) =  key map put acc j ((t sites (tbind_value b) (x => read local x)) fold (ds l => owned line owners j ds l) [])
-
-fn :: owned line (KeyMap Int Int) Int [Int] Int => [Int]
-      owned line owners j ds l =  (key map find owners l) ->
-        | Some i and i != j => [i] :: ds
-        | Some _ => ds
-        | Nothing => ds
 
 -- The depth of line j, and of every line it reads, put in the table once each; `path` holds the
 -- lines whose depth is being found.
@@ -341,16 +551,7 @@ fn :: params of lambda WordsHeld TExpr [TPat] => [(MPlace, MType)]
 fn :: param place TExpr (Int, TPat) => MPlace
       param place e (j, p) =  (tp_is p) ->
         | TPBind (Local l) => InLocal l
-        | TPWild => OfStep (tx_id e) j
-        | TPLit _ => OfStep (tx_id e) j
-        | TPCtor _ _ _ => OfStep (tx_id e) j
-        | TPTuple _ => OfStep (tx_id e) j
-        | TPCons _ _ => OfStep (tx_id e) j
-        | TPEmpty => OfStep (tx_id e) j
-        | TPAs _ _ => OfStep (tx_id e) j
-        | TPTensor _ _ => OfStep (tx_id e) j
-        | TPAmong _ _ _ => OfStep (tx_id e) j
-        | TPError => OfStep (tx_id e) j
+        | TPWild or TPLit _ or TPCtor _ _ _ or TPTuple _ or TPCons _ _ or TPEmpty or TPAs _ _ or TPTensor _ _ or TPAmong _ _ _ or TPError => OfStep (tx_id e) j
 
 -- The locals a lambda reads that it does not bind: read in its body, bound outside it, in the
 -- order of their numbers.
@@ -368,73 +569,12 @@ fn :: read local TExpr => [Int]
       read local x =  (tx_is x) ->
         | TELocal (Local l) => [l]
         | TESet (Local l) _ => [l]
-        | TELit _ => []
-        | TERef _ _ => []
-        | TECall _ _ _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEError _ => []
+        | TELit _ or TERef _ _ or TECall _ _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TEThen _ _ or TEMatch _ _ or TEPar _ _ => []
+        | TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ or TEWrite _ _ _ or TETensor _ _ or TEDiscard _ => []
+        | TEScope _ _ _ or TEWidth _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ or TEDrop _ or TEEach _ _ or TEIndexed _ _ or TEError _ => []
 
 fn :: bound inside TExpr => [Int]
       bound inside x =  (mut bound x) :: (p sites (t pats x) (q => pat bound q))
-
--- The local an expression binds with `mut`.
-fn :: mut bound TExpr => [Int]
-      mut bound x =  (tx_is x) ->
-        | TELetMut (Local l) _ _ => [l]
-        | TELit _ => []
-        | TELocal _ => []
-        | TERef _ _ => []
-        | TECall _ _ _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEError _ => []
 
 -- ── One unit ──
 -- Whether a unit is an operation: the portable definition or a variant of an `arch` function
@@ -444,6 +584,7 @@ fn :: unit operation Rows TFn MName => Bool
       unit operation _ _ (VariantOf _ _ _ _) =  True
       unit operation _ _ (LambdaIn _ _) =  False
       unit operation _ _ (LineIn _ _) =  False
+      unit operation _ _ (LinesIn _ _) =  False
       unit operation _ _ (PackedIn _ _) =  False
       unit operation _ _ (IdemCode _) =  False
       unit operation _ _ (ForFunction _ _ _ _) =  False
@@ -459,10 +600,12 @@ fn :: unit operation Rows TFn MName => Bool
       unit operation _ _ (ApartOf _) =  False
       unit operation _ _ (UnmetOf _) =  False
       unit operation _ _ (StretchOf _) =  False
+      unit operation _ _ (ClosedOf _) =  False
       unit operation _ _ (LentOf _ _ _) =  False
       unit operation _ _ (TakenOf _ _) =  False
       unit operation _ _ (FilledOf _ _ _) =  False
       unit operation _ _ (OpenOf _ _) =  False
+      unit operation _ _ (ForMade _ _) =  False
 
 fn :: is arch Rows TFn => Bool
       is arch r f =  (decl at r (tfn_sym f)) ->
@@ -474,7 +617,7 @@ fn :: is arch Rows TFn => Bool
 fn :: taken as WordsHeld Type => Crossing
       taken as ws t =  (group held ws t) ->
         | Lanes el n => AsLanes el n
-        | WordInt or WordBool or WordChar or WordUnit or PlainWord or Counted or OwnBlock or AnyValue or BlockWord or ItemsOf or TensorOf _ or RegionOf _ or RealWord or Standing _ => AsHeld
+        | WordInt or WordBool or WordChar or WordUnit or PlainWord or Counted or OwnBlock or AnyValue or BlockWord or ItemsOf or TensorOf _ or RegionOf _ or RealWord or Standing _ or Slot _ or Cell _ => AsHeld
 
 -- How a result of type t crosses: a group as its lanes, a tuple of groups of one kind joined.
 fn :: given as WordsHeld Type => Crossing
@@ -491,8 +634,7 @@ fn :: parts crossing [Crossing] => Crossing
 fn :: lanes of kind MElem Crossing => Bool
       lanes of kind el c =  c ->
         | AsLanes e _ => e == el
-        | AsJoined _ _ => False
-        | AsHeld => False
+        | AsJoined _ _ or AsHeld => False
 
 fn :: lanes counted Crossing => [Int]
       lanes counted c =  c ->
@@ -733,32 +875,14 @@ fn :: held param (KeyMap Int MAtom) MPlace => KeyMap Int MAtom
 -- it names already, so nothing is taken apart.
 fn :: binds no code TPat => Bool
       binds no code p =  (tp_is p) ->
-        | TPBind _ => True
-        | TPWild => True
-        | TPLit _ => False
-        | TPCtor _ _ _ => False
-        | TPTuple _ => False
-        | TPCons _ _ => False
-        | TPEmpty => False
-        | TPAs _ _ => False
-        | TPTensor _ _ => False
-        | TPAmong _ _ _ => False
-        | TPError => False
+        | TPBind _ or TPWild => True
+        | TPLit _ or TPCtor _ _ _ or TPTuple _ or TPCons _ _ or TPEmpty or TPAs _ _ or TPTensor _ _ or TPAmong _ _ _ or TPError => False
 
 -- ── The knot ──
 fn :: takes nothing TPat => Bool
       takes nothing p =  (tp_is p) ->
         | TPWild => True
-        | TPBind _ => False
-        | TPLit _ => False
-        | TPCtor _ _ _ => False
-        | TPTuple _ => False
-        | TPCons _ _ => False
-        | TPEmpty => False
-        | TPAs _ _ => False
-        | TPTensor _ _ => False
-        | TPAmong _ _ _ => False
-        | TPError => False
+        | TPBind _ or TPLit _ or TPCtor _ _ _ or TPTuple _ or TPCons _ _ or TPEmpty or TPAs _ _ or TPTensor _ _ or TPAmong _ _ _ or TPError => False
 
 -- A tuple opened into arguments (`Spread`) gives its parts in its place.
 -- `acc` holds the atoms the last first.
@@ -824,24 +948,14 @@ fn :: operands suit Rows Suits [Type] => Bool
 fn :: named type Rows String Type => Bool
       named type r w t =  t ->
         | TCon c _ => type of word r w == Some c
-        | TFun _ _ => False
-        | TTuple _ => False
+        | TFun _ _ or TTuple _ => False
         | TTensor c _ _ => type of word r w == Some c
-        | TVar _ => False
-        | TLeftOut => False
-        | TMeta _ => False
-        | TError => False
+        | TVar _ or TLeftOut or TMeta _ or TError => False
 
 fn :: fun type Type => Bool
       fun type t =  t ->
         | TFun _ _ => True
-        | TCon _ _ => False
-        | TTuple _ => False
-        | TTensor _ _ _ => False
-        | TVar _ => False
-        | TLeftOut => False
-        | TMeta _ => False
-        | TError => False
+        | TCon _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TLeftOut or TMeta _ or TError => False
 
 -- The call of the function of the prelude the library call names, on operands of the types ts.
 fn :: library rhs LEnv LibraryCall [Type] [MAtom] => MRhs
@@ -958,8 +1072,7 @@ fn :: row of call LEnv Sym => Maybe Int
       row of call env s =  (decl at (le_rows env) s) ->
         | Some d => (decl_body d) ->
           | BodyRow k => Some k
-          | BodyMap _ _ => Nothing
-          | BodySource => Nothing
+          | BodyMap _ _ or BodySource => Nothing
         | Nothing => Nothing
 
 -- ── What crosses to another agent (ADR-0041) ──
@@ -1014,85 +1127,26 @@ fn :: row does LEnv Sym => RowDoes
         | Nothing => total
 
 -- A tensor whose elements are each a copy of one value: filled with a value of a mutable type
--- (FR-COMP-037, "A tensor filled from a mutable value").
+-- (FR-COMP-037, "A tensor filled from a mutable value"), or with one whose type is a parameter: it may be mutable where the function is called, and the copy
+-- shares what is not (point 4). What a copy of an element is, the kind of the elements says (`MadeCopies`).
 fn :: fills copies LEnv TExpr => Bool
       fills copies env e =  (tx_is e) ->
         | TETensor (TensorFilled _ _) _ => (tx_ty e) ->
-          | TTensor _ el _ => holds part (words_mutable (le_words env)) (x => kind here False) el
-          | TCon _ _ => False
-          | TFun _ _ => False
-          | TTuple _ => False
-          | TVar _ => False
-          | TLeftOut => False
-          | TMeta _ => False
-          | TError => False
-        | TELit _ => False
-        | TELocal _ => False
-        | TERef _ _ => False
-        | TECall _ _ _ => False
-        | TEApply _ _ => False
-        | TELambda _ _ => False
-        | TELet _ _ _ => False
-        | TELetMut _ _ _ => False
-        | TESet _ _ => False
-        | TEThen _ _ => False
-        | TEMatch _ _ => False
-        | TEPar _ _ => False
-        | TETuple _ => False
-        | TEList _ => False
-        | TEUpdate _ _ => False
-        | TEFieldOf _ _ => False
-        | TEFieldSet _ _ _ => False
-        | TERead _ _ _ => False
-        | TEWrite _ _ _ => False
-        | TETensor _ _ => False
-        | TEDiscard _ => False
-        | TEScope _ _ _ => False
-        | TEWidth _ => False
-        | TEInject _ _ => False
-        | TESized _ => False
-        | TESpread _ => False
-        | TEPack _ _ _ => False
-        | TEDrop _ => False
-        | TEEach _ _ => False
-        | TEIndexed _ _ => False
-        | TEError _ => False
+          | TTensor _ el _ => holds part (words_mutable (le_words env)) (x => kind here (unsaid part x)) el
+          | TCon _ _ or TFun _ _ or TTuple _ or TVar _ or TLeftOut or TMeta _ or TError => False
+        | TELit _ or TELocal _ or TERef _ _ or TECall _ _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ => False
+        | TEMatch _ _ or TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ or TEWrite _ _ _ => False
+        | TETensor _ _ or TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ or TEDrop _ => False
+        | TEEach _ _ or TEIndexed _ _ or TEError _ => False
 
 -- The type of a tensor of zeros whose elements are values with holders.
 fn :: zeros held LEnv TExpr => Maybe Type
       zeros held env e =  (tx_is e) ->
         | TETensor (TensorZeros _ ty) _ and elem counted (element of type env (tx_ty e)) => Some ty
-        | TELit _ => Nothing
-        | TELocal _ => Nothing
-        | TERef _ _ => Nothing
-        | TECall _ _ _ => Nothing
-        | TEApply _ _ => Nothing
-        | TELambda _ _ => Nothing
-        | TELet _ _ _ => Nothing
-        | TELetMut _ _ _ => Nothing
-        | TESet _ _ => Nothing
-        | TEThen _ _ => Nothing
-        | TEMatch _ _ => Nothing
-        | TEPar _ _ => Nothing
-        | TETuple _ => Nothing
-        | TEList _ => Nothing
-        | TEUpdate _ _ => Nothing
-        | TEFieldOf _ _ => Nothing
-        | TEFieldSet _ _ _ => Nothing
-        | TERead _ _ _ => Nothing
-        | TEWrite _ _ _ => Nothing
-        | TETensor _ _ => Nothing
-        | TEDiscard _ => Nothing
-        | TEScope _ _ _ => Nothing
-        | TEWidth _ => Nothing
-        | TEInject _ _ => Nothing
-        | TESized _ => Nothing
-        | TESpread _ => Nothing
-        | TEPack _ _ _ => Nothing
-        | TEDrop _ => Nothing
-        | TEEach _ _ => Nothing
-        | TEIndexed _ _ => Nothing
-        | TEError _ => Nothing
+        | TELit _ or TELocal _ or TERef _ _ or TECall _ _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ => Nothing
+        | TEThen _ _ or TEMatch _ _ or TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ => Nothing
+        | TEWrite _ _ _ or TETensor _ _ or TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ => Nothing
+        | TEDrop _ or TEEach _ _ or TEIndexed _ _ or TEError _ => Nothing
 
 -- The default value of a type: of its row, or an empty list.
 fn :: default of LEnv Type => Maybe MRhs
@@ -1100,14 +1154,7 @@ fn :: default of LEnv Type => Maybe MRhs
         | ((_, r):_) => Some r
         | [] => t ->
           | TCon u _ and (Some u) == (cat_list (le_catalog env)) => Some (MakeList [])
-          | TCon _ _ => Nothing
-          | TFun _ _ => Nothing
-          | TTuple _ => Nothing
-          | TTensor _ _ _ => Nothing
-          | TVar _ => Nothing
-          | TLeftOut => Nothing
-          | TMeta _ => Nothing
-          | TError => Nothing
+          | TCon _ _ or TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TLeftOut or TMeta _ or TError => Nothing
 
 fn :: default type (Type, MRhs) => Type
       default type (t, _) =  t
@@ -1136,10 +1183,6 @@ fn :: field type LEnv Sym => Type
         | Nothing => TError
 
 -- ── `||` lines and quotas ──
--- What a line of a group run together gave.
-fn :: line result TBind => TBind MAtom
-      line result b =  (b, Var (MadeOf LineGave (line place b)))
-
 -- The place of the value of a line, computed where it stands.
 fn :: line place TBind => MPlace
       line place b =  OfNode (line number b)
@@ -1155,7 +1198,7 @@ fn :: quota left TExpr ScopeKind MAtom MAtom Goes LEnv => MBody
         (scope wraps kind) ->
           | Nothing => deliver k (Call (newly called exit [a, v])) e env
           | Some (kept, over) => (ctor named env (tx_ty e) kept, ctor named env (tx_ty e) over) ->
-            | (Some c, Some d) => with exit n (tx_ty e) [] k env (kx => quota choice n exit a v c d kx env)
+            | (Some c, Some d) => with exit n (tx_ty e) k env (kx ev => quota choice n exit a v c d kx ev)
             | otherwise => unlowered at n "the value of a quota has no constructors named {kept} and {over}" (deliver k (Call (newly called exit [a, v])) e env)
 
 fn :: quota choice Int MCallee MAtom MAtom Sym Sym Goes LEnv => MBody
@@ -1168,10 +1211,10 @@ fn :: quota choice Int MCallee MAtom MAtom Sym Sym Goes LEnv => MBody
 fn :: goes with Goes MAtom LEnv => MBody
       goes with k x env =  k ->
         | KRet => Ret x
-        | KJump w => jump to w [x] env
+        | KJump w => jump to w [x]
         | KBind rest => rest x env
         | KLeft rest => rest env
-        | KPass w => jump to w [] env
+        | KPass w => jump to w []
 
 -- The constructor of a type of that name.
 fn :: ctor named LEnv Type String => Maybe Sym
@@ -1179,13 +1222,7 @@ fn :: ctor named LEnv Type String => Maybe Sym
         | TCon (Sym u) _ => ((key map group (cat_variants (le_catalog env)) u) filter (c => decl named env (first of pair c) w)) ->
           | ((c, _):_) => Some (Sym c)
           | [] => Nothing
-        | TFun _ _ => Nothing
-        | TTuple _ => Nothing
-        | TTensor _ _ _ => Nothing
-        | TVar _ => Nothing
-        | TLeftOut => Nothing
-        | TMeta _ => Nothing
-        | TError => Nothing
+        | TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TLeftOut or TMeta _ or TError => Nothing
 
 fn :: decl named LEnv Int String => Bool
       decl named env c w =  (decl at (le_rows env) (Sym c)) ->
@@ -1199,14 +1236,14 @@ fn :: deliver Goes MRhs TExpr LEnv => MBody
         | (KRet, Call cl) and (le_back env) == AsHeld => TailCall cl
         | (KRet, Use a) => Ret a
         | (KRet, _) => Let (node place e) (held as (le_words env) (tx_ty e)) rhs (Ret (Var (node place e)))
-        | (KJump w, Use a) => jump to w [a] env
-        | (KJump w, _) => Let (node place e) (held as (le_words env) (tx_ty e)) rhs (jump to w [Var (node place e)] env)
+        | (KJump w, Use a) => jump to w [a]
+        | (KJump w, _) => Let (node place e) (held as (le_words env) (tx_ty e)) rhs (jump to w [Var (node place e)])
         | (KBind rest, Use a) => rest a env
         | (KBind rest, _) => Let (node place e) (held as (le_words env) (tx_ty e)) rhs (rest (Var (node place e)) env)
         | (KLeft rest, Use _) => rest env
         | (KLeft rest, _) => Let (node place e) (held as (le_words env) (tx_ty e)) rhs (rest env)
-        | (KPass w, Use _) => jump to w [] env
-        | (KPass w, _) => Let (node place e) (held as (le_words env) (tx_ty e)) rhs (jump to w [] env)
+        | (KPass w, Use _) => jump to w []
+        | (KPass w, _) => Let (node place e) (held as (le_words env) (tx_ty e)) rhs (jump to w [])
 
 -- A node's value from its atoms. A function value is given as many arguments as its type has
 -- parameters, so its code takes them all (07, layout): fewer make the function value of the node
@@ -1222,10 +1259,8 @@ fn :: delivered Goes TExpr [MAtom] LEnv => MBody
 fn :: left on Goes => Maybe (LEnv => MBody)
       left on k =  k ->
         | KLeft rest => Some rest
-        | KPass w => Some (ev => jump to w [] ev)
-        | KRet => Nothing
-        | KJump _ => Nothing
-        | KBind _ => Nothing
+        | KPass w => Some (_ => jump to w [])
+        | KRet or KJump _ or KBind _ => Nothing
 
 -- The call of the runtime library that does what node e does and gives nothing, for a row that has
 -- one (`lc_left`).
@@ -1269,7 +1304,7 @@ fn :: value delivered Goes TExpr [MAtom] LEnv => MBody
         | (TEApply f _, (g:args)) => applied in parts k e (tx_ty f) g args 1 env
         | (TECall s is args, _) => (operation of env s (list len xs), row on lanes env s) ->
           | (Some g, _) => operation delivered k e (name for types env (OfSym s) is) g xs env
-          | (Nothing, Some (r, w)) => lanes delivered k e r w args xs env
+          | (Nothing, Some (r, w)) => group delivered k e (r, w) (written items w args) xs env
           | (Nothing, Nothing) => made delivered k (own value env s args e (rhs of env e xs)) e env
         | otherwise => made delivered k (rhs of env e xs) e env
 
@@ -1283,6 +1318,67 @@ fn :: bare MRhs => NodeMade
 
 fn :: made delivered Goes NodeMade TExpr LEnv => MBody
       made delivered k nm e env =  (list reverse (nm_before nm)) fold (inner qtr => statement put qtr inner) (deliver k (nm_rhs nm) e env)
+
+-- A row on groups: on their lanes when the group it gives and those it takes are held as lanes; else on the tensors they are (06, *No size of a
+-- group and no element of it is refused*).
+fn :: group delivered Goes TExpr (Int, LaneRow) [TExpr] [MAtom] LEnv => MBody
+      group delivered k e (r, w) args xs env =
+        m = list len args
+        taken = (with places args) filter (ja => lanes read at r w m (place index ja))
+        held = ([e] :: (taken map (ja => place item ja))) map (x => group lanes env (tx_ty x))
+        | list every held (t => is lanes t) => lanes delivered k e r w args xs env
+        | otherwise => group in memory k e w args xs env
+
+fn :: is lanes MType => Bool
+      is lanes t =  t ->
+        | Lanes _ _ => True
+        | otherwise => False
+
+-- A row on groups past what the registers hold. A group written is the tensor of its items, each cut to the element. A pick is the tensor of
+-- the elements it picks, each read at its position. A group read at another width is a tensor of that element on a copy of its bytes: a
+-- group is a value, held as lanes or not, so a write into the one read back is not seen in the one given. An instruction has its groups at its own lanes, which
+-- are held as lanes.
+fn :: group in memory Goes TExpr LaneRow [TExpr] [MAtom] LEnv => MBody
+      group in memory k e w args xs env =
+        n = tx_id e
+        el = element of type env (tx_ty e)
+        literal = (made => (list reverse made) fold (inner qtr => statement put qtr inner) (deliver k (TensorMade el (MadeLiteral [list len made]) (made map (qtr => step atom qtr))) e env))
+        (w, zipped args xs) ->
+          | (RowGiven, _) => literal ((with places xs) map (jx => (OfStep n (place index jx), WordInt, AtWidth el (place item jx))))
+          | (RowPicked, _) =>
+            groups = (zipped args xs) filter (ax => is tensor type (tx_ty (first of pair ax)))
+            literal ((with places (picked at args)) map (jp => (OfStep n (place index jp), WordInt, element picked env groups (place item jp))))
+          | (RowWidth, ((a, x):[])) =>
+            given = element of type env (tx_ty a)
+            read = OfStep n 0
+            copied = transposed read given (tx_ty a) [0] [0] x
+            before = (nm_before copied) :: [(read, held as (le_words env) (tx_ty a), nm_rhs copied)]
+            shaped = MadeShaped given (group count (tx_ty e))
+            made delivered k (NodeMade before (TensorMade el shaped [Var read])) e env
+          | (RowWidth, _) or (RowInstruction, _) => deliver k (Unlowered "a row on groups with groups that are not held as lanes") e env
+
+-- The value of a statement put before others.
+fn :: step atom (MPlace, MType, MRhs) => MAtom
+      step atom (q, _, _) =  Var q
+
+-- The size of the one axis of a group, by its type.
+fn :: group count Type => [Maybe Int]
+      group count t =  (dims of type t) map (d => declared size d)
+
+-- The positions a pick writes, its last operand.
+fn :: picked at [TExpr] => [Int]
+      picked at args =  (list reverse args) ->
+        | (ps:_) => literal numbers ps
+        | [] => []
+
+-- The element at position p of the groups a pick picks from, their elements one group after the other. Stage 5 refused a position outside them.
+fn :: element picked LEnv [(TExpr, MAtom)] Int => MRhs
+      element picked env groups p =  groups ->
+        | ((a, x):rest) => (written sizes (tx_ty a)) ->
+          | Some (z:[]) and p < z => TensorRead (element of type env (tx_ty a)) x (MAxes (Some 1) [AtIndex (Num p) (Some z)])
+          | Some (z:[]) => element picked env rest (p - z)
+          | otherwise => Unlowered "a pick from a group of a size the build does not know"
+        | [] => Unlowered "a pick at a position its groups do not have"
 
 -- A row on lanes (ASSUMPTIONS A186): each group it takes read as its lanes at a step of the node,
 -- the row one operation on them, and the value of the node the tensor made of the lanes it gives;
@@ -1303,7 +1399,7 @@ fn :: group read LEnv Int (Int, (TExpr, MAtom)) => MPlace MType MRhs
       group read env n (j, (a, x)) =  (OfStep n (j + 1), group lanes env (tx_ty a), lanes whole x)
 
 -- Whether operand j of the m a row on lanes takes is a group: each of a pick but its list of
--- positions, the one of a conversion, none of a group written with its numbers, those an
+-- positions, the one of a conversion, none of a group written with its items, those an
 -- instruction reads as groups (the others are its immediates).
 fn :: lanes read at Int LaneRow Int Int => Bool
       lanes read at _ RowPicked m j =  j < m - 1
@@ -1311,29 +1407,37 @@ fn :: lanes read at Int LaneRow Int Int => Bool
       lanes read at _ RowGiven _ _ =  False
       lanes read at r RowInstruction _ j =  row operand grouped r j
 
--- The atoms operand j gives the operation: a group its lanes; an immediate itself; the numbers of a
--- group written with its numbers, each cut to the kind of its lanes (FR-COMP-034 point 12); the list
+-- The atoms operand j gives the operation: a group its lanes; an immediate itself; an item of a group
+-- written, cut to the kind of its lanes (FR-COMP-034 point 12), a number here and any other atom by the operation (`LanesGiven`); the list
 -- of a pick none, its positions are in the operation.
 fn :: lane atoms Int Int LaneRow MElem Int (Int, (TExpr, MAtom)) => [MAtom]
       lane atoms n r w el m (j, (a, x)) =
         | lanes read at r w m j => [Var (OfStep n (j + 1))]
         | otherwise => (w) ->
           | RowInstruction => [x]
-          | RowGiven => (literal numbers a) map (v => Num (word cut el v))
-          | RowPicked => []
-          | RowWidth => []
+          | RowGiven => [item cut el x]
+          | RowPicked or RowWidth => []
+
+fn :: item cut MElem MAtom => MAtom
+      item cut el x =  x ->
+        | Num v => Num (word cut el v)
+        | Var _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => x
 
 -- The operation of a row on lanes; a pick holds the positions its last operand writes.
 fn :: lanes op of LaneRow Int [TExpr] => LaneOp
-      lanes op of RowPicked _ args =  (list reverse args) ->
-        | (ps:_) => LanesPicked (literal numbers ps)
-        | [] => LanesPicked []
+      lanes op of RowPicked _ args =  LanesPicked (picked at args)
       lanes op of RowWidth _ _ =  LanesAs
       lanes op of RowGiven _ _ =  LanesGiven
       lanes op of RowInstruction r _ =  LanesCpu r
 
+-- The items of a group written, which are the operands of the call that makes it; of any other row its operands.
+fn :: written items LaneRow [TExpr] => [TExpr]
+      written items w args =  (w, args) ->
+        | (RowGiven, ((TExpr _ _ _ (TEList xs)):[])) => xs
+        | (RowGiven, _) or (RowPicked, _) or (RowWidth, _) or (RowInstruction, _) => args
+
 -- The numbers a list written in the source holds (stage 5 refused any other list where these are
--- read: the positions of a pick, the numbers of a group).
+-- read: the positions of a pick).
 fn :: literal numbers TExpr => [Int]
       literal numbers x =  (tx_is x) ->
         | TEList ys => ys fold (acc y => acc :: (int literal y)) []
@@ -1348,9 +1452,7 @@ fn :: int literal TExpr => [Int]
 fn :: word cut MElem Int => Int
       word cut el v =  el ->
         | ElemWord b _ and b < 8 => v and ((1 shl (8 * b)) - 1)
-        | ElemWord _ _ => v
-        | ElemReal => v
-        | ElemCounted _ => v
+        | ElemWord _ _ or ElemReal or ElemCounted _ => v
 
 -- The lanes a group of type t is held as: as many as its elements, of the kind of its elements
 -- (stage 5 refused a group whose size the build does not know; the verifier of M says one met here).
@@ -1387,8 +1489,7 @@ fn :: table row stored TExpr MType Dim MAtom MAtom MAtom => NodeMade
 
 fn :: one index then kept [TAxis] => Bool
       one index then kept axes =  axes ->
-        | ((TAxisAt _):(TAxisKept _ Nothing):[]) => True
-        | ((TAxisNamed _ _):(TAxisKept _ Nothing):[]) => True
+        | ((TAxisAt _):(TAxisKept _ Nothing):[]) or ((TAxisNamed _ _):(TAxisKept _ Nothing):[]) => True
         | otherwise => False
 
 fn :: table row read TExpr MType MElem Dim MAtom MAtom => NodeMade
@@ -1444,13 +1545,7 @@ fn :: type place WordsHeld Type => PlaceKind
 fn :: fun parts Type => [Type] Type
       fun parts t =  t ->
         | TFun ps r => (ps, r)
-        | TCon _ _ => ([], t)
-        | TTuple _ => ([], t)
-        | TTensor _ _ _ => ([], t)
-        | TVar _ => ([], t)
-        | TLeftOut => ([], t)
-        | TMeta _ => ([], t)
-        | TError => ([], t)
+        | TCon _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TLeftOut or TMeta _ or TError => ([], t)
 
 -- The function value a node that gives a function fewer arguments than its type has makes: its
 -- parameters are the function, the arguments given and the ones it waits for, at the steps of the
@@ -1467,35 +1562,9 @@ fn :: partial unit WordsHeld TFn TExpr => [MFn]
             body = TailCall (newly called (Through (Var (OfStep n 0)) (sig asked ws (given :: rest) r)) args)
             [MFn (LambdaIn (tfn_sym f) n) params (held as ws r) body False [] Nothing]
           | Nothing => []
-        | TELit _ => []
-        | TELocal _ => []
-        | TERef _ _ => []
-        | TECall _ _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
+        | TELit _ or TELocal _ or TERef _ _ or TECall _ _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ or TEMatch _ _ => []
+        | TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ or TEWrite _ _ _ or TETensor _ _ => []
+        | TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ or TEDrop _ or TEEach _ _ or TEIndexed _ _ => []
         | TEError _ => []
 
 -- The function value the step of an agent makes where its parameters or its result are not what the
@@ -1507,41 +1576,15 @@ fn :: pack unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld FnTold T
       pack unit r sd cat records ws told f e =  (tx_is e) ->
         | TEPack lead twice x => (fun parts (tx_ty x)) ->
           | (ps, res) and list len ps > lead =>
-            env = LEnv r sd cat records ws told f (PackedIn (tfn_sym f) (tx_id e)) MapEmpty MapEmpty AtTop AsHeld
+            env = LEnv r sd cat records ws told f (PackedIn (tfn_sym f) (tx_id e)) MapEmpty MapEmpty MapEmpty MapEmpty AtTop AsHeld
             n = tx_id e
             ins = [(OfStep n 0, Counted)] :: ((with places (message params lead ps)) map (jt => step param ws n 0 jt))
             body = message opened env n lead ps (xs => step called ws n twice ps res xs)
             [MFn (PackedIn (tfn_sym f) n) ins (held as ws (result twice twice res)) body False [] Nothing]
           | otherwise => []
-        | TELit _ => []
-        | TELocal _ => []
-        | TERef _ _ => []
-        | TECall _ _ _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
+        | TELit _ or TELocal _ or TERef _ _ or TECall _ _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ => []
+        | TEMatch _ _ or TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ or TEWrite _ _ _ => []
+        | TETensor _ _ or TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEInject _ _ or TESized _ or TESpread _ or TEDrop _ or TEEach _ _ or TEIndexed _ _ => []
         | TEError _ => []
 
 -- The operands of the step: its first `lead` parameters, then the message, opened into the rest of
@@ -1580,42 +1623,15 @@ fn :: held whole MType => Bool
 -- it or gives it fewer operands than it takes.
 fn :: reference unit Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld FnTold TFn TExpr => [MFn]
       reference unit r sd cat records ws told f e =
-        env = LEnv r sd cat records ws told f (LambdaIn (tfn_sym f) (tx_id e)) MapEmpty MapEmpty AtTop AsHeld
+        env = LEnv r sd cat records ws told f (LambdaIn (tfn_sym f) (tx_id e)) MapEmpty MapEmpty MapEmpty MapEmpty AtTop AsHeld
         (tx_is e) ->
           | TERef s is and not (value of own env s []) => [named unit env e s is []]
           | TECall s is xs and gives fewer env s (list len (given types xs)) and not (value of own env s (given types xs)) =>
             [named unit env e s is (given types xs)]
-          | TELit _ => []
-          | TELocal _ => []
-          | TERef _ _ => []
-          | TECall _ _ _ => []
-          | TEApply _ _ => []
-          | TELambda _ _ => []
-          | TELet _ _ _ => []
-          | TELetMut _ _ _ => []
-          | TESet _ _ => []
-          | TEThen _ _ => []
-          | TEMatch _ _ => []
-          | TEPar _ _ => []
-          | TETuple _ => []
-          | TEList _ => []
-          | TEUpdate _ _ => []
-          | TEFieldOf _ _ => []
-          | TEFieldSet _ _ _ => []
-          | TERead _ _ _ => []
-          | TEWrite _ _ _ => []
-          | TETensor _ _ => []
-          | TEDiscard _ => []
-          | TEScope _ _ _ => []
-          | TEWidth _ => []
-          | TEInject _ _ => []
-          | TESized _ => []
-          | TESpread _ => []
-          | TEPack _ _ _ => []
-          | TEDrop _ => []
-          | TEEach _ _ => []
-          | TEIndexed _ _ => []
-          | TEError _ => []
+          | TELit _ or TELocal _ or TERef _ _ or TECall _ _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ => []
+          | TEMatch _ _ or TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ or TEWrite _ _ _ => []
+          | TETensor _ _ or TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ or TEDrop _ or TEEach _ _ => []
+          | TEIndexed _ _ or TEError _ => []
 
 -- The function value of a name at node e, given first the values of the types `given`: it takes
 -- those and the parameters of the type of the node, and calls the name on all of them as a call of
@@ -1673,40 +1689,30 @@ fn :: conversion depth TExpr => Int
         | TESpread x => 1 + (conversion depth x)
         | TEPack _ _ x => 1 + (conversion depth x)
         | TEDrop x => 1 + (conversion depth x)
-        | TELit _ => 0
-        | TELocal _ => 0
-        | TERef _ _ => 0
-        | TECall _ _ _ => 0
-        | TEApply _ _ => 0
-        | TELambda _ _ => 0
-        | TELet _ _ _ => 0
-        | TELetMut _ _ _ => 0
-        | TESet _ _ => 0
-        | TEThen _ _ => 0
-        | TEMatch _ _ => 0
-        | TEPar _ _ => 0
-        | TETuple _ => 0
-        | TEList _ => 0
-        | TEUpdate _ _ => 0
-        | TEFieldOf _ _ => 0
-        | TEFieldSet _ _ _ => 0
-        | TERead _ _ _ => 0
-        | TEWrite _ _ _ => 0
-        | TETensor _ _ => 0
-        | TEDiscard _ => 0
-        | TEScope _ _ _ => 0
-        | TEWidth _ => 0
-        | TEEach _ _ => 0
-        | TEIndexed _ _ => 0
-        | TEError _ => 0
+        | TELit _ or TELocal _ or TERef _ _ or TECall _ _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ => 0
+        | TEMatch _ _ or TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ or TEWrite _ _ _ => 0
+        | TETensor _ _ or TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEEach _ _ or TEIndexed _ _ or TEError _ => 0
 
--- What a local is read as: the atom held for it, or, when none is, the place that is its own.
+-- What a local is read as: what its cell was last known to hold (`names read`), the atom held for it, or, when there is none, the place that is its own.
 fn :: held atom LEnv Local => MAtom
-      held atom env (Local l) =  (key map find (le_held env) l) ->
-        | Some a => a
-        | Nothing => Var (InLocal l)
+      held atom env (Local l) =  (key map find (le_seen env) l, key map find (le_held env) l) ->
+        | (Some a, _) or (Nothing, Some a) => a
+        | (Nothing, Nothing) => Var (InLocal l)
 
 -- ── What a node is ──
+-- A value bound by p before the rest. One bound to a name that is then the whole rest is the value of the node, and goes where the node
+-- goes: `f x -> r`, then `r`, is `f x` (06, a tail position is known by the continuation).
+fn :: node bound LEnv TPat TExpr TExpr => NodeForm
+      node bound env p v rest =
+        | (names whole p rest) and (list len (lines placed env (tx_id rest))) == 0 => NodeNamed v
+        | otherwise => NodeBind p v rest
+
+-- Whether a pattern is a name and an expression is that name alone.
+fn :: names whole TPat TExpr => Bool
+      names whole p e =  (tp_is p, tx_is e) ->
+        | (TPBind l, TELocal m) => l == m
+        | otherwise => False
+
 fn :: node class LEnv TExpr => NodeForm
       node class env e =  (tx_is e) ->
         | TELit l => NodeAtom (literal atom l)
@@ -1715,8 +1721,9 @@ fn :: node class LEnv TExpr => NodeForm
         | TECall s _ args => call class env e s args
         | TEApply f args => NodeValue ([f] :: args)
         | TELambda _ _ => NodeValue []
-        | TELet p v rest => NodeBind p v rest
-        | TELetMut l v rest => NodeBind (TPat (tx_at e) (tx_ty v) (TPBind l)) v rest
+        | TELet p v rest => node bound env p v rest
+        | TELetMut l v rest and has cell env l => NodeOpen l v rest
+        | TELetMut l v rest => node bound env (TPat (tx_at e) (tx_ty v) (TPBind l)) v rest
         | TESet l v => NodeAssign l v (TExpr (tx_at e) (tx_id e) (tx_ty e) (TETuple []))
         | TEThen a b => then class a b
         | TEMatch es arms => NodeChoice es arms
@@ -1731,7 +1738,7 @@ fn :: node class LEnv TExpr => NodeForm
         | TESized x => NodeValue [x]
         | TESpread x => NodeValue [x]
         | TEPack _ _ x => NodeValue [x]
-        | TEPar _ result => NodePar result
+        | TEPar binds result => NodePar binds result
         | TEFieldSet x _ v => NodeValue [x, v]
         | TERead _ axes _ and goes diagonal axes => NodeValue (loop leaves e)
         | TERead x axes _ => NodeValue ([x] :: (axes parts axes))
@@ -1767,36 +1774,10 @@ fn :: axis parts TAxis => [TExpr]
 fn :: then class TExpr TExpr => NodeForm
       then class a b =  (tx_is a) ->
         | TESet l v => NodeAssign l v b
-        | TELit _ => NodeSeq a b
-        | TELocal _ => NodeSeq a b
-        | TERef _ _ => NodeSeq a b
-        | TECall _ _ _ => NodeSeq a b
-        | TEApply _ _ => NodeSeq a b
-        | TELambda _ _ => NodeSeq a b
-        | TELet _ _ _ => NodeSeq a b
-        | TELetMut _ _ _ => NodeSeq a b
-        | TEThen _ _ => NodeSeq a b
-        | TEMatch _ _ => NodeSeq a b
-        | TEPar _ _ => NodeSeq a b
-        | TETuple _ => NodeSeq a b
-        | TEList _ => NodeSeq a b
-        | TEUpdate _ _ => NodeSeq a b
-        | TEFieldOf _ _ => NodeSeq a b
-        | TEFieldSet _ _ _ => NodeSeq a b
-        | TERead _ _ _ => NodeSeq a b
-        | TEWrite _ _ _ => NodeSeq a b
-        | TETensor _ _ => NodeSeq a b
-        | TEDiscard _ => NodeSeq a b
-        | TEScope _ _ _ => NodeSeq a b
-        | TEWidth _ => NodeSeq a b
-        | TEEach _ _ => NodeSeq a b
-        | TEIndexed _ _ => NodeSeq a b
-        | TEInject _ _ => NodeSeq a b
-        | TESized _ => NodeSeq a b
-        | TESpread _ => NodeSeq a b
-        | TEPack _ _ _ => NodeSeq a b
-        | TEDrop _ => NodeSeq a b
-        | TEError _ => NodeSeq a b
+        | TELit _ or TELocal _ or TERef _ _ or TECall _ _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TEThen _ _ => NodeSeq a b
+        | TEMatch _ _ or TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ or TEWrite _ _ _ => NodeSeq a b
+        | TETensor _ _ or TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEEach _ _ or TEIndexed _ _ or TEInject _ _ or TESized _ or TESpread _ => NodeSeq a b
+        | TEPack _ _ _ or TEDrop _ or TEError _ => NodeSeq a b
 
 fn :: literal atom Literal => MAtom
       literal atom (LitInt n) =  Num n
@@ -1837,12 +1818,7 @@ fn :: rhs of LEnv TExpr [MAtom] => NodeMade
         | TESpread _ => (atoms) ->
           | (a:_) => bare (Use a)
           | [] => bare (Unlowered "a spread is lowered with no value")
-        | TELit _ => bare (Unlowered "a node that is no value is lowered as one")
-        | TELocal _ => bare (Unlowered "a node that is no value is lowered as one")
-        | TELet _ _ _ => bare (Unlowered "a node that is no value is lowered as one")
-        | TELetMut _ _ _ => bare (Unlowered "a node that is no value is lowered as one")
-        | TESet _ _ => bare (Unlowered "a node that is no value is lowered as one")
-        | TEThen _ _ => bare (Unlowered "a node that is no value is lowered as one")
+        | TELit _ or TELocal _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ => bare (Unlowered "a node that is no value is lowered as one")
         | TEMatch _ _ => bare (Unlowered "a node that is no value is lowered as one")
         | TEFieldSet r fd _ => (atoms) ->
           | (x:v:_) => (field place env (tx_ty r) fd) ->
@@ -1854,13 +1830,13 @@ fn :: rhs of LEnv TExpr [MAtom] => NodeMade
           | Nothing => bare (Unlowered "a letter stands at two axes of a read that keeps an axis with no letter")
         | TERead x axes _ => (atoms, row read env e x axes atoms) ->
           | (_, Some nm) => nm
-          | ((t:is), Nothing) => bare (TensorRead (element of type env (tx_ty x)) MayChange t (axes told x (axes in m axes is)))
+          | ((t:is), Nothing) => bare (part read env x t (axes in m axes is))
           | ([], Nothing) => bare (Unlowered "a tensor is read of no tensor")
         | TEWrite x axes v => (atoms, list reverse atoms, group row write env e x axes v atoms) ->
           | (_, _, Some nm) => nm
-          | ((t:rest), (a:_), Nothing) => bare (TensorWrite (element of type env (tx_ty x)) t (axes told x (axes in m axes rest)) a)
+          | ((t:rest), (a:_), Nothing) => bare (part stored env x t (axes in m axes rest) a)
           | otherwise => bare (Unlowered "a tensor is written with {list len atoms} atoms")
-        | TETensor _ _ and fills copies env e => bare (Call (newly called (Entry (own number FilledCopies)) atoms))
+        | TETensor _ _ and fills copies env e => bare (TensorMade (element of type env (tx_ty e)) MadeCopies atoms)
         | TETensor _ _ and zeros held env e != Nothing => bare (TensorMade (element of type env (tx_ty e)) MadeFilled atoms)
         | TETensor form _ => bare (TensorMade (element of type env (tx_ty e)) (made of form form) atoms)
         | TEWidth _ => (atoms) ->
@@ -1868,11 +1844,7 @@ fn :: rhs of LEnv TExpr [MAtom] => NodeMade
           | [] => bare (Unlowered "a width is lowered of no value")
         | TEEach ls x => each loop env e ls x atoms
         | TEIndexed ls x => indexed rhs env e ls x atoms
-        | TEDiscard _ => bare (Unlowered "a node that is no value is lowered as one")
-        | TEDrop _ => bare (Unlowered "a node that is no value is lowered as one")
-        | TEPar _ _ => bare (Unlowered "a node that is no value is lowered as one")
-        | TEScope _ _ _ => bare (Unlowered "a node that is no value is lowered as one")
-        | TEError _ => bare (Unlowered "a node that is no value is lowered as one")
+        | TEDiscard _ or TEDrop _ or TEPar _ _ or TEScope _ _ _ or TEError _ => bare (Unlowered "a node that is no value is lowered as one")
 
 -- ── Loops over elements (06, loops; FR-COMP-031) ──
 -- An element-wise expression is one loop: its body is its steps, read from its leaves up, and its
@@ -1906,35 +1878,10 @@ fn :: loop form TExpr => LoopForm
         | TECall s _ args and is tensor type (tx_ty e) => FormOp s args
         | TEWidth x and is tensor type (tx_ty e) => FormCut x
         | TEWrite t axes v => FormWrite t axes v
-        | TECall _ _ _ => FormLeaf
-        | TEWidth _ => FormLeaf
-        | TELit _ => FormLeaf
-        | TELocal _ => FormLeaf
-        | TERef _ _ => FormLeaf
-        | TEApply _ _ => FormLeaf
-        | TELambda _ _ => FormLeaf
-        | TELet _ _ _ => FormLeaf
-        | TELetMut _ _ _ => FormLeaf
-        | TESet _ _ => FormLeaf
-        | TEThen _ _ => FormLeaf
-        | TEMatch _ _ => FormLeaf
-        | TEPar _ _ => FormLeaf
-        | TETuple _ => FormLeaf
-        | TEList _ => FormLeaf
-        | TEUpdate _ _ => FormLeaf
-        | TEFieldOf _ _ => FormLeaf
-        | TEFieldSet _ _ _ => FormLeaf
-        | TETensor _ _ => FormLeaf
-        | TEDiscard _ => FormLeaf
-        | TEScope _ _ _ => FormLeaf
-        | TEEach _ _ => FormLeaf
-        | TEIndexed _ _ => FormLeaf
-        | TEInject _ _ => FormLeaf
-        | TESized _ => FormLeaf
-        | TESpread _ => FormLeaf
-        | TEPack _ _ _ => FormLeaf
-        | TEDrop _ => FormLeaf
-        | TEError _ => FormLeaf
+        | TECall _ _ _ or TEWidth _ or TELit _ or TELocal _ or TERef _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ => FormLeaf
+        | TESet _ _ or TEThen _ _ or TEMatch _ _ or TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ => FormLeaf
+        | TETensor _ _ or TEDiscard _ or TEScope _ _ _ or TEEach _ _ or TEIndexed _ _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ => FormLeaf
+        | TEDrop _ or TEError _ => FormLeaf
 
 -- The nodes lowered before the loop, in the order it takes their atoms.
 fn :: loop leaves TExpr => [TExpr]
@@ -1942,14 +1889,14 @@ fn :: loop leaves TExpr => [TExpr]
 
 -- The axes of a read at letters: some axis at a letter, each at a letter, a letter over a range, or
 -- an index that is a leaf, written alone or with its letter (`k=e`); and, when one is not at a single letter, as many as the type of the tensor
--- writes axes (the place is then on each, 06 loops). Else none, and the read is no read at letters.
+-- writes axes (the place is then on each, 06 loops), or as the tensor is checked to have where its type writes none (`read checked`). Else none, and the
+-- read is no read at letters.
 fn :: read axes Type [TAxis] => Maybe [ReadAxis]
       read axes t axes =
         ras = flat ((axes map (x => axis read x)) map (y => maybe list y))
         nl = list len (ras filter (ra => single letter ra))
-        (list len ras == list len axes, list any ras (ra => lettered axis ra), nl == list len axes, rank written t == Some (list len axes)) ->
-          | (True, True, True, _) => Some ras
-          | (True, True, False, True) => Some ras
+        (list len ras == list len axes, list any ras (ra => lettered axis ra), nl == list len axes, list every (maybe list (rank written t)) (k => k == list len axes)) ->
+          | (True, True, True, _) or (True, True, False, True) => Some ras
           | otherwise => Nothing
 
 -- How an axis is read where a letter or one index says it; nothing for any other.
@@ -1981,8 +1928,7 @@ fn :: single letter ReadAxis => Bool
 
 fn :: lettered axis ReadAxis => Bool
       lettered axis ra =  ra ->
-        | ReadLetter _ => True
-        | ReadRange _ _ _ => True
+        | ReadLetter _ or ReadRange _ _ _ => True
         | ReadOne _ => False
 
 -- The number of axes a type of a tensor writes, when it writes them.
@@ -1998,8 +1944,7 @@ fn :: leaf in loop TExpr => [TExpr]
         | FormGather t _ => [t]
         | FormWrite t _ _ => [t]
         | FormLeaf => [e]
-        | FormOp _ _ => []
-        | FormCut _ => []
+        | FormOp _ _ or FormCut _ => []
 
 -- The nodes of a loop under a node: the index of a gather, the operands of an operation, what a
 -- width cuts, the places and the value of a write.
@@ -2025,14 +1970,15 @@ fn :: call parts LEnv Sym [TExpr] => [TExpr]
         | Some (_, x) => (each opened x) ->
           | Some (_, body) => loop leaves body
           | Nothing => [x]
-        | Nothing => call operands (le_rows env) s args
+        | Nothing => (row on lanes env s) ->
+          | Some (_, w) => written items w args
+          | Nothing => call operands (le_rows env) s args
 
 -- A call of a fold of the registry on an element-wise expression, or on a whole tensor of numbers.
 fn :: loop fold LEnv Sym [TExpr] => Maybe (ReduceOp, TExpr)
       loop fold env s xs =  (reduce of (le_rows env) s, xs) ->
         | (Some op, (x:[])) and loops over env x => Some (op, x)
-        | (Some _, _) => Nothing
-        | (Nothing, _) => Nothing
+        | (Some _, _) or (Nothing, _) => Nothing
 
 fn :: loops over LEnv TExpr => Bool
       loops over env x =  (each opened x) ->
@@ -2064,10 +2010,7 @@ fn :: bound asked Type MAtom LoopMade => MAtom LoopMade
 fn :: each loop LEnv TExpr [Int] TExpr [MAtom] => NodeMade
       each loop env e ls body atoms =  (loop form body) ->
         | FormWrite t axes v => write loop env e ls t axes v atoms
-        | FormRead _ _ => made loop env e ls body atoms
-        | FormGather _ _ => made loop env e ls body atoms
-        | FormOp _ _ => made loop env e ls body atoms
-        | FormCut _ => made loop env e ls body atoms
+        | FormRead _ _ or FormGather _ _ or FormOp _ _ or FormCut _ => made loop env e ls body atoms
         | FormLeaf => bare (Unlowered "an element-wise expression holds no operation")
 
 fn :: made loop LEnv TExpr [Int] TExpr [MAtom] => NodeMade
@@ -2101,8 +2044,14 @@ fn :: fold loop LEnv TExpr ReduceOp TExpr [MAtom] => NodeMade
           | (asks, n) =>
             el = element of type env (tx_ty x)
             summed = LoopOut (MOut Number (AtAxes []) (Some op)) (accumulated el) (ArgStep 0)
-            NodeMade asks (Loop (MLoop [n] [] [StepRead t el AtElement] [summed]))
+            NodeMade asks (Loop (MLoop [n] [] [StepRead t el (row place (tx_ty x)) ReadLent] [summed]))
         | (Nothing, []) => bare (Unlowered "a fold is lowered of no tensor")
+
+-- Where a tensor of type t is read by a loop over the count of its elements: along its one axis, when its type says it has one; else as one row of them.
+fn :: row place Type => LoopPlace
+      row place t =  (rank written t) ->
+        | Some 1 => AtAxes (axes from zero 1)
+        | otherwise => AtElement
 
 fn :: accumulated MElem => MElem
       accumulated el =  el ->
@@ -2201,16 +2150,18 @@ fn :: alone kept (Maybe [Int]) ReadAt => Maybe [Int]
 -- when its type writes as many axes as its letters and each axis holds by the build (its type writes
 -- the number of its letter in the space, or the space took the size of its letter from this axis of
 -- this tensor); else the tensor has as many axes as its letters, each of the size of its letter in
--- the space. A read with a range or an index, whose type writes its axes: each axis at a single letter
+-- the space. A read with a range or an index: that the tensor has as many axes as the read, when its type does not write them; and each axis at a single letter
 -- that does not hold by the build of the size of its letter, each range of the size of its letter
 -- from its start inside its axis, each index inside its axis.
 fn :: read checked MPlace [Int] [MAtom] [Maybe (MAtom, ShapeAsk)] Int Int (Int, (MAtom, [ReadAt], Type)) => [(MPlace, MType, MRhs)]
       read checked q ls zs from n r (j, (a, ats, t)) =  (letters alone ats, t) ->
         | (Some rs, TTensor _ _ (Ranked ds)) and (list len ds) == (list len rs) and list every (with places rs) (kr => axis given a ds zs from ls kr) => []
         | (Some rs, _) => [(MadeAt ShapeOf q (n + j), WordUnit, letters checked (all given (rs map (r => letter extent ls zs r))) a)]
-        | (Nothing, TTensor _ _ sh) => (with places ats) fold (acc kx => acc :: (axis checked q ls zs from (n + j) r a (shape dims sh) kx)) []
+        | (Nothing, TTensor _ _ sh) =>
+          ranked = [(MadeAt ShapeOf q (n + j), WordUnit, Shape (SizesAre (ats map (_ => Nothing))) a)] filter (_ => rank written t == Nothing)
+          ranked :: ((with places ats) fold (acc kx => acc :: (axis checked q ls zs from (n + j) r a (shape dims sh) kx)) [])
         | (Nothing, _) =>
-          why = "a read with a range or an index of an element-wise expression has no axes its type writes"
+          why = "a read with a range or an index of an element-wise expression is of no tensor"
           [(MadeAt ShapeOf q (n + j), WordUnit, Unlowered why)]
 
 -- The check that tensor a has the sizes of the letters it is read at; a letter the space has not is a
@@ -2267,7 +2218,7 @@ fn :: read made LEnv [Int] TExpr [ReadAxis] LoopMade => LoopArg LoopMade
       read made env ls t ras lm =  (atom taken lm) ->
         | (a, la) => (ras fold (acc ra => axis taken env ls acc ra) ([], la)) ->
           | (ats, lr) => (all given (ats map (x => read place ls x))) ->
-            | Some ps => step pushed (StepRead a (element of type env (tx_ty t)) (AtAxes ps)) (reads noted a ats (tx_ty t) lr)
+            | Some ps => step pushed (StepRead a (element of type env (tx_ty t)) (AtAxes ps) ReadLent) (reads noted a ats (tx_ty t) lr)
             | Nothing => (ArgAtom a, loop fault lr letter lost)
 
 -- An axis of a read with the atoms of its leaves, which are one value for every element.
@@ -2300,7 +2251,7 @@ fn :: gather made LEnv [Int] TExpr TExpr LoopMade => LoopArg LoopMade
       gather made env ls t i lm =  (atom taken lm) ->
         | (a, la) => (loop made env ls i la) ->
           | (at, li) => (bound asked (tx_ty t) a li) ->
-            | (c, lc) => step pushed (StepRead a (element of type env (tx_ty t)) (AtValue at c)) lc
+            | (c, lc) => step pushed (StepRead a (element of type env (tx_ty t)) (AtValue at c) ReadLent) lc
 
 -- A row at the kind of its operands that go over the elements (all have one, point 13).
 fn :: op made LEnv [Int] TExpr Sym [TExpr] LoopMade => LoopArg LoopMade
@@ -2367,13 +2318,7 @@ fn :: region of Mapping TExpr => Maybe MapOver
       region of mp c =  (tx_is c, tx_ty c) ->
         | (TERead x axes _, _) and not (goes diagonal axes) => Some (MapOver mp c x axes)
         | (_, TTensor _ _ _) => Some (MapOver mp c c [])
-        | (_, TCon _ _) => Nothing
-        | (_, TFun _ _) => Nothing
-        | (_, TTuple _) => Nothing
-        | (_, TVar _) => Nothing
-        | (_, TLeftOut) => Nothing
-        | (_, TMeta _) => Nothing
-        | (_, TError) => Nothing
+        | (_, TCon _ _) or (_, TFun _ _) or (_, TTuple _) or (_, TVar _) or (_, TLeftOut) or (_, TMeta _) or (_, TError) => Nothing
 
 -- The first values of a map of a tensor and the atoms of its axes: a fold takes the atom of its
 -- first value, lowered after the tensor; none when it has none.
@@ -2381,8 +2326,7 @@ fn :: firsts taken Mapping [MAtom] => Maybe ([MAtom], [MAtom])
       firsts taken mp atoms =  (mapping_gives mp, atoms) ->
         | (FoldedFrom _, (a:rest)) => Some ([a], rest)
         | (FoldedFrom _, []) => Nothing
-        | (IntoNew, _) => Some ([], atoms)
-        | (WhereRead, _) => Some ([], atoms)
+        | (IntoNew, _) or (WhereRead, _) => Some ([], atoms)
 
 -- ── Maps of tensors (16 R16) ──
 -- A map of a tensor is a call of a walk of the library over a region of the tensor, made here and
@@ -2390,11 +2334,11 @@ fn :: firsts taken Mapping [MAtom] => Maybe ([MAtom], [MAtom])
 -- after place, or the places as parallel pieces (16 R15). A new tensor of the results is made of the
 -- axes the region goes along and then the sizes the type of a result writes (`MadeAlong`), and a region of every axis of
 -- it is given to the walk, which writes each result at its place. The results of a function that gives a tensor whose
--- sizes its type does not write are known one by one, and are stacked when all are there; a map that writes where
+-- sizes its type does not write are known one by one, and are stacked when all are there, or have the sizes the type does write when there is none (`axes written`); a map that writes where
 -- its values lie, or gives its function each value, gives the tensor; a fold, in order, gives its
 -- value. A function that takes a tensor is given at each place the tensor of the axes the region
 -- does not go along (`of parts`). The statements of node n: the region at step 1, the driver at 2,
--- the new tensor at 3 and its region at 4, the count and the check of axis j places of their own (`AxisCount`, `AxisWithin`).
+-- the new tensor, or the sizes written, at 3 and its region at 4, the count and the check of axis j places of their own (`AxisCount`, `AxisWithin`).
 fn :: tensor mapped LEnv TExpr Mapping TExpr TExpr [MAxis] MAtom MAtom [MAtom] => NodeMade
       tensor mapped env e mp f x axes g t firsts =
         n = tx_id e
@@ -2418,7 +2362,9 @@ fn :: tensor mapped LEnv TExpr Mapping TExpr TExpr [MAxis] MAtom MAtom [MAtom] =
             filled = RegionMade rel (rl_ways to) whole (Var (OfStep n 3)) (rl_parts to)
             fresh = [(OfStep n 3, TensorOf rel, TensorMade rel (MadeAlong ns) [r])] :: (rl_lets to) :: [(OfStep n 4, RegionOf rel, filled)]
             driven env n (made :: fresh) tys (new use ns) parts [r, g, Var (OfStep n 4)] (mapping_par mp)
-          | (IntoNew, _) => driven env n made tys IntoStacked parts [r, g] (mapping_par mp)
+          | (IntoNew, _) =>
+            sizes = (OfStep n 3, list held (le_words env), MakeList ((axes written (tx_ty f)) map (z => Num z)))
+            driven env n (made :: [sizes]) tys IntoStacked parts [r, g, Var (OfStep n 3)] (mapping_par mp)
 
 -- The call of a walk with its driver, a function value at step 2 of node n: the walk of the places
 -- one after the other, or the parallel pieces.
@@ -2520,7 +2466,7 @@ fn :: rows or part MPlace MElem [Dim] MAtom RegionLaid Int => RegionLaid
         | ElemWord _ _ or ElemReal or ElemCounted _ => RegionLaid ((rl_ways rl) :: [GivenWhole]) ((rl_parts rl) :: [Num 0, Num z]) (rl_lets rl)
 
 -- Where the rows of a region lie, axis by axis from the last one gone along or fixed: the first row; how many rows the region goes
--- along of the axes read so far and how many the tensor has of them; the jumps, the last axis first; and the statements that
+-- along of the axes read so far and how many the tensor has of them; the jumps, the first axis first; and the statements that
 -- work them out, before the walk. An axis whose places do not follow one another in the tensor (a part of it, or one index), with
 -- another gone along before it, makes a jump: each time the region has gone along what it has of this axis, it passes the rows it has not.
 type RowsLaid = rw_first: MAtom, rw_along: MAtom, rw_all: MAtom, rw_jumps: [MAtom], rw_lets: [(MPlace, MType, MRhs)]
@@ -2567,20 +2513,11 @@ fn :: size of axis MPlace [Dim] MAtom RowsLaid Int => RowsLaid MAtom
         | Some d => (rw, Num d)
         | Nothing => number let q rw (Shape (AxisSize (OfAxis j)) t)
 
--- The number an operation gives of two atoms, with its statement when the build does not know it: the other of a sum with 0
--- or of a product with 1; 0 of a product with 0; of two numbers small enough that the result is a word, that result.
+-- The number an operation gives of two atoms, with its statement when it needs one (`atom worked`).
 fn :: number made MPlace ScalarOp RowsLaid MAtom MAtom => RowsLaid MAtom
-      number made q o rw a b =  (o, a, b) ->
-        | (SAdd, Num 0, _) => (rw, b)
-        | (SAdd, _, Num 0) => (rw, a)
-        | (SMul, Num 1, _) => (rw, b)
-        | (SMul, _, Num 1) => (rw, a)
-        | (SMul, Num 0, _) => (rw, Num 0)
-        | (SMul, _, Num 0) => (rw, Num 0)
-        | (SAdd, Num x, Num y) and in a word (x + y) => (rw, Num (x + y))
-        | (SSub, Num x, Num y) and in a word (x - y) => (rw, Num (x - y))
-        | (SMul, Num x, Num y) and in a word (x * y) => (rw, Num (x * y))
-        | otherwise => number let q rw (carried row o [a, b])
+      number made q o rw a b =  (atom worked o a b) ->
+        | Some c => (rw, c)
+        | Nothing => number let q rw (carried row o [a, b])
 
 -- A right side bound to the next number of the region made at q.
 fn :: number let MPlace RowsLaid MRhs => RowsLaid MAtom
@@ -2607,14 +2544,20 @@ fn :: gone parts RegionLaid Bool => [MAtom]
 fn :: result sizes Type => Maybe [Int]
       result sizes f =  f ->
         | TFun _ (TTensor c e sh) => written sizes (TTensor c e sh)
-        | TFun _ _ => Some []
-        | TCon _ _ => Some []
-        | TTuple _ => Some []
-        | TTensor _ _ _ => Some []
-        | TVar _ => Some []
-        | TLeftOut => Some []
-        | TMeta _ => Some []
-        | TError => Some []
+        | TFun _ _ or TCon _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TLeftOut or TMeta _ or TError => Some []
+
+-- The size of each axis of the tensor the function of a map gives, as its type writes it: 0 for one it does not write; none when the type does not say
+-- how many axes there are.
+fn :: axes written Type => [Int]
+      axes written f =  f ->
+        | TFun _ (TTensor _ _ (Ranked ds)) => ds map (d => axis written d)
+        | TFun _ _ or TCon _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TLeftOut or TMeta _ or TError => []
+
+fn :: axis written Dim => Int
+      axis written (DimSize n) =  n
+      axis written (DimVar _) =  0
+      axis written (DimMeta _) =  0
+      axis written DimRun =  0
 
 -- The operands of a call lowered: a map of a tensor read takes its function, the tensor and the
 -- parts of its axes where the read was.
@@ -2633,8 +2576,7 @@ fn :: first parts Mapping [TExpr] => [TExpr]
         | FoldedFrom k => (list drop args k) ->
           | (a:_) => [a]
           | [] => []
-        | IntoNew => []
-        | WhereRead => []
+        | IntoNew or WhereRead => []
 
 -- ── Products of tensors read at letters (FR-COMP-010 point 2, FR-COMP-020) ──
 -- A chain of `@` whose operands are all read at letters is one product of them all: a letter of
@@ -2685,36 +2627,10 @@ fn :: read tensor TExpr => TExpr
 fn :: read letters TExpr => Maybe [Int]
       read letters x =  (tx_is x) ->
         | TERead _ axes _ => kept read letters axes []
-        | TELit _ => Nothing
-        | TELocal _ => Nothing
-        | TERef _ _ => Nothing
-        | TECall _ _ _ => Nothing
-        | TEApply _ _ => Nothing
-        | TELambda _ _ => Nothing
-        | TELet _ _ _ => Nothing
-        | TELetMut _ _ _ => Nothing
-        | TESet _ _ => Nothing
-        | TEThen _ _ => Nothing
-        | TEMatch _ _ => Nothing
-        | TEPar _ _ => Nothing
-        | TETuple _ => Nothing
-        | TEList _ => Nothing
-        | TEUpdate _ _ => Nothing
-        | TEFieldOf _ _ => Nothing
-        | TEFieldSet _ _ _ => Nothing
-        | TEWrite _ _ _ => Nothing
-        | TETensor _ _ => Nothing
-        | TEDiscard _ => Nothing
-        | TEScope _ _ _ => Nothing
-        | TEWidth _ => Nothing
-        | TEInject _ _ => Nothing
-        | TESized _ => Nothing
-        | TESpread _ => Nothing
-        | TEPack _ _ _ => Nothing
-        | TEDrop _ => Nothing
-        | TEEach _ _ => Nothing
-        | TEIndexed _ _ => Nothing
-        | TEError _ => Nothing
+        | TELit _ or TELocal _ or TERef _ _ or TECall _ _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ => Nothing
+        | TEThen _ _ or TEMatch _ _ or TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TEWrite _ _ _ => Nothing
+        | TETensor _ _ or TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ or TEDrop _ => Nothing
+        | TEEach _ _ or TEIndexed _ _ or TEError _ => Nothing
 
 -- A product at letters (FR-COMP-010 point 2) is a loop (06, an index the result lacks is folded):
 -- its space the letters in the order they first come, those of the result after; each operand read at
@@ -2736,7 +2652,7 @@ fn :: product looped LEnv TExpr [[Int]] [Int] [Type] [MAtom] => NodeMade
           | (_, _, False) => bare (Unlowered "a product of {list len groups} groups of letters is lowered with {m} atoms")
           | (_, Nothing, _) => bare (Unlowered letter lost)
           | (_, Some places, _) =>
-            reads = (zipped atoms places) map (xp => StepRead (first of pair xp) el (AtAxes (second of pair xp)))
+            reads = (zipped atoms places) map (xp => StepRead (first of pair xp) el (AtAxes (second of pair xp)) ReadLent)
             noted = (zipped (zipped atoms groups) ts) map (agt => product read agt)
             steps = reads :: ((int range 0 (m - 1) []) map (j => product so far el m j))
             made = LoopMade steps [] noted [] (node place e) []
@@ -2812,11 +2728,11 @@ fn :: indexed rhs LEnv TExpr [Int] TExpr [MAtom] => NodeMade
 fn :: sized rhs LEnv TExpr [MAtom] => NodeMade
       sized rhs env e (v:[]) =  (tx_ty e) ->
         | TTensor _ _ sh and rows sized (shape dims sh) =>
-          shaped = MadeShaped ((shape dims sh) map (d => declared size d))
-          bare (TensorMade (element of type env (tx_ty e)) shaped [v])
+          el = element of type env (tx_ty e)
+          bare (TensorMade el (MadeShaped el ((shape dims sh) map (d => declared size d))) [v])
         | TTensor _ _ sh => NodeMade [(MadeAt ShapeOf (node place e) 0, WordUnit, Shape (SizesAre ((shape dims sh) map (d => size asked d))) v)] (Use v)
-        | TCon _ _ or TFun _ _ or TTuple _ or TVar _ or TMeta _ => bare (Unlowered "a tensor checked for its sizes has a type that is no tensor")
-        | TLeftOut or TError => bare (Unlowered "a tensor checked for its sizes has a type that is no tensor")
+        | TCon _ _ or TFun _ _ or TTuple _ or TVar _ or TMeta _ or TLeftOut => bare (Unlowered "a tensor checked for its sizes has a type that is no tensor")
+        | TError => bare (Unlowered "a tensor checked for its sizes has a type that is no tensor")
       sized rhs _ _ _ =  bare (Unlowered "a tensor checked for its sizes is lowered with other than one value")
 
 fn :: size asked Dim => Maybe MAtom
@@ -2824,31 +2740,36 @@ fn :: size asked Dim => Maybe MAtom
       size asked _ =  Nothing
 
 -- The tensor v of type t read at each element, written into a new tensor whose axes are the axes of
--- v at the letters rs; the loop at place q goes over the axes of v. A tensor of values is no loop's
--- (FR-COMP-031: a loop goes over numbers).
+-- v at the letters rs; the loop at place q goes over the axes of v.
 fn :: transposed MPlace MElem Type [Int] [Int] MAtom => NodeMade
-      transposed q el t ls rs v =  el ->
-        | ElemCounted _ => bare (Unlowered "a tensor of values is written in another order of its axes, which a loop over numbers does not do")
-        | otherwise =>
-          made = LoopMade [StepRead v el AtElement] [] [(v, ls map (l => OnLetter l), t)] [] q []
-          at letters ls rs (ps => loop closed q ls made [LoopOut (MOut Fresh (AtAxes ps) Nothing) el (ArgStep 0)])
+      transposed q el t ls rs v =
+        made = LoopMade [StepRead v el (AtAxes (axes from zero (list len ls))) ReadLent] [] [(v, ls map (l => OnLetter l), t)] [] q []
+        at letters ls rs (ps => loop closed q ls made [LoopOut (MOut Fresh (AtAxes ps) Nothing) el (ArgStep 0)])
 
 -- The axes of a tensor read, written or mapped, each kept one with the size its type declares for it
 -- when it declares one.
 fn :: axes padded TExpr [MAxis] => [MAxis]
       axes padded x axes =  (with places axes) map (ja => axis sized (dims of type (tx_ty x)) ja)
 
--- The axes of a read or a write of x as M says them, with what x is, a list or a tensor and the rank its
--- type writes.
+-- The axes of a tensor read or written, x, as M says them, with the rank its type writes.
 fn :: axes told TExpr [MAxis] => MAxes
-      axes told x axes =  MAxes (form of axes (tx_ty x)) (axes padded x axes)
+      axes told x axes =  MAxes (rank written (tx_ty x)) (axes padded x axes)
 
--- What a value of type t read at places is: a list, the one type of the language read so that is no tensor,
--- or a tensor.
-fn :: form of axes Type => AxesOf
-      form of axes t =  t ->
-        | TCon _ _ => OfList
-        | TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TMeta _ or TLeftOut or TError => OfTensor (rank written t)
+-- What x, held in t, is read at places: an item of a list, the one type of the language read so that is no tensor, or a part of a tensor.
+fn :: part read LEnv TExpr MAtom [MAxis] => MRhs
+      part read env x t axes =
+        el = element of type env (tx_ty x)
+        (tx_ty x) ->
+          | TCon _ _ => axes ->
+            | ((AtIndex i _):[]) => ItemRead el MayChange t i
+            | otherwise => Unlowered "a list is read at other than one index"
+          | TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TMeta _ or TLeftOut or TError => TensorRead el t (axes told x axes)
+
+-- The value v written at places of x, held in t: a tensor, for no item of a list is written.
+fn :: part stored LEnv TExpr MAtom [MAxis] MAtom => MRhs
+      part stored env x t axes v =  (tx_ty x) ->
+        | TCon _ _ => Unlowered "an item of a list is written"
+        | TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TMeta _ or TLeftOut or TError => TensorWrite (element of type env (tx_ty x)) t (axes told x axes) v
 
 fn :: axis sized [Dim] (Int, MAxis) => MAxis
       axis sized ds (j, a) =  a ->
@@ -2858,56 +2779,22 @@ fn :: axis sized [Dim] (Int, MAxis) => MAxis
 fn :: declared size Dim => Maybe Int
       declared size d =  d ->
         | DimSize n => Some n
-        | DimVar _ => Nothing
-        | DimMeta _ => Nothing
-        | DimRun => Nothing
+        | DimVar _ or DimMeta _ or DimRun => Nothing
 
 fn :: dims of type Type => [Dim]
       dims of type t =  t ->
         | TTensor _ _ sh => shape dims sh
-        | TCon _ _ => []
-        | TFun _ _ => []
-        | TTuple _ => []
-        | TVar _ => []
-        | TLeftOut => []
-        | TMeta _ => []
-        | TError => []
+        | TCon _ _ or TFun _ _ or TTuple _ or TVar _ or TLeftOut or TMeta _ or TError => []
 
 -- The axes of the collection of a map: of a subscript, its axes, all given; of a collection with no
 -- subscript, every axis its type gives, each gone along whole (`whole axes`).
 fn :: map axes TExpr TExpr [MAxis] => [MAxis]
       map axes c x axes =  (tx_is c) ->
         | TERead _ _ _ => axes padded x axes
-        | TELit _ => whole axes c
-        | TELocal _ => whole axes c
-        | TERef _ _ => whole axes c
-        | TECall _ _ _ => whole axes c
-        | TEApply _ _ => whole axes c
-        | TELambda _ _ => whole axes c
-        | TELet _ _ _ => whole axes c
-        | TELetMut _ _ _ => whole axes c
-        | TESet _ _ => whole axes c
-        | TEThen _ _ => whole axes c
-        | TEMatch _ _ => whole axes c
-        | TEPar _ _ => whole axes c
-        | TETuple _ => whole axes c
-        | TEList _ => whole axes c
-        | TEUpdate _ _ => whole axes c
-        | TEFieldOf _ _ => whole axes c
-        | TEFieldSet _ _ _ => whole axes c
-        | TEWrite _ _ _ => whole axes c
-        | TETensor _ _ => whole axes c
-        | TEDiscard _ => whole axes c
-        | TEScope _ _ _ => whole axes c
-        | TEWidth _ => whole axes c
-        | TEInject _ _ => whole axes c
-        | TESized _ => whole axes c
-        | TESpread _ => whole axes c
-        | TEPack _ _ _ => whole axes c
-        | TEDrop _ => whole axes c
-        | TEEach _ _ => whole axes c
-        | TEIndexed _ _ => whole axes c
-        | TEError _ => whole axes c
+        | TELit _ or TELocal _ or TERef _ _ or TECall _ _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ => whole axes c
+        | TEThen _ _ or TEMatch _ _ or TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TEWrite _ _ _ => whole axes c
+        | TETensor _ _ or TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ or TEDrop _ => whole axes c
+        | TEEach _ _ or TEIndexed _ _ or TEError _ => whole axes c
 
 -- The axes of a collection with no subscript, each gone along whole with the size its type declares
 -- (`axis sized`), when its type gives their number (stage 8 makes a map over them a loop when its
@@ -2943,13 +2830,7 @@ fn :: made of form TensorForm => MMake
 fn :: element of type LEnv Type => MElem
       element of type env t =  (t) ->
         | TTensor _ el _ => element held (le_words env) el
-        | TCon _ _ => element held (le_words env) t
-        | TFun _ _ => element held (le_words env) t
-        | TTuple _ => element held (le_words env) t
-        | TVar _ => element held (le_words env) t
-        | TLeftOut => element held (le_words env) t
-        | TMeta _ => element held (le_words env) t
-        | TError => element held (le_words env) t
+        | TCon _ _ or TFun _ _ or TTuple _ or TVar _ or TLeftOut or TMeta _ or TError => element held (le_words env) t
 
 fn :: place atom LEnv MPlace => MAtom
       place atom env (InLocal l) =  held atom env (Local l)
@@ -3005,10 +2886,7 @@ fn :: variables held Type => [Int]
         | TCon _ args => flat (args map (x => variables held x))
         | TTuple ts => flat (ts map (x => variables held x))
         | TTensor _ el _ => variables held el
-        | TFun _ _ => []
-        | TLeftOut => []
-        | TMeta _ => []
-        | TError => []
+        | TFun _ _ or TLeftOut or TMeta _ or TError => []
 
 -- Row k: the call of the runtime library that carries it and fits the operands (a map of a list on
 -- threads, 16 R15), else the row as an operation.
@@ -3049,8 +2927,7 @@ fn :: record fields of ctor LEnv Sym => [Sym]
           | OwnerSym t => (record of type env t) ->
             | Some (_, fs) => fs
             | Nothing => []
-          | OwnerNone => []
-          | OwnerNamed _ _ => []
+          | OwnerNone or OwnerNamed _ _ => []
         | Nothing => []
 
 -- The atom given for field fd, the atoms one for each of the fields given; none for a field not given.
@@ -3082,13 +2959,7 @@ fn :: field place LEnv Type Sym => Maybe (Sym, Int, Int)
             | Some j => Some (c, list len fs, j)
             | Nothing => Nothing
           | Nothing => Nothing
-        | TFun _ _ => Nothing
-        | TTuple _ => Nothing
-        | TTensor _ _ _ => Nothing
-        | TVar _ => Nothing
-        | TLeftOut => Nothing
-        | TMeta _ => Nothing
-        | TError => Nothing
+        | TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TLeftOut or TMeta _ or TError => Nothing
 
 -- A record with some fields given: the record made again of the fields given and the parts kept.
 fn :: update rhs LEnv Int TExpr [TField] [MAtom] => MRhs
@@ -3105,49 +2976,6 @@ fn :: kept or given [TField] [MAtom] Int matrix.Head (Int, Sym) => MAtom
         | Nothing => Var (OfPart (UpdatedAt n) h j)
 
 -- ── Choices ──
--- The `mut` locals set in the arms of a choice at node n, as the parameters of the join after it, and
--- as what its code holds them as.
-fn :: joined muts Int LEnv [Int] => [(MPlace, MType)]
-      joined muts n env muts =  muts map (m => (OfJoin n m, place held as env (InLocal m)))
-
-fn :: joined held Int LEnv [Int] => LEnv
-      joined held n env muts =  muts fold (ev m => set held ev (Local m) (Var (OfJoin n m))) env
-
--- The local an expression sets.
-fn :: set local TExpr => [Int]
-      set local x =  (tx_is x) ->
-        | TESet (Local l) _ => [l]
-        | TELit _ => []
-        | TELocal _ => []
-        | TERef _ _ => []
-        | TECall _ _ _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEError _ => []
-
 -- A way to take an arm of a choice, with the atoms of the locals its patterns bind; and those of a
 -- choice by the number of their rows (`arm rows`).
 type WayCode = wc_way: ArmWay, wc_binds: [(Int, MAtom)]
@@ -3217,8 +3045,7 @@ fn :: head shape matrix.Head Lying => PartShape
         | HeadCtor c n => InCtor c n r
         | HeadTuple n => InTuple n
         | HeadCons => InList
-        | HeadEmpty => InTuple 0
-        | HeadLit _ => InTuple 0
+        | HeadEmpty or HeadLit _ => InTuple 0
         | HeadRank _ => InTensor
         | HeadAmong _ => InTuple 0
 
@@ -3227,104 +3054,203 @@ fn :: head shape matrix.Head Lying => PartShape
 fn :: head changes LEnv matrix.Head => [Change]
       head changes env h =  h ->
         | HeadCtor c _ => (record fields of ctor env c) map (fd => field change env fd)
-        | HeadTuple _ => []
-        | HeadCons => []
-        | HeadEmpty => []
-        | HeadLit _ => []
-        | HeadRank _ => []
-        | HeadAmong _ => []
+        | HeadTuple _ or HeadCons or HeadEmpty or HeadLit _ or HeadRank _ or HeadAmong _ => []
 
 fn :: field change LEnv Sym => Change
       field change env fd =  (decl at (le_rows env) fd) ->
         | Some d and attr_mut (decl_attrs d) => MayChange
-        | Some _ => CannotChange
-        | Nothing => CannotChange
+        | Some _ or Nothing => CannotChange
 
--- A row reached: the jump to the join of its arm, with the atoms of the locals its patterns bind.
+-- What the lowering of a function is told, with the locals of it that have a cell.
+fn :: cells told Rows TFn FnTold => FnTold
+      cells told r f told =  told with told_cells = names differing r (told_lines told) f
+
+-- A row reached: the jump to the join of its arm, with the atoms of the locals its patterns bind, in the order of its parameters.
 fn :: arm jump (ArmWay => JoinAt) (KeyMap Int WayCode) Int LEnv => MBody
       arm jump goes codes j env =  (key map find codes j) ->
-        | Some c => (goes (wc_way c)) -> jump to _ [] (locals bound env (wc_binds c))
+        | Some c =>
+          ev = locals bound env (wc_binds c)
+          taken = arm locals (way_of (wc_way c))
+          jump to (goes (wc_way c)) (taken map (l => held atom ev (Local l)))
         | Nothing => stop unread
 
 -- The join of arm j of the choice at node n.
-fn :: arm at LEnv Int Int TArm => JoinAt
-      arm at env n j a =
-        read = (lpl_ahead (told_lines (le_told env))) -> key map group _ (tx_id (tarm_result a))
-        join at env (ArmOf n j) n (arm locals a) (lines unknown env read)
+fn :: arm at LEnv Int Int => JoinAt
+      arm at env n j =  join at env (ArmOf n j)
 
 -- ── The `||` lines where they are computed (06; FR-COMP-003 point 3) ──
--- The lines whose place is node n, those not computed on the way to it; one place says each line once.
-fn :: lines due LEnv Int => [TBind]
-      lines due env n =  (lpl_at (told_lines (le_told env))) -> (placed => lines unknown env (key map group placed n))
+-- The lines whose place is node n, those not computed on every way to it; one place says each line once.
+fn :: lines placed LEnv Int => [TBind]
+      lines placed env n =  (lpl_at (told_lines (le_told env))) -> (placed => lines unknown env (key map group placed n))
 
--- Those of some lines not computed on the way to where the code stands.
+-- The lines computed before a node, and the line whose value the node is, where the last of them only names it.
+type LinesDue = due_lines: [TBind], due_value: Maybe TBind
+
+-- What stands before node e, whose value goes to k. Where the function gives back the name of the line that runs last and alone, that line
+-- is the value given back, and no line before it (`|| f x -> r`, then `r`, is `f x`): nothing after reads the name.
+fn :: lines due LEnv Goes TExpr => LinesDue
+      lines due env k e =
+        here = lines placed env (tx_id e)
+        (last line env k here) ->
+          | Some b and names whole (tbind_pat b) e => LinesDue (here filter (x => (line number x) != (line number b))) (Some b)
+          | Some _ or Nothing => LinesDue here Nothing
+
+-- The line that runs last, alone, before a value given back.
+fn :: last line LEnv Goes [TBind] => Maybe TBind
+      last line env k bs =  (k) ->
+        | KRet => (list reverse (line groups env bs)) ->
+          | ((OneLine b):_) => Some b
+          | ((ManyLines _):_) or [] => Nothing
+        | KJump _ or KBind _ or KLeft _ or KPass _ => Nothing
+
+-- Those of some lines not computed on every way to where the code stands.
 fn :: lines unknown LEnv [TBind] => [TBind]
       lines unknown env bs =  bs filter (b => not (key map has (le_known env) (line number b)))
+
+-- The lines computed where the code stands, in groups.
+fn :: line groups LEnv [TBind] => [LineGroup]
+      line groups env bs =  lines grouped (le_told env) (bs map (b => line asked b))
 
 -- What the code of the lines before node n knows, and what the code after them does: they are computed, and it goes on where it was.
 fn :: before node LEnv Int => LEnv
       before node env n =  env with le_path = LinesAt n (le_path env)
 
 fn :: after lines LEnv [TBind] LEnv => LEnv
-      after lines env bs ev =  ev with le_path = le_path env, le_known = lines added (le_known env) bs
-
-fn :: lines added (KeyMap Int ()) [TBind] => KeyMap Int ()
-      lines added known bs =  bs fold (m b => key map put m (line number b) ()) known
+      after lines env bs ev =  ev with le_path = le_path env, le_known = bs fold (ks b => key map put ks (line number b) ()) (le_known env)
 
 fn :: lines locals [TBind] => [Int]
       lines locals bs =  flat (bs map (b => pat binds (tbind_pat b)))
 
--- ── A join, for the lines its ways come with ──
--- The join of node n where the code stands. Its label is made here, once, and every jump to it holds the same one.
-fn :: join at LEnv Label Int [Int] [TBind] => JoinAt
-      join at env l n locals bs =  JoinAt (pathed (le_path env) l) n (le_path env) locals bs
+-- ── Cells (06, *Cells*) ──
+-- A local the ways of some choice leave different lies in a cell of the function: it is written where it is computed or changed and read where it is used, and no join takes it.
+-- So a join is written once whatever its ways computed. Stage 8 makes of the cells the parameters the joins need.
+fn :: cell place Int => MPlace
+      cell place l =  MadeOf CellOf (InLocal l)
 
--- The path of the code of a join for the ways that computed the lines bs, and its label for them.
-fn :: join path JoinAt [TBind] => CodePath
-      join path w bs =  bs ->
-        | [] => jna_path w
-        | (_:_) => LinesKnown (jna_node w) (bs map (b => line number b)) (jna_path w)
+fn :: has cell LEnv Local => Bool
+      has cell env (Local l) =  key map has (told_cells (le_told env)) l
 
-fn :: label for JoinAt [TBind] => Label
-      label for w bs =  bs ->
-        | [] => jna_label w
-        | (_:_) => WithLines (bs map (b => line number b)) (jna_label w)
+-- A cell opened for each local of these lines that has one, before the code that serves them, made for a value or none. Whether a line is computed is one fact, so one cell of it is
+-- asked, that of the first; the others are opened beside it.
+fn :: cells opened LEnv [TBind] (LEnv => MBody) => MBody
+      cells opened env bs next =
+        own = bs map (b => (lines locals [b]) filter (l => has cell env (Local l)))
+        fresh = numbers set (flat own)
+        inside = next (env with le_open = added onto (le_open env) fresh)
+        own fold (acc ls => line opened env ls acc) inside
 
--- From where the code stands to a join: the atoms given, those of the locals it takes, and those of its lines computed by now.
-fn :: jump to JoinAt [MAtom] LEnv => MBody
-      jump to w given env =
-        bs = (jna_lines w) filter (b => key map has (le_known env) (line number b))
-        Jump (label for w bs) (given :: (((jna_locals w) :: (lines locals bs)) map (l => held atom env (Local l))))
+fn :: line opened LEnv [Int] MBody => MBody
+      line opened env ls b =
+        held = (l => Cell (Slot (place held as env (InLocal l))))
+        ls ->
+          | (l:more) => Let (cell place l) (held l) CellMade ((list reverse more) fold (acc m => Let (cell place m) (held m) (OnCell CellBeside (cell place l)) acc) b)
+          | [] => b
 
--- A join on the way to `inside`, the code that jumps to it: its parameters, and its code given what it knows, once for each set of lines.
-fn :: joins written JoinAt [(MPlace, MType)] LEnv (LEnv => MBody) MBody => MBody
-      joins written w params env code inside =
-        one = (acc l bs => Join l (params :: (lines params l bs env)) (code (lines entered w l bs env)) acc)
-        (sets met w inside) fold (acc bs => one acc (label for w bs) bs) inside
+-- A `mut` local that has a cell, from its first value on.
+fn :: name opened Local MAtom LEnv (LEnv => MBody) => MBody
+      name opened (Local l) v env next =
+        ev = env with le_open = key map put (le_open env) l ()
+        Let (cell place l) (Cell (place held as env (InLocal l))) CellMade (name given (Local l) v ev next)
 
--- The sets of its lines with which `inside` jumps to a join: none of them, once, for a join that no way comes to with a line of its own.
-fn :: sets met JoinAt MBody => [[TBind]]
-      sets met w inside =  (jna_lines w) ->
-        | [] => [[]]
-        | ls =>
-          met = (m sites inside (b => numbers met w b)) fold (acc ks => put once acc ks) []
-          met map (ks => ls filter (b => list contains ks (line number b)))
+-- A local set, and then the code that knows what it holds; its cell, where it has one, is written.
+fn :: name given Local MAtom LEnv (LEnv => MBody) => MBody
+      name given (Local l) v env next =
+        after = next (set held env (Local l) v)
+        | key map has (le_open env) l => Let Unread WordUnit (OnCell (CellPut v) (cell place l)) after
+        | otherwise => after
 
--- The numbers of the lines a jump to the join comes with.
-fn :: numbers met JoinAt MBody => [[Int]]
-      numbers met w b =  b ->
-        | Jump (WithLines ks l) _ and l == (jna_label w) => [ks]
-        | Jump l _ and l == (jna_label w) => [[]]
+-- A line just computed, kept in the cells of its locals: that of the first, which says that the line is computed, last.
+fn :: line kept TBind LEnv (LEnv => MBody) => MBody
+      line kept b env next =
+        own = (lines locals [b]) filter (l => key map has (le_open env) l)
+        own fold (acc l => Let Unread WordUnit (OnCell (CellPut (held atom env (Local l))) (cell place l)) acc) (next env)
+
+-- The locals of these whose cells were not read since the last join, read for node n, before the code that reads them.
+fn :: names read Int [Int] LEnv (LEnv => MBody) => MBody
+      names read n ls env next =
+        asked = ls filter (l => key map has (le_open env) l and not (key map has (le_seen env) l))
+        known = asked fold (ev l => set held ev (Local l) (Var (OfJoin n l))) env
+        asked fold (acc l => Let (OfJoin n l) (place held as env (InLocal l)) (OnCell CellGot (cell place l)) acc) (next known)
+
+-- The locals a node reads itself, and not by its parts: the name it is, or those a lambda takes from around it.
+fn :: own names TExpr => [Int]
+      own names e =  (tx_is e) ->
+        | TELocal (Local l) => [l]
+        | TELambda _ _ => locals among (taken from around e)
         | otherwise => []
 
--- What the code of a join at l knows where the lines bs are computed: each local of theirs is a parameter, at a place of this join alone.
-fn :: lines entered JoinAt Label [TBind] LEnv => LEnv
-      lines entered w l bs env =
-        known = env with le_path = join path w bs, le_known = lines added (le_known env) bs
-        (lines locals bs) fold (ev x => set held ev (Local x) (Var (WayPlace l (InLocal x)))) known
+fn :: locals among [MPlace] => [Int]
+      locals among ps =  ps fold (acc p => local put acc p) []
 
-fn :: lines params Label [TBind] LEnv => [(MPlace, MType)]
-      lines params l bs env =  (lines locals bs) map (x => (WayPlace l (InLocal x), place held as env (InLocal x)))
+fn :: local put [Int] MPlace => [Int]
+      local put acc (InLocal l) =  [l] :: acc
+      local put acc _ =  acc
+
+-- ── A join, written once for all its ways ──
+-- A join where the code stands. Its label is made here, once, and every jump to it holds the same one.
+fn :: join at LEnv Label => JoinAt
+      join at env l =  JoinAt (pathed (le_path env) l) (le_path env)
+
+fn :: jump to JoinAt [MAtom] => MBody
+      jump to w given =  Jump (jna_label w) given
+
+-- Joins that stand together on the way to `inside`, the code that jumps to them, each before it. The code of one knows what is known here: what a way to it did is in the cells.
+fn :: joins written [JoinDue] LEnv MBody => MBody
+      joins written ds env inside =  ds fold (acc d => join put d env acc) inside
+
+fn :: join put JoinDue LEnv MBody => MBody
+      join put d env rest =
+        w = jdu_at d
+        Join (jna_label w) (jdu_params d) ((jdu_code d) (env with le_path = jna_path w, le_seen = MapEmpty)) rest
+
+-- What the code knows once a line is computed and its locals hold these.
+fn :: line held LEnv TBind [MAtom] => LEnv
+      line held env b atoms =  (zipped (lines locals [b]) atoms) fold (ev la => bound local ev la) env
+
+-- What the locals of a line hold, as one value: that of its one local, else their tuple.
+fn :: value type TFn TBind => Type
+      value type f b =  ((lines locals [b]) map (l => local type of f l)) ->
+        | (t:[]) => t
+        | ts => TTuple ts
+
+-- What the locals of a line hold, as one value, with what is made for it.
+fn :: locals as one LEnv TBind [MAtom] => [(MPlace, MType, MRhs)] MAtom
+      locals as one env b xs =  xs ->
+        | (x:[]) => ([], x)
+        | [] => ([], NoValue)
+        | (_:_) =>
+          whole = MadeOf LineParts (line place b)
+          ([(whole, tuple held (le_words env) xs, Make AsTuple xs)], Var whole)
+
+-- Whether a line some way may have computed is held, asked: the way where it is, and the one where it is not. A line with no cell no way has computed.
+fn :: line tried LEnv TBind (LEnv => MBody) MBody => MBody
+      line tried env b held none =  ((lines locals [b]) filter (l => key map has (le_open env) l)) ->
+        | (l:_) =>
+          q = MadeOf LineMark (line place b)
+          Let q WordInt (OnCell CellHeld (cell place l)) (Switch (Var q) [MCase (OnInt 1) (held env)] (Some none))
+        | [] => none
+
+-- A line of its own and then what follows it: `run` computes it and goes on to what it is given. One some way may have computed is asked first and computed where it is not held, both
+-- ways going on in one join.
+fn :: line begins LEnv TBind (LEnv => MBody) ((LEnv => MBody) LEnv => MBody) => MBody
+      line begins env b next run =
+        | list any (lines locals [b]) (l => key map has (le_open env) l) =>
+          w = join at env (LineOf (line number b))
+          go = (_ => jump to w [])
+          joins written [JoinDue w [] next] env (line tried env b go (run (ev => line kept b ev go) env))
+        | otherwise => run next env
+
+-- The locals of a line read out of the value that holds them all, and then the code that knows them.
+fn :: locals read LEnv TBind MPlace (LEnv => MBody) => MBody
+      locals read env b whole code =
+        rest = (xs => code (line held env b xs))
+        ((lines locals [b]) map (l => local type of (le_fn env) l)) ->
+          | (_:[]) => rest [Var whole]
+          | [] => rest []
+          | ts =>
+            group = HeadTuple (list len ts)
+            held = (with places ts) map (jt => Var (OfPart whole group (place index jt)))
+            parts read env (Var whole) group EveryValue ts (rest held)
 
 fn :: bound local LEnv (Int, MAtom) => LEnv
       bound local env (l, a) =  set held env (Local l) a
@@ -3340,7 +3266,7 @@ fn :: unit begun Rows Signed Catalog (KeyMap Int (Sym, [Sym])) WordsHeld FnTold 
         op = unit operation r f (piece_name u)
         g = operation sig r sd (tfn_sym f)
         params = held params ((piece_params u) map (pt => first of pair pt))
-        UnitAt (LEnv r sd cat records ws told f (piece_name u) params MapEmpty AtTop (unit back ws op g)) op g
+        UnitAt (LEnv r sd cat records ws told f (piece_name u) params MapEmpty MapEmpty MapEmpty AtTop (unit back ws op g)) op g
 
 -- The function of a unit whose code is made: its parameters as the machine takes them, tensors read into lanes first and a result in lanes given as such, its tail calls written.
 fn :: unit made UnitAt CodeUnit MBody => MFn
@@ -3348,12 +3274,13 @@ fn :: unit made UnitAt CodeUnit MBody => MFn
         taken = with places ((piece_params u) map (pt => first of pair pt))
         params = (with places (piece_params u)) map (jp => unit param (le_words env) op g jp)
         body = lanes taken (le_words env) op g taken (returns as lanes env (le_back env) code)
-        MFn (piece_name u) params (back held (le_back env) (piece_result u)) (tails written body) op [] Nothing
+        places apart (MFn (piece_name u) params (back held (le_back env) (piece_result u)) (tails written body) op [] Nothing)
 
 -- A unit whose parameters are names, or one that takes some apart by patterns before its body: the atoms and the patterns that name more
 -- than the parameter itself. One that is a name is that local from the start: taken apart
 -- with the others it would be defined twice on the way to the body.
-type UnitForm = PlainUnit | PatternUnit [MAtom] [TPat]
+-- Or a line of a group, and those it reads.
+type UnitForm = PlainUnit | PatternUnit [MAtom] [TPat] | LineUnit TBind [TBind]
 
 -- Which of the two a unit is.
 fn :: unit form CodeUnit => UnitForm
@@ -3361,9 +3288,10 @@ fn :: unit form CodeUnit => UnitForm
         pats = piece_pats u
         atoms = list drop ((piece_params u) map (pt => Var (first of pair pt))) ((list len (piece_params u)) - (list len pats))
         severed = (zipped atoms pats) filter (ap => not (binds no code (second of pair ap)))
-        (severed) ->
-          | [] => PlainUnit
-          | otherwise => PatternUnit (severed map (ap => first of pair ap)) (severed map (ap => second of pair ap))
+        (piece_line u, severed) ->
+          | (Some (LineOwn b reads), _) => LineUnit b reads
+          | (Nothing, []) => PlainUnit
+          | (Nothing, _) => PatternUnit (severed map (ap => first of pair ap)) (severed map (ap => second of pair ap))
 
 -- Things in order, each given what follows it as code; `rest` is what follows the last.
 fn :: handed on [A] LEnv (A (LEnv => MBody) LEnv => MBody) (LEnv => MBody) => MBody
@@ -3381,35 +3309,17 @@ fn :: left or bound TPat (LEnv => MBody) (MAtom LEnv => MBody) => Goes
         | takes nothing p => KLeft rest
         | otherwise => KBind binding
 
--- One way out of the code at node n, of type ty: where the value goes on to code, that code is a join, written once, and `inside` is told to jump there with the value
--- and the `mut` locals of outside set in `parts`, the nodes written inside. Where it goes to a place, or back, `inside` goes there itself.
-fn :: with exit Int Type [TExpr] Goes LEnv (Goes => MBody) => MBody
-      with exit n ty parts k env inside =  k ->
-        | KBind rest =>
-          w = exit of env n parts
-          params = [(OfNode n, held as (le_words env) ty)] :: (joined muts n env (jna_locals w))
-          joins written w params env (ev => rest (Var (OfNode n)) (joined held n ev (jna_locals w))) (inside (KJump w))
-        | KLeft rest =>
-          w = exit of env n parts
-          joins written w (joined muts n env (jna_locals w)) env (ev => rest (joined held n ev (jna_locals w))) (inside (KPass w))
-        | KJump _ => inside k
-        | KPass _ => inside k
-        | KRet => inside k
-
--- The join after the code at node n, which takes the `mut` locals of outside set in `parts`.
-fn :: exit of LEnv Int [TExpr] => JoinAt
-      exit of env n parts =  join at env (ExitOf n) n (set within parts) (lines unknown env ((lpl_after (told_lines (le_told env))) -> key map group _ n))
-
--- The `mut` locals some nodes set and none of them makes, each once: one made inside is of the way that made it, and the other ways
--- have none to give.
-fn :: set within [TExpr] => [Int]
-      set within parts =
-        changed = gathered parts (x => t kids x) (x => set local x)
-        changed ->
-          | [] => []
-          | (_:_) =>
-            made = numbers set (gathered parts (x => t kids x) (x => mut bound x))
-            once by (changed filter (l => not (key map has made l))) (l => l) (l => l)
+-- One way out of the code at node n, of type ty: where the value goes on to code, that code is a join, written once, and `inside` is told to jump there with the value.
+-- Where it goes to a place, or back, `inside` goes there itself.
+fn :: with exit Int Type Goes LEnv (Goes LEnv => MBody) => MBody
+      with exit n ty k env inside =
+        w = join at env (ExitOf n)
+        k ->
+          | KBind rest =>
+            params = [(OfNode n, held as (le_words env) ty)]
+            joins written [JoinDue w params (ev => rest (Var (OfNode n)) ev)] env (inside (KJump w) env)
+          | KLeft rest => joins written [JoinDue w [] rest] env (inside (KPass w) env)
+          | KJump _ or KPass _ or KRet => inside k env
 
 -- A node stage 5 gave no type.
 fn :: node unread Goes TExpr LEnv => MBody
@@ -3458,7 +3368,7 @@ fn :: stop unread => MBody
 -- What is asked before arm row j is taken: nothing; its condition, with the locals its way binds, for the last way of its arm; or for one of several.
 type Guarding = NoGuard | LastWay TExpr [(Int, MAtom)] | WayAmong TExpr [(Int, MAtom)]
 
--- What row j asks; a row with no way asks nothing, and the verifier of M refuses its jump.
+-- What row j asks; a row with no way asks nothing, and its jump is written as a fault of this stage.
 fn :: guarding (KeyMap Int WayCode) Int => Guarding
       guarding codes j =  (key map find codes j) ->
         | Some w => (tarm_cond (way_of (wc_way w))) ->
@@ -3467,31 +3377,111 @@ fn :: guarding (KeyMap Int WayCode) Int => Guarding
           | Nothing => NoGuard
         | Nothing => NoGuard
 
--- The lines of a layer are the pieces of a range of their number (16 R15): a function of no
--- parameter for each, given as a list to `prp lines` of the runtime library, whose list of results
--- becomes the tuple their patterns take (`list_parts`). `inner` is the code that reads the results.
--- The three steps of the layer: the list of its lines, the list of their results, their tuple, each named of the first line; then what each
--- line gave, the part of the tuple at its place.
-fn :: lines handed [TBind] LEnv MBody => MBody
-      lines handed ls env inner =
-        first = line place ls[0]
-        whole = InTuple (list len ls)
-        reads = (list reverse (with places ls)) fold (acc qb => line read env first whole qb acc) inner
-        severed = Let (MadeOf LineTuple first) Counted (Call (newly called (Entry (own number ListParts)) [Var (MadeOf LineResults first)])) reads
-        ran = Let (MadeOf LineResults first) Counted (library rhs env parallel lines [] [Var (MadeOf LineList first)]) severed
-        group = Let (MadeOf LineList first) (list held (le_words env)) (MakeList (ls map (b => Var (MadeOf LineCode (line place b))))) ran
-        work = (v => Closure (LineIn (tfn_sym (le_fn env)) (tx_id v)) ((taken from around v) map (p => place atom env p)))
-        ls fold (acc b => Let (MadeOf LineCode (line place b)) Counted (work (tbind_value b)) acc) group
+-- The lines of a group (16 R15; 06, *A line waits for the lines it reads*), what they read known first: their room is made in the frame with the value of each line some way to here
+-- computed, and the lines are offered, with their function, which takes nothing from around it and so is a word nobody counts; then each is done where its turn comes, by its name, or its value taken when another did it; and the room is left.
+fn :: lines handed [TBind] LEnv (LEnv => MBody) => MBody
+      lines handed ls env next =
+        g = group plan (told_lines (le_told env)) ls
+        names read (line number ls[0]) (names around g) env (ev => room made g (group lent g ev) ev next)
 
--- What line q of a group gave, read out of the tuple of their results.
-fn :: line read LEnv MPlace PartShape (Int, TBind) MBody => MBody
-      line read env first whole (q, b) rest =
-        t = held as (le_words env) (tx_ty (tbind_value b))
-        Let (MadeOf LineGave (line place b)) t (PartOf whole q CannotChange (Var (MadeOf LineTuple first))) rest
+-- The locals what a group is lent is read from.
+fn :: names around GroupPlan => [Int]
+      names around g =
+        numbers once (flat ((gpl_lent g) map (x => x ->
+          | LentLocal q => locals among [q]
+          | LentLine b => lines locals [b])))
 
--- Each line of a layer with the atom of its result.
-fn :: lines given [TBind] => [(TBind, MAtom)]
-      lines given ls =  ls map (b => line result b)
+-- What a group is lent, as atoms, with what is made for them and how each is held.
+type GroupLent = grl_made: [(MPlace, MType, MRhs)], grl_atoms: [MAtom], grl_kinds: [PlaceKind]
+
+fn :: group lent GroupPlan LEnv => GroupLent
+      group lent g env =
+        held = (gpl_lent g) map (x => lent atom env x)
+        kinds = (gpl_lent g) map (x => place kind (lent held as (le_words env) (le_fn env) x))
+        GroupLent (flat (held map (sa => first of pair sa))) (held map (sa => second of pair sa)) kinds
+
+fn :: lent atom LEnv LentTo => [(MPlace, MType, MRhs)] MAtom
+      lent atom env x =  x ->
+        | LentLocal q => ([], place atom env q)
+        | LentLine b => locals as one env b ((lines locals [b]) map (l => held atom env (Local l)))
+
+fn :: room made GroupPlan GroupLent LEnv (LEnv => MBody) => MBody
+      room made g lent env next =
+        ls = gpl_lines g
+        room = group room g
+        code = MadeOf LineCode (line place ls[0])
+        shown = ls filter (b => line shown g b)
+        kept = (grl_kinds lent) :: (shown map (b => place kind (line held as (le_words env) (le_fn env) b)))
+        held = [Var room] :: (grl_atoms lent) :: (shown map (b => Var (line gave b)))
+        named = (code, PlainWord, Closure (group name (le_fn env) ls) [])
+        offered = [named, room told (RoomOpened (list len ls) (grl_kinds lent)) ([Var room, Var code] :: (grl_atoms lent))]
+        left = (ev => statement put (room told (RoomEnded kept) held) (next ev))
+        turns = (ev => handed on (with places ls) ev (qb more ew => line turn g lent qb more ew) left)
+        there = (with places ls) filter (qb => line perhaps env (place item qb))
+        inside = handed on there env (qb more ev => line there g qb more ev) (ev => statements put offered (turns ev))
+        laid = room deed (RoomMade (gpl_reads g) (list len (gpl_lent g))) []
+        statements put ((grl_made lent) :: [(room, PlainWord, laid)]) inside
+
+-- Whether another line of the group reads this one, and whether some way to here may have computed it.
+fn :: line shown GroupPlan TBind => Bool
+      line shown g b =  maybe holds (key map find (gpl_mine g) (line number b)) (q => key map has (gpl_read g) q)
+
+fn :: line perhaps LEnv TBind => Bool
+      line perhaps env b =  list any (lines locals [b]) (l => key map has (le_open env) l)
+
+-- Line q of a group some way to here may have computed, asked before the lines are offered: what it holds is given to the room, where it does, and nobody does it again.
+fn :: line there GroupPlan (Int, TBind) (LEnv => MBody) LEnv => MBody
+      line there g (q, b) next env =
+        w = join at env (BelowOf (LineOf (line number b)) 0)
+        kind = place kind (line held as (le_words env) (le_fn env) b)
+        given = (ev =>
+          made, a = locals as one env b ((lines locals [b]) map (l => held atom ev (Local l)))
+          statements put (made :: [room told (RoomGiven q kind) [Var (group room g), a]]) (jump to w []))
+        found = (ev => names read (line number b) (lines locals [b]) ev given)
+        joins written [JoinDue w [] next] env (line tried env b found (jump to w []))
+
+-- The turn of line q of a group: the first one is its thread's, unless some way to here may have computed it; of any other the room is asked. Its locals are read out of what it gave, and kept where they
+-- have cells.
+fn :: line turn GroupPlan GroupLent (Int, TBind) (LEnv => MBody) LEnv => MBody
+      line turn g lent (q, b) next env =
+        p = line place b
+        room = Var (group room g)
+        t = line held as (le_words env) (le_fn env) b
+        done = MadeOf LineDone p
+        back = MadeOf LineBack p
+        mine = MadeOf LineMine p
+        after = (ev => locals read ev b (line gave b) (ew => line kept b ew next))
+        | q == 0 and not (line perhaps env b) => statements put (line done g lent (line gave b) q b env) (after env)
+        | otherwise =>
+          w = join at env (LineOf (line number b))
+          own = statements put (line done g lent done q b env) (jump to w [Var done])
+          word = line word (list len (gpl_lines g)) q
+          theirs = statement put (back, t, room deed (RoomTaken word (place kind t)) [room]) (jump to w [Var back])
+          asked = statement put (mine, WordBool, room deed (RoomMine q) [room]) (Switch (Var mine) [MCase (OnBool True) own] (Some theirs))
+          joins written [JoinDue w [(line gave b, t)] after] env asked
+
+-- Line q done by its name, its value at p, and shown in the room when another line reads it.
+fn :: line done GroupPlan GroupLent MPlace Int TBind LEnv => [(MPlace, MType, MRhs)]
+      line done g lent p q b env =
+        t = line held as (le_words env) (le_fn env) b
+        finds = line finds (told_lines (le_told env)) g b
+        given = flat (finds map (x => maybe list (given atom g lent x)))
+        name = LineIn (tfn_sym (le_fn env)) (line number b)
+        run = (p, t, Call (newly called (Declared name) given))
+        | line shown g b => [run, room told (RoomShown q (place kind t)) [Var (group room g), Var p]]
+        | otherwise => [run]
+
+-- What a line is given, where its thread does it.
+fn :: given atom GroupPlan GroupLent GivenFrom => Maybe MAtom
+      given atom g lent x =  x ->
+        | FromLent i => list at (grl_atoms lent) i
+        | FromLine j => maybe then (list at (gpl_lines g) j) (b => Some (Var (line gave b)))
+
+-- A line given back by its function: what its locals hold, as one value.
+fn :: line ended TBind LEnv => MBody
+      line ended b env =
+        made, a = locals as one env b ((lines locals [b]) map (l => held atom env (Local l)))
+        (list reverse made) fold (acc one => statement put one acc) (Ret a)
 
 -- A quota entered with its setting, before the code inside.
 fn :: quota entered TExpr ScopeKind MAtom MBody => MBody
@@ -3504,8 +3494,7 @@ fn :: way bindings Catalog Int [MAtom] [TPat] => [(Int, MAtom)]
         pats = (of columns (list len atoms) ps) map (p => plain pat cat p)
         whole = (names the values ps) ->
           | True and (list len atoms) > 1 => ps fold (acc p => acc :: (whole binds p (Var (OfValues n)))) []
-          | True => []
-          | False => []
+          | True or False => []
         whole :: (binds of (zipped pats atoms))
 
 -- The name a pattern over several values gives to all of them.
@@ -3513,15 +3502,7 @@ fn :: whole binds TPat MAtom => [(Int, MAtom)]
       whole binds p a =  (tp_is p) ->
         | TPBind (Local l) => [(l, a)]
         | TPAs (Local l) _ => [(l, a)]
-        | TPWild => []
-        | TPLit _ => []
-        | TPCtor _ _ _ => []
-        | TPTuple _ => []
-        | TPCons _ _ => []
-        | TPEmpty => []
-        | TPTensor _ _ => []
-        | TPAmong _ _ _ => []
-        | TPError => []
+        | TPWild or TPLit _ or TPCtor _ _ _ or TPTuple _ or TPCons _ _ or TPEmpty or TPTensor _ _ or TPAmong _ _ _ or TPError => []
 
 -- The locals the patterns of a list bind, each pattern matched to its atom, each part of a pattern
 -- handed the part of its atom.
@@ -3551,16 +3532,6 @@ fn :: parts handed TPat MAtom => [(TPat, MAtom)]
 -- it reads and does not bind are left as they are.
 fn :: places of way Label MBody => MBody
       places of way l b =
-        own = places added places none (m sites b (x => places bound x))
+        own = places added places none (m sites b (x => places made x))
         placed on way l own (atoms mapped b (OnWayAt l own))
 
--- The places a form binds itself.
-fn :: places bound MBody => [MPlace]
-      places bound b =  b ->
-        | Let p _ _ _ => [p]
-        | Join _ ps _ _ => ps map (pt => place of held pt)
-        | Switch _ _ _ => []
-        | Jump _ _ => []
-        | Ret _ => []
-        | TailCall _ => []
-        | Stop _ => []

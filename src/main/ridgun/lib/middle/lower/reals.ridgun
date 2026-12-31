@@ -53,10 +53,9 @@ fn :: way held MType => Maybe PlaceKind
       way held t =  t ->
         | RealWord => Some IsReal
         | Standing k => Some (IsKindOf k)
-        | Counted => Some IsValue
-        | OwnBlock => Some IsValue
-        | AnyValue => Some IsValue
-        | WordInt or WordBool or WordChar or WordUnit or PlainWord or BlockWord or ItemsOf or Lanes _ _ or TensorOf _ or RegionOf _ => Nothing
+        | Counted or OwnBlock or AnyValue => Some IsValue
+        | Slot u => way held u
+        | Cell _ or WordInt or WordBool or WordChar or WordUnit or PlainWord or BlockWord or ItemsOf or Lanes _ _ or TensorOf _ or RegionOf _ => Nothing
 
 fn :: atom way CrossView MAtom => Maybe PlaceKind
       atom way v a =  a ->
@@ -65,11 +64,7 @@ fn :: atom way CrossView MAtom => Maybe PlaceKind
           | Nothing => Nothing
         | Fraction _ => Some IsReal
         | RealBlock _ => Some IsValue
-        | Num _ => Nothing
-        | Text _ => Nothing
-        | Glyph _ => Nothing
-        | Truth _ => Nothing
-        | NoValue => Nothing
+        | Num _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
 
 -- How a call takes its n arguments and gives its result: a function of the program as its parameters
 -- and its result are held, with the kinds of its name put in; a function value as the call says; a
@@ -165,16 +160,19 @@ fn :: rhs wants MProgram CrossView MRhs => [PlaceKind]
         | Prim (RowCompared k _) xs => msig_takes (row ways v k xs)
         | AtWidth el a => [width taken v el a]
         | Prim (RealHeld k) _ => [k]
+        | Prim (OnRoom d) _ => room kinds d
         | Make m xs => made kinds p m (list len xs)
         | Reuse _ _ m xs => [IsValue] :: (made kinds p m (list len xs))
         | SetPart s k _ _ => [IsValue, part kind (mp_parts p) s k]
         | TensorWrite el _ axes a => [IsValue] :: ((axes atoms axes) map (_ => IsValue)) :: [written place v el a]
-        | TensorMade el MadeFilled (_:sizes) => [element place el] :: (sizes map (_ => IsValue))
+        | TensorMade el MadeFilled (_:sizes) or TensorMade el MadeCopies (_:sizes) => [element place el] :: (sizes map (_ => IsValue))
         | TensorMade el (MadeLiteral _) xs => xs map (_ => element place el)
         | Loop lp => loop wants lp
-        | Use _ or MakeList _ or PartOf _ _ _ _ or Closure _ _ or TensorRead _ _ _ _ or RegionMade _ _ _ _ _ or Unlowered _ => values wanted r
-        | Inc _ or Dec _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ => values wanted r
-        | Prim _ _ or OnLanes _ _ or TensorMade _ _ _ => values wanted r
+        | Taken (Var x) => [cell kind v x]
+        | Use _ or Taken _ or MakeList _ or PartOf _ _ _ _ or Closure _ _ or ItemRead _ _ _ _ or TensorRead _ _ _ or RegionMade _ _ _ _ _ => values wanted r
+        | Unlowered _ or Inc _ or Dec _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ => values wanted r
+        | OnCell (CellPut _) c => [IsValue, cell kind v c]
+        | Prim _ _ or OnLanes _ _ or CellMade or OnCell _ _ or OwnHolder _ or OnNotes _ or TensorMade _ _ _ => values wanted r
 
 -- Each operand wanted as a value.
 fn :: values wanted MRhs => [PlaceKind]
@@ -190,8 +188,7 @@ fn :: written place CrossView MElem MAtom => PlaceKind
 fn :: is tensor place CrossView MPlace => Bool
       is tensor place v q =  (found at place (cr_types v) q) ->
         | Some (TensorOf _) => True
-        | Some _ => False
-        | Nothing => False
+        | Some _ or Nothing => False
 
 -- What is read at the width of a real is a real, or a whole number, which is made one.
 fn :: width taken CrossView MElem MAtom => PlaceKind
@@ -217,8 +214,7 @@ fn :: loop wants MLoop => [PlaceKind]
 fn :: step wants LoopStep => [PlaceKind]
       step wants st =  st ->
         | StepOp _ el xs => (flat (xs map (x => arg atoms x))) map (_ => element place el)
-        | StepRead _ _ _ => (step atoms st) map (_ => IsValue)
-        | StepCut _ _ => (step atoms st) map (_ => IsValue)
+        | StepRead _ _ _ _ or StepCut _ _ => (step atoms st) map (_ => IsValue)
 
 -- How a loop holds the value it gives at place k; one it does not give is refused by the verifier of M.
 fn :: loop kind [PlaceKind] Int => PlaceKind
@@ -229,6 +225,12 @@ fn :: loop kind [PlaceKind] Int => PlaceKind
 fn :: out wants LoopOut => [PlaceKind]
       out wants (LoopOut o el x) =  ((arg atoms x) map (_ => element place el)) :: ((mout atoms o) map (_ => IsValue))
 
+-- How a cell or a slot holds a real, by the type of what it holds.
+fn :: cell kind CrossView MPlace => PlaceKind
+      cell kind v c =  (found at place (cr_types v) c) ->
+        | Some t => place kind t
+        | Nothing => IsValue
+
 -- How a right side gives its value, when it can be a real: what is read at a place of a list, a tuple
 -- or a part of a variable's type is a value; a number made of all the elements of a tensor is a real
 -- when they are.
@@ -238,16 +240,18 @@ fn :: rhs gives MProgram CrossView MRhs => PlaceKind
         | Prim (RowOp k _) xs => msig_gives (row ways v k xs)
         | Prim (RowCompared k _) xs => msig_gives (row ways v k xs)
         | AtWidth el _ => element place el
+        | OnCell CellGot c or Taken (Var c) => cell kind v c
         | Prim (RealRead k) _ => k
+        | Prim (OnRoom d) _ => room gives d
         | PartOf (InCtor s _ _) k _ _ => part kind (mp_parts p) s k
         | PartOf (InLoop held) k _ _ => loop kind held k
-        | TensorRead el _ _ _ => element place el
+        | ItemRead el _ _ _ or TensorRead el _ _ => element place el
         | Loop lp => (loop_outs lp) ->
           | (o:[]) => out held o
           | otherwise => IsValue
-        | Use _ or Prim _ _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or Closure _ _ or TensorWrite _ _ _ _ => IsValue
-        | RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or Inc _ or Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ => IsValue
-        | ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ => IsValue
+        | Use _ or Taken _ or Prim _ _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or Closure _ _ or TensorWrite _ _ _ _ => IsValue
+        | RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or Inc _ or Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ => IsValue
+        | BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ or CellMade or OnCell _ _ or OwnHolder _ or OnNotes _ => IsValue
 
 -- ── The crossings written ──
 -- Whether what is held one way and asked another is crossed. Two ways neither of which is a value have no crossing: the types of the
@@ -301,8 +305,11 @@ fn :: new crossing CrossView (PlaceKind, MPlace) => Bool
         | Some _ => False
         | Nothing => True
 
+-- The atoms given to places held as the kinds ks say, each as its place asks it. Those past the last place stay as they are, for the verifier to say
+-- that more is given than is taken.
 fn :: atoms crossed CrossView [PlaceKind] [MAtom] => [MAtom]
-      atoms crossed v ks xs =  (zipped ks xs) map (ka => atom crossed v (first of pair ka) (second of pair ka))
+      atoms crossed v (k:ks) (x:xs) =  [atom crossed v k x] :: (atoms crossed v ks xs)
+      atoms crossed _ _ xs =  xs
 
 -- A body with a real held as one wherever its place asks it, and as a value of any type elsewhere.
 fn :: crossed body MProgram CrossView MBody => MBody
@@ -378,11 +385,11 @@ fn :: body ways SymNames MProgram CrossView MBody [String] => [String]
         | Let q t r rest =>
           read = atoms told name v (rhs wants p v r) (rhs atoms r)
           told = said :: read :: (value told name q t (rhs gives p v r))
-          body ways name p (bound here (places unpacked p v r) q t) rest told
+          body ways name p (bound here v q t) rest told
         | Join l ps code rest =>
           inner = body ways name p (v with cr_types = types bound (cr_types v) ps) code said
           body ways name p (v with cr_joins = put at label (cr_joins v) l (ps map (pt => second of pair pt))) rest inner
-        | Jump l xs => said :: (atoms told name v ((join types v l) map (t => place kind t)) xs)
+        | Jump l xs => said :: (atoms told name v ((zipped (join types v l) xs) map (tx => param asked (first of pair tx) (second of pair tx))) xs)
         | Switch _ _ _ => (m kids b) fold (acc x => body ways name p v x acc) said
         | Ret a => said :: (atom told name v (place kind (cr_result v)) a)
         | TailCall (MCall c xs _) =>
@@ -390,16 +397,10 @@ fn :: body ways SymNames MProgram CrossView MBody [String] => [String]
           said :: (atoms told name v (msig_takes sig) xs) :: (value told name EndValue (cr_result v) (msig_gives sig))
         | Stop _ => said
 
--- The places an `Unpack` binds: each part as its constructor holds it.
-fn :: places unpacked MProgram CrossView MRhs => CrossView
-      places unpacked p v r =  r ->
-        | Unpack _ _ (InCtor s _ _) qs ks =>
-          held = (zipped qs ks) map (qk => (first of pair qk, kind held (part kind (mp_parts p) s (second of pair qk))))
-          v with cr_types = types bound (cr_types v) held
-        | Unpack _ _ (InLoop held) qs ks =>
-          parts = (zipped qs ks) map (qk => (first of pair qk, kind held (loop kind held (second of pair qk))))
-          v with cr_types = types bound (cr_types v) parts
-        | otherwise => v
+-- How a parameter of a join asks what a jump gives it. A slot is given nothing by a jump whose constructor does not fill it, and nothing is no real.
+fn :: param asked MType MAtom => PlaceKind
+      param asked (Slot _) NoValue =  IsValue
+      param asked t _ =  place kind t
 
 -- Each atom against the way it is asked; and that as many are given as are asked, for the crossings are written pair by pair.
 fn :: atoms told SymNames CrossView [PlaceKind] [MAtom] => [String]

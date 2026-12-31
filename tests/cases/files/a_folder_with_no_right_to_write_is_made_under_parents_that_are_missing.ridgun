@@ -1,0 +1,20 @@
+-- @tests TS-VM-002
+-- aspect: result, neighbours
+-- case: `sys mkdir "a/b/c" mode` with a mode that gives no right to write makes the parents that are missing with the mode every new folder has, and gives the mode to the folder asked for alone; a folder nobody may enter is there all the same when it is asked for again
+-- source: FR-VM-002; E1189 and E1190, found by reading: the parents had the mode of the last, so nothing could be made in the first; and a folder with no right to enter was said to be no folder
+-- expect-output:
+--   0
+--   0 0
+--   0 0 0 0
+
+fn :: main => ()
+      main =
+        echo (sys mkdir "smk_r/b/c" 256)
+        shut = sys mkdir "smk_r/shut" 0
+        again = sys mkdir "smk_r/shut" 0
+        echo shut again
+        r0 = remove dir "smk_r/shut"
+        r1 = remove dir "smk_r/b/c"
+        r2 = remove dir "smk_r/b"
+        r3 = remove dir "smk_r"
+        echo r0 r1 r2 r3

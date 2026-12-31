@@ -86,7 +86,7 @@ fn :: stop unless written (Result () NotWritten) => ()
 fn :: write new file String String => ()
       write new file path content =
         ensure above path
-        stop unless written (told written (write file path content))
+        stop unless written (replace text path content)
 
 -- A file of the user with a new text: whole, or as it was.
 fn :: rewrite file String String => ()

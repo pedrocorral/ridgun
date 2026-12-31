@@ -45,6 +45,10 @@
     "sys_setresuid sys_execve remove_file remove_dir rename_path net_connect net_listen net_accept "
     "net_send net_recv_into net_recv net_shutdown net_option net_local_port net_peer_ip net_resolve "
     "sys_read_pass cmm_live_blocks cmm_cond_spared cmm_cond_freed cmm_same_ptr "
+    "cpu_aesd cpu_aesdec cpu_aesdeclast cpu_aese cpu_aesenc cpu_aesenclast cpu_aesimc "
+    "cpu_aesmc cpu_pclmulqdq cpu_pmull cpu_sha256h cpu_sha256h2 cpu_sha256msg1 cpu_sha256msg2 "
+    "cpu_sha256rnds2 cpu_sha256su0 cpu_sha256su1 group_as_u16 group_as_u32 group_as_u64 "
+    "group_as_u8 group_u16 group_u32 group_u64 group_u8 clmul clmulhi mulhi "
     "echo out send to receive try_receive agent_of")
    " "))
 

@@ -5,8 +5,8 @@
 # writes nothing (FR-TOOL-005):
 #   - result: a fixture with a chain, two branches, shared functions, a `(x => …)`, a cycle
 #     no root reaches, a comment above a function, a head and a tail gives the expected text;
-#     `main.ridgun` of ridgunc gives `is ridgunc script`, `strip script prefix`,
-#     `strip runner args` in that order; the file is the same after every run;
+#     `commandline.ridgun` gives `free options`, `line apart`,
+#     `command read` in that order; the file is the same after every run;
 #   - errors: a `module ::` after a function, two `module ::` lines, a missing file and no file
 #     end with status 1 and a message, and print no code; `--part` with a prefix that names
 #     nothing, and `--part` without a prefix, end with status 1;
@@ -158,10 +158,10 @@ timeout 60 "$ridgunc" struct order.ridgun > order.out 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && cmp -s order.out order.expected; then ok "the fixture gives the expected order (shared functions before the first branch)"; else bad "fixture: status $rc, diff: $(diff order.expected order.out)"; fi
 if [ "$(md5sum < order.ridgun)" = "$before" ]; then ok "the file is the same after struct"; else bad "struct changed the file"; fi
 timeout 60 "$ridgunc" struct "$repo/src/main/ridgun/lib/driver/commandline.ridgun" > main.out 2>&1; rc=$?
-a=$(grep -n "^fn :: is ridgunc script " main.out | cut -d: -f1)
-b=$(grep -n "^fn :: strip script prefix " main.out | cut -d: -f1)
-c=$(grep -n "^fn :: strip runner args " main.out | cut -d: -f1)
-if [ "$rc" -eq 0 ] && [ -n "$a" ] && [ -n "$b" ] && [ -n "$c" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ]; then ok "commandline.ridgun: is ridgunc script, strip script prefix, strip runner args"; else bad "commandline.ridgun: status $rc, lines $a $b $c"; fi
+a=$(grep -n "^fn :: free options " main.out | cut -d: -f1)
+b=$(grep -n "^fn :: line apart " main.out | cut -d: -f1)
+c=$(grep -n "^fn :: command read " main.out | cut -d: -f1)
+if [ "$rc" -eq 0 ] && [ -n "$a" ] && [ -n "$b" ] && [ -n "$c" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ]; then ok "commandline.ridgun: free options, line apart, command read"; else bad "commandline.ridgun: status $rc, lines $a $b $c"; fi
 
 # ── errors: a `module ::` after a function, or two of them ──
 cat > modules.ridgun <<'RIDGUN_MODULES'
@@ -354,4 +354,5 @@ timeout 120 "$ridgunc" struct "$repo/src/main/ridgun/ridgunc/main.ridgun" --part
 secs=$(( $(date +%s) - start ))
 if [ "$rc" -eq 0 ] && grep -q "^part round: [0-9]* functions" round.out && grep -q "^interface: " round.out && [ "$secs" -le 60 ]; then ok "--part round on the whole compiler in $secs s (at most 60)"; else bad "--part round: status $rc, $secs s, $(cat round.out)"; fi
 
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

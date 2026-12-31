@@ -9,14 +9,14 @@ The build file (`build.ridgun`) read by the parser of the language (ADR-0038): t
 | type `RFileValue` | 26 | A value of the build file: a literal with its place, the code of a value with its place, or the error said. |
 | `declared values` | 30 | The values a build file declares, in the order written; an attribute belongs to the item after it. @implements FR-TOOL-007 |
 | `item values` | 36 | The values so far, and the name of the declaration a clause gives its value to: none after an item that declares no value. A clause at the level of the file belongs to the signature before it, as one nested in it does (stage 3). |
-| `value name` | 49 | A declaration of a value: a signature with no type among its slots under any header that declares a function (`fn ::`, `op ::`, `idem ::`; ADR-0038, E413); an `arch ::` declaration is no value. |
-| `is type slot` | 55 | Whether a slot of a declaration is a type. |
-| `clause value` | 62 | The value of a clause body for a named item: a literal when the body is one, otherwise code with its place. |
-| `value expr` | 71 | A body is its expression: a block of one expression, a row of one item. |
-| `file literal of` | 102 | The literal a build file expression stands for: text, a whole number, a Bool or a list of literals; none for anything else. |
-| `text literal` | 135 | A text with no code in it. |
-| `list literal` | 140 | A list literal from a list of expressions, none if any of them is not a literal. |
-| `file value named` | 147 | The value of the declaration named `name` (its words apart). |
+| `value name` | 45 | A declaration of a value: a signature with no type among its slots under any header that declares a function (`fn ::`, `op ::`, `idem ::`; ADR-0038, E413); an `arch ::` declaration is no value. |
+| `is type slot` | 51 | Whether a slot of a declaration is a type. |
+| `clause value` | 56 | The value of a clause body for a named item: a literal when the body is one, otherwise code with its place. |
+| `value expr` | 65 | A body is its expression: a block of one expression, a row of one item. |
+| `file literal of` | 74 | The literal a build file expression stands for: text, a whole number, a Bool or a list of literals; none for anything else. |
+| `text literal` | 87 | A text with no code in it. |
+| `list literal` | 92 | A list literal from a list of expressions, none if any of them is not a literal. |
+| `file value named` | 99 | The value of the declaration named `name` (its words apart). |
 
 When you change a function, change its row.
 

@@ -85,11 +85,6 @@ define i64 @rg_char(i64 %c) {
   ret i64 %s
 }
 
-; The Int of text (the contract of `str to int`, FR-COMP-016 point 4):
-; trim ASCII whitespace (9..13, 32) at both ends, ignore '_', an optional
-; "0x"/"0X" hex prefix before an optional sign, then digits to the end.
-; Invalid or out-of-range text gives 0. Accumulates negatively so that
-; -2^63 is reachable.
 define i1 @rg_is_space(i64 %c) alwaysinline {
   %sp = icmp eq i64 %c, 32
   %c9 = sub i64 %c, 9
@@ -129,6 +124,11 @@ none:
   ret i64 -1
 }
 
+; The Int of text (the contract of `str to int`, FR-COMP-016 point 4):
+; trim ASCII whitespace (9..13, 32) at both ends, ignore '_', an optional
+; "0x"/"0X" hex prefix before an optional sign, then digits to the end.
+; Invalid or out-of-range text gives 0. Accumulates negatively so that
+; -2^63 is reachable.
 define i64 @rg_parse_int(i64 %s) {
 entry:
   %d = call i64 @rg_str_data(i64 %s)

@@ -85,5 +85,5 @@ esac
 cd "$repo" || exit 1
 lines=$(grep -c '' "$log"); fails=$(grep -c '^FAIL' "$log")
 if [ "$lines" -eq 0 ]; then echo "FAIL  none of the paths given is of the $what"; lines=1; fails=1; fi
-echo "ended: $lines lines, $fails fail"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 [ "$fails" -eq 0 ]

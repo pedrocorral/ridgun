@@ -9,7 +9,6 @@ module :: newproject
 import strlib
 import io
 import clilib
-import common.compose
 import console
 import folders
 import pathnames
@@ -111,12 +110,21 @@ fn :: kind asked [String] => NewKind
         | has flag typed "--lib" "-l" => NewLibrary
         | otherwise => NewProgram
 
--- `stable new [--lib] <name>`: a project in a folder of its name.
+-- `stable new [--lib] <name>`: a project in a folder of its name, which may be given with the folders it goes in.
 fn :: new project [String] => Int
       new project typed =  (positionals typed) ->
-        | [] => refused "Usage: stable new [--lib] <project_name>"
-        | (name:_) and (is file (build file in name)) => refused "Project '{name}' already exists at {build file in name}"
-        | (name:_) => start project (kind asked typed) name name
+        | [] => refused new usage
+        | (root:_) => new project in root (base name root) (kind asked typed)
+
+-- The project of a name in its folder. A path that ends in no name of its own names no project.
+fn :: new project in String String NewKind => Int
+      new project in root name kind =
+        | list contains ["", ".", ".."] name => refused new usage
+        | is file (build file in root) => refused "Project '{name}' already exists at {build file in root}"
+        | otherwise => start project kind name root
+
+fn :: new usage => String
+      new usage =  "Usage: stable new [--lib] <project_name>"
 
 -- `stable init [--lib]`: a project in the folder `stable` runs in, named as the folder.
 fn :: started in place [String] => Int

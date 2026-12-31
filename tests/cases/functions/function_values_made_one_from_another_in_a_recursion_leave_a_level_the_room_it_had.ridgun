@@ -1,0 +1,54 @@
+-- @tests TS-COMP-034
+-- aspect: memory, result, targets
+-- case: a function that calls itself and goes on after the call applies, at each level or at its last, function values made one from another, each with a small function of ten numbers at once in it: a call of a function value takes the room of a level as any other call does, so a hundred thousand levels run in the stack they took
+-- source: FR-COMP-047 point 13; design 16 R23 and 01 A4 (the room is taken once, and a call that comes with a body opened is judged with what is alive around it)
+-- not covered here: how deep a recursion can go on each target; the same of functions called by name (a_function_opened_in_a_recursion_leaves_a_level_the_room_it_had)
+-- max-rss-mb: 128
+-- expect-output:
+--   152
+--   40032896000
+--   101903
+
+fn :: mixed Int => Int
+      mixed x =
+        a = x + 1
+        b = x + 2
+        c = x + 3
+        d = x + 4
+        e = x + 5
+        f = x + 6
+        g = x + 7
+        h = x + 8
+        left = (a xor h) + (b xor g) + (c xor f) + (d xor e)
+        right = (h - a) + (g - b) + (f - c) + (e - d)
+        left + right + a + b + c + d + e + f + g + h
+
+fn :: made at Int => Int
+      made at n =
+        first = (x => mixed (x + n))
+        second = (x => (first x) + (mixed (x + 1)))
+        third = (x => (second (x + 2)) - (first x))
+        third n
+
+fn :: at each Int => Int
+      at each 0 =  0
+      at each n =
+        first = (x => mixed (x + n))
+        second = (x => (first x) + (mixed (x + 1)))
+        third = (x => (second (x + 2)) - (first x))
+        here = third n
+        here + (at each (n - 1))
+
+fn :: at the end Int => Int
+      at the end 0 =
+        once = (x => (x * 3) + (mixed x))
+        twice = (x => once (once x))
+        twice 7
+      at the end n =  1 + (at the end (n - 1))
+
+fn :: main => ()
+      main =
+        far = str to int "100000"
+        echo (made at 6)
+        echo (at each far)
+        echo (at the end far)

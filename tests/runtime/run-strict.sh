@@ -47,4 +47,5 @@ else
 fi
 
 [ "$failed" -eq 0 ] && echo "ok    --strict checks S"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

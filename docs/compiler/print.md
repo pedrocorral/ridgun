@@ -36,10 +36,12 @@ S back to text (04 stage 2, `print`): the base of the formatter. The walk of S g
 | `mark` | print.ridgun | 67 | A text of the print that does not open, and one that opens. An empty text is no piece. |  |
 | `without pairs` | print.ridgun | 65 | ── A text without some pairs of parentheses (FR-TOOL-001) ── Each byte of a pair is left out, and what stands for it moves nothing that comes after it. | |
 | `lines without` | print.ridgun | 69 | The lines of an item without the pairs, from the first byte of its first line, so it stands at its column. | |
+| `excerpt written` | print.ridgun | 73 | An excerpt of a function without the pairs: whole lines, each at its column. | |
+| `margin of` | print.ridgun | 81 | What the line of a place has before it. | |
 | `part without` | print.ridgun | 72 | — | |
 | `pair stands` | print.ridgun | 79 | What stands for each byte of a pair, by its place. | |
 | `byte passed` | print.ridgun | 86 | The parts so far, the last first, and the place after them, once a byte left out is passed. | |
-| `first of its line` | print.ridgun | 97 | — | |
+| `first of its line` | print.ridgun | 97 | Whether a line has nothing before a byte but blanks and what is left out. | |
 | `begin of line` | print.ridgun | 101 | The first byte of the line a byte is in. | |
 | `opener` | print.ridgun | 71 | A text of the print that opens (`=`, `=>`, `do`, `(`, `[`). |  |
 | `before of` | print.ridgun | 75 | What the last piece is: a new line, a piece that opens, or other code; a space between atoms is passed over. |  |
@@ -163,6 +165,7 @@ S in a short form without its spans (T1 of 01 §7 for stage 2): the form in whic
 | `d exprs` | dump.ridgun | 144 | Expressions told apart by the text given. |  |
 | `d settings` | dump.ridgun | 150 | The settings of a quota, told apart by `, `. | 1.1.68.103 |
 | `d setting` | dump.ridgun | 154 | A setting: the word of its kind, its value and its place; `!` for one that could not be read. | 1.1.68.103 |
+| `d lines` | dump.ridgun | 152 | The lines of `\|\|`, each after the place of its `\|\|`. | |
 | `d expr` | dump.ridgun | 158 | An expression by its form (the header gives each). |  |
 | `agent option text` | dump.ridgun | 190 | An option of a sink after its `,`; one not read, `!`. | 1.1.68.142 |
 | `d kind` | dump.ridgun | 161 | A node by its kind: names every kind. |  |

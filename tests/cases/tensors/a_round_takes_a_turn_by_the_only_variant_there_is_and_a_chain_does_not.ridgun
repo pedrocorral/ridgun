@@ -1,0 +1,71 @@
+-- @tests TS-COMP-034
+-- aspect: result, neighbours
+-- case: an operation whose only variant for the processor takes four rows at once: a round over rows that stand apart takes a turn by it, a round in which each row is made of the one before cannot and keeps the portable definition, and both give what the rows give one by one, for 1, 3, 4, 5 and 11 rows
+-- source: design 16 §2 (the closed forms are made from the inside out, and the open form keeps the call a turn may find), 16 R18
+-- expect-output:
+--   1 True True
+--   3 True True
+--   4 True True
+--   5 True True
+--   11 True True
+
+-- The variant gives what the definition gives: the last round of the cipher with a key of zeros, then the last round that undoes it, which ends with the xor by its key. Both have a form for four groups.
+arch :: mixed Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+        mixed a k =  a_i xor k_i
+        mixed a k on x64 by 4 =
+          none = Tensor[U8 * 16]
+          y = cpu aesenclast (group as u64 a) (group as u64 none)
+          group as u8 (cpu aesdeclast y (group as u64 k))
+
+fn :: rows apart Tensor[U8 * n * 16] Tensor[U8 * 16] Int Int => Tensor[U8 * n * 16]
+      rows apart out k at left =
+        | left <= 0 => out
+        | otherwise =>
+          out_(at,) = mixed (out_(at,)) k
+          rows apart out k (at + 1) (left - 1)
+
+fn :: rows chained Tensor[U8 * n * 16] Tensor[U8 * 16] Int Int => Tensor[U8 * n * 16]
+      rows chained out last at left =
+        | left <= 0 => out
+        | otherwise =>
+          now = mixed (out_(at,)) last
+          out_(at,) = now
+          rows chained out now (at + 1) (left - 1)
+
+-- Byte p of a table whose row r holds r + 1 in each place, once each row is mixed with 7.
+fn :: apart wanted Int => Int
+      apart wanted p =  (p / 16 + 1) xor 7
+
+-- The same of the chain: row r is mixed with all those before it, and with 7.
+fn :: chain wanted Int => Int
+      chain wanted r =
+        | r < 0 => 7
+        | otherwise => (r + 1) xor (chain wanted (r - 1))
+
+fn :: numbered rows Tensor[U8 * n * 16] Int => Tensor[U8 * n * 16]
+      numbered rows t p =
+        | p >= 176 => t
+        | otherwise =>
+          t_(p / 16, p % 16) = p / 16 + 1
+          numbered rows t (p + 1)
+
+fn :: main => ()
+      main =
+        seven = Tensor[U8 * 16] with 7
+        [1, 3, 4, 5, 11] map (n => echo "{n} {apart right seven n} {chain right seven n}") -> ()
+
+-- The numbers from a up to b, and not b.
+fn :: numbers from Int Int => [Int]
+      numbers from a b =
+        | a >= b => []
+        | otherwise => [a] :: (numbers from (a + 1) b)
+
+fn :: apart right Tensor[U8 * 16] Int => Bool
+      apart right seven n =
+        t = rows apart (numbered rows (Tensor[U8 * 11 * 16]) 0) seven 0 n
+        (numbers from 0 (n * 16)) fold (ok p => ok and t_(p / 16, p % 16) == (apart wanted p)) True
+
+fn :: chain right Tensor[U8 * 16] Int => Bool
+      chain right seven n =
+        t = rows chained (numbered rows (Tensor[U8 * 11 * 16]) 0) seven 0 n
+        (numbers from 0 (n * 16)) fold (ok p => ok and t_(p / 16, p % 16) == (chain wanted (p / 16))) True

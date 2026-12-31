@@ -19,6 +19,7 @@ import common.id
 import common.map
 import common.compose
 import common.builtins
+import common.target
 import front.meaning.spelling
 import middle.lower.mir
 import middle.lower.mprogram
@@ -54,15 +55,8 @@ fn :: counted from (KeyMap MPlace MRhs) (MPlace, MType) MAtom => Bool
         | Var v => (found at place made v) ->
           | Some (PartOf _ _ _ x) => counted from made (q, t) x
           | Some (Prim _ xs) and not (on heap t) => list every xs (x => counted from made (q, t) x) and list any xs (x => not (is constant x))
-          | Some _ => False
-          | Nothing => False
-        | Num _ => is constant a
-        | Fraction _ => is constant a
-        | RealBlock _ => is constant a
-        | Text _ => is constant a
-        | Glyph _ => is constant a
-        | Truth _ => is constant a
-        | NoValue => is constant a
+          | Some _ or Nothing => False
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => is constant a
 
 -- The function, or its entry and its round when every self call is last and a state is counted, a
 -- part can be read once, or whether two tensors are apart can be asked once (`guards kept`); the
@@ -93,12 +87,7 @@ fn :: read once MBody Places [(MPlace, MType)] => [(MPlace, MType)]
       read once b kept acc =  b ->
         | Let q t (PartOf _ _ CannotChange (Var x)) rest and places has kept x => read once rest (places add kept q) ([(q, t)] :: acc)
         | Let _ _ _ rest => read once rest kept acc
-        | Join _ _ _ _ => list reverse acc
-        | Jump _ _ => list reverse acc
-        | Switch _ _ _ => list reverse acc
-        | Ret _ => list reverse acc
-        | TailCall _ => list reverse acc
-        | Stop _ => list reverse acc
+        | Join _ _ _ _ or Jump _ _ or Switch _ _ _ or Ret _ or TailCall _ or Stop _ => list reverse acc
 
 -- The entry: the body, whose self calls go to the round with the parts read once.
 fn :: entry of MFn [(MPlace, MType)] => MFn
@@ -119,12 +108,7 @@ fn :: without reads MBody Places => MBody
       without reads b taken =  b ->
         | Let q _ _ rest and places has taken q => without reads rest taken
         | Let q t r rest => Let q t r (without reads rest taken)
-        | Join _ _ _ _ => b
-        | Jump _ _ => b
-        | Switch _ _ _ => b
-        | Ret _ => b
-        | TailCall _ => b
-        | Stop _ => b
+        | Join _ _ _ _ or Jump _ _ or Switch _ _ _ or Ret _ or TailCall _ or Stop _ => b
 
 -- ── A round whose writes ask nothing (16 R12, FR-COMP-036 AC-20) ──
 -- A loop that writes a tensor where it lies and reads at another place one that may be its block
@@ -151,11 +135,6 @@ fn :: guards out (KeyMap MPlace Int) LoopOut => [(Int, Int)]
           held = flat (gs map (g => param standing at g))
           flat ((param standing at a) map (i => (held filter (j => j != i)) map (j => (i, j))))
         | otherwise => []
-
--- The place among the parameters of the one an operand is; none for any other.
-fn :: param standing (KeyMap MPlace Int) MAtom => [Int]
-      param standing at (Var q) =  maybe list (found at place at q)
-      param standing _ _ =  []
 
 -- An entry and its round, with the copy of the round, named `to`, that has no guard for the pairs:
 -- the entry asks each pair at its start, where they are its parameters, and each of its calls of the
@@ -241,8 +220,8 @@ fn :: lanes carried MFn MFn => [MFn]
         | otherwise =>
           name = mfn_name round
           params = (with places (mfn_params round)) map (jp => param laned laned jp)
-          read = (c b => tensor where read c (whole reads laned (cr_place c) b))
-          body = kept fold (b c => read c b) (handed to round name kept (mfn_body round))
+          sent = (handed to round name kept (mfn_body round), fresh naming (free site round))
+          body, _ = kept fold (acc c => tensor where read c acc) sent
           [entry with mfn_body = handed to round name kept (mfn_body entry), round with mfn_params = params, mfn_body = body]
 
 fn :: hand env MName [CarriedGroup] MBody => HandEnv
@@ -297,9 +276,7 @@ fn :: going read MName CarriedGroup (KeyMap Label ()) MBody => TensorUse
           reaches = has label joins l
           TensorUse reaches (reaches and list any xs (x => x == Var (cr_place c)))
         | TailCall (MCall (Declared m) xs _) and m == rn => TensorUse True (list any xs (x => x == Var (cr_place c)))
-        | TailCall _ => TensorUse False False
-        | Ret _ => TensorUse False False
-        | Stop _ => TensorUse False False
+        | TailCall _ or Ret _ or Stop _ => TensorUse False False
 
 -- A statement that reads the parameter otherwise than as its whole lanes.
 fn :: tensor read CarriedGroup MRhs => Bool
@@ -325,16 +302,27 @@ fn :: whole reads laned MPlace MBody => MBody
         | otherwise => m map kids b (x => whole reads laned q x)
 
 -- On each path, the tensor of the group made of its lanes before the first statement that reads it,
--- or before a join whose code reads it, so the code and what jumps to it read one tensor.
-fn :: tensor where read CarriedGroup MBody => MBody
-      tensor where read c b =  (cdr_joins (codes reading (cr_place c) b MapEmpty)) -> tensor put c _ b
+-- or before a join whose code reads it, so the code and what jumps to it read one tensor. The tensor of each path is another value: the first
+-- has the place of the group, and each after it a name of its own (`name bound`), which what follows on its path reads.
+fn :: tensor where read CarriedGroup (MBody, Naming) => MBody Naming
+      tensor where read c (b, nm) =
+        laned = whole reads laned (cr_place c) b
+        joins = cdr_joins (codes reading (cr_place c) laned MapEmpty)
+        tensor put c joins laned nm
 
-fn :: tensor put CarriedGroup (KeyMap Label ()) MBody => MBody
-      tensor put c joins b =
+fn :: tensor put CarriedGroup (KeyMap Label ()) MBody Naming => MBody Naming
+      tensor put c joins b nm =
         | list any (site atoms b) (x => x == Var (cr_place c)) or code reads joins b =>
+          q, af = name bound nm (cr_place c)
           made = TensorMade (cr_elem c) MadeLanes [Var (MadeOf LanesIn (cr_place c))]
-          Let (cr_place c) (TensorOf (cr_elem c)) made b
-        | otherwise => m map kids b (x => tensor put c joins x)
+          (Let q (TensorOf (cr_elem c)) made (read as b (cr_place c) q), af)
+        | otherwise => m kids carried b nm (x at => tensor put c joins x at)
+
+-- A body that reads one place under another name.
+fn :: read as MBody MPlace MPlace => MBody
+      read as b p q =
+        | p == q => b
+        | otherwise => atoms mapped b (PlacesFor (put at place MapEmpty p q))
 
 fn :: code reads (KeyMap Label ()) MBody => Bool
       code reads joins b =  b ->
@@ -425,15 +413,13 @@ fn :: lanes at hand HandEnv CarriedGroup MAtom => Maybe MAtom
         | Var x and places has (he_changed he) x => Nothing
         | Var x => (found at place (he_made he) x) ->
           | Some (TensorMade _ MadeLanes ((Var y):[])) => made lanes he c y
-          | Some _ => Nothing
-          | Nothing => Nothing
+          | Some _ or Nothing => Nothing
         | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
 
 fn :: made lanes HandEnv CarriedGroup MPlace => Maybe MAtom
       made lanes he c y =  (found at place (he_typed he) y) ->
         | Some t and t == Lanes (cr_elem c) (cr_lanes c) => Some (Var y)
-        | Some _ => Nothing
-        | Nothing => Nothing
+        | Some _ or Nothing => Nothing
 
 -- A tensor made of lanes that nothing reads is not made.
 fn :: unread made dropped Places MBody => MBody
@@ -512,9 +498,7 @@ fn :: round paid MName (KeyMap Label ()) MBody => RoundPaid
         | Switch _ cases fallback => paid arms (((cases map (c => mcase_body c)) :: (maybe list fallback)) map (x => round paid n joins x))
         | Jump l _ => RoundPaid (has label joins l) []
         | TailCall (MCall (Declared m) _ _) and is self n m => RoundPaid True []
-        | TailCall _ => RoundPaid False []
-        | Ret _ => RoundPaid False []
-        | Stop _ => RoundPaid False []
+        | TailCall _ or Ret _ or Stop _ => RoundPaid False []
 
 fn :: join reaching (KeyMap Label ()) Label Bool => KeyMap Label ()
       join reaching joins l reaches =
@@ -535,13 +519,7 @@ fn :: paid arms [RoundPaid] => RoundPaid
 fn :: applied value MAtom => [RoundCost]
       applied value a =  a ->
         | Var q => [Applies q]
-        | Num _ => []
-        | Fraction _ => []
-        | RealBlock _ => []
-        | Text _ => []
-        | Glyph _ => []
-        | Truth _ => []
-        | NoValue => []
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => []
 
 -- What one statement pays, by its right side. A read or a write of a tensor at places given hands
 -- its axes to the runtime in the frame of the function, which reserves nothing; a region made
@@ -551,31 +529,13 @@ fn :: rhs paid MName MPlace MRhs => [RoundCost]
         | Call (MCall (Declared m) _ _) and is self n m => [NotLast]
         | Call (MCall (Declared m) _ _) => [CallsOther m]
         | Call (MCall (Through g _) _ _) => applied value g
-        | Make _ _ => [Reserves q]
-        | MakeList _ => [Reserves q]
-        | Closure _ _ => [Reserves q]
-        | TensorMade _ _ _ => [Reserves q]
+        | Make _ _ or MakeList _ or Closure _ _ or TensorMade _ _ _ => [Reserves q]
         | Loop lp => (loop_outs lp) fold (acc o => acc :: (out cost q o)) []
-        | Reuse Asked _ _ _ => [Asks q]
-        | Unpack Asked _ _ _ _ => [Asks q]
-        | Call (MCall (Entry _) _ _) => []
-        | Use _ => []
-        | Prim _ _ => []
-        | PartOf _ _ _ _ => []
-        | SetPart _ _ _ _ => []
-        | TensorRead _ _ _ _ => []
-        | TensorWrite _ _ _ _ => []
-        | Shape _ _ => []
-        | OnLanes _ _ => []
+        | Reuse Asked _ _ _ or Unpack Asked _ _ _ _ => [Asks q]
+        | Call (MCall (Entry _) _ _) or Use _ or Taken _ or Prim _ _ or PartOf _ _ _ _ or SetPart _ _ _ _ or ItemRead _ _ _ _ or TensorRead _ _ _ => []
+        | TensorWrite _ _ _ _ or Shape _ _ or OnLanes _ _ or CellMade or OnCell _ _ or OwnHolder _ or OnNotes _ => []
         | RegionMade _ _ _ _ _ => [Reserves q]
-        | AtWidth _ _ => []
-        | Unlowered _ => []
-        | Inc _ => []
-        | Dec _ _ => []
-        | Reuse Sole _ _ _ => []
-        | Unpack Sole _ _ _ _ => []
-        | ItemTaken _ _ _ => []
-        | BlockFor _ _ _ _ => []
+        | AtWidth _ _ or Unlowered _ or Inc _ or Dec _ _ or Reuse Sole _ _ _ or Unpack Sole _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ => []
         | ItemsEnd _ _ _ => []
 
 -- What an output of a loop pays each round: a new tensor reserves a block, a block renewed when the
@@ -584,8 +544,7 @@ fn :: out cost MPlace LoopOut => [RoundCost]
       out cost q (LoopOut o _ _) =  o ->
         | MOut Fresh _ _ => [Reserves q]
         | MOut (Renew Asked _) _ _ => [Asks q]
-        | MOut (Renew Sole _) _ _ => []
-        | MOut (Into _ []) _ _ => []
+        | MOut (Renew Sole _) _ _ or MOut (Into _ []) _ _ => []
         | MOut (Into _ _) _ _ => [Reserves q]
         | MOut Number _ _ => []
 
@@ -608,11 +567,82 @@ fn :: copies line MProgram => String
         c = mp_copies p
         kinds = "{cpm_values c} for a function given, {cpm_forms c} for the form of a region, {cpm_kinds c} for a kind, {cpm_lent c} for a value lent"
         walks = "{cpm_rounds c} rounds, {cpm_walks c} walks of a function, {cpm_asked c} asked of the graph"
-        "copies made: {kinds}; {walks}, at most {cpm_largest c} on a cycle"
+        "copies made: {kinds}; {walks}, at most {cpm_largest c} on a cycle; {cpm_tried c} short runs tried, {cpm_left c} left"
 
--- The line the dump of stage 8 prints of the copies made of a body whose rows had been read as groups (16 R18): none is what is meant, as a round of one is no loop.
-fn :: grouped line MProgram => String
-      grouped line p =  "copies made of rows read as groups: {cpm_grouped (mp_copies p)}"
+-- And a line for each copy the memory of the build did not hold (16 R7): the function that is called as it is written, the one it was to be copied for, and that memory.
+fn :: left lines MProgram SymNames => [String]
+      left lines p named =
+        (cpm_room (mp_copies p)) ->
+          | RoomShort most names =>
+            left = (key map pairs names) fold (acc kms => acc :: (second of pair kms)) []
+            left map (m => "not copied: {copy as asked p named m}: the copies reached the {mb of most} MB the build was given")
+          | RoomUnbounded or RoomFor _ => []
+
+-- And a line for each call that would be opened and stays, as with the body in its place a level of the recursion would take more of the stack (16 R23).
+fn :: staying lines MProgram SymNames SymNames => [String]
+      staying lines p words named =
+        said = (m => name as written words named m)
+        rooms = (c => "a level would have {cst_opened c} words alive at one point, and has {cst_words c}")
+        (all staying (cpm_staying (mp_copies p))) map (c => "not opened: {said (cst_of c)} in {said (cst_in c)}: {rooms c}")
+
+-- And a line for each function whose code after a choice is written once, though a copy for each way would pay, because the copies are past what the processor of the
+-- row keeps at hand (16 R27, 01 A5): how many such codes it has, and that size.
+fn :: kept lines MProgram RTarget SymNames => [String]
+      kept lines p tg named =
+        room = (tg_code_cache tg) / 1024
+        why = "with a mark for each `||` value: a copy for each way is past the {room} KB of code the processor keeps at hand"
+        (cpm_kept (mp_copies p)) map (mn => "written once: {mname text named (first of pair mn)}: the code after {second of pair mn} of its choices, " + why)
+
+-- And a line for a program so large that its near references would not reach: about how much code it comes to, by the bytes of a statement on that target, and how far one reaches
+-- (07, *A reference further than its field*; 01 A5).
+fn :: far lines MProgram RTarget => [String]
+      far lines p tg =
+        size = (tg_statement_bytes tg) * ((fns of p) fold (sum f => sum + (m size (mfn_body f))) 0)
+        past = (maybe list (tg_near_bytes tg)) filter (n => size > n)
+        past map (n => "written twice: about {size shr 20} MB of code, and a near reference reaches {n shr 20} MB: each function and datum is named by its whole address")
+
+-- And a line for each variant a round runs for fewer rows at once than its `by` says (06, *A turn past the bound*; 01 A5): the rows it says, and those the registers hold.
+fn :: fewer lines MProgram SymNames => [String]
+      fewer lines p named =
+        why = (r => "written by {rfw_by r} rows and run for {rfw_at r} at once, the most whose groups the registers hold")
+        (cpm_fewer (mp_copies p)) map (r => "fewer rows: {mname text named (rfw_of r)}: {why r}")
+
+-- And a line for each parameter a function only takes apart and is given whole values all the same, as the copies for what they are made as are past what they may be (16 R6; 01 A5).
+fn :: whole lines MProgram SymNames => [String]
+      whole lines p named =
+        (cpm_whole (mp_copies p)) map (w => "made whole: parameter {(pwh_at w) + 1} of {mname text named (pwh_of w)}: {past text (pwh_past w)}")
+
+fn :: past text PastCopies => String
+      past text (PastSize size most) =  "its copies would have {size} statements, past the {most} of twice the function"
+      past text (PastRoom words held) =  "a level of a copy would have {words} words alive at one point, and the function has {held}"
+
+-- And a line for each function called whose calls stay for its size (06, *Inlining*; 01 A5): that size, and the most one has that is opened.
+fn :: closed lines MProgram SymNames => [String]
+      closed lines p named =
+        why = (c => "{ccl_size c} statements, past the {ccl_most c} of a function opened where it is called")
+        (cpm_shut (mp_copies p)) map (c => "not opened: {mname text named (ccl_of c)}: {why c}")
+
+-- And a line for each function that holds lines or `mut` names in its frame, as more joins need them than their writes pay for (06, *Cells*; 01 A5).
+fn :: framed lines MProgram SymNames => [String]
+      framed lines p named =
+        why = "more joins of its code need them than may be given them"
+        (cpm_framed (mp_copies p)) map (c => "in the frame: {mname text named (cfr_of c)}: {cfr_cells c} of its `||` lines and `mut` names; {why}")
+
+-- And a line for each function that notes values in its frame, as more ways let them go than the reads pay for (06, *A run of cells is let go by one statement*; 01 A5).
+fn :: noted lines MProgram SymNames => [String]
+      noted lines p named =
+        why = "more ways let each go than the times its statements halve, so each way lets go a run of them by one"
+        (cpm_noted (mp_copies p)) map (c => "noted in the frame: {mname text named (vln_of c)}: {vln_most c} values at once; {why}")
+
+fn :: copy as asked MProgram SymNames MName => String
+      copy as asked p named m =  m ->
+        | ForFunction g _ v _ =>
+          given = (maybe list (given row p v)) map (gv => " for {mname text named (gvf_name gv)}")
+          (mname text named g) + (str join given "")
+        | otherwise => mname text named m
+
+fn :: mb of Int => Int
+      mb of n =  (n + 1048575) / 1048576
 
 -- The line the dump of stage 8 prints of the ranges whose pieces may wait because nobody knows their function (16 R15).
 fn :: unsaid line MProgram => String
@@ -673,9 +703,8 @@ fn :: code under MName => MName
         | FilledOf g _ _ => code under g
         | OpenOf g _ => code under g
         | LentOf g _ _ => code under g
-        | OfSym _ or LambdaIn _ _ or LineIn _ _ or PackedIn _ _ or IdemCode _ or VariantOf _ _ _ _ or ForFunction _ _ _ _ or RoundOf _ => m
-        | ValueOf _ or VersionOf _ _ or ForKinds _ _ or RowOf _ or RowsOf _ _ _ or ForForms _ _ or BoundedOf _ or CheckedOf _ or ApartOf _ => m
-        | UnmetOf _ or StretchOf _ => m
+        | OfSym _ or LambdaIn _ _ or LineIn _ _ or LinesIn _ _ or PackedIn _ _ or IdemCode _ or VariantOf _ _ _ _ or ForFunction _ _ _ _ or RoundOf _ or ValueOf _ => m
+        | VersionOf _ _ or ForKinds _ _ or RowOf _ or RowsOf _ _ _ or ForForms _ _ or BoundedOf _ or CheckedOf _ or ApartOf _ or UnmetOf _ or StretchOf _ or ClosedOf _ or ForMade _ _ => m
 
 -- Some lists, each by the function and the number of its parameter.
 fn :: lists text SymNames [(MName, Int)] => String
@@ -687,27 +716,19 @@ fn :: name as written SymNames SymNames MName => String
       name as written words named n =  n ->
         | OfSym s => sym spelled words s
         | RoundOf g => name as written words named g
-        | LambdaIn _ _ => mname text named n
-        | LineIn _ _ => mname text named n
-        | PackedIn _ _ => mname text named n
-        | IdemCode _ => mname text named n
-        | VariantOf _ _ _ _ => mname text named n
-        | ForFunction _ _ _ _ => mname text named n
-        | ValueOf _ => mname text named n
-        | VersionOf _ _ => mname text named n
-        | ForKinds _ _ => mname text named n
-        | ForForms _ _ => mname text named n
-        | RowOf _ => mname text named n
-        | RowsOf _ _ _ => mname text named n
+        | LambdaIn _ _ or LineIn _ _ or LinesIn _ _ or PackedIn _ _ or IdemCode _ or VariantOf _ _ _ _ or ForFunction _ _ _ _ or ValueOf _ => mname text named n
+        | VersionOf _ _ or ForKinds _ _ or ForForms _ _ or RowOf _ or RowsOf _ _ _ => mname text named n
         | BoundedOf g => name as written words named g
         | CheckedOf g => name as written words named g
         | ApartOf g => name as written words named g
         | UnmetOf g => name as written words named g
         | StretchOf g => name as written words named g
+        | ClosedOf g => name as written words named g
         | LentOf g _ _ => name as written words named g
         | TakenOf g _ => name as written words named g
         | FilledOf g _ _ => name as written words named g
         | OpenOf g _ => name as written words named g
+        | ForMade g _ => name as written words named g
 
 fn :: cost text SymNames RoundCost => String
       cost text named c =  c ->

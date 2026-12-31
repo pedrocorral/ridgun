@@ -1,0 +1,25 @@
+-- @tests TS-COMP-003
+-- aspect: errors, neighbours
+-- case: a `||` line reads an element of a tensor and the code it serves writes one of that tensor after the first use of the value, through a function that calls another: the build stops and says to write it as a plain line, wherever the write stands
+-- source: FR-COMP-003 AC2e
+-- expect-build-error: main.ridgun:17:12
+
+fn :: put Tensor[Int * 4] Int => Int
+      put t v =
+        t_(0) = v
+        v
+
+fn :: put twice Tensor[Int * 4] Int => Int
+      put twice t v =  (put t v) + (put t (v + 1))
+
+fn :: moved Tensor[Int * 4] => Int
+      moved t =
+        || t_(1) -> old
+
+        first = old + 1
+        first + (put twice t 3)
+
+fn :: main => ()
+      main =
+        t = Tensor[Int * 4] with 5
+        echo (moved t)

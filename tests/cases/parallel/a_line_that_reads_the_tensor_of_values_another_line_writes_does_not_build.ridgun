@@ -1,0 +1,15 @@
+-- @tests TS-COMP-020, TS-COMP-003
+-- aspect: errors
+-- case: a `||` line whose value reads an element of the tensor of texts another line writes is refused as one of a tensor of numbers is: no order between the two is written
+-- source: FR-COMP-003 point 3; FR-COMP-020 point 11
+-- expect-build-error: plain line
+
+fn :: crossed Tensor[String * 2] => Tensor[String * 2]
+      crossed out =  out
+        || out_(1) + "!" -> out[0]
+        || "b" + "?" -> out[1]
+
+fn :: main => ()
+      main =
+        out = Tensor[String * 2] with "x"
+        echo (tensor to list (crossed out))

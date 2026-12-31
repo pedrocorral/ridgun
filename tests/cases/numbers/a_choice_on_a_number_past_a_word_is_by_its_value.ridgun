@@ -1,0 +1,34 @@
+-- @tests FR-COMP-047
+-- aspect: result, neighbours, targets
+-- case: a function chooses by numbers written in its heads, some of which no word of 63 bits holds: a number made at run time, whose block is another than that of the literal, takes the head that writes it; the number beside it, one that is a word and one below zero do not
+-- source: FINDINGS E1169
+-- expect-output:
+--   two to the 62
+--   the most
+--   the least but one
+--   three
+--   another
+--   another
+--   another
+
+fn :: told Int => String
+      told 4611686018427387904 =  "two to the 62"
+      told 9223372036854775807 =  "the most"
+      told 3 =  "three"
+      told -4611686018427387906 =  "the least but one"
+      told _ =  "another"
+
+fn :: doubled Int Int => Int
+      doubled n 0 =  n
+      doubled n k =  doubled (n * 2) (k - 1)
+
+fn :: main => ()
+      main =
+        top = doubled 1 62
+        echo told top
+        echo (told ((top - 1) * 2 + 1))
+        echo (told (0 - top - 2))
+        echo (told (doubled 3 0))
+        echo (told (top + 1))
+        echo (told (top - 1))
+        echo (told (0 - top))

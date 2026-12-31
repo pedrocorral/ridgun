@@ -27,8 +27,6 @@ import back.runtime.entries
 import back.gen.object
 import back.gen.webcode
 
--- ── Numbers ──
-
 -- ── Instructions ──
 
 fn :: op local get => Int
@@ -140,7 +138,7 @@ fn :: expr code WasmNames LExpr => WasmCode
           marks = [(op i64 const)] :: (sleb (wn_marks wn)) :: [word op code Add, (op wrap)]
           memory op (code joined [operand code wn g, code of (row :: marks)], 8 * w) 0x29
         | RecordHere => code of ([(op i64 const)] :: (sleb (wn_record wn)))
-        | FrameBlock n =>
+        | FrameBlock n or FrameNotes n =>
           room = frame room n
           above = [(op global get)] :: (uleb (wn_stack wn)) :: [(op extend unsigned)]
           code joined [stack moved wn (0 - room), code of above]
@@ -160,18 +158,14 @@ fn :: load elem code MElem => Int
         | ElemWord 2 False => 0x33
         | ElemWord 4 True => 0x34
         | ElemWord 4 False => 0x35
-        | ElemWord _ _ => 0x29
-        | ElemReal => 0x29
-        | ElemCounted _ => 0x29
+        | ElemWord _ _ or ElemReal or ElemCounted _ => 0x29
 
 fn :: store elem code MElem => Int
       store elem code el =  el ->
         | ElemWord 1 _ => 0x3C
         | ElemWord 2 _ => 0x3D
         | ElemWord 4 _ => 0x3E
-        | ElemWord _ _ => 0x37
-        | ElemReal => 0x37
-        | ElemCounted _ => 0x37
+        | ElemWord _ _ or ElemReal or ElemCounted _ => 0x37
 
 -- The operations on Reals: each operand is read as an f64 (reinterpret, written after each operand), the
 -- result is given back as its bits, a comparison as 1 or 0. The operations on whole numbers of a width
@@ -350,7 +344,7 @@ fn :: web function WasmNames Entries LFn => WasmFn
       web function wn t f =
         extra = (lfn_slots f) - (lfn_params f)
         decl = wasm locals extra
-        c = stmts code wn t (frame room (frame words f)) (OpenBlocks 0 MapEmpty) (code of decl) (lfn_body f)
+        c = stmts code wn t ((frame room (frame words f)) + (frame room (frame noted f))) (OpenBlocks 0 MapEmpty) (code of decl) (lfn_body f)
         (key map find (wn_types wn) (lfn_params f), (wc_missing c) :: (lanes left f)) ->
           | (Some k, []) => WasmFn (OfLink (lfn_name f)) k (bytes of list ((wc_bytes c) :: [0x00, 0x0B]))
           | (Some _, lost) => function lost f lost
@@ -386,28 +380,14 @@ fn :: marks rows Int [LFn] => LinkData
 fn :: arities of LFn => [Int]
       arities of f =  [lfn_params f] :: (l sites (lfn_body f) (s => ptr call words s))
 
--- How many operands a call through a pointer gives, of a statement that is one.
+-- How many operands a call through a function value gives, in the last place or not, of a statement that is one: a value of that many may never be
+-- made, and the code that would call it is written all the same.
 fn :: ptr call words LStmt => [Int]
       ptr call words s =  s ->
         | CallPtr _ xs _ => [list len xs]
-        | Set _ _ => []
-        | SetOr _ _ _ _ _ => []
-        | Store _ _ => []
-        | StoreElem _ _ _ _ _ => []
-        | StoreLanes _ _ => []
-        | CallRt _ _ _ => []
-        | CallFn _ _ _ => []
-        | Aside _ => []
-        | Block _ _ => []
-        | Repeat _ _ => []
-        | If _ _ _ => []
-        | Leave _ => []
-        | Again _ => []
-        | Return _ => []
-        | TailTo _ _ => []
-        | TailPtr _ _ => []
-        | Trap _ => []
-        | Fault _ => []
+        | TailPtr _ xs => [list len xs]
+        | Set _ _ or SetOr _ _ _ _ _ or Store _ _ or StoreElem _ _ _ _ _ or StoreLanes _ _ or CallRt _ _ _ or CallFn _ _ _ or Aside _ or Block _ _ => []
+        | Repeat _ _ or If _ _ _ or Leave _ or Again _ or Return _ or TailTo _ _ or Trap _ or Fault _ => []
 
 fn :: wasm locals Int => [Int]
       wasm locals n =

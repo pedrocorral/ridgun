@@ -53,11 +53,9 @@ S, the surface tree (03, 04 stage 2): declarations, and bodies as rows of atoms.
 | `name of` | surface.ridgun | 215 | The words and numbers of the name of a signature, in order. | |
 | `name text`, `word text` | surface.ridgun | 189 | The name as the program writes it: its words and numbers, one space between two. | |
 | `kids` | surface.ridgun | 239 | The direct children of a node, in the order they are evaluated: the code of a text, the parts of a group, the parameters of a lambda then its body, the head of each option then its body, the base of an update then each value (03 §9). The sizes of a shape form are its children (1.1.68.101), and after them the value of a filled one (1.1.68.127). |  |
-| `sub places` | surface.ridgun | 282 | The places of a subscript; letters have none. | 1.1.68.98, ASSUMPTIONS A100 |
 | `unwrapped` | surface.ridgun | 288 | An item that wraps one item, a block of one line or a row of one item, is that item: the options of `x ->` written on the lines below are a block of one row. |
 | `block one` | surface.ridgun | 294 | — |
 | `row one` | surface.ridgun | 298 | — |
-| `sub map` | surface.ridgun | 302 | The places of a subscript, each given to a function; letters as they are. | 1.1.68.98, ASSUMPTIONS A100 |
 | `text codes` | surface.ridgun | 267 | The code of each piece of a text, in order. |  |
 | `arm kids` | surface.ridgun | 273 | The head of each option, then its body. |  |
 | `field values` | surface.ridgun | 277 | The value of each field set of an update, in order. |  |
@@ -66,19 +64,17 @@ S, the surface tree (03, 04 stage 2): declarations, and bodies as rows of atoms.
 | `map text` | surface.ridgun | 337 | The function given the code of each piece of a text. |  |
 | `map arms` | surface.ridgun | 342 | The function given the head and the body of each option. |  |
 | `map fields` | surface.ridgun | 356 | The function given the value of each field set. |  |
-| `lettered subscript` | surface.ridgun | 361 | A word written as a subscript, as that subscript. | — |
+| `word letters` | surface.ridgun | 345 | The word before the letters of a word and the codes of those letters, for a word with letters (`a_ij`). | |
+| `word at start` | surface.ridgun | 350 | The word h that begins the bytes of an atom, as an atom of its own: the tensor before a subscript, read as a name whole. | |
 | `letter alone` | surface.ridgun | 367 | A place that is one letter alone: its code. | — |
 | `dotted pieces` | surface.ridgun | 374 | The pieces of a word written with dots, in order (`g.area`, `Result.Ok`, `g.Shape.Square`); none for a word without (ADR-0028 rule 9; FR-COMP-045 point 7; ASSUMPTIONS A97). | — |
 | `word spelled` | surface.ridgun | 380 | The spelling of a word of S. | — |
-| `name spelled` | surface.ridgun | 384 | The spelling of a name of S. | — |
 | `index written` | surface.ridgun | 391 | A left side that writes a tensor along its axes, by an index in brackets or in parentheses (`t_(i) = v`, `m[i, j] = v`, `m_(r,) = v`); a subscript of letters is a word, whose reading says whether it writes (`giving`). | — |
 | `items row` | surface.ridgun | 397 | Items side by side as one row of S, from the first to the last; the place given for none. | — |
-| `left spelled` | surface.ridgun | 402 | A left side with each subscript of letters as the word it spells (`named whole`), `mut b_ji` too. | — |
 | `sub head` | surface.ridgun | 409 | The word of the tensor of a subscript. | — |
 | `is mutable word` | surface.ridgun | 414 | Whether a node is the word `mut`. | — |
 | `row items` | surface.ridgun | 420 | The items of a row, where e is one. | — |
 | `named whole` | surface.ridgun | 427 | A subscript of letters where a name stands, the name a `->` binds or a word of the row of a clause, is the word of its whole spelling (`-> sum_sq`, `page_default_size =`): a place that names reads no element (FR-COMP-031 point 16: a left side without an index gives a name). | — |
-| `sub full` | surface.ridgun | 434 | The whole spelling of a subscript of letters (`a_ij`); none for a group of places. | — |
 | `lone spelled` | surface.ridgun | 441 | A word alone, with no dot, as written or as the one item of a row. | — |
 | `lone word` | surface.ridgun | 447 | Whether an item is one word, alone or as the one item of a row. | — |
 | `paren items` | surface.ridgun | 453 | The items of a row in parentheses. | — |
@@ -94,15 +90,15 @@ S, the surface tree (03, 04 stage 2): declarations, and bodies as rows of atoms.
 | `is placeholder` | surface.ridgun | 508 | Whether e is the word that stands for the value before a pipe. | — |
 | `tuple written` | surface.ridgun | 513 | The items of a tuple, where e is one. | — |
 | `digits written` | surface.ridgun | 517 | The value of a whole number written. | — |
-| `is signature item` | surface.ridgun | 521 | Whether an item of a function is a signature (`fn ::`, `op ::`, `idem ::`, `arch ::`). | — |
 | `row parts` | surface.ridgun | 532 | The items of a clause's row, side by side. | — |
 | `is otherwise` | surface.ridgun | 537 | The head of an option written `otherwise`: the option no condition guards. | — |
-| `sub written` | surface.ridgun | 543 | A word with letters as the subscript it is written as; any other expression as it is. | — |
 | `arms written` | surface.ridgun | 549 | The arms of a match or of guards, where e is one. | — |
 | `line whole` | surface.ridgun | 557 | The items of a line whose pipe is its last mark and that goes on in the line below (`xs map f ->`, then `filter g -> flat`): the one line of the block the pipe opens is the rest of the line, as if it were written after the pipe. Lines of more than one, or alternatives, stay the block they are. | — |
 | `line below` | surface.ridgun | 563 | The items of the one line of the block that ends a row. | — |
 | `row in line` | surface.ridgun | 567 | — | — |
 | `mark number` | surface.ridgun | 571 | The number of a mark in the table of marks; none for any other item. | — |
+| `is pipe mark` | surface.ridgun | 525 | Whether a mark, by the table of the marks of its row, is the `->` of a pipe. | |
+| `spelled pipe` | surface.ridgun | 530 | — | |
 | `negated` | surface.ridgun | 576 | The literal with its sign changed; none for a text. | — |
 | `negative first` | surface.ridgun | 584 | The run with its first item the number negative, from the place of the mark, when the mark signs and touches it. | — |
 | `pattern and condition` | surface.ridgun | 592 | The head of an alternative: its pattern, and the condition after the first `and` at its level, with items on both sides (FR-COMP-038 point 3). | — |
@@ -117,6 +113,8 @@ S, the surface tree (03, 04 stage 2): declarations, and bodies as rows of atoms.
 | `variant split` | surface.ridgun | 647 | The items of a row without the head of a variant at its end (`on x64`, `on x64 by 2`), and the processor it names; the row as it is when it ends in none. | — |
 | `variant at end` | surface.ridgun | 650 | The head of a variant read from the end of the row: the number of groups, then the processor. | — |
 | `processor named` | surface.ridgun | 658 | The processor and the word before it, at the end of a row read from its end, with the number of elements a step takes (`by n`; 1 when not written). | — |
+| `words used` | surface.ridgun | 626 | The words written in some parts of S. | |
+| `excerpt at` | surface.ridgun | 638 | The place it is taken from. | |
 | `setting values` | surface.ridgun | 346 | The value of each setting of a quota that was read, in order. | 1.1.68.103 |
 | `map settings` | surface.ridgun | 351 | The function given the value of each setting; a setting that could not be read as it is. | 1.1.68.103 |
 
@@ -310,8 +308,8 @@ The rules of 04 stage 2: one function for each form of the grammar, chosen by th
 | `atom` | parser.ridgun | 867 | One atom, then the indexes that touch it: `m[i, j]`; after a word that ends in `_` and letters or a `(`, a subscript (`index of atom`). | 1.1.68.81: through `index of atom` |
 | `atom started` | parser.ridgun | 871 | An atom where what starts it is known: a row asked already, to know whether it goes on. | Asked twice, each atom was classed twice (E622) |
 | `index of atom` | parser.ridgun | 876 | The indexes after an atom: a word or a name spelled as a subscript is one (`subscript written`); an index touches any other atom but a mark, which indexes nothing (`:[]` is the mark `:` and an empty list; FINDINGS E113). | 1.1.68.81 |
-| `subscript written` | parser.ridgun | 883 | A word, or a name with a capital (`M_ij`), spelled as a subscript (`subscript parts` of the lexer): the word of its tensor at its bytes, and its letters. Whether `a_i` is a subscript or a name of its own is read by the scope at stage 4. | 1.1.68.98, ASSUMPTIONS A100 |
-| `subscript base` | parser.ridgun | 888 | The word of the tensor at the bytes before its `_`, of the kind of the atom. |  |
+| `tensor of places` | parser.ridgun | 846 | The tensor whose places the `(` at hand opens: the word before the `_` that ends the word it touches, at its bytes. | |
+| `tensor at start` | parser.ridgun | 853 | — | |
 | `mark or indexed` | parser.ridgun | 893 | An index touches any atom but a mark. |  |
 | `name atom` | parser.ridgun | 973 | A name; a type word (`word class`) that `[` touches starts a shape form (`SWrittenType`): `Tensor[U8 * 300]`, `Tensor[U8 * n] t`. A variable letter with `[` is a value and its index (`M[i, j]`); with a space a call with a list. | 1.1.68.101, ASSUMPTIONS A103 |
 | `shape or filled` | parser.ridgun | 982 | A shape form, or with `with` after it the shape form with the value of every element, the rest of the row (`SFilled`, FR-COMP-020 point 6; ASSUMPTIONS A110). | 1.1.68.127 |

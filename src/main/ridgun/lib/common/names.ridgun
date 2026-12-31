@@ -284,36 +284,57 @@ fn :: word class String => WordClass
         | (str len w) == 1 => VariableLetter
         | otherwise => TypeWord
 
--- A word written as a subscript (FR-COMP-010 point 2): the word before its last `_` and each letter
--- after it, when that word is not empty and does not begin with `_`, and every byte after the `_`
--- is a letter, any letter (the owner, 2026-12-17: "Cualquier letra se puede usar"; `a_ij`, `M_ij`,
--- `T_abcdefghmnop`; `t_` and `m_` have none). Any other word is none. Whether such a word is read as
--- a name or as the elements of a tensor is stage 4's (FR-COMP-031 point 16, ADR-0020).
-fn :: subscript parts String => Maybe (String, [String])
-      subscript parts w =  subscript at w (last byte place w 95 ((str len w) - 1))
+-- ── A word cut ──
+-- What the bytes of a word say of its parts. A word is cut once, by the parser, where its bytes are read; every reader after it asks
+-- the cut and looks at no byte for a `.` or a `_`.
+--   OneWord           neither of the other two
+--   WithDots ws       words with dots between them, two or more: the path of a name (`g.area`, `g.Shape.Square`)
+--   WithLetters h ks  a word written as a subscript (FR-COMP-010 point 2): the word before its last `_`, and the code of each byte after
+--                     it, when that word is not empty and does not begin with `_`, and every one of those bytes is a letter, any letter
+--                     (the owner, 2026-12-17: "Cualquier letra se puede usar"; `a_ij`, `M_ij`, `T_abcdefghmnop`; `t_` and `m_` have
+--                     none). Whether such a word is a name or the elements of a tensor is stage 4's (FR-COMP-031 point 16, ADR-0020)
+type WordCut = OneWord | WithDots [String] | WithLetters String [Int]
 
-fn :: subscript at String (Maybe Int) => Maybe (String, [String])
+fn :: word cut String => WordCut
+      word cut w =  (dotted cut w, subscript parts w) ->
+        | (OneWord, Some (h, ks)) => WithLetters h ks
+        | (c, _) => c
+
+-- The cut of a word that is read as a name whatever follows its last `_`: the word before a subscript.
+fn :: dotted cut String => WordCut
+      dotted cut w =  (first place of 46 w) ->
+        | Some _ => WithDots (word parts w)
+        | Nothing => OneWord
+
+-- The last of the words with dots, or the one word there is.
+fn :: last piece String WordCut => String
+      last piece _ (WithDots (x:xs)) =  last among x xs
+      last piece w _ =  w
+
+-- The word of the tensor in a word that the group of its places may follow: `t` of `t_`, `r.f` of `r.f_`.
+fn :: places word String => Maybe String
+      places word w =  (subscript parts (last piece w (dotted cut w))) ->
+        | Some (_, []) => text without tail w "_"
+        | Some _ or Nothing => Nothing
+
+fn :: subscript parts String => Maybe (String, [Int])
+      subscript parts w =  subscript at w (last place of 95 w)
+
+fn :: subscript at String (Maybe Int) => Maybe (String, [Int])
       subscript at w (Some u) =
         | u > 0 and (str char at w 0) != 95 => head with (str slice w 0 u) (letters from w (u + 1) [])
         | otherwise => Nothing
       subscript at _ Nothing =  Nothing
 
-fn :: head with String (Maybe [String]) => Maybe (String, [String])
-      head with h (Some ls) =  Some (h, ls)
+fn :: head with String (Maybe [Int]) => Maybe (String, [Int])
+      head with h (Some ks) =  Some (h, ks)
       head with _ Nothing =  Nothing
 
--- The place of the last byte b of a text at or before k.
-fn :: last byte place String Int Int => Maybe Int
-      last byte place w b k =
-        | k < 0 => Nothing
-        | (str char at w k) == b => Some k
-        | otherwise => last byte place w b (k - 1)
-
 -- Each byte of a text from k on, when every one is a letter.
-fn :: letters from String Int [String] => Maybe [String]
+fn :: letters from String Int [Int] => Maybe [Int]
       letters from w k acc =
         | k >= (str len w) => Some (list reverse acc)
-        | is letter (str char at w k) => letters from w (k + 1) ([str slice w k (k + 1)] :: acc)
+        | is letter (str char at w k) => letters from w (k + 1) ([str char at w k] :: acc)
         | otherwise => Nothing
 
 -- The word a text writes from a place on: its bytes up to the first that is none of a word.
@@ -322,31 +343,12 @@ fn :: word in text String Int Int => String
         | at < (str len src) and is word byte (str char at src at) => word in text src from (at + 1)
         | otherwise => str slice src from at
 
--- The word before the last `_` of a word and the codes of the letters after it, when it is written as
--- a subscript (`b_ji`).
-fn :: word letters String => Maybe (String, [Int])
-      word letters w =  (subscript parts w) ->
-        | Some (h, ls) => Some (h, ls fold (acc l => acc :: (letter codes l)) [])
-        | Nothing => Nothing
-
-fn :: letter codes String => [Int]
-      letter codes l =  (letter number l) ->
-        | Some k => [k]
-        | Nothing => []
-
 -- The axis a letter names: any letter, one byte, its code (the owner, 2026-12-17: "Cualquier letra
 -- se puede usar"); two places with one letter are one axis. Any other word names none.
 fn :: letter number String => Maybe Int
       letter number w =  (text bytes w) ->
         | (c:[]) and is letter c => Some c
         | otherwise => Nothing
-
-fn :: pieces of path [String] => Maybe [String]
-      pieces of path (a:(b:cs)) =  Some ([a, b] :: cs)
-      pieces of path _ =  Nothing
-
-fn :: has dot String => Bool
-      has dot w =  (list len (word parts w)) > 1
 
 fn :: normal path String => String
       normal path p =  (path lead p) + ((list reverse (kept path parts (text parts 47 p) [])) -> str join _ "/")

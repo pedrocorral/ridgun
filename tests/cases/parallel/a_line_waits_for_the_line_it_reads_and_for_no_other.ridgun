@@ -1,0 +1,42 @@
+-- @tests TS-COMP-003
+-- aspect: speed, result
+-- needs-threads
+-- case: of three `||` lines needed at one point, one waits 200 ms, one 600 ms, and one reads the first and then waits 200 ms: the three take less than 700 ms, since the third waits for the first and not for the second. So do two rows of three lines, each of which reads the one before, with waits of 100, 300 and 100 ms in one and 300, 100 and 100 ms in the other
+-- source: FR-COMP-003 point 3 and AC2i; design 06, a line waits for the lines it reads, and never for a layer; FINDINGS E1253
+-- expect-output:
+--   three lines: 4 True
+--   two rows: 66 True
+-- max-ms: 20000
+
+fn :: slow Int Int => Int
+      slow wait n =
+        sys sleep ms wait -> ()
+        n
+
+fn :: three => Int
+      three =
+        || slow 200 1 -> a
+        || slow 600 2 -> b
+        || slow 200 (a + 1) -> c
+        b + c
+
+fn :: rows => Int
+      rows =
+        || slow 100 10 -> a
+        || slow 300 (a + 1) -> b
+        || slow 100 (b + 1) -> c
+        || slow 300 20 -> x
+        || slow 100 (x + 1) -> y
+        || slow 100 (y + 1) -> z
+        c + z + a + y + 1 - 0 * b
+
+fn :: main => ()
+      main =
+        t0 = sys time ms
+        n = three
+        t1 = sys time ms
+        echo "three lines: {n} {(t1 - t0) < 700}"
+        t2 = sys time ms
+        m = rows
+        t3 = sys time ms
+        echo "two rows: {m} {(t3 - t2) < 650}"

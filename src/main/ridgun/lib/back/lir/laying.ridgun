@@ -38,24 +38,36 @@ type PoolIndex =
 -- program: its functions are let go one at a time, each when it is laid.
 type LayEnv = ly_ctor: (Sym => Maybe CtorFact), ly_entries: Entries, ly_params: KeyMap Int [(MName, Int)], ly_parts: KeyMap Int [Bool], ly_pool: PoolIndex
 
--- What the words of one function read: its name, the slot of each variable, the label and the
--- parameter slots of each join, the slots of its parameters, the type of each variable, and for each
+-- The slot of a variable and its type, one fact of one place: a place has both or neither.
+type VarSlot = vsl_slot: Int, vsl_type: MType
+
+-- What the words of one function read: its name, the slot of each variable with its type, the label and the
+-- parameter slots of each join, the slots of its parameters, and for each
 -- parameter held as lanes the slot of the same lanes a call of the function itself puts its new
 -- lanes in while the others are read (`tail words`); and for each tensor read by rows the slot of
 -- the address of its data, laid once where it is given (16 R14, `tensors by rows`); and the first label
 -- after those of its joins, from which the labels of a loop are numbered by slots of their own, so no two
--- are one.
+-- are one; and, for a function that notes values in its frame or keeps the rooms of groups there, the slot of the address of those words and how many they are, and where the
+-- room at each place lies among them, by the slot of the place. The last is the first slot that none of these has.
 type FnSlots =
   fs_name: MName
-  fs_slots: KeyMap MPlace Int
+  fs_vars: KeyMap MPlace VarSlot
   fs_joins: KeyMap Label (Int, [Int])
   fs_params: [Int]
-  fs_types: KeyMap MPlace MType
   fs_carried: KeyMap Int Int
   fs_numbers: NumberFacts
   fs_rows: KeyMap MPlace Int
   fs_groups: KeyMap MPlace [PlaceKind]
   fs_labels: Int
+  fs_notes: Maybe (Int, Int)
+  fs_rooms: KeyMap Int Int
+  fs_free: Int
+
+-- The slot of a variable of the function; none for a place it does not define.
+fn :: slot of var FnSlots MPlace => Maybe Int
+      slot of var fs q =  (found at place (fs_vars fs) q) ->
+        | Some v => Some (vsl_slot v)
+        | Nothing => Nothing
 
 fn :: ctor header LayEnv Sym => LOperand
       ctor header ly s =  ((ly_ctor ly) s) ->
@@ -67,7 +79,7 @@ fn :: ctor header LayEnv Sym => LOperand
 -- unit.
 fn :: operand of LayEnv FnSlots MAtom => LOperand
       operand of ly fs a =  a ->
-        | Var q => (found at place (fs_slots fs) q) ->
+        | Var q => (slot of var fs q) ->
           | Some k => FromSlot k
           | Nothing => AddrOf (Unlaid "the slot of a place of M")
         | Num k and in a word k => Imm (int word k)

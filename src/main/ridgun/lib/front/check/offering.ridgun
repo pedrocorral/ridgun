@@ -127,8 +127,7 @@ fn :: candidate at Int Int Int Int Sym Sig => Candidate
             pk = packed rest rests
             result = meta replaced (put vars n k base (sig_result g)) m pk
             Candidate s (ps map (t => meta replaced t m pk)) rest rests result (inst map (i => inst replaced i m pk)) sets
-          | Some _ => Candidate s ps rest rests (put vars n k base (sig_result g)) inst sets
-          | Nothing => Candidate s ps rest rests (put vars n k base (sig_result g)) inst sets
+          | Some _ or Nothing => Candidate s ps rest rests (put vars n k base (sig_result g)) inst sets
 
 -- The result of a signature with each size variable no parameter writes a size known at run.
 fn :: callee sized Sig Type => Type
@@ -173,9 +172,7 @@ fn :: meta replaced Type Meta Type => Type
         | TFun ps r => TFun (ps map (x => meta replaced x m by)) (meta replaced r m by)
         | TTuple ts => TTuple (ts map (x => meta replaced x m by))
         | TTensor c e ds => TTensor c (meta replaced e m by) ds
-        | TVar _ => t
-        | TLeftOut => t
-        | TError => t
+        | TVar _ or TLeftOut or TError => t
 
 -- Variable j as the unknown it became: a size when the signature writes it only among dimensions.
 fn :: inst at Sig Int Int Int Int => Inst
@@ -195,8 +192,7 @@ fn :: maybe put (Maybe Type) Int Int Int => Maybe Type
 fn :: rest types Sig (Maybe Type) Int Int Int Int => [Type]
       rest types g (Some t) n k base count =  (sig_rest g) ->
         | Some (TVar _) => (int range 0 count []) map (i => TMeta (Within n k (base + i)))
-        | Some _ => (int range 0 count []) map (_ => t)
-        | Nothing => (int range 0 count []) map (_ => t)
+        | Some _ or Nothing => (int range 0 count []) map (_ => t)
       rest types _ Nothing _ _ _ _ =  []
 
 -- Whether variable j is written as a type, not only as a size.
@@ -208,8 +204,7 @@ fn :: var as type Int Type => Bool
         | TFun ps r => (list any ps (x => var as type j x)) or (var as type j r)
         | TTuple ts => list any ts (x => var as type j x)
         | TTensor _ e _ => var as type j e
-        | TMeta _ => False
-        | TError => False
+        | TMeta _ or TError => False
 
 -- A type of a signature with its variables made the unknowns of the candidate.
 fn :: put vars Int Int Int Type => Type

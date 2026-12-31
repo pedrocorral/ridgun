@@ -53,4 +53,5 @@ else
 fi
 
 [ "$failed" -eq 0 ] && echo "ok    the graph of files reads each file once, in the order it is reached"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

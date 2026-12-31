@@ -38,9 +38,22 @@
 #   point 15 and AC-12; FINDINGS E952).
 #   The pieces that wait, on one processor: `||map` over eight numbers of a piece that sleeps 20 ms takes at most 1.5 times one piece; and `||` lines, two, three
 #   and five, of which one waits for what a later one sends, all end, whether it waits for the reply of a step that waits or asks in a loop and sleeps between.
+#   And a piece and a line that wait for a connection which the piece or the line after them makes.
 #   A thread that waits holds no processor, so each place left must lie where another thread takes it before the first is begun (16 R15).
 #   The word a thread reads to know that a processor is free, in the table: as many atomic reads in the text for LLVM after `opt` as before it. A plain read may
 #   be taken out of the round, which then never asks again (FINDINGS E935, E956).
+#   The groups of `||` lines, 400 000 times two and three lines that each call themselves to a depth the run alone knows, beside the same steps in plain lines, on one
+#   processor, two and every one there is: the middle of eleven rounds is at most 1.05 times (FR-COMP-047 point 17; 16 R15; FINDINGS E1156); and so 1 000 000 groups of two lines of some 50 ns.
+#   What a lighter group costs beside its lines is a fixed count, which run-instruction-counts.sh asks. And two lines that each
+#   take some 20 ms, alone and after a second of light groups, on two: at most 1.1 times one of them.
+#   And groups between the two, of some 5, 15, 30 and 70 us of work in three lines and a fourth that reads two of them, on four processors, eight and sixteen: at most 1.05
+#   times the same steps in plain lines, and at 30 us at most half of them. There a line is long enough to be taken and short enough that what a take asks of the system is
+#   seen: a barrier stops every thread, and the system serves those of a program one at a time (FINDINGS E1291).
+#   And groups of a line that costs and four that read it, each of the four some 1.7, 5, 10 and 25 us and the first four times that, on the same processors: at most 1.05 times the same steps in
+#   plain lines, and at 25 us at most 0.8. Whoever comes while the first runs finds nothing that may begin; when it ends, what the four do is shared at once, however long it ran.
+#   And 1 000 000 groups of two lines of five steps inside a line whose neighbour runs for long, on 2, 4 and 8 processors, first where the thread that began does them and then where the one that came does:
+#   at most 1.05 times the same groups with no line beside them. Whoever does a line comes to nobody meanwhile, so nobody pays for its look; what a group costs by itself is asked above.
+#   And one group of sixteen lines of some 5 ms on sixteen processors: at most twice one of them.
 #   What a thread runs while it waits for a piece (three processors): the first thread waits for a piece a worker took, while a
 #   piece of another thread lies on offer that waits for the message the first sends after its group. It must not run that
 #   piece on top of its own wait: the message would never be sent (FINDINGS E841). In both orders of the two lines.
@@ -88,6 +101,8 @@ first() { echo "$cores" | cut -d' ' -f"1-$1" | tr ' ' ','; }
 one=$(first 1)
 two=$(first 2)
 three=$(first 3)
+# n processors: the freest cores where there are as many, or else the first of all it may use
+some() { if [ "$(echo "$cores" | wc -w)" -ge "$1" ]; then first "$1"; else echo "$every" | cut -d, -f"1-$1"; fi; }
 
 # held.py CPUS OUT COMMAND...: runs the command on those processors, its output in OUT, and prints how many of them other programs
 # used while it ran, in thousandths of a processor
@@ -443,6 +458,56 @@ fn :: rounds String Int => ()
 fn :: main => ()
       main =  rounds ((cli args)[1]) 20
 R
+cat > "$tmp/met.ridgun" <<'R'
+-- piece 0 waits for a connection, and piece 1, which begins after it on the one processor, makes it
+fn :: end of Int Int Int => Int
+      end of l at 0 =  net accept l 3000
+      end of _ at _ =  net connect "127.0.0.1" at 1000
+
+fn :: joined Int => Int
+      joined h =
+        | h < 0 => 0
+        | otherwise =>
+          sys close h -> ()
+          1
+
+fn :: met Int => Int
+      met port =
+        l = net listen "127.0.0.1" port 8
+        at = net local port l
+        ends = [0, 1] ||map (k => end of l at k)
+        both = (ends map (h => joined h)) fold (a b => a + b) 0
+        sys close l -> ()
+        both
+
+-- the same by two lines: the first asks for what an agent accepts, and the second for what another connects
+fn :: accepted Int Int => Int
+      accepted l _ =  net accept l 3000
+
+fn :: connected Int Int => Int
+      connected at _ =  net connect "127.0.0.1" at 1000
+
+fn :: met by lines Int => Int
+      met by lines port =
+        l = net listen "127.0.0.1" port 8
+        at = net local port l
+        waits = agent (accepted l)
+        comes = agent (connected at)
+        || receive from (send 0 to waits) -> a
+        || receive from (send 0 to comes) -> b
+        both = (joined a) + (joined b)
+        sys close l -> ()
+        both
+
+fn :: rounds Int => ()
+      rounds 0 =  ()
+      rounds k =
+        echo (met 0) (met by lines 0)
+        rounds (k - 1)
+
+fn :: main => ()
+      main =  rounds 20
+R
 cat > "$tmp/after.ridgun" <<'R'
 fn :: worked Int Int Int => Int
       worked 0 _ acc =  acc
@@ -472,6 +537,262 @@ fn :: main => ()
 R
 
 # The middle of the rounds of a run of `costs`.
+cat > "$tmp/grouped.ridgun" <<'R'
+fn :: down Int Int => Int
+      down 0 acc =  acc
+      down k acc =  down (k - 1) ((acc * 3 + k) % 1000003)
+
+fn :: two lines Int Int => Int
+      two lines k acc =
+        || down k acc -> a
+        || down k (acc + 1) -> b
+        a + b
+
+fn :: two steps Int Int => Int
+      two steps k acc =
+        a = down k acc
+        b = down k (acc + 1)
+        a + b
+
+fn :: three lines Int Int => Int
+      three lines k acc =
+        || down k acc -> a
+        || down k (acc + 1) -> b
+        || down k (acc + a) -> c
+        a + b + c
+
+fn :: three steps Int Int => Int
+      three steps k acc =
+        a = down k acc
+        b = down k (acc + 1)
+        c = down k (acc + a)
+        a + b + c
+
+fn :: short lined Int Int Int => Int
+      short lined 0 k acc =  acc
+      short lined n k acc =  short lined (n - 1) k (two lines k acc)
+
+fn :: short stepped Int Int Int => Int
+      short stepped 0 k acc =  acc
+      short stepped n k acc =  short stepped (n - 1) k (two steps k acc)
+
+fn :: lined Int Int Int => Int
+      lined 0 k acc =  acc
+      lined n k acc =  lined (n - 1) k ((two lines k acc) + (three lines k acc) % 1000003)
+
+fn :: stepped Int Int Int => Int
+      stepped 0 k acc =  acc
+      stepped n k acc =  stepped (n - 1) k ((two steps k acc) + (three steps k acc) % 1000003)
+
+fn :: timed Int Int => ()
+      timed 0 k =  ()
+      timed r k =
+        t0 = sys time ns
+        a = stepped 400000 k 1
+        t1 = sys time ns
+        b = lined 400000 k 1
+        t2 = sys time ns
+        c = short stepped 1000000 (k - 53) 1
+        t3 = sys time ns
+        d = short lined 1000000 (k - 53) 1
+        t4 = sys time ns
+        echo "seq {t1 - t0} {a}"
+        echo "par {t2 - t1} {b}"
+        echo "shortseq {t3 - t2} {c}"
+        echo "shortpar {t4 - t3} {d}"
+        timed (r - 1) k
+
+fn :: heavy Int Int => ()
+      heavy 0 k =  ()
+      heavy r k =
+        t0 = sys time ns
+        a = down (k * 200000) 1
+        t1 = sys time ns
+        b = two lines (k * 200000) 1
+        t2 = sys time ns
+        light = lined 1000000 k 1
+        t3 = sys time ns
+        c = two lines (k * 200000) 1
+        t4 = sys time ns
+        echo "one {t1 - t0} {a}"
+        echo "first {t2 - t1} {b}"
+        echo "after {t4 - t3} {c + light}"
+        heavy (r - 1) k
+
+fn :: main => ()
+      main =
+        k = 63 + (list len (cli args))
+        | (list len (cli args)) == 1 => timed 11 k
+        | otherwise => heavy 7 k
+R
+cat > "$tmp/between.ridgun" <<'R'
+fn :: spun Int Int => Int
+      spun 0 acc =  acc
+      spun k acc =  spun (k - 1) ((acc * 31 + k) % 1000003)
+
+fn :: grouped Int Int => Int
+      grouped n seed =
+        || spun n seed -> a
+        || spun (n + 3) (seed + 1) -> b
+        || spun n (seed + 2) -> c
+        || spun 5 (a + b) -> d
+        (a * 7 + b * 5 + c * 3 + d) % 1000003
+
+fn :: plain Int Int => Int
+      plain n seed =
+        a = spun n seed
+        b = spun (n + 3) (seed + 1)
+        c = spun n (seed + 2)
+        d = spun 5 (a + b)
+        (a * 7 + b * 5 + c * 3 + d) % 1000003
+
+fn :: many Bool Int Int Int => Int
+      many _ _ 0 acc =  acc
+      many True n k acc =  many True n (k - 1) (acc + (grouped n k))
+      many False n k acc =  many False n (k - 1) (acc + (plain n k))
+
+fn :: timed Int Int Int => ()
+      timed 0 n k =  ()
+      timed r n k =
+        t0 = sys time ns
+        a = many False n k 0
+        t1 = sys time ns
+        b = many True n k 0
+        t2 = sys time ns
+        echo "seq{n} {(t1 - t0) / k} {a}"
+        echo "par{n} {(t2 - t1) / k} {b}"
+        timed (r - 1) n k
+
+fn :: main => ()
+      main =
+        timed 9 400 4000
+        timed 9 1000 2000
+        timed 9 2000 1000
+        timed 9 5000 400
+R
+cat > "$tmp/behind.ridgun" <<'R'
+fn :: spun Int Int => Int
+      spun 0 acc =  acc
+      spun k acc =  spun (k - 1) ((acc * 31 + k) % 1000003)
+
+fn :: grouped Int Int => Int
+      grouped n seed =
+        || spun (4 * n) seed -> h
+        || spun n h -> a
+        || spun n (h + 1) -> b
+        || spun n (h + 2) -> c
+        || spun n (h + 3) -> d
+        (a * 7 + b * 5 + c * 3 + d) % 1000003
+
+fn :: plain Int Int => Int
+      plain n seed =
+        h = spun (4 * n) seed
+        a = spun n h
+        b = spun n (h + 1)
+        c = spun n (h + 2)
+        d = spun n (h + 3)
+        (a * 7 + b * 5 + c * 3 + d) % 1000003
+
+fn :: many Bool Int Int Int => Int
+      many _ _ 0 acc =  acc
+      many True n k acc =  many True n (k - 1) (acc + (grouped n k))
+      many False n k acc =  many False n (k - 1) (acc + (plain n k))
+
+fn :: timed Int Int Int => ()
+      timed 0 n k =  ()
+      timed r n k =
+        t0 = sys time ns
+        a = many False n k 0
+        t1 = sys time ns
+        b = many True n k 0
+        t2 = sys time ns
+        echo "seq{n} {(t1 - t0) / k} {a}"
+        echo "par{n} {(t2 - t1) / k} {b}"
+        timed (r - 1) n k
+
+fn :: main => ()
+      main =
+        timed 9 400 2000
+        timed 9 1000 1000
+        timed 9 2000 500
+        timed 9 5000 200
+R
+cat > "$tmp/beside.ridgun" <<'R'
+fn :: spun Int Int => Int
+      spun 0 acc =  acc
+      spun k acc =  spun (k - 1) ((acc * 31 + k) % 1000003)
+
+fn :: grouped Int => Int
+      grouped seed =
+        || spun 5 seed -> a
+        || spun 5 (seed + 1) -> b
+        (a * 7 + b) % 1000003
+
+fn :: many Int Int => Int
+      many 0 acc =  acc
+      many k acc =  many (k - 1) ((acc + (grouped k)) % 1000003)
+
+fn :: clocked Int => Int Int
+      clocked k =
+        t0 = sys time ns
+        v = many k 0
+        t1 = sys time ns
+        (v, t1 - t0)
+
+fn :: own Int => Int Int Int
+      own k =
+        || clocked k -> v, t
+        || spun 60000000 k -> h
+        (v, t, h)
+
+fn :: others Int => Int Int Int
+      others k =
+        || spun 60000000 k -> h
+        || clocked k -> v, t
+        (v, t, h)
+
+fn :: timed Int Int => ()
+      timed 0 k =  ()
+      timed r k =
+        a, ta = clocked k
+        b, tb, _ = own k
+        c, tc, _ = others k
+        echo "alone {ta} {a}"
+        echo "own {tb} {b}"
+        echo "other {tc} {c}"
+        timed (r - 1) k
+
+fn :: main => ()
+      main =  timed 7 1000000
+R
+{ cat <<'R'
+fn :: spun Int Int => Int
+      spun 0 acc =  acc
+      spun k acc =  spun (k - 1) ((acc * 31 + k) % 1000003)
+
+fn :: wide Int Int => Int
+      wide n seed =
+R
+  i=0; while [ $i -lt 16 ]; do echo "        || spun (n + $i) (seed + $i) -> v$i"; i=$((i + 1)); done
+  cat <<'R'
+        (v0 + v1 + v2 + v3 + v4 + v5 + v6 + v7) + (v8 + v9 + v10 + v11 + v12 + v13 + v14 + v15)
+
+fn :: timed Int Int => ()
+      timed 0 n =  ()
+      timed r n =
+        t0 = sys time ns
+        a = spun n r
+        t1 = sys time ns
+        b = wide n r
+        t2 = sys time ns
+        echo "one {t1 - t0} {a}"
+        echo "all {t2 - t1} {b}"
+        timed (r - 1) n
+
+fn :: main => ()
+      main =  timed 9 1000000
+R
+} > "$tmp/wide.ridgun"
 middle() { sed -n 's/^took \([0-9]*\) .*/\1/p' "$1" | sort -n | awk '{ v[NR] = $1 } END { if (NR) print v[int((NR + 1) / 2)] }'; }
 
 cat > "$tmp/outside.ridgun" <<'R'
@@ -622,7 +943,7 @@ for target in x86_64-linux x86_64-elf; do
     if [ "$st" -eq 0 ] && [ "$got" = "30 1 3" ]; then echo "ok    a thread that waits for a piece, $p, $target: it runs nothing from outside it"
     else bad "a thread that waits for a piece, $p, $target: status $st, $(printf %s "$got")"; fi
   done
-  for p in waits maps rows costs light weighed deep slept lines after; do
+  for p in waits maps rows costs light weighed deep slept lines met after grouped between behind beside wide; do
     RIDGUN_NO_CACHE=1 timeout 300 "$ridgunc" build "$tmp/$p.ridgun" -o "$tmp/$p" --quiet --target "$target" > "$tmp/log" 2>&1 || {
       bad "$p ($target) does not build: $(cat "$tmp/log")"; continue 2; }
   done
@@ -697,6 +1018,75 @@ for target in x86_64-linux x86_64-elf; do
       said="light pieces nothing weighs, 200000 ranges of 8, on 2 processors of which another program turns on one ($target): $par ns, \`map\` $seq ns, at most 1.1 times and 300 ns a call"
       if [ $((par * 10)) -le $((seq * 11 + 3000 * 200000)) ]; then echo "ok    $said"; else bad "$said"; fi ;; esac
   fi
+  every=$(python3 -I -c 'import os; print(",".join(str(c) for c in sorted(os.sched_getaffinity(0))))')
+  for held in "$one" "$two" "$every"; do
+    n=$(echo "$held" | tr ',' '\n' | grep -c .)
+    timeout 120 taskset -c "$held" "$tmp/grouped" > "$tmp/times"
+    for size in "" short; do
+      for w in seq par; do sed -n "s/^$size$w \([0-9]*\) [0-9]*$/\1/p" "$tmp/times" | sort -n | sed -n 6p > "$tmp/$w"; done
+      seq=$(cat "$tmp/seq"); par=$(cat "$tmp/par")
+      case $size in short) what="1 000 000 groups of two lines of some 50 ns" ;; *) what="400 000 groups of two lines and of three" ;; esac
+      case $seq$par in ''|*[!0-9]*) bad "$what on $n processors ($target) gave no times"; continue ;; esac
+      said="$what on $n processors ($target): $par ns, the same steps in plain lines $seq ns, at most 1.05 times"
+      if [ $((par * 100)) -le $((seq * 105)) ]; then echo "ok    $said"; else bad "$said"; fi
+    done
+  done
+  for n in 4 8 16; do
+    held=$(some "$n")
+    if [ "$(echo "$held" | tr ',' '\n' | grep -c .)" -lt "$n" ]; then echo "left  groups between the light and the heavy on $n processors: this machine gives fewer"; continue; fi
+    timeout 120 taskset -c "$held" "$tmp/between" > "$tmp/times"
+    for size in 400 1000 2000 5000; do
+      for w in seq par; do sed -n "s/^$w$size \([0-9]*\) [0-9]*$/\1/p" "$tmp/times" | sort -n | sed -n 5p > "$tmp/$w"; done
+      seq=$(cat "$tmp/seq"); par=$(cat "$tmp/par")
+      case $seq$par in ''|*[!0-9]*) bad "groups of 3 times $size steps on $n processors ($target) gave no times"; continue ;; esac
+      most=105; [ "$size" -ne 2000 ] || most=50
+      said="groups of 3 times $size steps on $n processors ($target): $par ns, the same steps in plain lines $seq ns, at most $most of 100"
+      if [ $((par * 100)) -le $((seq * most)) ]; then echo "ok    $said"; else bad "$said"; fi
+    done
+    timeout 120 taskset -c "$held" "$tmp/behind" > "$tmp/times"
+    for size in 400 1000 2000 5000; do
+      for w in seq par; do sed -n "s/^$w$size \([0-9]*\) [0-9]*$/\1/p" "$tmp/times" | sort -n | sed -n 5p > "$tmp/$w"; done
+      seq=$(cat "$tmp/seq"); par=$(cat "$tmp/par")
+      case $seq$par in ''|*[!0-9]*) bad "groups of four lines of $size steps behind one on $n processors ($target) gave no times"; continue ;; esac
+      most=105; [ "$size" -ne 5000 ] || most=80
+      said="groups of four lines of $size steps that read one of four times that on $n processors ($target): $par ns, the same steps in plain lines $seq ns, at most $most of 100"
+      if [ $((par * 100)) -le $((seq * most)) ]; then echo "ok    $said"; else bad "$said"; fi
+    done
+  done
+  for n in 2 4 8; do
+    held=$(some "$n")
+    if [ "$(echo "$held" | tr ',' '\n' | grep -c .)" -lt "$n" ]; then echo "left  light groups beside a line that runs long on $n processors: this machine gives fewer"; continue; fi
+    timeout 180 taskset -c "$held" "$tmp/beside" > "$tmp/times"
+    for who in own other; do
+      for w in alone "$who"; do sed -n "s/^$w \([0-9]*\) [0-9]*$/\1/p" "$tmp/times" | sort -n | sed -n 4p > "$tmp/$w.took"; done
+      seq=$(cat "$tmp/alone.took"); par=$(cat "$tmp/$who.took")
+      case $seq$par in ''|*[!0-9]*) bad "light groups beside a line that runs long, $who, on $n processors ($target) gave no times"; continue ;; esac
+      case $who in own) where="in the line of the thread that began" ;; *) where="in the line of the one that came" ;; esac
+      said="1 000 000 light groups $where, beside one that runs long, on $n processors ($target): $par ns, the same groups with nothing beside $seq ns, at most 1.05 times"
+      if [ $((par * 100)) -le $((seq * 105)) ]; then echo "ok    $said"; else bad "$said"; fi
+    done
+  done
+  if [ "$(echo "$every" | tr ',' '\n' | grep -c .)" -lt 16 ]; then echo "left  sixteen lines at once: this machine gives fewer than 16 processors"
+  else
+    timeout 60 "$tmp/wide" > "$tmp/times"
+    for w in one all; do sed -n "s/^$w \([0-9]*\) [0-9-]*$/\1/p" "$tmp/times" | sort -n | sed -n 5p > "$tmp/$w.took"; done
+    seq=$(cat "$tmp/one.took"); par=$(cat "$tmp/all.took")
+    case $seq$par in ''|*[!0-9]*) bad "sixteen lines at once ($target) gave no times" ;; *)
+      said="sixteen lines at once on 16 processors ($target): $par ns, one of them $seq ns, at most twice"
+      if [ "$par" -le $((seq * 2)) ]; then echo "ok    $said"; else bad "$said"; fi ;; esac
+  fi
+  if [ "$(echo "$cores" | wc -w)" -lt 2 ]; then echo "left  2 processors: this machine gives fewer cores"
+  else
+    timeout 120 taskset -c "$two" "$tmp/grouped" heavy > "$tmp/times"
+    for w in one first after; do sed -n "s/^$w \([0-9]*\) [0-9]*$/\1/p" "$tmp/times" | sort -n | sed -n 4p > "$tmp/$w.took"; done
+    whole=$(cat "$tmp/one.took")
+    for w in first after; do
+      par=$(cat "$tmp/$w.took"); case $w in first) what="alone" ;; *) what="after light groups" ;; esac
+      case $whole$par in ''|*[!0-9]*) bad "two lines that cost, $what ($target), gave no times"; continue ;; esac
+      said="two lines that cost, $what, on 2 processors ($target): $par ns, one of them $whole ns, at most 1.1 times"
+      if [ $((par * 10)) -le $((whole * 11)) ]; then echo "ok    $said"; else bad "$said"; fi
+    done
+  fi
   timeout 120 taskset -c "$one" "$tmp/slept" > "$tmp/times"
   for w in seq par; do sed -n "s/^$w \([0-9]*\) [0-9]*$/\1/p" "$tmp/times" | sort -n | sed -n 5p > "$tmp/$w"; done
   seq=$(cat "$tmp/seq"); par=$(cat "$tmp/par")
@@ -710,6 +1100,10 @@ for target in x86_64-linux x86_64-elf; do
     if [ "$st" -eq 0 ] && [ "$n" -eq 20 ] && [ "$got" = "11 222 1132 " ]; then echo "ok    lines that wait for a later one, by $how, on one processor ($target): all end"
     else bad "lines that wait for a later one, by $how, on one processor ($target): status $st, $n rounds, $got"; fi
   done
+  timeout 60 taskset -c "$one" "$tmp/met" > "$tmp/times" 2>&1; st=$?
+  got=$(sort -u "$tmp/times" | tr '\n' ' '); n=$(wc -l < "$tmp/times")
+  if [ "$st" -eq 0 ] && [ "$n" -eq 20 ] && [ "$got" = "2 2 " ]; then echo "ok    a piece and a line that wait for a connection the one after them makes, on one processor ($target): all end"
+  else bad "a piece and a line that wait for a connection the one after them makes, on one processor ($target): status $st, $n rounds, $got"; fi
   if [ "$(echo "$cores" | wc -w)" -lt 8 ]; then echo "left  8 processors: this machine gives fewer cores"
   else
     timeout 120 taskset -c "$(first 8)" "$tmp/after" > "$tmp/took"
@@ -744,4 +1138,5 @@ if RIDGUN_NO_CACHE=1 RIDGUN_KEEP_IR="$tmp/kept.ll" timeout 300 "$ridgunc" build 
   if [ "$before" -gt 0 ] && [ "$after" -ge "$before" ]; then echo "ok    $said"; else bad "$said"; fi
 else bad "the table did not build with its text kept"; cat "$tmp/log"; fi
 [ "$failed" -eq 0 ] && echo "ok    a program held to few processors loses nothing"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

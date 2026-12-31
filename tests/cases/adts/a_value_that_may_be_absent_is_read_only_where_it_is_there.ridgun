@@ -1,0 +1,57 @@
+-- @tests TS-COMP-045
+-- aspect: result, memory
+-- case: a value that may be absent, a record inside, read two times by what makes it again: each reading of its fields stays in the way that asked whether it is there, also where another way of the same choice changes it and what follows the choice reads it again
+-- source: FR-COMP-047 point 2; design 16 R4; FINDINGS E1252
+-- expect-output:
+--   (Pair (Some (Cost 4 8)) (Some (Cost 5 9)) 2)
+--   (Pair Nothing Nothing 0)
+--   (Both (Some (Kept [0, 1] 1)) (Some (Kept [0, 1, 2] 2)) 1)
+--   (Both Nothing Nothing 0)
+
+type Cost = cst_steps: Int, cst_asks: Int
+type Pair = pr_near: Maybe Cost, pr_far: Maybe Cost, pr_count: Int
+type Kept = kp_items: [Int], kp_times: Int
+type Both = bt_one: Maybe Kept, bt_two: Maybe Kept, bt_count: Int
+
+fn :: grown (Maybe Cost) Int => Maybe Cost
+      grown way n =  way ->
+        | Some (Cost a b) => Some (Cost (a + n) (b + n))
+        | Nothing => Nothing
+
+fn :: least [Cost] => Maybe Cost
+      least costs =  costs ->
+        | [] => Nothing
+        | (c:rest) => Some (rest fold (a x => cheaper a x) c)
+
+fn :: cheaper Cost Cost => Cost
+      cheaper a x =
+        | (cst_steps x) < (cst_steps a) => x
+        | otherwise => a
+
+fn :: paired [Cost] => Pair
+      paired costs =
+        best = least costs
+        Pair (grown best 1) (grown best 2) (list len costs)
+
+fn :: longer (Maybe Kept) => Maybe Kept
+      longer way =  way ->
+        | Some (Kept xs k) => Some (Kept (xs :: [k + 1]) (k + 1))
+        | Nothing => Nothing
+
+fn :: latest [Kept] => Maybe Kept
+      latest all =  all ->
+        | [] => Nothing
+        | (k:rest) => Some (rest fold (_ x => x) k)
+
+fn :: doubled [Kept] => Both
+      doubled all =
+        once = longer (latest all)
+        Both once (longer once) (list len all)
+
+fn :: main => ()
+      main =
+        n = (list len (cli args)) - 1
+        echo (paired [Cost (n + 4) n, Cost (n + 3) (n + 7)])
+        echo (paired ([Cost n n] filter (c => (cst_steps c) > 100)))
+        echo (doubled [Kept [n] n])
+        echo (doubled ([Kept [n] n] filter (c => (kp_times c) > 100)))

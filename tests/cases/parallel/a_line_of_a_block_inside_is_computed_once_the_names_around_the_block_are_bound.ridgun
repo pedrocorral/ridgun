@@ -1,0 +1,59 @@
+-- @tests TS-COMP-003
+-- aspect: result, neighbours
+-- case: a block inside a function has `||` lines of its own, which read names bound before the block and after the first line of the function is used: no line of the block is computed before the block begins. In the value of a name, in the arm of a pattern, and a line of the block that reads a line of the function which nothing else reads there
+-- source: FR-COMP-003 point 3; docs/compiler/design/05-check.md, the place of each `||` line
+-- expect-output:
+--   9065
+--   3032
+--   13081
+--   7047
+--   32
+--   50
+
+fn :: in a value Int => Int
+      in a value n =
+        s = a + 1
+        q = n + 5
+        r =
+          z + w
+            || q * 3 -> z
+            || q + 1 -> w
+        s * 1000 + r + b
+
+        || n * 2 -> a
+        || n * 7 -> b
+
+fn :: paired Int => Int Int
+      paired n =  (n + 1, n + 2)
+
+fn :: in an arm Int => Int
+      in an arm n =
+        s = a + 1
+        r = (paired n) ->
+          | (x, y) => z + w
+            || x * 10 -> z
+            || x + y -> w
+        s * 1000 + r + b
+
+        || n * 3 -> a
+        || n * 5 -> b
+
+fn :: read inside Int => Int
+      read inside n =
+        r =
+          c + b
+            || b + a -> c
+            || a * 2 -> b
+        r + d
+
+        || n + 1 -> a
+        || n * 4 -> d
+
+fn :: main => ()
+      main =
+        echo (in a value 4)
+        echo (in a value 1)
+        echo (in an arm 4)
+        echo (in an arm 2)
+        echo (read inside 3)
+        echo (read inside 5)

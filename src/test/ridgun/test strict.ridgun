@@ -72,4 +72,6 @@ fn :: unit checks => ()
         e9 = same (said "fn :: first two Int => (Int, Int) Int\n      first two n =  (n, n) n\n") [] "a tuple that is one of two results is a value of its own, in the first place too"
         n = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9
         | n == 0 => echo "[PASS] test strict"
-        | otherwise => echo "[FAIL] test strict: {n} check(s)"
+        | otherwise =>
+          echo "[FAIL] test strict: {n} check(s)"
+          sys exit 1

@@ -1,0 +1,40 @@
+-- @tests TS-COMP-003
+-- aspect: result, neighbours
+-- case: two files are read in `||` lines, and the code that needs them prints: in one expression, after another line was printed, and through a function that prints. Writing on the screen changes nothing a line can read
+-- source: FR-COMP-003 point 3, the owner
+-- expect-output:
+--   one two
+--   first
+--   one two
+--   told: one two
+
+fn :: at once => ()
+      at once =
+        || read file "one.txt" -> a
+        || read file "two.txt" -> b
+        echo (a + b)
+
+fn :: after a print => ()
+      after a print =
+        echo "first"
+        echo (a + b)
+
+        || read file "one.txt" -> a
+        || read file "two.txt" -> b
+
+fn :: told String => ()
+      told s =  echo "told: {s}"
+
+fn :: by a function => ()
+      by a function =
+        || read file "one.txt" -> a
+        || read file "two.txt" -> b
+        told (a + b)
+
+fn :: main => ()
+      main =
+        write file "one.txt" "one " -> _
+        write file "two.txt" "two" -> _
+        at once
+        after a print
+        by a function

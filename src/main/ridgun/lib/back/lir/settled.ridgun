@@ -115,13 +115,11 @@ fn :: stmt settled Settling LStmt => [LStmt] Settling
           second, after = stmts settled (mid with sg_worth = sg_worth st, sg_open = True) no []
           reached = (sg_open after) or open
           ([If (cond settled st c) first second], after with sg_worth = sg_worth st, sg_open = reached)
-        | Leave _ => ([s], path closed st)
-        | Again _ => ([s], path closed st)
+        | Leave _ or Again _ => ([s], path closed st)
         | Return v => ([Return (operand settled st v)], path closed st)
         | TailTo l xs => ([TailTo l (xs map (x => operand settled st x))], path closed st)
         | TailPtr g xs => ([TailPtr (slot settled st g) (xs map (x => operand settled st x))], path closed st)
-        | Trap _ => ([s], path closed st)
-        | Fault _ => ([s], path closed st)
+        | Trap _ or Fault _ => ([s], path closed st)
 
 -- Statements that stand aside: nothing of theirs is done before the `Repeat` around, where every run would pay it and
 -- every round would hold it in a register.
@@ -298,13 +296,7 @@ fn :: expr worth Settling LExpr => Given
           | AskedSure False => GivenOld (IsNumber 0)
           | AskedLeft d x y => GivenNew (Some (Extent 0 1)) (MadeTruth d x y)
         | LoadElem el _ _ _ => GivenNew (element extent el) MadeUntold
-        | Load _ _ => GivenNew Nothing MadeUntold
-        | Scalar _ _ _ _ _ => GivenNew Nothing MadeUntold
-        | OnReals _ _ _ => GivenNew Nothing MadeUntold
-        | RecordHere => GivenNew Nothing MadeUntold
-        | KindsOf _ _ => GivenNew Nothing MadeUntold
-        | FrameBlock _ => GivenNew Nothing MadeUntold
-        | OnLanes _ _ => GivenNew Nothing MadeUntold
+        | Load _ _ or Scalar _ _ _ _ _ or OnReals _ _ _ or RecordHere or KindsOf _ _ or FrameBlock _ or FrameNotes _ or OnLanes _ _ => GivenNew Nothing MadeUntold
 
 -- The expression as it is written, each operand by what it is worth. A word read at an address made of
 -- another and an index is an element of eight bytes, when the element says all that is owed: an element is read where it stands, and no more is said of it.
@@ -323,9 +315,7 @@ fn :: expr settled Settling LExpr => LExpr
         | Scalar o n s a b => Scalar o n s (operand settled st a) (operand settled st b)
         | OnReals r a b => OnReals r (operand settled st a) (operand settled st b)
         | KindsOf a w => KindsOf (slot settled st a) w
-        | RecordHere => e
-        | FrameBlock _ => e
-        | OnLanes _ _ => e
+        | RecordHere or FrameBlock _ or FrameNotes _ or OnLanes _ _ => e
 
 -- Whether what a load says of its word is a leave alone, to read it less often than it stands, which nobody has to take, so a step may drop
 -- it. That other threads write the word is what whoever writes the instruction has to know, and no step drops that.
@@ -696,8 +686,8 @@ fn :: join fed (KeyMap Int Int) (KeyMap Int [Int]) (Int, Int) => KeyMap Int [Int
 fn :: only gives LExpr => Bool
       only gives e =  e ->
         | OnLanes _ _ => False
-        | Plain _ or Op _ _ _ or Load _ _ or Compared _ _ _ or LoadElem _ _ _ _ or Scalar _ _ _ _ _ or OnReals _ _ _ => True
-        | RecordHere or KindsOf _ _ or FrameBlock _ => True
+        | Plain _ or Op _ _ _ or Load _ _ or Compared _ _ _ or LoadElem _ _ _ _ or Scalar _ _ _ _ _ or OnReals _ _ _ or RecordHere or KindsOf _ _ => True
+        | FrameBlock _ or FrameNotes _ => True
 
 fn :: values needed (KeyMap Int [Int]) [Int] (KeyMap Int ()) => KeyMap Int ()
       values needed _ [] seen =  seen
@@ -732,20 +722,8 @@ fn :: set kept ([LStmt], [Bool]) LStmt => [LStmt] [Bool]
           first, mid = sets kept yes wanted
           second, left = sets kept no mid
           (choice kept c first second back, left)
-        | Set _ _ => ([s] :: back, wanted)
-        | Store _ _ => ([s] :: back, wanted)
-        | StoreElem _ _ _ _ _ => ([s] :: back, wanted)
-        | StoreLanes _ _ => ([s] :: back, wanted)
-        | CallRt _ _ _ => ([s] :: back, wanted)
-        | CallFn _ _ _ => ([s] :: back, wanted)
-        | CallPtr _ _ _ => ([s] :: back, wanted)
-        | Leave _ => ([s] :: back, wanted)
-        | Again _ => ([s] :: back, wanted)
-        | Return _ => ([s] :: back, wanted)
-        | TailTo _ _ => ([s] :: back, wanted)
-        | TailPtr _ _ => ([s] :: back, wanted)
-        | Trap _ => ([s] :: back, wanted)
-        | Fault _ => ([s] :: back, wanted)
+        | Set _ _ or Store _ _ or StoreElem _ _ _ _ _ or StoreLanes _ _ or CallRt _ _ _ or CallFn _ _ _ or CallPtr _ _ _ or Leave _ => ([s] :: back, wanted)
+        | Again _ or Return _ or TailTo _ _ or TailPtr _ _ or Trap _ or Fault _ => ([s] :: back, wanted)
 
 -- A statement that only gives a value, kept when the next answer says so.
 fn :: result kept [LStmt] [Bool] LStmt => [LStmt] [Bool]

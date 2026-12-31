@@ -175,4 +175,5 @@ fi
 
 cd "$repo" || exit 1
 [ "$failed" -eq 0 ] && echo "the variant of an arch function is chosen by the features of the processor"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

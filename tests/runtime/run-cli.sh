@@ -71,6 +71,34 @@ timeout 120 "$ridgunc" run told.ridgun a --quiet b --timings --strict > out.txt 
 if [ "$rc" -eq 0 ] && [ "$(tail -n 1 out.txt)" = "[a, --quiet, b, --timings, --strict]" ]; then ok "the words after the file of run are the program's"; else bad "run with words: status $rc, $(cat out.txt)"; fi
 timeout 120 "$ridgunc" --timings run told.ridgun a > out.txt 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && grep -q "ridgunc timings" out.txt && grep -qx "\[a\]" out.txt; then ok "an option before the file of run is ridgunc's"; else bad "--timings run: status $rc, $(cat out.txt)"; fi
+# context: a program of the user has any name (up to 1.1.70.1 one whose path ends as that of a source of ridgunc was not run, and the help
+# was printed with status 0)
+mkdir -p tools/ridgunc; cp told.ridgun tools/ridgunc.ridgun; cp told.ridgun tools/ridgunc/main.ridgun
+for p in tools/ridgunc.ridgun tools/ridgunc/main.ridgun; do
+  timeout 120 "$ridgunc" run $p a > out.txt 2>&1; rc=$?
+  if [ "$rc" -eq 0 ] && [ "$(cat out.txt)" = "[a]" ]; then ok "a program named $p runs"; else bad "run $p: status $rc, $(cat out.txt)"; fi
+done
+# context, neighbours: two runs in one folder each run their own program, whatever the order they end in, and leave nothing (up to 1.1.70.1 both
+# built into one file, which the first to end took away). The status of a run is that of its program.
+for k in 1 2 3 4; do printf 'fn :: main => ()\n      main =\n        sys sleep 200\n        echo "run %s"\n        sys exit %s\n' $k $k > both$k.ridgun; done
+sed -i 's/sys sleep 200/sys sleep ms 200/' both?.ridgun
+for k in 1 2 3 4; do { timeout 120 "$ridgunc" run both$k.ridgun > both$k.txt 2>&1; echo "status $?" >> both$k.txt; } & done; wait
+got=$(cat both1.txt both2.txt both3.txt both4.txt | tr '\n' ' ')
+if [ "$got" = "run 1 status 1 run 2 status 2 run 3 status 3 run 4 status 4 " ] && [ -z "$(ls -A target | grep ridgun-)" ]; then ok "four runs at once in one folder each run their own program"; else bad "runs at once: $got, left: $(ls -A target)"; fi
+# context: a program that runs is built again beside itself: the run keeps the file it has, and the next is the new one
+printf 'fn :: main => ()\n      main =\n        sys sleep ms 1500\n        echo "old"\n' > again.ridgun
+RIDGUN_NO_CACHE=1 timeout 120 "$ridgunc" build again.ridgun -o again --quiet > out.txt 2>&1; ./again > old.txt 2>&1 & running=$!
+printf 'fn :: main => ()\n      main =  echo "new"\n' > again.ridgun
+RIDGUN_NO_CACHE=1 timeout 120 "$ridgunc" build again.ridgun -o again --quiet > out.txt 2>&1; rc=$?; new=$(./again); wait $running
+if [ "$rc" -eq 0 ] && [ "$new" = new ] && [ "$(cat old.txt)" = old ]; then ok "a program is built again while it runs"; else bad "built while it runs: status $rc, $(cat out.txt), '$new', '$(cat old.txt)'"; fi
+# errors: a file the rules are asked of that is not there, or that cannot be read, is no file without faults
+mkdir -p linted; printf 'module :: a\n' > linted/a.ridgun
+timeout 120 "$ridgunc" lint --root linted linted/a.ridgun linted/none.ridgun > out.txt 2>&1; rc=$?
+if [ "$rc" -eq 1 ] && grep -qF "[ridgunc lint] Error: no file 'linted/none.ridgun' that can be read" out.txt; then ok "lint says a file that is not there"; else bad "lint of no file: status $rc, $(cat out.txt)"; fi
+if [ "$(id -u)" -ne 0 ]; then
+  chmod 000 linted/a.ridgun; timeout 120 "$ridgunc" lint --root linted linted/a.ridgun > out.txt 2>&1; rc=$?; chmod 644 linted/a.ridgun
+  if [ "$rc" -eq 1 ] && grep -qF "no file 'linted/a.ridgun' that can be read" out.txt; then ok "lint says a file it may not read"; else bad "lint of a file kept from it: status $rc, $(cat out.txt)"; fi
+fi
 
 # errors: every command refuses in one form, `[ridgunc <command>] Error: <why>`, on one line: with
 # status 1 what it was given to read, with status 2 a line that cannot be read
@@ -85,6 +113,8 @@ refuses 1 "empty or missing source file: empty.ridgun" check empty.ridgun
 refuses 1 "empty or missing source file: gone.ridgun" struct gone.ridgun
 refuses 1 "--part needs a prefix" struct main.ridgun --part
 refuses 1 "no file given" struct
+refuses 1 "no file given: ridgunc run <file.ridgun>" run
+refuses 1 "no file given: ridgunc check <file.ridgun>" check
 refuses 1 "no file given" values
 refuses 1 "no file 'gone.ridgun'" values gone.ridgun
 refuses 2 "stage nine has no dump; the stages that have one: " dump --stage nine main.ridgun
@@ -168,7 +198,72 @@ if [ "$rcs" -eq 1 ] && grep -q "\[ridgunc steps\] Error: empty or missing source
 timeout 120 "$ridgunc" steps > st.txt 2>&1; rcs=$?
 if [ "$rcs" -eq 1 ] && grep -q "no file given: ridgunc steps <file.ridgun>" st.txt; then ok "steps with no file says what it takes"; else bad "steps with no file: status $rcs, $(cat st.txt)"; fi
 timeout 120 "$ridgunc" steps main.ridgun > st.txt 2>&1; rcs=$?
-if [ "$rcs" -eq 0 ] && grep -q "no function calls itself" st.txt && grep -q "^copies made: [0-9]* for a function given, [0-9]* for the form of a region, [0-9]* for a kind, [0-9]* for a value lent; [0-9]* rounds, [0-9]* walks of a function, [0-9]* asked of the graph, at most [0-9]* on a cycle$" st.txt; then ok "steps says when no function of a program calls itself, and how many copies the build made"; else bad "steps of a program with no step: status $rcs, $(cat st.txt)"; fi
+if [ "$rcs" -eq 0 ] && grep -q "no function calls itself" st.txt && grep -q "^copies made: [0-9]* for a function given, [0-9]* for the form of a region, [0-9]* for a kind, [0-9]* for a value lent; [0-9]* rounds, [0-9]* walks of a function, [0-9]* asked of the graph, at most [0-9]* on a cycle; [0-9]* short runs tried, [0-9]* left$" st.txt; then ok "steps says when no function of a program calls itself, and how many copies the build made"; else bad "steps of a program with no step: status $rcs, $(cat st.txt)"; fi
+# Conditions one inside another over 40 `||` lines, all read after them: a copy of the code after them for each way is past what a processor keeps at hand, so
+# it is written once, with marks, and `steps` says so (FR-COMP-047 points 9 and 17). With 2 lines the copies fit, and there is no such line.
+ways() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n        r = "; for (i = 0; i < n; i++) printf "(b%d > %d and (", i, i; printf "(k > 1)"; for (i = 0; i < n; i++) printf " != False))"; printf "\n        | r => b0"; for (i = 1; i < n; i++) printf " + b%d", i; printf "\n        | otherwise => b0\n\n"; for (i = 0; i < n; i++) printf "        || k * %d -> b%d\n", i + 3, i; printf "\nfn :: main => ()\n      main =  echo (run (list len (cli args)))\n" }'; }
+ways 40 > ways40.ridgun; ways 2 > ways2.ridgun
+timeout 120 "$ridgunc" steps ways40.ridgun > st.txt 2>&1; rcs=$?; timeout 120 "$ridgunc" steps ways2.ridgun > st2.txt 2>&1; rc2=$?
+if [ "$rcs" -eq 0 ] && [ "$rc2" -eq 0 ] && grep -q "^written once: run: the code after [0-9]* of its choices, with a mark for each .||. value: a copy for each way is past the 32 KB of code the processor keeps at hand$" st.txt && ! grep -q "^written once" st2.txt; then ok "steps names the code written once because its copies are past what the processor keeps at hand"; else bad "steps of code whose copies do not fit: status $rcs and $rc2, $(cat st.txt st2.txt)"; fi
+# A `mut` name changed on one way of the first of 40 choices and read after the last: more joins need its cell than its two writes pay for, so it lies in the frame of the
+# function and `steps` says so (06, *Cells*; 01 A5). With 2 choices each join takes it, and there is no such line. Either way the program gives what it says.
+apart() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n        mut t = 5\n        a0 =\n          | k > 1 =>\n            t = k * 7\n            1\n          | otherwise => 2\n"; for (i = 1; i < n; i++) printf "        a%d =\n          | (k xor a%d) %% %d > 1 => a%d + k * 3\n          | otherwise => work a%d\n", i, i - 1, i + 2, i - 1, i - 1; printf "        t + a%d\n\n", n - 1; printf "fn :: work Int => Int\n      work n =\n        | n <= 0 => 1\n        | n %% 2 == 0 => (work (n / 2)) + 1\n        | otherwise => (work (n / 3)) + 2\n\nfn :: main => ()\n      main =\n        n = list len (cli args)\n        echo (run n)\n        echo (run (n + 1))\n" }'; }
+expected() { python3 -I - "$1" <<'EOF2'
+import sys
+work = lambda n: 1 if n <= 0 else work(n // 2) + 1 if n % 2 == 0 else work(n // 3) + 2
+def run(k, n):
+    t, a = (k * 7, 1) if k > 1 else (5, 2)
+    for i in range(1, n):
+        a = a + k * 3 if (k ^ a) % (i + 2) > 1 else work(a)
+    return t + a
+print(run(1, int(sys.argv[1])))
+print(run(2, int(sys.argv[1])))
+EOF2
+}
+for n in 40 2; do
+  apart $n > apart$n.ridgun; timeout 120 "$ridgunc" steps apart$n.ridgun > st$n.txt 2>&1; echo $? > rc$n.txt
+  timeout 120 "$ridgunc" build apart$n.ridgun -o apart$n --quiet > bld$n.txt 2>&1 && timeout 20 ./apart$n > out$n.txt 2>&1; expected $n > want$n.txt
+done
+if [ "$(cat rc40.txt rc2.txt | tr '\n' ' ')" = "0 0 " ] && grep -q '^in the frame: run: 1 of its .||. lines and .mut. names; more joins of its code need them than may be given them$' st40.txt && ! grep -q "^in the frame" st2.txt; then ok "steps names the function that keeps a changed name in its frame"; else bad "steps of a name more joins need than its writes pay for: $(cat st40.txt st2.txt)"; fi
+if cmp -s out40.txt want40.txt && cmp -s out2.txt want2.txt; then ok "a name kept in the frame holds what the way taken gave it"; else bad "a name kept in the frame: $(cat bld40.txt bld2.txt out40.txt out2.txt), and not $(cat want40.txt want2.txt)"; fi
+# A function of more statements than are opened where it is called stays a call, and `steps` says it with its size (06, *Inlining*; FR-COMP-047 point 9); a short one has no such line.
+awk 'BEGIN { printf "fn :: long Int => Int\n      long k =\n        a0 = k + 1\n"; for (i = 1; i < 40; i++) printf "        a%d = (a%d * 3) xor k\n", i, i - 1; print "        a39\n"
+  print "fn :: brief Int => Int\n      brief k =  (k * 5) xor 9\n"; print "fn :: main => ()\n      main =\n        n = list len (cli args)\n        echo (long n)\n        echo (long (brief n))" }' > sizes.ridgun
+# A variant written by more rows than the registers hold is run for those they hold: said with both numbers, and its code is as large whatever it says.
+for by in 256 1024; do
+  cat > by$by.ridgun <<R
+arch :: mixed Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
+        mixed a k               =  (a_i + k_i) xor 5
+        mixed a k on x64 by $by =  5 xor (a_i + k_i)
+
+fn :: rows mixed Tensor[U32 * n * 4] Tensor[U32 * n * 4] Tensor[U32 * 4] Int Int => Tensor[U32 * n * 4]
+      rows mixed out t k at left =
+        | left <= 0 => out
+        | otherwise =>
+          out_(at,) = mixed t_(at,) k
+          rows mixed out t k (at + 1) (left - 1)
+
+fn :: main => ()
+      main =  echo (tensor sum (rows mixed (Tensor[U32 * 1300 * 4]) (Tensor[U32 * 1300 * 4] with 2) (Tensor[U32 * 4] with 1) 0 1300))
+R
+  timeout 120 "$ridgunc" steps by$by.ridgun > by$by.txt 2>&1; echo $? > rc$by.txt
+  timeout 120 "$ridgunc" dump --stage 8 by$by.ridgun 2>&1 | wc -l > lines$by.txt
+done
+if [ "$(cat rc256.txt rc1024.txt | tr '\n' ' ')" = "0 0 " ] && grep -q "^fewer rows: mixed.*: written by 256 rows and run for [0-9]* at once, " by256.txt && grep -q "^fewer rows: mixed.*: written by 1024 rows and run for [0-9]* at once, " by1024.txt; then ok "steps says of a variant the rows it is written by and those it is run for"; else bad "steps of a variant by many rows: $(grep -h rows by256.txt by1024.txt)"; fi
+if [ "$(cat lines256.txt)" -gt 20 ] && cmp -s lines256.txt lines1024.txt; then ok "a turn written by 1024 rows has the statements of one by 256"; else bad "a turn by 256 rows has $(cat lines256.txt) lines at stage 8, one by 1024 $(cat lines1024.txt)"; fi
+timeout 120 "$ridgunc" steps sizes.ridgun > st.txt 2>&1; rcs=$?
+if [ "$rcs" -eq 0 ] && grep -q "^not opened: long: [0-9]* statements, past the 32 of a function opened where it is called$" st.txt && ! grep -q "^not opened: brief" st.txt; then ok "steps names the function no call opens for its size"; else bad "steps of a function past the size opened: status $rcs, $(cat st.txt)"; fi
+# A value the rounds of a function make and take apart is made still when the copies that would spare it are past twice the function: here each of three forms needs all that is common to them. Said with
+# both numbers; the same rounds with one form need one copy, and have no such line.
+for forms in 3 1; do
+  awk -v forms=$forms 'BEGIN { print "type Form = One Int | Two Int | Tri Int\n\nfn :: turned Form Int Int => Int\n      turned p n acc =\n        k = p ->\n          | One x => x\n          | Two x => x + 1\n          | Tri x => x * 2\n        a0 = k + acc"
+    for (i = 1; i < 40; i++) printf "        a%d = (a%d * 3) xor k\n", i, i - 1
+    print "        | n == 0 => a39"
+    if (forms == 3) print "        | n % 3 == 0 => turned (Two a39) (n - 1) k\n        | n % 3 == 1 => turned (Tri a39) (n - 1) k"
+    print "        | otherwise => turned (One a39) (n - 1) k\n\nfn :: main => ()\n      main =  echo (turned (One 1) (list len (cli args)) 1)" }' > forms$forms.ridgun
+  timeout 120 "$ridgunc" steps forms$forms.ridgun > forms$forms.txt 2>&1; echo $? > rc$forms.txt
+done
+if [ "$(cat rc3.txt rc1.txt | tr '\n' ' ')" = "0 0 " ] && grep -q "^made whole: parameter 1 of turned: its copies would have [0-9]* statements, past the [0-9]* of twice the function$" forms3.txt && ! grep -q "^made whole" forms1.txt; then ok "steps names the parameter given whole values as its copies would be too large"; else bad "steps of a value made whole: $(cat rc3.txt rc1.txt | tr '\n' ' ') $(cat forms3.txt forms1.txt)"; fi
 cat > stepfn.ridgun <<'EOF2'
 fn :: twice Tensor[U32 * n] Tensor[U32 * n] Int => ()
       twice a b k =
@@ -198,6 +293,59 @@ timeout 120 "$ridgunc" steps stepfn.ridgun > st.txt 2>&1; rcs=$?
 # A round is taken when it pays nothing beyond its own work (docs/compiler/design/16, `round costs`):
 # the clock read at each element is its own work, so `clocked` is taken (ASSUMPTIONS A178).
 if [ "$rcs" -eq 0 ] && grep -q "^twice: taken$" st.txt && grep -q "^clocked: taken$" st.txt && grep -q "^grow_all twice: taken$" st.txt && [ "$(grep -vc "^copies made: " st.txt)" -eq 3 ]; then ok "steps has one line for each step, with its name as written: taken, or not taken and what to change"; else bad "steps of a program with two steps: status $rcs, $(cat st.txt)"; fi
+
+# context, memory: a call that would be opened and stays one, for the room of a level of the stack, has a line with the two rooms (16 R23).
+timeout 120 "$ridgunc" steps "$repo/tests/cases/functions/a_function_opened_in_a_recursion_leaves_a_level_the_room_it_had.ridgun" > st.txt 2>&1; rcs=$?
+if [ "$rcs" -eq 0 ] && grep -Eq "^not opened: mixed in at each: a level would have [0-9]+ words alive at one point, and has [0-9]+$" st.txt && ! grep -q "^not opened: plus one" st.txt && ! grep -q "^not opened: mixed in main" st.txt; then ok "steps has a line for each call that stays for the stack, with the two rooms"; else bad "steps of a recursion that calls a function of many numbers: status $rcs, $(cat st.txt)"; fi
+
+# errors, neighbours: a function of any type that calls a name declared for two types has no code when nothing calls it, and is named; the one
+# that is called is not (05, copies by type).
+cat > uncopied.ridgun <<'EOF2'
+fn :: after Int => Int
+      after n =  n + 1
+
+fn :: after String => String
+      after s =  s + "."
+
+fn :: idle T => T
+      idle x =  after x
+
+fn :: called T => T
+      called x =  after x
+
+fn :: main => ()
+      main =  echo (called 7)
+EOF2
+timeout 120 "$ridgunc" steps uncopied.ridgun > st.txt 2>&1; rcs=$?
+if [ "$rcs" -eq 0 ] && grep -q "no code: idle: a call in it is chosen by the types it is called with, and nothing calls it$" st.txt && [ "$(grep -c "no code: " st.txt)" -eq 1 ]; then ok "steps names the function that waits for types no call gives"; else bad "steps of a function with no copy: status $rcs, $(cat st.txt)"; fi
+
+# result, targets: a program with processor operations is built where the tools of LLVM are not there (FR-COMP-043 AC-3, FR-COMP-047 point 9): the
+# encoder of the compiler runs their portable definitions, the output is the same, and `steps` names the tools and each operation left. With the
+# tools there, `steps` names neither.
+cat > aside.ridgun <<'EOF2'
+arch :: turned Tensor[U64 * 2] Tensor[U64 * 2] => Tensor[U64 * 2]
+        turned a k             =  (a_i xor k_i) + 1
+        turned a k on x64      =  1 + (k_i xor a_i)
+        turned a k on x64 by 4 =  1 + (k_i xor a_i)
+
+arch :: plain sum Tensor[U64 * 2] => Tensor[U64 * 2]
+        plain sum a =  a_i + a_i
+
+fn :: main => ()
+      main =
+        t = turned (group u64 [5, 6]) (group u64 [1, 2])
+        s = plain sum t
+        echo t_(0) t_(1) s_(0) s_(1)
+EOF2
+mkdir -p empty
+if timeout 300 "$ridgunc" build aside.ridgun -o aside_with --quiet > with.txt 2>&1 && timeout 300 env PATH="$PWD/empty" "$ridgunc" build aside.ridgun -o aside_without --quiet > without.txt 2>&1; then
+  with=$(timeout 60 ./aside_with 2>&1); without=$(timeout 60 ./aside_without 2>&1)
+  if [ "$with" = "5 5 10 10" ] && [ "$without" = "$with" ]; then ok "a program with processor operations gives the same with the tools of LLVM and without them"; else bad "with the tools of LLVM the operations gave '$with', without them '$without', not '5 5 10 10'"; fi
+else bad "a program with processor operations does not build with the tools of LLVM and without them: $(cat with.txt without.txt)"; fi
+timeout 120 env PATH="$PWD/empty" "$ridgunc" steps aside.ridgun > st.txt 2>&1
+if grep -q "^not found: opt, llc; " st.txt && grep -q "^turned: its portable definition: the build runs none of its variants (x64, x64 by 4)$" st.txt && ! grep -q "^plain sum: its portable" st.txt; then ok "steps names the tools that are not there and the operation whose variants the build leaves"; else bad "steps without the tools of LLVM: $(cat st.txt)"; fi
+timeout 120 "$ridgunc" steps aside.ridgun > st.txt 2>&1
+if ! grep -q "not found\|its portable definition" st.txt; then ok "steps with the tools there names no tool and no operation"; else bad "steps with the tools of LLVM: $(cat st.txt)"; fi
 
 # result: the version names the processor ridgunc runs on (it said x86_64 on every machine)
 case $(uname -m) in aarch64|arm64) cpu=aarch64 ;; *) cpu=x86_64 ;; esac
@@ -260,9 +408,8 @@ rm -f t4.wasm
 timeout 300 "$ridgunc" build main.ridgun -o t4.wasm --target wasm32 --quiet > out.txt 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(head -c 4 t4.wasm | od -An -c | tr -d ' ')" = '\0asm' ]; then ok "target wasm32 gives a WebAssembly module"; else bad "target wasm32: status $rc, $(cat out.txt)"; fi
 
-# errors, targets, context: a call the target lacks is said at its place (ADR-0035 rule 3,
-# ASSUMPTIONS A148): a call of `net` in a lambda on wasm32 is held by the function the lambda is
-# written in, and the build writes nothing; the check of a variant, in `check` and in
+# errors, targets, context: a program that calls what the system of its target lacks is built, and stops at the call, which
+# names the built-in (FR-COMP-026 point 7): `net` in a lambda on wasm32; the check of a variant, in `check` and in
 # `build --so`, is held by the variant at its clause. Up to 1.1.47 they had no place, and the first
 # named `__rg_lambda_0`.
 cat > netl.ridgun <<'EOF'
@@ -275,20 +422,21 @@ fn :: main => ()
 EOF
 rm -f netl.wasm
 timeout 300 "$ridgunc" build netl.ridgun -o netl.wasm --target wasm32 --quiet > out.txt 2>&1; rc=$?
-if [ "$rc" -ne 0 ] && [ ! -e netl.wasm ] && grep -q "type error at netl.ridgun:3:[0-9]* in function 'dial all': 'net connect' is not available for the target wasm32: WASI preview 1 has no sockets" out.txt; then ok "net in a lambda on wasm32 is said at the call, held by the function the lambda is written in"; else bad "net in a lambda on wasm32: status $rc, $(cat out.txt)"; fi
-cat > by8.ridgun <<'EOF'
+if [ "$rc" -eq 0 ]; then sh "$repo/tests/wasm/run-wasm.sh" netl.wasm > out.txt 2>&1; rc=$?; else rc=built-$rc; fi
+if [ "$rc" = 1 ] && [ "$(cat out.txt)" = "runtime error: builtin net connect not available on this target" ]; then ok "net in a lambda on wasm32 builds, and stops at the call with its name"; else bad "net in a lambda on wasm32: status $rc, $(cat out.txt)"; fi
+cat > by0.ridgun <<'EOF'
 arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
         twice a             =  a_i + a_i
-        twice a on x64 by 8 =  a_i shl 1
+        twice a on x64 by 0 =  a_i shl 1
 
 fn :: main => ()
       main =  echo (twice (Tensor[U32 * 4] with 21))
 EOF
-timeout 300 "$ridgunc" check by8.ridgun > out.txt 2>&1; rc=$?
-if [ "$rc" -ne 0 ] && grep -q "type error at by8.ridgun:3:9 in variant 1 of the function 'twice': processor operation 'twice': a variant takes 1, 2 or 4 groups at once, not 8" out.txt; then ok "check says the check of a variant at its clause"; else bad "check of a variant: status $rc, $(cat out.txt)"; fi
-rm -f by8.so
-timeout 300 "$ridgunc" build by8.ridgun --so -o by8.so > out.txt 2>&1; rc=$?
-if [ "$rc" -ne 0 ] && [ ! -e by8.so ] && grep -q "type error at by8.ridgun:3:9 in variant 1 of the function 'twice': processor operation 'twice': a variant takes 1, 2 or 4" out.txt; then ok "build --so says the check of a variant at its clause"; else bad "build --so of a variant: status $rc, $(cat out.txt)"; fi
+timeout 300 "$ridgunc" check by0.ridgun > out.txt 2>&1; rc=$?
+if [ "$rc" -ne 0 ] && grep -q "type error at by0.ridgun:3:9 in variant 1 of the function 'twice': processor operation 'twice': a variant takes one group or more at once, not 0" out.txt; then ok "check says the check of a variant at its clause"; else bad "check of a variant: status $rc, $(cat out.txt)"; fi
+rm -f by0.so
+timeout 300 "$ridgunc" build by0.ridgun --so -o by0.so > out.txt 2>&1; rc=$?
+if [ "$rc" -ne 0 ] && [ ! -e by0.so ] && grep -q "type error at by0.ridgun:3:9 in variant 1 of the function 'twice': processor operation 'twice': a variant takes one group or more at once" out.txt; then ok "build --so says the check of a variant at its clause"; else bad "build --so of a variant: status $rc, $(cat out.txt)"; fi
 
 # ── A program that did not change is not built again (Vonkeep, item 5) ──
 # speed, result, context, errors. The cache of this test is a folder of its own.
@@ -419,6 +567,14 @@ if python3 -I "$repo/tests/runtime/takes.py" takes-it.txt hidden > hidden.out 2>
 elif [ "$(wc -l < hidden.out)" -eq 2 ] && grep -qx 'rg_hides: operand 0 is taken and kept where no value of the program shows it: the row is to store it' hidden.out; then ok "an operand taken and kept out of sight is noticed"
 else bad "of an operand taken and kept out of sight: $(cat hidden.out)"; fi
 if python3 -I "$repo/tests/runtime/takes.py" stores-it.txt hidden > hidden.out 2>&1; then ok "and one stored there is as its row says"; else bad "of an operand stored out of sight: $(cat hidden.out)"; fi
+# errors: a call of a function value takes it: a thread started that does not make the call on one way leaves a holder nobody lets go, and a holder of the
+# function of a range made for its call and put in memory too stays after it
+rm -rf called; mkdir called; cp -r "$repo/src/main/runtime/core" "$repo/src/main/runtime/pal" called/
+sed '/^define i64 @rg_start(i64 %f) {/,/^}/{/call void @rg_turn_run(i64 %f)/d}' "$repo/src/main/runtime/core/agents.ll" > called/core/agents.ll
+sed 's/^  %r = call i64 @rg_apply2(i64 %fk, i64 %av, i64 %ev)$/  call void @rg_st(i64 %aa, i64 %fk)\n&/' "$repo/src/main/runtime/core/ranges.ll" > called/core/ranges.ll
+python3 -I "$repo/tests/runtime/takes.py" table.txt called > called.out 2>&1
+if [ "$(sed '$d' called.out | sort)" = "$(printf '%s\n' 'rg_range_ended: the runtime shares [0], the row []' 'rg_start: operand 0 is taken, and nothing is done with it on the way entry alone')" ]; then ok "a function value started and not called, and one kept beside its call, are noticed"
+else bad "of a function value started and not called, and one kept beside its call: $(cat called.out)"; fi
 # errors: an operand is seen through the memory it is put in and read from again; and one handed to a function with no body, or to code reached by an
 # address, is said as not known, and never read as one the runtime leaves alone. Each is written in a copy of the runtime, in the sum of a tensor
 for lost in "cell|the runtime shares [0], the row []" "unread|operand 0 goes to @rg_unread, which has no body here: nothing is known of its holders" "address|operand 0 goes to %code, which has no body here: nothing is known of its holders"; do
@@ -496,4 +652,5 @@ cd ..
 
 cd /
 [ "$failed" -eq 0 ] && echo "the command line holds"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

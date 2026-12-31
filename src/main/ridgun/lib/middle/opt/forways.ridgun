@@ -1,0 +1,484 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/forways.ridgun
+-- `written for ways` (16 R27; FR-COMP-047 point 17): the code of a join is written for each way only where that pays and fits.
+-- A `||` line that some ways to a join computed and others did not reaches it with a mark (06, *A join is written once*), which stage 8 made a number
+-- (`joins parted`), and a use asks it. In a copy of the join for the ways that bring one set of marks nothing is asked: each is known, and the
+-- choice on it is its arm. The mark is the code, the copies an optimisation of it, under three rules, counted before any copy is written:
+--   1. on the cheapest path that asks a mark, the marks cost more than `asking share` of its work: their tests, and the words that hand them on; work the
+--      build does not know counts as large;
+--   2. every copy of the function, with the code that repeats around it, is within the cache of instructions of the target;
+--   3. in code a run repeats the first rule is not asked; the second always is.
+-- A join every way to which brings the same marks has one copy, which costs nothing, so no rule is asked of it.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: forways
+
+import common.id
+import common.map
+import common.compose
+import common.graph
+import common.extremes
+import common.target
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.opt.callgraph
+import middle.opt.stretches
+
+-- What the copies of a program are decided with: how many statements its target keeps at hand; and, by the number of each function a run repeats, how many
+-- run with it when it is called, no more than one over that.
+type CopyRoom = cpr_most: Int, cpr_repeated: KeyMap Int Int
+
+-- A way through a code to its end: the steps of it, and how many of them are there for the marks alone: the tests of them, and the words that hand them on.
+type PathCost = pth_steps: Int, pth_marks: Int
+
+-- A code: how many statements it has; the cheapest way through it, and the cheapest that asks a mark, none where every such way does work the build does
+-- not know; and whether it asks a mark at all.
+type CodeWeight = cwt_size: Int, cwt_any: Maybe PathCost, cwt_asks: Maybe PathCost, cwt_marked: Bool
+
+-- What a code is weighed with: the program, and the parameters of each join that takes a mark.
+type WeighedIn = wgi_program: MProgram, wgi_params: KeyMap Label [MPlace]
+
+-- What is known of the marks where the code stands: the number of each, by its place.
+type MarksKnown = MarksKnown (KeyMap MPlace MAtom)
+
+-- A function as its copies are decided: the marks each join takes, by their numbers among its parameters; the weight of the code of each; the
+-- cheapest way to each; how many statements more may be written; and whether a run repeats it.
+type CopyView =
+  cpv_marks: KeyMap Label [(Int, MPlace)]
+  cpv_weights: KeyMap Label CodeWeight
+  cpv_before: KeyMap Label PathCost
+  cpv_room: Int
+  cpv_repeated: Bool
+
+-- Why the code of a join is written once: for each way it would spare less than its share, or be past what the target keeps at hand.
+type KeptOnce = ForCost | ForRoom
+
+-- Where the count of the copies stands: the statements they add; the joins of which no copy is written, each with why; and what the ways met so far bring to each join of each of its marks, in
+-- their order: the number of one that is known.
+type CopyCount = cct_added: Int, cct_refused: KeyMap Label KeptOnce, cct_met: KeyMap Label (KeyMap [Maybe Int] ())
+
+-- The functions with a join written for its ways, by their numbers; and, by the name of each function some joins of which are not for want of room, how many.
+type WaysWritten = wwr_fns: KeyMap Int MFn, wwr_kept: [(MName, Int)]
+
+-- Of 100 steps, how many a path may spend on its marks before it pays to write its joins for each way: the owner's figure (FR-COMP-047 point 17).
+fn :: asking share => Int
+      asking share =  5
+
+-- ── The line ──────────────────────────────────────────────────
+
+-- What the copies of a program are decided with; nothing for a program no join of which takes a mark, which is then what it was.
+fn :: copy room MProgram RTarget => Maybe CopyRoom
+      copy room p tg =
+        | not (list any (fns of p) (f => (marks taken f) != MapEmpty)) => Nothing
+        | otherwise =>
+          cn = call nodes p
+          rings = call rings p cn
+          most = (tg_code_cache tg) / (tg_statement_bytes tg)
+          again = flat (rings filter (xs => list any xs (x => comes back p cn xs x)))
+          lent = nodes of values cn
+          repeated = closure from (again :: lent) (x => node key x) (number order) (_ x => x) (x => call edges p cn x)
+          around = rings fold (t xs => ring around p cn most t xs) MapEmpty
+          Some (CopyRoom most (repeated fold (acc x => repeated noted around acc x) MapEmpty))
+
+-- The functions of a program with the code of their joins written for each way, where that pays and fits, and what is not for want of room, in the order of the program.
+fn :: written for ways CopyRoom MProgram => WaysWritten
+      written for ways cr p =
+        ww = (key map pairs (mp_fns p)) fold (acc kf => ways noted cr p acc kf) (WaysWritten MapEmpty [])
+        ww with wwr_kept = list reverse (wwr_kept ww)
+
+-- One function more, by its number: its code when a join of it is written for each way, and how many of its joins are not for want of room.
+fn :: ways noted CopyRoom MProgram WaysWritten (Int, MFn) => WaysWritten
+      ways noted cr p ww (k, f) =  (marks taken f) ->
+        | MapEmpty => ww
+        | taken =>
+          v = view of copies cr p f taken
+          c = copies counted v (MarksKnown MapEmpty) (mfn_body f) (CopyCount 0 MapEmpty MapEmpty)
+          past = list len ((key map pairs (cct_refused c)) filter (lw => (second of pair lw) == ForRoom))
+          roomless = [(mfn_name f, past)] filter (mn => (second of pair mn) > 0)
+          code = maybe list (code for ways v f taken (cct_refused c))
+          WaysWritten (code fold (t g => key map put t k g) (wwr_fns ww)) (roomless :: (wwr_kept ww))
+
+-- The code of a function with the joins that are not refused written for each way; nothing when there is none.
+fn :: code for ways CopyView MFn (KeyMap Label [(Int, MPlace)]) (KeyMap Label KeptOnce) => Maybe MFn
+      code for ways v f taken refused =
+        chosen = (key map pairs taken) filter (lm => not (has label refused (first of pair lm)))
+        | chosen == [] => Nothing
+        | otherwise =>
+          code, _ = copies written (CopyPlan v refused) (MarksKnown MapEmpty) (mfn_body f) MapEmpty
+          Some (places apart (f with mfn_body = code))
+
+-- What a function is with its joins written for their ways; nothing when it stays as it was.
+fn :: ways of fn WaysWritten MProgram MFn => Maybe MFn
+      ways of fn ww p f =  maybe then (number of p (mfn_name f)) (k => key map find (wwr_fns ww) k)
+
+-- The program with the functions some joins of which are written once for want of room, for `ridgunc steps` to say (01 A5).
+fn :: ways kept MProgram WaysWritten => MProgram
+      ways kept p ww =  p with mp_copies = ((mp_copies p) with cpm_kept = wwr_kept ww)
+
+-- ── What a function has ──
+-- The number a mark is, among the places of M: whether the cell of a line holds something (06, *Cells*), given to a join or asked.
+fn :: is mark MPlace => Bool
+      is mark q =  q ->
+        | MadeOf LineMark _ => True
+        | WayPlace _ p => is mark p
+        | Inlined _ p => is mark p
+        | otherwise => False
+
+-- Whether a parameter is given what a cell holds.
+fn :: of cell MPlace => Bool
+      of cell q =  q ->
+        | MadeOf CellOf _ => True
+        | WayPlace _ p => of cell p
+        | Inlined _ p => of cell p
+        | otherwise => False
+
+-- The marks each join of a function takes; a join that takes none has no line.
+fn :: marks taken MFn => KeyMap Label [(Int, MPlace)]
+      marks taken f =  (m sites (mfn_body f) (b => marks of join b)) fold (t lm => put at label t (first of pair lm) (second of pair lm)) MapEmpty
+
+-- The parameters of each join that takes a mark.
+fn :: params marked MFn => KeyMap Label [MPlace]
+      params marked f =  (m sites (mfn_body f) (b => params with mark b)) fold (t lp => put at label t (first of pair lp) (second of pair lp)) MapEmpty
+
+fn :: params with mark MBody => [(Label, [MPlace])]
+      params with mark (Join l ps _ _) =
+        qs = ps map (p => place of held p)
+        | list any qs (q => is mark q) => [(l, qs)]
+        | otherwise => []
+      params with mark _ =  []
+
+fn :: marks of join MBody => [(Label, [(Int, MPlace)])]
+      marks of join (Join l ps _ _) =  (((with places ps) map (kp => (place index kp, place of held (place item kp)))) filter (kq => is mark (second of pair kq))) ->
+        | [] => []
+        | taken => [(l, taken)]
+      marks of join _ =  []
+
+fn :: view of copies CopyRoom MProgram MFn (KeyMap Label [(Int, MPlace)]) => CopyView
+      view of copies cr p f taken =
+        wi = WeighedIn p (params marked f)
+        whole, weights = code weighed wi (mfn_body f) MapEmpty
+        first = steps ahead wi (mfn_body f) (PathCost 0 0) MapEmpty
+        (maybe then (number of p (mfn_name f)) (k => key map find (cpr_repeated cr) k)) ->
+          | Some around => CopyView taken weights first ((cpr_most cr) - around) True
+          | Nothing => CopyView taken weights first ((cpr_most cr) - (cwt_size whole)) False
+
+-- ── The code that repeats around a function ──
+-- Whether a run that is at a node of a ring can come back to it.
+fn :: comes back MProgram CallNodes [CallNode] CallNode => Bool
+      comes back p cn ring x =
+        | (list len ring) > 1 => True
+        | otherwise => list any (call edges p cn x) (y => (node key y) == (node key x))
+
+-- The functions made into values: what one is given to may call it any number of times.
+fn :: nodes of values CallNodes => [CallNode]
+      nodes of values cn =  flat ((key map pairs (cn_made cn)) map (nks => (second of pair nks) map (k => NodeFn k)))
+
+-- The table with the statements that run with each function of a ring: its own, the others of the ring, and those of what they call, which are in the table before. A code
+-- two of them call counts twice, and no more is counted than says that it does not fit; so the count is one walk of the graph.
+fn :: ring around MProgram CallNodes Int (KeyMap Int Int) [CallNode] => KeyMap Int Int
+      ring around p cn most t ring =
+        own = ring fold (n x => n + (node size cn x)) 0
+        out = flat (ring map (x => call edges p cn x))
+        called = flat ((once by out (x => x) (x => node key x)) map (x => maybe list (key map find t (node key x))))
+        total = called fold (n k => lesser of (most + 1) (n + k)) (lesser of (most + 1) own)
+        ring fold (acc x => key map put acc (node key x) total) t
+
+fn :: node size CallNodes CallNode => Int
+      node size cn x =
+        rows = flat ((node function x) map (k => maybe list (key map find (cn_rows cn) k)))
+        rows fold (n row => n + (fnn_size row)) 0
+
+-- One node more a run repeats, with what runs beside: each function of it by its number.
+fn :: repeated noted (KeyMap Int Int) (KeyMap Int Int) CallNode => KeyMap Int Int
+      repeated noted around acc x =
+        beside = maybe list (key map find around (node key x))
+        (node function x) fold (m k => beside fold (t n => key map put t k n) m) acc
+
+-- ── The work of a path ──
+-- A code weighed from its end, with the weight of the code of each join, those it may jump to given.
+fn :: code weighed WeighedIn MBody (KeyMap Label CodeWeight) => CodeWeight (KeyMap Label CodeWeight)
+      code weighed wi b t =  b ->
+        | Let _ _ r rest =>
+          w, after = code weighed wi rest t
+          (weight on w (rhs steps (wgi_program wi) r), after)
+        | Join l _ code rest =>
+          inside, met = code weighed wi code t
+          w, after = code weighed wi rest (put at label met l inside)
+          (w with cwt_size = 1 + (cwt_size w) + (cwt_size inside), after)
+        | Switch a cases fallback =>
+          arms = (cases map (c => mcase_body c)) :: (maybe list fallback)
+          ws, after = arms fold (acc x => arm weighed wi acc x) ([], t)
+          (choice weighed a ws, after)
+        | Jump l xs => (jump weighed (found at label t l) (jump cost wi l xs), t)
+        | Ret _ => (CodeWeight 1 (Some (PathCost 1 0)) Nothing False, t)
+        | TailCall _ or Stop _ => (CodeWeight 1 Nothing Nothing False, t)
+
+fn :: arm weighed WeighedIn ([CodeWeight], KeyMap Label CodeWeight) MBody => [CodeWeight] (KeyMap Label CodeWeight)
+      arm weighed wi (ws, t) b =
+        w, after = code weighed wi b t
+        ([w] :: ws, after)
+
+-- A code after a statement of so many steps, none when they are not known.
+fn :: weight on CodeWeight (Maybe Int) => CodeWeight
+      weight on w steps =  steps ->
+        | Some n => w with cwt_size = 1 + (cwt_size w), cwt_any = path on (cwt_any w) n 0, cwt_asks = path on (cwt_asks w) n 0
+        | Nothing => CodeWeight (1 + (cwt_size w)) Nothing Nothing (cwt_marked w)
+
+fn :: path on (Maybe PathCost) Int Int => Maybe PathCost
+      path on way steps marks =  way ->
+        | Some (PathCost n k) => Some (PathCost (n + steps) (k + marks))
+        | Nothing => Nothing
+
+-- A choice among codes: one step, which asks a mark when it is made on one.
+fn :: choice weighed MAtom [CodeWeight] => CodeWeight
+      choice weighed a ws =
+        size = ws fold (n w => n + (cwt_size w)) 1
+        least = cheapest (ws map (w => cwt_any w))
+        asking = cheapest (ws map (w => cwt_asks w))
+        (mark asked of a) ->
+          | True => CodeWeight size (path on least 1 1) (path on least 1 1) True
+          | False => CodeWeight size (path on least 1 0) (path on asking 1 0) (list any ws (w => cwt_marked w))
+
+fn :: mark asked of MAtom => Bool
+      mark asked of (Var q) =  is mark q
+      mark asked of _ =  False
+
+fn :: jump weighed (Maybe CodeWeight) PathCost => CodeWeight
+      jump weighed w (PathCost n k) =  w ->
+        | Some (CodeWeight _ least asked marked) => CodeWeight 1 (path on least n k) (path on asked n k) marked
+        | Nothing => CodeWeight 1 Nothing Nothing False
+
+-- A jump is one step, and one for each word it gives.
+fn :: jump cost WeighedIn Label [MAtom] => PathCost
+      jump cost wi l xs =
+        marks = (maybe list (found at label (wgi_params wi) l)) fold (n ps => n + (mark words ps xs)) 0
+        PathCost (1 + (list len xs)) marks
+
+-- Of the words given for these parameters, those that are there for a mark: the mark, and what stands in the place of a value that was not computed.
+fn :: mark words [MPlace] [MAtom] => Int
+      mark words ps xs =  list len ((zipped ps xs) filter (qx => given for mark (first of pair qx) (second of pair qx)))
+
+fn :: given for mark MPlace MAtom => Bool
+      given for mark p NoValue =  of cell p
+      given for mark q _ =  is mark q
+
+fn :: cheapest [Maybe PathCost] => Maybe PathCost
+      cheapest ways =  flat (ways map (w => maybe list w)) ->
+        | [] => Nothing
+        | (w:ws) => Some (ws fold (a x => cheaper a x) w)
+
+fn :: cheaper PathCost PathCost => PathCost
+      cheaper a x =
+        | (pth_steps x) < (pth_steps a) => x
+        | otherwise => a
+
+-- The steps of a right side (`rhs work`), and of a value made: one, and one for each of its parts.
+fn :: rhs steps MProgram MRhs => Maybe Int
+      rhs steps p r =  r ->
+        | Make _ xs => Some (1 + (list len xs))
+        | otherwise => rhs work p MapEmpty r
+
+-- The cheapest way to each join, for the code that starts after this one: a join comes after the code that jumps to it. A join no such way reaches has
+-- no line: each does work the build does not know.
+fn :: steps ahead WeighedIn MBody PathCost (KeyMap Label PathCost) => KeyMap Label PathCost
+      steps ahead wi b spent t =  b ->
+        | Let _ _ r rest => (rhs steps (wgi_program wi) r) ->
+          | Some k => steps ahead wi rest (way after spent (PathCost k 0)) t
+          | Nothing => t
+        | Join l _ code rest =>
+          after = steps ahead wi rest spent t
+          (found at label after l) ->
+            | Some before => steps ahead wi code before after
+            | Nothing => after
+        | Switch a cases fallback =>
+          asked = way after spent (PathCost 1 (list len ([a] filter (x => mark asked of x))))
+          ((cases map (c => mcase_body c)) :: (maybe list fallback)) fold (acc x => steps ahead wi x asked acc) t
+        | Jump l xs =>
+          onward = way after spent (jump cost wi l xs)
+          put at label t l ((maybe list (found at label t l)) fold (a x => cheaper a x) onward)
+        | Ret _ or TailCall _ or Stop _ => t
+
+fn :: way after PathCost PathCost => PathCost
+      way after (PathCost n k) (PathCost m j) =  PathCost (n + m) (k + j)
+
+-- Whether it pays to write the code of a join for each way: it asks a mark, and a run repeats it, or on the cheapest path that asks the marks cost more than their share.
+fn :: copies pay CopyView Label => Bool
+      copies pay v l =  (found at label (cpv_weights v) l) ->
+        | Some w and cpv_repeated v => cwt_marked w
+        | Some w => (cwt_asks w, found at label (cpv_before v) l) ->
+          | (Some (PathCost n k), Some (PathCost m j)) => (k + j) * 100 > (asking share) * (n + m)
+          | otherwise => False
+        | Nothing => False
+
+-- ── The count ──
+-- The copies of a code counted, where these marks are known: each join after the code that jumps to it, so the ways to it are met when it is decided. A code inside a copy is
+-- counted in each, and a join refused in one is written once in all. No more is walked than fits.
+fn :: copies counted CopyView MarksKnown MBody CopyCount => CopyCount
+      copies counted v known b c =  b ->
+        | Let _ _ _ rest => copies counted v known rest c
+        | Join l _ code rest =>
+          after = copies counted v known rest (c with cct_met = without label (cct_met c) l)
+          (found at label (cpv_marks v) l) ->
+            | Some ms => join counted v known l ms code after
+            | Nothing => copies counted v known code after
+        | Switch a cases fallback => (arm of way known a cases fallback) ->
+          | Some x => copies counted v known x c
+          | Nothing => (arms told known a cases fallback) fold (acc kx => copies counted v (first of pair kx) (second of pair kx) acc) c
+        | Jump l xs => (found at label (cpv_marks v) l) ->
+          | Some ms => c with cct_met = way added (cct_met c) l (marks brought known ms xs)
+          | Nothing => c
+        | Ret _ or TailCall _ or Stop _ => c
+
+fn :: join counted CopyView MarksKnown Label [(Int, MPlace)] MBody CopyCount => CopyCount
+      join counted v known l ms code c =
+        sets = ways of joins (cct_met c) l
+        size = (maybe list (found at label (cpv_weights v) l)) fold (n w => n + (cwt_size w)) 0
+        more = size * ((list len sets) - 1)
+        (kept once v c l sets more) ->
+          | Some why => copies counted v known code (c with cct_refused = put at label (cct_refused c) l why)
+          | Nothing => sets fold (acc w => copies counted v (marks added known ms w) code acc) (c with cct_added = (cct_added c) + more)
+
+-- Why a join these sets of marks reach is written once, when it is: it was refused where its code was met before, or its copies spare too little, or these
+-- statements more do not fit. One set that says a mark has one copy, which takes no room.
+fn :: kept once CopyView CopyCount Label [[Maybe Int]] Int => Maybe KeptOnce
+      kept once v c l sets more =  (found at label (cct_refused c) l) ->
+        | Some why => Some why
+        | Nothing and (list len sets) == 1 and list any sets (w => list any w (k => k != Nothing)) => Nothing
+        | Nothing and ((list len sets) <= 1 or not (copies pay v l)) => Some ForCost
+        | Nothing and (cct_added c) + more > (cpv_room v) => Some ForRoom
+        | Nothing => Nothing
+
+fn :: without label (KeyMap Label (KeyMap [Maybe Int] ())) Label => KeyMap Label (KeyMap [Maybe Int] ())
+      without label met l =  ordered without (label order) met l
+
+fn :: way added (KeyMap Label (KeyMap [Maybe Int] ())) Label [Maybe Int] => KeyMap Label (KeyMap [Maybe Int] ())
+      way added met l brought =
+        sets = maybe or (found at label met l) MapEmpty
+        put at label met l (ordered with (x y => way order x y) sets brought ())
+
+fn :: way order [Maybe Int] [Maybe Int] => Int
+      way order a b =  lists order (x y => maybe order (number order) x y) a b
+
+-- The sets of marks the ways to a join bring, each once, in their order.
+fn :: ways of joins (KeyMap Label (KeyMap [Maybe Int] ())) Label => [[Maybe Int]]
+      ways of joins met l =  (found at label met l) ->
+        | Some sets => (key map pairs sets) map (wu => first of pair wu)
+        | Nothing => []
+
+-- What a jump brings of each mark of its join.
+fn :: marks brought MarksKnown [(Int, MPlace)] [MAtom] => [Maybe Int]
+      marks brought known ms xs =
+        numbers = flat ((with places xs) map (kx => (maybe list (number known known (place item kx))) map (n => (place index kx, n))))
+        given = numbers fold (t kn => key map put t (first of pair kn) (second of pair kn)) MapEmpty
+        ms map (kq => key map find given (first of pair kq))
+
+fn :: number known MarksKnown MAtom => Maybe Int
+      number known (MarksKnown known) x =  x ->
+        | Num n => Some n
+        | Var q => (found at place known q) ->
+          | Some (Num n) => Some n
+          | otherwise => Nothing
+        | otherwise => Nothing
+
+-- What is known in the code of a copy: of each mark of its join, the number its ways bring.
+fn :: marks added MarksKnown [(Int, MPlace)] [Maybe Int] => MarksKnown
+      marks added known ms way =  (zipped ms way) fold (acc mk => mark added acc (second of pair (first of pair mk)) (second of pair mk)) known
+
+fn :: mark added MarksKnown MPlace (Maybe Int) => MarksKnown
+      mark added (MarksKnown known) q n =  n ->
+        | Some k => MarksKnown (put at place known q (Num k))
+        | Nothing => MarksKnown known
+
+-- The arm a choice on a mark goes to, when the mark is known.
+fn :: arm of way MarksKnown MAtom [MCase] (Maybe MBody) => Maybe MBody
+      arm of way known a cases fallback =  (mark asked of a, number known known a) ->
+        | (True, Some n) => (cases filter (c => (mcase_test c) == (OnInt n))) ->
+          | (c:_) => Some (mcase_body c)
+          | [] => fallback
+        | otherwise => Nothing
+
+-- The arms of a choice, each with what is known there: in the arm of a number a mark is that number, and in the arm of every other, when one is tested, the other of the two a
+-- mark may be, as an optional has two constructors.
+fn :: arms told MarksKnown MAtom [MCase] (Maybe MBody) => [(MarksKnown, MBody)]
+      arms told known a cases fallback =
+        tested = flat (cases map (c => number tested (mcase_test c)))
+        own = cases map (c => (mark told known a (number tested (mcase_test c)), mcase_body c))
+        others = [0, 1] filter (n => not (list contains tested n))
+        own :: ((maybe list fallback) map (x => (mark told known a others, x)))
+
+fn :: number tested MTest => [Int]
+      number tested (OnInt n) =  [n]
+      number tested _ =  []
+
+-- What is known where a value is one of these numbers: a mark, when there is one alone.
+fn :: mark told MarksKnown MAtom [Int] => MarksKnown
+      mark told known a ns =  (a, ns) ->
+        | (Var q, (n:[])) and is mark q => mark added known q (Some n)
+        | otherwise => known
+
+-- ── The copies ──
+-- The joins of a function written for their ways, but those refused.
+type CopyPlan = cpp_view: CopyView, cpp_refused: KeyMap Label KeptOnce
+
+-- A code where these marks are known, with its joins written, and what the ways in it bring to the joins outside it.
+fn :: copies written CopyPlan MarksKnown MBody (KeyMap Label (KeyMap [Maybe Int] ())) => MBody (KeyMap Label (KeyMap [Maybe Int] ()))
+      copies written cp known b met =  b ->
+        | Let _ _ _ _ => m kids carried (marks put known b) met (x acc => copies written cp known x acc)
+        | Join l ps code rest =>
+          after, before = copies written cp known rest (without label met l)
+          (marks copied cp l) ->
+            | Some ms => (ways of joins before l) fold (acc w => copy of join cp known (JoinCopied l ps ms code) acc w) (after, before)
+            | Nothing =>
+              inside, all = copies written cp known code before
+              (Join l ps inside after, all)
+        | Switch a cases fallback => (arm of way known a cases fallback) ->
+          | Some x => copies written cp known x met
+          | Nothing =>
+            told = arms told known a cases fallback
+            codes, all = told fold (acc kx => arm written cp acc kx) ([], met)
+            made = list reverse codes
+            own = (zipped cases made) map (cb => MCase (mcase_test (first of pair cb)) (second of pair cb))
+            (Switch a own (list at made (list len cases)), all)
+        | Jump l xs => (marks copied cp l) ->
+          | Some ms =>
+            brought = marks brought known ms xs
+            sent = Jump (ForMarks brought l) (marks left out ms brought xs)
+            (marks put known sent, way added met l brought)
+          | Nothing => (marks put known b, met)
+        | Ret _ or TailCall _ or Stop _ => (marks put known b, met)
+
+-- The marks of a join whose code is written for its ways; nothing for any other join.
+fn :: marks copied CopyPlan Label => Maybe [(Int, MPlace)]
+      marks copied cp l =
+        | has label (cpp_refused cp) l => Nothing
+        | otherwise => found at label (cpv_marks (cpp_view cp)) l
+
+type JoinCopied = jcp_label: Label, jcp_params: [(MPlace, MType)], jcp_marks: [(Int, MPlace)], jcp_code: MBody
+
+-- The copy of a join for the ways that bring these marks, before the code that jumps to it.
+fn :: copy of join CopyPlan MarksKnown JoinCopied (MBody, KeyMap Label (KeyMap [Maybe Int] ())) [Maybe Int] => MBody (KeyMap Label (KeyMap [Maybe Int] ()))
+      copy of join cp known j (rest, met) way =
+        ms = jcp_marks j
+        inside, all = copies written cp (marks added known ms way) (jcp_code j) met
+        (Join (ForMarks way (jcp_label j)) (marks left out ms way (jcp_params j)) inside rest, all)
+
+fn :: arm written CopyPlan ([MBody], KeyMap Label (KeyMap [Maybe Int] ())) (MarksKnown, MBody) => [MBody] (KeyMap Label (KeyMap [Maybe Int] ()))
+      arm written cp (codes, met) (known, b) =
+        code, all = copies written cp known b met
+        ([code] :: codes, all)
+
+-- The parameters of a join, or the atoms of a jump to it, without those of the marks that are known.
+fn :: marks left out [(Int, MPlace)] [Maybe Int] [A] => [A]
+      marks left out ms way xs =
+        gone = (zipped ms way) fold (t mk => mark gone t (first of pair (first of pair mk)) (second of pair mk)) MapEmpty
+        items placed xs (k => not (key map has gone k))
+
+fn :: mark gone (KeyMap Int ()) Int (Maybe Int) => KeyMap Int ()
+      mark gone t k n =  n ->
+        | Some _ => key map put t k ()
+        | Nothing => t
+
+-- A statement with the marks it reads as the numbers known.
+fn :: marks put MarksKnown MBody => MBody
+      marks put (MarksKnown known) b =  site mapped b (AtomsFor known)

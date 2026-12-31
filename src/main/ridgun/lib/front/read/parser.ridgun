@@ -149,16 +149,10 @@ fn :: unended start Cursor => ItemStart
 -- A pattern starts with a word, a name, a literal, a text or a group; never with a mark.
 fn :: can start head Cursor => Bool
       can start head p =  (atom start p) ->
-        | ALit _ => True
-        | AText => True
-        | AWord => True
-        | AName => True
+        | ALit _ or AText or AWord or AName => True
         | AMark _ => False
-        | AParen => True
-        | ABracket => True
-        | ABraced => False
-        | ABad => False
-        | ANone => False
+        | AParen or ABracket => True
+        | ABraced or ABad or ANone => False
 
 fn :: starts a path TokKind => Bool
       starts a path k =  k == TWord or k == TName or k == TTextOpen or k == TRaw
@@ -169,8 +163,7 @@ fn :: starts a path TokKind => Bool
 fn :: first ender [Token] Cursor Int => Maybe ItemStart
       first ender [] _ _ =  Nothing
       first ender (t:ts) p depth =  (nest of (tok_kind t)) ->
-        | OpensGroup => first ender ts p (depth + 1)
-        | OpensPart => first ender ts p (depth + 1)
+        | OpensGroup or OpensPart => first ender ts p (depth + 1)
         | ClosesGroup and depth == 0 => Nothing
         | ClosesGroup => first ender ts p (depth - 1)
         | ClosesPart and depth == 0 => Nothing
@@ -301,18 +294,7 @@ fn :: plain slot Cursor Token (Maybe Int) => Parsed SSlot
 fn :: whole value AtomStart => Maybe Int
       whole value a =  a ->
         | ALit (LInt v) => Some v
-        | ALit LMinInt => Nothing
-        | ALit (LReal _) => Nothing
-        | ALit (LRaw _) => Nothing
-        | AText => Nothing
-        | AWord => Nothing
-        | AName => Nothing
-        | AMark _ => Nothing
-        | AParen => Nothing
-        | ABracket => Nothing
-        | ABraced => Nothing
-        | ABad => Nothing
-        | ANone => Nothing
+        | ALit LMinInt or ALit (LReal _) or ALit (LRaw _) or AText or AWord or AName or AMark _ or AParen or ABracket or ABraced or ABad or ANone => Nothing
 
 -- `module :: name`: its words.
 fn :: module item Cursor => Parsed SItem
@@ -344,8 +326,7 @@ fn :: path text Cursor => Parsed String
       path text p =  (in hand p) ->
         | Some t and (tok_kind t) == TRaw => Parsed (raw inside p t) (take p)
         | Some t and (tok_kind t) == TTextOpen => text path (take p)
-        | Some _ => slashed path (hand text p) (take p)
-        | Nothing => slashed path (hand text p) (take p)
+        | Some _ or Nothing => slashed path (hand text p) (take p)
 
 -- A path written with `/` between its words (`import lib/db/paquete`): one text, as a dot and a slash
 -- mean the same in a path (FR-COMP-028 point 1).
@@ -362,8 +343,7 @@ fn :: text path Cursor => Parsed String
             more = text path (take p)
             Parsed (s + (got more)) (rest more)
           | EndOfText => Parsed "" (take p)
-          | CodeOfText => no path p
-          | NotOfText => no path p
+          | CodeOfText or NotOfText => no path p
         | Nothing => Parsed "" p
 
 fn :: no path Cursor => Parsed String
@@ -439,15 +419,14 @@ fn :: type part Cursor => Parsed SPart
         | Some t and field begins p => field part p (tok_span t)
         | Some t and (type start p) == TNamed =>
           tys = many (take p) (can start type) (type atom)
-          Parsed (SVariant (taken since (rest tys) (tok_span t)) (spelling p t) (got tys)) (rest tys)
-        | Some _ => no type part p
-        | Nothing => no type part p
+          Parsed (SVariant (taken since (rest tys) (tok_span t)) (word parts (spelling p t)) (got tys)) (rest tys)
+        | Some _ or Nothing => no type part p
 
 -- No field and no variant where a part of a type stands: recovered to the next part.
 fn :: no type part Cursor => Parsed SPart
       no type part p =
         r = recover p "a variant of a type"
-        Parsed (SVariant (hand span p) "" [SType (hand span p) (STypeError (got r))]) (rest r)
+        Parsed (SVariant (hand span p) [] [SType (hand span p) (STypeError (got r))]) (rest r)
 
 -- A field begins with a word that is no type, after `mut` when written.
 fn :: field begins Cursor => Bool
@@ -496,12 +475,7 @@ fn :: type start Cursor => TypeLead
         | AWord => TNone
         | ABracket => TList
         | AParen => TParen
-        | ALit _ => TNone
-        | AText => TNone
-        | AMark _ => TNone
-        | ABraced => TNone
-        | ABad => TNone
-        | ANone => TNone
+        | ALit _ or AText or AMark _ or ABraced or ABad or ANone => TNone
 
 fn :: hand names a type Cursor => Bool
       hand names a type p =  (in hand p) ->
@@ -707,16 +681,8 @@ fn :: agent start Cursor => Bool
 -- An item that is no mark starts here.
 fn :: operand start Cursor => Bool
       operand start p =  (atom start p) ->
-        | ANone => False
-        | AMark _ => False
-        | ALit _ => True
-        | AText => True
-        | AWord => True
-        | AName => True
-        | AParen => True
-        | ABracket => True
-        | ABraced => True
-        | ABad => True
+        | ANone or AMark _ => False
+        | ALit _ or AText or AWord or AName or AParen or ABracket or ABraced or ABad => True
 
 fn :: agent form Cursor => Parsed SExpr
       agent form p =
@@ -759,13 +725,13 @@ fn :: agent option noted Cursor SSinkOption => Cursor
       agent option noted p _ =  p
 
 fn :: agent option of Span [SExpr] => SSinkOption
-      agent option of at ((SExpr mat (SWord m)):((SExpr _ (SLit (LInt n))):((SExpr _ (SWord f)):[]))) =  (m == mailbox word, full of word f) ->
+      agent option of at ((SExpr mat (SWord m _)):((SExpr _ (SLit (LInt n))):((SExpr _ (SWord f _)):[]))) =  (m == mailbox word, full of word f) ->
         | (True, Some full) => SMailbox at n full
         | otherwise => SOptionError at (wrong sink option m mat)
-      agent option of at ((SExpr dat (SWord d)):((SExpr _ (SLit (LInt n))):[])) =
+      agent option of at ((SExpr dat (SWord d _)):((SExpr _ (SLit (LInt n))):[])) =
         | d == drain word => SDrain at n
         | otherwise => SOptionError at (wrong sink option d dat)
-      agent option of at ((SExpr wat (SWord w)):_) =  SOptionError at (wrong sink option w wat)
+      agent option of at ((SExpr wat (SWord w _)):_) =  SOptionError at (wrong sink option w wat)
       agent option of at _ =  SOptionError at (wrong sink option "" at)
 
 -- A wrong option, said at its first word: how the option of that word is written.
@@ -804,7 +770,7 @@ fn :: field start Cursor => Bool
 fn :: field set Cursor => Parsed SFieldSet
       field set p =
         from = hand span p
-        name = hand text p
+        name = word parts (hand text p)
         value = row (take (take p))
         Parsed (SFieldSet (taken since (rest value) from) name (got value)) (rest value)
 
@@ -823,19 +789,8 @@ fn :: one or tuple [SExpr] Span => SExpr
 -- The marks that end a row: `=`, `=>`, `,`, `|`, `||`. Every other mark is an operator of the row.
 fn :: ends a row MarkRole => Bool
       ends a row r =  r ->
-        | MEquals => True
-        | MArrow => True
-        | MComma => True
-        | MBar => True
-        | MBars => True
-        | MColons => False
-        | MColon => False
-        | MDots => False
-        | MRange => False
-        | MStar => False
-        | MRank => False
-        | MPlus => False
-        | MOperator => False
+        | MEquals or MArrow or MComma or MBar or MBars => True
+        | MColons or MColon or MDots or MRange or MStar or MRank or MPlus or MOperator => False
 
 fn :: atom start Cursor => AtomStart
       atom start p =  (in hand p) ->
@@ -852,23 +807,16 @@ fn :: atom start of Cursor Token => AtomStart
         | TReal => ALit (LReal (spelling p t))
         | TRaw => ALit (LRaw (raw inside p t))
         | TTextOpen => AText
-        | TTextPart _ => ANone
-        | TCodeOpen => ANone
-        | TCodeClose => ANone
-        | TTextClose => ANone
+        | TTextPart _ or TCodeOpen or TCodeClose or TTextClose => ANone
         | TMark _ and ends a row (role or operator (role of token p t)) => ANone
         | TMark k => AMark k
         | TOpenParen => AParen
         | TCloseParen => ANone
         | TOpenBracket => ABracket
-        | TCloseBracket => ANone
-        | TNewLine => ANone
-        | TComment => ANone
+        | TCloseBracket or TNewLine or TComment => ANone
         | TBad => ABad
         | TOpen => ABraced
-        | TNext => ANone
-        | TCut => ANone
-        | TClose => ANone
+        | TNext or TCut or TClose => ANone
 
 fn :: role or operator (Maybe MarkRole) => MarkRole
       role or operator m =  m ->
@@ -890,38 +838,37 @@ fn :: atom started Cursor AtomStart => Parsed SExpr
         index of atom (got one) (rest one)
 
 fn :: index of atom SExpr Cursor => Parsed SExpr
-      index of atom e p =  (subscript written e) ->
-        | Some (base, letters) => subscript of base letters (sx_at e) p
+      index of atom e p =  (tensor of places e p) ->
+        | Some t => places read t p
         | Nothing => mark or indexed e p
 
--- A word, or a name with a capital (`M_ij`), spelled as a subscript (`subscript parts`): the word of
--- its tensor, at its bytes, and its letters.
-fn :: subscript written SExpr => Maybe (SExpr, [String])
-      subscript written (SExpr at (SWord w)) =  subscript base at (subscript parts w) (k => SWord k)
-      subscript written (SExpr at (SName w)) =  subscript base at (subscript parts w) (k => SName k)
-      subscript written _ =  Nothing
+-- The tensor whose places the `(` at hand opens: the word before the `_` that ends the word it touches, at its bytes.
+fn :: tensor of places SExpr Cursor => Maybe SExpr
+      tensor of places e p =
+        touched = hand is p (k => k == TOpenParen) and (span_from (hand span p)) == (cur_last p)
+        (sub head e) ->
+          | Some w and touched => tensor at start w (sx_at e)
+          | Some _ or Nothing => Nothing
 
-fn :: subscript base Span (Maybe (String, [String])) (String => SKind) => Maybe (SExpr, [String])
-      subscript base at (Some (h, ls)) kind =  Some (SExpr (Span (span_file at) (span_from at) ((span_from at) + (str len h))) (kind h), ls)
-      subscript base _ Nothing _ =  Nothing
+fn :: tensor at start String Span => Maybe SExpr
+      tensor at start w at =  (places word w) ->
+        | Some h => Some (word at start at h (dotted cut h))
+        | Nothing => Nothing
 
 -- An index touches any atom but a mark.
 fn :: mark or indexed SExpr Cursor => Parsed SExpr
       mark or indexed (SExpr at (SMark k)) p =  Parsed (SExpr at (SMark k)) p
       mark or indexed e p =  indexed p e
 
--- A subscript: its letters, or, with no letters and a `(` against the `_`, the group of its places
--- (FR-COMP-010 point 2), each an optional `arg` and then a row: a value, a range, or the whole
--- dimension, `..` or a place left empty (`t_(i, j)`, `m_(r,)`, `m_(, arg)`, `m_(a..b,)`); or a row
--- bound to a row by `=`. Stage 4 tells them apart.
-fn :: subscript of SExpr [String] Span Cursor => Parsed SExpr
-      subscript of base letters at p =
-        | (list len letters) == 0 and hand is p (k => k == TOpenParen) and (span_from (hand span p)) == (cur_last p) =>
-          before = said count p
-          parts = separated (take p) (q => at mark q MComma) (subscript place)
-          closed = closer of (rest parts) TCloseParen "`)`" before
-          Parsed (SExpr (taken since closed (sx_at base)) (SSub base (SubPlaces (got parts)))) closed
-        | otherwise => Parsed (SExpr at (SSub base (SubLetters letters))) p
+-- The group of the places of a tensor (FR-COMP-010 point 2), each an optional `arg` and then a row: a value, a range, or the whole
+-- dimension, `..` or a place left empty (`t_(i, j)`, `m_(r,)`, `m_(, arg)`, `m_(a..b,)`); or a row bound to a row by `=`. Stage 4 tells
+-- them apart.
+fn :: places read SExpr Cursor => Parsed SExpr
+      places read t p =
+        before = said count p
+        parts = separated (take p) (q => at mark q MComma) (subscript place)
+        closed = closer of (rest parts) TCloseParen "`)`" before
+        Parsed (SExpr (taken since closed (sx_at t)) (SSub t (got parts))) closed
 
 -- A place of a subscript: a row, the same after the word `arg` (the dimension the function of a map
 -- takes, FR-COMP-010 point 3), or a row bound to a row by `=` (`i=a..b`, a letter and a range of its
@@ -938,7 +885,7 @@ fn :: subscript place Cursor => Parsed SExpr
           Parsed (SExpr (taken since (rest given) from) (SArg spot (got given))) (rest given)
         | at mark (rest lhs) MEquals =>
           value = place row (take (rest lhs))
-          Parsed (SExpr (taken since (rest value) from) (SBind (got lhs) (got value))) (rest value)
+          Parsed (SExpr (taken since (rest value) from) (SBind (got lhs) (hand span (rest lhs)) (got value))) (rest value)
         | otherwise => lhs
 
 -- A row of a place of a subscript, or one side of its `=`: a range when the row has `..` (the role
@@ -987,7 +934,13 @@ fn :: name atom Cursor Span => Parsed SExpr
         | (word class (hand text p)) == TypeWord and next is p (k => k == TOpenBracket) and next touches p =>
           sh = shape form p
           shape or filled (rest sh) from (got sh)
-        | otherwise => taken leaf p from (SName (hand text p))
+        | otherwise => taken leaf p from (word read (hand text p))
+
+-- A word as an atom, cut here and nowhere after. One with letters is a small word whatever it begins with (`M_ij`).
+fn :: word read String => SKind
+      word read w =  (word cut w) ->
+        | WithLetters h ks => SWord w (WithLetters h ks)
+        | c => word kind w c
 
 -- A shape form, or, with `with` after it, the shape form with the value of every element: the rest
 -- of the row (`Tensor[Char * 8 * 8] with '.'`, FR-COMP-020 point 6).
@@ -1017,7 +970,7 @@ fn :: core started Cursor AtomStart => Parsed SExpr
         lead ->
           | ALit lit => taken leaf p from (SLit lit)
           | AText => text atom (take p) from []
-          | AWord => taken leaf p from (SWord (hand text p))
+          | AWord => taken leaf p from (word read (hand text p))
           | AName => name atom p from
           | AMark k => taken leaf p from (SMark k)
           | AParen => paren atom (take p) from
@@ -1185,8 +1138,11 @@ fn :: after next Cursor => Cursor
 fn :: can start par line Cursor => Bool
       can start par line p =  at mark p MBars or (hand is p (k => k == TNext) and next at mark p MBars)
 
-fn :: par line Cursor => Parsed SExpr
-      par line p =  expression (take (after next p))
+fn :: par line Cursor => Parsed SParLine
+      par line p =
+        bars = after next p
+        value = expression (take bars)
+        Parsed (SParLine (hand span bars) (got value)) (rest value)
 
 -- A statement and the rest of its row: a token left after it, which no form of a statement takes,
 -- is said there with what it may stand for, and the statement is a node in error that holds it;
@@ -1235,7 +1191,7 @@ fn :: statement read Cursor => Parsed SExpr
         lhs = expression p
         | at mark (rest lhs) MEquals =>
           value = body (take (rest lhs))
-          Parsed (SExpr (taken since (rest value) from) (SBind (got lhs) (got value))) (rest value)
+          Parsed (SExpr (taken since (rest value) from) (SBind (got lhs) (hand span (rest lhs)) (got value))) (rest value)
         | otherwise => lhs
 
 -- A row that starts with `with` and has the word `do` before it ends is a quota (FR-COMP-007); the
@@ -1247,8 +1203,7 @@ fn :: quota start Cursor => Bool
 fn :: do ahead [Token] Cursor Int => Bool
       do ahead [] _ _ =  False
       do ahead (t:ts) p depth =  (nest of (tok_kind t)) ->
-        | OpensGroup => do ahead ts p (depth + 1)
-        | OpensPart => do ahead ts p (depth + 1)
+        | OpensGroup or OpensPart => do ahead ts p (depth + 1)
         | ClosesGroup and depth == 0 => False
         | ClosesGroup => do ahead ts p (depth - 1)
         | ClosesPart and depth == 0 => False
@@ -1285,7 +1240,7 @@ fn :: setting noted Cursor SSetting => Cursor
       setting noted p (SSetting _ _ _) =  p
 
 fn :: setting read Span [SExpr] => SSetting
-      setting read at ((SExpr wat (SWord w)):(v:vs)) =  (quota kind of w) ->
+      setting read at ((SExpr wat (SWord w _)):(v:vs)) =  (quota kind of w) ->
         | Some k => SSetting at k (SExpr (Span (span_file at) (span_from (sx_at v)) (span_to at)) (SRow ([v] :: vs)))
         | Nothing => SSettingError at (no quota kind wat)
       setting read at ((SExpr wat _):_) =  SSettingError at (no quota kind wat)

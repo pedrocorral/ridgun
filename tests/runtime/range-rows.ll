@@ -60,6 +60,37 @@ declare void @__rg_pal_exit(i64)
 @msg_fail = private constant [8 x i8] c"FAILED R"
 @msg_not = private constant [11 x i8] c"not asked R"
 @msg_all = private constant [11 x i8] c"all passed\0A"
+; What each part asks, said with the value it got and the one it must be when they differ (told.ll).
+@why_0 = private constant [64 x i8] c"R1 the first place of a part, and the one after those before it\00"
+@why_1 = private constant [48 x i8] c"R1 a part with no place: its first, and its end\00"
+@why_2 = private constant [67 x i8] c"R1 a part that goes past the range: its end, and that of the range\00"
+@why_3 = private constant [57 x i8] c"R1 the place the parts come to, and the end of the range\00"
+@why_4 = private constant [73 x i8] c"R3 how far a place had come when its range had ended, and its last write\00"
+@why_5 = private constant [61 x i8] c"R3 what a place wrote after its range had ended, and nothing\00"
+@why_6 = private constant [35 x i8] c"R2 the times a place ran, and once\00"
+@why_7 = private constant [37 x i8] c"R2 blocks alive after it, and before\00"
+@why_8 = private constant [50 x i8] c"R4 what a place holds, and what was written there\00"
+@why_9 = private constant [42 x i8] c"R4 what a place nobody wrote holds, and 0\00"
+@why_10 = private constant [59 x i8] c"R4 the pages a block is said to span, and those it lies in\00"
+@why_11 = private constant [46 x i8] c"R5 the places of a block, and those asked for\00"
+@why_12 = private constant [45 x i8] c"R5 the holders of a block just made, and one\00"
+@why_13 = private constant [46 x i8] c"R5 the place a block begins at, and the first\00"
+@why_14 = private constant [53 x i8] c"R5 blocks alive when a block has gone, and before it\00"
+@why_15 = private constant [59 x i8] c"R5 blocks alive for a block and its things, and its places\00"
+@why_16 = private constant [33 x i8] c"R6 the block, and the list of it\00"
+@why_17 = private constant [36 x i8] c"R6 the holders of the list, and one\00"
+@why_18 = private constant [37 x i8] c"R6 blocks alive after it, and before\00"
+@why_19 = private constant [57 x i8] c"R7 the things left of a list that ended, and those taken\00"
+@why_20 = private constant [41 x i8] c"R7 the holders of a thing taken, and one\00"
+@why_21 = private constant [47 x i8] c"R7 the thing at a place, and the one put there\00"
+@why_22 = private constant [54 x i8] c"R7 blocks alive when the things have gone, and before\00"
+@why_23 = private constant [46 x i8] c"R8 a list alone: what is said of it, and both\00"
+@why_24 = private constant [60 x i8] c"R8 a list with two holders: what is said of it, and neither\00"
+@why_25 = private constant [35 x i8] c"R8 the holders left of it, and one\00"
+@why_26 = private constant [62 x i8] c"R8 a list whose rest is held: what is said of it, and neither\00"
+@why_27 = private constant [68 x i8] c"R8 the rest of a list that is held: what is said of it, and neither\00"
+@why_28 = private constant [71 x i8] c"R8 the rest alone: what is said of it, and only that it has one holder\00"
+@why_29 = private constant [37 x i8] c"R8 blocks alive after it, and before\00"
 
 ; What the pieces write: how many times each ran, and how far it has come.
 @ran = internal global [32 x i64] zeroinitializer
@@ -159,9 +190,11 @@ part:
   %a = call i64 @word_of(i64 %r, i64 %af)
   %be = call i64 @rg_repr_part_end_offset()
   %b = call i64 @word_of(i64 %r, i64 %be)
-  %next = icmp eq i64 %a, %at
-  %full = icmp slt i64 %a, %b
-  %in = icmp sle i64 %b, %hi
+  %next = call i1 @must(ptr @why_0, i64 %a, i64 %at)
+  %is_full = icmp slt i64 %a, %b
+  %full = call i1 @holds(i1 %is_full, ptr @why_1, i64 %a, i64 %b)
+  %is_in = icmp sle i64 %b, %hi
+  %in = call i1 @holds(i1 %is_in, ptr @why_2, i64 %b, i64 %hi)
   %ok1 = and i1 %next, %full
   %ok2 = and i1 %ok1, %in
   br i1 %ok2, label %cut, label %bad
@@ -181,7 +214,7 @@ all:
 over:
   %e = call i64 @rg_range_ended(i64 %r)
   %dr = call i64 @rg_value_dec(i64 %r)
-  %whole = icmp eq i64 %at, %hi
+  %whole = call i1 @must(ptr @why_3, i64 %at, i64 %hi)
   ret i1 %whole
 bad:
   ret i1 false
@@ -232,7 +265,7 @@ done:
   ret void
 }
 
-; The places from one number to another: what a worker that takes some runs.
+; The places from one number to another: what a worker that takes some runs. The function value is given to it, and it lets it go (16 R2).
 define tailcc i64 @places_run(i64 %f, i64 %av, i64 %bv) {
 entry:
   %a = call i64 @rg_int_of(i64 %av)
@@ -247,6 +280,7 @@ body:
   %i1 = add i64 %i, 1
   br label %loop
 done:
+  %gone = call i64 @rg_value_dec(i64 %f)
   ret i64 0
 }
 
@@ -292,6 +326,7 @@ back:
 all:
   %av = call i64 @rg_box_int(i64 %a)
   %bv = call i64 @rg_box_int(i64 %b)
+  %fk = call i64 @rg_value_inc(i64 %f)
   %x = call tailcc i64 @places_run(i64 %f, i64 %av, i64 %bv)
   br label %ask
 end:
@@ -305,7 +340,7 @@ ends:
 came:
   %gp = getelementptr inbounds [32 x i64], ptr @come, i64 0, i64 %j
   %g = load volatile i64, ptr %gp, align 8
-  %there = icmp eq i64 %g, 200
+  %there = call i1 @must(ptr @why_4, i64 %g, i64 200)
   store volatile i64 0, ptr %gp, align 8
   br i1 %there, label %ended, label %early
 ended:
@@ -321,12 +356,12 @@ looks:
 look:
   %qp = getelementptr inbounds [32 x i64], ptr @come, i64 0, i64 %k
   %q = load volatile i64, ptr %qp, align 8
-  %still = icmp eq i64 %q, 0
+  %still = call i1 @must(ptr @why_5, i64 %q, i64 0)
   br i1 %still, label %counted, label %early
 counted:
   %np = getelementptr inbounds [32 x i64], ptr @ran, i64 0, i64 %k
   %n = load atomic i64, ptr %np monotonic, align 8
-  %one = icmp eq i64 %n, 1
+  %one = call i1 @must(ptr @why_6, i64 %n, i64 1)
   br i1 %one, label %quiet, label %twice
 quiet:
   %k1 = add i64 %k, 1
@@ -385,7 +420,7 @@ body:
   %a = call i64 @rg_list_at(i64 %v, i64 %i)
   %p = inttoptr i64 %a to ptr
   %x = load volatile i64, ptr %p, align 8
-  %eq = icmp eq i64 %x, %w
+  %eq = call i1 @must(ptr @why_8, i64 %x, i64 %w)
   br i1 %eq, label %same, label %bad
 same:
   %i1 = add i64 %i, %by
@@ -433,6 +468,7 @@ round:
   %go = icmp eq i64 %o, 0
   br i1 %go, label %round, label %done
 done:
+  %gone = call i64 @rg_value_dec(i64 %f)
   ret i64 0
 }
 
@@ -456,7 +492,7 @@ entry:
   %s = call i64 @rg_int_of(i64 %sv)
   %threads = call i1 @__rg_pal_has_threads()
   %want = select i1 %threads, i64 %pages, i64 0
-  %told = icmp eq i64 %s, %want
+  %told = call i1 @must(ptr @why_10, i64 %s, i64 %want)
   ; places not set, opened first: they hold 0 and hold it after
   call void @unset(i64 %v, i64 %n)
   call void @opened(i64 %v, i64 %pages, i64 2)
@@ -528,7 +564,7 @@ body:
   %a = call i64 @rg_list_at(i64 %v, i64 %i)
   %p = inttoptr i64 %a to ptr
   %x = load volatile i64, ptr %p, align 8
-  %eq = icmp eq i64 %x, 0
+  %eq = call i1 @must(ptr @why_9, i64 %x, i64 0)
   br i1 %eq, label %same, label %bad
 same:
   %i1 = add i64 %i, 1
@@ -582,17 +618,18 @@ body:
   %len = call i64 @rg_llen(i64 %b)
   %rc = call i64 @rg_rc(i64 %b)
   %from = call i64 @rg_w2(i64 %b)
-  %c1 = icmp eq i64 %len, %size
-  %c2 = icmp eq i64 %rc, 1
-  %c3 = icmp eq i64 %from, 0
+  %c1 = call i1 @must(ptr @why_11, i64 %len, i64 %size)
+  %c2 = call i1 @must(ptr @why_12, i64 %rc, i64 1)
+  %c3 = call i1 @must(ptr @why_13, i64 %from, i64 0)
   %c12 = and i1 %c1, %c2
   %c = and i1 %c12, %c3
   %live = call i64 @rg_live_total()
   %grown = sub i64 %live, %live0
   %d = call i64 @rg_value_dec(i64 %b)
   %back = call i64 @rg_live_total()
-  %gone = icmp eq i64 %back, %live0
-  %held = icmp sgt i64 %grown, %size
+  %gone = call i1 @must(ptr @why_14, i64 %back, i64 %live0)
+  %is_held = icmp sgt i64 %grown, %size
+  %held = call i1 @holds(i1 %is_held, ptr @why_15, i64 %grown, i64 %size)
   %g = and i1 %gone, %held
   %ok = and i1 %c, %g
   br i1 %ok, label %fine, label %bad
@@ -609,12 +646,12 @@ define internal i1 @r6() {
   %live0 = call i64 @rg_live_total()
   %b = call i64 @things(i64 9)
   %l = call i64 @rg_block_as_list(i64 %b)
-  %same = icmp eq i64 %b, %l
+  %same = call i1 @must(ptr @why_16, i64 %b, i64 %l)
   %left = call i64 @rg_rc(i64 %l)
-  %one = icmp eq i64 %left, 1
+  %one = call i1 @must(ptr @why_17, i64 %left, i64 1)
   %d2 = call i64 @rg_value_dec(i64 %l)
   %back = call i64 @rg_live_total()
-  %gone = icmp eq i64 %back, %live0
+  %gone = call i1 @must(ptr @why_18, i64 %back, i64 %live0)
   %a = and i1 %same, %one
   %ok = and i1 %a, %gone
   ret i1 %ok
@@ -655,7 +692,7 @@ empties:
   %live1 = call i64 @rg_live_total()
   %taken = sub i64 5, %from
   %others = sub i64 %live1, %live0
-  %right = icmp eq i64 %taken, %others
+  %right = call i1 @must(ptr @why_19, i64 %others, i64 %taken)
   br i1 %right, label %goes, label %bad
 goes:
   %j = phi i64 [ %from, %empties ], [ %j1, %whole ]
@@ -665,10 +702,10 @@ go:
   %jp = getelementptr inbounds [5 x i64], ptr %kept, i64 0, i64 %j
   %y = load i64, ptr %jp, align 8
   %held = call i64 @rg_rc(i64 %y)
-  %once = icmp eq i64 %held, 1
+  %once = call i1 @must(ptr @why_20, i64 %held, i64 1)
   %nv = call i64 @rg_w1(i64 %y)
   %n = call i64 @rg_int_of(i64 %nv)
-  %itself = icmp eq i64 %n, %j
+  %itself = call i1 @must(ptr @why_21, i64 %n, i64 %j)
   %as = and i1 %once, %itself
   %d = call i64 @rg_value_dec(i64 %y)
   br i1 %as, label %whole, label %bad
@@ -677,7 +714,7 @@ whole:
   br label %goes
 counted:
   %live2 = call i64 @rg_live_total()
-  %none = icmp eq i64 %live2, %live0
+  %none = call i1 @must(ptr @why_22, i64 %live2, i64 %live0)
   br i1 %none, label %fine, label %bad
 fine:
   %from1 = add i64 %from, 1
@@ -707,24 +744,24 @@ define internal i1 @r8() {
   %live0 = call i64 @rg_live_total()
   %b = call i64 @things(i64 5)
   %one = call i64 @owned(i64 %b)
-  %c1 = icmp eq i64 %one, 3
+  %c1 = call i1 @must(ptr @why_23, i64 %one, i64 3)
   %i = call i64 @rg_value_inc(i64 %b)
   %two = call i64 @owned(i64 %b)
-  %c2 = icmp eq i64 %two, 0
+  %c2 = call i1 @must(ptr @why_24, i64 %two, i64 0)
   %e = call i64 @rg_list_ended(i64 %b, i64 0)
   %left = call i64 @rg_rc(i64 %b)
-  %c3 = icmp eq i64 %left, 1
+  %c3 = call i1 @must(ptr @why_25, i64 %left, i64 1)
   %t = call i64 @rg_list_rest(i64 %b)
   %shared = call i64 @owned(i64 %b)
-  %c4 = icmp eq i64 %shared, 0
+  %c4 = call i1 @must(ptr @why_26, i64 %shared, i64 0)
   %part = call i64 @owned(i64 %t)
-  %c5 = icmp eq i64 %part, 0
+  %c5 = call i1 @must(ptr @why_27, i64 %part, i64 0)
   %d = call i64 @rg_value_dec(i64 %b)
   %rest = call i64 @owned(i64 %t)
-  %c6 = icmp eq i64 %rest, 1
+  %c6 = call i1 @must(ptr @why_28, i64 %rest, i64 1)
   %g = call i64 @rg_value_dec(i64 %t)
   %back = call i64 @rg_live_total()
-  %c7 = icmp eq i64 %back, %live0
+  %c7 = call i1 @must(ptr @why_29, i64 %back, i64 %live0)
   %a1 = and i1 %c1, %c2
   %a2 = and i1 %c3, %c4
   %a3 = and i1 %c5, %c6
@@ -746,7 +783,7 @@ pieces:
   %k = call i64 @pieces_run()
   call void @rg_work_settle()
   %live1 = call i64 @rg_live_total()
-  %same = icmp eq i64 %live0, %live1
+  %same = call i1 @must(ptr @why_7, i64 %live1, i64 %live0)
   %once = icmp ne i64 %k, 2
   %ended = icmp ne i64 %k, 3
   %b = and i1 %once, %same

@@ -6,7 +6,6 @@
 
 module :: refusing
 
-import common.id
 import common.span
 import common.diag
 

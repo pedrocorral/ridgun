@@ -5,6 +5,11 @@ level: functional
 covers: [FR-VM-002, FR-COMP-007]
 status: automated
 automated_in:
+  - tests/cases/files/a_folder_with_no_right_to_write_is_made_under_parents_that_are_missing.ridgun
+  - tests/cases/files/a_program_that_goes_from_folder_to_folder_writes_where_it_is.ridgun
+  - tests/cases/runtime/a_number_past_32_bits_names_no_program_and_no_file.ridgun
+  - tests/cases/runtime/an_empty_folder_in_the_path_is_the_working_one.ridgun
+  - tests/cases/runtime/who_a_program_is_does_not_change_beside_another_thread.ridgun
   - tests/cases/files/a_folder_is_made_where_none_stands_and_not_over_a_file.ridgun
   - tests/cases/runtime/a_text_with_a_zero_byte_names_no_program_and_no_file.ridgun
   - tests/cases/files/remove_file_dir_and_rename_path_return_errno.ridgun

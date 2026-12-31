@@ -81,7 +81,7 @@ fn :: fns typed [TFn] Rows String => [TFn]
 
 -- ── stage 5: a state with nothing settled, and two unknowns ──
 fn :: nothing settled => Solve
-      nothing settled =  fresh solve [] [] (no metas) (Namer (SymNames (empty rows) AsTemplate) MapEmpty MetaBlank)
+      nothing settled =  fresh solve [] [] (no metas) (Namer (SymNames (empty rows) AsTemplate) MapEmpty MetaBlank) 0
 
 fn :: first unknown => Meta
       first unknown =  At 1 0
@@ -90,7 +90,7 @@ fn :: second unknown => Meta
       second unknown =  At 2 0
 
 fn :: holding Constraint => Solve
-      holding c =  (nothing settled) with sv_held = meta put (no metas) (second unknown) (key map put MapEmpty 1 (Posed 1 c))
+      holding c =  held too (nothing settled) (Posed 1 c)
 
 fn :: value of Int => NExpr Int
       value of n =  NExpr nowhere n (NLit (LitInt n))
@@ -110,6 +110,11 @@ fn :: solving Known => Int
         a5 = check ((find (release open (holding member)) other) == int) "a value given where nothing is wanted yet gives its type"
         a6 = check ((find (release held (holding member) kn) other) == int) "and so does one held to the end"
         a7 = check ((find (release open (hold kn s (Posed 1 member) (first unknown) int other AtOperand AsGiven)) other) == int) "a value given is held, or gives its type at once"
+        given = holding (Member (first unknown) other int AtOperand AsGiven)
+        left = release open given
+        a11 = check ((constraints in (due_open (sv_due given))) != [] and (constraints in (due_open (sv_due left))) == [] and (constraints in (sv_held left)) != []) "what a last step leaves as it was stays held, and is not asked again"
+        a12 = check ((constraints in (due_open (sv_due (held too left (Posed 1 member))))) != [] and (constraints in (sv_held (held off left (Posed 1 member)))) == []) "one held again is asked again, and one woken is held no more"
+        a13 = check ((meta pairs (sv_sets (default narrowed))) == []) "an unknown that is known has no set for the default to read"
         alone = (nothing settled) with sv_sites = meta put (no metas) (second unknown) (Site nowhere other)
         ended = leftover alone kn
         a8 = check ((list len (all said ended)) == 1 and (find ended other) == TError) "a place nothing types is said once, and is an error from there on"
@@ -117,7 +122,7 @@ fn :: solving Known => Int
         ones = [Candidate (Sym 21) [int] Nothing [] int [] [], Candidate (Sym 22) [text] Nothing [] text [] []]
         picked = narrow kn s (Posed 1 (Choose (first unknown) ones [At 3 0] [text] other FitWanted)) (first unknown) ones [At 3 0] [text] other FitWanted
         a10 = check ((find picked other) == text and (maybe list (meta find (sv_chosen picked) (first unknown)) map (c => cand_sym c)) == [Sym 22]) "of two declarations the operand chooses one, and its result is known"
-        a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + (keeping s) + (ordering kn)
+        a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 + a11 + a12 + a13 + (keeping s) + (ordering kn)
 
 -- A diagnostic of a text that stands from one place of the program to another.
 fn :: fault standing Int Int String => Diag

@@ -52,7 +52,10 @@ type CopyFixes = FixedValue Int Int Int | FixedForms [(Int, [AxisWay])]
 -- What the walk of a function gives: its body with each known site sent to its copy, and the program with those
 -- copies. A copy is made where its site is met, so that a function value built of others is given, further on in the
 -- same body, as the whole that it now is.
-type Sent = sent_body: MBody, sent_program: MProgram
+type Sent = sent_body: MBody, sent_on: Sending
+
+-- What goes along such a walk: the program so far, and the copies that this walk was the first to leave.
+type Sending = snd_program: MProgram, snd_left: [MName]
 
 -- The slots of some functions, by their rows of the graph and of the uses, added to those of the functions they
 -- hand to, which are known (`was`).
@@ -68,17 +71,73 @@ fn :: part numbered (KeyMap Int Int) [Int] => KeyMap Int Int
       part numbered acc (first:rest) =  ([first] :: rest) fold (t k => key map put t k first) acc
 
 -- The program with the known sites of one kind of function k sent to their copies. A copy the program has is shared; one it has
--- not is made.
+-- not is made, or left when the memory does not hold it: the call then gives the function as a value, as it is written.
 fn :: sites copied SiteKind MProgram Slots Int => MProgram
       sites copied kind q slots k =  (fn at q k) ->
         | Some f =>
           found = sites sent kind q slots f
-          body replaced (sent_program found) k (f with mfn_body = sent_body found)
+          body replaced (snd_program (sent_on found)) k (f with mfn_body = sent_body found)
         | Nothing => q
 
--- Whether function k has a known site of a kind: its walk gives another body.
+-- Whether function k has a known site of a kind still to send: its walk gives another body, or is the first to leave a copy. A copy is left once, so this ends.
 fn :: sites known SiteKind MProgram Slots Int => Bool
-      sites known kind q slots k =  list any (maybe list (fn at q k)) (f => (sent_body (sites sent kind q slots f)) != (mfn_body f))
+      sites known kind q slots k =  maybe holds (fn at q k) (f => sites told f (sites sent kind q slots f))
+
+fn :: sites told MFn Sent => Bool
+      sites told f found =  (sent_body found) != (mfn_body f) or (snd_left (sent_on found)) != []
+
+-- What a site goes to: the copy it asks for, which the program has or is given; or nothing, when the memory of the build does not hold it, and the site stays as it was.
+fn :: copy sent Sending CopyAsk => (Maybe MName) Sending
+      copy sent on a =
+        p = snd_program on
+        (copy without room p a) ->
+          | Some most => (Nothing, copy left on most (asked name a))
+          | Nothing => (Some (asked name a), Sending (copy put p a) (snd_left on))
+
+-- The memory that does not hold the copy a site asks for; none when there is room: the program has it already, or it is one for forms, or the memory holds it
+-- beside the others.
+fn :: copy without room MProgram CopyAsk => Maybe Int
+      copy without room p a =  (ask_fixed a) ->
+        | FixedForms _ => Nothing
+        | FixedValue _ _ _ => (fn named p (asked name a), fn named p (ask_callee a)) ->
+          | (Nothing, Some g) => room short of p ((mp_size p) + (m size (mfn_body g)))
+          | otherwise => Nothing
+
+-- The memory of the build when it does not hold so many statements: those of the program as it stands, with the calls opened so far and the functions lost and not yet left out,
+-- and those of the copy asked. A copy counted as it was written, before its calls were opened, was a tenth of what it came to in a program of short functions. It holds no more from the first copy left on: one answer for the rest of the build (16 R7).
+fn :: room short of MProgram Int => Maybe Int
+      room short of p size =  (cpm_room (mp_copies p)) ->
+        | RoomFor most and bytes of build + size * bytes of statement > most => Some most
+        | RoomShort most _ => Some most
+        | RoomUnbounded or RoomFor _ => Nothing
+
+-- The memory of a build, in bytes: what one asks whatever its size, most of it the room of the threads that wait for the tools of LLVM, and what each statement of M adds, of the most
+-- the program had while its calls were opened. Both are of the address space of the process, the strictest of the bounds a build is given (driver/settings, `memory given`), as
+-- it holds what the process reserved and did not touch. Measured on 2026-12-31 on the dearest of three targets (x86-64 by LLVM and by the encoder, WebAssembly) over two programs: the
+-- compiler, 530 586 statements and 1 398 336 KB, and a row of functions whose copies double, 195 333 and 787 544 KB (tests/runtime/run-statement-size.sh).
+fn :: bytes of build => Int
+      bytes of build =  450000000
+
+fn :: bytes of statement => Int
+      bytes of statement =  1900
+
+-- One more copy that a memory of so many bytes does not hold, told by the walk that is the first to leave it.
+fn :: copy left Sending Int MName => Sending
+      copy left on most name =
+        p = snd_program on
+        c = mp_copies p
+        names = copies unmade (cpm_room c)
+        | name among names name => on
+        | otherwise => Sending (p with mp_copies = (c with cpm_room = RoomShort most (name put among names name))) ([name] :: (snd_left on))
+
+-- The memory of a build as the driver says it: some bytes, or no bound.
+fn :: room said (Maybe Int) => BuildRoom
+      room said (Some most) =  RoomFor most
+      room said Nothing =  RoomUnbounded
+
+-- The program with the memory its build was given, in bytes.
+fn :: room given MProgram (Maybe Int) => MProgram
+      room given p most =  p with mp_copies = ((mp_copies p) with cpm_room = room said most)
 
 -- The program with the copy a site asks for.
 fn :: copy put MProgram CopyAsk => MProgram
@@ -219,7 +278,7 @@ fn :: slot fed MProgram (KeyMap Int (KeyMap Int ())) (MName, Int) => KeyMap Int 
 -- One walk of a function with the function values built in view: a call or a value built that gives
 -- a slot one of them goes to its copy.
 fn :: sites sent SiteKind MProgram Slots MFn => Sent
-      sites sent kind p s f =  sent walk (values numbered p (mfn_body f)) s (SiteView kind MapEmpty MapEmpty) (mfn_body f)
+      sites sent kind p s f =  sent walk (Sending (values numbered p (mfn_body f)) []) s (SiteView kind MapEmpty MapEmpty) (mfn_body f)
 
 -- Which known sites a walk sends: those that give a slot a function value, or those that give a region of a known form.
 -- What is known of a value goes from the callers down, before a call is opened; a copy for forms is made of a body
@@ -231,66 +290,50 @@ type SiteKind = ValueSites | FormSites
 type SiteView = sw_asks: SiteKind, sw_built: KeyMap MPlace (MName, [MAtom]), sw_regions: KeyMap MPlace ([AxisWay], [MAtom])
 
 -- A body with each call that gives a known function sent to the copy made for it, and the program with the copies asked for.
-fn :: sent walk MProgram Slots SiteView MBody => Sent
-      sent walk p s sv b =  b ->
+fn :: sent walk Sending Slots SiteView MBody => Sent
+      sent walk on s sv b =  b ->
         | Let q t r rest =>
-          site = rhs sent p s sv r
+          site = rhs sent on s sv r
           known = sv with sw_built = closure seen (sw_built sv) q (sent_rhs site), sw_regions = region seen (sw_regions sv) q r
           after = sent walk (sent_with site) s known rest
-          Sent (Let q t (sent_rhs site) (sent_body after)) (sent_program after)
+          Sent (Let q t (sent_rhs site) (sent_body after)) (sent_on after)
         | Join l ps code rest =>
-          inside = sent walk p s sv code
-          after = sent walk (sent_program inside) s sv rest
-          Sent (Join l ps (sent_body inside) (sent_body after)) (sent_program after)
+          inside = sent walk on s sv code
+          after = sent walk (sent_on inside) s sv rest
+          Sent (Join l ps (sent_body inside) (sent_body after)) (sent_on after)
         | Switch a cases (Some other) =>
-          arms, q = sent cases p s sv cases
+          arms, q = sent cases on s sv cases
           rest = sent walk q s sv other
-          Sent (Switch a arms (Some (sent_body rest))) (sent_program rest)
+          Sent (Switch a arms (Some (sent_body rest))) (sent_on rest)
         | Switch a cases Nothing =>
-          arms, q = sent cases p s sv cases
+          arms, q = sent cases on s sv cases
           Sent (Switch a arms Nothing) q
-        | TailCall (MCall (Declared m) xs how) => (call sent p s sv m xs) ->
-          | Some (asking, ys) => Sent (TailCall (MCall (Declared (asked name asking)) ys how)) (copy put p asking)
-          | Nothing => Sent b p
-        | TailCall _ => Sent b p
-        | Jump _ _ => Sent b p
-        | Ret _ => Sent b p
-        | Stop _ => Sent b p
+        | TailCall (MCall (Declared m) xs how) => (call sent (snd_program on) s sv m xs) ->
+          | Some (asking, ys) => (copy sent on asking) ->
+            | (Some name, q) => Sent (TailCall (MCall (Declared name) ys how)) q
+            | (Nothing, q) => Sent b q
+          | Nothing => Sent b on
+        | TailCall _ or Jump _ _ or Ret _ or Stop _ => Sent b on
 
-type SentRhs = sent_rhs: MRhs, sent_with: MProgram
+type SentRhs = sent_rhs: MRhs, sent_with: Sending
 
 -- An operation sent so.
-fn :: rhs sent MProgram Slots SiteView MRhs => SentRhs
-      rhs sent p s sv r =  r ->
-        | Call (MCall (Declared m) xs how) => (call sent p s sv m xs) ->
-          | Some (asking, ys) => SentRhs (Call (MCall (Declared (asked name asking)) ys how)) (copy put p asking)
-          | Nothing => SentRhs r p
-        | Closure m xs => (call sent p s sv m xs) ->
-          | Some (asking, ys) => SentRhs (Closure (asked name asking) ys) (one numbered (copy put p asking) (asked name asking))
-          | Nothing => SentRhs r p
-        | Use _ => SentRhs r p
-        | Call _ => SentRhs r p
-        | Prim _ _ => SentRhs r p
-        | Make _ _ => SentRhs r p
-        | MakeList _ => SentRhs r p
-        | PartOf _ _ _ _ => SentRhs r p
-        | SetPart _ _ _ _ => SentRhs r p
-        | TensorRead _ _ _ _ => SentRhs r p
-        | TensorWrite _ _ _ _ => SentRhs r p
-        | Shape _ _ => SentRhs r p
-        | OnLanes _ _ => SentRhs r p
-        | RegionMade _ _ _ _ _ => SentRhs r p
-        | Unlowered _ => SentRhs r p
-        | TensorMade _ _ _ => SentRhs r p
-        | Loop _ => SentRhs r p
-        | AtWidth _ _ => SentRhs r p
-        | Inc _ => SentRhs r p
-        | Dec _ _ => SentRhs r p
-        | Reuse _ _ _ _ => SentRhs r p
-        | Unpack _ _ _ _ _ => SentRhs r p
-        | ItemTaken _ _ _ => SentRhs r p
-        | BlockFor _ _ _ _ => SentRhs r p
-        | ItemsEnd _ _ _ => SentRhs r p
+fn :: rhs sent Sending Slots SiteView MRhs => SentRhs
+      rhs sent on s sv r =  r ->
+        | Call (MCall (Declared m) xs how) => (call sent (snd_program on) s sv m xs) ->
+          | Some (asking, ys) => (copy sent on asking) ->
+            | (Some name, q) => SentRhs (Call (MCall (Declared name) ys how)) q
+            | (Nothing, q) => SentRhs r q
+          | Nothing => SentRhs r on
+        | Closure m xs => (call sent (snd_program on) s sv m xs) ->
+          | Some (asking, ys) => (copy sent on asking) ->
+            | (Some name, q) => SentRhs (Closure name ys) (q with snd_program = one numbered (snd_program q) name)
+            | (Nothing, q) => SentRhs r q
+          | Nothing => SentRhs r on
+        | Use _ or Taken _ or Call _ or Prim _ _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or ItemRead _ _ _ _ => SentRhs r on
+        | TensorRead _ _ _ or TensorWrite _ _ _ _ or Shape _ _ or OnLanes _ _ or CellMade or OnCell _ _ or OwnHolder _ or OnNotes _ or RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ => SentRhs r on
+        | Loop _ or AtWidth _ _ or Inc _ or Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ => SentRhs r on
+        | ItemsEnd _ _ _ => SentRhs r on
 
 fn :: region seen (KeyMap MPlace ([AxisWay], [MAtom])) MPlace MRhs => KeyMap MPlace ([AxisWay], [MAtom])
       region seen seen q r =  r ->
@@ -301,11 +344,11 @@ fn :: closure seen (KeyMap MPlace (MName, [MAtom])) MPlace MRhs => KeyMap MPlace
       closure seen seen q (Closure m xs) =  put at place seen q (m, xs)
       closure seen seen _ _ =  seen
 
-fn :: sent cases MProgram Slots SiteView [MCase] => [MCase] MProgram
-      sent cases p _ _ [] =  ([], p)
-      sent cases p s sv (c:cs) =
-        arm = sent walk p s sv (mcase_body c)
-        rest, q = sent cases (sent_program arm) s sv cs
+fn :: sent cases Sending Slots SiteView [MCase] => [MCase] Sending
+      sent cases on _ _ [] =  ([], on)
+      sent cases on s sv (c:cs) =
+        arm = sent walk on s sv (mcase_body c)
+        rest, q = sent cases (sent_on arm) s sv cs
         ([MCase (mcase_test c) (sent_body arm)] :: rest, q)
 
 -- The copy a site of m goes to, a call or a function value built, with its arguments: by the kind of site asked, the copy for a function value a slot is
@@ -388,10 +431,14 @@ fn :: number to give MProgram MName Int Int MName => Maybe Int
 
 -- Whether no function lies above parameter j of m, function k, and in the tree of the value of number v too.
 fn :: lies apart MProgram MName Int Int Int => Bool
-      lies apart p m k j v =
+      lies apart p m k j v =  maybe holds (given row p v) (gv => tree apart p m k j (gvf_tree gv))
+
+-- The same of a tree: whether a value of that tree may be given to parameter j of m.
+fn :: tree apart MProgram MName Int Int WrittenFns => Bool
+      tree apart p m k j tree =
         slots = (maybe list (fn at p k)) fold (acc f => acc :: (maybe list (list at (mfn_params f) j))) []
         over = slots fold (acc pt => acc :: (maybe list (above place p m (place of held pt)))) []
-        list any over (o => list any (maybe list (given row p v)) (gv => fns apart o (gvf_tree gv)))
+        list any over (o => fns apart o tree)
 
 -- The functions a parameter of m at place q lies under in the tree of m: m as it was written; and, for one
 -- that a value given to m had taken, those above the slot of that value, and that value's own.
@@ -471,26 +518,13 @@ fn :: asked name CopyAsk => MName
         | FixedForms fs => ForForms (ask_callee a) fs
 
 -- ── The copies ──
--- A copy of g counted by the rule that asked for it, and once more when the rows g goes over had been read as groups.
+-- A copy of g counted by the rule that asked for it.
 fn :: copy counted CopyFixes MFn MProgram => MProgram
       copy counted fixes g p =
-        c = (grouped rows g) ->
-          | True => (mp_copies p) with cpm_grouped = (cpm_grouped (mp_copies p)) + 1
-          | False => mp_copies p
-        (fixes) ->
+        c = mp_copies p
+        fixes ->
           | FixedValue _ _ _ => p with mp_copies = (c with cpm_values = (cpm_values c) + 1)
           | FixedForms _ => p with mp_copies = (c with cpm_forms = (cpm_forms c) + 1)
-
--- Whether a function reads as a group a row that the program gave it as one of a region (`rows taken`): the lanes of such a row have a place of their own.
-fn :: grouped rows MFn => Bool
-      grouped rows f =  m any (mfn_body f) (b => list any (place set b) (q => lanes of row q))
-
--- Whether a place holds the lanes of a row, in the function that read it or opened into another.
-fn :: lanes of row MPlace => Bool
-      lanes of row q =  q ->
-        | MadeOf RowLanes _ => True
-        | Inlined _ inner => lanes of row inner
-        | otherwise => False
 
 -- The copy of g a call asks for, with the program that numbers what lies above its parameters: for a
 -- function value, when the value is a function of the program; for forms, always.
@@ -506,12 +540,13 @@ fn :: copy for MProgram CopyAsk MFn => Maybe (MProgram, MFn)
 -- The copy of g for the forms fs: each parameter j of a region of form w becomes its parts, parameters
 -- of their own (`RegionPart`: the tensor, then the first place and the count of each axis with a
 -- range, or its index), and the region is made again from them at the start of the body, at the
--- place of the parameter, so the body reads it as before (16 R16).
+-- place of the parameter, so the body reads it as before (16 R16). The function copied knows nothing that an entry asked: one that does is of a closed form,
+-- which is copied for none (16 §2).
 fn :: forms copy MName [(Int, [AxisWay])] MFn => MFn
       forms copy name fs g =
         fixed = forms by number fs
         params = (with places (mfn_params g)) fold (acc jp => acc :: (form params fixed jp)) []
-        MFn name params (mfn_result g) (regions remade (mfn_params g) fs (mfn_body g)) (mfn_operation g) (known kept (mfn_known g) params) (mfn_set g)
+        MFn name params (mfn_result g) (regions remade (mfn_params g) fs (mfn_body g)) (mfn_operation g) [] (mfn_set g)
 
 -- The parameters in the place of parameter j, `fs` the forms a copy fixes by the number of the parameter.
 fn :: form params (KeyMap Int [AxisWay]) (Int, (MPlace, MType)) => [(MPlace, MType)]
@@ -535,7 +570,7 @@ fn :: value copy MProgram CopyAsk Int MName Int MFn MFn => MProgram MFn
           params = (list take (mfn_params g) j) :: taken :: (list drop (mfn_params g) (j + 1))
           shut = Closure v (taken map (pt => Var (place of held pt)))
           body = Let (place of held slot) (second of pair slot) shut (mfn_body g)
-          copy = MFn (asked name a) params (mfn_result g) body (mfn_operation g) (known kept (mfn_known g) params) (mfn_set g)
+          copy = MFn (asked name a) params (mfn_result g) body (mfn_operation g) [] (mfn_set g)
           (held fold (acc pt => way numbered acc over (above place p v (place of held pt))) p, copy)
         | Nothing =>
           never = Unlowered "a copy is made for parameter {j} of a function that has {list len (mfn_params g)}"

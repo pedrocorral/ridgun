@@ -7,7 +7,6 @@
 -- ============================================================
 
 import common.id
-import common.compose
 import common.repr
 import common.target
 import middle.lower.mir
@@ -68,8 +67,7 @@ fn :: link conv LinkName => LinkConv
         | FnLink _ => TailConv
         | ClosureLink _ _ => value conv
         | LoopIn _ _ => TailConv
-        | PoolLink _ => CConv
-        | Unlaid _ => CConv
+        | PoolLink _ or Unlaid _ => CConv
 
 -- The rule the code of every function value is called by: the program's own.
 fn :: value conv => LinkConv

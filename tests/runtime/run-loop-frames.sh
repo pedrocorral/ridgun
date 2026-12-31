@@ -26,4 +26,5 @@ for c in perf/seven_sums_a_round_of_nine_values_alive_touch_no_frame perf/a_sum_
   elif [ "$touched" -ne 0 ]; then echo "FAIL  loop-frames: the rounds of $c read or write the frame $touched times"; failed=1
   else echo "ok    loop-frames: $c"; fi
 done
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 [ $failed -eq 0 ] || exit 1

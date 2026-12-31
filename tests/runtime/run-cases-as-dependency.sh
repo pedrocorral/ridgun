@@ -50,9 +50,7 @@ if [ -z "${PART:-}" ]; then
   echo "timed cases and limits measured: $(wc -l < "$RIDGUN_MEASURES") lines in $RIDGUN_MEASURES"
   ended=$(cat "$tmp"/part.* | grep -c '^part: ')
   [ "$ended" -eq "$parts" ] || echo "FAIL  $((parts - ended)) of $parts parts did not reach their end"
-  # its lines are those that fail: that all parts came to their end is what the last one says (tests/checked.sh)
-  fails=$(cat "$tmp"/part.* | grep -cE '^[[:space:]]*\[?FAIL'); lines=$(cat "$tmp"/part.* | grep -cE '^[[:space:]]*\[?(ok|FAIL)')
-  [ "$ended" -ne "$parts" ] || trap 'rm -rf "$tmp"; echo "ended: $lines lines, $fails fail"' EXIT
+  [ "$ended" -ne "$parts" ] || echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
   cat "$tmp"/part.* | awk -v l="$logs" '/^part: /{ p += $2; f += $3; s += $4 } END { printf "%d cases hold as a dependency, %d fail, %d left out (logs: %s)\n", p, f, s, l; exit f > 0 }' && [ "$ended" -eq "$parts" ]
   exit $?
 fi

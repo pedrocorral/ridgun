@@ -54,8 +54,7 @@ fn :: rows asked (KeyMap MPlace RegionSeen) [MAtom] RoundWrite => [(MAtom, MAtom
 fn :: counts apart [MAtom] PlaceAxis MAtom => [(MAtom, MAtom)]
       counts apart space p c =  p ->
         | WholeOf k => ((maybe list (list at space k)) filter (a => a != c)) map (a => (a, c))
-        | PartFrom _ _ => []
-        | FixedAt _ => []
+        | PartFrom _ _ or FixedAt _ => []
 
 -- A write of a round: into the tensor of its region at the place of the region. Which tensors it is made apart from is asked before the loop (`write asks`).
 fn :: out of round (KeyMap MPlace RegionSeen) RoundWrite => Maybe LoopOut
@@ -71,9 +70,7 @@ fn :: out of round (KeyMap MPlace RegionSeen) RoundWrite => Maybe LoopOut
 fn :: write asks Int [LoopStep] LoopOut => [RunAsk]
       write asks n steps (LoopOut (MOut to place _) _ _) =  to ->
         | Into t _ => (place guards n steps place) map (g => AskApart t g)
-        | Renew _ _ => []
-        | Fresh => []
-        | Number => []
+        | Renew _ _ or Fresh or Number => []
 
 -- How a part of a round ends: giving the value of the function, going on to a join with values, or
 -- calling the round itself.
@@ -119,8 +116,7 @@ fn :: scalar part Scalars MBody => Maybe (Scalars, Ending, [LoopArg])
           | (Nothing, Nothing) => Nothing
         | Let q t (Use a) rest => (scalar arg sc a) ->
           | Some (x, u) and word held t => scalar part (value bound sc q x u) rest
-          | Some _ => Nothing
-          | Nothing => Nothing
+          | Some _ or Nothing => Nothing
         | Let q t (RegionMade el ws True tt xs) rest and list every ([tt] :: xs) (x => same atom (sc_view sc) x) =>
           view = sc_view sc
           seen = view with rv_regions = put at place (rv_regions view) q (RegionSeen el ws tt xs)
@@ -146,8 +142,7 @@ fn :: scalar part Scalars MBody => Maybe (Scalars, Ending, [LoopArg])
           | Nothing => Nothing
         | Switch x cases dflt => switch chosen sc x cases dflt
         | TailCall (MCall (Declared m) _ _) and m == rv_self (sc_view sc) => Some (sc, EndsSelf, [])
-        | TailCall _ => Nothing
-        | Stop _ => Nothing
+        | TailCall _ or Stop _ => Nothing
 
 -- Whether an atom of a region (its tensor, a first place, a count) is the same in every round: a
 -- number, or a parameter but the counter. A region made of such atoms in a round (where a function
@@ -172,7 +167,7 @@ fn :: round row Scalars MPlace Int [MAtom] => Maybe Scalars
       round row sc q k xs =  (row region k, xs) ->
         | (Some RegionRead, ((Var r):(Var c):[])) and c == rv_counter (sc_view sc) => (found at place (rv_regions (sc_view sc)) r) ->
           | Some rs => (region place rs [], rs_kind rs) ->
-            | (Some at, ElemWord b u) => (step added (sc with sc_used = (sc_used sc) :: [r]) (StepRead (rs_tensor rs) (ElemWord b u) (AtAxes at))) ->
+            | (Some at, ElemWord b u) => (step added (sc with sc_used = (sc_used sc) :: [r]) (StepRead (rs_tensor rs) (ElemWord b u) (AtAxes at) ReadLent)) ->
               | (sn, x) => Some (value bound sn q x WordInt)
             | otherwise => Nothing
           | Nothing => Nothing
@@ -187,16 +182,14 @@ fn :: round row Scalars MPlace Int [MAtom] => Maybe Scalars
             | (Some rs, Some (RowMade x el ps)) and el == (rs_kind rs) =>
               Some (sc with sc_used = (sc_used sc) :: [r], sc_writes = (sc_writes sc) :: [RoundWrite r x ps])
             | otherwise => Nothing
-        | otherwise => (row scalar k, xs) ->
-          | (Some SAdd, ((Var c):(Num 1):[])) and c == rv_counter (sc_view sc) => Some sc
-          | otherwise => Nothing
+        | (Nothing, _) and (operands beside (row scalar k) xs) == (Some (rv_counter (sc_view sc), 1)) => Some sc
+        | otherwise => Nothing
 
 -- Whether an element kind is a whole number held in a word.
 fn :: word kind MElem => Bool
       word kind el =  el ->
         | ElemWord _ _ => True
-        | ElemReal => False
-        | ElemCounted _ => False
+        | ElemReal or ElemCounted _ => False
 
 -- The place of a loop that reads region rs at the place the counter names: on each axis gone along
 -- the next index of the space, the whole of it when the region goes along the whole axis, else a part
@@ -249,33 +242,32 @@ fn :: steps joined Scalars MPlace MLoop => Maybe Scalars
         n = rv_along (sc_view sc)
         off = list len (sc_steps sc)
         sizes = all given ((loop_space lp) map (a => number staying sc a))
-        steps = all given ((loop_steps lp) map (st => step moved sc (list len (loop_space lp)) off st))
+        steps = all given ((loop_steps lp) map (st => step moved sc off st))
         (loop_outs lp, sizes, steps) ->
           | (((LoopOut (MOut Fresh at Nothing) el x):[]), Some zs, Some sts) and (sc_inner sc) == [] and zs != [] and lies plain el =>
-            (arg moved sc off x, axes held sc n (list len zs) at) ->
+            (arg moved sc off x, axes held sc n at) ->
               | (Some y, Some ps) =>
                 Some (sc with sc_steps = (sc_steps sc) :: sts, sc_inner = zs, sc_rows = put at place (sc_rows sc) q (RowMade y el ps))
               | otherwise => Nothing
           | otherwise => Nothing
 
--- The axes of a place in a space of m: every index in its order at the element; a place at a value is on none.
-fn :: axes of place Int LoopPlace => Maybe [PlaceAxis]
-      axes of place m place =  place ->
+-- The axes of a place: one at the element, which takes the tensor as one row, or at a value says none.
+fn :: axes of place LoopPlace => Maybe [PlaceAxis]
+      axes of place place =  place ->
         | AtAxes ps => Some ps
-        | AtElement => Some ((int range 0 m []) map (k => WholeOf k))
-        | AtValue _ _ => Nothing
+        | AtElement or AtValue _ _ => Nothing
 
 -- The same in the space of the loop of the round, whose first n indices are the round's own.
-fn :: axes held Scalars Int Int LoopPlace => Maybe [PlaceAxis]
-      axes held sc n m place =  (axes of place m place) ->
+fn :: axes held Scalars Int LoopPlace => Maybe [PlaceAxis]
+      axes held sc n place =  (axes of place place) ->
         | Some ps => axes moved sc n ps
         | Nothing => Nothing
 
--- A step of the loop of a round, m the axes of its space and off the steps of the round before it.
-fn :: step moved Scalars Int Int LoopStep => Maybe LoopStep
-      step moved sc m off st =  st ->
-        | StepRead a el place => (place moved sc m off a place) ->
-          | Some (b, at) => Some (StepRead b el at)
+-- A step of the loop of a round, off the steps of the round before it.
+fn :: step moved Scalars Int LoopStep => Maybe LoopStep
+      step moved sc off st =  st ->
+        | StepRead a el place h => (place moved sc off a place) ->
+          | Some (b, at) => Some (StepRead b el at h)
           | Nothing => Nothing
         | StepOp o el xs => (all given (xs map (x => arg moved sc off x))) ->
           | Some ys => Some (StepOp o el ys)
@@ -285,10 +277,10 @@ fn :: step moved Scalars Int Int LoopStep => Maybe LoopStep
           | Nothing => Nothing
 
 -- The tensor the loop of a round reads as a at a place of its own space, and where: the table, for a row a region gives.
-fn :: place moved Scalars Int Int MAtom LoopPlace => Maybe (MAtom, LoopPlace)
-      place moved sc m off a place =  (row held sc a, place) ->
+fn :: place moved Scalars Int MAtom LoopPlace => Maybe (MAtom, LoopPlace)
+      place moved sc off a place =  (row held sc a, place) ->
         | (Some (RowOfRegion r), AtValue _ _) => Nothing
-        | (Some (RowOfRegion r), _) => (found at place (rv_regions (sc_view sc)) r, axes held sc (rv_along (sc_view sc)) m place) ->
+        | (Some (RowOfRegion r), _) => (found at place (rv_regions (sc_view sc)) r, axes held sc (rv_along (sc_view sc)) place) ->
           | (Some rs, Some gs) => (region place rs gs) ->
             | Some ps => Some (rs_tensor rs, AtAxes ps)
             | Nothing => Nothing
@@ -297,7 +289,7 @@ fn :: place moved Scalars Int Int MAtom LoopPlace => Maybe (MAtom, LoopPlace)
         | (Nothing, AtValue x c) and same atom (sc_view sc) a => (arg moved sc off x, number staying sc c) ->
           | (Some y, Some d) => Some (a, AtValue y d)
           | otherwise => Nothing
-        | (Nothing, _) and same atom (sc_view sc) a => (axes held sc (rv_along (sc_view sc)) m place) ->
+        | (Nothing, _) and same atom (sc_view sc) a => (axes held sc (rv_along (sc_view sc)) place) ->
           | Some ps => Some (a, AtAxes ps)
           | Nothing => Nothing
         | (Nothing, _) => Nothing
@@ -338,8 +330,7 @@ fn :: arg moved Scalars Int LoopArg => Maybe LoopArg
 fn :: number staying Scalars MAtom => Maybe MAtom
       number staying sc a =  (scalar arg sc a) ->
         | Some (ArgAtom b, _) => Some b
-        | Some (ArgStep _, _) => Nothing
-        | Nothing => Nothing
+        | Some (ArgStep _, _) or Nothing => Nothing
 
 -- The size of an axis of a row a region gives, the count of that axis of the region; and of a tensor every round has, read
 -- once before the loop.
@@ -361,12 +352,7 @@ fn :: scalar arg Scalars MAtom => Maybe (LoopArg, MType)
       scalar arg sc a =  a ->
         | Var q => found at place (sc_values sc) q
         | Num n => Some (ArgAtom (Num n), WordInt)
-        | Fraction _ => Nothing
-        | RealBlock _ => Nothing
-        | Text _ => Nothing
-        | Glyph _ => Nothing
-        | Truth _ => Nothing
-        | NoValue => Nothing
+        | Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Nothing
 
 fn :: scalar args Scalars [MAtom] => Maybe [(LoopArg, MType)]
       scalar args sc xs =  xs fold (acc a => arg joined sc acc a) (Some [])
@@ -374,9 +360,7 @@ fn :: scalar args Scalars [MAtom] => Maybe [(LoopArg, MType)]
 fn :: arg joined Scalars (Maybe [(LoopArg, MType)]) MAtom => Maybe [(LoopArg, MType)]
       arg joined sc acc a =  (acc, scalar arg sc a) ->
         | (Some got, Some x) => Some (got :: [x])
-        | (Some _, Nothing) => Nothing
-        | (Nothing, Some _) => Nothing
-        | (Nothing, Nothing) => Nothing
+        | (Some _, Nothing) or (Nothing, Some _) or (Nothing, Nothing) => Nothing
 
 fn :: arg of (LoopArg, MType) => LoopArg
       arg of (x, _) =  x
@@ -391,10 +375,7 @@ fn :: stepped Scalars MPlace MType Int [MAtom] => Maybe Scalars
         | (Some o, Some ys) and word held t and list every ys (y => word row o (arg type y)) =>
           (step added sc (StepOp o (whole kind) (ys map (y => arg of y)))) ->
             | (sn, x) => Some (value bound sn q x t)
-        | (Some _, Some _) => Nothing
-        | (Some _, Nothing) => Nothing
-        | (Nothing, Some _) => Nothing
-        | (Nothing, Nothing) => Nothing
+        | (Some _, Some _) or (Some _, Nothing) or (Nothing, Some _) or (Nothing, Nothing) => Nothing
 
 -- Whether row o on operands held as t is the same row at the kind of the steps: every row on whole
 -- numbers; on truth values, the rows that keep 0 and 1 (`not` of 1 is no truth value at 64 bits).
@@ -402,40 +383,14 @@ fn :: word row ScalarOp MType => Bool
       word row o t =  t ->
         | WordInt => True
         | WordBool => truth row o
-        | WordChar => False
-        | WordUnit => False
-        | PlainWord => False
-        | Counted => False
-        | OwnBlock => False
-        | AnyValue => False
-        | RealWord => False
-        | Standing _ => False
-        | TensorOf _ => False
-        | BlockWord => False
-        | ItemsOf => False
-        | RegionOf _ => False
-        | Lanes _ _ => False
+        | WordChar or WordUnit or PlainWord or Counted or OwnBlock or AnyValue or RealWord or Standing _ or TensorOf _ or BlockWord or ItemsOf or Slot _ or Cell _ => False
+        | RegionOf _ or Lanes _ _ => False
 
 -- Whether a scalar row may give a truth value: an order does, and `and`, `or` and `xor` of truth values.
 fn :: truth row ScalarOp => Bool
       truth row o =  o ->
-        | SAnd => True
-        | SOr => True
-        | SXor => True
-        | SOrder _ => True
-        | SNot => False
-        | SAdd => False
-        | SSub => False
-        | SMul => False
-        | SDiv => False
-        | SRem => False
-        | SShl => False
-        | SShr => False
-        | SRotl => False
-        | SRotr => False
-        | SMulHi => False
-        | SClMul => False
-        | SClMulHi => False
+        | SAnd or SOr or SXor or SOrder _ => True
+        | SNot or SAdd or SSub or SMul or SDiv or SRem or SShl or SShr or SRotl or SRotr or SMulHi or SClMul or SClMulHi => False
 
 fn :: value bound Scalars MPlace LoopArg MType => Scalars
       value bound sc q x t =  sc with sc_values = put at place (sc_values sc) q (x, t)
@@ -452,8 +407,7 @@ fn :: params bound Scalars [(MPlace, MType)] [LoopArg] => Maybe Scalars
 fn :: param bound (Maybe Scalars) ((MPlace, MType), LoopArg) => Maybe Scalars
       param bound acc ((q, t), x) =  (acc, t) ->
         | (Some sc, _) and word held t => Some (value bound sc q x t)
-        | (Some _, _) => Nothing
-        | (Nothing, _) => Nothing
+        | (Some _, _) or (Nothing, _) => Nothing
 
 -- A choice of a whole number or a truth value: the steps of every arm, then the value of the first
 -- arm whose test holds; the arms end alike (all give the value of the function, or all go on to
@@ -461,10 +415,7 @@ fn :: param bound (Maybe Scalars) ((MPlace, MType), LoopArg) => Maybe Scalars
 fn :: switch chosen Scalars MAtom [MCase] (Maybe MBody) => Maybe (Scalars, Ending, [LoopArg])
       switch chosen sc x cases dflt =  (scalar arg sc x, armed cases dflt) ->
         | (Some (v, t), Some (base, tested)) and word held t => arms kept sc ((list reverse tested) fold (acc kb => arm chosen v acc kb) (scalar part sc base))
-        | (Some _, Some _) => Nothing
-        | (Some _, Nothing) => Nothing
-        | (Nothing, Some _) => Nothing
-        | (Nothing, Nothing) => Nothing
+        | (Some _, Some _) or (Some _, Nothing) or (Nothing, Some _) or (Nothing, Nothing) => Nothing
 
 -- The arms of a choice computed, when none of them writes or has a loop: every arm is
 -- computed, so a write in one would be done whichever arm the test takes.
@@ -491,21 +442,13 @@ fn :: tested arms [MCase] => Maybe [(Int, MBody)]
 fn :: arm tested (Maybe [(Int, MBody)]) MCase => Maybe [(Int, MBody)]
       arm tested acc c =  (acc, test number (mcase_test c)) ->
         | (Some got, Some k) => Some (got :: [(k, mcase_body c)])
-        | (Some _, Nothing) => Nothing
-        | (Nothing, Some _) => Nothing
-        | (Nothing, Nothing) => Nothing
+        | (Some _, Nothing) or (Nothing, Some _) or (Nothing, Nothing) => Nothing
 
 fn :: test number MTest => Maybe Int
       test number t =  t ->
         | OnBool b => Some (truth word b)
         | OnInt k => Some k
-        | OnCtor _ _ _ => Nothing
-        | OnReal _ => Nothing
-        | OnText _ => Nothing
-        | OnGlyph _ => Nothing
-        | OnEmpty _ => Nothing
-        | OnRank _ => Nothing
-        | OnMember _ => Nothing
+        | OnCtor _ _ _ or OnReal _ or OnText _ or OnGlyph _ or OnEmpty _ or OnRank _ or OnMember _ => Nothing
 
 fn :: truth word Bool => Int
       truth word b =
@@ -520,8 +463,7 @@ fn :: arm chosen LoopArg (Maybe (Scalars, Ending, [LoopArg])) (Int, MBody) => Ma
           | Some (sa, ea, now) and ea == e and list len now == list len later =>
             equal = StepOp (SOrder OrderEq) (whole kind) [v, ArgAtom (Num k)]
             Some (values chosen (step added sa equal) e now later)
-          | Some _ => Nothing
-          | Nothing => Nothing
+          | Some _ or Nothing => Nothing
         | Nothing => Nothing
 
 fn :: values chosen (Scalars, LoopArg) Ending [LoopArg] [LoopArg] => Scalars Ending [LoopArg]

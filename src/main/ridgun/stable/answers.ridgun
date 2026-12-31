@@ -1,7 +1,8 @@
 -- ============================================================
 -- src/main/ridgun/stable/answers.ridgun
 -- The lines of `ridgunc values` read back into the values they say (common/filevalues writes them). It reads the
--- answer of the compiler, one literal in one form, and no source.
+-- answer of the compiler, one literal in one form, and no source. Each reader takes a text and a place in it, and gives what stands there with
+-- the place after it, or nothing when what stands there is not of its form.
 -- @implements FR-TOOL-007
 -- @implements FR-TOOL-008
 -- ============================================================
@@ -10,9 +11,6 @@ module :: answers
 
 import common.compose
 import common.filevalues
-
--- Each reader takes a text and a place in it, and gives what stands there with the place after it, or nothing
--- when what stands there is not of its form.
 
 -- A line read back, or nothing for a text that is no such line.
 fn :: value line read String => Maybe ValueLine

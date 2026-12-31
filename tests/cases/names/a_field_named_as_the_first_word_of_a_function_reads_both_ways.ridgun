@@ -1,0 +1,37 @@
+-- @tests TS-COMP-005
+-- aspect: result, context
+-- case: a function of two words with no operand stands last in a call, after a parameter whose word is a field of the language too (`least room path most`; `path` is a field of the error of a file, `room` a local): the call is read by the function where the field leads nowhere, with and without parentheses, and the field is read where it is meant
+-- source: 04, stage 4, reading a row, point 2; FINDINGS E1167
+-- expect-output:
+--   7
+--   7
+--   4096
+--   /nowhere/at/all
+
+fn :: path most => Int
+      path most =  4096
+
+fn :: path of itself => String
+      path of itself =  "/proc/self"
+
+fn :: least Int Int => Int
+      least a b =
+        | a < b => a
+        | otherwise => b
+
+fn :: capped Int => Int
+      capped room =  least room path most
+
+fn :: held Int => Int
+      held room =  least room (path most)
+
+fn :: said (Result () FileErr) => String
+      said (Ok _) =  "written"
+      said (Err e) =  path e
+
+fn :: main => ()
+      main =
+        echo (capped 7)
+        echo (held 7)
+        echo (capped 5000)
+        echo (said (write file "/nowhere/at/all" "x"))

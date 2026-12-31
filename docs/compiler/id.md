@@ -10,8 +10,9 @@ The graph numbers the files in the order it reaches them, from its two roots: th
 
 | Type | Constructors | What it names |
 |---|---|---|
-| `compiler file` | 27 | The files are numbered in the order they are first reached, and two of the numbers are known before any is read: the file the compiler brings with it, the prelude, and the one after it, the entry of a program or a text read with no other beside it. |
-| `entry file` | 31 | The file the program starts from, or a text read alone: the second root of the graph. |
+| `compiler file` | 30 | The files are numbered in the order they are first reached, and two of the numbers are known before any is read: the file the compiler brings with it, the prelude, and the one after it, the entry of a program or a text read with no other beside it. |
+| `entry file` | 34 | The file the program starts from, or a text read alone: the second root of the graph. |
+| `file after` | 38 | The number after those of some files, which is of none of them. |
 | `File` | `File Int` | A file read, in the order it was first reached. |
 | `Sym` | `Sym Int` | A row of the table of symbols. |
 | `Local` | `Local Int` | A name bound in a function, numbered from 0 in that function. |

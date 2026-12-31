@@ -11,11 +11,11 @@
 # A shape is a program of n of one thing: clauses, constructors, members of a union, levels of unions, declarations of
 # one function, fields, parameters, parts of a
 # pattern, parameters of a round, loops, new
-# tensors, values let go, function values, texts, real sums, guards, ways out of a round over places, choices one after another, changes of a
-# mutable local, choices each in the one before, lists joined, calls each in the one before, texts of one
+# tensors, values let go, function values, texts, real sums, guards, ways out of a round over places, rounds over places each going on to the next, choices one after another, choices that each give on the value of the one before, values one choice gives known or not, values built one inside another and function values applied one inside another, ways that each build a constructor and the choice on it after them, choices one inside another that are known only later, changes of a
+# mutable local, values alive across a call of the function itself with as many calls, choices each in the one before, lists joined, calls each in the one before, texts of one
 # length as values and as heads of clauses, calls of a generic function, types that
 # hold one another, values each made of the one before, functions whose names share their words, the words of one name, axes of a tensor of texts, sums with as many
-# values alive, functions each written with a guard, functions of one code in a library, each a root, functions each giving its range of a list on, functions that each offer a range, aliases of types, comments. The instructions the compiler runs are
+# values alive, functions each written with a guard, functions of one code in a library, each a root, functions each giving its range of a list on, functions that each offer a range, aliases of types, comments, lines of `||` each of the one before, each an act, and each waiting over as many statements. The instructions the compiler runs are
 # counted (growth.sh, `instructions`) for the dump of each stage at n, 2n and 4n. What a stage costs
 # of its own is its count less that of the stage before it, so a stage that grows as the square is not
 # hidden by those before it; the three writers of stage 10 (LLVM, the encoder, WebAssembly) each come
@@ -80,20 +80,59 @@ functions() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => [Int]\n      run k
 texts() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => [String]\n      run k =\n        ["; for (i = 0; i < n; i++) printf "%s\"text %d of {k}\"", (i ? ", " : ""), i; printf "]\n\n" }'; printf "$ends"'(list len (run (list len (cli args))))\n'; }
 reals() { awk -v n="$1" 'BEGIN { printf "fn :: run Real => Real\n      run x =  x"; for (i = 1; i < n; i++) printf " %s %d.5", (i % 2 ? "+" : "*"), i % 9 + 1; printf "\n\n" }'; printf "$ends"'(run (int to real (list len (cli args))))\n'; }
 # A round over the places of a tensor with n ways out after its count, each the same at every place: it is read once, and asks them once a stretch.
-ways() { awk -v n="$1" 'BEGIN { printf "fn :: raised Tensor[Int * n] Int Int Int => Int\n      raised t stop k end =\n        | k >= end => 0\n"; for (i = 0; i < n; i++) printf "        | stop == %d => %d\n", 100000 + i, i; printf "        | otherwise =>\n          t_(k) = t_(k) + 1\n          raised t stop (k + 1) end\n\n" }'; printf "$ends"'(raised (Tensor[Int * 9]) (list len (cli args)) 0 9)\n'; }
+ways() { awk -v n="$1" 'BEGIN { printf "fn :: raised Tensor[Int * n] Int Int Int => Int\n      raised t way k end =\n        | k >= end => 0\n"; for (i = 0; i < n; i++) printf "        | way == %d => %d\n", 100000 + i, i; printf "        | otherwise =>\n          t_(k) = t_(k) + 1\n          raised t way (k + 1) end\n\n" }'; printf "$ends"'(raised (Tensor[Int * 9]) (list len (cli args)) 0 9)\n'; }
+# n rounds over the places of a tensor, each going on to the next at its end: each is closed once, after the one it calls, with its bounded copy (16 §2).
+closings() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) { printf "fn :: raised%d Tensor[Int * n] Int Int => Int\n      raised%d t k end =\n        | k >= end => ", i, i; if (i) printf "raised%d t 0 end\n", i - 1; else printf "t_(0)\n"; printf "        | otherwise =>\n          t_(k) = t_(k) + %d\n          raised%d t (k + 1) end\n\n", i + 1, i } }'; awk -v n="$1" 'BEGIN { printf "fn :: main => ()\n      main =  echo (raised%d (Tensor[Int * 8] with 1) 0 8)\n", n - 1 }'; }
 guards() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n"; for (i = 0; i < n; i++) printf "        | k > %d => k + %d\n", 100000 - i, i; printf "        | otherwise => k\n\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
 # Choices each in the one before, each with a body of its own: what a stage carries through the statements
 # around a statement, it carries n times.
 nested() { awk -v n="$1" 'BEGIN { items = "k"; for (j = 1; j < 60; j++) items = items " + k"; printf "fn :: run Int => Int\n      run k =\n"; for (i = 0; i < n; i++) printf "%" (8 + 2 * i) "s| k > %d =>\n", "", i; printf "%" (8 + 2 * n) "sk\n", ""; for (i = n - 1; i >= 0; i--) printf "%" (8 + 2 * i) "s| otherwise => %d + %s\n", "", i, items; printf "\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# Lines of `||`: each of the one before; each a reading of the clock, so all are asked about the outside; and each waiting while as many statements act before its value is used.
+chained() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n        || k + 1 -> x0\n"; for (i = 1; i < n; i++) printf "        || x%d + %d -> x%d\n", i - 1, i, i; printf "        x%d\n\n", n - 1 }'; printf "$ends"'(run (list len (cli args)))\n'; }
+clocked() { awk -v n="$1" 'BEGIN { printf "fn :: noted Int => Int\n      noted k =  (sys time ms) - k\n\nfn :: run Int => Int\n      run k =\n"; for (i = 0; i < n; i++) printf "        || noted (k + %d) -> a%d\n", i, i; printf "        a0"; for (i = 1; i < n; i++) printf " + a%d", i; printf "\n\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
+waiting() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n"; for (i = 0; i < n; i++) printf "        || k * %d -> a%d\n", i + 2, i; for (i = 0; i < n; i++) printf "        echo %d\n", i; printf "        a0"; for (i = 1; i < n; i++) printf " + a%d", i; printf "\n\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
 # Lists of one item joined, and calls each in the one before.
 joined() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => [Int]\n      run k =\n        [k]"; for (i = 0; i < n; i++) printf " :: [k + %d]", i; printf "\n\n" }'; printf "$ends"'(list len (run (list len (cli args))))\n'; }
 applied() { awk -v n="$1" 'BEGIN { printf "fn :: grown [Int] => [Int]\n      grown xs =  xs :: [1]\n\nfn :: run Int => [Int]\n      run k =\n        "; for (i = 0; i < n; i++) printf "grown ("; printf "[k]"; for (i = 0; i < n; i++) printf ")"; printf "\n\n" }'; printf "$ends"'(list len (run (list len (cli args))))\n'; }
 # Texts of one length, no two the same: as values, and as the heads of clauses.
 constants() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => [String]\n      run k =\n        ["; for (i = 0; i < n; i++) printf "%s\"w%d\"", (i ? ", " : ""), 100000 + i; printf "]\n\n" }'; printf "$ends"'(list len (run (list len (cli args))))\n'; }
 words() { awk -v n="$1" 'BEGIN { printf "fn :: told String => Int\n"; for (i = 0; i < n; i++) printf "      told \"w%d\" =  %d\n", 100000 + i, i; printf "      told s =  str len s\n\n" }'; printf "$ends"'(told "w100001")\n'; }
+# A value of two parts, and one that may be none, each choice after the first giving on the one before or one made of its parts: each is given on through the
+# joins after it, and none is made (FINDINGS E1218).
+handings() { awk -v n="$1" 'BEGIN { printf "type Pair = left: Int, right: Int\n\nfn :: run Int => Int\n      run k =\n        p0 = Pair k 1\n"; for (i = 1; i <= n; i++) printf "        p%d =\n          | k %% %d == 0 => p%d\n          | otherwise => Pair (right p%d) ((left p%d) + %d)\n", i, i + 1, i - 1, i - 1, i - 1, i; printf "        (left p%d) + (right p%d)\n\n", n, n }'; printf "$ends"'(run (list len (cli args)))\n'; }
+maybes() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n        p0 =\n          | k > 5 => Some k\n          | otherwise => Nothing\n"; for (i = 1; i <= n; i++) printf "        p%d =\n          | k %% %d == 0 => p%d\n          | otherwise => p%d ->\n            | Some x => Some (x + %d)\n            | Nothing => Some %d\n", i, i + 1, i - 1, i - 1, i, i; printf "        p%d ->\n          | Some x => x\n          | Nothing => 0\n\n", n }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# What stage 8 settles on its one table of statements (FINDINGS E1245): a value only handed on through n joins; n values built one inside another and taken apart
+# again; n function values each applied in the next; n ways that each build a constructor of their own, and the choice on it after them; and n choices one inside
+# another, each on a value that is known only when the call that gives it was opened and the choice around it had been read.
+given_on() { awk -v n="$1" 'BEGIN { printf "type Pair = left: Int, right: Int\n\nfn :: run Int => Int\n      run k =\n        q = Pair 1 k\n        p0 = Pair k 1\n"; for (i = 1; i <= n; i++) printf "        p%d =\n          | k %% %d == 0 => p%d\n          | otherwise => q\n", i, i + 1, i - 1; printf "        (left p%d) + (right p%d)\n\n", n, n }'; printf "$ends"'(run (list len (cli args)))\n'; }
+folded() { awk -v n="$1" 'BEGIN { printf "type Nest = End Int | In Nest Int\n\nfn :: under Nest => Nest\n      under (In x _) =  x\n      under (End a) =  End a\n\nfn :: run Int => Int\n      run k =\n        x0 = End k\n"; for (i = 1; i <= n; i++) printf "        x%d = In x%d (k + %d)\n", i, i - 1, i; printf "        y0 = x%d\n", n; for (i = 1; i <= n; i++) printf "        y%d = under y%d\n", i, i - 1; printf "        y%d ->\n          | End a => a\n          | In _ b => b\n\n", n }'; printf "$ends"'(run (list len (cli args)))\n'; }
+composed() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n        f0 = (x => x + k)\n"; for (i = 1; i <= n; i++) printf "        f%d = (x => (f%d x) * %d)\n", i, i - 1, i + 1; printf "        f%d k\n\n", n }'; printf "$ends"'(run (list len (cli args)))\n'; }
+sorted_out() { awk -v n="$1" 'BEGIN { printf "type Many = C0 Int"; for (i = 1; i < n; i++) printf " | C%d Int", i; printf "\n\nfn :: run Int => Int\n      run k =\n        t =\n"; for (i = 1; i < n; i++) printf "          | k == %d => C%d (k * %d)\n", i, i, i + 1; printf "          | otherwise => C0 k\n        t ->\n"; for (i = 0; i < n; i++) printf "          | C%d a => a + %d\n", i, i; printf "\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
+known_after() { awk -v n="$1" 'BEGIN { printf "fn :: shown (Maybe Int) => Maybe Int\n      shown (Some x) =  Some (x + 1)\n      shown Nothing =  Nothing\n\nfn :: run (Maybe Int) Int => Int\n      run m k =\n"; for (i = 0; i < n; i++) { p = 8 + 4 * i; printf "%" p "sv%d = shown m\n%" p "sv%d ->\n%" (p + 2) "s| Some a%d =>\n", "", i, "", i, "", i }; printf "%" (8 + 4 * n) "sk", ""; for (i = 0; i < n; i++) printf " + a%d", i; printf "\n"; for (i = n - 1; i >= 0; i--) printf "%" (10 + 4 * i) "s| Nothing => %d\n", "", i; printf "\n" }'; printf "$ends"'(run (Some 1) (list len (cli args)))\n'; }
+# One choice gives n values built in view or n that nobody knows built, and each is looked into after it: the jump asks one choice for each, one after another (E1219).
+unknowns() { awk -v n="$1" 'BEGIN { printf "fn :: run"; for (i = 0; i < n; i++) printf " (Maybe Int)"; printf " Int => Int\n      run"; for (i = 0; i < n; i++) printf " a%d", i; printf " k =\n        b0"; for (i = 1; i < n; i++) printf ", b%d", i; printf " =\n          | k %% 2 == 0 => (Some k"; for (i = 1; i < n; i++) printf ", Some (k + %d)", i; printf ")\n          | otherwise => (a0"; for (i = 1; i < n; i++) printf ", a%d", i; printf ")\n"; for (i = 0; i < n; i++) printf "        c%d = b%d ->\n          | Some x => x + %d\n          | Nothing => %d\n", i, i, i, i + 3; printf "        c0"; for (i = 1; i < n; i++) printf " + c%d", i; printf "\n\nfn :: given Int => Maybe Int\n      given k =\n        | k > 3 => Some k\n        | otherwise => Nothing\n\nfn :: main => ()\n      main =\n        n = list len (cli args)\n        echo (run"; for (i = 0; i < n; i++) printf " (given %d)", i; printf " n)\n" }'; }
 choices() { awk -v n="$1" 'BEGIN { printf "fn :: run (Maybe Int) Int => Int\n      run m k =\n"; for (i = 1; i <= n; i++) printf "        a%d = m ->\n          | Some x => x + %s\n          | Nothing => %d\n", i, (i > 1 ? "a" (i - 1) : "k"), i; printf "        a%d\n\n", n }'; printf "$ends"'(run (Some 1) (list len (cli args)))\n'; }
+# n choices, each with a condition that computes a `||` line of its own on some of its ways, and all the lines read at the end: the code after each choice is written
+# once, whatever ways lead to it, and copied for them only as far as it fits (06, *A join is written once*; 16 R27).
+lines_held() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n"; for (i = 0; i < n; i++) printf "        a%d = k %% %d ->\n          | 0 => 1\n          | 1 and b%d > 3 => 2\n          | otherwise => 3\n", i, i + 2, i; printf "        a0 + b0"; for (i = 1; i < n; i++) printf " + a%d + b%d", i, i; printf "\n\n"; for (i = 0; i < n; i++) printf "        || k * %d -> b%d\n", i + 3, i; printf "\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# n statements that each read a `||` line of their own, and one in four a line that reads the one before it: the places of the lines, what the
+# code does to what they touch, and the joins after them are found in walks of the function, never one for each line (05, the place of each `||` line).
+lines_placed() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n        s0 = k\n"; for (i = 1; i <= n; i++) printf "        s%d = s%d * 3 + b%d%s\n", i, i - 1, i, (i % 4 ? "" : " + d" i); printf "        s%d\n\n        || k + 1 -> d0\n", n; for (i = 1; i <= n; i++) { printf "        || k * %d -> b%d\n", i + 2, i; if (i % 4 == 0) printf "        || d%d + 1 -> d%d\n", i - 4, i }; printf "\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# n choices one inside another, each on a line of its own, and every line read again after them.
+lines_nested() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n        r = "; for (i = 0; i < n; i++) printf "(b%d > %d and (", i, i; printf "(k > 1)"; for (i = 0; i < n; i++) printf " != False))"; printf "\n        | r => b0"; for (i = 1; i < n; i++) printf " + b%d", i; printf "\n        | otherwise => b0\n\n"; for (i = 0; i < n; i++) printf "        || k * %d -> b%d\n", i + 3, i; printf "\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# n choices one inside another, each of which changes a name of its own, and every name read again after them.
+muts_nested() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n"; for (i = 0; i < n; i++) printf "        mut b%d = %d\n", i, i; printf "        r =\n"; for (i = 0; i < n; i++) printf "%" (10 + 2 * i) "s| k > %d =>\n%" (12 + 2 * i) "sb%d = k * %d\n", "", i, "", i, i + 3; printf "%" (12 + 2 * (n - 1)) "s1\n", ""; for (i = n - 1; i >= 0; i--) printf "%" (10 + 2 * i) "s| otherwise => %d\n", "", i; printf "        r + b0"; for (i = 1; i < n; i++) printf " + b%d", i; printf "\n\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# n texts made above n choices one inside another, read in the innermost and nowhere after: each way out lets all of them go (FINDINGS E1265).
+held_nested() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n"; for (i = 0; i < n; i++) printf "        a%d = \"n{k + %d}\"\n", i, i; for (i = 0; i < n; i++) printf "%" (8 + 2 * i) "s| k > %d =>\n", "", i; printf "%" (8 + 2 * n) "s(str len a0)", ""; for (i = 1; i < n; i++) printf " + (str len a%d)", i; printf "\n"; for (i = n - 1; i >= 0; i--) printf "%" (8 + 2 * i) "s| otherwise => %d\n", "", i; printf "\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# n choices one inside another, the innermost of which reads n lines, all read again after them.
+lines_deep() { awk -v n="$1" 'BEGIN { all = "b0"; for (i = 1; i < n; i++) all = all " + b" i; printf "fn :: run Int => Int\n      run k =\n        r =\n"; for (i = 0; i < n; i++) printf "%" (10 + 2 * i) "s| k > %d =>\n", "", i; printf "%" (10 + 2 * n) "s%s\n", "", all; for (i = n - 1; i >= 0; i--) printf "%" (10 + 2 * i) "s| otherwise => %d\n", "", i; printf "        r + %s\n\n", all; for (i = 0; i < n; i++) printf "        || k * %d -> b%d\n", i + 3, i; printf "\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# n choices that each compute a line on one way, and a chain of n lines, the first of which reads all those and none of which is read.
+lines_behind() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n"; for (i = 0; i < n; i++) printf "        a%d = k %% %d ->\n          | 0 => 1\n          | 1 and b%d > 3 => 2\n          | otherwise => 3\n", i, i + 2, i; printf "        a0"; for (i = 1; i < n; i++) printf " + a%d", i; printf "\n\n"; for (i = 0; i < n; i++) printf "        || k * %d -> b%d\n", i + 3, i; printf "        || b0"; for (i = 1; i < n; i++) printf " + b%d", i; printf " -> c0\n"; for (i = 1; i < n; i++) printf "        || c%d + 1 -> c%d\n", i - 1, i; printf "\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
 changes() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n        mut t = k\n"; for (i = 1; i <= n; i++) printf "        t = t * 3 + %d\n", i; printf "        t\n\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
 generics() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "type T%d = N%d Int\n\nfn :: put%d Int => [T%d]\n      put%d k =  doubled (N%d k)\n\n", i, i, i, i, i, i; printf "fn :: doubled A => [A]\n      doubled x =  [x, x]\n\nfn :: run Int => Int\n      run k =  0"; for (i = 0; i < n; i++) printf " + (list len (put%d k))", i; printf "\n\n" }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# n functions written for any type, each asking the next, the last of which calls a name declared for two types: two copies of each, and what stands
+# above a copy is n long at the end of the row.
+copied_row() { awk -v n="$1" 'BEGIN { printf "fn :: after Int => Int\n      after k =  k + 1\n\nfn :: after String => String\n      after s =  s + \".\"\n\nfn :: row0 T => T\n      row0 x =  after x\n\n"; for (i = 1; i < n; i++) printf "fn :: row%d T => T\n      row%d x =  row%d x\n\n", i, i, i - 1 }'; printf "$ends"'(str join [int to str (row%d 1), row%d "a"] " ")\n' "$(($1 - 1))" "$(($1 - 1))"; }
 # n functions, each written with a guard: many short lines that begin with one.
 guarded() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: way%d Int => Int\n      way%d k =\n        | k > 3 => k\n        | otherwise => 7\n\n", i, i }'; printf "$ends"'(way1 7)\n'; }
 comments() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "-- line %d says what the next one says\n", i; printf "\n" }'; printf "$ends"'1\n'; }
@@ -138,6 +177,11 @@ tuples() { awk -v n="$1" 'BEGIN { printf "fn :: main => ()\n      main =  echo (
 # One cycle of n functions that comes apart one at a time: each names the next only until what the one before gives
 # is known.
 peels() { awk -v n="$1" 'BEGIN { printf "fn :: peel0 Int => Int\n      peel0 _ =  0\n\n"; for (i = 1; i <= n; i++) printf "fn :: peel%d Int => Int\n      peel%d k =\n        | (peel%d k) > 0 => peel%d (k - 1)\n        | otherwise => 0\n\n", i, i, i - 1, i + 1; printf "fn :: peel%d Int => Int\n      peel%d k =  (peel%d k) + k\n\nfn :: run Int => Int\n      run k =  peel%d k\n\n", n + 1, n + 1, n, n + 1 }'; printf "$ends"'(run (list len (cli args)))\n'; }
+# A ring of n functions round which two facts go (FR-COMP-047 point 11): the one that writes the element of a tensor each of them is given, and gives
+# back the list they are all given, stands last in the order they are written, or first. Only the functions that read what grew are asked again.
+ringed() { ring_of "$1" up; }
+ringed_back() { ring_of "$1" down; }
+ring_of() { awk -v n="$1" -v way="$2" 'BEGIN { for (i = 0; i < n; i++) { to = (way == "up") ? (i + 1) % n : (i + n - 1) % n; last = (way == "up") ? n - 1 : 0; printf "fn :: ring%d Tensor[Int * 4] [Int] Int => [Int]\n      ring%d t xs k =\n", i, i; if (i == last) printf "        | k > 100000 => xs\n        | otherwise =>\n          t_(0) = k\n          ring%d t xs (k - 1)\n\n", to; else printf "        | k <= 0 => []\n        | otherwise => ring%d t xs (k - 1)\n\n", to } printf "fn :: main => ()\n      main =  echo (list len (ring1 (Tensor[Int * 4]) [1, 2] (list len (cli args))))\n" }'; }
 # One constructor of n parts taken apart by a pattern, changed and made again, and taken apart again.
 parts() { awk -v n="$1" 'BEGIN { l = ""; m = ""; t = ""; for (i = 0; i < n; i++) { l = l " p" i; m = m " (p" i " + 1)"; t = t (i ? " + p" : "p") i } printf "type Wide = Wide"; for (i = 0; i < n; i++) printf " Int"; printf "\n\nfn :: moved Wide => Wide\n      moved (Wide%s) =  Wide%s\n\nfn :: summed Wide => Int\n      summed (Wide%s) =  %s\n\nfn :: made Int => Wide\n      made k =  Wide", l, m, l, t; for (i = 0; i < n; i++) printf " k"; printf "\n\n" }'; printf "$ends"'(summed (moved (made (list len (cli args)))))\n'; }
 # A function of n parameters that calls itself with each of them changed, or given in the place of another.
@@ -179,18 +223,39 @@ sums() { awk -v n="$1" 'BEGIN { printf "fn :: run Int => Int\n      run k =\n"; 
 # number of them stand before it.
 remade() { awk -v n="$1" 'BEGIN { printf "type Bag = bg_n: Int, bg_s: String\n\nfn :: run Bag Int => Int\n      run r0 k =\n"; for (i = 1; i <= n; i++) printf "        r%d = r%d with bg_n = (bg_n r%d) + k\n", i, i - 1, i - 1; printf "        bg_n r%d\n\n", n }'; printf "$ends"'(run (Bag 1 "a") (list len (cli args)))\n'; }
 
+# n variables that each hold the tensor the next one holds, the last one set last, read by a `||` line of a block after them that sets none: what the last is given
+# reaches them against the order they are written in.
+variables() { awk -v n="$1" 'BEGIN { printf "fn :: run Tensor[Int * 8] Tensor[Int * 8] => Int\n      run t u =\n"; for (i = 0; i < n; i++) printf "        mut x%d = t\n", i; for (i = 0; i < n - 1; i++) printf "        x%d = x%d\n", i, i + 1; printf "        x%d = u\n        r =\n          a + b\n            || tensor sum x0 -> a\n            || tensor sum u -> b\n        r\n\n", n - 1 }'; printf "$ends"'(run (Tensor[Int * 8] with (list len (cli args))) (Tensor[Int * 8] with 2))\n'; }
+# A list given on through n steps, each with a function written there: the value the first step gives stands in what each of the others gives its function.
+stepped() { awk -v n="$1" 'BEGIN { printf "type Cell = mut held: Int\n\nfn :: run [Int] => [Int]\n      run xs =\n        xs"; for (i = 0; i < n; i++) printf "\n          -> map (x => x + %d)", i; printf "\n\n" }'; printf "$ends"'(list len (run [1, 2]))\n'; }
+# n modules that each see one of forty names; n names two modules declare, one of them the section that reads them; and n modules that each see n names two
+# others declare. The names of a program are held once, and a module holds which modules it sees (04, 3c).
+seen_by() { awk -v n="$1" 'BEGIN { printf "module :: store\n\n"; for (i = 0; i < 40; i++) printf "fn :: pick f%d Int => Int\n      pick f%d k =  k + %d\n\n", i, i, i; for (i = 0; i < n; i++) printf "module :: part%d\n\nimport store\n\nfn :: asked%d Int => Int\n      asked%d k =  pick f%d k\n\n", i, i, i, i % 40; printf "module :: main\n\nimport part0\n\n" }'; printf "$ends"'(asked0 (list len (cli args)))\n'; }
+hidden() { awk -v n="$1" 'BEGIN { printf "module :: store\n\n"; for (i = 0; i < n; i++) printf "fn :: pick f%d Int => Int\n      pick f%d k =  k\n\n", i, i; printf "module :: main\n\nimport store\n\n"; for (i = 0; i < n; i++) printf "fn :: pick f%d Int => Int\n      pick f%d k =  k + 1\n\n", i, i }'; printf "$ends"'(pick f0 (list len (cli args)))\n'; }
+seen_apart() { awk -v n="$1" 'BEGIN { for (m = 0; m < 2; m++) { printf "module :: store%d\n\n", m; for (i = 0; i < n; i++) printf "fn :: pick f%d Int => Int\n      pick f%d k =  k + %d\n\n", i, i, m }; for (i = 0; i < n; i++) printf "module :: part%d\n\nimport store0\nimport store1\n\nfn :: asked%d Int => Int\n      asked%d k =  k + %d\n\n", i, i, i, i; printf "module :: main\n\nimport part0\n\n" }'; printf "$ends"'(asked0 (list len (cli args)))\n'; }
 # Types of one module, each with an alias in another: an alias names its type and the constructor of the type's name.
 aliases() { awk -v n="$1" 'BEGIN { printf "module :: boxes\n\n"; for (i = 0; i < n; i++) printf "type T%d = f%d: Int\n", i, i; printf "\nmodule :: main\n\nimport boxes\n\n"; for (i = 0; i < n; i++) printf "type U%d = boxes.T%d\n", i, i; printf "\n" }'; printf "$ends"'(boxes.f0 (U0 (list len (cli args))))\n'; }
 # n lines of one function, or n functions of one line, each a call whose operand is of no type it takes: what was said is asked for before more is said.
 unfit() { printf 'fn :: run Int => Int\n      run k =\n'; awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "        a%d = str len (k + %d)\n", i, i }'; printf '        a0\n\n'"$ends"'(run (list len (cli args)))\n'; }
 unfit_each() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: pick f%d Int => Int\n      pick f%d k =  str len (k + %d)\n\n", i, i, i }'; printf "$ends"'(pick f0 (list len (cli args)))\n'; }
+# A function that calls itself and goes on after the call, with n values alive across it and n calls of a small function: the room of its level is found once, and each call
+# is judged by itself (16 R23).
+rooms() { awk -v n="$1" 'BEGIN { printf "fn :: small Int => Int\n      small x =  (x * 3) + 1\n\nfn :: deep Int => Int\n      deep 0 =  0\n      deep k =\n"; for (i = 0; i < n; i++) printf "        a%d = small (k + %d)\n", i, i; printf "        s0 = deep (k - 1)\n"; for (i = 0; i < n; i++) printf "        s%d = s%d + a%d\n", i + 1, i, i; printf "        s%d\n\n", n }'; printf "$ends"'(deep (list len (cli args)))\n'; }
 strayed() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: pick f%d Int => Int\n      pick f%d k =  pick gone k\n\n", i, i }'; printf "$ends"'(pick f0 (list len (cli args)))\n'; }
 apart() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "module :: part%d\n\nfn :: pick f%d Int => Int\n      pick f%d k =  k\n\n", i, i, i; printf "module :: main\n\nimport part0\nimport part1\n\n"; for (i = 0; i < n; i++) printf "fn :: asked%d Int => Int\n      asked%d k =  pick gone k\n\n", i, i }'; printf "$ends"'(asked0 (list len (cli args)))\n'; }
 both() { awk -v n="$1" 'BEGIN { for (m = 0; m < 2; m++) { printf "module :: part%d\n\n", m; for (i = 0; i < n; i++) printf "fn :: pick f%d Int => Int\n      pick f%d k =  k\n\n", i, i }; printf "module :: main\n\nimport part0\nimport part1\n\n"; for (i = 0; i < n; i++) printf "fn :: asked%d Int => Int\n      asked%d k =  pick gone k\n\n", i, i }'; printf "$ends"'(asked0 (list len (cli args)))\n'; }
 missing() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "fn :: f%d Int => Int\n      f%d k =  gone thing k\n\n", i, i }'; printf "$ends"'(f0 (list len (cli args)))\n'; }
 
+# n functions in a cycle, each given a value of five constructors by the one before, after some work every way needs: the copies of each are past twice its size, so each has its parameter left
+# whole, and the cycle is asked again (16 R6).
+left_whole() { awk -v n="$1" 'BEGIN { printf "type Held = Wa Int | Wb Int | Wc Int | Wd Int | We Int\n\n"; for (i = 0; i < n; i++) { j = (i + 1) % n; printf "fn :: step%d Held Int => Int\n      step%d h k =\n        a0 = k * %d + 7\n", i, i, i + 3; for (s = 1; s < 14; s++) printf "        a%d = (a%d xor k) * %d + %d\n", s, s - 1, s + 2, s; printf "        h ->\n          | Wa x => step%d (Wb (x + a13)) (k - 1)\n          | Wb x => step%d (Wc (x + a13)) (k - 1)\n          | Wc x => step%d (Wd (x + a13)) (k - 1)\n          | Wd x => step%d (We (x + a13)) (k - 1)\n          | We x and k > 0 => step%d (Wa (x + a13)) (k - 1)\n          | We x => x + a13\n\n", j, j, j, j, j }; }'; printf "$ends"'(step0 (Wa (list len (cli args))) 9)\n'; }
+
+# n functions in a cycle, each of which is past twice its size only because of what the one before asks once its parameter is left whole: the tuple the last makes is known all along the row, and a
+# function that takes its first value whole hands the tuple on in each of its ways. So one parameter leaves each time the cycle is asked, and what is asked again is who calls that function (16 R6).
+left_along() { awk -v n="$1" 'BEGIN { printf "type Way = Wa Int | Wb Int | Wc Int\n\n"; for (i = 0; i < n; i++) { j = (i + 1) % n; last = (i == n - 1); printf "fn :: step%d Way (Int, Int) Int => Int\n      step%d h t k =\n        a, b = t\n        c = (k xor a) + b\n        h ->\n", i, i; for (w = 0; w < 2; w++) { v = w ? "b" : "a"; o = w ? "Wa" : "Wb"; printf "          | W%s x =>\n            %s0 = (x xor c) * %d\n", v, v, i + 3; for (s = 1; s < 12; s++) printf "            %s%d = (%s%d xor k) + %s%d * %d\n", v, s, v, s - 1, v, s - 1, s + 2; if (w == 1) printf "            | k == 0 => b11\n            | otherwise => step%d (%s b11) t (k - 1)\n", j, o; else if (last) printf "            | k > 90 => step%d (%s a11) (k, c) (k - 1)\n            | k > 80 => step%d (Wc a11) t (k - 1)\n            | otherwise => step%d (Wa a11) t (k - 1)\n", j, o, j, j; else printf "            step%d (%s a11) t (k - 1)\n", j, o } if (i == 0) { printf "          | Wc x =>\n            d0 = (x xor c) * 5\n"; for (s = 1; s < 12; s++) printf "            d%d = (d%d xor k) + d%d * %d\n", s, s - 1, s - 1, s + 2; printf "            d11\n\n" } else printf "          | Wc x => x + c\n\n" } }'; printf "$ends"'(step0 (Wa (list len (cli args))) (2, 3) 9)\n'; }
+
 # shape N of each at the size its runs start from.
-sizes="offsets:50 chosen:50 remade:300 shared:250 spelled:200 axes:25 sums:200 clauses:1000 constructors:200 unions:200 levels:50 declarations:200 fields:100 parameters:50 parts:50 turns:100 holders:50 eithers:50 loops:100 tensors:100 reads:200 values:250 functions:100 texts:500 reals:500 guards:250 ways:250 nested:15 joined:500 applied:500 constants:1000 words:500 choices:100 changes:500 generics:100 twins:500 types:250 applications:250 givers:256 wrapped:32 handers:32 circles:32 handed:64 cycles:64 leads:64 hub:250 peels:250 takers:200 givers_on:100 overs:200 offers:25 tuples:1000 guarded:1000 aliases:500 comments:4000"
+sizes="offsets:50 chosen:50 remade:300 shared:250 spelled:200 axes:25 sums:200 clauses:1000 constructors:200 unions:200 levels:50 declarations:200 fields:100 parameters:50 parts:50 turns:100 holders:50 eithers:50 loops:100 tensors:100 reads:200 values:250 functions:100 texts:500 reals:500 guards:250 ways:250 closings:50 nested:15 joined:500 applied:500 constants:1000 words:500 choices:100 ringed:100 ringed_back:100 handings:50 maybes:50 given_on:50 folded:100 composed:100 sorted_out:100 known_after:10 unknowns:25 lines_held:25 lines_placed:100 lines_nested:50 muts_nested:50 held_nested:50 changes:500 rooms:100 left_whole:20 left_along:20 generics:100 copied_row:100 twins:500 types:250 applications:250 givers:256 wrapped:32 handers:32 circles:32 handed:64 cycles:64 leads:64 hub:250 peels:250 takers:200 givers_on:100 overs:200 offers:25 tuples:1000 guarded:1000 variables:200 stepped:100 seen_by:400 hidden:400 seen_apart:200 aliases:500 comments:4000 chained:250 clocked:250 waiting:250"
 
 each() { exec $under "$ridgunc" dump --stage "$stage" "$tmp/s$1.ridgun"; }
 
@@ -253,6 +318,16 @@ for pair in $sizes; do
   else echo "FAIL  growth: $shape$said"; failed=1; fi
 done
 
+# Two shapes that are measured and not judged: what they cost is over the rule, said so in 05 (the place of each `||` line, its cost), and their
+# counts are kept in FINDINGS (E1227). A shape that is refused, or gives no measure, fails.
+for pair in lines_deep:25 lines_behind:25; do
+  shape=${pair%:*}; n=${pair#*:}; doubted=""
+  [ $# -eq 0 ] || case " $* " in *" $shape "*) ;; *) continue ;; esac
+  judged "$shape" "$n"
+  if [ -n "$lost" ]; then echo "FAIL  growth: $shape, from $n:${over#;}"; failed=1
+  else echo "seen  growth: $shape, from $n:${over:- no stage over the rule} (as the program:$asked; under the floor:$quiet)"; fi
+done
+
 # A program refused: every use of the name, and every operand of no type its call takes, is said, and the status is 1.
 checked() { exec $under "$ridgunc" check "$tmp/m$1.ridgun"; }
 refused_cost() { "$shape" "$1" > "$tmp/m$1.ridgun"; run_status=1; instructions checked "$1"; }
@@ -268,12 +343,29 @@ for shape in missing strayed apart both unfit unfit_each; do
   rm -f "$tmp"/m*.ridgun
 done
 
+# What strict mode asks beside, of a list written with n tuples: which parts of a node are written inside it is asked once for the node (FINDINGS E1181).
+strictly() { tuples "$1" > "$tmp/t$1.ridgun"; exec $under "$ridgunc" check --strict "$tmp/t$1.ridgun"; }
+if [ $# -eq 0 ] || case " $* " in *" strictly "*) true ;; *) false ;; esac; then
+  if grows "instructions strictly" 4000 "$floor"; then echo "ok    growth: strict mode, a list written with n tuples: $grown"
+  else echo "FAIL  growth: strict mode, a list written with n tuples: $grown"; failed=1; fi
+  rm -f "$tmp"/t*.ridgun
+fi
+
 # The rows of functions: with four times the copies, the run up to stage 8 costs less than five times the
 # instructions and less than five times the peak of memory (FR-COMP-047 AC-8).
 stage=8
 row_of() { $shape "$1" > "$tmp/s$1.ridgun"; each "$1"; }
 rounds_of() { $shape "$1" > "$tmp/s$1.ridgun"; "$ridgunc" steps "$tmp/s$1.ridgun" 2>/dev/null | sed -n 's/^copies made: .*; \([0-9]*\) rounds, .*/\1/p'; }
 copies_of() { $shape "$1" > "$tmp/s$1.ridgun"; "$ridgunc" steps "$tmp/s$1.ridgun" 2>/dev/null | sed -n 's/^copies made: \([0-9]*\) for a function given, .*/\1/p'; }
+# What stage 8 costs of the shape at n and at 4n, of the things named.
+fourfold() {
+  for cost in instructions peak_kb; do
+    few=$($cost row_of "$n"); many=$($cost row_of $((4 * n)))
+    if [ "${few:-0}" -gt 0 ] && [ "${many:-0}" -gt 0 ] && [ "$many" -lt $((5 * few)) ]; then echo "ok    growth: $shape, 4 times the $1: $cost $few, then $many, under 5 times"
+    else echo "FAIL  growth: $shape, 4 times the $1: $cost ${few:-none}, then ${many:-none}, not under 5 times"; failed=1; fi
+  done
+  rm -f "$tmp"/s*.ridgun
+}
 for pair in givers:256 wrapped:64 handers:64 circles:64 handed:256 cycles:256 leads:128 hub:250 peels:250 offers:25; do
   shape=${pair%:*}; n=${pair#*:}
   [ $# -eq 0 ] || case " $* " in *" $shape "*) ;; *) continue ;; esac
@@ -285,12 +377,33 @@ for pair in givers:256 wrapped:64 handers:64 circles:64 handed:256 cycles:256 le
   few=$(copies_of "$n"); many=$(copies_of $((4 * n)))
   if [ -n "$few" ] && [ -n "$many" ] && [ "$many" -le $((5 * few)) ]; then echo "ok    growth: $shape, 4 times the row: $few copies for a function given, then $many"
   else echo "FAIL  growth: $shape, 4 times the row: ${few:-no} copies for a function given, then ${many:-none}, over 5 times"; failed=1; fi
-  for cost in instructions peak_kb; do
-    few=$($cost row_of "$n"); many=$($cost row_of $((4 * n)))
-    if [ "${few:-0}" -gt 0 ] && [ "${many:-0}" -gt 0 ] && [ "$many" -lt $((5 * few)) ]; then echo "ok    growth: $shape, 4 times the copies: $cost $few, then $many, under 5 times"
-    else echo "FAIL  growth: $shape, 4 times the copies: $cost ${few:-none}, then ${many:-none}, not under 5 times"; failed=1; fi
-  done
-  rm -f "$tmp"/s*.ridgun
+  fourfold copies
+done
+# 16 functions in a row, whose copies double with each (`givers` of 65536), built with the memory of a small machine: it is built, with copies up to
+# that memory and calls from there on; `steps` names what was left, and the program gives what it says (16 R7, FINDINGS E1231).
+if [ $# -eq 0 ] || case " $* " in *" crowded "*) true ;; *) false ;; esac; then
+  givers 65536 > "$tmp/r.ridgun"
+  small() { ( ulimit -v 1000000; timeout 60 "$ridgunc" "$@" 2>&1 ); }
+  given() { awk -v k="$1" 'BEGIN { v = k; for (i = 0; i < 16; i++) { if (k % 2 == 0) v += i + 1; else v *= i + 2; k = int(k / 2) } print v }'; }
+  said=$(small build "$tmp/r.ridgun" -o "$tmp/r" --quiet); rc=$?
+  if [ $rc -ne 0 ]; then echo "FAIL  growth: crowded, 16 functions whose copies double: status $rc, $said"; failed=1
+  else
+    wrong=""
+    # The first of the arguments of a program is its own name, so with k words after it the row is given k + 1.
+    for k in 0 1 5 10; do got=$(timeout 10 "$tmp/r" $(seq "$k") 2>&1); must=$(given "$((k + 1))"); [ "$got" = "$must" ] || wrong="$wrong; of $k it prints '$got', not $must"; done
+    if [ -z "$wrong" ]; then echo "ok    growth: crowded, 16 functions whose copies double are built and give what they say"
+    else echo "FAIL  growth: crowded, 16 functions whose copies double$wrong"; failed=1; fi
+  fi
+  small steps "$tmp/r.ridgun" > "$tmp/r.steps"; made=$(sed -n 's/^copies made: \([0-9]*\) for a function given.*/\1/p' "$tmp/r.steps"); left=$(grep -c '^not copied: .* for .*: the copies reached the [0-9]* MB' "$tmp/r.steps")
+  if [ "${made:-0}" -gt 0 ] && [ "${left:-0}" -gt 0 ]; then echo "ok    growth: crowded, $made copies made and $left left, each named"
+  else echo "FAIL  growth: crowded, ${made:-no} copies made and ${left:-none} left: $(tail -n 3 "$tmp/r.steps")"; failed=1; fi
+  rm -f "$tmp"/r*
+fi
+# And the lines of `||`, 500 and 2 000 in one function, which every stage up to 8 reads (FINDINGS E1168).
+for pair in chained:500 clocked:500 waiting:500; do
+  shape=${pair%:*}; n=${pair#*:}
+  [ $# -eq 0 ] || case " $* " in *" $shape "*) ;; *) continue ;; esac
+  fourfold lines
 done
 
 # `ridgunc operations` of n functions that each call the next one (FINDINGS E810): each is named once, each call read once.
@@ -502,4 +615,5 @@ if [ $# -eq 0 ] || case " $* " in *" rows "*) true ;; *) false ;; esac; then
 fi
 
 [ "$failed" -eq 0 ] && echo "ok    every stage grows as the program in each of its shapes, and each list in place"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

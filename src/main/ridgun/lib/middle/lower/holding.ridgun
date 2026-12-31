@@ -13,6 +13,8 @@ import common.map
 import common.compose
 import common.builtins
 import common.repr
+import common.target
+import common.extremes
 import front.meaning.types
 import front.meaning.declare
 import front.meaning.signing
@@ -146,12 +148,10 @@ fn :: local held WordsHeld TFn MPlace => MType
       local held _ _ EndValue =  AnyValue
       local held ws f (MadeOf w q) =  w ->
         | BlockOf => BlockWord
-        | Unpacked => local held ws f q
-        | Reread => local held ws f q
+        | Unpacked or Reread => local held ws f q
         | LanesIn => group held ws (taken type f q)
         | LoopsOf => Counted
-        | GivenAs => AnyValue
-        | EarlyRead => AnyValue
+        | GivenAs or EarlyRead => AnyValue
         | ItemsIn => ItemsOf
         | ItemCount => WordInt
         | HolderAsk => WordBool
@@ -160,24 +160,23 @@ fn :: local held WordsHeld TFn MPlace => MType
         | RowLanes => AnyValue
         | LineCode => Counted
         | LineGave => AnyValue
-        | LineList => list held ws
-        | LineResults => Counted
-        | LineTuple => Counted
+        | LineRoom => PlainWord
+        | LineParts => Counted
+        | LineMark or LineAsked => WordInt
+        | LineMine => WordBool
+        | LineDone or LineBack or CellOf => AnyValue
       local held _ _ (MadeAt w _ k) =  w ->
-        | ShapeOf => WordInt
-        | CountOf => WordInt
+        | ShapeOf or CountOf => WordInt
         | RegionPart and k > 0 => WordInt
         | RowTaken => WordInt
-        | LanesOf or Handed or BackLanes or BackJoined or BackPart or RegionPart or TakenBy or SlotOf or TakenAt or AxisCount => AnyValue
-        | AxisWithin => AnyValue
+        | LanesOf or Handed or BackLanes or BackJoined or BackPart or RegionPart or TakenBy or SlotOf or TakenAt or AxisCount or AxisWithin => AnyValue
       local held _ _ (UpdatedAt _) =  AnyValue
       local held _ _ (WayPlace _ _) =  AnyValue
       local held _ _ Returned =  AnyValue
       local held _ _ (Crossed k _ _) =  kind held k
       local held _ _ (HeldIn _ _ _) =  AnyValue
 
--- The lanes a group is held as, a tensor of one axis of 1 to `group most` whole numbers (FR-COMP-034
--- point 10); any other type, a value on the heap.
+-- The lanes a group is held as, a tensor of one axis of at most `group most` whole numbers; any other type, a value on the heap.
 fn :: group held WordsHeld Type => MType
       group held ws t =  (t, written sizes t) ->
         | (TTensor _ el _, Some (n:[])) and n >= 1 and n <= group most => (element held ws el) ->

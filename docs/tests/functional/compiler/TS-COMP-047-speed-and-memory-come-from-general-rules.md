@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-047]
 status: automated
 automated_in:
+  - tests/cases/adts/two_values_of_two_types_a_choice_gives_together_are_each_asked_of_its_own.ridgun
   - tests/runtime/run-points.sh
   - tests/runtime/run-growth.sh
   - tests/runtime/run-lowering-size.sh
@@ -46,12 +47,14 @@ Each guarantee of FR-COMP-047 has a check that runs at sizes that double and bou
 | AC-6 | `run-lint.sh`; `run-design-form.sh` | No condition on the text of a name after the checker. |
 | AC-7 | `run-points.sh`, `wide` | Two functions of 12 parameters and 40 locals that call each other last, read a field and give the record to a small function: no block, no count, the same peak. |
 | AC-8 | `run-growth.sh`; `run-lowering-size.sh`; the step of the gate where the compiler builds itself | Each stage and the text handed to LLVM grow as the program; what LLVM takes is held to what it was. |
-| AC-9 | this table | Points 1 to 7, 9, 14 and 16: `run-points.sh`; point 15: `run-processors.sh`. |
+| AC-9 | this table | Points 1 to 7, 9, 14 and 16, and of point 17 the values some ways compute: `run-points.sh`; point 15: `run-processors.sh`. |
 | AC-10 | `perf/a_million_*`; `run-memory-of-texts.sh` | Each inside its bound of bytes. |
 | AC-11 | `run-repeated-steps.sh`; `run-points.sh`, `step_*`; `perf/a_step_written_another_way_costs_the_same` | Each way of writing a step is one loop, or `ridgunc steps` says why not; the ways are within three tenths of each other; an expression over 40 tensors of two types and a step of 300 statements too. |
 | AC-12 | `run-processors.sh`; `run-ranges.sh` | The bars of the requirement on 1, 2, 4 and 8 processors. Under a load from outside a guard alone, which is no bar of the requirement. |
 | AC-13 | `run-points.sh`, `elements_seen`, `tables_seen`, `lines_seen`; `tensors/a_write_of_every_element_of_a_matrix_is_seen_by_every_holder` | An element, a row, a column and every element written in a function are seen by a second name, and no round makes a block. |
 | AC-14 | TS-COMP-079 | The items of a list at its last use. |
+| AC-15 | `perf/one_computation_written_as_calls_a_pipe_names_and_lines_costs_the_same`; `parallel/lines_that_need_each_other_and_lines_below_alternatives_start_no_thread` | One computation written five ways costs the same and starts no thread. |
+| AC-16 | `perf/values_below_the_alternatives_cost_what_they_cost_written_inside_them`; `run-points.sh`, `lines_after`; `src/test/ridgun/test named passes.ridgun` | Values below the alternatives cost what they cost written inside them. Values some ways compute and a later choice asks for are written once for each way in code that repeats, and no more than 5 in 100 over the ways written by hand; the rules of the copies are asked one by one. |
 
 ## The order of what a table is kept by (FINDINGS E1032)
 - `src/test/ridgun/test ordered.ridgun` → the order of places, labels, atoms, heads and literals: two of each kind that differ in one thing alone, for each thing the kind holds; they are one key exactly when they are equal, and all stand in one line (result, errors, neighbours, targets).

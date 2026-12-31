@@ -14,6 +14,20 @@ import middle.lower.mir
 -- A statement: its place, its type, its right side.
 type TurnLine = line_place: MPlace, line_type: MType, line_rhs: MRhs
 
+-- How a round goes on: the number that moves, the order in which it stands to the other while the round goes on, and that other.
+type GoesOn = gon_moves: MAtom, gon_order: OrderKind, gon_goal: MAtom
+
+-- What a statement says of how a round goes on whose way on is taken when its value is `on`: a comparison of a number that moves with one that
+-- does not, read with the one that moves first, whichever side it was written on and whichever truth goes on. The one reader of the end of a
+-- round (16 R16 to R18).
+fn :: goes on by TurnLine Bool (MAtom => Bool) => Maybe GoesOn
+      goes on by l on moves =  (line_rhs l) ->
+        | Prim (RowOp k _) (a:b:[]) => (row scalar k, moves a, moves b) ->
+          | (Some (SOrder o), True, False) => Some (GoesOn a (order held on o) b)
+          | (Some (SOrder o), False, True) => Some (GoesOn b (order swapped (order held on o)) a)
+          | otherwise => Nothing
+        | otherwise => Nothing
+
 -- The statements a body starts with, in order, and the rest.
 fn :: lines before MBody [TurnLine] => [TurnLine] MBody
       lines before b acc =  b ->
@@ -63,11 +77,7 @@ fn :: arm read MName MBody => Maybe ArmRead
               | True => Some (arm whole b)
               | False => whole
           | TailCall (MCall (Declared m) _ _) and m == me => Some (arm whole b)
-          | TailCall _ => whole
-          | Let _ _ _ _ => whole
-          | Jump _ _ => whole
-          | Ret _ => whole
-          | Stop _ => whole
+          | TailCall _ or Let _ _ _ _ or Jump _ _ or Ret _ or Stop _ => whole
 
 -- Whether a right side is a call of the round.
 fn :: calls itself MName MRhs => Bool
@@ -89,8 +99,7 @@ fn :: ways ahead [TurnLine] WaysOut (MBody => MBody) ArmRead => ArmRead
 fn :: way kept WaysOut => [WaysOut]
       way kept w =  w ->
         | StaysHere => []
-        | LeavesHere => [w]
-        | LeavesBy _ _ _ => [w]
+        | LeavesHere or LeavesBy _ _ _ => [w]
 
 -- The ways a body leaves by without going to join l: the body itself when nothing in it goes there; else, of a choice by a truth value, those
 -- of each arm. None when what it does with values chooses the way; and none when a statement on the way
@@ -106,11 +115,7 @@ fn :: ways leaving Label MBody => Maybe WaysOut
             | Some arms => choice leaving made t (arms map (xb => (first of pair xb, ways leaving l (second of pair xb))))
             | Nothing => kids leaving l end
           | Join _ _ _ _ => kids leaving l end
-          | Let _ _ _ _ => Some LeavesHere
-          | Jump _ _ => Some LeavesHere
-          | Ret _ => Some LeavesHere
-          | TailCall _ => Some LeavesHere
-          | Stop _ => Some LeavesHere
+          | Let _ _ _ _ or Jump _ _ or Ret _ or TailCall _ or Stop _ => Some LeavesHere
 
 -- A body whose way is no choice by a truth value: it leaves when nothing inside it goes to l.
 fn :: kids leaving Label MBody => Maybe WaysOut
@@ -161,14 +166,12 @@ fn :: way asked Places (Maybe [(MAtom, Bool)]) WaysOut => Maybe [(MAtom, Bool)]
 fn :: truth asked [(MAtom, Bool)] MAtom (Bool, WaysOut) => [(MAtom, Bool)]
       truth asked got t (on, w) =  w ->
         | StaysHere => got
-        | LeavesHere => [(t, on)] :: got
-        | LeavesBy _ _ _ => [(t, on)] :: got
+        | LeavesHere or LeavesBy _ _ _ => [(t, on)] :: got
 
 -- The statements of a tree of ways after those so far, the last first.
 fn :: way lines [TurnLine] WaysOut => [TurnLine]
       way lines acc w =  w ->
-        | StaysHere => acc
-        | LeavesHere => acc
+        | StaysHere or LeavesHere => acc
         | LeavesBy ls _ arms => arms fold (got xw => way lines got (second of pair xw)) (ls fold (got l => [l] :: got) acc)
 
 -- The values that are the same at every place, with that of a statement whose operands are.
@@ -193,8 +196,7 @@ fn :: tests held [TurnLine] Label MBody => MBody
 -- Whether a statement does nothing but work out a value, count the places of a region, or make a region or a function value.
 fn :: works out TurnLine => Bool
       works out l =  (line_rhs l) ->
-        | RegionMade _ _ _ _ _ => True
-        | Closure _ _ => True
+        | RegionMade _ _ _ _ _ or Closure _ _ => True
         | Prim (RowOp k _) _ and (row region k) == (Some RegionPlaces) => True
         | otherwise => one for places (line_rhs l)
 

@@ -1308,7 +1308,7 @@ done:
 ; gaps between the long-lived ones of a run: more memory touched, and the
 ; first round of the measure of item 15 took twice the time.)
 ; The rings of a slot are one zeroed block of the PAL, made at the first use
-; (a table in the image would add its 46 KiB to every program of the pure
+; (a table in the image would add its 23 KiB to every program of the pure
 ; x86-64 back end). For class c: 72 words at (c - 1) * 72: the place of the
 ; next block, the number of blocks, six words not used, 64 blocks.
 ; The table of a slot has six parts, one after another, each starting where the one before ends; the numbers are words:
@@ -1380,23 +1380,22 @@ ok:
   ret i64 %t
 }
 
-; Two sums of a slot decide whether it sweeps (`rg_small_next_run`): the bytes cut of its closed runs that no list gives, and
-; those of them that are free. A run is weighed in them when it closes, when it is swept, when it goes, when others freed blocks
+; Two sums of a slot decide whether it sweeps (`rg_small_next_run`): the bytes cut of its closed runs, and
+; those of them that are free and in no list. A run is weighed in them when it closes, when it is swept, when it goes, when others freed blocks
 ; of it, and each time its marked bytes come to `turn`, an eighth of the run further: so the sums are less than an eighth of
-; each run behind, and a block freed changes one word and looks at one other. Of a swept run only what was freed since weighs, for its
-; others are given from the lists. A run is in the list of those to sweep exactly when it weighs some marked blocks.
+; each run behind, and a block freed changes one word and looks at one other. A run that was swept has all its bytes in the first, as any other: they are what
+; sweeping it again reads. A run is in the list of those to sweep exactly when it weighs some marked blocks.
 define internal void @rg_run_weighed(i64 %s, i64 %r) {
 entry:
   %w10 = call ptr @rg_word(i64 %r, i64 10)
   %mode = load i64, ptr %w10, align 8
   %closed = icmp ult i64 %mode, 2
-  %whole = icmp eq i64 %mode, 0
   %w5 = call ptr @rg_word(i64 %r, i64 5)
   %cut = load i64, ptr %w5, align 8
   %w6 = call ptr @rg_word(i64 %r, i64 6)
   %marked = load i64, ptr %w6, align 8
   %m1 = select i1 %closed, i64 %marked, i64 0
-  %c1 = select i1 %whole, i64 %cut, i64 %m1
+  %c1 = select i1 %closed, i64 %cut, i64 0
   %w1 = call ptr @rg_word(i64 %r, i64 1)
   %m0 = load i64, ptr %w1, align 8
   store i64 %m1, ptr %w1, align 8
@@ -1799,7 +1798,7 @@ out:
 }
 
 ; Whether the list of class c has a block, the closed runs of the slot swept for one while more than a quarter of what was cut from them waits. A sweep
-; lists what a run has marked, so the run leaves those to sweep and the next is the first.
+; lists what a run has marked, so the run leaves those to sweep and the next is the first; the share is asked before each.
 define internal i1 @rg_runs_swept(i64 %s, i64 %c) {
 entry:
   %resp = call ptr @rg_rec_small_reserved(i64 %s)
@@ -1814,8 +1813,8 @@ decide:
   %marked = load i64, ptr %mp, align 8
   %four = shl i64 %marked, 2
   %inside = icmp sle i64 %four, %cut
-  br i1 %inside, label %no, label %sweep
-sweep:
+  br i1 %inside, label %no, label %first
+first:
   %rp = call ptr @rg_rec_runs_marked(i64 %s)
   %w = load i64, ptr %rp, align 8
   %none = icmp eq i64 %w, 0
@@ -1828,18 +1827,12 @@ one:
   %lp = call ptr @rg_rec_free(i64 %s, i64 %c)
   %got = load i64, ptr %lp, align 8
   %have = icmp ne i64 %got, 0
-  br i1 %have, label %yes, label %sweep
+  br i1 %have, label %yes, label %decide
 yes:
   ret i1 true
 no:
   ret i1 false
 }
-
-; The fast paths of alloc and free make no call, so they keep no register: the
-; paths that ask for memory are functions of their own, entered by a jump.
-; (With them inside, rg_alloc saved and restored seven registers at every
-; call: 70 instructions for a block, 96 blocks for a record of the measure of
-; item 15; the list of 100 records was 12% slower than before the runs.)
 
 ; ── What another thread frees ────────────────────────────────
 ; A small block. Four words are written by more than one thread, all in atomic steps but the third and the fourth, whose order comes from
@@ -2147,6 +2140,11 @@ give:
   ret i64 %u
 }
 
+; The fast paths of alloc and free make no call, so they keep no register: the
+; paths that ask for memory are functions of their own, entered by a jump.
+; (With them inside, rg_alloc saved and restored seven registers at every
+; call: 70 instructions for a block, 96 blocks for a record of the measure of
+; item 15; the list of 100 records was 12% slower than before the runs.)
 ; alloc (n): the address of n usable bytes, 8-aligned; not zeroed.
 define i64 @rg_alloc(i64 %n) {
 entry:

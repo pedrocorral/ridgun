@@ -29,6 +29,7 @@ import front.meaning.spelling
 import front.meaning.template
 import front.meaning.core
 import front.meaning.locals
+import front.meaning.reading
 import front.meaning.results
 import front.meaning.piecing
 
@@ -147,22 +148,79 @@ fn :: end of row Span => Span
 -- ── Classify ──────────────────────────────────────────────────
 
 -- Whether a part may be a word of a name: a bare word, with whether it is a local, a constructor's
--- word, and a mark the table of operators has not, by its spelling; every other part is a value.
--- Nothing is opened and the scope is not asked.
-fn :: classify Part Locals (KeyMap Int String) => Out Saying Item
-      classify (InS e) ls marks =  (word item e ls, name item e ls, closed item e ls, mark number e) ->
-        | (Some it, _, _, _) => plain it
-        | (_, Some it, _, _) => plain it
-        | (_, _, Some it, _) => plain it
-        | (_, _, _, Some k) => mark item k marks (sx_at e)
-        | otherwise => plain Value
-      classify (InPipe _) _ _ =  plain AfterPipe
-      classify (InN _) _ _ =  plain Value
+-- word, and a mark the table of operators has not, by its spelling; every other part is a value, a word the scope reads as
+-- the elements of a tensor among them.
+fn :: classify Part Env => Out Saying Item
+      classify p env =  (part item p env) ->
+        | Some it => plain it
+        | Nothing => says [ice "reader" (part span p) "a mark of a row is not in the table of marks"] Value
 
-fn :: mark item Int (KeyMap Int String) Span => Out Saying Item
-      mark item k marks at =  (key map find marks k) ->
-        | Some w => plain (Bare w False)
-        | Nothing => says [ice "reader" at "a mark of a row is not in the table of marks"] Value
+-- The item a part is; none for a mark the table of marks has not.
+fn :: part item Part Env => Maybe Item
+      part item (InS e) env =  (named item e env, name item e (env_locals env), closed item e env, mark number e) ->
+        | (Some it, _, _, _) => Some it
+        | (_, Some it, _, _) => Some it
+        | (_, _, Some it, _) => Some it
+        | (_, _, _, Some k) => mark item (key map find (env_marks env) k)
+        | otherwise => Some Value
+      part item (InPipe _) _ =  Some AfterPipe
+      part item (InN _) _ =  Some Value
+
+-- The parts of a run in the order they are read. The value of a pipe is the first operand of the name the run begins with after it, also of
+-- one whose first word is a local (`6 -> next start` is `next start 6`). Where no name begins there, a function value, a local, a lambda or
+-- options in parentheses, takes it: the value stands after it, as at a `_` written there (FR-COMP-001 §1, ADR-0043).
+fn :: pipe placed [Part] Env => [Part]
+      pipe placed ((InPipe v):((InS e):ps)) env =
+        | (function written e (env_locals env)) and not (name begun e ps env) => [InS e, InN v] :: ps
+        | otherwise => [InPipe v, InS e] :: ps
+      pipe placed ps _ =  ps
+
+-- Whether a name of the scope that takes the value of a pipe begins with part e, which the parts ps follow.
+fn :: name begun SExpr [Part] Env => Bool
+      name begun e ps env =
+        items = (([InS e] :: ps) map (p => maybe list (part item p env))) -> flat
+        list any (readings from (env_trie env) AfterPipe items) (r => (next r) > 1 and not (covered (fills r) 1))
+
+-- A function value written as such: a local, a lambda, options in parentheses.
+fn :: function written SExpr Locals => Bool
+      function written e ls =  (word item e ls, lambda written e, options in paren e) ->
+        | (Some (Bare _ True), _, _) or (_, True, _) or (_, _, True) => True
+        | otherwise => False
+
+fn :: lambda written SExpr => Bool
+      lambda written (SExpr _ (SLambda _ _)) =  True
+      lambda written _ =  False
+
+fn :: options in paren SExpr => Bool
+      options in paren (SExpr _ (SParen e)) =  (arms written (unwrapped e)) ->
+        | Some _ => True
+        | Nothing => False
+      options in paren _ =  False
+
+-- A word as the item it is, where it is a name.
+fn :: named item SExpr Env => Maybe Item
+      named item e env =
+        | spells elements e env => Nothing
+        | otherwise => word item e (env_locals env)
+
+-- Words in parentheses, one at least not a local: a name written whole, which no word outside
+-- joins (ADR-0031 rules 3 and 4: `(digits end) 5 3` with a local `end`, `(not) empty xs`).
+fn :: closed item SExpr Env => Maybe Item
+      closed item (SExpr _ (SParen e)) env =  (row items e) ->
+        | Some es => closed of es env [] False
+        | Nothing => closed of [e] env [] False
+      closed item _ _ =  Nothing
+
+fn :: closed of [SExpr] Env [String] Bool => Maybe Item
+      closed of [] _ ws True =  Some (Closed (list reverse ws))
+      closed of [] _ _ False =  Nothing
+      closed of (x:xs) env ws own =  (named item x env) ->
+        | Some (Bare w local) => closed of xs env ([w] :: ws) (own or (not local))
+        | Some _ or Nothing => Nothing
+
+fn :: mark item (Maybe String) => Maybe Item
+      mark item (Some w) =  Some (Bare w False)
+      mark item Nothing =  Nothing
 
 -- ── Best reading ──────────────────────────────────────────────
 
@@ -340,8 +398,6 @@ fn :: order names [String] => String
         names = some listed (texts once ns) (x => in quotes x) ", of "
         "; the words of {names} are all here: a name is read with its words in the order of its declaration and an operand at each `_`"
 
--- ── Options and `||` lines ────────────────────────────────────
-
 -- ── Clauses and patterns ──────────────────────────────────────
 
 -- The word `mut` binds: said when it names nothing; true when it names a local.
@@ -378,10 +434,9 @@ fn :: head from [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out Sa
       head from (Hole:ss) (e:es) marks t at acc =  hole taken ss (e:es) marks t at acc
       head from (Rest:ss) (e:es) marks t at acc =  hole taken ss (e:es) marks t at acc
       head from (Pack:ss) (e:es) marks t at acc =  hole taken ss (e:es) marks t at acc
-      head from ((Word w):ss) (e:es) marks t at acc =  (word of item (named whole e) marks) ->
+      head from ((Word w):ss) (e:es) marks t at acc =  (word of item e marks) ->
         | Some x and x == w => head from ss es marks t at acc
-        | Some _ => word missing t w (sx_at e) acc
-        | Nothing => word missing t w (sx_at e) acc
+        | Some _ or Nothing => word missing t w (sx_at e) acc
 
 -- A word alone in parentheses where the parameters of a clause stand, and no word of the template
 -- after them: its one pattern binds them all as one sequence (docs/lang/spec.md, seq binding
@@ -398,8 +453,7 @@ fn :: binds the sequence SExpr => Bool
 fn :: hole taken [Slot] [SExpr] (KeyMap Int String) String Span [SExpr] => Out Saying [SExpr]
       hole taken ss ((SExpr sp (SMark k)):es) marks t at acc =  (signed item k sp es marks) ->
         | Some (n:rest) => head from ss rest marks t at ([n] :: acc)
-        | Some _ => head from ss es marks t at ([SExpr sp (SMark k)] :: acc)
-        | Nothing => head from ss es marks t at ([SExpr sp (SMark k)] :: acc)
+        | Some _ or Nothing => head from ss es marks t at ([SExpr sp (SMark k)] :: acc)
       hole taken ss (e:es) marks t at acc =  head from ss es marks t at ([e] :: acc)
       hole taken ss [] marks t at acc =  head from ([Hole] :: ss) [] marks t at acc
 

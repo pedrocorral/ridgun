@@ -546,18 +546,6 @@ fn :: prp kept [A] [Bool] Int [A] => [A]
         | ks[i] => prp kept xs ks (i + 1) (acc :: [(xs[i])])
         | otherwise => prp kept xs ks (i + 1) acc
 
--- The `||` lines of one group: each line, a function of no parameter, a piece; their results in the
--- order of the lines (06: one call that takes the lines and gives their results).
-fn :: prp ran (=> A) => A
-      prp ran line =  line ()
-
-fn :: prp lines [(=> A)] => [A]
-      prp lines ls =
-        b = block made (list len ls)
-        pages ready b
-        pieces 0 (list len ls) (i => place written b i (prp ran (ls[i])))
-        block as list b
-
 -- ── Maps of tensors (16 R16) ──
 -- A map of a tensor is a walk over a region of it, which the lowering makes of the axes the
 -- subscript writes: the places it goes along, from 0 to `region places r`, the last axis fastest.
@@ -567,7 +555,8 @@ fn :: prp lines [(=> A)] => [A]
 -- a new tensor (`ptm new`), or where its values were read (`ptm in place`); a function that gives
 -- unit is given each value, which it changes where it lies (`ptm given`); a function that gives a
 -- tensor has its results written after the axes gone along, each at its place of the new tensor when its
--- type writes their sizes (`ptm laid`), else stacked when all are there (`ptm stacked`); a fold takes the values
+-- type writes their sizes (`ptm laid`), else stacked when all are there (`ptm stacked`), which is given the sizes the type does write, 0 for
+-- the others: those of a result when there is no place, and so none to ask; a fold takes the values
 -- in order (`ptm fold`). `of parts`: the value at a place is the tensor of the axes the region gives
 -- whole.
 fn :: ptm walk (Region A) (Int => ()) Int => ()
@@ -605,17 +594,17 @@ fn :: ptm laid of parts (Region A) (Tensor[A] => Tensor[B]) (Region B) ((Region 
         drive r o (k => region part written at o k (f (region part at r k)))
         region tensor o
 
-fn :: ptm stacked (Region A) (A => Tensor[B]) ((Region A) (Block Tensor[B]) (Int => ()) => ()) => Tensor[B]
-      ptm stacked r f drive =
+fn :: ptm stacked (Region A) (A => Tensor[B]) [Int] ((Region A) (Block Tensor[B]) (Int => ()) => ()) => Tensor[B]
+      ptm stacked r f sizes drive =
         b = block made (region places r)
         drive r b (k => place written b k (f (region read at r k)))
-        region stacked r (block as list b)
+        region stacked r (block as list b) sizes
 
-fn :: ptm stacked of parts (Region A) (Tensor[A] => Tensor[B]) ((Region A) (Block Tensor[B]) (Int => ()) => ()) => Tensor[B]
-      ptm stacked of parts r f drive =
+fn :: ptm stacked of parts (Region A) (Tensor[A] => Tensor[B]) [Int] ((Region A) (Block Tensor[B]) (Int => ()) => ()) => Tensor[B]
+      ptm stacked of parts r f sizes drive =
         b = block made (region places r)
         drive r b (k => place written b k (f (region part at r k)))
-        region stacked r (block as list b)
+        region stacked r (block as list b) sizes
 
 fn :: ptm in place (Region A) (A => A) ((Region A) () (Int => ()) => ()) => Tensor[A]
       ptm in place r f drive =
@@ -682,11 +671,11 @@ opaque type PraAgent M R S =
   pra_waits: Bool
   pra_room: Maybe (PraQueue ())
 
--- The count of an agent: the messages that wait, whether a drain runs, the thread of the step in
--- work (0 - 1 when none), whether the agent is alive, how many messages it dropped, and the queues
+-- The count of an agent: the messages that wait, whether a drain runs, whether a step is in work and
+-- the thread of the last that was (the one that made the agent before the first), whether the agent is alive, how many messages it dropped, and the queues
 -- of those that wait for it to be quiet. A thread that waits runs no other work (core/agents.ll), so
 -- the number of a thread names one stack while the step is in work.
-type PraCount = prc_queued: Int, prc_running: Bool, prc_thread: Int, prc_alive: Bool, prc_dropped: Int, prc_quiet: [PraQueue ()]
+type PraCount = prc_queued: Int, prc_running: Bool, prc_stepping: Bool, prc_thread: Int, prc_alive: Bool, prc_dropped: Int, prc_quiet: [PraQueue ()]
 
 -- A message in a mailbox: sent, whose reply nobody takes; or asked, with the place of its reply and
 -- whether the sender waits for it at once (FR-COMP-009 points 2 and 3).
@@ -696,7 +685,7 @@ type PraItem M R = PraSent M | PraAsked M (Reply R) Bool
 fn :: pra made ((S, M) => (S, R)) S Int Int => PraAgent M R S
       pra made f s cap waits =
         tally = pra queue made
-        pra queue put (PraCount 0 False (0 - 1) True 0 []) tally
+        pra queue put (PraCount 0 False False (thread here) True 0 []) tally
         held = pra queue made
         pra queue put s held
         PraAgent f (pra queue made) tally held cap (waits == 1) (pra room of cap)
@@ -850,7 +839,7 @@ fn :: pra one (PraAgent M R S) Bool PraCount (PraItem M R) => ()
 
 fn :: pra stepping (PraAgent M R S) Bool PraCount (PraItem M R) S => ()
       pra stepping a free c item now =
-        pra queue put (c with prc_queued = (prc_queued c) - 1, prc_thread = thread here) (pra_count a)
+        pra queue put (c with prc_queued = (prc_queued c) - 1, prc_stepping = True, prc_thread = thread here) (pra_count a)
         step = pra_step a
         pra stepped a item (step (now, pra message item))
         pra went on a free
@@ -869,7 +858,7 @@ fn :: pra handed (PraAgent M R S) PraCount => ()
 
 fn :: pra begun (PraAgent M R S) PraCount => ()
       pra begun a c =
-        pra queue put (c with prc_thread = 0 - 1) (pra_count a)
+        pra queue put (c with prc_stepping = False) (pra_count a)
         start (=> pra drain a)
 
 fn :: pra stepped (PraAgent M R S) (PraItem M R) (S, R) => ()
@@ -878,26 +867,16 @@ fn :: pra stepped (PraAgent M R S) (PraItem M R) (S, R) => ()
 -- The state and the mail move through the queues of the agent with no copy: they stay inside it.
 -- The reply leaves it, so it is copied in its mutable parts (`pra crossed`) before the new state
 -- goes back: the next step, on any thread, writes into no part the reply holds (ADR-0041 decision
--- 5). A reply nobody takes is not copied.
+-- 5). A reply nobody takes is not copied. The queue of the state of a stopped agent is closed and takes nothing more, so the
+-- new state is let go there.
 fn :: pra answered (PraAgent M R S) (PraItem M R) S R => ()
       pra answered a item ns r =
-        pra restated a ns (pra queue taken (pra_count a))
+        pra queue put ns (pra_state a)
         pra replied item r
 
 fn :: pra reply copied (PraItem M R) R => R
       pra reply copied (PraAsked _ _ _) r =  pra crossed r
       pra reply copied (PraSent _) r =  r
-
--- The new state back into its queue; a stopped agent lets it go.
-fn :: pra restated (PraAgent M R S) S PraCount => ()
-      pra restated a ns c =
-        pra kept state a ns (prc_alive c)
-        pra queue put c (pra_count a)
-
-fn :: pra kept state (PraAgent M R S) S Bool => ()
-      pra kept state a ns alive =
-        | alive => pra queue put ns (pra_state a)
-        | otherwise => ()
 
 -- The reply goes to the place of its message, and to nothing else.
 fn :: pra replied (PraItem M R) R => ()
@@ -915,7 +894,7 @@ fn :: pra waited at once (PraItem M R) => Bool
 -- No message waits: the drain ends, and those that wait for the agent to be quiet go on.
 fn :: pra quiet (PraAgent M R S) PraCount => ()
       pra quiet a c =
-        pra queue put (c with prc_running = False, prc_thread = 0 - 1, prc_quiet = []) (pra_count a)
+        pra queue put (c with prc_running = False, prc_stepping = False, prc_quiet = []) (pra_count a)
         pra woken (prc_quiet c)
 
 fn :: pra woken [PraQueue ()] => ()
@@ -932,7 +911,7 @@ fn :: pra settle (PraAgent M R S) => ()
 
 fn :: pra settled (PraAgent M R S) PraCount => ()
       pra settled a c =
-        | (not (prc_running c)) or ((prc_thread c) == thread here) => pra queue put c (pra_count a)
+        | (not (prc_running c)) or (pra worked here c) => pra queue put c (pra_count a)
         | otherwise => pra awaited a c (pra queue made)
 
 fn :: pra awaited (PraAgent M R S) PraCount (PraQueue ()) => ()
@@ -942,7 +921,11 @@ fn :: pra awaited (PraAgent M R S) PraCount (PraQueue ()) => ()
 
 -- Whether the step of the agent is in work on this thread.
 fn :: pra in step (PraAgent M R S) => Bool
-      pra in step a =  (prc_thread (pra counted a)) == thread here
+      pra in step a =  pra worked here (pra counted a)
+
+-- Whether a step is in work, and on this thread.
+fn :: pra worked here PraCount => Bool
+      pra worked here c =  (prc_stepping c) and (prc_thread c) == thread here
 
 -- The state once every message sent has been handled. In a step of the agent its state is held by
 -- that step, and the program stops; after a stop the state queue is closed, and a read stops the

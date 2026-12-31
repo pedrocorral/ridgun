@@ -1,0 +1,48 @@
+-- ============================================================
+-- @tests TS-COMP-047
+-- src/test/ridgun/statements counted.ridgun FILE
+-- How many statements of M the program of FILE had at most while stage 8 opened its calls, and how many it has when that stage ends, and the figures the compiler counts with: the bytes of code of a statement
+-- by each generator (common/target) and the memory a build holds for one (middle/opt/specialising). tests/runtime/run-statement-size.sh
+-- builds the same program for each target and asks the figures of what it finds.
+-- ============================================================
+import common.compose
+import common.builtins
+import common.target
+import driver.pipeline
+import driver.stages
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.opt.compose
+import middle.opt.specialising
+
+fn :: main => ()
+      main =
+        told each figure
+        counted (file asked (cli args))
+
+fn :: file asked [String] => String
+      file asked (_:at:_) =  at
+      file asked _ =  ""
+
+fn :: told each figure => ()
+      told each figure =
+        echo "x86_64-linux {tg_statement_bytes (linux x86)}"
+        echo "x86_64-elf {tg_statement_bytes linux x86 encoder}"
+        echo "wasm32 {tg_statement_bytes wasi wasm}"
+        echo "memory {bytes of statement}"
+        echo "build {bytes of build}"
+
+fn :: counted String => ()
+      counted at =
+        src = read file at
+        line = program checked (disk world) at src False
+        (clean value line) ->
+          | Some one =>
+            low = entry lowered (ckl_front one) (ckl_facts one)
+            done = (m passes (linux x86)) fold (p pass => (mps_run pass) p) low
+            echo "statements {statements in done}"
+            echo "held {cpm_held (mp_copies done)}"
+          | Nothing => echo "refused {at}"
+
+fn :: statements in MProgram => Int
+      statements in p =  (fns of p) fold (acc f => acc + (m size (mfn_body f))) 0

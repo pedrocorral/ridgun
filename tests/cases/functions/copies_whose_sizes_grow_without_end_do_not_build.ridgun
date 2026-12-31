@@ -1,0 +1,23 @@
+-- @tests TS-COMP-034
+-- aspect: errors, speed
+-- case: a function of any type widens the elements of a group and reads its bytes again, a group of eight times the size, and calls itself with it: no size is met twice and none is one the program writes, so the build stops at that call and says both types
+-- `same` gives a number another type than its own, so what it gives for any type is not known before the copies: what is known to be of any type has no elements to widen.
+-- source: FR-COMP-005 point 3; FR-COMP-047 point 9
+-- expect-build-error: without end
+-- max-ms: 10000
+
+fn :: same Int => Bool
+      same n =  n == 0
+
+fn :: same (Tensor[U8 * n]) => Tensor[U8 * n]
+      same x =  x
+
+fn :: grown T Int => Int
+      grown x k =
+        y = same x
+        wide_i = y_i as U64
+        | k == 0 => 0
+        | otherwise => grown (group as u8 wide) (k - 1)
+
+fn :: main => ()
+      main =  echo (grown (Tensor[U8 * 2] with 3) 2)

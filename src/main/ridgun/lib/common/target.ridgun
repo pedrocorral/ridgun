@@ -3,8 +3,7 @@
 -- ══════════════════════════════════════════════════════════════
 --
 -- A target is named on the command line (`--target x86_64-linux`). Each name stands for one row:
--- the LLVM triple and data layout of the processor, what makes its code, and the built-ins its
--- system lacks. A target is in the table only when the runtime is built for it (ADR-0013). `sys os`
+-- the LLVM triple and data layout of the processor and what makes its code. A target is in the table only when the runtime is built for it (ADR-0013). `sys os`
 -- and `sys arch` are answered by the runtime, which is built for its target, so no row says them.
 -- The names of the other systems and processors the compiler had are known and refused with
 -- "not supported yet" (07: each is completed the one way, the IR runtime with a layer for that
@@ -14,15 +13,14 @@ module :: target
 
 import common.map
 import common.compose
+import common.extremes
 import common.builtins
+import common.repr
 
 -- What makes the code of a target: LLVM (its tools found on PATH), the encoder of the compiler for a
 -- processor, which needs no tool (FR-COMP-043), or the WebAssembly writer of the compiler, which
 -- needs none either (FR-COMP-026).
 type Generator = ByLlvm | ByEncoder Processor | ByWasm
-
--- A part of its system a target does not have, and why: a built-in whose row needs that part (`does_needs`) is refused when the program is built.
-type Lack = lack_part: SystemPart, lack_why: String
 
 -- Bits of one of the words of features the runtime finds (`rg_cpu_word`, found once at start): the
 -- mask holds when every one of its bits is set in that word. Word 0 is the same on every processor:
@@ -37,7 +35,7 @@ type FeatureMask = mask_word: Int, mask_bits: Int
 type CpuVersion = ver_level: Int, ver_needs: [FeatureMask], ver_features: [String], ver_registers: Int, ver_register_bytes: Int
 
 -- A row: its name, the LLVM triple and data layout of its processor, its generators in the order a
--- build tries them (the first whose tools are there makes the code), what its system lacks, the
+-- build tries them (the first whose tools are there makes the code), the
 -- versions LLVM writes of a function that goes over the elements of tensors (none: one version),
 -- and the processor whose variants of `arch` functions it runs (none: every operation runs its
 -- portable definition, FR-COMP-034 point 8), and the widest vector every level of its processor
@@ -45,17 +43,24 @@ type CpuVersion = ver_level: Int, ver_needs: [FeatureMask], ver_features: [Strin
 -- WebAssembly), which the lanes of a group cross a call in (A189), and the rows it keeps in flight,
 -- which bound the width of a turn of a round over rows where no variant says `by` (16 R18,
 -- `turn width`; a target that runs no variant: one), and whether a program of it has threads.
+-- How the code of a program names a function or a datum (07, *A reference further than its field*): by how far it is, in a field of the instruction, or by its whole address
+-- in a register. Every build begins near.
+type RefReach = Near | Far
+
 type RTarget =
   tg_name: String
   tg_triple: String
   tg_layout: String
   tg_generators: [Generator]
-  tg_lacks: [Lack]
   tg_versions: [CpuVersion]
   tg_processor: Maybe Processor
   tg_part_bits: Int
   tg_turn_rows: Int
   tg_threads: Bool
+  tg_code_cache: Int
+  tg_statement_bytes: Int
+  tg_reach: RefReach
+  tg_near_bytes: Maybe Int
 
 -- How a generator holds the lanes of a group (ASSUMPTIONS A186): LLVM as one value of a vector
 -- type, its instructions on all the lanes at once; the encoder and the WebAssembly writer as one
@@ -65,8 +70,7 @@ type LanesHeld = InVectors | InWordSlots
 fn :: lanes held Generator => LanesHeld
       lanes held g =  g ->
         | ByLlvm => InVectors
-        | ByEncoder _ => InWordSlots
-        | ByWasm => InWordSlots
+        | ByEncoder _ or ByWasm => InWordSlots
 
 -- Who reads the code of a generator before the machine runs it: a tool that works out what its words are worth, or nobody. `opt` does it for
 -- LLVM; a module of WebAssembly is compiled by the engine that runs it. The code of an encoder runs as it is written.
@@ -122,8 +126,7 @@ fn :: encoder registers Processor => [RegFile]
 fn :: writes widths Generator => Bool
       writes widths g =  g ->
         | ByLlvm => True
-        | ByEncoder _ => False
-        | ByWasm => False
+        | ByEncoder _ or ByWasm => False
 
 -- The x86-64 versions, numbered as the levels of x86-64 (`RIDGUN_CPU` names them so): plain (2),
 -- AVX2 (3), AVX-512 (4), with BMI2, FMA and PCLMULQDQ, which every processor of the last two has.
@@ -189,7 +192,15 @@ fn :: linux x86 layout => String
 fn :: linux x86 => RTarget
       linux x86 =
         ways = [ByLlvm, ByEncoder OnX64]
-        RTarget "x86_64-linux" "x86_64-unknown-linux-gnu" (linux x86 layout) ways [] (x86 versions) (Some OnX64) 128 (rows in flight) True
+        RTarget "x86_64-linux" "x86_64-unknown-linux-gnu" (linux x86 layout) ways (x86 versions) (Some OnX64) 128 (rows in flight) True (x86 code cache) (x86 statement bytes) Near (Some (x86 near bytes))
+
+-- How far from an instruction a near reference reaches, in bytes, either way: 32 bits on x86-64; a call of ARM64, 26 bits that count words. A module of WebAssembly names what it
+-- holds by number, and has no such bound.
+fn :: x86 near bytes => Int
+      x86 near bytes =  1 shl 31
+
+fn :: arm near bytes => Int
+      arm near bytes =  1 shl 27
 
 -- The rows a processor keeps in flight (16 R18), measured on x86-64: rows that do not depend on one another fill the
 -- processor when as many are under way as the cycles an instruction of groups takes (4 at most) times
@@ -199,9 +210,65 @@ fn :: linux x86 => RTarget
 fn :: rows in flight => Int
       rows in flight =  8
 
+-- The bytes of instructions a processor keeps at hand (16 R27, rule 2). The processors of x86-64 this row is for keep 32 KB for each core. A processor that is not
+-- known, as the one that runs a module of WebAssembly and those of ARM64, is taken to keep half of the least known.
+fn :: x86 code cache => Int
+      x86 code cache =  32768
+
+fn :: unknown code cache => Int
+      unknown code cache =  (x86 code cache) / 2
+
+-- The bytes of instructions of one statement of M, a datum of the row of a target (16 R27, rule 2), which rests on the generator that writes its
+-- code: measured over the compiler itself on 2026-12-30, 654 264 statements after stage 8, each figure rounded up. LLVM on x86-64: 8 487 552 bytes.
+fn :: x86 statement bytes => Int
+      x86 statement bytes =  13
+
+-- On ARM64, whose programs no build makes yet, nothing is measured: a statement is taken to be as large as the largest measured, so no more
+-- copies are written than its code has room for (ASSUMPTIONS A246).
+fn :: arm statement bytes => Int
+      arm statement bytes =  encoder statement bytes
+
+-- The encoder, which writes a word of the frame for more of the names of a function: 12 723 924 bytes on x86-64.
+fn :: encoder statement bytes => Int
+      encoder statement bytes =  20
+
+-- The WebAssembly writer: 10 060 720 bytes.
+fn :: wasm statement bytes => Int
+      wasm statement bytes =  16
+
+-- ── The row of a build (07, *The row is chosen before stage 8, once*) ──
+-- Whether a row asks for the tools of LLVM: they are the first of its generators.
+fn :: takes tools RTarget => Bool
+      takes tools tg =  (tg_generators tg) ->
+        | (ByLlvm:_) => True
+        | ((ByEncoder _):_) or (ByWasm:_) or [] => False
+
+-- The row a build is made for, from the row of its target and the tools that row asks for and the machine does not have: the row itself when
+-- none is absent; else that of its encoder alone, none when it has no encoder. Stages 8 and 9 and the generators read this row, so a
+-- program is written for what makes its code (FR-COMP-043 AC-3).
+fn :: row of build RTarget [String] => Maybe RTarget
+      row of build tg absent =  absent ->
+        | [] => Some tg
+        | (_:_) => (encoder there (tg_generators tg)) ->
+          | Some c => Some (encoder alone tg c)
+          | Nothing => Nothing
+
+-- The processor of the first encoder among the generators of a row.
+fn :: encoder there [Generator] => Maybe Processor
+      encoder there gens =  gens ->
+        | ((ByEncoder c):_) => Some c
+        | (_:rest) => encoder there rest
+        | [] => Nothing
+
+-- A row whose code the encoder of the compiler makes, which writes one version of a function and no variant of an operation, and so takes one
+-- row a turn.
+fn :: encoder alone RTarget Processor => RTarget
+      encoder alone tg c =
+        tg with tg_generators = [ByEncoder c], tg_versions = [], tg_processor = Nothing, tg_turn_rows = 1, tg_statement_bytes = encoder statement bytes
+
 -- Linux on x86-64 by the encoder alone (`--target x86_64-elf`, FR-COMP-043 AC-4).
 fn :: linux x86 encoder => RTarget
-      linux x86 encoder =  RTarget "x86_64-elf" "x86_64-unknown-linux-gnu" (linux x86 layout) [ByEncoder OnX64] [] [] Nothing 128 1 True
+      linux x86 encoder =  (encoder alone (linux x86) OnX64) with tg_name = "x86_64-elf"
 
 -- Linux on ARM64, as Linux on x86-64: by LLVM, and by the encoder where a tool of LLVM is not there. Its loops over elements
 -- have one version: every ARM64 has registers of 128 bits.
@@ -209,19 +276,18 @@ fn :: linux arm64 => RTarget
       linux arm64 =
         layout = "e-m:e-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32"
         ways = [ByLlvm, ByEncoder OnArm64]
-        RTarget "arm64-linux" "aarch64-unknown-linux-gnu" layout ways [] [] (Some OnArm64) 128 (rows in flight) True
+        RTarget "arm64-linux" "aarch64-unknown-linux-gnu" layout ways [] (Some OnArm64) 128 (rows in flight) True (unknown code cache) (arm statement bytes) Near (Some (arm near bytes))
 
 -- Linux on ARM64 by the encoder alone, as the row of x86-64 (FR-COMP-043 AC-4).
 fn :: linux arm64 encoder => RTarget
-      linux arm64 encoder =  (linux arm64) with tg_name = "arm64-elf", tg_generators = [ByEncoder OnArm64], tg_processor = Nothing, tg_turn_rows = 1
+      linux arm64 encoder =  (encoder alone (linux arm64) OnArm64) with tg_name = "arm64-elf"
 
--- WebAssembly with WASI preview 1 (FR-COMP-026): WASI has no sockets, so `net …` is refused
--- (point 7, AC5); what else it lacks stops the program when it is called, in the runtime.
+-- WebAssembly with WASI preview 1 (FR-COMP-026). What WASI lacks (sockets, processes, users) stops the program when it is
+-- called (point 7): the runtime alone knows it, by the entries it has no code for (`rg_no_builtin`).
 fn :: wasi wasm => RTarget
       wasi wasm =
         layout = "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20"
-        none = Lack Sockets "WASI preview 1 has no sockets"
-        RTarget "wasm32" "wasm32-unknown-unknown" layout [ByWasm] [none] [] Nothing 128 1 False
+        RTarget "wasm32" "wasm32-unknown-unknown" layout [ByWasm] [] Nothing 128 1 False (unknown code cache) (wasm statement bytes) Near Nothing
 
 -- A target as the command line names it: the name it is shown by, its other names, and its row, or
 -- none for a target not completed yet ("not supported yet"). One table: the rows a name stands for
@@ -241,6 +307,36 @@ fn :: names table => [TargetName]
         winx = TargetName "x86_64-windows" ["windows-x86_64", "windows", "win64", "pe64"] (Some Windows) Nothing
         win = TargetName "arm64-windows" ["windows-arm64", "aarch64-windows"] (Some Windows) Nothing
         [llvm, pure, wasm, arm, macx, mac, winx, win]
+
+-- The bytes of the widest register of any target built: those of the levels of each, and what each passes in one register.
+fn :: widest register => Int
+      widest register =
+        rows = flat (names table map (t => maybe list (name row t)))
+        rows fold (acc tg => (tg_versions tg) fold (m v => greater of m (ver_register_bytes v)) (greater of acc ((tg_part_bits tg) / 8))) 1
+
+-- The lanes held in registers at most: those of the widest register of any target, each of the narrowest element of a group (01 A5). It is
+-- a bound of how a group is held and no rule of the language: a group of more lanes is held as a tensor, and an operation on it goes over
+-- its elements (06, *No size of a group and no element of it is refused*).
+idem :: group most => Int
+        group most =
+          narrowest = (group elements) fold (acc w => lesser of acc (kind width w)) (8 * (widest register))
+          (8 * (widest register)) / narrowest
+
+-- The bytes of groups the registers of a level hold together.
+fn :: level room CpuVersion => Int
+      level room v =  (ver_registers v) * (ver_register_bytes v)
+
+-- The bytes of groups code for a set of features may hold in registers at once: those of the widest level of the set; of a target that has no levels, the most a level of any target
+-- holds.
+fn :: groups room RTarget [FeatureMask] => Int
+      groups room tg fs =  (level within (tg_versions tg) fs) ->
+        | Some v => level room v
+        | Nothing => most room
+
+idem :: most room => Int
+        most room =
+          rows = flat (names table map (t => maybe list (name row t)))
+          (flat (rows map (tg => tg_versions tg))) fold (acc v => greater of acc (level room v)) (widest register)
 
 -- The targets a name stands for: one, or none.
 fn :: named by String => [TargetName]

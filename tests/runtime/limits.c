@@ -41,7 +41,9 @@ static int comes(V *what) { for (I k = 0; k < 5000; k++) { if (*what) return 1; 
 /* a function value whose code is a function in C, as in ranges.c */
 typedef I (*Code)(I, I, I);
 extern char program_code[];
-__asm__(".text\nprogram_code:\n  call *32(%rdi)\n  ret $8\n");
+__asm__(".text\nprogram_code:\n  call program_run\n  ret $8\n");
+/* A function value is given to its code, which lets it go (16 R2). */
+__attribute__((used)) I program_run(I f, I a, I b) { I r = ((Code)*(I *)(f + 32))(f, a, b); rg_drop(f); return r; }
 static I function(Code code) { I *p = (I *)rg_alloc(48); p[0] = HELD; p[1] = FUNCTION | 2 << 8; p[2] = (I)program_code; p[3] = INT(0); p[4] = INT(0); p[5] = (I)code; return (I)(p + 1); }
 static V turned, seen, before, during, nested, reply;
 static I turn(I f, I a, I b) { (void)f; (void)a; (void)b; seen = rg_deadline(); turned = 1; return INT(0); }

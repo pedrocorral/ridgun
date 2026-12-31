@@ -1,0 +1,55 @@
+-- @tests TS-COMP-009
+-- aspect: result, speed, memory
+-- needs-threads
+-- case: four threads ask one agent that keeps a count, 5 000 times each and then 20 000 times each: the count holds every message, four times the messages take at most six times the time plus 10 ms, each size the least of three runs after one not timed, and the program stays inside 24 MB
+-- source: FR-COMP-009 point 6 (one step at a time, whatever thread sends); FR-COMP-047 (no block made for each message an agent handles but the message and its reply)
+-- expect-output:
+--   every message counted: True
+--   every message counted: True
+--   at four times the messages: ok
+-- max-rss-mb: 24
+-- max-ms: 60000
+
+-- The step: the count with one more, and the reply, what it was.
+fn :: counted Int Int => Int Int
+      counted n more =  (n + more, n)
+
+fn :: asked times (Agent Int Int Int) Int => Int
+      asked times ag n =
+        | n == 0 => 0
+        | otherwise =>
+          ask ag 1 -> ()
+          asked times ag (n - 1)
+
+-- The time four threads take to ask n times each, and the count the agent ends with.
+fn :: run time Int => Int Int
+      run time n =
+        ag = agent counted 0
+        t0 = sys time ns
+        [n, n, n, n] ||map (k => asked times ag k) -> ()
+        t1 = sys time ns
+        (t1 - t0, agent state ag)
+
+fn :: smaller Int Int => Int
+      smaller a b =
+        | a <= b => a
+        | otherwise => b
+
+fn :: least of three Int => Int Int
+      least of three n =
+        run time n -> ()
+        ta, a = run time n
+        tb, b = run time n
+        tc, c = run time n
+        (smaller (smaller ta tb) tc, a + (b + c))
+
+fn :: main => ()
+      main =
+        small, few = least of three 5000
+        large, many = least of three 20000
+        echo "every message counted:" (few == 60000)
+        echo "every message counted:" (many == 240000)
+        bound = 6 * small + 10000000
+        echo "measure: at four times the messages: {large} ns, yardstick {small} ns, bound {bound} ns"
+        | large <= bound => echo "at four times the messages: ok"
+        | otherwise => echo "at four times the messages: {large} ns, the bound {bound} ns"

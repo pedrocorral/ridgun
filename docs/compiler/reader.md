@@ -25,6 +25,12 @@ Why `pipe form` asks the modules below a node of the trie (template, `takes subj
 | `left over` | 128 | An operator left after the whole expression: one written before its operand, after an operand; the pipe, which `pipe pieces` cuts before the operators are joined. `as` left over is an internal error, as the operators that join from the left. | 1.1.68.72 |
 | `end of row` | 137 | The empty place at the end of a row. | 1.1.68.72 |
 | `classify` | 145 | Whether a part may be a word of a name: a bare word, with whether it is a local, a constructor's word, and a mark the table of operators has not, by its spelling; every other part is a value. Nothing is opened and the scope is not asked. | 1.1.68.73; 1.1.68.84: words in parentheses (`closed item`) |
+| `part item` | 159 | The item a part is; none for a mark the table of marks has not. | |
+| `pipe placed` | 172 | The parts of a run in the order they are read. The value of a pipe is the first operand of the name the run begins with after it, also of one whose first word is a local (`6 -> next start` is `next start 6`). Where no name begins there, a function value, a local, a lambda or options in parentheses, takes it: the value stands after it, as at a `_` written there (FR-COMP-001 §1, ADR-0043). | |
+| `name begun` | 179 | Whether a name of the scope that takes the value of a pipe begins with part e, which the parts ps follow. | |
+| `function written` | 185 | A function value written as such: a local, a lambda, options in parentheses. | |
+| `lambda written` | 190 | — | |
+| `options in paren` | 194 | — | |
 | `mark item` | 155 | A mark the table of operators has not, by its spelling; a number not in the table is an internal error. | 1.1.68.73 |
 | `best reading` | 169 | The head of a segment from the readings from its first item: the one with the most words, then the one whose holes hold the longest names written whole. Two such that read the items otherwise are said with both templates, and none is the head. It takes one reading and the others, so there is always a best; the head with no reading is `no reading`. | 1.1.68.73; 1.1.68.77: takes the items after the first and the trie, for the names in another order; 1.1.68.78: the longest names in the holes (A91); 1.1.68.150: then the reading that reads every item (FR-COMP-005 point 1); 1.1.68.180: one order (`goodness`) in one walk |
 | `Best` | 175 | The best of the readings seen so far, and those as good as it, in their order. | — |

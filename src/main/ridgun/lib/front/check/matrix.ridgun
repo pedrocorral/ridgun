@@ -18,6 +18,7 @@ import common.span
 import common.map
 import common.compose
 import common.repr
+import common.builtins
 import front.meaning.types
 import front.meaning.core
 import front.meaning.spelling
@@ -131,8 +132,7 @@ fn :: seat put Catalog (KeyMap Int (Sym, Int)) (Sym, Int) => KeyMap Int (Sym, In
 fn :: held in member Catalog Int => Maybe Type
       held in member cat k =  (key map find (cat_ctors cat) k) ->
         | Some (CtorHolds t) => Some t
-        | Some (CtorParts _) => Nothing
-        | Nothing => Nothing
+        | Some (CtorParts _) or Nothing => Nothing
 
 fn :: holds value CtorIs => Bool
       holds value (CtorHolds _) =  True
@@ -152,13 +152,7 @@ fn :: holds members Catalog Type => Bool
         | TCon (Sym u) _ => (key map find (cat_heads cat) u) ->
           | Some th => th_members th
           | Nothing => False
-        | TFun _ _ => False
-        | TTuple _ => False
-        | TTensor _ _ _ => False
-        | TVar _ => False
-        | TLeftOut => False
-        | TMeta _ => False
-        | TError => False
+        | TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TLeftOut or TMeta _ or TError => False
 
 -- ── Patterns by head ──
 -- A pattern written with members, or with a constructor a member reaches, as a pattern of the heads of
@@ -170,12 +164,7 @@ fn :: plain pat Catalog TPat => TPat
         | TPTuple ps => TPat at ty (TPTuple (ps map (p => plain pat cat p)))
         | TPCons h t => TPat at ty (TPCons (plain pat cat h) (plain pat cat t))
         | TPTensor e ps => TPat at ty (TPTensor e (ps map (p => plain pat cat p)))
-        | TPWild => TPat at ty k
-        | TPBind _ => TPat at ty k
-        | TPLit _ => TPat at ty k
-        | TPEmpty => TPat at ty k
-        | TPAmong _ _ _ => TPat at ty k
-        | TPError => TPat at ty k
+        | TPWild or TPBind _ or TPLit _ or TPEmpty or TPAmong _ _ _ or TPError => TPat at ty k
 
 fn :: seated Catalog Type TPat => TPat
       seated cat ty p =  ty ->
@@ -245,8 +234,7 @@ fn :: kind of type Catalog Type => MemberKind
 -- What a pattern asks of the value at its place; nothing when it takes any value.
 fn :: head of TPat => Maybe Head
       head of (TPat _ _ k) =  k ->
-        | TPWild => Nothing
-        | TPBind _ => Nothing
+        | TPWild or TPBind _ => Nothing
         | TPAs _ p => head of p
         | TPLit l => Some (HeadLit l)
         | TPCtor c _ ps => Some (HeadCtor c (list len ps))
@@ -288,11 +276,7 @@ fn :: ctors of head Head => [(Sym, Int)]
       ctors of head h =  h ->
         | HeadCtor c n => [(c, n)]
         | HeadAmong cs => cs
-        | HeadTuple _ => []
-        | HeadEmpty => []
-        | HeadCons => []
-        | HeadLit _ => []
-        | HeadRank _ => []
+        | HeadTuple _ or HeadEmpty or HeadCons or HeadLit _ or HeadRank _ => []
 
 fn :: heads among [(Sym, Int)] => [Head]
       heads among cs =  cs map (c => HeadCtor (first of pair c) (second of pair c))
@@ -436,12 +420,7 @@ fn :: universe Catalog Type => Universe
           | cs => Closed (heads among cs)
         | TTuple ts => Closed [HeadTuple (list len ts)]
         | TTensor _ _ (Ranked ds) => Closed [HeadRank (list len ds)]
-        | TTensor _ _ _ => Open
-        | TFun _ _ => Open
-        | TVar _ => Open
-        | TLeftOut => Open
-        | TMeta _ => Open
-        | TError => Open
+        | TTensor _ _ _ or TFun _ _ or TVar _ or TLeftOut or TMeta _ or TError => Open
 
 -- A head of a closed set that the column does not hold; for an open set, a literal or a rank that
 -- no head of the column is.
@@ -449,59 +428,41 @@ fn :: absent Universe Grouped => Witness
       absent (Closed hs) g =  (hs filter (h => not (head held g h))) ->
         | (h:_) => witness of head h ((int range 0 (arity of h) []) map (_ => WitAny))
         | [] => WitAny
-      absent Open g =  ((gp_heads g) filter (h => is literal head h)) ->
-        | [] => ((gp_heads g) filter (h => is rank head h)) ->
-          | [] => WitAny
-          | ranks => WitRank (free number (numbers held MapEmpty (ranks map (h => arity of h))) 1)
-        | lits => absent literal lits
+      absent Open g =  (flat ((gp_heads g) map (h => literals of head h)), flat ((gp_heads g) map (h => ranks of head h))) ->
+        | ((l:ls), _) => absent literal l (l : ls)
+        | ([], (r:rs)) => WitRank (free number (numbers held MapEmpty (r : rs)) 1)
+        | ([], []) => WitAny
 
-fn :: is literal head Head => Bool
-      is literal head (HeadLit _) =  True
-      is literal head (HeadCtor _ _) =  False
-      is literal head (HeadTuple _) =  False
-      is literal head HeadCons =  False
-      is literal head HeadEmpty =  False
-      is literal head (HeadRank _) =  False
-      is literal head (HeadAmong _) =  False
+fn :: literals of head Head => [Literal]
+      literals of head h =  h ->
+        | HeadLit l => [l]
+        | HeadCtor _ _ or HeadTuple _ or HeadCons or HeadEmpty or HeadRank _ or HeadAmong _ => []
 
-fn :: is rank head Head => Bool
-      is rank head (HeadRank _) =  True
-      is rank head (HeadCtor _ _) =  False
-      is rank head (HeadTuple _) =  False
-      is rank head HeadCons =  False
-      is rank head HeadEmpty =  False
-      is rank head (HeadLit _) =  False
-      is rank head (HeadAmong _) =  False
+fn :: ranks of head Head => [Int]
+      ranks of head h =  h ->
+        | HeadRank r => [r]
+        | HeadCtor _ _ or HeadTuple _ or HeadCons or HeadEmpty or HeadLit _ or HeadAmong _ => []
 
--- A literal of the kind of those written that none of them is: the least whole number from 0, a
--- text of letters `a` as long as none written, the first character from `a` on.
-fn :: absent literal [Head] => Witness
-      absent literal hs =  (hs map (h => literal of h)) ->
-        | ((LitInt _):_) => WitLit (LitInt (free number (hs fold (acc h => numbers held acc (int of h)) MapEmpty) 0))
-        | ((LitReal _):_) => WitAny
-        | ((LitChar _):_) => WitLit (LitChar (free number (hs fold (acc h => numbers held acc (int of h)) MapEmpty) 97))
-        | ((LitRaw _):_) => WitLit (LitText (free text (hs fold (acc h => texts held acc (text of h)) MapEmpty) ""))
-        | ((LitText _):_) => WitLit (LitText (free text (hs fold (acc h => texts held acc (text of h)) MapEmpty) ""))
-        | [] => WitAny
+-- A literal of the kind of l, the first of those written, ls, that none of them is: the least whole number from 0, a
+-- text of letters `a` as long as none written, the first character from `a` on; no Real is named.
+fn :: absent literal Literal [Literal] => Witness
+      absent literal l ls =  l ->
+        | LitInt _ => WitLit (LitInt (free number (numbers held MapEmpty (flat (ls map (x => int of x)))) 0))
+        | LitChar _ => WitLit (LitChar (free number (numbers held MapEmpty (flat (ls map (x => int of x)))) 97))
+        | LitRaw _ or LitText _ => WitLit (LitText (free text (texts held MapEmpty (flat (ls map (x => text of x)))) ""))
+        | LitReal _ => WitAny
 
-fn :: literal of Head => Literal
-      literal of (HeadLit l) =  l
-      literal of (HeadCtor _ _) =  LitInt 0
-      literal of (HeadTuple _) =  LitInt 0
-      literal of HeadCons =  LitInt 0
-      literal of HeadEmpty =  LitInt 0
-      literal of (HeadRank _) =  LitInt 0
-      literal of (HeadAmong _) =  LitInt 0
+fn :: int of Literal => [Int]
+      int of l =  l ->
+        | LitInt n => [n]
+        | LitChar c => [c]
+        | LitReal _ or LitRaw _ or LitText _ => []
 
-fn :: int of Head => [Int]
-      int of (HeadLit (LitInt n)) =  [n]
-      int of (HeadLit (LitChar c)) =  [c]
-      int of _ =  []
-
-fn :: text of Head => [String]
-      text of (HeadLit (LitText t)) =  [t]
-      text of (HeadLit (LitRaw t)) =  [t]
-      text of _ =  []
+fn :: text of Literal => [String]
+      text of l =  l ->
+        | LitText t => [t]
+        | LitRaw t => [t]
+        | LitInt _ or LitReal _ or LitChar _ => []
 
 -- The numbers and texts written, held in a table, so the first one free is found in n log n.
 fn :: numbers held (KeyMap Int Int) [Int] => KeyMap Int Int
@@ -558,8 +519,7 @@ fn :: held witness Catalog Int Witness => Witness
         | Some (TCon (Sym h) _) => (leaves cat h) ->
           | ((c, n):_) => witness of head (HeadCtor c n) ((int range 0 n []) map (_ => WitAny))
           | [] => WitAny
-        | Some _ => WitAny
-        | Nothing => WitAny
+        | Some _ or Nothing => WitAny
       held witness _ _ w =  w
 
 -- The rows of the arms of a match of n values: one for each way to take each arm, in the order they
@@ -579,8 +539,18 @@ fn :: catalog of Rows Signed => Catalog
 
 fn :: kinds of types Rows => KeyMap Int MemberKind
       kinds of types r =
-        words = [("Int", KindInt), ("Char", KindChar), ("Bool", KindBool), ("Real", KindReal), ("String", KindText)]
-        words fold (acc wk => type told acc (type of word r (first of pair wk)) (second of pair wk)) MapEmpty
+        told = (acc wt => (maybe list (kind of row type (second of pair wt))) fold (m k => type told m (type of word r (first of pair wt)) k) acc)
+        plain types fold told MapEmpty
+
+-- What tells the values of a type of the registry when the program runs; nothing for one that is no type of plain values (`plain types`).
+fn :: kind of row type RowType => Maybe MemberKind
+      kind of row type t =  t ->
+        | WInt => Some KindInt
+        | WReal => Some KindReal
+        | WChar => Some KindChar
+        | WString => Some KindText
+        | WBool => Some KindBool
+        | WUnit or WList _ or WTuple _ or WTensor _ _ or WRest _ or WFun _ _ or WVar _ or WNamed _ _ or WOneOf _ or WAny => Nothing
 
 fn :: type told (KeyMap Int MemberKind) (Maybe Sym) MemberKind => KeyMap Int MemberKind
       type told acc (Some s) k =  key map put acc (sym number s) k

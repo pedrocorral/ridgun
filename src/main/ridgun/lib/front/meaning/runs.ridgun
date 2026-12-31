@@ -34,7 +34,7 @@ import front.meaning.spelling
 -- What is said of a word after a pipe that takes nothing: a word that starts no name of the scope and
 -- follows no operand is no name of it; any other is a word of names that do not take the value.
 fn :: unpiped word SExpr Trie => String
-      unpiped word (SExpr _ (SWord w)) t =
+      unpiped word (SExpr _ (SWord w _)) t =
         | word unknown t w => "'{w}' is no name of the scope: a pipe gives its value to a name of the scope" + pipe bound
         | otherwise => takes no pipe
       unpiped word _ _ =  takes no pipe
@@ -66,7 +66,7 @@ fn :: joint value (Joint (NExpr Given)) Env => Out Saying (NExpr Given)
 -- A selector (docs/lang/spec.md, the index selector `s(0 3)`): a local that holds a sequence of n
 -- values, followed by a group of two numbers or more, the places taken in the order written.
 fn :: selector of Part Part Env => Maybe (Int, [Int], Span)
-      selector of (InS (SExpr _ (SWord w))) (InS (SExpr at (SParen e))) env =  (sequence count (env_locals env) w, numbers written e) ->
+      selector of (InS (SExpr _ (SWord w _))) (InS (SExpr at (SParen e))) env =  (sequence count (env_locals env) w, numbers written e) ->
         | (Some n, Some ks) and (list len ks) > 1 => Some (n, ks, at)
         | otherwise => Nothing
       selector of _ _ _ =  Nothing

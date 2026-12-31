@@ -1,0 +1,98 @@
+-- @tests TS-COMP-003
+-- aspect: result, context
+-- case: a `||` line some ways of a choice compute, for a condition of theirs, and others do not: after the choice it is held on some and not on others, and each way computes it once, or not at all where nothing uses it. After one choice, after two, as the value given back, and in each round of a function that calls itself
+-- source: FR-COMP-003 AC2c; FR-COMP-047 points 5 and 17; docs/compiler/design/06-core-middle.md, *A join is written once*
+-- expect-output:
+--   tripled 2
+--   106
+--   tripled 2
+--   306
+--   tripled 3
+--   209
+--   tripled 4
+--   312
+--   30
+--   tripled 3
+--   19
+--   tripled 1
+--   30
+--   tripled 2
+--   26
+--   tripled 4
+--   12
+--   tripled 3
+--   0
+--   tripled 2
+--   6
+--   39200
+--   2800
+--   20
+
+fn :: tripled Int => Int
+      tripled x =
+        echo "tripled {x}"
+        x * 3
+
+fn :: after one Int Int => Int
+      after one n m =
+        k = n ->
+          | 0 => 1
+          | 1 and a > 6 => 2
+          | otherwise => 3
+        k * 100 + a
+
+        || tripled m -> a
+
+fn :: after two Int Int => Int
+      after two n m =
+        k = n ->
+          | 0 => 1
+          | 1 and a > 6 => 2
+          | otherwise => 3
+        j = k ->
+          | 2 => 10
+          | 3 and a > 3 => 20
+          | otherwise => 30
+        | j == 30 => j
+        | otherwise => j + a
+
+        || tripled m -> a
+
+fn :: given back Int Int => Int
+      given back n m =
+        k = n ->
+          | 0 => 1
+          | 1 and a > 6 => 2
+          | otherwise => 3
+        | k == 2 => 0
+        | otherwise => a
+
+        || tripled m -> a
+
+fn :: turned Int Int => Int
+      turned 0 s =  s
+      turned n s =
+        k = n % 3 ->
+          | 0 => 1
+          | 1 and a > 6 => 2
+          | otherwise => 3
+        turned (n - 1) (s + k * a)
+
+        || s * 3 -> a
+
+fn :: main => ()
+      main =
+        echo (after one 0 2)
+        echo (after one 1 2)
+        echo (after one 1 3)
+        echo (after one 5 4)
+        echo (after two 0 2)
+        echo (after two 1 3)
+        echo (after two 1 1)
+        echo (after two 5 2)
+        echo (given back 0 4)
+        echo (given back 1 3)
+        echo (given back 1 2)
+        echo (turned 5 2)
+        echo (turned 4 1)
+        echo (turned 1 2)

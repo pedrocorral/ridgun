@@ -1,0 +1,47 @@
+-- @tests TS-COMP-034
+-- aspect: result, targets
+-- case: groups of 100 and 70 elements are written, picked from, added element by element, given to an operation with a variant and given back by it, and read at another width and back; a write in place into the one read back leaves the group and its words as they were
+-- source: FR-COMP-034 points 10 and 11; FR-COMP-047 point 9 (a group past 64 elements stopped the build)
+-- expect-output:
+--   0 99 4950
+--   100 199 14950
+--   99 0 199
+--   25 50462976 1667391840
+--   True
+--   77 0 50462976
+--   1 70 2485
+
+arch :: raised Tensor[U8 * 100] Int => Tensor[U8 * 100]
+        raised a n        =  a_i + n
+        raised a n on x64 =  n + a_i
+
+arch :: ends Tensor[U8 * 100] Tensor[U8 * 100] => Tensor[U8 * 3]
+        ends a b =  group pick two a b [99, 0, 199]
+
+fn :: counted Tensor[U8 * n] Int Int => Tensor[U8 * n]
+      counted t i n =
+        | i >= n => t
+        | otherwise =>
+          t_(i) = i
+          counted t (i + 1) n
+
+fn :: total [Int] => Int
+      total xs =  xs fold (acc x => acc + x) 0
+
+fn :: main => ()
+      main =
+        a = counted (Tensor[U8 * 100]) 0 100
+        echo a_(0) a_(99) (total (tensor to list a))
+        b = raised a 100
+        echo b_(0) b_(99) (total (tensor to list b))
+        e = ends a b
+        echo e_(0) e_(1) e_(2)
+        words = group as u32 a
+        echo (list len (tensor to list words)) words_(0) words_(24)
+        back = group as u8 words
+        echo ((tensor to list back) == (tensor to list a))
+        back_(0) = 77
+        echo back_(0) a_(0) words_(0)
+        n = str len "x"
+        g = group u16 [n, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70]
+        echo g_(0) g_(69) (total (tensor to list g))

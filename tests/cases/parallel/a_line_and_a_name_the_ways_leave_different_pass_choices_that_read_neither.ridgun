@@ -1,0 +1,94 @@
+-- @tests TS-COMP-003
+-- aspect: result, context
+-- case: a `||` line some ways of a choice compute and a `mut` name some ways change, then choices that read neither, then a use of both: each holds there what the way taken gave it, and the line is computed once, or at that use; numbers, a text and a list are held so, and a round does it many times
+-- source: FR-COMP-003 AC2c; FR-COMP-047 point 17; docs/compiler/design/06-core-middle.md, *Cells*
+-- expect-output:
+--   shown 2
+--   [21, 2]
+--   shown 2
+--   [22, 7]
+--   shown 1
+--   [13, 108]
+--   shown 1
+--   [13, 108]
+--   ab! ab! 7
+--   none a! 8
+--   none ab! 8
+--   450000
+
+fn :: shown Int => Int
+      shown x =
+        echo "shown {x}"
+        x * 10
+
+fn :: passed over Int Int => [Int]
+      passed over n m =
+        mut t = 1
+        k = n ->
+          | 0 => 1
+          | 1 and a > 15 =>
+            t = a - 14
+            2
+          | otherwise =>
+            t = 107
+            3
+        p = m ->
+          | 0 => 1
+          | otherwise => 2
+        q = p ->
+          | 1 => 3
+          | otherwise => 1
+        r = q ->
+          | 3 => 0
+          | otherwise => 1
+        [a + k, t + r]
+
+        || shown m -> a
+
+fn :: texts passed Int String => String
+      texts passed n w =
+        mut kept = ["none"]
+        k = n ->
+          | 1 and (str len s) > 2 =>
+            kept = [s, s]
+            1
+          | otherwise => 2
+        p = k ->
+          | 1 => 5
+          | otherwise => 6
+        q = p ->
+          | 5 => 7
+          | otherwise => 8
+        one = kept ->
+          | (x:_) => x
+          | [] => "nothing"
+        "{one} {s} {q}"
+
+        || "{w}!" -> s
+
+fn :: many rounds Int Int => Int
+      many rounds 0 acc =  acc
+      many rounds n acc =
+        mut t = 0
+        k = n % 2 ->
+          | 0 and a > 0 =>
+            t = a
+            1
+          | otherwise => 2
+        p = k ->
+          | 1 => 4
+          | otherwise => 5
+        many rounds (n - 1) (acc + t + a + p)
+
+        || (n % 3) + 1 -> a
+
+fn :: main => ()
+      main =
+        echo (passed over 0 2)
+        echo (passed over 1 2)
+        echo (passed over 5 1)
+        echo (passed over 1 1)
+        echo (texts passed 1 "ab")
+        echo (texts passed 1 "a")
+        echo (texts passed 0 "ab")
+        echo (many rounds 60000 0)

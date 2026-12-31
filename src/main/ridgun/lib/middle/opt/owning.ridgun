@@ -38,11 +38,12 @@ fn :: items before HeldRange Spot => Maybe Int
         | otherwise => Nothing
 
 -- The range without the item at `a`, which is its first and was asked: none for any other place, for one not asked, while a
--- place taken before waits for its value, and where nothing says how the range ends.
+-- place taken before waits for its value. A block for the values is made before any item is taken (`unread when`), so a range that has none by then ends emptied.
 fn :: range taken HeldRange Spot => Maybe HeldRange
-      range taken r a =  (hrg_ends r, hrg_open r) ->
-        | (Some ends, Nothing) and some left r and a == (hrg_from r) =>
-          Some (r with hrg_from = spot moved a 1, hrg_left = left beyond (hrg_left r) 1, hrg_open = open left ends a)
+      range taken r a =
+        ends = maybe or (hrg_ends r) Emptied
+        | (hrg_open r) == Nothing and some left r and a == (hrg_from r) =>
+          Some (r with hrg_from = spot moved a 1, hrg_left = left beyond (hrg_left r) 1, hrg_ends = Some ends, hrg_open = open left ends a)
         | otherwise => Nothing
 
 -- What waits for a value once the item at a place is taken: the place, where the range ends filled.
@@ -197,16 +198,10 @@ fn :: handle read RangeFacts RangesNow MAtom Position => [RangeFault]
 -- Whether what is done with a value may leave it to be read after the statement by what no walk of this function sees.
 fn :: outlives Position => Bool
       outlives pos =  pos ->
-        | Kept => True
-        | EntryTakes => True
+        | Kept or EntryTakes => True
         | ByMode _ _ => False
-        | ToJoin _ _ => True
-        | RuntimeKeeps => True
-        | GivesRest => True
-        | LentFirst => True
-        | AskedAlone => False
-        | WrittenIn => False
-        | OnlyRead => False
+        | ToJoin _ _ or RuntimeKeeps or GivesRest or LentFirst or PassedOn => True
+        | AskedAlone or WrittenIn or OnlyRead => False
 
 -- The handles a function is given, by the numbers of the parameters that are one.
 fn :: handles lent MFn [Int] => [HandleNow]
@@ -353,7 +348,7 @@ fn :: unread when HeldRange MAtom => Bool
 -- A block for the values made of the items of a list: the list was asked whether its own may be it, none of its items is taken yet, the row
 -- gives a block that holds nothing, and it has as many places.
 fn :: block opened RangeFacts RangesNow MPlace MPlace MAtom Int MAtom => RangesNow [RangeFault]
-      block opened rf now b xs w k n =  (rn_ranges now) filter (r => list any (maybe list (hrg_begun r)) (g => g == (ListOpened xs HeldWhole))) ->
+      block opened rf now b xs w k n =  (rn_ranges now) filter (r => maybe holds (hrg_begun r) (g => g == (ListOpened xs HeldWhole))) ->
         | (r:_) and unread when r w and (spot of rf n) == (Some (hrg_to r)) and (row range k) == (Some HoldsNothing) =>
           (range put now (r with hrg_ends = Some (Filled (Var b))), [])
         | otherwise => (now, [BlockUnmade b xs now])
@@ -367,7 +362,7 @@ fn :: range ended RangesNow MPlace MAtom RangeEnds => RangesNow [RangeFault]
 
 -- Whether a range was opened here on the items of list xs.
 fn :: opened here HeldRange MPlace => Bool
-      opened here r xs =  list any (maybe list (hrg_begun r)) (g => (lop_list g) == xs)
+      opened here r xs =  maybe holds (hrg_begun r) (g => (lop_list g) == xs)
 
 -- ── What is given on ──
 -- What a way holds after a call: a function that owns items is given its ranges with their blocks, and what else is given is read as a value;
@@ -499,9 +494,7 @@ fn :: no part held RangesNow SharedNow => Bool
       no part held now s =  (srn_stage s) ->
         | PartUnasked => True
         | PartIsHeld => (maybe list (range of now (srn_items s))) -> list every _ (r => range over r)
-        | PartAsked _ => False
-        | PartGiven _ _ => False
-        | NoneToBegin => False
+        | PartAsked _ or PartGiven _ _ or NoneToBegin => False
 
 -- What the way holds without the range of some items that is over: the next part of them takes its place.
 fn :: range gone RangesNow MPlace => RangesNow
@@ -589,8 +582,7 @@ fn :: range remains RangesNow => [RangeFault]
 -- Whether a range on offer is where a way ends as it is owed.
 fn :: offer paid RangesNow SharedNow => Bool
       offer paid now s =  (srn_owes s, srn_stage s) ->
-        | (OwesEnd, _) => True
-        | (OwesNone, NoneToBegin) => True
+        | (OwesEnd, _) or (OwesNone, NoneToBegin) => True
         | (OwesNone, _) => False
         | (OwesPart, PartIsHeld) => no part held now s
         | (OwesPart, _) => False

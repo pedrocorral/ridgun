@@ -1,0 +1,191 @@
+-- ============================================================
+-- @tests TS-COMP-047
+-- src/test/ridgun/test backward walk.ridgun
+-- The one walk of M from the end of each path to its start (middle/opt/backward, 06 *One walk of M backwards*): what it says is read after each point of a body,
+-- against what is found for that point alone, with joins, choices and jumps made by chance.
+-- aspect: result, neighbours, context, targets
+--   result:     at each point the places read ahead and the words they take, and which of them the code of a join around the point reads;
+--   neighbours: a jump out of the code of a join inside the code of another, a name bound again, a join nobody goes to, a name read on one way of a choice alone;
+--   context:    what comes down is told in the order of the text, each way of a choice with its own test; what a statement reads twice is read beside each place;
+--   targets:    tests/runtime/run-units.sh builds these checks for LLVM and for the x86-64 encoder.
+-- ============================================================
+import common.compose
+import common.map
+import common.keyset
+import middle.lower.mir
+import middle.opt.handling
+import middle.opt.backward
+
+fn :: check Bool String => Int
+      check True _ =  0
+      check False what =
+        echo "[FAIL] {what}"
+        1
+
+-- ── A body by chance ──
+fn :: after chance Int => Int
+      after chance x =  x * 6364136223846793005 + 1442695040888963407
+
+fn :: under Int Int => Int
+      under x n =  (x shr 1) % n
+
+fn :: local by Int => MPlace
+      local by x =  InLocal (under x 6)
+
+-- A body of so many forms one inside another at most, which may jump to the joins numbered under `joins`; with the next chance.
+fn :: body by Int Int Int => MBody Int
+      body by deep joins seed =
+        x = after chance seed
+        y = after chance x
+        z = after chance y
+        (deep, under x 8) ->
+          | (0, _) or (_, 0) => (last by joins y, z)
+          | (_, 1) or (_, 2) =>
+            code, next = body by (deep - 1) joins z
+            rest, fin = body by (deep - 1) (joins + 1) next
+            (Join (ExitOf joins) [(local by y, WordInt)] code rest, fin)
+          | (_, 3) or (_, 4) =>
+            a, next = body by (deep - 1) joins z
+            b, fin = body by (deep - 1) joins next
+            (Switch (Var (local by y)) [MCase (OnInt 0) a] (Some b), fin)
+          | otherwise =>
+            rest, fin = body by (deep - 1) joins z
+            (Let (local by y) WordInt (Prim (RowOp 0 []) [Var (local by x), Var (local by z)]) rest, fin)
+
+fn :: last by Int Int => MBody
+      last by joins x =
+        | joins > 0 and (under x 3) > 0 => Jump (ExitOf (under (after chance x) joins)) [Var (local by x)]
+        | otherwise => Ret (Var (local by x))
+
+-- ── What is read after a point, found for that point alone ──
+-- With what the code of each join around reads (`joins`): all of it, or only what comes by a jump to one of those.
+fn :: found ahead Bool (KeyMap Label Places) MBody => Places
+      found ahead all joins b =
+        own = all ->
+          | True => (site atoms b) fold (s a => atom place added s a) (places none)
+          | False => places none
+        b ->
+          | Let q _ _ rest => places joined own (places removed (found ahead all joins rest) q)
+          | Join l ps code rest => found ahead all (put at label joins l (code ahead all joins ps code)) rest
+          | Switch _ _ _ => (m kids b) fold (s x => places joined s (found ahead all joins x)) own
+          | Jump l _ => places joined own (maybe or (found at label joins l) (places none))
+          | Ret _ or TailCall _ or Stop _ => own
+
+fn :: code ahead Bool (KeyMap Label Places) [(MPlace, MType)] MBody => Places
+      code ahead all joins ps code =  ps fold (s pt => places removed s (place of held pt)) (found ahead all joins code)
+
+-- A point: the places read ahead, those of them the code of a join around reads, and the words of all.
+type Point = pnt_read: [MPlace], pnt_joins: [MPlace], pnt_words: Int
+
+fn :: local number MPlace => [Int]
+      local number q =  q ->
+        | InLocal k => [k]
+        | otherwise => []
+
+fn :: words of MPlace => Int
+      words of q =  1 + ((local number q) fold (n k => n + k) 0) % 3
+
+-- Every point of a body, in the order of the text.
+fn :: points found (KeyMap Label Places) MBody => [Point]
+      points found joins b =
+        read = places members (found ahead True joins b)
+        here = Point read (places members (found ahead False joins b)) (read fold (n q => n + (words of q)) 0)
+        b ->
+          | Join l ps code rest => [here] :: (points found joins code) :: (points found (put at label joins l (code ahead True joins ps code)) rest)
+          | otherwise => [here] :: (flat ((m kids b) map (x => points found joins x)))
+
+-- The same, as the walk says them.
+fn :: points walked MBody => [Point]
+      points walked b =
+        reads = (l => atoms read (rhs atoms (rl_rhs l)))
+        ended = (x => atoms read (site atoms x))
+        made = (_ _ rest round => [point at (alr_before round)] :: rest)
+        ending = (_ _ round => [point at (alr_before round)])
+        joined = (_ jb before => [point at before] :: (jnb_code jb) :: (jnb_rest jb))
+        chosen = (_ _ ways before => [point at before] :: (flat (ways map (w => wyb_made w))))
+        first of pair (read backward (BackwardPass (told nothing) (asked nothing) reads ended made ending joined chosen (q => words of q)) () b)
+
+fn :: point at AliveAt => Point
+      point at a =
+        locals = (int range 0 6 []) map (k => InLocal k)
+        Point (locals filter (q => alive has a q)) (locals filter (q => joins read a q)) (alive words a)
+
+-- How many of n bodies have a point of which the walk says something else; and the points of all.
+fn :: bodies tried Int Int => Int Int
+      bodies tried n seed =
+        wrong, many, _ = (int range 0 n []) fold (acc k => one tried acc k) (0, 0, seed)
+        (wrong, many)
+
+fn :: one tried (Int, Int, Int) Int => Int Int Int
+      one tried (wrong, many, seed) k =
+        b, next = body by (2 + (k % 6)) 0 seed
+        right = points found MapEmpty b
+        | (points walked b) == right => (wrong, many + (list len right), next)
+        | otherwise => (wrong + 1, many + (list len right), next)
+
+-- ── What comes down ──
+-- The numbers of the places bound above each end of a path and of the tests on the way, as they came.
+fn :: ends told MBody => [[Int]]
+      ends told b =
+        down = (d l => d :: (local number (rl_place l)))
+        into = (d _ t => d :: (test number t))
+        chosen = (_ _ ways _ => flat (ways map (w => wyb_made w)))
+        first of pair (read backward (BackwardPass down into (_ => []) (_ => []) (_ _ rest _ => rest) (d _ _ => [d]) (_ jb _ => (jnb_code jb) :: (jnb_rest jb)) chosen (no words)) [] b)
+
+fn :: test number MTest => [Int]
+      test number t =  t ->
+        | OnInt n => [100 + n]
+        | otherwise => []
+
+fn :: main => ()
+      main =
+        q = InLocal 3
+        given = (k => Var (InLocal k))
+        -- join a = (join b = (ret 1) in (read q; jump b)) in (jump a)
+        inner = Let (InLocal 4) WordInt (Prim (RowOp 0 []) [given 3]) (Jump (ExitOf 2) [])
+        nested = Join (ExitOf 1) [] (Join (ExitOf 2) [] (Ret (given 1)) inner) (Jump (ExitOf 1) [])
+        said = points walked nested
+        w1 = check (said == (points found MapEmpty nested)) "the walk says of each point what is found for it alone"
+        w2 = check ((said map (p => pnt_joins p)) == [[], [], [], [InLocal 1], [InLocal 1], [InLocal 1, q]]) "a place read in the code of a join inside the code of another is read by the joins only past the outer one"
+        wrong, many = bodies tried 3000 20261231
+        w3 = check (wrong == 0) "of 3000 bodies made by chance the walk is right at every point: {wrong} are not"
+        w4 = check (many > 20000) "and they are of some size: {many} points"
+        forks = Switch (given 0) [MCase (OnInt 0) (Let (InLocal 2) WordInt (Use (given 0)) (Ret (given 2)))] (Some (Ret (given 0)))
+        w5 = check ((ends told (Let (InLocal 1) WordInt (Use (given 0)) forks)) == [[1, 100, 2], [1]]) "what comes down is told of each statement above in the order of the text, and of the test of the way"
+        reads = (l => (atoms read (rhs atoms (rl_rhs l))) :: [HeldOf (rl_place l), HeldOf (InLocal 9)])
+        kept = (_ _ _ round => [alr_after round])
+        small = Let (InLocal 5) WordInt (Prim (RowOp 0 []) [given 3, given 3, given 2]) (Ret (given 2))
+        seen, begun = read backward (BackwardPass (told nothing) (asked nothing) reads (x => atoms read (site atoms x)) kept (_ _ _ => []) (_ _ _ => []) (_ _ _ _ => []) (no words)) () small
+        w6 = check ((alive has begun q) and not (held has begun q) and (held has begun (InLocal 9)) and not (alive has begun (InLocal 9))) "what is read and what is held are two things of one place"
+        w7 = check (list every seen (a => (lsr_places (read less begun a)) == [q] and (lsr_places (read less a begun)) == [] and (lsr_lost (read less begun a)) == [])) "a point has the places read ahead of it and not of another in the order of the places"
+        beside = seen map (a => read beside a [[given 3], [given 3], [given 2]])
+        asked = beside map (r => (is beside r [given 3] q, is beside r [given 3, given 3] q, is beside r [given 2] (InLocal 2), is beside r [] (InLocal 7)))
+        w8 = check (asked == [(True, False, True, False)]) "a place is read beside one that reads it when another place of the statement does, or what follows"
+        w10 = check (list every seen (a => (lsr_held (read less begun a)) == [InLocal 5, InLocal 9] and (lsr_held (read less a begun)) == [])) "what is held ahead and not read is said apart"
+        cell = MadeOf CellOf (InLocal 9)
+        putting = Let Unread WordUnit (OnCell (CellPut (given 3)) cell) (Let (InLocal 6) WordInt (OnCell CellGot cell) (Ret (given 6)))
+        told, before = read backward (BackwardPass (told nothing) (asked nothing) (l => cell got l) (x => atoms read (site atoms x)) kept (_ _ _ => []) (_ _ _ => []) (_ _ _ _ => []) (no words)) () putting
+        w11 = check (list every told (a => held has a cell) and (list len told) == 1 and not (held has before cell)) "a cell is held ahead of its read from where it is written, and not before"
+        runs = (notes => second of pair (read noting notes (BackwardPass (told nothing) (asked nothing) reads (x => atoms read (site atoms x)) kept (_ _ _ => []) (_ _ _ => []) (_ _ _ _ => []) (no words)) () small))
+        noted = runs (put at place (put at place MapEmpty q 4) (InLocal 2) 5)
+        w12 = check ((lsr_runs (read less noted (noted with ala_set = NoKeys))) == [(4, 5)] and (lsr_places (read less noted (noted with ala_set = NoKeys))) == []) "the names the frame notes are said as runs of their places there, and not one by one"
+        blank = NamesMet MapEmpty MapEmpty MapEmpty 0
+        strange = read less (AliveAt (first of pair (key set put 0 NoKeys 5 0 1)) blank 0) (AliveAt NoKeys blank 0)
+        w9 = check ((lsr_places strange) == [] and (says why (lost said strange small)) and not (says why small)) "a number no name was given is said in the body, which no code is made of, and is never read as nothing"
+        report (w1 + w2 + w3 + w4 + w5 + w6 + w7 + w8 + w9 + w10 + w11 + w12)
+
+fn :: cell got RunLet => [AliveName]
+      cell got l =  (rl_rhs l) ->
+        | OnCell CellGot c => [HeldOf c]
+        | otherwise => []
+
+fn :: says why MBody => Bool
+      says why b =  b ->
+        | Let Unread WordUnit (Unlowered _) _ => True
+        | otherwise => False
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test backward walk"
+      report n =
+        echo "[FAIL] test backward walk: {n}"
+        sys exit 1

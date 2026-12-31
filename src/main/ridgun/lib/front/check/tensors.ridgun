@@ -1,10 +1,10 @@
 -- ============================================================
 -- src/main/ridgun/lib/front/check/tensors.ridgun
 -- The rules of tensors that the types alone do not say (05 stage 6; docs/lang/spec.md "Tensors").
--- A tensor made without `with` has elements whose type has a default; a tensor literal and a `Tensor_GPU` hold numbers; a matrix
+-- A tensor made without `with` has elements whose type has a default; a `Tensor_GPU` holds numbers; a matrix
 -- product (`@` without indices) takes two tensors of rank 2; an arithmetic or bit operator between
 -- two whole tensors needs subscripts (FR-COMP-030 point 5); an element-wise index is a tensor of
--- whole numbers; a group written with its numbers holds 1 to 64 numbers written in the source; `arg`
+-- whole numbers; a group written holds one item or more, numbers or any other values; `arg`
 -- in a subscript stands in the collection of a map only (FR-COMP-010 point 3). Each
 -- rule reads one node, its type and the words of the registry; the last, a node and its kids. A name bound by `a_i = v`, where
 -- `a` is a tensor in scope, is a left side with an index: it writes the elements of `a`, so its
@@ -51,7 +51,7 @@ fn :: tensor faults Rows (Type => String) (TFn => String) (TFn Local => String) 
         numbers = named types r number type words
         wholes = named types r whole number words
         ks = Kinds r numbers wholes (named types r (words of defaulted types)) (list type of r) (type of word r gpu tensor word) said
-        fs fold (acc f => acc :: (faults of function ks r (holder f) (l => local f l) shown f)) []
+        fs fold (acc f => acc :: (told in copies r f (faults of function ks r (holder f) (l => local f l) shown f))) []
 
 fn :: named types Rows [String] => [Sym]
       named types r ws =  ws fold (acc w => acc :: (maybe list (type of word r w))) []
@@ -60,139 +60,29 @@ fn :: named types Rows [String] => [Sym]
 fn :: faults of function Kinds Rows String (Local => String) (TExpr => String) TFn => [Diag]
       faults of function ks r holder local shown f =
         body = tfn_body f
-        named = subscript names f holder local shown (scope of f local (tfn_params f) MapEmpty) body
-        (function tensor faults ks f (over ids of body) holder local) :: named :: (arg faults r holder body) :: (index faults r holder body)
+        named = stems refused f holder local shown
+        (function tensor faults ks f (over ids of body) holder) :: named :: (arg faults r holder body) :: (index faults r holder body)
 
 -- The faults of the nodes of one function, each read with the nodes under which a node goes over
 -- elements, found once for the function (`over ids of`).
-fn :: function tensor faults Kinds TFn (KeyMap Int ()) String (Local => String) => [Diag]
-      function tensor faults ks f ov holder named =  t sites (tfn_body f) (e => tensor fault ks f ov holder named e)
+fn :: function tensor faults Kinds TFn (KeyMap Int ()) String => [Diag]
+      function tensor faults ks f ov holder =  t sites (tfn_body f) (e => tensor fault ks f ov holder e)
 
 -- What is wrong with the tensors of an expression itself, by its kind.
-fn :: tensor fault Kinds TFn (KeyMap Int ()) String (Local => String) TExpr => [Diag]
-      tensor fault ks f ov holder named e =  (tx_is e) ->
+fn :: tensor fault Kinds TFn (KeyMap Int ()) String TExpr => [Diag]
+      tensor fault ks f ov holder e =  (tx_is e) ->
         | TETensor form _ => form faults ks holder e form
-        | TERead t axes _ => (read faults ks holder axes) :: (diagonal faults ks holder (tx_at e) (tx_ty t) axes)
+        | TERead _ axes _ => read faults ks holder axes
         | TECall s _ args => call faults ks f ov holder e s args
-        | TEPar binds r =>
-          bound = numbers set (p sites (binds map (b => tbind_pat b)) (q => pat bound q))
-          par write faults ks f holder named bound r
-        | TEIndexed rs x => order fault ks holder rs x
-        | TELit _ => []
-        | TELocal _ => []
-        | TERef _ _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TEWrite t axes _ => (read faults ks holder axes) :: (diagonal faults ks holder (tx_at e) (tx_ty t) axes)
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
+        | TELit _ or TELocal _ or TERef _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ or TEMatch _ _ => []
+        | TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ => []
+        | TEWrite _ axes _ => read faults ks holder axes
+        | TEDiscard _ or TEScope _ _ _ or TEPar _ _ or TEIndexed _ _ => []
         | TEWidth x and is tensor type (type held f x) and not (gives elements ks ov x) =>
           [said at holder e "`as` gives another width to elements, and this is a whole tensor: read it with subscripts, as in a_ij as U8"]
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
+        | TEWidth _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ or TEDrop _ => []
         | TEEach space body => letters fault holder e space body
         | TEError _ => []
-
--- The elements the lines of a `||` write, after them and before the rest (stage 4, `writes
--- before`): of a tensor of numbers only, until a rule makes two tasks that change one value safe
--- (FR-COMP-020 point 11).
-fn :: par write faults Kinds TFn String (Local => String) (KeyMap Int ()) TExpr => [Diag]
-      par write faults ks f holder named bound e =  (tx_is e) ->
-        | TEThen (TExpr at _ _ (TEWrite t _ (TExpr _ _ _ (TELocal (Local l))))) rest and key map has bound l =>
-          (par element fault ks f holder named at t) :: (par write faults ks f holder named bound rest)
-        | TEThen (TExpr at _ _ (TEEach _ (TExpr _ _ _ (TEWrite t _ (TExpr _ _ _ (TELocal (Local l))))))) rest and key map has bound l =>
-          (par element fault ks f holder named at t) :: (par write faults ks f holder named bound rest)
-        | TELit _ => []
-        | TELocal _ => []
-        | TERef _ _ => []
-        | TECall _ _ _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEError _ => []
-
--- A line beside others that writes a tensor whose elements are not numbers.
-fn :: par element fault Kinds TFn String (Local => String) Span TExpr => [Diag]
-      par element fault ks f holder named at t =  (type held f t) ->
-        | TTensor _ el _ => (tx_is t) ->
-          | TELocal l and may hold others (t => is number ks t) el =>
-            said = "parallel writes into tensor '{named l}' of {(kinds_type ks) el} are not supported: "
-            [error at ErrType at holder (said + "its elements are not numbers (FR-COMP-020 point 11)")]
-          | TELit _ => []
-          | TELocal _ => []
-          | TERef _ _ => []
-          | TECall _ _ _ => []
-          | TEApply _ _ => []
-          | TELambda _ _ => []
-          | TELet _ _ _ => []
-          | TELetMut _ _ _ => []
-          | TESet _ _ => []
-          | TEThen _ _ => []
-          | TEMatch _ _ => []
-          | TEPar _ _ => []
-          | TETuple _ => []
-          | TEList _ => []
-          | TEUpdate _ _ => []
-          | TEFieldOf _ _ => []
-          | TEFieldSet _ _ _ => []
-          | TERead _ _ _ => []
-          | TEWrite _ _ _ => []
-          | TETensor _ _ => []
-          | TEDiscard _ => []
-          | TEScope _ _ _ => []
-          | TEWidth _ => []
-          | TEInject _ _ => []
-          | TESized _ => []
-          | TESpread _ => []
-          | TEPack _ _ _ => []
-          | TEDrop _ => []
-          | TEEach _ _ => []
-          | TEIndexed _ _ => []
-          | TEError _ => []
-        | TCon _ _ => []
-        | TFun _ _ => []
-        | TTuple _ => []
-        | TVar _ => []
-        | TLeftOut => []
-        | TMeta _ => []
-        | TError => []
 
 -- ── What a type is ──
 fn :: is number Kinds Type => Bool
@@ -226,15 +116,8 @@ fn :: is known Type => Bool
 -- ── A tensor made ──
 fn :: form faults Kinds String TExpr TensorForm => [Diag]
       form faults ks holder e form =  (tx_ty e) ->
-        | TTensor s el sh and is known el => (made faults ks holder e s el) :: (default fault ks holder e form el) :: (literal fault ks holder e form el)
-        | TCon _ _ => []
-        | TFun _ _ => []
-        | TTuple _ => []
-        | TTensor _ _ _ => []
-        | TVar _ => []
-        | TLeftOut => []
-        | TMeta _ => []
-        | TError => []
+        | TTensor s el sh and is known el => (made faults ks holder e s el) :: (default fault ks holder e form el)
+        | TCon _ _ or TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TLeftOut or TMeta _ or TError => []
 
 fn :: made faults Kinds String TExpr Sym Type => [Diag]
       made faults ks holder e s el =
@@ -253,13 +136,6 @@ fn :: default fault Kinds String TExpr TensorForm Type => [Diag]
           [said at holder e "a tensor of {held} has no default element value; give one with 'Tensor[{held} * n] with v'"]
       default fault _ _ _ (TensorFilled _ _) _ =  []
       default fault _ _ _ (TensorLiteral _ _) _ =  []
-
-fn :: literal fault Kinds String TExpr TensorForm Type => [Diag]
-      literal fault ks holder e (TensorLiteral _ _) el =
-        | is number ks el => []
-        | otherwise => [said at holder e "a tensor literal holds numbers, not {(kinds_type ks) el}; use 'tensor from list' for other element types"]
-      literal fault _ _ _ (TensorZeros _ _) _ =  []
-      literal fault _ _ _ (TensorFilled _ _) _ =  []
 
 fn :: said at String TExpr String => Diag
       said at holder e text =  error at ErrType (tx_at e) holder text
@@ -281,23 +157,14 @@ fn :: tensor place fault String TAxis => [Diag]
           whole = "a place among several is one whole number, and this one is a tensor: "
           [said at holder i (whole + "the elements of a tensor give the places of a tensor of one axis only (FR-COMP-031 point 14)")]
         | TAxisNamed _ i and is tensor type (tx_ty i) => tensor place fault holder (TAxisAt i)
-        | TAxisAt _ => []
-        | TAxisNamed _ _ => []
-        | TAxisKept _ _ => []
+        | TAxisAt _ or TAxisNamed _ _ or TAxisKept _ _ => []
 
 -- An axis taken at a tensor of indices takes them whole numbers.
 fn :: index fault Kinds String TAxis => [Diag]
       index fault ks holder (TAxisAt i) =  (tx_ty i) ->
         | TTensor _ el _ and may hold others (t => is whole ks t) el =>
           [said at holder i "an element-wise index needs tensors of integers, got a tensor of {(kinds_type ks) el}"]
-        | TCon _ _ => []
-        | TFun _ _ => []
-        | TTuple _ => []
-        | TTensor _ _ _ => []
-        | TVar _ => []
-        | TLeftOut => []
-        | TMeta _ => []
-        | TError => []
+        | TCon _ _ or TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TLeftOut or TMeta _ or TError => []
       index fault _ _ (TAxisKept _ _) =  []
       index fault ks holder (TAxisNamed _ i) =  index fault ks holder (TAxisAt i)
 
@@ -330,36 +197,10 @@ fn :: map collection Rows TExpr => Maybe TExpr
             | (c:_) => Some c
             | [] => Nothing
           | Nothing => Nothing
-        | TELit _ => Nothing
-        | TELocal _ => Nothing
-        | TERef _ _ => Nothing
-        | TEApply _ _ => Nothing
-        | TELambda _ _ => Nothing
-        | TELet _ _ _ => Nothing
-        | TELetMut _ _ _ => Nothing
-        | TESet _ _ => Nothing
-        | TEThen _ _ => Nothing
-        | TEMatch _ _ => Nothing
-        | TEPar _ _ => Nothing
-        | TETuple _ => Nothing
-        | TEList _ => Nothing
-        | TEUpdate _ _ => Nothing
-        | TEFieldOf _ _ => Nothing
-        | TEFieldSet _ _ _ => Nothing
-        | TERead _ _ _ => Nothing
-        | TEWrite _ _ _ => Nothing
-        | TETensor _ _ => Nothing
-        | TEDiscard _ => Nothing
-        | TEScope _ _ _ => Nothing
-        | TEWidth _ => Nothing
-        | TEInject _ _ => Nothing
-        | TESized _ => Nothing
-        | TESpread _ => Nothing
-        | TEPack _ _ _ => Nothing
-        | TEDrop _ => Nothing
-        | TEEach _ _ => Nothing
-        | TEIndexed _ _ => Nothing
-        | TEError _ => Nothing
+        | TELit _ or TELocal _ or TERef _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ or TEMatch _ _ => Nothing
+        | TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ or TEWrite _ _ _ or TETensor _ _ => Nothing
+        | TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ or TEDrop _ or TEEach _ _ => Nothing
+        | TEIndexed _ _ or TEError _ => Nothing
 
 fn :: arg said String TAxis => [Diag]
       arg said holder (TAxisKept (ArgumentAt at) _) =
@@ -386,17 +227,33 @@ fn :: index here Rows String TExpr => [Diag]
       index here r holder e =  (tx_is e) ->
         | TEIndexed rs x => (unsummed faults r holder rs x) :: (result faults holder (tx_at e) rs (indices read x) (named read x))
         | TERead _ axes u => (axes fold (acc a => acc :: (place fault holder u a)) []) :: (range clashes holder (letter ranges e) [])
-        | TEEach _ body => range clashes holder (gathered [body] (x => value makers x) (x => list take (letter ranges x) 1)) []
-        | TEWrite _ axes _ => axes fold (acc a => acc :: (place fault holder Outside a)) []
+        | TEEach _ body => range clashes holder (gathered [body] (x => loop parts x) (x => once by (letter ranges x) (lra => first of ranged lra) (k => k))) []
+        | TEWrite _ axes _ => (axes fold (acc a => acc :: (place fault holder Outside a)) []) :: (range clashes holder (letter ranges e) [])
         | TECall s _ xs => (mapping of r s) ->
           | Some mp and mapping_gives mp == WhereRead => (maybe list (list at xs (mapping_over mp))) fold (acc x => acc :: (diagonal in place holder x)) []
           | otherwise => []
         | otherwise => []
 
--- Each range a letter of a read goes over, with its letter and where the read stands.
+-- The nodes one loop over elements works out for a node of its body: what makes its value, the value a write at letters puts, and the tensor
+-- of places a gather reads (`t_(x_i)`).
+fn :: loop parts TExpr => [TExpr]
+      loop parts x =  (tx_is x) ->
+        | TEWrite _ axes v => (gather places axes) :: [v]
+        | otherwise => value makers x
+
+fn :: gather places [TAxis] => [TExpr]
+      gather places axes =  axes ->
+        | ((TAxisAt i):[]) and is tensor type (tx_ty i) => [i]
+        | otherwise => []
+
+fn :: first of ranged (Int, TRange, Span) => Int
+      first of ranged (l, _, _) =  l
+
+-- Each range a letter of a read, or of a write, goes over, with its letter and where it stands.
 fn :: letter ranges TExpr => [(Int, TRange, Span)]
       letter ranges x =  (tx_is x) ->
         | TERead _ axes _ => flat (axes map (a => axis ranged (tx_at x) a))
+        | TEWrite _ axes _ => flat (axes map (a => axis ranged (tx_at x) a))
         | otherwise => []
 
 -- The range of one axis kept by a letter.
@@ -454,32 +311,6 @@ fn :: written again [(Int, Span)] [Int] => [(Int, Span)]
         | list contains seen k => [(k, at)] :: (written again rest seen)
         | otherwise => written again rest ([k] :: seen)
 
--- A diagonal, read or written, is a loop, which goes over numbers (FR-COMP-031 point 17): a tensor of values has none.
-fn :: diagonal faults Kinds String Span Type [TAxis] => [Diag]
-      diagonal faults ks holder at ty axes =  ty ->
-        | TTensor _ el _ and goes diagonal axes and may hold others (t => is number ks t) el =>
-          two = "a letter stands at two axes of a tensor of {(kinds_type ks) el}: "
-          [error at ErrType at holder (two + "a diagonal is read and written over numbers only (FR-COMP-031)")]
-        | TCon _ _ or TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TMeta _ or TLeftOut or TError => []
-
--- A tensor of values is a value in another order of its axes only when it is one: a loop goes over
--- numbers (FR-COMP-031), and the rows of a tensor of values are its own.
-fn :: order fault Kinds String [Int] TExpr => [Diag]
-      order fault ks holder rs x =  (tx_ty x) ->
-        | TTensor _ el _ => (value axes letters x) ->
-          | Some ls and ls != rs and may hold others (t => is number ks t) el =>
-            kept = "a tensor of {(kinds_type ks) el} is written with its axes in the order of its letters only when that is their order: "
-            [said at holder x (kept + "a new order of the axes is made over numbers (FR-COMP-010 point 2)")]
-          | Some _ => []
-          | Nothing => []
-        | TCon _ _ => []
-        | TFun _ _ => []
-        | TTuple _ => []
-        | TVar _ => []
-        | TLeftOut => []
-        | TMeta _ => []
-        | TError => []
-
 -- Where a letter with a value or a range is read.
 fn :: lettered statement text => String
       lettered statement text =  "a statement whose result is written with letters (`b_ji = …`, `… -> b_ji`) or in a product `@` only (FR-COMP-010 point 2)"
@@ -498,9 +329,7 @@ fn :: place fault String Algebra TAxis => [Diag]
             none = "no name of the scope reads from '{letter word lt}' here; "
             only = "a letter alone is an index only in a statement whose result is written with letters or in a product `@` (FR-COMP-010 point 2)"
             [error at ErrVisibility (lt_at lt) holder (none + only)]
-          | TAxisAt _ => []
-          | TAxisKept _ _ => []
-          | TAxisNamed _ _ => []
+          | TAxisAt _ or TAxisKept _ _ or TAxisNamed _ _ => []
         | Indexing m => a ->
           | TAxisNamed lt _ and not (lt_given lt) =>
             both = "`{letter word lt}` alone is an index here, and a name '{letter word lt}' is in scope: "
@@ -510,10 +339,8 @@ fn :: place fault String Algebra TAxis => [Diag]
             | Some rs and list contains rs (lt_letter lt) =>
               given = "the letter `{letter word lt}` is given a value, and the result has it: "
               [error at ErrSyntax (lt_at lt) holder (given + "a letter with a value is no dimension of the result (FR-COMP-010 point 2)")]
-            | Some _ => []
-            | Nothing => []
-          | TAxisAt _ => []
-          | TAxisKept _ _ => []
+            | Some _ or Nothing => []
+          | TAxisAt _ or TAxisKept _ _ => []
 
 fn :: letter word Lettered => String
       letter word lt =  char from code (lt_letter lt)
@@ -568,25 +395,18 @@ fn :: read with axes TExpr => [(Span, [TAxis])]
         | otherwise => []
 
 -- The nodes that make the value of a node: the operands of an operation, a width, the body of a loop
--- over letters; a read makes its value itself.
+-- over letters, the tensor of places a gather reads at; any other read makes its value itself.
 fn :: value makers TExpr => [TExpr]
-      value makers x =
-        makes = (tx_is x) ->
-          | TECall _ _ _ => True
-          | TEWidth _ => True
-          | TEEach _ _ => True
-          | otherwise => False
-        | makes => t kids x
+      value makers x =  (tx_is x) ->
+        | TECall _ _ _ or TEWidth _ or TEEach _ _ => t kids x
+        | TERead _ axes _ => gather places axes
         | otherwise => []
 
 fn :: axis index Span TAxis => [(Int, Span)]
       axis index at a =  a ->
         | TAxisKept (RunsAs k) _ => [(k, at)]
         | TAxisKept (Indexed lt) _ => [(lt_letter lt, lt_at lt)]
-        | TAxisKept GoesAlong _ => []
-        | TAxisKept (ArgumentAt _) _ => []
-        | TAxisAt _ => []
-        | TAxisNamed _ _ => []
+        | TAxisKept GoesAlong _ or TAxisKept (ArgumentAt _) _ or TAxisAt _ or TAxisNamed _ _ => []
 
 -- The letters of the places of the reads that make the value written with a value or alone in scope.
 fn :: named read TExpr => [Int]
@@ -595,8 +415,7 @@ fn :: named read TExpr => [Int]
 fn :: axis named TAxis => [Int]
       axis named a =  a ->
         | TAxisNamed lt _ => [lt_letter lt]
-        | TAxisKept _ _ => []
-        | TAxisAt _ => []
+        | TAxisKept _ _ or TAxisAt _ => []
 
 -- The letters of each operand of each `@` that makes the value, an operand at a time.
 fn :: product operands Rows TExpr => [[Int]]
@@ -636,9 +455,9 @@ fn :: call faults Kinds TFn (KeyMap Int ()) String TExpr Sym [TExpr] => [Diag]
         | (Some w, Nothing) => whole fault ks f ov holder e w (scalar of (kinds_rows ks) s) args
         | (Nothing, _) => []
 
--- A row on lanes (ASSUMPTIONS A186) takes and gives groups whose sizes the build knows, 1 to 64
--- elements on one axis (FR-COMP-034 points 1 and 10): a group is held as its lanes, one for each
--- element. A pick writes its positions in the source, each in the groups it picks from (point 11);
+-- A row on lanes (ASSUMPTIONS A186) takes and gives groups whose sizes the build knows, on one
+-- axis (FR-COMP-034 points 1 and 10).
+-- A pick writes its positions in the source, each in the groups it picks from (point 11);
 -- an instruction writes its immediates in the source (point 2).
 fn :: lanes faults Kinds TFn String TExpr Int [TExpr] => [Diag]
       lanes faults ks f holder e k args =  (row lanes k) ->
@@ -678,11 +497,11 @@ fn :: bits of word Rows Sym NumberKind => Maybe Int
         | (type of word r (nk_word w)) == (Some s) => Some (kind width w)
         | otherwise => Nothing
 
--- A group of one axis whose size the build knows, 1 to `group most` elements.
+-- A group of one axis whose size the build knows, one element or more.
 fn :: group sized TFn String TExpr => [Diag]
       group sized f holder a =  (group size f a) ->
-        | Some n and n >= 1 and n <= group most => []
-        | otherwise => [said at holder a "a group has one axis of a size the build knows, 1 to {group most} elements, as in Tensor[U32 * 4]"]
+        | Some n and n >= 1 => []
+        | otherwise => [said at holder a "a group has one axis of a size the build knows, one element or more, as in Tensor[U32 * 4]"]
 
 fn :: group size TFn TExpr => Maybe Int
       group size f a =  (type held f a) ->
@@ -710,9 +529,8 @@ fn :: position fault String TExpr Int => [Diag]
 -- An arithmetic or bit operation between two whole tensors, neither read by subscripts, does not
 -- build: the subscripts say which elements meet (FR-COMP-030 point 5); `==` and `!=` compare two
 -- tensors whole. An operation of the table between a whole tensor and a number does not build
--- either, comparisons too: an operator between a scalar and a tensor is outside FR-COMP-030, the
--- compiler before the new line refused it, and TS-COMP-030 (test operator matrix) asks for the
--- refusal; with subscripts, `a_i + n`, the number is one value for every element (`TEEach`).
+-- either, comparisons too: an operator between a scalar and a tensor is outside FR-COMP-030
+-- (TS-COMP-030); with subscripts, `a_i + n`, the number is one value for every element (`TEEach`).
 fn :: whole fault Kinds TFn (KeyMap Int ()) String TExpr String (Maybe ScalarOp) [TExpr] => [Diag]
       whole fault ks f ov holder e w op args =  (op, args) ->
         | (Some (SOrder _), (a:b:[])) and number with whole f ov a b => [said at holder e tensors compared]
@@ -762,7 +580,6 @@ fn :: are or is [Int] => String
         | list len ls > 1 => "are"
         | otherwise => "is"
 
-
 -- One operand a whole tensor and the other a value of a named type that is no tensor (a type still
 -- unknown or in error says nothing more here).
 fn :: number with whole TFn (KeyMap Int ()) TExpr TExpr => Bool
@@ -771,13 +588,7 @@ fn :: number with whole TFn (KeyMap Int ()) TExpr TExpr => Bool
 fn :: named value Type => Bool
       named value t =  t ->
         | TCon _ _ => True
-        | TFun _ _ => False
-        | TTuple _ => False
-        | TTensor _ _ _ => False
-        | TVar _ => False
-        | TLeftOut => False
-        | TMeta _ => False
-        | TError => False
+        | TFun _ _ or TTuple _ or TTensor _ _ _ or TVar _ or TLeftOut or TMeta _ or TError => False
 
 -- An operand that is a tensor as a whole: of a tensor type, and with no node that goes over the
 -- elements of a tensor at it or below it (`ov`, the nodes under which one does: `over ids of`).
@@ -829,10 +640,7 @@ fn :: rank said (Maybe Int) => String
 
 fn :: group fault String TExpr [TExpr] => [Diag]
       group fault holder e args =  args ->
-        | ((TExpr _ _ _ (TEList xs)):[]) and ((list len xs) < 1 or (list len xs) > group most) =>
-          [said at holder e "a group written with its numbers has 1 to {group most} of them"]
-        | ((TExpr _ _ _ (TEList xs)):[]) and list any xs (x => not (is literal x)) =>
-          [said at holder e "a group written with its numbers holds numbers written in the source, not names or other expressions"]
+        | ((TExpr _ _ _ (TEList [])):[]) => [said at holder e "a group written has one element or more"]
         | otherwise => []
 
 fn :: is literal TExpr => Bool
@@ -840,18 +648,63 @@ fn :: is literal TExpr => Bool
       is literal _ =  False
 
 -- ── A name written as the subscript of a tensor ──
--- Each local bound by a name the lexer reads as a subscript, the locals in scope handed down the walk
--- by `scoped kids`.
-fn :: subscript names TFn String (Local => String) (TExpr => String) (KeyMap String Type) TExpr => [Diag]
-      subscript names f holder local shown scope e =
-        hand down [(e, scope)] (x sc => scoped kids f local sc x) (x sc => binding subscripts f holder local shown sc x)
+-- A local bound by `=` under a word with letters (`h_x`) is refused where the word before them, `h`, reads a tensor (FR-COMP-031 point 16).
+-- Stage 4 keeps what that word reads where the local is bound (`tfn_stems`), and the types say here whether it is one.
+fn :: stems refused TFn String (Local => String) (TExpr => String) => [Diag]
+      stems refused f holder local shown =  (key map pairs (tfn_stems f)) ->
+        | [] => []
+        | (_:_) =>
+          lets = t sites (tfn_body f) (e => locals let e)
+          made = numbers set ((lets filter (lv => made with letters (second of pair lv))) map (lv => first of pair lv))
+          flat (lets map ((l, v) => stem refused f holder local shown made l v))
 
--- The names a `=` binds that the lexer reads as subscripts, said where they are bound.
-fn :: binding subscripts TFn String (Local => String) (TExpr => String) (KeyMap String Type) TExpr => [Diag]
-      binding subscripts f holder local shown scope e =  (tx_is e) ->
-        | TELet p v _ => bound subscripts f holder local scope (shown (after letters v)) (pats locals [p])
-        | TELetMut l v _ => bound subscripts f holder local scope (shown (after letters v)) [l]
+-- The locals a node binds by `=`, each with its value.
+fn :: locals let TExpr => [(Int, TExpr)]
+      locals let e =  (tx_is e) ->
+        | TELet p v _ => (p sites [p] (q => pat bound q)) map (l => (l, v))
+        | TELetMut l v _ => [(local number l, v)]
         | otherwise => []
+
+-- What is said names the tensor by the word before the letters, as the program does: `b_h = a_h` makes `b`.
+fn :: stem refused TFn String (Local => String) (TExpr => String) (KeyMap Int ()) Int TExpr => [Diag]
+      stem refused f holder local shown made l v =  (key map find (tfn_stems f) l) ->
+        | Some m and (tensor named f made m) != Nothing =>
+          w = local (Local l)
+          stem = bytes taken w 0 (stem_width m)
+          text = shown (after letters v)
+          at = local place f (Local l)
+          (is tensor type (local type of f l)) ->
+            | True =>
+              had = "'{stem}' is already a tensor: "
+              [error at ErrType at holder (had + "its elements are written by `=` alone, `{w} = {text}` (FR-COMP-031 point 16)")]
+            | False =>
+              writes = "'{w} = ...' writes the elements of the tensor '{stem}': its value reads elements by the subscripts of the left side; "
+              [error at ErrType at holder (writes + "a name of its own has no `_` of a tensor in scope (FR-COMP-031 point 16)")]
+        | Some _ or Nothing => []
+
+-- The tensor the word before the letters of a local names, when it names one. A local bound under a word with letters is named by the word before them only when
+-- its value reads elements (`made`): `b_ji = a_ij` makes `b`, and `round_keys = Tensor[...]` makes no tensor `round`.
+fn :: tensor named TFn (KeyMap Int ()) Stem => Maybe Local
+      tensor named f made (Stem n c) =  (answer by types f c) ->
+        | Some (Local r) and (is tensor type (local type of f r)) and ((key map has made r) or not (named by stem f r n)) => Some (Local r)
+        | Some _ or Nothing => Nothing
+
+-- Whether a word of n characters that reads local r is the word before the letters of r, and not the whole word of r, which is longer.
+fn :: named by stem TFn Int Int => Bool
+      named by stem f r n =  (key map find (tfn_stems f) r) ->
+        | Some s => (stem_width s) == n
+        | Nothing => False
+
+-- The answer of a question once the types are known, as stage 5 answers it: the first where one of the locals holds what is asked.
+fn :: answer by types TFn (Choice (Maybe Local)) => Maybe Local
+      answer by types _ (Sure l) =  l
+      answer by types f (IfHeld h ls a b) =
+        | list any ls (l => holds asked h (local type of f (local number l))) => answer by types f a
+        | otherwise => answer by types f b
+
+fn :: holds asked Held Type => Bool
+      holds asked HoldsTensor t =  is tensor type t
+      holds asked HoldsNothing t =  t == TLeftOut
 
 -- The value as it is written: one given the letters of a name stands where those letters do, and under it is the value.
 fn :: after letters TExpr => TExpr
@@ -859,83 +712,10 @@ fn :: after letters TExpr => TExpr
         | TEIndexed _ x => x
         | otherwise => v
 
--- The nodes under a node, each with the locals in scope there by their spelling: a pattern binds its
--- locals for what follows it, a lambda and an arm for their bodies, the lines of a `||` for one
--- another and the result; and what the statements of the code they serve bind is in scope of the lines.
-fn :: scoped kids TFn (Local => String) (KeyMap String Type) TExpr => [(TExpr, KeyMap String Type)]
-      scoped kids f local scope e =  (tx_is e) ->
-        | TELet p v rest => [(v, scope), (rest, scope named f local v (pats locals [p]) scope)]
-        | TELetMut l v rest => [(v, scope), (rest, scope named f local v [l] scope)]
-        | TELambda ps b => [(b, scope of f local (pats locals ps) scope)]
-        | TEMatch es arms => (es map (x => (x, scope))) :: (arms fold (acc a => acc :: (scoped arm f local scope a)) [])
-        | TEPar binds r =>
-          inner = binds fold (acc b => scope named f local (tbind_value b) (pats locals [tbind_pat b]) acc) scope
-          below = scope of block f local r inner
-          (binds map (b => (tbind_value b, below))) :: [(r, inner)]
-        | otherwise => (t kids e) map (x => (x, scope))
-
--- A scope with what the statements of a block bind, one after another.
-fn :: scope of block TFn (Local => String) TExpr (KeyMap String Type) => KeyMap String Type
-      scope of block f local e scope =  (tx_is e) ->
-        | TELet p v rest => scope of block f local rest (scope named f local v (pats locals [p]) scope)
-        | TELetMut l v rest => scope of block f local rest (scope named f local v [l] scope)
-        | TEThen _ rest => scope of block f local rest scope
-        | otherwise => scope
-
--- The condition and the result of an arm, each with the scope its patterns bind.
-fn :: scoped arm TFn (Local => String) (KeyMap String Type) TArm => [(TExpr, KeyMap String Type)]
-      scoped arm f local scope a =
-        inner = scope of f local ((arm locals a) map (l => Local l)) scope
-        ((maybe list (tarm_cond a)) :: [tarm_result a]) map (x => (x, inner))
-
-fn :: scope of TFn (Local => String) [Local] (KeyMap String Type) => KeyMap String Type
-      scope of f local ls scope =  ls fold (acc l => text map put acc (local l) (local type of f (local number l))) scope
-
--- The locals bound to a value. A name with letters whose value reads elements makes the tensor of the
--- word before its `_`: `b_ji = a_ij` makes `b` (FR-COMP-031 point 16), so that word names it too. One
--- whose value reads none is a whole name: `round_keys = Tensor[...]` makes no tensor `round`.
-fn :: scope named TFn (Local => String) TExpr [Local] (KeyMap String Type) => KeyMap String Type
-      scope named f local v ls scope =
-        whole = scope of f local ls scope
-        | made with letters v => ls fold (acc l => stem named f acc (local l) l) whole
-        | otherwise => whole
-
 fn :: made with letters TExpr => Bool
       made with letters v =  (tx_is v) ->
         | TEIndexed _ x => (indices read x) != []
         | otherwise => False
-
--- The tensor a name with letters makes, under the word before its `_`.
-fn :: stem named TFn (KeyMap String Type) String Local => KeyMap String Type
-      stem named f scope w l =  (subscript parts w) ->
-        | Some (h, (_:_)) => text map put scope h (local type of f (local number l))
-        | Some _ => scope
-        | Nothing => scope
-
--- The locals the patterns of a list bind, in the order of the walk.
-fn :: pats locals [TPat] => [Local]
-      pats locals ps =  (p sites ps (q => pat bound q)) map (l => Local l)
-
--- A local bound by a name the lexer reads as a subscript (`h_x`), where `h` is a tensor in scope.
-fn :: bound subscripts TFn String (Local => String) (KeyMap String Type) String [Local] => [Diag]
-      bound subscripts f holder local scope v ls =  flat (ls map (l => bound subscript f holder scope (local l) v l))
-
-fn :: bound subscript TFn String (KeyMap String Type) String String Local => [Diag]
-      bound subscript f holder scope w v l =  (subscript parts w) ->
-        | Some (h, (_:_)) and is tensor name scope h and is tensor type (local type of f (local number l)) =>
-          had = "'{h}' is already a tensor: "
-          [error at ErrType (local place f l) holder (had + "its elements are written by `=` alone, `{w} = {v}` (FR-COMP-031 point 16)")]
-        | Some (h, (_:_)) and is tensor name scope h =>
-          writes = "'{w} = ...' writes the elements of the tensor '{h}': its value reads elements by the subscripts of the left side; "
-          [error at ErrType (local place f l) holder (writes + "a name of its own has no `_` of a tensor in scope (FR-COMP-031 point 16)")]
-        | Some _ => []
-        | Nothing => []
-
--- Whether a word names a tensor in the scope.
-fn :: is tensor name (KeyMap String Type) String => Bool
-      is tensor name scope w =  (text map find scope w) ->
-        | Some t => is tensor type t
-        | Nothing => False
 
 -- Where a local is bound; the whole body for one of no place.
 fn :: local place TFn Local => Span

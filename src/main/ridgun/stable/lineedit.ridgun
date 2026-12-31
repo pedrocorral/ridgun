@@ -22,9 +22,7 @@ fn :: history limit => Int
 
 -- ── The terminal ───────────────────────────────────────────────
 
--- TCGETS is 0x5401 and TCSETS 0x5402 on x86-64 and on Arm64.
-
--- The bytes of the termios of fd 0 when fd 0 and fd 1 are terminals of Linux; [] otherwise.
+-- The bytes of the termios of fd 0 when fd 0 and fd 1 are terminals of Linux; [] otherwise. 21505 is TCGETS, on x86-64 and on Arm64.
 fn :: terminal state => [Int]
       terminal state =  terminal state on (sys os)
 
@@ -41,6 +39,7 @@ op :: both terminals Int Int [Int] => [Int]
       both terminals 0 0 st =  st
       both terminals _ _ _  =  []
 
+-- The termios of fd 0 made those bytes. 21506 is TCSETS, on x86-64 and on Arm64.
 fn :: set terminal [Int] => ()
       set terminal st =  sys call (system number AskTerminal) 0 21506 (tensor u8 from list st) -> ()
 

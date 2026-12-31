@@ -5,11 +5,34 @@ level: functional
 covers: [FR-COMP-034]
 status: automated
 automated_in:
+  - tests/cases/functions/a_call_inside_a_function_of_any_type_finds_the_function_of_each_type.ridgun
+  - tests/cases/functions/a_call_no_type_could_fit_does_not_build_though_nothing_calls_it.ridgun
+  - tests/cases/functions/a_function_of_any_type_gives_what_two_functions_of_one_name_both_give.ridgun
+  - tests/cases/functions/a_function_opened_in_a_recursion_leaves_a_level_the_room_it_had.ridgun
+  - tests/cases/functions/a_recursion_through_a_last_call_keeps_the_room_of_a_level.ridgun
+  - tests/cases/functions/a_result_a_signature_writes_and_one_copy_does_not_give_does_not_build.ridgun
+  - tests/cases/functions/an_operator_inside_a_function_of_any_type_is_that_of_each_type.ridgun
+  - tests/cases/functions/an_operator_no_type_asked_has_does_not_build.ridgun
+  - tests/cases/functions/copies_that_would_have_no_end_do_not_build.ridgun
+  - tests/cases/functions/copies_whose_sizes_grow_up_to_one_declared_are_built.ridgun
+  - tests/cases/functions/copies_whose_sizes_grow_without_end_do_not_build.ridgun
+  - tests/cases/functions/function_values_made_one_from_another_in_a_recursion_leave_a_level_the_room_it_had.ridgun
+  - tests/cases/functions/two_functions_of_one_name_in_one_file_are_each_built_and_called.ridgun
+  - tests/cases/tensors/a_map_along_rows_of_a_function_that_calls_an_operation_gives_what_the_round_by_hand_gives.ridgun
+  - tests/cases/tensors/a_map_over_no_row_has_every_axis_its_type_writes.ridgun
+  - tests/cases/tensors/a_round_takes_a_turn_by_the_only_variant_there_is_and_a_chain_does_not.ridgun
+  - tests/cases/tensors/arch_by_no_group_fails.ridgun
+  - tests/cases/tensors/arch_turns_of_three_and_of_eight_rows_give_the_rows_one_by_one.ridgun
+  - tests/cases/tensors/arch_turns_written_by_256_and_by_1024_rows_give_the_rows_one_by_one.ridgun
+  - tests/cases/tensors/copies_for_several_rows_of_an_operation_that_ends_on_another_end_on_it.ridgun
+  - tests/cases/tensors/group_of_more_lanes_than_the_registers_hold.ridgun
+  - tests/cases/tensors/group_written_with_values_the_build_does_not_know.ridgun
+  - tests/cases/tensors/rows_of_sizes_whose_product_passes_a_word_hold_no_element.ridgun
+  - tests/cases/tensors/rows_whose_elements_pass_a_word_fit_no_tensor.ridgun
   - tests/cases/removed/cpu_op_declaration_fails.ridgun
   - tests/cases/removed/sha256_builtins_fail.ridgun
   - tests/cases/strict/arch_and_idem_functions_pass_strict_mode.ridgun
   - tests/cases/tensors/arch_aes_block_matches_fips_197.ridgun
-  - tests/cases/tensors/arch_by_is_one_two_or_four.ridgun
   - tests/cases/tensors/arch_call_with_a_group_of_another_size_fails.ridgun
   - tests/cases/tensors/arch_counter_loop_with_a_group_that_stays.ridgun
   - tests/cases/tensors/arch_groups_of_64_bit_elements.ridgun
@@ -24,7 +47,6 @@ automated_in:
   - tests/cases/tensors/arch_unknown_instruction.ridgun
   - tests/cases/tensors/arch_variant_for_another_processor_fails.ridgun
   - tests/cases/tensors/arch_variant_without_instruction_gives_the_same.ridgun
-  - tests/cases/tensors/group_written_with_a_name_in_it_fails.ridgun
   - tests/cases/tensors/group_written_with_its_numbers.ridgun
   - tests/runtime/run-arch-functions.sh
   - tests/runtime/run-arch-wide-turns.sh
@@ -76,8 +98,10 @@ All paths are under `tests/cases/tensors/`.
 | `arch_instruction_only_in_a_variant.ridgun` | `cpu <instruction>` in the portable definition does not build. |
 | `arch_needs_a_portable_definition.ridgun` | Variants with no portable definition do not build. |
 | `arch_variant_for_another_processor_fails.ridgun` | A variant `on mips` does not build, also when its body names no instruction. |
-| `arch_by_is_one_two_or_four.ridgun` | A variant `by 8` does not build, also when its body names no instruction. |
-| `group_written_with_a_name_in_it_fails.ridgun` | A name in the list of a group written with its numbers does not build. |
+| `arch_by_no_group_fails.ridgun` | A variant `by 0` does not build, also when its body names no instruction. |
+| `arch_turns_of_three_and_of_eight_rows_give_the_rows_one_by_one.ridgun` | With variants `by 3` and `by 8`, a loop over 0 to 29 rows gives what the portable definition alone gives. |
+| `group_written_with_values_the_build_does_not_know.ridgun` | The items of a group are names, sums and reads; each is cut to the element, and a value past the element gives the same written and computed. |
+| `group_of_more_lanes_than_the_registers_hold.ridgun` | Groups of 100 and 70 elements are written, picked from, given to an operation, read at another width and back; a write into the one read back leaves the other. |
 
 ### Added on 2026-11-25
 | Test file | What it checks |
@@ -110,10 +134,10 @@ All paths are under `tests/cases/tensors/`.
 - FR-COMP-034 AC-7 → partly: `arch_variant_without_instruction_gives_the_same.ridgun` and the two-path run of `tests/runtime/run-arch-functions.sh` compare the variant and the portable definition on the fixed inputs of the cases. A test with 1000 random inputs is not here (the requirement leaves it to the library). The rule of `stable test` is proven by `tests/runtime/run-stable.sh`.
 - FR-COMP-034 AC-8 → partly: `arch_unknown_instruction.ridgun` (unknown instruction) and `arch_needs_a_portable_definition.ridgun` (no portable definition). An operand of another shape is proven by `arch_call_with_a_group_of_another_size_fails.ridgun`, whose message names the operation. "`ridgunc check` stops with the same message" is proven by `tests/runtime/run-cli.sh` for one of the errors. The expected texts of the first two cases do not show the name of the operation.
 - FR-COMP-034 AC-9 → `arch_groups_of_64_bit_elements.ridgun`, on the three targets (vector code with LLVM; WebAssembly with `FLAGS=--wasm`).
-- FR-COMP-034 AC-10 → `group_written_with_its_numbers.ridgun`, `group_written_with_a_name_in_it_fails.ridgun`.
+- FR-COMP-034 AC-10 → `group_written_with_its_numbers.ridgun`, `group_written_with_values_the_build_does_not_know.ridgun`, `group_of_more_lanes_than_the_registers_hold.ridgun`.
 - FR-COMP-034 AC-11 → `arch_loop_over_a_flat_tensor_by_rows.ridgun` (the same bytes, the time bound, the memory bound), `arch_loop_over_a_flat_tensor_that_is_not_whole_rows_fails.ridgun`. The time bound is checked with the LLVM back end; the other targets check the result.
 - FR-COMP-034 AC-12 → `tests/runtime/run-arch-wide-turns.sh`: an operation whose portable definition, `on x64 by 4` variant and `on x64` variant give three different results on purpose; in a loop over ten rows with a group that stays and a number that goes up with the row, rows 0 to 7 print the result of the `by 4` variant and rows 8 and 9 the result of the variant of one row, each with the elements and the number of its own row; a loop whose group goes round prints the result of the variant of one row in every row; with `RIDGUN_CPU=2` every row is the portable result, and the two variants of the script name no instruction. The script builds with the default (LLVM) back end only. `arch_counter_loop_with_a_group_that_stays.ridgun`: AES-128 in counter mode written that way gives the blocks of `openssl enc -aes-128-ecb` for rows 0, 3, 4, 253 and 254, with the variant of four blocks, with the variant of one block and with the portable definition. The case cannot show which variant ran (each gives the right block); the script shows that.
-- beyond the criteria → `arch_portable_definition.ridgun` proves points 1, 8 and 11 of the Statement (an operation with no variant; group code in ordinary use). `arch_instruction_only_in_a_variant.ridgun`, `arch_variant_for_another_processor_fails.ridgun` and `arch_by_is_one_two_or_four.ridgun` prove build errors of points 6 and 9 that AC-8 does not list.
+- beyond the criteria → `arch_portable_definition.ridgun` proves points 1, 8 and 11 of the Statement (an operation with no variant; group code in ordinary use). `arch_instruction_only_in_a_variant.ridgun`, `arch_variant_for_another_processor_fails.ridgun` and `arch_by_no_group_fails.ridgun` prove build errors of points 6 and 9 that AC-8 does not list.
 - beyond the criteria → `tests/runtime/run-dependents.sh`: the variants of an `arch ::` function are kept when the function comes from a library bundle in `.stable/deps`, and the program is as fast as the variant makes it (up to 1.0.58 the variants of a bundle were dropped). No criterion of FR-COMP-034 states it; its criteria AC-1 to AC-4 speak of the library, which is tested in the libs repository. The checks of the script on `--strict` (memory and time of a build and a check) belong to no requirement.
 
 ## Not covered here (to avoid duplication)

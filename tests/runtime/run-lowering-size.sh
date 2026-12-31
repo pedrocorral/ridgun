@@ -333,4 +333,5 @@ fi
 
 cd /
 [ "$failed" -eq 0 ] && echo "the lowering time grows with the size of the block, with the number of fields, with the calls of a block, with the depth of a chain and with the depth of guards"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

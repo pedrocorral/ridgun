@@ -5,6 +5,8 @@ level: functional
 covers: [FR-COMP-037]
 status: automated
 automated_in:
+  - tests/cases/mutfields/a_chain_of_a_million_links_is_copied_in_constant_stack.ridgun
+  - tests/cases/mutfields/a_tensor_filled_in_a_function_of_any_type_gives_each_element_its_own_copy.ridgun
   - tests/cases/mutfields/a_mut_field_is_written_in_place_and_every_name_sees_it.ridgun
   - tests/cases/mutfields/a_field_that_is_not_mut_cannot_be_written.ridgun
   - tests/cases/mutfields/a_mut_field_is_written_only_by_its_module.ridgun

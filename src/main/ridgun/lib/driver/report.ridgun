@@ -50,20 +50,48 @@ fn :: say each [String] => ()
         echo l
         say each ls
 
--- The diagnostics of a command printed, sorted, and how many they were, beside the value: the one place where what the stages say is
--- taken from what they made (09 §7), once at the end of each line of a command. There is no value when a stage could not give one. `files` gives the
--- table of the files the value was made of, asked for only when something is said; it is told when there is none.
-fn :: told out (Out Diag A) (Maybe A => KeyMap Int SourceText) => (Maybe A) Int
+-- What a command said of the program: how many diagnostics, and the status it ends with for them: 0 for none, 70 when one of them is
+-- an internal error of the compiler, else 1. So `stable`, a build server and the gate tell a fault of the compiler from one of the
+-- program.
+type Told = told_count: Int, told_status: Int
+
+fn :: told of [Diag] => Told
+      told of [] =  Told 0 0
+      told of ds =
+        | list any ds (d => is internal (diag_severity d)) => Told (list len ds) internal status
+        | otherwise => Told (list len ds) 1
+
+fn :: is internal Severity => Bool
+      is internal (Internal _) =  True
+      is internal (Error _) =  False
+      is internal Breaks =  False
+      is internal (ByTool _) =  False
+
+fn :: internal status => Int
+      internal status =  70
+
+-- The diagnostics of a command printed, sorted, and what they come to, beside the value: the one place where what the stages say is
+-- taken from what they made (09 §7), once at the end of each line of a command. There is no value when a stage could not give one, which
+-- says why: one that says nothing is a fault of the compiler. `files` gives the table of the files the value was made of, asked for only
+-- when something is said; it is told when there is none.
+fn :: told out (Out Diag A) (Maybe A => KeyMap Int SourceText) => (Maybe A) Told
       told out o files =
         made, ds = parted o
         said out made ds files
 
 -- The end of `told out`, once the value and what was said are apart.
-fn :: said out (Maybe A) [Diag] (Maybe A => KeyMap Int SourceText) => (Maybe A) Int
-      said out made [] _ =  (made, 0)
+fn :: said out (Maybe A) [Diag] (Maybe A => KeyMap Int SourceText) => (Maybe A) Told
+      said out (Some made) [] _ =  (Some made, told of [])
+      said out Nothing [] files =  said out Nothing [ice "driver" nowhere "a stage gave no value and did not say why"] files
       said out made ds files =
         say each (lines (files made) ds)
-        (made, list len ds)
+        (made, told of ds)
+
+-- An internal error of the driver, which no stage says, with the status it ends the command with.
+fn :: internal said String => Int
+      internal said why =
+        fault said (ice "driver" nowhere why)
+        internal status
 
 -- One fault of a build that no stage says, printed as any other: it stands at no place of a source.
 fn :: fault said Diag => ()

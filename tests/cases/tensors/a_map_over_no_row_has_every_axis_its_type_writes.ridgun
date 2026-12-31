@@ -1,0 +1,30 @@
+-- @tests TS-COMP-034
+-- aspect: result, neighbours, memory
+-- case: a map by rows whose function gives a tensor of a size its type does not write, over a tensor of no row: the tensor of the results has the axis of the rows, with 0, and those of a result, with the size written or 0; with rows it has the sizes of the results; and the same by `||map`
+-- source: FR-COMP-031, FR-COMP-034; E1200, found by reading: with no row the tensor had the first axis alone, and the size of the others was read past it
+-- expect-output:
+--   0 0 3
+--   0 0 3
+--   2 4 3
+--   2 4 3
+--   Tensor(shape=[0, 0, 3], data=[]) 0
+
+fn :: twice Tensor[Int * n] => Tensor[Int * k * 3]
+      twice (Tensor[Int * n] _) =
+        wide = n * 2
+        Tensor[Int * wide * 3]
+
+fn :: sizes Tensor[Int * a * b * c] => String
+      sizes (Tensor[Int * a * b * c] _) =  "{a} {b} {c}"
+
+fn :: main => ()
+      main =
+        none = str to int "0"
+        m = Tensor[Int * none * 2]
+        echo (sizes (m_(, arg) map (r => twice r)))
+        echo (sizes (m_(, arg) ||map (r => twice r)))
+        t = Tensor[Int * 2 * 2]
+        echo (sizes (t_(, arg) map (r => twice r)))
+        echo (sizes (t_(, arg) ||map (r => twice r)))
+        empty = m_(, arg) map (r => twice r)
+        echo "{empty}" (list len (tensor to list empty))

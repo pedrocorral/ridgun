@@ -95,4 +95,5 @@ print(min(int(f[4], 16) for f in (l.split() for l in open(sys.argv[1])) if len(f
   head -c "$end" "$tmp/p" > "$tmp/cut"; chmod +x "$tmp/cut"
   [ "$("$tmp/cut" one)" = "$said" ] && [ -n "$said" ] || fault "$target: without its names the program says something else"
 done
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

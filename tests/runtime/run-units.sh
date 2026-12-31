@@ -15,7 +15,8 @@
 #             LLVM IR each statement of L gives), test encoder (the bytes of x86-64 instructions,
 #             labels, the link of objects and the ELF file), test homes (the register or the word of the
 #             frame each slot takes, what breaks one, and the moves done at once), test settled (what the
-#             words of a function are worth: statements of L in, statements out), test wasm (the writer of a WebAssembly
+#             words of a function are worth: statements of L in, statements out), test statements (the table stage 8 settles a
+#             function by, read anew after each step), test wasm (the writer of a WebAssembly
 #             module, from its bytes), test wasm backend (programs built for wasm32, validated and
 #             run through wasm2c, and the builtins the target refuses), test lib and plugins
 #             (library bundles built and imported, and the commands of `stable`: new projects,
@@ -41,7 +42,9 @@
 #             of one with more than one moment, the depth of a call),
 #             test matching (the decision tree of a choice, run on values beside the
 #             rows it is made of),
-#             test ordered (the order of places, labels, atoms and heads);
+#             test ordered (the order of places, labels, atoms and heads),
+#             test key sets (the set in which what two sets share is met once),
+#             test backward walk (what is read after each point of a body);
 #   targets:  each built for LLVM (x86_64-linux) and for the x86-64 encoder (x86_64-elf).
 # Each runs from the root of the repository (test wasm backend runs tests/wasm/run-wasm.sh and
 # writes under target/, which git ignores) with RIDGUNC naming the compiler under test, which test
@@ -82,6 +85,7 @@ test optimiser	[PASS] test optimiser
 test laid words	[PASS] test laid words
 test homes	[PASS] test homes
 test settled	[PASS] test settled
+test statements	[PASS] test statements
 test prelude	[PASS] test prelude
 test file values	[PASS] test file values
 test checked leaves	[PASS] test checked leaves
@@ -92,6 +96,8 @@ test lowered leaves	[PASS] test lowered leaves
 test lowered steps	[PASS] test lowered steps
 test matching	[PASS] test matching
 test ordered	[PASS] test ordered
+test key sets	[PASS] test key sets
+test backward walk	[PASS] test backward walk
 test placed lines	[PASS] test placed lines
 TABLE
 
@@ -108,4 +114,5 @@ while IFS='	' read -r unit last; do
 done < "$tmp/table.txt"
 
 [ "$failed" -eq 0 ] && echo "ok    the units no other group runs hold"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

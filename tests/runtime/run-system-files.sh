@@ -37,4 +37,5 @@ for lines in 20 5000 40000; do
   timeout 60 "$tmp/asks"; said=$?
   [ "$said" -eq 0 ] || { echo "FAIL  system files of $lines lines: ended with $said"; failed=1; }
 done
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

@@ -20,17 +20,23 @@ import front.check.typed
 import front.check.deeds
 import front.check.reaching
 
--- A line: what it binds, the lines its value reads, itself among them, and the names bound in the code it serves that it reads, by itself or through those.
-type LineOf = lno_bind: TBind, lno_needs: KeyMap Int (), lno_late: KeyMap Int ()
+-- A line as it is written: what it binds, the lines its value reads, and the names bound in the code it serves that it reads.
+type LineWritten = lwr_bind: TBind, lwr_reads: [Int], lwr_names: [Int]
 
--- The lines of a function, each by the number of the node of its value; the line that gives each local; those that change something
--- outside their value, or need the value of one that does; and the rows.
-type LinesRead = lnr_lines: KeyMap Int LineOf, lnr_giver: KeyMap Int Int, lnr_acting: KeyMap Int (), lnr_rows: Rows
+-- What a line needs: the lines its value reads and what these read in their turn, itself among them; and how many lines they are.
+type LineReach = lrc_needs: KeyMap Int (), lrc_count: Int
 
--- How a node runs what is under it: nothing but the one part, for a group of lines, which does nothing itself; all its parts, in order; one part and then the rest, which reads the locals bound; a choice;
+-- A line as written, with all it needs; and its turn: a line comes after each line it reads.
+type LineOf = lno_line: LineWritten, lno_reach: LineReach, lno_turn: Int
+
+-- The lines of a function, each by the number of the node of its value; the line that gives each local; those that touch
+-- what is outside the program, or need the value of one that does; and the rows.
+type LinesRead = lnr_lines: KeyMap Int LineOf, lnr_giver: KeyMap Int Int, lnr_outside: KeyMap Int (), lnr_rows: Rows
+
+-- How a node runs what is under it: the code these lines serve, for a group of lines, which does nothing itself; all its parts, in order; one part and then the rest, which reads the locals bound; a choice;
 -- two operands of which the left may decide alone; one part and then a body under a quota, whose limits hold for what is done in it; or as one
 -- thing, which reads these locals: a local, a function made, a loop.
-type LineStep = OnlyInside TExpr
+type LineStep = ServedBy [Int] TExpr
               | AllInOrder [TExpr]
               | OneThenRest [Int] TExpr TExpr
               | OneOfArms [TExpr] [TArm]
@@ -43,67 +49,101 @@ fn :: lines read Rows Facts TFn => LinesRead
       lines read r facts f =
         written = t sites (tfn_body f) (e => lines served e)
         giver = written fold (m bl => line giving m (first of pair bl)) MapEmpty
-        own = written fold (m bl => line direct giver m bl) MapEmpty
-        lines = (key map pairs own) fold (m kl => line reaching own m kl) MapEmpty
-        acting = (written) ->
+        lines = lines closed (written fold (m bl => line direct giver m bl) MapEmpty)
+        readers = (key map pairs lines) fold (m kl => reader noted m (first of pair kl) (second of pair kl)) MapEmpty
+        outside = (written) ->
           | [] => MapEmpty
-          | (_:_) => lines acting (touch env r facts f) lines
-        LinesRead lines giver acting r
+          | (_:_) => lines outside facts (tfn_sym f) (lines touched (touch env r facts f)) readers
+        LinesRead lines giver outside r
 
--- The lines that change something, or need the value of one that does.
-fn :: lines acting TouchEnv (KeyMap Int LineOf) => KeyMap Int ()
-      lines acting env lines =
-        every = key map pairs lines
-        own = numbers set ((every filter (kl => acts alone ((tbind_value (lno_bind (second of pair kl))) -> line touch env _))) map (kl => first of pair kl))
-        numbers set ((every filter (kl => not ((both set (lno_needs (second of pair kl)) own) -> set empty _))) map (kl => first of pair kl))
+fn :: reader noted (KeyMap Int [Int]) Int LineOf => KeyMap Int [Int]
+      reader noted m k w =  (lwr_reads (lno_line w)) fold (into j => key map grouped into j k) m
+
+-- The lines that touch what is outside the program, or need the value of one that does: those that do, and what is reached from them along the lines that read each.
+fn :: lines outside Facts Sym [LineTouched] (KeyMap Int [Int]) => KeyMap Int ()
+      lines outside facts s touched readers =
+        own = (touched filter (x => touches outside facts s (ltd_touch x))) map (x => line number (ltd_line x))
+        numbers set (closure from own (k => k) (number order) (_ k => k) (k => key map group readers k))
+
+fn :: line bind LineOf => TBind
+      line bind w =  lwr_bind (lno_line w)
 
 fn :: line giving (KeyMap Int Int) TBind => KeyMap Int Int
       line giving m b =  (pat binds (tbind_pat b)) fold (acc l => key map put acc l (line number b)) m
 
 -- A line with what its own value reads.
-fn :: line direct (KeyMap Int Int) (KeyMap Int LineOf) (TBind, KeyMap Int ()) => KeyMap Int LineOf
+fn :: line direct (KeyMap Int Int) (KeyMap Int LineWritten) (TBind, KeyMap Int ()) => KeyMap Int LineWritten
       line direct giver m (b, inner) =
         ls = free locals (tbind_value b)
-        needs = numbers set (givers among giver ls)
-        late = numbers set (ls filter (l => key map has inner l))
-        key map put m (line number b) (LineOf b needs late)
+        key map put m (line number b) (LineWritten b (numbers once (givers among giver ls)) (ls filter (l => key map has inner l)))
 
 fn :: givers among (KeyMap Int Int) [Int] => [Int]
       givers among giver ls =  flat (ls map (l => maybe list (key map find giver l)))
 
--- The same with what the lines it reads read in their turn.
-fn :: line reaching (KeyMap Int LineOf) (KeyMap Int LineOf) (Int, LineOf) => KeyMap Int LineOf
-      line reaching own m (k, w) =
-        every = closure from [k] (x => x) (number order) (_ x => x) (x => needs of line own x)
-        late = every fold (acc x => added onto acc (late of line own x)) MapEmpty
-        key map put m k (LineOf (lno_bind w) (numbers set every) late)
+-- Each line with all it needs, those it reads before it: what a line needs is what one of those needs and the little it adds.
+fn :: lines closed (KeyMap Int LineWritten) => KeyMap Int LineOf
+      lines closed own =
+        parts = components among ((key map pairs own) map (kl => first of pair kl)) (k => k) (k => reads of line own k)
+        (with places parts) fold (m tp => part closed own m tp) MapEmpty
 
-fn :: needs of line (KeyMap Int LineOf) Int => [Int]
-      needs of line own k =  (key map find own k) ->
-        | Some w => (key map pairs (lno_needs w)) map (kv => first of pair kv)
+-- The lines of one part, which read each other when they are several, so that all need the same: from the most that a line they read needs,
+-- what that lacks is added.
+fn :: part closed (KeyMap Int LineWritten) (KeyMap Int LineOf) (Int, [Int]) => KeyMap Int LineOf
+      part closed own m (turn, part) =
+        below = flat (part map (k => flat ((reads of line own k) map (j => maybe list (key map find m j)))))
+        most = below fold (acc w => larger reach acc (lno_reach w)) (LineReach MapEmpty 0)
+        whole = reach grown own part most
+        written = flat (part map (k => maybe list (key map find own k)))
+        written fold (acc w => key map put acc (line number (lwr_bind w)) (LineOf w whole turn)) m
+
+fn :: larger reach LineReach LineReach => LineReach
+      larger reach a b =
+        | (lrc_count a) < (lrc_count b) => b
+        | otherwise => a
+
+-- A reach with some lines and what they read: where one is in it already, all it needs is.
+fn :: reach grown (KeyMap Int LineWritten) [Int] LineReach => LineReach
+      reach grown _ [] acc =  acc
+      reach grown own (k:ks) acc =  (key map has (lrc_needs acc) k, key map find own k) ->
+        | (False, Some w) => reach grown own ((lwr_reads w) :: ks) (LineReach (key map put (lrc_needs acc) k ()) ((lrc_count acc) + 1))
+        | otherwise => reach grown own ks acc
+
+fn :: reads of line (KeyMap Int LineWritten) Int => [Int]
+      reads of line own k =  (key map find own k) ->
+        | Some w => lwr_reads w
         | Nothing => []
 
-fn :: late of line (KeyMap Int LineOf) Int => KeyMap Int ()
-      late of line own k =  (key map find own k) ->
-        | Some w => lno_late w
-        | Nothing => MapEmpty
+-- The lines the locals ls name: those that give them, and not what these read in their turn, which a line computed has computed.
+fn :: lines for locals LinesRead [Int] => [Int]
+      lines for locals g ls =  givers among (lnr_giver g) ls
 
--- The lines the locals ls need: those that give them, with the lines these read.
-fn :: lines for locals LinesRead [Int] => KeyMap Int ()
-      lines for locals g ls =  (givers among (lnr_giver g) ls) fold (acc k => added onto acc (line closure g k)) MapEmpty
+-- Those of some lines not computed yet, with what they read, each after those it reads. `left`: whether a line is one of them; what a line computed
+-- reads is computed, so the walk goes no farther there, and all the uses of the lines of a function cost what those lines read.
+fn :: lines wanted LinesRead (Int => Bool) [Int] => [Int]
+      lines wanted g left ks =  (key map pairs (due reached g left ks MapEmpty)) map (uk => second of pair uk)
+
+fn :: due reached LinesRead (Int => Bool) [Int] (KeyMap (Int, Int) Int) => KeyMap (Int, Int) Int
+      due reached _ _ [] acc =  acc
+      due reached g left (k:ks) acc =  (left k, key map find (lnr_lines g) k) ->
+        | (True, Some w) and not (ordered has (pair order) acc (lno_turn w, k)) =>
+          due reached g left ((lwr_reads (lno_line w)) :: ks) (ordered with (pair order) acc (lno_turn w, k) k)
+        | otherwise => due reached g left ks acc
+
+-- A line as it is written, by its number; none for a number that is no line.
+fn :: line as written LinesRead Int => [LineWritten]
+      line as written g k =  (key map find (lnr_lines g) k) ->
+        | Some w => [lno_line w]
+        | Nothing => []
 
 fn :: line closure LinesRead Int => KeyMap Int ()
       line closure g k =  (key map find (lnr_lines g) k) ->
-        | Some w => lno_needs w
+        | Some w => lrc_needs (lno_reach w)
         | Nothing => MapEmpty
 
 fn :: bind of line LinesRead Int => [TBind]
       bind of line g k =  (key map find (lnr_lines g) k) ->
-        | Some w => [lno_bind w]
+        | Some w => [line bind w]
         | Nothing => []
-
-fn :: all lines LinesRead => [TBind]
-      all lines g =  (key map pairs (lnr_lines g)) map (kl => lno_bind (second of pair kl))
 
 -- ── How a node runs ──
 fn :: step at Rows TExpr => LineStep
@@ -113,11 +153,9 @@ fn :: step at Rows TExpr => LineStep
         | TELetMut (Local l) v rest => OneThenRest [l] v rest
         | TEThen a b => OneThenRest [] a b
         | TEMatch es arms => OneOfArms es arms
-        | TEPar _ rest => OnlyInside rest
+        | TEPar binds rest => ServedBy (binds map (b => line number b)) rest
         | TECall s _ (a:(b:[])) and left may decide r s (tx_ty e) => LeftDecides a b
-        | TELambda _ _ => AsOneThing (free locals e)
-        | TEEach _ _ => AsOneThing (free locals e)
-        | TEIndexed _ _ => AsOneThing (free locals e)
+        | TELambda _ _ or TEEach _ _ or TEIndexed _ _ => AsOneThing (free locals e)
         | TEScope _ a b => UnderQuota a b
         | TEPack _ _ _ => AsOneThing (free locals e)
         | otherwise => AllInOrder (t kids e)
@@ -133,7 +171,7 @@ fn :: left may decide Rows Sym Type => Bool
 
 fn :: steps under LineStep => [TExpr]
       steps under step =  step ->
-        | OnlyInside e => [e]
+        | ServedBy _ e => [e]
         | AllInOrder es => es
         | OneThenRest _ a b => [a, b]
         | OneOfArms es arms => es :: (flat arms arms [])
@@ -144,10 +182,5 @@ fn :: steps under LineStep => [TExpr]
 -- Whether a node runs whatever is under it, and nothing decides in it.
 fn :: whole expression LineStep => Bool
       whole expression step =  step ->
-        | AllInOrder _ => True
-        | AsOneThing _ => True
-        | OnlyInside _ => False
-        | OneThenRest _ _ _ => False
-        | OneOfArms _ _ => False
-        | LeftDecides _ _ => False
-        | UnderQuota _ _ => False
+        | AllInOrder _ or AsOneThing _ => True
+        | ServedBy _ _ or OneThenRest _ _ _ or OneOfArms _ _ or LeftDecides _ _ or UnderQuota _ _ => False

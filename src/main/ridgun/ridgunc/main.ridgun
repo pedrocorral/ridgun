@@ -1,10 +1,3 @@
--- A line of the help: a command, and what it does from column 53 on.
-fn :: help row String String => ()
-      help row command does =
-        left = 51 - (str len command)
-        gap = (int range 0 left []) fold (acc _ => acc + " ") ""
-        echo ("  " + command + gap + does)
-
 -- ============================================================
 -- src/main/ridgun/ridgunc/main.ridgun
 -- The command line of ridgunc: each command reads the program by the line of stages
@@ -18,6 +11,7 @@ import common.names
 import common.version
 import common.id
 import common.compose
+import common.extremes
 import common.span
 import common.specs
 import common.diag
@@ -27,17 +21,20 @@ import front.meaning.prelude
 import front.meaning.declare
 import front.meaning.core
 import front.meaning.spelling
+import front.meaning.sigs
 import front.meaning.symbols
 import front.read.surface
 import front.read.buildfile
 import front.read.compose
 import common.filevalues
 import front.check.compose
+import front.check.deeds
 import middle.lower.mir
 import middle.opt.rounds
 import tools.structure
 import tools.lint
 import driver.settings
+import driver.jobs
 import driver.stages
 import driver.pipeline
 import driver.dumps
@@ -49,6 +46,14 @@ import driver.lints
 import driver.operations
 import driver.projectfiles
 import tools.formatter
+
+-- A line of the help: a command, and what it does from column 53 on.
+fn :: help row String String => ()
+      help row command does =
+        left = 51 - (str len command)
+        gap = (int range 0 left []) fold (acc _ => acc + " ") ""
+        echo ("  " + command + gap + does)
+
 -- What `ridgunc help` prints: each command with its options.
 fn :: run cli help => ()
       run cli help =
@@ -109,24 +114,25 @@ fn :: no source text String String => ()
 
 -- ── `ridgunc run` ──
 
--- The program of `ridgunc run`, built for the system ridgunc runs on.
-fn :: run binary path => String
-      run binary path =  "target/.ridgunc_run_bin"
-
--- The program runs without a shell: its arguments reach it unchanged. It is removed when it ends.
-fn :: exec built run Int String [String] => ()
-      exec built run 0   prog args =
-        code = sys exec prog args []
-        remove file prog -> ()
-        sys exit code
-      exec built run _   _    _        =  sys exit 1
-
+-- The program is built for the system ridgunc runs on, in a folder of this run below `target`, so two runs in one folder never take
+-- the program of each other; the folder goes when the program ends.
 fn :: run cli run Bool String [String] => ()
       run cli run strict input_path args =
         sys mkdir "target" 493 -> ()
-        prog = run binary path
-        status = build program (build options) strict input_path prog "x86_64-linux"
-        exec built run status prog args
+        run in folder strict input_path args (work folder "target")
+
+fn :: run in folder Bool String [String] (Maybe String) => ()
+      run in folder _ _ _ Nothing =  refused "run" "no work folder could be made in the folder 'target'" 1
+      run in folder strict input_path args (Some dir) =
+        prog = dir + "/program"
+        status = program ended prog args (build program (build options) strict input_path prog "x86_64-linux")
+        work removed dir
+        sys exit status
+
+-- The status of the program built, or of the build when it gave none. The program runs without a shell: its arguments reach it unchanged.
+fn :: program ended String [String] Int => Int
+      program ended prog args 0 =  sys exec prog args []
+      program ended _ _ status =  status
 
 -- --quiet: no line for a successful build.
 fn :: quiet mode => Bool
@@ -143,21 +149,21 @@ fn :: run cli check text Bool String String => ()
       run cli check text _ input_path "" =  no source text "check" input_path
       run cli check text strict input_path text =  check said input_path (told out (program checked (disk world) input_path text strict) (c => checked table c))
 
-fn :: check said String (Maybe CheckedLine, Int) => ()
-      check said input_path (Some (CheckedLine tl _), 0) =
+fn :: check said String (Maybe CheckedLine, Told) => ()
+      check said input_path (Some (CheckedLine tl _), Told 0 _) =
         | quiet mode => ()
         | otherwise =>
           echo ("[ridgunc check] " + input_path + ": " + (int to str (list len (fl_fns tl))) + " function(s)")
           echo "[ridgunc check] Type checking & static analysis passed — 0 error(s)."
-      check said input_path (_, n) =
+      check said input_path (_, Told n status) =
         echo ("[ridgunc check] " + input_path + ": " + (int to str n) + " error(s) found.")
-        sys exit 1
+        sys exit status
 
 -- ── `ridgunc steps` (FR-COMP-036 point 8) ──
 
 -- `ridgunc steps <file>`: each function that calls itself, as stage 8 gives it for the target a
 -- build takes when none is named: one loop, or what its round pays, each cost with what to write
--- instead; then how many copies the build made, by the rule that asked for them. Exit status 0; it builds nothing.
+-- instead; then how many copies the build made, by the rule that asked for them, and each it left for want of memory. Exit status 0; it builds nothing.
 fn :: run cli steps String => ()
       run cli steps input_path =  run cli steps text input_path (read file input_path)
 
@@ -165,14 +171,48 @@ fn :: run cli steps text String String => ()
       run cli steps text input_path "" =  no source text "steps" input_path
       run cli steps text input_path text =  steps said input_path (told out (program checked (disk world) input_path text False) (c => checked table c))
 
-fn :: steps said String (Maybe CheckedLine, Int) => ()
-      steps said input_path (Some (CheckedLine tl facts), 0) =
-        built = optimised line (linux x86) tl facts
-        steps = told costs built (file rooted line (linux x86) tl facts)
+fn :: steps said String (Maybe CheckedLine, Told) => ()
+      steps said input_path (Some (CheckedLine tl facts), Told 0 _) =
+        tg = linux x86
+        here, absent = build here tg found tools
+        here ->
+          | Some b =>
+            shown = (lacks said absent) :: (portable said (bhr_target b) tl)
+            shown -> say each
+            steps of row (bhr_target b) input_path tl facts
+          | Nothing => tools lacking absent "The steps are those of a build, which runs the tools of LLVM."
+      steps said _ (_, told) =  sys exit (told_status told)
+
+-- The tools of LLVM the build does not find, on a line of its own: such a build is written by the encoder of the compiler.
+fn :: lacks said [String] => [String]
+      lacks said absent =  absent ->
+        | [] => []
+        | (_:_) => ["not found: {str join absent ", "}; the encoder of the compiler writes the code"]
+
+fn :: steps of row RTarget String FrontLine Facts => ()
+      steps of row tg input_path tl facts =
+        most = memory given
+        built = optimised line tg most tl facts
+        steps = told costs built (file rooted line tg most tl facts)
         said = (rc => step line (SymNames (fl_rows tl) AsWords) (SymNames (fl_rows tl) AsTemplate) rc)
         print steps lines input_path (steps map (rc => said rc))
+        ((fl_uncopied tl) map (s => uncopied line (SymNames (fl_rows tl) AsWords) s)) -> say each
         echo (copies line built)
-      steps said _ (_, _) =  sys exit 1
+        (left lines built (SymNames (fl_rows tl) AsWords)) -> say each
+        (kept lines built tg (SymNames (fl_rows tl) AsWords)) -> say each
+        (far lines built tg) -> say each
+        (fewer lines built (SymNames (fl_rows tl) AsWords)) -> say each
+        (closed lines built (SymNames (fl_rows tl) AsWords)) -> say each
+        (framed lines built (SymNames (fl_rows tl) AsWords)) -> say each
+        (noted lines built (SymNames (fl_rows tl) AsWords)) -> say each
+        (whole lines built (SymNames (fl_rows tl) AsWords)) -> say each
+        (staying lines built (SymNames (fl_rows tl) AsWords) (SymNames (fl_rows tl) AsTemplate)) -> say each
+
+-- A function that no call gives the types it waits for: it is typed, and has no code (05, copies by type).
+fn :: uncopied line SymNames Sym => String
+      uncopied line names s =
+        why = "a call in it is chosen by the types it is called with, and nothing calls it"
+        "[ridgunc steps] no code: {sym spelled names s}: {why}"
 
 fn :: print steps lines String [String] => ()
       print steps lines input_path [] =
@@ -197,15 +237,9 @@ fn :: signatures at (KeyMap Int Int) Rows (KeyMap Int [SItem]) Sym => KeyMap Int
       signatures at m r ls s =  (decl at r s) ->
         | Some d => (decl_written d) ->
           | WrittenFn =>
-            own = (key map group ls (sym number s)) filter (it => is signature item it)
-            own fold (acc it => key map put acc (place key (item_at it)) (place key (decl_span d))) m
-          | WrittenType _ _ _ => m
-          | WrittenParts _ => m
-          | WrittenRecord _ => m
-          | WrittenRow _ => m
-          | WrittenMember _ _ => m
-          | WrittenField _ => m
-          | WrittenModule => m
+            own = signed lines (key map group ls (sym number s))
+            own fold (acc sl => key map put acc (place key (sln_at sl)) (place key (decl_span d))) m
+          | WrittenType _ _ _ or WrittenParts _ or WrittenRecord _ or WrittenRow _ or WrittenMember _ _ or WrittenField _ or WrittenModule => m
           | WrittenAlias _ => m
         | Nothing => m
 
@@ -240,10 +274,10 @@ fn :: run cli struct part of String StructCalls [Loaded] => ()
           texts = files map (l => (file number (loaded_file l), loaded_text l))
           struct said (told out (struct part report prefix calls texts) (_ => source table (loaded sources files) 0 MapEmpty))
 
--- What `struct` prints; status 1 when something was told of the files.
-fn :: struct said (Maybe [String], Int) => ()
-      struct said (Some text, 0) =  say each text
-      struct said (_, _) =  sys exit 1
+-- What `struct` prints, or the status of what was told of the files.
+fn :: struct said (Maybe [String], Told) => ()
+      struct said (Some text, Told 0 _) =  say each text
+      struct said (_, told) =  sys exit (told_status told)
 
 -- The files of a program read by stages 1 to 4, as the report names them, the prelude first (file 0).
 fn :: read table (Maybe ReadN) => KeyMap Int SourceText
@@ -256,9 +290,9 @@ fn :: run cli struct part loaded String String String => ()
         tree = read by stages (disk world) input_path text
         run cli struct part read prefix (told out tree (n => read table n))
 
-fn :: run cli struct part read String (Maybe ReadN, Int) => ()
-      run cli struct part read prefix (Some n, 0) =  run cli struct part of prefix (struct calls of n) (bare files (readn_files n))
-      run cli struct part read _ (_, _) =  sys exit 1
+fn :: run cli struct part read String (Maybe ReadN, Told) => ()
+      run cli struct part read prefix (Some n, Told 0 _) =  run cli struct part of prefix (struct calls of n) (bare files (readn_files n))
+      run cli struct part read _ (_, told) =  sys exit (told_status told)
 
 -- `ridgunc struct <file> --part <prefix>`: the measures of a part of the program of the file
 -- (FR-TOOL-005 rule 6, ADR-0026). Writes no file. Exit status 0.
@@ -272,13 +306,13 @@ fn :: run cli struct text String String => ()
         run cli struct read input_path text (told out (struct file blocks text) table)
 
 -- The blocks of the file read to S, then the program read by stages 1 to 4 for its calls.
-fn :: run cli struct read String String (Maybe StructFile, Int) => ()
-      run cli struct read input_path text (Some sf, 0) =  struct by n sf (told out (read by stages (disk world) input_path text) (n => read table n))
-      run cli struct read _ _ (_, _) =  sys exit 1
+fn :: run cli struct read String String (Maybe StructFile, Told) => ()
+      run cli struct read input_path text (Some sf, Told 0 _) =  struct by n sf (told out (read by stages (disk world) input_path text) (n => read table n))
+      run cli struct read _ _ (_, told) =  sys exit (told_status told)
 
-fn :: struct by n StructFile (Maybe ReadN, Int) => ()
-      struct by n sf (Some n, 0) =  say each (struct proposal sf (struct calls of n))
-      struct by n _ (_, _) =  sys exit 1
+fn :: struct by n StructFile (Maybe ReadN, Told) => ()
+      struct by n sf (Some n, Told 0 _) =  say each (struct proposal sf (struct calls of n))
+      struct by n _ (_, told) =  sys exit (told_status told)
 
 -- `ridgunc struct <file>`: the text of the file with its functions in an order of definition
 -- (FR-TOOL-005). It reads the program as `check` does and writes no file. Exit status 0.
@@ -309,16 +343,16 @@ fn :: values of file String (Maybe String) (Maybe String) => ()
       values of file path Nothing _ =  refused "values" ("no file '" + path + "'") 1
       values of file path (Some src) out =  values report path src (told out (file values src) (_ => source table [(path, src)] 1 MapEmpty)) out
 
-fn :: values report String String (Maybe [RFileValue], Int) (Maybe String) => ()
-      values report path src (Some vals, 0) out =  text written "values" (str join (vals map (v => file value line path src v)) "\n") out
-      values report _ _ (_, _) _ =  sys exit 1
+fn :: values report String String (Maybe [RFileValue], Told) (Maybe String) => ()
+      values report path src (Some vals, Told 0 _) out =  text written "values" (str join (vals map (v => file value line path src v)) "\n") out
+      values report _ _ (_, told) _ =  sys exit (told_status told)
 
 -- What a command says, in the file it was given for it, or printed.
 fn :: text written String String (Maybe String) => ()
       text written _ "" Nothing =  ()
       text written _ text Nothing =  echo text
-      text written command "" (Some out) =  saved command (told written (write file out ""))
-      text written command text (Some out) =  saved command (told written (write file out (text + "\n")))
+      text written command "" (Some out) =  saved command (replace text out "")
+      text written command text (Some out) =  saved command (replace text out (text + "\n"))
 
 fn :: saved String (Result () NotWritten) => ()
       saved _ (Ok _) =  ()
@@ -341,36 +375,44 @@ fn :: code place String String Int => String
 -- `ridgunc operations [--declared | --called] [-o <out>] <file>...`: the operations of the processor with a variant
 -- that the files declare and those their functions call, a line each (driver/operations); with one of the two
 -- words, only that half: the first reads no import. Each file is read as a program of its own. A file that does not
--- read is said, and the status is 1 after the last one.
+-- read is said, and the status is the greatest of those files after the last one.
 fn :: run cli operations OperationsAsked (Maybe String, [String]) => ()
       run cli operations _ (_, []) =  refused "operations" "no file given: ridgunc operations [--declared | --called] [-o <out>] <file.ridgun>..." 1
-      run cli operations asked (out, paths) =  (all given (paths map (p => asked of path asked p (disk text p)))) ->
-        | Some found => (str join (texts once (flat found)) "\n") -> text written "operations" _ out
-        | Nothing => sys exit 1
+      run cli operations asked (out, paths) =  (lines of all (paths map (p => asked of path asked p (disk text p)))) ->
+        | Ok found => (str join (texts once found) "\n") -> text written "operations" _ out
+        | Err status => sys exit status
 
-fn :: asked of path OperationsAsked String (Maybe String) => Maybe [String]
+-- The lines of several readings, in order, or the greatest status of those that gave none.
+fn :: lines of all [Result [String] Int] => Result [String] Int
+      lines of all rs =  rs fold (acc r => lines of both acc r) (Ok [])
+
+fn :: lines of both (Result [String] Int) (Result [String] Int) => Result [String] Int
+      lines of both (Ok a) (Ok b) =  Ok (a :: b)
+      lines of both (Err s) (Ok _) =  Err s
+      lines of both (Ok _) (Err s) =  Err s
+      lines of both (Err s) (Err t) =  Err (greater of s t)
+
+fn :: asked of path OperationsAsked String (Maybe String) => Result [String] Int
       asked of path _ path Nothing =
         echo ("[ridgunc operations] Error: no file '" + path + "'")
-        Nothing
+        Err 1
       asked of path AskDeclared path (Some src) =  declared of path path src
       asked of path AskCalled path (Some src) =  called of path path src
       asked of path AskBoth path (Some src) =  (called of path path src) ->
-        | Some calls => (declared of path path src) ->
-          | Some own => Some (own :: calls)
-          | Nothing => Nothing
-        | Nothing => Nothing
+        | Ok calls => lines of both (declared of path path src) (Ok calls)
+        | Err status => Err status
 
--- The lines of the operations a file calls; nothing when the program does not read, which is told.
-fn :: called of path String String => Maybe [String]
+-- The lines of the operations a file calls; when the program does not read, which is told, its status.
+fn :: called of path String String => Result [String] Int
       called of path path src =  (told out (read by stages (disk world) path src) (n => read table n)) ->
-        | (Some n, 0) => Some (variants used n)
-        | (_, _) => Nothing
+        | (Some n, Told 0 _) => Ok (variants used n)
+        | (_, told) => Err (told_status told)
 
--- The lines of the operations a file declares; nothing when it does not read, which is told. Its own file is numbered 1.
-fn :: declared of path String String => Maybe [String]
+-- The lines of the operations a file declares; when it does not read, which is told, its status. Its own file is numbered 1.
+fn :: declared of path String String => Result [String] Int
       declared of path path src =  (told out (variants declared (disk world) path src) (_ => source table [(path, src)] 1 MapEmpty)) ->
-        | (Some own, 0) => Some own
-        | (_, _) => Nothing
+        | (Some own, Told 0 _) => Ok own
+        | (_, told) => Err (told_status told)
 
 -- ── `ridgunc modules` ──
 
@@ -385,34 +427,40 @@ fn :: run cli modules (Maybe String, [String]) => ()
 -- ── `ridgunc format` ──
 
 -- What was done to a file: written in the layout of the printer, found in it, or left as it was because it does not
--- read.
-type FormatDone = Formatted | Unchanged | NotRead
+-- read, with the status of what was told of it.
+type FormatDone = Formatted | Unchanged | NotRead Int
 
 fn :: done word FormatDone => String
       done word Formatted =  "formatted"
       done word Unchanged =  "unchanged"
-      done word NotRead =  "unread"
+      done word (NotRead _) =  "unread"
+
+fn :: done status FormatDone => Int
+      done status Formatted =  0
+      done status Unchanged =  0
+      done status (NotRead status) =  status
 
 -- `ridgunc format [-o <out>] <file>...` (FR-TOOL-001): each file, then what was done to each, a line each; the
--- status is 1 when one does not read, after the last one.
+-- status is the greatest of those that do not read, after the last one.
 fn :: run cli format (Maybe String, [String]) => ()
       run cli format (_, []) =  refused "format" "no file given: ridgunc format [-o <out>] <file.ridgun>..." 1
       run cli format (out, paths) =
         done = paths map (p => (formatted at p (disk text p), p))
         text written "format" (str join (done map (dp => (done word (first of pair dp)) + " " + (second of pair dp))) "\n") out
-        | list any done (dp => (first of pair dp) == NotRead) => sys exit 1
-        | otherwise => ()
+        (done fold (acc dp => greater of acc (done status (first of pair dp))) 0) ->
+          | 0 => ()
+          | status => sys exit status
 
 fn :: formatted at String (Maybe String) => FormatDone
       formatted at path Nothing =
         echo ("[ridgunc format] Error: no file '" + path + "'")
-        NotRead
+        NotRead 1
       formatted at path (Some src) =  (told out (file laid at path src) (_ => source table [(path, src)] 1 MapEmpty)) ->
-        | (Some laid, 0) and laid == src => Unchanged
-        | (Some laid, 0) =>
+        | (Some laid, Told 0 _) and laid == src => Unchanged
+        | (Some laid, Told 0 _) =>
           saved "format" (replace text path laid)
           Formatted
-        | (_, _) => NotRead
+        | (_, told) => NotRead (told_status told)
 
 -- A source in the layout of the printer, then without the pairs of parentheses that change nothing, laid out again: the pairs are asked of a
 -- text already laid out, so a second run asks the same and changes nothing.
@@ -426,54 +474,53 @@ fn :: say unless quiet String => ()
         | quiet mode => ()
         | otherwise => echo msg
 
-fn :: say so status String String Int => ()
-      say so status input_path output_so 0 =
-        say unless quiet "[ridgunc build --so] Native shared library created: {input_path} -> {output_so}"
-      say so status _ output_so code =
-        echo "[ridgunc build --so] Failed to build {output_so} (exit code {code})"
-        sys exit 1
+-- What a build is asked for: the words of its command, and what it says it made.
+type BuildAsked = asked_words: String, asked_made: String
+
+fn :: program asked => BuildAsked
+      program asked =  BuildAsked "build" "Native executable"
+
+fn :: shared asked => BuildAsked
+      shared asked =  BuildAsked "build --so" "Native shared library"
+
+fn :: bundle asked => BuildAsked
+      bundle asked =  BuildAsked "build --lib" "Ridgun library bundle"
+
+-- The end of a command that builds, from the status of the build, with which ridgunc ends.
+fn :: say built BuildAsked String String Int => ()
+      say built (BuildAsked words made) input_path out 0 =
+        say unless quiet "[ridgunc {words}] {made} created: {input_path} -> {out}"
+      say built (BuildAsked words _) _ out code =
+        echo "[ridgunc {words}] Failed to build {out} (exit code {code})"
+        sys exit code
 
 fn :: is shared lib suffix String => Bool
       is shared lib suffix path   =
         (text ends path ".so") or (text ends path ".dylib") or (text ends path ".dll")
 
-fn :: say rglib status String String Int => ()
-      say rglib status input_path output_lib 0 =
-        say unless quiet "[ridgunc build --lib] Ridgun library bundle created: {input_path} -> {output_lib}"
-      say rglib status _ output_lib code =
-        echo "[ridgunc build --lib] Failed to build {output_lib} (exit code {code})"
-        sys exit 1
-
 fn :: strip rg ext String => String
       strip rg ext path =  strip module ext path
-
-fn :: say build status String String Int => ()
-      say build status input_path output_bin 0 =
-        say unless quiet "[ridgunc build] Native executable created: {input_path} -> {output_bin}"
-      say build status _ output_bin code =
-        echo "[ridgunc build] Failed to build {output_bin} (exit code {code})"
-        sys exit 1
 
 -- A library: a shared library by its suffix, else a bundle (`.ridgunlib` added when the name has
 -- no suffix of a library).
 fn :: run cli build lib Bool String String String => ()
       run cli build lib strict input_path output_out target =
-        | is shared lib suffix output_out => build shared library input_path target -> say so status input_path output_out _
-        | is library spec output_out => write rglib file strict input_path output_out -> say rglib status input_path output_out _
+        | is shared lib suffix output_out => build shared library input_path target -> say built shared asked input_path output_out _
+        | is library spec output_out => write rglib file strict input_path output_out -> say built bundle asked input_path output_out _
         | otherwise =>
           rglib_out = output_out + ".ridgunlib"
-          write rglib file strict input_path rglib_out -> say rglib status input_path rglib_out _
+          write rglib file strict input_path rglib_out -> say built bundle asked input_path rglib_out _
 
 fn :: run cli build so String String String => ()
       run cli build so input_path output_so target =
         status = build shared library input_path target
-        say so status input_path output_so status
+        say built shared asked input_path output_so status
 
 -- Without --target, a program is built for the system ridgunc runs on, the one target of the table.
 fn :: run cli build target Bool String String String => ()
       run cli build target strict input_path output_bin target =
         status = build program (build options) strict input_path output_bin target
-        say build status input_path output_bin status
+        say built program asked input_path output_bin status
 
 -- The two kinds of library `build` writes: the bundle of the sources, and the shared library.
 type LibKind = LibBundle | LibShared
@@ -532,7 +579,9 @@ fn :: dispatch cli Bool        [String]        => ()
       dispatch cli _           ("-h":_)        =  run cli help
       dispatch cli _           ("--help":_)    =  run cli help
       dispatch cli strict_mode ("run":input_path:args) = run cli run strict_mode input_path args
+      dispatch cli _ ("run":[]) = refused "run" "no file given: ridgunc run <file.ridgun> [words]" 1
       dispatch cli strict_mode ("check":input_path:_) = run cli check strict_mode input_path
+      dispatch cli _ ("check":[]) = refused "check" "no file given: ridgunc check <file.ridgun>" 1
       dispatch cli _ ("steps":input_path:_) = run cli steps input_path
       dispatch cli _ ("steps":[]) = refused "steps" "no file given: ridgunc steps <file.ridgun>" 1
       dispatch cli _ ("struct":input_path:"--part":prefix:_) = run cli struct part input_path prefix
@@ -586,8 +635,8 @@ fn :: dumped table (Maybe Dumped) => KeyMap Int SourceText
 
 fn :: show dump (Maybe (Out Diag Dumped)) => ()
       show dump (Some o) =  (told out (o give (d => printed dump d)) (d => dumped table d)) ->
-        | (_, 0) => ()
-        | (_, _) => sys exit 1
+        | (_, Told 0 _) => ()
+        | (_, told) => sys exit (told_status told)
       show dump Nothing =  refused "dump" "the file is not there" 2
 
 -- The text of a dump printed, before what is told of it.
@@ -611,14 +660,22 @@ fn :: design given String String String [String] => ()
 -- The files read to S (driver/lints), the rules read over them (tools/lint), then what breaks each
 -- and the diagnostics of reading, sorted, once; status 1 when there is one.
 fn :: run cli lint String [Declared] [String] => ()
-      run cli lint root design paths =
-        sources = read sources paths []
+      run cli lint root design paths =  (all given (paths map (p => source read p (disk text p)))) ->
+        | Some sources => rules said root design sources
+        | Nothing => sys exit 1
+
+-- A file to be read by the rules, with its text; one that is not there or cannot be read is said, since a rule read over nothing breaks
+-- nothing.
+fn :: source read String (Maybe String) => Maybe (String, String)
+      source read path (Some text) =  Some (path, text)
+      source read path Nothing =
+        echo ("[ridgunc lint] Error: no file '" + path + "' that can be read")
+        Nothing
+
+fn :: rules said String [Declared] [(String, String)] => ()
+      rules said root design sources =
         judged = (every trees => faults (rule faults every trees design) ())
         found = (seen for lint (embedded text)) then (every => (read for lint root sources 1) then (trees => judged every trees))
         (told out found (_ => source table sources 1 MapEmpty)) ->
-          | (_, 0) => ()
-          | (_, _) => sys exit 1
-
-fn :: read sources [String] [(String, String)] => [(String, String)]
-      read sources [] acc =  list reverse acc
-      read sources (p:ps) acc =  read sources ps ([(p, read file p)] :: acc)
+          | (_, Told 0 _) => ()
+          | (_, told) => sys exit (told_status told)

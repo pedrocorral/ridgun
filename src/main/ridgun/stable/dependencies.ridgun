@@ -28,8 +28,9 @@ fn :: wanted String => Wanted
         | (name, "") => Wanted said name Nothing
         | (name, version) => Wanted said name (Some version)
 
-fn :: declared packages => [String]
-      declared packages =  texts of (values in file (build file)) "dependencies"
+-- The packages the values of a build file ask for.
+fn :: declared packages [ValueLine] => [String]
+      declared packages vals =  texts of vals "dependencies"
 
 -- ── What omni installed ──
 
@@ -47,35 +48,46 @@ fn :: locked read [String] => Result Locked String
       locked read cells =  Err "has {list len cells} fields, not 6 (name|product|library|version|digest|artifact)"
 
 -- Every package a project names is made ready, in its order, up to the first that cannot be.
-fn :: synchronize packages => Int
-      synchronize packages =
+fn :: synchronize packages Project => Int
+      synchronize packages p =
         log info "Synchronizing dependencies from build.ridgun into .stable/deps/ ..."
-        named = declared packages
+        named = declared packages (pj_values p)
         say when none named
-        | (each ready named) == 0 => well done "Dependencies synchronized."
+        | (packages ready named) == 0 => well done "Dependencies synchronized."
         | otherwise => 1
 
 fn :: say when none [String] => ()
       say when none [] =  log ok "No external dependencies declared in build.ridgun."
       say when none _ =  ()
 
-fn :: each ready [String] => Int
-      each ready [] =  0
-      each ready (said:more) =
-        | (package ready said) == 0 => each ready more
+-- The packages made ready, with the links of the developer and the lock of omni read once for them all.
+fn :: packages ready [String] => Int
+      packages ready [] =  0
+      packages ready names =  (dev links) ->
+        | Err why => refused why
+        | Ok links => each ready names links (lock asked names links)
+
+-- The lock of omni, when a package is asked of it: one the developer has a link for is not.
+fn :: lock asked [String] [DevLink] => Result [Locked] String
+      lock asked names links =
+        | list every names (said => (link named (wn_name (wanted said)) links) != Nothing) => Ok []
+        | otherwise => locked packages
+
+fn :: each ready [String] [DevLink] (Result [Locked] String) => Int
+      each ready [] _ _ =  0
+      each ready (said:more) links lock =
+        | (package ready said links lock) == 0 => each ready more links lock
         | otherwise => 1
 
-fn :: package ready String => Int
-      package ready said =
+fn :: package ready String [DevLink] (Result [Locked] String) => Int
+      package ready said links lock =
         w = wanted said
         | is path or address said =>
           path = "Dependency '{said}' is a path or URL: build.ridgun lists package names, installed with omni (`omni install <name>`). "
           refused (path + "To build against a local checkout on your machine, use `stable dev link <name> <folder>`.")
-        | otherwise => (dev links) ->
-          | Err why => refused why
-          | Ok links => (link named (wn_name w) links) ->
-            | Some k => linked ready k
-            | Nothing => installed ready w (locked packages)
+        | otherwise => (link named (wn_name w) links) ->
+          | Some k => linked ready k
+          | Nothing => installed ready w lock
 
 -- A package made ready from what the lock says of it.
 fn :: installed ready Wanted (Result [Locked] String) => Int
@@ -144,22 +156,22 @@ fn :: bundle name String => String
 -- ── `stable add` ──
 
 -- The build file takes the name once the package is ready, so an addition that fails leaves it as it was.
-fn :: add package [String] => Int
-      add package [] =  refused "Usage: stable add <package>[@<version>]"
-      add package (said:_) =
-        | (package ready said) == 0 =>
-          write packages (put once (declared packages) said)
+fn :: add package (Maybe Project) [String] => Int
+      add package _ [] =  refused "Usage: stable add <package>[@<version>]"
+      add package at (said:_) =
+        vals = values declared at
+        | (packages ready [said]) == 0 =>
+          write packages vals (put once (declared packages vals) said)
           well done "Added dependency '{said}'."
         | otherwise => 1
 
 -- Only the bytes of the list change, where the compiler read it (FR-TOOL-007 point 4); a file without the list gets
--- its declaration at the end.
-fn :: write packages [String] => ()
-      write packages names =
+-- its declaration at the end. `vals` are the values of the file as it stands.
+fn :: write packages [ValueLine] [String] => ()
+      write packages vals names =
         path = build file
         said = file literal text (LitList (names map (n => LitText n)))
         | is file path =>
-          vals = values in file path
           src = read file path
           (literal of vals "dependencies", value named vals "dependencies") ->
             | (Some _, Some v) => rewrite file path ((str slice src 0 (vl_from v)) + said + (str slice src (vl_to v) (str len src)))
@@ -222,8 +234,13 @@ fn :: wrong in link DevLink => Maybe String
         | holds unsafe dir => Some "the folder path holds a character that is not allowed (\" $ ` \\ | ' or a newline)"
         | not (str starts with dir "/") => Some "the folder must be an absolute path"
         | not (is file (build file in dir)) => Some "{dir} has no build.ridgun"
-        | (own name of dir) != name => Some "{build file in dir} names the project '{own name of dir}', not '{name}'"
-        | otherwise => Nothing
+        | otherwise => misnamed dir (own name of dir) name
+
+-- Why a folder is not of the package of a name, by the name its build file writes; nothing when it is.
+fn :: misnamed String String String => Maybe String
+      misnamed dir own name =
+        | own == name => Nothing
+        | otherwise => Some "{build file in dir} names the project '{own}', not '{name}'"
 
 fn :: own name of String => String
       own name of dir =  text of (values in file (build file in dir)) "project name" ""

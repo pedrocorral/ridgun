@@ -46,12 +46,34 @@ fn :: algebra put (Callee => Bool) (Int => Maybe Bool) Algebra (KeyMap Int Algeb
         | NWrite _ axes v =>
           kids = (n kids e) fold (inner k => algebra put contracts meant Outside inner k) acc
           algebra put contracts meant (written algebra axes u) kids v
+        | NRead t ((AxisAt i):[]) =>
+          here = key map put acc (nx_id e) u
+          gather put contracts meant u (algebra put contracts meant Outside here t) i
         | NRead _ _ =>
           here = key map put acc (nx_id e) u
           (n kids e) fold (inner k => algebra put contracts meant Outside inner k) here
         | NDone x => algebra put contracts meant u acc x
         | NByType _ _ x y => algebra put contracts meant u (algebra put contracts meant u acc (mg_node x)) (mg_node y)
         | otherwise => (n kids e) fold (inner k => algebra put contracts meant Outside inner k) acc
+
+-- The one place a tensor is read at stands where the read does: what goes over letters there makes the elements read (`t_(x_(i=0..2))`). A read in it
+-- that names keep at one element, with no letter left (`x_(k)`), is a number, and its names are names.
+fn :: gather put (Callee => Bool) (Int => Maybe Bool) Algebra (KeyMap Int Algebra) (NExpr Int) => KeyMap Int Algebra
+      gather put contracts meant u acc e =  (nx_is e) ->
+        | NRead _ axes and read by names axes => algebra put contracts meant Outside acc e
+        | NCall c _ and contracts c => algebra put contracts meant u acc e
+        | NCall _ _ or NWidth _ _ => (n kids e) fold (inner k => gather put contracts meant u inner k) acc
+        | otherwise => algebra put contracts meant u acc e
+
+fn :: read by names [NAxis Int] => Bool
+      read by names axes =  (kept letters axes []) ->
+        | Some (_:_) => False
+        | Some [] or Nothing => list any axes (a => name alone a)
+
+fn :: name alone (NAxis Int) => Bool
+      name alone (AxisNamed lt _) =  not (lt_given lt)
+      name alone (AxisAt _) =  False
+      name alone (AxisKept _ _) =  False
 
 -- The value of a write at letters (`a_ij = …`) stands under the algebra with those letters, as that
 -- of a tensor made with them; the value of any other write, under that of the write.
@@ -140,14 +162,12 @@ fn :: alone rest (KeyMap Int ()) (Maybe Type) => Maybe Type
 fn :: alone put (KeyMap Int ()) Type => Type
       alone put alone t =  t ->
         | TVar j and key map has alone j => TMeta (OfAlone j)
-        | TVar _ => t
-        | TLeftOut => t
+        | TVar _ or TLeftOut => t
         | TCon c ts => TCon c (ts map (x => alone put alone x))
         | TFun ps r => TFun (ps map (x => alone put alone x)) (alone put alone r)
         | TTuple ts => TTuple (ts map (x => alone put alone x))
         | TTensor c e sh => TTensor c (alone put alone e) (shape mapped sh (d => alone dim alone d))
-        | TMeta _ => t
-        | TError => t
+        | TMeta _ or TError => t
 
 fn :: alone dim (KeyMap Int ()) Dim => Dim
       alone dim alone (DimVar j) =
@@ -180,14 +200,13 @@ fn :: sig result Known (NFn Int) => Want
 -- candidate gets that parameter; the body of a lambda is its result: `Returned` the result of the
 -- function it is wanted as, or, when that is not known, its own type, so that the arms of a choice
 -- there are each a result of the lambda (a value of a member holds where its union is the result);
--- result; a condition `Bool`; an index, a size and the setting of a scope `Int`; every
+-- a condition `Bool`; an index, a size and the setting of a scope `Int`; every
 -- other part is `Free`.
 fn :: kid wants Known (NExpr Int) Want => [Want]
       kid wants kn n w =  (nx_is n) ->
         | NCall c args => call wants kn n c args
         | NLambda _ b => [lambda want w b]
-        | NLet _ _ _ => [Free, w]
-        | NLetMut _ _ _ => [Free, w]
+        | NLet _ _ _ or NLetMut _ _ _ => [Free, w]
         | NSet _ _ => [Free]
         | NThen _ _ => [Free, w]
         | NMatch es arms => (es map (_ => Free)) :: (arms fold (acc a => acc :: (arm wants kn a w)) [])
@@ -202,15 +221,11 @@ fn :: kid wants Known (NExpr Int) Want => [Want]
         | NTensor form parts => tensor wants kn form parts
         | NDiscard _ => [Free]
         | NScope sk _ _ => [Wanted (kn_int kn), scope body want sk w]
-        | NWidth _ _ => [Free]
-        | NIndexed _ _ => [Free]
+        | NWidth _ _ or NIndexed _ _ => [Free]
         | NByType _ _ _ _ => []
         | NDone _ => [Free]
         | NApply _ args => [Free] :: (args map (_ => Free))
-        | NLit _ => []
-        | NVar _ => []
-        | NRef _ => []
-        | NError => []
+        | NLit _ or NVar _ or NRef _ or NError => []
 
 fn :: call wants Known (NExpr Int) Callee [NExpr Int] => [Want]
       call wants kn n c args =  (map of kn c, callee cands kn n c args) ->
@@ -228,8 +243,7 @@ fn :: one call wants Known [NExpr Int] [Candidate] => [Want]
       one call wants kn args cands =  (cands) ->
         | (one:[]) => (operand types one (list len args)) ->
           | Some ts and (list len ts) == (list len args) => ts map (t => operand asks kn (cand_sym one) t)
-          | Some _ => args map (_ => Free)
-          | Nothing => args map (_ => Free)
+          | Some _ or Nothing => args map (_ => Free)
         | otherwise => args map (_ => Free)
 
 fn :: lambda want Want (NExpr Int) => Want
@@ -337,7 +351,7 @@ fn :: kind equations Known (KeyMap Int Algebra) (KeyMap Int [LetterReads]) (NExp
           | NDiscard _ => [Eq p me (kn_unit kn) AsResult]
           | NScope sk _ b => scope equations kn n sk b
           | NWidth e ty => [Widen p (node type e) ty me]
-          | NIndexed ls v => [OnTensor p [node type v] (ForkLetters (Letters ls (value letters v) (node type v) me (operand reads lr v)))]
+          | NIndexed ls v => [OnTensor p [node type v] (ForkLetters (Letters ls (value letters kn v) (node type v) me (operand reads lr v)))]
           | NByType _ _ _ _ => []
           | NDone _ => [Eq p me TLeftOut AsResult]
           | NError => [Eq p me TError AsResult]
@@ -449,32 +463,9 @@ fn :: marks of (NExpr Int) => Maybe [Bool]
       marks of e =  (nx_is e) ->
         | NRead _ axes and kept again axes => Nothing
         | NRead _ axes => Some (axes fold (acc a => acc :: (axis gone a)) [])
-        | NLit _ => Nothing
-        | NVar _ => Nothing
-        | NRef _ => Nothing
-        | NCall _ _ => Nothing
-        | NApply _ _ => Nothing
-        | NLambda _ _ => Nothing
-        | NLet _ _ _ => Nothing
-        | NLetMut _ _ _ => Nothing
-        | NSet _ _ => Nothing
-        | NThen _ _ => Nothing
-        | NMatch _ _ => Nothing
-        | NPar _ _ => Nothing
-        | NTuple _ => Nothing
-        | NList _ => Nothing
-        | NUpdate _ _ => Nothing
-        | NFieldOf _ _ => Nothing
-        | NFieldSet _ _ _ => Nothing
-        | NWrite _ _ _ => Nothing
-        | NTensor _ _ => Nothing
-        | NDiscard _ => Nothing
-        | NScope _ _ _ => Nothing
-        | NWidth _ _ => Nothing
-        | NIndexed _ _ => Nothing
-        | NByType _ _ _ _ => Nothing
-        | NDone _ => Nothing
-        | NError => Nothing
+        | NLit _ or NVar _ or NRef _ or NCall _ _ or NApply _ _ or NLambda _ _ or NLet _ _ _ or NLetMut _ _ _ or NSet _ _ or NThen _ _ or NMatch _ _ => Nothing
+        | NPar _ _ or NTuple _ or NList _ or NUpdate _ _ or NFieldOf _ _ or NFieldSet _ _ _ or NWrite _ _ _ or NTensor _ _ or NDiscard _ => Nothing
+        | NScope _ _ _ or NWidth _ _ or NIndexed _ _ or NByType _ _ _ _ or NDone _ or NError => Nothing
 
 fn :: axis gone (NAxis Int) => [Bool]
       axis gone (AxisAt _) =  []
@@ -486,17 +477,14 @@ fn :: axis gone (NAxis Int) => [Bool]
 
 -- The letters of the axes of the value of a left side with letters, in their order (FR-COMP-010
 -- point 2): of a read, those of the axes it keeps; of an operation, those of its read with the most
--- letters, whose axes an element-wise expression has (FR-COMP-031 point 2); none for another value,
--- or a read that keeps an axis with no letter.
-fn :: value letters (NExpr Int) => [Int]
-      value letters v =  (nx_is v) ->
-        | NRead _ axes => (kept letters axes []) ->
-          | Some ls => ls
-          | Nothing => []
-        | otherwise => (lettered reads v) fold (acc ls => longest of acc ls) []
+-- letters, whose axes an element-wise expression has (FR-COMP-031 point 2); of a read at the place
+-- each element of another gives, those of that place (point 10); none for another value, or a read
+-- that keeps an axis with no letter.
+fn :: value letters Known (NExpr Int) => [Int]
+      value letters kn v =  (lettered reads kn v) fold (acc ls => longest of acc ls) []
 
-fn :: lettered reads (NExpr Int) => [[Int]]
-      lettered reads v =  gathered [v] (x => lettered kids x) (x => lettered here x)
+fn :: lettered reads Known (NExpr Int) => [[Int]]
+      lettered reads kn v =  gathered [v] (x => lettered kids kn x) (x => lettered here x)
 
 -- The letters of a read at its letters.
 fn :: lettered here (NExpr Int) => [[Int]]
@@ -506,13 +494,25 @@ fn :: lettered here (NExpr Int) => [[Int]]
 
 -- The nodes under a node that make its value, where reads at letters are looked for: the operands
 -- of an operation, a width, and the tensor meaning of a name a left side with letters binds (the one
--- kept when its value is a tensor, the only case its letters are read in); a read is a leaf.
-fn :: lettered kids (NExpr Int) => [NExpr Int]
-      lettered kids v =  (nx_is v) ->
-        | NCall _ _ => n kids v
-        | NWidth _ _ => n kids v
+-- kept when its value is a tensor, the only case its letters are read in); the place of a read, when
+-- it goes over letters; any other read is a leaf.
+fn :: lettered kids Known (NExpr Int) => [NExpr Int]
+      lettered kids kn v =  (nx_is v) ->
+        | NCall _ _ or NWidth _ _ => n kids v
         | NByType _ _ x _ => [mg_node x]
+        | NRead _ ((AxisAt i):[]) and over letters kn i => [i]
         | otherwise => []
+
+-- Whether a value goes over the elements of a tensor: a read that keeps axes by their letters, an operation on elements of one, or a read at the
+-- places one gives. A product goes over none: what it gives is a number or a tensor of its own.
+fn :: over letters Known (NExpr Int) => Bool
+      over letters kn e =  (nx_is e) ->
+        | NRead _ ((AxisAt i):[]) => over letters kn i
+        | NRead _ axes => list any (maybe list (kept letters axes [])) (ls => ls != [])
+        | NCall c _ and is scalar kn c => list any (n kids e) (x => over letters kn x)
+        | NWidth _ _ => list any (n kids e) (x => over letters kn x)
+        | NByType _ _ x _ => over letters kn (mg_node x)
+        | otherwise => False
 
 -- The letters of the axes a read keeps, when each has one, each once.
 fn :: kept letters [NAxis Int] [Int] => Maybe [Int]
@@ -545,11 +545,11 @@ fn :: reads under Known (KeyMap Int [LetterReads]) (NExpr Int) => KeyMap Int [Le
 -- The reads at letters node v makes, from those of the nodes under it.
 fn :: reads made Known (KeyMap Int [LetterReads]) (NExpr Int) => [LetterReads]
       reads made kn lr v =
-        beneath = flat ((lettered kids v) map (x => operand reads lr x))
+        beneath = flat ((lettered kids kn v) map (x => operand reads lr x))
         (nx_is v, beneath) ->
           | (NRead _ axes, _) => (letters of axes axes []) ->
             | Some ls => [LettersAt (numbers once ls) (node type v)]
-            | Nothing => []
+            | Nothing => beneath
           | (NCall c _, (_:_)) and is scalar kn c => [LettersOf (nx_id v) beneath]
           | otherwise => beneath
 
@@ -810,14 +810,7 @@ fn :: n pat local NPat => Maybe Local
       n pat local p =  (np_is p) ->
         | PBind l => Some l
         | PAs l _ => Some l
-        | PWild => Nothing
-        | PLit _ => Nothing
-        | PCtor _ _ => Nothing
-        | PTuple _ => Nothing
-        | PCons _ _ => Nothing
-        | PEmpty => Nothing
-        | PTensor _ _ _ => Nothing
-        | PError _ => Nothing
+        | PWild or PLit _ or PCtor _ _ or PTuple _ or PCons _ _ or PEmpty or PTensor _ _ _ or PError _ => Nothing
 
 -- The type the local of an `As` at place k has in its clause: the value matched; for a shape pattern
 -- (at place k + 1), a tensor of its kind and its elements of a shape of its own, for the clause is
@@ -848,8 +841,7 @@ fn :: pat equations Known Int (Int, NPat) Bool => [Constraint]
           | PLit (LitInt _) => [In (Within n k 0) lit (kn_wholes kn), Member p lit me AtOperand AsPattern]
           | PLit (LitReal _) => [In (Within n k 0) lit (kn_reals kn), Member p lit me AtOperand AsPattern]
           | PLit (LitRaw r) and (one character r) == Nothing => [Member p (kn_string kn) me AtOperand AsPattern]
-          | PLit (LitRaw _) => [In (Within n k 0) lit (kn_chars kn), Member p lit me AtOperand AsPattern]
-          | PLit (LitChar _) => [In (Within n k 0) lit (kn_chars kn), Member p lit me AtOperand AsPattern]
+          | PLit (LitRaw _) or PLit (LitChar _) => [In (Within n k 0) lit (kn_chars kn), Member p lit me AtOperand AsPattern]
           | PLit (LitText _) => [Member p (kn_string kn) me AtOperand AsPattern]
           | PCtor c ps => [ChooseOf p (Offer c n k AskedPattern) (parts map (x => numbered place n x)) (parts map (x => numbered type n x)) me]
           | PTuple _ => [Eq p me (TTuple (parts map (x => numbered type n x))) AsPattern]
@@ -889,6 +881,12 @@ fn :: signed letters Known (NFn Int) => KeyMap Int String
       signed letters kn f =  (key map find (signed_rows (kn_signed kn)) (sym number (nfn_sym f))) ->
         | Some sgn => (key map pairs (sign_vars sgn)) fold (acc kv => letter put acc kv) MapEmpty
         | Nothing => MapEmpty
+
+-- How many variables the signature of a function has.
+fn :: variables signed Known (NFn Int) => Int
+      variables signed kn f =  (key map find (signed_rows (kn_signed kn)) (sym number (nfn_sym f))) ->
+        | Some sgn => sig_vars (sign_sig sgn)
+        | Nothing => 0
 
 fn :: letter put (KeyMap Int String) (String, Int) => KeyMap Int String
       letter put m (w, k) =  key map put m k w

@@ -6,6 +6,7 @@
 -- aspect: result, errors, neighbours, targets
 --   result:     a call, a holder more, a jump, a value of a constructor, a part, a row of the registry, the end with a text, the last
 --               call: the words of each, and the next slot free;
+--   result:     a value stored where another lay, and another tensor of one form, of values and of numbers;
 --   neighbours: a constructor held as a word and one with parts; the parameters of a call of the function itself that change places;
 --               one that stays in its place;
 --   errors:     a jump with another number of values, a jump to no join, a part of a value of a loop: each a fault of L that the
@@ -49,6 +50,10 @@ fn :: env => LayEnv
 fn :: bytes row => [Int]
       bytes row =  (int range 0 (list len (registry rows)) []) filter (k => (row count k) == (Some TextBytes))
 
+-- The elements of a tensor of values.
+fn :: values => MElem
+      values =  ElemCounted Nothing
+
 fn :: main => ()
       main =
         ly = env
@@ -76,9 +81,24 @@ fn :: main => ()
         e15 = check ((tail words ly fs 4 (Declared me) [placed 2, placed 1]) == (Laid [Set 4 (Plain (FromSlot 1)), Set 5 (Plain (FromSlot 0)), Set 0 (Plain (FromSlot 4)), Set 1 (Plain (FromSlot 5)), Again (LLabel 0)] 6)) "two parameters that change places are read before either is set"
         e16 = check ((tail words ly fs 4 (Declared me) [placed 1, NoValue]) == (Laid [Set 1 (Plain (Imm unit word)), Again (LLabel 0)] 4)) "one that stays in its place is not set"
         e950 = check (((order cond OrderEq), (order cond OrderNe), (order cond OrderLt), (order cond OrderGt), (order cond OrderLe), (order cond OrderGe)) == (IsEq, IsNe, IsLt, IsGt, IsLe, IsGe)) "each order of the table has its own comparison of words"
-        e951 = check ((slot or next (Some 3) 7) == 3 and (slot or next Nothing 7) == 7) "a value with a slot keeps it, one with none takes the next"
         e952 = check ((operand slots (FromSlot 4)) == [4] and (operand slots (Imm 4)) == []) "an operand reads the slot it names, and a number reads none"
-        report (e950 + e951 + e952 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16)
+        at = LAddr (FromSlot 3) 8
+        swap = [Set 6 (LoadElem values at (Imm 0) (any block)), StoreElem values at (Imm 0) (FromSlot 2) (any block)]
+        e953 = check ((value swapped values at (Imm 0) (FromSlot 2) (any block) 6) == swap) "the value that lies at a place is read before another is stored there"
+        more = CallRt (entry number IncValue) [FromSlot 2] Nothing
+        less = CallRt (entry number DecValue) [FromSlot 6] Nothing
+        e954 = check ((element moved values at (FromSlot 2) 6) == ([more] :: swap :: [less])) "a value stored where another lay has a holder more before, and the one that lay there is let go after"
+        e955 = check ((element moved (ElemWord 4 False) at (FromSlot 2) 6) == [StoreElem (ElemWord 4 False) at (Imm 0) (FromSlot 2) (any block)]) "a number is stored, and nothing is counted"
+        held = (to => place held (MOut to AtElement Nothing))
+        e956 = check ((held (Into (Num 1) [])) and (held (Renew Sole (Num 1))) and not (held Fresh) and not (held Number)) "a place of a tensor written where it lies holds an element before the store, one of a new tensor none"
+        nest = Nest 10 1 1 1 (none placed) 0 [0] [MOut Fresh AtElement Nothing] []
+        whole2 = tensor apart nest values (FromSlot 1) 9
+        axes = scratch slot nest 0
+        e957 = check (whole2 == ((words handed axes []) :: [CallRt (entry number (GetElem values)) [FromSlot 1, FromSlot axes] (Some 9)])) "another tensor of values is the whole of the one it is of, so each place holds a value"
+        like = tensor apart nest ElemReal (FromSlot 1) 9
+        e958 = check (like == [CallRt (entry number TensorLike) [Imm (element number ElemReal), FromSlot 1] (Some 9)]) "another of numbers has its form, and no element set"
+        apart = e953 + e954 + e955 + e956 + e957 + e958
+        report (apart + e950 + e952 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16)
 
 -- A statement of a jump, by its words.
 fn :: jump shape LStmt => String

@@ -117,7 +117,12 @@ How the blocks of the new line lie (07, `repr`): stage 9 (`back/lir/layout`) wri
 | `vector length offset` | 323 | The offset of the length of a vector in its block. | — |
 | `part first offset` | repr.ridgun | 327 | The part a thread holds of a range on offer (core/ranges.ll): its first place, a number as the machine has it, that only that thread writes. |
 | `part end offset` | repr.ridgun | 331 | The end of that part, such a number too. |
-| `in a word` | repr.ridgun | 335 | Whether an `Int` lies in its word, beside its tag: from -2^62 to 2^62 - 1. Any other is a block. | — |
+| `room head` | repr.ridgun | 336 | The room of a group of `\|\|` lines (core/ranges.ll), in the frame of the function that holds it: so many bytes that are the same for every group, among them one that is 0, the count of the lines a line that reads none reads, and one that names who waits for a line, 0 while nobody does. | — |
+| `room none offset` | repr.ridgun | 339 | — | — |
+| `room lines offset` | repr.ridgun | 343 | And how many lines it has, after which the values lie. | — |
+| `room waits offset` | repr.ridgun | 346 | — | — |
+| `room word offset` | repr.ridgun | 350 | A room is named by its address and this much more, a word whatever walks a block takes for a number. | — |
+| `in a word` | repr.ridgun | 354 | Whether an `Int` lies in its word, beside its tag: from -2^62 to 2^62 - 1. Any other is a block. | — |
 
 ## The bits of a number block
 

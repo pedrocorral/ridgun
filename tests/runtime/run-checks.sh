@@ -114,4 +114,5 @@ if grows "instructions each" 1000 2000000000; then ok "dropping_of instructions:
 if grows "peak_kb each" 1000 4096 4; then ok "dropping_of peak in KB: $grown"; else bad "dropping_of memory, in KB: $grown"; fi
 
 [ "$failed" -eq 0 ] && echo "ok    the checks of stage 6"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

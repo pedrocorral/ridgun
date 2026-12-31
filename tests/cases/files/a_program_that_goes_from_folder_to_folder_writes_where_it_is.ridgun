@@ -1,0 +1,41 @@
+-- @tests TS-VM-002
+-- aspect: result, targets, neighbours
+-- case: a program goes into a folder by a path from where it is, into one inside that, and back up by `..`: what it writes by a name alone lies in the folder it is in, and `sys getcwd` says that folder each time; a folder that is not there leaves it where it was
+-- source: FR-VM-002 section 2; E1191, found by reading: on WebAssembly the folder gone to was a text from the root, which a host that gives the program one folder does not have
+-- expect-output:
+--   0 True
+--   0 True
+--   -1 True
+--   0 True
+--   deep up
+--   True
+
+fn :: main => ()
+      main =
+        home = sys getcwd
+        sys mkdir "gone_a/b" 493 -> ()
+        r1 = sys chdir "gone_a"
+        there = (sys getcwd) == "{home}/gone_a"
+        echo r1 there
+        r2 = sys chdir "b"
+        deeper = (sys getcwd) == "{home}/gone_a/b"
+        echo r2 deeper
+        write file "here.txt" "deep" -> was written
+        r3 = sys chdir "nowhere"
+        still = (sys getcwd) == "{home}/gone_a/b"
+        echo r3 still
+        r4 = sys chdir ".."
+        up = (sys getcwd) == "{home}/gone_a"
+        echo r4 up
+        write file "here.txt" "up" -> was written
+        sys chdir home -> ()
+        echo (read file "gone_a/b/here.txt") (read file "gone_a/here.txt")
+        remove file "gone_a/b/here.txt" -> ()
+        remove file "gone_a/here.txt" -> ()
+        remove dir "gone_a/b" -> ()
+        remove dir "gone_a" -> ()
+        echo ((sys getcwd) == home)
+
+fn :: was written (Result () FileErr) => ()
+      was written (Ok _) =  ()
+      was written (Err e) =  echo "'{path e}' was not written: {reason e} ({errno e})"

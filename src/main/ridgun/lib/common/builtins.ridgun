@@ -143,7 +143,7 @@ type CountKind = TextBytes | ListItems
 
 -- What a row on lanes is (FR-COMP-034 point 11): lanes picked from one group or two at the positions
 -- its list writes (`group pick`); the bytes of a group read as lanes of another width (`group as`);
--- a group written with its numbers (`group u32 [..]`, point 12); an instruction of the processor
+-- a group written with its items (`group u32 [..]`, point 12); an instruction of the processor
 -- (`cpu aesenc`, points 2 and 11).
 type LaneRow = RowPicked | RowWidth | RowGiven | RowInstruction
 
@@ -190,7 +190,7 @@ type MapResult = IntoNew | WhereRead | FoldedFrom Int
 -- have begun, and would copy a second time what the library copied.
 -- `does_shows`: it shows its operands, each given its text (docs/lang/spec.md, "What has a text"). `does_keeps`: it reads a value out of the
 -- place of a reply (its operand, `Reply R`), where that value stays; what it gives is one of its own in its mutable parts (ADR-0041), since whoever
--- takes the reply again is given it as it came. `does_needs`: what it asks of the system that not every system has.
+-- takes the reply again is given it as it came.
 type RowDoes =
   does_acts: Bool
   does_stops: Bool
@@ -199,16 +199,12 @@ type RowDoes =
   does_message: Sent
   does_shows: Bool
   does_keeps: Bool
-  does_needs: Maybe SystemPart
   does_reaches: RowReach
 
 -- What a row reaches besides the value it gives, by which the order of two calls is seen or not: nothing; what is outside the program,
--- which it reads (a file, the clock) or changes; the elements of a tensor it is given; or the agents of the program, to which it gives a
--- message or from which it takes a reply. A question about an agent (whether it lives) reaches nothing.
-type RowReach = ReachesNothing | ReadsOutside | ChangesOutside | ChangesGiven | ChangesAgents
-
--- A part of a system that a target may lack.
-type SystemPart = Sockets
+-- which it reads (a file, the clock) or changes; what is seen of the program, where it only shows (standard output), which nobody reads back; the elements
+-- of a tensor it is given; or the agents of the program, to which it gives a message or from which it takes a reply. A question about an agent (whether it lives) reaches nothing.
+type RowReach = ReachesNothing | ReadsOutside | ChangesOutside | ShowsOutside | ChangesGiven | ChangesAgents
 
 -- The operands of a call that go to another agent by value: none, the one at a place, every one.
 type Sent = SentNone | SentAt Int | SentAll
@@ -238,12 +234,12 @@ fn :: endless RowType => Bool
 -- The operands of a call of n operands that a row hands to another thread: every one when it
 -- crosses, else its message.
 fn :: handed by RowDoes Int => [Int]
-      handed by does n =  (int seq 0 n) filter (j => does_crosses does or sent at (does_message does) j)
+      handed by does n =  (int range 0 n []) filter (j => does_crosses does or sent at (does_message does) j)
 
 -- The operands of a call of n operands that have one holder more after it though the row leaves them to who calls: those it hands to another
 -- thread, and those that may lie in what it gives or in another operand.
 fn :: shared operands Builtin Int => [Int]
-      shared operands b n =  (handed by (bi_does b) n) :: ((int seq 0 n) filter (j => (outliving types b j) != []))
+      shared operands b n =  (handed by (bi_does b) n) :: ((int range 0 n []) filter (j => (outliving types b j) != []))
 
 -- The types as which operand j may lie in something that outlives the call: what the row gives, or another operand it wrote it into.
 fn :: outliving types Builtin Int => [RowType]
@@ -277,24 +273,12 @@ fn :: is written through RowType => Bool
       is written through t =  t ->
         | WTensor _ _ => True
         | WNamed w _ => is thread type w
-        | WList _ => False
-        | WTuple _ => False
-        | WRest _ => False
-        | WFun _ _ => False
-        | WOneOf _ => False
-        | WInt => False
-        | WReal => False
-        | WChar => False
-        | WString => False
-        | WBool => False
-        | WUnit => False
-        | WVar _ => False
-        | WAny => False
+        | WList _ or WTuple _ or WRest _ or WFun _ _ or WOneOf _ or WInt or WReal or WChar or WString or WBool or WUnit or WVar _ or WAny => False
 
 -- The operands of a call of n operands whose parameter is owned as they may lie in what the row gives, or in another operand: of a type of `whole types`
 -- none is asked for, or each number and each text given to `+` would be owned for nothing.
 fn :: lent back Builtin Int => [Int]
-      lent back b n =  (int seq 0 n) filter (j => list any (outliving types b j) (t => not (list contains (whole types) t)))
+      lent back b n =  (int range 0 n []) filter (j => list any (outliving types b j) (t => not (list contains (whole types) t)))
 
 -- The types of whose values the build takes no block apart and writes none again: unit, a number, a character, a truth value, a text.
 fn :: whole types => [RowType]
@@ -329,14 +313,7 @@ fn :: types within RowType => [RowType]
         | WFun ts r => ts :: [r]
         | WNamed _ ts => ts
         | WOneOf ts => ts
-        | WInt => []
-        | WReal => []
-        | WChar => []
-        | WString => []
-        | WBool => []
-        | WUnit => []
-        | WVar _ => []
-        | WAny => []
+        | WInt or WReal or WChar or WString or WBool or WUnit or WVar _ or WAny => []
 
 -- A row that only computes its value, and may stop the run; one that only computes it and never
 -- stops (its entry reads its operands and makes its value, nothing else); one that acts; one that
@@ -345,10 +322,14 @@ fn :: computes => RowDoes
       computes =  total with does_stops = True
 
 fn :: total => RowDoes
-      total =  RowDoes False False False False SentNone False False Nothing ReachesNothing
+      total =  RowDoes False False False False SentNone False False ReachesNothing
 
 fn :: acts => RowDoes
       acts =  computes with does_acts = True, does_reaches = ChangesOutside
+
+-- It writes on standard output and nowhere else.
+fn :: shows => RowDoes
+      shows =  acts with does_reaches = ShowsOutside
 
 -- It asks what is outside the program and changes nothing there.
 fn :: looks => RowDoes
@@ -518,9 +499,7 @@ fn :: registry row Int => Maybe Builtin
 fn :: row spelled Builtin => String
       row spelled b =  (bi_template b) ->
         | OperatorRow w _ => w
-        | NameThen _ => bi_name b
-        | Pieces _ => bi_name b
-        | Unnamed _ => bi_name b
+        | NameThen _ or Pieces _ or Unnamed _ => bi_name b
 
 -- How a row takes each of its operands, in order: a packed hole is one value, read; the rest is
 -- taken as a tuple, read.
@@ -673,13 +652,10 @@ fn :: target fn rows => [Builtin]
       target fn rows =  [Builtin "sys_os" (NameThen (borrows 0)) [(WFun [] (WNamed "SysOs" []))] ByEntry looks] ::
         [Builtin "sys_arch" (NameThen (borrows 0)) [(WFun [] (WNamed "SysArch" []))] ByEntry looks]
 
--- The functions of the registry whose last parameter takes the rest (`T...`, one or more operands):
--- their words, then a hole for each operand before it (docs/lang/spec.md: `fn :: echo String... => ()`;
--- `ask <ag> <msg...>`, the agent first, FR-COMP-009 point 2).
 -- The rows of a region (16 R16): only the lowering makes one, from a subscript; the functions of
 -- the library that walk it read it by these rows. `rg_region_stacked` makes the tensor of the results of
 -- a map whose function gives a tensor: the axes gone along of the region, then those of the results,
--- each of the sizes of the first (its entry stops at another), once for the map.
+-- each of the sizes of the first (its entry stops at another) or, where there is none, of the sizes given, once for the map.
 fn :: region fn rows => [Builtin]
       region fn rows =
         part = WTensor (WVar "B") []
@@ -689,25 +665,28 @@ fn :: region fn rows => [Builtin]
           [Builtin "region_part_at" (NameThen (borrows 2)) [(WFun [region ty, WInt] (WTensor (WVar "A") []))] (OnRegion RegionPartRead) computes] ::
           [Builtin "region_part_written_at" (NameThen (borrows 3)) [(WFun [region ty, WInt, WTensor (WVar "A") []] WUnit)] (OnRegion RegionPartWritten) acts] ::
           [Builtin "region_tensor" (NameThen (borrows 1)) [(WFun [region ty] (WTensor (WVar "A") []))] (OnRegion RegionTensor) total] ::
-          [Builtin "region_stacked" (NameThen (borrows 2)) [(WFun [region ty, WList part] part)] (OnRegion RegionStacked) computes]
+          [Builtin "region_stacked" (NameThen (borrows 3)) [(WFun [region ty, WList part, WList WInt] part)] (OnRegion RegionStacked) computes]
 
 -- The type of a region of a tensor of elements `A`.
 fn :: region ty => RowType
       region ty =  WNamed "Region" [WVar "A"]
 
+-- The functions of the registry whose last parameter takes the rest (`T...`, one or more operands):
+-- their words, then a hole for each operand before it (docs/lang/spec.md: `fn :: echo String... => ()`;
+-- `ask <ag> <msg...>`, the agent first, FR-COMP-009 point 2).
 fn :: rest fn rows => [Builtin]
       rest fn rows =
         asked = agent ty (WVar "M") (WVar "R") (WVar "S")
         call = LibraryCall 2 SuitsAny True ["pra", "ask"] Nothing True
         words = Pieces [PieceWord "ask", PieceOperand Borrowed, PieceRest]
         does = waits with does_reaches = ChangesAgents
-        [Builtin "echo" (Pieces [PieceWord "echo", PieceRest]) [(WFun [WRest (WVar "A")] WUnit)] ByEntry (acts with does_shows = True)] ::
+        [Builtin "echo" (Pieces [PieceWord "echo", PieceRest]) [(WFun [WRest (WVar "A")] WUnit)] ByEntry (shows with does_shows = True)] ::
           [Builtin "ask" words [(WFun [asked, WRest (WVar "M")] (WVar "R"))] (library row [call]) does]
 
 -- The operators of the grammar that act on the world: `out` writes its text and gives it (docs/lang/spec.md: `op :: String out =>
 -- String`), the template `_ out`, so a declared name that ends with `out` is the longer.
 fn :: world op rows => [Builtin]
-      world op rows =  [Builtin "out" (Pieces [PieceOperand Borrowed, PieceWord "out"]) [(WFun [WString] WString)] ByEntry acts]
+      world op rows =  [Builtin "out" (Pieces [PieceOperand Borrowed, PieceWord "out"]) [(WFun [WString] WString)] ByEntry shows]
 
 -- The statements of the grammar that act on the world: `echo` writes a line.
 fn :: world statements => [String]
@@ -716,19 +695,17 @@ fn :: world statements => [String]
 -- The network.
 fn :: net fn rows => [Builtin]
       net fn rows =
-        does = acts with does_needs = Some Sockets
-        pauses = waits with does_needs = Some Sockets
-        [Builtin "net_connect" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WInt)] ByEntry pauses] ::
-          [Builtin "net_listen" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WInt)] ByEntry does] ::
-          [Builtin "net_accept" (NameThen (borrows 2)) [(WFun [WInt, WInt] WInt)] ByEntry pauses] ::
-          [Builtin "net_send" (NameThen (borrows 3)) [(WFun [WInt, WOneOf [WString, u8 tensor ty], WInt] WInt)] ByEntry pauses] ::
-          [Builtin "net_recv_into" (NameThen (borrows 5)) [(WFun [WInt, u8 tensor ty, WInt, WInt, WInt] WInt)] ByEntry pauses] ::
-          [Builtin "net_recv" (NameThen (borrows 3)) [(WFun [WInt, WInt, WInt] WString)] ByEntry pauses] ::
-          [Builtin "net_shutdown" (NameThen (borrows 2)) [(WFun [WInt, WInt] WInt)] ByEntry does] ::
-          [Builtin "net_option" (NameThen (borrows 3)) [(WFun [WInt, WString, WInt] WInt)] ByEntry does] ::
-          [Builtin "net_local_port" (NameThen (borrows 1)) [(WFun [WInt] WInt)] ByEntry does] ::
-          [Builtin "net_peer_ip" (NameThen (borrows 1)) [(WFun [WInt] WString)] ByEntry does] ::
-          [Builtin "net_resolve" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry does]
+        [Builtin "net_connect" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WInt)] ByEntry waits] ::
+          [Builtin "net_listen" (NameThen (borrows 3)) [(WFun [WString, WInt, WInt] WInt)] ByEntry acts] ::
+          [Builtin "net_accept" (NameThen (borrows 2)) [(WFun [WInt, WInt] WInt)] ByEntry waits] ::
+          [Builtin "net_send" (NameThen (borrows 3)) [(WFun [WInt, WOneOf [WString, u8 tensor ty], WInt] WInt)] ByEntry waits] ::
+          [Builtin "net_recv_into" (NameThen (borrows 5)) [(WFun [WInt, u8 tensor ty, WInt, WInt, WInt] WInt)] ByEntry waits] ::
+          [Builtin "net_recv" (NameThen (borrows 3)) [(WFun [WInt, WInt, WInt] WString)] ByEntry waits] ::
+          [Builtin "net_shutdown" (NameThen (borrows 2)) [(WFun [WInt, WInt] WInt)] ByEntry acts] ::
+          [Builtin "net_option" (NameThen (borrows 3)) [(WFun [WInt, WString, WInt] WInt)] ByEntry acts] ::
+          [Builtin "net_local_port" (NameThen (borrows 1)) [(WFun [WInt] WInt)] ByEntry acts] ::
+          [Builtin "net_peer_ip" (NameThen (borrows 1)) [(WFun [WInt] WString)] ByEntry acts] ::
+          [Builtin "net_resolve" (NameThen (borrows 1)) [(WFun [WString] WString)] ByEntry acts]
 
 -- Agents: their messages, their replies and their state.
 fn :: agent fn rows => [Builtin]
@@ -778,6 +755,7 @@ fn :: thread fn rows => [Builtin]
           [Builtin "may_wait" (NameThen (borrows 1)) [(WFun [WFun [WInt] WUnit] WBool)] WaitsAsked total] ::
           [Builtin "block_made" (NameThen (borrows 1)) [(WFun [WInt] (WNamed "Block" [WVar "A"]))] (OnRanges HoldsNothing) acts] ::
           [Builtin "place_written" (NameThen [Borrowed, Borrowed, Stored]) [(WFun [WNamed "Block" [WVar "A"], WInt, WVar "A"] WUnit)] PutAtPlace acts] ::
+          [Builtin "one_less" (NameThen (borrows 2)) [(WFun [WNamed "Block" [WInt], WInt] WBool)] ByEntry acts] ::
           [Builtin "pages_spanned" (NameThen (borrows 1)) [(WFun [WVar "A"] WInt)] (OnRanges SparesPlaces) acts] ::
           [Builtin "page_opened" (NameThen (borrows 2)) [(WFun [WVar "A", WInt] WUnit)] (OnRanges SparesPlaces) acts] ::
           [Builtin "block_as_list" (NameThen [Stored]) [(WFun [WNamed "Block" [WVar "A"]] (WList (WVar "A")))] (OnRanges IsThatBlock) acts] ::
@@ -883,20 +861,13 @@ fn :: cpu instructions => [CpuInstruction]
           [CpuInstruction "sha256su1" OnArm64 3 "crypto.sha256su1" [NeedArmSha2] 4 32 [] []] ::
           [CpuInstruction "pmull" OnArm64 2 "neon.pmull64" [NeedArmPmull] 2 64 [] []]
 
--- The words a variant writes after `on`, and the numbers of groups it takes at once (FR-COMP-034
--- points 6 and 9); a group holds 1 to 64 elements of these words.
+-- The words a variant writes after `on` (FR-COMP-034 points 6 and 9).
 fn :: variant processors => [String]
       variant processors =  processors map (c => processor spelling c)
-
-fn :: variant widths => [Int]
-      variant widths =  [1, 2, 4]
 
 -- The types a group may have lanes of.
 fn :: group elements => [NumberKind]
       group elements =  (number kinds) filter (k => nk_lane k)
-
-fn :: group most => Int
-      group most =  64
 
 -- The instructions the compiler has for a processor, by the word a variant writes.
 fn :: processor instructions String => [String]
@@ -918,7 +889,7 @@ fn :: instruction row [Builtin] CpuInstruction => [Builtin]
         spelling = cpu spelling (instr_name c)
         | list contains (rows map (r => bi_name r)) spelling => rows
         | otherwise =>
-          taken = (int seq 0 (instr_operands c)) map (k => operand word c k)
+          taken = (int range 0 (instr_operands c) []) map (k => operand word c k)
           rows :: [Builtin spelling (NameThen (borrows (instr_operands c))) [WFun taken (WVar "A")] (ByLanes RowInstruction) computes]
 
 -- The type an instruction takes at operand k: a number at an immediate place, else the group.
@@ -966,8 +937,7 @@ fn :: instruction at Processor Int Int => Maybe CpuInstruction
         | Some i and bytes > 0 and (bytes % (instruction bytes i)) == 0 => (form for i (bytes / (instruction bytes i))) ->
           | Some w => Some (i with instr_code = form_code w, instr_needs = form_needs w, instr_lanes = (instr_lanes i) * (form_groups w), instr_wide = [])
           | Nothing => Nothing
-        | Some _ => Nothing
-        | Nothing => Nothing
+        | Some _ or Nothing => Nothing
 
 -- The instruction of processor c that row k of the registry calls, when it calls one.
 fn :: row instruction Processor Int => Maybe CpuInstruction
@@ -1052,21 +1022,7 @@ fn :: left decides ScalarOp => Maybe Bool
       left decides op =  op ->
         | SAnd => Some False
         | SOr => Some True
-        | SAdd => Nothing
-        | SSub => Nothing
-        | SMul => Nothing
-        | SDiv => Nothing
-        | SRem => Nothing
-        | SXor => Nothing
-        | SNot => Nothing
-        | SShl => Nothing
-        | SShr => Nothing
-        | SRotl => Nothing
-        | SRotr => Nothing
-        | SMulHi => Nothing
-        | SClMul => Nothing
-        | SClMulHi => Nothing
-        | SOrder _ => Nothing
+        | SAdd or SSub or SMul or SDiv or SRem or SXor or SNot or SShl or SShr or SRotl or SRotr or SMulHi or SClMul or SClMulHi or SOrder _ => Nothing
 
 -- The row of the registry of scalar operation o on whole numbers. A stage that writes an operation of
 -- its own on words (16 R18, the test of a turn) names it so, never by its spelling.
@@ -1111,21 +1067,8 @@ fn :: row scalar Int => Maybe ScalarOp
 fn :: carried scalar Carried => Maybe ScalarOp
       carried scalar c =  c ->
         | ByWords o => Some o
-        | ByEntry => Nothing
-        | OnRanges _ => Nothing
-        | MapsTensor _ => Nothing
-        | Folds _ => Nothing
-        | MakesTensor => Nothing
-        | ByLibrary _ => Nothing
-        | ToldAt => Nothing
-        | WaitsAsked => Nothing
-        | ByCopy => Nothing
-        | ByLanes _ => Nothing
-        | CountRead _ => Nothing
-        | InBytes _ => Nothing
-        | OnRegion _ => Nothing
-        | OnLists _ => Nothing
-        | PutAtPlace => Nothing
+        | ByEntry or OnRanges _ or MapsTensor _ or Folds _ or MakesTensor or ByLibrary _ or ToldAt or WaitsAsked or ByCopy or ByLanes _ => Nothing
+        | CountRead _ or InBytes _ or OnRegion _ or OnLists _ or PutAtPlace => Nothing
 
 -- The fold registry row k is, when it is one.
 fn :: row reduce Int => Maybe ReduceOp
@@ -1137,21 +1080,8 @@ fn :: row reduce Int => Maybe ReduceOp
 fn :: carried reduce Carried => Maybe ReduceOp
       carried reduce c =  c ->
         | Folds o => Some o
-        | ByEntry => Nothing
-        | OnRanges _ => Nothing
-        | ByWords _ => Nothing
-        | MapsTensor _ => Nothing
-        | MakesTensor => Nothing
-        | ByLibrary _ => Nothing
-        | ToldAt => Nothing
-        | WaitsAsked => Nothing
-        | ByCopy => Nothing
-        | ByLanes _ => Nothing
-        | CountRead _ => Nothing
-        | InBytes _ => Nothing
-        | OnRegion _ => Nothing
-        | OnLists _ => Nothing
-        | PutAtPlace => Nothing
+        | ByEntry or OnRanges _ or ByWords _ or MapsTensor _ or MakesTensor or ByLibrary _ or ToldAt or WaitsAsked or ByCopy or ByLanes _ => Nothing
+        | CountRead _ or InBytes _ or OnRegion _ or OnLists _ or PutAtPlace => Nothing
 
 -- Whether registry row k reads the word its operand is the place of (`ToldAt`).
 fn :: row told at Int => Bool
@@ -1198,21 +1128,8 @@ fn :: row bytes Int => Maybe BytesRow
       row bytes k =  (registry row k) ->
         | Some b => (bi_carried b) ->
           | InBytes r => Some r
-          | ByEntry => Nothing
-          | OnRanges _ => Nothing
-          | ByWords _ => Nothing
-          | MapsTensor _ => Nothing
-          | Folds _ => Nothing
-          | MakesTensor => Nothing
-          | ByLibrary _ => Nothing
-          | ToldAt => Nothing
-          | WaitsAsked => Nothing
-          | ByCopy => Nothing
-          | ByLanes _ => Nothing
-          | CountRead _ => Nothing
-          | OnRegion _ => Nothing
-          | OnLists _ => Nothing
-          | PutAtPlace => Nothing
+          | ByEntry or OnRanges _ or ByWords _ or MapsTensor _ or Folds _ or MakesTensor or ByLibrary _ or ToldAt or WaitsAsked or ByCopy => Nothing
+          | ByLanes _ or CountRead _ or OnRegion _ or OnLists _ or PutAtPlace => Nothing
         | Nothing => Nothing
 
 -- What registry row k does with a region, when it is carried so (`OnRegion`).
@@ -1220,21 +1137,8 @@ fn :: row region Int => Maybe RegionRow
       row region k =  (registry row k) ->
         | Some b => (bi_carried b) ->
           | OnRegion r => Some r
-          | ByEntry => Nothing
-          | OnRanges _ => Nothing
-          | ByWords _ => Nothing
-          | MapsTensor _ => Nothing
-          | Folds _ => Nothing
-          | MakesTensor => Nothing
-          | ByLibrary _ => Nothing
-          | ToldAt => Nothing
-          | WaitsAsked => Nothing
-          | ByCopy => Nothing
-          | ByLanes _ => Nothing
-          | CountRead _ => Nothing
-          | InBytes _ => Nothing
-          | OnLists _ => Nothing
-          | PutAtPlace => Nothing
+          | ByEntry or OnRanges _ or ByWords _ or MapsTensor _ or Folds _ or MakesTensor or ByLibrary _ or ToldAt or WaitsAsked or ByCopy => Nothing
+          | ByLanes _ or CountRead _ or InBytes _ or OnLists _ or PutAtPlace => Nothing
         | Nothing => Nothing
 
 -- The scalar steps of a stretch, about (16 R18). A range longer than one is offered while a processor is free, so a stretch is the work of ten offers that
@@ -1253,46 +1157,26 @@ fn :: row steps Int => Maybe Int
 -- a place or reads a word of the record of the thread.
 fn :: carried steps Carried => Maybe Int
       carried steps c =  c ->
-        | ByWords _ => Some 1
-        | ByLanes _ => Some 1
-        | CountRead _ => Some 1
-        | PutAtPlace => Some 1
+        | ByWords _ or ByLanes _ or CountRead _ or PutAtPlace => Some 1
         | ToldAt => Some 0
         | WaitsAsked => Nothing
         | OnRegion r => region steps r
-        | ByEntry => Nothing
-        | MapsTensor _ => Nothing
-        | Folds _ => Nothing
-        | MakesTensor => Nothing
-        | ByLibrary _ => Nothing
-        | ByCopy => Nothing
-        | InBytes _ => Nothing
-        | OnLists _ => Nothing
+        | ByEntry or MapsTensor _ or Folds _ or MakesTensor or ByLibrary _ or ByCopy or InBytes _ or OnLists _ => Nothing
         | OnRanges f => range steps f
 
 -- The steps of a row on a range of places: one for an end of a part, read where the range lies; none is said of what an entry does.
 fn :: range steps RangeFact => Maybe Int
       range steps f =  f ->
-        | PartBegins => Some 1
-        | PartEnds => Some 1
-        | OffersRange => Nothing
-        | GivesPart => Nothing
-        | GivesBack => Nothing
-        | HasEnded => Nothing
-        | HoldsNothing => Nothing
-        | IsThatBlock => Nothing
-        | SparesPlaces => Nothing
+        | PartBegins or PartEnds => Some 1
+        | OffersRange or GivesPart or GivesBack or HasEnded or HoldsNothing or IsThatBlock or SparesPlaces => Nothing
 
 -- The steps of a row on a region whose form is in view: a row of it read is a group read, and written it is named where the group is made.
 fn :: region steps RegionRow => Maybe Int
       region steps r =  r ->
         | RegionPlaces => Some 0
-        | RegionRead => Some 1
-        | RegionWritten => Some 1
-        | RegionPartRead => Some 1
+        | RegionRead or RegionWritten or RegionPartRead => Some 1
         | RegionPartWritten => Some 0
-        | RegionTensor => Nothing
-        | RegionStacked => Nothing
+        | RegionTensor or RegionStacked => Nothing
 
 -- Whether registry row k puts a value at a place of a block of results (`PutAtPlace`).
 fn :: row puts Int => Bool
@@ -1321,21 +1205,8 @@ fn :: row list Int => Maybe ListRow
       row list k =  (registry row k) ->
         | Some b => (bi_carried b) ->
           | OnLists r => Some r
-          | PutAtPlace => Nothing
-          | ByEntry => Nothing
-          | OnRanges _ => Nothing
-          | ByWords _ => Nothing
-          | MapsTensor _ => Nothing
-          | Folds _ => Nothing
-          | MakesTensor => Nothing
-          | ByLibrary _ => Nothing
-          | ToldAt => Nothing
-          | WaitsAsked => Nothing
-          | ByCopy => Nothing
-          | ByLanes _ => Nothing
-          | CountRead _ => Nothing
-          | InBytes _ => Nothing
-          | OnRegion _ => Nothing
+          | PutAtPlace or ByEntry or OnRanges _ or ByWords _ or MapsTensor _ or Folds _ or MakesTensor or ByLibrary _ or ToldAt or WaitsAsked => Nothing
+          | ByCopy or ByLanes _ or CountRead _ or InBytes _ or OnRegion _ => Nothing
         | Nothing => Nothing
 
 -- What registry row k counts in place, when it is carried so (`CountRead`).
@@ -1343,21 +1214,8 @@ fn :: row count Int => Maybe CountKind
       row count k =  (registry row k) ->
         | Some b => (bi_carried b) ->
           | CountRead c => Some c
-          | InBytes _ => Nothing
-          | OnRegion _ => Nothing
-          | OnLists _ => Nothing
-          | PutAtPlace => Nothing
-          | ByEntry => Nothing
-          | OnRanges _ => Nothing
-          | ByWords _ => Nothing
-          | MapsTensor _ => Nothing
-          | Folds _ => Nothing
-          | MakesTensor => Nothing
-          | ByLibrary _ => Nothing
-          | ToldAt => Nothing
-          | WaitsAsked => Nothing
-          | ByCopy => Nothing
-          | ByLanes _ => Nothing
+          | InBytes _ or OnRegion _ or OnLists _ or PutAtPlace or ByEntry or OnRanges _ or ByWords _ or MapsTensor _ or Folds _ or MakesTensor => Nothing
+          | ByLibrary _ or ToldAt or WaitsAsked or ByCopy or ByLanes _ => Nothing
         | Nothing => Nothing
 
 -- Whether registry row k makes a tensor of the items of the list it takes, of the element kind of
@@ -1366,21 +1224,8 @@ fn :: row makes tensor Int => Bool
       row makes tensor k =  (registry row k) ->
         | Some b => (bi_carried b) ->
           | MakesTensor => True
-          | ByEntry => False
-          | OnRanges _ => False
-          | ByWords _ => False
-          | MapsTensor _ => False
-          | Folds _ => False
-          | ByLibrary _ => False
-          | ToldAt => False
-          | WaitsAsked => False
-          | ByCopy => False
-          | ByLanes _ => False
-          | CountRead _ => False
-          | InBytes _ => False
-          | OnRegion _ => False
-          | OnLists _ => False
-          | PutAtPlace => False
+          | ByEntry or OnRanges _ or ByWords _ or MapsTensor _ or Folds _ or ByLibrary _ or ToldAt or WaitsAsked or ByCopy or ByLanes _ or CountRead _ => False
+          | InBytes _ or OnRegion _ or OnLists _ or PutAtPlace => False
         | Nothing => False
 
 -- What registry row k is on lanes, when it is carried so (`ByLanes`).
@@ -1393,21 +1238,8 @@ fn :: row lanes Int => Maybe LaneRow
 fn :: carried lanes Carried => Maybe LaneRow
       carried lanes c =  c ->
         | ByLanes w => Some w
-        | ByEntry => Nothing
-        | OnRanges _ => Nothing
-        | ByWords _ => Nothing
-        | MapsTensor _ => Nothing
-        | Folds _ => Nothing
-        | MakesTensor => Nothing
-        | ByLibrary _ => Nothing
-        | ToldAt => Nothing
-        | WaitsAsked => Nothing
-        | ByCopy => Nothing
-        | CountRead _ => Nothing
-        | InBytes _ => Nothing
-        | OnRegion _ => Nothing
-        | OnLists _ => Nothing
-        | PutAtPlace => Nothing
+        | ByEntry or OnRanges _ or ByWords _ or MapsTensor _ or Folds _ or MakesTensor or ByLibrary _ or ToldAt or WaitsAsked or ByCopy => Nothing
+        | CountRead _ or InBytes _ or OnRegion _ or OnLists _ or PutAtPlace => Nothing
 
 -- Whether operand j of registry row k is a group, read by its elements, and not an immediate (a
 -- number at its place, `operand word`).
@@ -1420,7 +1252,7 @@ fn :: row operand grouped Int Int => Bool
 
 -- Whether operand j of registry row k is a function, which the row runs.
 fn :: row operand run Int Int => Bool
-      row operand run k j =  list any (maybe list (registry row k)) (b => list any (bi_types b) (t => function taken t j))
+      row operand run k j =  maybe holds (registry row k) (b => list any (bi_types b) (t => function taken t j))
 
 fn :: function taken RowType Int => Bool
       function taken t j =  t ->
@@ -1437,21 +1269,8 @@ fn :: row copies Int => Bool
       row copies k =  (registry row k) ->
         | Some b => (bi_carried b) ->
           | ByCopy => True
-          | ByLanes _ => False
-          | ByEntry => False
-          | OnRanges _ => False
-          | ByWords _ => False
-          | MapsTensor _ => False
-          | Folds _ => False
-          | MakesTensor => False
-          | ByLibrary _ => False
-          | ToldAt => False
-          | WaitsAsked => False
-          | CountRead _ => False
-          | InBytes _ => False
-          | OnRegion _ => False
-          | OnLists _ => False
-          | PutAtPlace => False
+          | ByLanes _ or ByEntry or OnRanges _ or ByWords _ or MapsTensor _ or Folds _ or MakesTensor or ByLibrary _ or ToldAt or WaitsAsked => False
+          | CountRead _ or InBytes _ or OnRegion _ or OnLists _ or PutAtPlace => False
         | Nothing => False
 
 -- The calls of the runtime library that carry registry row k; none for a row its entry carries.
@@ -1459,21 +1278,9 @@ fn :: row library calls Int => [LibraryCall]
       row library calls k =  (registry row k) ->
         | Some b => (bi_carried b) ->
           | ByLibrary cs => cs
-          | ByEntry => []
-          | OnRanges _ => []
-          | ByWords _ => []
+          | ByEntry or OnRanges _ or ByWords _ => []
           | MapsTensor m => mapping calls m
-          | ToldAt => []
-          | WaitsAsked => []
-          | Folds _ => []
-          | MakesTensor => []
-          | ByCopy => []
-          | ByLanes _ => []
-          | CountRead _ => []
-          | InBytes _ => []
-          | OnRegion _ => []
-          | OnLists _ => []
-          | PutAtPlace => []
+          | ToldAt or WaitsAsked or Folds _ or MakesTensor or ByCopy or ByLanes _ or CountRead _ or InBytes _ or OnRegion _ or OnLists _ or PutAtPlace => []
         | Nothing => []
 
 -- One number from all the elements: their sum, the smallest, the largest (0 when there is none).
@@ -1490,12 +1297,8 @@ fn :: called operators => [Operator]
 
 fn :: is call OpJoin => Bool
       is call j =  j ->
-        | JoinPipe => False
-        | JoinTyped => False
-        | JoinLeft => True
-        | JoinRight => True
-        | JoinNone => True
-        | JoinPrefix => True
+        | JoinPipe or JoinTyped => False
+        | JoinLeft or JoinRight or JoinNone or JoinPrefix => True
 
 -- The row of an operator that is a call: its word after its first operand, or before its operand
 -- when it is written first; carried out by an operation of words when it has one.
@@ -1513,8 +1316,8 @@ fn :: operator row Operator => Builtin
 fn :: operator does Carried => RowDoes
       operator does c =  c ->
         | OnLists _ => total
-        | ByEntry or ByWords _ or MapsTensor _ or Folds _ or MakesTensor or ByLibrary _ or ToldAt or WaitsAsked => computes
-        | ByCopy or ByLanes _ or CountRead _ or InBytes _ or OnRegion _ or PutAtPlace or OnRanges _ => computes
+        | ByEntry or ByWords _ or MapsTensor _ or Folds _ or MakesTensor or ByLibrary _ or ToldAt or WaitsAsked or ByCopy or ByLanes _ => computes
+        | CountRead _ or InBytes _ or OnRegion _ or PutAtPlace or OnRanges _ => computes
 
 fn :: infix pieces Piece [Piece] => [Piece]
       infix pieces w [] =  [w]
@@ -1679,17 +1482,15 @@ fn :: group as name String => String
 fn :: group made row (String, RowType) => Builtin
       group made row (w, t) =  Builtin (group literal row w) (NameThen (borrows 1)) [WFun [WList WInt] (WTensor t [wildcard word])] (ByLanes RowGiven) computes
 
-fn :: int seq Int Int => [Int]
-      int seq a b =
-        | a >= b => []
-        | otherwise => [a] :: (int seq (a + 1) b)
-
 -- The operators by their spelling.
 idem :: operators by spelling => KeyMap String Operator
         operators by spelling =  operators fold (m o => text map put m (op_spelling o) o) MapEmpty
 
 fn :: operator spelled String => Maybe Operator
       operator spelled w =  text map find operators by spelling w
+
+fn :: is pipe Operator => Bool
+      is pipe o =  (op_join o) == JoinPipe
 
 -- ── The table of marks (04 stage 1a) ──
 -- The spellings written with marks: those of the grammar, then those of the operators. The lexer
@@ -1702,8 +1503,6 @@ idem :: mark spellings => [String]
 fn :: symbol marks => [String]
       symbol marks =  grammar marks :: ((operators filter (o => (op_written o) == ByMark)) map (o => op_spelling o))
 
--- The marks the grammar reads, with which no operator is written: `|.` and `||.` are rows so that
--- the layout can say they are not part of the language (FR-COMP-041).
 -- The marks that, written before a number where an operand stands, make it negative (`-1`): the
 -- language has negative numbers, and no operator of one operand spelled with these marks.
 fn :: sign marks => [String]
@@ -1779,6 +1578,8 @@ fn :: processor word => String
 fn :: groups word => String
       groups word =  "by"
 
+-- The marks the grammar reads, with which no operator is written: `|.` and `||.` are rows so that
+-- the layout can say they are not part of the language (FR-COMP-041).
 fn :: grammar marks => [String]
       grammar marks =  ["=>", "||.", "||", "|.", "|", "...", "..", "=", "^", ","]
 
@@ -1791,16 +1592,12 @@ fn :: spelled with marks [Builtin] => [String]
 fn :: template words Template => [String]
       template words t =  t ->
         | Pieces ps => ps fold (acc p => acc :: (piece word p)) []
-        | NameThen _ => []
-        | Unnamed _ => []
-        | OperatorRow _ _ => []
+        | NameThen _ or Unnamed _ or OperatorRow _ _ => []
 
 fn :: piece word Piece => [String]
       piece word p =  p ->
         | PieceWord w => [w]
-        | PieceOperand _ => []
-        | PiecePacked => []
-        | PieceRest => []
+        | PieceOperand _ or PiecePacked or PieceRest => []
 
 -- What starts a comment, up to the end of its line. It starts with a mark byte, so the lexer asks
 -- for it before it reads a mark.
@@ -1820,7 +1617,8 @@ fn :: prim type names => [String]
 
 -- The built-in types with a declaration: their parameters, their constructors and members, where what
 -- they stand for lives. The one home of these facts: stage 3b makes a row of each, as of the types of
--- the program.
+-- the program. The two kinds of agent are among them: `Agent M R` takes messages `M` and gives `R`; `SinkAgent M S` takes messages `M` and keeps a
+-- state `S`. A built-in that takes either kind has one signature for each, and stage 5 chooses the one its argument meets.
 idem :: builtin typedefs => [TypeRow]
         builtin typedefs =
           [TypeRow reply type word ["A"] [] OnThreads LeftFreely] ::
@@ -1920,11 +1718,7 @@ fn :: prim ctor truth String => Maybe Bool
 fn :: prim ctor named PrimCtor String => Bool
       prim ctor named (PrimCtor n _) c =  n == c
 
--- The types of the two kinds of agent, built-in declared types with two parameters
--- (`builtin typedefs`): `Agent M R` takes messages `M` and gives `R`; `SinkAgent M S` takes
--- messages `M` and keeps a state `S`. A built-in that takes either kind has one signature for
--- each, and stage 5 chooses the one its argument meets.
--- Types the rows of the built-ins are written with.
+-- ── Types the rows of the built-ins are written with ──
 fn :: u8 elem ty => RowType
       u8 elem ty =  WNamed "U8" []
 
@@ -1937,6 +1731,13 @@ fn :: make option type RowType     => RowType
 -- The word of the option type of the prelude (`Maybe T`).
 fn :: option type word => String
       option type word =  "Maybe"
+
+-- The words of its constructors: of a value held, and of none.
+fn :: option held word => String
+      option held word =  "Some"
+
+fn :: option none word => String
+      option none word =  "Nothing"
 
 -- ── The rows a text with code is built of ──
 -- `==` and `!=` between values of a type that holds no real are rows of their own (`ValuesSame`, `ValuesApart`, chosen by
@@ -1982,15 +1783,12 @@ fn :: agent maker Int [String] => LibraryCall
 
 -- The functions of the runtime library that run the pieces of a list at once (16 R15): a map, whose
 -- first operand is a list (a map on threads of a tensor gives its function to the runtime, `prp map`
--- too), a filter, and the `||` lines of one group, given as a list of functions of no parameter.
+-- too), and a filter.
 fn :: parallel list map => LibraryCall
       parallel list map =  LibraryCall 2 (SuitsType 0 list type word) False ["prp", "map"] Nothing False
 
 fn :: parallel list filter => LibraryCall
       parallel list filter =  LibraryCall 2 SuitsAny False ["prp", "filter"] Nothing False
-
-fn :: parallel lines => LibraryCall
-      parallel lines =  LibraryCall 1 SuitsAny False ["prp", "lines"] Nothing False
 
 -- The walks of the library that carry a map of a tensor (16 R15): how the places are gone over, and
 -- what is done with the result at each. Such a map is lowered to a call of one walk, given its
@@ -2008,7 +1806,7 @@ fn :: walk use WalkUse Bool => LibraryCall
       walk use IntoFold parts =  walk named 3 ["fold"] parts
       walk use IntoTensor parts =  walk named 4 ["new"] parts
       walk use IntoAxes parts =  walk named 4 ["laid"] parts
-      walk use IntoStacked parts =  walk named 3 ["stacked"] parts
+      walk use IntoStacked parts =  walk named 4 ["stacked"] parts
       walk use IntoSource parts =  walk named 3 ["in", "place"] parts
       walk use IntoNone parts =  walk named 3 ["given"] parts
 
@@ -2186,7 +1984,7 @@ fn :: packed elem String => Maybe RowType
 -- agent made without one, whose `agent state` is `()`). `agent state` gives the third (FR-COMP-009
 -- point 7). RowType `Agent In Out`, a type says nothing of what the agent keeps and holds an agent
 -- that keeps anything (`left out of`, infer); `agent state` of such an agent does not build, since
--- nothing tells what it gives. `s + 1` on a list state built and printed `()`.
+-- nothing tells what it gives.
 fn :: agent ty RowType RowType RowType => RowType
       agent ty msg out kept =  WNamed "Agent" [msg, out, kept]
 
@@ -2233,26 +2031,23 @@ fn :: any sink agent ty => RowType
 
 -- ── The calls of the runtime that the compiler makes itself (ADR-0032 rule 1) ──
 -- No name of a program calls them, so they are not built-in functions: the cache of `idem`
--- functions, the entering and leaving of a region and of a context, and the
--- tuple of the items of a list (`list_parts`: the results of the `||` lines of one group, which
--- `prp lines` of the runtime library gives as a list), the copy of a value in its mutable parts
+-- functions, the entering and leaving of a region and of a context, the copy of a value in its mutable parts
 -- (`value_copied`, given the value and what is copied, ADR-0041 and FR-COMP-037), and a tensor whose
 -- elements are each a copy of one value (`tensor_filled_copies`). Each has its row: the spelling of its operation (the label of the runtime's
 -- switch, src/main/runtime/core/*.ll), its number there, and how many operands it takes when that
 -- number is fixed (else it takes them as one tuple).
-type OwnCall = IdemGet | IdemPut | IdemTake | ListParts | RegionEnter | RegionExit | ContextEnter | ContextExit | ValueCopied | FilledCopies
+type OwnCall = IdemGet | IdemPut | IdemTake | RegionEnter | RegionExit | ContextEnter | ContextExit | ValueCopied | FilledCopies
 
 type OwnRow = own_spelling: String, own_number: Int, own_takes: Maybe Int
 
 fn :: own calls => [OwnCall]
-      own calls =  [IdemGet, IdemPut, IdemTake, ListParts, RegionEnter, RegionExit, ContextEnter, ContextExit, ValueCopied, FilledCopies]
+      own calls =  [IdemGet, IdemPut, IdemTake, RegionEnter, RegionExit, ContextEnter, ContextExit, ValueCopied, FilledCopies]
 
 fn :: own call row OwnCall => OwnRow
       own call row c =  c ->
         | IdemGet => OwnRow "idem_get" 158 Nothing
         | IdemPut => OwnRow "idem_put" 159 (Some 1)
         | IdemTake => OwnRow "idem_take" 160 (Some 0)
-        | ListParts => OwnRow "list_parts" 183 (Some 1)
         | RegionEnter => OwnRow "region_enter" 181 (Some 1)
         | RegionExit => OwnRow "region_exit" 182 (Some 1)
         | ContextEnter => OwnRow "context_enter" 84 (Some 1)
@@ -2264,7 +2059,7 @@ fn :: own call row OwnCall => OwnRow
 fn :: own number OwnCall => Int
       own number c =  own_number (own call row c)
 
--- The one text of it, for a type and for an expression (`brackets asked` of stage 4).
+-- What is said of a tensor whose element and sizes stand in parentheses: one text, for a type and for an expression (`brackets asked` of stage 4).
 fn :: brackets text String => String
       brackets text w =  "the element and the sizes of a tensor stand in brackets: `{w}[Int * 2]`, not `{w}(Int, 2)` (FR-COMP-020 point 1)"
 

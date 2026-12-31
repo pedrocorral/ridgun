@@ -35,12 +35,12 @@ fn :: thread faults Rows Signed [TFn] SymNames (Type => String) (TFn Local => St
       thread faults r sd all name said local fs =
         ks = flow kinds r sd
         sf = Safety r sd (program flows ks all) name said local
-        fs fold (acc f => acc :: (function safety sf ks f)) []
+        fs fold (acc f => acc :: (told in copies r f (function safety sf ks f))) []
 
 -- In a program with no mutable type no local is followed: there is nothing to hold.
 fn :: function safety Safety FlowKinds TFn => [Diag]
       function safety sf ks f =
-        holder = "function '{sym spelled (sf_name sf) (tfn_sym f)}'"
+        holder = written holder (sf_name sf) (tfn_sym f)
         env = env asked ks (flows_by (sf_flows sf)) f
         (idem rule sf env holder) :: (t sites (tfn_body f) (e => node safety sf env holder e))
 
@@ -55,35 +55,13 @@ fn :: node safety Safety FlowEnv String TExpr => [Diag]
         | TEFieldSet _ fl _ => field written sf env holder e fl
         | TECall s _ args => (crossing sf env holder e s args) :: (named faults sf env holder args)
         | TEPar binds _ => (par cycles sf env holder e binds) :: (binds fold (acc b => acc :: (branch taken sf env holder b)) [])
-        | TELit _ => []
-        | TELocal _ => []
+        | TELit _ or TELocal _ => []
         | TERef s _ and not (key map has (fe_argued env) (tx_id e)) => reference fault sf env holder e s (anything given env)
         | TERef _ _ => []
         | TEApply _ args => named faults sf env holder args
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEError _ => []
+        | TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ or TEMatch _ _ or TETuple _ or TEList _ or TEUpdate _ _ => []
+        | TEFieldOf _ _ or TERead _ _ _ or TEWrite _ _ _ or TETensor _ _ or TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEInject _ _ or TESized _ => []
+        | TESpread _ or TEPack _ _ _ or TEDrop _ or TEEach _ _ or TEIndexed _ _ or TEError _ => []
 
 -- ── A `mut` field written ──
 fn :: field written Safety FlowEnv String TExpr Sym => [Diag]
@@ -94,8 +72,7 @@ fn :: field written Safety FlowEnv String TExpr Sym => [Diag]
         | Some d and (module of sym (sf_rows sf) (tfn_sym (fe_fn env))) != (Some (decl_module d)) =>
           own = "field '{sym spelled (sf_name sf) fl}' of '{owner said sf fl}' can be written only by module "
           [error at ErrVisibility (tx_at e) "" (own + "'{sym spelled (sf_name sf) (decl_module d)}' (in {holder}) (FR-COMP-037)")]
-        | Some _ => []
-        | Nothing => []
+        | Some _ or Nothing => []
 
 fn :: owner said Safety Sym => String
       owner said sf (Sym k) =  (key map find (signed_owners (sf_signed sf)) k) ->

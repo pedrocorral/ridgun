@@ -1,0 +1,26 @@
+-- @tests FR-COMP-009
+-- aspect: neighbours
+-- case: an agent stopped while its step runs keeps no state: the state that step gives is let go, and a state read after it stops the program
+-- source: E1187, found by reading; a queue that is closed takes no value more
+-- needs-threads
+-- expect-exit: 1
+-- expect-output:
+--   True
+--   False
+--   runtime error: agent state of an agent that was stopped (stop): its state was let go
+
+fn :: slow Int Int => Int Int
+      slow s m =
+        sys sleep ms 300
+        (s + m, s)
+
+fn :: main => ()
+      main =
+        ag = agent slow 40
+        r = send 2 to ag
+        sys sleep ms 50
+        echo (agent alive ag)
+        stop ag
+        echo (agent alive ag)
+        echo (agent state ag)
+        echo (receive from r)

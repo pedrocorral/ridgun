@@ -1,0 +1,31 @@
+-- @tests TS-COMP-047
+-- aspect: result, neighbours
+-- case: two values of two types with constructors, given together by each way of a choice and read after it; some ways give one that is not written there
+-- source: reading of middle/opt/parted, 2026-12-31: what stood for both held the constructors of the two types in one
+-- expect-output:
+--   [1001, 46, 92, 3301]
+--   [2008, 150, 7]
+type Shape = Circle Int | Square Int Int
+type Tone = Red | Blue Int | Green Int Int
+
+fn :: measured Int Shape Tone => Int
+      measured n shape tone =
+        s, t = n ->
+          | 0 => (Circle 10, Red)
+          | 1 => (Square 2 3, tone)
+          | 2 => (shape, Blue 5)
+          | otherwise => (Circle n, Green n 1)
+        size = s ->
+          | Circle r => r * 100
+          | Square a b => a * b
+        colour = t ->
+          | Red => 1
+          | Blue d => d * 10
+          | Green d e => d * 1000 + e
+        size + colour
+
+fn :: main => ()
+      main =
+        k = (list len (cli args)) - 1
+        echo ([k, k + 1, k + 2, k + 3] map (n => measured n (Square 6 7) (Blue 4)))
+        echo [measured (k + 1) (Circle 1) (Green 2 2), measured (k + 2) (Circle 1) (Green 2 2), measured (k + 1) (Circle 1) Red]

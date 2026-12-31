@@ -1,14 +1,16 @@
 -- ============================================================
 -- src/main/ridgun/lib/middle/opt/opening.ridgun
--- `inline` (06, 13 §4, 16 R6 and OPT-001): over the components of the graph of calls, callees
+-- The opening of a call (06, 13 §4, 16 R6 and OPT-001), a rule on one statement of the table: over the components of the graph of calls, callees
 -- first, each call of a function that is in no cycle, whose code the run does not choose, and
--- whose body is no larger than one named number, is replaced by a copy of its body; the entry of a
--- bounded round (it calls a function that knows what the entry asked, 16 R19) stays one function.
+-- whose body is no larger than one named number, is replaced by a copy of its body.
 -- In a version of a round (16 R18) the code of an operation is not chosen by the run when the set
--- of the version holds none of its variants: it is the portable definition. The copy reads the
+-- of the version holds none of its variants: it is the portable definition. A variant is opened only
+-- in what closing made (16 §2, `stays for turn`). In a function that calls itself and goes on after the call, one is opened only where the
+-- function takes no more room for it (16 R23, `call judged`). The copy reads the
 -- atoms of the call for the parameters, has its places and labels under the number of its
--- site, and jumps with its result to a join made at the call; at a call in the last place it stays
--- the last act. A call is opened by its name, so a local is never taken for a function.
+-- site, and jumps with its result to a join made at the call, whose code is what followed it; at a call in the last place it stays
+-- the last act. A call is opened by its name, so a local is never taken for a function: one through a function value is asked again once the identities name it.
+-- It ends: a function that may be opened is on no cycle, with the values it applies.
 -- @implements FR-COMP-047
 -- ============================================================
 
@@ -17,69 +19,113 @@ module :: opening
 import common.id
 import common.map
 import common.compose
+import common.extremes
 import common.target
 import middle.lower.mir
 import middle.lower.mprogram
+import middle.opt.depth
+import middle.opt.handling
+import middle.opt.proving
+import middle.opt.statements
 
 -- What a copy reads: the number of its site, the join its result goes to (none at a call in the
 -- last place), and the type of that result.
 type Copy = cp_site: Int, cp_end: Maybe Label, cp_result: MType
 
--- What the walk of one function reads of the others: those whose calls may be opened, told when the part of the
--- graph each lies in was settled (walks), and the set of features the function is written for, if it is a
--- version. So a call asks one search, however large the function called.
-type OpenEnv = oe_open: KeyMap Int (), oe_set: Maybe [FeatureMask]
+-- What a statement is to this rule: a call of a function to be opened there; one that stays for the room; anything else.
+type CallJudged = CallOpens MFn | CallStays CallStaying | NoneOpens
 
--- The function f with each call that may be opened replaced by a copy of what it calls.
-fn :: calls opened MProgram OpenEnv MFn => MFn
-      calls opened p e f =  f with mfn_body = first of pair (copies made p e (mfn_body f) (free site f))
+-- Statement n with the call it is opened, when it is one that may be; none when it stays as it is, noted when that is for the room.
+fn :: call opened Settling Int => Settling Bool
+      call opened s n =  (call judged s n) ->
+        | CallOpens g => (body opened s n g, True)
+        | CallStays c => (s with stl_staying = key map put (stl_staying s) n c, False)
+        | NoneOpens => (s, False)
 
--- One walk of a body: each call that may be opened becomes its copy; `n` numbers the sites.
-fn :: copies made MProgram OpenEnv MBody Int => MBody Int
-      copies made p e b n =  b ->
-        | Let q t (Call (MCall (Declared m) xs how)) rest => (may open p e m) ->
-          | Some g =>
-            after, k = copies made p e rest (n + 1)
-            (Join (CopyEnd n) [(q, t)] after (site copied g n xs (Some (CopyEnd n))), k)
-          | Nothing =>
-            after, k = copies made p e rest n
-            (Let q t (Call (MCall (Declared m) xs how)) after, k)
-        | Let q t r rest =>
-          after, k = copies made p e rest n
-          (Let q t r after, k)
-        | Join l ps code rest =>
-          inside, j = copies made p e code n
-          after, k = copies made p e rest j
-          (Join l ps inside after, k)
-        | Switch a cases fallback =>
-          arms, j = copies of cases p e cases n
-          rests, k = copies of other p e fallback j
-          (Switch a arms rests, k)
-        | TailCall (MCall (Declared m) xs _) => (may open p e m) ->
-          | Some g => (site copied g n xs Nothing, n + 1)
-          | Nothing => (b, n)
-        | TailCall _ => (b, n)
-        | Jump _ _ => (b, n)
-        | Ret _ => (b, n)
-        | Stop _ => (b, n)
+fn :: call judged Settling Int => CallJudged
+      call judged s n =  (stmt at s n) ->
+        | Some _ and n >= (stl_own s) and not (maybe holds (stl_env s) (e => oe_brought e)) => NoneOpens
+        | Some (Stmt _ _ (Binds q _ (Call (MCall (Declared m) xs _)) _)) => callee judged s n (Some q) m xs
+        | Some (Stmt _ _ (Ends (TailCall (MCall (Declared m) xs _)))) => callee judged s n Nothing m xs
+        | otherwise => NoneOpens
 
-fn :: copies of cases MProgram OpenEnv [MCase] Int => [MCase] Int
-      copies of cases _ _ [] n =  ([], n)
-      copies of cases p e (c:cs) n =
-        inside, j = copies made p e (mcase_body c) n
-        rest, k = copies of cases p e cs j
-        ([MCase (mcase_test c) inside] :: rest, k)
+-- ── The room of a level (16 R23) ──
+-- Each call is judged by itself, by the room the function had when its table was made, and none that is opened makes that larger: so what is said of one does not
+-- depend on the others nor on the order.
+-- A level of the recursion holds the function where it goes on after the call that comes back. A call in the last place holds nothing while the one called runs: when that one goes on after
+-- a call that comes back, a level held its room alone, and would hold that of both.
+fn :: callee judged Settling Int (Maybe MPlace) MName [MAtom] => CallJudged
+      callee judged s n q m xs =
+        found = flat ((maybe list (stl_env s)) map (e => (maybe list (may open (stl_program s) e m)) map (g => (e, g))))
+        (found, stl_room s) ->
+          | ([], _) => NoneOpens
+          | (((_, g):_), Nothing) => CallOpens g
+          | (((e, g):_), Some room) =>
+            c = call here room n xs
+            inside = room inside g (cla_own c)
+            opened = greater of (lvr_most room) ((cla_words c) + inside)
+            held = level held e (lvr_most room) (last to ring s e q m) (rom_words (room taken g))
+            | list any held (w => opened > w) => CallStays (CallStaying q (mfn_name (stl_fn s)) m (held fold (acc w => lesser of acc w) opened) opened)
+            | otherwise => CallOpens g
 
-fn :: copies of other MProgram OpenEnv (Maybe MBody) Int => (Maybe MBody) Int
-      copies of other p e (Some x) n =
-        inside, k = copies made p e x n
-        (Some inside, k)
-      copies of other _ _ Nothing n =  (Nothing, n)
+-- The rooms no level may pass: that of the function, where it goes on after a call that comes back; and that of the one called, where a level held it alone.
+fn :: level held OpenEnv Int Bool Int => [Int]
+      level held e most alone called =  (oe_deep e, alone) ->
+        | (True, True) => [most, called]
+        | (True, False) => [most]
+        | (False, True) => [called]
+        | (False, False) => []
 
--- Whether function f still calls one that may be opened: a function value given to a function opened is called by its name from then on.
-fn :: calls left MProgram OpenEnv MFn => Bool
-      calls left p e f =  m any (mfn_body f) (b => list any (calls here b) (m => (may open p e m) != Nothing))
+-- Whether a call in the last place is of a function of the ring that goes on after a call that comes back.
+fn :: last to ring Settling OpenEnv (Maybe MPlace) MName => Bool
+      last to ring s e q m =  q == Nothing and maybe holds (number of (stl_program s) m) (k => key map has (oe_ring e) k)
 
+-- What is alive across the call at statement n. One that became the last act of its path has nothing after it. Of operands that are not those it was measured
+-- with, each is counted as a word of its own.
+fn :: call here LevelRoom Int [MAtom] => CallAcross
+      call here room n xs =
+        all = xs map (_ => True)
+        (key map find (lvr_calls room) n) ->
+          | Some c and (list len (cla_own c)) == (list len xs) => c
+          | Some c => c with cla_own = all
+          | Nothing => CallAcross all 0
+
+-- ── A body opened ──
+-- The call at statement n as a copy of the body of g. What followed a call that is not the last act is the code of a join from then on, given the result.
+fn :: body opened Settling Int MFn => Settling
+      body opened s n g =
+        first = stl_next s
+        site = stl_site s
+        here = s with stl_staying = key map without (stl_staying s) n
+        (stmt at s n) ->
+          | Some (Stmt arm _ (Binds q t (Call (MCall _ xs _)) next)) =>
+            end = CopyEnd site
+            code, k = site copied (stl_program s) g site xs (Some end)
+            put = code put (here with stl_site = k) arm n code
+            room deeper (rest joined put n (end, q, t) first next) n first g xs
+          | Some (Stmt _ _ (Ends (TailCall (MCall _ xs _)))) =>
+            code, k = site copied (stl_program s) g site xs Nothing
+            room deeper (body in place (here with stl_site = k) n code) n first g xs
+          | otherwise => s
+
+-- Statement n as the join a copy ends in, which was put from statement `first` on: its code is what followed the call.
+fn :: rest joined Settling Int (Label, MPlace, MType) Int Int => Settling
+      rest joined s n (l, q, t) first next =  (stmt at s next) ->
+        | Some m =>
+          c = stl_next s
+          begun = stmt put (put inside (s with stl_next = c + 1) first c next) c (Stmt (sm_arm m) (Some n) (Begins next))
+          stmts linked (stmt changed begun n (Meets l [(q, t)] c first)) c next
+        | Nothing => s
+
+-- The calls that came with a body opened at statement n, each with what is alive across that call too.
+fn :: room deeper Settling Int Int MFn [MAtom] => Settling
+      room deeper s n first g xs =  (stl_room s) ->
+        | Some room =>
+          more = cla_words (call here room n xs)
+          s with stl_room = Some (calls measured s first room (rom_calls (room taken g)) more)
+        | Nothing => s
+
+-- ── Which functions may be opened ──
 -- The function of a name, when a call of it may be opened.
 fn :: may open MProgram OpenEnv MName => Maybe MFn
       may open p e m =  (number of p m) ->
@@ -91,7 +137,19 @@ fn :: is noted open OpenEnv Int => Bool
 
 -- Whether a call of function k may be opened, in the code of the function the walk is in.
 fn :: opens number MProgram OpenEnv Int => Bool
-      opens number p e k =  is noted open e k and list any (maybe list (fn at p k)) (g => not (run chooses p e (mfn_name g)))
+      opens number p e k =  is noted open e k and maybe holds (fn at p k) (g => runs there e g and not (run chooses p e (mfn_name g) or stays for turn p e (mfn_name g)))
+
+-- Whether every processor that runs the function the walk is in runs the code of g: what the copy of g for a set needs is in the set of that function (16 R18).
+fn :: runs there OpenEnv MFn => Bool
+      runs there e g =  needs within (maybe or (mfn_set g) []) (maybe or (oe_set e) [])
+
+-- Whether a call of m stays a call because a turn of several rows may still be made of the round it is in (16 §2): the set of the function holds a variant
+-- of the operation, for one group or for several, and the turn puts the variant for its rows in the place of the call. Were it only a variant for
+-- one group that stayed, an operation with none would be opened as its portable definition, and the turn would not find the one for several.
+fn :: stays for turn MProgram OpenEnv MName => Bool
+      stays for turn p e m =  (oe_set e) ->
+        | Some fs and not (oe_closed e) => (fitting variants p fs m) != []
+        | Some _ or Nothing => False
 
 -- Whether the run chooses the code of a call of m: m has variants and, in a version, its set holds
 -- one of them (the call then goes to it, `versions`).
@@ -100,38 +158,101 @@ fn :: run chooses MProgram OpenEnv MName => Bool
         | Some fs => not ((variant taken p fs m) == m)
         | Nothing => list len (processor variants p m) > 0
 
--- The body of a function as a copy at a site, each parameter bound to the atom of the call as the
--- function holds it (the identities read the atom in its place when the two are held alike).
-fn :: site copied MFn Int [MAtom] (Maybe Label) => MBody
-      site copied g n xs ends =
+-- The body of a function as a copy at site n, each parameter bound to the atom of the call as the
+-- function holds it (the identities read the atom in its place when the two are held alike), and the next site.
+fn :: site copied MProgram MFn Int [MAtom] (Maybe Label) => MBody Int
+      site copied p g n xs ends =
         c = Copy n ends (mfn_result g)
-        (list reverse (zipped (mfn_params g) xs)) fold (inner pa => copy bound c inner pa) (copied c (mfn_body g))
+        code, nm = copied under c (AllUnder n) (calls vouched p g) (fresh naming (n + 1))
+        asked = asked alone g
+        ((list reverse (zipped (mfn_params g) xs)) fold (inner pa => copy bound c asked inner pa) code, nmg_site nm)
 
-fn :: copy bound Copy MBody ((MPlace, MType), MAtom) => MBody
-      copy bound c body ((q, t), a) =  Let (place under (cp_site c) q) t (Use a) body
+-- A parameter where the copy begins. Of one the body asks whether it is held once, the copy has a holder of its own, as the function had: the answer counts it, and what the
+-- caller reads after the call is another.
+fn :: copy bound Copy Places MBody ((MPlace, MType), MAtom) => MBody
+      copy bound c asked body ((q, t), a) =
+        | places has asked q and holds count t => Let (place under (cp_site c) q) t (OwnHolder a) body
+        | otherwise => Let (place under (cp_site c) q) t (Use a) body
 
--- The body of a function as a copy at a site.
-fn :: copied Copy MBody => MBody
-      copied c b =  copied under c (AllUnder (cp_site c)) b
+-- The places a function asks whether they are held once.
+fn :: asked alone MFn => Places
+      asked alone g =  (m sites (mfn_body g) (b => alone among (site positions b))) -> places added (places none) _
 
--- The same, with what its atoms are in the copy.
-fn :: copied under Copy Instead MBody => MBody
-      copied under c at b =  b ->
-        | Let q t r rest => Let (place under (cp_site c) q) t (rhs mapped r at) (copied under c at rest)
-        | Join l ps code rest => Join (InlinedLabel (cp_site c) l) (ps map (pt => copy param c pt)) (copied under c at code) (copied under c at rest)
-        | Jump l xs => Jump (InlinedLabel (cp_site c) l) (atoms instead at xs)
-        | Switch a cases fallback =>
-          ways = cases map (x => MCase (mcase_test x) (copied under c at (mcase_body x)))
-          Switch (atom instead at a) ways (other kid (x => copied under c at x) fallback)
-        | Ret a => (cp_end c) ->
-          | Some l => Jump l [atom instead at a]
-          | Nothing => Ret (atom instead at a)
+fn :: alone among [(MAtom, Position)] => [MPlace]
+      alone among aps =  flat ((aps filter (ap => (second of pair ap) == AskedAlone)) map (ap => atom place (first of pair ap)))
+
+-- The body of a function to be copied: what it knew when it called one that knows what its entry asked was asked before the copy too, so such a call says it.
+fn :: calls vouched MProgram MFn => MBody
+      calls vouched p g =
+        | (mfn_known g) == [] => mfn_body g
+        | otherwise => calls written (mfn_body g) (cl => call vouched p g cl)
+
+fn :: call vouched MProgram MFn MCall => MCall
+      call vouched p g cl =  (flat ((call passed cl) map (mc => maybe list (fn named p (first of pair mc))))) ->
+        | (f:_) and knows asked f and not (says less g f (Some cl)) => cl with cl_asked = AskedBefore
+        | otherwise => cl
+
+-- The body of a function as a copy at a site, and with what its atoms are in the copy. The value of a last call has a name on each path that
+-- ends in one (`name bound`): one name on two paths would say two values.
+fn :: copied under Copy Instead MBody Naming => MBody Naming
+      copied under c at b nm =  b ->
+        | Ret a => (end copied c (atom instead at a), nm)
         | TailCall (MCall k xs how) => (cp_end c) ->
           | Some l =>
-            end = Inlined (cp_site c) EndValue
-            Let end (cp_result c) (Call (MCall (callee mapped k at) (atoms instead at xs) how)) (Jump l [Var end])
-          | Nothing => TailCall (MCall (callee mapped k at) (atoms instead at xs) how)
-        | Stop why => Stop why
+            end, af = name bound nm (Inlined (cp_site c) EndValue)
+            (Let end (cp_result c) (Call (MCall (callee mapped k at) (atoms instead at xs) how)) (Jump l [Var end]), af)
+          | Nothing => (TailCall (MCall (callee mapped k at) (atoms instead at xs) how), nm)
+        | otherwise => m kids carried (form copied c at b) nm (x now => copied under c at x now)
+
+-- What a copy does with the value the function gives back.
+fn :: end copied Copy MAtom => MBody
+      end copied c a =  (cp_end c) ->
+        | Some l => Jump l [a]
+        | Nothing => Ret a
+
+-- One form of the copy, the bodies inside it as they were.
+fn :: form copied Copy Instead MBody => MBody
+      form copied c at b =  b ->
+        | Let q t r rest => Let (place under (cp_site c) q) t (rhs mapped r at) rest
+        | Join l ps code rest => Join (InlinedLabel (cp_site c) l) (ps map (pt => copy param c pt)) code rest
+        | Jump l xs => Jump (InlinedLabel (cp_site c) l) (atoms instead at xs)
+        | Switch a cases fallback => Switch (atom instead at a) cases fallback
+        | Ret _ or TailCall _ or Stop _ => b
 
 fn :: copy param Copy (MPlace, MType) => MPlace MType
       copy param c (q, t) =  (place under (cp_site c) q, t)
+
+-- ── A function that is only a last call (16 R22) ──
+-- What a call of such a function is: a call of another, whose operands are those of the call at these places.
+type HandsOn = hno_to: MName, hno_places: [Int]
+
+-- The program with each call of a function whose whole body is one last call of another, given its own parameters, made a call of that
+-- other. It is an identity, so no size is asked. It goes on while the one reached is such a function too, and stops at one it has passed.
+fn :: calls led on MProgram => MProgram
+      calls led on p =
+        ways = (key map pairs (mp_fns p)) fold (t (k, f) => (maybe list (hands on p f)) fold (m h => key map put m k h) t) MapEmpty
+        each fn p (f => f with mfn_body = calls written (mfn_body f) (cl => call handed p ways cl []))
+
+fn :: hands on MProgram MFn => Maybe HandsOn
+      hands on p f =  (mfn_body f) ->
+        | TailCall (MCall (Declared m) xs NothingAsked) and not (keeps calls p f) and not (stays named p m) =>
+          at = (with places (mfn_params f)) fold (t jp => put at place t (place of held (place item jp)) (place index jp)) MapEmpty
+          places = xs fold (acc x => acc :: (param standing at x)) []
+          | (list len places) == (list len xs) => Some (HandsOn m places)
+          | otherwise => Nothing
+        | otherwise => Nothing
+
+fn :: stays named MProgram MName => Bool
+      stays named p m =  (maybe list (fn named p m)) -> list any _ (g => knows asked g)
+
+fn :: call handed MProgram (KeyMap Int HandsOn) MCall [Int] => MCall
+      call handed p ways cl passed =  (cl_callee cl) ->
+        | Declared m => (number of p m) ->
+          | Some k and not (list contains passed k) => (key map find ways k) ->
+            | Some h => call handed p ways (cl with cl_callee = Declared (hno_to h), cl_args = operands taken (cl_args cl) (hno_places h)) ([k] :: passed)
+            | Nothing => cl
+          | otherwise => cl
+        | Entry _ or Through _ _ => cl
+
+fn :: operands taken [MAtom] [Int] => [MAtom]
+      operands taken xs js =  js fold (acc j => acc :: (maybe list (list at xs j))) []

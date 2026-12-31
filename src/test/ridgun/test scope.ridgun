@@ -82,7 +82,7 @@ fn :: read in [(String, String)] => Read
         r = rln_rows rl
         s = scopes of (bare files (value loaded)) r
         sd = signatures of rl (value s)
-        Read r (value s) (nsg_names (value sd)) ((sayings loaded) :: (sayings lined) :: (sayings s))
+        Read (rln_rows (rsg_lined (value sd))) (value s) (nsg_names (rsg_names (value sd))) ((sayings loaded) :: (sayings lined) :: (sayings s))
 
 -- The scope of the section a row of a function was declared in.
 fn :: fn scope of Read [Slot] => Maybe Scope
@@ -131,7 +131,7 @@ fn :: declared in Read [Slot] [Item] => [String]
 
 fn :: callee line Read Scope Reading => String
       callee line rd s x =
-        answer = declarations of (read_rows rd) (trie for (read_templates rd) s Nothing) s (end x) [IsFn, IsCtor] (Span (File 1) 0 0)
+        answer = declarations of (read_rows rd) (Lookup (trie for (read_templates rd) s Nothing) AnyOwner) (end x) [IsFn, IsCtor] (Span (File 1) 0 0)
         (callee text (read_rows rd) (value answer)) + (str join ((sayings answer) map (d => " said: " + (diag_text d))) "")
 
 fn :: callee text Rows Callee => String
@@ -281,7 +281,7 @@ fn :: tag readings in Read (Int, Scope) => Int
 
 fn :: seen count Read => Int
       seen count rd =  (fn scope of rd [Word "main"]) ->
-        | Some s => key map size (scope_seen s) 0
+        | Some s => key map size (scope_tiers s) 0
         | Nothing => 0
 
 fn :: chain source Int => [(String, String)]
@@ -383,4 +383,6 @@ fn :: main => ()
         | otherwise =>
           failed = e35 + e36 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31
           | failed == 0 => echo "[PASS] test scope"
-          | otherwise => echo "[FAIL] test scope ({failed} error(s))"
+          | otherwise =>
+            echo "[FAIL] test scope ({failed} error(s))"
+            sys exit 1

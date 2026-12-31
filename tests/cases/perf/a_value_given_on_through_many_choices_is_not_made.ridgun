@@ -1,0 +1,128 @@
+-- @tests TS-COMP-070
+-- aspect: result, memory, neighbours
+-- case: a value each choice gives on as it was, or makes again of its parts, and only the last line takes apart, is made by none of them: a record, and a `Maybe` that some choices look into. Neighbours, where the result must stay right: the value given on is kept whole by one choice, two values given on together, one whose parts are values taken apart in their turn, and three given together that one way knows built and the other does not
+-- source: FR-COMP-047 points 5 and 11; docs/compiler/FINDINGS.md E1218, E1219
+-- expect-output:
+--   24828400
+--   2249700
+--   22
+--   137928
+--   4591500
+--   225512000
+--   394279500
+
+type Pair = left: Int, right: Int
+
+type Nest = inner: Pair, count: Int
+
+fn :: paired Int => Int
+      paired k =
+        a = Pair k 1
+        b =
+          | k % 2 == 0 => a
+          | otherwise => Pair (right a) ((left a) + 1)
+        c =
+          | k % 3 == 0 => b
+          | otherwise => Pair (right b) ((left b) + 2)
+        d =
+          | k % 5 == 0 => c
+          | otherwise => Pair (right c) ((left c) + 3)
+        (left d) * 10 + (right d)
+
+fn :: looked Int => Int
+      looked k =
+        a =
+          | k > 4 => Some k
+          | otherwise => Nothing
+        b =
+          | k % 2 == 0 => a
+          | otherwise => a ->
+            | Some x => Some (x * 2)
+            | Nothing => Some 100
+        c =
+          | k % 3 == 0 => b
+          | otherwise => b ->
+            | Some x and x > 20 => Nothing
+            | Some x => Some (x + 1)
+            | Nothing => Nothing
+        c ->
+          | Some x => x
+          | Nothing => 0 - 1
+
+fn :: kept whole Int [Pair] => [Pair]
+      kept whole k seen =
+        a = Pair k 7
+        b =
+          | k % 2 == 0 => a
+          | otherwise => Pair 0 (left a)
+        c =
+          | k % 3 == 0 => b
+          | otherwise => Pair (right b) 5
+        | (left c) > 6 => [c] :: seen
+        | otherwise => seen
+
+fn :: two at once Int => Int
+      two at once k =
+        a = Pair k 1
+        m = Some (k + 1)
+        b, n =
+          | k % 2 == 0 => (a, m)
+          | otherwise => (Pair 3 4, Nothing)
+        more = n ->
+          | Some x => x
+          | Nothing => 50
+        (left b) + (right b) + more
+
+fn :: nested Int => Int
+      nested k =
+        a = Nest (Pair k 2) 1
+        b =
+          | k % 2 == 0 => a
+          | otherwise => Nest (Pair (right (inner a)) (count a)) 9
+        c =
+          | k % 3 == 0 => b
+          | otherwise => Nest (inner b) ((count b) + 1)
+        (left (inner c)) * 100 + (right (inner c)) * 10 + (count c)
+
+fn :: given Int => Maybe Int
+      given k =
+        | k % 3 == 0 => Nothing
+        | otherwise => Some k
+
+fn :: several (Maybe Int) (Maybe Int) (Maybe Int) Int => Int
+      several a b c k =
+        x, y, z =
+          | k % 2 == 0 => (Some k, Nothing, Some (k + 1))
+          | otherwise => (a, b, c)
+        first = x ->
+          | Some v => v
+          | Nothing => 5
+        second = y ->
+          | Some v => v
+          | Nothing => 6
+        third = z ->
+          | Some v => v
+          | Nothing => 7
+        first * 100 + second * 10 + third
+
+fn :: summed (Int => Int) Int Int => Int
+      summed f k acc =
+        | k == 0 => acc
+        | otherwise => summed f (k - 1) (acc + (f k))
+
+-- What `kept whole` keeps of the numbers from k to 30.
+fn :: kept from Int [Pair] => [Pair]
+      kept from k seen =
+        | k > 30 => seen
+        | otherwise => kept from (k + 1) (kept whole k seen)
+
+fn :: main => ()
+      main =
+        echo (summed (k => paired k) 3000 0)
+        echo (summed (k => looked k) 3000 0)
+        ends = kept from 1 []
+        echo (list len ends)
+        echo (ends fold (acc p => acc * 3 % 1000003 + (left p) + (right p)) 0)
+        echo (summed (k => two at once k) 3000 0)
+        echo (summed (k => nested k) 3000 0)
+        echo (summed (k => several (given k) (given (k + 1)) (given (k + 2)) k) 3000 0)

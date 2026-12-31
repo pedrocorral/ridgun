@@ -79,4 +79,6 @@ else
 fi
 
 [ "$failed" -eq 0 ] && echo "ok    $held"
+# the group is that of the stage: this script stands in the place of its own
+echo "run-$stage.sh" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

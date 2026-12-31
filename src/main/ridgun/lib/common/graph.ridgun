@@ -55,29 +55,62 @@ fn :: components among [N] (N => Int) (N => [N]) => [[N]]
         inner = key map of places (ks map (k => (edges k) fold (got j => got :: (seat j)) []))
         (components (list len ks) inner) map (comp => comp fold (acc i => acc :: (maybe list (key map find nodes i))) [])
 
--- The least table over the components of a graph (09 §2): the components in the order `components`
--- gives them, callees first; in each, `mark` is given every node until `by` says the table did not
--- grow over the nodes of the component. A node alone that does not lead to itself (`edges`) is marked once:
--- all it rests on was settled before it. It ends when `mark` only grows the table and `by` counts
--- what is set for the nodes it is given: the marks of the checks (12), the modes of the parameters
--- (13). `by` reads the nodes of one component only, so the whole costs the size of the graph and not
--- its square.
+-- The least table over the components of a graph (09 §2): the components in the order `components` gives them, those a node rests on first. `edges`
+-- says what a node rests on: `mark` writes the row of the node it is given and reads its own and theirs, and `by` counts what is set in the rows of the
+-- nodes it is given. A node alone that does not rest on itself is marked once. In a component of several every node is due at first; one due is marked,
+-- and when its row grew the nodes that rest on it are due again (FR-COMP-047 point 11). The nodes that rest on each are
+-- told once for the component, one row a node (`readers among`), so a row that grew asks its own users and no other. It ends, since `mark` only grows a row and a row has a most. A
+-- node is marked once, and once more at most for each time a row it reads grew: a ring through which one fact goes round costs its length, not its square.
 fn :: settle over [[Int]] (KeyMap Int [Int]) T with (Int T => T) by (T [Int] => Int) => T
       settle over parts edges start with mark by measure =
-        step = (t part => settled part part (in cycle edges part) t mark measure)
+        settled = (t part => cycle settled edges part t mark measure)
+        step = (t part => (in cycle edges part) -> marked part part _ t mark settled)
         parts fold (t part => step t part) start
+
+-- A component that rests on itself is settled; the node of any other is marked.
+fn :: marked part [Int] Bool T (Int T => T) (T [Int] => T) => T
+      marked part part True t _ settled =  settled t part
+      marked part part False t mark _ =  part fold (acc v => mark v acc) t
+
+fn :: cycle settled (KeyMap Int [Int]) [Int] T (Int T => T) (T [Int] => Int) => T
+      cycle settled edges part start mark measure =
+        rests = readers among edges part
+        settle all part start with mark by measure told (v => key map group rests v)
+
+-- The same table of nodes that are all due at first, in the order given, where `readers` says who reads what a node sets. For facts that many nodes set and
+-- read: the readers are told by the fact, so no edge is written for each two of its nodes, and a fact that grew costs its readers.
+fn :: settle all [Int] T with (Int T => T) by (T [Int] => Int) told (Int => [Int]) => T
+      settle all nodes start with mark by measure told readers =  due settled readers (Due nodes [] (numbers set nodes)) start mark measure
+
+-- The nodes still to be marked: those of this turn, those of the next (the last one put first), and which these are, so that none is there twice.
+type Due = due_now: [Int], due_later: [Int], due_held: KeyMap Int ()
+
+fn :: due settled (Int => [Int]) Due T (Int T => T) (T [Int] => Int) => T
+      due settled readers (Due [] [] _) t mark measure =  t
+      due settled readers (Due [] later held) t mark measure =  due settled readers (Due (list reverse later) [] held) t mark measure
+      due settled readers (Due (v:now) later held) t mark measure =
+        next = mark v t
+        left = Due now later (key map without held v)
+        | (measure next [v]) == (measure t [v]) => due settled readers left next mark measure
+        | otherwise => due settled readers ((readers v) fold (acc r => due put acc r) left) next mark measure
+
+fn :: due put Due Int => Due
+      due put d r =
+        | key map has (due_held d) r => d
+        | otherwise => d with due_later = [r] :: (due_later d), due_held = key map put (due_held d) r ()
+
+-- The nodes of a component that rest on each of them.
+fn :: readers among (KeyMap Int [Int]) [Int] => KeyMap Int [Int]
+      readers among edges part =
+        held = numbers set part
+        rests = (v => (key map group edges v) filter (w => key map has held w))
+        part fold (acc v => (rests v) fold (got w => key map grouped got w v) acc) MapEmpty
 
 -- Whether a component goes back to where it began: one of several nodes, or a node that leads to itself.
 fn :: in cycle (KeyMap Int [Int]) [Int] => Bool
       in cycle edges (k:[]) =  list contains (key map group edges k) k
       in cycle _ (_:(_:_)) =  True
       in cycle _ [] =  False
-
-fn :: settled part [Int] Bool T (Int T => T) (T [Int] => Int) => T
-      settled part part round t mark measure =
-        next = part fold (acc v => mark v acc) t
-        | not round or (measure next part) == (measure t part) => next
-        | otherwise => settled part part round next mark measure
 
 fn :: visit from Int Int (KeyMap Int [Int]) GraphWalk => GraphWalk
       visit from v n edges w =
@@ -162,6 +195,10 @@ fn :: closure learning [N] (N => K) (K K => Int) (Int N S => Out D (Learnt V S))
       closure learning roots key by make next seen count st =
         met = roots followed along ((NodesMet seen count), st) (k n => learnt one key by make next k n)
         met give (r => all learnt r)
+
+-- The same of a walk that starts with nothing met.
+fn :: closure learnt [N] (N => K) (K K => Int) (Int N S => Out D (Learnt V S)) (V => [N]) S => Out D (Learnt [V] S)
+      closure learnt roots key by make next st =  closure learning roots key by make next MapEmpty 0 st
 
 -- One node of a walk that learns; nothing when it was reached before.
 fn :: learnt one (N => K) (K K => Int) (Int N S => Out D (Learnt V S)) (V => [N]) (NodesMet K, S) N => Out D ((Maybe V), [N], (NodesMet K, S))

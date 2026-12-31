@@ -198,9 +198,17 @@ fn :: cond code CondOp => Int
         | IsGe => 13
         | IsBelow => 2
 
--- The bytes of an instruction, with the places in them the link fills.
-fn :: encoded ins X86Ins => Encoded
-      encoded ins i =  i ->
+-- The whole address of a name in register r, and what follows it. A call by a whole address takes the register the code of a function value is called through, r11, or r10 in the
+-- last place: neither holds an argument, and no slot that lies there is read after.
+fn :: whole into Int CodeName Int [Int] => Encoded
+      whole into r s a after =  Encoded ([rex 1 0 r, 0xB8 + (r and 7), 0, 0, 0, 0, 0, 0, 0, 0] :: after) [EncRef 2 (RefName s) (address whole) a]
+
+-- The bytes of an instruction, with the places in them the link fills, by how far a name may be.
+fn :: encoded ins RefReach X86Ins => Encoded
+      encoded ins reach i =  i ->
+        | LeaName r s a and reach == Far => whole into r s a []
+        | CallSym s and reach == Far => whole into (r11) s 0 [rex 0 0 (r11), 0xFF, modrm 3 2 (r11)]
+        | JumpName s and reach == Far => whole into (r10) s 0 [rex 0 0 (r10), 0xFF, modrm 3 4 (r10)]
         | MovImm r v and v >= 0 and v <= 4294967295 => plain bytes ([rex 0 0 r, 0xB8 + (r and 7)] :: (little bytes v 4))
         | MovImm r v and is held sized v => plain bytes ([rex 1 0 r, 0xC7, modrm 3 0 r] :: (little bytes v 4))
         | MovImm r v => plain bytes ([rex 1 0 r, 0xB8 + (r and 7)] :: (little bytes v 8))
@@ -428,6 +436,7 @@ fn :: set code Frame Int LExpr => [X86Ins]
             before, p = address placed fr (rax) (LAddr g (code kinds offset w))
             before :: (loaded fr k d p 8 False)
           | FrameBlock _ => [LeaFrom d (AtWord (rbp) (frame block at fr))] :: (home given fr k d)
+          | FrameNotes n => [LeaFrom d (AtWord (rbp) ((frame block at fr) + (notes offset fr n)))] :: (home given fr k d)
           | OnLanes _ _ => []                         -- the same
 
 -- The slot given the n bytes at a place: a Real straight into its register.
@@ -603,49 +612,16 @@ fn :: test left X86Ins [X86Ins] => [X86Ins]
 -- product leaves that flag unsaid; a shift by a register may be by none, which sets no flag; and an operation into memory leaves no register.
 fn :: zero told X86Ins => Maybe Int
       zero told i =  i ->
-        | MovImm _ _ => Nothing
-        | StoreImm _ _ _ => Nothing
-        | LeaName _ _ _ => Nothing
-        | LoadFrom _ _ => Nothing
-        | StoreTo _ _ => Nothing
+        | MovImm _ _ or StoreImm _ _ _ or LeaName _ _ _ or LoadFrom _ _ or StoreTo _ _ => Nothing
         | Alu n r _ => telling n r
         | AluImm n (InR r) _ => telling n r
         | AluImm _ _ _ => Nothing
         | AluInto n (InR r) _ => telling n r
-        | AluInto _ _ _ => Nothing
-        | IMul _ _ => Nothing
-        | IMulImm _ _ _ => Nothing
-        | Shift _ _ => Nothing
+        | AluInto _ _ _ or IMul _ _ or IMulImm _ _ _ or Shift _ _ => Nothing
         | ShiftImm n r k => shift telling n r k
-        | SetCond _ _ => Nothing
-        | JumpTo _ => Nothing
-        | JumpCond _ _ => Nothing
-        | CallSym _ => Nothing
-        | CallReg _ => Nothing
-        | JumpName _ => Nothing
-        | JumpReg _ => Nothing
-        | PushReg _ => Nothing
-        | PopReg _ => Nothing
-        | AddRsp _ => Nothing
-        | LeaFrom _ _ => Nothing
-        | AndRsp16 => Nothing
-        | Enter => Nothing
-        | Leave => Nothing
-        | Ret _ => Nothing
-        | Trap => Nothing
-        | NoHome _ => Nothing
-        | SignWiden => Nothing
-        | IDiv _ => Nothing
-        | LoadPart _ _ _ _ => Nothing
-        | StorePart _ _ _ => Nothing
-        | RealFrom _ _ => Nothing
-        | RealInto _ _ => Nothing
-        | RealOfWord _ _ => Nothing
-        | WordOfReal _ _ => Nothing
-        | RealZero _ => Nothing
-        | RealOp _ _ _ => Nothing
-        | RealCompare _ _ => Nothing
-        | LoadRecord _ => Nothing
+        | SetCond _ _ or JumpTo _ or JumpCond _ _ or CallSym _ or CallReg _ or JumpName _ or JumpReg _ or PushReg _ or PopReg _ or AddRsp _ => Nothing
+        | LeaFrom _ _ or AndRsp16 or Enter or Leave or Ret _ or Trap or NoHome _ or SignWiden or IDiv _ or LoadPart _ _ _ _ or StorePart _ _ _ => Nothing
+        | RealFrom _ _ or RealInto _ _ or RealOfWord _ _ or WordOfReal _ _ or RealZero _ or RealOp _ _ _ or RealCompare _ _ or LoadRecord _ => Nothing
 
 -- An operation of two words, by its number: all but the comparison (7) leave their result in register r, and set the flag by it.
 fn :: telling Int Int => Maybe Int
@@ -696,8 +672,7 @@ fn :: real register Frame Int LOperand LOperand => Maybe Int
       real register fr k a b =  (slot lies fr k) ->
         | LiesReal x and lies in fr b == LiesReal x and lies in fr a != LiesReal x => Some 0
         | LiesReal x => Some x
-        | LiesWord _ => Some 0
-        | LiesFrame _ => Some 0
+        | LiesWord _ or LiesFrame _ => Some 0
         | LiesNumber _ or LiesName _ or LiesNowhere _ => Nothing
 
 fn :: reals compared Frame LOperand LOperand => [X86Ins]
@@ -750,8 +725,7 @@ fn :: move code Frame RegMove => [X86Ins]
 fn :: taken back LinkConv Int => Int
       taken back c n =  c ->
         | TailConv => stack area (greater of (n - 6) 0)
-        | CConv => 0
-        | KeepConv => 0
+        | CConv or KeepConv => 0
 
 -- The area of m stack arguments by the program's own rule: 8 bytes for each, rounded up so that
 -- with the address the function returns to it is a multiple of 16, the word added above them. LLVM
@@ -766,16 +740,14 @@ fn :: stack area Int => Int
 fn :: call pad LinkConv Int => Int
       call pad c m =  c ->
         | TailConv => (stack area m) + 8 - 8 * m
-        | CConv => 8 * (m % 2)
-        | KeepConv => 8 * (m % 2)
+        | CConv or KeepConv => 8 * (m % 2)
 
 -- The registers of slots a call that keeps the registers is handed its n operands in: it keeps what it is given there, and
 -- the values of the slots are put back after it. Any other call is crossed by no slot in a register it may change.
 fn :: registers lent Frame LinkConv Int => [Int]
       registers lent fr c n =  c ->
         | KeepConv => (list take (arg regs) n) filter (r => key map has (fr_held fr) r)
-        | CConv => []
-        | TailConv => []
+        | CConv or TailConv => []
 
 -- The words between a multiple of 16 and the stack where a call is made: the address the function returns to, when it made no
 -- frame, which is so only of one whose calls keep the registers or end the run.
@@ -920,10 +892,10 @@ fn :: start code CodeName => [X86Ins]
       start code s =  [Enter, AndRsp16, CallSym s, Leave, Ret 0]
 
 -- The encoder of x86-64. The bytes between two functions are stops of one byte.
-fn :: x64 encoder => NativeCode X86Ins
-      x64 encoder =
-        text = (t i => instruction text t i)
-        NativeCode OnX64 (arg regs) (native target code) (_ i => encoded ins i) text (s => start code s) 0xCC (n => idle bytes n)
+fn :: x64 encoder RefReach => NativeCode X86Ins
+      x64 encoder reach =
+        text = (t i => instruction text reach t i)
+        NativeCode OnX64 (arg regs) (native target code) (_ i => encoded ins reach i) text (s => start code s) 0xCC (n => idle bytes n)
 
 -- As many bytes as asked of instructions that do nothing, in the forms the processor's book gives for each length, of nine at the most.
 -- Each is written out whole or after one byte of prefix, so what is left to write grows less.
@@ -956,12 +928,14 @@ fn :: shown place X86At => String
 fn :: real text X86At => String
       real text p =  p ->
         | InR x => "xmm{x}"
-        | AtWord _ _ => shown place p
-        | AtPlace _ _ _ _ => shown place p
+        | AtWord _ _ or AtPlace _ _ _ _ => shown place p
 
 -- An instruction as text, for `dump --stage 10e`.
-fn :: instruction text Entries X86Ins => String
-      instruction text t i =  i ->
+fn :: instruction text RefReach Entries X86Ins => String
+      instruction text reach t i =  i ->
+        | LeaName r s a and reach == Far => "movabs {register name r}, {symbol text t s} + {a}"
+        | CallSym s and reach == Far => "movabs r11, {symbol text t s}; call r11"
+        | JumpName s and reach == Far => "movabs r10, {symbol text t s}; jmp r10"
         | MovImm r v => "mov {register name r}, {v}"
         | StoreImm p v n => "store{n} {shown place p}, {v}"
         | LeaName r s a => "lea {register name r}, [{symbol text t s} + {a}]"

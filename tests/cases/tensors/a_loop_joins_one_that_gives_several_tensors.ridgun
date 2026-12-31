@@ -1,0 +1,42 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours
+-- case: two tensors written at one letter are one loop of two values, and the loop of a function called after joins it: each of the three keeps its own values, read in any order or not at all
+-- source: FR-COMP-031 point 16; FINDINGS E1159: up to 1.1.70.1 the two values of the first loop took one name, and the program was refused with an internal error
+-- expect-output:
+--   [2, 3, 4, 5] [2, 4, 6, 8] [-4, -3, -2, -1]
+--   [-4, -3, -2, -1] [2, 4, 6, 8]
+--   10 [2, 4, 6, 8] [-4, -3, -2, -1]
+
+fn :: third Tensor[Int * 4] => Tensor[Int * 4]
+      third t =  t_i - 5
+
+fn :: three Tensor[Int * 4] => Tensor[Int * 4] Tensor[Int * 4] Tensor[Int * 4]
+      three t =
+        a_i = t_i + 1
+        b_i = t_i * 2
+        c = third t
+        (a, b, c)
+
+fn :: last two Tensor[Int * 4] => Tensor[Int * 4] Tensor[Int * 4]
+      last two t =
+        a_i = t_i + 1
+        b_i = a_i + t_i - 1
+        c = third t
+        (c, b)
+
+fn :: with sum Tensor[Int * 4] => Int Tensor[Int * 4] Tensor[Int * 4]
+      with sum t =
+        s = tensor sum t
+        b_i = t_i * 2
+        c = third t
+        (s, b, c)
+
+fn :: main => ()
+      main =
+        t = Tensor [1, 2, 3, 4]
+        a, b, c = three t
+        echo (tensor to list a) (tensor to list b) (tensor to list c)
+        d, e = last two t
+        echo (tensor to list d) (tensor to list e)
+        s, f, g = with sum t
+        echo s (tensor to list f) (tensor to list g)

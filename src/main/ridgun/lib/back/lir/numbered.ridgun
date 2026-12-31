@@ -66,6 +66,8 @@ fn :: numbers of values => [(String, Int)]
         [("vector_length_offset", vector length offset)] ::
         [("part_first_offset", part first offset)] ::
         [("part_end_offset", part end offset)] ::
+        [("room_head", room head)] ::
+        [("room_word_offset", room word offset)] ::
         [("record_self_offset", record self offset)] ::
         [("record_features_offset", record features offset)]
 

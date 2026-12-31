@@ -48,35 +48,9 @@ fn :: as match TFn TExpr => [(TExpr, MatchKind)]
         | TEMatch es _ and (tx_id e) == (tx_id (tfn_body f)) and (es map (x => local of x)) == ((tfn_params f) map (l => Some l)) => [(e, OfClauses)]
         | TEMatch [] _ => [(e, OfGuards)]
         | TEMatch _ _ => [(e, OfAlternatives)]
-        | TELit _ => []
-        | TELocal _ => []
-        | TERef _ _ => []
-        | TECall _ _ _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
+        | TELit _ or TELocal _ or TERef _ _ or TECall _ _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ => []
+        | TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ or TEWrite _ _ _ or TETensor _ _ => []
+        | TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ or TEDrop _ or TEEach _ _ or TEIndexed _ _ => []
         | TEError _ => []
 
 fn :: local of TExpr => Maybe Local
@@ -93,37 +67,10 @@ fn :: check match TFn Catalog Naming (TExpr, MatchKind) => [Diag]
           same = (r ws => list any (second of pair ws) (o => (row_number o) == (row_number r)))
           needed = rows filter (r => not (list any spare (ws => same r ws)))
           (missing said cat nm e kind rows ts) :: (spare map (ws => needless said nm kind ws)) :: (useless said cat nm kind needed ts)
-        | TELit _ => []
-        | TELocal _ => []
-        | TERef _ _ => []
-        | TECall _ _ _ => []
-        | TEApply _ _ => []
-        | TELambda _ _ => []
-        | TELet _ _ _ => []
-        | TELetMut _ _ _ => []
-        | TESet _ _ => []
-        | TEThen _ _ => []
-        | TEMatch _ _ => []
-        | TEPar _ _ => []
-        | TETuple _ => []
-        | TEList _ => []
-        | TEUpdate _ _ => []
-        | TEFieldOf _ _ => []
-        | TEFieldSet _ _ _ => []
-        | TERead _ _ _ => []
-        | TEWrite _ _ _ => []
-        | TETensor _ _ => []
-        | TEDiscard _ => []
-        | TEScope _ _ _ => []
-        | TEWidth _ => []
-        | TEInject _ _ => []
-        | TESized _ => []
-        | TESpread _ => []
-        | TEPack _ _ _ => []
-        | TEDrop _ => []
-        | TEEach _ _ => []
-        | TEIndexed _ _ => []
-        | TEError _ => []
+        | TELit _ or TELocal _ or TERef _ _ or TECall _ _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TESet _ _ or TEThen _ _ => []
+        | TEMatch _ _ or TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ or TEWrite _ _ _ => []
+        | TETensor _ _ or TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ or TEDrop _ or TEEach _ _ => []
+        | TEIndexed _ _ or TEError _ => []
 
 -- A match whose patterns or values hold what could not be read was said where it was read.
 fn :: written in error [TExpr] [TArm] => Bool
@@ -255,7 +202,6 @@ fn :: arm place MatchKind Row => Span
         | [] => row_at r
       arm place _ r =  row_at r
 
--- Where an arm was written: its first pattern, else its condition, else its result.
 -- An arm after one that takes every value with no condition is said by that arm: `otherwise`, a
 -- name; any other is said with the arms before it.
 fn :: useless text Naming MatchKind [Row] Row => String
@@ -274,8 +220,7 @@ fn :: after every value Naming MatchKind Row Row => String
         | Some l and kind == OfAlternatives =>
           never = "the alternative '{pats text nm kind r}' is never reached: "
           never + "the name '{(naming_local nm) l}' ends the alternatives, as an alternative that takes every value does"
-        | Some _ => "`| otherwise =>` ends the block: a guard or an alternative written after it is never reached"
-        | Nothing => "`| otherwise =>` ends the block: a guard or an alternative written after it is never reached"
+        | Some _ or Nothing => "`| otherwise =>` ends the block: a guard or an alternative written after it is never reached"
 
 fn :: named in Row => Maybe Local
       named in r =  (row_pats r) fold (acc p => first named acc (named pat p)) Nothing
@@ -334,8 +279,7 @@ fn :: useful Catalog Grouped [TPat] [Type] => Bool
         | Nothing => (universe cat t) ->
           | Closed all and (gp_heads g) != [] and list every all (h => head held g h) =>
             list any (heads alike g all) (x => useful under cat g q qs ts (hal_first x))
-          | Closed _ => useful cat (by head (default rows g)) qs ts
-          | Open => useful cat (by head (default rows g)) qs ts
+          | Closed _ or Open => useful cat (by head (default rows g)) qs ts
       useful _ _ (_:_) [] =  False
 
 -- The same, for the values with head h of a column whose pattern q reads no part of it.

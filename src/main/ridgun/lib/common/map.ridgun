@@ -22,6 +22,7 @@ module :: keymap
 import common.extremes
 import common.compose
 
+-- A map: empty, or a node with its height, its key, its value, the map of the keys under it and that of the keys over it.
 type KeyMap K V = MapEmpty | MapNode Int K V (KeyMap K V) (KeyMap K V)
 
 -- The searches and the additions read the order of the keys, and a variable of a signature is fixed
@@ -203,6 +204,19 @@ fn :: ordered less (K K => Int) (V V => Maybe V) (KeyMap K V) (KeyMap K V) => Ke
             | Nothing => key map sides low high
           | Nothing => key map sides low high
 
+-- `both` is the first map with the keys the second has too. The second is parted at the top of the first, and a side with nothing on either
+-- hand gives nothing, so it costs what `union` does, whichever is the small one.
+fn :: ordered both (K K => Int) (KeyMap K V) (KeyMap K W) => KeyMap K V
+      ordered both _ MapEmpty _ =  MapEmpty
+      ordered both _ _ MapEmpty =  MapEmpty
+      ordered both by (MapNode _ k v l r) b =
+        under, mine, over = ordered split by b k
+        low = ordered both by l under
+        high = ordered both by r over
+        (mine) ->
+          | Some _ => key map between k v low high
+          | Nothing => key map sides low high
+
 -- ── A table by number ───────────────────────────────────────────────
 
 fn :: key map union (KeyMap Int V) (KeyMap Int V) (V V => V) => KeyMap Int V
@@ -291,11 +305,10 @@ fn :: text map grouped (KeyMap String [V]) String V => KeyMap String [V]
 fn :: text map group (KeyMap String [V]) String => [V]
       text map group m k =  ordered group (text order) m k
 
+-- How many keys a map has, and n more.
 fn :: key map size (KeyMap K V) Int => Int
       key map size MapEmpty n =  n
       key map size (MapNode _ _ _ l r) n =  key map size r (key map size l (n + 1))
-
---                                           height key value left right
 
 -- ── Keeping the tree level ──────────────────────────────────────────
 
@@ -312,15 +325,13 @@ fn :: key map node K V (KeyMap K V) (KeyMap K V) => KeyMap K V
 fn :: key map turn right K V (KeyMap K V) (KeyMap K V) => KeyMap K V
       key map turn right k v (MapNode _ lk lv ll lr) r =  lr ->
         | MapNode mt mk mv ml mr and mt > (key map height ll) => key map node mk mv (key map node lk lv ll ml) (key map node k v mr r)
-        | MapEmpty => key map node lk lv ll (key map node k v lr r)
-        | MapNode _ _ _ _ _ => key map node lk lv ll (key map node k v lr r)
+        | MapEmpty or MapNode _ _ _ _ _ => key map node lk lv ll (key map node k v lr r)
       key map turn right k v l r =  key map node k v l r
 
 fn :: key map turn left K V (KeyMap K V) (KeyMap K V) => KeyMap K V
       key map turn left k v l (MapNode _ rk rv rl rr) =  rl ->
         | MapNode mt mk mv ml mr and mt > (key map height rr) => key map node mk mv (key map node k v l ml) (key map node rk rv mr rr)
-        | MapEmpty => key map node rk rv (key map node k v l rl) rr
-        | MapNode _ _ _ _ _ => key map node rk rv (key map node k v l rl) rr
+        | MapEmpty or MapNode _ _ _ _ _ => key map node rk rv (key map node k v l rl) rr
       key map turn left k v l r =  key map node k v l r
 
 fn :: key map level by Int K V (KeyMap K V) (KeyMap K V) => KeyMap K V
@@ -441,6 +452,10 @@ fn :: place of number (MetItems Int A) Int => Maybe Int
         | ((_, i):_) => Some i
         | [] => Nothing
 
+-- The items found by number k, the last met first.
+fn :: placed under (MetItems Int A) Int => [A]
+      placed under p k =  (key map group (plc_at p) k) map (xi => first of pair xi)
+
 fn :: once by [A] (A => B) (B => Int) => [A]
       once by xs told number =  ordered once (number order) xs told number
 
@@ -464,19 +479,17 @@ fn :: numbers once [Int] => [Int]
 fn :: numbers set [Int] => KeyMap Int ()
       numbers set ks =  ks fold (m k => key map put m k ()) MapEmpty
 
+-- The numbers of a set, the least first.
+fn :: set numbers (KeyMap Int ()) => [Int]
+      set numbers s =  (key map pairs s) map (kv => first of pair kv)
+
 -- The numbers of one set put into another.
 fn :: added onto (KeyMap Int ()) (KeyMap Int ()) => KeyMap Int ()
-      added onto base more =  (key map pairs more) fold (acc kv => key map put acc (first of pair kv) ()) base
+      added onto base more =  key map union base more (here _ => here)
 
 -- The numbers of a set that another holds too.
 fn :: both set (KeyMap Int ()) (KeyMap Int ()) => KeyMap Int ()
-      both set a b =  set of kept a (k => key map has b k)
-
--- Those of a set that `keep` holds of.
-fn :: set of kept (KeyMap Int ()) (Int => Bool) => KeyMap Int ()
-      set of kept a keep =
-        kept = (key map pairs a) filter (kv => keep (first of pair kv))
-        kept fold (m kv => key map put m (first of pair kv) ()) MapEmpty
+      both set a b =  ordered both (number order) a b
 
 -- Whether every number of one is in the other.
 fn :: set inside (KeyMap Int ()) (KeyMap Int ()) => Bool

@@ -1,0 +1,33 @@
+-- @tests TS-COMP-031
+-- aspect: result, errors
+-- case: a tensor whose type writes no axes is read at a letter over a range, and at a letter beside an index: it is checked to have as many axes as the read before the loop, and one that has not stops the run
+-- source: FR-COMP-031 points 1 and 2; FINDINGS E1161: up to 1.1.70.1 such a read was refused with an internal error
+-- expect-output:
+--   Tensor(shape=[2], data=[5, 7])
+--   Tensor(shape=[2], data=[11, 24])
+--   Tensor(shape=[2, 2], data=[2, 3, 5, 6])
+--   runtime error: element-wise expression: the shapes differ
+-- expect-exit: 1
+
+fn :: both Tensor[Int] Tensor[Int] => Tensor[Int]
+      both a b =
+        c_i = a_(i=0..2) + b_(i=0..2)
+        c
+
+fn :: column Tensor[Int] Tensor[Int] => Tensor[Int]
+      column m b =
+        c_i = m_(i, 0) + b_i
+        c
+
+fn :: corner Tensor[Int] => Tensor[Int]
+      corner m =
+        c_ij = m_(i=0..2, j=1..3) + 0
+        c
+
+fn :: main => ()
+      main =
+        m = Tensor [[1, 2, 3], [4, 5, 6]]
+        echo (both (Tensor [1, 2, 3]) (Tensor [4, 5, 6]))
+        echo (column m (Tensor [10, 20]))
+        echo (corner m)
+        echo (both m (Tensor [4, 5, 6]))

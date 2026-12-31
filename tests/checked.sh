@@ -3,9 +3,12 @@
 #   sh tests/checked.sh <record> <name> <binary> <command>...
 # The record gets a line `check <sha256 of the binary> <name> <exit> <seconds> <when it ended>`, then a line
 # `fails <sha256> <name> <line>` for each line of its output that says a failure: one that begins with FAIL or [FAIL].
-# A check that failed says that it came to its end by its last line, `ended: <lines> lines, <those that fail> fail`, counted over its lines
-# that begin with ok or FAIL. When that agrees with what is read here, the record gets a line `ended <sha256> <name> <lines> <fails>`.
-# The exit status is that of the command; 99 when the binary changed while it was checked, for nobody knows then which was read;
+# A check marks that it came to its end, and says nothing else by it: the last thing its script does before it gives its status is
+#   echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
+# and the script is the last word of the command that is one. The lines it said and those that fail are counted here, those that begin with ok or FAIL, and the record
+# gets `ended <sha256> <name> <lines> <fails>`. One that ends with 0 and has no such mark left in the middle, and fails with 95; one that ends with 0 and says a line that
+# fails is red, with 1. One cut off, by its time or by a signal, keeps its status and has no such line (FINDINGS E1264).
+# Otherwise the exit status is that of the command; 99 when the binary changed while it was checked, for nobody knows then which was read;
 # 98 when there is no binary; 97, with nothing run nor written, when a part of a group is given under its name. The whole output goes on, and stays in the folder <record>.logs.
 # The name of a group of the gate stands for the whole of it: only its own script takes it, with nothing after it, and with none of the words set that make it run a
 # part, which the script names itself (`# @part WORD`). A part is written under another name, and an install that asks for the group does not find it (FINDINGS E1094).
@@ -32,6 +35,8 @@ bytes() { sha256sum "$binary" 2> /dev/null | cut -c1-64; }
 hash=$(bytes); [ -n "$hash" ] || { echo "FAIL  $name: there is no $binary"; exit 98; }
 mkdir -p "$record.logs" || exit 98
 log=$record.logs/$name.txt
+case $record in /*) mark=$record.logs/$name.ended ;; *) mark=$PWD/$record.logs/$name.ended ;; esac
+ends=""; for word in "$@"; do case $word in *.sh) [ ! -f "$word" ] || ends=${word##*/} ;; esac; done
 clocked=$(sed -n 's/^# @clocked$/yes/p' "$script" 2> /dev/null)
 # What every program has used of the processors since the machine began, and what this check and the programs it ran have, in ticks of the clock.
 used() { awk '/^cpu /{print $2 + $3 + $4 + $7 + $8 + $9}' /proc/stat; }
@@ -47,7 +52,7 @@ quiet() {  # others use no more than half of a processor for five times three se
 }
 while :; do
   start=$(date +%s); all=$(used); own=$(mine)
-  "$@" > "$log" 2>&1; status=$?
+  rm -f "$mark"; RIDGUN_ENDED=$mark "$@" > "$log" 2>&1; status=$?
   [ -n "$clocked" ] || break
   others=$(($(used) - all - $(mine) + own)); share=$((100 * others / ticks / ($(date +%s) - start + 1)))
   [ "$share" -gt 50 ] || { echo "clocks $hash $name $share" >> "$record"; break; }
@@ -59,10 +64,13 @@ while :; do
   fi
 done
 [ "$(bytes)" = "$hash" ] || { echo "FAIL  $name: $binary changed while it was checked" >> "$log"; status=99; }
+came=""; [ -z "$ends" ] || [ ! -f "$mark" ] || [ "$(cat "$mark")" != "$ends" ] || came=yes; rm -f "$mark"
+if [ "$status" -eq 0 ] && [ -z "$came" ]; then echo "FAIL  $name: it ended with 0 and did not come to its end" >> "$log"; status=95; fi
+lines=$(grep -cE '^[[:space:]]*\[?(ok|FAIL)' "$log"); fails=$(grep -cE '^[[:space:]]*\[?FAIL' "$log")
+[ "$status" -ne 0 ] || [ "$fails" -eq 0 ] || status=1
 cat "$log"
 { echo "check $hash $name $status $(($(date +%s) - start)) $(date +%FT%T)"
   sed -nE "s/^[[:space:]]*(\\[?FAIL.*)/fails $hash $name \\1/p" "$log"
-  lines=$(grep -cE '^[[:space:]]*\[?(ok|FAIL)' "$log"); fails=$(grep -cE '^[[:space:]]*\[?FAIL' "$log")
-  if [ "$(tail -n 1 "$log")" = "ended: $lines lines, $fails fail" ]; then echo "ended $hash $name $lines $fails"; fi; } >> "$record" || exit 98
+  [ -z "$came" ] || echo "ended $hash $name $lines $fails"; } >> "$record" || exit 98
 echo "check $name: exit $status"
 exit "$status"

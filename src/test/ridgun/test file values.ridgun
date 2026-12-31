@@ -59,4 +59,6 @@ fn :: main => ()
         q = check (((declared values (value (read surface "import common.map\nfn :: a word => Int\n      a word =  7\n\nfn :: b => Int\n" (File 1) (mark spellings)))) map (v => value told v)) == ["a word 7"]) "of a tree the values are those with a body: no import and no signature alone"
         n = q + o + p + a + b + c + d + e + f + g + h + i + j + k
         | n == 0 => echo "[PASS] test file values"
-        | otherwise => echo "[FAIL] test file values: {n} check(s)"
+        | otherwise =>
+          echo "[FAIL] test file values: {n} check(s)"
+          sys exit 1

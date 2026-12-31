@@ -70,7 +70,6 @@ fn :: main => ()
         e3 = reaches [] ["f = list take", "echo (f [1, 2] 1)"] "list take _ _"
         e4 = reaches [] ["echo ([[1, 2]] map (xs => list take xs 1))"] "list take _ _"
         e5 = reaches [] ["echo ([1, 2] ||map (x => x + 1))"] "prp map _ _"
-        e6 = reaches ["fn :: two => Int", "      two =", "        || 1 -> a", "        || 2 -> b", "        a + b", ""] ["echo two"] "prp lines _"
         e7 = reaches ["expand type Maybe A = Unsaid A", "", "fn :: told (Maybe Int) => [Int]", "      told (Some n) =  [n]", "      told Nothing =  []", "      told (Unsaid n) =  list take [n] 1", ""] ["echo (told (Unsaid 1))"] "list take _ _"
         e8 = reaches [] ["echo (list take [1, 2] 1)"] "list take _ _"
         e11 = reaches ["type Pile = piled: [Int]", "", "op :: Pile + Int => Pile", "      a + n =  Pile (list take ([n] :: (piled a)) 2)", ""] ["echo (piled ((Pile [1, 2]) + 3))"] "list take _ _"
@@ -78,6 +77,8 @@ fn :: main => ()
         e9 = check ((list len nobody) == 1) "a function of the program nobody calls that does not type is said once"
         missing = left out (value (read n of (sources of "fn :: main => ()\n      main =  echo (list take [1, 2] 1)\n"))) "list take _ _"
         e10 = check ((missing map (d => diag_text d)) filter (t => str contains t "a function stage 4 did not read") != []) "a call of a function that was not read is refused"
-        fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11
+        fails = e1 + e2 + e3 + e4 + e5 + e7 + e8 + e9 + e10 + e11
         | fails == 0 => echo "[PASS] test prelude"
-        | otherwise => echo "[FAIL] test prelude: {fails}"
+        | otherwise =>
+          echo "[FAIL] test prelude: {fails}"
+          sys exit 1

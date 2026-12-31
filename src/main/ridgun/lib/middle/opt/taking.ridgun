@@ -26,6 +26,7 @@ import middle.opt.turns
 import middle.opt.bounding
 import middle.opt.owning
 import middle.opt.handling
+import middle.opt.backward
 import middle.opt.rangefacts
 import middle.opt.sparing
 import middle.opt.turnlines
@@ -67,16 +68,16 @@ fn :: list read FnLists MPlace MType MRhs => FnLists
       list read fl q t r =  r ->
         | Call (MCall (Declared m) xs _) => gives noted fl m xs
         | Closure m xs => (gives noted fl m xs) with fl_values = put at place (fl_values fl) q (GivesOn m xs)
-        | TensorRead _ _ (Var xs) axes => (item asked (fl_facts fl) axes) ->
+        | ItemRead _ _ (Var xs) i => (spot of (fl_facts fl) i) ->
           | Some s => fl with fl_items = listed put (fl_items fl) xs (s, t)
           | Nothing => fl
         | Prim (RowOp k _) (lo:hi:_:(Var g):[]) and (row range k) == (Some OffersRange) => offer noted fl g lo hi
         | Prim (RowOp k _) ((Var h):[]) and (row range k) == (Some PartBegins) => begins noted fl h (Var q)
         | Prim (RowOp k _) ((Var h):a:[]) and (row range k) == (Some GivesBack) => begins noted fl h a
         | Prim (RowOp k _) (x:y:[]) => order noted fl (row scalar k) (spot of (fl_facts fl) x) (spot of (fl_facts fl) y)
-        | Use _ or Call _ or Prim _ _ or Loop _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or TensorRead _ _ _ _ => fl
-        | TensorWrite _ _ _ _ or RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or AtWidth _ _ or Inc _ or Dec _ _ or Reuse _ _ _ _ => fl
-        | Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ => fl
+        | Use _ or Taken _ or Call _ or Prim _ _ or Loop _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or ItemRead _ _ _ _ => fl
+        | TensorRead _ _ _ or TensorWrite _ _ _ _ or RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or AtWidth _ _ or Inc _ or Dec _ _ => fl
+        | Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ or CellMade or OnCell _ _ or OwnHolder _ or OnNotes _ => fl
 
 -- A range offered from lo to hi: the function of the value that goes over it is given what the value holds, and the two numbers.
 fn :: offer noted FnLists MPlace MAtom MAtom => FnLists
@@ -103,12 +104,6 @@ fn :: gives noted FnLists MName [MAtom] => FnLists
 fn :: give noted FnLists GivesOn MAtom => FnLists
       give noted fl go (Var q) =  fl with fl_gives = listed put (fl_gives fl) q go
       give noted fl _ _ =  fl
-
--- The number of the item a read of a list asks.
-fn :: item asked RangeFacts MAxes => Maybe Spot
-      item asked rf axes =  (axes_of axes, axes_said axes) ->
-        | (OfList, ((AtIndex i _):[])) => spot of rf i
-        | otherwise => Nothing
 
 -- ── The functions that may take ──
 -- Function `tn_fn` with the items of the list at its parameter `tn_list`; and, where they are read into a block it is given, the
@@ -175,12 +170,12 @@ fn :: call noted (KeyMap Int (KeyMap Int [GivesOn])) (Int, GivesOn) Int => KeyMa
 
 -- Whether function h knows what its entry asked (16 R19).
 fn :: fn asked before MProgram Int => Bool
-      fn asked before p h =  list any (maybe list (fn at p h)) (f => knows asked f)
+      fn asked before p h =  maybe holds (fn at p h) (f => knows asked f)
 
 -- The graph with some functions written again, by their numbers, and with those made that the program does not have.
 fn :: functions written TakeGraph [(Int, MFn)] [MFn] => TakeGraph
       functions written tg changed made =
-        before = changed fold (acc kf => function put acc kf) (tg_program tg)
+        before = changed fold (acc kf => body replaced acc (first of pair kf) (second of pair kf)) (tg_program tg)
         added = (with places (made filter (f => (number of before (mfn_name f)) == Nothing))) map (jf => ((mp_count before) + (place index jf), place item jf))
         whole = added fold (acc kf => with fn acc (second of pair kf)) before
         ringed = added fold (acc kf => ring joined acc kf) (tg with tg_program = whole)
@@ -192,10 +187,6 @@ fn :: ring joined TakeGraph (Int, MFn) => TakeGraph
         from = ((list take (copied from (mfn_name f)) 1) map (m => maybe list (number of (tg_program tg) m))) -> flat _
         rings = flat (from map (h => maybe list (key map find (tg_rings tg) (node key (NodeFn h)))))
         rings fold (acc r => acc with tg_rings = key map put (tg_rings acc) (node key (NodeFn k)) r) tg
-
--- A program whose function k is f, under the name it has.
-fn :: function put MProgram (Int, MFn) => MProgram
-      function put p (k, f) =  p with mp_fns = key map put (mp_fns p) k f
 
 -- The graph with the nodes `starts` and what each of them gives its range to, and with the copies of the new ones that stand. Where a range
 -- begins and ends is settled over the parts of the new nodes, those given to first; a node there before gives them nothing to settle.
@@ -341,7 +332,7 @@ fn :: handle given FnLists [(GivesOn, TakeBounds)] [Spot] => Maybe Int
 
 -- The ends of the range of a node.
 fn :: bounds at TakeGraph TakeNode => TakeBounds
-      bounds at tg n =  (flat ((maybe list (node at tg n)) map (i => maybe list (key map find (tg_bounds tg) i)))) ->
+      bounds at tg n =  (maybe list (maybe then (node at tg n) (i => key map find (tg_bounds tg) i))) ->
         | (b:_) => b
         | [] => TakeBounds Nothing Nothing Nothing
 
@@ -407,7 +398,7 @@ fn :: ends fitting FnLists MPlace Int [RangeTop] => [RangeTop]
         asked = flat (tops map (x => (maybe list (spot ended fl xs x)) map (s => HeldRange xs start s NoValue LeftUnasked Nothing (Some Emptied) Nothing)))
         seen = ways ended fl xs (RangesNow asked [] [] Nothing []) (mfn_body (fl_code fl)) (EndsSeen Nothing (RangesOut [] MapEmpty))
         fit = flat (maybe list (ens_fit seen))
-        tops filter (x => list any (maybe list (spot ended fl xs x)) (s => list contains fit s))
+        tops filter (x => maybe holds (spot ended fl xs x) (s => list contains fit s))
 
 -- The number a range of xs ends at; none for the count of a list the function does not read.
 fn :: spot ended FnLists MPlace RangeTop => Maybe Spot
@@ -430,7 +421,7 @@ fn :: ends agreed EndsSeen [HeldRange] => EndsSeen
 -- Where some ranges of xs may end, by each way of a body as far as the first item read, the first part given on, or the return.
 fn :: ways ended FnLists MPlace RangesNow MBody EndsSeen => EndsSeen
       ways ended fl xs now b es =  b ->
-        | Let _ _ (TensorRead _ _ (Var v) _) _ and v == xs => ends agreed es ((rn_ranges now) filter (r => some left r))
+        | Let _ _ (ItemRead _ _ (Var v) _) _ and v == xs => ends agreed es ((rn_ranges now) filter (r => some left r))
         | Let _ _ (Call (MCall _ args _)) _ and list contains args (Var xs) => es
         | Let _ _ (Closure _ args) _ and list contains args (Var xs) => es
         | Let _ _ (Prim (RowOp k _) _) _ and (row range k) == (Some GivesBack) => es
@@ -445,8 +436,7 @@ fn :: ways ended FnLists MPlace RangesNow MBody EndsSeen => EndsSeen
           | Some arms => arms fold (acc xb => ways ended fl xs (arm learnt (fl_facts fl) now a (first of pair xb)) (second of pair xb) acc) es
           | Nothing => (m kids b) fold (acc x => ways ended fl xs now x acc) es
         | TailCall (MCall _ args _) and list contains args (Var xs) => es
-        | TailCall _ => ends agreed es ((rn_ranges now) filter (r => range over r))
-        | Ret _ => ends agreed es ((rn_ranges now) filter (r => range over r))
+        | TailCall _ or Ret _ => ends agreed es ((rn_ranges now) filter (r => range over r))
         | Stop _ => es
 
 -- ── The code that takes ──
@@ -527,20 +517,20 @@ fn :: item taken TakeCopy [(Spot, MPlace, MType)] MType MRhs => MRhs (Maybe Spot
         r ->
           | Shape (AxisSize OfItems) x and x == xs => (Use (Var (tc_count tc)), Nothing)
           | Prim (RowOp k _) (x:[]) and x == xs and (row count k) == (Some ListItems) => (Use (Var (tc_count tc)), Nothing)
-          | TensorRead _ _ x axes and x == xs => (item asked (fl_facts (tc_lists tc)) axes, axes_said axes) ->
-            | (Some s, ((AtIndex i _):_)) => (seen filter (sq => seen as sq s t)) ->
+          | ItemRead _ _ x i and x == xs => (spot of (fl_facts (tc_lists tc)) i) ->
+            | Some s => (seen filter (sq => seen as sq s t)) ->
               | ((_, v, _):_) => (Use (Var v), Nothing)
               | [] => (ItemTaken xs i (Var (tc_when tc)), Some s)
-            | otherwise => (r, Nothing)
+            | Nothing => (r, Nothing)
           | Call (MCall (Declared m) args how) =>
             to, given = call taken tc m args
             (Call (MCall (Declared to) given how), Nothing)
           | Closure m args =>
             to, given = call taken tc m args
             (Closure to given, Nothing)
-          | Use _ or Call _ or Prim _ _ or Loop _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or TensorRead _ _ _ _ => (r, Nothing)
-          | TensorWrite _ _ _ _ or RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or AtWidth _ _ or Inc _ or Dec _ _ => (r, Nothing)
-          | Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ => (r, Nothing)
+          | Use _ or Taken _ or Call _ or Prim _ _ or Loop _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or ItemRead _ _ _ _ => (r, Nothing)
+          | TensorRead _ _ _ or TensorWrite _ _ _ _ or RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or AtWidth _ _ or Inc _ => (r, Nothing)
+          | Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ or CellMade or OnCell _ _ or OwnHolder _ or OnNotes _ => (r, Nothing)
 
 -- Whether an item taken before is the one read now, read as the same type.
 fn :: seen as (Spot, MPlace, MType) Spot MType => Bool
@@ -578,8 +568,7 @@ type CopyVerdict = CopyStands | CopyUnwanted | CopyRefused [WalkRefuses]
 fn :: refusal noted (KeyMap Int [WalkRefuses]) Int CopyVerdict => KeyMap Int [WalkRefuses]
       refusal noted table i v =  v ->
         | CopyRefused ws => key map put table i ws
-        | CopyUnwanted => table
-        | CopyStands => table
+        | CopyUnwanted or CopyStands => table
 
 -- What the walk of ranges says of a function written here, by the items its calls are given. The calls are open by now, so what is refused of a
 -- handle (`handles read`) is refused of the same code as at the end of the stage; one refused is not made, the program stands, and the dump of stage 8
@@ -722,7 +711,7 @@ fn :: range whole TakeGraph FnLists TakeNode GivesOn => Bool
         bounds = bounds at tg n
         whole = (tb_top bounds) ->
           | Some TopCount => True
-          | Some (TopParam h) => list any (maybe list (spot given fl go (Some h))) (s => list any (count given fl n go) (c => c == s))
+          | Some (TopParam h) => maybe holds (spot given fl go (Some h)) (s => list any (count given fl n go) (c => c == s))
           | Nothing => False
         whole and (spot given fl go (tb_low bounds)) == (Some (Spot Nothing 0))
 
@@ -770,12 +759,13 @@ fn :: fill fn FnLists => [FillFn]
         f = fl_code fl
         | not (m any (mfn_body f) (b => block begun b)) => []
         | otherwise =>
-          vf = var facts f
+          named = var facts f
           lent = lent params (mfn_name f)
-          _, later = lists later MapEmpty (mfn_body f) MapEmpty
-          made = (key map pairs (vf_places vf)) filter (vp => (plf_from (second of pair vp)) != Nothing and (counted facts (second of pair vp)))
+          held = ways held named f ((with places (mfn_params f)) map (ip => not (list contains lent (place index ip))))
+          vf = facts held named held
+          made = (key map pairs (vf_places vf)) filter (vp => (source said (second of pair vp)) != Nothing and (counted facts (second of pair vp)))
           parts = made map (vp => first of pair vp)
-          [FillFn fl (v => holds itself vf lent v) (parts fold (acc v => listed put acc (root place vf v) v) MapEmpty) later]
+          [FillFn fl (v => holds itself vf held v) (parts fold (acc v => listed put acc (root place vf v) v) MapEmpty) (lists later (mfn_body f))]
 
 -- Whether a statement makes a block whose places hold nothing yet.
 fn :: block begun MBody => Bool
@@ -783,30 +773,30 @@ fn :: block begun MBody => Bool
         | Let _ _ (Prim (RowOp k _) _) _ and (row range k) == (Some HoldsNothing) => True
         | otherwise => False
 
--- Whether a place is a value the function holds: it is counted, was read from no other, and is no parameter the name of the function says is lent.
-fn :: holds itself VarFacts [Int] MPlace => Bool
-      holds itself vf lent v =  (is counted vf v) and (root place vf v) == v and not (list any (maybe list (param number vf v)) (j => list contains lent j))
+-- Whether a place is a value the function holds: it is counted, was read from no other, and as a parameter it is held: one of the function unless its
+-- name says it is lent, one of a join where a way that jumps to it gives it a value the function holds (`ways held`).
+fn :: holds itself VarFacts FnModes MPlace => Bool
+      holds itself vf held v =  (is counted vf v) and (root place vf v) == v and (param held so vf held v)
 
--- What is read ahead of a body, and with it what is read after each block of it read as a list.
-fn :: lists later (KeyMap Label Ahead) MBody (KeyMap MPlace (MPlace => Bool)) => Ahead (KeyMap MPlace (MPlace => Bool))
-      lists later joins b seen =  b ->
-        | Let q _ r rest =>
-          later, noted = lists later joins rest seen
-          (ahead reading joins (ahead without later q) (rhs atoms r), (block listed r) fold (acc v => put at place acc v (x => ahead has joins later x)) noted)
-        | Join l ps code rest =>
-          inside, noted = lists later joins code seen
-          into = ps fold (acc pt => ahead without acc (place of held pt)) inside
-          alive, more = lists later (put at label joins l into) rest noted
-          (ahead past joins alive l into, more)
-        | Switch a _ _ => (m kids b) fold (acc x => way later joins acc x) (ahead reading joins (ahead none) [a], seen)
-        | Jump l xs => (ahead reading joins (jump ahead joins l) xs, seen)
-        | otherwise => (ahead reading joins (ahead none) (site atoms b), seen)
+fn :: param held so VarFacts FnModes MPlace => Bool
+      param held so vf held v =  (param of place vf v) ->
+        | FnParam j => mode at held j
+        | JoinParam => (found at place (fnm_joins held) v) == (Some True)
+        | NoParam => True
 
--- The same of one way of a choice, put with the ways before it.
-fn :: way later (KeyMap Label Ahead) (Ahead, KeyMap MPlace (MPlace => Bool)) MBody => Ahead (KeyMap MPlace (MPlace => Bool))
-      way later joins (before, seen) x =
-        alive, noted = lists later joins x seen
-        (ahead joined joins before alive, noted)
+-- What is read after each block a body reads as a list, by the place of the block.
+fn :: lists later MBody => KeyMap MPlace (MPlace => Bool)
+      lists later b =
+        reads = (l => atoms read (rhs atoms (rl_rhs l)))
+        ended = (x => atoms read (site atoms x))
+        made = (_ l noted round => (block listed (rl_rhs l)) fold (acc v => put at place acc v (x => alive has (alr_after round) x)) noted)
+        joined = (_ jb _ => later joined (jnb_code jb) (jnb_rest jb))
+        chosen = (_ _ ways _ => ways fold (acc w => later joined acc (wyb_made w)) MapEmpty)
+        first of pair (read backward (BackwardPass (told nothing) (asked nothing) reads ended made (_ _ _ => MapEmpty) joined chosen (no words)) () b)
+
+-- What is known of the blocks of two ways; of one that both read, what the second says.
+fn :: later joined (KeyMap MPlace (MPlace => Bool)) (KeyMap MPlace (MPlace => Bool)) => KeyMap MPlace (MPlace => Bool)
+      later joined a b =  ordered union (place order) (_ y => y) a b
 
 -- The block a statement reads as a list.
 fn :: block listed MRhs => [MPlace]
@@ -951,7 +941,7 @@ fn :: fill written TakeGraph FillFn MBody => MBody
 fn :: fill stands TakeGraph FnLists FillSite => Bool
       fill stands tg fl fs =
         n = sl_node (fs_lines fs)
-        (range whole tg fl n (sl_call (fs_lines fs))) and list any (maybe list (node at tg n)) (i => key map has (tg_standing tg) i)
+        (range whole tg fl n (sl_call (fs_lines fs))) and maybe holds (node at tg n) (i => key map has (tg_standing tg) i)
 
 -- The statements of a site: the list asked for its holders and whether it is whole, its items, the block found, what was done to it with the call
 -- given the items, the list let go once every value is put, and the block read as the list. What is asked of the list is named from the
@@ -1032,7 +1022,7 @@ fn :: lists opened TakeGraph [Int] => TakeGraph
       lists opened tg ks =
         fls = lists each tg ks
         asked, opened = entries stood (nodes grown tg (nodes read tg fls)) fls
-        next = functions written asked (flat (fls map (fl => calls opened asked fl))) (functions opened asked opened)
+        next = functions written asked (flat (fls map (fl => takes opened asked fl))) (functions opened asked opened)
         lists opened next (int range (functions many tg) (functions many next) [])
 
 -- The functions that ask a list, those met this turn, with the copies each of them reaches that the program does not have. What a copy it has
@@ -1048,8 +1038,8 @@ fn :: copy unwritten TakeGraph Int => Bool
       copy unwritten tg i =  (maybe list (key map find (tg_standing tg) i)) -> list any _ (f => (number of (tg_program tg) (mfn_name f)) == Nothing)
 
 -- A function with each such call given to the function that asks the list, with its number; none when it has no such call.
-fn :: calls opened TakeGraph FnLists => [(Int, MFn)]
-      calls opened tg fl =
+fn :: takes opened TakeGraph FnLists => [(Int, MFn)]
+      takes opened tg fl =
         named = (fl_calls fl) filter (go => (node whole tg (tg_entries tg) fl go) != [])
         | named == [] => []
         | otherwise => [(fl_number fl, (fl_code fl) with mfn_body = calls mapped (mfn_body (fl_code fl)) (m xs => name opened tg fl (GivesOn m xs)))]
@@ -1060,8 +1050,8 @@ fn :: name opened TakeGraph FnLists GivesOn => MName
         | (i:_) => (maybe list (key map find (tg_entries tg) i)) fold (acc f => mfn_name f) (go_name go)
         | [] => go_name go
 
--- The parameters function f of p is to own though it keeps nothing of them: those whose block a value it makes could have, and the lists it
--- goes over, by the numbers of the functions and of their parameters.
+-- The parameters function f of p is to own though it keeps nothing of them: the lists it goes over, by the numbers of the functions
+-- and of their parameters.
 fn :: rooms owned MProgram (KeyMap Int [Int]) MFn => [MPlace]
       rooms owned p lists f =
         js = ((maybe list (number of p (mfn_name f))) map (k => key map group lists k)) -> flat _

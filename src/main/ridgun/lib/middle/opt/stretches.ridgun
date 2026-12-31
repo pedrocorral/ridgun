@@ -3,7 +3,7 @@
 -- `stretched` (16 R18, *A stretch between two askings*): a round that may leave after its count, as the places of a range do when somebody would take
 -- some, asks its ways out once for a stretch of its places. The places of a stretch are a round of their own (`StretchOf`), counted and with no way
 -- out, so what is made of such a round is made of it by the functions that make it: a loop (`range as loop`), turns of several rows
--- (`wide turns`), a bounded copy. Nothing else cuts a round for asking. The round itself keeps its ways out, and runs a stretch of one place where they are
+-- (`turn of`), a bounded copy. Nothing else cuts a round for asking. The round itself keeps its ways out, and runs a stretch of one place where they are
 -- not all known not to be taken.
 -- A way out that only says when work may be shared is asked where more than a stretch is left, and nowhere else (`says when`): what is left within one is
 -- done, as a thread told no does its pieces itself.
@@ -309,37 +309,23 @@ fn :: statement work MProgram MName (KeyMap MPlace MRhs) (Maybe Int) MBody => Ma
       statement work p me made acc b =  b ->
         | Let _ _ r _ => both summed acc (rhs work p made r)
         | TailCall (MCall (Declared m) _ _) and m == me => acc
-        | TailCall _ => Nothing
-        | Ret _ => Nothing
-        | Join _ _ _ _ => acc
-        | Jump _ _ => acc
-        | Switch _ _ _ => acc
-        | Stop _ => acc
+        | TailCall _ or Ret _ => Nothing
+        | Join _ _ _ _ or Jump _ _ or Switch _ _ _ or Stop _ => acc
 
 -- The steps of a right side: none of one that names, reads a size, a region or a word of the record of the thread, or writes the row it is given; one of a scalar
 -- operation, of an element read or written, of a value put at a place of a block, of a row read as a group, and of an operation on a group, called or opened here; one of a part of a value, a real, a feature or a block asked; and those of a loop of a written space. Not known of any other.
 fn :: rhs work MProgram (KeyMap MPlace MRhs) MRhs => Maybe Int
       rhs work p made r =  r ->
-        | Use _ => Some 0
-        | Shape (AxisSize _) _ => Some 0
-        | RegionMade _ _ _ _ _ => Some 0
-        | TensorMade _ MadeLanes _ => Some 0
-        | TensorRead _ _ _ _ => Some 1
-        | TensorWrite _ _ _ _ => Some 1
-        | OnLanes LanesWritten _ => Some 0
-        | OnLanes _ _ => Some 1
-        | PartOf _ _ _ _ => Some 1
-        | Prim (RealRead _) _ => Some 1
-        | Prim (FeaturesHeld _) _ => Some 1
-        | Prim Apart _ => Some 1
-        | Prim (ListAsked _) _ => Some 1
+        | Use _ or Taken _ or Shape (AxisSize _) _ or RegionMade _ _ _ _ _ or TensorMade _ MadeLanes _ or OnLanes LanesWritten _ or CellMade => Some 0
+        | ItemRead _ _ _ _ or TensorRead _ _ _ or TensorWrite _ _ _ _ or OnCell _ _ or OwnHolder _ or OnNotes _ or OnLanes _ _ or PartOf _ _ _ _ or Prim (RealRead _) _ => Some 1
+        | Prim (FeaturesHeld _) _ or Prim Apart _ or Prim (ListAsked _) _ => Some 1
         | Call (MCall (Declared m) _ _) and list any (named fn p m) (g => mfn_operation g) => Some 1
         | Prim (RowOp k _) xs => row work made k xs
         | Loop lp => (all given ((loop_space lp) map (z => size stated z))) ->
           | Some zs => Some ((greater of (list len (loop_steps lp)) 1) * (zs fold (acc z => acc * z) 1))
           | Nothing => Nothing
-        | Call _ or Prim _ _ or Make _ _ or MakeList _ or SetPart _ _ _ _ or Closure _ _ or Unlowered _ or TensorMade _ _ _ or AtWidth _ _ => Nothing
-        | Inc _ or Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ => Nothing
+        | Call _ or Prim _ _ or Make _ _ or MakeList _ or SetPart _ _ _ _ or Closure _ _ or Unlowered _ or TensorMade _ _ _ or AtWidth _ _ or Inc _ => Nothing
+        | Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ => Nothing
 
 fn :: row work (KeyMap MPlace MRhs) Int [MAtom] => Maybe Int
       row work made k xs =
@@ -350,18 +336,15 @@ fn :: row work (KeyMap MPlace MRhs) Int [MAtom] => Maybe Int
 fn :: region in view (KeyMap MPlace MRhs) RegionRow [MAtom] => Bool
       region in view made g xs =  g ->
         | RegionPlaces => True
-        | RegionRead => list any (list take xs 1) (r => form in view made r)
-        | RegionWritten => list any (list take xs 1) (r => form in view made r)
-        | RegionPartRead => list any (list take xs 1) (r => (rows in view made r) != Nothing)
-        | RegionPartWritten => list any (list take xs 1) (r => (rows in view made r) != Nothing)
-        | RegionTensor => True
-        | RegionStacked => True
+        | RegionRead or RegionWritten => list any (list take xs 1) (r => form in view made r)
+        | RegionPartRead or RegionPartWritten => list any (list take xs 1) (r => (rows in view made r) != Nothing)
+        | RegionTensor or RegionStacked => True
 
 -- Whether a region is made in view, so its form is known: a round over the places of one it is only given says nothing of where a row of them ends. It is
 -- cut once it is copied for the form (walks, `wholes tried`).
 fn :: form in view (KeyMap MPlace MRhs) MAtom => Bool
       form in view made a =  a ->
-        | Var q => list any (maybe list (found at place made q)) (r => made region r)
+        | Var q => maybe holds (found at place made q) (r => made region r)
         | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => False
 
 -- Whether a right side makes a region.

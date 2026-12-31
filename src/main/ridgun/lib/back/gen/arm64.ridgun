@@ -53,7 +53,7 @@ type HalfWay = AmongZeros | AmongOnes | AmongKept
 -- `Three o d a b`: d := a o b. `ThreeShifted o d a b w n`: b shifted first. `WithNumber o d a v`: the second is a number (`is added
 -- number`), of a sum or a difference. `WithMask o d a v f`: a number of ones in a pattern, by the bits f that say it (`mask field`), of `and`, `or`, `xor`.
 -- `ShiftNumber w d a n`. `LessProduct d c a b`: d := c - a * b. `HalfPut w d v s`: sixteen bits at 16 * s. `MoveWord d a`.
--- `PageName d s a`: the page of the address of s plus a; `InPageName d r s a`: d := r and where it lies there. `LoadBytes d p n g`: the n bytes at
+-- `NameInto d s a`: the address of s plus a. `LoadBytes d p n g`: the n bytes at
 -- p, with their sign when g; `SaveBytes p r n`. `RealLoad x p`, `RealSave p x`. `SavePair a b r o`, `LoadPair a b r o`: two words at r and
 -- o bytes. `PushPair a b n`: the stack down n bytes, and two words there; `PopPair a b n` the other way. `SetWhen c d`: d := 1 when condition c
 -- holds, else 0. `JumpTo l`, `JumpWhen c l`; `JumpZero is r l`: when r is 0, or is not. `CallSym s`, `CallReg r`, `JumpName s`, `JumpReg r`,
@@ -68,8 +68,7 @@ type A64Ins = Three A64Op Int Int Int
             | LessProduct Int Int Int Int
             | HalfPut HalfWay Int Int Int
             | MoveWord Int Int
-            | PageName Int CodeName Int
-            | InPageName Int Int CodeName Int
+            | NameInto Int CodeName Int
             | LoadBytes Int A64At Int Bool
             | SaveBytes A64At Int Int
             | RealLoad Int A64At
@@ -291,7 +290,7 @@ fn :: one word Int => Encoded
 fn :: reaching word Int CodeRef RelKind Int => Encoded
       reaching word w aim kind add =  Encoded (little bytes w 4) [EncRef 0 aim kind add]
 
--- A jump on a condition, given its word and that of the opposite. In a function of n items, whose instructions of one word reach no
+-- A jump on a condition, given its word and that of the opposite. In a function of n words at the most, which reach no
 -- farther than 4 * n bytes, it reaches its label itself when that is under a megabyte; else the opposite goes over a jump, which
 -- reaches 128.
 fn :: branch word Int Int Int Int => Encoded
@@ -299,9 +298,32 @@ fn :: branch word Int Int Int Int => Encoded
         | n < 262144 => reaching word w (RefLabel l) (branch away) 0
         | otherwise => Encoded ((little bytes (opposite or (2 shl 5)) 4) :: (little bytes 0x14000000 4)) [EncRef 4 (RefLabel l) (jump away) 0]
 
--- An instruction of a function of n items in bytes.
-fn :: encoded word Int A64Ins => Encoded
-      encoded word n i =  i ->
+-- The address of a name, and some bytes, in register d: its page and its place there, or its four parts of sixteen bits.
+fn :: name reached RefReach Int CodeName Int => Encoded
+      name reached reach d s a =  reach ->
+        | Near =>
+          page = EncRef 0 (RefName s) (page away AimStraight) a
+          place = EncRef 4 (RefName s) (place in page AimStraight 0) a
+          Encoded ((little bytes (0x90000000 or d) 4) :: (little bytes (0x91000000 or d or (d shl 5)) 4)) [page, place]
+        | Far =>
+          words = [0xD2800000, 0xF2A00000, 0xF2C00000, 0xF2E00000] map (w => little bytes (w or d) 4)
+          Encoded (flat words) ([0, 1, 2, 3] map (k => EncRef (4 * k) (RefName s) (short of address (16 * k)) a))
+
+-- A call of a name, or a jump to it: by the word that reaches it, or through x16, a register no argument is passed in and no slot lies in.
+fn :: name taken RefReach CodeName Int Int => Encoded
+      name taken reach s near through =  reach ->
+        | Near => reaching word near (RefName s) (jump away) 0
+        | Far => (name reached Far (x16) s 0) -> (e => e with enc_bytes = (enc_bytes e) :: (little bytes (through or ((x16) shl 5)) 4))
+
+-- The most words one instruction comes to.
+fn :: most words RefReach => Int
+      most words reach =  reach ->
+        | Near => 2
+        | Far => 5
+
+-- An instruction of a function of n words at the most in bytes, by how far a name may be.
+fn :: encoded word RefReach Int A64Ins => Encoded
+      encoded word reach n i =  i ->
         | Three o d a b => one word (regs put (op word o) d a b)
         | ThreeShifted o d a b w s => one word ((regs put (op word o) d a b) or ((shift number w) shl 22) or (s shl 10))
         | WithNumber o d a v => one word ((number word o) or d or (a shl 5) or (added field v))
@@ -314,8 +336,7 @@ fn :: encoded word Int A64Ins => Encoded
         | HalfPut AmongOnes d v s => one word (0x92800000 or d or ((v xor 65535) shl 5) or (s shl 21))
         | HalfPut AmongKept d v s => one word (0xF2800000 or d or (v shl 5) or (s shl 21))
         | MoveWord d a => one word (regs put (op word OpOr) d (zero word) a)
-        | PageName d s a => reaching word (0x90000000 or d) (RefName s) (page away AimStraight) a
-        | InPageName d r s a => reaching word (0x91000000 or d or (r shl 5)) (RefName s) (place in page AimStraight 0) a
+        | NameInto d s a => name reached reach d s a
         | LoadBytes d p w g => one word (access word (load word w g) d p w)
         | SaveBytes p r w => one word (access word (save word w) r p w)
         | RealLoad x p => one word (access word 0xFD400000 x p 8)
@@ -329,9 +350,9 @@ fn :: encoded word Int A64Ins => Encoded
         | JumpWhen c l => branch word n (0x54000000 or c) (0x54000000 or (c xor 1)) l
         | JumpZero True r l => branch word n (0xB4000000 or r) (0xB5000000 or r) l
         | JumpZero False r l => branch word n (0xB5000000 or r) (0xB4000000 or r) l
-        | CallSym s => reaching word 0x94000000 (RefName s) (jump away) 0
+        | CallSym s => name taken reach s 0x94000000 0xD63F0000
         | CallReg r => one word (0xD63F0000 or (r shl 5))
-        | JumpName s => reaching word 0x14000000 (RefName s) (jump away) 0
+        | JumpName s => name taken reach s 0x14000000 0xD61F0000
         | JumpReg r => one word (0xD61F0000 or (r shl 5))
         | Return => one word 0xD65F03C0
         | RealThree r x a b => one word (regs put (real word r) x a b)
@@ -424,7 +445,7 @@ fn :: name into Int LinkName Int => [A64Ins]
       name into r l off =
         s = OfLink l
         a = (link offset l) + off
-        [PageName r s a, InPageName r r s a]
+        [NameInto r s a]
 
 -- An operand into register r.
 fn :: word into Frame Int LOperand => [A64Ins]
@@ -560,6 +581,7 @@ fn :: set code Frame Int LExpr => [A64Ins]
             before, p = address placed fr (LAddr g (code kinds offset w)) 8
             before :: (loaded fr k d p 8 False)
           | FrameBlock _ => (number summed d (x29) (block offset fr) (x17)) :: (home given fr k d)
+          | FrameNotes n => (number summed d (x29) ((block offset fr) + (notes offset fr n)) (x17)) :: (home given fr k d)
           | OnLanes _ _ => []                         -- the same
 
 -- The slot given the n bytes at a place: a Real straight into its register.
@@ -833,8 +855,7 @@ fn :: stack area Int => Int
 fn :: taken back LinkConv Int => Int
       taken back c n =  c ->
         | TailConv => stack area (greater of (n - 8) 0)
-        | CConv => 0
-        | KeepConv => 0
+        | CConv or KeepConv => 0
 
 -- The registers saved beside a call that leaves the others: each register an argument may go in, x0 to x7, where a slot lies in one, and the address
 -- to return to where no frame holds it. Any other call is crossed by no slot in a register it may change.
@@ -845,8 +866,7 @@ fn :: registers lent Frame LinkConv => [Int]
           | False => []
         c ->
           | KeepConv => ((passing regs) filter (r => key map has (fr_held fr) r)) :: link
-          | CConv => []
-          | TailConv => []
+          | CConv or TailConv => []
 
 -- Registers two by two, the last of an odd number with the one that reads as 0.
 fn :: paired [Int] => [(Int, Int)]
@@ -980,10 +1000,11 @@ fn :: start code CodeName => [A64Ins]
       start code s =  [PushPair (x29) (x30) 16, WithNumber OpAdd (x29) (stack top) 0, CallSym s, PopPair (x29) (x30) 16, Return]
 
 -- The encoder of ARM64. The bytes between two functions are 0: four of them are the instruction that is none.
-fn :: a64 encoder => NativeCode A64Ins
-      a64 encoder =
-        text = (t i => instruction text t i)
-        NativeCode OnArm64 (passing regs) (a64 target code) (n i => encoded word n i) text (s => start code s) 0 (n => idle words n)
+fn :: a64 encoder RefReach => NativeCode A64Ins
+      a64 encoder reach =
+        text = (t i => instruction text reach t i)
+        coded = (n i => encoded word reach (n * (most words reach)) i)
+        NativeCode OnArm64 (passing regs) (a64 target code) coded text (s => start code s) 0 (n => idle words n)
 
 -- As many bytes as asked of the instruction that does nothing, four each.
 fn :: idle words Int => [Int]
@@ -1048,8 +1069,11 @@ fn :: real text RealRow => String
         | RealOrder _ => "fcmp"
 
 -- An instruction as the assembler of ARM64 writes it, for `dump --stage 10e`.
-fn :: instruction text Entries A64Ins => String
-      instruction text t i =  i ->
+fn :: instruction text RefReach Entries A64Ins => String
+      instruction text reach t i =  i ->
+        | CallSym s and reach == Far => "movz x16, {symbol text t s}, whole; blr x16"
+        | JumpName s and reach == Far => "movz x16, {symbol text t s}, whole; br x16"
+        | NameInto d s a and reach == Far => "movz {reg text d}, {symbol text t s} + {a}, whole"
         | Three o d a b => "{op text o} {reg text d}, {reg text a}, {reg text b}"
         | ThreeShifted o d a b w n => "{op text o} {reg text d}, {reg text a}, {reg text b}, {shift text w} #{n}"
         | WithNumber o d a v => "{op text o} {summed text o d}, {base text a}, #{v}"
@@ -1060,8 +1084,7 @@ fn :: instruction text Entries A64Ins => String
         | HalfPut AmongZeros d v s => "movz {reg text d}, #{v}, lsl #{16 * s}"
         | HalfPut AmongKept d v s => "movk {reg text d}, #{v}, lsl #{16 * s}"
         | MoveWord d a => "mov {reg text d}, {reg text a}"
-        | PageName d s a => "adrp {reg text d}, {symbol text t s} + {a}"
-        | InPageName d r s a => "add {reg text d}, {reg text r}, :lo12:{symbol text t s} + {a}"
+        | NameInto d s a => "adrp {reg text d}, {symbol text t s} + {a}; add {reg text d}, {reg text d}, :lo12:{symbol text t s} + {a}"
         | LoadBytes d p n sg => "{load text n sg}{number text d}, {place text p}"
         | SaveBytes p r n => "{save text n}{number text r}, {place text p}"
         | RealLoad x p => "ldr d{x}, {place text p}"

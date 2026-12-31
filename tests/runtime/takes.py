@@ -4,7 +4,7 @@
 # it to a function that does; an entry that keeps or gives a value it leaves to who calls gives it a holder of its own
 # first (`rg_clone`). What a function writes into memory of its own frame (`alloca`) ends with it, so it is held by nobody there.
 # An entry shares an operand when a path makes one holder more of it, itself or in a function it hands it to: the value
-# has two holders after the call, and a build that is not told lets the block go at the first. The row may say it of
+# has two holders after the call, and a build that is not told lets the block go at the first. One made for a call of a function value is taken by that call. The row may say it of
 # an operand the entry does not share (a type that may lie in what the row gives), never the other way. Of one it takes, who calls has no holder left to let go.
 # An operand the row says is taken is taken on every way from the first block of the entry to its end: a way that does nothing
 # with it leaves a holder nobody lets go. A value that is no block (`rg_is_heap`), or is one of the pool (the immortal bit of its
@@ -62,10 +62,12 @@ def names(args):
     return [a.strip().split()[-1].lstrip('%') if '%' in a else '' for a in args.split(',')]
 
 
-# What a name may stand for, as marks: ('as', k), parameter k, an address counted from it, or a choice of it; ('in', k), what lies in the memory of
-# parameter k; OWN, memory that is no parameter's: of the frame, or of a block made there; and WORLD, memory of a name of the module (`@`), and what is
+# What a name may stand for, as marks: (k, 0), parameter k, an address counted from it, or a choice of it; (k, 1), what lies in the memory of
+# parameter k; (k, 2), what lies in the memory of that; and so on to (k, DEEP), what lies there or anywhere past it. The first word of the take a range is run by is
+# the range, and the first word of that its function: a clone of the function is none of the range. OWN, memory that is no parameter's: of the frame, or of a block made there; and WORLD, memory of a name of the module (`@`), and what is
 # reached from it: it outlives the call, and no value of the program shows it.
 OWN, WORLD = 'own', 'world'
+DEEP = 4
 MADE = re.compile(r'\s*%([\w.$]+) = (alloca|sub|add|and|or|xor|inttoptr|ptrtoint|getelementptr|phi|select|bitcast|freeze|load|atomicrmw|cmpxchg'
                   r'|extractvalue|insertvalue|zext|trunc)\b(.*)')
 # What lets a block go writes in it the list of the free ones: no value is kept there.
@@ -80,7 +82,7 @@ GIVES_NEW = {'rg_alloc'}
 def contents(marks, held):
     found = set()
     for m in marks or {OWN}:
-        found |= held.get(m, set()) | (set() if m == OWN else {m} if m == WORLD else {('in', m[1])})
+        found |= held.get(m, set()) | (set() if m == OWN else {m} if m == WORLD else {(m[0], min(m[1] + 1, DEEP))})
     return found
 
 
@@ -88,9 +90,13 @@ def contents(marks, held):
 def theirs(marks, given, means, held):
     found = marks & {WORLD}
     for m in marks - {OWN, WORLD}:
-        if m[1] < len(given):
-            here = means.get(given[m[1]], set())
-            found |= here if m[0] == 'as' else contents(here, held)
+        if m[0] < len(given):
+            here = means.get(given[m[0]], set())
+            for _ in range(m[1]):
+                here = contents(here, held) if here else here
+            while m[1] == DEEP and here and not contents(here, held) <= here:
+                here = here | contents(here, held)
+            found |= here
     return found
 
 
@@ -110,7 +116,7 @@ def sources(does, rest):
 # it gives back; `puts`, what it writes in the memory of a parameter. One function is known once those it calls are: all are read until nothing is new.
 class Sight:
     def __init__(self):
-        self.means, self.held = {n: {p: {('as', k)} for k, p in enumerate(ps)} for n, (ps, _) in bodies.items()}, {n: {} for n in bodies}
+        self.means, self.held = {n: {p: {(k, 0)} for k, p in enumerate(ps)} for n, (ps, _) in bodies.items()}, {n: {} for n in bodies}
         self.back, self.puts = {n: set() for n in bodies}, {n: set() for n in bodies}
         size = -1
         while size != self.size():
@@ -195,10 +201,22 @@ def running(name, told):
     return lines
 
 
+# The holders a body makes of a function value for a call of it and nothing else: the call takes each (`rg_apply0`, `rg_apply2`), so once it has ended the value
+# has no holder more than before. One no call takes is a holder more.
+def made_for_a_call(body):
+    text = '\n'.join(body)
+    made = set(re.findall(r'^\s*%([\w.$]+) = call i64 @rg_clone\(', text, re.M))
+    calls = {w: len(re.findall(rf'@rg_apply\d\(i64 %{re.escape(w)}(?![\w.$])', text)) for w in made}
+    return {w for w in made if calls[w] and len(re.findall(rf'%{re.escape(w)}(?![\w.$])', text)) == 1 + calls[w]}
+
+
 # The calls a function makes when it is told those numbers: who is called, the names given, and the numbers told in turn.
 def calls_of(name, told):
-    params, found = bodies[name][0], []
+    params, found, passing = bodies[name][0], [], made_for_a_call(bodies[name][1])
     for line in running(name, told):
+        made = re.match(r'\s*%([\w.$]+) = call i64 @rg_clone\(', line)
+        if made and made.group(1) in passing:
+            continue
         for callee, args in re.findall(r'@([\w.$]+)\(([^()]*)\)', line):
             given, on = names(args), {}
             for k, a in enumerate(args.split(',')):
@@ -233,13 +251,19 @@ def reached(first):
                         if m not in have[name, told]:
                             have[name, told][m] = word
                             grew = True
-    return {name: {m[1]: word for m, word in does.items() if m[0] == 'as'} for (name, told), does in have.items() if told == ()}
+    return {name: {m[0]: word for m, word in does.items() if m not in (OWN, WORLD) and m[1] == 0} for (name, told), does in have.items() if told == ()}
 
 
 # The names of a body that are the code of a function value of the program (`rg_fn_code`).
 def entered(body):
     code = {m.group(1) for line in body for m in [re.match(r'\s*%([\w.$]+) = call i64 @rg_fn_code\(', line)] if m}
     return {m.group(1) for line in body for m in [re.match(r'\s*%([\w.$]+) = inttoptr i64 %([\w.$]+) to ptr', line)] if m and m.group(2) in code}
+
+
+# The names a body gives to the code of a function value: each is taken, the function value too.
+def given_to_code(body):
+    code = entered(body)
+    return {word for line in body for callee, args in re.findall(r'%([\w.$]+)\(([^()]*)\)', line) if callee in code for word in names(args)}
 
 
 # Where each function hands what it was given to one with no body here: by its name, or by a pointer that is no function of the program.
@@ -258,6 +282,9 @@ def unread():
 
 # The operands that one of `first` is done to, by a function or by what it calls, each as it is given.
 def handed(first):
+    for name, (params, body) in bodies.items():
+        for word in given_to_code(body) & set(params):
+            first.setdefault(name, set()).add(params.index(word))
     have = {name: set(first.get(name, ())) for name in {**bodies, **first}}
     grew = True
     while grew:
@@ -276,7 +303,7 @@ def handed(first):
 
 
 # Whether the lines of a block do something with operand p: let it go, keep it, give it on or give it back, or choose it as another name.
-def handled(lines, p):
+def handled(lines, p, code):
     for line in lines:
         if re.match(rf'\s*(?:ret i64 %{re.escape(p)}|unreachable)$', line) or re.search(rf'= (?:phi|select) .*%{re.escape(p)}\b', line):
             return True
@@ -284,6 +311,8 @@ def handled(lines, p):
             given = names(args)
             if callee in endless or any(k < len(given) and given[k] == p for k in taken.get(callee, ())):
                 return True
+        if any(callee in code and p in names(args) for callee, args in re.findall(r'%([\w.$]+)\(([^()]*)\)', line)):
+            return True
     return False
 
 
@@ -300,12 +329,12 @@ def onward(lines, p):
 
 # A way through a body on which nothing is done with operand p, as the labels it passes; none when there is no such way.
 def left_out(body, p):
-    parts = blocks(body)
+    parts, code = blocks(body), entered(body)
     ways, seen = [[next(k for k in parts if parts[k])]], set()
     while ways:
         way = ways.pop()
         here = parts[way[-1]]
-        if way[-1] in seen or handled(here, p):
+        if way[-1] in seen or handled(here, p, code):
             continue
         seen.add(way[-1])
         if any(re.match(r'\s*ret\b', line) for line in here):
@@ -332,7 +361,7 @@ for paths in machines():
     bodies = read_bodies(paths)
     frames = {name: framed(body) for name, (_, body) in bodies.items()}
     sight = Sight()
-    shared = reached({name: {('as', 0): name} for name in COUNTED})
+    shared = reached({name: {(0, 0): name} for name in COUNTED})
     lost = reached(unread())
     # What an entry gives back as it is, with no holder made for it.
     gives = {name: {params.index(m.group(1)) for line in body for m in [re.match(r'\s*ret i64 %([\w.$]+)$', line)] if m and m.group(1) in params} - set(shared[name])
@@ -356,7 +385,7 @@ for paths in machines():
             differs(f'{name}: the runtime shares {sorted(more)}, the row {sorted(may)}')
         for j in sorted(set(lost[name]) - bare - may - says):
             differs(f'{name}: operand {j} goes to {lost[name][j]}, which has no body here: nothing is known of its holders')
-        for j in sorted(takes & {value[1] for at, value in sight.puts[name] if at == WORLD and value[0] == 'as'}):
+        for j in sorted(takes & {value[0] for at, value in sight.puts[name] if at == WORLD and value != WORLD and value[1] == 0}):
             differs(f'{name}: operand {j} is taken and kept where no value of the program shows it: the row is to store it')
         for j in sorted(says & does):
             way = left_out(bodies[name][1], bodies[name][0][j])

@@ -44,10 +44,10 @@ fn :: spot Int Int => Span
       spot i j =  Span (span_file nowhere) i j
 
 fn :: word Int String => SExpr
-      word i w =  SExpr (spot i (i + (str len w))) (SWord w)
+      word i w =  SExpr (spot i (i + (str len w))) (SWord w (word cut w))
 
 fn :: capital Int String => SExpr
-      capital i w =  SExpr (spot i (i + (str len w))) (SName w)
+      capital i w =  SExpr (spot i (i + (str len w))) (SName w (word cut w))
 
 fn :: number Int Int => SExpr
       number i v =  SExpr (spot i (i + 1)) (SLit (LInt v))
@@ -107,14 +107,16 @@ fn :: words of locals => Int
         two = IfHeld HoldsTensor [Local 1] (Sure (Some (Local 2))) (Sure Nothing)
         x4 = check ((word reads (local put ls "z" two) "z") == two and (word reads (local put ls "z" two) "b") == (Sure (Some (Local 2)))) "local put"
         x5 = check ((giving ls "z" (Sure GivesElements)) == (Sure GivesElements) and (giving ls "a" (Sure GivesElements)) == (Sure (GivesName True)) and (giving inner "a" (Sure GivesElements)) == (Sure (GivesName False)) and (giving m "c" (Sure GivesElements)) == (Sure (GivesValue (Local 3)))) "giving"
-        named = held named HoldsTensor (local put ls "t" (IfHeld HoldsTensor [Local 1] (Sure (Some (Local 1))) (Sure Nothing))) "t_ij" [Local 1]
-        x6 = check ((word reads named "t") == (Sure (Some (Local 1))) and (word reads (held named HoldsNothing ls "a_i" [Local 1]) "a") == (word reads ls "a")) "held named"
-        held = reads held (IfHeld HoldsTensor [Local 1] (Sure (Some (Local 2))) (Sure Nothing)) "t_ij" (local put ls "t" (IfHeld HoldsTensor [Local 1] (Sure (Some (Local 1))) (Sure Nothing)))
+        named = held named HoldsTensor (local put ls "t" (IfHeld HoldsTensor [Local 1] (Sure (Some (Local 1))) (Sure Nothing))) (word 0 "t_ij") [Local 1]
+        x6 = check ((word reads named "t") == (Sure (Some (Local 1))) and (word reads (held named HoldsNothing ls (word 0 "a_i") [Local 1]) "a") == (word reads ls "a")) "held named"
+        held = reads held (IfHeld HoldsTensor [Local 1] (Sure (Some (Local 2))) (Sure Nothing)) (word 0 "t_ij") (local put ls "t" (IfHeld HoldsTensor [Local 1] (Sure (Some (Local 1))) (Sure Nothing)))
         x8 = check (((each answer held) map (rl => first of pair rl)) == [Some (Local 2), Nothing] and ((each answer held) map (rl => word reads (second of pair rl) "t")) == [Sure (Some (Local 1)), IfHeld HoldsTensor [Local 1] (Sure (Some (Local 1))) (Sure Nothing)]) "reads held"
-        below = given names below ls "z" 7 (Sure (GivesName False))
-        sure = [Sure (GivesValue (Local 1)), Sure GivesElements] map (k => given names below ls "z" 7 k)
+        below = given names below ls (word 0 "z") "z" 7 (Sure (GivesName False))
+        sure = [Sure (GivesValue (Local 1)), Sure GivesElements] map (k => given names below ls (word 0 "z") "z" 7 k)
         x7 = check (has local below "z" and has local below "a" and sure == [ls, ls]) "given names below: a value that sets a local, or writes elements, binds none"
-        x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8
+        lettered = given names below ls (word 0 "a_i") "a_i" 7 (Sure (GivesName False))
+        x9 = check ((word reads lettered "a") == (IfHeld HoldsTensor [Local 7] (Sure (Some (Local 7))) (Sure (Some (Local 1)))) and (word reads lettered "b") == (word reads ls "b")) "given names below: the word before the letters names the new local where that holds a tensor"
+        x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9
 
 -- ── The parts of a run, by their places ──
 fn :: run parts => Int
@@ -152,19 +154,19 @@ fn :: patterns written => Int
         x6 = check ((holes in [Word "add", Hole, Word "to", Hole]) == 2 and (holes in [Word "now"]) == 0) "holes in"
         refusedhead = clause refused [Word "add", Hole, Word "to", Hole] (SExpr (spot 4 5) (SError (error at ErrSyntax nowhere "" "no")))
         x7 = check ((maybe list refusedhead map (a => (narm_ways a) map (w => list len w))) == [[2]] and (clause refused [Hole] (word 0 "x")) == Nothing) "clause refused"
-        gone = piped to [Run [word 0 (placeholder word), number 2 1]] (some locals)
-        twice = piped to [Run [word 0 (placeholder word), word 2 (placeholder word)]] (some locals)
-        x8 = check (gone == (PipedInto [Run [word 0 (placeholder word), number 2 1]]) and twice == PipedOften) "piped to"
+        gone = piped to [Run [word 0 (placeholder word), number 2 1]]
+        twice = piped to [Run [word 0 (placeholder word), word 2 (placeholder word)]]
+        x8 = check (gone == PipedInto and twice == PipedOften and (piped to [Run [word 0 "a", number 2 1]]) == PipedBefore) "piped to"
         x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8
 
 -- ── The letters of a subscript ──
 fn :: subscript letters => Int
       subscript letters =
-        x1 = check ((word letters "b_ji") == (Some ("b", [106, 105])) and (word letters "b") == Nothing) "word letters"
+        x1 = check ((word letters (word 0 "b_ji")) == (Some ("b", [106, 105])) and (word letters (word 0 "b")) == Nothing and (word letters (word 0 "g.b_ji")) == Nothing) "word letters"
         whole = AxisKept GoesAlong Nothing
         x2 = check ((value (given axis (spot 4 7) whole)) == (AxisKept (ArgumentAt (spot 4 7)) Nothing) and (value (given axis (spot 4 7) (AxisAt (value of 1)))) == (AxisAt (value of 1)) and (places said (given axis (spot 4 7) (AxisAt (value of 1)))) == [4]) "given axis"
         x3 = check ((value (bound letter (word 0 "i"))) == (Some 105) and (value (bound letter (word 4 "ij"))) == Nothing and (places said (bound letter (word 4 "ij"))) == [4]) "bound letter"
-        x4 = check ((value (letter axis "k" nowhere)) == (AxisKept (RunsAs 107) Nothing) and (places said (letter axis "kk" (spot 4 5))) == [4]) "letter axis"
+        x4 = check ((word at start (spot 4 9) "M" OneWord) == (SExpr (spot 4 5) (SName "M" OneWord)) and (word at start (spot 4 9) "g.b" (dotted cut "g.b")) == (SExpr (spot 4 7) (SWord "g.b" (WithDots ["g", "b"])))) "word at start"
         shape = NPat (spot 1 2) (PTensor (Sym 9) TError [])
         b = binding at (some locals) ForPattern (_ _ => [])
         x5 = check ((bound_pat (value (named tensor shape (Bound (binds 6) b)))) == (NPat (spot 1 2) (PAs (Local 6) shape)) and (bound_pat (value (named tensor shape (Bound (NPat nowhere PWild) b)))) == shape and (places said (named tensor shape (Bound (NPat (spot 4 5) PEmpty) b))) == [4]) "named tensor"
@@ -174,23 +176,24 @@ fn :: subscript letters => Int
 fn :: par lines read => Int
       par lines read =
         elem = (i n => SExpr (spot i (i + 6)) (SIndex (word i "out") [number (i + 4) n]))
-        toname = ParLine (number 1 1) (ParNamed (word 5 "x"))
-        toplace = ParLine (number 2 2) (ParPlace (elem 10 0))
-        tonone = ParLine (number 3 3) ParNone
+        toname = ParLine (spot 0 2) (number 1 1) (ParNamed (word 5 "x"))
+        toplace = ParLine (spot 7 9) (number 2 2) (ParPlace (elem 10 0))
+        tonone = ParLine (spot 8 10) (number 3 3) ParNone
         x1 = check (gives tuple [tonone, tonone] and not (gives tuple [tonone, toname]) and not (gives tuple [tonone, toplace])) "gives tuple"
         x2 = check (is placed toplace and not (is placed toname) and not (is placed tonone)) "is placed"
         x3 = check ((value (line name toname)) == (word 5 "x") and (value (line name toplace)) == (elem 10 0) and (places said (line name tonone)) == [3]) "line name"
-        x4 = check ((np_is (line pat toplace)) == (PBind (Local (place key (spot 2 3)))) and (np_at (line pat toplace)) == (spot 2 3)) "line pat"
-        x5 = check ((nx_is (line var toplace)) == (NVar (Local (place key (spot 2 3))))) "line var"
+        x4 = check ((np_is (line pat toplace)) == (PBind (Local (place key (spot 7 9)))) and (np_at (line pat toplace)) == (spot 2 3)) "line pat"
+        x5 = check ((nx_is (line var toplace)) == (NVar (Local (place key (spot 7 9))))) "line var"
         x6 = check ((line target toplace) == (elem 10 0) and (line target tonone) == (number 3 3)) "line target"
         x7 = check ((named lines [toname, toplace, tonone]) == [toname, tonone]) "named lines"
         x8 = check ((span_from (diag_span (no value line (spot 4 5)))) == 4) "no value line"
         x9 = check ((par binds [binds 1, binds 2] [value of 3, value of 4] []) == [NBind (binds 1) (value of 3), NBind (binds 2) (value of 4)]) "par binds"
         x10 = check (((woven [toname, toplace, toname] [binds 1, binds 2]) map (p => np_is p)) == [PBind (Local 1), PBind (Local (place key (spot 10 16))), PBind (Local 2)]) "woven"
-        again = ParLine (number 4 4) (ParPlace (elem 20 0))
-        x11 = check (silent of (par places said [toplace, toname, ParLine (number 4 4) (ParPlace (elem 20 1))]) and (places said (par places said [toplace, again])) == [20]) "par places said"
-        pars = SExpr (spot 6 9) (SPar [word 6 "p", word 8 "q"])
-        x12 = check ((par lines in [pars] nowhere) == (Some ([word 6 "p", word 8 "q"], [])) and (par lines in [word 0 "f"] nowhere) == Nothing and (maybe list (par lines in [word 0 "f", pars] nowhere) map (fs => list len (second of pair fs))) == [1]) "par lines in"
+        again = ParLine nowhere (number 4 4) (ParPlace (elem 20 0))
+        x11 = check (silent of (par places said [toplace, toname, ParLine nowhere (number 4 4) (ParPlace (elem 20 1))]) and (places said (par places said [toplace, again])) == [20]) "par places said"
+        two = [SParLine (spot 3 5) (word 6 "p"), SParLine (spot 7 8) (word 8 "q")]
+        pars = SExpr (spot 6 9) (SPar two)
+        x12 = check ((par lines in [pars] nowhere) == (Some (two, [])) and (par lines in [word 0 "f"] nowhere) == Nothing and (maybe list (par lines in [word 0 "f", pars] nowhere) map (fs => list len (second of pair fs))) == [1]) "par lines in"
         x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 + x11 + x12
 
 -- ── Options, lambdas and texts ──

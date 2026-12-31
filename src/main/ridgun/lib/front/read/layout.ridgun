@@ -110,8 +110,7 @@ fn :: line rest [Token] [Token] => [Token] [Token]
       line rest [] acc =  (list reverse acc, [])
       line rest (t:ts) acc =  (line part of (tok_kind t)) ->
         | Break => (list reverse acc, [t] :: ts)
-        | Comment => line rest ts ([t] :: acc)
-        | Code => line rest ts ([t] :: acc)
+        | Comment or Code => line rest ts ([t] :: acc)
 
 fn :: no levels String [String] => Levels
       no levels src marks =  Levels [] [] [] NoLineYet 0 (mark roles marks 0 MapEmpty) src
@@ -133,8 +132,7 @@ fn :: place line Levels Line => Levels
       place line st line =  (lv_end st) ->
         | NoLineYet => first line st line
         | EndsAsking asker => asked st line asker
-        | EndsWaiting _ => by column st line
-        | EndsPlain _ => by column st line
+        | EndsWaiting _ or EndsPlain _ => by column st line
 
 -- The first line opens the level of the items, at column 0 (FR-COMP-048 point 1).
 fn :: first line Levels Line => Levels
@@ -233,18 +231,14 @@ fn :: group on top [Level] => Bool
 fn :: ended plain Levels => Bool
       ended plain st =  (lv_end st) ->
         | EndsPlain _ => True
-        | NoLineYet => False
-        | EndsAsking _ => False
-        | EndsWaiting _ => False
+        | NoLineYet or EndsAsking _ or EndsWaiting _ => False
 
 -- A line goes on with the one before when that one ends with an operator, or when it starts with
 -- `->` (FR-COMP-041 point 10).
 fn :: goes on Levels Token => Bool
       goes on st lead =  (lv_end st) ->
         | EndsWaiting _ => True
-        | NoLineYet => is pipes st lead
-        | EndsAsking _ => is pipes st lead
-        | EndsPlain _ => is pipes st lead
+        | NoLineYet or EndsAsking _ or EndsPlain _ => is pipes st lead
 
 -- A line of a mark whose options may follow statements (`|`, guards: FR-COMP-041 point 8), further
 -- right than a line of a block that ended plain, starts a list inside that block after its
@@ -266,11 +260,7 @@ fn :: follows statements (Maybe Role) => Bool
 fn :: top is block Levels => Bool
       top is block st =  (lv_stack st) ->
         | ((LBlock _):_) => True
-        | ((LClauses _):_) => False
-        | ((LItem _):_) => False
-        | ((LOptions _ _ _):_) => False
-        | ((LGroup _):_) => False
-        | [] => False
+        | ((LClauses _):_) or ((LItem _):_) or ((LOptions _ _ _):_) or ((LGroup _):_) or [] => False
 
 -- A line that starts with `|` or `||` and is no next option starts a list at its column.
 fn :: options at line Levels Line => Levels
@@ -284,9 +274,7 @@ fn :: lay token Levels Token => Levels
       lay token st t =  (nest of (tok_kind t)) ->
         | OpensGroup => push (write st t) (LGroup (tok_kind t))
         | ClosesGroup => write (close group st t) t
-        | OpensPart => write st t
-        | NextPart => write st t
-        | ClosesPart => write st t
+        | OpensPart or NextPart or ClosesPart => write st t
         | Flat => flat token laid st t
 
 fn :: flat token laid Levels Token => Levels
@@ -300,10 +288,7 @@ fn :: mark laid Levels Token Int => Levels
         | Some (Removed spelled) =>
           gone = "`" + spelled + "` is not part of the language: "
           fault (write st (Token TBad (tok_span t))) t (gone + "delete it (the column of the line after a list of options ends it)")
-        | Some AsksBody => write st t
-        | Some Pipes => write st t
-        | Some Alone => write st t
-        | Some Waits => write st t
+        | Some AsksBody or Some Pipes or Some Alone or Some Waits => write st t
         | Nothing =>
           lost = "the mark of row " + (int to str k) + " is not in the table of marks the lexer was given"
           (say st (ice "layout" (tok_span t) lost)) -> write _ t
@@ -356,10 +341,7 @@ fn :: group of kind Level TokKind => Bool
 -- A group is ended by its closer; every other level by a `TClose` the layout makes.
 fn :: is group Level => Bool
       is group lvl =  lvl ->
-        | LItem _ => False
-        | LClauses _ => False
-        | LBlock _ => False
-        | LOptions _ _ _ => False
+        | LItem _ or LClauses _ or LBlock _ or LOptions _ _ _ => False
         | LGroup _ => True
 
 -- How a line ends: with a mark that asks for a body, with an operator, or with neither. A comment
@@ -371,19 +353,15 @@ fn :: how it ends Levels Line => LineEnd
 
 fn :: line end of Role Int => LineEnd
       line end of r col =  r ->
-        | AsksBody => EndsAsking col
-        | Pipes => EndsAsking col
-        | StartsOption _ _ => EndsPlain col
-        | Removed _ => EndsPlain col
-        | Alone => EndsPlain col
+        | AsksBody or Pipes => EndsAsking col
+        | StartsOption _ _ or Removed _ or Alone => EndsPlain col
         | Waits => EndsWaiting col
 
 fn :: last code token Token [Token] => Token
       last code token t [] =  t
       last code token t (u:us) =  (line part of (tok_kind u)) ->
         | Comment => last code token t us
-        | Break => last code token u us
-        | Code => last code token u us
+        | Break or Code => last code token u us
 
 -- Every level still open closed at the end of the file, then the breaks and comments after the
 -- last line; the tokens and the diagnostics in their order.
@@ -462,12 +440,7 @@ fn :: starts option Levels Token Int => Bool
 fn :: option of (Maybe Role) => Maybe Int
       option of role =  role ->
         | Some (StartsOption m _) => Some m
-        | Some AsksBody => Nothing
-        | Some Pipes => Nothing
-        | Some (Removed _) => Nothing
-        | Some Alone => Nothing
-        | Some Waits => Nothing
-        | Nothing => Nothing
+        | Some AsksBody or Some Pipes or Some (Removed _) or Some Alone or Some Waits or Nothing => Nothing
 
 fn :: is pipes Levels Token => Bool
       is pipes st t =  (mark role st t) == (Some Pipes)
@@ -483,11 +456,7 @@ fn :: starts any option Levels Token => Bool
 fn :: top is item Levels => Bool
       top is item st =  (lv_stack st) ->
         | ((LItem _):_) => True
-        | ((LClauses _):_) => False
-        | ((LBlock _):_) => False
-        | ((LOptions _ _ _):_) => False
-        | ((LGroup _):_) => False
-        | [] => False
+        | ((LClauses _):_) or ((LBlock _):_) or ((LOptions _ _ _):_) or ((LGroup _):_) or [] => False
 
 -- The `TClose`s a line makes stand at the first break before it, or at its first token.
 fn :: close place Line => Token

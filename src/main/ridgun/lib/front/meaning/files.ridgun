@@ -772,7 +772,8 @@ fn :: module lines [SItem] [String] => [String]
 -- its own module, keyed with its number from the second on (ADR-0030 point 1; ASSUMPTIONS A45).
 -- A module line of the file of the runtime library names a module of the library, `ModLibrary`: it is another module
 -- than one a program gives the same words, so no line of a program enters it.
-type RModLine = ModRoot | ModNamed String | ModLibrary String | ModStem String Int | ModNotWords
+-- The prelude is the module of the file of the runtime library before its first line, `ModPrelude`, which no line names.
+type RModLine = ModRoot | ModPrelude | ModNamed String | ModLibrary String | ModStem String Int | ModNotWords
 
 -- What the words of a module line name, joined by `/` (ADR-0036 point 3): `main` and `root` the
 -- root, no words none.
@@ -786,10 +787,7 @@ fn :: module line of String => RModLine
 fn :: module named (KeyMap String ()) String => KeyMap String ()
       module named acc m =  (module line of m) ->
         | ModNamed n => name set add acc n
-        | ModLibrary _ => acc
-        | ModStem _ _ => acc
-        | ModRoot => acc
-        | ModNotWords => acc
+        | ModPrelude or ModLibrary _ or ModStem _ _ or ModRoot or ModNotWords => acc
 
 -- A file of the project with the imports the project did not have answered: one that names a module
 -- the project declares stays a name of a module; the packages answer the others.
@@ -928,6 +926,7 @@ fn :: not whole String Imported Held => Diag
 
 fn :: module key RModLine => String
       module key ModRoot =  "m"
+      module key ModPrelude =  "p"
       module key (ModNamed n) =  "m " + n
       module key (ModLibrary n) =  "l " + n
       module key (ModStem n 1) =  "m " + n

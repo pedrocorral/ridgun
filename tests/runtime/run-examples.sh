@@ -53,5 +53,6 @@ while read -r n at; do
   else bad "the program at $at does not pass check"; sed 's/^/      /' "$tmp/log"; fi
 done < "$tmp/list"
 [ "$pages" -gt 0 ] || bad "no program of a page was tried"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 [ "$fails" -eq 0 ] || { echo "examples: $fails failures"; exit 1; }
 echo "examples: $ran runs print what they must, $pages programs of pages pass check"

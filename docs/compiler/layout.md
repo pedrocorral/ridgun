@@ -28,65 +28,65 @@ Three questions the design does not answer were settled by the least work to und
 | `lines of` | layout.ridgun | 94 | The lines of code of the tokens, each with its column. |  |
 | `lines from` | layout.ridgun | 99 | The lines from a token on: a break starts a new line, a comment is held with the breaks, any other token starts a line of code with the rest of its line (`line rest`). | A line that holds only a comment places nothing. |
 | `line rest` | layout.ridgun | 109 | The tokens up to the end of a line, and the tokens from its break on. |  |
-| `no levels` | layout.ridgun | 116 | The state before the first line. |  |
-| `mark roles` | layout.ridgun | 121 | The role of each row of the table of marks given (`role of spelling`). | Once per file: a map from row to role. |
-| `body words` | layout.ridgun | 127 | The words that ask for a body at the end of a line: `do`. | Data (ASSUMPTIONS A12). |
-| `place line` | layout.ridgun | 132 | The place of a line: the first line (`first line`), a line after one that asks for a body (`asked`), any other by its column (`by column`). |  |
-| `first line` | layout.ridgun | 140 | The first line opens the level of the items at column 0; at any other column, a diagnostic. | FR-COMP-048 point 1. |
-| `asked` | layout.ridgun | 150 | The line after one that asks for a body opens a block at its own column when it stands further right than that line; else a diagnostic, and it is placed by its column. | FR-COMP-041 point 7; the same inside a group (FR-COMP-048 point 6): the body of `(x =>` on the lines after it is a block, which the closer of the group ends. |
-| `by column` | layout.ridgun | 161 | A line placed by its column: the levels it ends (`close left`), its breaks, then its place against the level in hand (`meet`). |  |
-| `close left` | layout.ridgun | 168 | A `TClose` for each level the line ends (`ends at`), at the first break before it. | FINDINGS B27: the breaks go after the closes. |
-| `ends at` | layout.ridgun | 176 | True when the line ends a level: left of an item or a block; for a list whose mark starts its line, left of it, or at its column without its mark; for a list that starts inside a line, not further right than that line. A group only by its closer. |  |
-| `meet` | layout.ridgun | 186 | The place of a line against the level in hand: in a group, only a list of options; at a list, `meet options`; at an item or a block, `at or right of`. In a group, before a line after a plain line of the group that does not go on (rule 3), a `TCut`, which the grammar says (FR-COMP-041 point 10); a line that closes a block of the group is placed as before (`group on top`, 1.1.68.129). |  |
-| `group on top` | layout.ridgun | 227 | The group was the level in hand before the line: the line closed no level opened inside it. A line that closes a block of the group ends where the group can end, and its closer comes there (the old reader reads `xs map (x =>` and a block ended by `)` on its own line; `(n` and `)` on the next line it refuses). | 1.1.68.129 |
-| `meet options` | layout.ridgun | 200 | At the column of a list, its next option; further right and starting with the mark of a list opened inside a line, its next option too; else `right of`. |  |
-| `at or right of` | layout.ridgun | 206 | At the column of the level in hand, its next element (and a list of options if it starts one); further right, `right of`. |  |
-| `right of` | layout.ridgun | 212 | A line further right than the level in hand: after levels it closed, a diagnostic that names the columns it could stand at; a line that goes on (`goes on`); a list of options; under an item, the level of its clauses; else a diagnostic. | FR-COMP-048 points 4 and 5. The level of the clauses: ASSUMPTIONS A11.; 1.1.68.148 |
-| `options after line` | layout.ridgun | 254 | A `\|` line further right than a line of a block that ended plain starts a list inside that block, its next element (FR-COMP-041 point 8); anywhere else the list starts inside the line. | 1.1.68.148; 1.1.68.150: only a mark whose options may follow statements (`follows statements`), and the list is one whose mark starts its lines |
-| `follows statements` | 262 | Whether the options of a mark may follow the statements of a block: `\|` (guards, FR-COMP-041 point 8), not `\|\|` (its lines bind for the line above), as the table of marks says. | 1.1.68.150 |
-| `top is block` | layout.ridgun | 266 | Whether the level in hand is the lines of a block. | 1.1.68.148 |
-| `ended plain` | layout.ridgun | 233 | The line before ends with neither an operator nor a mark that asks for a body; a line that asked for a body and has none was said where it was asked (`asked`). | 1.1.68.129 |
-| `goes on` | layout.ridgun | 242 | A line goes on with the one before when that one ends with an operator, or when it starts with `->`. | FR-COMP-041 point 10. |
-| `options at line` | layout.ridgun | 276 | A line that starts with `|` or `||` opens a list of options at its column. |  |
-| `lay token` | layout.ridgun | 283 | One token: `(`, `[` and the code of a text open a group; their closers close it (`close group`); a mark by its role (`mark laid`); any other written as it is. |  |
-| `mark laid` | layout.ridgun | 297 | A mark by its role: an option mark (`option mark`); a removed mark becomes `TBad` with its diagnostic; any other written. A row with no role is an internal error. | FR-COMP-041 point 9. |
-| `option mark` | layout.ridgun | 313 | A `|` or `||` right after a mark that asks for a body, `(` or `[` opens a list of options at the column of its line (`inline options`); any other is written. | FR-COMP-041 points 1 and 5. |
-| `inline options` | layout.ridgun | 318 | Opens a list of options that starts inside a line, at the column of the line. |  |
-| `after an opener` | layout.ridgun | 321 | True when the last token written opens: `opener`. |  |
-| `opener` | layout.ridgun | 327 | `(`, `[`, or a mark that asks for a body. |  |
-| `close group` | layout.ridgun | 335 | A closer ends every level opened inside the nearest group of its kind, the groups left open there too, and that group (FR-COMP-041 points 6 and 10); a closer with no group of its kind open is written as it is, and the parser says it (1.1.68.129: up to then the nearest group of any kind). | 1.1.68.129 |
-| `pop to group` | layout.ridgun | 340 | A `TClose` for each level above the group, then the group. A group of another kind inside it closes with it, with no `TClose` (1.1.68.129). |  |
-| `has group` | layout.ridgun | 347 | A group of the kind of the closer is open. | 1.1.68.129 |
-| `group of kind` | layout.ridgun | 352 | A group the closer `k` ends (`closes kind` of front/read/token). | 1.1.68.129 |
-| `how it ends` | layout.ridgun | 367 | How a line ends, by the role of its last token of code: asks for a body, waits for an operand, or neither. |  |
-| `last code token` | layout.ridgun | 381 | The last token of a line that is no comment. |  |
-| `close all` | layout.ridgun | 390 | Every level still open closed at the end of the file (`close every`), then the breaks and comments after the last line; the tokens and diagnostics in their order (`laid out`). |  |
-| `close every` | layout.ridgun | 395 | A `TClose` for each level still open; a group is closed with no token (the lexer said it is not closed). |  |
-| `laid out` | layout.ridgun | 401 | The tokens and the diagnostics in their order. |  |
-| `write` | layout.ridgun | 410 | A token written. | Each change of the state takes it apart once and makes it once. |
-| `write all` | layout.ridgun | 413 | Each token written in its order. |  |
-| `push` | layout.ridgun | 417 | A level opened, with no token. |  |
-| `set stack` | layout.ridgun | 420 | The levels replaced. |  |
-| `set column` | layout.ridgun | 423 | The column of the line in hand. |  |
-| `set end` | layout.ridgun | 426 | How the line in hand ends. |  |
-| `say` | layout.ridgun | 429 | A diagnostic added. |  |
-| `made` | layout.ridgun | 433 | A made token of a kind, of no bytes, where a token starts. |  |
-| `open level` | layout.ridgun | 436 | A level opened, and its `TOpen`. |  |
-| `next of` | layout.ridgun | 439 | A `TNext` at the first token of a line. |  |
-| `fault` | layout.ridgun | 442 | A syntax diagnostic at a token. |  |
-| `flat token laid` | layout.ridgun | 292 | A token that neither opens nor closes: a mark by its role (`mark laid`), any other written as it is. |  |
-| `is group` | layout.ridgun | 357 | True for a group, which its closer ends; every other level is ended by a `TClose` the layout makes. | Names each level (03 §9). |
-| `line end of` | layout.ridgun | 372 | How a line ends, by the role of its last code token: asking for a body, waiting for an operand, or plain. | Names each role (03 §9). |
-| `option of` | layout.ridgun | 462 | The mark of the list of options a role starts (1 for `|`, 2 for `||`); none for any other. | Names each role (03 §9); `starts option`, `starts any option` and `options at line` read it. |
-| `mark role` | layout.ridgun | 446 | The role of a token: of a mark, by its row; of a word, by `body words`; none for any other. |  |
-| `word role` | layout.ridgun | 452 | The role of a word in a list of rows. |  |
-| `starts option` | layout.ridgun | 458 | True when the token starts an option of the mark given. |  |
-| `is pipes` | layout.ridgun | 472 | True when the token is `->`. |  |
-| `asks body` | layout.ridgun | 475 | True when the token asks for a body (`=`, `=>`, `do`, `->`). |  |
-| `starts any option` | layout.ridgun | 480 | True when the token starts an option of either mark. |  |
-| `top is item` | layout.ridgun | 483 | True when the level in hand is the items. |  |
-| `close place` | layout.ridgun | 493 | Where the `TClose`s of a line stand: at the first break before it, or at its first token. |  |
-| `at start` | layout.ridgun | 498 | A span of no bytes where a token starts. |  |
-| `end span` | layout.ridgun | 502 | The end of the file: where the breaks after the last line start, or after the last token written. |  |
-| `columns text` | layout.ridgun | 507 | The columns of the levels a line could stand at, the innermost first. | For the diagnostic of `right of`. |
-| `level columns` | layout.ridgun | 511 | The column of a level, none for a group. |  |
+| `no levels` | layout.ridgun | 115 | The state before the first line. |  |
+| `mark roles` | layout.ridgun | 120 | The role of each row of the table of marks given (`role of spelling`). | Once per file: a map from row to role. |
+| `body words` | layout.ridgun | 126 | The words that ask for a body at the end of a line: `do`. | Data (ASSUMPTIONS A12). |
+| `place line` | layout.ridgun | 131 | The place of a line: the first line (`first line`), a line after one that asks for a body (`asked`), any other by its column (`by column`). |  |
+| `first line` | layout.ridgun | 138 | The first line opens the level of the items at column 0; at any other column, a diagnostic. | FR-COMP-048 point 1. |
+| `asked` | layout.ridgun | 148 | The line after one that asks for a body opens a block at its own column when it stands further right than that line; else a diagnostic, and it is placed by its column. | FR-COMP-041 point 7; the same inside a group (FR-COMP-048 point 6): the body of `(x =>` on the lines after it is a block, which the closer of the group ends. |
+| `by column` | layout.ridgun | 159 | A line placed by its column: the levels it ends (`close left`), its breaks, then its place against the level in hand (`meet`). |  |
+| `close left` | layout.ridgun | 166 | A `TClose` for each level the line ends (`ends at`), at the first break before it. | FINDINGS B27: the breaks go after the closes. |
+| `ends at` | layout.ridgun | 174 | True when the line ends a level: left of an item or a block; for a list whose mark starts its line, left of it, or at its column without its mark; for a list that starts inside a line, not further right than that line. A group only by its closer. |  |
+| `meet` | layout.ridgun | 184 | The place of a line against the level in hand: in a group, only a list of options; at a list, `meet options`; at an item or a block, `at or right of`. In a group, before a line after a plain line of the group that does not go on (rule 3), a `TCut`, which the grammar says (FR-COMP-041 point 10); a line that closes a block of the group is placed as before (`group on top`, 1.1.68.129). |  |
+| `group on top` | layout.ridgun | 225 | The group was the level in hand before the line: the line closed no level opened inside it. A line that closes a block of the group ends where the group can end, and its closer comes there (the old reader reads `xs map (x =>` and a block ended by `)` on its own line; `(n` and `)` on the next line it refuses). | 1.1.68.129 |
+| `meet options` | layout.ridgun | 198 | At the column of a list, its next option; further right and starting with the mark of a list opened inside a line, its next option too; else `right of`. |  |
+| `at or right of` | layout.ridgun | 204 | At the column of the level in hand, its next element (and a list of options if it starts one); further right, `right of`. |  |
+| `right of` | layout.ridgun | 210 | A line further right than the level in hand: after levels it closed, a diagnostic that names the columns it could stand at; a line that goes on (`goes on`); a list of options; under an item, the level of its clauses; else a diagnostic. | FR-COMP-048 points 4 and 5. The level of the clauses: ASSUMPTIONS A11.; 1.1.68.148 |
+| `options after line` | layout.ridgun | 248 | A `\|` line further right than a line of a block that ended plain starts a list inside that block, its next element (FR-COMP-041 point 8); anywhere else the list starts inside the line. | 1.1.68.148; 1.1.68.150: only a mark whose options may follow statements (`follows statements`), and the list is one whose mark starts its lines |
+| `follows statements` | 256 | Whether the options of a mark may follow the statements of a block: `\|` (guards, FR-COMP-041 point 8), not `\|\|` (its lines bind for the line above), as the table of marks says. | 1.1.68.150 |
+| `top is block` | layout.ridgun | 260 | Whether the level in hand is the lines of a block. | 1.1.68.148 |
+| `ended plain` | layout.ridgun | 231 | The line before ends with neither an operator nor a mark that asks for a body; a line that asked for a body and has none was said where it was asked (`asked`). | 1.1.68.129 |
+| `goes on` | layout.ridgun | 238 | A line goes on with the one before when that one ends with an operator, or when it starts with `->`. | FR-COMP-041 point 10. |
+| `options at line` | layout.ridgun | 266 | A line that starts with `|` or `||` opens a list of options at its column. |  |
+| `lay token` | layout.ridgun | 273 | One token: `(`, `[` and the code of a text open a group; their closers close it (`close group`); a mark by its role (`mark laid`); any other written as it is. |  |
+| `mark laid` | layout.ridgun | 285 | A mark by its role: an option mark (`option mark`); a removed mark becomes `TBad` with its diagnostic; any other written. A row with no role is an internal error. | FR-COMP-041 point 9. |
+| `option mark` | layout.ridgun | 298 | A `|` or `||` right after a mark that asks for a body, `(` or `[` opens a list of options at the column of its line (`inline options`); any other is written. | FR-COMP-041 points 1 and 5. |
+| `inline options` | layout.ridgun | 303 | Opens a list of options that starts inside a line, at the column of the line. |  |
+| `after an opener` | layout.ridgun | 306 | True when the last token written opens: `opener`. |  |
+| `opener` | layout.ridgun | 312 | `(`, `[`, or a mark that asks for a body. |  |
+| `close group` | layout.ridgun | 320 | A closer ends every level opened inside the nearest group of its kind, the groups left open there too, and that group (FR-COMP-041 points 6 and 10); a closer with no group of its kind open is written as it is, and the parser says it (1.1.68.129: up to then the nearest group of any kind). | 1.1.68.129 |
+| `pop to group` | layout.ridgun | 325 | A `TClose` for each level above the group, then the group. A group of another kind inside it closes with it, with no `TClose` (1.1.68.129). |  |
+| `has group` | layout.ridgun | 332 | A group of the kind of the closer is open. | 1.1.68.129 |
+| `group of kind` | layout.ridgun | 337 | A group the closer `k` ends (`closes kind` of front/read/token). | 1.1.68.129 |
+| `how it ends` | layout.ridgun | 349 | How a line ends, by the role of its last token of code: asks for a body, waits for an operand, or neither. |  |
+| `last code token` | layout.ridgun | 360 | The last token of a line that is no comment. |  |
+| `close all` | layout.ridgun | 368 | Every level still open closed at the end of the file (`close every`), then the breaks and comments after the last line; the tokens and diagnostics in their order (`laid out`). |  |
+| `close every` | layout.ridgun | 373 | A `TClose` for each level still open; a group is closed with no token (the lexer said it is not closed). |  |
+| `laid out` | layout.ridgun | 379 | The tokens and the diagnostics in their order. |  |
+| `write` | layout.ridgun | 388 | A token written. | Each change of the state takes it apart once and makes it once. |
+| `write all` | layout.ridgun | 391 | Each token written in its order. |  |
+| `push` | layout.ridgun | 395 | A level opened, with no token. |  |
+| `set stack` | layout.ridgun | 398 | The levels replaced. |  |
+| `set column` | layout.ridgun | 401 | The column of the line in hand. |  |
+| `set end` | layout.ridgun | 404 | How the line in hand ends. |  |
+| `say` | layout.ridgun | 407 | A diagnostic added. |  |
+| `made` | layout.ridgun | 411 | A made token of a kind, of no bytes, where a token starts. |  |
+| `open level` | layout.ridgun | 414 | A level opened, and its `TOpen`. |  |
+| `next of` | layout.ridgun | 417 | A `TNext` at the first token of a line. |  |
+| `fault` | layout.ridgun | 420 | A syntax diagnostic at a token. |  |
+| `flat token laid` | layout.ridgun | 280 | A token that neither opens nor closes: a mark by its role (`mark laid`), any other written as it is. |  |
+| `is group` | layout.ridgun | 342 | True for a group, which its closer ends; every other level is ended by a `TClose` the layout makes. | Names each level (03 §9). |
+| `line end of` | layout.ridgun | 354 | How a line ends, by the role of its last code token: asking for a body, waiting for an operand, or plain. | Names each role (03 §9). |
+| `option of` | layout.ridgun | 440 | The mark of the list of options a role starts (1 for `|`, 2 for `||`); none for any other. | Names each role (03 §9); `starts option`, `starts any option` and `options at line` read it. |
+| `mark role` | layout.ridgun | 424 | The role of a token: of a mark, by its row; of a word, by `body words`; none for any other. |  |
+| `word role` | layout.ridgun | 430 | The role of a word in a list of rows. |  |
+| `starts option` | layout.ridgun | 436 | True when the token starts an option of the mark given. |  |
+| `is pipes` | layout.ridgun | 445 | True when the token is `->`. |  |
+| `asks body` | layout.ridgun | 448 | True when the token asks for a body (`=`, `=>`, `do`, `->`). |  |
+| `starts any option` | layout.ridgun | 453 | True when the token starts an option of either mark. |  |
+| `top is item` | layout.ridgun | 456 | True when the level in hand is the items. |  |
+| `close place` | layout.ridgun | 462 | Where the `TClose`s of a line stand: at the first break before it, or at its first token. |  |
+| `at start` | layout.ridgun | 467 | A span of no bytes where a token starts. |  |
+| `end span` | layout.ridgun | 471 | The end of the file: where the breaks after the last line start, or after the last token written. |  |
+| `columns text` | layout.ridgun | 476 | The columns of the levels a line could stand at, the innermost first. | For the diagnostic of `right of`. |
+| `level columns` | layout.ridgun | 480 | The column of a level, none for a group. |  |

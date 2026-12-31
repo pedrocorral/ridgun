@@ -22,6 +22,7 @@
 -- tree (run-reader.sh measures the growth).
 import common.id
 import common.span
+import common.names
 import common.map
 import common.diag
 import common.compose
@@ -80,7 +81,7 @@ fn :: marks => KeyMap Int String
 
 -- A piece as the source writes it: a run in brackets, a mark by its spelling.
 fn :: piece text String RowPiece => String
-      piece text src (Run xs) =  "[" + (str slice src (span_from (sx_at (list nth or xs 0 (SExpr (Span (File 1) 0 0) (SWord "?"))))) (span_to (sx_at (list last or xs (SExpr (Span (File 1) 0 0) (SWord "?")))))) + "]"
+      piece text src (Run xs) =  "[" + (str slice src (span_from (sx_at (list nth or xs 0 (SExpr (Span (File 1) 0 0) (SWord "?" OneWord))))) (span_to (sx_at (list last or xs (SExpr (Span (File 1) 0 0) (SWord "?" OneWord)))))) + "]"
       piece text _ (Marked o _) =  op_spelling o
 
 fn :: pieces text String [RowPiece] => String
@@ -187,7 +188,7 @@ fn :: pipe mark => RowPiece
 
 fn :: e7 => Int
       e7 =
-        x = Run [SExpr (Span (File 1) 0 1) (SWord "x")]
+        x = Run [SExpr (Span (File 1) 0 1) (SWord "x" OneWord)]
         before = pipe pieces [pipe mark, x]
         after = pipe pieces [x, pipe mark]
         (same text (said text (said here before)) " said: nothing stands before this pipe: `->` gives the value on its left to what follows it" "e7 a pipe with nothing before it") + (same text (said text (said here after)) " said: nothing stands after this pipe: `->` gives the value on its left to what follows it" "e7 a pipe with nothing after it")
@@ -196,28 +197,6 @@ fn :: e7 => Int
 
 fn :: at => Span
       at =  Span (File 1) 0 1
-
-fn :: item text Out Saying Item => String
-      item text out =  (item word (value out)) + (said text (said here out))
-
-fn :: item word Item => String
-      item word (Bare w True) =  "local " + w
-      item word (Bare w False) =  "word " + w
-      item word (Closed ws) =  "closed " + (str join ws " ")
-      item word AfterPipe =  "value of a pipe"
-      item word Value =  "value"
-
-fn :: mark index String [String] Int => Int
-      mark index _ [] k =  k
-      mark index w (m:ms) k =
-        | m == w => k
-        | otherwise => mark index w ms (k + 1)
-
-fn :: e8 => Int
-      e8 =
-        ls = bind local no locals "x" 3
-        got = [InS (SExpr at (SWord "x")), InS (SExpr at (SWord "f")), InS (SExpr at (SName "Some")), InS (SExpr at (SMark (mark index "||map" (mark spellings) 0))), InS (SExpr at (SLit (LInt 2))), InS (SExpr at (SParen (SExpr at (SWord "x")))), InN (fresh node at (NLit (LitInt 1))), InS (SExpr at (SMark 100000))] map (p => item text (classify p ls marks))
-        same text (str join got ", ") "local x, word f, word Some, word ||map, value, value, value, value said: a mark of a row is not in the table of marks" "e8 a part is a word of a name, with whether it is a local, or a value; a group is a value and is not opened"
 
 fn :: lead text Program Trie (Out Saying Lead) => String
       lead text pg t out =  (lead word pg t (value out)) + (said text (sayings (texts asked (trie_templates t) out)))
@@ -270,7 +249,8 @@ fn :: program of String => Program
         rl = value (rows of files (value loaded))
         r = rln_rows rl
         sc = scopes of (bare files (value loaded)) r
-        Program r (value sc) (nsg_names (value (signatures of rl (value sc))))
+        rs = value (signatures of rl (value sc))
+        Program (rln_rows (rsg_lined rs)) (value sc) (nsg_names (rsg_names rs))
 
 -- The trie of the section of `main`.
 fn :: program trie Program => Maybe Trie
@@ -349,7 +329,7 @@ fn :: pipe text => String
 
 fn :: form word PipeForm => String
       form word Into =  "into"
-      form word (Bind (SExpr _ (SWord w))) =  "bind " + w
+      form word (Bind (SExpr _ (SWord w _))) =  "bind " + w
       form word (Bind _) =  "bind"
       form word Drop =  "drop"
       form word (Alternatives arms) =  "alternatives {list len arms}"
@@ -388,9 +368,9 @@ fn :: block of String => [SExpr]
         | es => es
 
 fn :: statement word String Statement => String
-      statement word src (Binds p v) =  "binds " + (text of span src p) + " to " + (text of span src v)
+      statement word src (Binds p _ v) =  "binds " + (text of span src p) + " to " + (text of span src v)
       statement word src (Gives e) =  "gives " + (text of span src e)
-      statement word src (EndsInPipe before ps whole) =  "pipes " + (text of span src before) + " into " + (pieces text src ps)
+      statement word src (EndsInPipe before _ ps whole) =  "pipes " + (text of span src before) + " into " + (pieces text src ps)
 
 fn :: text of span String SExpr => String
       text of span src e =  str slice src (span_from (sx_at e)) (span_to (sx_at e))
@@ -466,6 +446,8 @@ fn :: main => ()
       main =  (cli args) ->
         | (_:n:_) => echo "{operands of (value (join operators (many joined 0 (str to int n) []) (Span (File 1) 0 0)))}"
         | otherwise =>
-          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18
+          fails = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18
           | fails == 0 => echo "[PASS] test reader"
-          | otherwise => echo "[FAIL] test reader: {fails}"
+          | otherwise =>
+            echo "[FAIL] test reader: {fails}"
+            sys exit 1

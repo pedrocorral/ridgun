@@ -32,4 +32,5 @@ case $broken in
   *) echo "FAIL  H5 does not see that whether the owner rests is asked once:"; echo "$broken"; said=1;;
 esac
 [ "$said" -eq 0 ] && echo "all heap checks passed" || echo "FAIL  heap: ended with $said"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$said"

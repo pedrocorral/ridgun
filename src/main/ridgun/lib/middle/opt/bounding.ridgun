@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/lib/middle/opt/bounding.ridgun
--- `bounded rounds` (16 R19): what the count of a round bounds is asked once, before the round. A
+-- `bounded round` (16 R19): what the count of a round bounds is asked once, before the round. A
 -- round whose count is known at its entry (a counter that goes by a number written to a stop its test asks, as a
 -- turn reads it, `count left`, in every call of the round its body has; a state may go round beside
 -- it), and some of whose steps can stop, or leave the word for a big
@@ -47,30 +47,15 @@ type Fact = fact_known: Known, fact_last: Bool
 -- and the facts its entry asks.
 type Bounds = bd_steps: KeyMap MPlace RowStep, bd_left: RowsLeft, bd_facts: [Fact]
 
--- The program with the looks at the clock and the bounds its rounds share taken out of them.
-fn :: bounded rounds MProgram => MProgram
-      bounded rounds p =  (fns of p) fold (acc f => round bounded acc f) p
+-- A round its count bounds, in the three functions it is written as: its entry, under the name of the round; the bounded copy, which knows what the entry
+-- asked; and the checked one, the round as it is.
+type RoundBounded = rdb_entry: MFn, rdb_bounded: MFn, rdb_checked: MFn
 
--- A round its count bounds, written as its entry beside its bounded and its checked copies; any other
--- function as it is. A copy (bounded, checked, or of one row a turn), a function that knows what an
--- entry asked, and a round already bounded are not bounded again.
-fn :: round bounded MProgram MFn => MProgram
-      round bounded p f =  (number of p (mfn_name f), copy for round (mfn_name f), named fn p (BoundedOf (mfn_name f)), mfn_known f) ->
-        | (Some k, False, [], []) => (bounds found f) ->
-          | Some bd =>
-            bounded = with fn (body replaced p k (entry asked f bd)) (round copy (BoundedOf (mfn_name f)) (bd_facts bd) f)
-            with fn bounded (round copy (CheckedOf (mfn_name f)) [] f)
-          | Nothing => p
-        | otherwise => p
-
-fn :: copy for round MName => Bool
-      copy for round m =  m ->
-        | BoundedOf _ => True
-        | CheckedOf _ => True
-        | RowOf _ => True
-        | OfSym _ or LambdaIn _ _ or LineIn _ _ or PackedIn _ _ or IdemCode _ or VariantOf _ _ _ _ or ForFunction _ _ _ _ or RoundOf _ => False
-        | ValueOf _ or VersionOf _ _ or ForKinds _ _ or RowsOf _ _ _ or ForForms _ _ or ApartOf _ or UnmetOf _ or StretchOf _ or LentOf _ _ _ => False
-        | TakenOf _ _ or FilledOf _ _ _ or OpenOf _ _ => False
+-- The round so written; none of any other function. It is a step that closes a function (16 §2), so it is asked once of each, and never of what closing made.
+fn :: bounded round MFn => Maybe RoundBounded
+      bounded round f =  (bounds found f) ->
+        | Some bd => Some (RoundBounded (entry asked f bd) (round copy (BoundedOf (mfn_name f)) (bd_facts bd) f) (round copy (CheckedOf (mfn_name f)) [] f))
+        | Nothing => Nothing
 
 -- A copy of the round under name m, its calls of itself calls of the copy, knowing what the facts say.
 fn :: round copy MName [Fact] MFn => MFn
@@ -187,12 +172,7 @@ fn :: is moved RowStep => Bool
 fn :: at the number Known => Bool
       at the number k =  k ->
         | PlaceInside _ c _ => c == 0
-        | StaysWord _ => True
-        | SumStaysWord _ _ => True
-        | TwoBlocks _ _ => True
-        | OwnsItems _ _ _ _ _ => True
-        | SharesItems _ _ _ _ => True
-        | HoldsPart _ _ => True
+        | StaysWord _ or SumStaysWord _ _ or TwoBlocks _ _ or OwnsItems _ _ _ _ _ or SharesItems _ _ _ _ or HoldsPart _ _ => True
 
 -- The facts one statement asks, each marked as running in the last round unless the arm that calls
 -- the round has it.
@@ -205,14 +185,15 @@ fn :: step facts (KeyMap MPlace (MPlace, Int)) (KeyMap MPlace MType) (KeyMap MPl
 -- is asked inside the count it is checked below.
 fn :: rhs facts (KeyMap MPlace (MPlace, Int)) (KeyMap MPlace MType) (KeyMap MPlace SizeAsked) MRhs => [Known]
       rhs facts near staying sizes r =  r ->
-        | TensorRead _ _ (Var t) axes and is staying staying t => axes facts near t axes
+        | ItemRead _ _ (Var t) (Var q) and is staying staying t => place fact near q (SizeOf t OfItems)
+        | TensorRead _ (Var t) axes and is staying staying t => axes facts near t axes
         | TensorWrite _ (Var t) axes _ and is staying staying t => axes facts near t axes
         | OnLanes LanesRead (_:_:(Var q):n:_) and size staying staying (size of count sizes n) => place fact near q (size of count sizes n)
         | OnLanes LanesWritten (_:_:(Var q):n:_) and size staying staying (size of count sizes n) => place fact near q (size of count sizes n)
         | Prim (RowOp k _) ((Var a):(Var b):[]) => sum facts staying (row scalar k) a (number itself near a) b (number itself near b)
-        | Use _ or Call _ or Prim _ _ or Loop _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or Closure _ _ => []
-        | TensorRead _ _ _ _ or TensorWrite _ _ _ _ or RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or AtWidth _ _ or Inc _ => []
-        | Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ => []
+        | Use _ or Taken _ or Call _ or Prim _ _ or Loop _ or Make _ _ or MakeList _ or PartOf _ _ _ _ or SetPart _ _ _ _ or Closure _ _ => []
+        | ItemRead _ _ _ _ or TensorRead _ _ _ or TensorWrite _ _ _ _ or RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or AtWidth _ _ or Inc _ => []
+        | Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or Shape _ _ or OnLanes _ _ or CellMade or OnCell _ _ or OwnHolder _ or OnNotes _ => []
 
 -- Whether a place is one of the numbers that move, itself.
 fn :: number itself (KeyMap MPlace (MPlace, Int)) MPlace => Bool
@@ -233,7 +214,7 @@ fn :: word staying (KeyMap MPlace MType) MPlace => Bool
 
 -- The places at a number that moves, or beside one, on each axis of t.
 fn :: axes facts (KeyMap MPlace (MPlace, Int)) MPlace MAxes => [Known]
-      axes facts near t axes =  flat ((with places (axes_said axes)) map (ja => axis fact near t (asked axis axes (place index ja)) (place item ja)))
+      axes facts near t axes =  flat ((axes asked axes) map (ja => axis fact near t (first of pair ja) (second of pair ja)))
 
 fn :: axis fact (KeyMap MPlace (MPlace, Int)) MPlace AxisAsked MAxis => [Known]
       axis fact near t j a =  a ->
@@ -318,13 +299,9 @@ fn :: end chosen [MAtom] MBody => [Maybe MName]
       end chosen own b =  b ->
         | Let _ t r _ and merely gives r t => []
         | Let _ _ _ _ => [Nothing]
-        | Join _ _ _ _ => []
-        | Jump _ _ => []
-        | Switch _ _ _ => []
+        | Join _ _ _ _ or Jump _ _ or Switch _ _ _ => []
         | TailCall (MCall (Declared m) xs _) and xs == own => [Some m]
-        | TailCall _ => [Nothing]
-        | Ret _ => [Nothing]
-        | Stop _ => [Nothing]
+        | TailCall _ or Ret _ or Stop _ => [Nothing]
 
 -- The rounds asked few enough that the last value of each number is the one its steps give. A number
 -- goes its pace in each round, and a product of the two past 64 bits may give a last value inside every
@@ -379,9 +356,7 @@ fn :: condition entered Questions Known MAtom MAtom => Questions
         | TwoBlocks a b =>
           told, two = value entered ak WordBool (Prim Apart [Var a, Var b])
           truth entered told two
-        | OwnsItems _ _ _ _ _ => ak
-        | SharesItems _ _ _ _ => ak
-        | HoldsPart _ _ => ak
+        | OwnsItems _ _ _ _ _ or SharesItems _ _ _ _ or HoldsPart _ _ => ak
 
 -- The atom of a size, read when it is that of an axis.
 fn :: size entered Questions SizeAsked => Questions MAtom

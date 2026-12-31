@@ -1,0 +1,15 @@
+-- @tests TS-COMP-042
+-- aspect: errors, neighbours
+-- case: a constructor two types declare given where a function of another type is wanted is refused once, and what rests on what it would have given is not refused again
+-- source: FR-COMP-041; FINDINGS E1124, E1164: up to 1.1.70.1 some refusals left the type of their result unknown, and it was refused too
+-- expect-build-error: no declaration of this name is a value of type
+-- expect-errors: 1
+
+type Counted = Held Int | NoCount
+
+type Named = Held String | NoName
+
+fn :: main => ()
+      main =
+        got = [True, False] map Held
+        echo (list len got)

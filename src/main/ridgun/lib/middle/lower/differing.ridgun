@@ -1,0 +1,77 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/lower/differing.ridgun
+-- Which locals of a function the ways of some choice leave different, so that each lies in a cell (06, *Cells*): a `mut` local set on a way
+-- its own first value is not on, and a local of a `||` line computed on a way the code its group serves does not begin on.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: differing
+
+import common.id
+import common.map
+import common.compose
+import front.meaning.declare
+import front.check.typed
+import front.check.needing
+import front.check.placing
+
+-- What a node does to a local: it is there from this node on, or is given a value; with the way the node is on, by the node that way begins at.
+type NameDeed = BeginsOn Int Int | GivenOn Int Int
+
+fn :: names differing Rows LinePlaces TFn => KeyMap Int ()
+      names differing r pl f =
+        starts = (line roots r f) map (x => (lro_code x, tx_id (lro_code x)))
+        deeds = hand down starts (e way => ways under r e way) (e way => name deeds pl e way)
+        begun = deeds fold (m d => way begun m d) MapEmpty
+        numbers set (flat (deeds map (d => given apart begun d)))
+
+-- The nodes under one, each with the way it is on. An arm and its condition, and a right operand the left may decide without, are ways of their own; so is the one arm of a choice,
+-- for the code after a choice is told nothing of what an arm did.
+fn :: ways under Rows TExpr Int => [(TExpr, Int)]
+      ways under r e way =  (step at r e) ->
+        | ServedBy _ x => [(x, way)]
+        | AllInOrder es => es map (x => (x, way))
+        | OneThenRest _ a b or UnderQuota a b => [(a, way), (b, way)]
+        | LeftDecides a b => [(a, way), (b, tx_id b)]
+        | OneOfArms es arms => (es map (x => (x, way))) :: (flat (arms map (a => arm nodes a)))
+        | AsOneThing _ => []
+
+fn :: arm nodes TArm => [(TExpr, Int)]
+      arm nodes a =  ((maybe list (tarm_cond a)) :: [tarm_result a]) map (x => (x, tx_id x))
+
+fn :: name deeds LinePlaces TExpr Int => [NameDeed]
+      name deeds pl e way =
+        served = (lines served e) map (bl => first of pair bl)
+        placed = key map group (lpl_at pl) (tx_id e)
+        begins = (mut bound e) :: (flat (served map (b => pat binds (tbind_pat b))))
+        gives = (set local e) :: (flat (placed map (b => pat binds (tbind_pat b))))
+        (begins map (l => BeginsOn l way)) :: (gives map (l => GivenOn l way))
+
+fn :: way begun (KeyMap Int Int) NameDeed => KeyMap Int Int
+      way begun m d =  d ->
+        | BeginsOn l way => key map put m l way
+        | GivenOn _ _ => m
+
+-- The local, where it is given a value on a way it does not begin on. One that begins nowhere in the code is a name given to it.
+fn :: given apart (KeyMap Int Int) NameDeed => [Int]
+      given apart begun d =  d ->
+        | GivenOn l way => ((maybe list (key map find begun l)) filter (w => w != way)) map (_ => l)
+        | BeginsOn _ _ => []
+
+-- The local an expression binds with `mut`.
+fn :: mut bound TExpr => [Int]
+      mut bound x =  (tx_is x) ->
+        | TELetMut (Local l) _ _ => [l]
+        | TELit _ or TELocal _ or TERef _ _ or TECall _ _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TESet _ _ or TEThen _ _ or TEMatch _ _ => []
+        | TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ or TEWrite _ _ _ or TETensor _ _ => []
+        | TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEEach _ _ or TEIndexed _ _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ or TEDrop _ => []
+        | TEError _ => []
+
+-- The local an expression sets.
+fn :: set local TExpr => [Int]
+      set local x =  (tx_is x) ->
+        | TESet (Local l) _ => [l]
+        | TELit _ or TELocal _ or TERef _ _ or TECall _ _ _ or TEApply _ _ or TELambda _ _ or TELet _ _ _ or TELetMut _ _ _ or TEThen _ _ or TEMatch _ _ => []
+        | TEPar _ _ or TETuple _ or TEList _ or TEUpdate _ _ or TEFieldOf _ _ or TEFieldSet _ _ _ or TERead _ _ _ or TEWrite _ _ _ or TETensor _ _ => []
+        | TEDiscard _ or TEScope _ _ _ or TEWidth _ or TEInject _ _ or TESized _ or TESpread _ or TEPack _ _ _ or TEDrop _ or TEEach _ _ or TEIndexed _ _ => []
+        | TEError _ => []

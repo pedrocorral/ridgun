@@ -197,6 +197,7 @@ define i64 @rg_nr_exit_group() alwaysinline { ret i64 94 }
 define i64 @rg_nr_fchmodat() alwaysinline { ret i64 53 }
 define i64 @rg_nr_fcntl() alwaysinline { ret i64 25 }
 define i64 @rg_nr_futex() alwaysinline { ret i64 98 }
+define i64 @rg_nr_membarrier() alwaysinline { ret i64 283 }
 define i64 @rg_nr_getcwd() alwaysinline { ret i64 17 }
 define i64 @rg_nr_getdents64() alwaysinline { ret i64 61 }
 define i64 @rg_nr_getgid() alwaysinline { ret i64 176 }

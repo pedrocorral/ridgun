@@ -74,19 +74,19 @@ Decided against: a type for a path, with its folders as a list. Every path comes
 | `word parts` | 271 | The words of a word with dots (`front.read.lexer`, a path of modules), in order, without the dots: the lexer reads a `.` before a letter as part of the word (`word end`). | — |
 | `WordClass` | 278 | The class of a word by its spelling, its one home (ASSUMPTIONS A102, A103): a small word begins with a small letter or `_`; a capital word of one letter is a variable, of types where a type stands and of values in a body (FR-COMP-008 point 1); a capital word of two letters or more is a type word, the name of a type or of a constructor, never a local. | — |
 | `word class` | 280 | The class of a word by its spelling, its one home (`WordClass`): a small word begins with a small letter or `_`; a capital word of one letter is a variable, of types where a type stands and of values in a body (FR-COMP-008 point 1); a capital word of two letters or more is a type word, never a local. 3b, 3d and stage 4 read it; none counts letters again. | — |
-| `subscript parts` | 292 | A word written as a subscript (FR-COMP-010 point 2): the word before its last `_` and each letter after it, when that word is not empty and does not begin with `_`, and every byte after the `_` is a letter, any letter (the owner, 2026-12-17: "Cualquier letra se puede usar"; `a_ij`, `M_ij`, `T_abcdefghmnop`; `t_` and `m_` have none). Any other word is none. Whether such a word is read as a name or as the elements of a tensor is stage 4's (FR-COMP-031 point 16, ADR-0020). | — |
-| `subscript at` | 295 | The word and its letters, given the place of its last `_`. | — |
-| `head with` | 301 | A word and its letters, when it has letters. | — |
-| `last byte place` | 306 | The place of the last byte b of a text at or before k. | — |
-| `letters from` | 313 | Each byte of a text from k on, when every one is a letter. | — |
-| `word in text` | 320 | The word a text writes from a place on: its bytes up to the first that is none of a word. | — |
-| `word letters` | 327 | The word before the last `_` of a word and the codes of the letters after it, when it is written as a subscript (`b_ji`). | — |
-| `letter codes` | 332 | — | — |
-| `letter number` | 339 | The axis a letter names: any letter, one byte, its code (the owner, 2026-12-17: "Cualquier letra se puede usar"); two places with one letter are one axis. Any other word names none. | — |
-| `pieces of path` | 344 | Two pieces or more, or none. | — |
-| `has dot` | 348 | Whether a word is written with dots (`word parts`, the rule of the lexer). | — |
-| `normal path` | 351 | A path without its `.` and `..` parts and with `//` made one. | — |
-| `path lead` | 354 | "/" for an absolute path, else "". | — |
-| `kept path parts` | 360 | The parts kept, the last first: `..` takes away the part before it, when there is one to take. | — |
-| `path part up` | 367 | `..` over the parts kept: the last part goes; with none, or a `..` last, the `..` is kept. | — |
-| `digest of text` | 374 | The mark of a text: two texts of one mark are taken for one. | — |
+| `WordCut` | 296 | What the bytes of a word say of its parts. A word is cut once, by the parser, where its bytes are read; every reader after it asks the cut and looks at no byte for a `.` or a `_`.   OneWord           neither of the other two   WithDots ws       words with dots between them, two or more: the path of a name (`g.area`, `g.Shape.Square`)   WithLetters h ks  a word written as a subscript (FR-COMP-010 point 2): the word before its last `_`, and the code of each byte after                     it, when that word is not empty and does not begin with `_`, and every one of those bytes is a letter, any letter                     (the owner, 2026-12-17: "Cualquier letra se puede usar"; `a_ij`, `M_ij`, `T_abcdefghmnop`; `t_` and `m_` have                     none). Whether such a word is a name or the elements of a tensor is stage 4's (FR-COMP-031 point 16, ADR-0020) | — |
+| `word cut` | 298 | — | — |
+| `dotted cut` | 304 | The cut of a word that is read as a name whatever follows its last `_`: the word before a subscript. | — |
+| `last piece` | 310 | The last of the words with dots, or the one word there is. | — |
+| `places word` | 315 | The word of the tensor in a word that the group of its places may follow: `t` of `t_`, `r.f` of `r.f_`. | — |
+| `subscript parts` | 320 | A word written as a subscript (FR-COMP-010 point 2): the word before its last `_` and each letter after it, when that word is not empty and does not begin with `_`, and every byte after the `_` is a letter, any letter (the owner, 2026-12-17: "Cualquier letra se puede usar"; `a_ij`, `M_ij`, `T_abcdefghmnop`; `t_` and `m_` have none). Any other word is none. Whether such a word is read as a name or as the elements of a tensor is stage 4's (FR-COMP-031 point 16, ADR-0020). | — |
+| `subscript at` | 323 | The word and its letters, given the place of its last `_`. | — |
+| `head with` | 329 | A word and its letters, when it has letters. | — |
+| `letters from` | 334 | Each byte of a text from k on, when every one is a letter. | — |
+| `word in text` | 341 | The word a text writes from a place on: its bytes up to the first that is none of a word. | — |
+| `letter number` | 348 | The axis a letter names: any letter, one byte, its code (the owner, 2026-12-17: "Cualquier letra se puede usar"); two places with one letter are one axis. Any other word names none. | — |
+| `normal path` | 353 | A path without its `.` and `..` parts and with `//` made one. | — |
+| `path lead` | 356 | "/" for an absolute path, else "". | — |
+| `kept path parts` | 362 | The parts kept, the last first: `..` takes away the part before it, when there is one to take. | — |
+| `path part up` | 369 | `..` over the parts kept: the last part goes; with none, or a `..` last, the `..` is kept. | — |
+| `digest of text` | 376 | The mark of a text: two texts of one mark are taken for one. | — |

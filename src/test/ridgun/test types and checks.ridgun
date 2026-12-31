@@ -43,7 +43,7 @@
 --               processor or outside a variant); a field not mut or written out of its module; a value
 --               with a mut field to another thread, by type, by capture and by a `||` line; lines of
 --               `||` that wait for each other; an idem function and a mut field; the rules of tensors
---               (parallel writes, the letters, the defaults, the literals, the indices, the product,
+--               (the letters, the defaults, the indices, the product,
 --               the groups, the dimensions); idem and the texts; a line whose value nothing uses;
 --   6s (strict): a lone `otherwise`, alternatives on the parameters, `_` in a name, the output in
 --               parentheses or as a tuple, a value dropped.
@@ -115,7 +115,7 @@ fn :: refuses String String String String => Int
 
 -- Stage 5 by value: a state with nothing settled, two types written here, and whether two types join.
 fn :: settled none => Solve
-      settled none =  fresh solve [] [] no metas (Namer (SymNames empty rows AsTemplate) MapEmpty MetaBlank)
+      settled none =  fresh solve [] [] no metas (Namer (SymNames empty rows AsTemplate) MapEmpty MetaBlank) 0
 
 -- A tensor of four Ints; a read of the tensor in local 1 at letter 1; a function of no locals.
 fn :: four words => Type
@@ -144,7 +144,7 @@ fn :: whole alone TExpr => Bool
       whole alone x =  whole operand empty fn (over ids of x) x
 
 fn :: empty fn => TFn
-      empty fn =  TFn (Sym 1) [] (TExpr nowhere 0 whole int (TETuple [])) 0 MapEmpty MapEmpty
+      empty fn =  TFn (Sym 1) [] (TExpr nowhere 0 whole int (TETuple [])) 0 MapEmpty MapEmpty MapEmpty
 
 fn :: whole int => Type
       whole int =  TCon (Sym 3) []
@@ -248,9 +248,9 @@ fn :: main => ()
         e63 = refuses "6" (case text "opaque/opaque_expand_is_private") "'expand type' on opaque type" "refused expansion"
         e64 = refuses "6" (case text "opaque/opaque_record_with_is_private") "'with' on opaque type" "with on an opaque type"
         e65 = refuses "6" (case text "opaque/opaque_constructor_call_is_private") "constructor 'UnsafeTenantScope' of opaque type" "a constructor of an opaque type"
-        e66 = refuses "6" (case text "tensors/arch_result_that_is_not_a_group_fails") "a parameter is a group (a tensor of U8, U16, U32 or U64 of 64 elements at most)" "processors: a parameter that is no group"
+        e66 = refuses "6" (case text "tensors/arch_result_that_is_not_a_group_fails") "a parameter is a group (a tensor of U8, U16, U32 or U64 of one axis whose size is written)" "processors: a parameter that is no group"
         e67 = refuses "6" (case text "tensors/arch_variant_for_another_processor_fails") "a variant is for x64 or arm64, not for" "processors: a variant for no processor"
-        e68 = refuses "6" (case text "tensors/arch_by_is_one_two_or_four") "a variant takes 1, 2 or 4 groups at once, not 8" "processors: the width of a variant"
+        e68 = refuses "6" (case text "tensors/arch_by_no_group_fails") "a variant takes one group or more at once, not 0" "processors: the width of a variant"
         e69 = refuses "6" (case text "tensors/arch_without_a_portable_definition_is_said_at_its_declaration") "a processor operation needs a portable definition" "processors: no portable definition"
         e70 = refuses "6" foreign "is not an instruction the compiler has for arm64" "processors: an instruction of another processor"
         e71 = refuses "6" (case text "tensors/arch_instruction_only_in_a_variant") "is written in a variant" "processors: an instruction outside a variant"
@@ -261,7 +261,7 @@ fn :: main => ()
         e76 = refuses "6" (case text "mutfields/a_parallel_branch_refuses_a_list_of_mut_records") "branch cannot take" "safety: a line of || with a mut value"
         e77 = refuses "6" (case text "parallel/dag_cycle_fails") "wait for each other" "safety: lines of || that wait for each other"
         e78 = refuses "6" (case text "mutfields/an_idem_function_cannot_give_a_mut_record") "function cannot take or give a value with a mut field" "safety: idem and a mut field"
-        e79 = refuses "6" (case text "tensors/gen_tensor_parallel_write_fails") "are not supported: its elements are not numbers" "tensors: parallel writes of no numbers"
+        e79 = clean "6" (case text "parallel/lines_beside_others_write_a_tensor_of_values") "tensors: parallel writes of values"
         e80 = refuses "6" (case text "tensors/a_letter_with_a_value_outside_the_algebra_does_not_build") "gives a value at a letter, which is read in a statement whose result is written with letters" "tensors: a letter with a value outside the algebra"
         e81 = refuses "6" ranged "is an index from a to b, read in a statement whose result is written with letters" "tensors: a letter with a range outside the algebra"
         e82 = refuses "6" alone "a letter alone is an index only in a statement whose result is written with letters" "tensors: a letter alone outside the algebra"
@@ -272,12 +272,11 @@ fn :: main => ()
         e87 = refuses "6" lacking "of the result is no index of the value" "tensors: a letter of the result the value lacks"
         e88 = refuses "6" (case text "tensors/tensor_name_with_a_subscript_bound_to_a_plain_value_fails") "writes the elements of the tensor" "tensors: a subscript bound as a name"
         e89 = refuses "6" (case text "tensors/gen_tensor_without_default_fails") "has no default element value" "tensors: no default element"
-        e90 = refuses "6" (case text "tensors/tensor_literal_of_strings_fails") "a tensor literal holds numbers, not String" "tensors: a literal of no numbers"
+        e90 = clean "6" (case text "tensors/a_tensor_literal_holds_values_of_any_type") "tensors: a literal of values"
         e91 = refuses "6" (case text "tensors/elementwise_index_of_reals_fails") "an element-wise index needs tensors of integers, got a tensor of Real" "tensors: an element-wise index of Reals"
-        e92 = refuses "6" stringy "is written with its axes in the order of its letters only when that is their order" "tensors: a new order of the axes of no numbers"
+        e92 = clean "6" stringy "tensors: a new order of the axes of values"
         e93 = refuses "6" (case text "tensors/a_product_without_indices_of_rank_three_fails") "takes two tensors of rank 2, got 3 and 2" "tensors: a matrix product of rank 3"
-        e94 = refuses "6" nogroup "a group written with its numbers has 1 to 64 of them" "tensors: a group of no number"
-        e95 = refuses "6" (case text "tensors/group_written_with_a_name_in_it_fails") "holds numbers written in the source, not names or other expressions" "tensors: a group with a name"
+        e94 = refuses "6" nogroup "a group written has one element or more" "tensors: a group of no number"
         e96 = clean "6" (case text "tensors/a_tensor_of_values_of_three_dimensions_is_shown_compared_listed_and_sent") "tensors: three and four dimensions of no numbers"
         e97 = refuses "6" (case text "functions/idem_a_parameter_that_cannot_be_compared_is_said_at_its_declaration") "cannot be compared by value" "texts: idem of a function"
         e98 = refuses "6" (case text "tensors/a_tensor_without_element_type_is_not_shown") "showing a tensor needs the element type of the tensor" "texts: a tensor of no element type shown"
@@ -355,7 +354,7 @@ fn :: main => ()
         e159 = check ((list len (said of (stage of "5" fromagent))) == 1 and (list len (said of (stage of "5" wrongresult))) == 1) "so is an agent given for a place, and a result asked as another type: {str join (said of (stage of "5" wrongresult)) " | "}"
         e149 = refuses "5" fromagent "the value given: two types that must be one: Agent Int Int () and Reply _; a reply comes to the place of its message" "a name has the type of its value before a use asks another: the conflict is said at the use, with the forms that take a reply (FR-COMP-009 AC-11)"
         turnedv = lines ["fn :: turned Tensor[V * n * m] => Tensor[V * m * n]", "      turned a =", "        b_ji = a_ij", "        b", "", "fn :: main => ()", "      main =  echo (turned (Tensor [[1, 2], [3, 4]]))"]
-        e150 = refuses "6" turnedv "is written with its axes in the order of its letters only when that is their order" "tensors: nor of elements of any type, which may be no numbers (may hold others)"
+        e150 = clean "6" turnedv "tensors: so is one in another order of its axes, whatever its elements are"
         samev = lines ["fn :: copied Tensor[V * n * m] => Tensor[V * n * m]", "      copied a =", "        b_ij = a_ij", "        b", "", "fn :: main => ()", "      main =  echo (copied (Tensor [[1, 2], [3, 4]]))"]
         e151 = clean "6" samev "tensors: a value of any type in the order of its own letters is the value"
         bytes = lines ["type Piece = U8 | String", "", "fn :: same Piece => Piece", "      same p =  p", "", "fn :: main => ()", "      main =  echo (same \"a\")"]
@@ -429,6 +428,8 @@ fn :: main => ()
         e182 = check (not (list any (said of (stage of "6" (lines ring))) (t => str contains t "union 'Outer' holds itself"))) "and not at the union that leads to it"
         twolike = (n m => letter clash [DimSize n, DimSize m])
         e192 = check ((twolike 4 4) == [] and (twolike 4 5) == ["4", "5"] and (letter clash [DimRun, DimSize 4, DimRun]) == []) "two axes under one letter: their sizes said once each and equal, or different; beside one known in the run nothing is said (`letter clash`)"
-        fails = e211 + e207 + e208 + e201 + e202 + e203 + e204 + e205 + e206 + e195 + e196 + e197 + e198 + e199 + e200 + e193 + e194 + e192 + e190 + e191 + e179 + e180 + e181 + e182 + e170 + e171 + e172 + e173 + e174 + e175 + e176 + e177 + e178 + e164 + e165 + e166 + e167 + e168 + e169 + e163 + e162 + e161 + e160 + e158 + e159 + e157 + e156 + e155 + e154 + e153 + e152 + e151 + e150 + e149 + e148 + e147 + e146 + e145 + e144 + e143 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e209 + e210 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e95 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142
+        fails = e211 + e207 + e208 + e201 + e202 + e203 + e204 + e205 + e206 + e195 + e196 + e197 + e198 + e199 + e200 + e193 + e194 + e192 + e190 + e191 + e179 + e180 + e181 + e182 + e170 + e171 + e172 + e173 + e174 + e175 + e176 + e177 + e178 + e164 + e165 + e166 + e167 + e168 + e169 + e163 + e162 + e161 + e160 + e158 + e159 + e157 + e156 + e155 + e154 + e153 + e152 + e151 + e150 + e149 + e148 + e147 + e146 + e145 + e144 + e143 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28 + e29 + e30 + e31 + e32 + e33 + e34 + e35 + e36 + e37 + e38 + e39 + e40 + e41 + e42 + e43 + e44 + e45 + e46 + e47 + e48 + e49 + e50 + e51 + e52 + e53 + e54 + e55 + e56 + e209 + e210 + e57 + e58 + e59 + e60 + e61 + e62 + e63 + e64 + e65 + e66 + e67 + e68 + e69 + e70 + e71 + e72 + e73 + e74 + e75 + e76 + e77 + e78 + e79 + e80 + e81 + e82 + e83 + e84 + e85 + e86 + e87 + e88 + e89 + e90 + e91 + e92 + e93 + e94 + e96 + e97 + e98 + e99 + e100 + e101 + e102 + e103 + e104 + e105 + e106 + e107 + e108 + e109 + e110 + e111 + e112 + e113 + e114 + e115 + e116 + e117 + e118 + e119 + e120 + e121 + e122 + e123 + e124 + e125 + e126 + e127 + e128 + e129 + e130 + e131 + e132 + e133 + e134 + e135 + e136 + e137 + e138 + e139 + e140 + e141 + e142
         | fails == 0 => echo "[PASS] test types and checks"
-        | otherwise => echo "[FAIL] test types and checks: {fails}"
+        | otherwise =>
+          echo "[FAIL] test types and checks: {fails}"
+          sys exit 1

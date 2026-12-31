@@ -130,7 +130,7 @@ fn :: unit checks => ()
         e20 = same (shown "x é y \"é\"") "w:x bad:é w:y open:\" p[é]:é close:\"" "a character of two bytes: one bad token in code, a piece of a text in a text"
         e21 = same (shown "") "" "an empty file has no token"
         e22 = assert true (((["x", "_i", "M", "Tensor", "Result.Ok", ""]) map (w => word class w)) == [SmallWord, SmallWord, VariableLetter, TypeWord, TypeWord, SmallWord]) "the class of a word: small, a variable letter, a type word of two letters or more"
-        e23 = same (str join (["a_ij", "M_ij", "t_", "decl_span", "_i", "a__i", "x"] map (w => sub text w)) " ") "a_i.j M_i.j t_ decl_s.p.a.n - a__i -" "a subscript: the word before the last `_` and each letter of an axis after it"
+        e23 = same (str join (["a_ij", "M_ij", "t_", "decl_span", "_i", "a__i", "x", "a_1", "g.area", "g.a_ij"] map (w => sub text w)) " ") "a_i.j M_i.j t_ decl_s.p.a.n - a__i - - g of area g of a_ij" "a subscript: the word before the last `_` and each letter of an axis after it"
         e24 = same (shown "f  \"  a {{ n }}  b\"  (  x  )  ") "w:f open:\" p[  a ]:  a  code:{{ w:n end:}} p[  b]:  b close:\" lp:( w:x rp:)" "the spaces after a token are passed with it, those of a text are its own"
         classes = ["", "a", "A", "7", "\"", "'", "+", "(", " ", "\n", "}}"] map (w => class at (begun w))
         e25 = assert true (classes == [End, Letter, Capital, Digit, Quote, RawQuote, MarkByte, Bracket TOpenParen, Space, NewLine, Stray]) "the class of the byte in hand, and the end of the source"
@@ -142,14 +142,18 @@ fn :: unit checks => ()
         e28 = same (str join (counts map (s => first kind s)) " ") "n31 n12000 r n3072 min" "hexadecimal, with `_`, a real, with a unit, and the one number that only its sign makes a value"
         marks = ["||mapper", "||map f", "-- note\nx"] map (w => mark token (begun w))
         e29 = assert true ((str join (marks map (s => first kind s)) " ") == "m m c" and (marks map (s => lex_at s)) == [2, 6, 7]) "the longest mark that ends there, and a comment up to its line break"
-        report (e25 + e26 + e27 + e28 + e29 + e24 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23)
+        e30 = assert true ((places word "t_") == (Some "t") and (places word "r.f_") == (Some "r.f") and (places word "t_i") == Nothing and (places word "_") == Nothing and (places word "t") == Nothing) "the word before a group of places"
+        report (e30 + e25 + e26 + e27 + e28 + e29 + e24 + e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23)
 
--- A word read as a subscript, its letters joined by `.`; `-` for a word that is none.
+-- A word cut: its letters joined by `.`, the pieces between its dots by ` of `; `-` for a word of one piece.
 fn :: sub text String => String
-      sub text w =  (subscript parts w) ->
-        | Some (h, ls) => h + "_" + (str join ls ".")
-        | Nothing => "-"
+      sub text w =  (word cut w) ->
+        | WithLetters h ks => h + "_" + (str join (ks map (k => char from code k)) ".")
+        | WithDots ws => str join ws " of "
+        | OneWord => "-"
 
 fn :: report Int => ()
       report 0 =  echo "[PASS] test lexer"
-      report n =  echo "[FAIL] test lexer ({n} error(s))"
+      report n =
+        echo "[FAIL] test lexer ({n} error(s))"
+        sys exit 1

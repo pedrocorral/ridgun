@@ -1,3 +1,1 @@
 # What a test asked of a message of the version before and no message says today: `<row> <text>`, the row of docs/compiler/FINDINGS.md that says why (tests/runtime/asked_texts.py). Of this version alone.
-E1148 a value of type Qt has no field px
-E1150 1:0 the bundle 'kit.ridgunlib', which 'import kit' names, holds no file

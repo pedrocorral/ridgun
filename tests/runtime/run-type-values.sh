@@ -77,4 +77,5 @@ fi
 
 cd /
 [ "$failed" -eq 0 ] && echo "the types of a program are read once"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

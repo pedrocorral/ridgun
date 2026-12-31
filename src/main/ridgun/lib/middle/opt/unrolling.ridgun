@@ -1,0 +1,152 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/unrolling.ridgun
+-- A call of a small round whose run is short is that run (16 R24, FR-COMP-047 point 12). The numbers written at a call may say how many rounds it takes: then no
+-- choice of a way out is left in them, and the rounds one after another, each settled, are the code of the call. It is tried and not reckoned: the round is opened in
+-- a function that only calls it, then where it calls itself there, until no call of it is left. The call stays as it is when a choice between ending and
+-- going on is left to the run, or when the rounds together are over the size a body may have to be opened (`open bound`), which also bounds the tries: so it ends,
+-- and a function grows by no more than an opened call may bring.
+-- Of what a round knows by its entry only what is said of its numbers is no loss in the copy, where they are written: one that knows more stays a call.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: unrolling
+
+import common.map
+import common.compose
+import middle.lower.mir
+import middle.lower.mprogram
+import middle.opt.callgraph
+import middle.opt.opening
+import middle.opt.settling
+import middle.opt.statements
+
+-- A run being written out: the function that holds it, how many tries are left, and whether no call is left in it.
+type RunWritten = rnw_fn: MFn, rnw_left: Int, rnw_whole: Bool
+
+-- What the walk of a function carries: its next free site, how many calls were tried as their run, and how many of them stayed calls.
+type RunsTried = rnt_next: Int, rnt_tried: Int, rnt_left: Int
+
+-- Each such call of the program written out, by the bodies as they stand.
+fn :: short runs written MProgram => MProgram
+      short runs written p =
+        short = numbers set ((int range 0 (mp_count p) []) filter (k => maybe holds (fn at p k) (f => is short round p f)))
+        (int range 0 (mp_count p) []) fold (q k => (maybe list (fn at p k)) fold (r g => runs written p short r k g) q) p
+
+fn :: runs written MProgram (KeyMap Int ()) MProgram Int MFn => MProgram
+      runs written p short q k g =
+        others = key map without short k
+        | not (m any (mfn_body g) (b => list any (runs asked p others b) (_ => True))) => q
+        | otherwise =>
+          body, tried = calls spelled p others g (mfn_body g) (RunsTried (free site g) 0 0)
+          runs told (body replaced q k (simplify function p (g with mfn_body = body))) tried
+
+fn :: runs told MProgram RunsTried => MProgram
+      runs told q s =
+        c = mp_copies q
+        q with mp_copies = (c with cpm_tried = (cpm_tried c) + (rnt_tried s), cpm_left = (cpm_left c) + (rnt_left s))
+
+-- Whether f is a small function that calls itself, only in the last place, and knows nothing by its entry but of its numbers.
+fn :: is short round MProgram MFn => Bool
+      is short round p f =
+        again = m sites (mfn_body f) (b => last call of (mfn_name f) b)
+        calls = list len (self called f)
+        calls > 0 and (list len again) == calls and (m size (mfn_body f)) <= (open bound) and list every (mfn_known f) (k => is of numbers k) and (processor variants p (mfn_name f)) == [] and not (mfn_operation f)
+
+fn :: last call of MName MBody => [()]
+      last call of n b =  b ->
+        | TailCall cl and (cl_callee cl) == (Declared n) => [()]
+        | Let _ _ _ _ or Join _ _ _ _ or Jump _ _ or Switch _ _ _ or Ret _ or TailCall _ or Stop _ => []
+
+fn :: is of numbers Known => Bool
+      is of numbers k =  k ->
+        | StaysWord _ or SumStaysWord _ _ => True
+        | PlaceInside _ _ _ or TwoBlocks _ _ or OwnsItems _ _ _ _ _ or SharesItems _ _ _ _ or HoldsPart _ _ => False
+
+-- ── The calls of a function ──
+-- The round a statement calls with numbers that decide its first choice, and that call.
+fn :: runs asked MProgram (KeyMap Int ()) MBody => [(MFn, MCall)]
+      runs asked p short b =  b ->
+        | Let _ _ (Call cl) _ => run asked p short cl
+        | TailCall cl => run asked p short cl
+        | Let _ _ _ _ or Join _ _ _ _ or Jump _ _ or Switch _ _ _ or Ret _ or Stop _ => []
+
+fn :: run asked MProgram (KeyMap Int ()) MCall => [(MFn, MCall)]
+      run asked p short cl =  (cl_callee cl) ->
+        | Declared m => (number of p m) ->
+          | Some k and key map has short k => (maybe list (fn at p k)) filter (f => first choice said f (cl_args cl)) -> map (f => (f, cl))
+          | Some _ or Nothing => []
+        | Entry _ or Through _ _ => []
+
+-- A body with those calls written out, the next free site and what was tried carried.
+fn :: calls spelled MProgram (KeyMap Int ()) MFn MBody RunsTried => MBody RunsTried
+      calls spelled p short g b s =
+        asked = runs asked p short b
+        found = flat (asked map (fc => maybe list (run written p g (first of pair fc) (second of pair fc))))
+        now = s with rnt_tried = (rnt_tried s) + (list len asked), rnt_left = (rnt_left s) + ((list len asked) - (list len found))
+        (b, found) ->
+          | (Let q t (Call cl) rest, (h:_)) =>
+            after, then = calls spelled p short g rest now
+            k = rnt_next then
+            code, next = site copied p h k (cl_args cl) (Some (CopyEnd k))
+            (Join (CopyEnd k) [(q, t)] after code, then with rnt_next = next)
+          | (TailCall cl, (h:_)) =>
+            code, next = site copied p h (rnt_next now) (cl_args cl) Nothing
+            (code, now with rnt_next = next)
+          | otherwise => m kids carried b now (x k => calls spelled p short g x k)
+
+-- ── One run ──
+-- The round f as function g calls it, its rounds one after another and no call of it left; none when that is not so within the bound.
+fn :: run written MProgram MFn MFn MCall => Maybe MFn
+      run written p g f cl =
+        xs = (zipped (mfn_params f) (cl_args cl)) map (qa => number or param (place of held (first of pair qa)) (second of pair qa))
+        held = f with mfn_name = mfn_name g, mfn_set = mfn_set g, mfn_known = [], mfn_body = TailCall (cl with cl_args = xs)
+        ended = (RunWritten held (open bound) False) until done (x => round written p f x)
+        | rnw_whole ended => Some (rnw_fn ended)
+        | otherwise => Nothing
+
+fn :: number or param MPlace MAtom => MAtom
+      number or param q a =  a ->
+        | Num _ => a
+        | Var _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => Var q
+
+-- One round more in the place of the call of f.
+fn :: round written MProgram MFn RunWritten => Stepping RunWritten
+      round written p f x =
+        k = number of p (mfn_name f)
+        only = numbers set (maybe list k)
+        env = OpenEnv only (mfn_set (rnw_fn x)) True False MapEmpty False
+        h, _ = function settled p env (rnw_fn x)
+        now = RunWritten h ((rnw_left x) - 1) False
+        left = m sites (mfn_body h) (b => self call at (mfn_name f) b)
+        | (m size (mfn_body h)) > (open bound) => Ended now
+        | left == [] => Ended (now with rnw_whole = True)
+        | (rnw_left now) > 0 and goes on (mfn_name f) (mfn_body h) => Further now
+        | otherwise => Ended now
+
+-- Whether every path of a body comes to the call of n: no choice says whether it goes on.
+fn :: goes on MName MBody => Bool
+      goes on n b =  b ->
+        | Let _ _ _ rest => goes on n rest
+        | Join _ _ code rest => goes on n code or goes on n rest
+        | TailCall cl => (cl_callee cl) == (Declared n)
+        | Switch _ _ _ or Jump _ _ or Ret _ or Stop _ => False
+
+-- Whether the numbers written at a call say the first choice of a function: what is read before it is worked out of them alone.
+fn :: first choice said MFn [MAtom] => Bool
+      first choice said f xs =
+        given = (zipped (mfn_params f) xs) filter (qa => is said by [] (second of pair qa))
+        choice said (given map (qa => place of held (first of pair qa))) (mfn_body f)
+
+fn :: choice said [MPlace] MBody => Bool
+      choice said known b =  b ->
+        | Let q _ (Prim _ xs) rest and list every xs (a => is said by known a) => choice said ([q] :: known) rest
+        | Let _ _ _ rest => choice said known rest
+        | Join _ _ _ rest => choice said known rest
+        | Switch a _ _ => is said by known a
+        | Jump _ _ or Ret _ or TailCall _ or Stop _ => False
+
+fn :: is said by [MPlace] MAtom => Bool
+      is said by known a =  a ->
+        | Var q => list contains known q
+        | Num _ or Truth _ => True
+        | Fraction _ or RealBlock _ or Text _ or Glyph _ or NoValue => False

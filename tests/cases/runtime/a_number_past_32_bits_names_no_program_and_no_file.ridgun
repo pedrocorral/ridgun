@@ -1,0 +1,19 @@
+-- needs-processes
+-- @tests TS-VM-002
+-- aspect: errors, neighbours
+-- case: a number whose low 32 bits are those of this program, or of the standard output, names no program and no file: nothing is asked of either, and the call says there is none
+-- source: FR-VM-002 section 2; E1192, found by reading: the system reads 32 bits of such a number
+-- expect-output:
+--   0
+--   -3
+--   -9
+--   still here
+
+fn :: main => ()
+      main =
+        me = sys getpid
+        past = 4294967296
+        echo (sys kill me 0)
+        echo (sys kill (me + past) 0)
+        echo (sys close (past + 1))
+        echo "still here"

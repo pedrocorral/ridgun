@@ -22,12 +22,13 @@ import middle.lower.mprogram
 type Holding = Owning | Lent | Uncounted
 
 -- What is known of the variables of a function before any count: a row for each place, and the parameters of each join in their order.
-type VarFacts = vf_places: KeyMap MPlace PlaceFacts, vf_joins: KeyMap Label [MPlace]
+type VarFacts = vf_places: KeyMap MPlace PlaceFacts, vf_joins: KeyMap Label (KeyMap Int MPlace)
 
 -- What is known of a place, in one row, as a question of its holder asks most of it at once: its type; the value it is read from (a part that cannot change, the
--- same value under another name); the block it is a part of; the parameter it is; whether its value is written in the program; and whether an `Unpack` gives it (it
--- borrows from its value until the `Unpack`, and holds its own after).
-type PlaceFacts = plf_type: Maybe MType, plf_from: Maybe MPlace, plf_block: Maybe BlockPart, plf_param: ParamAs, plf_fixed: Bool, plf_given: Bool
+-- same value under another name); whether that one is a slot it was taken from (`Taken`); the block it is a part of; the parameter it is; whether its value is
+-- written in the program; and whether it was given a holder of its own: by an `Unpack` (it borrows from its value until then), or by the slot it was taken from,
+-- when the function owns that one (`facts held`).
+type PlaceFacts = plf_type: Maybe MType, plf_from: Maybe MPlace, plf_taken: Bool, plf_block: Maybe BlockPart, plf_param: ParamAs, plf_fixed: Bool, plf_given: Bool
 
 -- The parameter a place is: one of the function, by its position; one of a join; or none.
 type ParamAs = FnParam Int | JoinParam | NoParam
@@ -37,18 +38,16 @@ type BlockPart = BlockPart MPlace PartShape Int
 
 type VarEntry = BoundAs MPlace MType Origin | GivenOf MPlace | JoinOf Label [(MPlace, MType)]
 
--- Where the value of a right side comes from: read from a variable with no count of its own, an
--- atom of the program, or a value the operation makes, with one holder. A part that can change is
+-- Where the value of a right side comes from: read from a variable with no count of its own, taken from a slot, whose
+-- holder passes to it, an atom of the program, or a value the operation makes, with one holder. A part that can change is
 -- read with a holder of its own (FR-COMP-037).
-type Origin = ReadFrom MPlace | PartFrom BlockPart | OfProgram | NewValue
+type Origin = ReadFrom MPlace | TakenFrom MPlace | PartFrom BlockPart | OfProgram | NewValue
 
 -- A part of a constructor or a tuple lies in the block of its value, and a value of a loop beside its
 -- others, each of which may give it up (`Unpack`); the first element of a list lies in its vector, read through it.
 fn :: part origin PartShape MPlace Int => Origin
       part origin sh v j =  sh ->
-        | InCtor _ _ _ => PartFrom (BlockPart v sh j)
-        | InTuple _ => PartFrom (BlockPart v sh j)
-        | InLoop _ => PartFrom (BlockPart v sh j)
+        | InCtor _ _ _ or InTuple _ or InLoop _ => PartFrom (BlockPart v sh j)
         | InList => ReadFrom v
         | InTensor => NewValue
         | EveryItem => ReadFrom v
@@ -62,30 +61,13 @@ fn :: origin of MRhs => Origin
         | PartOf _ _ CannotChange _ => OfProgram
         | PartOf _ _ MayChange _ => NewValue
         | Use (Var v) => ReadFrom v
-        | Use _ => OfProgram
-        | Call _ => NewValue
-        | Prim _ _ => NewValue
-        | Make _ _ => NewValue
-        | MakeList _ => NewValue
-        | SetPart _ _ _ _ => NewValue
-        | Closure _ _ => NewValue
-        | TensorRead _ CannotChange (Var v) _ => ReadFrom v
-        | TensorRead _ CannotChange _ _ => OfProgram
-        | TensorRead _ MayChange _ _ => NewValue
-        | TensorWrite _ _ _ _ => NewValue
-        | Shape _ _ => NewValue
-        | OnLanes _ _ => NewValue
-        | RegionMade _ _ _ _ _ => NewValue
-        | Unlowered _ => NewValue
-        | TensorMade _ _ _ => NewValue
-        | Loop _ => NewValue
-        | AtWidth _ _ => NewValue
-        | Inc _ => NewValue
-        | Dec _ _ => NewValue
-        | Reuse _ _ _ _ => NewValue
-        | Unpack _ _ _ _ _ => NewValue
-        | ItemTaken _ _ _ => NewValue
-        | BlockFor _ _ _ _ => NewValue
+        | Taken (Var v) => TakenFrom v
+        | Use _ or Taken _ => OfProgram
+        | Call _ or Prim _ _ or Make _ _ or MakeList _ or SetPart _ _ _ _ or Closure _ _ => NewValue
+        | ItemRead _ CannotChange (Var v) _ => ReadFrom v
+        | ItemRead _ CannotChange _ _ => OfProgram
+        | ItemRead _ MayChange _ _ or TensorRead _ _ _ or TensorWrite _ _ _ _ or Shape _ _ or OnLanes _ _ or CellMade or OnCell _ _ or OwnHolder _ or OnNotes _ or RegionMade _ _ _ _ _ or Unlowered _ => NewValue
+        | TensorMade _ _ _ or Loop _ or AtWidth _ _ or Inc _ or Dec _ _ or Reuse _ _ _ _ or Unpack _ _ _ _ _ or ItemTaken _ _ _ or BlockFor _ _ _ _ => NewValue
         | ItemsEnd _ _ _ => NewValue
 
 fn :: var facts MFn => VarFacts
@@ -98,11 +80,7 @@ fn :: site entries MBody => [VarEntry]
       site entries b =  b ->
         | Let q t r _ => (place entries q t r) :: (given entries r)
         | Join l ps _ _ => [JoinOf l ps]
-        | Jump _ _ => []
-        | Switch _ _ _ => []
-        | Ret _ => []
-        | TailCall _ => []
-        | Stop _ => []
+        | Jump _ _ or Switch _ _ _ or Ret _ or TailCall _ or Stop _ => []
 
 -- The type and the origin of the place a statement binds. `Unread` binds no variable: a statement
 -- done for what it does (a count, an `Unpack`) has no fact, so the facts hold one entry for each
@@ -118,41 +96,25 @@ fn :: place entries MPlace MType MRhs => [VarEntry]
 fn :: given entries MRhs => [VarEntry]
       given entries r =  r ->
         | Unpack _ _ _ ps _ => ps map (q => GivenOf q)
-        | ItemTaken _ _ _ => []
-        | BlockFor _ _ _ _ => []
-        | ItemsEnd _ _ _ => []
-        | PartOf _ _ _ _ => []
-        | Use _ => []
-        | Call _ => []
-        | Prim _ _ => []
-        | Make _ _ => []
-        | MakeList _ => []
-        | SetPart _ _ _ _ => []
-        | Closure _ _ => []
-        | TensorRead _ _ _ _ => []
-        | TensorWrite _ _ _ _ => []
-        | Shape _ _ => []
-        | OnLanes _ _ => []
-        | RegionMade _ _ _ _ _ => []
-        | Unlowered _ => []
-        | TensorMade _ _ _ => []
-        | Loop _ => []
-        | AtWidth _ _ => []
-        | Inc _ => []
-        | Dec _ _ => []
-        | Reuse _ _ _ _ => []
+        | ItemTaken _ _ _ or BlockFor _ _ _ _ or ItemsEnd _ _ _ or PartOf _ _ _ _ or Use _ or Taken _ or Call _ or Prim _ _ or Make _ _ or MakeList _ => []
+        | SetPart _ _ _ _ or Closure _ _ or ItemRead _ _ _ _ or TensorRead _ _ _ or TensorWrite _ _ _ _ or Shape _ _ or OnLanes _ _ or CellMade or OnCell _ _ or OwnHolder _ or OnNotes _ => []
+        | RegionMade _ _ _ _ _ or Unlowered _ or TensorMade _ _ _ or Loop _ or AtWidth _ _ or Inc _ or Dec _ _ or Reuse _ _ _ _ => []
 
 fn :: entry known VarFacts VarEntry => VarFacts
       entry known vf (BoundAs q t o) =  fact told vf q (pf => origin told (pf with plf_type = Some t) t o)
       entry known vf (GivenOf q) =  fact told vf q (pf => pf with plf_given = True)
       entry known vf (JoinOf l ps) =
         told = ps fold (acc qt => param known acc (place of held qt) (second of pair qt) JoinParam) vf
-        told with vf_joins = put at label (vf_joins vf) l (ps map (qt => place of held qt))
+        params = (with places ps) fold (acc iqt => key map put acc (place index iqt) (place of held (place item iqt))) MapEmpty
+        told with vf_joins = put at label (vf_joins vf) l params
 
 -- A counted value read from another is held through it; a word read is a copy, tied to nothing.
 fn :: origin told PlaceFacts MType Origin => PlaceFacts
       origin told pf t (ReadFrom v) =
         | holds count t => pf with plf_from = Some v
+        | otherwise => pf
+      origin told pf t (TakenFrom v) =
+        | holds count t => pf with plf_from = Some v, plf_taken = True
         | otherwise => pf
       origin told pf t (PartFrom (BlockPart v sh j)) =
         | holds count t => pf with plf_from = Some v, plf_block = Some (BlockPart v sh j)
@@ -163,8 +125,18 @@ fn :: origin told PlaceFacts MType Origin => PlaceFacts
 -- The row of a place changed; a place met for the first time has a row that says nothing.
 fn :: fact told VarFacts MPlace (PlaceFacts => PlaceFacts) => VarFacts
       fact told vf q change =
-        unsaid = PlaceFacts Nothing Nothing Nothing NoParam False False
+        unsaid = PlaceFacts Nothing Nothing False Nothing NoParam False False
         vf with vf_places = ordered grown (place order) (vf_places vf) q (change unsaid) change
+
+-- The facts of a function once it is decided how it takes each parameter: a value taken from a slot the function owns has the holder the slot had, and is read from it
+-- no more; one taken from a slot it is lent is lent as the slot is. Before that is decided a value taken stands for its slot, so what is asked of it is asked of the slot.
+fn :: facts held VarFacts FnModes => VarFacts
+      facts held vf md =  vf with vf_places = key map each (vf_places vf) (pf => taken held vf md pf)
+
+fn :: taken held VarFacts FnModes PlaceFacts => PlaceFacts
+      taken held vf md pf =  (plf_from pf) ->
+        | Some s and (plf_taken pf) and (holding of vf md s) == Owning => pf with plf_given = True
+        | otherwise => pf
 
 -- The row of a place; none for one nothing binds.
 fn :: place facts VarFacts MPlace => Maybe PlaceFacts
@@ -173,7 +145,7 @@ fn :: place facts VarFacts MPlace => Maybe PlaceFacts
 -- Parameter j of a join, by its place: a jump gives its atom j to it. None where the join has no such parameter, which `verify m` says.
 fn :: join param VarFacts Label Int => Maybe MPlace
       join param vf l j =  (found at label (vf_joins vf) l) ->
-        | Some qs => list at qs j
+        | Some qs => key map find qs j
         | Nothing => Nothing
 
 -- The parameter a place is; none for one nothing binds.
@@ -190,8 +162,7 @@ fn :: is param VarFacts MPlace => Bool
 fn :: param number VarFacts MPlace => Maybe Int
       param number vf q =  (param of place vf q) ->
         | FnParam i => Some i
-        | JoinParam => Nothing
-        | NoParam => Nothing
+        | JoinParam or NoParam => Nothing
 
 -- Whether a variable holds a counted value that is not written in the program.
 fn :: is counted VarFacts MPlace => Bool
@@ -235,12 +206,12 @@ fn :: holding said FnModes MPlace PlaceFacts => Holding
 -- here, with a holder of its own. A parameter of a join that nobody decided is an internal error of the stage (`undecided joins`), so what is read here
 -- then builds nothing.
 fn :: param held FnModes MPlace ParamAs => Bool
-      param held md _ (FnParam i) =  mode at (fnm_params md) i
+      param held md _ (FnParam i) =  mode at md i
       param held md q JoinParam =  (found at place (fnm_joins md) q) != (Some False)
       param held _ _ NoParam =  True
 
 -- The value a variable is read from, and the block a part lies in: none for a part an `Unpack`
--- gives, which holds its own value after it.
+-- gives, or a value taken from a slot the function owns, which holds its own value after it.
 fn :: source of VarFacts MPlace => Maybe MPlace
       source of vf q =  (place facts vf q) ->
         | Some pf => source said pf
@@ -259,7 +230,7 @@ fn :: part block of VarFacts MPlace => Maybe BlockPart
 
 -- The parameters of the joins of a function.
 fn :: joined places VarFacts => [MPlace]
-      joined places vf =  flat ((key map pairs (vf_joins vf)) map (lq => second of pair lq))
+      joined places vf =  flat ((key map pairs (vf_joins vf)) map (lq => (key map pairs (second of pair lq)) map (jq => second of pair jq)))
 
 -- The variable a variable is read from at the end of its chain: itself when it is read from none.
 fn :: root place VarFacts MPlace => MPlace
@@ -293,9 +264,9 @@ fn :: atom uses VarFacts Places MAtom => Places
 -- read before the operation runs, where the holder its entry takes is made (`LentFirst`), it is asked whether the holder the function has of
 -- it is the only one, or its block or an item is taken as that answer says (`AskedAlone`: the answer counts the function's holder, so there must be one),
 -- it is changed for whoever holds it, as the `mut` of the language says (`WrittenIn`: nothing is freed or kept by the write, and the value written in is
--- `Kept`, so it has its holder), or it only
+-- `Kept`, so it has its holder), it passes to the place it is taken into as it is held here, with its holder where it has one (`PassedOn`: a slot), or it only
 -- reads it (a row of the registry, a part read, a test).
-type Position = Kept | EntryTakes | ByMode MName Int | ToJoin Label Int | RuntimeKeeps | GivesRest | LentFirst | AskedAlone | WrittenIn | OnlyRead
+type Position = Kept | EntryTakes | ByMode MName Int | ToJoin Label Int | RuntimeKeeps | GivesRest | LentFirst | AskedAlone | WrittenIn | PassedOn | OnlyRead
 
 -- Whether a value at a position has one holder more after the operation, beside the one its variable has: the one place that says it.
 -- One lent first has none by that: the holder made for the entry is the entry's, which lets it go or puts the value where the types of the
@@ -303,20 +274,13 @@ type Position = Kept | EntryTakes | ByMode MName Int | ToJoin Label Int | Runtim
 fn :: adds holder Position => Bool
       adds holder pos =  pos ->
         | RuntimeKeeps => True
-        | LentFirst => False
-        | Kept => False
-        | EntryTakes => False
-        | ByMode _ _ => False
-        | ToJoin _ _ => False
-        | GivesRest => False
-        | AskedAlone => False
-        | WrittenIn => False
-        | OnlyRead => False
+        | LentFirst or Kept or EntryTakes or ByMode _ _ or ToJoin _ _ or GivesRest or AskedAlone or WrittenIn or PassedOn or OnlyRead => False
 
 -- The operands of an operation, each with how its place takes it.
 fn :: rhs positions MRhs => [(MAtom, Position)]
       rhs positions r =  r ->
         | Use a => [(a, OnlyRead)]
+        | Taken a => [(a, PassedOn)]
         | Call (MCall (Declared m) xs _) => numbered positions xs m 0
         | Call (MCall (Entry _) xs _) => runtime held xs
         | Call (MCall (Through g _) xs _) => kept all ([g] :: xs)
@@ -324,8 +288,8 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | Prim (RealRead _) xs => read only xs
         | Prim (RowCompared _ _) xs => read only xs
         | Prim (RowOp k ts) xs => row positions (runtime kept k (list len xs)) xs ts 0
-        | Prim (FeaturesHeld _) _ => []
-        | Prim Apart _ => []
+        | Prim (FeaturesHeld _) _ or Prim Apart _ => []
+        | Prim (OnRoom d) xs => room positions d xs
         | Prim (ListAsked _) xs => xs map (a => (a, AskedAlone))
         | Prim (ListGrown _ t) (l:xs) => [(l, operand position [] 0 t)] :: (kept all xs)
         | Prim (ListGrown _ _) [] => []
@@ -335,10 +299,15 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | PartOf _ _ _ a => [(a, OnlyRead)]
         | SetPart _ _ a v => [(a, WrittenIn), (v, Kept)]
         | Closure _ xs => kept all xs
-        | TensorRead _ _ t axes => read only ([t] :: (axes atoms axes))
+        | ItemRead _ _ xs i => read only [xs, i]
+        | TensorRead _ t axes => read only ([t] :: (axes atoms axes))
         | TensorWrite el t axes v => [(t, WrittenIn)] :: (read only (axes atoms axes)) :: [(v, stored position el)]
         | Shape k t => read only ([t] :: (ask atoms k))
         | OnLanes _ xs => read only xs
+        | CellMade => []
+        | OnCell d c => [(Var c, OnlyRead)] :: (kept all (deed gives d))
+        | OwnHolder a => kept all [a]
+        | OnNotes d => read only (note atoms d)
         | RegionMade _ _ _ t xs => [(t, position by (part take))] :: (read only xs)
         | Unlowered _ => read only []
         | TensorMade el m xs => made positions el m xs
@@ -352,6 +321,14 @@ fn :: rhs positions MRhs => [(MAtom, Position)]
         | BlockFor x w _ n => [(x, AskedAlone)] :: (read only [w, n])
         | ItemsEnd x w e => (read only ([w] :: (ends atoms e))) :: [(x, Kept)]
 
+-- What is done with the room of a group: it is given the holder of a value another did (`RoomGiven`); another thread may take one more holder of each value lent to it or
+-- shown there, as an entry may (`runtime held`), and so until the room is left.
+fn :: room positions RoomDeed [MAtom] => [(MAtom, Position)]
+      room positions d xs =  (d, xs) ->
+        | (RoomGiven _ _, (r:v)) => (read only [r]) :: (kept all v)
+        | (RoomOpened _ _, (r:v)) or (RoomShown _ _, (r:v)) or (RoomEnded _, (r:v)) => (read only [r]) :: (runtime held v)
+        | otherwise => read only xs
+
 -- What the code does with an operand taken in way t.
 fn :: position by Take => Position
       position by t =  operand position [] 0 (call take t)
@@ -361,7 +338,7 @@ fn :: stored position MElem => Position
       stored position el =  position by (element take el)
 
 -- The places of a tensor made: its items, the value it is filled with and the list it is made of
--- are stored (`stored position`); the sizes are read; a tensor given other axes is taken, whatever it
+-- are stored (`stored position`); the sizes are read, and so is a value each element is a copy of; a tensor given other axes is taken, whatever it
 -- holds.
 fn :: made positions MElem MMake [MAtom] => [(MAtom, Position)]
       made positions el m xs =  m ->
@@ -369,22 +346,24 @@ fn :: made positions MElem MMake [MAtom] => [(MAtom, Position)]
         | MadeZeros => read only xs
         | MadeFilled => ((list take xs 1) map (a => (a, stored position el))) :: (read only (list drop xs 1))
         | MadeOfList => xs map (a => (a, stored position el))
-        | MadeLanes => read only xs
-        | MadeAlong _ => read only xs
-        | MadeShaped _ => kept all xs
+        | MadeCopies or MadeLanes or MadeAlong _ => read only xs
+        | MadeShaped _ _ => kept all xs
 
 -- A loop reads every tensor and number it is given but the tensors it writes in place (lent to it,
 -- FR-COMP-031 AC-31), and keeps the tensor whose block it renews (as `Reuse`).
 fn :: loop positions MLoop => [(MAtom, Position)]
       loop positions lp =
-        renewed = (loop renewed lp) map (v => Var v)
-        written = (loop_outs lp) fold (acc o => acc :: (written into o)) []
-        ((loop atoms lp) filter (a => not (list contains renewed a))) map (a => (a, loop position written a)) :: (renewed map (a => (a, Kept)))
+        renewed = loop renewed lp
+        kept = places added (places none) renewed
+        written = (loop_outs lp) fold (acc o => (written into o) fold (s a => atom place added s a) acc) (places none)
+        (flat ((loop atoms lp) map (a => loop position kept written a))) :: (renewed map (v => (Var v, Kept)))
 
-fn :: loop position [MAtom] MAtom => Position
-      loop position written a =
-        | list contains written a => WrittenIn
-        | otherwise => OnlyRead
+-- What a loop does with an atom it is given; nothing is said here of a tensor whose block it renews.
+fn :: loop position Places Places MAtom => [(MAtom, Position)]
+      loop position kept written a =  a ->
+        | Var v and places has kept v => []
+        | Var v and places has written v => [(a, WrittenIn)]
+        | Var _ or Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => [(a, OnlyRead)]
 
 -- The tensor an output is written into where it lies.
 fn :: written into LoopOut => [MAtom]
@@ -401,9 +380,7 @@ fn :: end positions MBody => [(MAtom, Position)]
         | TailCall (MCall (Through g _) xs _) => kept all ([g] :: xs)
         | Jump l xs => (with places xs) map (ix => (place item ix, ToJoin l (place index ix)))
         | Switch a _ _ => [(a, OnlyRead)]
-        | Let _ _ _ _ => []
-        | Join _ _ _ _ => []
-        | Stop _ => []
+        | Let _ _ _ _ or Join _ _ _ _ or Stop _ => []
 
 fn :: numbered positions [MAtom] MName Int => [(MAtom, Position)]
       numbered positions [] _ _ =  []
@@ -435,7 +412,7 @@ fn :: operand position [Int] Int CallTake => Position
 fn :: runtime kept Int Int => [Int]
       runtime kept k n =  (registry row k) ->
         | Some b => (handed by (bi_does b) n) :: (lent back b n)
-        | Nothing => int seq 0 n
+        | Nothing => int range 0 n []
 
 fn :: read only [MAtom] => [(MAtom, Position)]
       read only xs =  xs map (a => (a, OnlyRead))
@@ -667,18 +644,12 @@ fn :: site positions MBody => [(MAtom, Position)]
 fn :: given flow (KeyMap Int [(MName, Int)]) VarFacts Nodes ModeFlow (Maybe Int) Position => ModeFlow
       given flow _ _ _ fl Nothing _ =  fl
       given flow firsts vf nd fl (Some i) pos =  pos ->
-        | Kept => seed added fl i
-        | EntryTakes => seed added fl i
-        | RuntimeKeeps => seed added fl i
-        | GivesRest => seed added fl i
+        | Kept or EntryTakes or RuntimeKeeps or GivesRest => seed added fl i
         | ByMode m j => (param node firsts m j) ->
           | Some n => edge added fl n i
           | Nothing => fl
         | ToJoin l j => asked flow vf nd fl l j i
-        | LentFirst => fl
-        | AskedAlone => fl
-        | WrittenIn => fl
-        | OnlyRead => fl
+        | LentFirst or AskedAlone or WrittenIn or PassedOn or OnlyRead => fl
 
 -- What a place given `a` asks something of: `a` itself, or the value the counted part `a` is read from (FR-COMP-047 point 7: a parameter the callee
 -- keeps a part of is not borrowed). Only a parameter, of the function or of a join, has a node (`wanted node`), so nothing is asked of any other. Owned,
@@ -734,7 +705,7 @@ fn :: edge added ModeFlow Int Int => ModeFlow
 -- `callees missing`, so what is read of it here builds nothing.
 fn :: param owned (KeyMap Int [(MName, Int)]) Modes MName Int => Bool
       param owned names (Modes ms) m j =  (number under names m) ->
-        | Some k => mode at (fnm_params (modes numbered ms k)) j
+        | Some k => mode at (modes numbered ms k) j
         | Nothing => True
 
 -- The modes of function k; those of a function of no parameters where the table has none for it (`modes of` gives every function of the program its own).
@@ -742,15 +713,6 @@ fn :: modes numbered (KeyMap Int FnModes) Int => FnModes
       modes numbered ms k =  (key map find ms k) ->
         | Some md => md
         | Nothing => FnModes [] MapEmpty
-
--- The one reading of the mode of a parameter of a function: place j of its modes (`modes of` gives every function of
--- the program a mode for each of its parameters). A place past them is a call
--- with more arguments than the function takes: `mode faults` says it, an internal error of the stage, so what is read
--- here then builds nothing.
-fn :: mode at [Bool] Int => Bool
-      mode at row j =  (list at row j) ->
-        | Some b => b
-        | Nothing => True
 
 fn :: fn modes MProgram Modes MName => FnModes
       fn modes p (Modes ms) m =  (number of p m) ->
@@ -773,12 +735,7 @@ type RunLet = rl_place: MPlace, rl_type: MType, rl_rhs: MRhs
 fn :: let run MBody [RunLet] => [RunLet] MBody
       let run b acc =  b ->
         | Let p t r rest => let run rest ([RunLet p t r] :: acc)
-        | Join _ _ _ _ => (list reverse acc, b)
-        | Jump _ _ => (list reverse acc, b)
-        | Switch _ _ _ => (list reverse acc, b)
-        | Ret _ => (list reverse acc, b)
-        | TailCall _ => (list reverse acc, b)
-        | Stop _ => (list reverse acc, b)
+        | Join _ _ _ _ or Jump _ _ or Switch _ _ _ or Ret _ or TailCall _ or Stop _ => (list reverse acc, b)
 
 -- A parameter, of the function or of a join, with its type.
 fn :: param known VarFacts MPlace MType ParamAs => VarFacts

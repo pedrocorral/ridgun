@@ -7,6 +7,7 @@
 ; comes from memory.grow.
 ; ============================================================
 
+declare i64 @rg_cstrlen(i64)
 declare i32 @llvm.wasm.memory.grow.i32(i32, i32)
 declare i32 @llvm.wasm.memory.size.i32(i32)
 
@@ -383,9 +384,11 @@ define i64 @__rg_pal_env(i64 %buf, i64 %cap) {
 @rg_pre_dot = internal global i32 -2
 @rg_pstat = internal global [2 x i32] zeroinitializer
 @rg_pname = internal global [8 x i8] zeroinitializer
-; the working directory after a chdir (empty: the host's)
+; the working directory after a chdir, as a path is resolved: the folder of the host it lies in (-1: none was gone to, so it is the host's), and
+; the way to it from there
+@rg_cwd_fd = internal global i32 -1
 @rg_cwd = internal global [4096 x i8] zeroinitializer
-@rg_cwd_len = internal global i64 0
+@rg_cwd_len = internal global i32 0
 ; the resolved path: directory fd, address, length
 @rg_rfd = internal global i32 0
 @rg_rpath = internal global [4096 x i8] zeroinitializer
@@ -465,20 +468,47 @@ no:
   ret i1 false
 }
 
-; Append a slash and the n bytes at p to the resolved path; false when they do not fit.
+; The n bytes at p under what stands in the resolved path, with one slash between; false when they do not fit.
 define internal i1 @rg_joined(i64 %p, i64 %n) {
+entry:
+  %l = load i32, ptr @rg_rlen, align 4
+  %none = icmp eq i32 %l, 0
+  br i1 %none, label %slash, label %look
+look:
+  %l1 = sub i32 %l, 1
+  %lp = getelementptr inbounds [4096 x i8], ptr @rg_rpath, i32 0, i32 %l1
+  %c = load i8, ptr %lp, align 1
+  %ends = icmp eq i8 %c, 47
+  br i1 %ends, label %put, label %slash
+slash:
   %s = ptrtoint ptr @rg_slash to i64
   %a = call i1 @rg_rput(i64 %s, i64 1)
+  br label %put
+put:
+  %ok = phi i1 [ true, %look ], [ %a, %slash ]
   %b = call i1 @rg_rput(i64 %p, i64 %n)
-  %r = and i1 %a, %b
+  %r = and i1 %ok, %b
   ret i1 %r
+}
+
+; The resolved path made the working directory a chdir went to.
+define internal void @rg_put_went() {
+  %fd = load i32, ptr @rg_cwd_fd, align 4
+  store i32 %fd, ptr @rg_rfd, align 4
+  %l = load i32, ptr @rg_cwd_len, align 4
+  store i32 %l, ptr @rg_rlen, align 4
+  %l64 = zext i32 %l to i64
+  %d = ptrtoint ptr @rg_rpath to i64
+  %s = ptrtoint ptr @rg_cwd to i64
+  call void @rg_copy(i64 %d, i64 %s, i64 %l64)
+  ret void
 }
 
 ; The working directory of the host: PWD from the environment, or "/".
 @rg_slash = private constant [1 x i8] c"/"
 @rg_pwd = private constant [4 x i8] c"PWD="
 
-; Append the host's working directory (no trailing slash) to the resolved path; false when it does not fit.
+; Append the host's working directory to the resolved path; false when it does not fit.
 define internal i1 @rg_put_host_cwd() {
 entry:
   %need = call i64 @__rg_pal_env(i64 0, i64 0)
@@ -540,21 +570,6 @@ no:
   ret i1 false
 }
 
-define internal i64 @rg_cstrlen(i64 %p) {
-entry:
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %entry ], [ %i1, %loop ]
-  %a = add i64 %p, %i
-  %ap = inttoptr i64 %a to ptr
-  %c = load i8, ptr %ap, align 1
-  %i1 = add i64 %i, 1
-  %z = icmp eq i8 %c, 0
-  br i1 %z, label %done, label %loop
-done:
-  ret i64 %i
-}
-
 ; Resolve the path (p, n) into rg_rfd / rg_rpath / rg_rlen; 0 or -errno. An empty path names nothing
 ; (-2), and one that does not fit with the working directory before it is too long (-36), as on Linux.
 define internal i64 @rg_resolve(i64 %p, i64 %n) {
@@ -572,8 +587,8 @@ some:
   %pp = inttoptr i64 %p to ptr
   %c0 = load i8, ptr %pp, align 1
   %abs = icmp eq i8 %c0, 47
-  %cwdl = load i64, ptr @rg_cwd_len, align 8
-  %moved = icmp sgt i64 %cwdl, 0
+  %went = load i32, ptr @rg_cwd_fd, align 4
+  %moved = icmp sge i32 %went, 0
   br i1 %abs, label %absolute, label %relative
 relative:
   br i1 %moved, label %joincwd, label %rel_host
@@ -585,15 +600,12 @@ todot:
   %okd = call i1 @rg_rput(i64 %p, i64 %n)
   br i1 %okd, label %fixempty, label %toolong
 joincwd:
-  %cw = ptrtoint ptr @rg_cwd to i64
-  %ok1 = call i1 @rg_rput(i64 %cw, i64 %cwdl)
-  br label %joinrest
+  call void @rg_put_went()
+  %ok1 = call i1 @rg_joined(i64 %p, i64 %n)
+  br i1 %ok1, label %ok, label %toolong
 joinhost:
   %okh = call i1 @rg_put_host_cwd()
-  br label %joinrest
-joinrest:
-  %okw = phi i1 [ %ok1, %joincwd ], [ %okh, %joinhost ]
-  br i1 %okw, label %joined, label %toolong
+  br i1 %okh, label %joined, label %toolong
 joined:
   %okj = call i1 @rg_joined(i64 %p, i64 %n)
   br i1 %okj, label %fromroot, label %toolong
@@ -684,12 +696,12 @@ go:
   %acc = and i64 %flags, 3
   %rd = icmp ne i64 %acc, 1
   %wr = icmp ne i64 %acc, 0
-  ; rights: fd_read (bit 1) and fd_write (bit 6) by the access mode, and
-  ; the other rights a file needs (bits 2..28 without bit 6)
-  %rr = select i1 %rd, i64 2, i64 0
-  %rw = select i1 %wr, i64 64, i64 0
+  ; rights by the access mode, as a host opens a file to write for any right that changes it: to read, fd_read (bit 1) and fd_readdir (14); to
+  ; write, fd_write (6), fd_allocate (8) and fd_filestat_set_size (22); and with both the others of a file or a folder, bits 2 to 27
+  %rr = select i1 %rd, i64 16386, i64 0
+  %rw = select i1 %wr, i64 4194624, i64 0
   %rrw = or i64 %rr, %rw
-  %rights = or i64 %rrw, 536870844
+  %rights = or i64 %rrw, 264224444
   %fd = load i32, ptr @rg_rfd, align 4
   %path = ptrtoint ptr @rg_rpath to i32
   %len = load i32, ptr @rg_rlen, align 4
@@ -790,13 +802,13 @@ go:
   ret i64 %x
 }
 
-; stat (path, length, out): 0 or -errno. Does not follow a final symlink.
+; stat (path, length, out, through): 0 or -errno. A link at the end of the path is told of itself, or, with `through` 1, what it leads to.
 ; out[0] kind (1 file, 2 folder, 3 link, 4 fifo, 5 socket, 6 block, 7 char,
 ; 0 unknown), out[1] links, out[2] size, out[3] mtime (s), out[4] mode bits
 ; (0: unknown on this system).
 @rg_fst = internal global [8 x i64] zeroinitializer
 
-define i64 @__rg_pal_stat(i64 %p, i64 %n, i64 %out) {
+define i64 @__rg_pal_stat(i64 %p, i64 %n, i64 %out, i64 %through) {
 entry:
   %r = call i64 @rg_resolve(i64 %p, i64 %n)
   %bad = icmp ne i64 %r, 0
@@ -804,15 +816,10 @@ entry:
 fail:
   ret i64 %r
 go:
-  %fd = load i32, ptr @rg_rfd, align 4
-  %path = ptrtoint ptr @rg_rpath to i32
-  %len = load i32, ptr @rg_rlen, align 4
-  %buf = ptrtoint ptr @rg_fst to i32
-  %e = call i32 @wasi_path_filestat_get(i32 %fd, i32 0, i32 %path, i32 %len, i32 %buf)
-  %err = icmp ne i32 %e, 0
+  %x = call i64 @rg_seen(i64 %through)
+  %err = icmp ne i64 %x, 0
   br i1 %err, label %werr, label %fill
 werr:
-  %x = call i64 @rg_errno(i32 %e)
   ret i64 %x
 fill:
   %tp = getelementptr inbounds [8 x i64], ptr @rg_fst, i32 0, i32 2
@@ -836,6 +843,18 @@ fill:
   %o4 = getelementptr inbounds i64, ptr %op, i64 4
   store i64 0, ptr %o4, align 8
   ret i64 0
+}
+
+; What the resolved path names, at `rg_fst`: 0, or -errno. A link is told of itself, or, with `through` 1, what it leads to.
+define internal i64 @rg_seen(i64 %through) {
+  %fd = load i32, ptr @rg_rfd, align 4
+  %path = ptrtoint ptr @rg_rpath to i32
+  %len = load i32, ptr @rg_rlen, align 4
+  %buf = ptrtoint ptr @rg_fst to i32
+  %how = trunc i64 %through to i32
+  %e = call i32 @wasi_path_filestat_get(i32 %fd, i32 %how, i32 %path, i32 %len, i32 %buf)
+  %x = call i64 @rg_errno(i32 %e)
+  ret i64 %x
 }
 
 define internal i64 @rg_kind(i8 %t) {
@@ -1005,108 +1024,242 @@ entry:
 ; when they fit; -errno when the program went to one that is no longer there.
 define i64 @__rg_pal_getcwd(i64 %buf, i64 %cap) {
 entry:
-  %l = load i64, ptr @rg_cwd_len, align 8
-  %moved = icmp sgt i64 %l, 0
+  %fd = load i32, ptr @rg_cwd_fd, align 4
+  %moved = icmp sge i32 %fd, 0
   br i1 %moved, label %went, label %host
 went:
-  %w = ptrtoint ptr @rg_cwd to i64
-  %there = call i64 @rg_folder(i64 %w, i64 %l)
-  switch i64 %there, label %mine [ i64 -2, label %gone
+  call void @rg_put_went()
+  %there = call i64 @rg_folder()
+  switch i64 %there, label %from [ i64 -2, label %gone
                                    i64 -20, label %gone ]
 gone:
   ret i64 %there
-mine:
-  %fit = icmp sle i64 %l, %cap
-  br i1 %fit, label %copy, label %size
-copy:
+from:
+  ; its text: that of the folder of the host it lies in, and the way from there, which is `.` for that folder itself
+  store i32 0, ptr @rg_rlen, align 4
+  %root = load i32, ptr @rg_pre_root, align 4
+  %inroot = icmp eq i32 %fd, %root
+  br i1 %inroot, label %top, label %under
+top:
+  %s = ptrtoint ptr @rg_slash to i64
+  %ok1 = call i1 @rg_rput(i64 %s, i64 1)
+  br label %way
+under:
+  %ok2 = call i1 @rg_put_host_cwd()
+  br label %way
+way:
+  %okf = phi i1 [ %ok1, %top ], [ %ok2, %under ]
+  %l = load i32, ptr @rg_cwd_len, align 4
+  %c0 = load i8, ptr @rg_cwd, align 1
+  %one = icmp eq i32 %l, 1
+  %dot = icmp eq i8 %c0, 46
+  %itself = and i1 %one, %dot
+  br i1 %itself, label %told, label %join
+join:
   %c = ptrtoint ptr @rg_cwd to i64
-  call void @rg_copy(i64 %buf, i64 %c, i64 %l)
-  br label %size
-size:
-  ret i64 %l
+  %l64 = zext i32 %l to i64
+  %okj = call i1 @rg_joined(i64 %c, i64 %l64)
+  %okb = and i1 %okf, %okj
+  br label %told
 host:
   store i32 0, ptr @rg_rlen, align 4
-  %hfits = call i1 @rg_put_host_cwd()
-  br i1 %hfits, label %hsome, label %hlong
-hlong:
+  %okh = call i1 @rg_put_host_cwd()
+  br label %told
+told:
+  %fits = phi i1 [ %okf, %way ], [ %okb, %join ], [ %okh, %host ]
+  br i1 %fits, label %text, label %long
+long:
   ret i64 -36
-hsome:
-  %hl = load i32, ptr @rg_rlen, align 4
-  %hl64 = zext i32 %hl to i64
-  %hfit = icmp sle i64 %hl64, %cap
-  br i1 %hfit, label %hcopy, label %hsize
-hcopy:
+text:
+  %tl = load i32, ptr @rg_rlen, align 4
+  %tl64 = zext i32 %tl to i64
+  %room = icmp sle i64 %tl64, %cap
+  br i1 %room, label %copy, label %size
+copy:
   %r = ptrtoint ptr @rg_rpath to i64
-  call void @rg_copy(i64 %buf, i64 %r, i64 %hl64)
-  br label %hsize
-hsize:
-  ret i64 %hl64
+  call void @rg_copy(i64 %buf, i64 %r, i64 %tl64)
+  br label %size
+size:
+  ret i64 %tl64
 }
 
-; Whether the path is a folder, the resolved path left as it was asked: 0, or -errno when it is not.
-@rg_cst = internal global [5 x i64] zeroinitializer
-
-define internal i64 @rg_folder(i64 %p, i64 %n) {
+; Whether the resolved path leads to a folder: 0, or -errno when it does not.
+define internal i64 @rg_folder() {
 entry:
-  %out = ptrtoint ptr @rg_cst to i64
-  %r = call i64 @__rg_pal_stat(i64 %p, i64 %n, i64 %out)
-  %bad = icmp ne i64 %r, 0
+  %x = call i64 @rg_seen(i64 1)
+  %bad = icmp ne i64 %x, 0
   br i1 %bad, label %fail, label %kind
 fail:
-  ret i64 %r
+  ret i64 %x
 kind:
-  %k = load i64, ptr @rg_cst, align 8
+  %tp = getelementptr inbounds [8 x i64], ptr @rg_fst, i32 0, i32 2
+  %t = load i8, ptr %tp, align 8
+  %k = call i64 @rg_kind(i8 %t)
   %isdir = icmp eq i64 %k, 2
   %e = select i1 %isdir, i64 0, i64 -20
   ret i64 %e
 }
 
-; chdir (path, length): 0, or -errno when the path is not a folder.
+; Whether the last part of the resolved path is a folder the part itself names, so that `..` after it says the path before it: not `..`, and not a link,
+; out of which `..` leads elsewhere.
+define internal i1 @rg_last_own() {
+entry:
+  %l = load i32, ptr @rg_rlen, align 4
+  %two = icmp sge i32 %l, 2
+  br i1 %two, label %ends, label %ask
+ends:
+  %a = sub i32 %l, 1
+  %b = sub i32 %l, 2
+  %ap = getelementptr inbounds [4096 x i8], ptr @rg_rpath, i32 0, i32 %a
+  %bp = getelementptr inbounds [4096 x i8], ptr @rg_rpath, i32 0, i32 %b
+  %ac = load i8, ptr %ap, align 1
+  %bc = load i8, ptr %bp, align 1
+  %ad = icmp eq i8 %ac, 46
+  %bd = icmp eq i8 %bc, 46
+  %dots = and i1 %ad, %bd
+  br i1 %dots, label %alone, label %ask
+alone:
+  %first = icmp eq i32 %b, 0
+  br i1 %first, label %no, label %before
+before:
+  %c = sub i32 %l, 3
+  %cp = getelementptr inbounds [4096 x i8], ptr @rg_rpath, i32 0, i32 %c
+  %cc = load i8, ptr %cp, align 1
+  %cut = icmp eq i8 %cc, 47
+  br i1 %cut, label %no, label %ask
+ask:
+  %x = call i64 @rg_seen(i64 0)
+  %bad = icmp ne i64 %x, 0
+  br i1 %bad, label %no, label %kind
+kind:
+  %tp = getelementptr inbounds [8 x i64], ptr @rg_fst, i32 0, i32 2
+  %t = load i8, ptr %tp, align 8
+  %k = call i64 @rg_kind(i8 %t)
+  %isdir = icmp eq i64 %k, 2
+  ret i1 %isdir
+no:
+  ret i1 false
+}
+
+; The resolved path with no part that says nothing: no empty one, no `.`, and no `..` after a folder it can take away (`rg_last_own`). So a program that goes in
+; and out of folders for ever keeps a short path, and `getcwd` says it as a system does. It is read from the second path and written again from its start, never longer.
+define internal void @rg_shortened() {
+entry:
+  %n = load i32, ptr @rg_rlen, align 4
+  %n64 = zext i32 %n to i64
+  %from = ptrtoint ptr @rg_rpath2 to i64
+  %to = ptrtoint ptr @rg_rpath to i64
+  call void @rg_copy(i64 %from, i64 %to, i64 %n64)
+  store i32 0, ptr @rg_rlen, align 4
+  br label %part
+part:
+  %i = phi i32 [ 0, %entry ], [ %i1, %next ]
+  %some = icmp slt i32 %i, %n
+  br i1 %some, label %scan, label %done
+scan:
+  %j = phi i32 [ %i, %part ], [ %j1, %inside ]
+  %in = icmp slt i32 %j, %n
+  br i1 %in, label %test, label %cut
+test:
+  %jp = getelementptr inbounds [4096 x i8], ptr @rg_rpath2, i32 0, i32 %j
+  %jc = load i8, ptr %jp, align 1
+  %slash = icmp eq i8 %jc, 47
+  br i1 %slash, label %cut, label %inside
+inside:
+  %j1 = add i32 %j, 1
+  br label %scan
+cut:
+  %l = sub i32 %j, %i
+  %i1 = add i32 %j, 1
+  %ap = getelementptr inbounds [4096 x i8], ptr @rg_rpath2, i32 0, i32 %i
+  %a = load i8, ptr %ap, align 1
+  %ad = icmp eq i8 %a, 46
+  switch i32 %l, label %put [ i32 0, label %next
+                              i32 1, label %one
+                              i32 2, label %two ]
+one:
+  br i1 %ad, label %next, label %put
+two:
+  %bi = add i32 %i, 1
+  %bp = getelementptr inbounds [4096 x i8], ptr @rg_rpath2, i32 0, i32 %bi
+  %b = load i8, ptr %bp, align 1
+  %bd = icmp eq i8 %b, 46
+  %dots = and i1 %ad, %bd
+  br i1 %dots, label %up, label %put
+up:
+  %r = load i32, ptr @rg_rlen, align 4
+  %top = icmp eq i32 %r, 0
+  br i1 %top, label %put, label %own
+own:
+  %may = call i1 @rg_last_own()
+  br i1 %may, label %back, label %put
+back:
+  %k = phi i32 [ %r, %own ], [ %k1, %look ]
+  %start = icmp eq i32 %k, 0
+  br i1 %start, label %less, label %look
+look:
+  %k1 = sub i32 %k, 1
+  %kp = getelementptr inbounds [4096 x i8], ptr @rg_rpath, i32 0, i32 %k1
+  %kc = load i8, ptr %kp, align 1
+  %ks = icmp eq i8 %kc, 47
+  br i1 %ks, label %less, label %back
+less:
+  %kept = phi i32 [ 0, %back ], [ %k1, %look ]
+  store i32 %kept, ptr @rg_rlen, align 4
+  br label %next
+put:
+  %i64 = zext i32 %i to i64
+  %l64 = zext i32 %l to i64
+  %p = add i64 %from, %i64
+  %held = load i32, ptr @rg_rlen, align 4
+  %first = icmp eq i32 %held, 0
+  br i1 %first, label %start1, label %join
+start1:
+  %ok1 = call i1 @rg_rput(i64 %p, i64 %l64)
+  br label %next
+join:
+  %ok2 = call i1 @rg_joined(i64 %p, i64 %l64)
+  br label %next
+next:
+  br label %part
+done:
+  %e = load i32, ptr @rg_rlen, align 4
+  %empty = icmp eq i32 %e, 0
+  br i1 %empty, label %here, label %out
+here:
+  ; the folder of the host itself
+  store i8 46, ptr @rg_rpath, align 1
+  store i32 1, ptr @rg_rlen, align 4
+  br label %out
+out:
+  ret void
+}
+
+; chdir (path, length): 0, or -errno when the path leads to no folder. The working directory is the path as it was resolved, in the folder of
+; the host it was found in: a host may give the program one folder and not the root.
 define i64 @__rg_pal_chdir(i64 %p, i64 %n) {
 entry:
-  %r = call i64 @rg_folder(i64 %p, i64 %n)
+  %r = call i64 @rg_resolve(i64 %p, i64 %n)
   %bad = icmp ne i64 %r, 0
-  br i1 %bad, label %fail, label %set
+  br i1 %bad, label %fail, label %look
 fail:
   ret i64 %r
+look:
+  %x = call i64 @rg_folder()
+  %none = icmp ne i64 %x, 0
+  br i1 %none, label %refused, label %set
+refused:
+  ret i64 %x
 set:
-  ; the new directory, as an absolute path: "/" + the resolved path
-  %l = load i32, ptr @rg_rlen, align 4
-  %l64 = zext i32 %l to i64
+  call void @rg_shortened()
   %fd = load i32, ptr @rg_rfd, align 4
-  %root = load i32, ptr @rg_pre_root, align 4
-  %fromroot = icmp eq i32 %fd, %root
-  br i1 %fromroot, label %abs, label %rel
-rel:
-  ; resolved against ".": prefix the host's directory
-  %save = call i64 @rg_alloc(i64 4096)
-  %rp = ptrtoint ptr @rg_rpath to i64
-  call void @rg_copy(i64 %save, i64 %rp, i64 %l64)
-  store i32 0, ptr @rg_rlen, align 4
-  %o1 = call i1 @rg_put_host_cwd()
-  %o2 = call i1 @rg_joined(i64 %save, i64 %l64)
-  call void @rg_free(i64 %save)
-  %fits = and i1 %o1, %o2
-  br i1 %fits, label %keep, label %long
-long:
-  ret i64 -36
-keep:
-  %nl = load i32, ptr @rg_rlen, align 4
-  %nl64 = zext i32 %nl to i64
-  %c = ptrtoint ptr @rg_cwd to i64
-  call void @rg_copy(i64 %c, i64 %rp, i64 %nl64)
-  store i64 %nl64, ptr @rg_cwd_len, align 8
-  ret i64 0
-abs:
-  store i8 47, ptr @rg_cwd, align 1
-  %c1 = ptrtoint ptr @rg_cwd to i64
-  %c1a = add i64 %c1, 1
-  %rp2 = ptrtoint ptr @rg_rpath to i64
-  %isdot = call i1 @rg_dots(i64 %rp2, i64 %l64)
-  %ll = select i1 %isdot, i64 0, i64 %l64
-  call void @rg_copy(i64 %c1a, i64 %rp2, i64 %ll)
-  %tot = add i64 %ll, 1
-  store i64 %tot, ptr @rg_cwd_len, align 8
+  store i32 %fd, ptr @rg_cwd_fd, align 4
+  %l = load i32, ptr @rg_rlen, align 4
+  store i32 %l, ptr @rg_cwd_len, align 4
+  %l64 = zext i32 %l to i64
+  %d = ptrtoint ptr @rg_cwd to i64
+  %s = ptrtoint ptr @rg_rpath to i64
+  call void @rg_copy(i64 %d, i64 %s, i64 %l64)
   ret i64 0
 }
 
@@ -1306,6 +1459,10 @@ changed:
 define i64 @__rg_pal_futex_wake(i64 %addr, i64 %count) {
   ret i64 0
 }
+
+; One thread has no other to wait for.
+define i1 @__rg_pal_barrier_ready() { ret i1 true }
+define void @__rg_pal_barrier() { ret void }
 
 ; ── The target ───────────────────────────────────────────────
 ; os value, arch value: the constructors of `SysOs` and `SysArch` (core/repr.ll) of this target,

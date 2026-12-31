@@ -1,0 +1,21 @@
+-- @tests TS-COMP-003
+-- aspect: errors, neighbours
+-- case: two `||` lines, one that writes a tensor whose elements are of any type and one that reads a tensor of `Int`, do not build: the caller may give one tensor for both, so there is an order between the two that no line says
+-- source: FR-COMP-003 AC2d
+-- expect-build-error: plain line
+
+fn :: put first Tensor[A * n] A => Int
+      put first xs v =
+        xs_(0) = v
+        1
+
+fn :: both Tensor[A * n] Tensor[Int * n] A => Int
+      both xs ys v =
+        one + two
+          || put first xs v -> one
+          || ys_(0) -> two
+
+fn :: main => ()
+      main =
+        t = Tensor[Int * 2] with 5
+        echo (both t t 9)

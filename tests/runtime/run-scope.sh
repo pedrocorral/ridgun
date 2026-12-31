@@ -85,4 +85,5 @@ else
 fi
 
 [ "$failed" -eq 0 ] && echo "ok    the scopes: the tiers of each section, one trie of templates"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit $failed

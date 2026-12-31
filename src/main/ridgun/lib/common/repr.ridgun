@@ -331,6 +331,25 @@ fn :: part first offset => Int
 fn :: part end offset => Int
       part end offset =  6 * word bytes
 
+-- The room of a group of `||` lines (core/ranges.ll), in the frame of the function that holds it: so many bytes that are the same for every group, among them
+-- one that is 0, the count of the lines a line that reads none reads, and one that names who waits for a line, 0 while nobody does.
+fn :: room head => Int
+      room head =  16 * word bytes
+
+fn :: room none offset => Int
+      room none offset =  6 * word bytes
+
+-- And how many lines it has, after which the values lie.
+fn :: room lines offset => Int
+      room lines offset =  5 * word bytes
+
+fn :: room waits offset => Int
+      room waits offset =  8 * word bytes
+
+-- A room is named by its address and this much more, a word whatever walks a block takes for a number.
+fn :: room word offset => Int
+      room word offset =  1
+
 -- Whether an `Int` lies in its word, beside its tag: from -2^62 to 2^62 - 1. Any other is a block.
 fn :: in a word Int => Bool
       in a word k =  k < word bit 62 and k >= 0 - (word bit 62)

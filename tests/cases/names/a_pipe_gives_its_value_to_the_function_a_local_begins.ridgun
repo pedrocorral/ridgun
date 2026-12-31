@@ -1,0 +1,34 @@
+-- @tests TS-COMP-008
+-- aspect: result, neighbours
+-- case: with a local `next` and a function `next start _`, the value of a pipe goes where the reading of the row says, as when it is written
+--   in its place, before the words or after them; a pipe into a local that holds a function calls that function (FR-COMP-014 point 3)
+-- source: FINDINGS E1171
+-- expect-output:
+--   7 7 7 7
+--   12
+--   9
+
+fn :: next start Int => Int
+      next start n =  n + 1
+
+fn :: four Int => [Int]
+      four next =
+        a = next start next
+        b = next next start
+        c = next -> next start
+        d = next -> next start _
+        [a, b, c, d]
+
+fn :: along Int (Int => Int) => Int
+      along n next =  n -> next
+
+fn :: after Int Int => Int
+      after n next =
+        n -> next start -> got
+        got + next
+
+fn :: main => ()
+      main =
+        echo (str join ((four 6) map (n => int to str n)) " ")
+        echo (along 6 (x => x * 2))
+        echo (after 5 3)

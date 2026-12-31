@@ -1,0 +1,313 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/backward.ridgun
+-- One walk of M from the end of each path to its start, for every pass that asks what is read after a point (06, *One walk of M backwards*). The walk holds
+-- what is alive at each point: the numbers of the names, the numbers of the text and the set of each join. A pass gives it what is its own: what a statement
+-- or an end reads, what comes down to it, what it makes of each, and how many words a place has.
+--
+--   - What is alive at a point is one set (common/keyset), in which each name has the place in the text of its first read ahead: what two points share is met
+--     once, and to join two ways, or to take one from another, costs what they differ in and not all that is alive (FR-COMP-047 point 11).
+--   - Code of a join is written before the code that jumps to it. So a name is read by the code of a join around a point when its place is before the start of
+--     the innermost rest the point stands in, and by that rest itself when it is not: one comparison.
+--   - A point has what is known of its names with it, so it can be kept and asked later.
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: backward
+
+import common.map
+import common.keyset
+import common.compose
+import middle.lower.mir
+import middle.opt.handling
+
+-- ── What is alive at a point ──
+-- What a walk may ask of a place: whether it is read ahead, or whether something ahead holds it, to read it or to let it go.
+type AliveName = ReadOf MPlace | HeldOf MPlace
+
+-- The numbers of the names met so far, given in turn, by what is asked of the place; and the name of each number.
+-- Those whose holders the frame notes have theirs before the walk, by the place of each there (`note key`): then the names of a run of places are a run of numbers.
+type NamesMet = nmt_read: KeyMap MPlace Int, nmt_held: KeyMap MPlace Int, nmt_names: KeyMap Int AliveName, nmt_next: Int
+
+-- A point: the names alive there, each with the place in the text of its first read ahead; their numbers; and where the innermost rest around the point starts.
+type AliveAt = ala_set: KeySet, ala_names: NamesMet, ala_from: Int
+
+fn :: alive number NamesMet AliveName => Maybe Int
+      alive number m x =  x ->
+        | ReadOf q => found at place (nmt_read m) q
+        | HeldOf q => found at place (nmt_held m) q
+
+fn :: alive has AliveAt MPlace => Bool
+      alive has a q =  name alive a (ReadOf q) (_ => True)
+
+fn :: held has AliveAt MPlace => Bool
+      held has a q =  name alive a (HeldOf q) (_ => True)
+
+-- Whether the code of a join a path goes to from the point reads a place.
+fn :: joins read AliveAt MPlace => Bool
+      joins read a q =  name alive a (ReadOf q) (at => at < (ala_from a))
+
+fn :: name alive AliveAt AliveName (Int => Bool) => Bool
+      name alive a x asked =  (alive number (ala_names a) x) ->
+        | Some n => key set holds (ala_set a) n asked
+        | Nothing => False
+
+-- Whether a point stands in the rest of some join: with none, no join reads anything ahead of it.
+fn :: under join AliveAt => Bool
+      under join a =  (ala_from a) > 0
+
+-- The words of the names alive at a point.
+fn :: alive words AliveAt => Int
+      alive words a =  key set weight (ala_set a)
+
+-- The number of the name whose holder place k of the frame notes: above that of any other.
+fn :: note key Int => Int
+      note key k =  note bit + k
+
+fn :: note bit => Int
+      note bit =  1 shl 40
+
+-- What is read ahead of a point and not of another: the places, in their order, as the numbers follow the walk and nothing written may; of the names the frame notes, the
+-- runs of their places there, each the first and the last; the places held ahead and read by nothing; and a statement for each number of the set that is the number of no name, of which no code is made: the
+-- verifier of M says it, an internal error of the function it is in.
+type LessRead = lsr_places: [MPlace], lsr_held: [MPlace], lsr_runs: [(Int, Int)], lsr_lost: [RunLet]
+
+fn :: read less AliveAt AliveAt => LessRead
+      read less a b =
+        named, noted = key set sides (ala_set a) (note bit)
+        left, stay = key set sides (ala_set b) (note bit)
+        names = (key set less named left) map (n => read numbered (ala_names a) n)
+        runs = (key runs less noted stay) map (r => ((first of pair r) - (note bit), (second of pair r) - (note bit)))
+        lost = flat (names map (x => meant by none x))
+        LessRead (places sorted (flat (names map (x => meant to read x)))) (places sorted (flat (names map (x => meant to hold x)))) runs lost
+
+-- Some places in their order: the numbers of a set follow the walk.
+fn :: places sorted [MPlace] => [MPlace]
+      places sorted qs =  places members (places added (places none) qs)
+
+-- A number of a set: the name it is of, or the statement that says that it is of none.
+type NumberRead = NumberOf AliveName | NumberLost RunLet
+
+fn :: read numbered NamesMet Int => NumberRead
+      read numbered m n =  (key map find (nmt_names m) n) ->
+        | Some x => NumberOf x
+        | Nothing => NumberLost (RunLet Unread WordUnit (Unlowered "what is read after a point has the number {n}, which no name was given"))
+
+fn :: meant to read NumberRead => [MPlace]
+      meant to read (NumberOf (ReadOf q)) =  [q]
+      meant to read _ =  []
+
+fn :: meant to hold NumberRead => [MPlace]
+      meant to hold (NumberOf (HeldOf q)) =  [q]
+      meant to hold _ =  []
+
+fn :: meant by none NumberRead => [RunLet]
+      meant by none (NumberLost l) =  [l]
+      meant by none (NumberOf _) =  []
+
+-- A body after the statements that say what was lost.
+fn :: lost said LessRead MBody => MBody
+      lost said gone b =  (lsr_lost gone) fold (acc l => Let (rl_place l) (rl_type l) (rl_rhs l) acc) b
+
+-- ── What is read around each place of a statement ──
+-- What is alive after a statement, and how many of its places name each place.
+type ReadBeside = rdb_after: AliveAt, rdb_times: KeyMap MPlace Int
+
+-- By what each place of the statement reads.
+fn :: read beside AliveAt [[MAtom]] => ReadBeside
+      read beside after rows =  ReadBeside after (atoms counted MapEmpty (flat rows))
+
+fn :: atoms counted (KeyMap MPlace Int) [MAtom] => KeyMap MPlace Int
+      atoms counted t xs =  xs fold (acc x => atom counted acc x) t
+
+fn :: atom counted (KeyMap MPlace Int) MAtom => KeyMap MPlace Int
+      atom counted t x =  x ->
+        | Var q => ordered grown (place order) t q 1 (n => n + 1)
+        | Num _ or Fraction _ or RealBlock _ or Text _ or Glyph _ or Truth _ or NoValue => t
+
+-- Whether a place is read after the statement or at another place of it than the one that reads `own`.
+fn :: is beside ReadBeside [MAtom] MPlace => Bool
+      is beside r own q =
+        times = (t => maybe or (found at place t q) 0)
+        alive has (rdb_after r) q or (times (rdb_times r)) > (times (atoms counted MapEmpty own))
+
+-- ── What a pass gives the walk ──
+-- What is alive before a statement or an end, and after it: after an end, what the code of the join it jumps to reads.
+type AliveRound = alr_before: AliveAt, alr_after: AliveAt
+
+-- A join walked: its label and parameters; what was made of its code, and what is alive where that starts, its parameters among it; and what was made of its rest.
+type JoinBack V = jnb_label: Label, jnb_params: [(MPlace, MType)], jnb_code: V, jnb_entering: AliveAt, jnb_rest: V
+
+-- A way of a choice walked: its test, none for the way of every other value; what was made of it; and what is alive where it starts.
+type WayBack V = wyb_test: Maybe MTest, wyb_made: V, wyb_alive: AliveAt
+
+-- What comes down (`D`): how a statement changes it, and the test of a way of a choice on an atom. What each reads: a statement; and an end, or a choice itself.
+-- What is made (`V`), each by what comes down to it and what is alive there: of a statement and what was made after it; of the end of a path; of a join; of a
+-- choice. And the words of a place.
+type BackwardPass D V =
+  bwp_down: (D RunLet => D)
+  bwp_into: (D MAtom MTest => D)
+  bwp_reads: (RunLet => [AliveName])
+  bwp_ended: (MBody => [AliveName])
+  bwp_let: (D RunLet V AliveRound => V)
+  bwp_end: (D MBody AliveRound => V)
+  bwp_join: (D (JoinBack V) AliveAt => V)
+  bwp_choice: (D MAtom [WayBack V] AliveAt => V)
+  bwp_words: (MPlace => Int)
+
+-- What comes down of a pass that is told nothing on the way.
+fn :: told nothing () RunLet => ()
+      told nothing u _ =  u
+
+fn :: asked nothing () MAtom MTest => ()
+      asked nothing u _ _ =  u
+
+-- A place that weighs nothing, for a pass that asks no words.
+fn :: no words MPlace => Int
+      no words _ =  0
+
+-- The names of the places some atoms read.
+fn :: atoms read [MAtom] => [AliveName]
+      atoms read xs =  (flat (xs map (x => atom place x))) map (q => ReadOf q)
+
+-- A choice made again of its ways.
+fn :: choice again MAtom [(Maybe MTest, MBody)] => MBody
+      choice again a ways =  Switch a (flat (ways map (w => tested way w))) (list at (flat (ways map (w => other way w))) 0)
+
+fn :: tested way (Maybe MTest, MBody) => [MCase]
+      tested way (Some t, code) =  [MCase t code]
+      tested way (Nothing, _) =  []
+
+fn :: other way (Maybe MTest, MBody) => [MBody]
+      other way (Some _, _) =  []
+      other way (Nothing, code) =  [code]
+
+-- ── The walk ──
+-- What stands around a point: where the innermost rest around it starts in the text, and what is alive before a jump to each join it may go to.
+type RestAround = rsa_from: Int, rsa_joins: KeyMap Label KeySet
+
+-- The number of the next statement in the text, the statements before the code of a join and that before its rest; of the next part of a set; and the names met.
+type BackState = bks_text: Int, bks_part: Int, bks_names: NamesMet
+
+-- What a pass makes of a body, and what is alive where the body starts.
+fn :: read backward (BackwardPass D V) D MBody => V AliveAt
+      read backward pass d b =  read noting MapEmpty pass d b
+
+-- The same of a body the frame notes some names of, each by its place there.
+fn :: read noting (KeyMap MPlace Int) (BackwardPass D V) D MBody => V AliveAt
+      read noting notes pass d b =
+        kept = key map each notes (k => note key k)
+        names = NamesMet kept kept MapEmpty 0
+        made, full, st = body back pass d (RestAround 0 MapEmpty) b (BackState 0 0 names)
+        (made, AliveAt full (bks_names st) 0)
+
+-- A body: down its statements, and back from its end.
+fn :: body back (BackwardPass D V) D RestAround MBody BackState => V KeySet BackState
+      body back pass d around b st =
+        lets, down, last, begun = run entered pass d b st []
+        ended = end back pass down around last begun
+        lets fold (acc x => let back pass (rsa_from around) x acc) ended
+
+-- The statements that open a body, the last first, each with what comes down to it and its number; and what comes down to the statement that ends them.
+fn :: run entered (BackwardPass D V) D MBody BackState [(D, RunLet, Int)] => [(D, RunLet, Int)] D MBody BackState
+      run entered pass d b st acc =  b ->
+        | Let p t r rest =>
+          l = RunLet p t r
+          run entered pass ((bwp_down pass) d l) rest (text passed st) ([(d, l, bks_text st)] :: acc)
+        | Join _ _ _ _ or Jump _ _ or Switch _ _ _ or Ret _ or TailCall _ or Stop _ => (acc, d, b, st)
+
+fn :: text passed BackState => BackState
+      text passed st =  st with bks_text = (bks_text st) + 1
+
+fn :: let back (BackwardPass D V) Int (D, RunLet, Int) (V, KeySet, BackState) => V KeySet BackState
+      let back pass from (d, l, at) (made, past, st) =
+        bare, cut = places written (places ended st past [rl_place l]) (rl_rhs l)
+        full, done = reads entered pass cut at bare ((bwp_reads pass) l)
+        round = AliveRound (AliveAt full (bks_names done) from) (AliveAt past (bks_names st) from)
+        ((bwp_let pass) d l made round, full, done)
+
+-- Before a cell is written nothing of what is read of it after is there to be held.
+fn :: places written (KeySet, BackState) MRhs => KeySet BackState
+      places written (s, st) r =  r ->
+        | OnCell (CellPut _) c => name ended st s (HeldOf c)
+        | otherwise => (s, st)
+
+fn :: end back (BackwardPass D V) D RestAround MBody BackState => V KeySet BackState
+      end back pass d around b st =  b ->
+        | Join l ps code rest => join back pass d around (l, ps, code, rest) (text passed st)
+        | Switch a cases other =>
+          asked, begun = reads entered pass (text passed st) (bks_text st) NoKeys ((bwp_ended pass) b)
+          ways = (cases map (c => (Some (mcase_test c), mcase_body c))) :: ((maybe list other) map (x => (Nothing, x)))
+          made, full, done = ways fold (acc w => way back pass d around a acc w) ([], asked, begun)
+          ((bwp_choice pass) d a (list reverse made) (AliveAt full (bks_names done) (rsa_from around)), full, done)
+        | Jump l _ => path back pass d (rsa_from around) b (jump alive around l) st
+        | Ret _ or TailCall _ or Stop _ => path back pass d (rsa_from around) b NoKeys st
+        | Let _ _ _ _ => body back pass d around b st
+
+-- A jump reads what the code of its join reads. The set of a join is put here before its rest is walked, and the jumps to it stand in that rest. One that stands anywhere else
+-- is a fault of M and not of the walk, and has one home: `verify m` (`jump fault`) says it with its function and its label on every build, before any code is made.
+fn :: jump alive RestAround Label => KeySet
+      jump alive around l =  maybe or (found at label (rsa_joins around) l) NoKeys
+
+fn :: path back (BackwardPass D V) D Int MBody KeySet BackState => V KeySet BackState
+      path back pass d from b past st =
+        full, done = reads entered pass (text passed st) (bks_text st) past ((bwp_ended pass) b)
+        round = AliveRound (AliveAt full (bks_names done) from) (AliveAt past (bks_names st) from)
+        ((bwp_end pass) d b round, full, done)
+
+-- The code of a join, then its rest: a jump of the rest goes to it, and what is alive before the join is what is alive where the rest starts.
+fn :: join back (BackwardPass D V) D RestAround (Label, [(MPlace, MType)], MBody, MBody) BackState => V KeySet BackState
+      join back pass d around (l, ps, code, rest) st =
+        inside, entered, walked = body back pass d around code st
+        into, cut = places ended walked entered (ps map (pt => place of held pt))
+        within = RestAround (bks_text cut) (put at label (rsa_joins around) l into)
+        after, full, done = body back pass d within rest cut
+        point = (s w => AliveAt s (bks_names w) (rsa_from around))
+        ((bwp_join pass) d (JoinBack l ps inside (point entered walked) after) (point full done), full, done)
+
+fn :: way back (BackwardPass D V) D RestAround MAtom ([WayBack V], KeySet, BackState) (Maybe MTest, MBody) => [WayBack V] KeySet BackState
+      way back pass d around a (made, all, st) (test, b) =
+        down = test ->
+          | Some t => (bwp_into pass) d a t
+          | Nothing => d
+        own, full, seen = body back pass down around b st
+        both, next = key set joined (bks_part seen) all full
+        ([WayBack test own (AliveAt full (bks_names seen) (rsa_from around))] :: made, both, seen with bks_part = next)
+
+-- ── The set changed ──
+-- With what the statement at `at` reads: a name that is there from an earlier place stays as it is.
+fn :: reads entered (BackwardPass D V) BackState Int KeySet [AliveName] => KeySet BackState
+      reads entered pass st at s names =  names fold ((acc, x) q => read entered pass x at acc q) (s, st)
+
+fn :: read entered (BackwardPass D V) BackState Int KeySet AliveName => KeySet BackState
+      read entered pass st at s x =
+        n, known = name met (bks_names st) x
+        full, next = key set put (bks_part st) s n at ((bwp_words pass) (place meant x))
+        (full, st with bks_part = next, bks_names = known)
+
+fn :: place meant AliveName => MPlace
+      place meant x =  x ->
+        | ReadOf q or HeldOf q => q
+
+fn :: name met NamesMet AliveName => Int NamesMet
+      name met m x =  (alive number m x) ->
+        | Some n => (n, m)
+        | Nothing =>
+          n = nmt_next m
+          more = m with nmt_names = key map put (nmt_names m) n x, nmt_next = n + 1
+          (n, number kept more x n)
+
+fn :: number kept NamesMet AliveName Int => NamesMet
+      number kept m x n =  x ->
+        | ReadOf q => m with nmt_read = put at place (nmt_read m) q n
+        | HeldOf q => m with nmt_held = put at place (nmt_held m) q n
+
+-- Without the places a statement binds, whatever is asked of them.
+fn :: places ended BackState KeySet [MPlace] => KeySet BackState
+      places ended st s ps =  (flat (ps map (q => [ReadOf q, HeldOf q]))) fold ((acc, x) y => name ended x acc y) (s, st)
+
+fn :: name ended BackState KeySet AliveName => KeySet BackState
+      name ended st s x =  (alive number (bks_names st) x) ->
+        | Some n =>
+          less, next = key set without (bks_part st) s n
+          (less, st with bks_part = next)
+        | Nothing => (s, st)

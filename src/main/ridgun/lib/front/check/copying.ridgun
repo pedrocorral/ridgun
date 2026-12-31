@@ -1,0 +1,256 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/check/copying.ridgun
+-- The copies by type, the last step of stage 5 (05, copies by type; FR-COMP-005 point 3). A function that calls one which its own types
+-- do not choose is written once for each list of types it is called with, and so is each function that calls such a one with types that
+-- hold its own variables: in a copy the variables are types, and every call has its declaration. What stands here says which functions
+-- are copied and which ask a copy, gives a copy its row and its signature, says when the copies of a function would have no end, and
+-- what the step gives. A copy is solved and written as any function is (front/check/compose).
+-- @implements FR-COMP-005
+-- @implements FR-COMP-047
+-- ============================================================
+
+module :: copying
+
+import common.id
+import common.map
+import common.span
+import common.diag
+import common.compose
+import common.extremes
+import common.graph
+import front.meaning.symbols
+import front.meaning.types
+import front.meaning.declare
+import front.meaning.signing
+import front.meaning.spelling
+import front.meaning.core
+import front.check.unify
+import front.check.typed
+import front.check.solve
+
+-- What stage 5 gives: the rows and the signatures, those of the copies after those of the program; every function of T; and the functions
+-- that are written by copies alone and that no call asked one of, which have no code.
+type TypedLine = tpl_rows: Rows, tpl_signed: Signed, tpl_fns: [TFn], tpl_uncopied: [Sym]
+
+-- A function typed for any type of its variables, and whether a call in it waits for the copies.
+type TypedOnce = tyo_fn: TFn, tyo_waits: Bool
+
+fn :: number typed TypedOnce => Int
+      number typed o =  sym number (tfn_sym (tyo_fn o))
+
+-- ── Which functions are copied ──
+-- By their numbers: the functions written by copies alone, and those that ask a copy and are none themselves.
+type Copied = cpd_need: KeyMap Int (), cpd_ask: KeyMap Int ()
+
+-- What a function calls or names, each with what its variables stand for there.
+type FnCalls = fnc_fn: Int, fnc_calls: [(Sym, [Inst])]
+
+-- The functions with a call that waits, each that calls one of those with types that hold a variable of its own, and so on up the calls.
+-- Each call is read twice and each function met once.
+fn :: functions copied [TypedOnce] => Copied
+      functions copied ts =
+        calls = ts map (o => FnCalls (number typed o) (calls typed (tyo_fn o)))
+        over = calls fold (acc fc => (fnc_calls fc) fold (inner si => open noted inner (fnc_fn fc) si) acc) MapEmpty
+        begun = (ts filter (o => tyo_waits o)) map (o => number typed o)
+        need = numbers set (closure from begun (k => k) (number order) (_ k => k) (k => key map group over k))
+        asking = calls filter (fc => not (key map has need (fnc_fn fc)) and list any (fnc_calls fc) (si => key map has need (sym number (first of pair si))))
+        Copied need (numbers set (asking map (fc => fnc_fn fc)))
+
+-- The caller of a function called with types that hold a variable of the caller, by the number of the one called.
+fn :: open noted (KeyMap Int [Int]) Int (Sym, [Inst]) => KeyMap Int [Int]
+      open noted over caller (s, insts) =
+        | list any insts (i => inst open i) => key map grouped over (sym number s) caller
+        | otherwise => over
+
+fn :: inst open Inst => Bool
+      inst open (InstType t) =  holds variable t
+      inst open (InstSize _) =  False
+
+fn :: holds variable Type => Bool
+      holds variable (TVar _) =  True
+      holds variable t =  list any (inner types t) (x => holds variable x)
+
+fn :: calls typed TFn => [(Sym, [Inst])]
+      calls typed f =  t sites (tfn_body f) (e => call typed e)
+
+fn :: call typed TExpr => [(Sym, [Inst])]
+      call typed e =  (tx_is e) ->
+        | TECall s insts _ => [(s, insts)]
+        | TERef s insts => [(s, insts)]
+        | otherwise => []
+
+-- ── The rows of the copies ──
+-- What the step knows while it goes: the rows and the signatures with those of the copies asked so far, and the symbol of each copy by the
+-- function and the types it is of (`copy key`), so a copy is made once. `cpg_above`: of each copy, by its number, it and the copies that asked for
+-- it one after another, by the function they are of. It is that of the copy that asked with one more, shared with it. `cpg_most`: the greatest size the program writes.
+type Copying = cpg_rows: Rows, cpg_signed: Signed, cpg_made: KeyMap CopyKey Sym, cpg_above: KeyMap Int (KeyMap Int [CopyOf]), cpg_most: Int
+
+-- A copy asked, and the place of the call.
+type CopyAsked = cpa_of: CopyNamed, cpa_at: Span
+
+-- What the walk over the copies starts from: which functions are copied; those that ask a copy and are none, and with them those that are copied,
+-- each to be solved once; and what the walk knows. None when no call of the program waits.
+type CopiesBegun = cpb_copied: Copied, cpb_asking: [NFn Int], cpb_open: [NFn Int], cpb_state: Copying
+
+fn :: copies begun Rows Signed [NFn Int] [TypedOnce] => Maybe CopiesBegun
+      copies begun r sd fs ts =
+        | list any ts (o => tyo_waits o) =>
+          cp = functions copied ts
+          asking = fs filter (f => key map has (cpd_ask cp) (sym number (nfn_sym f)))
+          open = asking :: (fs filter (f => key map has (cpd_need cp) (sym number (nfn_sym f))))
+          Some (CopiesBegun cp asking open (Copying r sd MapEmpty MapEmpty (greatest size sd ts)))
+        | otherwise => Nothing
+
+-- The functions as they were typed, when none is copied.
+fn :: line uncopied Rows Signed [TypedOnce] => TypedLine
+      line uncopied r sd ts =  TypedLine r sd (ts map (o => tyo_fn o)) []
+
+fn :: copy unread => Diag
+      copy unread =  ice "check" nowhere "a copy is asked of a function that was not read"
+
+-- The copies a function solved asks: one for each call whose declaration is written by copies.
+fn :: copies asked (KeyMap Int ()) Solve => [CopyAsked]
+      copies asked need s =
+        copied = (c => key map has need (sym number (cand_sym c)))
+        mine = (meta pairs (sv_chosen s)) filter (pc => copied (second of pair pc))
+        mine map ((p, c) => CopyAsked (copy asked of s c) (place span s p))
+
+-- A copy asked by a function: it has its row already, or gets one; none is given where the copies would have no end. Of those above it only the
+-- copies of the same function can say so, and only they are read.
+fn :: copy noted Sym (Out Diag Copying) CopyAsked => Out Diag Copying
+      copy noted by acc a =  acc then (st => copy given by st a)
+
+fn :: copy given Sym Copying CopyAsked => Out Diag Copying
+      copy given by st a =
+        key = copy key (cpa_of a)
+        | ordered has (key order) (cpg_made st) key => plain st
+        | otherwise => copy new st by a key
+
+fn :: copy new Copying Sym CopyAsked CopyKey => Out Diag Copying
+      copy new st by a key =
+        own = cpa_of a
+        (copies over st by (cpn_fn own)) filter (o => grown from (cpg_most st) o a) ->
+          | (o:_) => faults [(endless copies (cpg_rows st) o a)] st
+          | [] => plain (copy added st key (CopyOf (cpn_fn own) (cpn_types own) by (cpa_at a)))
+
+-- The copies of a function that stand above what a function asks: the function itself when it is one of them, and those that asked for it one after
+-- another.
+fn :: copies over Copying Sym Sym => [CopyOf]
+      copies over st by f =  key map group (above of st by) (sym number f)
+
+fn :: above of Copying Sym => KeyMap Int [CopyOf]
+      above of st s =  (key map find (cpg_above st) (sym number s)) ->
+        | Some over => over
+        | Nothing => MapEmpty
+
+-- Whether a copy asked holds inside its types those of one above it of the same function: the copies between the two could be asked again for
+-- ever. Of the lists of types without end one always holds an earlier one so (Kruskal, with the sizes in the order of `size inside`), so the
+-- step ends, and no number of copies bounds it.
+fn :: grown from Int CopyOf CopyAsked => Bool
+      grown from most o a =
+        types = (m => (key map pairs m) map (kt => second of pair kt))
+        asked = cpn_types (cpa_of a)
+        both = zipped (types (cpo_types o)) (types asked)
+        list every both (tu => type inside most (first of pair tu) (second of pair tu))
+
+-- Whether a type is another, or stands inside it: in a part of it, or part by part under one head.
+fn :: type inside Int Type Type => Bool
+      type inside most t u =
+        parts = zipped (inner types t) (inner types u)
+        | list any (inner types u) (x => type inside most t x) => True
+        | alike outside t u or sizes inside most t u => list every parts (xy => type inside most (first of pair xy) (second of pair xy))
+        | otherwise => t == u
+
+-- Whether two are tensors of one class and as many axes, each size of the first inside that of the second.
+fn :: sizes inside Int Type Type => Bool
+      sizes inside most t u =  (t, u) ->
+        | (TTensor a _ (Ranked ds), TTensor b _ (Ranked es)) and a == b and (list len ds) == (list len es) =>
+          list every (zipped ds es) (de => size inside most (first of pair de) (second of pair de))
+        | otherwise => False
+
+-- Whether a size stands inside another: it is that one, or both are over the greatest the program writes and it is not larger. A group read at
+-- another width has its size worked out (`group regrouped`), so a size can grow without end and no two be equal; over that number no
+-- declaration tells one from the other, and of whole numbers without end one is not larger than a later one.
+fn :: size inside Int Dim Dim => Bool
+      size inside most (DimSize a) (DimSize b) =  a == b or (a > most and a <= b)
+      size inside _ d e =  d == e
+
+-- The greatest size a program writes, in a signature or in an expression: of the types of its functions before any copy.
+fn :: greatest size Signed [TypedOnce] => Int
+      greatest size sd ts =
+        signed = (key map pairs (signed_rows sd)) fold (m kg => (sig types (sign_sig (second of pair kg))) fold (n t => size over n t) m) 0
+        ts fold (m o => (t sites (tfn_body (tyo_fn o)) (e => sizes held (tx_ty e))) fold (n k => greater of n k) m) signed
+
+fn :: sig types Sig => [Type]
+      sig types g =  (sig_params g) :: (maybe list (sig_rest g)) :: [sig_result g]
+
+fn :: size over Int Type => Int
+      size over n t =  (sizes held t) fold (m k => greater of m k) n
+
+-- The sizes written in a type.
+fn :: sizes held Type => [Int]
+      sizes held t =
+        inner = flat ((inner types t) map (x => sizes held x))
+        t ->
+          | TTensor _ _ (Ranked ds) => (flat (ds map (d => size number d))) :: inner
+          | otherwise => inner
+
+fn :: endless copies Rows CopyOf CopyAsked => Diag
+      endless copies r o a =
+        names = SymNames r AsWords
+        own = cpa_of a
+        what = "'{sym spelled names (cpn_fn own)}' is asked for {variables listed names (cpn_types own)} by a copy of itself for {variables listed names (cpo_types o)}, which these hold inside them: "
+        error at ErrType (cpa_at a) "" (what + "each copy would ask a larger one, without end (FR-COMP-005 point 3)")
+
+-- The row and the signature of a copy: those of its function, with the types in the place of the variables.
+fn :: copy added Copying CopyKey CopyOf => Copying
+      copy added st key c =
+        n = rows_next (cpg_rows st)
+        over = key map grouped (above of st (cpo_by c)) (sym number (cpo_fn c)) c
+        Copying (copy row (cpg_rows st) c) (copy signed (cpg_signed st) n c) (ordered with (key order) (cpg_made st) key (Sym n)) (key map put (cpg_above st) n over) (cpg_most st)
+
+fn :: copy signed Signed Int CopyOf => Signed
+      copy signed sd n c =  (key map find (signed_rows sd) (sym number (cpo_fn c))) ->
+        | Some g =>
+          places = key map group (signed_places sd) (sym number (cpo_fn c))
+          sd with signed_rows = key map put (signed_rows sd) n (signature given g (cpo_types c)), signed_places = key map put (signed_places sd) n places
+        | Nothing => sd
+
+-- A signature with types in the place of some variables, which keep their numbers.
+fn :: signature given Signature (KeyMap Int Type) => Signature
+      signature given sgn types =
+        one = (t => with args [] (k => variable given types k) t)
+        g = sign_sig sgn
+        rest = (maybe list (sig_rest g)) map (t => one t)
+        sgn with sign_sig = Sig ((sig_params g) map (t => one t)) (list at rest 0) (one (sig_result g)) (sig_vars g) (sig_sets g)
+
+fn :: variable given (KeyMap Int Type) Int => Type
+      variable given types k =  (key map find types k) ->
+        | Some t => t
+        | Nothing => TVar k
+
+-- What a symbol is a copy of, and for what types; a function that is none, itself and none.
+fn :: copy origin Rows Sym => Sym (KeyMap Int Type)
+      copy origin r s =  (key map find (rows_copies r) (sym number s)) ->
+        | Some c => (cpo_fn c, cpo_types c)
+        | Nothing => (s, MapEmpty)
+
+-- ── What the step gives ──
+-- A function written by the step, and the copies it asks.
+type CopyMade = cym_fn: TFn, cym_asks: [Sym]
+
+-- The symbols of the copies asked, by what they are of.
+fn :: copies found Copying [CopyAsked] => [Sym]
+      copies found st asks =
+        keys = asks map (a => copy key (cpa_of a))
+        flat (keys map (k => maybe list (ordered find (key order) (cpg_made st) k)))
+
+-- The functions of the program: those no copy concerns as they were typed, then those that ask copies and the copies, as the walk met them.
+fn :: line copied [TypedOnce] Copied (Learnt [CopyMade] Copying) => TypedLine
+      line copied ts cp (Learnt made st) =
+        concerned = (k => key map has (cpd_need cp) k or key map has (cpd_ask cp) k)
+        kept = ts filter (o => not (concerned (number typed o)))
+        given = (key map pairs (rows_copies (cpg_rows st))) map (kc => second of pair kc)
+        copied = numbers set (given map (c => sym number (cpo_fn c)))
+        left = (key map pairs (cpd_need cp)) filter (ku => not (key map has copied (first of pair ku)))
+        TypedLine (cpg_rows st) (cpg_signed st) ((kept map (o => tyo_fn o)) :: (made map (m => cym_fn m))) (left map (ku => Sym (first of pair ku)))

@@ -35,11 +35,11 @@ fn :: asked alone MProgram => [MName]
         met = flat (entries map (f => m sites (mfn_body f) (b => calls here b)))
         itself = (m g => list len (m sites (mfn_body g) (b => self tail at m b)))
         only = (m g => (mfn_known g) != [] and (named times p named m) == 1 + (itself m g))
-        met filter (m => list any (maybe list (fn named p m)) (g => only m g))
+        met filter (m => maybe holds (fn named p m) (g => only m g))
 
 -- How many times a table says a function is named.
 fn :: named times MProgram (KeyMap Int Int) MName => Int
-      named times p named m =  (flat ((maybe list (number of p m)) map (k => maybe list (key map find named k)))) fold (acc n => acc + n) 0
+      named times p named m =  (maybe list (maybe then (number of p m) (k => key map find named k))) fold (acc n => acc + n) 0
 
 -- The roots of a program that are among some names, or on a cycle of the graph of calls.
 fn :: turning roots MProgram [MName] => [MName]
@@ -47,4 +47,4 @@ fn :: turning roots MProgram [MName] => [MName]
         rows = rows of names p
         turns = ((call parts p rows (values built rows)) filter (c => cp_cyclic c)) fold (m c => (cp_fns c) fold (n k => key map put n k ()) m) MapEmpty
         wanted = set of names kept
-        (mp_roots p) filter (m => name among wanted m or list any (maybe list (number of p m)) (k => key map has turns k))
+        (mp_roots p) filter (m => name among wanted m or maybe holds (number of p m) (k => key map has turns k))

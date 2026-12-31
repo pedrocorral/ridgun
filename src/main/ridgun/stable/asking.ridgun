@@ -12,6 +12,7 @@ module :: asking
 import strlib
 import io
 import clilib
+import driver.paths
 import common.compose
 import common.filevalues
 import answers
@@ -21,12 +22,13 @@ import pathnames
 
 -- ── Which compiler ──
 
--- The compiler asked: the one RIDGUNC names; the one beside `stable`, a candidate first; the one of the project;
--- the one of the PATH.
+-- The file of the compiler asked: the one RIDGUNC names; the one beside `stable`, a candidate first; the one of the project;
+-- the one of the PATH, by its file too, so that another put in its place is seen (`compiler mark`).
 fn :: compiler path => String
       compiler path =
         beside = beside stable (cli args)
-        places = [env get or "RIDGUNC" ""] :: beside :: ["bin/ridgunc", "target/ridgunc"]
+        kept = (["bin", "target"] :: (path folders)) map (d => d + "/ridgunc" + (host ending))
+        places = [env get or "RIDGUNC" ""] :: beside :: kept
         (places filter (p => p != "" and (file exists p))) ->
           | (p:_) => p
           | [] => "ridgunc"

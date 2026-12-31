@@ -21,6 +21,7 @@ module :: dump
 import common.compose
 import common.span
 import common.builtins
+import common.names
 import front.read.surface
 
 -- The items of a file with the place of each node, then the places of its comments: the dump of
@@ -131,8 +132,7 @@ fn :: d type kind [String] (Span => String) STypeKind [String] => [String]
         | SFunOf a b => put ">" ((put " -> " (d types marks at a "" (put "<" acc))) -> d types marks at b "" _)
         | STensorOf sh => d shape marks at sh acc
         | SRest t => put "..." (d type marks at t acc)
-        | STypeError _ => put "<!>" acc
-        | SNoType _ => put "<!>" acc
+        | STypeError _ or SNoType _ => put "<!>" acc
 
 fn :: d exprs [String] (Span => String) [SExpr] String String [String] => [String]
       d exprs _ _ [] _ _ acc =  acc
@@ -148,16 +148,22 @@ fn :: d setting [String] (Span => String) SSetting [String] => [String]
       d setting marks at (SSetting sp k v) acc =  (d expr marks at v (put ((quota word k) + " ") acc)) -> put (at sp) _
       d setting _ _ (SSettingError _ _) acc =  put "!" acc
 
+-- The lines of `||`, each after the place of its `||`.
+fn :: d lines [String] (Span => String) [SParLine] String [String] => [String]
+      d lines _ _ [] _ acc =  acc
+      d lines marks at (l:ls) before acc =  (put (at (spa_at l)) (put before acc)) -> d expr marks at (spa_value l) _ -> d lines marks at ls " ; " _
+
 fn :: d expr [String] (Span => String) SExpr [String] => [String]
-      d expr marks at (SExpr sp k) acc =  put (at sp) (d kind marks at k acc)
+      d expr marks at (SExpr sp k) acc =  put (at sp) (d kind marks at sp k acc)
 
 -- The words of the dump of S for an expression, put before those given.
-fn :: d kind [String] (Span => String) SKind [String] => [String]
-      d kind marks at k acc =  k ->
+fn :: d kind [String] (Span => String) Span SKind [String] => [String]
+      d kind marks at sp k acc =  k ->
         | SLit l => put (literal text l) acc
         | SText parts => put "\"" (d text parts marks at parts (put "\"" acc))
-        | SWord w => put w acc
-        | SName n => put n (put "^" acc)
+        | SWord _ (WithLetters h ks) => lettered word sp h ks marks at acc
+        | SWord w _ => put w acc
+        | SName w _ => put w (put "^" acc)
         | SMark m => d mark marks m acc
         | SRow items => put ")" (d exprs marks at items " " "" (put "(" acc))
         | SParen e => put ")" (d expr marks at e (put "P(" acc))
@@ -166,12 +172,11 @@ fn :: d kind [String] (Span => String) SKind [String] => [String]
         | SLambda ps b => (put " -> " (d exprs marks at ps ", " "" (put "\\" acc))) -> d expr marks at b _
         | SMask bs => put "]" (put (mask text bs) (put "M[" acc))
         | SIndex e is => (d exprs marks at is ", " "" (put "@[" (d expr marks at e acc))) -> put "]" _
-        | SSub e (SubLetters ls) => put (str join ls "") (put "@_" (d expr marks at e acc))
-        | SSub e (SubPlaces ps) => (put "@_(" (d expr marks at e acc)) -> d exprs marks at ps ", " "" _ -> put ")" _
+        | SSub e ps => (put "@_(" (d expr marks at e acc)) -> d exprs marks at ps ", " "" _ -> put ")" _
         | SBlock es => put "]" (d exprs marks at es " ; " "" (put "B[" acc))
         | SArms arms => put "]" (d arms marks at arms "" (put "A[" acc))
-        | SPar es => put "]" (d exprs marks at es " ; " "" (put "P[" acc))
-        | SBind a b => d expr marks at b (put " := " (d expr marks at a acc))
+        | SPar ls => put "]" (d lines marks at ls "" (put "P[" acc))
+        | SBind a mk b => (put " :=" (d expr marks at a acc)) -> put (at mk) _ -> put " " _ -> d expr marks at b _
         | SArg _ x => put ")" (d expr marks at x (put "G(" acc))
         | SRange a mk b => (put "R(" acc) -> d expr marks at a _ -> put " .." _ -> put (at mk) _ -> put " " _ -> d expr marks at b _ -> put ")" _
         | SWith base fields => (d fields marks at fields "" (put " with{{" (d expr marks at base acc))) -> put "}" _
@@ -189,6 +194,13 @@ fn :: agent option text SSinkOption => String
       agent option text (SOptionError _ _) =  ", !"
       agent option text o =  ", " + (sink option written o)
 
+-- A word with letters: the word before them at its bytes, and the letters.
+fn :: lettered word Span String [Int] [String] (Span => String) [String] => [String]
+      lettered word sp h ks marks at acc =
+        letters = str join (ks map (k => char from code k)) ""
+        before = d expr marks at (word at start sp h OneWord) acc
+        put letters (put "@_" before)
+
 fn :: d arms [String] (Span => String) [SArm] String [String] => [String]
       d arms _ _ [] _ acc =  acc
       d arms marks at ((SArm sp head b):rs) before acc =
@@ -198,7 +210,7 @@ fn :: d arms [String] (Span => String) [SArm] String [String] => [String]
 fn :: d fields [String] (Span => String) [SFieldSet] String [String] => [String]
       d fields _ _ [] _ acc =  acc
       d fields marks at ((SFieldSet sp n v):fs) before acc =
-        named = put " := " (put n (put before acc))
+        named = put " := " (put (str join n ".") (put before acc))
         value = d expr marks at v named
         d fields marks at fs ", " (put (at sp) value)
 

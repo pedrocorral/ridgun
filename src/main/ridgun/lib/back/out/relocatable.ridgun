@@ -45,6 +45,10 @@ fn :: elf shdr Bytes Bytes Int => Maybe ElfShdr
           Some (ElfShdr s (half 4) (wide 8) (wide 24) (wide 32) (half 40) (half 44) (wide 48))
         | Nothing => Nothing
 
+-- Whether a file holds the n bytes from a place. Both are read from the file, so either may be any word: neither is added to the other.
+fn :: is held in Bytes Int Int => Bool
+      is held in bs at n =  at >= 0 and n >= 0 and at <= by_len bs and n <= (by_len bs) - at
+
 -- The headers of the sections of the file, each read where the file holds it: a file that is not an
 -- ELF64 relocatable file for the processor written least significant byte first, or that ends before what
 -- its header names, is said.
@@ -56,7 +60,7 @@ fn :: elf shdrs Processor Bytes => Out Diag [ElfShdr]
 
 fn :: elf table of Bytes Int Int Int => Out Diag [ElfShdr]
       elf table of bs table n strs =
-        | table + 64 * n > (by_len bs) => unread object "it ends before the table of its sections"
+        | not (is held in bs table (64 * n)) => unread object "it ends before the table of its sections"
         | strs >= n => unread object "it names a table of section names it does not have"
         | otherwise => elf named bs table n (names held bs (table + 64 * strs))
 
@@ -66,8 +70,8 @@ fn :: names held Bytes Int => Maybe Bytes
       names held bs h =
         start = little at bs (h + 24) 8
         size = little at bs (h + 32) 8
-        | start + size > (by_len bs) => Nothing
-        | otherwise => Some (bytes part bs start size)
+        | is held in bs start size => Some (bytes part bs start size)
+        | otherwise => Nothing
 
 fn :: elf named Bytes Int Int (Maybe Bytes) => Out Diag [ElfShdr]
       elf named bs table n held =  held ->
@@ -104,7 +108,7 @@ fn :: sections kept of Processor Bytes [ElfShdr] => Out Diag Object
 -- A section whose bytes the file does not hold: said, so no byte is read past the end of the file.
 fn :: range fault Bytes ElfShdr => [Diag]
       range fault bs h =
-        | (sh_type h) != nobits type and (sh_offset h) + (sh_size h) > (by_len bs) =>
+        | (sh_type h) != nobits type and not (is held in bs (sh_offset h) (sh_size h)) =>
           [ice "object" nowhere ("it ends before the bytes of its section '" + (sh_name h) + "'")]
         | otherwise => []
 
@@ -133,9 +137,10 @@ fn :: kept fold [(Int, ElfShdr)] (KeyMap Int Int) Int => KeyMap Int Int
         | otherwise => kept fold rest acc n
 
 -- The flags of a section the link has a rule for: written, held by the program, run, and those that say something of its bytes and
--- change none: equal items may be one (16, 32), it names another section (64), it is one of a group (512).
+-- change none: equal items may be one (16, 32), it names another section (64), it is one of a group (512), it may lie
+-- farther than a near reference reaches (0x10000000, of x86-64).
 fn :: flags known => Int
-      flags known =  (write flag) or (alloc flag) or (exec flag) or 16 or 32 or 64 or 512
+      flags known =  (write flag) or (alloc flag) or (exec flag) or 16 or 32 or 64 or 512 or 0x10000000
 
 fn :: is kept ElfShdr => Bool
       is kept h =
@@ -230,8 +235,7 @@ fn :: symbol defined (KeyMap Int Int) ElfSym => [ObjSymbol]
       symbol defined km s =  (key map find km (es_shndx s)) ->
         | Some sec and (es_shndx s) != 0 and (es_type s) != 3 and (es_type s) != 4 =>
           [ObjSymbol (es_name s) sec (es_value s) (es_size s) (reach bound (es_bind s))]
-        | Some _ => []
-        | Nothing => []
+        | Some _ or Nothing => []
 
 fn :: reach bound Int => NameReach
       reach bound bind =
@@ -254,13 +258,11 @@ fn :: loads by section [RelaRead] => KeyMap Int [(Int, [Int])]
 fn :: load listed (KeyMap Int [(Int, [Int])]) RelaRead => KeyMap Int [(Int, [Int])]
       load listed acc r =  r ->
         | RelaLoad x w => key map grouped acc (or_section x) ((or_offset x) - (list len (lwr_reads w)), lwr_puts w)
-        | RelaGot _ => acc
-        | RelaFault _ => acc
+        | RelaGot _ or RelaFault _ => acc
 
 fn :: reloc fault RelaRead => [String]
       reloc fault r =  r ->
-        | RelaGot _ => []
-        | RelaLoad _ _ => []
+        | RelaGot _ or RelaLoad _ _ => []
         | RelaFault s => [s]
 
 -- The addresses of a table, each beside the bytes of the section it is written in.
@@ -296,8 +298,9 @@ fn :: only read RelKind => Maybe KindRead
 fn :: load written Bytes Int Int (Maybe LoadWritten) => Maybe LoadWritten
       load written _ _ _ Nothing =  Nothing
       load written code pos addend (Some w) =
-        from = pos - (list len (lwr_reads w))
-        | from < 0 or pos > (by_len code) or addend != (lwr_addend w) => Nothing
+        n = list len (lwr_reads w)
+        from = pos - n
+        | pos < n or pos > (by_len code) or addend != (lwr_addend w) => Nothing
         | list every (with places (lwr_reads w)) (kr => bits read (byte of code (from + (place index kr))) (place item kr)) => Some w
         | otherwise => Nothing
 
@@ -342,11 +345,16 @@ fn :: word away => RelKind
 -- Of ARM64: 257 (64 bits), 261 (32 bits from its place), 273 and 280 (a load and a jump within a megabyte), 274 (an address
 -- within a megabyte), 279 (a jump on one bit), 282 and 283 (a jump and a call), 275 (a page), 277 to 299 (a place in a page,
 -- in the units of the access: one byte in an addition and in a load of a byte, then 2, 4, 8 and 16), 311 and 312 (the page of
--- the word that holds the address, and its place there). A load of an address takes two instructions, and stays as it is.
+-- the word that holds the address, and its place there), 264, 266, 268 and 269 (an address whole, sixteen bits in each). A load of an address
+-- takes two instructions, and stays as it is.
 fn :: arm64 kind Int => Maybe KindRead
       arm64 kind n =  n ->
         | 257 => only read (address whole)
         | 261 => only read (four away)
+        | 264 => only read (short of address 0)
+        | 266 => only read (short of address 16)
+        | 268 => only read (short of address 32)
+        | 269 => only read (short of address 48)
         | 273 => only read (branch away)
         | 274 => only read (RelKind AimAway AimStraight (Field 4 [BitRun 29 2, BitRun 5 19] 0 HoldsSigned))
         | 275 => only read (page away AimStraight)

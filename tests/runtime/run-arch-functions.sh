@@ -66,4 +66,5 @@ for src in tests/cases/tensors/arch_*.ridgun; do
   rm -f "$tmp/llvm" "$tmp/elf" "$tmp/wasm" "$tmp/wasm.wasm"
 done
 [ "$failed" -eq 0 ] && echo "every arch function gives the promised output on the three targets and on both paths"
+echo "${0##*/}" > "${RIDGUN_ENDED:-/dev/null}"
 exit "$failed"

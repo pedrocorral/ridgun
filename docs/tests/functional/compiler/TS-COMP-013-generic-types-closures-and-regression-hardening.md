@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-013]
 status: automated
 automated_in:
+  - tests/cases/functions/a_clause_at_the_level_of_the_file_cuts_the_types_of_its_signature.ridgun
   - tests/cases/syntax/a_constructor_pattern_as_a_lambda_parameter_is_said_at_it.ridgun
   - tests/cases/syntax/a_lambda_head_without_parentheses_is_said_whatever_its_parameters.ridgun
   - tests/cases/syntax/after_a_parameter_a_lambda_does_not_take_the_reading_goes_on.ridgun

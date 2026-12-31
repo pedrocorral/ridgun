@@ -8,7 +8,6 @@
 module :: checking
 
 import strlib
-import common.compose
 import asking
 import building
 import console
